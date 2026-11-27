@@ -1,5 +1,6 @@
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
 import { IAccessPolicyRepository } from '#apps/auth/ports/IAccessPolicyRepository.mjs';
+import { validateBindings as validateBindingStructure } from '#domains/access/services/PolicyBindingResolver.mjs';
 import { Grant } from '#domains/access/value-objects/Grant.mjs';
 import { isAccessIdentifier } from '#domains/access/value-objects/Membership.mjs';
 import { DomainInvariantError, ValidationError } from '#domains/core/errors/index.mjs';
@@ -47,11 +48,13 @@ export class YamlAccessPolicyStore extends IAccessPolicyRepository {
     });
     const bindings = structuredClone(value.bindings ?? []);
     const groupProfiles = structuredClone(value.groupProfiles ?? []);
-    if (bindings.length || groupProfiles.length) {
-      if (!this.validateBindings) throw invalid();
-      this.validateBindings({ householdId, schema, revision: value.revision, grants, bindings, groupProfiles });
+    const snapshot = { householdId, schema, revision: value.revision, grants, bindings, groupProfiles };
+    const errors = validateBindingStructure(snapshot);
+    if (errors.length) {
+      const code = errors.some(error => error.code === 'ambiguous_binding') ? 'ambiguous_binding' : 'invalid_binding';
+      throw new ValidationError('Invalid policy assignments', { code, details: errors });
     }
-    return immutable({ householdId, schema, revision: value.revision, grants, bindings, groupProfiles });
+    return immutable(snapshot);
   }
 
   read(householdId) {
@@ -65,6 +68,7 @@ export class YamlAccessPolicyStore extends IAccessPolicyRepository {
     }
   }
 
+  // The installed server is the only writer. Synchronous validation and write form one turn.
   activate(householdId, expectedRevision, candidate) {
     const scope = this.#scope(householdId);
     const current = this.read(householdId);
@@ -75,6 +79,10 @@ export class YamlAccessPolicyStore extends IAccessPolicyRepository {
       const updated = this.#snapshot(householdId, {
         schema: current.schema, ...candidate, revision: current.revision + 1,
       });
+      if (updated.bindings.length || updated.groupProfiles.length) {
+        if (!this.validateBindings) throw new ValidationError('Policy reference catalog unavailable', { code: 'invalid_binding' });
+        this.validateBindings(updated);
+      }
       const persisted = { ...updated, grants: updated.grants.map(grant => ({ ...grant })) };
       if (!scope.writeAtomic(path, persisted, householdId)) {
         throw new InfrastructureError('Access policy could not be saved', { code: 'store_unreadable' });

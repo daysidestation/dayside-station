@@ -32,10 +32,11 @@ function rosterFor(householdId, document) {
 }
 
 export class YamlMembershipRepository extends IMembershipRepository {
-  constructor({ dataService, logger = null }) {
+  constructor({ dataService, logger = null, validateMemberships = null }) {
     super();
     this.data = dataService.household;
     this.logger = logger;
+    this.validateMemberships = validateMemberships;
   }
 
   read(householdId) {
@@ -52,6 +53,7 @@ export class YamlMembershipRepository extends IMembershipRepository {
   write(householdId, value) {
     requireId(householdId);
     const roster = rosterFor(householdId, value);
+    this.validateMemberships?.(householdId, roster);
     const document = { ...roster, members: roster.members.map(member => ({ ...member, roles: [...member.roles] })) };
     if (!this.data.writeAtomic(path, document, householdId)) {
       throw new InfrastructureError('Membership roster could not be saved', { code: 'store_unreadable' });

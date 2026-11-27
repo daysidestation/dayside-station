@@ -15,9 +15,9 @@ function ageClass(profile, year) {
   return ageByYear === 18 ? 'unknown' : 'teen';
 }
 
-export function createMembershipRuntime({ configService, dataService, logger, clock = Date.now }) {
+export function createMembershipRuntime({ configService, dataService, logger, clock = Date.now, validateMemberships }) {
   const accounts = new DataServiceAuthAccountRepository({ configService, dataService });
-  const memberships = new YamlMembershipRepository({ dataService, logger });
+  const memberships = new YamlMembershipRepository({ dataService, logger, validateMemberships });
   const staging = new YamlLegacyIdentityImportStore({ dataService });
   const directory = new MembershipDirectory({ memberships, householdExists: id => configService.householdExists(id) });
   const personData = new ScopedPersonData({

@@ -6,9 +6,13 @@ export class MembershipDirectory {
     this.householdExists = householdExists;
   }
 
+  snapshot(householdId) {
+    if (!isAccessIdentifier(householdId) || !this.householdExists(householdId)) return null;
+    return this.memberships.read(householdId);
+  }
+
   #active(householdId) {
-    if (!isAccessIdentifier(householdId) || !this.householdExists(householdId)) return [];
-    return this.memberships.read(householdId)?.members.filter(member => member.active) ?? [];
+    return this.snapshot(householdId)?.members.filter(member => member.active) ?? [];
   }
 
   member(householdId, personId) {
