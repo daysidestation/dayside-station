@@ -1,0 +1,89 @@
+import { InfrastructureError } from '#system/utils/errors/index.mjs';
+import { IAccessPolicyRepository } from '#apps/auth/ports/IAccessPolicyRepository.mjs';
+import { Grant } from '#domains/access/value-objects/Grant.mjs';
+import { isAccessIdentifier } from '#domains/access/value-objects/Membership.mjs';
+import { DomainInvariantError, ValidationError } from '#domains/core/errors/index.mjs';
+
+const path = 'auth/access';
+const emptyPolicy = (householdId) => ({
+  schema: householdId === null ? 'installation-access/v1' : 'household-access/v1',
+  revision: 0, grants: [], bindings: [], groupProfiles: [],
+});
+
+function immutable(value) {
+  if (value && typeof value === 'object') {
+    for (const entry of Object.values(value)) immutable(entry);
+    Object.freeze(value);
+  }
+  return value;
+}
+
+export class YamlAccessPolicyStore extends IAccessPolicyRepository {
+  constructor({ dataService, catalog, logger, validateBindings = null }) {
+    super();
+    Object.assign(this, { dataService, catalog, logger, validateBindings });
+  }
+
+  #scope(householdId) {
+    if (householdId === null) return this.dataService.system;
+    if (!isAccessIdentifier(householdId)) throw new ValidationError('Invalid policy household', { code: 'unknown_household' });
+    return this.dataService.household;
+  }
+
+  #snapshot(householdId, value) {
+    const invalid = () => new ValidationError('Invalid access policy', { code: 'invalid_binding' });
+    const { schema } = emptyPolicy(householdId);
+    if (value?.schema !== schema || (Object.hasOwn(value, 'householdId') && value.householdId !== householdId)
+        || !Number.isSafeInteger(value.revision) || value.revision < 0 || !Array.isArray(value.grants)
+        || !Array.isArray(value.bindings ?? []) || !Array.isArray(value.groupProfiles ?? [])) throw invalid();
+    const seen = new Set();
+    const grants = value.grants.map(row => {
+      const grant = new Grant(row);
+      const action = this.catalog.action(grant.action);
+      if (!action || seen.has(grant.id) || (householdId === null) !== (action.scope === 'system')
+          || (grant.scope === 'system') !== (action.scope === 'system')) throw invalid();
+      seen.add(grant.id);
+      return grant;
+    });
+    const bindings = structuredClone(value.bindings ?? []);
+    const groupProfiles = structuredClone(value.groupProfiles ?? []);
+    if (bindings.length || groupProfiles.length) {
+      if (!this.validateBindings) throw invalid();
+      this.validateBindings({ householdId, schema, revision: value.revision, grants, bindings, groupProfiles });
+    }
+    return immutable({ householdId, schema, revision: value.revision, grants, bindings, groupProfiles });
+  }
+
+  read(householdId) {
+    const scope = this.#scope(householdId);
+    try {
+      const record = scope.readStrictEntry(path, householdId);
+      return this.#snapshot(householdId, record.found ? record.value : emptyPolicy(householdId));
+    } catch (cause) {
+      this.logger?.error?.('access.store.unreadable', { householdId, store: 'policy' });
+      throw new InfrastructureError('Access policy unavailable', { code: 'store_unreadable', cause });
+    }
+  }
+
+  activate(householdId, expectedRevision, candidate) {
+    const scope = this.#scope(householdId);
+    const current = this.read(householdId);
+    try {
+      if (current.revision !== expectedRevision) {
+        throw new DomainInvariantError('Access policy revision changed', { code: 'stale_revision' });
+      }
+      const updated = this.#snapshot(householdId, {
+        schema: current.schema, ...candidate, revision: current.revision + 1,
+      });
+      const persisted = { ...updated, grants: updated.grants.map(grant => ({ ...grant })) };
+      if (!scope.writeAtomic(path, persisted, householdId)) {
+        throw new InfrastructureError('Access policy could not be saved', { code: 'store_unreadable' });
+      }
+      this.logger?.info?.('access.policy.activated', { householdId, policyRevision: updated.revision });
+      return updated;
+    } catch (error) {
+      this.logger?.warn?.('access.policy.rejected', { householdId, policyRevision: current.revision, reason: error.code });
+      throw error;
+    }
+  }
+}

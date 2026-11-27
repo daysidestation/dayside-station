@@ -10,16 +10,41 @@ export const SESSION_COOKIE = 'daylight_session';
  */
 function cookieValue(req, name) {
   const raw = req.headers?.cookie ?? '';
+  let value = null;
   for (const part of raw.split(';')) {
     const eq = part.indexOf('=');
     if (eq < 0) continue;
     if (part.slice(0, eq).trim() !== name) continue;
-    return decodeURIComponent(part.slice(eq + 1).trim());
+    if (value !== null) return null;
+    try {
+      value = decodeURIComponent(part.slice(eq + 1).trim());
+    } catch {
+      return null;
+    }
   }
-  return null;
+  return value;
 }
 
-export function tokenResolver({ jwtSecret, jwtConfig, sessionStore = null }) {
+function scopedUser(req, payload, sessionStore, memberships, credentialRevision) {
+  if (!payload.sid || !payload.aid || payload.hid !== req.householdId || !Number.isFinite(payload.exp)) return null;
+  const selector = { sid: payload.sid, accountId: payload.aid, householdId: req.householdId };
+  const session = sessionStore.resolve(selector);
+  if (!session || (credentialRevision && credentialRevision(selector.accountId) !== session.credentialRevision)) return null;
+  const membership = memberships.forAccount(selector.householdId, selector.accountId);
+  if (!membership?.active || membership.ageClass !== 'adult' || membership.accountId !== selector.accountId
+      || membership.householdId !== selector.householdId || membership.personId !== payload.sub) return null;
+  const expiresAt = Math.min(payload.exp * 1000, session.expiresAt);
+  return {
+    user: { sub: membership.personId, accountId: membership.accountId, hid: membership.householdId, sid: payload.sid, roles: membership.roles },
+    identity: {
+      actor: { kind: 'account', id: membership.accountId },
+      householdId: membership.householdId, membership, session,
+      evidence: [{ kind: 'session', ref: payload.sid, expiresAt }],
+    },
+  };
+}
+
+export function tokenResolver({ jwtSecret, jwtConfig, sessionStore = null, scopedSessions = null }) {
   return (req, res, next) => {
     // Header first, cookie second. A CLI or the agent mounts send a Bearer
     // token; a browser cannot attach one to an ordinary navigation or fetch
@@ -27,19 +52,31 @@ export function tokenResolver({ jwtSecret, jwtConfig, sessionStore = null }) {
     // other adult apps. The cookie is the same token on a different transport,
     // HttpOnly so no script — ours or anyone's — can read it back out.
     const authHeader = req.headers.authorization;
-    const token = authHeader?.startsWith('Bearer ')
-      ? authHeader.slice(7)
-      : cookieValue(req, SESSION_COOKIE);
+    const bearer = typeof authHeader === 'string' ? /^Bearer ([^\s]+)$/i.exec(authHeader)?.[1] : null;
+    const scoped = scopedSessions && (scopedSessions.enabledFor?.(req) ?? true);
+    if (scoped && scopedSessions.boundFor && !scopedSessions.boundFor(req)) return next();
+    const token = bearer ?? (scoped && authHeader !== undefined ? null : cookieValue(req, SESSION_COOKIE));
     if (!token) {
       return next();
     }
 
-    const payload = verifyToken(token, jwtSecret, {
-      issuer: jwtConfig.issuer,
-      algorithms: [jwtConfig.algorithm]
+    const current = scoped ? scopedSessions.signingConfig?.() : null;
+    const payload = verifyToken(token, scoped ? current?.secret ?? jwtSecret : jwtSecret, {
+      issuer: current?.issuer ?? jwtConfig.issuer,
+      algorithms: [current?.algorithm ?? jwtConfig.algorithm]
     });
 
     if (!payload) {
+      return next();
+    }
+
+    if (scoped) {
+      const resolved = scopedUser(req, payload, sessionStore, scopedSessions.memberships, scopedSessions.credentialRevision);
+      if (resolved) {
+        req.user = resolved.user;
+        req.authIdentity = resolved.identity;
+        req.roles = [...resolved.user.roles];
+      }
       return next();
     }
 

@@ -1,6 +1,7 @@
 // tests/unit/suite/api/middleware/householdResolver.test.mjs
 import { vi } from 'vitest';
 import { householdResolver, matchPatterns } from '#backend/src/4_api/middleware/householdResolver.mjs';
+import { resolveHousehold } from '#domains/access/services/HouseholdResolution.mjs';
 
 describe('householdResolver middleware', () => {
   test('annotates the edge request without changing fallback routing', () => {
@@ -17,6 +18,25 @@ describe('householdResolver middleware', () => {
     expect(mapped.accessObservation).toEqual({ resolution: 'exact', householdId: 'a' });
     expect(fallback.household).toEqual({ id: 'default' });
     expect(observe).toHaveBeenCalledWith({ host: 'legacy.example', resolution: 'fallback', householdId: 'default' });
+  });
+
+  test('strict resolution skips the fallback and ignores caller-declared ingress', () => {
+    const fallback = vi.fn(() => 'a');
+    const resolver = householdResolver({
+      domainConfig: {
+        domain_mapping: { 'a.example': 'a' },
+        household_resolution: { mode: 'strict' },
+      },
+      householdContext: { resolve: fallback, exists: id => id === 'a', household: id => ({ id }) },
+      configuredHouseholds: ['a'],
+      resolveHousehold,
+    });
+    const res = { status: vi.fn().mockReturnThis(), json: vi.fn() };
+    const next = vi.fn();
+    resolver({ headers: { host: 'unknown.example', 'x-daylight-household': 'a' } }, res, next);
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(next).not.toHaveBeenCalled();
+    expect(fallback).not.toHaveBeenCalled();
   });
 
   let householdContext;

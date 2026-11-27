@@ -1,115 +1,184 @@
 import { randomUUID } from 'node:crypto';
+import { IAuthSessionRepository } from '#apps/auth/ports/IAuthSessionRepository.mjs';
+import { capBrowserSession, resolveBrowserSessionPolicy, sessionDeadline } from '#domains/access/services/BrowserSessionPolicy.mjs';
+import { isAccessIdentifier } from '#domains/access/value-objects/Membership.mjs';
+import { InfrastructureError } from '#system/utils/errors/index.mjs';
 
-/**
- * Signed-in browser sessions, so they can be listed and revoked.
- *
- * The JWT is configured for ten years and nothing shortens it, so signing out
- * on one device — or throwing a lost phone out of the household — cannot work
- * by letting a token lapse. It has to be a record someone can delete. The token
- * carries a `sid`; this is what that id points at, and `tokenResolver` refuses
- * a token whose session is gone.
- *
- * Household-scoped, one file. Sessions are a handful of rows for a handful of
- * adults, not a table — rewriting the file per mutation is cheaper here than
- * any index would be, and it survives a restart, which an in-memory map would
- * not. A restart that silently signed everyone out would make "revoke" and
- * "we redeployed" indistinguishable.
- *
- * NO TOKEN IS STORED. A row holds the session id and who it belongs to; the
- * bearer material never lands on disk, so a readable backup of this file grants
- * nobody anything.
- */
 const PATH = 'state/auth-sessions';
-// Legacy location, read-only fallback so a deploy ahead of the migration does
-// not sign every device out. Writes always go to PATH.
 const LEGACY_PATH = 'auth/sessions';
+const validMoment = value => Number.isSafeInteger(value) && value >= 0;
+const scoped = row => row.accountId != null || row.householdId != null;
 
-export class DataServiceAuthSessionStore {
-  #dataService; #clock; #idFn; #logger;
+function validRow(row) {
+  if (!row || !isAccessIdentifier(row.id) || typeof row.username !== 'string' || !row.username
+      || !Number.isFinite(Date.parse(row.createdAt)) || !Number.isFinite(Date.parse(row.lastSeenAt))) return false;
+  if (!scoped(row)) return true;
+  return isAccessIdentifier(row.accountId) && isAccessIdentifier(row.householdId)
+    && validMoment(row.issuedAt) && validMoment(row.absoluteDeadline) && row.absoluteDeadline > row.issuedAt
+    && validMoment(row.lastActivityAt) && row.lastActivityAt >= row.issuedAt
+    && (row.idleLimitMs === null || (Number.isSafeInteger(row.idleLimitMs) && row.idleLimitMs > 0));
+}
 
-  constructor({ dataService, clock = () => new Date(), idFn = randomUUID, logger = console }) {
+function inScope(row, scope) {
+  if (scope === undefined) return !scoped(row);
+  return isAccessIdentifier(scope?.householdId) && row.householdId === scope.householdId
+    && (scope.accountId === undefined || (isAccessIdentifier(scope.accountId) && row.accountId === scope.accountId));
+}
+
+const unavailable = cause => new InfrastructureError('Session store unavailable', { code: 'store_unreadable', cause });
+
+export class DataServiceAuthSessionStore extends IAuthSessionRepository {
+  #data;
+  #clock;
+  #idFn;
+  #logger;
+  #policyFor;
+
+  constructor({ dataService, clock = Date.now, idFn = randomUUID, logger = console, policyFor = resolveBrowserSessionPolicy }) {
+    super();
     if (!dataService) throw new Error('DataServiceAuthSessionStore requires dataService');
-    this.#dataService = dataService; this.#clock = clock; this.#idFn = idFn; this.#logger = logger;
+    this.#data = dataService.system;
+    this.#clock = clock;
+    this.#idFn = idFn;
+    this.#logger = logger;
+    this.#policyFor = policyFor === resolveBrowserSessionPolicy ? () => policyFor() : policyFor;
   }
 
   #all() {
-    const raw = this.#dataService.system.read(PATH) ?? this.#dataService.system.read(LEGACY_PATH);
-    return Array.isArray(raw?.sessions) ? raw.sessions : [];
-  }
-
-  #save(sessions) {
-    this.#dataService.system.write(PATH, { sessions });
-  }
-
-  /**
-   * @param {{username: string, userAgent?: string|null, ip?: string|null}} input
-   * @returns {{id: string}} the id to put in the token's `sid`
-   */
-  create({ username, userAgent = null, ip = null }) {
-    const id = this.#idFn();
-    const at = this.#clock().toISOString();
-    const sessions = this.#all();
-    sessions.push({
-      id, username, createdAt: at, lastSeenAt: at,
-      // Truncated: a user agent is for recognising WHICH device this is in a
-      // revoke list, and the full string is a paragraph.
-      userAgent: typeof userAgent === 'string' ? userAgent.slice(0, 180) : null,
-      ip: typeof ip === 'string' ? ip.slice(0, 60) : null,
-    });
-    this.#save(sessions);
-    this.#logger.info?.('auth.session.created', { id, username });
-    return { id };
-  }
-
-  /** @returns {boolean} whether this session is still live. */
-  isActive(id) {
-    if (!id) return false;
-    return this.#all().some(row => row.id === id);
-  }
-
-  /**
-   * Stamp last-seen. BEST EFFORT and deliberately throttled: this runs on every
-   * authenticated request, and rewriting the file each time would turn a read
-   * path into a write path. A minute's resolution is all a revoke list needs.
-   */
-  touch(id) {
-    if (!id) return;
-    const sessions = this.#all();
-    const row = sessions.find(entry => entry.id === id);
-    if (!row) return;
-    const now = this.#clock();
-    if (row.lastSeenAt && now - new Date(row.lastSeenAt) < 60_000) return;
-    row.lastSeenAt = now.toISOString();
-    try { this.#save(sessions); } catch (error) {
-      this.#logger.warn?.('auth.session.touch_failed', { id, error: error.message });
+    try {
+      const entry = this.#data.readStrictEntry(PATH);
+      if (!entry.found) {
+        const legacy = this.#data.readStrictEntry(LEGACY_PATH);
+        if (!legacy.found) return [];
+        const legacyRows = legacy.value?.sessions;
+        if (!Array.isArray(legacyRows) || !legacyRows.every(validRow)
+            || new Set(legacyRows.map(row => row.id)).size !== legacyRows.length) {
+          throw new Error('Invalid legacy session records');
+        }
+        return legacyRows;
+      }
+      const rows = entry.value?.sessions;
+      if (!Array.isArray(rows) || !rows.every(validRow) || new Set(rows.map(row => row.id)).size !== rows.length) {
+        throw new Error('Invalid session records');
+      }
+      return rows;
+    } catch (error) {
+      this.#logger.error?.('access.store.unreadable', { store: 'sessions' });
+      throw unavailable(error);
     }
   }
 
-  /** Newest first — the one you just signed in on is the one you are looking for. */
-  list() {
-    return this.#all()
-      .map(({ id, username, createdAt, lastSeenAt, userAgent, ip }) => ({ id, username, createdAt, lastSeenAt, userAgent, ip }))
-      .sort((a, b) => String(b.lastSeenAt).localeCompare(String(a.lastSeenAt)));
+  #save(sessions) {
+    if (!this.#data.writeAtomic(PATH, { sessions })) throw unavailable();
   }
 
-  /** @returns {boolean} whether a row was actually removed. */
-  revoke(id) {
+  create({ username, accountId, householdId, userAgent = null, ip = null, credentialRevision = null }) {
+    const id = this.#idFn();
+    const now = Number(this.#clock());
+    const at = new Date(now).toISOString();
+    let row = {
+      id, username, createdAt: at, lastSeenAt: at,
+      userAgent: typeof userAgent === 'string' ? userAgent.slice(0, 180) : null,
+      ip: typeof ip === 'string' ? ip.slice(0, 60) : null,
+    };
+    if (accountId !== undefined || householdId !== undefined) {
+      if (!isAccessIdentifier(accountId) || !isAccessIdentifier(householdId)) throw new Error('Invalid session scope');
+      const policy = this.#policyFor(householdId);
+      row = {
+        ...row, accountId, householdId, credentialRevision, issuedAt: now, lastActivityAt: now,
+        absoluteDeadline: now + policy.absoluteLifetimeMs, idleLimitMs: policy.idleTimeoutMs,
+      };
+    }
     const sessions = this.#all();
-    const next = sessions.filter(row => row.id !== id);
-    if (next.length === sessions.length) return false;
-    this.#save(next);
-    this.#logger.info?.('auth.session.revoked', { id });
-    return true;
+    if (!validRow(row) || sessions.some(entry => entry.id === id)) throw new Error('Invalid new session');
+    this.#save([...sessions, row]);
+    this.#logger.info?.('auth.session.created', { id, householdId: householdId ?? null, accountId: accountId ?? null });
+    return scoped(row) ? { ...row, expiresAt: sessionDeadline(row) } : { id };
   }
 
-  /** Every session but the one asking — "sign out everywhere else". */
-  revokeAllExcept(keepId) {
+  resolve({ sid, accountId, householdId, now = Number(this.#clock()), activity = false }) {
+    if (!isAccessIdentifier(sid) || !isAccessIdentifier(accountId) || !isAccessIdentifier(householdId) || !validMoment(now)) return null;
     const sessions = this.#all();
-    const next = sessions.filter(row => row.id === keepId);
-    this.#save(next);
+    const index = sessions.findIndex(row => row.id === sid && inScope(row, { accountId, householdId }));
+    if (index < 0) return null;
+    const before = sessions[index];
+    const row = capBrowserSession(before, this.#policyFor(householdId));
+    if (now < row.issuedAt || now >= sessionDeadline(row)) {
+      this.#save(sessions.filter(entry => entry.id !== sid));
+      this.#logger.info?.('auth.session.expired', { id: sid, accountId, householdId });
+      return null;
+    }
+    if (activity && now > row.lastActivityAt) {
+      row.lastActivityAt = now;
+      row.lastSeenAt = new Date(now).toISOString();
+    }
+    if (row.lastActivityAt !== before.lastActivityAt || row.absoluteDeadline !== before.absoluteDeadline
+      || row.idleLimitMs !== before.idleLimitMs) {
+      sessions[index] = row;
+      this.#save(sessions);
+    }
+    return { ...row, expiresAt: sessionDeadline(row) };
+  }
+
+  capHousehold(householdId, policy) {
+    if (!isAccessIdentifier(householdId)) throw new Error('Invalid session scope');
+    const rows = this.#all();
+    this.#save(rows.map(row => inScope(row, { householdId }) ? capBrowserSession(row, policy) : row));
+  }
+
+  isActive(id) {
+    return Boolean(id && this.#all().some(row => row.id === id && !scoped(row)));
+  }
+
+  touch(id) {
+    if (!id) return;
+    const sessions = this.#all();
+    const row = sessions.find(entry => entry.id === id && !scoped(entry));
+    if (!row) return;
+    const now = Number(this.#clock());
+    if (now - Date.parse(row.lastSeenAt) < 60_000) return;
+    row.lastSeenAt = new Date(now).toISOString();
+    try { this.#save(sessions); } catch {
+      this.#logger.warn?.('auth.session.touch_failed', { id });
+    }
+  }
+
+  list(scope) {
+    const now = Number(this.#clock());
+    return this.#all().filter(row => inScope(row, scope) && (!scoped(row)
+      || now < sessionDeadline(capBrowserSession(row, this.#policyFor(row.householdId)))))
+      .map(({ id, username, createdAt, lastSeenAt, userAgent, ip, accountId, householdId }) => ({
+        id, username, createdAt, lastSeenAt, userAgent, ip, ...(accountId ? { accountId, householdId } : {}),
+      }))
+      .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt));
+  }
+
+  #remove(predicate) {
+    const sessions = this.#all();
+    const next = sessions.filter(row => !predicate(row));
     const removed = sessions.length - next.length;
-    this.#logger.info?.('auth.session.revoked_all', { removed, keptId: keepId ?? null });
-    return { removed };
+    if (removed) this.#save(next);
+    return removed;
+  }
+
+  revoke(selector) {
+    const legacy = typeof selector === 'string';
+    const sid = legacy ? selector : selector?.sid;
+    if (!isAccessIdentifier(sid)) return false;
+    const removed = this.#remove(row => row.id === sid && inScope(row, legacy ? undefined : selector));
+    if (removed) this.#logger.info?.('auth.session.revoked', { id: sid, householdId: selector?.householdId ?? null });
+    return removed > 0;
+  }
+
+  revokeAllExcept(keep) {
+    const legacy = typeof keep === 'string' || keep == null;
+    const sid = legacy ? keep : keep.sid;
+    return { removed: this.#remove(row => row.id !== sid && inScope(row, legacy ? undefined : keep)) };
+  }
+
+  revokeAccount(accountId) {
+    if (!isAccessIdentifier(accountId)) throw new Error('Invalid session account');
+    return { removed: this.#remove(row => row.accountId === accountId) };
   }
 }
 

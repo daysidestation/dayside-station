@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { signToken } from '#system/auth/jwt.mjs';
 import { tokenResolver, SESSION_COOKIE } from './tokenResolver.mjs';
 
@@ -58,5 +58,51 @@ describe('tokenResolver — cookie transport', () => {
     expect(nexted).toBe(true);
     expect(req.user).toBeUndefined();
     expect(req.roles).toEqual(['kiosk']);
+  });
+});
+
+describe('tokenResolver scoped human identity', () => {
+  const membership = {
+    householdId: 'a', personId: 'sam', accountId: 'shared', active: true, ageClass: 'adult', roles: ['member'], revision: 2,
+  };
+  const scopedToken = signToken({ sub: 'sam', hid: 'a', aid: 'shared', sid: 'sid1', roles: ['owner'] }, SECRET,
+    { issuer: CONFIG.issuer, algorithm: CONFIG.algorithm, expiresIn: '1h' });
+  const verified = { accountId: 'shared', householdId: 'a', credentialRevision: 4, expiresAt: Date.now() + 3_600_000 };
+  const scoped = ({ headers = {}, householdId = 'a', session = verified, currentMember = membership, revision = 4 } = {}) => {
+    const req = { headers, householdId, roles: ['kiosk'] };
+    const resolve = vi.fn(() => session);
+    const next = vi.fn();
+    tokenResolver({
+      jwtSecret: SECRET, jwtConfig: CONFIG,
+      sessionStore: { resolve },
+      scopedSessions: {
+        memberships: { forAccount: () => currentMember },
+        credentialRevision: () => revision,
+      },
+    })(req, {}, next);
+    return { req, resolve, next };
+  };
+
+  it('projects the current membership and the explicit account while ignoring signed role hints', () => {
+    const { req, resolve, next } = scoped({ headers: { cookie: `${SESSION_COOKIE}=${scopedToken}` } });
+    expect(next).toHaveBeenCalledWith();
+    expect(resolve).toHaveBeenCalledWith({ sid: 'sid1', accountId: 'shared', householdId: 'a' });
+    expect(req.user).toMatchObject({ sub: 'sam', accountId: 'shared', hid: 'a', sid: 'sid1', roles: ['member'] });
+    expect(req.authIdentity.actor).toEqual({ kind: 'account', id: 'shared' });
+    expect(req.roles).not.toContain('owner');
+  });
+
+  it('refuses revoked, foreign, stale-credential, unsupported bearer and malformed-cookie requests', () => {
+    const headers = { cookie: `${SESSION_COOKIE}=${scopedToken}` };
+    for (const outcome of [
+      scoped({ headers, session: null }), scoped({ headers, householdId: 'b' }), scoped({ headers, revision: 5 }),
+      scoped({ headers, currentMember: { ...membership, ageClass: 'teen' } }),
+      scoped({ headers: { ...headers, authorization: 'Basic ZXhhbXBsZQ==' } }),
+      scoped({ headers: { cookie: `${SESSION_COOKIE}=%E0%A4%A` } }),
+      scoped({ headers: { cookie: `${SESSION_COOKIE}=${token()}` } }),
+    ]) {
+      expect(outcome.next).toHaveBeenCalledWith();
+      expect(outcome.req.user).toBeUndefined();
+    }
   });
 });

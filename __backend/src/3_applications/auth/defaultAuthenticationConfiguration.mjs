@@ -1,5 +1,8 @@
+import { defaultBrowserSessions } from '#domains/access/services/BrowserSessionPolicy.mjs';
+
 export function createDefaultAuthenticationConfiguration(jwtSecret) {
   return {
+    browserSessions: { ...defaultBrowserSessions },
     roles: {
       sysadmin: { apps: ['*'] },
       admin: { apps: ['admin', 'finance', 'config', 'scheduler', 'devices', 'members', 'state-gates'] },

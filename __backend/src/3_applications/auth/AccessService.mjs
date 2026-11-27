@@ -1,0 +1,185 @@
+import { decideAccess } from '#domains/access/services/AccessPolicy.mjs';
+import { AccessDecision } from '#domains/access/value-objects/AccessDecision.mjs';
+import { ResourceRef } from '#domains/access/value-objects/ResourceRef.mjs';
+import { isAccessIdentifier } from '#domains/access/value-objects/Membership.mjs';
+import { EntityNotFoundError } from '#domains/core/errors/index.mjs';
+import { InfrastructureError } from '#system/utils/errors/index.mjs';
+import { ApplicationError } from '#apps/common/errors/ApplicationError.mjs';
+
+const isBiometric = kind => typeof kind === 'string' && kind.startsWith('biometric_');
+const scopeFor = (action, ctx) => action.scope === 'system' ? null : ctx.householdId;
+const makeDecision = (effect, reason, policyRevision = null) => new AccessDecision({ effect, reason, policyRevision });
+
+function requireAllowed(decision) {
+  if (decision.effect === 'allow') return;
+  if (decision.reason === 'foreign_resource') throw new EntityNotFoundError('Resource', 'unresolved');
+  if (decision.effect === 'unavailable') {
+    throw new InfrastructureError('Access service unavailable', { code: decision.reason });
+  }
+  const visible = ['unauthenticated', 'approval_required', 'stale_revision', 'strong_sign_in_required'];
+  const code = visible.includes(decision.reason) ? decision.reason : 'forbidden';
+  throw new ApplicationError('Access refused', { code });
+}
+
+function participantPerson(participant) {
+  const person = participant.person ?? participant;
+  return person.kind === 'user' ? person.id : null;
+}
+
+function audienceFor(projection, ctx) {
+  if (projection.audience === 'room') return Object.freeze({ kind: 'room', roomId: ctx.roomId ?? null });
+  if (projection.audience === 'participants') {
+    return Object.freeze({
+      kind: 'participants',
+      activityId: ctx.activity?.id ?? null,
+      participantPersonIds: Object.freeze((ctx.participants ?? []).map(participantPerson).filter(Boolean)),
+    });
+  }
+  return Object.freeze({ kind: 'actor' });
+}
+
+export class AccessService {
+  constructor({ catalog, policies, memberships, clock, logger, approvals = null, domains = {}, installationAuthority = null }) {
+    Object.assign(this, { catalog, policies, memberships, clock, logger, approvals, domains, installationAuthority });
+  }
+
+  async #evaluate(context, actionId, requestedResource, operationId = null) {
+    const action = this.catalog.action(actionId);
+    if (!action) return { decision: makeDecision('deny', 'unknown_action') };
+    if (!requestedResource) return { action, decision: makeDecision('deny', 'foreign_resource') };
+    const resource = requestedResource instanceof ResourceRef ? requestedResource : new ResourceRef(requestedResource);
+    const scope = scopeFor(action, context);
+    if (scope !== resource.householdId || (action.scope !== 'system' && !scope)) {
+      return { action, resource, decision: makeDecision('deny', 'foreign_resource') };
+    }
+
+    const now = this.clock();
+    const evidence = (context.evidence ?? []).filter(item => !isBiometric(item.kind)
+      && (item.kind !== 'self_claim' || !resource.ownerId
+        || context.participants?.some(person => participantPerson(person) === resource.ownerId)));
+    const input = { action, resource, operationId, approvalId: context.approval ?? null };
+    const working = { ...context, now, evidence, membership: null, installationRoles: [], availableProofs: [] };
+    const result = { action, resource, ctx: working, scope, input };
+    let policy;
+    try {
+      if (context.actor?.kind === 'account') {
+        if (scope !== null) working.membership = this.memberships.forAccount(scope, context.actor.id);
+        else working.installationRoles = this.installationAuthority?.rolesFor(context.actor.id) ?? [];
+      }
+      policy = this.policies.read(scope);
+      if (this.approvals?.inspect && this.approvals?.consume) working.availableProofs = this.approvals.kinds ?? [];
+      let decision = decideAccess(working, action, resource, policy);
+      if (decision.effect !== 'allow' && decision.effect !== 'challenge') return { ...result, decision };
+      if (resource.ownerId) {
+        const subject = this.memberships.member(scope, resource.ownerId);
+        if (!subject?.active || subject.householdId !== scope) {
+          return { ...result, decision: makeDecision('deny', 'foreign_resource', policy.revision) };
+        }
+        result.subject = subject;
+      }
+
+      if (decision.effect === 'challenge' && input.approvalId && operationId) {
+        const proof = await this.approvals.inspect({ ...input, ctx: working, action: action.id, policyRevision: policy.revision });
+        if (proof && working.availableProofs.includes(proof.kind)) {
+          working.evidence = [...working.evidence, proof];
+          result.approverId = proof.approverId;
+          result.requiredApproval = true;
+          decision = decideAccess(working, action, resource, policy);
+        }
+      }
+      if (decision.effect !== 'allow' || !action.policyDomain) return { ...result, decision };
+
+      const evaluator = Object.hasOwn(this.domains, action.policyDomain) ? this.domains[action.policyDomain] : null;
+      if (!evaluator?.check) {
+        return { ...result, decision: makeDecision('unavailable', 'policy_adapter_unavailable', policy.revision) };
+      }
+      const verdict = await evaluator.check({ ...input, ctx: working, action, subject: result.subject ?? null, policy });
+      if (verdict?.allowed === true) return { ...result, decision, validUntil: verdict.validUntil ?? null };
+      return { ...result, decision: makeDecision('deny', 'domain_policy_denied', policy.revision) };
+    } catch (cause) {
+      if (cause.name !== 'InfrastructureError') throw cause;
+      return { ...result, decision: makeDecision('unavailable', 'store_unreadable', policy?.revision) };
+    }
+  }
+
+  #audit(ctx, action, { resource, decision, approverId }) {
+    const id = candidate => isAccessIdentifier(candidate) ? candidate : null;
+    const data = {
+      householdId: id(ctx.householdId), actorKind: id(ctx.actor?.kind), actorId: id(ctx.actor?.id),
+      action: id(action), resourceType: id(resource?.type), resourceId: id(resource?.id),
+      subjectPersonId: id(resource?.ownerId), approverId: id(approverId),
+      effect: decision.effect, reason: decision.reason, policyRevision: decision.policyRevision,
+    };
+    if (decision.effect === 'allow') {
+      if (this.logger?.sampled) this.logger.sampled('access.decision', data, { level: 'debug', maxPerMinute: 120 });
+      else this.logger?.debug?.('access.decision', data);
+    } else {
+      this.logger?.info?.('access.decision', data);
+    }
+  }
+
+  #assertFresh(result) {
+    const { ctx, action, resource, scope, decision, subject, validUntil } = result;
+    const now = this.clock();
+    const policy = this.policies.read(scope);
+    if (policy.revision !== decision.policyRevision || (validUntil !== null && validUntil !== undefined && validUntil <= now)) {
+      throw new ApplicationError('Access decision changed', { code: 'stale_revision' });
+    }
+    let membership = null;
+    let installationRoles = [];
+    if (ctx.actor.kind === 'account') {
+      if (scope !== null) membership = this.memberships.forAccount(scope, ctx.actor.id);
+      else installationRoles = this.installationAuthority?.rolesFor(ctx.actor.id) ?? [];
+    }
+    const currentSubject = subject && this.memberships.member(scope, resource.ownerId);
+    if (ctx.membership?.revision !== membership?.revision || (subject && subject.revision !== currentSubject?.revision)) {
+      throw new ApplicationError('Access decision changed', { code: 'stale_revision' });
+    }
+    requireAllowed(decideAccess({ ...ctx, now, membership, installationRoles }, action, resource, policy));
+  }
+
+  async authorize(ctx, action, resource) {
+    const evaluated = await this.#evaluate(ctx, action, resource);
+    this.#audit(ctx, action, evaluated);
+    return evaluated.decision;
+  }
+
+  async resolveDataContext(ctx, action, resource, projectionId) {
+    const projection = this.catalog.projection(action, projectionId);
+    if (!projection) {
+      const decision = makeDecision('deny', 'unregistered_projection');
+      this.#audit(ctx, action, { decision });
+      requireAllowed(decision);
+    }
+
+    const result = await this.#evaluate(ctx, action, resource);
+    if (result.decision.effect === 'allow' && projection.permits
+      && !await projection.permits({ ctx: result.ctx, resource: result.resource, subject: result.subject ?? null })) {
+      result.decision = makeDecision('deny', 'forbidden', result.decision.policyRevision);
+    }
+    this.#audit(ctx, action, result);
+    requireAllowed(result.decision);
+    this.#assertFresh(result);
+    return Object.freeze({
+      householdId: result.scope, actor: Object.freeze({ kind: ctx.actor.kind, id: ctx.actor.id }),
+      subjectPersonId: result.resource.ownerId, resource: result.resource, audience: audienceFor(projection, result.ctx),
+      projectionId: projection.id, policyRevision: result.decision.policyRevision,
+    });
+  }
+
+  async runAuthorized({ ctx, action, resource, operationId = null }, effect) {
+    const result = await this.#evaluate(ctx, action, resource, operationId);
+    this.#audit(ctx, action, result);
+    requireAllowed(result.decision);
+    this.#assertFresh(result);
+    if (result.requiredApproval) {
+      const proof = await this.approvals.consume({
+        ...result.input, ctx: result.ctx, action, policyRevision: result.decision.policyRevision,
+      });
+      this.#assertFresh(result);
+      if (proof?.status === 'replay') return proof.result;
+      if (proof?.status !== 'consumed') requireAllowed(makeDecision('challenge', 'approval_required', result.decision.policyRevision));
+    }
+    return effect({ ctx: result.ctx, resource: result.resource, decision: result.decision });
+  }
+}

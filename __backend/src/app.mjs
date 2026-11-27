@@ -246,6 +246,8 @@ import { AdminNotificationOperations } from '#apps/admin/AdminNotificationOperat
 import { DeviceRemoteAdministrationService } from '#apps/admin/DeviceRemoteAdministrationService.mjs';
 import { ListManagementService } from "../../__capabilities/content-catalog/server/application/services/ListManagementService.mjs";
 import { HouseholdContextService } from '#apps/common/context/HouseholdContextService.mjs';
+import { resolveHousehold } from '#domains/access/services/HouseholdResolution.mjs';
+import { createScopedAuthRuntime } from '#composition/access/scopedAuth.mjs';
 import { YamlListDatastore } from "../../__capabilities/content-catalog/server/adapters/persistence/YamlListDatastore.mjs";
 import { ListConfigCodec } from "../../__capabilities/content-catalog/server/adapters/providers/list/ListConfigCodec.mjs";
 
@@ -691,6 +693,12 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const authConfig = withApprovalsAuthenticationConfiguration(withDeviceTrustAuthenticationConfiguration(withLocationAuthenticationConfiguration(withStateGatesAuthenticationConfiguration(dataService.system.read('config/auth') || {}))));
   const jwtSecret = authConfig?.jwt?.secret || '';
   const jwtConfig = authConfig?.jwt || { issuer: 'daylight-station', expiry: '10y', algorithm: 'HS256' };
+  const scopedHouseholds = configService.getAllHouseholdIds().filter(id => (
+    authConfig.iam?.households?.[id]?.sessions === 'scoped'
+  ));
+  const scopedAuthRuntime = scopedHouseholds.length ? createScopedAuthRuntime({
+    configService, dataService, enabledHouseholds: scopedHouseholds, logger: rootLogger.child({ module: 'access' }),
+  }) : null;
 
   // 0. Request logging, ahead of the auth pipeline on purpose: a request the
   // permission gate rejects is still a request, and a 403 storm is a signal we
@@ -722,6 +730,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   app.use('/api/v1', householdResolver({
     domainConfig,
     householdContext,
+    resolveHousehold,
+    configuredHouseholds: configService.getAllHouseholdIds(),
     observe: accessObservation?.recordResolution,
   }));
 
@@ -730,10 +740,12 @@ export async function createApp({ server, logger, configPaths, configExists, ena
 
   // 3. tokenResolver parses JWT, merges roles
   const { DataServiceAuthSessionStore } = await import('#adapters/auth/DataServiceAuthSessionStore.mjs');
-  const authSessionStore = new DataServiceAuthSessionStore({
+  const authSessionStore = scopedAuthRuntime?.sessionStore ?? new DataServiceAuthSessionStore({
     dataService, logger: rootLogger.child({ module: 'auth-sessions' }),
   });
-  app.use('/api/v1', tokenResolver({ jwtSecret, jwtConfig, sessionStore: authSessionStore }));
+  app.use('/api/v1', tokenResolver({
+    jwtSecret, jwtConfig, sessionStore: authSessionStore, scopedSessions: scopedAuthRuntime?.tokenOptions,
+  }));
 
   // 3b. screenIdentityResolver: screens never sign in. A declared screen (devices.yml,
   //     the Fleet rule `content_control || fleet === true`) sending its fleet device id
@@ -5017,6 +5029,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     jwtSecret,
     jwtConfig,
     sessionStore: authSessionStore,
+    scopedAuth: scopedAuthRuntime?.routes,
     authPublicContext: new AuthPublicContextService({
       defaultHouseholdId: () => configService.getDefaultHouseholdId(),
       readHousehold: () => dataService.household.read('household') || {},

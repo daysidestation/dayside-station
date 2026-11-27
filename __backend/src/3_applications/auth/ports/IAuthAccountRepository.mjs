@@ -1,4 +1,8 @@
 export class IAuthAccountRepository {
+  readLegacyIdentity(_username) { throw new Error('IAuthAccountRepository.readLegacyIdentity must be implemented'); }
+  credentialFor(_accountId) { throw new Error('IAuthAccountRepository.credentialFor must be implemented'); }
+  seedCredential(_accountId, _passwordDigest) { throw new Error('IAuthAccountRepository.seedCredential must be implemented'); }
+  replaceCredential(_accountId, _expectedRevision, _credential) { throw new Error('IAuthAccountRepository.replaceCredential must be implemented'); }
   listAccounts() { throw new Error('IAuthAccountRepository.listAccounts must be implemented'); }
   getAccount(_username) { throw new Error('IAuthAccountRepository.getAccount must be implemented'); }
   createOwner(_owner) { throw new Error('IAuthAccountRepository.createOwner must be implemented'); }
