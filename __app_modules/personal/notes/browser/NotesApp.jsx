@@ -18,6 +18,7 @@ let _logger;
 const logger = () => (_logger ??= getLogger().child({ component: 'notes' }));
 
 const RETRY_SECONDS = [2, 4, 8, 30];
+const INBOX = 'Inbox';
 const SEARCH_DEBOUNCE_MS = 250;
 const MISSING_WORDS = {
   data_api_url: 'the Joplin address',
@@ -47,6 +48,11 @@ export default function NotesApp({ capture: sharedDraft } = {}) {
   const { key: locationKey } = useLocation();
   const handledCapture = useRef(null);
   const [notes, setNotes] = useState(null);
+  // The whole list, kept apart from search results so the rail counts never shrink during a search.
+  const [allNotes, setAllNotes] = useState(null);
+  const allNotesStale = useRef(false);
+  const [creatingInbox, setCreatingInbox] = useState(false);
+  const [inboxError, setInboxError] = useState(null);
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [folder, setFolder] = useState('');
@@ -88,15 +94,23 @@ export default function NotesApp({ capture: sharedDraft } = {}) {
     let timer = null;
     let attempt = 0;
     setLoadIssue(null);
+    const sorted = list => list.notes.toSorted((a, b) => b.updated_time - a.updated_time);
     const load = () => {
+      // A search only refetches the whole list when a save or trash has changed it.
+      const refreshAll = query && allNotesStale.current;
       Promise.all([
         DaysideAPI(path, {}, 'GET', { signal: controller.signal }),
         DaysideAPI(`${base}/notebooks`, {}, 'GET', { signal: controller.signal }),
-      ]).then(([list, folders]) => {
+        refreshAll ? DaysideAPI(base, {}, 'GET', { signal: controller.signal }) : null,
+      ]).then(([list, folders, whole]) => {
         if (controller.signal.aborted) return;
         if (attempt) logger().info('notes.load.recovered', { attempts: attempt });
         setLoadIssue(null);
-        setNotes(list.notes.toSorted((a, b) => b.updated_time - a.updated_time));
+        setNotes(sorted(list));
+        if (!query || whole) {
+          setAllNotes(sorted(whole ?? list));
+          allNotesStale.current = false;
+        }
         setNotebooks(folders.notebooks);
       }).catch(error => {
         if (controller.signal.aborted || error?.name === 'AbortError') return;
@@ -180,6 +194,33 @@ export default function NotesApp({ capture: sharedDraft } = {}) {
     }
   }
 
+  /**
+   * Make the Inbox notebook (the server answers an existing one rather than a
+   * second), then write in it: into the open draft when there is one, else a new note.
+   */
+  async function createInbox() {
+    if (creatingInbox) return;
+    setCreatingInbox(true);
+    setInboxError(null);
+    try {
+      const { notebook, created } = await DaysideAPI(`${base}/notebooks`, { title: INBOX }, 'POST');
+      logger().info('notes.notebook.created', { reused: !created });
+      setNotebooks(list => (list?.some(item => item.id === notebook.id) ? list : [...(list ?? []), notebook]));
+      if (draft) setDraft(current => ({ ...current, parent_id: notebook.id }));
+      else {
+        resetReader();
+        setNote(null);
+        editDraft({ title: '', body: '', parent_id: notebook.id });
+      }
+      setRevision(value => value + 1);
+    } catch (error) {
+      logger().warn('notes.notebook.create.failed', { status: error?.status ?? null });
+      setInboxError("Couldn't create the Inbox. Try again.");
+    } finally {
+      setCreatingInbox(false);
+    }
+  }
+
   function newNote() {
     if (!leaveEditor()) return;
     resetReader();
@@ -196,6 +237,7 @@ export default function NotesApp({ capture: sharedDraft } = {}) {
       const saved = await DaysideAPI(note ? notePath(note.id) : base, draft, note ? 'PUT' : 'POST');
       setNote(saved);
       setDraft(null);
+      allNotesStale.current = true;
       setRevision(value => value + 1);
     } catch (error) {
       setActionError(error);
@@ -211,6 +253,7 @@ export default function NotesApp({ capture: sharedDraft } = {}) {
     try {
       await DaysideAPI(notePath(note.id), {}, 'DELETE');
       setNote(null);
+      allNotesStale.current = true;
       setRevision(value => value + 1);
     } catch (error) {
       setActionError(error);
@@ -240,6 +283,14 @@ export default function NotesApp({ capture: sharedDraft } = {}) {
     </section></AppChrome>;
   }
 
+  if (notebooks?.length === 0 && !draft) {
+    return <AppChrome title="Notes"><section className="notes-app notes-app--blocked" aria-label="Joplin notes">
+      <ReaderMessage title="Start your notes" hint="Every note lives in a notebook, and there are none yet."
+        action={{ label: 'Create Inbox and write a note', onClick: createInbox, primary: true, icon: 'plus', busy: creatingInbox }}
+        error={inboxError} />
+    </section></AppChrome>;
+  }
+
   const empty = !visibleNotes ? null
     : !visibleNotes.length ? (query || folder
       ? { title: 'No notes found', hint: query ? `Nothing matches “${query}”.` : 'This notebook is empty.' }
@@ -247,7 +298,7 @@ export default function NotesApp({ capture: sharedDraft } = {}) {
     : { title: 'Select a note', hint: 'Choose a note from the list, or press / to search.' };
 
   return <AppChrome title="Notes"><section className="notes-app" aria-label="Joplin notes">
-    <NotebookRail notebooks={notebooks} notes={notes} folder={folder} onSelect={id => {
+    <NotebookRail notebooks={notebooks} notes={allNotes ?? notes} folder={folder} onSelect={id => {
       logger().debug('notes.notebook.select', { all: !id });
       setFolder(id);
     }} />
@@ -265,7 +316,7 @@ export default function NotesApp({ capture: sharedDraft } = {}) {
       notebookName={notebookName}
       onOpen={openNote}
       onNew={newNote}
-      newDisabled={!notebooks?.length || busy} />
+      newDisabled={busy} />
     <NoteReader
       draft={draft}
       onDraftChange={setDraft}
@@ -278,6 +329,9 @@ export default function NotesApp({ capture: sharedDraft } = {}) {
       note={note}
       actionError={actionError}
       notebookOptions={notebookOptions}
+      onCreateInbox={createInbox}
+      creatingInbox={creatingInbox}
+      inboxError={inboxError}
       notebookName={notebookName}
       sourceHref={sourceHref}
       onEdit={() => {

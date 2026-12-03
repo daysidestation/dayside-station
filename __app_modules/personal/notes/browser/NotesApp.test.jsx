@@ -95,7 +95,7 @@ it.each(['https://example.org/article', 'file:///article', undefined])(
   async sourceUrl => {
     const clip = { id: 'clip', title: 'A clipped article', body: 'A **distinctive phrase**.', source_url: sourceUrl };
     DaysideAPI.mockImplementation(async path => {
-      if (path.endsWith('/notebooks')) return { notebooks: [] };
+      if (path.endsWith('/notebooks')) return { notebooks: [{ id: 'home', title: 'Home' }] };
       if (path.endsWith('/clip')) return clip;
       return { notes: path.endsWith('?q=distinctive') ? [clip] : [] };
     });
@@ -181,11 +181,11 @@ describe('load failures never show a raw error', () => {
     }
   });
 
-  it('an empty connected notebook list invites a first note', async () => {
+  it('an empty connected notebook list invites a first notebook', async () => {
     DaysideAPI.mockImplementation(async path => path.endsWith('/notebooks') ? { notebooks: [] } : { notes: [] });
     mount();
-    expect(await screen.findByText('No notes yet')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'New note' })).toBeVisible();
+    expect(await screen.findByText('Start your notes')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Create Inbox and write a note' })).toBeVisible();
     noHttp();
   });
 });
@@ -297,5 +297,130 @@ describe('three-pane layout, search as you type, one primary action', () => {
     const reader = screen.getByRole('region', { name: 'Reader' });
     expect(await within(reader).findByText('No notes yet')).toBeVisible();
     expect(screen.getAllByText(/Select a note|No notes/)).toHaveLength(1);
+  });
+});
+
+/** Every disabled control on the page carries a visible reason (or shows it is busy). */
+function expectDisabledHaveReasons() {
+  const disabled = [...document.querySelectorAll('button:disabled, input:disabled, select:disabled, textarea:disabled')]
+    .filter(control => control.getAttribute('aria-busy') !== 'true');
+  for (const control of disabled) {
+    const ids = control.getAttribute('aria-describedby')?.split(/\s+/) ?? [];
+    const reason = ids.map(id => document.getElementById(id)?.textContent.trim()).filter(Boolean).join(' ');
+    expect(reason, `${control.outerHTML} has no reason`).not.toBe('');
+  }
+}
+
+describe('empty and first-run states', () => {
+  const inbox = { id: 'c'.repeat(32), title: 'Inbox', parent_id: '' };
+  const mount = (entry = '/notes') => render(<MemoryRouter initialEntries={[entry]}><NotesApp /></MemoryRouter>);
+  beforeEach(() => { DaysideAPI.mockReset(); Object.values(logs).forEach(f => f.mockClear()); });
+
+  it('with no notebooks shows one centred start message whose button makes the Inbox and opens the editor in it', async () => {
+    let notebooks = [];
+    DaysideAPI.mockImplementation(async (path, data, method) => {
+      if (path.endsWith('/notebooks') && method === 'POST') {
+        notebooks = [inbox];
+        return { notebook: inbox, created: true };
+      }
+      if (path.endsWith('/notebooks')) return { notebooks };
+      return { notes: [] };
+    });
+    mount();
+    expect(await screen.findByText('Start your notes')).toBeVisible();
+    expect(screen.getAllByText(/Start your notes|No notes yet|Select a note/)).toHaveLength(1);
+    expect(screen.queryByRole('navigation', { name: 'Notebooks' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'New note' })).toBeNull();
+    const start = screen.getByRole('button', { name: 'Create Inbox and write a note' });
+    expect(start).toHaveClass('ds-touch--primary');
+    expect(start).toHaveAttribute('data-density', 'compact');
+    expect(document.querySelectorAll('.ds-touch--primary')).toHaveLength(1);
+    expectDisabledHaveReasons();
+
+    fireEvent.click(start);
+    expect(await screen.findByLabelText('Title')).toHaveValue('');
+    expect(screen.getByLabelText('Notebook')).toHaveValue(inbox.id);
+    const posts = DaysideAPI.mock.calls.filter(([, , method]) => method === 'POST');
+    expect(posts).toEqual([['/api/v1/notes/notebooks', { title: 'Inbox' }, 'POST']]);
+    expect(logs.info).toHaveBeenCalledWith('notes.notebook.created', { reused: false });
+    expectDisabledHaveReasons();
+  });
+
+  it('says why when the Inbox could not be made, and lets the button be pressed again', async () => {
+    DaysideAPI.mockImplementation(async (path, data, method) => {
+      if (method === 'POST') throw httpError(502);
+      return path.endsWith('/notebooks') ? { notebooks: [] } : { notes: [] };
+    });
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Create Inbox and write a note' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't create the Inbox. Try again.");
+    expect(screen.getByRole('button', { name: 'Create Inbox and write a note' })).toBeEnabled();
+    expect(document.body.textContent).not.toMatch(/HTTP/);
+  });
+
+  it('with notebooks but no notes says "No notes yet" beside an enabled + New note', async () => {
+    DaysideAPI.mockImplementation(async path => path.endsWith('/notebooks') ? { notebooks: [inbox] } : { notes: [] });
+    mount();
+    const reader = await screen.findByRole('region', { name: 'Reader' });
+    expect(await within(reader).findByText('No notes yet')).toBeVisible();
+    const button = screen.getByRole('button', { name: 'New note' });
+    expect(button).toBeEnabled();
+    expect(button.querySelector('svg')).not.toBeNull();
+    expectDisabledHaveReasons();
+    fireEvent.click(button);
+    expect(screen.getByLabelText('Notebook')).toHaveValue(inbox.id);
+  });
+
+  it('gives a disabled Save its reason line, and the reason follows the draft', async () => {
+    DaysideAPI.mockImplementation(async path => path.endsWith('/notebooks') ? { notebooks: [inbox] } : { notes: [] });
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'New note' }));
+    const save = screen.getByRole('button', { name: 'Save' });
+    expect(save).toBeDisabled();
+    expect(screen.getByText('Add a title to save.')).toBeVisible();
+    expectDisabledHaveReasons();
+    fireEvent.change(screen.getByLabelText('Notebook'), { target: { value: '' } });
+    expect(screen.getByText('Add a title and choose a notebook to save.')).toBeVisible();
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Hello' } });
+    expect(screen.getByText('Choose a notebook to save.')).toBeVisible();
+    expectDisabledHaveReasons();
+    fireEvent.change(screen.getByLabelText('Notebook'), { target: { value: inbox.id } });
+    expect(save).toBeEnabled();
+    expect(screen.queryByText(/to save\.$/)).toBeNull();
+  });
+
+  it('a URL capture with no notebooks offers to make the Inbox without losing the draft', async () => {
+    DaysideAPI.mockImplementation(async (path, data, method) => {
+      if (method === 'POST') return { notebook: inbox, created: false };
+      return path.endsWith('/notebooks') ? { notebooks: [] } : { notes: [] };
+    });
+    mount('/notes?new=https%3A%2F%2Fexample.org');
+    expect(await screen.findByLabelText('Markdown')).toHaveValue('https://example.org');
+    expect(screen.getByText('There are no notebooks yet. Create the Inbox to save.')).toBeVisible();
+    expectDisabledHaveReasons();
+    fireEvent.click(screen.getByRole('button', { name: 'Create Inbox' }));
+    await waitFor(() => expect(screen.getByLabelText('Notebook')).toHaveValue(inbox.id));
+    expect(screen.getByLabelText('Markdown')).toHaveValue('https://example.org');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    expect(logs.info).toHaveBeenCalledWith('notes.notebook.created', { reused: true });
+  });
+
+  it('keeps the rail counts from the whole list while a search is narrowing it', async () => {
+    const notes = [
+      { id: 'n1', title: 'Groceries', parent_id: inbox.id, updated_time: 2 },
+      { id: 'n2', title: 'Bread', parent_id: inbox.id, updated_time: 1 },
+    ];
+    DaysideAPI.mockImplementation(async path => {
+      if (path.endsWith('/notebooks')) return { notebooks: [inbox] };
+      const q = new URL(path, 'http://x').searchParams.get('q');
+      return { notes: q ? notes.filter(item => item.title.toLowerCase().includes(q)) : notes };
+    });
+    mount();
+    const rail = await screen.findByRole('navigation', { name: 'Notebooks' });
+    await screen.findByText('Groceries');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'bread' } });
+    await waitFor(() => expect(screen.queryByText('Groceries')).toBeNull());
+    expect(within(rail).getByRole('button', { name: /All notes\s*2/ })).toBeVisible();
+    expect(within(rail).getByRole('button', { name: /Inbox\s*2/ })).toBeVisible();
   });
 });

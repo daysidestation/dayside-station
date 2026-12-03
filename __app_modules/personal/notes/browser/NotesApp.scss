@@ -230,6 +230,11 @@
   &__state-icon { color: var(--ds-text-low); }
 
   &__alert { margin: 0 0 var(--ds-space-lg); color: var(--ds-danger); font-size: var(--ds-type-detail); }
+  &__alert--centred { margin: 0; }
+  // The reason line sits just under the buttons it explains: undo the actions'
+  // bottom margin and the editor grid's gap (grid margins never collapse).
+  &__reason { margin: calc(var(--ds-space-sm) - 2 * var(--ds-space-lg)) 0 0; color: var(--ds-text-mid); font-size: var(--ds-type-detail); }
+  &__icon-action .ds-touch__label { display: inline-flex; align-items: center; gap: var(--ds-space-sm); }
 
   // The note's own title leads; Markdown headings step down from it, all from the heading token.
   &__title { margin: 0; font-size: calc(var(--ds-type-heading) * 1.5); font-weight: 700; line-height: 1.25; }

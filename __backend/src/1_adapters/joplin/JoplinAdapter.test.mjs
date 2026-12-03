@@ -63,3 +63,13 @@ it('requests the Markdown body and source URL when opening an article clip', asy
   const fields = fetch.mock.calls[0][0].searchParams.get('fields').split(',');
   expect(fields).toEqual(expect.arrayContaining(['body', 'source_url']));
 });
+
+it('creates a notebook as a Joplin folder with only a title', async () => {
+  const fetch = vi.fn(async () => Response.json({ id: 'f'.repeat(32), title: 'Inbox', parent_id: '' }))
+  const adapter = new JoplinAdapter({ ...options, fetch })
+  expect(await adapter.createNotebook({ title: 'Inbox', extra: 1 })).toEqual({ id: 'f'.repeat(32), title: 'Inbox', parent_id: '' })
+  const [[url, request]] = fetch.mock.calls
+  expect(url.pathname).toBe('/folders')
+  expect(request.method).toBe('POST')
+  expect(JSON.parse(request.body)).toEqual({ title: 'Inbox' })
+})

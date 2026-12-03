@@ -1,6 +1,6 @@
 import express from 'express';
 import request from 'supertest';
-import { expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createNotesRouter } from './notes.mjs';
 
 it('503 names the missing settings but no values', async () => {
@@ -36,4 +36,53 @@ it('allows only the signed-in Joplin owner to write and forwards only note field
   expect(adapter.updateNote).toHaveBeenCalledWith(id, saved);
   await request(app).delete('/notes/' + id + '?permanent=1').set('x-test-user', 'owner').expect(200, { trashed: true });
   expect(adapter.trashNote).toHaveBeenCalledWith(id);
+});
+
+describe('POST /notes/notebooks', () => {
+  const inbox = { id: 'c'.repeat(32), title: 'Inbox', parent_id: '' };
+  const mount = adapter => {
+    const app = express();
+    app.use(express.json());
+    app.use((req, _res, next) => {
+      if (req.get('x-test-user')) req.user = { sub: req.get('x-test-user') };
+      next();
+    });
+    app.use('/notes', createNotesRouter({ adapter, owner: 'owner' }));
+    return app;
+  };
+
+  it('creates a top-level notebook for the signed-in owner only', async () => {
+    const adapter = {
+      listNotebooks: vi.fn(async () => [{ id: 'd'.repeat(32), title: 'Inbox', parent_id: 'e'.repeat(32) }]),
+      createNotebook: vi.fn(async ({ title }) => ({ ...inbox, title, created_time: 1 })),
+    };
+    const app = mount(adapter);
+    await request(app).post('/notes/notebooks').send({ title: 'Inbox' }).expect(401);
+    await request(app).post('/notes/notebooks').set('x-test-user', 'other').send({ title: 'Inbox' }).expect(403);
+    expect(adapter.createNotebook).not.toHaveBeenCalled();
+
+    const res = await request(app).post('/notes/notebooks').set('x-test-user', 'owner')
+      .send({ title: '  Inbox  ', parent_id: 'x' }).expect(201);
+    expect(res.body).toEqual({ notebook: inbox, created: true });
+    expect(adapter.createNotebook).toHaveBeenCalledWith({ title: 'Inbox' });
+  });
+
+  it('reuses an existing top-level notebook of the same title instead of making a second', async () => {
+    const adapter = { listNotebooks: vi.fn(async () => [inbox]), createNotebook: vi.fn() };
+    const res = await request(mount(adapter)).post('/notes/notebooks').set('x-test-user', 'owner')
+      .send({ title: 'Inbox' }).expect(200);
+    expect(res.body).toEqual({ notebook: inbox, created: false });
+    expect(adapter.createNotebook).not.toHaveBeenCalled();
+  });
+
+  it.each([{}, { title: '   ' }, { title: 7 }, { title: 'x'.repeat(201) }])('rejects %j', async body => {
+    const adapter = { listNotebooks: vi.fn(), createNotebook: vi.fn() };
+    await request(mount(adapter)).post('/notes/notebooks').set('x-test-user', 'owner').send(body).expect(400);
+    expect(adapter.createNotebook).not.toHaveBeenCalled();
+  });
+
+  it('answers 502 when Joplin refuses', async () => {
+    const adapter = { listNotebooks: vi.fn(async () => []), createNotebook: vi.fn(async () => { throw new Error('down'); }) };
+    await request(mount(adapter)).post('/notes/notebooks').set('x-test-user', 'owner').send({ title: 'Inbox' }).expect(502);
+  });
 });

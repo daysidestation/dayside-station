@@ -35,6 +35,19 @@ export function createNotesRouter({ adapter, owner, missing = [] }) {
     res.json({ notes });
   }));
   router.get('/notebooks', handle(async (_req, res) => res.json({ notebooks: await adapter.listNotebooks() })));
+  // Create a top-level notebook. An existing top-level notebook with the same
+  // title is answered instead, so a second "Inbox" is never made.
+  router.post('/notebooks', handle(async (req, res) => {
+    const { title } = req.body ?? {};
+    if (typeof title !== 'string' || !title.trim() || title.trim().length > 200) {
+      return res.status(400).json({ error: 'A notebook title is required' });
+    }
+    const name = title.trim();
+    const existing = (await adapter.listNotebooks()).find(item => !item.parent_id && item.title === name);
+    if (existing) return res.json({ notebook: existing, created: false });
+    const made = await adapter.createNotebook({ title: name });
+    return res.status(201).json({ notebook: { id: made.id, title: made.title ?? name, parent_id: made.parent_id || '' }, created: true });
+  }));
   router.get('/:id', handle(async (req, res) => res.json(await adapter.getNote(req.params.id))));
 
   const write = handle(async (req, res) => {
