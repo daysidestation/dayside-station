@@ -431,8 +431,8 @@ describe('editor and reader polish', () => {
   const note = { id: 'n1', title: longTitle, parent_id: 'home', updated_time: 2, body: 'x'.repeat(400), source_url: 'https://example.org/a' };
   const mount = () => render(<MemoryRouter><NotesApp /></MemoryRouter>);
   beforeEach(() => {
-    DaylightAPI.mockReset();
-    DaylightAPI.mockImplementation(async (path, data, method) => {
+    DaysideAPI.mockReset();
+    DaysideAPI.mockImplementation(async (path, data, method) => {
       if (path.endsWith('/notebooks')) return { notebooks: [home] };
       if (method === 'DELETE') return {};
       if (path.endsWith('/n1')) return note;
@@ -488,7 +488,7 @@ describe('editor and reader polish', () => {
     expect(screen.getByRole('form', { name: 'Edit note' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     fireEvent.click(within(reader).getByRole('button', { name: 'Move to Trash' }));
-    await waitFor(() => expect(DaylightAPI.mock.calls.some(([, , method]) => method === 'DELETE')).toBe(true));
+    await waitFor(() => expect(DaysideAPI.mock.calls.some(([, , method]) => method === 'DELETE')).toBe(true));
   });
 
   it('ellipsizes a long title in the list', async () => {
@@ -533,11 +533,29 @@ describe('editor and reader polish', () => {
     });
 
     it('says "No notes yet" in the list when there is nothing to show', async () => {
-      DaylightAPI.mockImplementation(async path => path.endsWith('/notebooks') ? { notebooks: [home] } : { notes: [] });
+      DaysideAPI.mockImplementation(async path => path.endsWith('/notebooks') ? { notebooks: [home] } : { notes: [] });
       mount();
       const list = screen.getByRole('region', { name: 'Note list' });
       expect(await within(list).findByText('No notes yet')).toBeVisible();
       expect(screen.getAllByText(/Select a note|No notes/)).toHaveLength(1);
     });
   });
+});
+
+it('marks the list busy, never silently disabled, while a save is running', async () => {
+  let release;
+  DaysideAPI.mockReset();
+  DaysideAPI.mockImplementation(async (path, data, method) => {
+    if (path.endsWith('/notebooks')) return { notebooks: [{ id: 'home', title: 'Home' }] };
+    if (method === 'POST') return new Promise(resolve => { release = () => resolve({ id: 'new', ...data }); });
+    return { notes: [{ id: 'n1', title: 'Groceries', parent_id: 'home', updated_time: 1 }] };
+  });
+  render(<MemoryRouter><NotesApp /></MemoryRouter>);
+  fireEvent.click(await screen.findByRole('button', { name: 'New note' }));
+  fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Busy' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'New note' })).toHaveAttribute('aria-busy', 'true'));
+  expect(screen.getByRole('button', { name: /Groceries/ })).toHaveAttribute('aria-busy', 'true');
+  expectDisabledHaveReasons();
+  await act(async () => release());
 });

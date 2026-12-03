@@ -58,7 +58,7 @@ export default function NoteReader({
         <div className="notes-reader__tools">
           {!notebookOptions.length && <Button variant="secondary" density="compact" className="notes-reader__icon-action"
             busy={creatingInbox} onClick={onCreateInbox}><UiIcon name="plus" />Create Inbox</Button>}
-          <Button variant="secondary" density="compact" disabled={busy} onClick={onCancel}>Cancel</Button>
+          <Button variant="secondary" density="compact" busy={busy} onClick={onCancel}>Cancel</Button>
           <Button type="submit" density="compact" busy={busy} disabled={!!reason}
             aria-describedby={reason ? reasonId : undefined}>Save</Button>
         </div>
@@ -68,17 +68,17 @@ export default function NoteReader({
         {actionError && <p role="alert" className="notes-reader__alert">{actionError.message}</p>}
         {inboxError && !notebookOptions.length && <p role="alert" className="notes-reader__alert">{inboxError}</p>}
         <input className="ds-input notes-reader__title-field" aria-label="Title" placeholder="Title" required
-          value={draft.title} disabled={busy} onChange={event => onDraftChange({ ...draft, title: event.target.value })} />
+          value={draft.title} disabled={busy} aria-busy={busy || undefined} onChange={event => onDraftChange({ ...draft, title: event.target.value })} />
         <label className="notes-reader__field">
           <span className="notes-reader__field-label">Notebook</span>
-          <Select density="compact" required value={draft.parent_id} disabled={busy}
+          <Select density="compact" required value={draft.parent_id} disabled={busy} aria-busy={busy || undefined}
             onChange={event => onDraftChange({ ...draft, parent_id: event.target.value })}>
             <option value="">Choose a notebook</option>
             {notebookOptions}
           </Select>
         </label>
         <textarea className="ds-input notes-reader__source" aria-label="Markdown" placeholder="Write in Markdown"
-          value={draft.body} disabled={busy} onChange={event => onDraftChange({ ...draft, body: event.target.value })} />
+          value={draft.body} disabled={busy} aria-busy={busy || undefined} onChange={event => onDraftChange({ ...draft, body: event.target.value })} />
       </div>
     </form> : opening ? <>
       {back && <header className="notes-reader__header">{back}</header>}

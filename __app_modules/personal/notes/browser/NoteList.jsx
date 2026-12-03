@@ -26,7 +26,7 @@ const NoteList = forwardRef(function NoteList({
       <div className="notes-list__heading">
         {picker ?? <h2 className="notes-list__title">{title}</h2>}
         <Button density="compact" variant={newPrimary ? 'primary' : 'secondary'} className="notes-list__new"
-          onClick={onNew} disabled={newDisabled}>
+          onClick={onNew} busy={newDisabled}>
           <UiIcon name="plus" />New note
         </Button>
       </div>
@@ -50,7 +50,7 @@ const NoteList = forwardRef(function NoteList({
     {loading ? <LoadingState label="notes" className="notes-list__loading" />
       : notes?.length ? <ul ref={listRef} className="notes-list__items" onKeyDown={arrows}>
         {notes.map(item => <li key={item.id}>
-          <Button bare className="notes-list__item" disabled={busy}
+          <Button bare className="notes-list__item" busy={busy}
             aria-current={selectedId === item.id ? 'true' : undefined} onClick={() => onOpen(item.id)}>
             <span className="notes-list__item-title">{item.title || 'Untitled'}</span>
             <span className="notes-list__item-meta">
