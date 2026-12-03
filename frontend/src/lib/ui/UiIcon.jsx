@@ -2,7 +2,7 @@ import { useState } from 'react';
 import {
   IconAdjustmentsHorizontal, IconBrain, IconCalendarEvent, IconCar, IconChartLine, IconChevronLeft, IconDiamond,
   IconDeviceTv, IconDoor, IconFolder, IconGasStation, IconHeart, IconLayoutGrid,
-  IconMapPin, IconMaximize, IconMessageCircle, IconPlayerPauseFilled, IconPlayerPlayFilled,
+  IconMapPin, IconMaximize, IconMessageCircle, IconNotebook, IconNotes, IconPlayerPauseFilled, IconPlayerPlayFilled,
   IconPlus, IconSearch, IconShield, IconTarget,
   IconTimeline, IconTool, IconVideo, IconX, IconDashboard,
 } from '@tabler/icons-react';
@@ -23,6 +23,8 @@ const icons = {
   heart: IconHeart,
   home: IconDoor,
   mosaic: IconLayoutGrid,
+  notebook: IconNotebook,
+  notes: IconNotes,
   pause: IconPlayerPauseFilled,
   pin: IconMapPin,
   plus: IconPlus,

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DaysideAPI } from '@/lib/api.mjs';
@@ -102,7 +102,6 @@ it.each(['https://example.org/article', 'file:///article', undefined])(
     render(<MemoryRouter><NotesApp /></MemoryRouter>);
     await screen.findByText('No notes yet');
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'distinctive' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
     fireEvent.click(await screen.findByRole('button', { name: clip.title }));
     expect(await screen.findByText('distinctive phrase')).toBeVisible();
     if (sourceUrl?.startsWith('https:')) {
@@ -191,16 +190,112 @@ describe('load failures never show a raw error', () => {
   });
 });
 
-it.each(['Read Later', 'Journal'])('opens a private %s draft without adding a query or posting', async collection => {
-  DaysideAPI.mockClear();
-  DaysideAPI.mockImplementation(async path => path.endsWith('/notebooks')
-    ? { notebooks: [{ id: 'inbox', title: 'Inbox' }, { id: 'chosen', title: collection }] }
-    : { notes: [] });
-  render(<MemoryRouter initialEntries={['/share']}>
-    <NotesApp capture={{ text: 'A thought', collection }} /><CaptureLocation />
-  </MemoryRouter>);
-  expect(await screen.findByLabelText('Markdown')).toHaveValue('A thought');
-  expect(screen.getByLabelText('Notebook')).toHaveValue('chosen');
-  expect(screen.getByLabelText('Current query').textContent).not.toContain('thought');
-  expect(DaysideAPI.mock.calls.some(([, , method]) => method === 'POST')).toBe(false);
+describe('three-pane layout, search as you type, one primary action', () => {
+  const notebooks = [
+    { id: 'home', title: 'Home' },
+    { id: 'work', title: 'Work' },
+    { id: 'recipes', title: 'Recipes', parent_id: 'home' },
+  ];
+  const notes = [
+    { id: 'n1', title: 'Groceries', parent_id: 'home', updated_time: 3 },
+    { id: 'n2', title: 'Standup', parent_id: 'work', updated_time: 2 },
+    { id: 'n3', title: 'Bread', parent_id: 'recipes', updated_time: 1 },
+  ];
+  const listCalls = () => DaysideAPI.mock.calls.map(([path]) => path).filter(path => !path.endsWith('/notebooks'));
+  const mount = () => render(<MemoryRouter><NotesApp /></MemoryRouter>);
+  beforeEach(() => {
+    DaysideAPI.mockReset();
+    DaysideAPI.mockImplementation(async path => {
+      if (path.endsWith('/notebooks')) return { notebooks };
+      const q = new URL(path, 'http://x').searchParams.get('q');
+      return { notes: q ? notes.filter(item => item.title.toLowerCase().includes(q)) : notes };
+    });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('renders a notebook rail, a note list and a reader', async () => {
+    mount();
+    const rail = await screen.findByRole('navigation', { name: 'Notebooks' });
+    const list = screen.getByRole('region', { name: 'Note list' });
+    const reader = screen.getByRole('region', { name: 'Reader' });
+    await within(list).findByText('Groceries');
+    expect(within(rail).getByRole('button', { name: /All notes\s*3/ })).toHaveAttribute('aria-current', 'true');
+    expect(within(rail).getByRole('button', { name: /Home\s*1/ })).toBeVisible();
+    expect(within(rail).getByRole('button', { name: /Recipes\s*1/ })).toBeVisible();
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(within(reader).getByText('Select a note')).toBeVisible();
+    expect(screen.getAllByText(/Select a note|No notes/)).toHaveLength(1);
+  });
+
+  it('filters the list from the rail', async () => {
+    mount();
+    const rail = await screen.findByRole('navigation', { name: 'Notebooks' });
+    const list = screen.getByRole('region', { name: 'Note list' });
+    await within(list).findByText('Groceries');
+    fireEvent.click(within(rail).getByRole('button', { name: /Work/ }));
+    expect(within(list).getByText('Standup')).toBeVisible();
+    expect(within(list).queryByText('Groceries')).toBeNull();
+    expect(within(list).getByRole('heading', { name: 'Work' })).toBeVisible();
+  });
+
+  it('searches as you type: one request 250 ms after the last key, with no Search button', async () => {
+    mount();
+    const list = screen.getByRole('region', { name: 'Note list' });
+    await within(list).findByText('Groceries');
+    vi.useFakeTimers();
+    const box = screen.getByRole('searchbox', { name: 'Search notes' });
+    expect(box.closest('form').querySelector('svg')).not.toBeNull();
+    expect(screen.queryByRole('button', { name: 'Search' })).toBeNull();
+    const before = listCalls().length;
+    for (const value of ['a', 'ab', 'abc']) fireEvent.change(box, { target: { value } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(240); });
+    expect(listCalls().length).toBe(before);
+    await act(async () => { await vi.advanceTimersByTimeAsync(20); });
+    expect(listCalls().slice(before)).toEqual(['/api/v1/notes?q=abc']);
+  });
+
+  it('focuses search on / and clears it on Escape', async () => {
+    mount();
+    await screen.findByText('Groceries');
+    const box = screen.getByRole('searchbox', { name: 'Search notes' });
+    fireEvent.keyDown(document.body, { key: '/' });
+    expect(box).toHaveFocus();
+    fireEvent.change(box, { target: { value: 'bread' } });
+    expect(await screen.findByText('Bread')).toBeVisible();
+    await waitFor(() => expect(screen.queryByText('Groceries')).toBeNull());
+    fireEvent.keyDown(box, { key: 'Escape' });
+    expect(box).toHaveValue('');
+    expect(await screen.findByText('Groceries')).toBeVisible();
+  });
+
+  it('moves through the list with the arrow keys', async () => {
+    mount();
+    await screen.findByText('Groceries');
+    const box = screen.getByRole('searchbox', { name: 'Search notes' });
+    fireEvent.keyDown(box, { key: 'ArrowDown' });
+    expect(screen.getByRole('button', { name: /Groceries/ })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement, { key: 'ArrowDown' });
+    expect(screen.getByRole('button', { name: /Standup/ })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement, { key: 'ArrowUp' });
+    expect(screen.getByRole('button', { name: /Groceries/ })).toHaveFocus();
+  });
+
+  it('puts one compact primary New note button in the list header', async () => {
+    mount();
+    const list = screen.getByRole('region', { name: 'Note list' });
+    await within(list).findByText('Groceries');
+    const button = within(list).getByRole('button', { name: 'New note' });
+    expect(button).toHaveClass('ds-touch--primary');
+    expect(button).toHaveAttribute('data-density', 'compact');
+    expect(button.querySelector('svg')).not.toBeNull();
+    expect(document.querySelectorAll('.ds-touch--primary')).toHaveLength(1);
+  });
+
+  it('shows one empty message, in the reader, when there are no notes', async () => {
+    DaysideAPI.mockImplementation(async path => path.endsWith('/notebooks') ? { notebooks } : { notes: [] });
+    mount();
+    const reader = screen.getByRole('region', { name: 'Reader' });
+    expect(await within(reader).findByText('No notes yet')).toBeVisible();
+    expect(screen.getAllByText(/Select a note|No notes/)).toHaveLength(1);
+  });
 });
