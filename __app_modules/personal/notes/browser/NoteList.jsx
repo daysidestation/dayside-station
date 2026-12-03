@@ -1,17 +1,20 @@
 import { forwardRef, useRef } from 'react';
 import { Button, LoadingState, UiIcon } from '@/lib/ui';
+import { ReaderMessage } from './NoteReader.jsx';
 import { moveFocus } from './rovingFocus.js';
 
 const formatDate = time => (time ? new Date(time).toLocaleDateString() : '');
 
 /**
- * The middle pane: the current notebook's name with the one primary action
- * (New note), a search-as-you-type field, and the notes themselves. Empty and
- * error messages belong to the reader, so this column never shows a second one.
+ * The middle pane: the current notebook's name with New note, a
+ * search-as-you-type field, and the notes themselves. Beside a reader the
+ * empty message belongs to the reader; alone (on a phone) the list shows it,
+ * and `picker` (the notebook selector) takes the heading's place.
+ * New note is the page's primary action unless an editor holds that role.
  */
 const NoteList = forwardRef(function NoteList({
   title, search, onSearchChange, onSearchSubmit, onSearchClear, notes, loading, reconnecting,
-  selectedId, busy, notebookName, onOpen, onNew, newDisabled,
+  selectedId, busy, notebookName, onOpen, onNew, newDisabled, newPrimary = true, picker = null, empty = null,
 }, searchRef) {
   const listRef = useRef(null);
   const arrows = event => {
@@ -21,8 +24,9 @@ const NoteList = forwardRef(function NoteList({
   return <section className="notes-list" aria-label="Note list">
     <header className="notes-list__header">
       <div className="notes-list__heading">
-        <h2 className="notes-list__title">{title}</h2>
-        <Button density="compact" className="notes-list__new" onClick={onNew} disabled={newDisabled}>
+        {picker ?? <h2 className="notes-list__title">{title}</h2>}
+        <Button density="compact" variant={newPrimary ? 'primary' : 'secondary'} className="notes-list__new"
+          onClick={onNew} disabled={newDisabled}>
           <UiIcon name="plus" />New note
         </Button>
       </div>
@@ -54,7 +58,7 @@ const NoteList = forwardRef(function NoteList({
             </span>
           </Button>
         </li>)}
-      </ul> : null}
+      </ul> : empty ? <ReaderMessage {...empty} /> : null}
   </section>;
 });
 

@@ -46,6 +46,19 @@ describe('useHotkey', () => {
     input.remove();
   });
 
+  it('leaves a / typed in a textarea to the textarea', () => {
+    const fn = vi.fn();
+    renderHook(() => useHotkey('/', fn));
+    const textarea = document.createElement('textarea');
+    document.body.appendChild(textarea);
+    textarea.focus();
+    const event = new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true });
+    textarea.dispatchEvent(event);
+    expect(fn).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(false);
+    textarea.remove();
+  });
+
   it('escape fires even inside an input', () => {
     const fn = vi.fn();
     renderHook(() => useHotkey('escape', fn));

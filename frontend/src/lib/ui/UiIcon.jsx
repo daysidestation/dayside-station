@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import {
   IconAdjustmentsHorizontal, IconBrain, IconCalendarEvent, IconCar, IconChartLine, IconChevronLeft, IconDiamond,
-  IconDeviceTv, IconDoor, IconFolder, IconGasStation, IconHeart, IconLayoutGrid,
+  IconDeviceTv, IconDoor, IconExternalLink, IconFolder, IconGasStation, IconHeart, IconLayoutGrid,
   IconMapPin, IconMaximize, IconMessageCircle, IconNotebook, IconNotes, IconPlayerPauseFilled, IconPlayerPlayFilled,
-  IconPlus, IconSearch, IconShield, IconTarget,
-  IconTimeline, IconTool, IconVideo, IconX, IconDashboard,
+  IconPencil, IconPlus, IconSearch, IconShield, IconTarget,
+  IconTimeline, IconTool, IconTrash, IconVideo, IconX, IconDashboard,
 } from '@tabler/icons-react';
 import { DaysideImagePath } from '../api.mjs';
 
@@ -17,7 +17,9 @@ const icons = {
   close: IconX,
   dashboard: IconDashboard,
   diamond: IconDiamond,
+  edit: IconPencil,
   expand: IconMaximize,
+  external: IconExternalLink,
   folder: IconFolder,
   fuel: IconGasStation,
   heart: IconHeart,
@@ -35,6 +37,7 @@ const icons = {
   shield: IconShield,
   target: IconTarget,
   timeline: IconTimeline,
+  trash: IconTrash,
   coach: IconMessageCircle,
   video: IconVideo,
   television: IconDeviceTv,

@@ -424,3 +424,120 @@ describe('empty and first-run states', () => {
     expect(within(rail).getByRole('button', { name: /Inbox\s*2/ })).toBeVisible();
   });
 });
+
+describe('editor and reader polish', () => {
+  const home = { id: 'home', title: 'Home', parent_id: '' };
+  const longTitle = 'A very long note title that keeps going well past the width of any pane it could be shown in, on purpose';
+  const note = { id: 'n1', title: longTitle, parent_id: 'home', updated_time: 2, body: 'x'.repeat(400), source_url: 'https://example.org/a' };
+  const mount = () => render(<MemoryRouter><NotesApp /></MemoryRouter>);
+  beforeEach(() => {
+    DaylightAPI.mockReset();
+    DaylightAPI.mockImplementation(async (path, data, method) => {
+      if (path.endsWith('/notebooks')) return { notebooks: [home] };
+      if (method === 'DELETE') return {};
+      if (path.endsWith('/n1')) return note;
+      return { notes: [note] };
+    });
+  });
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+  it('edits with the design-system inputs under a header holding Cancel and a primary Save', async () => {
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'New note' }));
+    const form = screen.getByRole('form', { name: 'New note' });
+    const header = form.querySelector('header');
+    expect(header.compareDocumentPosition(screen.getByLabelText('Title')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const save = within(header).getByRole('button', { name: 'Save' });
+    const cancel = within(header).getByRole('button', { name: 'Cancel' });
+    expect(save).toHaveClass('ds-touch--primary');
+    expect(save).toHaveAttribute('data-density', 'compact');
+    expect(cancel).toHaveClass('ds-touch--secondary');
+    expect(cancel).toHaveAttribute('data-density', 'compact');
+    expect(screen.getByLabelText('Title')).toHaveClass('ds-input');
+    expect(screen.getByLabelText('Notebook')).toHaveClass('ds-select');
+    const source = screen.getByLabelText('Markdown');
+    expect(source.tagName).toBe('TEXTAREA');
+    expect(source).toHaveClass('ds-input', 'notes-reader__source');
+    // Save is the one primary while editing; New note steps back.
+    expect(document.querySelectorAll('.ds-touch--primary')).toHaveLength(1);
+    expectDisabledHaveReasons();
+  });
+
+  it('reads a note under a header with its title, a meta line, and Edit / Move to Trash as icon buttons', async () => {
+    vi.stubGlobal('confirm', vi.fn(() => true));
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(longTitle.slice(0, 20)) }));
+    const reader = screen.getByRole('region', { name: 'Reader' });
+    const title = await within(reader).findByRole('heading', { name: longTitle });
+    expect(title).toHaveClass('notes-reader__title');
+    expect(title).toHaveAttribute('title', longTitle);
+    const header = title.closest('header');
+    for (const name of ['Edit', 'Move to Trash']) {
+      const button = within(header).getByRole('button', { name });
+      expect(button.querySelector('svg')).not.toBeNull();
+      expect(button.textContent.trim()).toBe('');
+      expect(button).toHaveAttribute('data-density', 'compact');
+    }
+    const meta = reader.querySelector('.notes-reader__meta');
+    expect(meta).toHaveTextContent('Home');
+    expect(within(meta).getByRole('link', { name: 'Source' })).toHaveAttribute('href', note.source_url);
+    expect(reader.querySelector('.notes-reader__markdown')).toHaveTextContent(note.body);
+
+    fireEvent.click(within(header).getByRole('button', { name: 'Edit' }));
+    expect(screen.getByLabelText('Title')).toHaveValue(longTitle);
+    expect(screen.getByRole('form', { name: 'Edit note' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(within(reader).getByRole('button', { name: 'Move to Trash' }));
+    await waitFor(() => expect(DaylightAPI.mock.calls.some(([, , method]) => method === 'DELETE')).toBe(true));
+  });
+
+  it('ellipsizes a long title in the list', async () => {
+    mount();
+    const list = screen.getByRole('region', { name: 'Note list' });
+    const item = await within(list).findByText(longTitle);
+    expect(item).toHaveClass('notes-list__item-title');
+  });
+
+  describe('on a phone', () => {
+    beforeEach(() => {
+      vi.spyOn(window, 'matchMedia').mockImplementation(query => ({
+        matches: /max-width/.test(query), media: query, onchange: null,
+        addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false,
+      }));
+    });
+
+    it('shows the list alone, with the notebooks as a selector in its header', async () => {
+      mount();
+      const list = screen.getByRole('region', { name: 'Note list' });
+      await within(list).findByText(longTitle);
+      expect(screen.queryByRole('navigation', { name: 'Notebooks' })).toBeNull();
+      expect(screen.queryByRole('region', { name: 'Reader' })).toBeNull();
+      expect(screen.queryByText('Select a note')).toBeNull();
+      const picker = within(list.querySelector('header')).getByRole('combobox', { name: 'Show notebook' });
+      expect(picker).toHaveClass('ds-select');
+      expect([...picker.options].map(option => option.textContent)).toEqual(['All notes (1)', 'Home (1)']);
+      fireEvent.change(picker, { target: { value: 'home' } });
+      expect(picker).toHaveValue('home');
+      expect(within(list).getByText(longTitle)).toBeVisible();
+    });
+
+    it('opens a note in place of the list, and Back returns to the list', async () => {
+      mount();
+      fireEvent.click(await screen.findByText(longTitle));
+      const reader = await screen.findByRole('region', { name: 'Reader' });
+      await within(reader).findByRole('heading', { name: longTitle });
+      expect(screen.queryByRole('region', { name: 'Note list' })).toBeNull();
+      fireEvent.click(within(reader).getByRole('button', { name: 'Back to notes' }));
+      expect(await screen.findByRole('region', { name: 'Note list' })).toBeVisible();
+      expect(screen.queryByRole('region', { name: 'Reader' })).toBeNull();
+    });
+
+    it('says "No notes yet" in the list when there is nothing to show', async () => {
+      DaylightAPI.mockImplementation(async path => path.endsWith('/notebooks') ? { notebooks: [home] } : { notes: [] });
+      mount();
+      const list = screen.getByRole('region', { name: 'Note list' });
+      expect(await within(list).findByText('No notes yet')).toBeVisible();
+      expect(screen.getAllByText(/Select a note|No notes/)).toHaveLength(1);
+    });
+  });
+});

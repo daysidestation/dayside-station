@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Button, UiIcon } from '@/lib/ui';
+import { Button, Select, UiIcon } from '@/lib/ui';
 import { moveFocus } from './rovingFocus.js';
 
 /** Notebooks in tree order: each parent followed by its children, with a depth for indenting. */
@@ -32,11 +32,31 @@ function RailItem({ icon, label, count, depth = 0, active, onClick }) {
   </li>;
 }
 
+function noteCounts(notes) {
+  const counts = new Map();
+  for (const item of notes ?? []) counts.set(item.parent_id, (counts.get(item.parent_id) ?? 0) + 1);
+  return counts;
+}
+
+/**
+ * The rail on a phone: the same choices and counts as a native select, for the
+ * list header. Nested notebooks are indented with non-breaking spaces.
+ */
+export function NotebookSelect({ notebooks, notes, folder, onSelect }) {
+  const counts = noteCounts(notes);
+  return <Select density="compact" className="notes-list__picker" aria-label="Show notebook" value={folder}
+    onChange={event => onSelect(event.target.value)}>
+    <option value="">{`All notes (${notes?.length ?? 0})`}</option>
+    {orderNotebooks(notebooks ?? []).map(({ item, depth }) => <option key={item.id} value={item.id}>
+      {`${'\u00a0\u00a0'.repeat(depth)}${item.title || 'Untitled'} (${counts.get(item.id) ?? 0})`}
+    </option>)}
+  </Select>;
+}
+
 /** The notebook rail: "All notes" plus every notebook, each with its note count. */
 export default function NotebookRail({ notebooks, notes, folder, onSelect }) {
   const listRef = useRef(null);
-  const counts = new Map();
-  for (const item of notes ?? []) counts.set(item.parent_id, (counts.get(item.parent_id) ?? 0) + 1);
+  const counts = noteCounts(notes);
   const total = notes?.length ?? 0;
 
   return <nav className="notes-rail" aria-label="Notebooks">

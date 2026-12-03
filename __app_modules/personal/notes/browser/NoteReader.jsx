@@ -27,53 +27,88 @@ function saveReason(draft, hasNotebooks) {
   return null;
 }
 
+/** A quiet square icon button; its accessible name and tooltip come from `label`. */
+function ToolButton({ icon, label, className = '', ...props }) {
+  return <Button variant="plain" density="compact" className={`notes-reader__tool ${className}`.trim()}
+    aria-label={label} title={label} {...props}>
+    <UiIcon name={icon} size={18} />
+  </Button>;
+}
+
 /**
  * The right pane: the editor when a draft is open, otherwise the open note,
- * otherwise one empty message. It fills the width the list leaves it.
+ * otherwise one empty message. It fills the width the list leaves it. With
+ * `onBack` (a phone, where it is the only pane) its header leads with Back.
  */
 export default function NoteReader({
   draft, onDraftChange, onSave, onCancel, busy, opening, detailError, onRetry, note, actionError,
   notebookOptions, notebookName, sourceHref, onEdit, onTrash, empty, onCreateInbox, creatingInbox, inboxError,
+  onBack = null,
 }) {
   const reasonId = useId();
+  const editorId = useId();
   const reason = draft ? saveReason(draft, notebookOptions.length > 0) : null;
+  const back = onBack && <ToolButton icon="back" label="Back to notes" className="notes-reader__back" onClick={onBack} />;
+  const editorLabel = note ? 'Edit note' : 'New note';
+  const notebook = note && notebookName(note.parent_id);
   return <section className="notes-reader" aria-label="Reader">
-    <div className="notes-reader__body">
-      {actionError && <p role="alert" className="notes-reader__alert">{actionError.message}</p>}
-      {draft ? <form className="notes-reader__editor" onSubmit={onSave}>
-        <label>Title<input className="ds-input" required value={draft.title} disabled={busy}
-          onChange={event => onDraftChange({ ...draft, title: event.target.value })} /></label>
-        <label>Notebook<Select density="compact" required value={draft.parent_id} disabled={busy}
-          onChange={event => onDraftChange({ ...draft, parent_id: event.target.value })}>
-          <option value="">Choose a notebook</option>
-          {notebookOptions}
-        </Select></label>
-        <label>Markdown<textarea className="ds-input notes-reader__source" rows={14} value={draft.body} disabled={busy}
-          onChange={event => onDraftChange({ ...draft, body: event.target.value })} /></label>
-        <div className="notes-reader__actions">
+    {draft ? <form className="notes-reader__editor" aria-labelledby={editorId} onSubmit={onSave}>
+      <header className="notes-reader__header">
+        <h2 id={editorId} className="notes-pane__label notes-reader__caption">{editorLabel}</h2>
+        <div className="notes-reader__tools">
+          {!notebookOptions.length && <Button variant="secondary" density="compact" className="notes-reader__icon-action"
+            busy={creatingInbox} onClick={onCreateInbox}><UiIcon name="plus" />Create Inbox</Button>}
+          <Button variant="secondary" density="compact" disabled={busy} onClick={onCancel}>Cancel</Button>
           <Button type="submit" density="compact" busy={busy} disabled={!!reason}
             aria-describedby={reason ? reasonId : undefined}>Save</Button>
-          <Button variant="secondary" density="compact" disabled={busy} onClick={onCancel}>Cancel</Button>
-          {!notebookOptions.length && <Button variant="secondary" density="compact" className="notes-reader__icon-action" busy={creatingInbox}
-            onClick={onCreateInbox}><UiIcon name="plus" />Create Inbox</Button>}
         </div>
+      </header>
+      <div className="notes-reader__fields">
         {reason && <p id={reasonId} className="notes-reader__reason">{reason}</p>}
+        {actionError && <p role="alert" className="notes-reader__alert">{actionError.message}</p>}
         {inboxError && !notebookOptions.length && <p role="alert" className="notes-reader__alert">{inboxError}</p>}
-      </form> : opening ? <LoadingState label="note" />
-        : detailError ? <ErrorState label="Note" error={detailError.error} onRetry={onRetry} />
-        : note ? <article className="notes-reader__note">
-          <h2 className="notes-reader__title">{note.title || 'Untitled'}</h2>
-          {notebookName(note.parent_id) && <p className="notes-reader__meta">{notebookName(note.parent_id)}</p>}
-          {sourceHref && <p className="notes-reader__meta"><a href={sourceHref} target="_blank" rel="noreferrer">Source</a></p>}
-          <div className="notes-reader__actions">
-            <Button variant="secondary" density="compact" disabled={busy} onClick={onEdit}>Edit</Button>
-            <Button variant="secondary" density="compact" busy={busy} onClick={onTrash}>Move to Trash</Button>
-          </div>
-          <div className="notes-reader__markdown">
-            <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml>{note.body}</ReactMarkdown>
-          </div>
-        </article> : null}
-    </div>
-    {!draft && !opening && !detailError && !note && empty && <ReaderMessage {...empty} />}
+        <input className="ds-input notes-reader__title-field" aria-label="Title" placeholder="Title" required
+          value={draft.title} disabled={busy} onChange={event => onDraftChange({ ...draft, title: event.target.value })} />
+        <label className="notes-reader__field">
+          <span className="notes-reader__field-label">Notebook</span>
+          <Select density="compact" required value={draft.parent_id} disabled={busy}
+            onChange={event => onDraftChange({ ...draft, parent_id: event.target.value })}>
+            <option value="">Choose a notebook</option>
+            {notebookOptions}
+          </Select>
+        </label>
+        <textarea className="ds-input notes-reader__source" aria-label="Markdown" placeholder="Write in Markdown"
+          value={draft.body} disabled={busy} onChange={event => onDraftChange({ ...draft, body: event.target.value })} />
+      </div>
+    </form> : opening ? <>
+      {back && <header className="notes-reader__header">{back}</header>}
+      <LoadingState label="note" className="notes-reader__pending" />
+    </> : detailError ? <>
+      {back && <header className="notes-reader__header">{back}</header>}
+      <div className="notes-reader__pending"><ErrorState label="Note" error={detailError.error} onRetry={onRetry} /></div>
+    </> : note ? <article className="notes-reader__note">
+      <header className="notes-reader__header">
+        {back}
+        <h2 className="notes-reader__title" title={note.title || 'Untitled'}>{note.title || 'Untitled'}</h2>
+        <div className="notes-reader__tools">
+          <ToolButton icon="edit" label="Edit" busy={busy} onClick={onEdit} />
+          <ToolButton icon="trash" label="Move to Trash" className="notes-reader__tool--danger" busy={busy} onClick={onTrash} />
+        </div>
+      </header>
+      <div className="notes-reader__body">
+        {actionError && <p role="alert" className="notes-reader__alert">{actionError.message}</p>}
+        {(notebook || sourceHref) && <p className="notes-reader__meta">
+          {notebook && <span className="notes-reader__meta-item"><UiIcon name="notebook" />{notebook}</span>}
+          {sourceHref && <a className="notes-reader__meta-item" href={sourceHref} target="_blank" rel="noreferrer">
+            <UiIcon name="external" />Source</a>}
+        </p>}
+        <div className="notes-reader__markdown">
+          <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml>{note.body}</ReactMarkdown>
+        </div>
+      </div>
+    </article> : <>
+      {actionError && <p role="alert" className="notes-reader__alert notes-reader__alert--centred">{actionError.message}</p>}
+      {empty && <ReaderMessage {...empty} />}
+    </>}
   </section>;
 }

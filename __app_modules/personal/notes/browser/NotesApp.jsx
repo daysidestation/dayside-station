@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
-import { AppChrome } from '@/lib/ui';
+import { AppChrome, useCompactViewport } from '@/lib/ui';
 import { useHotkey } from '@/lib/hooks/useHotkey.js';
 import LoginScreen from '@/modules/Auth/LoginScreen.jsx';
 import getLogger from '@/lib/logging/Logger.js';
 import useDocumentTitle from '@/hooks/useDocumentTitle.js';
 import { DaysideAPI } from '@/lib/api.mjs';
-import NotebookRail from './NotebookRail.jsx';
+import NotebookRail, { NotebookSelect } from './NotebookRail.jsx';
 import NoteList from './NoteList.jsx';
 import NoteReader, { ReaderMessage } from './NoteReader.jsx';
 import './NotesApp.scss';
@@ -67,6 +67,8 @@ export default function NotesApp({ capture: sharedDraft } = {}) {
   const readRequest = useRef(null);
   const originalDraft = useRef(null);
   const searchRef = useRef(null);
+  // Below the tablet breakpoint one pane shows at a time: the list, or the reader/editor.
+  const compact = useCompactViewport();
 
   // Search as you type: the list follows the field 250 ms after the last key.
   // Enter commits at once; an emptied field restores the full list at once.
@@ -297,13 +299,29 @@ export default function NotesApp({ capture: sharedDraft } = {}) {
       : { title: 'No notes yet', hint: 'Press New note to write your first one.' })
     : { title: 'Select a note', hint: 'Choose a note from the list, or press / to search.' };
 
-  return <AppChrome title="Notes"><section className="notes-app" aria-label="Joplin notes">
-    <NotebookRail notebooks={notebooks} notes={allNotes ?? notes} folder={folder} onSelect={id => {
-      logger().debug('notes.notebook.select', { all: !id });
-      setFolder(id);
-    }} />
-    <NoteList ref={searchRef}
+  const selectFolder = id => {
+    logger().debug('notes.notebook.select', { all: !id });
+    setFolder(id);
+  };
+  const readerOpen = Boolean(draft || note || opening || detailError);
+  const showList = !compact || !readerOpen;
+  const showReader = !compact || readerOpen;
+  const backToList = () => {
+    if (draft) {
+      if (!leaveEditor()) return;
+      setDraft(null);
+    }
+    resetReader();
+    setNote(null);
+    logger().debug('notes.pane.back', {});
+  };
+
+  return <AppChrome title="Notes"><section className={`notes-app${compact ? ' notes-app--single' : ''}`} aria-label="Joplin notes">
+    {!compact && <NotebookRail notebooks={notebooks} notes={allNotes ?? notes} folder={folder} onSelect={selectFolder} />}
+    {showList && <NoteList ref={searchRef}
       title={(folder && notebookName(folder)) || 'All notes'}
+      picker={compact ? <NotebookSelect notebooks={notebooks} notes={allNotes ?? notes} folder={folder} onSelect={selectFolder} /> : null}
+      empty={compact && visibleNotes?.length === 0 ? empty : null}
       search={search}
       onSearchChange={setSearch}
       onSearchSubmit={() => setQuery(search.trim())}
@@ -316,8 +334,10 @@ export default function NotesApp({ capture: sharedDraft } = {}) {
       notebookName={notebookName}
       onOpen={openNote}
       onNew={newNote}
-      newDisabled={busy} />
-    <NoteReader
+      newDisabled={busy}
+      newPrimary={!draft} />}
+    {showReader && <NoteReader
+      onBack={compact ? backToList : null}
       draft={draft}
       onDraftChange={setDraft}
       onSave={save}
@@ -339,6 +359,6 @@ export default function NotesApp({ capture: sharedDraft } = {}) {
         editDraft({ title: note.title ?? '', body: note.body ?? '', parent_id: note.parent_id ?? '' });
       }}
       onTrash={trash}
-      empty={empty} />
+      empty={empty} />}
   </section></AppChrome>;
 }

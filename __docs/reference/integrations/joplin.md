@@ -33,6 +33,27 @@ capture opened with no notebooks offers **Create Inbox** without losing the
 draft. The notebook rail counts come from the whole list, so they do not
 shrink while a search narrows it.
 
+Layout: three panes from the tablet breakpoint up: the notebook rail, the
+note list (its header holds the notebook name, **+ New note** and a
+search-as-you-type field; `/` focuses it, Esc clears it, arrow keys move
+through the notes), and the reader, which fills the rest. The reader has a
+header bar over a body held to a reading measure. An open note's header shows
+its title, cut at two lines with the full title as a tooltip, and two quiet
+icon buttons, Edit and Move to Trash. A meta line under it shows the notebook
+and, for a web clip, a **Source** link. The editor's header carries **Cancel**
+and the primary **Save**; under it are the title field, the notebook select
+and a Markdown field in the monospace token that fills the pane. While the
+editor is open, Save is the page's one primary action and New note steps back
+to secondary. Every size, colour and control height comes from the design
+system's `--ds-*` tokens and the shared `Button`, `Select`, `.ds-input` and
+`UiIcon` (`edit`, `trash`, `external` were added for Notes).
+
+Phones (below the tablet breakpoint) show one pane at a time. The list comes
+first, with the rail turned into a **Show notebook** select (with counts) in
+its header, and it shows its own empty message. Opening a note replaces the
+list with the reader, whose header leads with a Back control
+(`notes.pane.back`). The editor returns to the list through Cancel.
+
 Configure Notes in the household auth file `data/household/auth/joplin.yml`
 (read through ConfigService, default household):
 

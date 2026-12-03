@@ -196,23 +196,81 @@
 }
 
 // --- Reader ----------------------------------------------------------------
+// A header bar (title or editor caption, then quiet icon tools) over a body
+// held to a reading measure. The editor fills the pane below its header.
 .notes-reader {
   position: relative;
   display: flex;
   flex-direction: column;
+  min-block-size: 0;
   overflow-y: auto;
+
+  &__header {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: var(--ds-space-sm);
+    min-block-size: calc(var(--ds-control-compact-height) + 2 * var(--ds-space-md));
+    box-sizing: border-box;
+    // Line the header's contents up with the body's reading measure below it.
+    padding: var(--ds-space-md) max(var(--ds-space-lg), calc((100% - var(--notes-reader-measure)) / 2 + var(--ds-space-xxl)));
+    border-block-end: 1px solid var(--ds-border);
+    background: var(--ds-background);
+  }
+
+  // A long title stops at two lines with an ellipsis; the full title is its tooltip.
+  &__title {
+    flex: 1;
+    min-inline-size: 0;
+    margin: 0;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    font-size: calc(var(--ds-type-heading) * 1.25);
+    font-weight: 700;
+    line-height: 1.3;
+  }
+
+  &__caption { flex: 1; min-inline-size: 0; margin: 0; padding-inline: 0; }
+
+  &__tools {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: var(--ds-space-sm);
+    margin-inline-start: auto;
+  }
+
+  // Quiet square icon buttons at the compact control height.
+  &__tool {
+    flex: none;
+    inline-size: var(--ds-control-compact-height);
+    padding: 0;
+    color: var(--ds-text-mid);
+    .ds-touch__label { display: inline-flex; }
+    &:hover:not(:disabled) { background: var(--ds-surface); color: var(--ds-text-high); }
+    &--danger:hover:not(:disabled) { color: var(--ds-danger); }
+  }
+
+  &__back { margin-inline-start: calc(-1 * var(--ds-space-sm)); }
 
   &__body {
     inline-size: 100%;
     max-inline-size: var(--notes-reader-measure);
     box-sizing: border-box;
     margin-inline: auto;
-    padding: var(--ds-space-xxl) var(--ds-space-xxl);
+    padding: var(--ds-space-xl) var(--ds-space-xxl) var(--ds-space-xxl);
     overflow-wrap: anywhere;
-    &:empty { display: none; }
   }
 
-  // One centred message for an empty reader.
+  &__pending { padding: var(--ds-space-xl) var(--ds-space-lg); }
+
+  // One centred message for an empty pane (the reader, or the list on a phone).
   &__message {
     flex: 1;
     display: grid;
@@ -229,41 +287,77 @@
 
   &__state-icon { color: var(--ds-text-low); }
 
-  &__alert { margin: 0 0 var(--ds-space-lg); color: var(--ds-danger); font-size: var(--ds-type-detail); }
-  &__alert--centred { margin: 0; }
-  // The reason line sits just under the buttons it explains: undo the actions'
-  // bottom margin and the editor grid's gap (grid margins never collapse).
-  &__reason { margin: calc(var(--ds-space-sm) - 2 * var(--ds-space-lg)) 0 0; color: var(--ds-text-mid); font-size: var(--ds-type-detail); }
+  &__alert { margin: 0; color: var(--ds-danger); font-size: var(--ds-type-detail); }
+  &__alert--centred { padding: var(--ds-space-md) var(--ds-space-lg) 0; text-align: center; }
+  // Why Save is unavailable: right under Save, aligned to its edge.
+  &__reason { margin: calc(-1 * var(--ds-space-sm)) 0 0; text-align: end; color: var(--ds-text-mid); font-size: var(--ds-type-detail); }
   &__icon-action .ds-touch__label { display: inline-flex; align-items: center; gap: var(--ds-space-sm); }
 
-  // The note's own title leads; Markdown headings step down from it, all from the heading token.
-  &__title { margin: 0; font-size: calc(var(--ds-type-heading) * 1.5); font-weight: 700; line-height: 1.25; }
-  &__meta { margin: var(--ds-space-sm) 0 0; font-size: var(--ds-type-detail); color: var(--ds-text-mid); }
-  &__meta a { color: var(--ds-accent); }
-
-  &__actions {
+  &__meta {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--ds-space-sm);
-    margin-block: var(--ds-space-lg);
+    gap: calc(var(--ds-space-sm) / 2) var(--ds-space-lg);
+    margin: 0 0 var(--ds-space-xl);
+    font-size: var(--ds-type-detail);
+    color: var(--ds-text-mid);
   }
+  &__meta-item {
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--ds-space-sm) / 2);
+    min-inline-size: 0;
+    svg { flex: none; color: var(--ds-text-low); }
+  }
+  a.notes-reader__meta-item { color: var(--ds-accent); text-decoration: none; }
+  a.notes-reader__meta-item:hover { text-decoration: underline; }
 
+  // --- Editor: header, then title, notebook and a Markdown field filling the rest.
   &__editor {
-    display: grid;
-    gap: var(--ds-space-lg);
-    label {
-      display: grid;
-      gap: var(--ds-space-sm);
-      font-size: var(--ds-type-label);
-      color: var(--ds-text-mid);
-    }
-    .ds-select { inline-size: 100%; }
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-block-size: 0;
   }
 
-  &__source { resize: vertical; font-family: var(--ds-font-mono); }
+  &__fields {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: var(--ds-space-md);
+    inline-size: 100%;
+    max-inline-size: var(--notes-reader-measure);
+    box-sizing: border-box;
+    margin-inline: auto;
+    padding: var(--ds-space-xl) var(--ds-space-xxl) var(--ds-space-xxl);
+  }
+
+  &__title-field {
+    font-size: calc(var(--ds-type-heading) * 1.25);
+    font-weight: 700;
+    &::placeholder { color: var(--ds-text-low); }
+  }
+
+  &__field {
+    display: flex;
+    align-items: center;
+    gap: var(--ds-space-md);
+    .ds-select { flex: 1; min-inline-size: 0; }
+  }
+  &__field-label { flex: none; font-size: var(--ds-type-label); color: var(--ds-text-mid); }
+
+  &__source {
+    flex: 1;
+    min-block-size: 16rem;
+    resize: vertical;
+    font-family: var(--ds-font-mono);
+    font-size: var(--ds-type-detail);
+    line-height: 1.6;
+    &::placeholder { color: var(--ds-text-low); }
+  }
 
   &__markdown {
     line-height: 1.6;
+    > :first-child { margin-block-start: 0; }
     h1, h2, h3, h4, h5, h6 { margin: var(--ds-space-xxl) 0 var(--ds-space-sm); line-height: 1.3; }
     h1 { font-size: calc(var(--ds-type-heading) * 1.25); }
     h2 { font-size: calc(var(--ds-type-heading) * 1.125); }
@@ -271,32 +365,33 @@
     h4, h5, h6 { font-size: var(--ds-type-detail); }
     img { max-inline-size: 100%; block-size: auto; }
     pre { overflow-x: auto; }
+    code { font-family: var(--ds-font-mono); font-size: var(--ds-type-detail); }
     a { color: var(--ds-accent); }
+    blockquote {
+      margin-inline: 0;
+      padding-inline-start: var(--ds-space-lg);
+      border-inline-start: 3px solid var(--ds-border);
+      color: var(--ds-text-mid);
+    }
+    table { display: block; max-inline-size: 100%; overflow-x: auto; border-collapse: collapse; }
+    th, td { padding: var(--ds-space-sm) var(--ds-space-md); border-block-end: 1px solid var(--ds-border); text-align: start; }
+    th { font-size: var(--ds-type-label); color: var(--ds-text-mid); }
   }
 }
 
-// Narrow screens: rail becomes a scrolling row, list and reader stack.
-// (The one-pane-at-a-time phone layout is a separate step.)
+// Phones: one pane at a time (NotesApp renders only the list, or only the
+// reader with a Back control); the rail becomes the list header's selector.
+.notes-app--single {
+  grid-template-columns: minmax(0, 1fr);
+  > .notes-list { border-inline-end: 0; }
+}
+
+.notes-list__picker { flex: 1; min-inline-size: 0; }
+
 @include bp.mobile-only {
-  .notes-app {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto minmax(0, 1fr);
-    &--blocked { grid-template-rows: minmax(0, 1fr); }
-  }
-
-  .notes-rail {
-    padding: var(--ds-space-sm);
-    border-inline-end: 0;
-    border-block-end: 1px solid var(--ds-border);
-    overflow-x: auto;
-    .notes-pane__label { display: none; }
-    &__list { display: flex; gap: var(--ds-space-sm); }
-    &__item { inline-size: auto; padding-inline: var(--ds-space-md); white-space: nowrap; }
-  }
-
-  .notes-list {
-    border-inline-end: 0;
-    border-block-end: 1px solid var(--ds-border);
-    &__items { max-block-size: 40vh; }
+  .notes-list__header { padding: var(--ds-space-md); }
+  .notes-reader {
+    &__header { padding-inline: var(--ds-space-md); }
+    &__body, &__fields { padding: var(--ds-space-lg) var(--ds-space-md) var(--ds-space-xl); }
   }
 }
