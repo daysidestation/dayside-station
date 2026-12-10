@@ -32,6 +32,12 @@ export const PROVIDER_CAPABILITY_MAP = {
 export const CAPABILITY_KEYS = ['ai', 'decision', 'messaging', 'media', 'home_automation', 'finance'];
 
 /**
+ * Household declarations the Admin integrations view lists. IntegrationLoader
+ * builds nothing from them, so they are skipped rather than reported unknown.
+ */
+export const DECLARATION_KEYS = ['gallery', 'audiobooks', 'ebooks', 'reference'];
+
+/**
  * Parse integrations.yml config into services and app routing.
  *
  * @param {object} config - Raw integrations.yml content
@@ -67,7 +73,7 @@ export function parseIntegrationsConfig(config) {
     } else if (PROVIDER_CAPABILITY_MAP[key]) {
       // Service connection entry (plex, homeassistant, etc.)
       services[key] = value;
-    } else {
+    } else if (!DECLARATION_KEYS.includes(key)) {
       // Unknown key
       unknownKeys.push(key);
     }

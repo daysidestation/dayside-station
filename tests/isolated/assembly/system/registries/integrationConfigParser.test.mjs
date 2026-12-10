@@ -34,6 +34,18 @@ describe('integrationConfigParser', () => {
   });
 
   describe('parseIntegrationsConfig()', () => {
+    test('declaration keys are not unknown', () => {
+      const result = parseIntegrationsConfig({
+        gallery: [{ provider: 'immich' }],
+        audiobooks: [{ provider: 'audiobookshelf' }],
+        ebooks: [{ provider: 'komga' }],
+        reference: [{ provider: 'wikipedia' }],
+        bogus: [],
+      });
+      expect(result.unknownKeys).toEqual(['bogus']);
+      expect(result.services).toEqual({});
+    });
+
     test('separates service entries from capability entries', () => {
       const config = {
         plex: { port: 32400, protocol: 'dash' },

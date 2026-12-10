@@ -21,18 +21,23 @@ export class IntegrationLoader {
   #loadedAdapters = new Map();
   #logger;
   #providerDependencies;
+  #externalProviders;
 
   /**
    * @param {Object} options
    * @param {AdapterRegistry} options.registry - Discovered adapter registry
    * @param {ConfigService} options.configService - For service URL resolution
    * @param {Object} [options.logger] - Logger instance
+   * @param {Object<string, string[]>} [options.externalProviders] - capability -> providers
+   *   another loader builds (bot platforms belong to SystemBotLoader). No manifest is
+   *   expected for them here.
    */
-  constructor({ registry, configService, logger = console, providerDependencies = {} }) {
+  constructor({ registry, configService, logger = console, providerDependencies = {}, externalProviders = {} }) {
     this.#registry = registry;
     this.#configService = configService;
     this.#logger = logger;
     this.#providerDependencies = providerDependencies;
+    this.#externalProviders = externalProviders;
   }
 
   /**
@@ -99,6 +104,7 @@ export class IntegrationLoader {
   async #loadAdapter(householdId, capability, provider, serviceConfig, deps, useInstallationConfig) {
     const manifest = this.#registry.getManifest(capability, provider);
     if (!manifest) {
+      if (this.#externalProviders[capability]?.includes(provider)) return null;
       this.#logger.warn?.('integration.provider-not-discovered', { capability, provider });
       return null;
     }
