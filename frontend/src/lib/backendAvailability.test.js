@@ -166,6 +166,16 @@ describe('isRestartFailure', () => {
     expect(isRestartFailure(Object.assign(new Error('x'), { status, transient: false }))).toBe(false);
   });
 
+  it("takes the error's own `restart` verdict over its status and `transient`", () => {
+    expect(isRestartFailure({ restart: false, status: 503, transient: true })).toBe(false);
+    expect(isRestartFailure({ restart: true })).toBe(true);
+  });
+
+  it('falls back to status and `transient` when `restart` is not a boolean', () => {
+    expect(isRestartFailure({ restart: undefined, status: 503 })).toBe(true);
+    expect(isRestartFailure({ restart: 'no', transient: true })).toBe(true);
+  });
+
   it('is false for nothing and for an abort', () => {
     expect(isRestartFailure(undefined)).toBe(false);
     expect(isRestartFailure(null)).toBe(false);

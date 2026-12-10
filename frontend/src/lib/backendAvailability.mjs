@@ -47,10 +47,15 @@ const summary = (downMs) => ({
     paths: topPaths(episode.paths),
 });
 
-/** True for a failure a restarting backend produces: 502/503/504 or a transient error. */
+/**
+ * True for a failure a restarting backend produces. An error that carries its
+ * own `restart` verdict (DaylightAPI's do) is believed: an app that answers 503
+ * for a failed upstream is not restarting. Otherwise 502/503/504 or `transient`.
+ */
 export function isRestartFailure(errOrStatus) {
     if (typeof errOrStatus === 'number') return RESTART_STATUSES.has(errOrStatus);
-    return errOrStatus?.transient === true || RESTART_STATUSES.has(errOrStatus?.status);
+    if (typeof errOrStatus?.restart === 'boolean') return errOrStatus.restart;
+  return errOrStatus?.transient === true || RESTART_STATUSES.has(errOrStatus?.status);
 }
 
 export function isUnavailable() {

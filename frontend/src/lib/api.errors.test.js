@@ -138,6 +138,7 @@ describe('DaysideAPI failures', () => {
     fetchMock.mockResolvedValue(response({ body: '<!doctype html><html></html>' }));
     const err = await failure();
     expect(err.message).toBe('Unreadable response (HTTP 200)');
+    expect(err.restart).toBe(false);
     expect(err.status).toBe(200);
   });
 });
@@ -158,6 +159,7 @@ describe('DaysideAPI and the server-restart episode', () => {
     fetchMock.mockResolvedValue(response({ status, statusText: 'Unavailable' }));
     const err = await call('/api/v1/health/day?date=2026-09-25');
     expect(err.transient).toBe(true);
+    expect(err.restart).toBe(true);
     expect(logged('api.response.error')).toEqual([]);
     expect(noteFailure).toHaveBeenCalledTimes(1);
     expect(noteFailure).toHaveBeenCalledWith({ path: 'api/v1/health/day', status });
@@ -167,9 +169,58 @@ describe('DaysideAPI and the server-restart episode', () => {
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
     const err = await call('api/v1/health/day?date=2026-09-25');
     expect(err.transient).toBe(true);
+    expect(err.restart).toBe(true);
     expect(logged('api.network.error')).toEqual([]);
     expect(noteFailure).toHaveBeenCalledTimes(1);
     expect(noteFailure).toHaveBeenCalledWith({ path: 'api/v1/health/day', network: true });
+  });
+
+  const upstream = '{"error":"upstream unavailable"}';
+
+  it('a proxy HTML page is a restart', async () => {
+    down();
+    const err = await call('api/v1/example');
+    expect(err.restart).toBe(true);
+    expect(noteFailure).toHaveBeenCalledTimes(1);
+    expect(logged('api.response.error')).toEqual([]);
+  });
+
+  it.each([
+    [502, upstream],
+    [503, upstream],
+    [504, upstream],
+    [503, JSON.stringify({ error: 'upstream unavailable', detail: 'y'.repeat(5000) })],
+    [503, 'upstream unavailable'],
+  ])('an app-answered %i is logged at warn and is not a restart', async (status, body) => {
+    fetchMock.mockResolvedValue(response({ status, statusText: 'Unavailable', body }));
+    const err = await call('api/v1/example');
+    expect(logged('api.response.error')).toEqual(['warn']);
+    expect(noteFailure).not.toHaveBeenCalled();
+    expect(noteSuccess).not.toHaveBeenCalled();
+    expect(isUnavailable()).toBe(false);
+    expect(err.transient).toBe(true);
+    expect(err.restart).toBe(false);
+  });
+
+  it('an app-answered 503 keeps its parsed body', async () => {
+    fetchMock.mockResolvedValue(response({ status: 503, statusText: 'Unavailable', body: upstream }));
+    expect((await call('api/v1/example')).body).toEqual({ error: 'upstream unavailable' });
+  });
+
+  it('an app-answered 503 during an open episode leaves it open', async () => {
+    down();
+    await call('api/v1/health/day');
+    vi.clearAllMocks();
+    fetchMock.mockResolvedValue(response({ status: 503, statusText: 'Unavailable', body: upstream }));
+    await call('api/v1/example');
+    expect(noteFailure).not.toHaveBeenCalled();
+    expect(noteSuccess).not.toHaveBeenCalled();
+    expect(isUnavailable()).toBe(true);
+  });
+
+  it('a refusal is not a restart', async () => {
+    fetchMock.mockResolvedValue(response({ status: 404, statusText: 'Not Found' }));
+    expect((await call('api/v1/example')).restart).toBe(false);
   });
 
   it('an abort is never reported', async () => {

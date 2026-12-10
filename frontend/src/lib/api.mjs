@@ -95,6 +95,7 @@ export const DaysideAPI = async (path, data = {}, method = 'GET', requestOptions
         noteFailure({ path: episodePath, network: true });
         const error = new Error(`Network error: ${err?.message || 'request failed'}`);
         error.transient = true;
+        error.restart = true;
         throw error;
     }
 
@@ -108,20 +109,24 @@ export const DaysideAPI = async (path, data = {}, method = 'GET', requestOptions
             && token === requestToken()) {
             window.dispatchEvent(new Event('dayside:phone-sign-in-needed'));
         }
-        // A restarting server is logged once per episode, not once per call.
-        // Any other refusal says nothing about the episode either way.
+        // A restarting server (the proxy's HTML page, or nothing) is logged
+        // once per episode. A 502/503/504 the app answered itself is a failed
+        // upstream: logged per call, and like any other refusal it says nothing
+        // about the episode either way.
+        const detail = errorBodyDetail(errorText); // '' for an empty or HTML body
         const transient = isRestartFailure(response.status);
-        if (transient) noteFailure({ path: episodePath, status: response.status });
-        else getLogger().error('api.response.error', { path, status: response.status, statusText: response.statusText });
+        const restart = transient && !detail;
+        if (restart) noteFailure({ path: episodePath, status: response.status });
+        else getLogger()[transient ? 'warn' : 'error']('api.response.error', { path, status: response.status, statusText: response.statusText });
         // `status` is attached (not just embedded in the message string) so a
         // caller can distinguish e.g. a permanent 409 (retrying will never
         // help) from a transient 5xx/network failure without parsing prose.
         // The body stays in the message (callers parse its JSON after " - "),
         // except a proxy's HTML page, which is noise on screen.
-        const detail = errorBodyDetail(errorText);
         const error = new Error(`HTTP ${response.status}: ${response.statusText}${detail ? ` - ${detail}` : ''}`);
         error.status = response.status;
         error.transient = transient;
+        error.restart = restart;
         // The parsed body as well, so a caller reading a refusal's fields
         // (`code`, `shortfall`) need not re-parse the message. Only when the
         // body is JSON and at most 4 KB; the message above is unchanged either way.
@@ -140,6 +145,7 @@ export const DaysideAPI = async (path, data = {}, method = 'GET', requestOptions
         getLogger().warn('api.response.unreadable', { path, status: response.status });
         const error = new Error(`Unreadable response (HTTP ${response.status})`);
         error.status = response.status;
+        error.restart = false;
         throw error;
     }
 };
