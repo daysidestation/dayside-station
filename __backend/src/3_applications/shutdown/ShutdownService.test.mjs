@@ -506,3 +506,39 @@ test('a household that never set shutdown up gets no warning, but a failed relea
  await service.reconcile(1000);ok=false;await service.reconcile(2000);
  assert.deepEqual(failed(),['warn']);
 });
+
+test('repeated identical failures warn once',async()=>{
+ const f=fakes(),warns=[];
+ const portal={setLockdown:async()=>{throw Object.assign(Error('Dayside Station Android input lock unavailable'),{code:'UNREACHABLE'});}};
+ const service=new ShutdownService({repo:f.repo,notifier:f.notifier,getPolicy:policy,portal,logger:{warn:(event,data)=>warns.push([event,data.error])}});
+ for(let i=0;i<3;i++)await service.reconcile(1000+i*5000);
+ assert.deepEqual(warns.filter(([event])=>event==='shutdown.portal_sync_failed'),[['shutdown.portal_sync_failed','UNREACHABLE']]);
+});
+
+test('the transport code is preserved',async()=>{
+ const f=fakes();
+ const portal={setLockdown:async()=>{throw Object.assign(Error('Dayside Station Android input lock unavailable'),{code:'UNREACHABLE'});}};
+ const service=new ShutdownService({repo:f.repo,notifier:f.notifier,getPolicy:policy,portal,logger:{warn(){}}});
+ await service.reconcile(1000);
+ const [row]=(await service.status(null,1000)).enforcement.consumers;
+ assert.equal(row.error,'UNREACHABLE');assert.equal(row.acknowledged,false);
+});
+
+test('an unacknowledged desired lock raises an incident',async()=>{
+ const {EnforcementIncidentReporter}=await import('../../../../__app_modules/household/supervision/server/application/EnforcementIncidentReporter.mjs');
+ const {emptySupervisionState}=await import('../../../../__app_modules/household/supervision/shared/contracts.mjs');
+ let now=1000,state=emptySupervisionState();const alerts=[];
+ const reporter=new EnforcementIncidentReporter({repository:{read:async()=>structuredClone(state),transaction:async fn=>fn(state)},monotonicNow:()=>now,notifyIncident:async event=>{alerts.push(event);return {accepted:true,delivered:null};}});
+ const portal={setLockdown:async()=>{throw Object.assign(Error('Dayside Station Android input lock unavailable'),{code:'UNREACHABLE'});}};
+ const f=fakes(),service=new ShutdownService({repo:f.repo,notifier:f.notifier,getPolicy:policy,clock:{now:()=>now},incidentReporter:reporter,portal,logger:{warn(){}}});
+ await service.activate({now});
+ // Two reconcile windows (5 s each) without an acknowledgement.
+ for(const at of [6000,11000]){now=at;await service.reconcile(now);}
+ assert.equal(alerts.length,1);
+ assert.equal(alerts[0].type,'enforcement-unverified');assert.equal(alerts[0].deviceId,'portal');assert.equal(alerts[0].capability,'input-lock');assert.equal(alerts[0].error,'UNREACHABLE');
+ // A released lock raises nothing new.
+ const released=fakes(),quiet=[];
+ const idle=new ShutdownService({repo:released.repo,notifier:released.notifier,getPolicy:policy,clock:{now:()=>now},incidentReporter:new EnforcementIncidentReporter({repository:{read:async()=>structuredClone(emptySupervisionState()),transaction:async fn=>fn(emptySupervisionState())},monotonicNow:()=>now,notifyIncident:async event=>{quiet.push(event);return {accepted:true};}}),portal,logger:{warn(){}}});
+ for(const at of [20000,25000,30000]){now=at;await idle.reconcile(now);}
+ assert.deepEqual(quiet,[]);
+});

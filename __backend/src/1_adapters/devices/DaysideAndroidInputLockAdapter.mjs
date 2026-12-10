@@ -15,7 +15,9 @@ export class DaysideAndroidInputLockAdapter {
     });
     const detail = result.ok ? '' : [result.deviceCode ?? result.deviceError, result.reason].filter(Boolean).join(' - ');
     if (!result.ok) throw Object.assign(new Error('Dayside Station Android input lock unavailable'), {
-      code:result.status ? 'NATIVE_LOCKDOWN_REJECTED' : 'CAPABILITY_UNAVAILABLE', contacted:!!result.status,
+      // No status: the device never answered. Keep the transport's own word
+      // (UNREACHABLE, TIMEOUT) so status and incidents say what happened.
+      code:result.status ? 'NATIVE_LOCKDOWN_REJECTED' : (result.code ?? 'CAPABILITY_UNAVAILABLE'), contacted:!!result.status,
       ...(detail ? {detail} : {}),
     });
     const ack = result.data;
