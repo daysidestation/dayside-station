@@ -258,6 +258,7 @@ export async function main() {
   logger.info('router.loading_backend', { message: 'Loading DDD backend...' });
 
   const { createApp } = await import('../app.mjs');
+  const { getDeviceLivenessService } = await import('./modules/deviceLiveness.mjs');
   const localOperator = configureLocalOperator({ env: process.env, syncedRoots: [baseDir, dataDir], uid: process.getuid?.(), logger });
   let operatorAuthority;
   let operatorServer;
@@ -329,6 +330,8 @@ export async function main() {
   const port = isDocker ? appPort : appPort + 1;
   server.listen(port, '0.0.0.0', () => {
     server.once('close', accessObservation.start());
+    // Devices get a full liveness window from here before any offline verdict.
+    getDeviceLivenessService()?.ready();
     logger.info('server.started', {
       // Process start to listening: a deploy leaves the house without a
       // backend for this long (4 min 40 s on 2026-12-01).

@@ -15,6 +15,12 @@
  * `buildDeviceStateBroadcast({ reason: 'offline', snapshot: lastKnown })`
  * on `device-state:<id>` and flips the device to offline=false.
  *
+ * Boot grace: while the process is still booting the event loop stalls long
+ * enough for heartbeats to miss the window, so no offline verdict is given
+ * until a full window has passed since `ready()` (the server is listening).
+ * A device heard from during the grace keeps `online: true`; a device never
+ * heard from has no entry and is not online.
+ *
  * @module applications/devices/services
  */
 
@@ -36,6 +42,11 @@ export class DeviceLivenessService {
   #clock;
   #offlineTimeoutMs;
   #scheduler;
+  #bootGraceMaxMs;
+  #startedAt = 0;
+  #readyAt = null;
+  /** Devices whose verdict the boot grace is holding. @type {Set<string>} */
+  #held = new Set();
 
   /** @type {Map<string, LivenessEntry>} */
   #entries = new Map();
@@ -48,6 +59,8 @@ export class DeviceLivenessService {
    * @param {Object} [deps.logger]
    * @param {Object} [deps.clock] - { now(): number } (defaults to Date)
    * @param {number} [deps.offlineTimeoutMs=15000]
+   * @param {number} [deps.bootGraceMaxMs=0] Longest the boot grace holds
+   *   verdicts when `ready()` is never called. 0 disables the grace.
    */
   constructor(deps = {}) {
     if (!deps.presenceGateway?.subscribeDeviceStates || !deps.presenceGateway?.publishDeviceState) {
@@ -67,6 +80,22 @@ export class DeviceLivenessService {
       typeof deps.offlineTimeoutMs === 'number' && deps.offlineTimeoutMs > 0
         ? deps.offlineTimeoutMs
         : DEFAULT_OFFLINE_TIMEOUT_MS;
+    this.#bootGraceMaxMs = deps.bootGraceMaxMs > 0 ? deps.bootGraceMaxMs : 0;
+  }
+
+  /**
+   * Boot is over. Verdicts held by the grace get one full window from now.
+   * Idempotent.
+   */
+  ready() {
+    if (this.#readyAt !== null) return;
+    this.#readyAt = this.#clock.now();
+    for (const deviceId of this.#held) {
+      const entry = this.#entries.get(deviceId);
+      entry.cancelOffline?.();
+      entry.cancelOffline = this.#armTimer(deviceId);
+    }
+    this.#held.clear();
   }
 
   /**
@@ -75,6 +104,7 @@ export class DeviceLivenessService {
   start() {
     if (this.#started) return;
     this.#started = true;
+    this.#startedAt = this.#clock.now();
 
     this.#logger.info?.('device-liveness.start', {
       offlineTimeoutMs: this.#offlineTimeoutMs,
@@ -194,6 +224,7 @@ export class DeviceLivenessService {
 
     // Clear previous offline timer (if any) and arm a fresh one.
     prevEntry?.cancelOffline?.();
+    this.#held.delete(deviceId);
 
     const entry = {
       snapshot,
@@ -218,10 +249,18 @@ export class DeviceLivenessService {
    * @param {string} deviceId
    * @private
    */
-  #armTimer(deviceId) {
-    return this.#scheduler.after(this.#offlineTimeoutMs, () => {
+  #armTimer(deviceId, delayMs = this.#offlineTimeoutMs) {
+    return this.#scheduler.after(delayMs, () => {
       const entry = this.#entries.get(deviceId);
       if (!entry) return;
+
+      const graceMs = this.#graceRemainingMs();
+      if (graceMs > 0) {
+        this.#held.add(deviceId);
+        entry.cancelOffline = this.#armTimer(deviceId, graceMs);
+        return;
+      }
+      this.#held.delete(deviceId);
 
       entry.online = false;
       entry.cancelOffline = null;
@@ -234,6 +273,15 @@ export class DeviceLivenessService {
       const ts = new Date(this.#clock.now()).toISOString();
       this.#safePublish({ deviceId, snapshot: entry.snapshot, reason: 'offline', ts });
     });
+  }
+
+  /** How much longer the boot grace holds an offline verdict. @private */
+  #graceRemainingMs() {
+    if (!this.#bootGraceMaxMs) return 0;
+    const end = this.#readyAt === null
+      ? this.#startedAt + this.#bootGraceMaxMs
+      : this.#readyAt + this.#offlineTimeoutMs;
+    return Math.max(0, end - this.#clock.now());
   }
 
   /**
