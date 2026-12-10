@@ -17,6 +17,14 @@ const DEFAULT_PRIORITY_SOURCES = ['list', 'query'];
 const LIBRARY_SOURCE = 'plex';
 const TOP_WAIT_MS = 3000;
 
+/** A source that was still starting when the boot index build asked it is asked again after this. */
+const INDEX_RETRY_MS = 30_000;
+/** The connection failed rather than the build: worth one more try. */
+const TRANSPORT_FAILURE = /socket hang up|ECONNRESET|ECONNREFUSED|ECONNABORTED|ETIMEDOUT|EAI_AGAIN|timeout|timed out/i;
+const isTransportFailure = (error) => TRANSPORT_FAILURE.test(
+  `${error?.code ?? ''} ${error?.cause?.code ?? ''} ${error?.message ?? error}`,
+);
+
 /**
  * Application service for orchestrating content queries across multiple sources.
  * Handles canonical key translation, result merging, and capability filtering.
@@ -32,6 +40,7 @@ export class ContentQueryService extends IContentQueryPort {
   #prioritySources;
   #intentJudge;
   #topWaitMs;
+  #wait;
 
   /**
    * @param {Object} deps
@@ -42,13 +51,14 @@ export class ContentQueryService extends IContentQueryPort {
    * @param {import('./services/ContentQueryAliasResolver.mjs').ContentQueryAliasResolver} [deps.aliasResolver] - Optional alias resolver for prefix-based queries
    * @param {number} [deps.adapterTimeoutMs=3000] - Default per-adapter search timeout
    * @param {Object<string, number>} [deps.sourceTimeoutsMs] - Per-source timeout overrides (e.g., { abs: 6000 })
+   * @param {(ms: number) => Promise<void>} [deps.wait] - Delay before an index build retry; without it there is no retry
    */
   #clock;
   #unwatchedCache = new Map();
   /** (id) → the text: container a text item plays in, or null (TextCollectionAdapter.containerOf). */
   #textContainerOf = null;
 
-  constructor({ contentCatalog, mediaProgressMemory = null, prefixAliases = {}, logger = console, aliasResolver = null, adapterTimeoutMs = 3000, sourceTimeoutsMs = {}, deadline = { run: work => work }, clock = () => Date.now(), textContainerOf = null, prioritySources = DEFAULT_PRIORITY_SOURCES, intentJudge = null, topWaitMs = TOP_WAIT_MS }) {
+  constructor({ contentCatalog, mediaProgressMemory = null, prefixAliases = {}, logger = console, aliasResolver = null, adapterTimeoutMs = 3000, sourceTimeoutsMs = {}, deadline = { run: work => work }, clock = () => Date.now(), textContainerOf = null, prioritySources = DEFAULT_PRIORITY_SOURCES, intentJudge = null, topWaitMs = TOP_WAIT_MS, wait = null }) {
     super();
     // The household's own hand-made content (watchlists, programs, menus, saved queries):
     // searched and streamed ahead of every other source, tagged `tier: 'own'`.
@@ -65,6 +75,7 @@ export class ContentQueryService extends IContentQueryPort {
     this.#adapterTimeoutMs = adapterTimeoutMs;
     this.#sourceTimeoutsMs = sourceTimeoutsMs || {};
     this.#deadline = deadline;
+    this.#wait = typeof wait === 'function' ? wait : null;
   }
 
   /**
@@ -120,24 +131,33 @@ export class ContentQueryService extends IContentQueryPort {
    * Build every source's search index in the background (boot calls this and
    * does not wait). Without it the first search after a restart paid for the
    * build and could miss its source budget. Logs each source's build time.
+   * A transport failure is retried once, 30 s later; only the last failure warns.
    * @returns {Promise<Array<{source: string, ok: boolean, buildMs: number}>>}
    */
   prepareSearch() {
     const sources = this.#contentCatalog.searchPreparableSources?.() ?? [];
     this.#logger.info?.('content-query.search-index.building', { sources });
-    return Promise.all(sources.map(async (source) => {
-      const startedAt = performance.now();
-      try {
-        const result = await this.#contentCatalog.prepareSearch(source);
-        const buildMs = Math.round(performance.now() - startedAt);
-        this.#logger.info?.('content-query.search-index.ready', { source, buildMs, entries: result?.entries ?? null });
-        return { source, ok: true, buildMs };
-      } catch (error) {
-        const buildMs = Math.round(performance.now() - startedAt);
-        this.#logger.warn?.('content-query.search-index.failed', { source, buildMs, error: error?.message || String(error) });
-        return { source, ok: false, buildMs };
+    return Promise.all(sources.map((source) => this.#prepareSource(source)));
+  }
+
+  async #prepareSource(source, attempts = 1) {
+    const startedAt = performance.now();
+    try {
+      const result = await this.#contentCatalog.prepareSearch(source);
+      const buildMs = Math.round(performance.now() - startedAt);
+      this.#logger.info?.('content-query.search-index.ready', { source, buildMs, entries: result?.entries ?? null });
+      return { source, ok: true, buildMs };
+    } catch (error) {
+      const buildMs = Math.round(performance.now() - startedAt);
+      const message = error?.message || String(error);
+      if (attempts === 1 && this.#wait && isTransportFailure(error)) {
+        this.#logger.debug?.('content-query.search-index.retrying', { source, error: message });
+        await this.#wait(INDEX_RETRY_MS);
+        return this.#prepareSource(source, 2);
       }
-    }));
+      this.#logger.warn?.('content-query.search-index.failed', { source, buildMs, attempts, error: message });
+      return { source, ok: false, buildMs };
+    }
   }
 
   /**

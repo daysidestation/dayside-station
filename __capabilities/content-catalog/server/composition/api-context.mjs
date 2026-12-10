@@ -27,6 +27,7 @@ import { createLibraryRouter } from "../api/library.mjs";
 import { mediaLibraryKinds } from "../domain/library/library.mjs";
 import { generatePlaceholderImage } from "#rendering/placeholder/placeholderImage.mjs";
 import { NodePromiseDeadline } from "#adapters/scheduling/NodePromiseDeadline.mjs";
+import { NodeApplicationScheduler } from "#adapters/scheduling/NodeApplicationScheduler.mjs";
 import { LegacyLocalContentRepository } from "../adapters/LegacyLocalContentRepository.mjs";
 import { buildBareContentNameMap, CONTENT_SEARCH_BUDGET, LEGACY_CONTENT_ALIASES } from "../application/ContentRuntimePolicy.mjs";
 
@@ -80,6 +81,7 @@ export function createContentQueryContext({ prefixAliases, registry, logger, con
   }
 
   const deadline = new NodePromiseDeadline();
+  const scheduler = new NodeApplicationScheduler();
   const contentQueryService = new ContentQueryService({
     contentCatalog,
     mediaProgressMemory,
@@ -94,6 +96,7 @@ export function createContentQueryContext({ prefixAliases, registry, logger, con
       enabled: () => searchConfig().intent_gateway !== false,
       logger,
     }) : null,
+    wait: (ms) => scheduler.wait(ms),
     ...CONTENT_SEARCH_BUDGET,
     // A text search result's book, conference or collection (metadata.listId, readalong B14).
     textContainerOf: (id) => registry.get('text')?.containerOf?.(id) ?? null,

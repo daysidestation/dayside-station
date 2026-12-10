@@ -44,7 +44,7 @@ import { ReceiptPngArtifactRenderer } from "../adapters/documents/ReceiptPngArti
 import { UnavailableSchoolMediaDispatcher } from "../adapters/UnavailableSchoolMediaDispatcher.mjs";
 import { SchoolServiceBankReader } from "../adapters/SchoolServiceBankReader.mjs";
 import { NodeApplicationScheduler } from "#adapters/scheduling/NodeApplicationScheduler.mjs";
-import { createAgendaEconomyPort } from "./agendaEconomy.mjs";
+import { createAgendaEconomyPort, economyWarmRead } from "./agendaEconomy.mjs";
 import { SchoolTeacherConfigSource } from "../adapters/SchoolTeacherConfigSource.mjs";
 import { HouseholdSchoolRoster } from "../adapters/HouseholdSchoolRoster.mjs";
 import { createInstalledSchoolRuntime } from "../adapters/catalog/InstalledSchoolRuntime.mjs";
@@ -1949,6 +1949,8 @@ export async function createSchoolLifecycle({
     // The agenda resource, for the post-start warm-up of the board's previews.
     agendaResource: lifecycleAgendaResource,
     refreshReads,
+    // And of the economy line those previews carry.
+    economyWarmRead: economyWarmRead(agendaEconomy),
     // The thermal notice printer, for the scan consumer's per-feed slips
     // (`app.mjs` wires that consumer against this module's own stores).
     receipts,
