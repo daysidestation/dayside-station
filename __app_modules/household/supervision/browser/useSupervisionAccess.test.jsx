@@ -130,3 +130,19 @@ it('a hung access check during a restart does not stop the poll',async()=>{
  await advance(10000);expect(api.mock.calls.length).toBeGreaterThan(calls);
  unmount();api.mockClear();await act(async()=>{noteSuccess();});await advance(10000);expect(api).not.toHaveBeenCalled();
 });
+
+it('a short blip inside a live lease never closes the activity',async()=>{
+ // Late jitter: a backed-off poll lands after the 5s lease, not on the same millisecond.
+ configureBackendAvailability({random:()=>0.9});
+ let down=false;
+ const api=async path=>{
+  if(down){noteFailure({path,status:502});throw Object.assign(Error('HTTP 502'),{status:502,transient:true});}
+  noteSuccess();return path.includes('/bootstrap')?{enabled:true,deviceId:'portal'}:permit;
+ };
+ const clock={now:()=>Date.now()},seen=[];
+ const {result}=renderHook(()=>{const access=useSupervisionAccess({...context,api,subscribe,clock});seen.push(access.allowed);return access;});
+ await settle();expect(result.current.allowed).toBe(true);seen.length=0;
+ await advance(500);down=true;await advance(3000);down=false;
+ for(let i=0;i<30;i++)await advance(100);
+ expect(result.current.allowed).toBe(true);expect(seen).not.toContain(false);
+});

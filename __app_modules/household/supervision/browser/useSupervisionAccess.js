@@ -82,7 +82,12 @@ export function useSupervisionAccess({deviceId,activityId,learnerId,requestId,se
     // The next poll is booked before this one runs, so a hung or failed check never ends the loop.
     // While the server restarts it backs off, capped at 5s so a blocked screen reopens promptly.
     let poll;
-    const schedule=()=>{clearTimeout(poll);poll=setTimeout(()=>{schedule();void refresh();},pollDelayMs(1000,{maxMs:5000}));};
+    const schedule=()=>{
+      clearTimeout(poll);
+      // A live finite lease keeps the 1s poll: backing off would let it lapse on a short blip.
+      const leased=Number.isFinite(leaseDeadline.current)&&clock.now()<leaseDeadline.current;
+      poll=setTimeout(()=>{schedule();void refresh();},leased?1000:pollDelayMs(1000,{maxMs:5000}));
+    };
     schedule();
     // DaylightAPI reports each outcome; when any caller sees the server return, check at once.
     const unwatch=subscribeBackend(({unavailable})=>{if(!unavailable){schedule();void refresh();}});
