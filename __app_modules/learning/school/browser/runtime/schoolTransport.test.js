@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSchoolApi } from '../schoolApi.js';
 import { createSchoolTransport } from './schoolTransport.js';
+import { __resetForTests, configureBackendAvailability, isUnavailable } from '../../../../../frontend/src/lib/backendAvailability.mjs';
 
 const response = (data, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => data });
 const deferredFetch = () => {
@@ -122,4 +123,90 @@ it('classifies an abort during JSON parsing as cancellation', async () => {
   const aborted = new DOMException('private message', 'AbortError');
   const transport = createSchoolTransport({ fetchImpl: async () => ({ ok: true, status: 200, json: async () => { throw aborted; } }), logger: { warn() {} } });
   expect((await transport.request('/cancelled-body')).error.kind).toBe('aborted');
+});
+
+describe('school transport during a server restart', () => {
+  const page = (status, body) => ({ ok: false, status, text: async () => body, json: async () => JSON.parse(body) });
+  let episode;
+  const setup = (fetchImpl) => {
+    const logger = { warn: vi.fn() };
+    return { logger, transport: createSchoolTransport({ fetchImpl, logger }) };
+  };
+  beforeEach(() => {
+    __resetForTests();
+    episode = { info: vi.fn(), warn: vi.fn() };
+    configureBackendAvailability({ logger: episode });
+  });
+  afterEach(() => __resetForTests());
+
+  it.each([
+    ['an HTML gateway page', 502, '<html><body>Bad gateway</body></html>'],
+    ['an empty body', 503, ''],
+    ['a gateway timeout page', 504, '  <!doctype html>'],
+  ])('school.transport.failed is not logged for a restart failure: %s', async (_name, status, body) => {
+    const { logger, transport } = setup(async () => page(status, body));
+    expect(await transport.request('/roster?grant=secret')).toMatchObject({ ok: false, status, data: null, restart: true });
+    expect(logger.warn).not.toHaveBeenCalled();
+    expect(isUnavailable()).toBe(true);
+    expect(episode.info).toHaveBeenCalledWith('api.backend.unavailable', { firstPath: '/roster', status });
+  });
+
+  it('school.transport.failed is not logged for a restart failure: a thrown fetch', async () => {
+    const { logger, transport } = setup(async () => { throw new TypeError('Failed to fetch'); });
+    expect(await transport.request('/roster')).toMatchObject({ ok: false, status: 0, restart: true, error: { kind: 'network' } });
+    expect(logger.warn).not.toHaveBeenCalled();
+    expect(isUnavailable()).toBe(true);
+  });
+
+  it('keeps an app-answered 503 with a JSON body out of the episode', async () => {
+    const { transport } = setup(async () => page(503, '{"error":"upstream down"}'));
+    const result = await transport.request('/roster');
+    expect(result).toEqual({ ok: false, status: 503, data: { error: 'upstream down' } });
+    expect(isUnavailable()).toBe(false);
+  });
+
+  it('still logs an app-answered 502 with a text body', async () => {
+    const { logger, transport } = setup(async () => page(502, 'upstream refused'));
+    const result = await transport.request('/roster');
+    expect(result).not.toHaveProperty('restart');
+    expect(logger.warn).toHaveBeenCalledWith('school.transport.failed', expect.objectContaining({ kind: 'invalid-json', status: 502 }));
+    expect(isUnavailable()).toBe(false);
+  });
+
+  it('still logs a 500, a timeout and an abort, none of which are restarts', async () => {
+    const { logger, transport } = setup(async () => page(500, '<html>'));
+    expect(await transport.request('/roster')).not.toHaveProperty('restart');
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+
+    vi.useFakeTimers();
+    const hung = setup(() => new Promise(() => {}));
+    const timed = hung.transport.request('/slow', { timeoutMs: 50 });
+    await vi.advanceTimersByTimeAsync(50);
+    expect(await timed).not.toHaveProperty('restart');
+    const controller = new AbortController();
+    const aborted = hung.transport.request('/gone', { signal: controller.signal });
+    controller.abort();
+    expect(await aborted).not.toHaveProperty('restart');
+    expect(hung.logger.warn).toHaveBeenCalledTimes(2);
+    expect(isUnavailable()).toBe(false);
+  });
+
+  it('a 200 closes the episode', async () => {
+    const fetchImpl = vi.fn().mockResolvedValueOnce(page(502, '')).mockResolvedValueOnce(response([]));
+    const { transport } = setup(fetchImpl);
+    await transport.request('/a');
+    await transport.request('/b');
+    expect(isUnavailable()).toBe(false);
+    expect(episode.info).toHaveBeenCalledWith('api.backend.recovered', expect.anything());
+  });
+
+  it('the default School client keeps the restart verdict', async () => {
+    const api = createSchoolApi({ fetchImpl: async () => page(502, '') });
+    expect(await api.teacherDay()).toMatchObject({ restart: true });
+    const { schoolApi } = await import('../schoolApi.js');
+    vi.stubGlobal('fetch', async () => page(502, ''));
+    try {
+      expect(await schoolApi.teacherDay('2026-11-16')).toEqual({ ok: false, status: 502, data: null, restart: true });
+    } finally { vi.unstubAllGlobals(); }
+  });
 });

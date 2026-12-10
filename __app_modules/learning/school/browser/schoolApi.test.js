@@ -47,7 +47,7 @@ describe('schoolApi', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'gone' }), { status: 410 })));
     expect(await schoolApi.answer('ses_x', { itemId: 'q', given: 'x' })).toMatchObject({ ok: false, status: 410 });
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('net'); }));
-    expect(await schoolApi.roster()).toEqual({ ok: false, status: 0, data: null });
+    expect(await schoolApi.roster()).toEqual({ ok: false, status: 0, data: null, restart: true });
   });
   it('never throws: a body that fails JSON.stringify resolves to status 0, not a rejection', async () => {
     const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }));
@@ -307,7 +307,7 @@ describe('media-lesson endpoints', () => {
 
   it('a failed heartbeat resolves rather than rejecting — a 15s timer must not raise an unhandled rejection', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('net'); }));
-    await expect(schoolApi.lessonPosition('ses1', 42)).resolves.toEqual({ ok: false, status: 0, data: null });
+    await expect(schoolApi.lessonPosition('ses1', 42)).resolves.toEqual({ ok: false, status: 0, data: null, restart: true });
   });
 });
 
@@ -379,7 +379,7 @@ describe('books endpoints', () => {
     expect(res).toMatchObject({ ok: false, status: 400 });
     expect(res.data.error.message).toBe('page must be a whole number');
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('net'); }));
-    await expect(schoolApi.books.shelf('kid', 'g1')).resolves.toEqual({ ok: false, status: 0, data: null });
+    await expect(schoolApi.books.shelf('kid', 'g1')).resolves.toEqual({ ok: false, status: 0, data: null, restart: true });
   });
 });
 

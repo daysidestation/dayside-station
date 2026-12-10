@@ -198,3 +198,26 @@ describe('event → change, as a pure model', () => {
     expect(summary.done).toBe(1); // the input is untouched
   });
 });
+
+describe('a re-read that fails while the server restarts', () => {
+  const failWith = async (response) => {
+    const errors = vi.spyOn(schoolLog, 'selfServiceError').mockImplementation(() => {});
+    const reread = await boardWithHungReread();
+    act(() => { latest('school').cb({ event: 'assessment-changed', learnerId: 'learner1', unitId: 'math.1', sessionId: 's1', result: 'passed', studyDay: DAY }); });
+    await act(async () => { reread.resolve(response); });
+    await waitFor(() => expect(selfService).toHaveBeenCalledWith('status-board.reread-retry', expect.objectContaining({ learnerId: 'learner1' })));
+    return errors;
+  };
+
+  it('status-board.reread-failed is not logged for a restart failure', async () => {
+    const errors = await failWith({ ok: false, status: 502, data: null, restart: true });
+    expect(errors).not.toHaveBeenCalledWith('status-board.reread-failed', expect.anything());
+    errors.mockRestore();
+  });
+
+  it.each([500, 502])('still logs a %i the app answered itself', async (status) => {
+    const errors = await failWith({ ok: false, status, data: { error: 'upstream' } });
+    expect(errors).toHaveBeenCalledWith('status-board.reread-failed', expect.objectContaining({ status }));
+    errors.mockRestore();
+  });
+});

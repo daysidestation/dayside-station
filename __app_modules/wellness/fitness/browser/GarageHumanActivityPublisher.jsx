@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { DaysideAPI } from "../../../../frontend/src/lib/api.mjs";
+import { isRestartFailure } from "../../../../frontend/src/lib/backendAvailability.mjs";
 import getLogger from "../../../../frontend/src/lib/logging/Logger.js";
 import { useFitnessSelector } from "./context/FitnessContext.jsx";
 
@@ -32,7 +33,9 @@ export function GarageHumanActivityPublisher({ deviceId, emulationOpen }) {
       pending.current = pending.current.catch(() => {}).then(() => DaysideAPI('api/v1/fitness/garage-human-activity', payload, 'POST'));
       pending.current
         .then(() => logger.info('fitness.garage_human_activity.published', payload))
-        .catch((error) => logger.warn('fitness.garage_human_activity.publish_failed', { ...payload, error: error?.message }));
+        .catch((error) => {
+          if (!isRestartFailure(error)) logger.warn('fitness.garage_human_activity.publish_failed', { ...payload, error: error?.message });
+        });
     };
     // On a reload, context restoration may briefly look idle even though the
     // kiosk is returning to a game or workout. Keep HA's fail-safe guard until

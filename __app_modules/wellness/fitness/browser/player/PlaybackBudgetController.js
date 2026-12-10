@@ -1,3 +1,5 @@
+import { isRestartFailure } from '../../../../../frontend/src/lib/backendAvailability.mjs';
+
 // Renew this long before the current grant runs out, so the next grant is in
 // hand before the old one ends. Without the lead the meter paused the video
 // on every 5s grant and resumed it when the server answered (2026-10-18..20:
@@ -236,7 +238,7 @@ export class PlaybackBudgetController {
         if (!this.timeouts) this.outageStarted = started;
         this.timeouts++;
       }
-      if (error !== timeout || this.timeouts === 1) {
+      if ((error !== timeout || this.timeouts === 1) && !isRestartFailure(error)) { // a restarting server is logged once, by the shared episode
         this.logger?.warn?.('fitness.playback_budget.unavailable', { message: error.message, renew, sequence: body.sequence });
       }
       this.retryAfter = this.now() + 2000;

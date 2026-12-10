@@ -137,6 +137,14 @@ export function setupGlobalErrorHandlers() {
   const onUnhandledRejection = (event) => {
     const reason = event.reason;
 
+    // A server restart is logged once, by the shared episode. Keep the stack:
+    // it names the call that is still missing a catch. Only an error that says
+    // so itself counts, never a bare status.
+    if (reason?.restart === true) {
+      logger.info('unhandledrejection.restart', { reason: reason.message, stack: reason.stack });
+      return;
+    }
+
     // Suppress cascading network errors to prevent log spam
     if (shouldSuppressNetworkError(reason, logger)) {
       return;

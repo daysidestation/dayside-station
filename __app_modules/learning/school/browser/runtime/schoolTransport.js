@@ -1,4 +1,5 @@
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
+import { isRestartFailure, noteFailure, noteSuccess } from '../../../../../frontend/src/lib/backendAvailability.mjs';
 import { DEVICE_HEADER } from '../schoolDevice.js';
 
 const clone = value => {
@@ -38,10 +39,17 @@ export function createSchoolTransport({
     });
   };
 
+  /** A restarting server: reported to the shared episode, which logs it once. */
+  const restarting = (url, status) => {
+    noteFailure({ path: endpointOf(url, base), ...(status ? { status } : { network: true }) });
+    return { ok: false, status, data: null, restart: true };
+  };
+
   async function send(url, { method, body, raw, headers, signal, timeoutMs, responseType }) {
     const controller = new AbortController();
     let timer;
     let timedOut = false;
+    let fetchThrew = false;
     let rejectAbort;
     const aborted = new Promise((_, reject) => { rejectAbort = reject; });
     const cancel = () => {
@@ -56,16 +64,34 @@ export function createSchoolTransport({
     try {
       const operation = async () => {
         if (controller.signal.aborted) throw new Error('cancelled');
-        const response = await fetchImpl(url, {
+        const init = {
           method, credentials: 'same-origin', ...(headers === undefined ? {} : { headers }), signal: controller.signal,
           ...(body === undefined ? {} : { body: raw ? body : JSON.stringify(body) }),
-        });
+        };
+        let response;
+        try { response = await fetchImpl(url, init); }
+        catch (error) { fetchThrew = true; throw error; }
+        if (response.ok) noteSuccess();
         let data = null;
+        // A 502/503/504 is a restart only when the gateway wrote it (an empty or
+        // HTML body). With a JSON or text body the app is answering about an
+        // upstream of its own. Only that distinction is read from the text.
+        let errorText;
+        if (isRestartFailure(response.status) && responseType !== 'response' && method !== 'HEAD'
+          && typeof response.text === 'function') {
+          errorText = await response.text().catch((error) => {
+            if (error?.name === 'AbortError' || controller.signal.aborted) throw error;
+            return '';
+          });
+          const page = errorText.trim();
+          if (!page || page.startsWith('<')) return restarting(url, response.status);
+        }
         if (responseType === 'response') data = response;
         else if (response.status !== 204 && response.status !== 205 && method !== 'HEAD') {
           try {
             data = responseType === 'blob' && response.ok ? await response.blob()
-              : responseType === 'text' ? await response.text() : await response.json();
+              : responseType === 'text' ? errorText ?? await response.text()
+                : errorText === undefined ? await response.json() : JSON.parse(errorText);
           } catch (error) {
             if (error?.name === 'AbortError' || controller.signal.aborted) throw error;
             const kind = responseType === 'json' || !response.ok ? 'invalid-json' : 'invalid-response';
@@ -82,6 +108,7 @@ export function createSchoolTransport({
       return await Promise.race([operation(), aborted]);
     } catch (error) {
       const kind = timedOut ? 'timeout' : controller.signal.aborted || error?.name === 'AbortError' ? 'aborted' : 'network';
+      if (kind === 'network' && fetchThrew) return { ...restarting(url, 0), error: { kind } };
       diagnostic(kind, method, 0, url);
       return { ok: false, status: 0, data: null, error: { kind } };
     } finally {

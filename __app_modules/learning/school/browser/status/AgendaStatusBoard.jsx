@@ -736,9 +736,12 @@ export default function AgendaStatusBoard({ kids = NO_KIDS, day, onOpenSegment =
      */
     const readFailed = (kidId, generation, read, response, fallback) => {
       if (!aliveRef.current || generationRef.current[kidId] !== generation) return;
-      schoolLog.selfServiceError?.('status-board.reread-failed', {
-        learnerId: kidId, read, status: response?.status ?? null, kind: response?.error?.kind ?? null,
-      });
+      // A restarting server is logged once, by the shared episode.
+      if (response?.restart !== true) {
+        schoolLog.selfServiceError?.('status-board.reread-failed', {
+          learnerId: kidId, read, status: response?.status ?? null, kind: response?.error?.kind ?? null,
+        });
+      }
       scheduleRetry(kidId);
       setRows((current) => (current ?? []).map((row) => {
         if (row.kid.id !== kidId) return row;

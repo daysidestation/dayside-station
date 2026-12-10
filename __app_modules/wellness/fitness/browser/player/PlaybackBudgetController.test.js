@@ -267,3 +267,27 @@ describe('claimed reward episodes',()=>{
   expect(state).toMatchObject({status:'reward',blocked:false});
  });
 });
+
+describe('an unavailable budget during a server restart', () => {
+  const failing = async (error, { renew = false } = {}) => {
+    const h = harness(); const warn = vi.fn(); h.controller.logger = { warn };
+    h.controller.update(h.input); await h.flush();
+    h.controller.observe = async () => { throw error; };
+    await (renew ? h.controller.renew() : h.controller.request());
+    return { h, warns: warn.mock.calls.filter(([event]) => event === 'fitness.playback_budget.unavailable') };
+  };
+  const restart = () => Object.assign(new Error('HTTP 502'), { status: 502, transient: true, restart: true });
+
+  it.each([false, true])('fitness.playback_budget.unavailable is not logged for a restart failure (renew: %s)', async (renew) => {
+    const { h, warns } = await failing(restart(), { renew });
+    expect(warns).toEqual([]);
+    expect(h.controller.nextPoll).toBe(2000);
+    if (!renew) expect(h.state.status).toBe('unavailable');
+  });
+
+  it.each([false, true])('still logs other failures (renew: %s)', async (renew) => {
+    expect((await failing(new Error('observe timed out'), { renew })).warns).toHaveLength(1);
+    const upstream = Object.assign(new Error('HTTP 503'), { status: 503, transient: true, restart: false });
+    expect((await failing(upstream, { renew })).warns).toHaveLength(1);
+  });
+});
