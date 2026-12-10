@@ -1,5 +1,5 @@
 const ingressKinds = new Set(['http', 'websocket']);
-const resolutions = new Set(['exact', 'pattern', 'fallback', 'unresolved-by-router']);
+const resolutions = new Set(['exact', 'pattern', 'only', 'fallback', 'unresolved-by-router']);
 
 function requireArray(value, field) {
   if (!Array.isArray(value)) throw new Error(`Invalid access inventory ${field}`);

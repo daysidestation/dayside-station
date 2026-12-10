@@ -5,6 +5,9 @@ import { accessErrorStatus } from '../utils/accessErrorStatus.mjs';
 /**
  * Middleware that resolves household from request host.
  * Fallback is only available before enrollment without any origin bindings.
+ *
+ * Reaching the default is a `fallback` only when there was something to miss: an
+ * install that maps no hosts and has one household resolves as `only`.
  */
 export function householdResolver({
   domainConfig, householdContext, observe = null,
@@ -18,6 +21,8 @@ export function householdResolver({
   if (configuredMode !== 'observe' && typeof resolveHousehold !== 'function') {
     throw new Error('Household resolution must be configured for enforcement');
   }
+  const mapsHosts = Object.keys(explicitMap).length > 0 || patterns.length > 0;
+  const unmatched = householdId => (!mapsHosts && householdContext.isOnly?.(householdId) ? 'only' : 'fallback');
   const normalized = new Map();
   const ambiguous = new Set();
   for (const [host, id] of Object.entries(explicitMap)) {
@@ -53,7 +58,7 @@ export function householdResolver({
         return res.status(404).json({ error: 'Household not found' });
       }
       req.householdId = exact || pattern || householdContext.resolve();
-      source = exact ? 'exact' : pattern ? 'pattern' : 'fallback';
+      source = exact ? 'exact' : pattern ? 'pattern' : unmatched(req.householdId);
     } else {
       const key = host.toLowerCase();
       if (ambiguous.has(key)) return res.status(404).json({ error: 'Household not found' });

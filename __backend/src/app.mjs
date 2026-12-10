@@ -867,6 +867,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       timezone: configService.getHouseholdTimezone(id),
     }),
     getTimezone: (id) => configService.getHouseholdTimezone(id),
+    listHouseholdIds: () => configService.getAllHouseholdIds(),
   });
   app.use('/api/v1', markHttpMiddleware(householdResolver({
     domainConfig,

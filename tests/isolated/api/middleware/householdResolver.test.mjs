@@ -1,5 +1,6 @@
 // tests/unit/suite/api/middleware/householdResolver.test.mjs
 import { vi } from 'vitest';
+import { HouseholdContextService } from '#backend/src/3_applications/common/context/HouseholdContextService.mjs';
 import { householdResolver, matchPatterns } from '#backend/src/4_api/middleware/householdResolver.mjs';
 import { resolveHousehold } from '#domains/access/services/HouseholdResolution.mjs';
 
@@ -147,6 +148,27 @@ describe('householdResolver middleware', () => {
     });
   });
 
+  describe('single household', () => {
+    const resolve = (domainConfig, host, context = {}) => {
+      const middleware = householdResolver({
+        domainConfig,
+        householdContext: { ...householdContext, isOnly: id => id === 'default', ...context },
+        observe: vi.fn(),
+      });
+      const req = { headers: { host } };
+      middleware(req, mockRes, mockNext);
+      return req.accessObservation.resolution;
+    };
+
+    test('an install with one household and no host mapping does not fall back', () => {
+      expect(resolve({}, 'anything.example')).toBe('only');
+    });
+
+    test('a second household makes an unmapped host a fallback', () => {
+      expect(resolve({}, 'b.example', { isOnly: () => false })).toBe('fallback');
+    });
+  });
+
   describe('household validation', () => {
     test('returns 404 for non-existent household', () => {
       householdContext.exists.mockReturnValue(false);
@@ -168,6 +190,17 @@ describe('householdResolver middleware', () => {
       });
       expect(mockNext).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('HouseholdContextService.isOnly', () => {
+  const context = ids => new HouseholdContextService({ listHouseholdIds: () => ids });
+
+  test('is true only for the sole household', () => {
+    expect(context(['default']).isOnly('default')).toBe(true);
+    expect(context(['default']).isOnly('other')).toBe(false);
+    expect(context(['default', 'second']).isOnly('default')).toBe(false);
+    expect(new HouseholdContextService({}).isOnly('default')).toBe(false);
   });
 });
 

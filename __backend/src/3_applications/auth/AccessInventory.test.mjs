@@ -40,6 +40,12 @@ describe('AccessInventory', () => {
     expect(report.coverage.complete).toBe(true);
   });
 
+  it('accepts the single-household resolution', async () => {
+    const records = [window(1, start, end, [host('unmapped.example', 3, 'only')])];
+    const { hosts } = await inventory(records).report({ since, until });
+    expect(hosts).toContainEqual(expect.objectContaining({ host: 'unmapped.example', requests: 3 }));
+  });
+
   it('reports gaps, empty sources, overflow and partial boundary windows', async () => {
     const first = window(1, start, start + hour);
     const last = window(3, start + 2 * hour, end);
