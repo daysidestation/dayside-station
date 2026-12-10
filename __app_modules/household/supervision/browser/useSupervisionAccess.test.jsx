@@ -2,12 +2,13 @@ import {afterEach,beforeEach,describe,it,expect,vi} from 'vitest';
 import {act,renderHook} from '@testing-library/react';
 import {useSupervisionAccess} from './useSupervisionAccess.js';
 import {publishLocalStop,clearLocalStop} from './localStop.js';
+import {configureBackendAvailability,noteFailure,noteSuccess,__resetForTests} from '@/lib/backendAvailability.mjs';
 const context={deviceId:'portal',activityId:'school:workspace'};
 const permit={allowed:true,epoch:0,issuedAt:100000,expiresAt:105000};
 let event;
 const subscribe=handler=>{event=handler;return ()=>{event=null;};};
 const apiFor=getPermit=>async path=>path.includes('/bootstrap')?{enabled:true,deviceId:'portal'}:getPermit();
-beforeEach(()=>{vi.useFakeTimers();localStorage.clear();});
+beforeEach(()=>{vi.useFakeTimers();localStorage.clear();__resetForTests();configureBackendAvailability({random:()=>0.5,logger:{info(){},warn(){}}});});
 afterEach(()=>{vi.unstubAllGlobals();vi.restoreAllMocks();vi.useRealTimers();clearLocalStop();localStorage.clear();});
 async function settle(){await act(async()=>{await Promise.resolve();await Promise.resolve();});}
 describe('bounded canonical kiosk access',()=>{
@@ -88,4 +89,44 @@ it('a denial for a different State Gates period cannot revoke this kiosk permit'
  const api=apiFor(async()=>permit);const {result}=renderHook(()=>useSupervisionAccess({...context,api,subscribe}));await settle();
  act(()=>event({kind:'EntitlementDecisionChanged',payload:{capabilityId:'supervision.interactive',subject:{kind:'device',id:'portal'},period:{kind:'interval',id:'kiosk-friction-day'},to:{decision:'denied'}}}));
  expect(result.current.allowed).toBe(true);
+});
+
+// Stands in for DaylightAPI, which reports every outcome into the shared restart episode.
+const restartingApi=()=>{
+ const server={down:true};
+ server.api=vi.fn(async()=>{
+  if(server.down){noteFailure({path:'api/v1/supervision/bootstrap',status:502});throw Object.assign(Error('HTTP 502'),{status:502,transient:true});}
+  noteSuccess();return {enabled:false};
+ });
+ return server;
+};
+const advance=ms=>act(async()=>{await vi.advanceTimersByTimeAsync(ms);});
+
+it('while the backend is unavailable the access poll backs off',async()=>{
+ const server=restartingApi();
+ const {result}=renderHook(()=>useSupervisionAccess({...context,api:server.api,subscribe}));await settle();
+ await advance(30000);
+ expect(server.api.mock.calls.length).toBeLessThanOrEqual(10);
+ // Capped at 5s, not the shared 15s, so a screen is not left blocked once the server is back.
+ const during=server.api.mock.calls.length;await advance(5000);expect(server.api.mock.calls.length).toBeGreaterThan(during);
+ server.down=false;await advance(5000);expect(result.current.allowed).toBe(true);
+ server.api.mockClear();await advance(5000);expect(server.api).toHaveBeenCalledTimes(5);
+});
+
+it('another caller seeing the server return refreshes at once and restores the 1s poll',async()=>{
+ const server=restartingApi();
+ const {result}=renderHook(()=>useSupervisionAccess({...context,api:server.api,subscribe}));await settle();
+ await advance(15000);expect(result.current.allowed).toBe(false);
+ server.down=false;server.api.mockClear();
+ await act(async()=>{noteSuccess();});await settle();
+ expect(server.api).toHaveBeenCalledTimes(1);expect(result.current.allowed).toBe(true);
+ await advance(3000);expect(server.api).toHaveBeenCalledTimes(4);
+});
+
+it('a hung access check during a restart does not stop the poll',async()=>{
+ const api=vi.fn(()=>{noteFailure({path:'api/v1/supervision/bootstrap',network:true});return new Promise(()=>{});});
+ const {unmount}=renderHook(()=>useSupervisionAccess({...context,api,subscribe}));await settle();
+ await advance(30000);const calls=api.mock.calls.length;expect(calls).toBeGreaterThan(3);
+ await advance(10000);expect(api.mock.calls.length).toBeGreaterThan(calls);
+ unmount();api.mockClear();await act(async()=>{noteSuccess();});await advance(10000);expect(api).not.toHaveBeenCalled();
 });
