@@ -146,7 +146,7 @@ export class Device {
    * Get screen path for content loading (e.g., '/screen/living-room').
    * Composition fills this for content devices without a `screen_path`
    * (ScreenAddressResolver: fuzzy match, then '/screen/living-room'); null
-   * otherwise. The legacy '/tv' app is retired.
+   * for a device that renders no screen (the phone inbox ignores the path). The legacy '/tv' app is retired.
    * @returns {string|null}
    */
   get screenPath() {
