@@ -313,6 +313,10 @@ export class YamlSurroundStore extends ISurroundStore {
   // that carries it and its position on that rail. A single-item sidecar is its
   // own part 0, so this answers for every indexed piece, not just containers.
   #byPart = new Map();
+  // Content problems found by the build in progress, as { event, file }.
+  #problems = [];
+  // What the last summary said, so a rebuild that finds the same says it quietly.
+  #lastSummary = null;
   // When the serving index was built, and when the tree was last stat-ed.
   #builtAt = 0;
   #lastCheckedAt = 0;
@@ -391,9 +395,9 @@ export class YamlSurroundStore extends ISurroundStore {
       }
       if (candidates.length === 1) {
         const [rebound] = candidates;
-        // Warn, not info: the sidecar still works, but its contentId is wrong and
-        // the message carries everything needed to fix the file by hand.
-        this.logger?.warn?.('surround.match.rebound', {
+        // Debug: the lookup healed itself. The message still carries everything
+        // needed to fix the file's stale contentId by hand.
+        this.logger?.debug?.('surround.match.rebound', {
           staleContentId: contentId,
           matchedTitle: rebound.title,
           file: rebound.file,
@@ -589,6 +593,8 @@ export class YamlSurroundStore extends ISurroundStore {
    */
   #build() {
     const startedAt = Date.now();
+    this.#problems = [];
+    let files = 0;
     const index = new Map();
     const ancestors = new Map();
     const titles = [];
@@ -613,10 +619,11 @@ export class YamlSurroundStore extends ISurroundStore {
         for (const composer of listDirs(domainDir).filter((d) => !isReserved(d))) {
           const composerDir = path.join(domainDir, composer);
 
-          const files = listYamlFiles(composerDir, { stripExtension: false })
+          const sidecars = listYamlFiles(composerDir, { stripExtension: false })
             .filter((f) => !isReserved(f));
 
-          for (const file of files) {
+          for (const file of sidecars) {
+            files += 1;
             // Relative to rootDir, because that is how the author knows the file.
             // Every warning below is addressed to whoever wrote the sidecar.
             const relFile = path.join(domain, composer, file);
@@ -724,6 +731,40 @@ export class YamlSurroundStore extends ISurroundStore {
       definitions: definitions.size,
       ms: Date.now() - startedAt
     });
+    this.#summarize(files);
+  }
+
+  /**
+   * Record one content problem: its detail at debug, its count in the load
+   * summary. Corpus faults sit unfixed across many boots, so they are not
+   * warnings.
+   * @private
+   */
+  #problem(event, file, data) {
+    this.#problems.push({ event, file });
+    this.logger?.debug?.(event, data);
+  }
+
+  /**
+   * One line per load naming what is wrong with the corpus. At info on the first
+   * load and whenever it changes: a file dated in the future rebuilds the index
+   * on every freshness window, and that must not become a line per play.
+   * @private
+   */
+  #summarize(files) {
+    const problems = {};
+    // One of each kind first, so a flood of one kind cannot hide another.
+    const firsts = [];
+    const rest = [];
+    for (const problem of this.#problems) {
+      (problems[problem.event] ? rest : firsts).push(problem);
+      problems[problem.event] = (problems[problem.event] ?? 0) + 1;
+    }
+    const summary = { files, problems, sample: [...firsts, ...rest].slice(0, 10) };
+    const said = JSON.stringify([files, this.#problems]);
+    const level = said === this.#lastSummary ? 'debug' : 'info';
+    this.#lastSummary = said;
+    this.logger[level]?.('surround.store.loaded', summary);
   }
 
   /**
@@ -950,7 +991,7 @@ export class YamlSurroundStore extends ISurroundStore {
       }
 
       if (group.length < 2) continue;
-      this.logger?.warn?.('surround.titles.ambiguous', {
+      this.#problem('surround.titles.ambiguous', titles[group[0]].file, {
         candidates: group.map((k) => ({ file: titles[k].file, title: titles[k].title }))
       });
     }
@@ -968,7 +1009,7 @@ export class YamlSurroundStore extends ISurroundStore {
    * @private
    */
   #invalid(file, reasons) {
-    this.logger?.warn?.('surround.sidecar.invalid', { file, reason: reasons[0], reasons });
+    this.#problem('surround.sidecar.invalid', file, { file, reason: reasons[0], reasons });
   }
 
   /**
@@ -1246,7 +1287,7 @@ export class YamlSurroundStore extends ISurroundStore {
     // answers "did the corpus rename land under a name this build knows" in one
     // query rather than by reading a YAML file on a mounted volume.
     if (!segments.length) {
-      this.logger?.warn?.('surround.segments.none', {
+      this.#problem('surround.segments.none', piece.file, {
         file: piece.file,
         work: piece.work,
         segmentKey: piece.segmentKey,
@@ -1263,7 +1304,7 @@ export class YamlSurroundStore extends ISurroundStore {
     const trailingOnly = untimed.length === 1 && untimed[0] === segments[segments.length - 1];
     if (trailingOnly && !piece.parts) return;
 
-    this.logger?.warn?.('surround.segments.untimed', {
+    this.#problem('surround.segments.untimed', piece.file, {
       file: piece.file,
       untimed: untimed.length,
       segments: segments.length,

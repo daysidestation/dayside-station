@@ -65,17 +65,29 @@ describe('YamlSequenceStore', () => {
     expect(logger.info).toHaveBeenCalledWith('station.sequence.indexed', { count: 0 });
   });
 
-  it('warns on a sidecar with no contentId and on invalid fields', () => {
+  it('summarizes a sidecar with no contentId and invalid fields, without warning', () => {
     write('radio/a.yml', 'sequence: { head: 1 }\n');
     write('radio/b.yml', 'match: { contentId: plex:2 }\nsequence: { head: nope }\n');
     const logger = makeLogger();
     const store = new YamlSequenceStore({ rootDir: root, logger });
-    expect(logger.warn).toHaveBeenCalledWith('station.sequence.invalid', {
+    expect(logger.debug).toHaveBeenCalledWith('station.sequence.invalid', {
       file: path.join('radio', 'a.yml'), problems: ['missing-match-contentId'],
     });
-    expect(logger.warn).toHaveBeenCalledWith('station.sequence.invalid', {
+    expect(logger.debug).toHaveBeenCalledWith('station.sequence.invalid', {
       file: path.join('radio', 'b.yml'), problems: ['head-invalid'],
     });
+    expect(logger.warn).not.toHaveBeenCalled();
+    expect(logger.info.mock.calls.filter(([event]) => event === 'station.sequences.loaded')).toEqual([[
+      'station.sequences.loaded',
+      {
+        files: 2,
+        problems: { 'station.sequence.invalid': 2 },
+        sample: [
+          { event: 'station.sequence.invalid', file: path.join('radio', 'a.yml') },
+          { event: 'station.sequence.invalid', file: path.join('radio', 'b.yml') },
+        ],
+      },
+    ]]);
     // Invalid field falls back to the default rather than dropping the station.
     expect(store.lookup('plex:2')).toEqual({ head: 1, idents: null });
   });
