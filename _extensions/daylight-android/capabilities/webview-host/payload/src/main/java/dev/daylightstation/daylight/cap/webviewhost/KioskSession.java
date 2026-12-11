@@ -449,6 +449,11 @@ final class KioskSession implements KioskController, KioskSurface, dev.daylights
         @Override public void pageEvent() { emit("home", new JSONObject()); }
     };
 
+    /** A Home key lockdown kept from Android: the same path as a HOME intent, never a link. */
+    @Override public void homeKeyPressed() {
+        homeIntent(HomePress.ACTION_MAIN, java.util.Collections.singleton(HomePress.CATEGORY_HOME), false);
+    }
+
     @Override public void syntheticHomeAhead() { homePress.syntheticAhead(); }
 
     @Override public void syntheticHomeCancelled() { homePress.syntheticCancelled(); }

@@ -34,6 +34,13 @@ public interface KioskSurface extends FrontSurface {
      */
     default void syntheticHomeCancelled() { }
 
+    /**
+     * A person pressed Home and lockdown's accessibility filter kept the key from Android
+     * (so no HOME intent follows). Do what a Home press delivered as a HOME intent does:
+     * webview.homeButton, with the same debounce. Main thread.
+     */
+    default void homeKeyPressed() { }
+
     /** Start another activity, from the kiosk Activity when it is resumed. */
     boolean startActivity(Intent intent);
 

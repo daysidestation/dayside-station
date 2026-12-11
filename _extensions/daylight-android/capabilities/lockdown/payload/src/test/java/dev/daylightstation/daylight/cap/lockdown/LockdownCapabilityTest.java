@@ -62,6 +62,8 @@ public class LockdownCapabilityTest {
         @Override public void promptPin(String title, PinCallback callback) { promptTitle = title; prompt = callback; }
         @Override public void syntheticHomeAhead() { homeAhead++; }
         @Override public void syntheticHomeCancelled() { homeCancelled++; }
+        int homeKeys;
+        @Override public void homeKeyPressed() { homeKeys++; }
     }
 
     @Before public void setUp() throws Exception {
@@ -159,6 +161,66 @@ public class LockdownCapabilityTest {
     @Test public void theHomeRouteNeedsTheToken() {
         Router.Response r = core.router().dispatch("POST", "/lockdown/home", "wrong", Collections.emptyMap(), "{\"enabled\":true}");
         assertEquals(401, r.status);
+    }
+
+    // ── the Home key filter ───────────────────────────────────────────────────
+
+    private static final int HOME = android.view.KeyEvent.KEYCODE_HOME;
+
+    /** One whole press through the filter; true when both halves were kept from Android. */
+    private boolean press() {
+        boolean down = cap.homeKeys.onKey(HOME, true, 0);
+        boolean up = cap.homeKeys.onKey(HOME, false, 0);
+        assertEquals("a press is kept whole or not at all", down, up);
+        return down;
+    }
+
+    @Test public void homeIsKeptAndActedOnWhileTheLockedKioskIsHomeAndInFront() throws Exception {
+        FakeSurface surface = startForReal(new FakeContext(tmp.newFolder()), tmp.newFolder());
+        cap.useHomeIsKioskForTest(true);
+        surface.resumed = true;
+        assertEquals("registered where lockdown is in force", 1, core.accessibility().keyFilterCount());
+        assertTrue(press());
+        assertEquals("the kiosk's own Home press, once", 1, surface.homeKeys);
+        JSONObject status = call("GET", "/lockdown", null);
+        assertTrue(status.getBoolean("homeKeysFiltered"));
+        assertEquals(1, status.getInt("homeKeysKept"));
+    }
+
+    @Test public void homePassesWhenTheKioskIsNotTheHomeApp() throws Exception {
+        FakeSurface surface = startForReal(new FakeContext(tmp.newFolder()), tmp.newFolder());
+        cap.useHomeIsKioskForTest(false);
+        surface.resumed = true;
+        assertFalse(press());
+        assertEquals(0, surface.homeKeys);
+    }
+
+    @Test public void homePassesWhileAnotherAppIsInFront() throws Exception {
+        FakeSurface surface = startForReal(new FakeContext(tmp.newFolder()), tmp.newFolder());
+        cap.useHomeIsKioskForTest(true);
+        surface.resumed = false;
+        assertFalse("Android's Home takes the kiosk back to the front, as before", press());
+        assertEquals(0, surface.homeKeys);
+    }
+
+    @Test public void homePassesWhileUnlocked() throws Exception {
+        FakeSurface surface = startForReal(new FakeContext(tmp.newFolder()), tmp.newFolder());
+        cap.useHomeIsKioskForTest(true);
+        surface.resumed = true;
+        assertEquals(200, call("POST", "/lockdown/unlock", "{\"forMs\":60000}").getInt("_status"));
+        assertFalse(press());
+        assertEquals(0, surface.homeKeys);
+    }
+
+    @Test public void noFilterWhereLockdownIsOffAndNoneAfterStop() throws Exception {
+        realOverrides.put("lockdown.enabled", false);
+        startForReal(new FakeContext(tmp.newFolder()), tmp.newFolder());
+        assertEquals("lockdown not in force: no key filter, so keys are not routed through the service",
+                0, core.accessibility().keyFilterCount());
+        core.settings().set("lockdown.enabled", true);
+        assertEquals(1, core.accessibility().keyFilterCount());
+        cap.stop();
+        assertEquals(0, core.accessibility().keyFilterCount());
     }
 
     // ── the plan's tests ──────────────────────────────────────────────────────
