@@ -48,6 +48,20 @@ public class AutoplayTest {
         assertTrue(Autoplay.shown(false, true));
     }
 
+    /** Phone 397: an album's first frame had no row, 80 ms later the row came and the cover shrank by 48 dp. */
+    @org.junit.Test public void audioOnThisPhoneKeepsTheRowsRoomFromTheFirstFrameToTheLastTrack() {
+        Autoplay.Slot first = Autoplay.slot(false, false, false);   // no controller yet: nothing next known
+        Autoplay.Slot settled = Autoplay.slot(false, false, true);  // the album's next track
+        Autoplay.Slot last = Autoplay.slot(false, false, false);    // the album's last track
+        assertEquals(Autoplay.Slot.KEPT, first);
+        assertEquals(Autoplay.Slot.SHOWN, settled);
+        assertEquals("the deck's height never changes, so the cover is sized once", first.takesRoom(), settled.takesRoom());
+        assertEquals(settled.takesRoom(), last.takesRoom());
+        assertEquals("a screen has no row", Autoplay.Slot.NONE, Autoplay.slot(true, false, true));
+        assertEquals("a video's leftover takes the room", Autoplay.Slot.NONE, Autoplay.slot(false, true, false));
+        assertEquals(Autoplay.Slot.SHOWN, Autoplay.slot(false, true, true));
+    }
+
     @Test public void offStopsOnTheLastFrameAndTheQueueStays() throws Exception {
         assertTrue(Autoplay.pauseAtEnd(false, false));
         assertTrue("the sleep timer's end of this", Autoplay.pauseAtEnd(true, true));

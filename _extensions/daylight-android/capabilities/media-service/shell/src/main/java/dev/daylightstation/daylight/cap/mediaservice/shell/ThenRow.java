@@ -68,8 +68,9 @@ final class ThenRow extends LinearLayout {
     }
 
     /** What it says now: shown or GONE, the switch's state, the words. */
-    void bind(boolean shown, boolean on, String text) {
-        int v = shown ? VISIBLE : GONE;
+    void bind(Autoplay.Slot slot, boolean on, String text) {
+        boolean shown = slot == Autoplay.Slot.SHOWN;
+        int v = shown ? VISIBLE : slot.takesRoom() ? INVISIBLE : GONE;
         if (getVisibility() != v) setVisibility(v);
         if (!shown) return;
         this.on = on;

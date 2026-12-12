@@ -3526,7 +3526,7 @@ public class NowPlayingActivity extends Activity implements dev.daylightstation.
         }
         boolean on = Autoplay.onFor(Autoplay.prefs(this), now);
         boolean was = thenRow.getVisibility() == View.VISIBLE;
-        thenRow.bind(shown, on, Autoplay.row(on, next));
+        thenRow.bind(Autoplay.slot(remote(), isVideo(), shown), on, Autoplay.row(on, next));
         if (was != shown && infoBlock != null) fitDescription();
     }
 
@@ -4252,6 +4252,10 @@ public class NowPlayingActivity extends Activity implements dev.daylightstation.
             int top = audio && i < gaps.length ? dp(gaps[i]) : 0;
             if (lp != null && lp.topMargin != top) { lp.topMargin = top; t.setLayoutParams(lp); }
         }
+        // Audio's title keeps its two lines, the words at their top: one line or two, nothing under or over it moves.
+        int titleLines = NowPlayingFrame.titleBoxLines(audio);
+        if (title.getMinLines() != titleLines) title.setMinLines(titleLines);
+        if (audio && title.getGravity() != (Gravity.CENTER_HORIZONTAL | Gravity.TOP)) title.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.TOP);
     }
 
     /** The audio kind now (NowPlayingFrame.AudioKind): from the face and the lexicon; it picks slots and words only. */
@@ -8337,6 +8341,7 @@ public class NowPlayingActivity extends Activity implements dev.daylightstation.
             parts.put("title", title);
             parts.put("artist", artistLine);
         }
+        parts.put("then", thenRow);
         parts.put("status", status);
         parts.put("bar", wave);
         parts.put("transport", transport);

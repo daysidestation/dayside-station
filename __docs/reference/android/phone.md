@@ -1624,7 +1624,8 @@ Music, as built:
   placeholder with the music glyph.
 - Under it, 12 dp down: "Album · Track 3 of 12" (14 sp muted, one line, taps to the album;
   `NowPlayingFrame.musicContext`), the classical work (12 sp caps, accent), the title (22 sp bold, two
-  lines), the artist (16 sp, one line, taps to the artist). The ordinal shows only when the item carries
+  lines, always: a one-line title keeps the second line empty under it, `NowPlayingFrame.titleBoxLines`,
+  so a track change never moves the context line; phone 397 moved it 26 dp at six track changes), the artist (16 sp, one line, taps to the artist). The ordinal shows only when the item carries
   `trackNumber`; home's items do not yet, so today the line is the album alone.
 - `TitleParts.split` splits a classical movement on its own: "Piano Concerto No. 1 in E Minor, Op. 11:
   II. Romance. Larghetto" is the work over "II. Romance. Larghetto". "Song: Remix" splits only when a

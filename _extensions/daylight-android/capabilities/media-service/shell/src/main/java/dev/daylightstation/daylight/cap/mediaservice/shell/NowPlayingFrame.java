@@ -39,6 +39,18 @@ final class NowPlayingFrame {
     static final int EPISODE_TITLE_LINES = 2;
     /** Every title on Now playing: two lines at most with an ellipsis, never a marquee (phone 371). */
     static final int TITLE_LINES = 2;
+
+    /**
+     * The title's box in lines (2026-12-12, phone 397: an album's titles of one and two lines moved the context
+     * line 26 dp at six track changes). Audio's title always takes its two lines, the words at the top of them,
+     * so a track change never moves a row; a video's (left-aligned, with its leftover) takes what it says.
+     */
+    static int titleBoxLines(boolean audio) { return audio ? TITLE_LINES : 0; }
+
+    /** The title's height for words of {@code textLines} lines: its box, or the words (at most TITLE_LINES) when taller. */
+    static int titlePx(int textLines, int linePx, boolean audio) {
+        return Math.max(Math.min(Math.max(1, textLines), TITLE_LINES), titleBoxLines(audio)) * linePx;
+    }
     /** Music's artist under its title (phone 371). */
     static final int ARTIST_SP = 16;
 

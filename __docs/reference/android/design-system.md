@@ -304,7 +304,9 @@ Phone 389, the owner: Three Little Pigs ran on into E37 "Old King Cole". Now pla
 the bar, under any info block: "Then: E38 · Old King Cole" with a switch, or "Then: stop" when off.
 One line, the whole row the target, 48 dp at least. When it shows, the info block drops its "Up next"
 row so the next item is named once. It is GONE on a screen (the screens' player has no way to be told
-to stop after an item) and when nothing follows.
+to stop after an item). For audio on this phone its 48 dp are kept from the first frame, empty when
+nothing follows (`Autoplay.slot`): phone 397's album drew its first frame without the row, the row came
+80 ms later and the cover shrank by 48 dp. A video with nothing next gives the room to its leftover.
 
 The choice is kept on this phone per collection (its list, else its show, else its album; films share
 one) and said as "Remembered for this show", the speed and quality wording. Default: on for shows,
