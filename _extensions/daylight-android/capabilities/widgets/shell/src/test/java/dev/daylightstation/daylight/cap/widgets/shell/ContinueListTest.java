@@ -102,6 +102,33 @@ public class ContinueListTest {
         assertTrue(ContinueList.timeFits(177, 77, 0, 24, 18, 9));
     }
 
+    @Test public void theScrimKeepsWhiteWordsReadableOverAWhiteSky() {
+        // 35 % at the top, 60 % a third down, 85 % at the foot.
+        assertEquals(0.35f, ContinueList.scrimAlpha(0f), 0.001f);
+        assertEquals(0.60f, ContinueList.scrimAlpha(0.35f), 0.001f);
+        assertEquals(0.85f, ContinueList.scrimAlpha(1f), 0.001f);
+        assertEquals(0x59000000, ContinueList.scrimColors()[0]);
+        assertEquals(0xD9000000, ContinueList.scrimColors()[2]);
+        // Unscrimmed, white on white is 1:1.
+        assertEquals(1.0, ContinueList.whiteContrast(1, 0), 0.001);
+        // The title's line at 360 dp: a 59 dp card, the bar 3, 4 above it, lines of 15 and 16 dp: it starts 21 dp
+        // down (0.356); at 412 dp (68 dp) 0.44; with the time line dropped at a large font scale (a 26 dp title) 0.44.
+        float[] tops = {
+                ContinueList.titleTop(59, 16, 15, ContinueList.UNDER_DP, ContinueList.BAR_DP),
+                ContinueList.titleTop(68, 16, 15, ContinueList.UNDER_DP, ContinueList.BAR_DP),
+                ContinueList.titleTop(59, 26, 0, ContinueList.UNDER_DP, ContinueList.BAR_DP) };
+        assertEquals(0.356f, tops[0], 0.01f);
+        for (float top : tops) {
+            // From the title's top to the foot, white words over a white pixel under the scrim are at least 4.5:1.
+            for (float f = top; f <= 1f; f += 0.01f) {
+                assertTrue("at " + f + ": " + ContinueList.whiteContrast(1, ContinueList.scrimAlpha(f)),
+                        ContinueList.whiteContrast(1, ContinueList.scrimAlpha(f)) >= 4.5);
+            }
+        }
+        // 394's shade (clear down to 35 %) left a white sky at 1:1 behind the title.
+        assertTrue(ContinueList.whiteContrast(1, 0.0) < 4.5);
+    }
+
     @Test public void talkBackReadsTitleTimeLeftAndShare() throws Exception {
         assertEquals("Godzilla, 43 min left, 55 % watched",
                 ContinueList.spoken("Godzilla", new JSONObject().put("leftSec", 2603), true, 0.55f));

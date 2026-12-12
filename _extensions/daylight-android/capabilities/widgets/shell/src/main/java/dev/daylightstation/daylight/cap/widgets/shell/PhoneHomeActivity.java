@@ -1870,8 +1870,8 @@ public class PhoneHomeActivity extends Activity {
     }
 
     /**
-     * One Continue card, audio or video (phone 393): the whole card is the picture (ContinueArt), a gradient over
-     * its bottom 65 %, the title (one line, 12 sp, medium, white) and under it the time left ("43m left", 11 sp;
+     * One Continue card, audio or video (phone 393): the whole card is the picture (ContinueArt), a scrim over
+     * all of it (35 % black to 85 %; phone 394), the words sitting on the bar, the title (one line, 12 sp, medium, white) and under it the time left ("43m left", 11 sp;
      * dropped when the font scale leaves no room), the bar on the bottom edge and, when the item is playing on
      * another device, a small cast glyph top right. The detail (part, episode, place) is the long-press sheet's.
      * A tap opens the item's page armed on its place; press and hold has its menu.
@@ -1895,10 +1895,11 @@ public class PhoneHomeActivity extends Activity {
         picture.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         card.addView(picture, new android.widget.FrameLayout.LayoutParams(-1, -1));
         loadTile(picture, item);
-        // Clear over the top 35 %, then to 75 % black at the foot: both lines read on a bright still.
+        // The scrim over the whole card (phone 394): 35 % black at the top, 60 % a third down, 85 % at the foot,
+        // so white words are at least 4.5:1 over a white sky wherever the title starts (ContinueList.whiteContrast).
         android.graphics.drawable.GradientDrawable shade = new android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[] { 0x00000000, 0x00000000, ContinueList.SHADE });
-        shade.setGradientCenter(0.5f, 1f - ContinueList.SHADE_SHARE);
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, ContinueList.scrimColors());
+        shade.setGradientCenter(0.5f, ContinueList.SCRIM_MID_AT);
         View shadeView = new View(this);
         shadeView.setBackground(shade);
         card.addView(shadeView, new android.widget.FrameLayout.LayoutParams(-1, -1));

@@ -564,8 +564,10 @@ the shapes are the three radii, and Space, Motion and the window-class margins m
   (5 dp, 6 dp apart, the current one at 70 % of the text colour, the rest at 25 %) in a 16 dp
   strip under the grid, only for 2 or more pages; decorative. The grid opens on page 1 (the
   newest) whenever the Play tab is built. No cap but paging: every row home sends is shown.
-  The card is the whole thing: the picture fills it, rounded; a gradient from clear to 75 %
-  black over its bottom 65 %; the title (12 sp, medium, white, one line, ellipsized) and
+  The card is the whole thing: the picture fills it, rounded; a scrim over the whole card
+  (35 % black at the top, 60 % a third down, 85 % at the foot: white words are at least
+  4.5:1 over a white sky wherever the title starts; phone 394), the words sitting 4 dp above
+  the bar with 6 dp side padding; the title (12 sp, medium, white, one line, ellipsized) and
   under it the time left in the short form ("43m left", "1h 29m left", "<1m left", 11 sp,
   white at 80 %), dropped first when the font scale leaves no room (the title is never
   clipped); the progress bar (3 dp, the accent on a dim track) on the picture's bottom edge,

@@ -22,13 +22,42 @@ final class ContinueList {
     static final int CARD_MAX_DP = 200;
     /** The blurred tile is drawn at the largest card a phone has (16:9), and cropped to the card's own size. */
     static final int TILE_W_DP = 200, TILE_H_DP = 113;
-    /** In the card: the side and top padding, the room under the words, the progress bar on the bottom edge. */
-    static final int PAD_DP = 8, UNDER_DP = 6, BAR_DP = 3;
+    /** In the card: the side and top padding, the room under the words (just above the bar), the bar on the bottom edge. */
+    static final int PAD_DP = 6, UNDER_DP = 4, BAR_DP = 3;
     /** The page dots: 5 dp, 6 dp apart, in a 16 dp strip under the grid (only for 2 or more pages). */
     static final int DOT_DP = 5, DOT_GAP_DP = 6, DOTS_DP = 16;
-    /** The gradient behind the words: from clear to this black over the card's bottom share. */
-    static final int SHADE = 0xBF000000;
-    static final float SHADE_SHARE = 0.65f;
+    /**
+     * The scrim over the whole card (phone 394: the words sat above where the old shade got dark): 35 % black at
+     * the top, 60 % by a third of the way down (where the title can start), 85 % at the foot.
+     */
+    static final float SCRIM_TOP = 0.35f, SCRIM_MID = 0.60f, SCRIM_MID_AT = 0.35f, SCRIM_FOOT = 0.85f;
+
+    /** The scrim's black, 0 to 1, at {@code f} of the card's height from its top. */
+    static float scrimAlpha(float f) {
+        f = Math.max(0f, Math.min(1f, f));
+        if (f < SCRIM_MID_AT) return SCRIM_TOP + (SCRIM_MID - SCRIM_TOP) * f / SCRIM_MID_AT;
+        return SCRIM_MID + (SCRIM_FOOT - SCRIM_MID) * (f - SCRIM_MID_AT) / (1f - SCRIM_MID_AT);
+    }
+
+    /** The scrim's three colours, top, a third down, foot (for a GradientDrawable). */
+    static int[] scrimColors() {
+        return new int[] { Math.round(SCRIM_TOP * 255) << 24, Math.round(SCRIM_MID * 255) << 24, Math.round(SCRIM_FOOT * 255) << 24 };
+    }
+
+    /**
+     * White text's contrast (WCAG) over a picture pixel of sRGB value {@code v} (0 to 1, grey) under {@code alpha}
+     * black: the worst pixel is white (Godzilla's sky), so this at {@code v} 1 is the bound for any picture.
+     */
+    static double whiteContrast(double v, double alpha) {
+        double under = v * (1 - alpha);
+        double lin = under <= 0.04045 ? under / 12.92 : Math.pow((under + 0.055) / 1.055, 2.4);
+        return 1.05 / (lin + 0.05);
+    }
+
+    /** Where the title's line starts, as a share of the card's height from its top (the text sits on the bar). */
+    static float titleTop(int cardH, int titleLine, int timeLine, int under, int bar) {
+        return cardH <= 0 ? 0f : Math.max(0f, cardH - bar - under - timeLine - titleLine) / (float) cardH;
+    }
 
     /** Which picture a card shows (home.continue.art's kinds). */
     static final String STILL = "still", BACKDROP = "backdrop", BLURRED = "blurred";
