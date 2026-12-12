@@ -1,0 +1,60 @@
+# The Library: what every app's Library page shows, grouped by what you do with it.
+# Referenced from config.yml (library: { $ref: library.yml }).
+# Reference: __docs/reference/media/library.md
+#
+# The March household's media server holds these libraries (Plex section numbers
+# are the ones its server gave them; yours will differ):
+#   2 Films   3 Series   4 Recitals   5 Music   6 Audiobooks   7 Lessons
+#   8 Home Movies   9 Workouts
+# plus an Audiobookshelf library of books, one Immich server of family photos,
+# and the sing-along and read-along sets the household installed.
+#
+# Fields:
+#   key    stable id (also the art file name)
+#   title  the tile's name
+#   word   one word under the title
+#   kind   what it holds: show, course, film, clip, collection, sessions, music,
+#          book, talks, poems, scripture, hymns, songs. Wins over library_kinds.
+#   art    image under media/img (served at /api/v1/static/img/<art>); left out or
+#          missing → the tile builds a mosaic from the shelf's newest covers
+#   from   content ids: plex:<section>, abs:lib:<id>, komga:lib:<id>, immich:,
+#          <immich instance>:, singalong:<set>, readalong:<set>
+# A library no shelf names is shown under "Other", so nothing goes missing.
+
+groups:
+  - title: Watch
+    shelves:
+      - { key: films, title: Films, word: Evenings, kind: film, art: library/shelves/films.png, from: ["plex:2"] }
+      - { key: series, title: Series, word: Episodes, kind: show, art: library/shelves/series.png, from: ["plex:3"] }
+      - { key: recitals, title: Recitals, word: Stage, kind: film, from: ["plex:4"] }
+
+  - title: Listen
+    shelves:
+      # Beth's piano records sit with the household's music.
+      - { key: music, title: Music, word: Albums, kind: music, art: library/shelves/music.png, from: ["plex:5"] }
+      # One shelf, two servers: the read-aloud books from both.
+      - { key: audiobooks, title: Audiobooks, word: Stories, kind: book, from: ["abs:lib:march-audiobooks", "plex:6"] }
+      - { key: songs, title: Hymns & Songs, word: Sing, kind: songs, from: ["singalong:hymn", "singalong:primary"] }
+
+  - title: Read
+    shelves:
+      - { key: poetry, title: Poetry, word: Verse, kind: poems, from: ["readalong:poetry"] }
+
+  - title: Learn
+    shelves:
+      # Amy's drawing lessons and Jo's writing course.
+      - { key: lessons, title: Lessons, word: Courses, kind: course, from: ["plex:7"] }
+
+  - title: Photos & home movies
+    shelves:
+      - { key: home-movies, title: Home Movies, word: Family, kind: clip, from: ["plex:8", "immich:"] }
+
+# Kept off the Library page on purpose: Jo's bike workouts belong to the Fitness app.
+hidden: ["plex:9"]
+
+# Household-made lists, drawn as their own band under the libraries ("Your lists").
+lists:
+  - { id: "plex:playlists", title: Playlists, icon: playlist }
+  - { id: "program:", title: Programs, icon: schedule }
+  - { id: "watchlist:", title: Watchlists, icon: bookmark }
+  - { id: "menu:", title: Custom lists, icon: list }

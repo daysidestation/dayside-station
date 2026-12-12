@@ -13,6 +13,7 @@ source-of-truth: sufficient to rebuild the app from scratch.
 | [`dash-video-resilience.md`](./dash-video-resilience.md) | **Troubleshooting** | DASH/Plex transcode stall & seek failure modes and debugging checklist (player-layer, shared with other apps). |
 | [`integration.md`](./integration.md) | **Integrations** | Provider-specific media boundaries, including Libby audiobook fulfillment and authentication/expiry behavior. |
 | [`provenance.md`](./provenance.md) | **Feature reference** | Provenance bumper: the streaming-service logo handoff before a film, Watchmode lookups on play, household tiers, logos, cache and monthly allowance. |
+| [`library.md`](./library.md) | **Feature reference** | The Library page: `library.yml` shelves grouped by use, art or cover mosaics, the Other group, shelf kinds over `library_kinds`, `GET /api/v1/library` and `/library/shelf/<key>`. |
 | [`plex-live-tv.md`](./plex-live-tv.md) | **Feature reference** | Plex's free live TV channels as `plex-live:<slug>` items: lineup, proxy, menu entries, live edge on a screen, no progress. |
 
 Related: the content paradigm (`__docs/reference/content/`) defines content IDs,
