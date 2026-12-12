@@ -236,7 +236,7 @@ public class ReadAlongLibraryTest {
                 .put("playhead", 60).put("duration", 540);
         assertEquals("Talk 3 of 33 · 8 min left in talk", BrowseTree.textContinueLine(talk));
         JSONObject poem = new JSONObject().put("textKind", "poem").put("partIndex", 2).put("partCount", 10).put("playhead", 50).put("duration", 60);
-        assertEquals("Poem 2 of 10 · Under a minute left in poem", BrowseTree.textContinueLine(poem));
+        assertEquals("Poem 2 of 10 · <1 min left in poem", BrowseTree.textContinueLine(poem));
         JSONObject section = new JSONObject().put("textKind", "scripture").put("partTitle", "Section 4").put("partIndex", 4).put("partCount", 138)
                 .put("playhead", 0).put("duration", 300);
         assertEquals("Section 4 of 138 · 5 min left in section", BrowseTree.textContinueLine(section));

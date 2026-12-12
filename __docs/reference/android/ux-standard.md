@@ -65,13 +65,15 @@ Contents:
   the navigation bar's inset (`NavClearance`), with three-button navigation too. When the
   media and the controls do not both fit, the media gives way (cropped to its box), never
   the controls.
-- **One Continue list.** What the household is in the middle of is one list, audio and
-  video together, newest first, with one row shape whatever the cover's shape: one filled
-  16:9 tile (the item's still, else the film's or show's art, else the cover on a blurred copy
-  of itself), the text a fixed gutter after it. The top 3 rows, then "N more", which opens the
-  rest in place; home always opens at 3. Whole rows only above a fixed bar.
+- **One Continue grid.** What the household is in the middle of is one grid, audio and video
+  together, newest first: 16:9 cards, 3 across and 2 rows to a page, paged sideways with
+  dots for 2 or more pages, every page the same height. The card is the picture (the item's
+  still, else the film's or show's art, else the cover on a blurred copy of itself) with
+  the title, the short time left and the bar inside it; the detail is on the long press.
+  No More row: the grid pages. A sideways pager never takes a vertical drag.
 - **One rounding for time left.** Every "N min left" is whole minutes rounded down, from
-  whichever source: two places showing one item never say 44 and 43.
+  whichever source: two places showing one item never say 44 and 43. Under a minute is
+  "<1 min left" ("<1m left" on a small card), never "Under a minute", which a caption cut.
 - **No heading over nothing.** A section heading with one row under it is not drawn; a heading
   must never sit alone at the fold over the mini bar.
 - **No empty picture boxes.** A row's picture slot always shows a picture: the item's, a poster fitted
@@ -296,6 +298,7 @@ The mistakes behind most corrections, with the case that taught each one.
 | Asking instead of checking | Asking the owner to look at a screen the agent could screenshot | §1 |
 | Unbounded ripple | A long press on a Continue row drew a circle far past the row over its neighbours (`pressable(null)`: a ripple with no mask) | §2.7 |
 | A narrow cover in a wide slot | Posters and squares in a 16:9 slot left a ragged gutter before the text on every other row | §2.2 |
+| Drawing half a list | Home drew Continue from the audio read alone for a frame, then again with video, and logged both | §2.7 |
 | Agents colliding | Two agents rewriting the same activity; work lost | §1 |
 
 ## 6. FAQ

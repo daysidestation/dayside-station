@@ -1288,17 +1288,22 @@ public class PhoneHomeActivity extends Activity {
         // Not a library to browse: what this phone is in the middle of, and the playlists
         // already chosen (Drive, widgets, Driving Radio), each one tap from playing here.
         if (player) {
-            // One "Continue" (owner, phone 391): audio and video in one list, newest first (ContinueList).
+            // One "Continue" (owner, phones 391 to 393): audio and video in one paged grid, newest first (ContinueList).
             // Two reads fill it, each keeping its own last answer; the list is drawn from both.
             LinearLayout continuing = new LinearLayout(this);
             continuing.setOrientation(LinearLayout.VERTICAL);
             column.addView(continuing, new LinearLayout.LayoutParams(-1, -2));
             continueBox = continuing;
             watchingBox = continuing;
-            // Home always opens at the top 3 (phone 392): open or not is never remembered.
-            continueExpanded = false;
+            // The grid opens on its first page (the newest) whenever the tab is built (phone 393).
+            continuePage = 0;
+            // Both reads' cached answers first, then one draw: never the audio half alone for a frame (393's
+            // second home.continue line, {count:1, kinds:audio:1}, was that half-drawn list).
+            continueReady = false;
             loadContinue(continuing);
             loadWatching(continuing);
+            continueReady = true;
+            drawContinue();
             addKept();
             java.util.List<DrivingRadioSettings.Staple> mine = new DrivingRadioSettings(this).staged();
             if (!mine.isEmpty()) {
@@ -1749,24 +1754,24 @@ public class PhoneHomeActivity extends Activity {
         drawContinue();
     }
 
-    private boolean continueExpanded;
-
-    /** The two reads' last answers (Continue listening's, Continue watching's), drawn as one list. */
+    /** The two reads' last answers (Continue listening's, Continue watching's), drawn as one grid. */
     private String audioJson = "", videoJson = "";
     private boolean audioOffline;
-    /** The page's height the list was last fitted to: the mini player arriving or leaving refits it. */
-    private int continueFitH = -1;
-    /** The last home.continue logged ("count|kinds"), so a redraw with the same list logs nothing. */
+    /** Both reads' first (cached) answers are in: before that a draw would show half the list for a frame and log it. */
+    private boolean continueReady;
+    /** The page the grid is on; back to the first whenever the Play tab is built (the newest are on page 1). */
+    private int continuePage;
+    /** The last home.continue logged, so a redraw with the same list logs nothing. */
     private String continueLogged = "";
 
     /**
-     * The one "Continue" list (owner, phones 391 and 392; ContinueList): the heading, the top 3 rows (fewer whole
-     * rows where 3 do not fit above the mini player), then "N more" (or "Show fewer" opened), then the one-time review row. Nothing when
-     * there is nothing to continue.
+     * The one "Continue" (owner, phones 391 to 393; ContinueList, ContinueGrid): the heading, then 16:9 cards 3
+     * across and 2 rows to a page, paged sideways (SnapPager) with dots under them for 2 or more pages, then the
+     * one-time review row. Nothing when there is nothing to continue.
      */
     private void drawContinue() {
         LinearLayout into = continueBox;
-        if (into == null) return;
+        if (into == null || !continueReady) return;
         boolean wasEmpty = into.getChildCount() == 0;
         into.removeAllViews();
         shelfView = null;
@@ -1779,25 +1784,46 @@ public class PhoneHomeActivity extends Activity {
         // The list arriving after the tab was drawn fades in rather than snapping what is below it down.
         if (wasEmpty) { into.setAlpha(0f); into.animate().alpha(1f).setDuration(180).start(); }
         TextView heading = label("Continue", Type.TITLE, t.ink);
-        heading.setPadding(0, dp(10), 0, dp(4));
+        heading.setPadding(0, dp(10), 0, dp(8));
         into.addView(heading);
-        int collapsed = ContinueList.shown(continueRoom(heading), dp(ContinueList.ROW_DP), dp(ContinueList.MORE_DP), rows.size());
-        int shown = continueExpanded ? rows.size() : collapsed;
+        int pages = ContinueList.pages(rows.size());
         artDraw = new java.util.LinkedHashMap<>();
-        for (int i = 0; i < shown; i++) {
-            artDraw.put(ContinueArt.key(rows.get(i).item), "");
-            into.addView(continueRow(rows.get(i)));
+        if (pages > 0) {
+            dev.daylightstation.daylight.shellkit.SnapPager pager = new dev.daylightstation.daylight.shellkit.SnapPager(this);
+            dev.daylightstation.daylight.shellkit.UiTelemetry.tag(pager, "play.continue.pager");
+            for (int p = 0; p < pages; p++) {
+                ContinueGrid.Page page = new ContinueGrid.Page(this, dp(ContinueList.GAP_DP), dp(ContinueList.CARD_MAX_DP));
+                int[] span = ContinueList.slice(rows.size(), p);
+                for (int i = span[0]; i < span[1]; i++) {
+                    artDraw.put(ContinueArt.key(rows.get(i).item), "");
+                    page.addView(continueCard(rows.get(i)));
+                }
+                pager.addView(page);
+            }
+            into.addView(pager, new LinearLayout.LayoutParams(-1, -2));
+            ContinueGrid.Dots dots = new ContinueGrid.Dots(this, t.ink, dp(ContinueList.DOT_DP), dp(ContinueList.DOT_GAP_DP));
+            if (ContinueList.dots(pages)) into.addView(dots, new LinearLayout.LayoutParams(-1, dp(ContinueList.DOTS_DP)));
+            pager.setOnSettled((page, byUser) -> {
+                continuePage = page;
+                dots.set(pages, page);
+                if (byUser) dev.daylightstation.daylight.shellkit.UiTelemetry.event("Home", "home.continue.page",
+                        new JSONObject(java.util.Map.of("page", page + 1, "pages", pages)));
+            });
+            pager.show(Math.min(continuePage, pages - 1));
         }
-        String more = ContinueList.moreWords(rows.size(), collapsed, continueExpanded);
-        if (!more.isEmpty()) into.addView(continueMore(more));
         if (reviewShown) into.addView(reviewRow(review));
-        String said = rows.size() + "|" + shown + "|" + continueExpanded + "|" + ContinueList.kinds(rows);
+        String said = rows.size() + "|" + pages + "|" + ContinueList.kinds(rows);
         if (!said.equals(continueLogged)) {
             continueLogged = said;
             dev.daylightstation.daylight.shellkit.UiTelemetry.event("Home", "home.continue", new JSONObject(java.util.Map.of(
-                    "count", rows.size(), "shown", shown, "expanded", continueExpanded, "kinds", ContinueList.kinds(rows))));
+                    "count", rows.size(), "pages", pages, "layout", "grid3-paged", "kinds", ContinueList.kinds(rows))));
         }
         artSettled();
+    }
+
+    private static org.json.JSONArray jsonArray(String json) {
+        try { return json == null || json.isEmpty() ? new org.json.JSONArray() : new org.json.JSONArray(json); }
+        catch (Exception unreadable) { return new org.json.JSONArray(); }
     }
 
     /** This draw's tiles (key to kind, "" until chosen), for one home.continue.art per kind once all are chosen. */
@@ -1809,7 +1835,7 @@ public class PhoneHomeActivity extends Activity {
         if (artDraw.containsKey(key)) { artDraw.put(key, kind); artSettled(); }
     }
 
-    /** Every shown tile chosen: home.continue.art {kind, count}, one event per kind, once per draw. */
+    /** Every tile chosen: home.continue.art {kind, count}, one event per kind, once per draw. */
     private void artSettled() {
         if (artDraw.isEmpty() || artDraw.containsValue("")) return;
         String said = artDraw.toString();
@@ -1821,7 +1847,7 @@ public class PhoneHomeActivity extends Activity {
         }
     }
 
-    /** A row's tile: the one chosen before draws in this frame; else it is chosen off the main thread. */
+    /** A card's picture: the one chosen before draws in this frame; else it is chosen off the main thread. */
     private void loadTile(ImageView into, JSONObject item) {
         String key = ContinueArt.key(item);
         if (key.equals(into.getTag())) return;
@@ -1831,7 +1857,7 @@ public class PhoneHomeActivity extends Activity {
         if (hit != null) { into.setImageBitmap(hit.bitmap); artChosen(key, hit.kind); return; }
         String own = item.optString("art"), back = item.optString("backdrop");
         if (own.isEmpty() && back.isEmpty()) { artChosen(key, "none"); return; }
-        int w = dp(ContinueList.SLOT_W_DP), h = dp(ContinueList.SLOT_H_DP);
+        int w = dp(ContinueList.TILE_W_DP), h = dp(ContinueList.TILE_H_DP);
         float blur = dp(ContinueArt.BLUR_DP);
         artworkWorker.execute(() -> {
             ContinueArt.Tile tile = ContinueArt.make(key, own, back, w, h, blur);
@@ -1843,125 +1869,100 @@ public class PhoneHomeActivity extends Activity {
         });
     }
 
-    private static org.json.JSONArray jsonArray(String json) {
-        try { return json == null || json.isEmpty() ? new org.json.JSONArray() : new org.json.JSONArray(json); }
-        catch (Exception unreadable) { return new org.json.JSONArray(); }
-    }
-
     /**
-     * The room for rows, px: from under the heading to the page's foot, which is the mini player's top (it sits
-     * under the page, not over it); -1 before the page is laid out (the list is fitted again once it is).
+     * One Continue card, audio or video (phone 393): the whole card is the picture (ContinueArt), a gradient over
+     * its bottom 65 %, the title (one line, 12 sp, medium, white) and under it the time left ("43m left", 11 sp;
+     * dropped when the font scale leaves no room), the bar on the bottom edge and, when the item is playing on
+     * another device, a small cast glyph top right. The detail (part, episode, place) is the long-press sheet's.
+     * A tap opens the item's page armed on its place; press and hold has its menu.
      */
-    private int continueRoom(TextView heading) {
-        if (pageHost == null || continueBox == null) return -1;
-        if (continueFitH < 0) {
-            continueFitH = 0;
-            pageHost.addOnLayoutChangeListener((v, l, top, r, bottom, ol, ot, or, ob) -> {
-                if (bottom - top != continueFitH && continueBox != null && continueBox.isAttachedToWindow()) v.post(this::drawContinue);
-            });
-        }
-        if (pageHost.getHeight() <= 0) return -1;
-        continueFitH = pageHost.getHeight();
-        int y = 0;
-        for (View v = continueBox; v != null && v != pageHost; v = v.getParent() instanceof View ? (View) v.getParent() : null) {
-            y += v.getTop() - (v instanceof ScrollView ? v.getScrollY() : 0);
-        }
-        heading.measure(View.MeasureSpec.makeMeasureSpec(Math.max(1, pageHost.getWidth()), View.MeasureSpec.AT_MOST),
-                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-        return pageHost.getHeight() - y - heading.getMeasuredHeight();
-    }
-
-    private View continueMore(String words) {
-        // In the text column (phone 392): "4 more" lines up with the titles above it, one line, a 48 dp target.
-        TextView more = t.text(this, words, Type.BODY, t.primary, true);
-        more.setGravity(Gravity.CENTER_VERTICAL);
-        more.setSingleLine(true);
-        more.setMinHeight(dp(ContinueList.MORE_DP));
-        more.setPadding(dp(ContinueList.SLOT_W_DP + ContinueList.GUTTER_DP), 0, 0, 0);
-        more.setBackground(t.pressable(null));
-        dev.daylightstation.daylight.shellkit.UiTelemetry.tag(more, "play.continue.more");
-        more.setOnClickListener(v -> {
-            continueExpanded = !continueExpanded;
-            dev.daylightstation.daylight.shellkit.UiTelemetry.event("Home", "continue.show_all", new JSONObject(java.util.Map.of("open", continueExpanded)));
-            drawContinue();
-        });
-        return more;
-    }
-
-    /**
-     * One row of the Continue list, audio or video (ContinueList): one filled 16:9 tile (ContinueArt), then,
-     * 16 dp after it at the same x on every row, the title (one line), the second line (one line, cut at a word) and the bar. A tap opens
-     * the item's page armed on its place; press and hold has its menu.
-     */
-    private View continueRow(ContinueList.Row r) {
+    private View continueCard(ContinueList.Row r) {
         final JSONObject item = r.item;
         final String title = item.optString("title");
-        LinearLayout card = new LinearLayout(this);
-        card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setMinimumHeight(dp(ContinueList.ROW_DP));
-        card.setPadding(0, dp(8), 0, dp(8));
-        card.setBackground(t.pressable(null));
-        // One 16:9 tile, filled (phone 392; ContinueArt): a still, the show's or film's art, or the cover on its own blur.
-        ImageView cover = new ImageView(this);
-        cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        dev.daylightstation.daylight.shellkit.CoverGlyph.behind(cover, t, dev.daylightstation.daylight.shellkit.CoverFace.glyphKind(r.video,
-                dev.daylightstation.daylight.shellkit.CoverGlyph.Kind.BOOK), dp(ContinueList.SLOT_H_DP), t.radius(Radius.SMALL));
-        cover.setClipToOutline(true);
         final float corner = t.radius(Radius.SMALL);
-        cover.setOutlineProvider(new android.view.ViewOutlineProvider() {
+        ContinueGrid.Card card = new ContinueGrid.Card(this);
+        card.setClipToOutline(true);
+        card.setOutlineProvider(new android.view.ViewOutlineProvider() {
             @Override public void getOutline(View v, android.graphics.Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), corner); }
         });
-        cover.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        card.addView(cover, new LinearLayout.LayoutParams(dp(ContinueList.SLOT_W_DP), dp(ContinueList.SLOT_H_DP)));
-        loadTile(cover, item);
+        card.setBackgroundColor(t.surfaceVariant);
+        // The ripple and the long-press tint take the card's rounded shape (DaylightTheme.pressable's mask).
+        card.setForeground(t.pressable(DaylightTheme.round(0x00000000, corner)));
+        ImageView picture = new ImageView(this);
+        picture.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        dev.daylightstation.daylight.shellkit.CoverGlyph.behind(picture, t, dev.daylightstation.daylight.shellkit.CoverFace.glyphKind(r.video,
+                dev.daylightstation.daylight.shellkit.CoverGlyph.Kind.BOOK), dp(32), 0);
+        picture.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        card.addView(picture, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        loadTile(picture, item);
+        // Clear over the top 35 %, then to 75 % black at the foot: both lines read on a bright still.
+        android.graphics.drawable.GradientDrawable shade = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[] { 0x00000000, 0x00000000, ContinueList.SHADE });
+        shade.setGradientCenter(0.5f, 1f - ContinueList.SHADE_SHARE);
+        View shadeView = new View(this);
+        shadeView.setBackground(shade);
+        card.addView(shadeView, new android.widget.FrameLayout.LayoutParams(-1, -1));
         LinearLayout words = new LinearLayout(this);
         words.setOrientation(LinearLayout.VERTICAL);
-        words.setPadding(dp(ContinueList.GUTTER_DP), 0, 0, 0);
-        TextView name = t.listTitle(this, title);
+        words.setPadding(dp(ContinueList.PAD_DP), 0, dp(ContinueList.PAD_DP), dp(ContinueList.UNDER_DP + ContinueList.BAR_DP));
+        android.graphics.Typeface medium = Build.VERSION.SDK_INT >= 28
+                ? android.graphics.Typeface.create(t.face(false), 500, false) : t.face(true);
+        TextView name = new TextView(this);
+        name.setText(title);
+        name.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12);
+        name.setTypeface(medium);
+        name.setTextColor(0xFFFFFFFF);
         name.setSingleLine(true);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        name.setShadowLayer(dp(3), 0, dp(1), 0x99000000);
         words.addView(name);
-        // Audio: "Poem 71 of 74 · 1 min left" (kept here: "On this phone · …"); video: "S1 E4 · 1 h 30 min left · In living room".
         boolean here = !r.video && dev.daylightstation.daylight.shellkit.KeptIndex.onPhone(
                 dev.daylightstation.daylight.shellkit.KeptIndex.read(getFilesDir()), item.optString("contentId"));
         boolean reachable = here || online();
-        final String said = !reachable ? "Needs a connection" : r.video ? WatchingRows.line(item) : (here ? "On this phone · " : "") + ContinueRow.line(item);
-        TextView line = label(said, Type.LABEL, t.inkMuted);
-        line.setSingleLine(true);
-        // One line, cut at a word ("… 1 min left", never "1 min le…").
-        line.addOnLayoutChangeListener((v, l, tp, rt, b, ol, ot, or, ob) -> {
-            int w = rt - l - line.getTotalPaddingLeft() - line.getTotalPaddingRight();
-            if (w <= 0) return;
-            String fit = ContinueList.fitAtWord(said, w, s -> line.getPaint().measureText(s));
-            if (!fit.contentEquals(line.getText())) line.post(() -> line.setText(fit));
-        });
-        if (here) {
-            android.graphics.drawable.Drawable glyph = getDrawable(dev.daylightstation.daylight.shellkit.R.drawable.daylight_ic_on_phone).mutate();
-            int g = dp(14);
-            glyph.setBounds(0, 0, g, g);
-            glyph.setTint(t.inkMuted);
-            line.setCompoundDrawablesRelative(glyph, null, null, null);
-            line.setCompoundDrawablePadding(dp(4));
-        }
-        words.addView(line);
+        TextView left = new TextView(this);
+        left.setText(reachable ? ContinueList.timeLine(item, r.video) : "Needs a connection");
+        left.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11);
+        left.setTypeface(t.face(false));
+        left.setTextColor(0xCCFFFFFF);
+        left.setSingleLine(true);
+        left.setShadowLayer(dp(3), 0, dp(1), 0x99000000);
+        if (left.getText().length() > 0) words.addView(left);
+        card.title = name;
+        card.time = left;
+        card.padPx = dp(ContinueList.PAD_DP);
+        card.underPx = dp(ContinueList.UNDER_DP);
+        card.barPx = dp(ContinueList.BAR_DP);
+        card.addView(words, new android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         float done = r.video ? (WatchingRows.hasBar(item) ? WatchingRows.fill(item) : 0f)
                 : ContinueList.share(item.optLong("playhead"), item.optLong("duration"));
         if (done > 0f) {
+            // On the picture's bottom edge, full width; the card's rounded clip rounds its ends.
             android.widget.FrameLayout bar = new android.widget.FrameLayout(this);
-            bar.setBackground(DaylightTheme.round(t.outline, dp(2)));
+            bar.setBackgroundColor(0x4DFFFFFF);
             View fill = new View(this);
-            fill.setBackground(DaylightTheme.round(t.primary, dp(2)));
+            fill.setBackgroundColor(t.primary);
             fill.setPivotX(0);
             fill.setScaleX(done);
             bar.addView(fill, new android.widget.FrameLayout.LayoutParams(-1, -1));
-            LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(-1, dp(3));
-            barLp.topMargin = dp(6);
-            words.addView(bar, barLp);
+            card.addView(bar, new android.widget.FrameLayout.LayoutParams(-1, dp(ContinueList.BAR_DP), Gravity.BOTTOM));
         }
-        card.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+        if (ContinueList.playingElsewhere(item)) {
+            ImageView cast = new ImageView(this);
+            cast.setImageResource(dev.daylightstation.daylight.shellkit.R.drawable.daylight_ic_cast);
+            cast.setImageTintList(android.content.res.ColorStateList.valueOf(0xFFFFFFFF));
+            cast.setBackground(DaylightTheme.round(0x80000000, dp(10)));
+            cast.setPadding(dp(3), dp(3), dp(3), dp(3));
+            cast.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            android.widget.FrameLayout.LayoutParams at = new android.widget.FrameLayout.LayoutParams(dp(20), dp(20), Gravity.TOP | Gravity.END);
+            at.topMargin = dp(4);
+            at.rightMargin = dp(4);
+            card.addView(cast, at);
+        }
         String where = ContinueRow.place(item);
+        String spoken = ContinueList.spoken(r.video ? item.optString("spoken", title) : title, item, r.video, done);
+        if (!reachable) spoken = title + ", needs a connection";
+        card.setContentDescription(spoken + (where.isEmpty() ? "" : ", " + where));
         if (r.video) {
-            card.setContentDescription("Continue " + item.optString("spoken", title) + (where.isEmpty() ? "" : ", " + where));
             dev.daylightstation.daylight.shellkit.UiTelemetry.tag(card, "play.watching");
             card.setOnClickListener(v -> {
                 if (!online()) { toast("Needs a connection: video is not kept on the phone"); return; }
@@ -1974,8 +1975,6 @@ public class PhoneHomeActivity extends Activity {
             return card;
         }
         String id = item.optString("id"), sub = item.optString("subtitle");
-        card.setContentDescription("Continue " + title + ", " + (reachable ? ContinueRow.progress(item) : "needs a connection")
-                + (where.isEmpty() ? "" : ", " + where));
         dev.daylightstation.daylight.shellkit.UiTelemetry.tag(card, "play.continue");
         if (!reachable) card.setAlpha(0.45f);
         card.setOnClickListener(v -> {
@@ -2390,7 +2389,7 @@ public class PhoneHomeActivity extends Activity {
         call("media", body.toString(), reply -> done.run(), failure -> toast("Can't reach home: " + failure));
     }
 
-    /** "2 h 31 min left", "18 min left", "Under a minute left". */
+    /** "2 h 31 min left", "18 min left", "<1 min left". */
     static String timeLeft(long seconds) {
         // One rule for "left" on every phone surface: the whole book from its place, at 1×.
         return dev.daylightstation.daylight.shellkit.TimeLeft.words(seconds);

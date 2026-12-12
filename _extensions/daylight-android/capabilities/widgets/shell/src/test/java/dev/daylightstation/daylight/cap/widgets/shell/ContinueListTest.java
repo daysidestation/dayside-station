@@ -33,28 +33,80 @@ public class ContinueListTest {
         assertEquals("offline: no video", 2, ContinueList.merge(audio, video, false).size());
     }
 
-    @Test public void theTop3ThenMore() {
-        int row = 80, more = 48;
-        assertEquals("three of nine", 3, ContinueList.shown(1000, row, more, 9));
-        assertEquals("fewer than three: all", 2, ContinueList.shown(1000, row, more, 2));
-        assertEquals("three exactly: no more row", 3, ContinueList.shown(240, row, more, 3));
-        assertEquals("3 rows and More need 288: two whole rows and More", 2, ContinueList.shown(250, row, more, 5));
-        assertEquals("never under one", 1, ContinueList.shown(60, row, more, 4));
-        assertEquals("not laid out yet: the cap", 3, ContinueList.shown(-1, row, more, 6));
-        assertEquals(0, ContinueList.shown(500, row, more, 0));
-        assertEquals("4 more", ContinueList.moreWords(7, 3, false));
-        assertEquals("Show fewer", ContinueList.moreWords(7, 3, true));
-        assertEquals("nothing past the cap: no row", "", ContinueList.moreWords(3, 3, false));
-        assertEquals("", ContinueList.moreWords(3, 3, true));
+    @Test public void cardsPageSixAtATimeNewestFirst() {
+        assertEquals(0, ContinueList.pages(0));
+        assertEquals(1, ContinueList.pages(1));
+        assertEquals(1, ContinueList.pages(6));
+        // 7 items: 6 + 1.
+        assertEquals(2, ContinueList.pages(7));
+        assertArrayEquals(new int[] { 0, 6 }, ContinueList.slice(7, 0));
+        assertArrayEquals(new int[] { 6, 7 }, ContinueList.slice(7, 1));
+        // 12 items: 6 + 6.
+        assertEquals(2, ContinueList.pages(12));
+        assertArrayEquals(new int[] { 6, 12 }, ContinueList.slice(12, 1));
+        assertEquals(3, ContinueList.pages(13));
+        // No cap but paging: what home sends is all shown.
+        assertEquals(9, ContinueList.pages(50));
     }
 
-    @Test public void theTileIsSixteenByNineAndTheGutterFixed() {
-        assertEquals(114 / 64f, ContinueList.SLOT_W_DP / (float) ContinueList.SLOT_H_DP, 0.01f);
-        assertEquals(16, ContinueList.GUTTER_DP);
-        // The 392 screenshot: the tile is 342 x 191 px and rows are 240 px apart, so the S24 runs at 3.0 px per dp:
-        // 114 x 64 dp, rows of 80 dp (the 142 x 80 reading divided by 2.4).
-        assertEquals(342, Math.round(ContinueList.SLOT_W_DP * 3.0f));
-        assertEquals(240, ContinueList.ROW_DP * 3);
+    @Test public void theGridAt360And412Dp() {
+        // 360 dp, 16 dp margins: 328 dp of content, 3 cards with two 8 dp gaps: 104 x 59 dp.
+        int w360 = ContinueList.cardWidth(328, ContinueList.GAP_DP, ContinueList.CARD_MAX_DP);
+        assertEquals(104, w360);
+        assertEquals(59, ContinueList.cardHeight(w360));
+        assertEquals(0, ContinueList.gridLeft(328, w360, ContinueList.GAP_DP));
+        // 412 dp: 380 dp of content, 121 x 68 dp.
+        int w412 = ContinueList.cardWidth(380, ContinueList.GAP_DP, ContinueList.CARD_MAX_DP);
+        assertEquals(121, w412);
+        assertEquals(68, ContinueList.cardHeight(w412));
+        // A wide screen keeps 3 columns at 200 dp each and centres them: 616 dp of 760 leaves 72 each side.
+        int wide = ContinueList.cardWidth(760, ContinueList.GAP_DP, ContinueList.CARD_MAX_DP);
+        assertEquals(200, wide);
+        assertEquals(72, ContinueList.gridLeft(760, wide, ContinueList.GAP_DP));
+        // Left to right, top row first.
+        assertArrayEquals(new int[] { 0, 0 }, ContinueList.cell(0, 0, 104, 59, 8));
+        assertArrayEquals(new int[] { 224, 0 }, ContinueList.cell(2, 0, 104, 59, 8));
+        assertArrayEquals(new int[] { 0, 67 }, ContinueList.cell(3, 0, 104, 59, 8));
+    }
+
+    @Test public void everyPageIsTwoRowsTallEvenAPartPage() {
+        // A page's height does not depend on how many cards it holds: a last page of 1 is as tall as a full one.
+        assertEquals(2 * 59 + 8, ContinueList.pageHeight(59, 8));
+        assertEquals(126, ContinueList.pageHeight(ContinueList.cardHeight(104), ContinueList.GAP_DP));
+    }
+
+    @Test public void dotsOnlyForTwoOrMorePages() {
+        assertFalse(ContinueList.dots(0));
+        assertFalse(ContinueList.dots(1));
+        assertTrue(ContinueList.dots(2));
+        assertTrue(ContinueList.dots(5));
+        assertEquals("Page 1 of 2", dev.daylightstation.daylight.shellkit.SnapPager.spoken(0, 2));
+    }
+
+    @Test public void theTimeLineIsShortAndGoesFirstWhenThereIsNoRoom() throws Exception {
+        JSONObject film = new JSONObject().put("leftSec", 2603);
+        assertEquals("43m left", ContinueList.timeLine(film, true));
+        assertEquals("1h 29m left", ContinueList.timeLine(new JSONObject().put("leftSec", 5399), true));
+        assertEquals("Up next", ContinueList.timeLine(new JSONObject().put("upNext", true), true));
+        // A poem's own part: 32 s left of it, not the 220 s of the collection.
+        JSONObject poem = new JSONObject().put("textKind", "poem").put("partIndex", 71).put("partCount", 74)
+                .put("duration", 54).put("playhead", 22).put("remainingSec", 220).put("contentId", "text:poem/sample");
+        assertEquals("<1m left", ContinueList.timeLine(poem, false));
+        JSONObject book = new JSONObject().put("remainingSec", 5340).put("duration", 3600).put("playhead", 100);
+        assertEquals("1h 29m left", ContinueList.timeLine(book, false));
+        assertEquals("no length known: no line", "", ContinueList.timeLine(new JSONObject(), false));
+        // A 59 dp card at 3 px/dp is 177 px: both lines fit at the default font scale (16 + 15 dp lines)...
+        assertTrue(ContinueList.timeFits(177, 48, 45, 24, 18, 9));
+        // ...and at a large font scale (1.6) the time line goes, never the title.
+        assertFalse(ContinueList.timeFits(177, 77, 72, 24, 18, 9));
+        assertTrue(ContinueList.timeFits(177, 77, 0, 24, 18, 9));
+    }
+
+    @Test public void talkBackReadsTitleTimeLeftAndShare() throws Exception {
+        assertEquals("Godzilla, 43 min left, 55 % watched",
+                ContinueList.spoken("Godzilla", new JSONObject().put("leftSec", 2603), true, 0.55f));
+        assertEquals("Sample Book, 1 h 29 min left, 30 % listened",
+                ContinueList.spoken("Sample Book", new JSONObject().put("remainingSec", 5340).put("duration", 3600), false, 0.3f));
     }
 
     @Test public void thePictureIsPickedInTheOwnersOrder() {
@@ -101,14 +153,6 @@ public class ContinueListTest {
                 ContinueList.artCounts(java.util.Arrays.asList("backdrop", "blurred", "backdrop", "")));
     }
 
-    @Test public void theSecondLineIsCutAtAWord() {
-        java.util.function.ToDoubleFunction<String> chars = String::length;
-        assertEquals("Poem 71 of 74 · 1 min left", ContinueList.fitAtWord("Poem 71 of 74 · 1 min left", 40, chars));
-        assertEquals("Poem 71 of 74 · 1 min…", ContinueList.fitAtWord("Poem 71 of 74 · 1 min left", 24, chars));
-        assertEquals("no dangling separator", "Poem 71 of 74…", ContinueList.fitAtWord("Poem 71 of 74 · 1 min left", 16, chars));
-        assertEquals("Superca…", ContinueList.fitAtWord("Supercalifragilistic", 8, chars));
-    }
-
     @Test public void theTabHasOneContinue() throws Exception {
         String home = new String(Files.readAllBytes(Paths.get(
                 "src/main/java/dev/daylightstation/daylight/cap/widgets/shell/PhoneHomeActivity.java")), StandardCharsets.UTF_8);
@@ -116,5 +160,7 @@ public class ContinueListTest {
         assertFalse(home.contains("label(\"Continue watching\""));
         assertFalse(home.contains("new Shelf(this, t, \"Continue listening\")"));
         assertTrue(home.contains("\"home.continue\""));
+        assertTrue(home.contains("\"grid3-paged\""));
+        assertFalse("no More row", home.contains("continueMore"));
     }
 }
