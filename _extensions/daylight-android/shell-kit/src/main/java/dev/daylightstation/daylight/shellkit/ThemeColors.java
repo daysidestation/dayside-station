@@ -42,7 +42,8 @@ public final class ThemeColors {
         onSecondary = readableOn(this.secondary);
         attentionContainer = mix(this.surface, this.attention, dark ? 0.22 : 0.14);
         disabled = mix(this.background, this.ink, dark ? 0.32 : 0.34);
-        ripple = alpha(this.primary, dark ? 0x40 : 0x30);
+        // The pressed tint, a calm 12 % (Material's pressed state layer), over the whole row: never a bright circle.
+        ripple = alpha(this.primary, Ripples.PRESSED_ALPHA);
         scrim = dark ? 0x66000000 : 0x33000000;
         track = alpha(this.ink, dark ? 0x33 : 0x26);
         trackBuffered = alpha(this.ink, dark ? 0x66 : 0x59);
