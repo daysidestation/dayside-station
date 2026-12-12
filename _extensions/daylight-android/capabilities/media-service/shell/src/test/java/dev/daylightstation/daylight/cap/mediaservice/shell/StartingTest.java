@@ -19,11 +19,53 @@ public class StartingTest {
         assertEquals("Couldn't start The Book · tap to try again", s.failedLine(""));
     }
 
-    @Test public void aPlayerErrorFailsAtOnce() {
+    @Test public void aRefusalFailsAtOnce() {
         Starting s = new Starting("local", "c:plex:1", "The Book", null, null, 0);
         s.fail();
         assertEquals(Starting.Phase.FAILED, s.phase(1));
         assertEquals("", s.subtitle);
+    }
+
+    /** 2026-12-11: the error at 2060 ms was repaired (a fresh stream session) and the sound began 160 ms later. */
+    @Test public void aPlayerErrorTheServiceRepairsNeverFailsTheStart() {
+        Starting s = new Starting("local", "p:plex:9|plex:8", "Remedy", "", "", 0);
+        assertTrue("newly seen: the caller draws again when the grace ends", s.playerError(true, 2_060));
+        assertFalse("already standing", s.playerError(true, 2_100));
+        assertEquals(Starting.Phase.STARTING, s.phase(2_220));
+        assertFalse(s.playerError(false, 2_220));
+        // Long after the grace would have ended: the cleared error is forgotten.
+        assertNotEquals(Starting.Phase.FAILED, s.phase(2_060 + Starting.ERROR_GRACE_MS + 1_000));
+    }
+
+    @Test public void aPlayerErrorThatStandsFailsTheStartAfterTheGrace() {
+        Starting s = new Starting("local", "c:plex:1", "The Book", "", "", 0);
+        s.playerError(true, 1_000);
+        assertEquals(Starting.Phase.STARTING, s.phase(1_000 + Starting.ERROR_GRACE_MS - 1));
+        assertEquals(Starting.Phase.FAILED, s.phase(1_000 + Starting.ERROR_GRACE_MS));
+        assertTrue(s.retryable(1_000 + Starting.ERROR_GRACE_MS));
+        // A second error after one cleared starts its own grace.
+        Starting t = new Starting("local", "c:plex:1", "The Book", "", "", 0);
+        t.playerError(true, 1_000);
+        t.playerError(false, 2_000);
+        t.playerError(true, 5_000);
+        assertNotEquals(Starting.Phase.FAILED, t.phase(1_000 + Starting.ERROR_GRACE_MS));
+        assertEquals(Starting.Phase.FAILED, t.phase(5_000 + Starting.ERROR_GRACE_MS));
+    }
+
+    @Test public void theGraceNeverOutlastsTheBudget() {
+        Starting s = new Starting("local", "c:plex:1", "The Book", "", "", 0);
+        s.playerError(true, Starting.GIVE_UP_MS - 100);
+        assertEquals(Starting.Phase.FAILED, s.phase(Starting.GIVE_UP_MS));
+    }
+
+    /** 2026-12-11 21:45: a spoken series' track drew music's frame first; the tap's page kind sets the face (EXTRA_LONG). */
+    @Test public void aSeriesPagesTapDrawsTheSpokenFaceFromTheFirstFrame() {
+        assertTrue(MediaKind.spoken("series"));
+        Starting s = new Starting("local", "p:plex:9|plex:8", "Remedy", "", "", 0);
+        s.faceKnown = true;
+        s.longForm = MediaKind.spoken("series");
+        assertTrue(s.longFace());
+        assertEquals("spoken", MediaKind.faceOf(false, false, s.longFace()));
     }
 
     @Test public void aScreenNamesItselfAndANoIdStartCannotRetry() {

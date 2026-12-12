@@ -3646,7 +3646,9 @@ public class NowPlayingActivity extends Activity implements dev.daylightstation.
             if (starting.isShare() && share != null) { share.onLanded(); main.removeCallbacks(sharePoll); }
             starting = null;
         }
-        if (starting != null && !moveHolds() && !starting.isShare() && c != null && c.getPlayerError() != null) starting.fail();
+        // A player error fails the start only once it has stood a while (Starting.ERROR_GRACE_MS): the service repairs most.
+        if (starting != null && !moveHolds() && !starting.isShare() && c != null
+                && starting.playerError(c.getPlayerError() != null, nowMs)) main.postDelayed(this::render, Starting.ERROR_GRACE_MS + 50);
         if (starting != null && !moveHolds() && starting.phase(nowMs) == Starting.Phase.FAILED) {
             // Back to what is really there (the old item, a screen's start panel), with the failure said under it.
             note("player.start-failed", "ms", nowMs - starting.askedAt);

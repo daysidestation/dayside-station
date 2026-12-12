@@ -375,8 +375,30 @@ final class Starting {
         return s;
     }
 
-    /** The player reported an error, or refused the request, before it had the item. */
+    /** The request was refused, or a saved start had failed: final at once. */
     void fail() { failed = true; }
+
+    /**
+     * How long a player error may stand before the start is given up (2026-12-11, phone: a poem's
+     * first load failed on a released stream session, the service minted a fresh one and the sound
+     * began 160 ms later, but Now playing had already said "Couldn't start" at 2060 ms). The
+     * service's own recoveries (a fresh stream session, a decoder retry, a skip) land within it.
+     */
+    static final long ERROR_GRACE_MS = 5_000;
+    /** When the player's error was first seen during this start (-1: none standing). */
+    private long errorSince = -1;
+
+    /**
+     * The player's error as Now playing sees it now. An error only fails the start once it has stood
+     * for {@link #ERROR_GRACE_MS} (or the budget ends first); one that clears is forgotten. True when
+     * the error is newly seen, so the caller can draw again when the grace ends.
+     */
+    boolean playerError(boolean present, long now) {
+        if (!present) { errorSince = -1; return false; }
+        if (errorSince >= 0) return false;
+        errorSince = now;
+        return true;
+    }
 
     // ── a shared video's start ───────────────────────────────────────────────
 
@@ -447,6 +469,7 @@ final class Starting {
     Phase phase(long now) {
         if (isShare()) return failed ? Phase.FAILED : Phase.STARTING;
         if (failed || now - askedAt >= giveUpMs) return Phase.FAILED;
+        if (errorSince >= 0 && now - errorSince >= ERROR_GRACE_MS) return Phase.FAILED;
         return now - askedAt >= SLOW_MS ? Phase.SLOW : Phase.STARTING;
     }
 
