@@ -36,7 +36,15 @@
  * @module adapters/devices
  */
 
+import http from 'node:http';
+
 const TOKEN_HEADER = 'X-Daylight-Token';
+// The device's control server is a small embedded HTTP server that closes a
+// connection soon after it answers. Node 19+ pools keep-alive sockets by
+// default, so a request sent on a socket the device has just closed fails with
+// ECONNRESET ("socket hang up") a few ms after it starts, and the device never
+// sees it. Every call here is rare and small; a fresh connection each time.
+const NO_KEEP_ALIVE_AGENT = new http.Agent({ keepAlive: false });
 const DEFAULT_PORT = 8780;
 /** Transport errors raised before a request leaves this host. */
 const NEVER_CONNECTED = new Set(['ECONNREFUSED', 'EHOSTUNREACH', 'ENETUNREACH', 'ENOTFOUND', 'EAI_AGAIN']);
@@ -102,7 +110,9 @@ export class DaylightAndroidRestClient {
     const url = `http://${this.#host}:${this.#port}${route}${queryString ? `?${queryString}` : ''}`;
     const config = {
       timeout,
+      httpAgent: NO_KEEP_ALIVE_AGENT,
       headers: {
+        Connection: 'close',
         [TOKEN_HEADER]: this.#token,
         ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}),
       },

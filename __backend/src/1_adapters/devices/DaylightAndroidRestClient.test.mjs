@@ -33,6 +33,17 @@ describe('DaylightAndroidRestClient', () => {
     expect(httpClient.get.mock.calls[0][0]).toBe('http://kiosk.test:8780/status');
   });
 
+  it('asks for a fresh connection every call, never a pooled keep-alive socket', async () => {
+    const httpClient = { get: vi.fn(async () => ({ status: 200, data: { ok: true } })), post: vi.fn(async () => ({ status: 200, data: { ok: true } })), delete: vi.fn() };
+    const client = new DaylightAndroidRestClient({ host: 'kiosk.test', token: TOKEN }, { httpClient });
+    await client.get('/status');
+    await client.post('/lockdown/input', { locked: false, lockedUntil: null });
+    for (const config of [httpClient.get.mock.calls[0][1], httpClient.post.mock.calls[0][2]]) {
+      expect(config.headers.Connection).toBe('close');
+      expect(config.httpAgent.keepAlive).toBe(false);
+    }
+  });
+
   it('GETs a route with the token in the header and nowhere else', async () => {
     const { client, httpClient, logger } = build({ status: 200, data: { ok: true, ready: true } });
 
