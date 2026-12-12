@@ -33,22 +33,72 @@ public class ContinueListTest {
         assertEquals("offline: no video", 2, ContinueList.merge(audio, video, false).size());
     }
 
-    @Test public void onlyWholeRowsAboveTheMiniPlayer() {
+    @Test public void theTop3ThenMore() {
         int row = 80, more = 48;
-        assertEquals("all fit", 3, ContinueList.fits(300, row, more, 3));
-        assertEquals("(500 - 48) / 80 whole rows, then See all", 5, ContinueList.fits(500, row, more, 9));
-        assertEquals("never under one", 1, ContinueList.fits(60, row, more, 4));
-        assertEquals("not laid out yet", 3, ContinueList.fits(-1, row, more, 6));
-        assertEquals(0, ContinueList.fits(500, row, more, 0));
+        assertEquals("three of nine", 3, ContinueList.shown(1000, row, more, 9));
+        assertEquals("fewer than three: all", 2, ContinueList.shown(1000, row, more, 2));
+        assertEquals("three exactly: no more row", 3, ContinueList.shown(240, row, more, 3));
+        assertEquals("3 rows and More need 288: two whole rows and More", 2, ContinueList.shown(250, row, more, 5));
+        assertEquals("never under one", 1, ContinueList.shown(60, row, more, 4));
+        assertEquals("not laid out yet: the cap", 3, ContinueList.shown(-1, row, more, 6));
+        assertEquals(0, ContinueList.shown(500, row, more, 0));
+        assertEquals("4 more", ContinueList.moreWords(7, 3, false));
+        assertEquals("Show fewer", ContinueList.moreWords(7, 3, true));
+        assertEquals("nothing past the cap: no row", "", ContinueList.moreWords(3, 3, false));
+        assertEquals("", ContinueList.moreWords(3, 3, true));
     }
 
-    @Test public void stillsFillTheSlotSquaresAndPostersSitWhole() {
-        int w = 114, h = 64;
-        assertEquals("16:9 still", 114, ContinueList.coverWidth(w, h, 1920, 1080));
-        assertEquals("square audio cover", 64, ContinueList.coverWidth(w, h, 600, 600));
-        assertEquals("2:3 poster", 44, ContinueList.coverWidth(w, h, 680, 1000));
-        assertEquals("wider than the slot: cropped to it", 114, ContinueList.coverWidth(w, h, 2390, 1000));
-        assertEquals("not loaded: the slot", 114, ContinueList.coverWidth(w, h, 0, 0));
+    @Test public void theTileIsSixteenByNineAndTheGutterFixed() {
+        assertEquals(114 / 64f, ContinueList.SLOT_W_DP / (float) ContinueList.SLOT_H_DP, 0.01f);
+        assertEquals(16, ContinueList.GUTTER_DP);
+        // The 392 screenshot: the tile is 342 x 191 px and rows are 240 px apart, so the S24 runs at 3.0 px per dp:
+        // 114 x 64 dp, rows of 80 dp (the 142 x 80 reading divided by 2.4).
+        assertEquals(342, Math.round(ContinueList.SLOT_W_DP * 3.0f));
+        assertEquals(240, ContinueList.ROW_DP * 3);
+    }
+
+    @Test public void thePictureIsPickedInTheOwnersOrder() {
+        // An episode's own 16:9 still.
+        assertEquals(ContinueList.STILL, ContinueList.pick(720, 405, 0, 0));
+        assertEquals("a still wins over the show's art", ContinueList.STILL, ContinueList.pick(640, 360, 1200, 675));
+        // A film's poster (Godzilla) and the film's art: the art.
+        assertEquals(ContinueList.BACKDROP, ContinueList.pick(680, 1000, 1200, 675));
+        // An episode whose "still" came back as the show's 2:3 poster (Silly Symphony): the show's art.
+        assertEquals(ContinueList.BACKDROP, ContinueList.pick(680, 1000, 1200, 675));
+        // An audiobook's square cover, no art: the cover on its own blur.
+        assertEquals(ContinueList.BLURRED, ContinueList.pick(600, 600, 0, 0));
+        // Art that came back square (a collage from a proxy fallback) is not landscape: blurred, never stretched.
+        assertEquals(ContinueList.BLURRED, ContinueList.pick(680, 1000, 800, 800));
+        assertEquals("nothing loaded: the glyph", "", ContinueList.pick(0, 0, 0, 0));
+    }
+
+    @Test public void theShapeChecks() {
+        assertTrue(ContinueList.landscape(1920, 1080));
+        assertTrue(ContinueList.landscape(4, 3));
+        assertFalse("square", ContinueList.landscape(600, 600));
+        assertFalse("5:4 is not wide enough", ContinueList.landscape(500, 400));
+        assertFalse("portrait", ContinueList.landscape(680, 1000));
+        assertFalse("unknown", ContinueList.landscape(0, 0));
+        // The cover whole on the blurred tile: a square is 64 of 114 wide; a poster 44; a still is the tile.
+        assertEquals(64, ContinueList.wholeWidth(114, 64, 600, 600));
+        assertEquals(44, ContinueList.wholeWidth(114, 64, 680, 1000));
+        assertEquals(114, ContinueList.wholeWidth(114, 64, 2390, 1000));
+    }
+
+    @Test public void theBlurSpreadsAndKeepsAFlatColour() {
+        int w = 9, h = 5;
+        int[] flat = new int[w * h];
+        java.util.Arrays.fill(flat, 0xff336699);
+        ContinueList.blur(flat, w, h, 2, 3);
+        for (int c : flat) assertEquals(0xff336699, c);
+        int[] dot = new int[w * h];
+        java.util.Arrays.fill(dot, 0xff000000);
+        dot[2 * w + 4] = 0xffffffff;
+        ContinueList.blur(dot, w, h, 1, 1);
+        assertTrue("the light spreads to its neighbour", (dot[2 * w + 5] & 0xff) > 0);
+        assertTrue("and dims at its centre", (dot[2 * w + 4] & 0xff) < 0xff);
+        assertEquals(java.util.Map.of("backdrop", 2, "blurred", 1),
+                ContinueList.artCounts(java.util.Arrays.asList("backdrop", "blurred", "backdrop", "")));
     }
 
     @Test public void theSecondLineIsCutAtAWord() {

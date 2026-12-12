@@ -1295,6 +1295,8 @@ public class PhoneHomeActivity extends Activity {
             column.addView(continuing, new LinearLayout.LayoutParams(-1, -2));
             continueBox = continuing;
             watchingBox = continuing;
+            // Home always opens at the top 3 (phone 392): open or not is never remembered.
+            continueExpanded = false;
             loadContinue(continuing);
             loadWatching(continuing);
             addKept();
@@ -1304,7 +1306,7 @@ public class PhoneHomeActivity extends Activity {
                 playlistTiles(mine);
             }
             flatRow("Browse library", "Audiobooks, music, playlists, talks", "play", "›", () -> openBrowse("library"));
-            section("Player");
+            // No "Player" heading (phone 392): over its one row it sat alone at the fold, right above the mini bar.
             flatRow("Now playing", "Control this phone or a screen", "play", "›", () -> {
                 // What plays now, where: Now playing opens on it (and draws it at once) rather than the last target.
                 Intent open = new Intent(nowPlaying).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -1758,8 +1760,8 @@ public class PhoneHomeActivity extends Activity {
     private String continueLogged = "";
 
     /**
-     * The one "Continue" list (owner, phone 391; ContinueList): the heading, as many whole rows as fit above
-     * the mini player, then "See all N" (or "Show fewer" opened), then the one-time review row. Nothing when
+     * The one "Continue" list (owner, phones 391 and 392; ContinueList): the heading, the top 3 rows (fewer whole
+     * rows where 3 do not fit above the mini player), then "N more" (or "Show fewer" opened), then the one-time review row. Nothing when
      * there is nothing to continue.
      */
     private void drawContinue() {
@@ -1779,17 +1781,66 @@ public class PhoneHomeActivity extends Activity {
         TextView heading = label("Continue", Type.TITLE, t.ink);
         heading.setPadding(0, dp(10), 0, dp(4));
         into.addView(heading);
-        int fitted = ContinueList.fits(continueRoom(heading), dp(ContinueList.ROW_DP), dp(ContinueList.MORE_DP), rows.size());
-        int shown = continueExpanded ? rows.size() : fitted;
-        for (int i = 0; i < shown; i++) into.addView(continueRow(rows.get(i)));
-        if (fitted < rows.size()) into.addView(continueMore(continueExpanded ? "Show fewer" : "See all " + rows.size()));
+        int collapsed = ContinueList.shown(continueRoom(heading), dp(ContinueList.ROW_DP), dp(ContinueList.MORE_DP), rows.size());
+        int shown = continueExpanded ? rows.size() : collapsed;
+        artDraw = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < shown; i++) {
+            artDraw.put(ContinueArt.key(rows.get(i).item), "");
+            into.addView(continueRow(rows.get(i)));
+        }
+        String more = ContinueList.moreWords(rows.size(), collapsed, continueExpanded);
+        if (!more.isEmpty()) into.addView(continueMore(more));
         if (reviewShown) into.addView(reviewRow(review));
-        String said = rows.size() + "|" + ContinueList.kinds(rows);
+        String said = rows.size() + "|" + shown + "|" + continueExpanded + "|" + ContinueList.kinds(rows);
         if (!said.equals(continueLogged)) {
             continueLogged = said;
             dev.daylightstation.daylight.shellkit.UiTelemetry.event("Home", "home.continue", new JSONObject(java.util.Map.of(
-                    "count", rows.size(), "shown", shown, "kinds", ContinueList.kinds(rows))));
+                    "count", rows.size(), "shown", shown, "expanded", continueExpanded, "kinds", ContinueList.kinds(rows))));
         }
+        artSettled();
+    }
+
+    /** This draw's tiles (key to kind, "" until chosen), for one home.continue.art per kind once all are chosen. */
+    private java.util.Map<String, String> artDraw = new java.util.LinkedHashMap<>();
+    /** The last tiles logged, so a redraw with the same tiles logs nothing. */
+    private String artLogged = "";
+
+    private void artChosen(String key, String kind) {
+        if (artDraw.containsKey(key)) { artDraw.put(key, kind); artSettled(); }
+    }
+
+    /** Every shown tile chosen: home.continue.art {kind, count}, one event per kind, once per draw. */
+    private void artSettled() {
+        if (artDraw.isEmpty() || artDraw.containsValue("")) return;
+        String said = artDraw.toString();
+        if (said.equals(artLogged)) return;
+        artLogged = said;
+        for (java.util.Map.Entry<String, Integer> e : ContinueList.artCounts(artDraw.values()).entrySet()) {
+            dev.daylightstation.daylight.shellkit.UiTelemetry.event("Home", "home.continue.art", new JSONObject(java.util.Map.of(
+                    "kind", e.getKey(), "count", e.getValue())));
+        }
+    }
+
+    /** A row's tile: the one chosen before draws in this frame; else it is chosen off the main thread. */
+    private void loadTile(ImageView into, JSONObject item) {
+        String key = ContinueArt.key(item);
+        if (key.equals(into.getTag())) return;
+        into.setTag(key);
+        into.setImageDrawable(null);
+        ContinueArt.Tile hit = ContinueArt.cached(key);
+        if (hit != null) { into.setImageBitmap(hit.bitmap); artChosen(key, hit.kind); return; }
+        String own = item.optString("art"), back = item.optString("backdrop");
+        if (own.isEmpty() && back.isEmpty()) { artChosen(key, "none"); return; }
+        int w = dp(ContinueList.SLOT_W_DP), h = dp(ContinueList.SLOT_H_DP);
+        float blur = dp(ContinueArt.BLUR_DP);
+        artworkWorker.execute(() -> {
+            ContinueArt.Tile tile = ContinueArt.make(key, own, back, w, h, blur);
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                if (tile != null && key.equals(into.getTag())) into.setImageBitmap(tile.bitmap);
+                artChosen(key, tile == null ? "none" : tile.kind);
+            });
+        });
     }
 
     private static org.json.JSONArray jsonArray(String json) {
@@ -1821,9 +1872,12 @@ public class PhoneHomeActivity extends Activity {
     }
 
     private View continueMore(String words) {
+        // In the text column (phone 392): "4 more" lines up with the titles above it, one line, a 48 dp target.
         TextView more = t.text(this, words, Type.BODY, t.primary, true);
         more.setGravity(Gravity.CENTER_VERTICAL);
+        more.setSingleLine(true);
         more.setMinHeight(dp(ContinueList.MORE_DP));
+        more.setPadding(dp(ContinueList.SLOT_W_DP + ContinueList.GUTTER_DP), 0, 0, 0);
         more.setBackground(t.pressable(null));
         dev.daylightstation.daylight.shellkit.UiTelemetry.tag(more, "play.continue.more");
         more.setOnClickListener(v -> {
@@ -1835,9 +1889,8 @@ public class PhoneHomeActivity extends Activity {
     }
 
     /**
-     * One row of the Continue list, audio or video (ContinueList): the cover in a fixed 16:9 slot (a still
-     * fills it; a square cover or a poster is whole at the slot's height, at its start), then, at the same x
-     * on every row, the title (one line), the second line (one line, cut at a word) and the bar. A tap opens
+     * One row of the Continue list, audio or video (ContinueList): one filled 16:9 tile (ContinueArt), then,
+     * 16 dp after it at the same x on every row, the title (one line), the second line (one line, cut at a word) and the bar. A tap opens
      * the item's page armed on its place; press and hold has its menu.
      */
     private View continueRow(ContinueList.Row r) {
@@ -1848,8 +1901,8 @@ public class PhoneHomeActivity extends Activity {
         card.setMinimumHeight(dp(ContinueList.ROW_DP));
         card.setPadding(0, dp(8), 0, dp(8));
         card.setBackground(t.pressable(null));
-        android.widget.FrameLayout slot = new android.widget.FrameLayout(this);
-        SlotCover cover = new SlotCover(this, dp(ContinueList.SLOT_W_DP), dp(ContinueList.SLOT_H_DP));
+        // One 16:9 tile, filled (phone 392; ContinueArt): a still, the show's or film's art, or the cover on its own blur.
+        ImageView cover = new ImageView(this);
         cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
         dev.daylightstation.daylight.shellkit.CoverGlyph.behind(cover, t, dev.daylightstation.daylight.shellkit.CoverFace.glyphKind(r.video,
                 dev.daylightstation.daylight.shellkit.CoverGlyph.Kind.BOOK), dp(ContinueList.SLOT_H_DP), t.radius(Radius.SMALL));
@@ -1859,12 +1912,11 @@ public class PhoneHomeActivity extends Activity {
             @Override public void getOutline(View v, android.graphics.Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), corner); }
         });
         cover.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        slot.addView(cover, new android.widget.FrameLayout.LayoutParams(-2, -1, Gravity.START | Gravity.CENTER_VERTICAL));
-        card.addView(slot, new LinearLayout.LayoutParams(dp(ContinueList.SLOT_W_DP), dp(ContinueList.SLOT_H_DP)));
-        loadCover(cover, item.optString("art"));
+        card.addView(cover, new LinearLayout.LayoutParams(dp(ContinueList.SLOT_W_DP), dp(ContinueList.SLOT_H_DP)));
+        loadTile(cover, item);
         LinearLayout words = new LinearLayout(this);
         words.setOrientation(LinearLayout.VERTICAL);
-        words.setPadding(dp(12), 0, 0, 0);
+        words.setPadding(dp(ContinueList.GUTTER_DP), 0, 0, 0);
         TextView name = t.listTitle(this, title);
         name.setSingleLine(true);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -1938,17 +1990,6 @@ public class PhoneHomeActivity extends Activity {
         card.setOnLongClickListener(v -> continueMenu(card, item));
         dev.daylightstation.daylight.shellkit.MoreOptions.attach(card, title, () -> continueMenu(card, item));
         return card;
-    }
-
-    /** A Continue row's cover: the slot's height, and as wide as the picture's shape allows up to the slot (ContinueList.coverWidth). */
-    private static final class SlotCover extends ImageView {
-        private final int slotW, slotH;
-        SlotCover(android.content.Context c, int slotW, int slotH) { super(c); this.slotW = slotW; this.slotH = slotH; }
-        @Override protected void onMeasure(int w, int h) {
-            android.graphics.drawable.Drawable d = getDrawable();
-            int width = d == null ? slotW : ContinueList.coverWidth(slotW, slotH, d.getIntrinsicWidth(), d.getIntrinsicHeight());
-            setMeasuredDimension(width, slotH);
-        }
     }
 
     /**

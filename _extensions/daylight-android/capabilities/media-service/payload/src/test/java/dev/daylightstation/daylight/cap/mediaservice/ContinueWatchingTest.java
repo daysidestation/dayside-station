@@ -263,4 +263,17 @@ public class ContinueWatchingTest {
         assertEquals("plex:1", out.getJSONObject(2).getString("contentId"));
         assertEquals("plex:4", out.getJSONObject(3).getString("contentId"));
     }
+
+    /** The Continue tile's landscape art (phone 392): home's own field first, else the Plex proxy's art route. */
+    @Test public void aRowNamesItsBackdrop() throws Exception {
+        JSONObject film = movie("plex:5", "Sample Film", 600, 6000, "2026-11-01 10:00:00");
+        assertEquals("/api/v1/proxy/plex/library/metadata/5/art", ContinueWatching.backdrop(film, "plex:5", false));
+        JSONObject ep = episode("plex:6", "Sample Show", "Pilot", 1, 1, 300, 1500, "2026-11-02 10:00:00").put("grandparentId", "452894");
+        assertEquals("the show's art, never the episode's", "/api/v1/proxy/plex/library/metadata/452894/art", ContinueWatching.backdrop(ep, "plex:6", true));
+        ep.put("grandparentArt", "/api/v1/proxy/plex/library/metadata/452894/art/1795969841");
+        assertEquals("/api/v1/proxy/plex/library/metadata/452894/art/1795969841", ContinueWatching.backdrop(ep, "plex:6", true));
+        JSONObject noShow = episode("plex:7", "Sample Show", "Pilot", 1, 1, 300, 1500, "2026-11-02 10:00:00");
+        assertEquals("an episode with no show key has none", "", ContinueWatching.backdrop(noShow, "plex:7", true));
+        assertEquals("not Plex: none", "", ContinueWatching.backdrop(film, "files:a/b", false));
+    }
 }

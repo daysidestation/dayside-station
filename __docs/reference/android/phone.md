@@ -2623,16 +2623,24 @@ home is a new file (lifecycle spec §3.5). Contract:
   **Add it again**, which asks Android to place another (for an icon the launcher still holds
   but that cannot be found on Home: in a folder, on another page). Each step of a placement is
   logged (see Telemetry: `placement.*`, `home.on_home`).
-- **Continue** (owner, phone 391): one list, audio and video together, newest first by when
-  each was last played (`ContinueList`; both payload reads carry `lastPlayed`). One row type,
-  80 dp: the cover in a fixed 114 x 64 dp slot (16:9: an episode's still fills it; a square
-  cover is 64 x 64 and a 2:3 poster 44 x 64 at the slot's start, whole, never stretched or
-  cropped), the text column at the same x on every row, the title (one line), the second line
-  by its kind's rule ("Poem 71 of 74 · 1 min left", "S1 E4 · 1 h 30 min left · In living room",
-  "44 min left") on one line cut at a word, and the progress bar. As many whole rows as fit
-  between the heading and the mini player's top (refitted when the mini player comes or goes),
-  then "See all N" ("Show fewer" open); never a half row under the mini player. Video rows only
-  with a connection. Logged as `home.continue {count, shown, kinds}`.
+- **Continue** (owner, phones 391 and 392): one list, audio and video together, newest first by
+  when each was last played (`ContinueList`; both payload reads carry `lastPlayed`). One row
+  type, 80 dp: one 16:9 picture tile, 114 x 64 dp, filled (`ContinueArt`), then the text column
+  a fixed 16 dp after it, at the same x on every row: the title (one line), the second line by
+  its kind's rule ("Poem 71 of 74 · 1 min left", "S1 E4 · 1 h 30 min left · In living room",
+  "43 min left") on one line cut at a word, and the progress bar. The tile's picture, in order:
+  the item's own landscape still (an episode's or a clip's, checked wider than tall once it
+  loads); else the film's or show's landscape background art (the payload's `backdrop`: home's
+  `grandparentArt` or `art` when sent, else the Plex proxy's `/library/metadata/<film or show
+  key>/art`, which answers 404 when there is none; a picture that comes back square or tall, a
+  collage, does not count); else the cover whole at the tile's full height, centred, on a copy
+  of itself scaled to fill the tile, blurred (about 24 dp) and darkened (45 % black). Never a
+  narrow cover in a wide slot, never stretched. The chosen tile is kept per item. The top 3 rows
+  (fewer whole rows where 3 do not fit above the mini player), then one compact line in the
+  text column, "4 more", 48 dp tall, which opens the rest in place ("Show fewer" closes it);
+  home always opens at 3. Video rows only with a connection. Logged as `home.continue {count,
+  shown, expanded, kinds}` and, once every tile is chosen, `home.continue.art {kind, count}`
+  per kind (`still`, `backdrop`, `blurred`).
 - **The Play section** (D4, D5, D9): Continue listening and On this phone are flat 72 dp
   rows (cover, title, by-line, a progress line under Continue's), no box around them;
   "On this phone" in a by-line is muted with the offline glyph, never the accent. Your
@@ -3977,7 +3985,7 @@ mark-watched for each part. There is no Favourites row: the household's favourit
 is empty.
 
 **Time left** has one rule on every surface (shell-kit `TimeLeft`): what remains of the
-whole book from its current place, at 1× whatever the speed, to the nearest minute, in
+whole book from its current place, at 1× whatever the speed, in whole minutes rounded down, in
 one form ("1 h 38 min left", "36 min left", "Under a minute left"). The author's book row,
 the book page, Continue listening, the queue's book row and Now playing's chapter and
 "left in book" lines all use it, so one book reads one number everywhere. The countdown

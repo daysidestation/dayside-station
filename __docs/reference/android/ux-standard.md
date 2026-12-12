@@ -66,8 +66,14 @@ Contents:
   media and the controls do not both fit, the media gives way (cropped to its box), never
   the controls.
 - **One Continue list.** What the household is in the middle of is one list, audio and
-  video together, newest first, with one row shape whatever the cover's shape. A list on a
-  page with a fixed bar under it shows whole rows only, then "See all".
+  video together, newest first, with one row shape whatever the cover's shape: one filled
+  16:9 tile (the item's still, else the film's or show's art, else the cover on a blurred copy
+  of itself), the text a fixed gutter after it. The top 3 rows, then "N more", which opens the
+  rest in place; home always opens at 3. Whole rows only above a fixed bar.
+- **One rounding for time left.** Every "N min left" is whole minutes rounded down, from
+  whichever source: two places showing one item never say 44 and 43.
+- **No heading over nothing.** A section heading with one row under it is not drawn; a heading
+  must never sit alone at the fold over the mini bar.
 - **No empty picture boxes.** A row's picture slot always shows a picture: the item's, a poster fitted
   whole on black when that is what came, or the page's own cover. An empty box reads as broken.
 - **Fill fills with picture.** A video's own black bars (a film pillarboxed in a 16:9 file) are
@@ -288,6 +294,8 @@ The mistakes behind most corrections, with the case that taught each one.
 | One-season dead end | Tapping the show opened a page whose only action was opening its single season | §2.5 |
 | Test data left behind | A 2× default on poems, set while testing | §2.9 |
 | Asking instead of checking | Asking the owner to look at a screen the agent could screenshot | §1 |
+| Unbounded ripple | A long press on a Continue row drew a circle far past the row over its neighbours (`pressable(null)`: a ripple with no mask) | §2.7 |
+| A narrow cover in a wide slot | Posters and squares in a 16:9 slot left a ragged gutter before the text on every other row | §2.2 |
 | Agents colliding | Two agents rewriting the same activity; work lost | §1 |
 
 ## 6. FAQ
