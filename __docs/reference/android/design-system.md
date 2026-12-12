@@ -340,6 +340,17 @@ clip, scale and translation, so the layer's box is the only size the surface has
   name and "Remembered for this show" for a second. A pinch out goes to Fill, in to Fit. Kept per
   collection or show (the play-through scope, `Autoplay.keyOf`). Logged as
   `player.scale {mode, scope, from: button|pinch}`.
+- **The file's own bars** (phone 391: Godzilla is a 16:9 file with the 1.37:1 film pillarboxed in
+  it, so Fill kept black side bars). In full screen a small copy of a decoded frame (`PixelCopy`
+  from the surface) is read for its black borders (luma over 16 of 255, `ActiveArea`), and a second
+  frame 3 s later must agree, so a dark scene does not pass for bars. The lit rectangle is then the
+  video's shape for Fit, Fill, Original and the pan; the surface is laid out larger by the bars'
+  shares, so they fall outside the screen or on the black. Kept per item while the app runs;
+  logged as `player.active-area {w, h, x, y, from: detect|cache}`. No answer: as before.
+- **The chip** never covers a control: with the controls up, top centre under the top row; with
+  them hidden, the middle of the picture; 1.5 s on every change. Films say "Remembered for films".
+- **The seek bar** in full screen has no time labels under it (they sat on the screen's edge and
+  read as times without context); the elapsed and remaining times beside it stay.
 - **Pan.** Where the picture is cropped, a one-finger drag moves it 1:1, clamped so no black shows
   past an edge; an axis with nothing cropped does not move. Past the touch slop a touch is a drag
   and neither shows the controls nor seeks; a tap still toggles them and a double tap still steps

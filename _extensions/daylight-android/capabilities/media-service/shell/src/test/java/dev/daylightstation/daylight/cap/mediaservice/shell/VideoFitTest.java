@@ -101,7 +101,7 @@ public class VideoFitTest {
         int lay = src.indexOf("private void layoutPicture()");
         String layout = src.substring(lay, src.indexOf("\n    }\n", lay));
         assertTrue("the computed box is the picture's", layout.contains("lp.width = b.width; lp.height = b.height; lp.leftMargin = b.left; lp.topMargin = b.top;"));
-        assertTrue("the whole window, cutout side too", layout.contains("VideoFit.place(fit, w, h, vw, vh, par, rotation)"));
+        assertTrue("the whole window, cutout side too", layout.contains("VideoFit.surfaceFor(VideoFit.pan(centred(w, h), w, h, panX, panY), lit)"));
         String np = new String(Files.readAllBytes(Paths.get(
                 "src/main/java/dev/daylightstation/daylight/cap/mediaservice/shell/NowPlayingActivity.java")), StandardCharsets.UTF_8);
         assertTrue("drawn under the cutout, black behind", np.contains("FullscreenWindow.apply(getWindow(), on)"));

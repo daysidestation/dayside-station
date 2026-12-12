@@ -4086,7 +4086,11 @@ public class NowPlayingActivity extends Activity implements dev.daylightstation.
             setNameLine(name == null ? "" : name, true);
             artistLine.setText("");
             artistLine.setVisibility(View.GONE);
-            filmYear = y == null ? 0 : y;
+            // The item's year, else the year its about gave (phone 391: "1954" came from the about; a redraw after
+            // full screen set it back to the item's none, and the line stood empty in its kept place).
+            MediaItem shown = c == null ? null : c.getCurrentMediaItem();
+            boolean aboutIsThis = shown != null && BrowseActivity.contentIdOf(shown.mediaId).equals(descriptionFor);
+            filmYear = NowPlayingFrame.filmYear(y == null ? 0 : y, aboutIsThis && aboutNow != null ? aboutNow.optInt("year", 0) : 0);
             paintFilmLine();
             setLinks(null);
             lineTarget(albumLine, false);

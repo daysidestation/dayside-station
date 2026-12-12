@@ -14,6 +14,9 @@ import dev.daylightstation.daylight.shellkit.ThemeColors;
  * labels, no segmented switch, no coloured panels beside the art. Pure.
  */
 final class NowPlayingFrame {
+    /** A film line's year: the item's own, else its about's (kept across a redraw: full screen and back). */
+    static int filmYear(int itemYear, int aboutYear) { return itemYear > 0 ? itemYear : Math.max(0, aboutYear); }
+
     private NowPlayingFrame() { }
 
     // ── the type scale (sp): nothing on Now playing's player face uses another size ──

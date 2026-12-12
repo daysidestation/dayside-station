@@ -73,7 +73,6 @@ final class FullscreenLayer extends FrameLayout {
     private final SeekBar seek;
     private final SharedPreferences prefs;
 
-    private TimeLabels labels;
     private LinearLayout bottomBox;
     private VideoFit.Mode fit = VideoFit.Mode.FIT;
     /** The cutout's safe insets: the controls keep clear of it; the picture does not need to. */
@@ -81,6 +80,16 @@ final class FullscreenLayer extends FrameLayout {
     /** The pan from centre, px (this item only, never kept); reset on a mode change, a new item or a new window. */
     private int panX, panY;
     private int laidW, laidH;
+    /** The lit part of the file (ActiveArea), as shares; null: the whole frame, or not known yet. */
+    private float[] lit;
+    /** Each item's answer, kept while the app runs (ActiveArea.WHOLE for a file with no bars of its own). */
+    private static final java.util.Map<String, float[]> LIT = new java.util.LinkedHashMap<String, float[]>(16, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(java.util.Map.Entry<String, float[]> e) { return size() > 64; }
+    };
+    private View surfaceView;
+    private float[] firstLook;
+    private int looks;
+    private final Runnable lookFirst = () -> look(true), lookAgain = () -> look(false);
     private final ImageButton scaleButton;
     private int vw, vh, rotation;
     private float par = 1f;
@@ -203,11 +212,9 @@ final class FullscreenLayer extends FrameLayout {
         bottomRow.addView(seek, slp);
         bottomRow.addView(remaining, new LinearLayout.LayoutParams(-2, -2));
         bottomRow.addView(exit, new LinearLayout.LayoutParams(dp(44), dp(44)));
-        labels = new TimeLabels(c);
         LinearLayout bottomBox = new LinearLayout(c);
         bottomBox.setOrientation(LinearLayout.VERTICAL);
         bottomBox.addView(bottomRow, new LinearLayout.LayoutParams(-1, -2));
-        bottomBox.addView(labels, new LinearLayout.LayoutParams(-1, dp(14)));
         addView(bottomBox, new LayoutParams(-1, -2, Gravity.BOTTOM));
         this.bottomBox = bottomBox;
 
@@ -227,7 +234,7 @@ final class FullscreenLayer extends FrameLayout {
         addView(badge, blp);
         chip = pillText();
         chip.setVisibility(GONE);
-        addView(chip, new LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM));
+        addView(chip, new LayoutParams(-2, -2, Gravity.CENTER));
         tapLabel = pillText();
         tapLabel.setVisibility(GONE);
         addView(tapLabel, new LayoutParams(-2, -2, Gravity.CENTER));
@@ -255,6 +262,7 @@ final class FullscreenLayer extends FrameLayout {
         surface.setScaleX(1f); surface.setScaleY(1f);
         surface.setTranslationX(0f); surface.setTranslationY(0f);
         panX = 0; panY = 0;
+        surfaceView = surface;
         picture.removeAllViews();
         picture.addView(surface, new FrameLayout.LayoutParams(-1, -1));
         picture.addView(spinner, new FrameLayout.LayoutParams(dp(40), dp(40), Gravity.CENTER));
@@ -269,6 +277,10 @@ final class FullscreenLayer extends FrameLayout {
             setControlsShown(true);
             main.post(tick);
             requestApplyInsets();
+            findLit();
+        } else {
+            main.removeCallbacks(lookFirst);
+            main.removeCallbacks(lookAgain);
         }
     }
 
@@ -284,8 +296,10 @@ final class FullscreenLayer extends FrameLayout {
             try { saved = prefs.getString(VideoFit.prefKey(this.scope), null); } catch (RuntimeException e) { saved = null; }
             fit = VideoFit.parse(saved);
             panX = 0; panY = 0;
+            lit = null;
             paintScaleButton();
             layoutPicture();
+            findLit();
         }
     }
 
@@ -296,7 +310,9 @@ final class FullscreenLayer extends FrameLayout {
         if (w == vw && h == vh && r == rotation && p == par) return;
         vw = w; vh = h; rotation = r; par = p;
         panX = 0; panY = 0;
+        lit = null;
         layoutPicture();
+        findLit();
     }
 
     void setStatus(CharSequence line) {
@@ -340,7 +356,7 @@ final class FullscreenLayer extends FrameLayout {
         int w = getWidth(), h = getHeight();
         if (w <= 0 || h <= 0) return;
         if (w != laidW || h != laidH) { laidW = w; laidH = h; panX = 0; panY = 0; }
-        VideoFit.Box b = VideoFit.pan(VideoFit.place(fit, w, h, vw, vh, par, rotation), w, h, panX, panY);
+        VideoFit.Box b = VideoFit.surfaceFor(VideoFit.pan(centred(w, h), w, h, panX, panY), lit);
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) picture.getLayoutParams();
         if (lp.width != b.width || lp.height != b.height || lp.leftMargin != b.left || lp.topMargin != b.top) {
             lp.width = b.width; lp.height = b.height; lp.leftMargin = b.left; lp.topMargin = b.top;
@@ -376,7 +392,6 @@ final class FullscreenLayer extends FrameLayout {
             seek.setProgress(d > 0 ? (int) Math.min(1000, p * 1000 / d) : 0);
         }
         remaining.setText(d > 0 ? "-" + NowPlayingActivity.clock(d - p) : "");
-        labels.set(d, seek.getLeft() + bottomRow.getLeft(), seek.getWidth());
         seek.setSecondaryProgress(d > 0 ? (int) Math.min(1000, c.getBufferedPosition() * 1000 / d) : 0);
     }
 
@@ -485,6 +500,80 @@ final class FullscreenLayer extends FrameLayout {
         touch.setAccessibilityDelegate(new View.AccessibilityDelegate() { });
     }
 
+    /** The lit picture's box for the mode, centred: the file's own bars left out once they are known. */
+    private VideoFit.Box centred(int w, int h) {
+        int[] size = VideoFit.litSize(vw, vh, rotation == 0 ? lit : null);
+        return VideoFit.place(fit, w, h, size[0], size[1], par, rotation);
+    }
+
+    // ── the file's own bars (ActiveArea) ─────────────────────────────────────
+
+    /** Looks for the file's own bars: the item's kept answer, else a frame now and one a few seconds later. */
+    private void findLit() {
+        main.removeCallbacks(lookFirst);
+        main.removeCallbacks(lookAgain);
+        if (getVisibility() != VISIBLE || vw <= 0 || vh <= 0 || rotation != 0 || itemId.isEmpty()) return;
+        float[] kept = LIT.get(itemId);
+        if (kept != null) { takeLit(kept, "cache"); return; }
+        looks = 0;
+        firstLook = null;
+        main.postDelayed(lookFirst, 1500);
+    }
+
+    private void look(boolean first) {
+        final String item = itemId;
+        copyFrame(frame -> {
+            if (!item.equals(itemId) || getVisibility() != VISIBLE) return;
+            float[] s = frame == null ? null : ActiveArea.find(frame[0], frame[1][0], frame[1][1]);
+            looks++;
+            if (s == null) {
+                // Too dark to say (or no frame yet): looked at again, a few times at most.
+                if (looks < 6) main.postDelayed(lookFirst, 3000);
+                return;
+            }
+            if (first || firstLook == null) { firstLook = s; main.postDelayed(lookAgain, 3000); return; }
+            if (!ActiveArea.agree(firstLook, s)) {
+                firstLook = s;
+                if (looks < 6) main.postDelayed(lookAgain, 3000);
+                return;
+            }
+            float[] found = ActiveArea.cropped(ActiveArea.union(firstLook, s)) ? ActiveArea.union(firstLook, s) : ActiveArea.WHOLE;
+            LIT.put(item, found);
+            takeLit(found, "detect");
+        });
+    }
+
+    private void takeLit(float[] s, String from) {
+        float[] now = ActiveArea.cropped(s) ? s : null;
+        int[] px = ActiveArea.pixels(now == null ? ActiveArea.WHOLE : now, vw, vh);
+        host.note("player.active-area", "w", px[0], "h", px[1], "x", px[2], "y", px[3], "from", from);
+        if (java.util.Arrays.equals(now, lit)) return;
+        lit = now;
+        panX = 0; panY = 0;
+        layoutPicture();
+    }
+
+    /** A small copy of the frame on the surface ({pixels}, {w, h}), or null; on the main thread. */
+    private void copyFrame(java.util.function.Consumer<int[][]> got) {
+        if (android.os.Build.VERSION.SDK_INT < 24 || !(surfaceView instanceof android.view.SurfaceView)) { got.accept(null); return; }
+        android.view.SurfaceView sv = (android.view.SurfaceView) surfaceView;
+        if (sv.getHolder().getSurface() == null || !sv.getHolder().getSurface().isValid() || sv.getWidth() <= 0) { got.accept(null); return; }
+        final int w = 160, h = Math.max(8, Math.round(160f * vh / (vw * (par > 0 ? par : 1f))));
+        final android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
+        try {
+            android.view.PixelCopy.request(sv, b, result -> {
+                if (result != android.view.PixelCopy.SUCCESS) { b.recycle(); got.accept(null); return; }
+                int[] px = new int[w * h];
+                b.getPixels(px, 0, w, 0, 0, w, h);
+                b.recycle();
+                got.accept(new int[][] { px, { w, h } });
+            }, main);
+        } catch (IllegalArgumentException noSurface) {
+            b.recycle();
+            got.accept(null);
+        }
+    }
+
     /** This drag moved the picture; how far it moved it (the clamp's say), px; a layout mid-drag is not logged. */
     private boolean dragPanned, panning;
     private int dragX, dragY;
@@ -493,7 +582,7 @@ final class FullscreenLayer extends FrameLayout {
     private boolean panBy(int dx, int dy) {
         int w = getWidth(), h = getHeight();
         if (w <= 0 || h <= 0) return false;
-        VideoFit.Box centred = VideoFit.place(fit, w, h, vw, vh, par, rotation);
+        VideoFit.Box centred = centred(w, h);
         boolean[] cut = VideoFit.cropped(centred, w, h);
         if (!cut[0] && !cut[1]) return false;
         VideoFit.Box before = VideoFit.pan(centred, w, h, panX, panY);
@@ -516,7 +605,8 @@ final class FullscreenLayer extends FrameLayout {
         host.note("player.scale", "mode", fit.name().toLowerCase(Locale.ROOT), "scope", scope, "from", from);
         paintScaleButton();
         layoutPicture();
-        String words = host.scopeWords();
+        String words = VideoFit.remembered(scope, host.scopeWords());
+        placeChip();
         chip.setText(VideoFit.name(fit) + (words == null || words.isEmpty() ? "" : "\n" + words));
         chip.setCompoundDrawablesRelativeWithIntrinsicBounds(icon(fit), 0, 0, 0);
         chip.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(0xffffffff));
@@ -524,7 +614,8 @@ final class FullscreenLayer extends FrameLayout {
         chip.setSingleLine(false);
         chip.setVisibility(VISIBLE);
         main.removeCallbacks(clearChip);
-        main.postDelayed(clearChip, 1000);
+        chip.bringToFront();
+        main.postDelayed(clearChip, CHIP_MS);
         timer.touch(SystemClock.elapsedRealtime());
     }
 
@@ -536,39 +627,25 @@ final class FullscreenLayer extends FrameLayout {
         }
     }
 
+    /** The scale chip's time on screen: at least a second on every change. */
+    static final long CHIP_MS = 1500;
+
+    /**
+     * Where the chip goes, over no control (phone 391: it sat on the seek bar and its labels): with the controls
+     * up, top centre under the top row; with them hidden, the middle of the picture.
+     */
+    private void placeChip() {
+        LayoutParams lp = (LayoutParams) chip.getLayoutParams();
+        boolean up = top.getVisibility() == VISIBLE;
+        lp.gravity = up ? Gravity.TOP | Gravity.CENTER_HORIZONTAL : Gravity.CENTER;
+        lp.topMargin = up ? top.getBottom() + dp(8) : 0;
+        chip.setLayoutParams(lp);
+    }
+
     private void paintScaleButton() {
         if (scaleButton == null) return;
         scaleButton.setImageResource(icon(fit));
         scaleButton.setContentDescription("Scale: " + VideoFit.name(fit) + ". Change scale");
-    }
-
-    /** Small dim time labels under the seek bar at round times (TimeScale.restLabels), drawn at the bar's own x range. */
-    private final class TimeLabels extends View {
-        private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        private long duration;
-        private int barLeft, barWidth;
-
-        TimeLabels(Context c) {
-            super(c);
-            paint.setColor(0xb0ffffff);
-            paint.setTextSize(9 * getResources().getDisplayMetrics().density);
-            paint.setTextAlign(android.graphics.Paint.Align.CENTER);
-            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        }
-
-        void set(long durationMs, int left, int width) {
-            if (durationMs == duration && left == barLeft && width == barWidth) return;
-            duration = durationMs; barLeft = left; barWidth = width;
-            invalidate();
-        }
-
-        @Override protected void onDraw(android.graphics.Canvas c) {
-            if (duration < 60_000 || barWidth <= 0) return;
-            float d = getResources().getDisplayMetrics().density;
-            for (TimeScale.Mark m : TimeScale.restLabels(duration, barWidth, 40 * d, 44 * d)) {
-                c.drawText(m.label, barLeft + barWidth * m.x, 10 * d, paint);
-            }
-        }
     }
 
     // ── small builders ───────────────────────────────────────────────────────
