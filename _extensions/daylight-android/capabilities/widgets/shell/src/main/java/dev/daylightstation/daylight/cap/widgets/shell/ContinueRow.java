@@ -174,29 +174,6 @@ final class ContinueRow {
         return cid.isEmpty() ? play : play + "," + cid;
     }
 
-    /** How many Continue cards fit across the shelf's content width (owner, 2026-12-11). */
-    static final int CARDS_ACROSS = 4;
-
-    /**
-     * A Continue card's width (= its cover box's side) in dp: four across the content width with three
-     * gutters between them, (content − 3 × gutter) / 4: about 74 dp on a 360 dp phone. Never under 1.
-     */
-    static int cardDp(int contentDp, int gutterDp) {
-        return Math.max(1, (contentDp - (CARDS_ACROSS - 1) * gutterDp) / CARDS_ACROSS);
-    }
-
-    /**
-     * The cover inside its {@code side} square box: the picture's own ratio, the longer edge at the side
-     * (a wide picture full width and shorter, a tall one full height and narrower); the whole square when
-     * the picture's size is not known (no art yet: the placeholder fills the box). {width, height}.
-     */
-    static int[] coverSize(int side, int pictureW, int pictureH) {
-        if (side <= 0) return new int[] { 0, 0 };
-        if (pictureW <= 0 || pictureH <= 0) return new int[] { side, side };
-        if (pictureW >= pictureH) return new int[] { side, Math.max(1, Math.round(side * pictureH / (float) pictureW)) };
-        return new int[] { Math.max(1, Math.round(side * pictureW / (float) pictureH)), side };
-    }
-
     /** "Review 3 older items" (the one-time row), or "" for none. */
     static String reviewLabel(int count) {
         if (count <= 0) return "";

@@ -102,21 +102,6 @@ public class ContinueRowTest {
         assertEquals("Up next", WatchingRows.line(new JSONObject().put("subtitle", "Up next")));
     }
 
-    /** Four cards across: (content − 3 gutters) / 4, about 74 dp on a 360 dp phone (328 dp of content). */
-    @Test public void fourCardsFitAcrossTheContentWidth() {
-        assertEquals(73, ContinueRow.cardDp(328, 12));
-        assertEquals(4, dev.daylightstation.daylight.shellkit.Shelf.fits(328, ContinueRow.cardDp(328, 12), 12));
-        assertEquals(1, ContinueRow.cardDp(0, 12));
-    }
-
-    /** The cover keeps its own ratio inside the square, the longer edge at the side; unknown is the square. */
-    @Test public void theCoverKeepsItsRatioCappedAtTheSquare() {
-        assertArrayEquals(new int[] { 200, 200 }, ContinueRow.coverSize(200, 0, 0));
-        assertArrayEquals(new int[] { 200, 200 }, ContinueRow.coverSize(200, 600, 600));
-        assertArrayEquals(new int[] { 200, 113 }, ContinueRow.coverSize(200, 1600, 900));
-        assertArrayEquals(new int[] { 133, 200 }, ContinueRow.coverSize(200, 400, 600));
-    }
-
     // ── a tap opens the item's course or collection page, armed (owner, phone 369: "it opened the readalong. fail!") ──
 
     /** Remedy, left paused on the office TV: its poem collection's page, the button "Resume 70 · 1 min left" on Office. */
