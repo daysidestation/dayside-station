@@ -60,6 +60,24 @@ final class VideoFit {
         return new Box(Math.round((winW - w) / 2f), Math.round((winH - h) / 2f), w, h);
     }
 
+    /**
+     * The surface's box for a picture box when the file has its own bars (ActiveArea): the picture box is where
+     * the lit part goes; the whole frame is larger by the bars' shares, around it. Without bars, the picture box.
+     */
+    static Box surfaceFor(Box picture, float[] share) {
+        if (share == null) return picture;
+        float sw = share[2] - share[0], sh = share[3] - share[1];
+        if (sw <= 0f || sh <= 0f) return picture;
+        int w = Math.round(picture.width / sw), h = Math.round(picture.height / sh);
+        return new Box(picture.left - Math.round(share[0] * w), picture.top - Math.round(share[1] * h), w, h);
+    }
+
+    /** The lit part's size in the file's pixels, {w, h}: what Fit, Fill and Original place (no bars: the file's). */
+    static int[] litSize(int vw, int vh, float[] share) {
+        if (share == null) return new int[] { vw, vh };
+        return new int[] { Math.max(1, Math.round(vw * (share[2] - share[0]))), Math.max(1, Math.round(vh * (share[3] - share[1]))) };
+    }
+
     /** Whether the picture is cropped on each axis {x, y}: only there does a drag pan it. */
     static boolean[] cropped(Box b, int winW, int winH) { return new boolean[] { b.width > winW, b.height > winH }; }
 
@@ -110,5 +128,14 @@ final class VideoFit {
     }
 
     /** Where a mode is kept: per collection or show, the scope play-through uses (Autoplay.keyOf). */
+    /**
+     * The chip's second line, where the choice is kept: films share one ("Remembered for films", phone 391: it
+     * said "this collection" for a film); a show or a list takes the lexicon's words for its kind.
+     */
+    static String remembered(String scope, String lexiconWords) {
+        if (Autoplay.FILMS.equals(scope)) return "Remembered for films";
+        return lexiconWords == null ? "" : lexiconWords;
+    }
+
     static String prefKey(String scope) { return "fit." + (scope == null || scope.isEmpty() ? "kind:video" : scope); }
 }

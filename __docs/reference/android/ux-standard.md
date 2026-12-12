@@ -65,8 +65,13 @@ Contents:
   the navigation bar's inset (`NavClearance`), with three-button navigation too. When the
   media and the controls do not both fit, the media gives way (cropped to its box), never
   the controls.
+- **One Continue list.** What the household is in the middle of is one list, audio and
+  video together, newest first, with one row shape whatever the cover's shape. A list on a
+  page with a fixed bar under it shows whole rows only, then "See all".
 - **No empty picture boxes.** A row's picture slot always shows a picture: the item's, a poster fitted
   whole on black when that is what came, or the page's own cover. An empty box reads as broken.
+- **Fill fills with picture.** A video's own black bars (a film pillarboxed in a 16:9 file) are
+  not picture: Fill covers the screen with the lit part, never with the file's bars.
 - **Full screen is the whole screen.** A video in full screen covers every pixel, the
   cutout side included, on black; no theme colour shows. The picture is centred and keeps
   its aspect ratio in every mode and orientation: never stretched, never pinned to a corner.

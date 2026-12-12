@@ -2623,16 +2623,16 @@ home is a new file (lifecycle spec §3.5). Contract:
   **Add it again**, which asks Android to place another (for an icon the launcher still holds
   but that cannot be found on Home: in a folder, on another page). Each step of a placement is
   logged (see Telemetry: `placement.*`, `home.on_home`).
-- **Continue listening's shelf** (owner, 2026-12-11): four cards across the page's content
-  width, each card (content − 3 gutters) / 4 wide (`ContinueRow.cardDp`, from the window's width:
-  73 dp on a 360 dp phone, 12 dp gutters); more than four scroll sideways, the fifth only just in
-  the page margin. Each card's cover box is a square the card's width, reserved from the first
-  frame (`SquareBox`): the cover sits at its bottom in its own ratio, the longer edge at the side
-  (`ContinueRow.coverSize`, `RatioCover`), the placeholder glyph filling the square until a
-  picture comes; the progress line (3 dp) runs along the cover's bottom edge, at the cover's
-  width (`CoverFrame`). Under it the title (one line) and the second line (13 sp, two lines
-  held whether used or not), at the card's width, so no card changes height. Continue watching
-  is a separate flat list (`watchingCard`) and is unchanged.
+- **Continue** (owner, phone 391): one list, audio and video together, newest first by when
+  each was last played (`ContinueList`; both payload reads carry `lastPlayed`). One row type,
+  80 dp: the cover in a fixed 114 x 64 dp slot (16:9: an episode's still fills it; a square
+  cover is 64 x 64 and a 2:3 poster 44 x 64 at the slot's start, whole, never stretched or
+  cropped), the text column at the same x on every row, the title (one line), the second line
+  by its kind's rule ("Poem 71 of 74 · 1 min left", "S1 E4 · 1 h 30 min left · In living room",
+  "44 min left") on one line cut at a word, and the progress bar. As many whole rows as fit
+  between the heading and the mini player's top (refitted when the mini player comes or goes),
+  then "See all N" ("Show fewer" open); never a half row under the mini player. Video rows only
+  with a connection. Logged as `home.continue {count, shown, kinds}`.
 - **The Play section** (D4, D5, D9): Continue listening and On this phone are flat 72 dp
   rows (cover, title, by-line, a progress line under Continue's), no box around them;
   "On this phone" in a by-line is muted with the offline glyph, never the accent. Your

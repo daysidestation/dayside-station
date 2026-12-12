@@ -496,6 +496,9 @@ final class BrowseTree {
                     .put("playhead", played).put("duration", duration)
                     .put("remainingSec", item.has("remainingSec") ? item.optLong("remainingSec") : Math.max(0, duration - played))
                     .put("legacy", item.optBoolean("legacy"));
+            // When it was last heard: the phone's one Continue list orders audio and video together by it.
+            String heard = Json.str(item, "lastPlayed").trim();
+            if (!heard.isEmpty()) o.put("lastPlayed", heard);
             String part = Json.str(item, "partTitle");
             if (!part.isEmpty() && !part.equalsIgnoreCase(title)) o.put("partTitle", part);
             if (item.optInt("partIndex", 0) > 0 && item.optInt("partCount", 0) > 1) {

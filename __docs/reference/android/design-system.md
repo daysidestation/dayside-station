@@ -340,6 +340,17 @@ clip, scale and translation, so the layer's box is the only size the surface has
   name and "Remembered for this show" for a second. A pinch out goes to Fill, in to Fit. Kept per
   collection or show (the play-through scope, `Autoplay.keyOf`). Logged as
   `player.scale {mode, scope, from: button|pinch}`.
+- **The file's own bars** (phone 391: Godzilla is a 16:9 file with the 1.37:1 film pillarboxed in
+  it, so Fill kept black side bars). In full screen a small copy of a decoded frame (`PixelCopy`
+  from the surface) is read for its black borders (luma over 16 of 255, `ActiveArea`), and a second
+  frame 3 s later must agree, so a dark scene does not pass for bars. The lit rectangle is then the
+  video's shape for Fit, Fill, Original and the pan; the surface is laid out larger by the bars'
+  shares, so they fall outside the screen or on the black. Kept per item while the app runs;
+  logged as `player.active-area {w, h, x, y, from: detect|cache}`. No answer: as before.
+- **The chip** never covers a control: with the controls up, top centre under the top row; with
+  them hidden, the middle of the picture; 1.5 s on every change. Films say "Remembered for films".
+- **The seek bar** in full screen has no time labels under it (they sat on the screen's edge and
+  read as times without context); the elapsed and remaining times beside it stay.
 - **Pan.** Where the picture is cropped, a one-finger drag moves it 1:1, clamped so no black shows
   past an edge; an axis with nothing cropped does not move. Past the touch slop a touch is a drag
   and neither shows the controls nor seeks; a tap still toggles them and a double tap still steps
@@ -421,7 +432,7 @@ the times under the bar.
 ### The notice (`Notice`)
 
 One line that says what just happened, with at most one action: "Stopped · Undo", "Queue cleared · Undo",
-"Plays next · Undo", "Removed from Continue listening · Undo". It is the only one: `Snack` and Now
+"Plays next · Undo", "Removed from Continue · Undo". It is the only one: `Snack` and Now
 playing's `QueueSnackbar` both show it. (Phone 385, the owner: "a big old undismissible 'stopped and
 cleared' toast with Undo that covers important buttons oftentimes, and then I can't swipe it away".)
 
@@ -536,10 +547,16 @@ the shapes are the three radii, and Space, Motion and the window-class margins m
   orientation. With a rail the top bar shows the section's name alone (the rail shows its
   icon beside it).
 - **Page**: side margins by class, the content capped at 1440 dp and centred.
-- **Continue listening**: a `Shelf` of cover cards (148 dp on a phone, 176 dp wider), each
-  with its progress bar, title and by-line. "Show all N" appears only when the cards do not
-  all fit across, and lays every card out in place; "Show fewer" puts the row back. The
-  one-time "Review older items" row sits under the title.
+- **Continue** (owner, phone 391): one list, audio and video together, newest first by when
+  each was last played (`ContinueList`; both payload reads carry `lastPlayed`). One row type,
+  80 dp: the cover in a fixed 114 x 64 dp slot (16:9: an episode's still fills it; a square
+  cover is 64 x 64 and a 2:3 poster 44 x 64 at the slot's start, whole, never stretched or
+  cropped), the text column at the same x on every row, the title (one line), the second line
+  by its kind's rule ("Poem 71 of 74 · 1 min left", "S1 E4 · 1 h 30 min left · In living room",
+  "44 min left") on one line cut at a word, and the progress bar. As many whole rows as fit
+  between the heading and the mini player's top (refitted when the mini player comes or goes),
+  then "See all N" ("Show fewer" open); never a half row under the mini player. Video rows only
+  with a connection. Logged as `home.continue {count, shown, kinds}`.
 - **Your playlists**: an `AdaptiveGrid` of covers.
 - **Browse library, Player, Drive playlists, Driving Radio, Capture status, the screens to
   remote-control, Freematics**: flat `ListItem`s in a list grid (one column on a phone, up to

@@ -125,6 +125,11 @@ final class ContinueWatching {
         if (upNext) said.append(", up next");
         else if (leftSec > 0) said.append(", ").append(spokenLeft(leftSec)).append(" left");
         o.put("spoken", said.toString());
+        // When it was left (the same time the rows are ordered by): the phone's one Continue list merges by it.
+        JSONArray spots = item.optJSONArray("spots");
+        JSONObject spot = spots == null ? null : spots.optJSONObject(0);
+        String left0 = Json.first(spot == null ? "" : Json.str(spot, "lastPlayed"), Json.str(item, "lastPlayed"), Json.str(item, "afterPlayedAt"));
+        if (!left0.trim().isEmpty()) o.put("lastPlayed", left0.trim());
         BrowseTree.placeOnto(item, o);
         return o;
     }
