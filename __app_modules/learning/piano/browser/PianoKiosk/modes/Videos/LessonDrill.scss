@@ -35,17 +35,12 @@
 
   &--done .lesson-drill__title { color: var(--piano-accent, #5fe39a); font-size: 2.6rem; }
 
-  &__gentle { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.5rem; }
-  &__ask { margin: 0; font-size: 2.2rem; font-weight: 800; }
-  &__slots { display: flex; gap: 1rem; list-style: none; margin: 0; padding: 0; }
-  &__slot {
-    display: grid; place-items: center;
-    width: 5.5rem; height: 5.5rem; border-radius: 1rem;
-    background: var(--piano-surface-2, #2a2a33);
-    border: 3px solid var(--piano-border, #34343f);
-    font-size: 2.2rem; font-weight: 800;
-    &--on { background: var(--piano-accent, #5fe39a); color: var(--piano-accent-ink, #07210f); border-color: var(--piano-accent, #5fe39a); }
-  }
+  &__gentle { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.5rem; min-height: 0; }
+  &__ask { margin: 0; font-size: clamp(1.25rem, 3vw, 2.2rem); font-weight: 800; }
+  &__guide, &__feedback, &__count { margin: 0; font-size: clamp(1rem, 2vw, 1.4rem); font-weight: 700; }
+  &__keyboard { width: min(100%, 54rem); height: clamp(7rem, 27vh, 13rem); flex: 0 1 auto; min-height: 5rem; }
+  &__feedback { min-height: 1.5em; }
+
 }
 
 // The reopen card: a lesson that owes a warm-up, opened again.

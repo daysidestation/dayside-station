@@ -22,8 +22,8 @@ export const REOPEN_BODY = "This lesson doesn't count yet. Do a quick warm-up to
 export const REOPEN_WARMUP = 'Warm up';
 export const REOPEN_REWATCH = 'Watch again';
 
-export const GENTLE_CLIMB = 'Play 5 notes going up';
-export const GENTLE_ECHO = 'Copy these 3 notes';
+export const GENTLE_CLIMB = 'Play the lit key, then keep going up';
+export const GENTLE_ECHO = 'Play each lit key to copy the pattern';
 
 export const CHECKIN_NOTE = 'Are you still there? Play this note to keep going:';
 export const CHECKIN_ONE_SCALE = 'Welcome back! One quick scale, then the lesson carries on.';

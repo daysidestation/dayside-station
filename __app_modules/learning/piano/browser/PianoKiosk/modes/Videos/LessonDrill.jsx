@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AskSession from '../../../ask/AskSession.jsx';
+import PianoKeyboard from '../../../components/PianoKeyboard.jsx';
 import RepInterstitial from '../Games/RepInterstitial.jsx';
 import { projectDrill, drillStepFor, describeDrillStep, resolveGateDrill } from '../Games/gateDrill.js';
 import { usePianoMidi } from '../../PianoMidiContext.jsx';
@@ -23,11 +24,29 @@ export const DONE_MS = 2000;
 export const DRILL_REQUIREMENT = Object.freeze({ mode: 'free', rubric: Object.freeze({ criteria: Object.freeze({ completeness: 1 }) }), passScore: null });
 const NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
 const noteName = (n) => NAMES[((n % 12) + 12) % 12];
+const nextWhite = (note) => {
+  for (let n = note + 1; n <= 108; n++) {
+    if ([0, 2, 4, 5, 7, 9, 11].includes(n % 12)) return n;
+  }
+  return null;
+};
+const suggestedTargets = (round) => {
+  if (round.type !== 'climb') return [...round.notes];
+  const targets = [round.start ?? 60];
+  while (targets.length < round.count) {
+    const next = nextWhite(targets[targets.length - 1]);
+    if (next == null) break;
+    targets.push(next);
+  }
+  return targets;
+};
 
 /** One gentle round (preschool): climb N rising notes, or echo a short pattern. */
-function GentleRound({ round, onPassed }) {
+function GentleRound({ round, roundIndex, context, progressRef, onPassed }) {
   const { subscribe } = usePianoMidi() || {};
   const [progress, setProgress] = useState(0);
+  const [lastInput, setLastInput] = useState(null);
+  const [retry, setRetry] = useState(false);
   const passedRef = useRef(false);
   const onPassedRef = useRef(onPassed);
   onPassedRef.current = onPassed;
@@ -36,20 +55,28 @@ function GentleRound({ round, onPassed }) {
   const st = useRef(null);
   if (!st.current) st.current = { classifier: createHumanNoteClassifier(), last: null, run: 0, recent: [] };
   useEffect(() => {
+    progressRef.current = { roundType: round.type, roundIndex, acceptedProgress: 0 };
+    logger().info('piano.lesson-drill.round-started', { ...context, roundType: round.type, roundIndex, suggestedTargets: suggestedTargets(round) });
+  }, []);
+  useEffect(() => {
     if (typeof subscribe !== 'function') return undefined;
     const s = st.current;
     return subscribe((evt) => {
       if (passedRef.current || evt?.type !== 'note_on' || !(evt.velocity > 0)) return;
       const v = s.classifier.classify({ ...evt, time: Number.isFinite(evt.time) ? evt.time : Date.now() });
       if (!v.human) return;
+      setLastInput(evt.note);
       let done = false;
       const recent = s.recent;
       if (round.type === 'climb') {
+        setRetry(s.last != null && evt.note <= s.last);
         s.run = s.last != null && evt.note > s.last ? s.run + 1 : 1;
         s.last = evt.note;
         setProgress(Math.min(s.run, round.count));
         done = s.run >= round.count;
       } else {
+        const expected = round.notes[s.progress || 0];
+        setRetry(evt.note !== expected);
         recent.push(evt.note);
         if (recent.length > round.notes.length) recent.shift();
         let k = 0;
@@ -57,24 +84,37 @@ function GentleRound({ round, onPassed }) {
         for (let len = Math.min(recent.length, round.notes.length); len > 0; len--) {
           if (recent.slice(-len).every((n, i) => n === round.notes[i])) { k = len; break; }
         }
+        s.progress = k;
         setProgress(k);
         done = k === round.notes.length;
       }
+      progressRef.current.acceptedProgress = round.type === 'climb' ? Math.min(s.run, round.count) : s.progress;
       if (done) { passedRef.current = true; onPassedRef.current?.(); }
     });
   }, [subscribe, round]);
 
-  const slots = round.type === 'climb'
-    ? Array.from({ length: round.count }, (_, i) => ({ label: i === 0 ? noteName(round.start ?? 60) : '↑', on: i < progress }))
-    : round.notes.map((n, i) => ({ label: noteName(n), on: i < progress }));
+  const isClimb = round.type === 'climb';
+  const target = isClimb ? (progress ? nextWhite(lastInput) : (round.start ?? 60)) : round.notes[progress];
+  const pitches = isClimb ? [round.start ?? 60, target, lastInput] : round.notes;
+  const shown = [60, ...pitches.filter((n) => n != null)];
+  let start = Math.max(21, Math.min(...shown));
+  let end = Math.min(108, Math.max(...shown));
+  const white = (n) => [0, 2, 4, 5, 7, 9, 11].includes(n % 12);
+  while (start > 21 && !white(start)) start--;
+  while (end < 108 && !white(end)) end++;
+  // Leave room around a small pattern while keeping a useful tablet key size.
+  while (end - start < 12 && end < 108) end++;
+  while (end < 108 && !white(end)) end++;
+  const labels = new Map([[60, { name: 'Middle C' }]]);
   return (
     <div className="lesson-drill__gentle">
-      <p className="lesson-drill__ask">{round.type === 'climb' ? GENTLE_CLIMB : GENTLE_ECHO}</p>
-      <ol className="lesson-drill__slots">
-        {slots.map((s, i) => (
-          <li key={i} className={s.on ? 'lesson-drill__slot lesson-drill__slot--on' : 'lesson-drill__slot'}>{s.label}</li>
-        ))}
-      </ol>
+      <p className="lesson-drill__ask">{isClimb ? GENTLE_CLIMB : GENTLE_ECHO}</p>
+      <p className="lesson-drill__guide">{target == null ? 'Start again on a lower key.' : `Next: ${noteName(target)}${target === 60 ? ' (middle C)' : ''}`}</p>
+      <div className="lesson-drill__keyboard" aria-label="Piano keyboard guide">
+        <PianoKeyboard startNote={start} endNote={end} targetNotes={target == null ? new Set() : new Set([target])} keyLabels={labels} />
+      </div>
+      <p className="lesson-drill__feedback" aria-live="polite">{lastInput == null ? 'Play on your piano to begin.' : `You played: ${noteName(lastInput)}${retry ? (isClimb ? ' — Try again.' : progress === 0 ? ' — Start the pattern again at the lit key.' : ' — Keep going from the lit key.') : ''}`}</p>
+      <p className="lesson-drill__count">{progress} of {isClimb ? round.count : round.notes.length}</p>
     </div>
   );
 }
@@ -102,6 +142,7 @@ export default function LessonDrill({ drill, onRepPassed, onComplete, onLeave, c
   const [attempt, setAttempt] = useState(0);
   const [repCard, setRepCard] = useState(null);
   const passedRef = useRef(0);
+  const gentleProgressRef = useRef(null);
   const ctx = useMemo(() => ({ ...(context || {}), kind: gentle ? 'gentle' : 'scales', reps: total }), [context, gentle, total]);
 
   const markDone = useCallback(() => {
@@ -156,7 +197,7 @@ export default function LessonDrill({ drill, onRepPassed, onComplete, onLeave, c
   }, [ctx, gentle, spec]);
 
   const leave = useCallback(() => {
-    logger().info('piano.lesson-drill.left', { ...ctx, passed: passedRef.current });
+    logger().info('piano.lesson-drill.left', { ...ctx, passed: passedRef.current, reason: 'user', ...(gentleProgressRef.current || {}) });
     onLeave?.(passedRef.current);
   }, [ctx, onLeave]);
 
@@ -249,7 +290,7 @@ export default function LessonDrill({ drill, onRepPassed, onComplete, onLeave, c
       )}
       <div className="lesson-drill__stage">
         {gentle ? (
-          <GentleRound key={attempt} round={rounds[passedRef.current] ?? rounds[0]} onPassed={handleGentlePassed} />
+          <GentleRound key={attempt} round={rounds[passedRef.current] ?? rounds[0]} roundIndex={passedRef.current} context={ctx} progressRef={gentleProgressRef} onPassed={handleGentlePassed} />
         ) : (
           <AskSession
             key={`${served?.spec?.instanceId}:${attempt}`}
