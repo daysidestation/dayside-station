@@ -1,0 +1,7 @@
+# Media app config (household/media/config.yml). Only the Library is set here;
+# every other media setting keeps its default.
+# Reference: __docs/reference/media/library.md
+
+# The Library page: shelves grouped by use, their art and words, and the
+# household lists band. See library.yml.
+library: { $ref: library.yml }

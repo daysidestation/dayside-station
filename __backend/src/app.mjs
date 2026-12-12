@@ -230,7 +230,7 @@ import { createDevProxy } from '#api/v1/middleware/createDevProxy.mjs';
 import { createFrontendStaticRouter, frameAncestorsPolicy } from '#api/middleware/platformHttp.mjs';
 import { DevRequestForwarder } from '#adapters/http/DevRequestForwarder.mjs';
 import { createAdminRouter } from "./4_api/v1/routers/admin/index.mjs";
-import { createAdminContentSegmentsRouter, YamlSurroundSegmentWriter } from "../../__capabilities/content-catalog/server/composition/api-context.mjs";
+import { createAdminContentSegmentsRouter, YamlSurroundSegmentWriter, libraryKindsReader } from "../../__capabilities/content-catalog/server/composition/api-context.mjs";
 import { PlexRecordingPeaks } from "../../__app_modules/media/media/server/composition/content-api.mjs";
 import { createOAuthRouter } from "./4_api/v1/routers/admin/oauth.mjs";
 // Admin app-services (constructed HERE at the composition root and injected into
@@ -1745,6 +1745,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     content: contentRouters.content,
     proxy: contentRouters.proxy,
     list: contentRouters.list,
+    // The Library page: shelves grouped by use (media/library.yml), a shelf's contents
+    library: contentRouters.library,
     siblings: contentRouters.siblings,
     queue: contentRouters.queue,
     play: contentRouters.play,
@@ -3165,7 +3167,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     contentCatalog: contentServices.contentCatalog,
     mediaProgressMemory: mediaProgressMemory,
     appBaseUrl: `http://localhost:${appPort}`,
-    libraryKinds: () => configService.getHouseholdAppConfig?.(null, 'media')?.play_on_demand?.library_kinds,
+    libraryKinds: libraryKindsReader(configService),
     logger: rootLogger.child({ module: 'prewarm' })
   });
 

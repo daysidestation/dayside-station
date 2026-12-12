@@ -8,7 +8,7 @@ import { YamlSurroundStore } from "../adapters/surround/YamlSurroundStore.mjs";
 import { createStationSequenceStore } from "../../../content-catalog/server/composition/installation.mjs";
 import { SurroundConfigProjection } from "../adapters/surround/SurroundConfigProjection.mjs";
 import { PlayResponseService } from "../application/services/PlayResponseService.mjs";
-import { MediaDescriber } from "../../../content-catalog/server/media-terms.mjs";
+import { MediaDescriber, playOnDemandWithShelfKinds, mediaLibraryKinds } from "../../../content-catalog/server/media-terms.mjs";
 import path from "path";
 import { MediaProgress } from "../../../content-catalog/server/progress.mjs";
 import { PlaybackReadService } from "../application/services/PlaybackReadService.mjs";
@@ -90,7 +90,7 @@ export function createPlaybackSurroundContext({ dataPath, logger, configService,
   // Media kinds (spec 2026-12-11): one describer for the play, queue and list answers,
   // reading play_on_demand (library_kinds, default_terms) on every call.
   const mediaDescriber = new MediaDescriber({
-    readConfig: () => configService?.getHouseholdAppConfig?.(null, 'media')?.play_on_demand ?? null,
+    readConfig: () => playOnDemandWithShelfKinds(configService?.getHouseholdAppConfig?.(null, 'media')),
     logger: logger?.child?.({ module: 'media-terms' }) ?? logger,
   });
 
@@ -177,7 +177,7 @@ export function createPlaybackReadOperations({ contentCatalog, contentIdResolver
   // and a play starts where the queue would (QueueService.orderedStart).
   const orderedWorks = new QueueService({
     mediaProgressMemory, timeZone: DEFAULT_TIMEZONE,
-    libraryKinds: () => configService?.getHouseholdAppConfig?.(null, 'media')?.play_on_demand?.library_kinds,
+    libraryKinds: () => mediaLibraryKinds(configService?.getHouseholdAppConfig?.(null, 'media')),
   });
   const playbackReadService = new PlaybackReadService({
     contentCatalog,
@@ -203,10 +203,10 @@ export function createPlaybackQueueRouter({ contentIdResolver, contentCatalog, m
         contentAccessService: new ContentAccessService({
           contentIdResolver,
           contentCatalog,
-          audioListConfig: () => configService?.getHouseholdAppConfig?.(null, 'media')?.play_on_demand,
+          audioListConfig: () => playOnDemandWithShelfKinds(configService?.getHouseholdAppConfig?.(null, 'media')),
           queueService: new QueueService({
             mediaProgressMemory, random: Math.random, timeZone: DEFAULT_TIMEZONE,
-            libraryKinds: () => configService?.getHouseholdAppConfig?.(null, 'media')?.play_on_demand?.library_kinds,
+            libraryKinds: () => mediaLibraryKinds(configService?.getHouseholdAppConfig?.(null, 'media')),
           }),
           sequenceStore: resolvedSequenceStore,
           random: Math.random,

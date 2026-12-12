@@ -1,0 +1,284 @@
+/**
+ * The Library page (`GET /api/v1/library`, `GET /api/v1/library/shelf/:key`):
+ * the household media config's `library` shelves, each tile with its art or a
+ * mosaic of its newest covers, an "Other" group for every library no shelf
+ * names, and a shelf's contents merged across its sources.
+ *
+ * A source that is down or slow never breaks an answer: each read has a short
+ * deadline, a failure is logged, and the shelf still appears without covers.
+ * Covers (and counts) are kept per shelf for about ten minutes, a failure for
+ * thirty seconds, so a dead source costs one deadline per half minute at most.
+ *
+ * @module content-catalog/application/LibraryService
+ */
+import {
+  OTHER_GROUP_TITLE, COVER_COUNT, LIBRARY_DISCOVERY, readLibraryConfig, shelvesOf, sourceAddress,
+  recentAddress, mediaLibraryKinds, librariesFromRoot, otherShelves, pickCovers, sortShelfItems,
+  shelfPage, shelfItemKind,
+} from '../domain/library/library.mjs';
+import { libraryKindsMap } from '../domain/media/mediaKinds.mjs';
+
+const ART_ROUTE = '/api/v1/static/img/';
+
+function listItems(result) {
+  if (Array.isArray(result)) return result;
+  if (Array.isArray(result?.items)) return result.items;
+  if (Array.isArray(result?.children)) return result.children;
+  return [];
+}
+
+function thumbOf(item) {
+  const url = item?.thumbnail ?? item?.imageUrl ?? item?.image ?? null;
+  return typeof url === 'string' && url ? url : null;
+}
+
+export class LibraryService {
+  #catalog;
+  #listBrowse;
+  #readMediaConfig;
+  #art;
+  #deadline;
+  #clock;
+  #logger;
+  #timeouts;
+  #ttl;
+  #probes = new Map();
+  #roots = new Map();
+  #merged = new Map();
+  #warnedConfig = null;
+
+  /**
+   * @param {Object} deps
+   * @param {Object} deps.contentCatalog - IContentCatalogGateway
+   * @param {Object} deps.listBrowse - ListBrowseService
+   * @param {() => Object|null} deps.readMediaConfig - the household media config (read per call)
+   * @param {import('./ports/ILibraryArtLocator.mjs').ILibraryArtLocator} [deps.artLocator]
+   * @param {{run: Function}} [deps.deadline] - promise-deadline port
+   * @param {() => number} [deps.clock]
+   * @param {Object} [deps.logger]
+   * @param {{sourceMs?: number, shelfMs?: number}} [deps.timeouts]
+   * @param {{coversMs?: number, failedMs?: number, rootsMs?: number, shelfMs?: number}} [deps.ttl]
+   */
+  constructor({
+    contentCatalog, listBrowse, readMediaConfig, artLocator = null,
+    deadline = { run: (work) => work }, clock = () => Date.now(), logger = console,
+    timeouts = {}, ttl = {},
+  }) {
+    if (!contentCatalog) throw new Error('LibraryService requires contentCatalog');
+    if (!listBrowse) throw new Error('LibraryService requires listBrowse');
+    this.#catalog = contentCatalog;
+    this.#listBrowse = listBrowse;
+    this.#readMediaConfig = typeof readMediaConfig === 'function' ? readMediaConfig : () => null;
+    this.#art = artLocator;
+    this.#deadline = deadline;
+    this.#clock = clock;
+    this.#logger = logger;
+    this.#timeouts = { sourceMs: 2500, shelfMs: 8000, ...timeouts };
+    this.#ttl = { coversMs: 10 * 60_000, failedMs: 30_000, rootsMs: 10 * 60_000, shelfMs: 60_000, ...ttl };
+  }
+
+  #config() {
+    let media = null;
+    try { media = this.#readMediaConfig() ?? null; } catch { media = null; }
+    const raw = media?.library ?? null;
+    const library = readLibraryConfig(raw);
+    if (library.problems.length && this.#warnedConfig !== raw) {
+      this.#warnedConfig = raw;
+      this.#logger.warn?.('library.config.problems', { problems: library.problems });
+    }
+    const libraryKinds = media?.play_on_demand?.library_kinds ?? null;
+    return { library, libraryKinds, kinds: libraryKindsMap(mediaLibraryKinds(media)) };
+  }
+
+  #bounded(work, ms, label) {
+    return this.#deadline.run(Promise.resolve().then(work), { timeoutMs: ms, message: `${label} timeout after ${ms}ms` });
+  }
+
+  /** A cached value, the one in flight, or a fresh read kept for ttl (ok) or failedMs (failed). */
+  async #cached(map, key, ttlMs, read) {
+    const now = this.#clock();
+    const hit = map.get(key);
+    if (hit?.pending) return hit.pending;
+    if (hit && now - hit.at < (hit.ok ? ttlMs : this.#ttl.failedMs)) return hit.value;
+    const pending = read().then(({ value, ok }) => {
+      map.set(key, { at: this.#clock(), value, ok });
+      return value;
+    });
+    map.set(key, { ...(hit ?? {}), pending });
+    return pending;
+  }
+
+  #resolve(source, localId) {
+    if (!this.#catalog.hasSource?.(source)) return null;
+    return this.#catalog.resolveSource(source, localId);
+  }
+
+  /** One library's newest covers and its size, or a failure. */
+  async #probeSource(id) {
+    const recent = recentAddress(id);
+    const { source, localId } = recent ?? sourceAddress(id);
+    const resolution = this.#resolve(source, localId);
+    if (!resolution) throw Object.assign(new Error(`no source "${source}"`), { code: 'unknown_source' });
+    const ref = `${source}:${localId}`;
+    if (recent && typeof this.#catalog.getListPage === 'function') {
+      const page = await this.#catalog.getListPage(resolution, ref, { skip: 0, take: COVER_COUNT });
+      if (page) return { covers: page.items.map(thumbOf).filter(Boolean), count: Number.isInteger(page.total) ? page.total : null };
+    }
+    const items = listItems(await this.#catalog.getList(resolution, ref));
+    return { covers: items.map(thumbOf).filter(Boolean).slice(0, COVER_COUNT), count: items.length };
+  }
+
+  /** A shelf's covers (newest first, taken in turn from each source) and its size. */
+  #probe(shelf) {
+    const key = `${shelf.key}\u0000${shelf.from.join(',')}`;
+    return this.#cached(this.#probes, key, this.#ttl.coversMs, async () => {
+      const results = await Promise.all(shelf.from.map(async (id) => {
+        try {
+          return await this.#bounded(() => this.#probeSource(id), this.#timeouts.sourceMs, `library ${id}`);
+        } catch (error) {
+          this.#logger.warn?.('library.source_failed', { shelf: shelf.key, id, error: error?.message, code: error?.code ?? null });
+          return null;
+        }
+      }));
+      const ok = results.every(Boolean);
+      const covers = pickCovers(results.map((r) => r?.covers ?? []));
+      const count = ok && results.every((r) => Number.isInteger(r.count))
+        ? results.reduce((sum, r) => sum + r.count, 0) : null;
+      return { ok, value: { covers: ok ? covers : [], count } };
+    });
+  }
+
+  /** Every library-level source the catalog knows, in discovery order. */
+  async #discover() {
+    const sources = [
+      ...LIBRARY_DISCOVERY.children.filter((source) => this.#catalog.hasSource?.(source)).map((source) => ({ source, mode: 'children' })),
+      ...LIBRARY_DISCOVERY.selfCategories.flatMap((category) => this.#catalog.sourcesByCategory?.(category) ?? [])
+        .map((source) => ({ source, mode: 'self' })),
+    ];
+    const lists = await Promise.all(sources.map(({ source, mode }) => {
+      if (mode === 'self') return [{ id: `${source}:`, title: source, item: null }];
+      return this.#cached(this.#roots, source, this.#ttl.rootsMs, async () => {
+        try {
+          const resolution = this.#resolve(source, '');
+          const items = listItems(await this.#bounded(
+            () => this.#catalog.getList(resolution, `${source}:`), this.#timeouts.sourceMs, `library root ${source}`));
+          return { ok: true, value: librariesFromRoot(source, items) };
+        } catch (error) {
+          this.#logger.warn?.('library.discovery_failed', { source, error: error?.message });
+          return { ok: false, value: [] };
+        }
+      });
+    }));
+    return lists.flat();
+  }
+
+  #artUrl(art) {
+    if (!art) return null;
+    let found = false;
+    try { found = Boolean(this.#art?.exists(art)); } catch { found = false; }
+    return found ? `${ART_ROUTE}${art}` : null;
+  }
+
+  async #tile(shelf) {
+    const art = this.#artUrl(shelf.art);
+    const { covers, count } = await this.#probe(shelf);
+    return {
+      key: shelf.key, title: shelf.title, word: shelf.word, kind: shelf.kind, art,
+      covers: art ? [] : covers,
+      ...(Number.isInteger(count) ? { count } : {}),
+    };
+  }
+
+  /**
+   * The Library page.
+   * @param {{surface?: string}} [opts] - the asking surface (`phone`); every surface gets the same shelves today
+   * @returns {Promise<{groups: Array<{title: string, shelves: Object[]}>, lists: Object[]}>}
+   */
+  async overview({ surface = null } = {}) {
+    const { library, libraryKinds } = this.#config();
+    const others = otherShelves(await this.#discover(), library, libraryKinds);
+    const groups = [...library.groups, ...(others.length ? [{ title: OTHER_GROUP_TITLE, shelves: others }] : [])];
+    const answered = await Promise.all(groups.map(async (group) => ({
+      title: group.title,
+      shelves: await Promise.all(group.shelves.map((shelf) => this.#tile(shelf))),
+    })));
+    this.#logger.info?.('library.overview', {
+      surface, groups: answered.length, shelves: answered.reduce((n, g) => n + g.shelves.length, 0), other: others.length,
+    });
+    return { groups: answered, lists: library.lists };
+  }
+
+  /** A shelf by key: a configured one, or an Other library (its key is its content id). */
+  async #findShelf(key) {
+    const { library, libraryKinds } = this.#config();
+    const configured = shelvesOf(library).find((shelf) => shelf.key === key);
+    if (configured) return configured;
+    if (!key.includes(':')) return null;
+    return otherShelves(await this.#discover(), library, libraryKinds).find((shelf) => shelf.key === key) ?? null;
+  }
+
+  /** The kind an item on this shelf takes (its own label or declared kind first). */
+  itemKind(item, shelf) {
+    return shelfItemKind(item, this.#config().kinds, shelf?.kind ?? null);
+  }
+
+  async #browseWhole(shelf, id, viewer) {
+    const { source, localId } = sourceAddress(id);
+    const result = await this.#bounded(
+      () => this.#listBrowse.browse({ source, localId, modifiers: {}, page: null, viewer }),
+      this.#timeouts.shelfMs, `library shelf ${id}`);
+    if (result?.kind !== 'found') throw Object.assign(new Error(`${id} is not a list (${result?.kind})`), { code: result?.kind });
+    return result.items;
+  }
+
+  /**
+   * A shelf's contents.
+   * - One source: `{mode: 'single', shelf, source, localId, browseResult, page}`, answered as
+   *   the list route answers that id.
+   * - Several: `{mode: 'merged', shelf, items, total, page, unavailable}` — every source's
+   *   items as one list by title, one page of it; a source that failed is named in
+   *   `unavailable` and left out.
+   * Null when no shelf has the key.
+   * @param {string} key
+   * @param {{query?: Object, viewer?: Object|null}} [opts]
+   */
+  async shelf(key, { query = {}, viewer = null } = {}) {
+    const shelf = await this.#findShelf(String(key ?? ''));
+    if (!shelf) return null;
+    const page = shelfPage(query);
+    if (shelf.from.length === 1) {
+      const [id] = shelf.from;
+      const { source, localId } = sourceAddress(id);
+      try {
+        const browseResult = await this.#bounded(
+          () => this.#listBrowse.browse({ source, localId, modifiers: {}, page: { skip: page.skip, take: page.take }, viewer }),
+          this.#timeouts.shelfMs, `library shelf ${id}`);
+        if (browseResult?.kind !== 'found') throw Object.assign(new Error(`${id} is not a list (${browseResult?.kind})`), { code: browseResult?.kind });
+        return { mode: 'single', shelf, source, localId, browseResult, page };
+      } catch (error) {
+        this.#logger.warn?.('library.shelf_source_failed', { shelf: shelf.key, id, error: error?.message, code: error?.code ?? null });
+        return { mode: 'merged', shelf, items: [], total: 0, page, unavailable: [id] };
+      }
+    }
+    const merged = await this.#cached(this.#merged, `${shelf.key}\u0000${shelf.from.join(',')}`, this.#ttl.shelfMs, async () => {
+      const unavailable = [];
+      const lists = await Promise.all(shelf.from.map(async (id) => {
+        try {
+          return await this.#browseWhole(shelf, id, viewer);
+        } catch (error) {
+          this.#logger.warn?.('library.shelf_source_failed', { shelf: shelf.key, id, error: error?.message, code: error?.code ?? null });
+          unavailable.push(id);
+          return [];
+        }
+      }));
+      return { ok: unavailable.length === 0, value: { items: sortShelfItems(lists.flat()), unavailable: shelf.from.filter((id) => unavailable.includes(id)) } };
+    });
+    return {
+      mode: 'merged', shelf,
+      items: merged.items.slice(page.skip, page.skip + page.take),
+      total: merged.items.length, page, unavailable: merged.unavailable,
+    };
+  }
+}
+
+export default LibraryService;

@@ -2,7 +2,7 @@ import { createCatalogProxyServices } from "../../../../__capabilities/content-c
 import { createContentQueryRouter } from '../../../../__capabilities/content-catalog/server/composition/api-context.mjs';
 import { createPlaybackQueueRouter } from '../../../../__capabilities/playback/server/composition/content-api.mjs';
 import { createLocalMediaRouter } from '../../../../__app_modules/media/media/server/composition/content-api.mjs';
-import { createContentQueryContext, createContentBrowseOperations, createLegacyContentOperations, createTextApi } from '../../../../__capabilities/content-catalog/server/composition/api-context.mjs';
+import { createContentQueryContext, createContentBrowseOperations, createLegacyContentOperations, createTextApi, createLibraryApi } from '../../../../__capabilities/content-catalog/server/composition/api-context.mjs';
 import { createPlaybackSurroundContext, createPlaybackProgressOperations, createPlaybackReadOperations, createPlaybackSettingsOperations } from '../../../../__capabilities/playback/server/composition/content-api.mjs';
 import { createMediaResourceOperations, createMediaBrowseState } from '../../../../__app_modules/media/media/server/composition/content-api.mjs';
 // __backend/src/5_composition/modules/contentApi.mjs
@@ -118,6 +118,9 @@ export function createApiRouters(config) {
   const { legacyLocalContentService } = createLegacyContentOperations({ registry, dataPath, mediaBasePath, mediaProgressMemory, logger });
   // Readalong text for the phone (blocks + timing + anchors): /api/v1/text.
   const { textRouter } = createTextApi({ contentCatalog, configService, dataPath, logger });
+  // The Library page (media/library.yml shelves): /api/v1/library.
+  const imgBasePath = configService?.getPath?.('img') || (mediaBasePath ? `${mediaBasePath}/img` : null);
+  const { libraryRouter } = createLibraryApi({ contentCatalog, listBrowse, mediaDescriber, configService, imgBasePath, viewerForRequest, logger });
 
   return {
     routers: {
@@ -140,6 +143,7 @@ export function createApiRouters(config) {
       ...(playbackRiskMemory?.outcomesRouter ? { playback: playbackRiskMemory.outcomesRouter } : {}),
       // GET /playback-settings, POST /playback-settings/choice: the settings context layer.
       ...(playbackSettings ? { playbackSettings: createPlaybackSettingsRouter({ ...playbackSettings, viewerForRequest, logger }) } : {}),
+      library: libraryRouter,
       list: createListRouter({ browseCatalog, listBrowse, viewerForRequest, resourceAliases, recordMenuSelection: itemService.recordMenuSelection.bind(itemService), mediaDescriber, logger }),
       siblings: createSiblingsRouter({ siblingsService, contentIdResolver, logger }),
       queue: createPlaybackQueueRouter({ contentIdResolver, contentCatalog, mediaProgressMemory, surroundStore, surroundEnforceOrder, sequenceStore, dataPath, configService, mediaDescriber, logger }),

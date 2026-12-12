@@ -240,6 +240,14 @@ final class BackendMediaApi implements MediaApi {
         return get("continue", "/api/v1/media/household/continue?limit=" + Math.max(1, Math.min(50, limit)));
     }
 
+    @Override public JSONObject librarySurface(String surface) throws Exception {
+        return get("library", "/api/v1/library?surface=" + ContentPath.encode(surface == null || surface.isEmpty() ? "phone" : surface));
+    }
+
+    @Override public JSONObject libraryShelf(String key, int take, int skip) throws Exception {
+        return get("shelf", "/api/v1/library/shelf/" + ContentPath.encode(key) + "?" + LibraryShelves.pageQuery(take, skip));
+    }
+
     @Override public JSONObject carryOn(int limit) throws Exception {
         return get("carry-on", "/api/v1/media/household/carry-on?limit=" + Math.max(1, Math.min(100, limit)));
     }

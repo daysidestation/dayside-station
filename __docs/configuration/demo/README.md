@@ -27,7 +27,7 @@ Ages are set relative to 2026 so every feature has someone to use it.
 | `PUBLIC_HOST` | `system/config/domains.yml`, `household/hardware/devices.yml` | `daylight.example.com` (the name people open in a browser) |
 | `LAN_HOST` | `system/config/domains.yml` | `192.0.2.20:3111` (host and port on the LAN; use your server's own address) |
 
-Also included: a kitchen display at `/screen/kitchen` (`household/screens/kitchen.yml`) built only from widgets that need no outside service, an empty device list, an empty job list (`system/config/jobs.yml`; every job reaches an outside service), and the player config (`household/player/config.yml`: automatic quality step-down and the playback context, see [Playback quality](../../reference/player/playback-quality.md#playback-context)).
+Also included: a kitchen display at `/screen/kitchen` (`household/screens/kitchen.yml`) built only from widgets that need no outside service, an empty device list, an empty job list (`system/config/jobs.yml`; every job reaches an outside service), and the player config (`household/player/config.yml`: automatic quality step-down and the playback context, see [Playback quality](../../reference/player/playback-quality.md#playback-context)), and the Library page (`household/media/config.yml` with `household/media/library.yml`: shelves of the household's libraries grouped by use, see [Library](../../reference/media/library.md)).
 
 ## Render it
 

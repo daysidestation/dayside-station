@@ -71,6 +71,10 @@ Contents:
   still, else the film's or show's art, else the cover on a blurred copy of itself) with
   the title, the short time left and the bar inside it; the detail is on the long press.
   No More row: the grid pages. A sideways pager never takes a vertical drag.
+- **A library is a tile, not a row.** The Library page is the household's libraries as square
+  tiles under a few group headings (what you do with them: watch, listen, read, learn), with
+  the household's own lists as a lighter band at the foot. A tile with no art of its own shows
+  its newest covers, never an empty box; a page that the groups explain has no header line.
 - **One rounding for time left.** Every "N min left" is whole minutes rounded down, from
   whichever source: two places showing one item never say 44 and 43. Under a minute is
   "<1 min left" ("<1m left" on a small card), never "Under a minute", which a caption cut.

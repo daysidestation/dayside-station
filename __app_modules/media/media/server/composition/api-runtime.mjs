@@ -22,7 +22,7 @@ export async function createMediaApiRuntime({ configService, mediaProgressMemory
     const { nowTs24 } = await import("#system/utils/index.mjs");
     const { DEFAULT_TIMEZONE } = await import("#domains/core/utils/timezone.mjs");
     const { ProgressWriteRuntime } = await import("#system/scheduling/ProgressWriteRuntime.mjs");
-    const { MediaDescriber } = await import("../../../../../__capabilities/content-catalog/server/media-terms.mjs");
+    const { MediaDescriber, playOnDemandWithShelfKinds, mediaLibraryKinds } = await import("../../../../../__capabilities/content-catalog/server/media-terms.mjs");
     householdMediaMemory = new HouseholdMediaMemoryService({
       progressMemory: mediaProgressMemory,
       listsStore: new YamlHouseholdMediaListsDatastore({ configService }),
@@ -40,11 +40,11 @@ export async function createMediaApiRuntime({ configService, mediaProgressMemory
       // Continue listening (lookup spec §13): the threshold and the library kinds
       // that make an item a book or a talk, read per answer so a reload applies.
       continueConfig: () => configService.getHouseholdAppConfig?.(null, 'media')?.continue ?? null,
-      libraryKinds: () => configService.getHouseholdAppConfig?.(null, 'media')?.play_on_demand?.library_kinds ?? null,
+      libraryKinds: () => mediaLibraryKinds(configService.getHouseholdAppConfig?.(null, 'media')),
       // Continue rows carry terms, relations and art (media kinds spec), with the same
       // play_on_demand config (library_kinds, default_terms), read per answer.
       mediaDescriber: new MediaDescriber({
-        readConfig: () => configService.getHouseholdAppConfig?.(null, 'media')?.play_on_demand ?? null,
+        readConfig: () => playOnDemandWithShelfKinds(configService.getHouseholdAppConfig?.(null, 'media')),
         logger: rootLogger?.child?.({ module: 'media-terms' }) ?? rootLogger,
       }),
       // The text: source: a scripture chapter, talk or poem in Continue is its book,

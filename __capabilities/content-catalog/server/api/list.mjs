@@ -301,14 +301,23 @@ export function toListItem(item, { capabilities } = {}) {
  * and the container described with its own kind, or the one kind its items share.
  * @param {Object} describer - MediaDescriber
  * @param {Object} response - the list answer (mutated)
- * @param {{container: Object|null, items: Object[], pageItems: Object[], skip: number, total: number}} opts
+ * @param {{container: Object|null, items: Object[], pageItems: Object[], skip: number, total: number,
+ *   itemKind?: ((item: Object) => string|null)|null}} opts - `itemKind`: a kind each item takes (a Library shelf's)
  */
-export function describeListResponse(describer, response, { container, items, pageItems, skip = 0, total }) {
+export function describeListResponse(describer, response, { container, items, pageItems, skip = 0, total, itemKind = null }) {
+  const kinds = [];
   pageItems.forEach((item, i) => {
     const leaf = item?.itemType !== 'container';
-    describer.attach(response.items[i], item, leaf ? { context: { index: skip + i + 1, count: total } } : {});
+    const kind = itemKind ? itemKind(item) ?? null : null;
+    if (kind) kinds.push(kind);
+    describer.attach(response.items[i], item, {
+      ...(leaf ? { context: { index: skip + i + 1, count: total } } : {}),
+      ...(kind ? { kind } : {}),
+    });
   });
-  const kind = describer.containerKindOf(container, items);
+  // A shelf's items that all take one kind give the container that kind.
+  const shared = itemKind && kinds.length && kinds.every((k) => k === kinds[0]) ? kinds[0] : null;
+  const kind = shared ?? describer.containerKindOf(container, items);
   const described = describer.describe(container ?? { metadata: {} }, { kind });
   // The container's own picture is the answer's image when it has none of its own.
   if (!described.art.url && response.image) described.art = { ...described.art, url: response.image };
@@ -347,6 +356,163 @@ export function pageListItems(items, query = {}) {
   const page = parseListPage(query);
   if (!page) return { items, total: items.length };
   return { items: items.slice(page.skip, page.skip + page.take), total: items.length };
+}
+
+/**
+ * The list answer for one browse: wrapping (playlist and season as a show), the
+ * parents map, paging, list items, media terms and the source's presentation
+ * fields. Shared by the list route and the Library's one-source shelf, so the
+ * two answer alike.
+ * @param {Object} args
+ * @param {Object} args.browseResult - ListBrowseService.browse() answer of kind `found`
+ * @param {string} args.source
+ * @param {string} args.localId
+ * @param {Object} [args.modifiers]
+ * @param {Object} [args.query] - `take`/`skip` as the route reads them
+ * @param {Object} args.listBrowse
+ * @param {Object|null} [args.mediaDescriber]
+ * @param {((item: Object) => string|null)|null} [args.itemKind] - a kind each item takes (a shelf's)
+ * @returns {{response: Object, privateResponse: boolean, page: {items: Object[], total: number}}}
+ */
+export function buildListAnswer({ browseResult, source, localId, modifiers = {}, query = {}, listBrowse, mediaDescriber = null, itemKind = null, logger = console }) {
+  let { items } = browseResult;
+  const { containerInfo, info } = browseResult;
+
+  // === Playlist-as-show wrapping ===
+  // When the container is a playlist, return a single "show" container item
+  // instead of the playlist's individual tracks. This makes playlists appear
+  // as show cards in FitnessMenu. resolvePlayables() (used by FitnessShow)
+  // calls the adapter directly and is NOT affected by this HTTP-layer change.
+  if (!modifiers.expand && info?.type === 'playlist') {
+    const playlistItem = {
+      id: `${source}:${localId}`,
+      localId: String(localId),
+      title: containerInfo?.title || info?.title || localId,
+      label: containerInfo?.title || info?.title || localId,
+      itemType: 'container',
+      childCount: info?.childCount || items.length,
+      thumbnail: info?.image || containerInfo?.thumbnail,
+      metadata: {
+        type: 'show',
+        sourceType: 'playlist',
+        rating: null
+      },
+      actions: {
+        list: { contentId: `${source}:${localId}`, [source]: String(localId) }
+      }
+    };
+    items = [playlistItem];
+  }
+
+  // === Season-as-show wrapping ===
+  // When the container is a Plex season, return a single "show" container
+  // item instead of the season's episodes. The season is then surfaced as
+  // its own tile in FitnessMenu alongside collection shows and playlists.
+  // resolvePlayables() (used by FitnessShow) calls the adapter directly
+  // and is NOT affected by this HTTP-layer change.
+  // The `expand` modifier opts OUT of this wrapping so browse/selector
+  // drill receives the real episodes (a user can then pick one).
+  if (!modifiers.expand && info?.type === 'season') {
+    // info.rating is already the best-available rating per PlexAdapter
+    // convention (lines 509 and 623): item.userRating ?? item.rating
+    // ?? item.audienceRating. We pass it through as-is so season tiles
+    // sort consistently with collection items in FitnessMenu.
+    const seasonItem = {
+      id: `${source}:${localId}`,
+      localId: String(localId),
+      title: containerInfo?.title || info?.title || localId,
+      label: containerInfo?.title || info?.title || localId,
+      itemType: 'container',
+      childCount: info?.childCount || items.length,
+      thumbnail: info?.image || containerInfo?.thumbnail,
+      metadata: {
+        type: 'show',
+        sourceType: 'season',
+        rating: info?.rating ?? null,
+        userRating: info?.userRating ?? null
+      },
+      actions: {
+        list: { contentId: `${source}:${localId}`, [source]: String(localId) }
+      }
+    };
+    items = [seasonItem];
+  }
+
+  // Build parents map from items' hierarchy metadata (canonical relative fields)
+  let parents = null;
+  if (modifiers.playable && items.length > 0) {
+    const parentsMap = {};
+    for (const item of items) {
+      const pId = item.metadata?.parentId;
+      if (pId && !parentsMap[pId]) {
+        parentsMap[pId] = {
+          index: item.metadata?.parentIndex,
+          title: item.metadata?.parentTitle || 'Parent',
+          // Use parent (season) thumbnail from metadata, or construct proxy URL for parent
+          thumbnail: item.metadata?.parentThumb || `/api/v1/display/${source}/${pId}`,
+          type: item.metadata?.parentType
+        };
+      }
+    }
+    // Only include parents if we found any
+    if (Object.keys(parentsMap).length > 0) {
+      parents = parentsMap;
+    }
+  }
+
+  // A source that paged already returned just the window, with its own
+  // total. Otherwise page AFTER wrapping and parents (both read the whole
+  // container) and BEFORE toListItem, so an unrequested title is never
+  // mapped or sent. (Sources never page playlists/seasons — see
+  // PlexAdapter.getListPage — so wrapping always sees whole containers.)
+  const page = browseResult.paged
+    ? { items, total: browseResult.total }
+    : pageListItems(items, query);
+
+  // Note: v1 includes additional fields (id, itemType, metadata, etc.) beyond prod format.
+  // This is intentional - extra fields don't break frontend, and provide richer data.
+  // Critical parity requirements: plex, type, image, rating, title, label must match prod.
+  const response = {
+    // Add source-specific field for backward compatibility (e.g., plex: localId)
+    ...(source && { [source]: localId }),
+    // Legacy compat field - frontend uses this for menu logging
+    assetId: localId,
+    source,
+    path: localId,
+    title: (browseResult.sourceResult?.resolveCapabilities && browseResult.sourceResult.title) || containerInfo?.title || localId,
+    label: (browseResult.sourceResult?.resolveCapabilities && browseResult.sourceResult.title) || containerInfo?.title || localId,
+    image: containerInfo?.thumbnail,
+    info,
+    parents,
+    total: page.total,
+    items: page.items.map(item => toListItem(item, {capabilities:browseResult.sourceResult?.resolveCapabilities ? listBrowse.capabilitiesFor(item) : undefined}))
+  };
+  // A description that fails leaves the answer as it was; the list still answers.
+  if (mediaDescriber) try {
+    describeListResponse(mediaDescriber, response, {
+      container: containerInfo ?? browseResult.sourceResult ?? null,
+      items,
+      pageItems: page.items,
+      skip: parseListPage(query)?.skip ?? 0,
+      total: page.total,
+      itemKind,
+    });
+  } catch (error) {
+    logger.warn?.('list.media_describe_failed', { source, localId, error: error?.message });
+  }
+
+  const presentation = browseResult.sourceResult;
+  if (presentation) {
+    for (const field of ['id','revision','notice','preview','disableAutoCountdown','navigationPolicy','fixedOrder','adminUrl']) {
+      if (presentation[field] !== undefined) response[field] = presentation[field];
+    }
+    // A source whose list carries its own picture (and no container item to hold it).
+    if (typeof presentation.thumbnail === 'string' && presentation.thumbnail) {
+      response.thumbnail = presentation.thumbnail;
+      response.image ??= presentation.thumbnail;
+    }
+  }
+  return { response, privateResponse: Boolean(presentation?.privateResponse), page };
 }
 
 export function createListRouter(config) {
@@ -487,147 +653,12 @@ export function createListRouter(config) {
       if (browseResult.kind === 'unsupported_playable') {
         return res.status(400).json({ error: 'Source does not support playable resolution' });
       }
-      let { items } = browseResult;
-      const { containerInfo, info } = browseResult;
-
-      // === Playlist-as-show wrapping ===
-      // When the container is a playlist, return a single "show" container item
-      // instead of the playlist's individual tracks. This makes playlists appear
-      // as show cards in FitnessMenu. resolvePlayables() (used by FitnessShow)
-      // calls the adapter directly and is NOT affected by this HTTP-layer change.
-      if (!modifiers.expand && info?.type === 'playlist') {
-        const playlistItem = {
-          id: `${source}:${localId}`,
-          localId: String(localId),
-          title: containerInfo?.title || info?.title || localId,
-          label: containerInfo?.title || info?.title || localId,
-          itemType: 'container',
-          childCount: info?.childCount || items.length,
-          thumbnail: info?.image || containerInfo?.thumbnail,
-          metadata: {
-            type: 'show',
-            sourceType: 'playlist',
-            rating: null
-          },
-          actions: {
-            list: { contentId: `${source}:${localId}`, [source]: String(localId) }
-          }
-        };
-        items = [playlistItem];
-      }
-
-      // === Season-as-show wrapping ===
-      // When the container is a Plex season, return a single "show" container
-      // item instead of the season's episodes. The season is then surfaced as
-      // its own tile in FitnessMenu alongside collection shows and playlists.
-      // resolvePlayables() (used by FitnessShow) calls the adapter directly
-      // and is NOT affected by this HTTP-layer change.
-      // The `expand` modifier opts OUT of this wrapping so browse/selector
-      // drill receives the real episodes (a user can then pick one).
-      if (!modifiers.expand && info?.type === 'season') {
-        // info.rating is already the best-available rating per PlexAdapter
-        // convention (lines 509 and 623): item.userRating ?? item.rating
-        // ?? item.audienceRating. We pass it through as-is so season tiles
-        // sort consistently with collection items in FitnessMenu.
-        const seasonItem = {
-          id: `${source}:${localId}`,
-          localId: String(localId),
-          title: containerInfo?.title || info?.title || localId,
-          label: containerInfo?.title || info?.title || localId,
-          itemType: 'container',
-          childCount: info?.childCount || items.length,
-          thumbnail: info?.image || containerInfo?.thumbnail,
-          metadata: {
-            type: 'show',
-            sourceType: 'season',
-            rating: info?.rating ?? null,
-            userRating: info?.userRating ?? null
-          },
-          actions: {
-            list: { contentId: `${source}:${localId}`, [source]: String(localId) }
-          }
-        };
-        items = [seasonItem];
-      }
-
-      // Build parents map from items' hierarchy metadata (canonical relative fields)
-      let parents = null;
-      if (modifiers.playable && items.length > 0) {
-        const parentsMap = {};
-        for (const item of items) {
-          const pId = item.metadata?.parentId;
-          if (pId && !parentsMap[pId]) {
-            parentsMap[pId] = {
-              index: item.metadata?.parentIndex,
-              title: item.metadata?.parentTitle || 'Parent',
-              // Use parent (season) thumbnail from metadata, or construct proxy URL for parent
-              thumbnail: item.metadata?.parentThumb || `/api/v1/display/${source}/${pId}`,
-              type: item.metadata?.parentType
-            };
-          }
-        }
-        // Only include parents if we found any
-        if (Object.keys(parentsMap).length > 0) {
-          parents = parentsMap;
-        }
-      }
-
-      // A source that paged already returned just the window, with its own
-      // total. Otherwise page AFTER wrapping and parents (both read the whole
-      // container) and BEFORE toListItem, so an unrequested title is never
-      // mapped or sent. (Sources never page playlists/seasons — see
-      // PlexAdapter.getListPage — so wrapping always sees whole containers.)
-      const page = browseResult.paged
-        ? { items, total: browseResult.total }
-        : pageListItems(items, req.query);
-
-      // Note: v1 includes additional fields (id, itemType, metadata, etc.) beyond prod format.
-      // This is intentional - extra fields don't break frontend, and provide richer data.
-      // Critical parity requirements: plex, type, image, rating, title, label must match prod.
-      const response = {
-        // Add source-specific field for backward compatibility (e.g., plex: localId)
-        ...(source && { [source]: localId }),
-        // Legacy compat field - frontend uses this for menu logging
-        assetId: localId,
-        source,
-        path: localId,
-        title: (browseResult.sourceResult?.resolveCapabilities && browseResult.sourceResult.title) || containerInfo?.title || localId,
-        label: (browseResult.sourceResult?.resolveCapabilities && browseResult.sourceResult.title) || containerInfo?.title || localId,
-        image: containerInfo?.thumbnail,
-        info,
-        parents,
-        total: page.total,
-        items: page.items.map(item => toListItem(item, {capabilities:browseResult.sourceResult?.resolveCapabilities ? listBrowse.capabilitiesFor(item) : undefined}))
-      };
-      // A description that fails leaves the answer as it was; the list still answers.
-      if (mediaDescriber) try {
-        describeListResponse(mediaDescriber, response, {
-          container: containerInfo ?? browseResult.sourceResult ?? null,
-          items,
-          pageItems: page.items,
-          skip: parseListPage(req.query)?.skip ?? 0,
-          total: page.total,
-        });
-      } catch (error) {
-        logger.warn?.('list.media_describe_failed', { source, localId, error: error?.message });
-      }
-
-      const presentation = browseResult.sourceResult;
-      if (presentation) {
-        for (const field of ['id','revision','notice','preview','disableAutoCountdown','navigationPolicy','fixedOrder','adminUrl']) {
-          if (presentation[field] !== undefined) response[field] = presentation[field];
-        }
-        // A source whose list carries its own picture (and no container item to hold it).
-        if (typeof presentation.thumbnail === 'string' && presentation.thumbnail) {
-          response.thumbnail = presentation.thumbnail;
-          response.image ??= presentation.thumbnail;
-        }
-        if (presentation.privateResponse) {
-          res.set('Cache-Control', 'private, no-store');
-          res.vary('X-Daylight-Participant-Launch-Version');
-          res.vary('Authorization');
-          res.vary('Cookie');
-        }
+      const { response, privateResponse, page } = buildListAnswer({ browseResult, source, localId, modifiers, query: req.query, listBrowse, mediaDescriber, logger });
+      if (privateResponse) {
+        res.set('Cache-Control', 'private, no-store');
+        res.vary('X-Daylight-Participant-Launch-Version');
+        res.vary('Authorization');
+        res.vary('Cookie');
       }
       const totalMs = Math.round(performance.now() - requestStart);
       logger.info?.('list.response', {

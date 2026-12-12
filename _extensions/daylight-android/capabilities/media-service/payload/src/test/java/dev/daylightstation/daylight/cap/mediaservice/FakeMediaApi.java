@@ -82,6 +82,10 @@ class FakeMediaApi implements MediaApi {
         return answer("search", "search " + text + " " + take);
     }
     @Override public JSONObject audioLibraries() throws Exception { return answer("audio libraries", "audioLibraries"); }
+    @Override public JSONObject librarySurface(String surface) throws Exception { return answer("library", "librarySurface " + surface); }
+    @Override public JSONObject libraryShelf(String key, int take, int skip) throws Exception {
+        return answer("shelf", "libraryShelf " + key + " " + take + " " + skip);
+    }
     final List<String> hides = Collections.synchronizedList(new ArrayList<String>());
     volatile int hideStatus = 200;
     @Override public void hideContinue(String contentId, boolean hidden) throws Exception {

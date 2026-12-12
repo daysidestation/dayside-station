@@ -1,0 +1,337 @@
+/**
+ * The Library page: shelves grouped by what you do with them, drawn from the
+ * household media config's `library` (media/library.yml, `$ref`'d from
+ * media/config.yml).
+ *
+ * A shelf names content ids in `from`; where a thing is stored never decides
+ * where it is found. Every library-level source the catalog knows that no shelf
+ * names and `hidden` does not list lands on one "Other" shelf group, so nothing
+ * goes missing.
+ *
+ * Pure: no I/O, no clock. The application layer reads the sources.
+ *
+ * @module content-catalog/domain/library/library
+ */
+import { normalizeKind, libraryKindsMap, resolveKindWithSource } from '../media/mediaKinds.mjs';
+
+/** The title of the group that collects every source no shelf names. */
+export const OTHER_GROUP_TITLE = 'Other';
+
+/** How many covers a shelf's mosaic takes. */
+export const COVER_COUNT = 4;
+
+/**
+ * Which registered sources hold libraries, and where they are.
+ * - `children`: the source's root listing is its libraries (Plex sections,
+ *   Audiobookshelf and Komga libraries, sing-along and read-along sets).
+ * - `selfCategories`: a source in one of these registry categories is one
+ *   library on its own (each Immich server).
+ * Lists, programs, queries, apps, games, files and single-item sources are not
+ * libraries; `youtube:` has no listing of its own.
+ */
+export const LIBRARY_DISCOVERY = Object.freeze({
+  children: Object.freeze(['plex', 'abs', 'komga', 'singalong', 'readalong']),
+  selfCategories: Object.freeze(['gallery']),
+});
+
+const SHELF_KEY = /^[a-z0-9][a-z0-9_-]*$/i;
+const PLEX_SECTION = /^plex:(?:library\/sections\/)?(\d+)(?:\/all)?\/?$/;
+const LEADING_ARTICLE = /^(the|a|an)\s+/i;
+const DEFAULT_TAKE = 60;
+const MAX_TAKE = 200;
+
+/**
+ * One spelling per library: `plex:6` and `plex:library/sections/6/all` are both
+ * `plex:6` (a Plex section); a bare source name (`immich`) is `immich:`.
+ * @param {*} raw
+ * @returns {string|null}
+ */
+export function canonicalLibraryId(raw) {
+  if (typeof raw !== 'string') return null;
+  const id = raw.trim();
+  if (!id) return null;
+  const plex = PLEX_SECTION.exec(id);
+  if (plex) return `plex:${plex[1]}`;
+  if (!id.includes(':')) return `${id}:`;
+  return id;
+}
+
+/** The Plex section number a canonical id names, or null. */
+export function plexSectionOf(id) {
+  const match = /^plex:(\d+)$/.exec(String(id ?? ''));
+  return match ? match[1] : null;
+}
+
+/**
+ * Where a library is listed: its source and the local id the source lists.
+ * A Plex section lists at `library/sections/<n>/all` (a bare number would be read
+ * as a rating key).
+ * @param {string} id - a canonical library id
+ * @returns {{source: string, localId: string}}
+ */
+export function sourceAddress(id) {
+  const section = plexSectionOf(id);
+  if (section) return { source: 'plex', localId: `library/sections/${section}/all` };
+  const colon = id.indexOf(':');
+  return { source: id.slice(0, colon), localId: id.slice(colon + 1) };
+}
+
+/**
+ * Where a library's newest items are listed, for a shelf's covers; null when the
+ * source has no such order (its own listing is used, first items first).
+ * @param {string} id - a canonical library id
+ * @returns {{source: string, localId: string}|null}
+ */
+export function recentAddress(id) {
+  const section = plexSectionOf(id);
+  return section ? { source: 'plex', localId: `library/sections/${section}/all?sort=addedAt:desc` } : null;
+}
+
+function text(value) {
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+/** An art path under the media image folder, or null (absolute paths and `..` refused). */
+function artPath(value) {
+  const art = text(value);
+  if (!art) return null;
+  if (art.startsWith('/') || art.split('/').some((part) => part === '..')) return null;
+  return art;
+}
+
+function idList(value, problems, where) {
+  if (!Array.isArray(value)) return [];
+  const out = [];
+  for (const raw of value) {
+    const id = canonicalLibraryId(raw);
+    if (!id) { problems.push(`${where}: "${raw}" is not a content id`); continue; }
+    if (!out.includes(id)) out.push(id);
+  }
+  return out;
+}
+
+/**
+ * The `library` config, checked: groups in order with their shelves in order,
+ * `hidden` and `lists`. What cannot be used is left out and named in `problems`.
+ * @param {*} raw - media config `library`
+ * @returns {{groups: Array<{title: string, shelves: Array<{key: string, title: string,
+ *   word: string|null, kind: string|null, art: string|null, from: string[]}>}>,
+ *   hidden: string[], lists: Array<{id: string, title: string, icon: string|null}>,
+ *   problems: string[]}}
+ */
+export function readLibraryConfig(raw) {
+  const problems = [];
+  const config = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const hidden = idList(config.hidden, problems, 'hidden');
+  const seen = new Set();
+  const groups = [];
+  for (const [g, group] of (Array.isArray(config.groups) ? config.groups : []).entries()) {
+    const title = text(group?.title);
+    if (!title) { problems.push(`groups[${g}] has no title`); continue; }
+    const shelves = [];
+    for (const [s, shelf] of (Array.isArray(group.shelves) ? group.shelves : []).entries()) {
+      const where = `${title} shelves[${s}]`;
+      const key = text(shelf?.key);
+      if (!key || !SHELF_KEY.test(key)) { problems.push(`${where}: key "${shelf?.key ?? ''}" must be letters, digits, - or _`); continue; }
+      if (seen.has(key)) { problems.push(`${where}: key "${key}" is used twice`); continue; }
+      const shelfTitle = text(shelf.title);
+      if (!shelfTitle) { problems.push(`${where}: "${key}" has no title`); continue; }
+      const kind = normalizeKind(shelf.kind);
+      if (shelf.kind != null && !kind) problems.push(`${where}: kind "${shelf.kind}" is not a media kind`);
+      if (shelf.art != null && !artPath(shelf.art)) problems.push(`${where}: art "${shelf.art}" is not a path under the image folder`);
+      const from = idList(shelf.from, problems, `${where} from`).filter((id) => {
+        if (!hidden.includes(id)) return true;
+        problems.push(`${where}: "${id}" is hidden and left off the shelf`);
+        return false;
+      });
+      seen.add(key);
+      shelves.push({ key, title: shelfTitle, word: text(shelf.word), kind, art: artPath(shelf.art), from });
+    }
+    groups.push({ title, shelves });
+  }
+  const lists = [];
+  for (const [i, list] of (Array.isArray(config.lists) ? config.lists : []).entries()) {
+    const id = text(list?.id);
+    const title = text(list?.title);
+    if (!id || !title) { problems.push(`lists[${i}] needs an id and a title`); continue; }
+    lists.push({ id, title, icon: text(list.icon) });
+  }
+  return { groups, hidden, lists, problems };
+}
+
+/** Every shelf, in page order. */
+export function shelvesOf(library) {
+  return library.groups.flatMap((group) => group.shelves);
+}
+
+/**
+ * The Plex sections the shelves give a kind: section number → kind. The first
+ * shelf to name a section decides it.
+ * @param {*} raw - media config `library` (raw or read)
+ * @returns {Object<string,string>}
+ */
+export function shelfLibraryKinds(raw) {
+  const library = raw?.problems ? raw : readLibraryConfig(raw);
+  const kinds = {};
+  for (const shelf of shelvesOf(library)) {
+    if (!shelf.kind) continue;
+    for (const id of shelf.from) {
+      const section = plexSectionOf(id);
+      if (section && !(section in kinds)) kinds[section] = shelf.kind;
+    }
+  }
+  return kinds;
+}
+
+/**
+ * `play_on_demand.library_kinds` with the shelves' kinds laid over it. A shelf's
+ * kind wins for its Plex sections (a section id is matched before a library
+ * title); `library_kinds` stays the answer for every library no shelf names.
+ * With no shelf kinds the given value comes back as it was.
+ * @param {Object|null|undefined} libraryKinds
+ * @param {*} library - media config `library`
+ * @returns {Object|null|undefined}
+ */
+export function withShelfKinds(libraryKinds, library) {
+  const shelfKinds = shelfLibraryKinds(library);
+  if (!Object.keys(shelfKinds).length) return libraryKinds;
+  const base = libraryKinds && typeof libraryKinds === 'object' && !Array.isArray(libraryKinds) ? libraryKinds : {};
+  const merged = {};
+  for (const [key, value] of Object.entries(base)) {
+    if (!(String(key).trim().toLowerCase() in shelfKinds)) merged[key] = value;
+  }
+  return Object.assign(merged, shelfKinds);
+}
+
+/**
+ * The libraries a source's root listing holds, as `{id, title, item}`.
+ * A Plex section is `plex:<n>`.
+ * @param {string} source
+ * @param {Object[]} rootItems
+ */
+export function librariesFromRoot(source, rootItems) {
+  const out = [];
+  for (const item of Array.isArray(rootItems) ? rootItems : []) {
+    if (!item?.id || !text(item.title)) continue;
+    if (item.itemType && item.itemType !== 'container') continue;
+    const section = source === 'plex' && item.metadata?.sectionId != null ? String(item.metadata.sectionId) : null;
+    const id = section ? `plex:${section}` : canonicalLibraryId(item.id);
+    if (id && id.startsWith(`${source}:`)) out.push({ id, title: item.title.trim(), item });
+  }
+  return out;
+}
+
+/**
+ * The "Other" shelves: every discovered library no shelf names and `hidden` does
+ * not list, in the order they were discovered. Each uses the library's own title.
+ * @param {Array<{id: string, title: string, item?: Object}>} libraries
+ * @param {ReturnType<typeof readLibraryConfig>} library
+ * @param {Object|null} [libraryKinds] - `play_on_demand.library_kinds`
+ */
+export function otherShelves(libraries, library, libraryKinds = null) {
+  const taken = new Set([...library.hidden, ...shelvesOf(library).flatMap((shelf) => shelf.from)]);
+  const kinds = libraryKindsMap(libraryKinds);
+  const out = [];
+  for (const { id, title, item } of libraries) {
+    if (taken.has(id)) continue;
+    taken.add(id);
+    const resolved = item ? resolveKindWithSource(item, kinds).kind : 'unknown';
+    out.push({ key: id, title, word: null, kind: resolved === 'unknown' ? null : resolved, art: null, from: [id] });
+  }
+  return out;
+}
+
+/**
+ * Up to `max` covers, taken in turn from each source's newest, without repeats.
+ * @param {string[][]} perSource
+ * @param {number} [max]
+ */
+export function pickCovers(perSource, max = COVER_COUNT) {
+  const lists = perSource.map((list) => (Array.isArray(list) ? list.filter((url) => typeof url === 'string' && url) : []));
+  const out = [];
+  for (let i = 0; out.length < max && lists.some((list) => i < list.length); i += 1) {
+    for (const list of lists) {
+      if (out.length >= max) break;
+      if (i < list.length && !out.includes(list[i])) out.push(list[i]);
+    }
+  }
+  return out;
+}
+
+/** The title a shelf sorts by: the source's sort title, else the title without a leading article. */
+export function sortTitle(item) {
+  const own = text(item?.metadata?.titleSort);
+  if (own) return own;
+  return (text(item?.title) ?? '').replace(LEADING_ARTICLE, '');
+}
+
+/** A shelf's items from several sources as one list, by title. */
+export function sortShelfItems(items) {
+  return [...items].sort((a, b) =>
+    sortTitle(a).localeCompare(sortTitle(b), undefined, { sensitivity: 'base', numeric: true })
+    || String(a?.id ?? '').localeCompare(String(b?.id ?? '')));
+}
+
+/**
+ * `?page=&take=` (page from 1), or `?skip=&take=` as the list route reads it.
+ * `take` defaults to 60 and is held to 200.
+ * @returns {{skip: number, take: number, page: number}}
+ */
+export function shelfPage(query = {}) {
+  const int = (value) => (/^\d+$/.test(String(value ?? '').trim()) ? Number.parseInt(value, 10) : null);
+  const take = Math.min(MAX_TAKE, Math.max(1, int(query.take) ?? DEFAULT_TAKE));
+  const skipGiven = int(query.skip);
+  if (skipGiven !== null && query.page === undefined) {
+    return { skip: skipGiven, take, page: Math.floor(skipGiven / take) + 1 };
+  }
+  const page = Math.max(1, int(query.page) ?? 1);
+  return { skip: (page - 1) * take, take, page };
+}
+
+/**
+ * The kind of an item on a shelf: its own label or declared kind first, then the
+ * shelf's kind, then what its library and source say (as `library_kinds` does).
+ * @param {Object} item
+ * @param {Map<string,string>} kinds - libraryKindsMap of the effective library kinds
+ * @param {string|null} shelfKind
+ */
+export function shelfItemKind(item, kinds, shelfKind) {
+  const resolved = resolveKindWithSource(item, kinds);
+  if (resolved.from === 'label' || resolved.from === 'declared') return resolved.kind;
+  return shelfKind ?? resolved.kind;
+}
+
+const effectivePlayOnDemand = new WeakMap();
+
+/**
+ * The media config's `play_on_demand` with `library_kinds` read through the
+ * shelves (withShelfKinds). The one way every reader of `library_kinds` gets it:
+ * the queue, the play route, the list and queue answers, the audio libraries and
+ * prewarm. The answer is the same object for the same config, so a reader that
+ * caches by identity keeps its cache until the config reloads.
+ * @param {Object|null|undefined} mediaConfig - the household media config
+ * @returns {Object|null}
+ */
+export function playOnDemandWithShelfKinds(mediaConfig) {
+  if (!mediaConfig || typeof mediaConfig !== 'object') return null;
+  if (effectivePlayOnDemand.has(mediaConfig)) return effectivePlayOnDemand.get(mediaConfig);
+  const playOnDemand = mediaConfig.play_on_demand ?? null;
+  const kinds = withShelfKinds(playOnDemand?.library_kinds, mediaConfig.library);
+  const answer = kinds === playOnDemand?.library_kinds
+    ? playOnDemand
+    : { ...(playOnDemand ?? {}), library_kinds: kinds };
+  effectivePlayOnDemand.set(mediaConfig, answer);
+  return answer;
+}
+
+/** `library_kinds` as every reader should see it (playOnDemandWithShelfKinds). */
+export function mediaLibraryKinds(mediaConfig) {
+  return playOnDemandWithShelfKinds(mediaConfig)?.library_kinds ?? null;
+}
+
+export default {
+  OTHER_GROUP_TITLE, COVER_COUNT, LIBRARY_DISCOVERY, canonicalLibraryId, plexSectionOf, sourceAddress,
+  recentAddress, readLibraryConfig, shelvesOf, shelfLibraryKinds, withShelfKinds, librariesFromRoot,
+  otherShelves, pickCovers, sortTitle, sortShelfItems, shelfPage, shelfItemKind,
+  playOnDemandWithShelfKinds, mediaLibraryKinds,
+};

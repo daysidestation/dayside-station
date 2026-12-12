@@ -1,0 +1,184 @@
+# Library
+
+The Library page shows everything the household can browse, grouped by what you
+do with it (Watch, Listen, Read, Learn, ...) instead of by where it is stored. A
+shelf draws from one or more content sources; a library no shelf names still
+shows, under **Other**, so nothing goes missing.
+
+| Part | Where |
+|---|---|
+| Config | `household/media/library.yml`, referenced from `household/media/config.yml` as `library: { $ref: library.yml }` |
+| Example | [`__docs/configuration/demo/data/household/media/library.example.yml`](../../configuration/demo/data/household/media/library.example.yml) |
+| Rules (pure) | `__capabilities/content-catalog/server/domain/library/library.mjs` |
+| Service | `__capabilities/content-catalog/server/application/LibraryService.mjs` |
+| Routes | `__capabilities/content-catalog/server/api/library.mjs`, mounted at `/api/v1/library` |
+| Wiring | `createLibraryApi` in `__capabilities/content-catalog/server/composition/api-context.mjs` |
+
+The config is read on every request, so a config reload applies at once.
+
+## Config
+
+```yaml
+groups:
+  - title: Watch                      # a band on the page, in this order
+    shelves:                          # tiles, in this order
+      - key: movies                   # stable id: letters, digits, - or _ (also the art file's name)
+        title: Movies                 # the tile's name
+        word: Films                   # one word under the title (optional)
+        kind: film                    # what it holds (optional; see "Kinds")
+        art: library/shelves/movies.png   # under the media image folder (optional)
+        from: ["plex:6"]              # content ids, one or more
+hidden: ["plex:14"]                   # libraries kept off the page, Other included
+lists:                                # the household's own lists, drawn as their own band
+  - { id: "program:", title: Programs, icon: schedule }
+```
+
+`from` takes library-level content ids:
+
+| Id | Library |
+|---|---|
+| `plex:<section>` | A Plex library section, by its section number (`plex:library/sections/<n>/all` is read the same). In this file a bare number is a **section**, never a rating key. |
+| `abs:lib:<id>`, `komga:lib:<id>` | An Audiobookshelf or Komga library |
+| `immich:`, `<instance>:` | A whole Immich server (each extra Immich instance has its own name, e.g. `familyphotos:`) |
+| `singalong:<set>`, `readalong:<set>` | A sing-along or read-along set (`singalong:hymn`, `readalong:scripture`) |
+
+What cannot be used is left out and logged once per config load as
+`library.config.problems`: a group with no title, a shelf with a bad or repeated
+key or no title, a `kind` that is not a media kind, `art` that is absolute or
+climbs out with `..`, a list without an id or title. A shelf source that `hidden`
+also lists is dropped from the shelf.
+
+### Art
+
+`art` is a path under the media image folder (`media/img`), served at
+`/api/v1/static/img/<art>` (which takes `?w=` and `?h=` to resize). The tile's
+`art` is that URL only when the file exists; otherwise `art` is `null` and the
+tile carries `covers`, up to four of the shelf's newest item pictures, taken in
+turn from each source, so the client can draw a mosaic.
+
+### Kinds
+
+A shelf's `kind` is one of the fixed media kinds (`show`, `course`, `film`,
+`clip`, `collection`, `sessions`, `music`, `book`, `talks`, `poems`,
+`scripture`, `hymns`, `songs`; see [content playback](../content/content-playback.md)).
+It works the way `play_on_demand.library_kinds` does, and wins over it:
+
+- For a Plex section on a shelf, the shelf's kind is laid over `library_kinds`
+  by section number (a section number is matched before a library title). Every
+  reader of `library_kinds` sees the result through `playOnDemandWithShelfKinds`
+  / `mediaLibraryKinds`: the queue and play routes, the list, queue and Continue
+  answers, the phone's audio libraries and prewarm. When two shelves name the
+  same section, the first one decides.
+- On a shelf's own listing every item takes the shelf's kind unless it carries
+  its own (a Plex `kind:` label or a kind its source declares).
+- A library no shelf names keeps `library_kinds`, then its source's default.
+
+## Other
+
+Every library the content catalog knows that no shelf names and `hidden` does
+not list becomes a tile in a last group titled `Other`. The libraries are:
+
+- the root listing of `plex` (sections), `abs` and `komga` (libraries),
+  `singalong` and `readalong` (sets), when that source is registered;
+- each source in the `gallery` category (every Immich server), as one library.
+
+Lists, programs, queries, apps, games, files and single-item sources (`youtube:`,
+`freshvideo:`, `libby:`) are not libraries. An Other tile uses the library's own
+title, `word: null` and `art: null`; its `key` is its content id (`plex:12`,
+`komga:lib:0ABC`), and its kind is what `library_kinds` or the source says.
+
+## `GET /api/v1/library?surface=phone`
+
+`surface` names the asking surface; every surface gets the same shelves today.
+
+```json
+{
+  "groups": [
+    { "title": "Watch", "shelves": [
+      { "key": "movies", "title": "Movies", "word": "Films", "kind": "film",
+        "art": "/api/v1/static/img/library/shelves/movies.png", "covers": [], "count": 412 },
+      { "key": "documentaries", "title": "Documentaries", "word": "True", "kind": "film",
+        "art": null, "covers": ["/api/v1/display/plex/9004", "/api/v1/display/plex/9005"], "count": 76 }
+    ] },
+    { "title": "Other", "shelves": [
+      { "key": "plex:9", "title": "Radio Plays", "word": null, "kind": "music",
+        "art": null, "covers": ["/api/v1/display/plex/9009"], "count": 38 }
+    ] }
+  ],
+  "lists": [ { "id": "program:", "title": "Programs", "icon": "schedule" } ]
+}
+```
+
+- `covers` is empty when `art` is set, or when a source failed.
+- `count` is how many items the shelf holds, summed over its sources; it is left
+  out when any source could not say.
+
+### A source that is down or slow
+
+Each source read has a 2.5 s deadline. A failure is logged
+(`library.source_failed`, `library.discovery_failed`) and the shelf still
+appears, with `covers: []` and no `count`. A shelf's covers and count are kept
+for ten minutes, a failure for thirty seconds; the libraries a source lists for
+Other are kept for ten minutes.
+
+## `GET /api/v1/library/shelf/<key>?page=&take=`
+
+A shelf's contents in the same item format as `GET /api/v1/list/<id>` (what the
+phone's `BrowseTree.fromList` reads). Each item keeps its own content id, so
+tapping through goes to the existing per-source endpoints (`/list/<id>`,
+`/play/<id>`, `/queue/<id>`). `page` counts from 1; `take` defaults to 60 and is
+held to 200. `skip` is read as the list route reads it when `page` is not given.
+`<key>` is a shelf key or an Other tile's key. An unknown key is a 404.
+
+**One source**: the answer is exactly the list route's answer for that id
+(Plex sections are paged by Plex), plus `shelf`, `page` and `take`:
+
+```json
+{ "plex": "library/sections/3/all", "assetId": "library/sections/3/all", "source": "plex",
+  "path": "library/sections/3/all", "title": "Films", "label": "Films", "image": "...",
+  "info": null, "parents": null, "total": 412,
+  "items": [ { "id": "plex:301", "title": "A Winter Garden", "type": "movie", "itemType": "leaf",
+               "thumbnail": "/api/v1/display/plex/301", "play": { "contentId": "plex:301", "plex": 301 },
+               "year": 1949, "duration": 5400, "terms": { "kind": "film", "...": "..." },
+               "relations": { "tree": [], "credits": [] }, "art": { "url": "...", "shape": "tall" } } ],
+  "terms": { "kind": "film", "...": "..." }, "relations": { "...": "..." }, "art": { "...": "..." },
+  "shelf": { "key": "movies", "title": "Movies", "word": "Films", "kind": "film", "from": ["plex:6"] },
+  "page": 1, "take": 60 }
+```
+
+**Several sources**: every source is listed whole, the lists are merged and
+sorted by title (the source's sort title, else the title without a leading
+"The", "A" or "An"; numbers in order), and one page is answered. The merged list
+is kept for a minute.
+
+```json
+{ "id": "library:documentaries", "title": "Documentaries", "label": "Documentaries",
+  "image": null, "info": null, "parents": null, "total": 2, "page": 1, "take": 60,
+  "shelf": { "key": "documentaries", "title": "Documentaries", "word": "True", "kind": "film",
+             "from": ["plex:12", "plex:13"] },
+  "items": [
+    { "id": "plex:501", "title": "Across the Northern Sea", "type": "show", "itemType": "container",
+      "childCount": 2, "thumbnail": "/api/v1/display/plex/501",
+      "queue": { "contentId": "plex:501", "plex": 501 }, "list": { "contentId": "plex:501", "plex": 501 },
+      "terms": { "kind": "film", "...": "..." } },
+    { "id": "plex:401", "title": "The Lighthouse Keepers", "type": "movie", "itemType": "leaf",
+      "play": { "contentId": "plex:401", "plex": 401 }, "terms": { "kind": "film", "...": "..." } }
+  ],
+  "terms": { "kind": "film", "...": "..." }, "relations": { "...": "..." }, "art": { "...": "..." },
+  "unavailable": ["plex:13"] }
+```
+
+`unavailable` names the sources that failed or timed out (8 s each); it is left
+out when every source answered. A one-source shelf whose source fails answers
+this merged form with no items and `unavailable: [<id>]`.
+
+## Logs
+
+| Event | When |
+|---|---|
+| `library.overview` | Each page answer: surface, group and shelf counts, Other count |
+| `library.shelf` | Each merged shelf answer: key, total, page, unavailable |
+| `library.config.problems` | Once per config load, when something in `library.yml` is left out |
+| `library.source_failed` | A shelf's covers read failed or timed out |
+| `library.discovery_failed` | A source's library list (for Other) failed or timed out |
+| `library.shelf_source_failed` | A source of a shelf's listing failed or timed out |
