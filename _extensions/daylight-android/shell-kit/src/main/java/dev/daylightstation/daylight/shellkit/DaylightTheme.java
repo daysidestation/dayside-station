@@ -173,9 +173,25 @@ public final class DaylightTheme {
         return shape;
     }
 
-    /** {@code fill} with the theme's touch ripple over it. */
+    /**
+     * {@code fill} with the theme's touch ripple over it, always bounded to the view (owner, phone 392): a
+     * ripple with no mask over a null or transparent fill is unbounded, a circle that grows past the row over
+     * its neighbours and holds at its largest on a long press. The mask is the fill's own shape (its corners)
+     * in white, or the view's rectangle; a long press is then a calm tint of the whole row (Ripples).
+     */
     public Drawable pressable(Drawable fill) {
-        return new RippleDrawable(ColorStateList.valueOf(ripple), fill, null);
+        return new RippleDrawable(ColorStateList.valueOf(ripple), fill, mask(fill));
+    }
+
+    /** The ripple's mask for {@code fill}: its shape in opaque white, or the view's whole rectangle. Never null. */
+    static Drawable mask(Drawable fill) {
+        if (Ripples.SHAPE.equals(Ripples.maskFor(fill instanceof GradientDrawable, fill != null && fill.getConstantState() != null))) {
+            GradientDrawable m = (GradientDrawable) fill.getConstantState().newDrawable().mutate();
+            m.setColor(0xffffffff);
+            m.setStroke(0, 0);
+            return m;
+        }
+        return new android.graphics.drawable.ColorDrawable(0xffffffff);
     }
 
     /** {@code color} at {@code alpha} (0-255). */

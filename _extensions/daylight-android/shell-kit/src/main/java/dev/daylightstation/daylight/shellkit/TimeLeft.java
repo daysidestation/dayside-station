@@ -19,9 +19,10 @@ public final class TimeLeft {
 
     /** The amount alone: "1 h 38 min", "36 min", "Under a minute" (for "… left in book"). */
     public static String amount(long seconds) {
-        // To the nearest minute: home's two lists of a book's parts can differ by seconds
-        // (1835 s and 1850 s for one part), which floored to 1 h 36 and 1 h 37 for the same book.
-        long minutes = (Math.max(0, seconds) + 30) / 60;
+        // One rule everywhere (owner, phone 392): whole minutes left, rounded down. The Continue row
+        // (the payload's VideoRows.runtime) and the mini bar said 44 and 43 for one paused film when one
+        // rounded to the nearest minute and the other read a later position; both floor now.
+        long minutes = Math.max(0, seconds) / 60;
         if (minutes >= 60) return (minutes / 60) + " h " + (minutes % 60) + " min";
         return minutes > 0 ? minutes + " min" : "Under a minute";
     }

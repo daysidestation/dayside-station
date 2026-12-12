@@ -91,6 +91,22 @@ final class ContinueWatching {
         try { return java.time.LocalDateTime.parse(t).toInstant(java.time.ZoneOffset.UTC).toEpochMilli(); } catch (RuntimeException notLocal) { return Long.MIN_VALUE; }
     }
 
+    /**
+     * The film's or show's landscape background art, for the Continue row's 16:9 tile when the item has no
+     * landscape still of its own (owner, phone 392). Home's own field when it sends one ({@code grandparentArt}
+     * for an episode, {@code art}); else, for Plex, the proxy's art route by rating key (the show's for an
+     * episode), which answers 404 when there is none (the phone checks the shape anyway). "" for none.
+     */
+    static String backdrop(JSONObject item, String id, boolean episode) {
+        String sent = episode ? Json.str(item, "grandparentArt") : "";
+        if (sent.isEmpty()) sent = Json.str(item, "art");
+        if (!sent.isEmpty()) return sent;
+        if (id == null || !id.startsWith("plex:")) return "";
+        String key = episode ? Json.str(item, "grandparentId") : id.substring(5);
+        if (key.isEmpty() || !key.matches("[0-9]+")) return "";
+        return "/api/v1/proxy/plex/library/metadata/" + key + "/art";
+    }
+
     private static JSONObject row(JSONObject item, String kind, String id, String title, Backend backend) throws JSONException {
         boolean episode = "episode".equals(kind);
         boolean upNext = NEXT_EPISODE.equals(Json.str(item, "reason"));
@@ -119,6 +135,8 @@ final class ContinueWatching {
         if (!label.isEmpty()) o.put("label", label);
         String art = backend == null ? null : BrowseTree.art(backend, Json.str(item, "thumbnail"));
         if (art != null) o.put("art", art);
+        String backdrop = backend == null ? null : BrowseTree.art(backend, backdrop(item, id, episode));
+        if (backdrop != null) o.put("backdrop", backdrop);
         StringBuilder said = new StringBuilder(show.isEmpty() ? title : show);
         if (!label.isEmpty()) said.append(", ").append(label);
         if (episode && !show.isEmpty()) said.append(", ").append(title);

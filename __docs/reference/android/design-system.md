@@ -514,7 +514,7 @@ labelLarge LABEL bold (what Buttons draws).
 Buttons. Use the Daylight buttons, not M3's `Button` or `TextButton`. The stock ones are
 pills, 40 dp tall, in M3 type, and would not match the View screens. The Daylight buttons
 have Buttons' heights (52 dp filled, 48 dp text and quiet), paddings, type and theme ripple
-(unbounded for a button with no fill, as the View's ripple is), the 38 % disabled look, and
+(bounded to the button, as the View's ripple is), the 38 % disabled look, and
 read as a button to TalkBack.
 
 The mappings are pure and JVM-tested in `shell-kit-compose` (`DaylightTokensTest`): every
@@ -547,18 +547,31 @@ the shapes are the three radii, and Space, Motion and the window-class margins m
   orientation. With a rail the top bar shows the section's name alone (the rail shows its
   icon beside it).
 - **Page**: side margins by class, the content capped at 1440 dp and centred.
-- **Continue** (owner, phone 391): one list, audio and video together, newest first by when
-  each was last played (`ContinueList`; both payload reads carry `lastPlayed`). One row type,
-  80 dp: the cover in a fixed 114 x 64 dp slot (16:9: an episode's still fills it; a square
-  cover is 64 x 64 and a 2:3 poster 44 x 64 at the slot's start, whole, never stretched or
-  cropped), the text column at the same x on every row, the title (one line), the second line
-  by its kind's rule ("Poem 71 of 74 · 1 min left", "S1 E4 · 1 h 30 min left · In living room",
-  "44 min left") on one line cut at a word, and the progress bar. As many whole rows as fit
-  between the heading and the mini player's top (refitted when the mini player comes or goes),
-  then "See all N" ("Show fewer" open); never a half row under the mini player. Video rows only
-  with a connection. Logged as `home.continue {count, shown, kinds}`.
+- **Ripples are bounded** (owner, phone 392). `DaylightTheme.pressable(fill)` always gives the
+  ripple a mask: the fill's own shape in white (its corners), or the view's rectangle for a null
+  fill or a plain colour. A press or a long press is a calm tint of the whole row (the theme's
+  `ripple`, the accent at 12 %), never a circle growing past the row over its neighbours. No
+  borderless ripple anywhere, icon buttons included (`RipplesTest` scans the sources).
+- **Continue** (owner, phones 391 and 392): one list, audio and video together, newest first by
+  when each was last played (`ContinueList`; both payload reads carry `lastPlayed`). One row
+  type, 80 dp: one 16:9 picture tile, 114 x 64 dp, filled (`ContinueArt`), then the text column
+  a fixed 16 dp after it, at the same x on every row: the title (one line), the second line by
+  its kind's rule ("Poem 71 of 74 · 1 min left", "S1 E4 · 1 h 30 min left · In living room",
+  "43 min left") on one line cut at a word, and the progress bar. The tile's picture, in order:
+  the item's own landscape still (an episode's or a clip's, checked wider than tall once it
+  loads); else the film's or show's landscape background art (the payload's `backdrop`: home's
+  `grandparentArt` or `art` when sent, else the Plex proxy's `/library/metadata/<film or show
+  key>/art`, which answers 404 when there is none; a picture that comes back square or tall, a
+  collage, does not count); else the cover whole at the tile's full height, centred, on a copy
+  of itself scaled to fill the tile, blurred (about 24 dp) and darkened (45 % black). Never a
+  narrow cover in a wide slot, never stretched. The chosen tile is kept per item. The top 3 rows
+  (fewer whole rows where 3 do not fit above the mini player), then one compact line in the
+  text column, "4 more", 48 dp tall, which opens the rest in place ("Show fewer" closes it);
+  home always opens at 3. Video rows only with a connection. Logged as `home.continue {count,
+  shown, expanded, kinds}` and, once every tile is chosen, `home.continue.art {kind, count}`
+  per kind (`still`, `backdrop`, `blurred`).
 - **Your playlists**: an `AdaptiveGrid` of covers.
-- **Browse library, Player, Drive playlists, Driving Radio, Capture status, the screens to
+- **Browse library, Now playing, Drive playlists, Driving Radio, Capture status, the screens to
   remote-control, Freematics**: flat `ListItem`s in a list grid (one column on a phone, up to
   three on the tablet), so a row never stretches across a wide screen.
 - **Services and Capture shortcuts**: boxed `ListItem`s in a grid.

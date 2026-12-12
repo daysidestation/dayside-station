@@ -31,7 +31,8 @@ final class VideoRows {
     /** "42 min", "1 h 42 min", "2 h"; "" for no length. Rounded to the nearest minute, never below 1. */
     static String runtime(long seconds) {
         if (seconds <= 0) return "";
-        long minutes = Math.max(1, (seconds + 30) / 60);
+        // Whole minutes, rounded down: the same rule as shell-kit's TimeLeft, so the Continue row and the mini bar agree.
+        long minutes = Math.max(1, seconds / 60);
         long h = minutes / 60, m = minutes % 60;
         if (h == 0) return m + " min";
         return m == 0 ? h + " h" : h + " h " + m + " min";

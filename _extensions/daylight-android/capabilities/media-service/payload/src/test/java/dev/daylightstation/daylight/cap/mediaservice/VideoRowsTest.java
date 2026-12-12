@@ -11,6 +11,9 @@ public class VideoRowsTest {
         assertEquals("1 h 42 min", VideoRows.runtime(6120));
         assertEquals("2 h", VideoRows.runtime(7200));
         assertEquals("1 min", VideoRows.runtime(20));
+        // Rounded down, as TimeLeft (phone 392): 2603 s left is "43 min", never 44.
+        assertEquals("43 min", VideoRows.runtime(2603));
+        assertEquals("43 min", VideoRows.runtime(2639));
         assertEquals("a length of nothing says nothing", "", VideoRows.runtime(0));
         assertEquals("", VideoRows.runtime(-5));
     }
