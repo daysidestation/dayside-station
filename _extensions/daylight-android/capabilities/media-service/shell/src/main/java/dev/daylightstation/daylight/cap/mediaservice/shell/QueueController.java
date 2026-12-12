@@ -245,7 +245,7 @@ final class QueueController implements QueueModel.Sink<MediaItem> {
         boolean ok = model.restoreQueueSnapshot(token.snapshot, token.positionMs);
         if (ok) {
             player.prepare();
-            if (token.wasPlaying) player.play();
+            if (token.wasPlaying) { PlaySource.mark(PlaySource.UI); player.play(); }
             modes.run();
             lastRev = -1;
             changed();
@@ -263,13 +263,13 @@ final class QueueController implements QueueModel.Sink<MediaItem> {
 
     boolean playAgain(int historyIndex) {
         boolean ok = model.playAgain(historyIndex);
-        if (ok) { player.prepare(); player.play(); changed(); }
+        if (ok) { player.prepare(); PlaySource.mark(PlaySource.UI); player.play(); changed(); }
         return ok;
     }
 
     boolean jump(int index) {
         boolean ok = model.jump(index);
-        if (ok) { player.prepare(); player.play(); }
+        if (ok) { player.prepare(); PlaySource.mark(PlaySource.UI); player.play(); }
         return ok;
     }
 
@@ -289,7 +289,7 @@ final class QueueController implements QueueModel.Sink<MediaItem> {
     boolean isPlaying() { return player.isPlaying() || player.getPlayWhenReady(); }
     void pause() { player.pause(); }
     /** A Move's Back to this phone: the item it was handed off from plays on from its paused place. */
-    void play() { player.play(); }
+    void play() { PlaySource.mark(PlaySource.UI); player.play(); }
     boolean ended() { return player.getPlaybackState() == Player.STATE_ENDED; }
     long position() { return player.getCurrentPosition(); }
     /** The item's length; -1 when not known yet. */
@@ -306,6 +306,7 @@ final class QueueController implements QueueModel.Sink<MediaItem> {
             all.set(0, first.buildUpon().setTag(new QueueTag(model.label(), model.sourceId(), false)).build());
         newSource(all, 0, C.TIME_UNSET);
         player.prepare();
+        PlaySource.mark(PlaySource.UI);
         player.play();
     }
 
@@ -375,7 +376,7 @@ final class QueueController implements QueueModel.Sink<MediaItem> {
             lastReplace = null;
             boolean playing = player.getPlayWhenReady();
             boolean ok = undo(u, "replace");
-            if (ok) { player.prepare(); if (playing) player.play(); }
+            if (ok) { player.prepare(); if (playing) { PlaySource.mark(PlaySource.UI); player.play(); } }
             return ok;
         }
         undoAskedAt = tapAt;
@@ -606,7 +607,9 @@ final class QueueController implements QueueModel.Sink<MediaItem> {
                         player.setPlayWhenReady(false);
                         player.prepare();
                     } finally { applying = false; }
-                    event("queue.restore", "items", n, "ms", SystemClock.elapsedRealtime() - t0);
+                    // Where it came back to, and the item's declared length: the mini bar's "left" before the stream answers (phone 391).
+                    event("queue.restore", "items", n, "ms", SystemClock.elapsedRealtime() - t0, "posMs", player.getCurrentPosition(),
+                            "durMs", NodeItems.durationMs(player.getCurrentMediaItem(), -1));
                     Log.i(TAG, "restored " + n + " items, paused");
                     modes.run();
                     lastRev = -1;

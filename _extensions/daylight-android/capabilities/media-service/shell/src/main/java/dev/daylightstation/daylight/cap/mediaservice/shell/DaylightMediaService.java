@@ -597,6 +597,18 @@ public class DaylightMediaService extends MediaLibraryService {
         widgetUpdates.postDelayed(retryVideo, d.delayMs);
     }
 
+    /** Media3's reason a play-when-ready changed, as a word for player.play. */
+    static String playReason(int reason) {
+        switch (reason) {
+            case Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST: return "request";
+            case Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS: return "audio-focus";
+            case Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY: return "noisy";
+            case Player.PLAY_WHEN_READY_CHANGE_REASON_REMOTE: return "remote";
+            case Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM: return "end-of-item";
+            default: return String.valueOf(reason);
+        }
+    }
+
     private void retryVideoNow() {
         MediaItem cur = player.getCurrentMediaItem();
         // A share's HD file presents in this player's place (SeamlessUpgrade): the stream is not retried under it.
@@ -604,8 +616,10 @@ public class DaylightMediaService extends MediaLibraryService {
         if (cur == null || !PlaybackRecovery.videoPath(NodeItems.isVideo(cur), NodeItems.hasQualities(cur), NodeItems.quality(cur))
                 || player.getPlayerError() == null) return;
         Log.i(TAG, "video: preparing again at " + player.getCurrentPosition() + " ms");
+        // Prepared again as it was: a restored, paused item stays paused (phone 391: this play() started
+        // Godzilla on its own, 17 s after the queue came back paused, once home had repaired its file).
         player.prepare();
-        player.play();
+        if (PlaySource.retryPlays(player.getPlayWhenReady())) { PlaySource.mark(PlaySource.RECOVERY); player.play(); }
     }
 
     /**
@@ -882,9 +896,6 @@ public class DaylightMediaService extends MediaLibraryService {
                 }
             }
 
-            @Override public void onPlayWhenReadyChanged(boolean playWhenReady, int reason) {
-                if (!playWhenReady) cancelRadioHandoff();
-            }
 
             @Override public void onPlayerError(PlaybackException error) {
                 // The stream's player, paused under a share's HD file that presents in its place: nothing to repair.
@@ -916,8 +927,23 @@ public class DaylightMediaService extends MediaLibraryService {
                             || !player.hasNextMediaItem()) return;
                     player.seekToNextMediaItem();
                     player.prepare();
+                    PlaySource.mark(PlaySource.RECOVERY);
                     player.play();
                 });
+            }
+
+            @Override public void onPlayWhenReadyChanged(boolean playWhenReady, int reason) {
+                if (!playWhenReady) { cancelRadioHandoff(); return; }
+                // Every turn to playing says who asked (PlaySource): player.play {from, pkg, reason}.
+                String[] by = PlaySource.take();
+                MediaItem item = player.getCurrentMediaItem();
+                Log.i(TAG, "player.play from=" + by[0] + " pkg=" + by[1] + " reason=" + reason);
+                try {
+                    dev.daylightstation.daylight.shellkit.UiTelemetry.event(DaylightMediaService.this, "Media", "player.play",
+                            new org.json.JSONObject().put("from", by[0]).put("pkg", by[1]).put("reason", playReason(reason))
+                                    .put("kind", item != null && NodeItems.isVideo(item) ? "video" : "audio")
+                                    .put("posMs", player.getCurrentPosition()).put("durMs", player.getDuration()));
+                } catch (org.json.JSONException ignored) { }
             }
 
             @Override public void onIsPlayingChanged(boolean playing) {
@@ -1177,6 +1203,7 @@ public class DaylightMediaService extends MediaLibraryService {
                     long at = ResumeStepBack.start(answer, service.stepBacks, System.currentTimeMillis(), SystemClock.elapsedRealtime());
                     service.queue.newSource(items, answer.startIndex, at > 0 ? at : C.TIME_UNSET);
                     player.prepare();
+                    PlaySource.mark(PlaySource.SHORTCUT);
                     player.play();
                 } catch (RuntimeException failure) {
                     failed.run();
@@ -1335,7 +1362,7 @@ public class DaylightMediaService extends MediaLibraryService {
         PlayStart.Attempt owner = service == null ? null : service.shortcutOwner;
         if (owner == null || !playlist.equals(owner.playlist) || !service.ownsPlaylist(owner)) return;
         if (command == PlaylistWidgetState.Tap.PAUSE) service.player.pause();
-        else service.player.play();
+        else { PlaySource.mark(PlaySource.WIDGET); service.player.play(); }
         service.publishPlaylistState();
     }
 
@@ -1495,6 +1522,7 @@ public class DaylightMediaService extends MediaLibraryService {
             if (player.hasNextMediaItem()) {
                 player.seekToNextMediaItem();
                 player.prepare();
+                PlaySource.mark(PlaySource.RECOVERY);
                 player.play();
             }
         });

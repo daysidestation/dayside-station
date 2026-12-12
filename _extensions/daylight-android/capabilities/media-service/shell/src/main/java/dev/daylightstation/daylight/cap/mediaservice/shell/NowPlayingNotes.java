@@ -31,6 +31,7 @@ final class NowPlayingNotes {
                     @Override public void playPause() {
                         if (p.getPlayWhenReady() && p.getPlaybackState() != Player.STATE_ENDED) { p.pause(); return; }
                         if (p.getPlaybackState() == Player.STATE_IDLE) p.prepare();
+                        if ("local".equals(target)) PlaySource.mark(PlaySource.UI, "mini-bar");
                         p.play();
                     }
                     @Override public void next() { if (p.hasNextMediaItem()) p.seekToNext(); }

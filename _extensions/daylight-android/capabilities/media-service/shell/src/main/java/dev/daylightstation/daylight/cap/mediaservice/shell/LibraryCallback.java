@@ -131,6 +131,10 @@ final class LibraryCallback implements MediaLibrarySession.Callback {
         if (CarPolicy.refusesCommand(isCar(controller), NodeItems.isVideo(session.getPlayer().getCurrentMediaItem()), command)) {
             return SessionResult.RESULT_ERROR_NOT_SUPPORTED;
         }
+        // A play from a controller: marked with who sent it, for player.play's from (PlaySource).
+        if (command == androidx.media3.common.Player.COMMAND_PLAY_PAUSE && !session.getPlayer().getPlayWhenReady()) {
+            PlaySource.mark(PlaySource.ofController(controller.getPackageName(), myPackage, isCar(controller)), controller.getPackageName());
+        }
         return MediaLibrarySession.Callback.super.onPlayerCommandRequest(session, controller, command);
     }
 
