@@ -123,8 +123,11 @@ final class MainLoopGuard {
                 StringBuilder top = new StringBuilder();
                 StackTraceElement[] st = t.getStackTrace();
                 for (int i = 0; i < st.length && i < 6; i++) top.append(st[i].getClassName()).append('.').append(st[i].getMethodName()).append(';');
-                UiTelemetry.event(app, "Media", "media.controller.contained",
-                        new JSONObject().put("count", contained).put("stack", top.toString()));
+                // The session's queue at the moment (2026-12-11: one in the field, its trigger not recoverable afterwards).
+                JSONObject d = new JSONObject().put("count", contained).put("stack", top.toString());
+                QueueController q = QueueController.live();
+                if (q != null) d.put("queueNow", q.model().nowIndex()).put("queueSize", q.model().size());
+                UiTelemetry.event(app, "Media", "media.controller.contained", d);
             } catch (Exception notSent) { /* the Log.e above is the record */ }
             // Screens rebuild their controllers: the stale one is what tripped.
             HOOKS.fire();

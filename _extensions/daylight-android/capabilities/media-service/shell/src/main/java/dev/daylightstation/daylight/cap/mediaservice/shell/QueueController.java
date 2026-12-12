@@ -359,7 +359,9 @@ final class QueueController implements QueueModel.Sink<MediaItem> {
                 qt == null ? tag : null, qt != null && qt.shuffled);
         lastReplaceAt = SystemClock.elapsedRealtime();
         // What the new source is (phone 378: a list that loaded read as "the queue is one poem" without this).
-        event("queue.replace", "kept", kept, "items", items.size(), "at", s, "listed", !model.sourceBook());
+        // "now": the player's index after it (the history is kept before it); a controller's own copy says 0 until told.
+        event("queue.replace", "kept", kept, "items", items.size(), "at", s, "listed", !model.sourceBook(),
+                "now", model.nowIndex(), "size", model.size());
         modes.run();
         changed();
         if (undoAskedAt >= 0 && lastReplaceAt >= undoAskedAt && lastReplaceAt - undoAskedAt < 15_000) {
