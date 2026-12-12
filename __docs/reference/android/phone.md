@@ -2623,24 +2623,39 @@ home is a new file (lifecycle spec §3.5). Contract:
   **Add it again**, which asks Android to place another (for an icon the launcher still holds
   but that cannot be found on Home: in a folder, on another page). Each step of a placement is
   logged (see Telemetry: `placement.*`, `home.on_home`).
-- **Continue** (owner, phones 391 and 392): one list, audio and video together, newest first by
-  when each was last played (`ContinueList`; both payload reads carry `lastPlayed`). One row
-  type, 80 dp: one 16:9 picture tile, 114 x 64 dp, filled (`ContinueArt`), then the text column
-  a fixed 16 dp after it, at the same x on every row: the title (one line), the second line by
-  its kind's rule ("Poem 71 of 74 · 1 min left", "S1 E4 · 1 h 30 min left · In living room",
-  "43 min left") on one line cut at a word, and the progress bar. The tile's picture, in order:
-  the item's own landscape still (an episode's or a clip's, checked wider than tall once it
-  loads); else the film's or show's landscape background art (the payload's `backdrop`: home's
-  `grandparentArt` or `art` when sent, else the Plex proxy's `/library/metadata/<film or show
-  key>/art`, which answers 404 when there is none; a picture that comes back square or tall, a
-  collage, does not count); else the cover whole at the tile's full height, centred, on a copy
-  of itself scaled to fill the tile, blurred (about 24 dp) and darkened (45 % black). Never a
-  narrow cover in a wide slot, never stretched. The chosen tile is kept per item. The top 3 rows
-  (fewer whole rows where 3 do not fit above the mini player), then one compact line in the
-  text column, "4 more", 48 dp tall, which opens the rest in place ("Show fewer" closes it);
-  home always opens at 3. Video rows only with a connection. Logged as `home.continue {count,
-  shown, expanded, kinds}` and, once every tile is chosen, `home.continue.art {kind, count}`
-  per kind (`still`, `backdrop`, `blurred`).
+- **Continue** (owner, phones 391 to 393): one grid, audio and video together, newest first by
+  when each was last played (`ContinueList`, `ContinueGrid`; both payload reads carry
+  `lastPlayed`). 16:9 cards, 3 across and 2 rows to a page, 8 dp between columns and rows
+  inside the 16 dp page margins: 104 x 59 dp at 360 dp, 121 x 68 dp at 412 dp; on a wide
+  screen (600 dp and up) still 3 across, each card at most 200 dp, the grid centred. Pages
+  swipe sideways and snap one at a time (`SnapPager`, shell-kit): the pager claims a drag
+  only once it is past the touch slop and 1.5 times more sideways than down, so a vertical
+  drag always scrolls the page. Every page is two rows tall, even a last page of one card,
+  so a swipe never changes the height; a part page fills left to right, top row first. Dots
+  (5 dp, 6 dp apart, the current one at 70 % of the text colour, the rest at 25 %) in a 16 dp
+  strip under the grid, only for 2 or more pages; decorative. The grid opens on page 1 (the
+  newest) whenever the Play tab is built. No cap but paging: every row home sends is shown.
+  The card is the whole thing: the picture fills it, rounded; a gradient from clear to 75 %
+  black over its bottom 65 %; the title (12 sp, medium, white, one line, ellipsized) and
+  under it the time left in the short form ("43m left", "1h 29m left", "<1m left", 11 sp,
+  white at 80 %), dropped first when the font scale leaves no room (the title is never
+  clipped); the progress bar (3 dp, the accent on a dim track) on the picture's bottom edge,
+  rounded by the card's clip; a 14 dp cast glyph top right when the item is playing on
+  another device. The part, episode and place are the long-press sheet's, not the card's.
+  The picture, in order: the item's own landscape still (an episode's or a clip's, checked
+  wider than tall once it loads); else the film's or show's landscape background art (the
+  payload's `backdrop`: home's `grandparentArt` or `art` when sent, else the Plex proxy's
+  `/library/metadata/<film or show key>/art`, which answers 404 when there is none; a picture
+  that comes back square or tall, a collage, does not count); else the cover whole at the
+  card's full height, centred, on a copy of itself scaled to fill it, blurred (about 24 dp)
+  and darkened (45 % black). Never stretched; the chosen picture is kept per item. The
+  ripple and long-press tint take the card's rounded shape. TalkBack reads the card as
+  "Godzilla, 43 min left, 55 % watched" and the pager as "Page 1 of 2", with scroll actions,
+  and a card focused on another page brings that page in. Video only with a connection. The
+  list is drawn once both reads' cached answers are in (never the audio half alone). Logged
+  as `home.continue {count, pages, layout: grid3-paged, kinds}`, `home.continue.page {page,
+  pages}` on a settled swipe, and once every picture is chosen `home.continue.art {kind,
+  count}` per kind (`still`, `backdrop`, `blurred`).
 - **The Play section** (D4, D5, D9): Continue listening and On this phone are flat 72 dp
   rows (cover, title, by-line, a progress line under Continue's), no box around them;
   "On this phone" in a by-line is muted with the offline glyph, never the accent. Your

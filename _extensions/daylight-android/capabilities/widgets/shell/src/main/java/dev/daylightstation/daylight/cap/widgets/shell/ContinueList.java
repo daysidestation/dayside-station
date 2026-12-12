@@ -7,28 +7,30 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The Play tab's one "Continue" list (owner, phones 391 and 392): what this household is in the middle of, audio
- * and video together, newest first. One row type: one 16:9 picture tile (the item's own landscape still, else
- * the film's or show's landscape art, else the cover whole on a blurred, darkened copy of itself; ContinueArt),
- * the text column 16 dp after it at the same x on every row, the title, one second line and the bar. The top 3
- * rows (fewer when 3 whole rows do not fit above the mini player), then "N more", which opens the rest in place.
- * Pure.
+ * The Play tab's one "Continue" (owner, phones 391 to 393): what this household is in the middle of, audio and
+ * video together, newest first, as 16:9 cards in a 3-column, 2-row grid that pages sideways (6 to a page, the
+ * newest on page 1). The card is the whole thing: its picture (the item's own landscape still, else the film's or
+ * show's landscape art, else the cover whole on a blurred, darkened copy of itself; ContinueArt), a gradient over
+ * the bottom, the title and the time left ("43m left") in it, the bar on its bottom edge. Pure.
  */
 final class ContinueList {
     private ContinueList() { }
 
-    /** The picture tile, dp: 16:9 at the row's art height (a 64 dp tall tile is 114 dp wide). */
-    static final int SLOT_W_DP = 114, SLOT_H_DP = 64;
-    /** Every row: the tile and 8 dp above and below. */
-    static final int ROW_DP = SLOT_H_DP + 16;
-    /** Between the tile and the text column, on every row. */
-    static final int GUTTER_DP = 16;
-    /** The "N more" / "Show fewer" row: one line, at least a touch target tall. */
-    static final int MORE_DP = 48;
-    /** Rows shown before "N more" (owner, phone 392). Expanded or not is never remembered: home opens at this. */
-    static final int CAP = 3;
+    /** The grid: 3 columns, 2 rows to a page; 8 dp between columns and rows. */
+    static final int COLS = 3, ROWS = 2, PER_PAGE = COLS * ROWS, GAP_DP = 8;
+    /** A card is never wider than this (a wide screen keeps 3 columns and centres the grid). */
+    static final int CARD_MAX_DP = 200;
+    /** The blurred tile is drawn at the largest card a phone has (16:9), and cropped to the card's own size. */
+    static final int TILE_W_DP = 200, TILE_H_DP = 113;
+    /** In the card: the side and top padding, the room under the words, the progress bar on the bottom edge. */
+    static final int PAD_DP = 8, UNDER_DP = 6, BAR_DP = 3;
+    /** The page dots: 5 dp, 6 dp apart, in a 16 dp strip under the grid (only for 2 or more pages). */
+    static final int DOT_DP = 5, DOT_GAP_DP = 6, DOTS_DP = 16;
+    /** The gradient behind the words: from clear to this black over the card's bottom share. */
+    static final int SHADE = 0xBF000000;
+    static final float SHADE_SHARE = 0.65f;
 
-    /** Which picture a row's tile shows (home.continue.art's kinds). */
+    /** Which picture a card shows (home.continue.art's kinds). */
     static final String STILL = "still", BACKDROP = "backdrop", BLURRED = "blurred";
     /** Wider than tall by this much is a landscape picture (16:9 is 1.78; a square, a poster or a collage is not). */
     static final float LANDSCAPE = 1.3f;
@@ -70,23 +72,91 @@ final class ContinueList {
         try { return java.time.LocalDateTime.parse(t).toInstant(java.time.ZoneOffset.UTC).toEpochMilli(); } catch (RuntimeException junk) { return Long.MIN_VALUE; }
     }
 
-    /**
-     * How many rows to show collapsed: the top {@link #CAP}, then "N more" when there are more. Where even those
-     * do not fit in {@code availPx} (from under the heading to the mini player's top) with the "more" row under
-     * them, fewer whole rows, at least one. {@code availPx} -1 (not laid out yet): the cap.
-     */
-    static int shown(int availPx, int rowPx, int morePx, int total) {
-        if (total <= 0) return 0;
-        int n = Math.min(CAP, total);
-        if (availPx <= 0 || rowPx <= 0) return n;
-        while (n > 1 && (long) n * rowPx + (total > n ? morePx : 0) > availPx) n--;
-        return n;
+    /** How many pages {@code total} cards take: 6 to a page; none for none. */
+    static int pages(int total) {
+        return total <= 0 ? 0 : (total + PER_PAGE - 1) / PER_PAGE;
     }
 
-    /** The "more" row's words: "4 more" collapsed, "Show fewer" open; "" when there is nothing past the cap. */
-    static String moreWords(int total, int shown, boolean expanded) {
-        if (total <= shown) return "";
-        return expanded ? "Show fewer" : (total - shown) + " more";
+    /** The cards on {@code page} (from 0), {from, to}: newest first, so page 1 always holds the newest six. */
+    static int[] slice(int total, int page) {
+        int from = Math.max(0, Math.min(total, page * PER_PAGE));
+        return new int[] { from, Math.min(total, from + PER_PAGE) };
+    }
+
+    /** A card's width, px: three across {@code contentPx} with two gaps, never wider than {@code maxPx}. */
+    static int cardWidth(int contentPx, int gapPx, int maxPx) {
+        return Math.max(1, Math.min(maxPx, (contentPx - (COLS - 1) * gapPx) / COLS));
+    }
+
+    /** A card's height, px: 16:9. */
+    static int cardHeight(int cardW) {
+        return Math.max(1, Math.round(cardW * 9f / 16f));
+    }
+
+    /** A page's height, px: always two rows, even a last page of one card, so a swipe never changes it. */
+    static int pageHeight(int cardH, int gapPx) {
+        return ROWS * cardH + (ROWS - 1) * gapPx;
+    }
+
+    /** The grid's left edge in the page, px: centred when the cards are capped (a wide screen), else 0. */
+    static int gridLeft(int contentPx, int cardW, int gapPx) {
+        return Math.max(0, (contentPx - (COLS * cardW + (COLS - 1) * gapPx)) / 2);
+    }
+
+    /** Card {@code i} of its page, {x, y} px from the page's corner: left to right, top row first. */
+    static int[] cell(int i, int left, int cardW, int cardH, int gapPx) {
+        return new int[] { left + (i % COLS) * (cardW + gapPx), (i / COLS) * (cardH + gapPx) };
+    }
+
+    /** Page dots only for two or more pages; one page has no dots and no strip. */
+    static boolean dots(int pages) { return pages >= 2; }
+
+    /**
+     * Whether the time-left line fits under the title in a card {@code cardH} px tall at the font scale in use
+     * (the line heights): both lines, the padding above, the room under them and the bar. Else the time goes
+     * first (the bar still shows how far in); the title is never clipped.
+     */
+    static boolean timeFits(int cardH, int titleLinePx, int timeLinePx, int padPx, int underPx, int barPx) {
+        return padPx + titleLinePx + timeLinePx + underPx + barPx <= cardH;
+    }
+
+    /** The card's time line: "43m left", "1h 29m left", "<1m left"; "Up next" for an offer; "" with no length known. */
+    static String timeLine(JSONObject item, boolean video) {
+        if (video) {
+            if (item.optBoolean("upNext", false)) return "Up next";
+            long left = item.optLong("leftSec", 0);
+            return left > 0 ? dev.daylightstation.daylight.shellkit.TimeLeft.compact(left) : "";
+        }
+        long left = leftSeconds(item);
+        return left < 0 ? "" : dev.daylightstation.daylight.shellkit.TimeLeft.compact(left);
+    }
+
+    /**
+     * What is left, seconds, the way the old row said it: a counted text part (a poem, a talk) its own part, else
+     * the whole book from its place; -1 when no length is known.
+     */
+    static long leftSeconds(JSONObject item) {
+        if (!ContinueRow.textLine(item).isEmpty()) return Math.max(0, item.optLong("duration") - item.optLong("playhead"));
+        if (!item.has("remainingSec") && item.optLong("duration") <= 0) return -1;
+        return ContinueRow.leftSeconds(item);
+    }
+
+    /** TalkBack's card: "Godzilla, 43 min left, 55 % watched" ("listened" for audio). */
+    static String spoken(String title, JSONObject item, boolean video, float share) {
+        StringBuilder b = new StringBuilder(title);
+        if (video && item.optBoolean("upNext", false)) b.append(", up next");
+        else {
+            long left = video ? item.optLong("leftSec", 0) : leftSeconds(item);
+            if (left >= 0 && (left > 0 || !video)) b.append(", ").append(dev.daylightstation.daylight.shellkit.TimeLeft.words(left));
+        }
+        int pct = Math.round(share * 100);
+        if (pct > 0) b.append(", ").append(pct).append(" % ").append(video ? "watched" : "listened");
+        return b.toString();
+    }
+
+    /** The card's small cast glyph: the item is playing now on another device home can name. */
+    static boolean playingElsewhere(JSONObject item) {
+        return ContinueRow.leftElsewhere(item) && "playing".equals(item.optString("deviceState", ""));
     }
 
     /** A picture this shape fills the tile: wider than tall by {@link #LANDSCAPE} (a known size only). */
@@ -148,30 +218,6 @@ final class ContinueList {
         java.util.Map<String, Integer> n = new java.util.TreeMap<>();
         for (String k : kinds) if (k != null && !k.isEmpty()) n.merge(k, 1, Integer::sum);
         return n;
-    }
-
-    /**
-     * {@code line} cut to fit {@code widthPx} at a word: the words that fit, then "…" (never a cut inside a
-     * word). A first word too long alone is cut where it fits.
-     */
-    static String fitAtWord(String line, float widthPx, java.util.function.ToDoubleFunction<String> measure) {
-        if (line == null || line.isEmpty() || measure.applyAsDouble(line) <= widthPx) return line == null ? "" : line;
-        String ell = "…";
-        String[] words = line.split(" ");
-        StringBuilder kept = new StringBuilder();
-        for (String w : words) {
-            String next = kept.length() == 0 ? w : kept + " " + w;
-            String trimmed = next.replaceAll("[\\s·,]+$", "");
-            if (measure.applyAsDouble(trimmed + ell) > widthPx) break;
-            kept.setLength(0);
-            kept.append(next);
-        }
-        if (kept.length() == 0) {
-            int n = line.length();
-            while (n > 1 && measure.applyAsDouble(line.substring(0, n) + ell) > widthPx) n--;
-            return line.substring(0, n) + ell;
-        }
-        return kept.toString().replaceAll("[\\s·,]+$", "") + ell;
     }
 
     /** home.continue's kinds: "audio:2,episode:1,film:1". */

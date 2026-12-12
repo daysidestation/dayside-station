@@ -581,9 +581,9 @@ final class BrowseTree {
         long left = row.has("remainingSec") ? row.optLong("remainingSec")
                 : Math.max(0, row.optLong("duration") - row.optLong("playhead"));
         // The phone's one form for "left" (shell-kit TimeLeft): the whole book from its place, at 1×.
-        long minutes = (Math.max(0, left) + 30) / 60;   // to the nearest minute, as TimeLeft
+        long minutes = Math.max(0, left) / 60;   // whole minutes rounded down, as TimeLeft
         String leftText = minutes >= 60 ? (minutes / 60) + " h " + (minutes % 60) + " min left"
-                : minutes > 0 ? minutes + " min left" : "Under a minute left";
+                : minutes > 0 ? minutes + " min left" : "<1 min left";
         int n = row.optInt("partIndex", 0), of = row.optInt("partCount", 0);
         return n > 0 && of > 1 ? "Part " + n + " of " + of + " · " + leftText : leftText;
     }
@@ -605,9 +605,9 @@ final class BrowseTree {
         if ("scripture".equals(kind) && !part.isEmpty()) which = of > 1 ? part + " of " + of : part;
         else if (n > 0 && of > 1) which = Character.toUpperCase(noun.charAt(0)) + noun.substring(1) + " " + n + " of " + of;
         else which = part;
-        long minutes = (Math.max(0, row.optLong("duration") - row.optLong("playhead")) + 30) / 60;
+        long minutes = Math.max(0, row.optLong("duration") - row.optLong("playhead")) / 60;   // rounded down, as TimeLeft
         String left = minutes >= 60 ? (minutes / 60) + " h " + (minutes % 60) + " min left in " + noun
-                : minutes > 0 ? minutes + " min left in " + noun : "Under a minute left in " + noun;
+                : minutes > 0 ? minutes + " min left in " + noun : "<1 min left in " + noun;
         return which.isEmpty() ? left : which + " · " + left;
     }
 
