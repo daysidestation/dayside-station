@@ -1212,6 +1212,56 @@ public class MediaServiceCapabilityTest {
         assertFalse(cap.call(new JSONObject().put("op", "library").put("surface", "phone")).body.getBoolean("offline"));
     }
 
+    // ── the Library as shelves (phone 395) ──────────────────────────────────────
+
+    static final String SHELVES = "{\"groups\":["
+            + "{\"title\":\"Watch\",\"shelves\":[{\"key\":\"films\",\"title\":\"Films\",\"word\":\"Evenings\",\"kind\":\"film\","
+            + "\"art\":\"https://home.example/api/v1/static/img/library/shelves/films.png\",\"covers\":[],\"count\":12}]},"
+            + "{\"title\":\"Other\",\"shelves\":[{\"key\":\"plex:10\",\"title\":\"Workouts\",\"word\":null,\"kind\":null,\"art\":null,"
+            + "\"covers\":[\"https://home.example/a.jpg\",\"https://home.example/b.jpg\"]}]}],"
+            + "\"lists\":[{\"id\":\"plex:playlists\",\"title\":\"Playlists\",\"icon\":\"playlist\"}]}";
+
+    @Test public void thePhonesLibraryIsShelvesWhenHomeHasThem() throws Exception {
+        videoLibraries();
+        api.responses.put("librarySurface phone", SHELVES);
+        JSONObject body = cap.call(new JSONObject().put("op", "library").put("surface", "phone").put("shelves", true)).body;
+        assertEquals("shelves", body.getString("source"));
+        assertEquals(2, body.getJSONArray("groups").length());
+        JSONObject films = body.getJSONArray("groups").getJSONObject(0).getJSONArray("shelves").getJSONObject(0);
+        assertEquals("c:shelf:films", films.getString("id"));
+        assertEquals("library-movies", films.getString("pageKind"));
+        assertEquals("c:plex:playlists", body.getJSONArray("lists").getJSONObject(0).getString("id"));
+        assertFalse("the old rows are not asked", api.calls.contains("audioLibraries"));
+    }
+
+    @Test public void aHomeWithoutTheShelvesRouteGetsTheOldRows() throws Exception {
+        videoLibraries();
+        // No "librarySurface phone" answer: the fake answers 404, as an older home does.
+        JSONObject body = cap.call(new JSONObject().put("op", "library").put("surface", "phone").put("shelves", true)).body;
+        assertEquals("legacy", body.getString("source"));
+        assertFalse(body.has("groups"));
+        assertEquals(4, body.getJSONArray("items").length());
+        assertTrue(api.calls.contains("librarySurface phone"));
+    }
+
+    @Test public void aCallerThatAsksNoShelvesNeverAsksForThem() throws Exception {
+        videoLibraries();
+        api.responses.put("librarySurface phone", SHELVES);
+        cap.call(new JSONObject().put("op", "library").put("surface", "phone"));
+        assertFalse(api.calls.contains("librarySurface phone"));
+    }
+
+    @Test public void aShelfLevelIsReadByTheShelfRouteAndPaged() throws Exception {
+        api.responses.put("libraryShelf films 50 0", "{\"items\":[{\"id\":\"plex:10\",\"title\":\"An Album\",\"itemType\":\"container\"}]}");
+        JSONObject body = cap.call(new JSONObject().put("op", "shelf").put("key", "films")).body;
+        assertEquals("c:shelf:films", body.getString("parent"));
+        // Each item keeps its own source id: a tap goes deeper by that source's own browse.
+        assertEquals("c:plex:10", body.getJSONArray("items").getJSONObject(0).getString("id"));
+        assertTrue(api.calls.contains("libraryShelf films 50 0"));
+        assertFalse("never the list route", api.calls.stream().anyMatch(c -> c.startsWith("list shelf:")));
+        assertEquals(400, cap.call(new JSONObject().put("op", "shelf").put("key", "")).status);
+    }
+
     @Test public void aVideoLevelIsAskedAsVideoAndTheAudioLevelOfTheSameIdStaysAudio() throws Exception {
         api.responses.put("list plex:library/sections/3/all 50 0", "{\"total\":1,\"items\":[{\"id\":\"plex:101\",\"title\":\"Sample Film\","
                 + "\"itemType\":\"leaf\",\"type\":\"movie\",\"year\":2011,\"duration\":6120,\"play\":{\"contentId\":\"plex:101\"}}]}");

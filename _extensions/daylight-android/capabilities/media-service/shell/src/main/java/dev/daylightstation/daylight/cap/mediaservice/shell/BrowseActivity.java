@@ -501,6 +501,7 @@ public final class BrowseActivity extends Activity {
         main.removeCallbacks(retryTimer);
         if (mini != null) mini.release();   // null: the page gave way to its one season in onCreate (OneSeason)
         io.shutdownNow();
+        shelfArt.shutdownNow();
         searchIo.shutdownNow();
         letSearchGo();
         cancelIo.shutdown();
@@ -865,6 +866,12 @@ public final class BrowseActivity extends Activity {
             resultsLp.setMarginEnd(-dp(ListItem.FLAT_INSET_DP));
         }
         column.addView(results, resultsLp);
+        if (MODE_LIBRARY.equals(mode)) {
+            // The Library's tiles (phone 395), drawn in place of the rows when home answers with shelves.
+            shelvesBox = new LinearLayout(this);
+            shelvesBox.setOrientation(LinearLayout.VERTICAL);
+            column.addView(shelvesBox, new LinearLayout.LayoutParams(-1, -2));
+        }
         keyed = new dev.daylightstation.daylight.shellkit.KeyedRows<>(results, new dev.daylightstation.daylight.shellkit.KeyedRows.Rows<JSONObject>() {
             @Override public String key(JSONObject n) { return n.optString("id"); }
             @Override public String signature(JSONObject n) { return n.toString() + "|" + bookSignature(n) + "|" + isPlayingRow(n) + "|" + seasonFocus.equals(n.optString("id")); }
@@ -1362,9 +1369,193 @@ public final class BrowseActivity extends Activity {
         return slot;
     }
 
+    /** The Library page's tiles (phone 395); null on any other page. */
+    private LinearLayout shelvesBox;
+    /** The last shelves answer drawn, so the same answer again redraws nothing. */
+    private String shelvesDrawn = "";
+    /** The pictures of the tiles load here, off the level's own thread. */
+    private final ExecutorService shelfArt = Executors.newFixedThreadPool(2);
+    /** The Library's last shelves answer, kept for the next open. */
+    private static final String SHELVES_KEY = "libShelves";
+
+    private boolean shelvesShown() { return shelvesBox != null && shelvesBox.getChildCount() > 0; }
+
+    /**
+     * The Library as tiles (phone 395; LibraryTiles, the payload's LibraryShelves): a small heading over each group
+     * (Watch, Listen, Read, Learn, Photos &amp; home video, Other), its shelves as square tiles two across (the
+     * shelf's art, else a mosaic of its newest covers, else its kind's glyph) with the title and word under each,
+     * then "Your lists" as a lighter band of chips. A tile opens the shelf's level ("c:shelf:&lt;key&gt;").
+     */
+    private void drawShelves(JSONObject answer, boolean fresh) {
+        if (shelvesBox == null) return;
+        JSONArray groups = answer.optJSONArray("groups");
+        JSONArray lists = answer.optJSONArray("lists");
+        String said = String.valueOf(groups) + "|" + lists;
+        int shelves = 0;
+        for (int g = 0; groups != null && g < groups.length(); g++) {
+            JSONArray s = groups.optJSONObject(g) == null ? null : groups.optJSONObject(g).optJSONArray("shelves");
+            shelves += s == null ? 0 : s.length();
+        }
+        if (fresh) UiTelemetry.event("Browse", "browse.library", new JSONObject(java.util.Map.of(
+                "source", "shelves", "groups", groups == null ? 0 : groups.length(), "shelves", shelves)));
+        clearResults();
+        rows.clear();
+        status.setText("");
+        status.setOnClickListener(null);
+        if (said.equals(shelvesDrawn) && shelvesShown()) return;
+        shelvesDrawn = said;
+        shelvesBox.removeAllViews();
+        shelvesBox.setVisibility(View.VISIBLE);
+        int contentPx = Math.max(dp(200), getResources().getDisplayMetrics().widthPixels - 2 * dp(16));
+        int side = LibraryTiles.tileWidth(Math.min(contentPx, dp(dev.daylightstation.daylight.shellkit.WindowClass.PAGE_MAX_DP)), dp(LibraryTiles.GAP_DP));
+        for (int g = 0; groups != null && g < groups.length(); g++) {
+            JSONObject group = groups.optJSONObject(g);
+            JSONArray tiles = group == null ? null : group.optJSONArray("shelves");
+            if (tiles == null || tiles.length() == 0) continue;
+            shelvesBox.addView(shelfHeading(group.optString("title")));
+            LibraryViews.Columns grid = new LibraryViews.Columns(this, LibraryTiles.COLUMNS, dp(LibraryTiles.GAP_DP));
+            for (int i = 0; i < tiles.length(); i++) {
+                JSONObject tile = tiles.optJSONObject(i);
+                if (tile != null) grid.addView(shelfTile(tile, side));
+            }
+            shelvesBox.addView(grid, new LinearLayout.LayoutParams(-1, -2));
+        }
+        if (lists != null && lists.length() > 0) {
+            shelvesBox.addView(shelfHeading("Your lists"));
+            int across = LibraryTiles.chipColumns(Math.round(contentPx / getResources().getDisplayMetrics().density));
+            LibraryViews.Columns chips = new LibraryViews.Columns(this, across, dp(Space.S));
+            for (int i = 0; i < lists.length(); i++) {
+                JSONObject l = lists.optJSONObject(i);
+                if (l != null) chips.addView(listChip(l));
+            }
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.bottomMargin = dp(Space.L);
+            shelvesBox.addView(chips, lp);
+        }
+    }
+
+    /** A group's heading: home's section style (the "Continue" heading's). */
+    private TextView shelfHeading(String title) {
+        TextView h = t.text(this, title, Type.TITLE, t.ink, false);
+        h.setPadding(0, dp(Space.L), 0, dp(Space.S));
+        if (android.os.Build.VERSION.SDK_INT >= 28) h.setAccessibilityHeading(true);
+        return h;
+    }
+
+    /** One shelf: the square (art, mosaic or glyph), the title and the word; a tap opens its level. */
+    private View shelfTile(JSONObject tile, int side) {
+        final String title = tile.optString("title"), word = tile.optString("word"), art = tile.optString("art", "");
+        final float corner = t.radius(Radius.SMALL);
+        LinearLayout cell = new LinearLayout(this);
+        cell.setOrientation(LinearLayout.VERTICAL);
+        LibraryViews.Square square = new LibraryViews.Square(this);
+        square.setClipToOutline(true);
+        square.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override public void getOutline(View v, android.graphics.Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), corner); }
+        });
+        org.json.JSONArray covers = tile.optJSONArray("covers");
+        int n = covers == null ? 0 : Math.min(4, covers.length());
+        if (!art.isEmpty()) {
+            // The emblem sits on the page's own colour: no fill, no scrim of ours under it.
+            ImageView pic = new ImageView(this);
+            pic.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            square.addView(pic, new android.widget.FrameLayout.LayoutParams(-1, -1));
+            String url = LibraryTiles.sized(art, side);
+            loadShelfArt(url, side, b -> pic.setImageBitmap(b));
+        } else if (n > 0) {
+            square.setBackground(t.round(t.surface, Radius.SMALL));
+            LibraryViews.Mosaic mosaic = new LibraryViews.Mosaic(this, n);
+            square.addView(mosaic, new android.widget.FrameLayout.LayoutParams(-1, -1));
+            for (int i = 0; i < n; i++) {
+                final int at = i;
+                loadShelfArt(covers.optString(i), Math.max(1, side / (n == 1 ? 1 : 2)) * 2, b -> mosaic.set(at, b));
+            }
+        } else {
+            ImageView glyph = new ImageView(this);
+            dev.daylightstation.daylight.shellkit.CoverGlyph.behind(glyph, t,
+                    dev.daylightstation.daylight.shellkit.CoverGlyph.Kind.valueOf(LibraryTiles.glyph(tile.optString("kind", null))), side, corner);
+            square.addView(glyph, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        }
+        cell.addView(square, new LinearLayout.LayoutParams(-1, -2));
+        TextView name = t.text(this, title, Type.LABEL, t.ink, true);
+        name.setSingleLine(true);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        name.setPadding(0, dp(LibraryTiles.TEXT_GAP_DP), 0, 0);
+        cell.addView(name);
+        if (!word.isEmpty()) {
+            TextView w = t.text(this, word, Type.CAPTION, t.inkMuted, false);
+            w.setSingleLine(true);
+            w.setEllipsize(TextUtils.TruncateAt.END);
+            cell.addView(w);
+        }
+        cell.setContentDescription(LibraryTiles.spoken(title, word));
+        // The ripple and the long-press tint keep to the tile's rounded shape (DaylightTheme.pressable's mask).
+        cell.setForeground(t.pressable(DaylightTheme.round(0x00000000, corner)));
+        UiTelemetry.tag(cell, "browse.shelf");
+        final String id = tile.optString("id"), pageKind = tile.optString("pageKind", "library");
+        cell.setOnClickListener(v -> {
+            UiTelemetry.event("Browse", "browse.shelf_open", new JSONObject(java.util.Map.of("shelf", tile.optString("key"))));
+            open(this, "level", id, pageKind, title, word, art);
+        });
+        return cell;
+    }
+
+    /** One of "Your lists": a small icon and the title in a light outlined chip, at least 48 dp tall. */
+    private View listChip(JSONObject list) {
+        final String title = list.optString("title"), id = list.optString("id");
+        LinearLayout chip = new LinearLayout(this);
+        chip.setGravity(Gravity.CENTER_VERTICAL);
+        chip.setMinimumHeight(dp(LibraryTiles.CHIP_MIN_DP));
+        chip.setPadding(dp(12), 0, dp(12), 0);
+        android.graphics.drawable.GradientDrawable outline = DaylightTheme.round(0x00000000, t.radius(Radius.SMALL));
+        outline.setStroke(Math.max(1, dp(1)), t.outline);
+        chip.setBackground(t.pressable(outline));
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(listIcon(LibraryTiles.icon(list.optString("icon", null))));
+        icon.setImageTintList(ColorStateList.valueOf(t.inkMuted));
+        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        chip.addView(icon, new LinearLayout.LayoutParams(dp(LibraryTiles.CHIP_ICON_DP), dp(LibraryTiles.CHIP_ICON_DP)));
+        TextView name = t.text(this, title, Type.LABEL, t.ink, false);
+        name.setSingleLine(true);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        name.setPadding(dp(8), 0, 0, 0);
+        chip.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+        chip.setContentDescription(title);
+        UiTelemetry.tag(chip, "browse.list_chip");
+        chip.setOnClickListener(v -> open(this, "level", id, "", title, "", ""));
+        return chip;
+    }
+
+    private static int listIcon(String name) {
+        switch (name) {
+            case "playlist": return dev.daylightstation.daylight.shellkit.R.drawable.daylight_ic_playlist;
+            case "timer": return dev.daylightstation.daylight.shellkit.R.drawable.daylight_ic_timer;
+            case "flag": return dev.daylightstation.daylight.shellkit.R.drawable.daylight_ic_flag;
+            default: return dev.daylightstation.daylight.shellkit.R.drawable.daylight_ic_list;
+        }
+    }
+
+    /** A tile's picture: from memory at once, else read off the main thread. */
+    private void loadShelfArt(String url, int px, java.util.function.Consumer<Bitmap> into) {
+        if (url == null || url.isEmpty()) return;
+        Bitmap hit = dev.daylightstation.daylight.shellkit.PlaylistArtwork.cached(url, px);
+        if (hit != null) { into.accept(hit); return; }
+        shelfArt.execute(() -> {
+            Bitmap b = dev.daylightstation.daylight.shellkit.PlaylistArtwork.load(url, px);
+            if (b != null) main.post(() -> { if (!isFinishing() && !isDestroyed()) into.accept(b); });
+        });
+    }
+
     private static String cacheKeyOf(String mode, String parent) { return MODE_LIBRARY.equals(mode) ? "lib" : "lvl|" + parent; }
 
     private void showCached() {
+        if (MODE_LIBRARY.equals(mode)) {
+            // The shelves home last answered draw at once; the old rows' cache only when there are none.
+            String shelves = prefs().getString(SHELVES_KEY, "");
+            if (!shelves.isEmpty()) {
+                try { drawShelves(new JSONObject(shelves), false); return; } catch (Exception unreadable) { /* the rows below */ }
+            }
+        }
         String cached = videoLevelKind() != null ? "" : prefs().getString(cacheKey(), "");
         if (cached.isEmpty()) {
             // Fixed-height placeholders, each the real row's height (a part page's compact row
@@ -1446,6 +1637,26 @@ public final class BrowseActivity extends Activity {
     private static boolean same(String a, String b) { return a == null ? b == null : a.equals(b); }
 
     private void answered(JSONObject answer, String reason) {
+        if ((answer == null || !answer.optBoolean("ok", false)) && shelvesShown()) {
+            // The Library's tiles stay as they were drawn; the line says the answer is the last one.
+            dev.daylightstation.daylight.shellkit.FailureWords.Cause cause = causeOf(answer, reason);
+            status.setText(dev.daylightstation.daylight.shellkit.FailureWords.head(cause) + " · showing the last answer");
+            return;
+        }
+        if (answer != null && answer.optBoolean("ok", false) && MODE_LIBRARY.equals(mode)) {
+            if (answer.has("groups")) {
+                prefs().edit().putString(SHELVES_KEY, answer.toString()).apply();
+                drawShelves(answer, true);
+                return;
+            }
+            // Home without shelves (an older home, 404) or away: the old rows, unchanged. A home that stopped
+            // answering shelves is not drawn from the last shelves again.
+            if (!answer.optBoolean("offline", false)) prefs().edit().remove(SHELVES_KEY).apply();
+            if (shelvesBox != null) { shelvesBox.removeAllViews(); shelvesBox.setVisibility(View.GONE); shelvesDrawn = ""; }
+            JSONArray legacy = answer.optJSONArray("items");
+            UiTelemetry.event("Browse", "browse.library", new JSONObject(java.util.Map.of(
+                    "source", "legacy", "groups", 0, "shelves", legacy == null ? 0 : legacy.length())));
+        }
         if (answer == null || !answer.optBoolean("ok", false)) {
             // Why home did not answer, in its own words (offline, not answering, not found,
             // refused). The last answer stays on show under it; with none, the page leads to
@@ -1952,10 +2163,8 @@ public final class BrowseActivity extends Activity {
     private void fillHeader() {
         headerBox.removeAllViews();
         headerBox.setPadding(0, dp(8), 0, dp(4));
-        if (MODE_LIBRARY.equals(mode)) {
-            headerBox.addView(t.text(this, "Everything the household keeps, by library.", Type.LABEL, t.inkMuted, false));
-            return;
-        }
+        // The Library has no header line (phone 395): its group headings say what it holds.
+        if (MODE_LIBRARY.equals(mode)) return;
         if (hymnPage()) headerBox.addView(hymnField(), new LinearLayout.LayoutParams(-1, -2));
         if (!detail()) return;
         if (videoLeafPage()) { itemHeader(); return; }

@@ -3144,10 +3144,28 @@ One screen, `BrowseActivity` (not exported), in three modes:
   `normalizeText`, which used to drop "&" and score "Snakes & Arrows" 0 for "snakes and
   arrows" although Plex returned it), Plex playlist titles (`PlexAdapter` `andFold`) and the
   phone's offline search (`Lookup.foldWords`).
-- **Library** (Play tab → Browse library): every audio Plex library, then the household's
-  list sources (Plex's audio playlists as **Playlists**, programs, watchlists, custom
-  lists). Offline: what is kept, "Offline · showing what's on this phone" (or "Home
-  isn't answering · …").
+- **Library** (Play tab → Browse library; owner, phone 395): a page of library tiles from
+  home's `GET /api/v1/library?surface=phone` (the payload's `library` op with `shelves: true`,
+  read by `LibraryShelves`; drawn by `LibraryTiles` and `LibraryViews`). A small heading over
+  each group (Watch, Listen, Read, Learn, Photos & home video, and a last Other for every
+  library no shelf names), home's section style. Under it the group's shelves as square tiles,
+  two across in the 16 dp margins with 12 dp between (158 dp at 360 dp, 184 dp at 412 dp),
+  rounded as the Continue cards: the shelf's art (a clay emblem on the app's own background,
+  asked at the tile's pixel width with `?w=`), else a mosaic of up to four of its newest covers
+  (4 a 2 x 2 grid, 3 a full-height half and two quarters, 2 two halves, 1 the whole square,
+  each centre-cropped, never stretched), else its kind's glyph; under the square the title
+  (label, ink, one line) and the word (caption, muted, one line; an Other tile has none).
+  TalkBack reads "Films, Evenings". A tap opens the shelf as a level titled with its name,
+  `c:shelf:<key>`, which the payload reads from `GET /api/v1/library/shelf/<key>?page=&take=`
+  (the `shelf` op answers the same); its items keep their own source ids, so going deeper is
+  each source's own browse, and paging is as any level's. The ripple keeps to the tile's
+  rounded shape. At the foot, **Your lists**: home's `lists` as light outlined chips (icon and
+  title, at least 48 dp tall, 2 to 4 across), each opening its list. No header line over the
+  page: the groups say what it holds. The last answer is kept and drawn at once on the next
+  open. A home without the route (404) or a failure gets the old rows, unchanged: every audio
+  Plex library, Movies and Shows, Read along, then the household's list sources. Offline:
+  what is kept, "Offline · showing what's on this phone". Logged as `browse.library {source:
+  shelves|legacy, groups, shelves}` and `browse.shelf_open {shelf}`.
 - **Places** (owner, 2026-12-11): devices.yml carries `preposition: "in" | "on"` beside
   `short_name`, and the phone says a device's place with one function,
   `shellkit.PlaceLabel`: the capitalized preposition and the short name (the configured one,

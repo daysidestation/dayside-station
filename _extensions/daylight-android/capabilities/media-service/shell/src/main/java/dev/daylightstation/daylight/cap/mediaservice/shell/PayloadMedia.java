@@ -206,7 +206,8 @@ final class PayloadMedia {
 
     /** The library's first level: the audio libraries and the household's list sources. */
     String library(long waitMs) throws Exception {
-        return port.call(new JSONObject().put("op", "library").put("surface", "phone").toString(), waitMs);
+        // Shelves when home has them (phone 395); the payload answers the old rows when it does not.
+        return port.call(new JSONObject().put("op", "library").put("surface", "phone").put("shelves", true).toString(), waitMs);
     }
 
     /** A car's voice search. The query goes to the payload as it came; the payload cuts and cleans it. */

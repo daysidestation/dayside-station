@@ -990,6 +990,13 @@ public final class MediaServiceCapability implements Capability {
             if ("lookup".equals(op)) return lookup(request);
             if ("lookup-cancel".equals(op)) return lookupCancel(request);
             if ("library".equals(op)) return library(request);
+            if ("shelf".equals(op)) {
+                // One page of a Library shelf (phone 395): the same answer as browsing its level, "c:shelf:<key>".
+                String key = Json.str(request, "key");
+                if (key.isEmpty() || !ContentId.valid(LibraryShelves.contentId(key))) return failure(400, "bad_request");
+                JSONObject asked = new JSONObject(request.toString()).put("parent", MediaId.container(LibraryShelves.contentId(key)));
+                return browse(asked);
+            }
             if ("parents".equals(op)) {
                 String cid = Json.str(request, "id");
                 if (!ContentId.valid(cid)) return failure(400, "bad_request");
@@ -1281,7 +1288,7 @@ public final class MediaServiceCapability implements Capability {
 
     private List<MediaNode> loadVideo(MediaId id, String levelKind, int pageSize) throws Exception {
         try {
-            JSONObject answer = "season".equals(levelKind) ? api.listExpanded(id.contentId, pageSize, id.skip) : api.list(id.contentId, pageSize, id.skip);
+            JSONObject answer = "season".equals(levelKind) ? api.listExpanded(id.contentId, pageSize, id.skip) : listOrShelf(id.contentId, pageSize, id.skip);
             List<MediaNode> nodes = BrowseTree.paged(BrowseTree.fromVideoList(answer, id.contentId, levelKind, backend), id.contentId, id.skip, pageSize);
             health.answered();
             videoIds.note(id.contentId);
@@ -1337,10 +1344,16 @@ public final class MediaServiceCapability implements Capability {
         } else if (id.kind == MediaId.Kind.AUDIO_LIST) {
             return BrowseTree.fromAudioQueue(api.queue(id.contentId), id.contentId, id.skip, pageSize, backend);
         } else {
-            return BrowseTree.paged(BrowseTree.fromList(api.list(id.contentId, pageSize, id.skip), id.contentId, backend),
+            return BrowseTree.paged(BrowseTree.fromList(listOrShelf(id.contentId, pageSize, id.skip), id.contentId, backend),
                     id.contentId, id.skip, pageSize);
         }
         return nodes.size() > pageSize ? new ArrayList<>(nodes.subList(0, pageSize)) : nodes;
+    }
+
+    /** A container's page from home: a Library shelf ("shelf:<key>") by the shelf route, any other by the list route. */
+    private JSONObject listOrShelf(String contentId, int take, int skip) throws Exception {
+        String shelf = LibraryShelves.keyOf(contentId);
+        return shelf != null ? api.libraryShelf(shelf, take, skip) : api.list(contentId, take, skip);
     }
 
     /** A long part (20 min or more) makes a collection a book: "parts", resumed, finished. */
@@ -3180,6 +3193,20 @@ public final class MediaServiceCapability implements Capability {
     private Outcome library(JSONObject request) throws Exception {
         // A caller that names no surface gets audio only (LibraryKinds.visibleIn); the phone names itself.
         final String surface = Json.str(request, "surface");
+        // The Library as shelves (phone 395), when the page asks for them and home has the route; a home
+        // without it (404) or a failure gets the old rows below, unchanged.
+        if (request.optBoolean("shelves", false)) {
+            try {
+                JSONObject page = LibraryShelves.parse(api.librarySurface(surface), backend);
+                health.answered();
+                return new Outcome(200, Replies.ok().put("groups", page.getJSONArray("groups")).put("lists", page.getJSONArray("lists"))
+                        .put("source", "shelves").put("offline", false));
+            } catch (MediaApi.Refused refused) {
+                if (core != null) core.shell().note("MEDIA", "library: no shelves (" + refused.status + "): the old rows");
+            } catch (Exception notNow) {
+                if (core != null) core.shell().note("MEDIA", "library: shelves failed: " + notNow.getClass().getSimpleName() + ": the old rows");
+            }
+        }
         // The text catalog (Read along, readalong spec 8.1) is asked beside the audio libraries;
         // a home without the route, a failure or a late answer leaves the section out.
         long askedAt = System.nanoTime();
@@ -3218,7 +3245,7 @@ public final class MediaServiceCapability implements Capability {
                 }
             }
             health.answered();
-            return new Outcome(200, Replies.ok().put("items", items).put("offline", false));
+            return new Outcome(200, Replies.ok().put("items", items).put("offline", false).put("source", "legacy"));
         } catch (Exception unreachable) {
             health.failed(clock.getAsLong());
             // What is kept, the text under Read along (readalong spec 8.3).

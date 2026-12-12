@@ -588,6 +588,14 @@ the shapes are the three radii, and Space, Motion and the window-class margins m
   pages}` on a settled swipe, and once every picture is chosen `home.continue.art {kind,
   count}` per kind (`still`, `backdrop`, `blurred`).
 - **Your playlists**: an `AdaptiveGrid` of covers.
+- **Library page** (Browse library; phone 395): square tiles two across (16 dp margins, a
+  12 dp gap), rounded as the Continue cards: the shelf's art, else a mosaic of up to four
+  covers (`LibraryTiles.cells`, each centre-cropped), else the kind's glyph; the title (label,
+  ink) and the word (caption, muted) under it, one line each. Group headings in home's section
+  style. "Your lists" under them as outlined chips (icon and title, at least 48 dp, 2 to 4
+  across), lighter than the tiles. The art's background (#121A18) is within 1.02:1 of the dark
+  page (#0F1916), so the square does not show its edge there; on the light theme (#F4F7F4) it
+  reads as a dark square.
 - **Browse library, Now playing, Drive playlists, Driving Radio, Capture status, the screens to
   remote-control, Freematics**: flat `ListItem`s in a list grid (one column on a phone, up to
   three on the tablet), so a row never stretches across a wide screen.
