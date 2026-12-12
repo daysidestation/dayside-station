@@ -8,3 +8,5 @@ export { describeMedia, positionOf } from './domain/media/describeMedia.mjs';
 export { launchSource, credit, treeNode, buildRelations, splitMakerNames, isCompilationOwner } from './domain/media/mediaRelations.mjs';
 export { artOf, shapeFromSize } from './domain/media/mediaArt.mjs';
 export { MediaDescriber, plainMediaDescriber } from './application/MediaDescriber.mjs';
+// The Library's shelf kinds laid over play_on_demand.library_kinds (media/library.yml).
+export { playOnDemandWithShelfKinds, mediaLibraryKinds } from './domain/library/library.mjs';

@@ -1,0 +1,136 @@
+import { describe, it, expect } from 'vitest';
+import {
+  canonicalLibraryId, sourceAddress, recentAddress, readLibraryConfig, withShelfKinds, librariesFromRoot,
+  otherShelves, pickCovers, sortShelfItems, shelfPage, shelfItemKind, playOnDemandWithShelfKinds, mediaLibraryKinds,
+} from './library.mjs';
+import { libraryKindsMap } from '../media/mediaKinds.mjs';
+
+const config = {
+  groups: [
+    { title: 'Watch', shelves: [
+      { key: 'films', title: 'Films', word: 'Pictures', kind: 'film', art: 'library/shelves/films.png', from: ['plex:3'] },
+      { key: 'serials', title: 'Serials', word: 'Episodes', kind: 'show', from: ['plex:library/sections/4/all', 'plex:9'] },
+    ] },
+    { title: 'Listen', shelves: [
+      { key: 'tunes', title: 'Tunes', kind: 'music', from: ['plex:5'] },
+      { key: 'songbook', title: 'Songbook', kind: 'songs', from: ['singalong:carols', 'singalong:rounds'] },
+    ] },
+  ],
+  hidden: ['plex:7'],
+  lists: [{ id: 'program:', title: 'Programs', icon: 'schedule' }, { title: 'No id' }],
+};
+
+describe('library ids', () => {
+  it('spells a Plex section one way and gives a bare source its colon', () => {
+    expect(canonicalLibraryId('plex:library/sections/6/all')).toBe('plex:6');
+    expect(canonicalLibraryId(' plex:6 ')).toBe('plex:6');
+    expect(canonicalLibraryId('immich')).toBe('immich:');
+    expect(canonicalLibraryId('abs:lib:aa-11')).toBe('abs:lib:aa-11');
+    expect(canonicalLibraryId('')).toBeNull();
+  });
+  it('lists a Plex section at its section path, never as a rating key', () => {
+    expect(sourceAddress('plex:6')).toEqual({ source: 'plex', localId: 'library/sections/6/all' });
+    expect(sourceAddress('abs:lib:aa-11')).toEqual({ source: 'abs', localId: 'lib:aa-11' });
+    expect(sourceAddress('immich:')).toEqual({ source: 'immich', localId: '' });
+    expect(recentAddress('plex:6').localId).toBe('library/sections/6/all?sort=addedAt:desc');
+    expect(recentAddress('immich:')).toBeNull();
+  });
+});
+
+describe('readLibraryConfig', () => {
+  it('keeps groups and shelves in the order they are written', () => {
+    const library = readLibraryConfig(config);
+    expect(library.groups.map((g) => g.title)).toEqual(['Watch', 'Listen']);
+    expect(library.groups[0].shelves.map((s) => s.key)).toEqual(['films', 'serials']);
+    expect(library.groups[0].shelves[1].from).toEqual(['plex:4', 'plex:9']);
+    expect(library.groups[1].shelves[0]).toMatchObject({ word: null, art: null, kind: 'music' });
+  });
+  it('drops a list without an id, a repeated key, a bad kind, art outside the folder and a hidden source, and says so', () => {
+    const library = readLibraryConfig({
+      groups: [{ title: 'G', shelves: [
+        { key: 'a', title: 'A', kind: 'pictures', art: '../secret.png', from: ['plex:1', 'plex:7'] },
+        { key: 'a', title: 'Again', from: [] },
+        { key: 'bad key', title: 'B' },
+      ] }],
+      hidden: ['plex:7'],
+      lists: [{ title: 'No id' }],
+    });
+    expect(library.groups[0].shelves).toHaveLength(1);
+    expect(library.groups[0].shelves[0]).toMatchObject({ kind: null, art: null, from: ['plex:1'] });
+    expect(library.lists).toEqual([]);
+    expect(library.problems.join('\n')).toMatch(/pictures.*not a media kind/);
+    expect(library.problems.join('\n')).toMatch(/used twice/);
+    expect(library.problems.join('\n')).toMatch(/hidden/);
+  });
+  it('reads a missing config as an empty library', () => {
+    expect(readLibraryConfig(null)).toEqual({ groups: [], hidden: [], lists: [], problems: [] });
+  });
+});
+
+describe('shelf kinds over library_kinds', () => {
+  it('a shelf kind wins for its sections; library_kinds answers for the rest', () => {
+    const merged = withShelfKinds({ 4: 'film', 'Old Reels': 'clip', 11: 'course' }, config);
+    expect(merged).toEqual({ 'Old Reels': 'clip', 11: 'course', 3: 'film', 4: 'show', 9: 'show', 5: 'music' });
+  });
+  it('leaves library_kinds as it was when no shelf has a kind', () => {
+    const kinds = { 4: 'film' };
+    expect(withShelfKinds(kinds, { groups: [] })).toBe(kinds);
+  });
+  it('play_on_demand comes back the same object for the same config', () => {
+    const media = { play_on_demand: { library_kinds: { 11: 'course' }, default_terms: { x: 1 } }, library: config };
+    const first = playOnDemandWithShelfKinds(media);
+    expect(first).toBe(playOnDemandWithShelfKinds(media));
+    expect(first.default_terms).toEqual({ x: 1 });
+    expect(mediaLibraryKinds(media)).toMatchObject({ 11: 'course', 4: 'show' });
+    const plain = { play_on_demand: { library_kinds: { 11: 'course' } } };
+    expect(playOnDemandWithShelfKinds(plain)).toBe(plain.play_on_demand);
+  });
+  it('an item keeps its own label or declared kind; otherwise the shelf decides', () => {
+    const kinds = libraryKindsMap({});
+    expect(shelfItemKind({ metadata: { labels: ['kind:course'] } }, kinds, 'film')).toBe('course');
+    expect(shelfItemKind({ metadata: { mediaKind: 'hymns' } }, kinds, 'songs')).toBe('hymns');
+    expect(shelfItemKind({ metadata: { defaultKind: 'show' } }, kinds, 'film')).toBe('film');
+    expect(shelfItemKind({ metadata: { defaultKind: 'show' } }, kinds, null)).toBe('show');
+  });
+});
+
+describe('Other', () => {
+  const roots = [
+    ...librariesFromRoot('plex', [
+      { id: 'plex:library/sections/3/all', title: 'Films', itemType: 'container', metadata: { sectionId: '3', defaultKind: 'film' } },
+      { id: 'plex:library/sections/7/all', title: 'Workouts', itemType: 'container', metadata: { sectionId: '7' } },
+      { id: 'plex:library/sections/12/all', title: 'Radio Plays', itemType: 'container', metadata: { sectionId: '12', librarySectionTitle: 'Radio Plays', defaultKind: 'music' } },
+    ]),
+    { id: 'harbor:', title: 'harbor', item: null },
+  ];
+  it('holds every library no shelf names and hidden does not list, with its own title', () => {
+    const other = otherShelves(roots, readLibraryConfig(config), { 'Radio Plays': 'book' });
+    expect(other).toEqual([
+      { key: 'plex:12', title: 'Radio Plays', word: null, kind: 'book', art: null, from: ['plex:12'] },
+      { key: 'harbor:', title: 'harbor', word: null, kind: null, art: null, from: ['harbor:'] },
+    ]);
+  });
+});
+
+describe('covers, sort and paging', () => {
+  it('takes covers in turn from each source, four at most', () => {
+    expect(pickCovers([['a1', 'a2', 'a3'], ['b1'], []])).toEqual(['a1', 'b1', 'a2', 'a3']);
+    expect(pickCovers([['a', 'b', 'c', 'd', 'e']])).toHaveLength(4);
+  });
+  it('sorts by sort title, then title without a leading article', () => {
+    const sorted = sortShelfItems([
+      { id: 'x:1', title: 'The Zephyr' },
+      { id: 'x:2', title: 'apple orchard' },
+      { id: 'x:3', title: 'Mill Road', metadata: { titleSort: 'Ahead' } },
+      { id: 'x:4', title: 'Volume 10' },
+      { id: 'x:5', title: 'Volume 9' },
+    ]);
+    expect(sorted.map((i) => i.id)).toEqual(['x:3', 'x:2', 'x:5', 'x:4', 'x:1']);
+  });
+  it('reads page from 1, or skip, and holds take to 200', () => {
+    expect(shelfPage({})).toEqual({ skip: 0, take: 60, page: 1 });
+    expect(shelfPage({ page: '3', take: '10' })).toEqual({ skip: 20, take: 10, page: 3 });
+    expect(shelfPage({ skip: '20', take: '10' })).toEqual({ skip: 20, take: 10, page: 3 });
+    expect(shelfPage({ take: '5000', page: 'x' })).toEqual({ skip: 0, take: 200, page: 1 });
+  });
+});

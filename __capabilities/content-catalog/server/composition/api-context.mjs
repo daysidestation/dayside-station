@@ -18,6 +18,10 @@ import { isMediaSearchable } from "../application/services/isMediaSearchable.mjs
 import path from "path";
 import { ContentDiscoveryService } from "../application/services/ContentDiscoveryService.mjs";
 import { ListBrowseService } from "../application/services/ListBrowseService.mjs";
+import { LibraryService } from "../application/LibraryService.mjs";
+import { FilesystemLibraryArtLocator } from "../adapters/FilesystemLibraryArtLocator.mjs";
+import { createLibraryRouter } from "../api/library.mjs";
+import { mediaLibraryKinds } from "../domain/library/library.mjs";
 import { generatePlaceholderImage } from "#rendering/placeholder/placeholderImage.mjs";
 import { NodePromiseDeadline } from "#adapters/scheduling/NodePromiseDeadline.mjs";
 import { LegacyLocalContentRepository } from "../adapters/LegacyLocalContentRepository.mjs";
@@ -165,3 +169,34 @@ export { ContentSequenceService } from "../application/services/ContentSequenceS
 // Content Segments admin: the router and its surround sidecar writer, wired by installed composition.
 export { createAdminContentSegmentsRouter } from "../api/admin/contentSegments.mjs";
 export { YamlSurroundSegmentWriter } from "../adapters/persistence/YamlSurroundSegmentWriter.mjs";
+
+/**
+ * The Library page (`/api/v1/library`): the media config's `library` shelves
+ * (media/library.yml), read per call so a config reload applies. Shelf art is
+ * looked up under the media image folder.
+ */
+export function createLibraryApi({ contentCatalog, listBrowse, mediaDescriber = null, configService, imgBasePath = null, viewerForRequest, logger }) {
+  const libraryLogger = logger?.child?.({ module: 'library' }) ?? logger;
+  const libraryService = new LibraryService({
+    contentCatalog,
+    listBrowse,
+    readMediaConfig: () => configService?.getHouseholdAppConfig?.(null, 'media') ?? null,
+    artLocator: imgBasePath ? new FilesystemLibraryArtLocator({ imgBasePath }) : null,
+    deadline: new NodePromiseDeadline(),
+    logger: libraryLogger,
+  });
+  return {
+    libraryService,
+    libraryRouter: createLibraryRouter({ libraryService, listBrowse, mediaDescriber, viewerForRequest, logger: libraryLogger }),
+  };
+}
+
+/**
+ * A reader of `play_on_demand.library_kinds` with the Library's shelf kinds laid
+ * over it, for wiring outside this capability (prewarm's queue service).
+ * @param {Object} configService
+ * @returns {() => Object|null}
+ */
+export function libraryKindsReader(configService) {
+  return () => mediaLibraryKinds(configService?.getHouseholdAppConfig?.(null, 'media'));
+}

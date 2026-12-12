@@ -1,0 +1,204 @@
+import { describe, it, expect, vi } from 'vitest';
+import { LibraryService } from './LibraryService.mjs';
+
+// A made-up household: two Plex sections on shelves, one hidden, one nobody named;
+// a sing-along source with two sets; an Immich-like gallery; a story server that is down.
+const section = (key, title, extra = {}) => ({
+  id: `plex:library/sections/${key}/all`, title, itemType: 'container',
+  metadata: { sectionId: String(key), librarySectionTitle: title, ...extra },
+});
+const leaf = (id, title, thumb = `/thumb/${id}`) => ({ id, title, thumbnail: thumb, itemType: 'container', metadata: {} });
+
+function fakeCatalog({ down = new Set(), slow = new Set() } = {}) {
+  const roots = {
+    plex: [section(3, 'Picture Shows', { defaultKind: 'film' }), section(4, 'Serials'), section(7, 'Workouts'), section(12, 'Radio Plays', { defaultKind: 'music' })],
+    singalong: [leaf('singalong:carols', 'Carols'), leaf('singalong:rounds', 'Rounds')],
+    stories: [leaf('stories:lib:s1', 'Story Shelf')],
+  };
+  const lists = {
+    'plex:library/sections/3/all?sort=addedAt:desc': { items: [leaf('plex:31', 'Newest'), leaf('plex:32', 'Newer')], total: 2 },
+    'plex:library/sections/4/all?sort=addedAt:desc': { items: [leaf('plex:41', 'Serial One')], total: 1 },
+    'plex:library/sections/12/all?sort=addedAt:desc': { items: [leaf('plex:121', 'Play')], total: 1 },
+    'singalong:carols': [leaf('singalong:carols/1', 'Joyful Bells'), leaf('singalong:carols/2', 'Winter Lantern')],
+    'singalong:rounds': [leaf('singalong:rounds/1', 'Row the Skiff')],
+    'harbor:': [leaf('harbor:album-1', 'Lake Day'), leaf('harbor:album-2', 'Snow Fort')],
+  };
+  const calls = [];
+  return {
+    calls,
+    hasSource: (s) => ['plex', 'singalong', 'harbor', 'stories'].includes(s),
+    resolveSource: (source, localId) => ({ source, localId }),
+    sourcesByCategory: (c) => (c === 'gallery' ? ['harbor'] : []),
+    async getListPage(_res, ref, page) {
+      calls.push(['page', ref, page]);
+      if ([...down].some((d) => ref.startsWith(d))) throw new Error('connection refused');
+      if ([...slow].some((d) => ref.startsWith(d))) return new Promise(() => {});
+      return lists[ref] ?? null;
+    },
+    async getList(res, ref) {
+      calls.push(['list', ref]);
+      if ([...down].some((d) => ref.startsWith(d))) throw new Error('connection refused');
+      if ([...slow].some((d) => ref.startsWith(d))) return new Promise(() => {});
+      if (!res.localId) return roots[res.source] ?? [];
+      return lists[ref] ?? [];
+    },
+  };
+}
+
+const media = (library, libraryKinds = {}) => ({ play_on_demand: { library_kinds: libraryKinds }, library });
+const libraryConfig = {
+  groups: [
+    { title: 'Watch', shelves: [
+      { key: 'films', title: 'Films', word: 'Pictures', kind: 'film', art: 'library/shelves/films.png', from: ['plex:3'] },
+      { key: 'serials', title: 'Serials', word: 'Episodes', kind: 'show', art: 'library/shelves/missing.png', from: ['plex:4'] },
+    ] },
+    { title: 'Sing', shelves: [
+      { key: 'songbook', title: 'Songbook', word: 'Sing', kind: 'songs', from: ['singalong:carols', 'singalong:rounds'] },
+      { key: 'tales', title: 'Tales', word: 'Stories', kind: 'book', from: ['stories:lib:s1'] },
+    ] },
+  ],
+  hidden: ['plex:7'],
+  lists: [{ id: 'program:', title: 'Programs', icon: 'schedule' }],
+};
+
+const deadline = { run: (work, { timeoutMs, message }) => Promise.race([work, new Promise((_, reject) => setTimeout(() => reject(new Error(message)), timeoutMs))]) };
+const logger = () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn() });
+
+function service({ catalog = fakeCatalog(), config = media(libraryConfig), listBrowse = { browse: vi.fn() }, now = { t: 0 }, log = logger() } = {}) {
+  return {
+    catalog, listBrowse, now, log,
+    svc: new LibraryService({
+      contentCatalog: catalog, listBrowse, readMediaConfig: () => config,
+      artLocator: { exists: (p) => p === 'library/shelves/films.png' },
+      deadline, clock: () => now.t, logger: log, timeouts: { sourceMs: 30, shelfMs: 30 },
+    }),
+  };
+}
+
+describe('LibraryService.overview', () => {
+  it('keeps the groups and shelves in their configured order, Other last, and the lists', async () => {
+    const { svc } = service();
+    const answer = await svc.overview({ surface: 'phone' });
+    expect(answer.groups.map((g) => g.title)).toEqual(['Watch', 'Sing', 'Other']);
+    expect(answer.groups[0].shelves.map((s) => s.key)).toEqual(['films', 'serials']);
+    expect(answer.groups[1].shelves.map((s) => s.key)).toEqual(['songbook', 'tales']);
+    expect(answer.lists).toEqual([{ id: 'program:', title: 'Programs', icon: 'schedule' }]);
+  });
+
+  it('Other holds the unnamed libraries with their own titles, never a hidden one', async () => {
+    const { svc } = service();
+    const other = (await svc.overview()).groups.at(-1).shelves;
+    expect(other.map((s) => s.key)).toEqual(['plex:12', 'harbor:']);
+    expect(other[0]).toMatchObject({ title: 'Radio Plays', word: null, art: null, kind: 'music', covers: ['/thumb/plex:121'], count: 1 });
+    expect(other.map((s) => s.key)).not.toContain('plex:7');
+  });
+
+  it('art that exists is a static image url with no covers; art that does not falls back to covers', async () => {
+    const { svc } = service();
+    const [films, serials] = (await svc.overview()).groups[0].shelves;
+    expect(films).toEqual({ key: 'films', title: 'Films', word: 'Pictures', kind: 'film', art: '/api/v1/static/img/library/shelves/films.png', covers: [], count: 2 });
+    expect(serials).toMatchObject({ art: null, covers: ['/thumb/plex:41'], count: 1 });
+  });
+
+  it('a shelf with several sources draws its covers from each in turn', async () => {
+    const { svc } = service();
+    const songbook = (await svc.overview()).groups[1].shelves[0];
+    expect(songbook.covers).toEqual(['/thumb/singalong:carols/1', '/thumb/singalong:rounds/1', '/thumb/singalong:carols/2']);
+    expect(songbook.count).toBe(3);
+  });
+
+  it('a source that is down leaves its shelf on the page without covers, and is logged', async () => {
+    const { svc, log } = service({ catalog: fakeCatalog({ down: new Set(['stories:']) }) });
+    const tales = (await svc.overview()).groups[1].shelves[1];
+    expect(tales).toEqual({ key: 'tales', title: 'Tales', word: 'Stories', kind: 'book', art: null, covers: [] });
+    expect(log.warn).toHaveBeenCalledWith('library.source_failed', expect.objectContaining({ shelf: 'tales', id: 'stories:lib:s1' }));
+  });
+
+  it('a source that hangs is cut off at its deadline and the page still answers', async () => {
+    const { svc, log } = service({ catalog: fakeCatalog({ slow: new Set(['plex:library/sections/4']) }) });
+    const serials = (await svc.overview()).groups[0].shelves[1];
+    expect(serials).toMatchObject({ key: 'serials', art: null, covers: [] });
+    expect(log.warn).toHaveBeenCalledWith('library.source_failed', expect.objectContaining({ id: 'plex:4', error: expect.stringMatching(/timeout/) }));
+  });
+
+  it('keeps covers about ten minutes and a failure about thirty seconds', async () => {
+    const catalog = fakeCatalog({ down: new Set(['stories:']) });
+    const { svc, now } = service({ catalog });
+    await svc.overview();
+    const reads = () => catalog.calls.filter(([, ref]) => ref === 'plex:library/sections/3/all?sort=addedAt:desc').length;
+    const storyReads = () => catalog.calls.filter(([, ref]) => ref === 'stories:lib:s1').length;
+    now.t = 60_000;
+    await svc.overview();
+    expect(reads()).toBe(1);
+    expect(storyReads()).toBe(2);
+    now.t = 11 * 60_000;
+    await svc.overview();
+    expect(reads()).toBe(2);
+  });
+
+  it('a library config that is missing gives an empty page with every library under Other', async () => {
+    const { svc } = service({ config: {} });
+    const answer = await svc.overview();
+    expect(answer.lists).toEqual([]);
+    expect(answer.groups.map((g) => g.title)).toEqual(['Other']);
+    expect(answer.groups[0].shelves.map((s) => s.key)).toEqual(['plex:3', 'plex:4', 'plex:7', 'plex:12', 'singalong:carols', 'singalong:rounds', 'harbor:']);
+  });
+});
+
+describe('LibraryService.shelf', () => {
+  const found = (items) => ({ kind: 'found', items, containerInfo: null, info: null, sourceResult: null });
+
+  it('a one-source shelf is browsed as the list route browses it, with the page window', async () => {
+    const listBrowse = { browse: vi.fn(async () => found([leaf('plex:31', 'Newest')])) };
+    const { svc } = service({ listBrowse });
+    const answer = await svc.shelf('films', { query: { page: '2', take: '10' } });
+    expect(answer.mode).toBe('single');
+    expect(listBrowse.browse).toHaveBeenCalledWith(expect.objectContaining({
+      source: 'plex', localId: 'library/sections/3/all', page: { skip: 10, take: 10 },
+    }));
+  });
+
+  it('a shelf with several sources is one list by title, paged', async () => {
+    const lists = {
+      carols: [leaf('singalong:carols/2', 'Winter Lantern'), leaf('singalong:carols/1', 'The Joyful Bells')],
+      rounds: [leaf('singalong:rounds/1', 'Row the Skiff'), leaf('singalong:rounds/2', 'Apple Tree')],
+    };
+    const listBrowse = { browse: vi.fn(async ({ localId }) => found(lists[localId])) };
+    const { svc } = service({ listBrowse });
+    const first = await svc.shelf('songbook', { query: { take: '3' } });
+    expect(first).toMatchObject({ mode: 'merged', total: 4, unavailable: [], page: { page: 1, take: 3, skip: 0 } });
+    expect(first.items.map((i) => i.title)).toEqual(['Apple Tree', 'The Joyful Bells', 'Row the Skiff']);
+    const second = await svc.shelf('songbook', { query: { take: '3', page: '2' } });
+    expect(second.items.map((i) => i.id)).toEqual(['singalong:carols/2']);
+    expect(listBrowse.browse).toHaveBeenCalledTimes(2);
+  });
+
+  it('a source that fails is named in unavailable and the rest still answer', async () => {
+    const listBrowse = { browse: vi.fn(async ({ localId }) => {
+      if (localId === 'rounds') throw new Error('gone');
+      return found([leaf('singalong:carols/1', 'Joyful Bells')]);
+    }) };
+    const { svc, log } = service({ listBrowse });
+    const answer = await svc.shelf('songbook');
+    expect(answer.items.map((i) => i.id)).toEqual(['singalong:carols/1']);
+    expect(answer.unavailable).toEqual(['singalong:rounds']);
+    expect(log.warn).toHaveBeenCalledWith('library.shelf_source_failed', expect.objectContaining({ id: 'singalong:rounds' }));
+  });
+
+  it('an Other library answers by its content id; an unknown key is null', async () => {
+    const listBrowse = { browse: vi.fn(async () => found([])) };
+    const { svc } = service({ listBrowse });
+    expect((await svc.shelf('plex:12')).shelf).toMatchObject({ title: 'Radio Plays', from: ['plex:12'] });
+    expect(await svc.shelf('plex:7')).toBeNull();
+    expect(await svc.shelf('nope')).toBeNull();
+  });
+
+  it('the shelf kind applies to items that do not declare their own', () => {
+    const { svc } = service();
+    const shelf = { kind: 'songs' };
+    expect(svc.itemKind({ metadata: {} }, shelf)).toBe('songs');
+    expect(svc.itemKind({ metadata: { mediaKind: 'hymns' } }, shelf)).toBe('hymns');
+    // A Plex item in a shelf's section takes the shelf's kind through library_kinds too.
+    expect(svc.itemKind({ metadata: { librarySectionID: '4' } }, null)).toBe('show');
+  });
+});
