@@ -246,6 +246,15 @@ public class NowPlayingFrameTest {
         assertFalse(src.contains("TruncateAt.MARQUEE"));
         assertFalse(src.contains("title.setSelected(true)"));
         assertEquals(2, NowPlayingFrame.TITLE_LINES);
+        // Phone 397: one-line and two-line titles at track changes moved the context line 26 dp.
+        int line = 78;   // 26 dp at 3 px/dp
+        assertEquals(NowPlayingFrame.titlePx(1, line, true), NowPlayingFrame.titlePx(2, line, true));
+        assertEquals(2 * line, NowPlayingFrame.titlePx(1, line, true));
+        assertEquals("three lines are ellipsized to two", 2 * line, NowPlayingFrame.titlePx(3, line, true));
+        // So the block's text (context, title, artist) is the same height for both, and nothing in it moves.
+        int ctx = 57, artist = 66;
+        assertEquals(ctx + NowPlayingFrame.titlePx(1, line, true) + artist, ctx + NowPlayingFrame.titlePx(2, line, true) + artist);
+        assertEquals("a video's title takes what it says", line, NowPlayingFrame.titlePx(1, line, false));
     }
 
     /** Full bleed is the media's own (MediaShape), not the layout mode's alone: a cover is never laid out as video. */
