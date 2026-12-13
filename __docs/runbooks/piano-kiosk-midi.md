@@ -169,8 +169,10 @@ evidence.
 ## 4b. Stale GATT service cache: connected, never subscribed (2026-12-11/12)
 
 **Tell:** the JamCorder lists the tablet as a client with `"mtu": 23` and
-`"subscriptions": []`. The doctor says `ble-zombie` with `jamcorderSeesTablet: false`
-(the doctor counts only clients with a MIDI subscription, `Jamcorder.java`). The
+`"subscriptions": []`. The doctor says `ble-stale-cache`: the router lists at least one
+Bluetooth client and none has a MIDI subscription (`jamcorder` in `GET /doctor` reads
+`clients: 1`, `subscribed: 0`, `mtu: 23`). Without a router address the doctor cannot
+tell this from §4a and says `ble-zombie`. The
 tablet's `/status` says `ble.state: CONNECTED` and `gattConnected: true`. The
 JamCorder's own web page shows Bluetooth "Not Connected" with no peers. MIDI is dead
 in both directions.
@@ -202,9 +204,11 @@ the piano's echo back at once. The JamCorder, its routing and the piano were fin
 fault was the tablet's. This takes two minutes and ends the "is it the hardware"
 argument. Do not factory-reset the JamCorder: it was never the problem.
 
-**Cure, in this order:**
+**Cure, in this order.** `dd post /doctor/fix` does steps 1 and 3 for a `ble-stale-cache`
+(it starts at L1b, then L2 and L3) and `dd post /doctor/fix from=L4 confirm=1` does the
+last resort. By hand:
 
-1. Refresh the tablet's cached service table:
+1. Refresh the tablet's cached service table (the doctor's L1b):
    `dd post /midi/gatt refresh=1`. It opens a GATT client of the bridge's own, calls
    the hidden `BluetoothGatt.refresh()`, rediscovers, and answers the service list
    with `hasMidiService`. Then `dd post /forget` and `dd post /connect`.
@@ -214,14 +218,18 @@ argument. Do not factory-reset the JamCorder: it was never the problem.
    `WriteHold` fix in the payload stops the page's connect burst from causing it, so
    a `/forget` + `/connect` should now clear it. If the tablet's bond reads `none` in
    `dd get /bluetooth` and logcat shows `Encryption failed (5)`, re-pair with
-   `dd post /doctor/fix from=L3` as well.
+   `dd post /doctor/fix from=L3` as well. The doctor calls this verdict `ble-unbonded`
+   (a subscribed client, no echo, and no bond) and starts its fix at L3.
 4. `dd post /loopback` until it echoes.
 
 On 2026-12-12 the cure also needed `pm clear com.android.bluetooth` over USB ADB,
-which wipes every Bluetooth pairing and the stack's caches. That removes the speaker's
-pairing too: re-pair it with `dd post /bluetooth/connect '{"address":"<speaker>","profile":"audio"}'`
-after it is paired again. Try steps 1–4 first. `pm clear` needs the shell user, which
-the app cannot become (below).
+which wipes every Bluetooth pairing and the stack's caches. The doctor's L4 does the
+same without ADB (below). It removes the speaker's pairing too: L4 pairs the piano
+again and does not pair the speaker, and its fix result says `speakerNeedsPairing: true`
+when the speaker's bond is gone. Pair the speaker again from the panel or with
+`dd post /bluetooth/pair '{"address":"<speaker>","confirm":true}'` and then
+`dd post /bluetooth/connect '{"address":"<speaker>","profile":"audio"}'`. Try steps 1–4
+first. `pm clear` itself needs the shell user, which the app cannot become (below).
 
 **These did not work on the stale cache:** two tablet reboots, four Bluetooth off/on
 cycles, `/forget` + `/connect`, an L3 re-pair, parking the page, connecting with the
@@ -253,9 +261,13 @@ signed with the same key; a reinstall from scratch loses them and needs USB agai
 Permissions the shell can grant must also be declared in the app's manifest
 (`capabilities/debug-tools/shell/src/main/AndroidManifest.xml`).
 
-**Still needs a person or USB:** clearing the Bluetooth stack's data. A device owner
-can do it with `DevicePolicyManager.clearApplicationUserData` (Android 9+) on
-`com.android.bluetooth`; the app has no route for it yet (§8).
+**Clearing the Bluetooth stack's data** is the doctor's L4: `dd post /doctor/fix from=L4 confirm=1`.
+The app is device owner, and a device owner can call
+`DevicePolicyManager.clearApplicationUserData` (Android 9 or later) on
+`com.android.bluetooth`. L4 clears it, waits for the adapter to come back (turning it on
+if it does not), pairs the piano again and connects. It needs `confirm=1` because the
+speaker loses its pairing too. An app that is not device owner fails the rung with
+`not device owner`.
 
 ---
 
@@ -722,10 +734,33 @@ fresh `POST /loopback`, so a stale `outVerified` on `/status` cannot open or clo
   one is ever wanted. An unreadable activity counts as busy.
 - **The tablet doctor goes first.** While `/doctor` reports `fixing`, the supervisor does
   nothing: two radio bounces at once fight.
-- **The doctor no longer re-pairs by itself** (shell 45). Automatic fixes and the page's
-  Reconnect stop at L2. L3 (forget the Jamcorder and pair again) runs only from
-  `POST /doctor/fix?from=…`. Unattended, Android's pairing consent is never answered on
-  the kiosk, so every automatic L3 left the Jamcorder unpaired (five times on 2026-12-09).
+- **The doctor's ladder has five rungs.** `L1` drop the MIDI device and connect again;
+  `L1b` refresh the GATT cache (`/midi/gatt?refresh=1`), then forget and connect; `L2`
+  bounce the tablet's Bluetooth radio; `L3` forget the Jamcorder and pair again; `L4`
+  clear the Bluetooth stack's data (`DevicePolicyManager.clearApplicationUserData` on
+  `com.android.bluetooth`), wait for the adapter, pair the Jamcorder and connect. The
+  verdict picks the first rung: `ble-stale-cache` (linked, the Jamcorder lists a client,
+  none subscribed) starts at L1b; `ble-unbonded` (a subscribed client, no echo, no bond)
+  starts at L3; `ble-down` and `ble-zombie` start at L1.
+- **The doctor re-pairs only for a person** (shell 45). Automatic fixes stop at L2. A
+  person's fix (`POST /doctor/fix`, or Fix on the panel) runs from the verdict's first
+  rung through L3. L4 runs only when named (`from=L4`) and confirmed (`confirm=1`), and
+  it reports `speakerNeedsPairing` when the speaker's pairing went with the rest. For
+  `ble-unbonded` an automatic run does nothing and says `needs-a-person`. Unattended,
+  Android's pairing consent is never answered on the kiosk, so every automatic L3 left
+  the Jamcorder unpaired (five times on 2026-12-09).
+- **One repair lease per tablet.** The doctor's automatic fix (`doctor-auto`), a person's
+  fix (`doctor-person`), and the supervisor's link and speaker rungs (`backend-link`,
+  `backend-speaker`) each take the lease before they touch the radio.
+  `POST /doctor/lease?owner=&ttlMs=&rung=` takes or extends it and
+  `POST /doctor/lease/release?owner=` gives it up; `GET /doctor` shows it as `lease`. While
+  another owner holds it, `POST /connect`, `/forget`, `/midi/gatt` with `refresh=1` or
+  `write=`, and `POST /bluetooth/power`, `/pair`, `/unpair`, `/connect`, `/disconnect`
+  answer `409 {"code":"busy","lease":{…}}`. A caller acts under its own lease with
+  `lease=<owner>`, or overrides with `force=1`; both appear in the log as
+  `piano.link.lease` (`taken`, `extended`, `refused`, `preempted`, `released`, `expired`,
+  `forced`). A person pre-empts any owner, which tells an automatic owner to back off. With
+  no lease held every route works as before.
 - **Only approved devices, each in its role** (shell 48). `bluetooth.allowedMacs` in the
   device file is `midi=<Jamcorder>,audio=<speaker>`. The panel refuses to pair, connect or
   accept a pairing with anything else, and refuses a connect in the other role
@@ -807,14 +842,11 @@ reset), `one-way` (warn, the episode opened), `attempt`, `attempt-result`, `rung
   `IOException: unexpected end of stream`. Gaps are the shipper, not the device.
 - **The A2DP speaker reconnect loop** (3,781 reconnects, attempt every ~3s) is real
   and unexplained. Not this bug, but worth its own look.
-- **No remote way to clear the Bluetooth stack** (§4b). Needs a device-owner route
-  (`DevicePolicyManager.clearApplicationUserData` on `com.android.bluetooth`) and the
-  doctor using `/midi/gatt refresh=1` as a rung before L3.
-- **The doctor cannot see a stale cache.** `ble-zombie` covers both §4a and §4b. The
-  JamCorder's `subscriptions` and `mtu`, and the speed of service discovery, tell
-  them apart; the doctor reads only the subscription count.
-- **Three repairers, no owner.** The backend ladder, the tablet doctor and the
-  maintenance panel can all act on the link at once (§4b).
+- **L4 is untested on a tablet.** The rung needs the app to be device owner and Android 9
+  or later. Check `speakerNeedsPairing` in its result, and pair the speaker again.
+- **The lease covers the routes, not every caller.** The doctor's own Bluetooth rungs and
+  the page's `bluetoothCommand` do not go through the guarded HTTP routes, and the lease
+  is lost when the app restarts.
 
 ---
 

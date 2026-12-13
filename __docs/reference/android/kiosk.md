@@ -941,12 +941,15 @@ doctor"), from the subscribed top document only:
 
 | Method | Answers |
 |---|---|
-| `doctor()` | `{verdict, checkedAgoMs, incidentId, advice, fixing, lastFix: {seq, fixed, verdict, rung, reason, advice, after}}`, or null with no doctor |
+| `doctor()` | `{verdict, checkedAgoMs, incidentId, advice, fixing, lease, jamcorder, lastFix}`, or null with no doctor. `fixing` is the rung being applied (`check`, `L1`, `L1b`, `L2`, `L3`, `L4`, `page-resubscribe`, `page-reload`) or null. `lease` is `{owner, rung, startedAt, expiresAt}` or null. `jamcorder` is `{up, clients, subscribed, mtu}` or null before the first check. `lastFix` is `{seq, fixed, verdict, rung, reason, advice, after, steps: [{rung, fixed, ms, error}], speakerNeedsPairing?}` |
 | `checkDoctor()` | `true` when a check was queued; it answers at once |
-| `fixDoctor()` | `true` when a fix was queued; `false` while one waits. Read `doctor()` until `fixing` is false and `lastFix.seq` has changed |
+| `fixDoctor(from, confirm)` | A person's fix. `from` is null (the verdict picks the first rung; the run ends at L3) or one of `L1`, `L1b`, `L2`, `L3`, `L4`; `confirm` must be `true` for `L4`, which runs alone. `true` when the fix was queued; `false` when one waits, the rung is unknown or L4 is not confirmed. Read `doctor()` until `fixing` is null and `lastFix.seq` has changed |
+| `loopback()` | `{outVerified, lastEchoAgoMs, rttMs}` from the echo check (`-1` for no echo yet), or null with no link |
+| `probe()` | `true` when an echo probe was started off the UI thread; `false` while one runs or with no link. The result shows in the next `loopback()` |
+| `speaker()` | The speaker link's state: `{connected, proxyReady, bondState, lastError, reconnects}`, or null with no speaker link |
 | `maintenance(event, detail)` | Logs `piano.maintenance.<event>` (`opened`, `closed`, `action`) with the open incident; `detail` keeps only `action`, `state` and `tool` |
 
-The page's Repair button and Reconnect run `fixDoctor()`. When the verdict carries
+The page's Fix button runs `fixDoctor(null, false)`, and its deep fix `fixDoctor("L4", true)`. When the verdict carries
 `advice` (the piano is off USB, or the MIDI box is away), the page shows it in place
 of the connection banner, with nothing to press: no automatic fix applies to those
 layers. `startRepair` and `repairResult` are gone.
