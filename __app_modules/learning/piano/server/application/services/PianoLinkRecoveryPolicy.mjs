@@ -17,6 +17,13 @@
  *   3 instrumentPower  the instrument's smart plug off/on, which also re-enumerates
  *                      the instrument on the adapter's USB port; skipped without a plug
  *
+ * A silent piano (the tablet's doctor verdict `piano-silent`: the adapter counts the tablet's
+ * writes going out on USB and nothing coming in) is the one case where only rung 3 helps:
+ * the piano's USB output is stuck, and a Bluetooth cycle changes nothing. Rebooting the
+ * adapter is what silences the piano in the first place (2026-12-12). The ladder jumps
+ * straight to instrumentPower, within its usual caps and idle wait, and never runs
+ * linkCycle or adapterReset for it.
+ *
  * Before any rung, while the link is down, the supervisor checks the tablet points MIDI
  * at the device the device file names (and has it on); if not, it puts that back and
  * starts the ladder fresh. That is not a rung: it is never disruptive, and it runs even
@@ -75,9 +82,10 @@ export function linkPublicState(episode) {
 
 /**
  * @param {Object} episode
- * @param {{outVerified: boolean|null, pianoPower: 'on'|'off'|'unknown', bridgeUp: boolean, busy: boolean}} observation
+ * @param {{outVerified: boolean|null, pianoPower: 'on'|'off'|'unknown', bridgeUp: boolean, busy: boolean, silent?: boolean}} observation
  *   outVerified: the latest echo verdict (true = the instrument answered)
  *   busy: someone is playing, or the app is playing a take
+ *   silent: the tablet's doctor says the piano takes writes and sends nothing (`piano-silent`)
  * @param {number} now
  * @param {Object} [options]
  */
@@ -89,6 +97,7 @@ export function decideLink(episode, observation, now, options) {
     powerCycles: episode.powerCycles.filter((t) => now - t < HOUR_MS),
   };
   const { outVerified, pianoPower, bridgeUp, busy } = observation;
+  const silent = observation.silent === true;
 
   // Bridge down is the down episode's problem; an unknown verdict is no reading.
   if (!bridgeUp || typeof outVerified !== 'boolean') return { episode: ep, action: NONE };
@@ -130,24 +139,24 @@ export function decideLink(episode, observation, now, options) {
   if (ep.phase === 'ok') {
     const downTicks = ep.downTicks + 1;
     if (downTicks < cfg.debounceTicks) return { episode: { ...ep, downTicks, healthySince: null }, action: NONE };
-    return nextRung({ ...ep, downTicks, healthySince: null, phase: 'recovering', droppedAt: now }, busy, now, cfg, true);
+    return nextRung({ ...ep, downTicks, healthySince: null, phase: 'recovering', droppedAt: now }, busy, now, cfg, true, silent);
   }
   if (ep.phase === 'recovering') {
     if (now < ep.checkAt) return { episode: ep, action: NONE };
-    return nextRung(ep, busy, now, cfg, false);
+    return nextRung(ep, busy, now, cfg, false, silent);
   }
   // needs-help: stay quiet for the backoff, then try the whole ladder again.
   if (now - ep.gaveUpAt >= cfg.giveUpBackoffMs) {
-    return nextRung({ ...ep, phase: 'recovering', rung: 0 }, busy, now, cfg, false);
+    return nextRung({ ...ep, phase: 'recovering', rung: 0 }, busy, now, cfg, false, silent);
   }
   return { episode: ep, action: NONE };
 }
 
-function nextRung(ep, busy, now, cfg, opened) {
+function nextRung(ep, busy, now, cfg, opened, silent = false) {
   const skipped = [];
   for (let r = ep.rung + 1; r <= LINK_LADDER.length; r += 1) {
     const step = LINK_LADDER[r - 1];
-    const reason = skipReason(step, ep, cfg);
+    const reason = skipReason(step, ep, cfg, silent);
     if (reason) { skipped.push({ rung: r, action: step.action, reason }); continue; }
     if (step.disruptive && busy) {
       const busySince = ep.busySince ?? now;
@@ -165,13 +174,17 @@ function nextRung(ep, busy, now, cfg, opened) {
         adapterResets: step.action === 'adapterReset' ? [...ep.adapterResets, now] : ep.adapterResets,
         powerCycles: step.action === 'instrumentPower' ? [...ep.powerCycles, now] : ep.powerCycles,
       },
-      action: { type: 'attempt', step, opened, skipped },
+      action: {
+        type: 'attempt', step, opened, skipped,
+        ...(silent && step.action === 'instrumentPower' ? { reason: 'piano-silent' } : {}),
+      },
     };
   }
   return giveUp({ ...ep, rung: LINK_LADDER.length }, now, 'ladder-exhausted', skipped, opened);
 }
 
-function skipReason(step, ep, cfg) {
+function skipReason(step, ep, cfg, silent) {
+  if (silent && (step.action === 'linkCycle' || step.action === 'adapterReset')) return 'piano-silent';
   if (step.action === 'adapterReset') {
     if (!cfg.adapterResetAvailable) return 'adapter-cannot-reset';
     if (ep.adapterResets.length >= cfg.maxAdapterResetsPerHour) return 'adapter-reset-cap';

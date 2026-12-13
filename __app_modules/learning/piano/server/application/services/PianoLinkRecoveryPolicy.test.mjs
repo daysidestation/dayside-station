@@ -130,3 +130,37 @@ test('after giving up it tries again once the backoff passes', () => {
   assert.ok(attempts(actions).filter((a) => a === 'linkCycle').length >= 2);
   assert.equal(actions.filter((a) => a.type === 'gave-up' && a.notify).length, 1);
 });
+
+const SILENT = { ...DEAD, silent: true };
+
+test('a silent piano skips the link cycle and the adapter reset and powers the instrument at once', () => {
+  const { actions } = run([SILENT, SILENT]);
+  assert.equal(actions[1].type, 'attempt');
+  assert.equal(actions[1].step.action, 'instrumentPower');
+  assert.equal(actions[1].reason, 'piano-silent');
+  assert.deepEqual(actions[1].skipped.map((s) => [s.action, s.reason]), [['linkCycle', 'piano-silent'], ['adapterReset', 'piano-silent']]);
+});
+
+test('a silent piano never gets an adapter reset, even after the power cycle fails', () => {
+  const { actions } = run(Array(30).fill(SILENT));
+  assert.deepEqual(attempts(actions), ['instrumentPower']);
+  assert.ok(actions.some((a) => a.type === 'gave-up'));
+});
+
+test('a silent piano without a plug gives up rather than cycling Bluetooth', () => {
+  const { actions } = run([SILENT, SILENT], { options: { adapterResetAvailable: true, powerCycleAvailable: false } });
+  assert.deepEqual(attempts(actions), []);
+  assert.equal(actions[1].type, 'gave-up');
+});
+
+test('a silent piano still waits for an idle instrument before the power cycle', () => {
+  const { actions } = run([{ ...SILENT, busy: true }, { ...SILENT, busy: true }]);
+  assert.equal(actions[1].type, 'deferred');
+  assert.equal(actions[1].step.action, 'instrumentPower');
+});
+
+test('without the silent verdict the ladder starts at the link cycle with no reason', () => {
+  const { actions } = run([DEAD, DEAD]);
+  assert.equal(actions[1].step.action, 'linkCycle');
+  assert.equal(actions[1].reason, undefined);
+});

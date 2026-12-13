@@ -64,15 +64,20 @@ test('activity: keys since the last doctor check or a playing take is busy; unre
     'GET /doctor': { body: { ok: true, check: { bytesInSinceLast: bytes } } },
     'GET /status': { body: { seq: { playing } } },
   }).a.activity();
-  assert.deepEqual(await at(0, false), { busy: false, known: true, doctorFixing: false });
-  assert.deepEqual(await at(120, false), { busy: true, known: true, doctorFixing: false });
-  assert.deepEqual(await at(0, true), { busy: true, known: true, doctorFixing: false });
-  assert.deepEqual(await fake({}).a.activity(), { busy: true, known: false, doctorFixing: false });
+  assert.deepEqual(await at(0, false), { busy: false, known: true, doctorFixing: false, verdict: null });
+  assert.deepEqual(await at(120, false), { busy: true, known: true, doctorFixing: false, verdict: null });
+  assert.deepEqual(await at(0, true), { busy: true, known: true, doctorFixing: false, verdict: null });
+  assert.deepEqual(await fake({}).a.activity(), { busy: true, known: false, doctorFixing: false, verdict: null });
   const fixing = await fake({
     'GET /doctor': { body: { ok: true, fixing: 'L2', check: { bytesInSinceLast: 0 } } },
     'GET /status': { body: {} },
   }).a.activity();
   assert.equal(fixing.doctorFixing, true);
+  const silent = await fake({
+    'GET /doctor': { body: { ok: true, check: { verdict: 'piano-silent', bytesInSinceLast: 0 } } },
+    'GET /status': { body: {} },
+  }).a.activity();
+  assert.equal(silent.verdict, 'piano-silent');
 });
 
 const SETTINGS = { body: { settings: [

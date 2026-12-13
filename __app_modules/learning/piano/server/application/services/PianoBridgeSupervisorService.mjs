@@ -25,8 +25,9 @@
  *   plug power-cycle — silently, then push once and flag the kiosk banner.
  * - **Leases**: before a rung, a ladder takes the tablet's repair lease (`backend-link` or
  *   `backend-speaker`) and passes it on the tablet calls the rung makes. A busy lease defers
- *   the rung without counting it; a person's repair backs both ladders off for 10 minutes
- *   after it ends. A tablet with no lease endpoint is acted on as before.
+ *   the rung without counting it; a person's repair backs both ladders off for 2 minutes
+ *   after its lease ends. The one exception: a silent piano (the doctor's `piano-silent`
+ *   verdict) still gets its power cycle, which the tablet cannot do itself. A tablet with no lease endpoint is acted on as before.
  * - **Recovered**: log it and, if a person was told about the problem, replace
  *   that card with a quiet "back" card.
  *
@@ -57,7 +58,9 @@ const READY_CONFIRM_MS = 10 * 60_000;
 /** The tablet's repair lease owners this supervisor takes (one per ladder). */
 const LEASE_OWNER = Object.freeze({ link: 'backend-link', speaker: 'backend-speaker' });
 /** After a person's repair lease ends, the ladders stay quiet this long. */
-const PERSON_BACKOFF_MS = 10 * 60_000;
+const PERSON_BACKOFF_MS = 2 * 60_000;
+/** The tablet doctor's verdict for a piano that takes writes on USB and sends nothing back. */
+const PIANO_SILENT = 'piano-silent';
 /** A rung's own calls beyond its settle/off wait: radio-on settle, reconnects, request time. */
 const RUNG_OVERHEAD_MS = 20_000;
 
@@ -74,6 +77,7 @@ export class PianoBridgeSupervisorService {
   // The tablet's repair lease: taken before a rung, released after its check window.
   #lease = null;
   #held = null;            // { ladder, owner, checkAt, expiresAt, inflight, pendingRelease }
+  #personActive = false;   // a doctor-person lease was visible at the last look
   #personSeenAt = null;    // last time a doctor-person lease was seen or took ours
   #backoffLogged = { link: false, speaker: false };
   #unauthorized = false;   // the bridge answered 401: a credential fault, not an outage
@@ -356,7 +360,13 @@ export class PianoBridgeSupervisorService {
 
   async #checkLink(health, now) {
     await this.#releaseWhenWindowEnds('link', now);
-    if (this.#personBackoff('link', now)) return;
+    // A silent piano is the exception to a person's back-off: only the plug cures it and the
+    // tablet cannot cut it. The policy lets nothing but that rung through for it.
+    let seen = null;
+    if (this.#personBackoffActive(now)) {
+      if (!this.#personActive) seen = await this.#link.actions.activity();
+      if (seen?.verdict !== PIANO_SILENT) { this.#personBackoff('link', now); return; }
+    }
     if (this.#heldByOther('link', now)) return;
     const ep = this.#linkEpisode;
     // /status carries the doctor's last echo, up to a minute old. While anything looks
@@ -369,17 +379,19 @@ export class PianoBridgeSupervisorService {
     if (outVerified === false && await this.#restoreLinkConfig(now)) return;
     const pianoPower = outVerified === false ? await this.#pianoPower() : 'unknown';
     let busy = false;
+    let silent = false;
     if (outVerified === false && pianoPower === 'on') {
-      const activity = await this.#link.actions.activity();
+      const activity = seen ?? await this.#link.actions.activity();
       if (activity.doctorFixing) {
         // The tablet is repairing its own link; judge after it finishes.
         this.#logger.debug?.('piano.link.doctor-fixing', { deviceId: this.#deviceId });
         return;
       }
       busy = !!activity.busy;
+      silent = activity.verdict === PIANO_SILENT;
     }
     const adapter = this.#link.adapter.describe();
-    const { episode, action } = decideLink(ep, { outVerified, pianoPower, bridgeUp: true, busy }, now, {
+    const { episode, action } = decideLink(ep, { outVerified, pianoPower, bridgeUp: true, busy, silent }, now, {
       ...(this.#link.policy ?? {}),
       adapterResetAvailable: !!adapter.canReset,
       powerCycleAvailable: !!this.#link.plugCycle,
@@ -441,7 +453,7 @@ export class PianoBridgeSupervisorService {
       }
       for (const s of action.skipped) this.#logger.info?.('piano.link.rung-skipped', { deviceId, ...s });
       this.#takeHold('link', step, now);
-      this.#logger.info?.('piano.link.attempt', { deviceId, rung: step.rung, action: step.action, adapter: adapter.kind });
+      this.#logger.info?.('piano.link.attempt', { deviceId, rung: step.rung, action: step.action, adapter: adapter.kind, ...(action.reason ? { reason: action.reason } : {}) });
       let result;
       await this.#markInflight(true);
       try {
@@ -753,7 +765,7 @@ export class PianoBridgeSupervisorService {
 
   #busyGate(lease, now) {
     const holder = lease?.owner ?? null;
-    if (holder === 'doctor-person') this.#personSeenAt = now;
+    if (holder === 'doctor-person') { this.#personSeenAt = now; this.#personActive = true; }
     return { ok: false, reason: holder === 'doctor-person' ? 'person' : 'lease', holder, lease: lease ?? null };
   }
 
@@ -797,12 +809,22 @@ export class PianoBridgeSupervisorService {
     if (!this.#lease || typeof this.#lease.read !== 'function' || (!this.#link && !this.#speaker)) return;
     let r;
     try { r = await this.#lease.read(); } catch { return; }
-    if (r?.lease?.owner === 'doctor-person') this.#personSeenAt = now;
+    if (r?.lease?.owner === 'doctor-person') { this.#personSeenAt = now; this.#personActive = true; }
+    else if (this.#personActive) {
+      // The person's run ended since the last look: the back-off counts from now.
+      this.#personActive = false;
+      this.#personSeenAt = now;
+    }
   }
 
-  /** True while a person's repair is on, and for 10 minutes after it ends. */
+  /** A person's repair is on, or ended less than the back-off ago. */
+  #personBackoffActive(now) {
+    return this.#personActive || (this.#personSeenAt !== null && now - this.#personSeenAt < PERSON_BACKOFF_MS);
+  }
+
+  /** True while a person's repair is on, and for 2 minutes after its lease ends. */
   #personBackoff(ladder, now) {
-    const active = this.#personSeenAt !== null && now - this.#personSeenAt < PERSON_BACKOFF_MS;
+    const active = this.#personBackoffActive(now);
     if (!active) { this.#backoffLogged[ladder] = false; return false; }
     if (!this.#backoffLogged[ladder]) {
       this.#backoffLogged[ladder] = true;

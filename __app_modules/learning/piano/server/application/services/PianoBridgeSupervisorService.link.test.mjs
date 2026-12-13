@@ -12,7 +12,7 @@ const OK = { reachable: true, ble: 'CONNECTED', outVerified: true };
  * A supervisor with link recovery. `fixAt` names the action after which the echo
  * comes back (null = nothing fixes it).
  */
-function rig({ fixAt = null, canReset = true, plug = true, busy = false, power = 'on', echo = undefined, doctorFixing = false, drift = [] } = {}) {
+function rig({ fixAt = null, canReset = true, plug = true, busy = false, power = 'on', echo = undefined, doctorFixing = false, drift = [], verdict = null } = {}) {
   let t = 1_790_000_000_000;
   const state = { health: DEAD, power, busy, fixed: false, doctorFixing, drift, fixedByConfig: fixAt === 'configRestore' };
   const calls = [];
@@ -38,7 +38,7 @@ function rig({ fixAt = null, canReset = true, plug = true, busy = false, power =
       actions: {
         linkCycle: async () => { done('linkCycle'); return { ok: true, error: null }; },
         probeEcho: async () => (echo !== undefined ? echo : { echoed: state.fixed, rttMs: state.fixed ? 30 : null, error: null }),
-        activity: async () => ({ busy: state.busy, known: true, doctorFixing: state.doctorFixing }),
+        activity: async () => ({ busy: state.busy, known: true, doctorFixing: state.doctorFixing, verdict }),
         linkConfig: async () => ({ known: true, drift: state.drift }),
         restoreLinkConfig: async (d) => {
           calls.push(`restore:${d.map((x) => x.key).join(',')}`);
@@ -222,4 +222,21 @@ test('link: a restored target that still does not echo goes on to rung 1', async
   await r.step(8);
   assert.deepEqual(r.calls, ['restore:midi.targetMac', 'linkCycle']);
   assert.equal(r.events('piano.link.recovered')[0].data.rung, 1);
+});
+
+test('link: a silent piano goes straight to the power cycle and says why', async () => {
+  const r = rig({ verdict: 'piano-silent', fixAt: 'instrumentPower' });
+  await r.step(8);
+  assert.deepEqual(r.calls, ['instrumentPower']);
+  const attempt = r.events('piano.link.attempt')[0].data;
+  assert.equal(attempt.action, 'instrumentPower');
+  assert.equal(attempt.reason, 'piano-silent');
+  assert.equal(r.events('piano.link.recovered').length, 1);
+});
+
+test('link: a silent piano is never given an adapter reset when the power cycle does not help', async () => {
+  const r = rig({ verdict: 'piano-silent' });
+  await r.step(60);
+  assert.ok(r.calls.length > 0);
+  assert.ok(r.calls.every((c) => c === 'instrumentPower'), r.calls.join(','));
 });

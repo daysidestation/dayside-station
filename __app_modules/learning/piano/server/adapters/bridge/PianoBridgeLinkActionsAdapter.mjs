@@ -68,7 +68,7 @@ export class PianoBridgeLinkActionsAdapter {
   /**
    * Is the piano in use? Keys reached the bridge since the doctor's last check, or the
    * app is playing a take. Unknown reads as busy: a disruptive rung must not guess.
-   * @returns {Promise<{busy:boolean, known:boolean, doctorFixing:boolean}>}
+   * @returns {Promise<{busy:boolean, known:boolean, doctorFixing:boolean, verdict:string|null}>}
    */
   async activity() {
     try {
@@ -77,10 +77,12 @@ export class PianoBridgeLinkActionsAdapter {
       const playing = status?.seq?.playing === true || status?.seq?.state === 'playing';
       // The tablet's own doctor may be mid-ladder; two radio bounces at once fight.
       const doctorFixing = doctor?.fixing != null;
-      if (typeof bytes !== 'number') return { busy: true, known: false, doctorFixing };
-      return { busy: bytes > 0 || playing, known: true, doctorFixing };
+      // The doctor's latest verdict, e.g. `piano-silent`: the piano takes the probe and sends nothing back.
+      const verdict = typeof doctor?.check?.verdict === 'string' ? doctor.check.verdict : null;
+      if (typeof bytes !== 'number') return { busy: true, known: false, doctorFixing, verdict };
+      return { busy: bytes > 0 || playing, known: true, doctorFixing, verdict };
     } catch {
-      return { busy: true, known: false, doctorFixing: false };
+      return { busy: true, known: false, doctorFixing: false, verdict: null };
     }
   }
 

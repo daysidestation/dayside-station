@@ -13,7 +13,7 @@ const person = { owner: 'doctor-person', rung: 'L1', startedAt: 1, expiresAt: 2 
 const auto = { owner: 'doctor-auto', rung: 'L1', startedAt: 1, expiresAt: 2 };
 
 /** Link and speaker ladders against a scripted tablet lease. */
-function rig({ link = true, speaker = true, fixLinkAt = null } = {}) {
+function rig({ link = true, speaker = true, fixLinkAt = null, plug = false } = {}) {
   let t = 1_790_000_000_000;
   const state = {
     health: { reachable: true, ble: 'CONNECTED', outVerified: link ? false : true, speaker: speaker ? false : true },
@@ -55,12 +55,12 @@ function rig({ link = true, speaker = true, fixLinkAt = null } = {}) {
           return state.linkCycleResult;
         },
         probeEcho: async () => ({ echoed: state.fixed, rttMs: null, error: null }),
-        activity: async () => ({ busy: false, known: true, doctorFixing: false }),
+        activity: async () => ({ busy: false, known: true, doctorFixing: false, verdict: state.verdict ?? null }),
         linkConfig: async () => ({ known: true, drift: [] }),
         restoreLinkConfig: async () => ({ ok: true }),
       },
       adapter: { describe: () => ({ kind: 'none', canReset: false }), reset: async () => ({ ok: true }) },
-      plugCycle: null,
+      plugCycle: plug ? async () => { calls.push({ call: 'instrumentPower', lease: null, at: t }); if (fixLinkAt === 'instrumentPower') state.fixed = true; return { ok: true, error: null }; } : null,
       holdScreen: async () => {},
     } : null,
     speaker: speaker ? {
@@ -135,7 +135,7 @@ test('link: 409 busy defers the rung without counting an attempt, with the holde
   assert.equal(r.events('piano.link.attempt')[0].data.rung, 1);
 });
 
-test('link: a doctor-person lease on /doctor backs the ladder off until 10 minutes after it ends', async () => {
+test('link: a doctor-person lease on /doctor backs the ladder off until 2 minutes after its lease ends', async () => {
   const r = rig({ speaker: false, fixLinkAt: 'linkCycle' });
   r.state.readAnswer = { supported: true, lease: person };
   await r.step(4);
@@ -143,20 +143,52 @@ test('link: a doctor-person lease on /doctor backs the ladder off until 10 minut
   assert.equal(r.events('piano.link.deferred')[0].data.reason, 'person');
   assert.equal(r.events('piano.link.deferred').filter((e) => e.level === 'info').length, 1, 'logged once per back-off at info');
   r.state.readAnswer = { supported: true, lease: null }; // the person is done
-  await r.step(18); // 9 minutes
+  await r.step(2); // 1 minute
   assert.equal(r.names().includes('linkCycle'), false);
-  await r.step(4); // past 10 minutes
+  await r.step(4); // past 2 minutes
   assert.equal(r.names().includes('linkCycle'), true);
 });
 
-test('link: a take refused because a person holds the lease starts the 10-minute back-off', async () => {
+test('link: a silent piano is power-cycled during a person back-off; the Bluetooth rungs stay blocked', async () => {
+  const r = rig({ speaker: false, plug: true, fixLinkAt: 'instrumentPower' });
+  r.state.verdict = 'piano-silent';
+  r.state.readAnswer = { supported: true, lease: null };
+  // A person's run just ended: the back-off is on.
+  r.state.readAnswer = { supported: true, lease: person };
+  await r.step(1);
+  r.state.readAnswer = { supported: true, lease: null };
+  await r.step(6);
+  assert.equal(r.names().includes('linkCycle'), false);
+  assert.equal(r.names().includes('instrumentPower'), true);
+  assert.equal(r.events('piano.link.attempt')[0].data.reason, 'piano-silent');
+});
+
+test('link: a silent piano is not power-cycled while the person is still holding the lease', async () => {
+  const r = rig({ speaker: false, plug: true });
+  r.state.verdict = 'piano-silent';
+  r.state.readAnswer = { supported: true, lease: person };
+  await r.step(6);
+  assert.equal(r.names().includes('instrumentPower'), false);
+  assert.equal(r.names().includes('take'), false);
+});
+
+test('link: a person back-off still blocks every rung when the piano is not silent', async () => {
+  const r = rig({ speaker: false, plug: true });
+  r.state.readAnswer = { supported: true, lease: person };
+  await r.step(1);
+  r.state.readAnswer = { supported: true, lease: null };
+  await r.step(2);
+  assert.equal(r.names().includes('take'), false);
+});
+
+test('link: a take refused because a person holds the lease starts the 2-minute back-off', async () => {
   const r = rig({ speaker: false });
   r.state.takeAnswer = { ok: false, busy: true, lease: person };
   await r.step(3);
   assert.equal(r.events('piano.link.deferred')[0].data.reason, 'person');
   assert.equal(r.events('piano.link.deferred')[0].data.holder, 'doctor-person');
   r.state.takeAnswer = null;
-  await r.step(10); // 5 minutes: the person's lease is gone, the back-off is not
+  await r.step(2); // 1 minute: the person's lease is gone, the back-off is not
   assert.equal(r.names().includes('linkCycle'), false);
 });
 
@@ -169,7 +201,7 @@ test('link: a person pre-empting mid-rung (409 on the tablet call) is not an att
   assert.equal(r.events('piano.link.attempt-result').length, 0);
   assert.equal(r.events('piano.link.deferred')[0].data.reason, 'person');
   r.state.linkCycleResult = { ok: true, error: null };
-  await r.step(10);
+  await r.step(2);
   assert.equal(r.names().filter((n) => n === 'linkCycle').length, 1, 'still backed off');
 });
 
@@ -212,14 +244,14 @@ test('speaker: 409 busy defers without counting, then the ladder starts at rung 
   assert.equal(r.events('piano.speaker.attempt')[0].data.rung, 1);
 });
 
-test('speaker: backs off while a doctor-person lease is visible and for 10 minutes after', async () => {
+test('speaker: backs off while a doctor-person lease is visible and for 2 minutes after its lease ends', async () => {
   const r = rig({ link: false });
   r.state.readAnswer = { supported: true, lease: person };
   await r.step(4);
   assert.equal(r.names().includes('take'), false);
   assert.equal(r.events('piano.speaker.deferred')[0].data.reason, 'person');
   r.state.readAnswer = { supported: true, lease: null };
-  await r.step(18);
+  await r.step(2);
   assert.equal(r.names().includes('a2dpReconnect'), false);
   await r.step(4);
   assert.equal(r.names().includes('a2dpReconnect'), true);
