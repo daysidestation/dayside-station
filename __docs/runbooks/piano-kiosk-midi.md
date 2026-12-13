@@ -656,7 +656,7 @@ rungs (4 and 5) keep their hourly cap and need the piano on, exactly as above.
   there were any. `piano.speaker.weekly-summary` is logged either way; finding it in the
   store is also what stops a Sunday redeploy from sending it twice.
 - Re-pairing by hand: the module is discoverable only for a few seconds after the piano
-  boots. Switch the piano on, then pair from the kiosk's Bluetooth panel straight away.
+  boots. Switch the piano on, then press Pair the speaker on the kiosk's Piano & speaker panel straight away.
 
 **Measured on a live wedge (2026-10-23, piano idle, 484 failed reconnects):**
 - An A2DP disconnect→connect (rung 1's action) changed nothing in 30 s.
@@ -879,6 +879,57 @@ Events: `recovery-configured` (at boot, with the adapter's kind and whether it c
 reset), `one-way` (warn, the episode opened), `attempt`, `attempt-result`, `rung-skipped`,
 `deferred` (`reason`: `busy` for an idle piano, `lease` with the `holder`, or `person`), `recovered` (with the rung that did it), `ended`
 (the piano was switched off), `gave-up` (error), and `instrument-unpowered` (error).
+
+---
+
+## 7f. The Piano & speaker panel
+
+The maintenance drawer's "Piano & speaker" entry (hint "Check and fix the piano link and
+sound"; the primary entry while the piano is down) opens the panel that replaced both the
+old "Repair connection" tile and the Bluetooth pairing tool. The drawer's own status line
+stays. The panel is `PianoLinkPanel.jsx`; its states and words come from
+`pianoLinkState.js`.
+
+**Two cards, each judged by the signal that cannot lie.**
+
+| Card | Working | Not working |
+|---|---|---|
+| Piano link | The piano echoed the tablet's probe within 60 s ("The piano hears the tablet", with the round trip) | No echo on the last two probes, or the doctor's verdict is not `ok`. The card adds the verdict in words |
+| Speaker | The audio guard reports the sink connected and routed ("Sound is playing through the piano") | The sink is down with the piano on ("No sound from the piano speaker") |
+
+A card reads "Checking…" until it has a reading, "The piano is off" (no Fix) when the
+doctor reads the piano off its USB, and shows the repair steps while a repair owns the link.
+`needs-a-person` shows the doctor's advice word for word. When another owner holds the
+repair lease, the card names it with the seconds left ("The backend is resetting the
+piano's Bluetooth box… (40 s)"), hides Fix, and leaves the lease alone.
+
+**Fix.** The piano card's Fix calls the page tool `fixDoctor(null, false)`: the doctor picks
+the first rung from its verdict and runs through L3, and the card lists each rung as it runs
+("Reconnecting… ✓ didn't help"). If that run ends unfixed, the card offers "Try the deep
+fix". It asks "This will reconnect the speaker too. Continue?" and then calls
+`fixDoctor("L4", true)`; no parent code is needed. The speaker card's Fix posts
+`/api/v1/piano/speaker/repair` for the tablet, then reads the same route every 2 s while
+the phase is `recovering` and lists the ladder's steps (§7b). When the tablet reports the
+speaker unpaired, or an L4 run says it needs pairing, the card shows "Pair the speaker",
+which sends the bluetooth pair command for the approved audio device.
+
+**Test.** The piano card's Test calls `probe()` and reads `loopback()` for the echo. The
+speaker card's Test plays a short tone through the page's own audio output, which is the
+speaker's path, and asks "Did you hear a beep?".
+
+**Advanced.** A collapsed row at the foot opens the raw readings (`ble.state`,
+`gattConnected`, the piano box's clients, subscriptions and MTU, the bond, the last error)
+above the previous Bluetooth device list and its Pair, Forget, Connect and pairing-reply
+controls, unchanged.
+
+**Older tablets.** A tablet payload without the new page tools still works: the panel
+reads what it has, hides the deep fix unless the doctor reports a `lease`, and says "This
+tablet can't test the piano link yet" when `probe()` is missing. A backend without the
+speaker repair route hides the speaker's Fix.
+
+**Log events.** `piano.maintenance.*` stays. The panel adds `piano.link.panel.fix`
+(`phase`: `start`, `step`, `result`), `piano.link.panel.test`, `piano.link.panel.pair-speaker`
+and `piano.link.panel.advanced`.
 
 ---
 

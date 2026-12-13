@@ -8,7 +8,7 @@ import { usePianoScreenOff } from './usePianoScreenOff.js';
 import { screenOffFailureMessage } from './useScreenControl.js';
 import { useArmedAction } from '../../../../../frontend/src/lib/identity/useArmedAction.js';
 import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
-import BluetoothPanel from './BluetoothPanel.jsx';
+import PianoLinkPanel from './PianoLinkPanel.jsx';
 import PianoMidiMonitor from './PianoMidiMonitor.jsx';
 import ClickCalibration from './ClickCalibration.jsx';
 import PatchFinder from './PatchFinder.jsx';
@@ -57,7 +57,7 @@ function DiagnosticsTool({ onBack }) {
  * promotes the tile while the piano is not ready (pairing is often the fix).
  */
 const TOOLS = Object.freeze([
-  { id: 'bluetooth', icon: 'bluetooth-active', label: 'Bluetooth pairing', hint: 'Pair the piano, speakers, headphones', event: 'piano.maintenance.bluetooth', primaryWhenDown: true, render: ({ onBack }) => <BluetoothPanel onBack={onBack} /> },
+  { id: 'bluetooth', icon: 'bluetooth-active', label: 'Piano & speaker', hint: 'Check and fix the piano link and sound', event: 'piano.maintenance.bluetooth', primaryWhenDown: true, render: ({ onBack, deviceId }) => <PianoLinkPanel onBack={onBack} deviceId={deviceId} /> },
   { id: 'diagnostics', icon: 'diagnostics', label: 'Diagnostics', hint: 'See what the keys are sending', event: 'piano.maintenance.diagnostics', render: ({ onBack }) => <DiagnosticsTool onBack={onBack} /> },
   { id: 'click-timing', icon: 'metronome', label: 'Click timing', hint: 'Line the metronome up with your ears', event: 'piano.maintenance.click-timing', render: ({ onBack }) => <ClickCalibration onBack={onBack} /> },
   { id: 'patch-finder', icon: 'patch-finder', label: 'Patch finder', hint: 'Find the right sound for each instrument', event: 'piano.maintenance.patch-finder', render: ({ onBack }) => <PatchFinder onBack={onBack} /> },
@@ -65,7 +65,7 @@ const TOOLS = Object.freeze([
 
 export default function OperatorDrawer({ open, onClose }) {
   const midi = usePianoMidi();
-  const { health, repair, repairConnection, doctor } = usePianoConnection();
+  const { health, doctor } = usePianoConnection();
   const { config, pianoId } = usePianoKioskConfig();
   const turnOffPianoScreen = usePianoScreenOff();
   const logger = useMemo(() => getLogger().child({ component: 'piano-maintenance', pianoId }), [pianoId]);
@@ -139,11 +139,6 @@ export default function OperatorDrawer({ open, onClose }) {
     return () => markMaintenance('closed');
   }, [open]);
 
-  const repairPressed = useCallback(() => {
-    markMaintenance('action', { action: 'repair', state: 'pressed' });
-    return repairConnection();
-  }, [repairConnection]);
-
   useEffect(() => {
     if (open) return;
     disarmScreen(); disarmReload(); disarmReboot();
@@ -156,11 +151,10 @@ export default function OperatorDrawer({ open, onClose }) {
   const inputUp = health.input.state !== 'down';
   const outputUp = health.output.state === 'up';
   const bridge = bridgeRow(health.bridge || {});
-  const repairing = repair.state === 'working';
   const activeTool = open ? TOOLS.find((entry) => entry.id === tool) : null;
 
   return <TransportSheet open={open} title="Piano maintenance" onClose={onClose} size="canvas" className="piano-maintenance-sheet">
-    {activeTool ? <div className="piano-settings__tool">{activeTool.render({ onBack: closeTool })}</div> : <div className="piano-settings__maint">
+    {activeTool ? <div className="piano-settings__tool">{activeTool.render({ onBack: closeTool, deviceId })}</div> : <div className="piano-settings__maint">
       {/* Left: is the piano working, and the two ways to say it is not. */}
       <div className="piano-settings__health">
         <section className={`piano-settings__healthcard is-${ready ? 'ready' : 'down'}`}>
@@ -170,8 +164,7 @@ export default function OperatorDrawer({ open, onClose }) {
             <StatusRow label="Sound" tone={outputUp ? 'on' : 'off'} text={outputUp ? (health.output.name || 'connected') : 'not connected'} />
             <StatusRow label="Bridge" tone={bridge.tone} text={bridge.text} />
           </div>
-          <p className="piano-settings__advice">{doctor?.advice || (ready && (!doctor?.verdict || doctor.verdict === 'ok') ? 'Keys, sound and bridge are all connected.' : 'Try Repair connection first. Still nothing? Open Bluetooth pairing.')}</p>
-          <SettingsTile layout="row" icon="repair" label="Repair connection" hint="Reconnect keys, sound and bridge" className="piano-settings__repair" emphasis={ready ? 'default' : 'primary'} disabled={repairing} onPress={repairPressed} message={repairing ? 'Repairing…' : repair.message} tone={repairing ? 'working' : repair.state === 'failed' ? 'failed' : repair.state === 'success' ? 'success' : 'idle'} />
+          <p className="piano-settings__advice">{doctor?.advice || (ready && (!doctor?.verdict || doctor.verdict === 'ok') ? 'Keys, sound and bridge are all connected.' : 'Not working? Open Piano & speaker to check and fix it.')}</p>
         </section>
         <SettingsTile layout="row" icon="feedback" label="Record feedback" hint="Tell us what went wrong" className="piano-settings__feedback" onPress={() => setFeedbackOpen(true)} />
       </div>

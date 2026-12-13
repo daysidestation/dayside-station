@@ -16,6 +16,51 @@ export function markMaintenance(event, detail = {}) {
   try { return pagePiano()?.maintenance?.(event, detail) === true; } catch { return false; }
 }
 
+/**
+ * The panel's page tools. Each answers `{ available: false }` (or null) when this tablet's
+ * payload predates the tool, so the panel hides what it cannot do instead of failing.
+ * Tool results are read as plain objects, as `doctor()` is; a promise is awaited.
+ */
+async function callTool(name, args = []) {
+  const tool = pagePiano()?.[name];
+  if (typeof tool !== 'function') return { available: false };
+  try { return { available: true, value: await tool.apply(pagePiano(), args) }; } catch { return { available: true, value: undefined, failed: true }; }
+}
+
+/** The doctor, with its lease, JamCorder readings and fix steps; null off the tablet or on failure. */
+export async function readDoctor() {
+  const { value } = await callTool('doctor');
+  return value && typeof value === 'object' ? value : null;
+}
+
+/** `{ outVerified, lastEchoAgoMs, rttMs }`, or null when the tablet has no `loopback()` tool. */
+export async function readLoopback() {
+  const { value } = await callTool('loopback');
+  return value && typeof value === 'object' ? value : null;
+}
+
+/** The tablet's speaker object (`connected`, `proxyReady`, `bondState`, `lastError`), or null. */
+export async function readSpeaker() {
+  const { value } = await callTool('speaker');
+  return value && typeof value === 'object' ? value : null;
+}
+
+/** Start an echo probe. True when it started; false when the tool is missing or refused. */
+export async function startProbe() {
+  const { available, value } = await callTool('probe');
+  return available && value === true;
+}
+
+/**
+ * Start a person-run fix. `from` is null (the verdict picks the rung) or a rung; L4 needs `confirm`.
+ * @returns {Promise<{started: boolean, reason: 'started'|'busy'|'unavailable'}>} busy: the tablet refused (a fix or another owner's lease)
+ */
+export async function startFix(from = null, confirm = false) {
+  const { available, value } = await callTool('fixDoctor', [from, confirm]);
+  if (!available) return { started: false, reason: 'unavailable' };
+  return value === true ? { started: true, reason: 'started' } : { started: false, reason: 'busy' };
+}
+
 const FAILED_TEXT = 'The piano link did not come back.';
 
 function fixResult(last) {
