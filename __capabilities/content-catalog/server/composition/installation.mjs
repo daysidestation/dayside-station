@@ -151,7 +151,7 @@ export function createCatalogSources(config, deps = {}, { curriculumEnrichment }
       logger: deps.logger?.child?.({ app: 'surround', module: 'surround-segments' }) || deps.logger || null,
     });
     registry.register(
-      new QueryAdapter({ savedQueryService, fileAdapter, mediaProgressMemory, registry, surroundSegments, rotationStore: new YamlRotationStore({ rootDir: path.join(listDataPath, 'content', 'lists', 'rotations'), logger: manifestLogger }) }),
+      new QueryAdapter({ savedQueryService, fileAdapter, mediaProgressMemory, registry, surroundSegments, rotationStore: new YamlRotationStore({ rootDir: path.join(listDataPath, 'content', 'lists', 'rotations'), logger: deps.logger?.child?.({ module: 'reviewed-rotations' }) || deps.logger || null }) }),
       { category: queryManifest.capability, provider: queryManifest.provider }
     );
   }
