@@ -19,6 +19,7 @@ vi.mock('./usePianoScreenOff.js', () => ({ usePianoScreenOff: () => screenOff })
 vi.mock('./useScreenControl.js', () => ({ screenOffFailureMessage: () => 'Couldn’t turn off display.' }));
 vi.mock('../../../../../frontend/src/lib/kioskBridge.js', () => ({ launchAndroidTarget }));
 vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: daylightAPI }));
+vi.mock('./PianoLinkPanel.jsx', () => ({ default: ({ onBack, deviceId }) => <section aria-label="Piano and speaker" data-device={deviceId}><button type="button" onClick={onBack}>Back to maintenance</button></section> }));
 vi.mock('./ClickCalibration.jsx', () => ({ default: ({ onBack }) => <div data-testid="click-calibration"><button type="button" onClick={onBack}>Back</button></div> }));
 vi.mock('./PianoMidiMonitor.jsx', () => ({ default: () => <div data-testid="midi-monitor">MIDI log</div> }));
 vi.mock('../../../../../frontend/src/modules/Feedback/FeedbackOverlay.jsx', () => ({ default: ({ open, context }) => open ? <div data-testid="feedback">{JSON.stringify(context)}</div> : null }));
@@ -45,17 +46,18 @@ describe('Piano maintenance', () => {
       const { rerender } = renderDrawer();
       expect(maintenance).toHaveBeenCalledWith('opened', {});
       expect(screen.getByText('Turn the piano off and on again.')).toBeTruthy();
-      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Repair connection' })); });
-      expect(maintenance).toHaveBeenCalledWith('action', { action: 'repair', state: 'pressed' });
+      expect(screen.queryByRole('button', { name: 'Repair connection' })).toBeNull();
       rerender(<><button type="button">opener</button><OperatorDrawer open={false} onClose={vi.fn()} /></>);
       expect(maintenance).toHaveBeenCalledWith('closed', {});
     } finally { delete window.daylight; }
   });
 
-  it('uses a named dialog, a single repair action, and no raw MIDI controls', () => {
+  it('uses a named dialog, one piano and speaker entry in place of Repair connection, and no raw MIDI controls', () => {
     renderDrawer();
     expect(screen.getByRole('dialog', { name: 'Piano maintenance' })).toBeTruthy();
-    expect(screen.getAllByRole('button', { name: 'Repair connection' })).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Repair connection' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Bluetooth pairing' })).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Piano & speaker' })).toHaveLength(1);
     expect(screen.queryByText(/Program Change|Local On|Force reset MIDI|Restart audio & MIDI/)).toBeNull();
     expect(screen.queryByRole('button', { name: /connection details|advanced recovery/i })).toBeNull();
     expect(screen.queryByRole('heading', { level: 3 })).toBeNull();
@@ -92,18 +94,18 @@ describe('Piano maintenance', () => {
     expect(card).toHaveTextContent('Bridge: not running');
   });
 
-  it('shows Bluetooth pairing whenever configured, primary while not ready', () => {
+  it('shows Piano & speaker with its hint, primary while not ready', () => {
     const { rerender } = renderDrawer();
-    const bluetooth = screen.getByRole('button', { name: 'Bluetooth pairing' });
-    expect(bluetooth).toHaveClass('piano-tbtn--primary');
-    fireEvent.click(bluetooth);
-    expect(screen.getByRole('region', { name: 'Bluetooth devices' })).toBeTruthy();
+    const entry = screen.getByRole('button', { name: 'Piano & speaker' });
+    expect(entry).toHaveClass('piano-tbtn--primary');
+    expect(entry).toHaveAccessibleDescription('Check and fix the piano link and sound');
+    fireEvent.click(entry);
+    expect(screen.getByRole('region', { name: 'Piano and speaker' })).toBeTruthy();
     expect(launchAndroidTarget).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Back to maintenance' }));
     Object.assign(connection.health, { state: 'ready', copy: 'connected', input: { state: 'bridge', name: 'Keys' }, output: { state: 'up', name: 'Piano' }, bridge: { state: 'connected', unavailable: false } });
     rerender(<><button type="button">opener</button><OperatorDrawer open onClose={vi.fn()} /></>);
-    expect(screen.getByRole('button', { name: 'Bluetooth pairing' })).not.toHaveClass('piano-tbtn--primary');
-    expect(screen.getByRole('button', { name: 'Repair connection' })).not.toHaveClass('piano-tbtn--primary');
+    expect(screen.getByRole('button', { name: 'Piano & speaker' })).not.toHaveClass('piano-tbtn--primary');
     const card = screen.getByRole('group', { name: 'Connection' });
     expect(card).toHaveTextContent('Bridge: connected');
     expect(card.querySelectorAll('.is-on')).toHaveLength(3);
@@ -111,31 +113,27 @@ describe('Piano maintenance', () => {
     expect(card.querySelectorAll('.is-warn')).toHaveLength(0);
   });
 
-  it('closes Bluetooth and reopens on maintenance without launching Settings', async () => {
+  it('closes Piano & speaker and reopens on maintenance without launching Settings', async () => {
     const { rerender } = renderDrawer();
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Bluetooth pairing' })); });
-    expect(screen.getByRole('region', { name: 'Bluetooth devices' })).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Piano & speaker' })); });
+    expect(screen.getByRole('region', { name: 'Piano and speaker' })).toBeTruthy();
     rerender(<OperatorDrawer open={false} onClose={vi.fn()} />);
     rerender(<OperatorDrawer open onClose={vi.fn()} />);
-    expect(screen.queryByRole('region', { name: 'Bluetooth devices' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Piano and speaker' })).toBeNull();
     expect(launchAndroidTarget).not.toHaveBeenCalled();
   });
 
-  it('repairs centrally and shows the repair message under the tile', () => {
-    const { rerender } = renderDrawer();
-    fireEvent.click(screen.getByRole('button', { name: 'Repair connection' }));
-    expect(repairConnection).toHaveBeenCalledTimes(1);
-    Object.assign(connection.repair, { state: 'working', message: 'Repairing connection…' });
-    rerender(<><button type="button">opener</button><OperatorDrawer open onClose={vi.fn()} /></>);
-    const tile = screen.getByRole('button', { name: 'Repair connection' });
-    expect(tile).toBeDisabled();
-    expect(screen.getByRole('status')).toHaveTextContent('Repairing…');
-    expect(screen.queryByText('Repairing connection…')).toBeNull();
-    Object.assign(connection.repair, { state: 'failed', message: 'Couldn’t reach the piano.' });
-    rerender(<><button type="button">opener</button><OperatorDrawer open onClose={vi.fn()} /></>);
-    expect(screen.getByRole('button', { name: 'Repair connection' })).not.toBeDisabled();
-    expect(screen.getByRole('status')).toHaveTextContent('Couldn’t reach the piano.');
-    expect(screen.getByRole('status')).toHaveClass('is-failed');
+  it('opens Piano & speaker with the tablet id, and Back returns to the front page', () => {
+    renderDrawer();
+    fireEvent.click(screen.getByRole('button', { name: 'Piano & speaker' }));
+    expect(screen.getByRole('region', { name: 'Piano and speaker' })).toHaveAttribute('data-device', 'tablet-1');
+    fireEvent.click(screen.getByRole('button', { name: 'Back to maintenance' }));
+    expect(screen.getByRole('button', { name: 'Piano & speaker' })).toBeTruthy();
+  });
+
+  it('points to Piano & speaker when the piano is down and the doctor has no advice', () => {
+    renderDrawer();
+    expect(screen.getByText('Not working? Open Piano & speaker to check and fix it.')).toBeTruthy();
   });
 
   it('offers a test note only with output and reports whether it was sent on the tile', () => {

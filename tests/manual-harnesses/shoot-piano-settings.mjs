@@ -25,7 +25,7 @@ const SHOTS = [
   { name: 'maint-armed', scene: 'maint-ready', click: ['Stop stuck notes', 'Turn off display', 'Reboot tablet'] },
   { name: 'maint-diagnostics', scene: 'maint-ready', click: ['Diagnostics'] },
   { name: 'maint-click-timing', scene: 'maint-ready', click: ['Click timing'] },
-  { name: 'maint-bluetooth', scene: 'maint-down', click: ['Bluetooth pairing'] },
+  { name: 'maint-bluetooth', scene: 'maint-down', click: ['Piano & speaker'] },
   { name: 'maint-patch-finder', scene: 'maint-patch-finder', click: ['Patch finder'] },
 ];
 

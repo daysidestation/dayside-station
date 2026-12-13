@@ -223,12 +223,12 @@ A few components appear across many modes because they are the kiosk's visual vo
   per step, lit up to the chosen one; `StepGrid variant="meter"`). A chosen family,
   voice or step turns ivory; green is kept for Hear it. Hold the chip for 550ms to open
   adult-only **Piano maintenance**, laid out by what a grown-up is doing: a health card
-  (verdict, Keys / Sound / Bridge, Repair connection at its foot) with Record feedback
+  (verdict, Keys / Sound / Bridge) with Record feedback
   under it (children find the hold too: each recording is reviewed on its content and a
   silly one pauses the recorder, see `__docs/reference/core/feedback-recorder.md`); **Check the sound** (Play test note, Stop stuck notes); **Tools**, each of
-  which opens its own view in place of the page (Bluetooth pairing, Diagnostics, Click
+  which opens its own view in place of the page (Piano & speaker, Diagnostics, Click
   timing — one entry each in the `TOOLS` registry in `OperatorDrawer.jsx`, where Patch
-  finder slots in). In Bluetooth pairing (`BluetoothPanel.jsx`) each control (audio and
+  finder slots in). Piano & speaker (`PianoLinkPanel.jsx`) shows a card for the piano link and one for the speaker, each with Fix and Test (`__docs/runbooks/piano-kiosk-midi.md` §7f); its Advanced section holds the device list (`BluetoothPanel.jsx`), where each control (audio and
   MIDI per device, Bluetooth power, scan, pair/forget, a pairing reply) holds its own intent
   under the shared settle rule (`shared/contracts/intent/settle.mjs`, the web counterpart of
   the phone's "Intent versus actual"): the pressed button shows the target ("Connecting
@@ -248,7 +248,7 @@ A few components appear across many modes because they are the kiosk's visual vo
   harness (`tests/manual-harnesses/piano-settings-harness/run.sh`) renders both sheets at that size
   and fails on a scrolling body, a cut label or a blank icon. There is deliberately no
   Settings gear. Connection health, the reconnect banner, and Maintenance share one connection model,
-  so only Maintenance exposes diagnostics, Bluetooth pairing, repair, or recovery actions.
+  so only Maintenance exposes diagnostics, Piano & speaker, repair, or recovery actions.
 - **Full screen** — hides the header so whatever is on screen gets the room. Two states.
   The **kiosk's**: a toggle at the end of the header (in the top-right corner while the
   header is hidden, so the way back is one tap), remembered on the device so it survives
