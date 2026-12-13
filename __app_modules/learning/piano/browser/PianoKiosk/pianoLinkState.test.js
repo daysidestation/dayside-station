@@ -14,6 +14,7 @@ describe('verdictWords', () => {
     ['ble-zombie', 'Connected, but the piano can’t hear it'],
     ['ble-stale-cache', 'Connected, but the piano can’t hear it'],
     ['ble-unbonded', 'The tablet needs to pair with the piano again'],
+    ['piano-silent', 'The piano stopped answering. Restarting the piano…'],
     ['page-deaf', 'The screen stopped listening to the piano'],
   ])('%s', (verdict, words) => expect(verdictWords(verdict)).toBe(words));
 
@@ -44,6 +45,10 @@ describe('pianoCard', () => {
   it('is not working on the doctor’s failing verdict, with the verdict in words and a Fix', () => {
     const card = pianoCard({ doctor: { verdict: 'ble-stale-cache' }, loopback: echo(120000), nowMs: NOW });
     expect(card).toMatchObject({ state: 'not-working', title: 'The piano isn’t hearing the tablet', detail: 'Connected, but the piano can’t hear it', showFix: true });
+  });
+  it('says the piano stopped answering, with no Fix: the backend restarts it', () => {
+    const card = pianoCard({ doctor: { verdict: 'piano-silent', advice: 'The piano stopped answering. Restarting the piano.' }, loopback: echo(120000), nowMs: NOW });
+    expect(card).toMatchObject({ state: 'not-working', detail: 'The piano stopped answering. Restarting the piano…', showFix: false });
   });
   it('is not working after two probes with no echo', () => {
     expect(pianoCard({ doctor: { verdict: 'ok' }, loopback: echo(120000), probeMisses: 1, nowMs: NOW }).state).toBe('checking');

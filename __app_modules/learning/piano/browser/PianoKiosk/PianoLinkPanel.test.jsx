@@ -67,6 +67,13 @@ describe('PianoLinkPanel', () => {
     expect(within(card('Piano link')).queryByRole('button', { name: 'Fix' })).toBeNull();
   });
 
+  it('shows a silent piano as restarting, with no Fix button', async () => {
+    tablet.doctor = { ...DOWN_DOCTOR, verdict: 'piano-silent', advice: 'The piano stopped answering. Restarting the piano.' };
+    mount(); await tick();
+    expect(within(card('Piano link')).getByText('The piano stopped answering. Restarting the piano…')).toBeTruthy();
+    expect(within(card('Piano link')).queryByRole('button', { name: 'Fix' })).toBeNull();
+  });
+
   it('shows the piano off with no Fix on either card', async () => {
     tablet.doctor = { ...DOWN_DOCTOR, verdict: 'piano-off-usb' };
     tablet.speaker = { ...BAD_SPEAKER };

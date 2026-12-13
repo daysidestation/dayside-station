@@ -34,6 +34,7 @@ const VERDICT_WORDS = Object.freeze({
   'ble-zombie': 'Connected, but the piano can’t hear it',
   'ble-stale-cache': 'Connected, but the piano can’t hear it',
   'ble-unbonded': 'The tablet needs to pair with the piano again',
+  'piano-silent': 'The piano stopped answering. Restarting the piano…',
   'page-deaf': 'The screen stopped listening to the piano',
 });
 
@@ -137,7 +138,8 @@ export function pianoCard({ doctor = null, loopback = null, probing = false, pro
   const verdict = doctor?.verdict;
   const failed = (verdict && verdict !== 'ok') || probeMisses >= PROBES_TO_FAIL || loopback?.outVerified === false;
   if (probing || !failed) return { state: 'checking', title: WORDS.pianoChecking, detail: null, showFix: false, lease };
-  return { state: 'not-working', title: WORDS.pianoNotWorking, detail: verdictWords(verdict, doctor?.advice), showFix: true, lease };
+  // A silent piano is restarted by the backend (the tablet cannot cut the piano's power): no Fix button.
+  return { state: 'not-working', title: WORDS.pianoNotWorking, detail: verdictWords(verdict, doctor?.advice), showFix: verdict !== 'piano-silent', lease };
 }
 
 /** The speaker is unpaired: the tablet's bond is gone, or the last deep fix said it needs pairing. */
