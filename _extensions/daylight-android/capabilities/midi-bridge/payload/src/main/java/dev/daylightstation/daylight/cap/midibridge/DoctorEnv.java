@@ -2,20 +2,27 @@ package dev.daylightstation.daylight.cap.midibridge;
 
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
+import android.app.admin.DevicePolicyManager;
+import android.content.ComponentName;
 import android.content.Context;
 import android.os.Build;
 import android.os.PowerManager;
 import android.os.SystemClock;
 
+import dev.daylightstation.daylight.api.DeviceOwner;
 import dev.daylightstation.daylight.core.CoreContext;
 import dev.daylightstation.daylight.core.CrashLog;
 import dev.daylightstation.daylight.core.Diag;
+import dev.daylightstation.daylight.core.spi.BluetoothRole;
 import dev.daylightstation.daylight.core.spi.PianoKioskTools;
 import dev.daylightstation.daylight.core.spi.PianoPageWitness;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
 /** The piano doctor's reads and rungs on a real tablet. */
@@ -27,12 +34,20 @@ final class DoctorEnv implements PianoDoctor.Env {
     static final long UNPAIR_WAIT_MS = 10_000L;
     static final int L3_SCAN_MS = 8_000;
     static final long PAIR_WAIT_MS = 45_000L;
+    /** The Bluetooth stack's package: its data is what L4 clears. */
+    static final String BLUETOOTH_PACKAGE = "com.android.bluetooth";
+    static final long CLEAR_WAIT_MS = 30_000L;
+    /** After clearing, the adapter gets this long to come back by itself before it is turned on. */
+    static final long ADAPTER_SELF_WAIT_MS = 15_000L;
+    static final long ADAPTER_ON_WAIT_MS = 30_000L;
 
     private final Context ctx;
     private final CoreContext core;
     private final MidiConfig config;
     private final Supplier<MidiLink> link;
     private volatile boolean stopped;
+    /** Set by L4: whether the speaker's bond was gone when it finished. */
+    private volatile Boolean speakerNeedsPairing;
 
     DoctorEnv(Context ctx, CoreContext core, MidiConfig config, Supplier<MidiLink> link) {
         this.ctx = ctx;
@@ -116,6 +131,17 @@ final class DoctorEnv implements PianoDoctor.Env {
                 waitConnected();
                 return;
             }
+            case "L1b": {
+                // The tablet's cached GATT table can be stale: refresh it, then reconnect as L1 does.
+                BleMidiConnector b = connector();
+                JSONObject probe = b.gattProbe(true, 0, null);
+                Diag.log(TAG, "L1b gatt refresh -> " + (probe.optBoolean("ok") ? "ok" : probe.optString("error")));
+                b.forget();
+                sleep(1200);
+                b.connectNow();
+                waitConnected();
+                return;
+            }
             case "L2": {
                 // Bounce the tablet's Bluetooth radio, for a stack-level fault the connector cannot clear.
                 BluetoothAdapter a = BluetoothAdapter.getDefaultAdapter();
@@ -129,7 +155,8 @@ final class DoctorEnv implements PianoDoctor.Env {
                 waitConnected();
                 return;
             }
-            case "L3": repair(); return;
+            case "L3": repair(true); return;
+            case "L4": deepRepair(); return;
             default: throw new IllegalArgumentException("unknown rung " + rung);
         }
     }
@@ -141,15 +168,17 @@ final class DoctorEnv implements PianoDoctor.Env {
      * link off; the connect at the end turns it on again, whether or not the pairing
      * completed.
      */
-    private void repair() throws Exception {
+    private void repair(boolean unpairFirst) throws Exception {
         PianoKioskTools.Bluetooth bt = core.services().find(PianoKioskTools.Bluetooth.class);
         if (bt == null) throw new IllegalStateException("no Bluetooth controls");
         String mac = config.targetMac();
         if (mac.isEmpty()) throw new IllegalStateException("midi.targetMac is not set");
         String failure = null;
         try {
-            command(bt, "unpair", new JSONObject().put("address", mac));
-            waitBond(bt, mac, "none", UNPAIR_WAIT_MS);
+            if (unpairFirst) {
+                command(bt, "unpair", new JSONObject().put("address", mac));
+                waitBond(bt, mac, "none", UNPAIR_WAIT_MS);
+            }
             command(bt, "scan", new JSONObject().put("durationMs", L3_SCAN_MS));
             sleep(L3_SCAN_MS + 500L);
             JSONObject paired = command(bt, "pair", new JSONObject().put("address", mac).put("confirm", true));
@@ -166,9 +195,69 @@ final class DoctorEnv implements PianoDoctor.Env {
         if (failure != null) throw new IllegalStateException(failure);
     }
 
+    /**
+     * L4: clear the Bluetooth stack's own data (every bond, every cache), wait for the
+     * adapter to come back, then pair the piano again and connect. Needs this app to be
+     * device owner (API 28+). It does not pair the speaker: its bond is gone with the
+     * rest, and the fix result says so ({@link #speakerNeedsPairing()}) for the page or
+     * the backend to pair it.
+     */
+    private void deepRepair() throws Exception {
+        speakerNeedsPairing = null;
+        if (Build.VERSION.SDK_INT < 28) throw new IllegalStateException("clearing Bluetooth data needs Android 9");
+        DevicePolicyManager dpm = (DevicePolicyManager) ctx.getSystemService(Context.DEVICE_POLICY_SERVICE);
+        if (dpm == null || !dpm.isDeviceOwnerApp(ctx.getPackageName())) throw new IllegalStateException("not device owner");
+        ComponentName admin = new ComponentName(ctx.getPackageName(), DeviceOwner.ADMIN_RECEIVER);
+        final CountDownLatch done = new CountDownLatch(1);
+        final AtomicBoolean cleared = new AtomicBoolean();
+        try {
+            dpm.clearApplicationUserData(admin, BLUETOOTH_PACKAGE, Runnable::run, (pkg, succeeded) -> {
+                cleared.set(succeeded);
+                done.countDown();
+            });
+        } catch (RuntimeException e) {
+            throw new IllegalStateException("clearing Bluetooth data failed: " + e.getMessage());
+        }
+        if (!done.await(CLEAR_WAIT_MS, TimeUnit.MILLISECONDS)) throw new IllegalStateException("clearing Bluetooth data did not finish");
+        if (!cleared.get()) throw new IllegalStateException("Android refused to clear Bluetooth data");
+        Diag.log(TAG, "L4 cleared " + BLUETOOTH_PACKAGE);
+        BluetoothAdapter a = BluetoothAdapter.getDefaultAdapter();
+        if (a == null) throw new IllegalStateException("no Bluetooth adapter");
+        if (!waitAdapterOn(a, ADAPTER_SELF_WAIT_MS)) {
+            try { a.enable(); } catch (RuntimeException ignored) { }
+            if (!waitAdapterOn(a, ADAPTER_ON_WAIT_MS)) throw new IllegalStateException("Bluetooth did not come back on");
+        }
+        speakerNeedsPairing = speakerBondGone();
+        repair(false);
+    }
+
+    private boolean waitAdapterOn(BluetoothAdapter a, long budgetMs) {
+        long end = System.currentTimeMillis() + budgetMs;
+        while (System.currentTimeMillis() < end && !stopped) {
+            try { if (a.getState() == BluetoothAdapter.STATE_ON) return true; } catch (RuntimeException ignored) { }
+            pause(500);
+        }
+        return false;
+    }
+
+    /** Is a speaker set (the audio role) and no longer bonded? */
+    private boolean speakerBondGone() {
+        BluetoothAdapter a = BluetoothAdapter.getDefaultAdapter();
+        for (BluetoothRole r : core.services().all(BluetoothRole.class)) {
+            if (!"audio".equals(r.profile())) continue;
+            String mac = r.address();
+            if (a == null || mac == null || mac.isEmpty() || !BluetoothAdapter.checkBluetoothAddress(mac)) return false;
+            try { return a.getRemoteDevice(mac).getBondState() != BluetoothDevice.BOND_BONDED; }
+            catch (RuntimeException e) { return false; }
+        }
+        return false;
+    }
+
+    @Override public Boolean speakerNeedsPairing() { return speakerNeedsPairing; }
+
     private static JSONObject command(PianoKioskTools.Bluetooth bt, String action, JSONObject body) {
         JSONObject r = bt.request(action, body.toString());
-        Diag.log(TAG, "L3 " + action + " -> " + (r.optBoolean("ok") ? "ok" : r.optString("error")));
+        Diag.log(TAG, "pair " + action + " -> " + (r.optBoolean("ok") ? "ok" : r.optString("error")));
         return r;
     }
 

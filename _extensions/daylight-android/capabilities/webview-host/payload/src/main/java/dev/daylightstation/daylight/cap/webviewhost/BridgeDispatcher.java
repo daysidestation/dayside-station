@@ -88,7 +88,7 @@ final class BridgeDispatcher {
                 case "portalKeyboardSubscribe": case "portalKeyboardRead": case "portalKeyboardUnsubscribe":
                     return tokens.currentTopFrame(presentedToken) ? actions.portal(presentedToken, method) : "";
                 case "pianoBluetoothState": case "pianoBluetoothCommand": case "pianoCheckVolume":
-                case "pianoMidiTap": case "pianoWifi":
+                case "pianoMidiTap": case "pianoWifi": case "pianoLoopback": case "pianoProbe": case "pianoSpeaker":
                     if (!tokens.currentTopFrame(presentedToken) || !pianoPath(mainFrameUrl.get())) return "";
                     return actions.piano(presentedToken, method, a);
                 case "currentPage": return String.valueOf(tokens.currentTopFrame(presentedToken));

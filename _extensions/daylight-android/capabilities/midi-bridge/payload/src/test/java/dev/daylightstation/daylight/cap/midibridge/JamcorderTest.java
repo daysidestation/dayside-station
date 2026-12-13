@@ -58,4 +58,33 @@ public class JamcorderTest {
         assertFalse(s.reachable);
         assertNotNull(s.error);
     }
+
+    @Test public void countsEveryClientAndTheLargestMtu() {
+        String json = "{\"bluetoothState\":{\"clients\":[{\"mtu\":23,\"subscriptions\":[]},"
+                + "{\"mtu\":185,\"subscriptions\":[{\"chrName\":\"Ble Midi\"}]}]}}";
+        Jamcorder.State s = Jamcorder.parse(json.getBytes(StandardCharsets.UTF_8), null);
+        assertEquals(2, s.bleClientsTotal);
+        assertEquals(1, s.bleClients);
+        assertEquals(185, s.bleMtu);
+    }
+
+    @Test public void aStaleCachePayloadHasAClientAtMtu23AndNoSubscription() {
+        String json = "{\"bluetoothState\":{\"clients\":[{\"mtu\":23,\"subscriptions\":[]}]}}";
+        Jamcorder.State s = Jamcorder.parse(json.getBytes(StandardCharsets.UTF_8), null);
+        assertEquals(1, s.bleClientsTotal);
+        assertEquals(0, s.bleClients);
+        assertEquals(23, s.bleMtu);
+    }
+
+    @Test public void noClientsMeansMtuMinusOne() {
+        Jamcorder.State s = Jamcorder.parse("{\"bluetoothState\":{\"clients\":[]}}".getBytes(StandardCharsets.UTF_8), null);
+        assertEquals(0, s.bleClientsTotal);
+        assertEquals(-1, s.bleMtu);
+        assertEquals(-1, Jamcorder.State.unreachable("x").bleMtu);
+    }
+
+    @Test public void theSavedAnswerCountsItsClient() throws Exception {
+        Jamcorder.State s = Jamcorder.parse(saved(), "deflate");
+        assertEquals(1, s.bleClientsTotal);
+    }
 }

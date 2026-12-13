@@ -2,6 +2,7 @@ package dev.daylightstation.daylight.cap.midibridge;
 
 import dev.daylightstation.daylight.core.spi.PianoPageWitness;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -44,8 +45,13 @@ final class PianoDoctor {
         String thermal();
         /** Is the tablet bonded to the router? Null when unknown. */
         Boolean targetBonded();
-        /** Apply one Bluetooth rung: L1, L2 or L3. */
+        /** Apply one Bluetooth rung: L1, L1b, L2, L3 or L4. */
         void applyRung(String rung) throws Exception;
+        /**
+         * After L4: is the speaker's bond gone, so it must be paired again? Null when
+         * unknown or when no speaker is set. L4 does not pair the speaker itself.
+         */
+        default Boolean speakerNeedsPairing() { return null; }
         boolean resubscribePage();
         boolean reloadPage();
         void sleep(long ms) throws InterruptedException;
@@ -70,6 +76,9 @@ final class PianoDoctor {
     static final int AUTO_AFTER_CHECKS = 2;
     static final long PAGE_RESUBSCRIBE_SETTLE_MS = 5_000L;
     static final long PAGE_RELOAD_SETTLE_MS = 20_000L;
+
+    /** How long one rung of a run holds the repair lease before it must be extended. */
+    static final long LEASE_TTL_MS = 5 * 60_000L;
 
     static final String RUNG_PAGE_RESUBSCRIBE = "page-resubscribe";
     static final String RUNG_PAGE_RELOAD = "page-reload";
@@ -96,6 +105,7 @@ final class PianoDoctor {
 
     private final Env env;
     private final Sink sink;
+    private final RepairLease lease;
     private final SecureRandom random = new SecureRandom();
 
     private volatile DoctorCheck latest;
@@ -116,9 +126,17 @@ final class PianoDoctor {
     private long lastFullAt;
 
     PianoDoctor(Env env, Sink sink) {
+        this(env, sink, new RepairLease(env::now, sink));
+    }
+
+    /** @param lease the tablet's repair lease, shared with the routes that guard on it. */
+    PianoDoctor(Env env, Sink sink, RepairLease lease) {
         this.env = env;
         this.sink = sink;
+        this.lease = lease;
     }
+
+    RepairLease lease() { return lease; }
 
     /** Once, when the doctor starts: a tablet that just booted is a thing a person or the OS did. */
     void started() {
@@ -142,9 +160,13 @@ final class PianoDoctor {
             if (s.reachable) {
                 c.pianoOnUsb = s.pianoOnUsb;
                 c.jamcorderSeesTablet = s.bleClients > 0;
+                c.jamcorderClients = s.bleClientsTotal;
+                c.jamcorderSubscribed = s.bleClients;
+                c.jamcorderMtu = s.bleMtu;
                 c.jamcorderUptimeS = s.uptimeS;
             }
         }
+        c.tabletBonded = env.targetBonded();
         c.bleConnected = env.bleConnected();
         c.bleReconnects = env.bleReconnects();
         c.bleUptimeS = env.bleUptimeS();
@@ -180,7 +202,7 @@ final class PianoDoctor {
         }
         if (Boolean.FALSE.equals(c.pianoOnUsb) && !Boolean.FALSE.equals(lastPianoOnUsb)) pianoOffSince = c.atMs;
         Boolean bonded = env.targetBonded();
-        if (!"L3".equals(fixing) && lastBonded != null && bonded != null && !bonded.equals(lastBonded))
+        if (!"L3".equals(fixing) && !"L4".equals(fixing) && lastBonded != null && bonded != null && !bonded.equals(lastBonded))
             manual("pairing changed", data().put("bonded", bonded));
         if (c.jamcorderUptimeS >= 0) lastJamcorderUptimeS = c.jamcorderUptimeS;
         if (c.pianoOnUsb != null) lastPianoOnUsb = c.pianoOnUsb;
@@ -262,36 +284,77 @@ final class PianoDoctor {
         // Bluetooth is not reset for it. (Android saying the link is down is another matter.)
         if (DoctorCheck.BLE_ZOMBIE.equals(c.verdict) && !Boolean.TRUE.equals(c.pianoOnUsb)) return;
         if (env.now() < i.nextAutoFixAt) return;
+        // Someone else is mending the link: skip this cycle, and do not count it as an attempt.
+        if (!lease.take(RepairLease.DOCTOR_AUTO, LEASE_TTL_MS, "check").ok) return;
         i.autoFixes++;
         i.nextAutoFixAt = env.now() + AUTO_BACKOFF_MS[Math.min(i.autoFixes - 1, AUTO_BACKOFF_MS.length - 1)];
         fix(null, "auto");
     }
 
+    /** A person's or an owner's request to hold the lease for a run: taken before the run is queued, so an automatic run behind it backs off. */
+    RepairLease.Taken acquire(String source, String owner) {
+        return lease.take(ownerFor(source, owner), LEASE_TTL_MS, "check");
+    }
+
+    /** The lease owner a run under {@code source} takes. {@code owner} overrides the default for a person's run. */
+    static String ownerFor(String source, String owner) {
+        if (owner != null && RepairLease.validOwner(owner)) return owner;
+        return isPerson(source) ? RepairLease.DOCTOR_PERSON : RepairLease.DOCTOR_AUTO;
+    }
+
+    /** The route and the page are a person at the tablet; a timer is not. */
+    static boolean isPerson(String source) { return "route".equals(source) || "page".equals(source); }
+
     // ── fixes ──────────────────────────────────────────────────────────────
+
+    /** A person's run from the route or the page, with the defaults. */
+    JSONObject fix(String from, String source) { return fix(from, source, null, false); }
 
     /**
      * Check, then apply the fix for the layer that failed. A piano off USB or a router
      * that is away gets advice and nothing else. {@code from} runs the Bluetooth ladder
      * from that rung, even on a passing check (for a person testing a rung); it is still
-     * refused while the piano or the router is away.
+     * refused while the piano or the router is away. With no {@code from} the verdict
+     * picks the first rung.
+     *
+     * <p>A person's run (source route or page) ends at L3 and holds the lease as
+     * doctor-person, or as {@code owner} when that names another. An automatic run
+     * ends at L2 and holds it as doctor-auto. A run that starts at L4 needs {@code confirm}.
+     * The lease is held for the run and released at its end. Answers
+     * {"ok":false,"code":"busy"} when another owner holds it, and
+     * {"ok":false,"code":"confirm_required"} for L4 without confirm.
      */
-    JSONObject fix(String from, String source) {
-        if (from != null && !FixLadder.RUNGS.contains(from)) throw new IllegalArgumentException("from must be L1, L2 or L3");
+    JSONObject fix(String from, String source, String ownerAsked, boolean confirm) {
+        if (from != null && !FixLadder.RUNGS.contains(from))
+            throw new IllegalArgumentException("from must be one of " + FixLadder.RUNGS);
+        try {
+            if (FixLadder.needsConfirm(from) && !confirm)
+                return new JSONObject().put("ok", false).put("code", "confirm_required");
+        } catch (JSONException e) { throw new IllegalStateException(e); }
+        final boolean person = isPerson(source);
+        final String owner = ownerFor(source, ownerAsked);
+        RepairLease.Taken taken = lease.take(owner, LEASE_TTL_MS, "check");
+        if (!taken.ok) {
+            try { return new JSONObject().put("ok", false).put("code", "busy").put("lease", taken.lease.toJson()); }
+            catch (JSONException e) { throw new IllegalStateException(e); }
+        }
         fixing = "check";
         try {
             DoctorCheck before = check(source);
             Incident i = incident;
             final String incidentId = i == null ? null : i.id;
+            final JSONArray steps = new JSONArray();
             JSONObject r = new JSONObject().put("ok", true).put("verdict", before.verdict)
                     .put("incidentId", incidentId == null ? JSONObject.NULL : incidentId);
             String advice = DoctorCheck.advice(before.verdict);
-            if (advice != null) {
-                r.put("fixed", false).put("reason", "needs-a-person").put("advice", advice);
+            // A lost bond is the one piece of advice a person's Fix acts on: it pairs again.
+            if (advice != null && !(person && DoctorCheck.BLE_UNBONDED.equals(before.verdict))) {
+                r.put("fixed", false).put("reason", "needs-a-person").put("advice", advice).put("steps", steps);
                 emit("piano.doctor.fix.result", "warn", data(incidentId).put("rung", JSONObject.NULL)
                         .put("before", before.verdict).put("fixed", false).put("reason", "needs-a-person").put("source", source));
                 return remember(r);
             }
-            if (from == null && DoctorCheck.OK.equals(before.verdict)) return remember(r.put("fixed", true).put("reason", "nothing-to-fix"));
+            if (from == null && DoctorCheck.OK.equals(before.verdict)) return remember(r.put("fixed", true).put("reason", "nothing-to-fix").put("steps", steps));
             final DoctorCheck[] after = { before };
             if (from == null && DoctorCheck.PAGE_DEAF.equals(before.verdict)) {
                 String fixedBy = null;
@@ -299,44 +362,68 @@ final class PianoDoctor {
                     attempt(incidentId, rung, after[0].verdict, source);
                     long t0 = env.now();
                     fixing = rung;
+                    lease.take(owner, LEASE_TTL_MS, rung);
                     boolean done = RUNG_PAGE_RESUBSCRIBE.equals(rung) ? env.resubscribePage() : env.reloadPage();
                     try { env.sleep(RUNG_PAGE_RESUBSCRIBE.equals(rung) ? PAGE_RESUBSCRIBE_SETTLE_MS : PAGE_RELOAD_SETTLE_MS); }
                     catch (InterruptedException e) { Thread.currentThread().interrupt(); }
                     after[0] = check("fix");
                     boolean fixed = !DoctorCheck.PAGE_DEAF.equals(after[0].verdict);
                     result(incidentId, rung, fixed, env.now() - t0, done ? null : "not applied", after[0].verdict, source);
+                    steps.put(step(rung, fixed, env.now() - t0, done ? null : "not applied"));
                     if (fixed) { fixedBy = rung; break; }
                     if (env.stopped()) break;
                 }
                 return remember(r.put("fixed", fixedBy != null).put("rung", fixedBy == null ? JSONObject.NULL : fixedBy)
-                        .put("after", after[0].verdict));
+                        .put("after", after[0].verdict).put("steps", steps));
             }
-            // L3 forgets the router and pairs again. Unattended, the pairing prompt goes
-            // unanswered on this tablet and the router is left unpaired (five failures on
-            // 2026-12-09), so only a person who names a rung on the route reaches it.
-            String last = "route".equals(source) ? null : "L2";
-            FixLadder.Result ladder = FixLadder.run(from, last, new FixLadder.Rungs() {
-                @Override public void apply(String rung) throws Exception { fixing = rung; env.applyRung(rung); }
+            // L3 forgets the router and pairs again, and L4 clears the Bluetooth stack and pairs
+            // again. Unattended, the pairing prompt goes unanswered on this tablet and the
+            // router is left unpaired (five failures on 2026-12-09), so only a person reaches
+            // L3, and only a confirmed person L4. An automatic run stops at L2.
+            final String start = from != null ? from : FixLadder.firstRungFor(before.verdict);
+            FixLadder.Result ladder = FixLadder.run(start, FixLadder.lastRungFor(person), new FixLadder.Rungs() {
+                @Override public void apply(String rung) throws Exception {
+                    fixing = rung;
+                    if (!lease.take(owner, LEASE_TTL_MS, rung).ok) throw new IllegalStateException("lease lost");
+                    env.applyRung(rung);
+                }
                 @Override public boolean verify() {
                     after[0] = check("fix");
                     return DoctorCheck.OK.equals(after[0].verdict) || DoctorCheck.PAGE_DEAF.equals(after[0].verdict);
                 }
-                @Override public boolean stopped() { return env.stopped(); }
+                // A person who pre-empts the lease is the signal to back off.
+                @Override public boolean stopped() { return env.stopped() || !lease.heldBy(owner); }
             }, new FixLadder.Listener() {
                 String beforeRung = before.verdict;
                 @Override public void attempt(String rung) { PianoDoctor.this.attempt(incidentId, rung, beforeRung, source); }
                 @Override public void result(String rung, boolean fixed, long ms, String error) {
                     PianoDoctor.this.result(incidentId, rung, fixed, ms, error, after[0].verdict, source);
+                    steps.put(step(rung, fixed, ms, error));
                     beforeRung = after[0].verdict;
                 }
             }, env::now);
-            return remember(r.put("fixed", ladder.fixed).put("rung", ladder.rung == null ? JSONObject.NULL : ladder.rung)
-                    .put("attempts", ladder.attempts).put("after", after[0].verdict));
+            r.put("fixed", ladder.fixed).put("rung", ladder.rung == null ? JSONObject.NULL : ladder.rung)
+                    .put("attempts", ladder.attempts).put("after", after[0].verdict).put("steps", steps);
+            for (int k = 0; k < steps.length(); k++) {
+                if ("L4".equals(steps.getJSONObject(k).optString("rung"))) {
+                    Boolean needs = env.speakerNeedsPairing();
+                    r.put("speakerNeedsPairing", Boolean.TRUE.equals(needs));
+                }
+            }
+            return remember(r);
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         } finally {
             fixing = null;
+            lease.release(owner);
         }
+    }
+
+    private static JSONObject step(String rung, boolean fixed, long ms, String error) {
+        try {
+            return new JSONObject().put("rung", rung).put("fixed", fixed).put("ms", ms)
+                    .put("error", error == null ? JSONObject.NULL : error);
+        } catch (JSONException e) { throw new IllegalStateException(e); }
     }
 
     private void attempt(String incidentId, String rung, String before, String source) {
@@ -378,6 +465,8 @@ final class PianoDoctor {
                     .put("fixAttempts", i.fixAttempts).put("presses", i.presses)
                     .put("manual", i.manual == null ? JSONObject.NULL : i.manual));
             o.put("fixing", fixing == null ? JSONObject.NULL : fixing);
+            o.put("lease", lease.json());
+            o.put("jamcorder", c == null ? JSONObject.NULL : c.jamcorderJson());
             JSONObject f = lastFix;
             o.put("lastFix", f == null ? JSONObject.NULL : new JSONObject(f.toString()));
             o.put("advice", c == null || DoctorCheck.advice(c.verdict) == null ? JSONObject.NULL : DoctorCheck.advice(c.verdict));
@@ -385,7 +474,7 @@ final class PianoDoctor {
         } catch (JSONException e) { throw new IllegalStateException(e); }
     }
 
-    /** What the page may know: the verdict, what to tell a person, and whether a fix runs. */
+    /** What the page may know: the verdict, what to tell a person, the rung being applied (null when none), the lease, and the last fix. */
     JSONObject summary() {
         try {
             DoctorCheck c = latest;
@@ -395,12 +484,17 @@ final class PianoDoctor {
                     .put("checkedAgoMs", c == null ? JSONObject.NULL : env.now() - c.atMs)
                     .put("incidentId", i == null ? JSONObject.NULL : i.id)
                     .put("advice", c == null || DoctorCheck.advice(c.verdict) == null ? JSONObject.NULL : DoctorCheck.advice(c.verdict))
-                    .put("fixing", fixing != null);
+                    .put("fixing", fixing == null ? JSONObject.NULL : fixing)
+                    .put("lease", lease.json())
+                    .put("jamcorder", c == null ? JSONObject.NULL : c.jamcorderJson());
             JSONObject f = lastFix;
             if (f != null) {
                 JSONObject last = new JSONObject().put("fixed", f.optBoolean("fixed")).put("seq", f.optInt("seq"));
                 for (String key : new String[] { "verdict", "rung", "reason", "advice", "after" })
                     if (f.opt(key) instanceof String) last.put(key, f.getString(key));
+                JSONArray steps = f.optJSONArray("steps");
+                last.put("steps", steps == null ? new JSONArray() : new JSONArray(steps.toString()));
+                if (f.has("speakerNeedsPairing")) last.put("speakerNeedsPairing", f.optBoolean("speakerNeedsPairing"));
                 o.put("lastFix", last);
             }
             return o;

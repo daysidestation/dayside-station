@@ -31,6 +31,34 @@ public class BluetoothControlsCapabilityTest {
         assertFalse("no pairing is in flight", core.services().find(PairingDialogExemption.class).allowed());
     }
 
+    @Test public void theLinkRoutesRefuseWhileAnotherOwnerHoldsTheRepairLease() throws Exception {
+        CoreRuntime core = TestCore.create(tmp.newFolder());
+        new BluetoothControlsCapability().register(core);
+        final org.json.JSONObject[] held = { null };
+        final java.util.List<String> asked = new java.util.ArrayList<>();
+        core.services().provide(dev.daylightstation.daylight.core.spi.RepairLeaseGate.class, (owner, force, route) -> {
+            asked.add(route + " lease=" + owner + " force=" + force);
+            if (held[0] == null || "doctor-person".equals(owner) || force) return null;
+            return held[0];
+        });
+        assertEquals("no lease: as before", "unavailable", TestCore.call(core, "POST", "/bluetooth/pair", null, "{}").getString("code"));
+        held[0] = new JSONObject("{\"ok\":false,\"code\":\"busy\",\"lease\":{\"owner\":\"backend-link\"}}");
+        for (String action : new String[] { "power", "pair", "unpair", "connect", "disconnect" }) {
+            JSONObject busy = TestCore.call(core, "POST", "/bluetooth/" + action, null, "{}");
+            assertEquals(action, 409, busy.getInt("_status"));
+            assertEquals(action, "busy", busy.getString("code"));
+        }
+        for (String action : new String[] { "scan", "scan/stop", "pairing" }) {
+            assertEquals(action + " is not guarded", "unavailable", TestCore.call(core, "POST", "/bluetooth/" + action, null, "{}").getString("code"));
+        }
+        java.util.Map<String, String> asOwner = java.util.Collections.singletonMap("lease", "doctor-person");
+        assertEquals("the holder passes", "unavailable", TestCore.call(core, "POST", "/bluetooth/pair", asOwner, "{}").getString("code"));
+        java.util.Map<String, String> forced = java.util.Collections.singletonMap("force", "1");
+        assertEquals("force passes", "unavailable", TestCore.call(core, "POST", "/bluetooth/pair", forced, "{}").getString("code"));
+        assertTrue(asked.contains("/bluetooth/pair lease=doctor-person force=false"));
+        assertTrue(asked.contains("/bluetooth/pair lease=null force=true"));
+    }
+
     @Test public void startWithoutAnAndroidContextLeavesTheControlsUnavailableAndStopTwiceIsSafe() throws Exception {
         CoreRuntime core = TestCore.create(tmp.newFolder());
         BluetoothControlsCapability cap = new BluetoothControlsCapability();

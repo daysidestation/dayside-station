@@ -15,7 +15,16 @@ public interface PianoDoctorAccess {
     boolean requestCheck(String source);
 
     /** Start the fix for the current verdict. False when a fix is already running. */
-    boolean requestFix(String source);
+    default boolean requestFix(String source) { return requestFix(source, null, false); }
+
+    /**
+     * Start a fix as a person's run: the lease is taken as doctor-person (pre-empting an
+     * automatic owner), the ladder starts at {@code from} (null: the verdict picks) and
+     * ends at L3, or runs L4 alone when {@code from} is L4 and {@code confirm} is true.
+     * False when a fix is already running, an owner other than doctor-person cannot be
+     * pre-empted, the rung is unknown, or L4 is not confirmed.
+     */
+    boolean requestFix(String source, String from, boolean confirm);
 
     /** A maintenance-panel event: opened, closed or action. Logged with the open incident. */
     void maintenance(String event, JSONObject detail);

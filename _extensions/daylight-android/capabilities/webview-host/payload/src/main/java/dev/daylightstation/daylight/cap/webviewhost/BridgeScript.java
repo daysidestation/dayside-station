@@ -56,11 +56,18 @@ final class BridgeScript {
                 + "bluetoothCommand:function(action,body){return tool('pianoBluetoothCommand',JSON.stringify({action:action,body:body}));},"
                 + "midiTap:function(){return tool('pianoMidiTap');},checkVolume:function(){return tool('pianoCheckVolume');},"
                 + "wifi:function(){return tool('pianoWifi');},"
+                // The echo check and the speaker link: loopback() reads the last result, probe() starts a
+                // new one (true when started), speaker() is the speaker link's state.
+                + "loopback:function(){return tool('pianoLoopback');},"
+                + "probe:function(){current();return c('pianoProbe')==='true';},"
+                + "speaker:function(){return tool('pianoSpeaker');},"
                 // The piano doctor: its latest verdict, a check or a fix on request (both answer at
                 // once; doctor() shows the outcome), and the maintenance panel's log lines.
                 + "doctor:function(){var r=c('pianoDoctor');return r?JSON.parse(r):null;},"
                 + "checkDoctor:function(){return c('pianoDoctorCheck')==='true';},"
-                + "fixDoctor:function(){return c('pianoDoctorFix')==='true';},"
+                // fixDoctor(from, confirm): from is null (the verdict picks the first rung) or L1, L1b, L2, L3, L4;
+                // L4 also needs confirm true. True when the fix started, false when busy or refused.
+                + "fixDoctor:function(from,confirm){return c('pianoDoctorFix',JSON.stringify({from:from||null,confirm:confirm===true}))==='true';},"
                 + "maintenance:function(event,detail){return c('pianoMaintenance',JSON.stringify({event:event,detail:detail||{}}))==='true';},"
                 + "send:function(bytes,inMs){return c('pianoSend',JSON.stringify({bytes:Array.from(bytes),inMs:inMs||0}))==='true';},"
                 // The bridge's sequencer and recorder: playback and capture off the page's clock.

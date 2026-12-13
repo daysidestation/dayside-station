@@ -11,7 +11,8 @@ final class PianoToolCalls {
     static boolean supports(String method) {
         switch (method) {
             case "pianoBluetoothState": case "pianoBluetoothCommand": case "pianoCheckVolume":
-            case "pianoMidiTap": case "pianoWifi": return true;
+            case "pianoMidiTap": case "pianoWifi":
+            case "pianoLoopback": case "pianoProbe": case "pianoSpeaker": return true;
             default: return false;
         }
     }
@@ -48,6 +49,22 @@ final class PianoToolCalls {
                 JSONObject guard = volume == null ? null : volume.check();
                 if (guard == null) return "";
                 return result.put("guard", pick(guard, "routeOk", "musicIndex", "musicMax", "raised")).toString();
+            }
+            case "pianoLoopback": {
+                PianoKioskTools.MidiLoopback loop = services.find(PianoKioskTools.MidiLoopback.class);
+                JSONObject snapshot = loop == null ? null : loop.snapshot();
+                if (snapshot == null) return "";
+                return pick(snapshot, "outVerified", "lastEchoAgoMs", "rttMs").toString();
+            }
+            case "pianoProbe": {
+                PianoKioskTools.MidiLoopback loop = services.find(PianoKioskTools.MidiLoopback.class);
+                return String.valueOf(loop != null && loop.probe());
+            }
+            case "pianoSpeaker": {
+                PianoKioskTools.Speaker speaker = services.find(PianoKioskTools.Speaker.class);
+                JSONObject status = speaker == null ? null : speaker.status();
+                if (status == null) return "";
+                return pick(status, "connected", "proxyReady", "bondState", "lastError", "reconnects").toString();
             }
             case "pianoWifi": {
                 PianoKioskTools.Wifi wifi = services.find(PianoKioskTools.Wifi.class);

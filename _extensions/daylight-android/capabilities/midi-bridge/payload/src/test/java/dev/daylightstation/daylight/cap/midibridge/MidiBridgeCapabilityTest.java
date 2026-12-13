@@ -61,12 +61,90 @@ public class MidiBridgeCapabilityTest {
                 "GET /midi/tap",                                       // bridgeMidiTap.js
                 "GET /midi/send", "POST /midi/send",                   // bridgeMidiOut.js, pbctl
                 "GET /doctor", "POST /doctor/check", "POST /doctor/fix", // the piano doctor
+                "POST /doctor/lease", "POST /doctor/lease/release",      // the repair lease
                 "GET /loopback", "POST /loopback",                     // pbctl, backend health probe
                 "POST /tone",                                          // pbctl
                 "POST /midi/gatt",                                     // GATT cache check and refresh
         }) {
             assertTrue(route, core.router().routes().contains(route));
         }
+    }
+
+    // ── the repair lease routes ─────────────────────────────────────────────
+
+    private static JSONObject post(CoreRuntime core, String path, String... kv) throws Exception {
+        java.util.Map<String, String> q = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < kv.length; i += 2) q.put(kv[i], kv[i + 1]);
+        return TestCore.call(core, "POST", path, q, null);
+    }
+
+    @Test public void theLeaseIsTakenExtendedRefusedPreemptedAndReleasedOverHttp() throws Exception {
+        CoreRuntime core = registered();
+        JSONObject taken = post(core, "/doctor/lease", "owner", "backend-link", "ttlMs", "30000", "rung", "linkCycle");
+        assertTrue(taken.getBoolean("ok"));
+        assertEquals("backend-link", taken.getJSONObject("lease").getString("owner"));
+        assertEquals("linkCycle", taken.getJSONObject("lease").getString("rung"));
+        assertFalse(taken.has("preempted"));
+        assertTrue(post(core, "/doctor/lease", "owner", "backend-link").getBoolean("ok"));
+
+        JSONObject busy = post(core, "/doctor/lease", "owner", "backend-speaker");
+        assertEquals(409, busy.getInt("_status"));
+        assertFalse(busy.getBoolean("ok"));
+        assertEquals("busy", busy.getString("code"));
+        assertEquals("backend-link", busy.getJSONObject("lease").getString("owner"));
+
+        JSONObject pre = post(core, "/doctor/lease", "owner", "doctor-person");
+        assertEquals(200, pre.getInt("_status"));
+        assertEquals("backend-link", pre.getString("preempted"));
+
+        assertFalse(post(core, "/doctor/lease/release", "owner", "backend-link").getBoolean("released"));
+        assertTrue(post(core, "/doctor/lease/release", "owner", "doctor-person").getBoolean("released"));
+        assertEquals(400, post(core, "/doctor/lease", "owner", "nobody").getInt("_status"));
+        assertEquals(400, post(core, "/doctor/lease").getInt("_status"));
+    }
+
+    @Test public void theDefaultTtlIsTwoMinutes() throws Exception {
+        CoreRuntime core = registered();
+        org.json.JSONObject lease = post(core, "/doctor/lease", "owner", "backend-link").getJSONObject("lease");
+        assertEquals(120_000, lease.getLong("expiresAt") - lease.getLong("startedAt"), 50);
+    }
+
+    @Test public void guardedRoutesRefuseWhileAnotherOwnerHoldsTheLease() throws Exception {
+        CoreRuntime core = registered();
+        for (String route : new String[] { "/connect", "/forget" }) {
+            assertEquals("free: runs as before", "no_connector", post(core, route).getString("error"));
+        }
+        post(core, "/doctor/lease", "owner", "doctor-person", "rung", "L3");
+        for (String route : new String[] { "/connect", "/forget" }) {
+            JSONObject busy = post(core, route);
+            assertEquals(route, 409, busy.getInt("_status"));
+            assertEquals(route, "busy", busy.getString("code"));
+            assertEquals("doctor-person", busy.getJSONObject("lease").getString("owner"));
+            assertEquals("another owner's lease does not open it", 409, post(core, route, "lease", "backend-link").getInt("_status"));
+            assertEquals("the holder runs", "no_connector", post(core, route, "lease", "doctor-person").getString("error"));
+            assertEquals("force overrides", "no_connector", post(core, route, "force", "1").getString("error"));
+        }
+    }
+
+    @Test public void gattIsGuardedOnlyWhenItRefreshesOrWrites() throws Exception {
+        CoreRuntime core = registered();
+        post(core, "/doctor/lease", "owner", "backend-link");
+        assertEquals("a read changes nothing", "no_connector", post(core, "/midi/gatt").getString("error"));
+        assertEquals(409, post(core, "/midi/gatt", "refresh", "1").getInt("_status"));
+        assertEquals(409, post(core, "/midi/gatt", "write", "90 3C 7F").getInt("_status"));
+        assertEquals("no_connector", post(core, "/midi/gatt", "refresh", "1", "lease", "backend-link").getString("error"));
+        assertEquals("no_connector", post(core, "/midi/gatt", "refresh", "1", "force", "1").getString("error"));
+    }
+
+    @Test public void theGateOtherCapabilitiesAskAnswersFromTheSameLease() throws Exception {
+        CoreRuntime core = registered();
+        dev.daylightstation.daylight.core.spi.RepairLeaseGate gate =
+                core.services().find(dev.daylightstation.daylight.core.spi.RepairLeaseGate.class);
+        assertNull(gate.refusal(null, false, "/bluetooth/pair"));
+        post(core, "/doctor/lease", "owner", "backend-speaker");
+        assertEquals("busy", gate.refusal(null, false, "/bluetooth/pair").getString("code"));
+        assertNull(gate.refusal("backend-speaker", false, "/bluetooth/pair"));
+        assertNull(gate.refusal(null, true, "/bluetooth/pair"));
     }
 
     @Test public void startWithoutAnAndroidContextDoesNothingAndStopTwiceIsSafe() throws Exception {

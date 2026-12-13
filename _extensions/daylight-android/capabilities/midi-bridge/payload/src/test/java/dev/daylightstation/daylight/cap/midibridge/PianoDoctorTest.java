@@ -17,6 +17,12 @@ public class PianoDoctorTest {
         long uptime = 60 * 60_000L;
         boolean routerUp = true, pianoOnUsb = true, linked = true, pageVisible = true, pageSubscribed = true;
         int clients = 1;
+        /** All clients the router lists; -1 for the same as {@link #clients}. */
+        int clientsTotal = -1;
+        int mtu = -1;
+        Boolean speakerNeedsPairing;
+        /** Runs inside every rung: a test's hook for what happens mid-fix. */
+        Runnable duringRung;
         long routerUptimeS = 5000;
         String echo = DoctorCheck.ECHO_OK;
         long bytes;
@@ -33,21 +39,23 @@ public class PianoDoctorTest {
         @Override public String jamcorderUrl() { return url; }
         @Override public Jamcorder.State jamcorder(String url) {
             routerReads++;
-            return routerUp ? new Jamcorder.State(true, pianoOnUsb, clients, routerUptimeS, null) : Jamcorder.State.unreachable("timeout");
+            return routerUp ? new Jamcorder.State(true, pianoOnUsb, clients, clientsTotal < 0 ? clients : clientsTotal, mtu, routerUptimeS, null) : Jamcorder.State.unreachable("timeout");
         }
         @Override public boolean bleConnected() { return linked; }
         @Override public int bleReconnects() { return 0; }
         @Override public long bleUptimeS() { return 100; }
         @Override public long bytesIn() { return bytes; }
-        @Override public String echo() { return pianoOnUsb && linked ? echo : DoctorCheck.ECHO_TIMEOUT; }
+        @Override public String echo() { return pianoOnUsb && linked && clients > 0 ? echo : DoctorCheck.ECHO_TIMEOUT; }
         @Override public PianoPageWitness.State page() { return new PianoPageWitness.State(pageVisible, pageSubscribed, 500); }
         @Override public Integer wifiRssi() { return -50; }
         @Override public String thermal() { return "none"; }
         @Override public Boolean targetBonded() { return bonded; }
         @Override public void applyRung(String rung) {
             rungs.add(rung);
-            if (rung.equals(healsAt)) { linked = true; echo = DoctorCheck.ECHO_OK; }
+            if (duringRung != null) duringRung.run();
+            if (rung.equals(healsAt)) { linked = true; echo = DoctorCheck.ECHO_OK; clients = Math.max(clients, 1); clientsTotal = -1; bonded = true; }
         }
+        @Override public Boolean speakerNeedsPairing() { return speakerNeedsPairing; }
         @Override public boolean resubscribePage() { rungs.add("page-resubscribe"); if ("page-resubscribe".equals(healsAt)) pageSubscribed = true; return true; }
         @Override public boolean reloadPage() { rungs.add("page-reload"); if ("page-reload".equals(healsAt)) pageSubscribed = true; return true; }
         @Override public void sleep(long ms) { now += ms; }
@@ -123,13 +131,13 @@ public class PianoDoctorTest {
         assertTrue(id.matches("[0-9a-f]{8}"));
         env.now += 60_000;
         doctor.tick();     // second failing check in a row: the automatic fix runs
-        assertEquals(java.util.Arrays.asList("L1", "L2"), env.rungs);
+        assertEquals(java.util.Arrays.asList("L1", "L1b", "L2"), env.rungs);
         for (int i = 0; i < lines.msgs.size(); i++) {
             String m = lines.msgs.get(i);
             if (m.startsWith("piano.doctor.fix") || m.startsWith("piano.doctor.incident"))
                 assertEquals(m, id, lines.data.get(i).getString("incidentId"));
         }
-        assertEquals(2, lines.count("piano.doctor.fix.attempt"));
+        assertEquals(3, lines.count("piano.doctor.fix.attempt"));
         assertEquals("L2", lines.last("piano.doctor.incident.closed").getString("resolvedBy"));
         assertNull(doctor.incident());
     }
@@ -140,13 +148,13 @@ public class PianoDoctorTest {
         assertTrue("one failing check is not enough", env.rungs.isEmpty());
         env.now += 60_000;
         doctor.tick();
-        assertEquals(java.util.Arrays.asList("L1", "L2"), env.rungs);   // nothing heals; no unattended re-pair
+        assertEquals(java.util.Arrays.asList("L1", "L1b", "L2"), env.rungs);   // nothing heals; no unattended re-pair
         env.now += 60_000;
         doctor.tick();
-        assertEquals("the next automatic fix waits", 2, env.rungs.size());
+        assertEquals("the next automatic fix waits", 3, env.rungs.size());
         env.now += PianoDoctor.AUTO_BACKOFF_MS[0];
         doctor.tick();
-        assertEquals(4, env.rungs.size());
+        assertEquals(6, env.rungs.size());
     }
 
     @Test public void noEchoWithNoRouterToAskIsNotFixedAutomatically() {
@@ -224,16 +232,219 @@ public class PianoDoctorTest {
         JSONObject s = doctor.summary();
         assertEquals("piano-off-usb", s.getString("verdict"));
         assertEquals("Turn the piano off and on again.", s.getString("advice"));
-        assertFalse(s.getBoolean("fixing"));
+        assertTrue("no fix runs: fixing is null", s.isNull("fixing"));
+        assertTrue(s.isNull("lease"));
         assertFalse(s.has("check"));
     }
 
-    @Test public void onlyAPersonOnTheRouteReachesTheRePair() throws Exception {
+    @Test public void onlyAPersonReachesTheRePairAndAnAutomaticRunStopsAtL2() throws Exception {
         env.linked = false;
-        doctor.fix(null, "page");
-        assertEquals(java.util.Arrays.asList("L1", "L2"), env.rungs);
+        doctor.fix(null, "auto");
+        assertEquals(java.util.Arrays.asList("L1", "L1b", "L2"), env.rungs);
         env.rungs.clear();
         doctor.fix(null, "route");
-        assertEquals(java.util.Arrays.asList("L1", "L2", "L3"), env.rungs);
+        assertEquals(java.util.Arrays.asList("L1", "L1b", "L2", "L3"), env.rungs);
+        env.rungs.clear();
+        doctor.fix(null, "page");
+        assertEquals("the page's Fix is a person's too", java.util.Arrays.asList("L1", "L1b", "L2", "L3"), env.rungs);
+    }
+
+    // ── the lease ───────────────────────────────────────────────────────────
+
+    @Test public void aPersonsFixHoldsTheLeaseForTheRunAndReleasesIt() throws Exception {
+        env.linked = false;
+        env.healsAt = "L1b";
+        final String[] seen = new String[2];
+        env.duringRung = () -> {
+            RepairLease.Held h = doctor.lease().current();
+            seen[0] = h == null ? null : h.owner;
+            seen[1] = h == null ? null : h.rung;
+        };
+        JSONObject r = doctor.fix(null, "route");
+        assertTrue(r.getBoolean("fixed"));
+        assertEquals("doctor-person", seen[0]);
+        assertEquals("the lease names the rung being applied", "L1b", seen[1]);
+        assertNull("released at the end", doctor.lease().current());
+    }
+
+    @Test public void anAutomaticFixTakesDoctorAuto() throws Exception {
+        env.linked = false;
+        final String[] owner = new String[1];
+        env.duringRung = () -> owner[0] = doctor.lease().current().owner;
+        doctor.fix(null, "auto");
+        assertEquals("doctor-auto", owner[0]);
+        assertNull(doctor.lease().current());
+    }
+
+    @Test public void theOwnerParameterNamesAnotherOwnerForARoutedFix() throws Exception {
+        env.linked = false;
+        final String[] owner = new String[1];
+        env.duringRung = () -> owner[0] = doctor.lease().current().owner;
+        doctor.fix(null, "route", "backend-link", false);
+        assertEquals("backend-link", owner[0]);
+    }
+
+    @Test public void aFixRefusedByAnotherOwnerIsBusyAndAppliesNothing() throws Exception {
+        env.linked = false;
+        doctor.lease().take("backend-link", 60_000, "linkCycle");
+        JSONObject r = doctor.fix(null, "route", "backend-speaker", false);
+        assertFalse(r.getBoolean("ok"));
+        assertEquals("busy", r.getString("code"));
+        assertEquals("backend-link", r.getJSONObject("lease").getString("owner"));
+        assertTrue(env.rungs.isEmpty());
+    }
+
+    @Test public void aPersonsFixPreEmptsABackendLease() throws Exception {
+        env.linked = false;
+        doctor.lease().take("backend-link", 60_000, "linkCycle");
+        JSONObject r = doctor.fix(null, "route");
+        assertTrue(r.getBoolean("ok"));
+        assertFalse(env.rungs.isEmpty());
+        assertTrue(lines.data.stream().anyMatch(d -> "preempted".equals(d.optString("action")) && "backend-link".equals(d.optString("owner"))));
+    }
+
+    @Test public void theAutomaticFixSkipsTheCycleWhileAnotherOwnerHoldsTheLease() {
+        env.linked = false;
+        doctor.lease().take("backend-link", 600_000, "linkCycle");
+        for (int i = 0; i < 3; i++) { env.now += 60_000; doctor.tick(); }
+        assertTrue("no rung ran: " + env.rungs, env.rungs.isEmpty());
+        assertEquals("a skipped cycle is not an attempt", 0, doctor.incident().autoFixes);
+        doctor.lease().release("backend-link");
+        env.now += 60_000;
+        doctor.tick();
+        assertFalse(env.rungs.isEmpty());
+    }
+
+    @Test public void aPersonWhoPreEmptsAnAutomaticRunMakesItBackOff() throws Exception {
+        env.linked = false;
+        env.duringRung = () -> doctor.lease().take("doctor-person", 60_000, "check");
+        JSONObject r = doctor.fix(null, "auto");
+        assertEquals("the run stopped after the rung the person pre-empted", java.util.Collections.singletonList("L1"), env.rungs);
+        assertFalse(r.getBoolean("fixed"));
+        assertEquals("the person's lease is not the automatic run's to release", "doctor-person", doctor.lease().current().owner);
+    }
+
+    // ── first rung, gating, steps ───────────────────────────────────────────
+
+    @Test public void aStaleCacheStartsAtL1b() throws Exception {
+        env.clients = 0;
+        env.clientsTotal = 1;
+        env.mtu = 23;
+        env.healsAt = "L1b";
+        JSONObject r = doctor.fix(null, "route");
+        assertEquals("ble-stale-cache", r.getString("verdict"));
+        assertEquals(java.util.Collections.singletonList("L1b"), env.rungs);
+        assertTrue(r.getBoolean("fixed"));
+    }
+
+    @Test public void aLostBondStartsAtL3ForAPerson() throws Exception {
+        env.bonded = false;
+        env.healsAt = "L3";
+        env.echo = DoctorCheck.ECHO_TIMEOUT;
+        JSONObject r = doctor.fix(null, "page");
+        assertEquals("ble-unbonded", r.getString("verdict"));
+        assertEquals(java.util.Collections.singletonList("L3"), env.rungs);
+        assertTrue(r.getBoolean("fixed"));
+    }
+
+    @Test public void aLostBondIsNeedsAPersonForAnAutomaticRun() throws Exception {
+        env.bonded = false;
+        env.echo = DoctorCheck.ECHO_TIMEOUT;
+        JSONObject r = doctor.fix(null, "auto");
+        assertEquals("ble-unbonded", r.getString("verdict"));
+        assertEquals("needs-a-person", r.getString("reason"));
+        assertEquals("Tap Fix to pair the tablet with the piano again.", r.getString("advice"));
+        assertTrue(env.rungs.isEmpty());
+    }
+
+    @Test public void anOrdinaryFailureStartsAtL1() throws Exception {
+        env.linked = false;
+        doctor.fix(null, "auto");
+        assertEquals("L1", env.rungs.get(0));
+    }
+
+    @Test public void l4NeedsConfirmAndRunsAlone() throws Exception {
+        JSONObject refused = doctor.fix("L4", "route");
+        assertFalse(refused.getBoolean("ok"));
+        assertEquals("confirm_required", refused.getString("code"));
+        assertTrue(env.rungs.isEmpty());
+        assertNull("no lease was taken for a refused request", doctor.lease().current());
+        env.healsAt = "L4";
+        env.linked = false;
+        env.speakerNeedsPairing = true;
+        JSONObject r = doctor.fix("L4", "route", null, true);
+        assertEquals(java.util.Collections.singletonList("L4"), env.rungs);
+        assertTrue(r.getBoolean("fixed"));
+        assertTrue(r.getBoolean("speakerNeedsPairing"));
+    }
+
+    @Test public void speakerNeedsPairingIsReportedOnlyWhenL4Ran() throws Exception {
+        env.linked = false;
+        env.healsAt = "L1";
+        env.speakerNeedsPairing = true;
+        assertFalse(doctor.fix(null, "route").has("speakerNeedsPairing"));
+    }
+
+    @Test public void anUnknownRungIsRefused() {
+        try { doctor.fix("L9", "route"); fail(); } catch (IllegalArgumentException expected) { }
+    }
+
+    @Test public void theResultListsEveryRungOfTheRunWithItsOutcome() throws Exception {
+        env.linked = false;
+        env.healsAt = "L2";
+        JSONObject r = doctor.fix(null, "route");
+        org.json.JSONArray steps = r.getJSONArray("steps");
+        assertEquals(3, steps.length());
+        assertEquals("L1", steps.getJSONObject(0).getString("rung"));
+        assertFalse(steps.getJSONObject(0).getBoolean("fixed"));
+        assertTrue(steps.getJSONObject(0).isNull("error"));
+        assertTrue(steps.getJSONObject(0).has("ms"));
+        assertEquals("L1b", steps.getJSONObject(1).getString("rung"));
+        assertEquals("L2", steps.getJSONObject(2).getString("rung"));
+        assertTrue(steps.getJSONObject(2).getBoolean("fixed"));
+    }
+
+    @Test public void aFailedRungCarriesItsError() throws Exception {
+        env.linked = false;
+        env.duringRung = () -> { throw new IllegalStateException("not device owner"); };
+        JSONObject r = doctor.fix("L4", "route", null, true);
+        assertFalse(r.getBoolean("fixed"));
+        assertEquals("not device owner", r.getJSONArray("steps").getJSONObject(0).getString("error"));
+    }
+
+    // ── what the page and GET /doctor read ──────────────────────────────────
+
+    @Test public void theSnapshotCarriesTheLeaseTheJamcorderBlockAndTheStepsOfTheLastFix() throws Exception {
+        env.clients = 0;
+        env.clientsTotal = 1;
+        env.mtu = 23;
+        env.linked = false;
+        doctor.check("timer");
+        doctor.lease().take("backend-link", 60_000, "linkCycle");
+        JSONObject s = doctor.snapshot();
+        assertEquals("backend-link", s.getJSONObject("lease").getString("owner"));
+        JSONObject j = s.getJSONObject("jamcorder");
+        assertTrue(j.getBoolean("up"));
+        assertEquals(1, j.getInt("clients"));
+        assertEquals(0, j.getInt("subscribed"));
+        assertEquals(23, j.getInt("mtu"));
+        doctor.lease().release("backend-link");
+        doctor.fix("L2", "route");
+        JSONObject after = doctor.snapshot();
+        assertTrue(after.isNull("lease"));
+        assertEquals("L2", after.getJSONObject("lastFix").getJSONArray("steps").getJSONObject(0).getString("rung"));
+        JSONObject page = doctor.summary();
+        assertEquals("L2", page.getJSONObject("lastFix").getJSONArray("steps").getJSONObject(0).getString("rung"));
+        assertEquals(1, page.getJSONObject("jamcorder").getInt("clients"));
+    }
+
+    @Test public void fixingNamesTheRungBeingApplied() throws Exception {
+        env.linked = false;
+        final String[] seen = new String[2];
+        env.duringRung = () -> { if (seen[0] == null) { seen[0] = doctor.summary().optString("fixing"); seen[1] = doctor.snapshot().optString("fixing"); } };
+        doctor.fix("L2", "route");
+        assertEquals("L2", seen[0]);
+        assertEquals("L2", seen[1]);
+        assertTrue(doctor.summary().isNull("fixing"));
     }
 }
