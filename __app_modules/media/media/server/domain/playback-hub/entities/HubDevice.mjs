@@ -22,6 +22,7 @@ import { SlotColor } from "../value-objects/SlotColor.mjs";
 import { SlotClass } from "../value-objects/SlotClass.mjs";
 import { VolumeBounds } from "../value-objects/VolumeBounds.mjs";
 import { ContinuousSchedule } from "../value-objects/ContinuousSchedule.mjs";
+import { HubControls } from "../value-objects/HubControls.mjs";
 
 /**
  * HubDevice entity.
@@ -158,6 +159,7 @@ export class HubDevice {
   get continuousSchedules() { return this.#continuousSchedules; }
   /** @returns {object|null} */
   get extras() { return this.#extras; }
+  get controls() { return HubControls.parse(this.#extras?.controls); }
 
   /**
    * Return a NEW HubDevice with patched fields. Re-validates invariants.

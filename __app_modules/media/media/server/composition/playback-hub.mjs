@@ -4,6 +4,9 @@ import {PlaybackHubContainer} from '../application/playback-hub/PlaybackHubConta
 import {HttpPlaybackHubAdapter} from '../adapters/playback-hub/HttpPlaybackHubAdapter.mjs';
 import {YamlHubConfigDatastore} from '../adapters/playback-hub/YamlHubConfigDatastore.mjs';
 import {createPlaybackHubRouter} from '../api/playbackHub.mjs';
+import {HubDialController} from '../application/playback-hub/HubDialController.mjs';
+import {MqttHubControlsAdapter} from '../adapters/playback-hub/MqttHubControlsAdapter.mjs';
+import {SendHubCommand} from '../application/playback-hub/usecases/SendHubCommand.mjs';
 
 export async function createPlaybackHubServices(config) {
   const { configService, eventBus, logger = console } = config;
@@ -54,6 +57,22 @@ export async function createPlaybackHubServices(config) {
     logger,
   });
 
+  let dialAdapter = null;
+  const brokerUrl = configService.resolveServiceUrl?.('mqtt');
+  if (brokerUrl) {
+    const hubConfig = await configRepository.getConfig();
+    const topics = hubConfig.devices.map(device => device.controls?.mqttTopic).filter(Boolean);
+    if (topics.length) {
+      const controller = new HubDialController({
+        configRepository,
+        gateway,
+        sendHubCommand: new SendHubCommand({ headsetHubGateway: gateway, hubConfigRepository: configRepository, logger }),
+        logger,
+      });
+      dialAdapter = new MqttHubControlsAdapter({ brokerUrl, topics, controller, logger });
+    }
+  }
+
   // Adapter from WebSocketEventBus to the broadcaster's expected publisher
   // shape. Broadcaster publishes `{ topic, type, data }`; the bus internally
   // multiplexes by topic. We forward the payload (including type+data) under
@@ -70,6 +89,7 @@ export async function createPlaybackHubServices(config) {
   const container = new PlaybackHubContainer({
     gateway,
     configRepository,
+    dialAdapter,
     eventPublisher,
     logger,
     broadcasterOptions: {

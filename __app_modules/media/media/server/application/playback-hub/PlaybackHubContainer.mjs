@@ -36,6 +36,7 @@ export class PlaybackHubContainer {
   #verifyAudioFlowing;
   #fixHubSlot;
   #broadcaster;
+  #dialAdapter;
 
   /**
    * @param {{
@@ -46,7 +47,7 @@ export class PlaybackHubContainer {
    *   broadcasterOptions?: { intervalMs?: number, maxBackoffMs?: number, sleepFn?: Function }
    * }} deps
    */
-  constructor({ gateway, configRepository, eventPublisher, logger, broadcasterOptions = {} } = {}) {
+  constructor({ gateway, configRepository, eventPublisher, logger, broadcasterOptions = {}, dialAdapter = null } = {}) {
     if (!gateway) throw new Error('PlaybackHubContainer: gateway required');
     if (!configRepository) throw new Error('PlaybackHubContainer: configRepository required');
     if (!eventPublisher || typeof eventPublisher.publish !== 'function') {
@@ -57,6 +58,7 @@ export class PlaybackHubContainer {
     this.#eventPublisher = eventPublisher;
     this.#logger = logger || console;
     this.#broadcasterOptions = broadcasterOptions;
+    this.#dialAdapter = dialAdapter;
   }
 
   /**
@@ -190,12 +192,14 @@ export class PlaybackHubContainer {
    */
   async start() {
     this.broadcaster.start();
+    this.#dialAdapter?.start();
   }
 
   /**
    * Stop long-running services cleanly. Awaits in-flight iterations.
    */
   async stop() {
+    await this.#dialAdapter?.stop();
     if (this.#broadcaster) {
       await this.#broadcaster.stop();
     }

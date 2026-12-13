@@ -1,0 +1,24 @@
+# Playback hub speaker slots. Replace the example MAC and speaker details with
+# the local Bluetooth speaker before enabling this configuration.
+devices:
+  - slot: 1
+    color: red
+    mac: "02:00:00:00:00:01"
+    class: private
+    name: Bedroom bulb speaker
+    volume:
+      default: 30
+      min: 0
+      max: 60
+    controls:
+      mqtt_topic: "zigbee2mqtt-usb/Toy Room Dial/action"
+      default_content: "plex:595104"
+      actions:
+        toggle: toggle
+        brightness_move_up: volume_up
+        brightness_move_down: volume_down
+        brightness_stop: volume_stop
+      volume:
+        step: 2
+        repeat_ms: 250
+        timeout_ms: 2000
