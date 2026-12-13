@@ -41,3 +41,14 @@ describe('ScreenPresencePublisher', () => {
     expect(wsService.send).not.toHaveBeenCalled();
   });
 });
+
+it('publishes a paused art scene even outside navigation', async () => {
+  const {ScreenSceneProvider} = await import('../providers/ScreenSceneContext.jsx');
+  const {useScreenScene} = await import('../providers/useScreenScene.js');
+  function Scene() { const {setArtScene} = useScreenScene(); return <button onClick={() => setArtScene({kind:'active',ref:'art:quiet',paused:true,ready:true})}>scene</button>; }
+  const result = render(<MenuNavigationProvider><ScreenOverlayProvider><ScreenSceneProvider>
+    <Scene /><ScreenPresencePublisher deviceId="tv" />
+  </ScreenSceneProvider></ScreenOverlayProvider></MenuNavigationProvider>);
+  act(() => result.getByText('scene').click());
+  expect(lastMsg()).toMatchObject({active:true,playing:false,scene:{kind:'active',ref:'art:quiet',paused:true,ready:true}});
+});

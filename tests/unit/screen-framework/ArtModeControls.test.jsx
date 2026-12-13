@@ -64,12 +64,23 @@ describe('ArtMode controls', () => {
     expect(musicPrev).not.toHaveBeenCalled();
   });
 
-  it('media:playback "pause" toggles the music', () => {
+  it('media:playback pause is idempotent against the actual audio state', () => {
     render(<ArtMode placard={false} collection="americana" music={{ queue: 'q' }} />);
+    const audio = document.querySelector('audio');
+    Object.defineProperty(audio, 'paused', { configurable: true, value: false });
+    audio.pause = vi.fn(() => { Object.defineProperty(audio, 'paused', { configurable: true, value: true }); });
     act(() => getActionBus().emit('media:playback', { command: 'pause' }));
-    expect(musicToggle).toHaveBeenCalledTimes(1);
+    act(() => getActionBus().emit('media:playback', { command: 'pause' }));
+    expect(audio.pause).toHaveBeenCalledTimes(1);
+    expect(musicToggle).not.toHaveBeenCalled();
     expect(musicNext).not.toHaveBeenCalled();
     expect(musicSeek).not.toHaveBeenCalled();
+  });
+
+  it.each([['skipNext', musicNext], ['skipPrev', musicPrev]])('media:playback %s skips once', (command, handler) => {
+    render(<ArtMode placard={false} music={{ queue: 'q' }} />);
+    act(() => getActionBus().emit('media:playback', { command }));
+    expect(handler).toHaveBeenCalledTimes(1);
   });
 
   it('media:rate cycles the view mode (no song skip, no art reload)', () => {

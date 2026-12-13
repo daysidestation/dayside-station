@@ -103,9 +103,16 @@ export class EventBusDeviceTransportGateway {
   subscribeScreenPresence(listener) {
     return this.#eventBus.onClientMessage((clientId, message) => {
       if (message?.type !== 'screen.presence' || !message.deviceId) return;
+      const value = message.scene;
+      const scene = value && ['home','art','active','media','other'].includes(value.kind) &&
+        typeof value.ready === 'boolean' && (value.ref === undefined || typeof value.ref === 'string') &&
+        (value.paused === undefined || typeof value.paused === 'boolean') &&
+        (value.visitId === undefined || (typeof value.visitId === 'string' && value.visitId.length > 0 && value.visitId.length <= 128))
+        ? {kind:value.kind,ready:value.ready,...(value.ref !== undefined ? {ref:value.ref} : {}),...(value.paused !== undefined ? {paused:value.paused} : {}),...(value.visitId !== undefined ? {visitId:value.visitId} : {})} : null;
       listener({
         clientId,
         deviceId: message.deviceId,
+        ...(scene ? {scene} : {}),
         active: message.active === true,
         playing: message.playing === true,
       });

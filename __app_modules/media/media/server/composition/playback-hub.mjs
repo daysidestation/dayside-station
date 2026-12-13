@@ -5,7 +5,7 @@ import {HttpPlaybackHubAdapter} from '../adapters/playback-hub/HttpPlaybackHubAd
 import {YamlHubConfigDatastore} from '../adapters/playback-hub/YamlHubConfigDatastore.mjs';
 import {createPlaybackHubRouter} from '../api/playbackHub.mjs';
 import {HubDialController} from '../application/playback-hub/HubDialController.mjs';
-import {MqttHubControlsAdapter} from '../adapters/playback-hub/MqttHubControlsAdapter.mjs';
+import {MqttActionAdapter} from '#adapters/hardware/MqttActionAdapter.mjs';
 import {SendHubCommand} from '../application/playback-hub/usecases/SendHubCommand.mjs';
 
 export async function createPlaybackHubServices(config) {
@@ -69,7 +69,7 @@ export async function createPlaybackHubServices(config) {
         sendHubCommand: new SendHubCommand({ headsetHubGateway: gateway, hubConfigRepository: configRepository, logger }),
         logger,
       });
-      dialAdapter = new MqttHubControlsAdapter({ brokerUrl, topics, controller, logger });
+      dialAdapter = new MqttActionAdapter({ brokerUrl, topics, controller, logger });
     }
   }
 

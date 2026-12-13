@@ -11,6 +11,7 @@ vi.mock('../../../frontend/src/lib/logging/singleton.js', () => ({ getChildLogge
 vi.mock('../../../frontend/src/hooks/useWebSocket.js', () => ({ useWebSocketSubscription() {} }));
 import { DaylightAPI } from '../../../frontend/src/lib/api.mjs';
 import ArtMode from '../../../frontend/src/composition/screens/widgets/ArtMode.jsx';
+import { ScreenSceneProvider, useScreenScene } from '../../../__capabilities/screen-host/browser/providers.mjs';
 
 const music = { queue: 'fixture', eligibilityProfile: 'quiet' };
 const matching = { profile: 'quiet' };
@@ -20,6 +21,11 @@ const scene = () => <ArtMode music={music} matching={matching} advance="timer" i
 const artwork = (id) => ({ mode: 'single', panels: [{ image: `${id}.jpg`, meta: { title: `Picture ${id}`, width: 600, height: 900 } }], match: { artId: id, kind: 'matched' } });
 const track = (id, occurrence = 1) => ({ id, occurrence, title: 'Same hymn', artist: 'Same artist' });
 const shown = (title) => waitFor(() => expect(screen.getByAltText(title)).toBeInTheDocument(), { timeout: 800 });
+function SceneProbe({ onScene }) {
+  const { artScene } = useScreenScene();
+  React.useEffect(() => { onScene(artScene); }, [artScene, onScene]);
+  return null;
+}
 
 describe('matched ArtMode', () => {
   beforeEach(() => { currentTrack = null; DaylightAPI.mockReset(); DaylightAPI.mockImplementation(async (_url, data) => artwork(data.trackId)); });
@@ -84,5 +90,121 @@ describe('matched ArtMode', () => {
     fireEvent.error(screen.getByAltText('Picture plex:101'));
     await waitFor(() => expect(screen.queryByTestId('artmode-image')).not.toBeInTheDocument());
     expect(DaylightAPI).toHaveBeenCalledTimes(1);
+  });
+
+  it('silent review mode uses the reviewed featured endpoint and has no audio element', async () => {
+    DaylightAPI.mockResolvedValue(artwork('safe'));
+    render(<ArtMode reviewProfile="quiet" advance="timer" intervalSec={60} />);
+    await waitFor(() => expect(DaylightAPI).toHaveBeenCalledWith('api/v1/art/ambiance/quiet/featured'));
+    const apiCalls = DaylightAPI.mock.calls.map(([url]) => url);
+    expect(apiCalls).not.toContain('api/v1/art/featured');
+    expect(document.querySelector('audio')).toBeNull();
+  });
+
+  it('reviewed crossfade uses the profile endpoint and drops a broken layer', async () => {
+    DaylightAPI.mockResolvedValue(artwork('reviewed'));
+    render(<ArtMode reviewProfile="quiet" advance="timer" intervalSec={60} transition="crossfade" />);
+    await shown('Picture reviewed');
+    expect(DaylightAPI).toHaveBeenCalledWith('api/v1/art/ambiance/quiet/featured');
+    fireEvent.error(screen.getByAltText('Picture reviewed'));
+    await waitFor(() => expect(screen.queryByTestId('artmode-layer')).not.toBeInTheDocument());
+    expect(DaylightAPI.mock.calls.map(([url]) => url)).not.toContain('api/v1/art/featured');
+  });
+
+  it('a broken initial reviewed image falls back to neutral without counting as ready art', async () => {
+    DaylightAPI.mockResolvedValue(artwork('broken'));
+    render(<ArtMode reviewProfile="quiet" advance="timer" intervalSec={60} />);
+    await shown('Picture broken');
+    fireEvent.error(screen.getByAltText('Picture broken'));
+    await waitFor(() => expect(screen.queryByTestId('artmode-image')).not.toBeInTheDocument());
+  });
+
+  it('crossfade matching uses the matched endpoint', async () => {
+    currentTrack = track('plex:101');
+    DaylightAPI.mockResolvedValue(artwork('plex:101'));
+    render(<ArtMode music={music} matching={matching} transition="crossfade" />);
+    await shown('Picture plex:101');
+    expect(DaylightAPI).toHaveBeenCalledWith('api/v1/art/ambiance/quiet/match', { trackId: 'plex:101' }, 'POST');
+  });
+
+  it.each(['neutral', 'error'])('matching crossfade clears prior art on a %s replacement', async (failure) => {
+    currentTrack = track('plex:101');
+    DaylightAPI.mockImplementationOnce(async () => artwork('plex:101'))
+      [failure === 'error' ? 'mockRejectedValueOnce' : 'mockResolvedValueOnce'](
+        failure === 'error' ? new Error('unavailable') : { mode: 'neutral', panels: [], match: { kind: 'neutral' } },
+      );
+    const view = render(<ArtMode music={music} matching={matching} transition="crossfade" />);
+    await shown('Picture plex:101');
+    currentTrack = track('plex:102', 2);
+    view.rerender(<ArtMode music={music} matching={matching} transition="crossfade" />);
+    await waitFor(() => expect(screen.queryByTestId('artmode-image')).not.toBeInTheDocument());
+  });
+
+  it('matching crossfade covers the prior track while the next response is pending', async () => {
+    let resolveSecond;
+    currentTrack = track('plex:101');
+    DaylightAPI.mockImplementationOnce(async () => artwork('plex:101'))
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveSecond = resolve; }));
+    const view = render(<ArtMode music={music} matching={matching} transition="crossfade" />);
+    await shown('Picture plex:101');
+    currentTrack = track('plex:102', 2);
+    view.rerender(<ArtMode music={music} matching={matching} transition="crossfade" />);
+    await waitFor(() => expect(DaylightAPI).toHaveBeenCalledTimes(2));
+    expect(screen.queryByAltText('Picture plex:101')).not.toBeInTheDocument();
+    await act(async () => { resolveSecond(artwork('plex:102')); });
+    await shown('Picture plex:102');
+  });
+
+  it('Active scene is ready only after the current track actually plays and keeps one visit ID', async () => {
+    currentTrack = track('plex:101');
+    DaylightAPI.mockResolvedValue(artwork('plex:101'));
+    const snapshots = [];
+    const onScene = (value) => snapshots.push(value);
+    const view = render(<ScreenSceneProvider><SceneProbe onScene={onScene} /><ArtMode music={music} matching={matching} /></ScreenSceneProvider>);
+    await shown('Picture plex:101');
+    fireEvent.load(screen.getByAltText('Picture plex:101'));
+    const audio = document.querySelector('audio');
+    fireEvent.canPlay(audio);
+    expect(snapshots.at(-1)).toMatchObject({ kind: 'active', ready: false });
+    fireEvent.play(audio);
+    await waitFor(() => expect(snapshots.at(-1)).toMatchObject({ kind: 'active', ready: true }));
+    const visitId = snapshots.at(-1).visitId;
+    fireEvent.pause(audio);
+    await waitFor(() => expect(snapshots.at(-1)).toMatchObject({ kind: 'active', ready: true, paused: true, visitId }));
+    view.unmount();
+    currentTrack = track('plex:101');
+    render(<ScreenSceneProvider><SceneProbe onScene={onScene} /><ArtMode music={music} matching={matching} /></ScreenSceneProvider>);
+    await waitFor(() => expect(snapshots.at(-1)).toMatchObject({ kind: 'active', visitId: expect.any(String) }));
+    expect(snapshots.at(-1).visitId).not.toBe(visitId);
+  });
+
+  it('revalidates a silent fallback before reporting it ready', async () => {
+    DaylightAPI.mockImplementationOnce(async () => artwork('first')).mockImplementationOnce(async () => artwork('changed'));
+    const snapshots = [];
+    const onScene = (value) => snapshots.push(value);
+    render(<ScreenSceneProvider><SceneProbe onScene={onScene} /><ArtMode reviewProfile="quiet" advance="hold" /></ScreenSceneProvider>);
+    await shown('Picture first');
+    fireEvent.load(screen.getByAltText('Picture first'));
+    const visitId = snapshots.at(-1)?.visitId;
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    await shown('Picture changed');
+    fireEvent.error(screen.getByAltText('Picture changed'));
+    await shown('Picture first');
+    expect(snapshots.at(-1)).toMatchObject({ ready: false, visitId });
+    fireEvent.load(screen.getByAltText('Picture first'));
+    await waitFor(() => expect(snapshots.at(-1)).toMatchObject({ ready: true, visitId }));
+  });
+
+  it('uses neutral if the verified silent fallback also fails to load', async () => {
+    DaylightAPI.mockImplementationOnce(async () => artwork('first')).mockImplementationOnce(async () => artwork('changed'));
+    render(<ArtMode reviewProfile="quiet" advance="hold" />);
+    await shown('Picture first');
+    fireEvent.load(screen.getByAltText('Picture first'));
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    await shown('Picture changed');
+    fireEvent.error(screen.getByAltText('Picture changed'));
+    await shown('Picture first');
+    fireEvent.error(screen.getByAltText('Picture first'));
+    await waitFor(() => expect(screen.queryByTestId('artmode-image')).not.toBeInTheDocument());
   });
 });

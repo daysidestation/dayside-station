@@ -181,10 +181,11 @@ export function parseAutoplayParams(searchString, supportedActions) {
   // Aimed Add reaches cold (URL-loaded) receivers as ?queue=<id>&op=add. Plain
   // ?queue remains the legacy autoplay route, but this explicit operation must
   // reach the same owner-routed queue-op handler as its warm WS equivalent.
-  if (supportedActions.includes('queue') && queryEntries.queue && queryEntries.op === 'add') {
+  if (supportedActions.includes('queue') && queryEntries.queue
+    && (queryEntries.op === 'add' || (queryEntries.op === 'play-now' && queryEntries.dispatchId))) {
     return {
       queueOp: {
-        op: 'add',
+        op: queryEntries.op,
         contentId: toContentId(queryEntries.queue),
         ...(queryEntries.dispatchId ? { commandId: queryEntries.dispatchId } : {}),
         ...config,
@@ -195,7 +196,9 @@ export function parseAutoplayParams(searchString, supportedActions) {
   // Match first supported action key
   for (const [key, value] of Object.entries(queryEntries)) {
     if (supportedActions.includes(key) && ACTION_MAPPINGS[key]) {
-      return ACTION_MAPPINGS[key](value, config);
+      const action = ACTION_MAPPINGS[key](value, config);
+      if (key === 'display' && queryEntries.dispatchId) action.display.commandId = queryEntries.dispatchId;
+      return action;
     }
   }
 

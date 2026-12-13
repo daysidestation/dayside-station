@@ -1,16 +1,5 @@
+import { resolvePreset } from '../domain/presetResolver.mjs';
 const hasOwn = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
-
-function expandFrame(props, frames = {}) {
-  if (typeof props.frame !== 'string') return props;
-  const variety = frames[props.frame];
-  if (!variety) return props;
-  const expanded = { ...props, frame: variety.insets || variety.frame };
-  if (expanded.matMargin == null && variety.matMargin != null) expanded.matMargin = variety.matMargin;
-  if (expanded.cropMaxPerSide == null && variety.cropMaxPerSide != null) {
-    expanded.cropMaxPerSide = variety.cropMaxPerSide;
-  }
-  return expanded;
-}
 
 /** Semantic query for named ArtMode presentation presets. */
 export class ArtPresetService {
@@ -32,7 +21,7 @@ export class ArtPresetService {
     const selected = isPreset ? presets[key] : { collection: key };
     return {
       kind: 'found',
-      value: expandFrame({ ...defaults, ...selected }, frames),
+      value: resolvePreset(presets, key, {}, { defaults, frames, collections }),
     };
   }
 }

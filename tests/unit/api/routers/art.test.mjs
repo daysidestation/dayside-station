@@ -4,7 +4,7 @@ import { createArtRouter } from "../../../../__app_modules/media/art/server/api/
 
 const noopLogger = { debug: () => {}, warn: () => {}, error: () => {}, info: () => {} };
 
-const makeApp = (artAdapter) => {
+const makeApp = (artAdapter, ambianceService = null) => {
   const app = express();
   // The router refuses to construct without getPreset; these cases only
   // exercise /featured, so a stub keeps the mock honest about what it is.
@@ -13,6 +13,7 @@ const makeApp = (artAdapter) => {
       selectFeatured: artAdapter.selectFeatured.bind(artAdapter),
       getPreset: artAdapter.getPreset?.bind(artAdapter) ?? (async () => null),
     },
+    ambianceService,
     logger: noopLogger,
   }));
   return app;
@@ -39,5 +40,11 @@ describe('Art Router', () => {
     const res = await request(makeApp(artAdapter)).get('/art/featured');
     expect(res.status).toBe(503);
     expect(res.body.error).toBeTruthy();
+  });
+
+  it('GET /art/ambiance/:profile/featured returns 404 for an empty reviewed profile', async () => {
+    const app = makeApp({ selectFeatured: async () => null }, { featured: async () => null });
+    const res = await request(app).get('/art/ambiance/empty/featured');
+    expect(res.status).toBe(404);
   });
 });

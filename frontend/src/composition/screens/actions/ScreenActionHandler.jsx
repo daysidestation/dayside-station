@@ -1,7 +1,8 @@
 import {useActivityScope} from '../../../../../__app_modules/household/supervision/browser/index.js';
 import {screenActionActivity} from './supervisionScope.mjs';
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { Component, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useScreenAction as useRawScreenAction } from "../../../../../__capabilities/screen-host/browser/input.mjs";
+import { useScreenScene } from '../../../../../__capabilities/screen-host/browser/providers.mjs';
 import { useScreenOverlay } from "../../../../../__capabilities/screen-host/browser/overlays.mjs";
 import { useHasMenuNavigationContext, useMenuNavigationContext, useOptionalMenuNavigationContext } from "../../../../../__capabilities/screen-host/browser/menu-navigation.mjs";
 import { usePip } from "../../../../../__capabilities/screen-host/browser/pip.mjs";
@@ -103,12 +104,35 @@ const toMenuRoot = (menuId) => (
   typeof menuId === 'string' && menuId.includes(':') ? { contentId: menuId } : menuId
 );
 
+class DisplayErrorBoundary extends Component {
+  constructor(props) { super(props); this.state = {failed:false}; }
+  static getDerivedStateFromError() { return {failed:true}; }
+  componentDidCatch(error) {
+    if (this.props.commandId) getActionBus().emit('command-handler-error', {
+      commandId:this.props.commandId, code:'DISPLAY_FAILED', error:error?.message || 'Display failed',
+    });
+  }
+  render() { return this.state.failed ? null : this.props.children; }
+}
+
+function DisplayWidget({ widget: Widget, commandId, displayMountKey, ...props }) {
+  return <DisplayErrorBoundary key={displayMountKey} commandId={commandId}><Widget {...props} commandId={commandId} /></DisplayErrorBoundary>;
+}
+
 function MenuOwnershipError({retry,back}) {
   return <TVActionDialog role="alert" label="Menu error" onBack={back}><p>Unable to load menu.</p><button onClick={retry}>Retry</button><button onClick={back}>Back</button></TVActionDialog>;
 }
 
 export function ScreenActionHandler({ actions = {}, inputType = null, deviceId = null }) {
   const sessionSource = useSessionSourceContext();
+  const { artSceneActive } = useScreenScene();
+  const displayGeneration = useRef(0);
+  useEffect(() => {
+    const bus = getActionBus();
+    const invalidate = () => { displayGeneration.current++; };
+    const off = ['home','media:play','media:queue','media:queue-op','media:handoff','display:overlay','menu:open'].map(event => bus.subscribe(event, invalidate));
+    return () => { invalidate(); off.forEach(unsubscribe => unsubscribe()); };
+  }, []);
   const itemActions = useMemo(() => getScreenItemActions(sessionSource), [sessionSource]);
   const { showOverlay, dismissOverlay, hasOverlay, escapeInterceptorRef, fullscreenIdentity } = useScreenOverlay();
   const fullscreenRef=useRef(fullscreenIdentity);fullscreenRef.current=fullscreenIdentity;
@@ -506,6 +530,7 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
   const handleMediaSeekRel = useCallback((payload) => handleMediaSeek('seek-rel', payload), [handleMediaSeek]);
 
   const handleMediaPlayback = useCallback((payload) => {
+    if (artSceneActive && ['play','pause','toggle','next','prev','previous','skipnext','skipprev'].includes(payload?.command?.toLowerCase())) return;
     if (payload?.command?.toLowerCase() === 'stop') {
       if (!getPlayerQueueOpRegistry().dispatch({ op: 'stop', commandId: payload?.commandId })) {
         getActionBus().emit('command-handler-error', {
@@ -609,7 +634,7 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
       return;
     }
     window.dispatchEvent(new KeyboardEvent('keydown', { key, code: key, bubbles: true }));
-  }, [actions, showOverlay, dismissOverlay, sessionSource, handleMenuOpen]);
+  }, [actions, showOverlay, dismissOverlay, sessionSource, handleMenuOpen, artSceneActive]);
 
   // --- Playback rate ---
   // ArtMode's background music is excluded: rate is meaningless for it, and the
@@ -888,14 +913,19 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
   // or a WS display command) fetches the preset props and shows ArtMode fullscreen.
   // Works on any screen, independent of the screensaver config.
   const handleDisplayContent = useCallback((payload) => {
+    const generation = ++displayGeneration.current;
     const id = payload?.id;
-    if (!id || !String(id).startsWith('art:')) return;
+    if (!id || !String(id).startsWith('art:')) {
+      if (payload?.commandId) getActionBus().emit('command-handler-error', {commandId:payload.commandId,code:'DISPLAY_FAILED',error:'Unsupported display content'});
+      return;
+    }
     const preset = String(id).slice('art:'.length);
     DaylightAPI(`api/v1/art/preset/${encodeURIComponent(preset)}`)
       .then((props) => {
-        if (!props) return;
+        if (generation !== displayGeneration.current) return;
+        if (!props) throw new Error('Preset unavailable');
         const Component = getWidgetRegistry().get('art');
-        if (!Component) { logger().warn('action.scene.widget-not-found'); return; }
+        if (!Component) throw new Error('Art widget unavailable');
         // Raw-key handling default depends on the screen's input device. Macro-keypad
         // (numpad) screens emit semantic ActionBus actions PLUS spurious companion nav
         // keys, so raw keys would double-trigger view-mode/shuffle there → default off.
@@ -905,13 +935,17 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
         // on. A preset may override either way with an explicit rawKeys.
         const rawKeysDefault = inputType === 'remote';
         showOverlay(
-          Component,
-          { rawKeys: rawKeysDefault, ...props, onExit: () => dismissOverlay('fullscreen') },
+          DisplayWidget,
+          { widget: Component, rawKeys: rawKeysDefault, ...props, sceneRef: id, commandId: payload?.commandId, displayMountKey: generation, onExit: () => dismissOverlay('fullscreen') },
           { mode: 'fullscreen', priority: 'high' },
         );
         logger().info('action.scene.show', { preset, rawKeys: props?.rawKeys ?? rawKeysDefault });
       })
-      .catch((err) => logger().warn('artmode.scene.unknown', { preset, error: err?.message }));
+      .catch((err) => {
+        if (generation !== displayGeneration.current) return;
+        logger().warn('artmode.scene.unknown', { preset, error: err?.message });
+        if (payload?.commandId) getActionBus().emit('command-handler-error', {commandId:payload.commandId,code:'DISPLAY_FAILED',error:err?.message});
+      });
   }, [showOverlay, dismissOverlay, inputType]);
 
   // --- PIP doorbell (simulate doorbell event via webhook) ---

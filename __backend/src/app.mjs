@@ -49,7 +49,8 @@ import {createMediaJobsRuntime} from "../../__app_modules/media/media/server/com
 import {createMediaMemoryValidator} from "../../__app_modules/media/media/server/composition/memory-validation.mjs";
 import { createMediaApiRuntime, mountHouseholdPlaylists } from "../../__app_modules/media/media/server/composition/api-runtime.mjs";
 import { createHomelineLease, createHomelineVolumeHoldStore } from "../../__app_modules/household/homeline/server/composition.mjs";
-import { createAmbientScheduler } from "../../__app_modules/household/screens/server/ambient-runtime.mjs";
+import { createAmbientScheduler, createAmbienceRuntime, startAmbienceReceiver, YamlAmbienceCatalog } from "../../__app_modules/household/screens/server/ambient-runtime.mjs";
+import { MqttActionAdapter } from '#adapters/hardware/MqttActionAdapter.mjs';
 import { createNutribotDestinationResolver } from "../../__app_modules/wellness/nutribot/server/composition/destinations.mjs";
 import { createHealthMentionsApi, createHealthScanRuntime, createHealthNutritionLookup, startHealthScaleObservation, registerHealthMaintenance } from "../../__app_modules/wellness/health/server/composition/app-runtime.mjs";
 import { createHealthServices } from "../../__app_modules/wellness/health/server/composition/runtime.mjs";
@@ -2156,7 +2157,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     logger: rootLogger.child({ module: 'static-api' })
   });
 
-  const { artAdapter, artRouter } = await createArtContentRuntime({ configService, immichConfig, axios, imgBasePath, rootLogger, contentRegistry });
+  const { artAdapter, artRouter, artService, ambianceService } = await createArtContentRuntime({ configService, immichConfig, axios, imgBasePath, rootLogger, contentRegistry });
   v1Routers.art = artRouter;
 
   // App-wide voice-feedback capture + inbox. Background-transcribes via the shared
@@ -3209,6 +3210,18 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     callControl: { hasActive: hasActiveCall, forceEnd: forceEndCall },
     logger: rootLogger.child({ module: 'device-api' }),
   });
+  const ambienceLogger = rootLogger.child({ module: 'ambience' });
+  const ambienceRuntime = createAmbienceRuntime({
+    catalog: new YamlAmbienceCatalog({ householdDir, logger: ambienceLogger }), artService, ambianceService,
+    contentCatalog: contentServices.contentCatalog, savedQueryService, fleet: deviceFleetService,
+    sessions: sessionControlService, tracker: screenContentTracker, wakeAndLoad: wakeAndLoadService,
+    sendDisplay: (deviceId, ref, commandId) => sessionControlService.sendCommand(devicePresenceGateway.buildCommand({
+      targetDevice: deviceId, commandId, command: 'display', params: { contentId: ref },
+    })),
+    hasActiveCall, vacationOff: async entity => (await homeAutomationAdapters.haGateway?.getState(entity))?.state === 'off',
+    clock: Date, newId: () => crypto.randomUUID(), logger: ambienceLogger,
+  });
+  const ambienceRemote = await ambienceRuntime.configureRemote();
   callLeaseService = createHomelineLease({ deviceService: deviceServices.deviceService, wakeAndLoadService, volumeService: deviceFleetService, volumeHoldStore: createHomelineVolumeHoldStore({ configService }), logger: rootLogger.child({ module: 'homeline-lease' }), clock: { now: () => Date.now() }, scheduler: new NodeApplicationScheduler() });
   setCallLeaseAuthority(callLeaseService);
 
@@ -3381,6 +3394,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     readGate: () => languageStudyService.describeGate(),
     deviceServices,
     wakeAndLoadService: mediaHouse.wrapWakeAndLoad(wakeAndLoadService),
+    ambienceRuntime,
     sessionControlService,
     // speaker-* remote presses go to the playback hub (RoutingSessionControl).
     speakerSessionControl: playbackHubContainer?.createSessionControl({
@@ -5567,6 +5581,16 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   process.on('SIGTERM', () => stateGatesModule.dispose());
 
   accessObservation?.recordScheduledJobs(agentsServices.scheduler?.list?.() ?? []);
+
+  // Start only once the application has finished booting, so a later startup
+  // failure cannot leave a live remote receiver behind.
+  if (enableMqtt && ambienceRemote && mqttUrl) {
+    const ambienceLifecycle = await startAmbienceReceiver({ server, logger: ambienceLogger, createReceiver: () => new MqttActionAdapter({
+      brokerUrl: mqttUrl, topics: [ambienceRemote.controller.mqtt_topic], controller: ambienceRemote, logger: ambienceLogger,
+    }) });
+    // A host with an awaited shutdown coordinator can drain the MQTT client.
+    app.locals.stopAmbienceReceiver = ambienceLifecycle.stop;
+  }
 
   return app;
 }

@@ -82,3 +82,8 @@ describe('a hand-off from the phone (position and speed)', () => {
       .toEqual({ queueOp: { op: 'play-now', contentId: 'plex:643870', commandId: 'd', startSeconds: '978', paused: true } });
   });
 });
+
+it('preserves the dispatch correlator on a cold art display', () => {
+  const action = autoplayToAction(parseAutoplayParams('?display=art%3Aquiet&dispatchId=scene-1',AUTOPLAY_ACTIONS));
+  expect(action).toEqual({event:'display:content',payload:{id:'art:quiet',commandId:'scene-1'}});
+});

@@ -44,11 +44,12 @@ const windowAspect = (win) =>
  * @param {string}  o.frameSrc      frame PNG url
  * @param {boolean} o.visible       fade target — true → opacity 1
  * @param {number}  o.transitionMs  crossfade duration ms (opacity transition)
- * @param {function} o.onImageLoad  called once per panel image as it loads/errors
+ * @param {function} o.onImageLoad  called once after all panel images load
+ * @param {function} o.onImageError called if any panel image fails
  */
 export default function ArtLayer({
   art, mode, frame, matMargin, cropMaxPerSide, placard,
-  stage, fontPx, measure, frameSrc, visible, transitionMs, onImageLoad,
+  stage, fontPx, measure, frameSrc, visible, transitionMs, onImageLoad, onImageError,
 }) {
   const isGallery = mode.fit === 'gallery';
   const panels = useMemo(() => art?.panels ?? [], [art]);
@@ -95,6 +96,7 @@ export default function ArtLayer({
     loadedRef.current += 1;
     if (loadedRef.current >= panels.length) onImageLoad?.();
   };
+  const handleError = () => onImageError?.();
 
   return (
     <div
@@ -116,7 +118,7 @@ export default function ArtLayer({
               <img className="artmode__image" data-testid={testid('artmode-image', i)}
                    src={DaylightMediaPath(p.image)} alt={p.meta?.title || 'Artwork'}
                    style={{ objectPosition: cropFocus(p.meta?.crop_anchor) || undefined }}
-                   onLoad={handleLoaded} onError={handleLoaded} />
+                   onLoad={handleLoaded} onError={handleError} />
               <span className="artmode__cut" aria-hidden="true" />
             </div>
           ))}
@@ -135,7 +137,7 @@ export default function ArtLayer({
                  style={band
                    ? { transform: band.transform, transformOrigin: band.transformOrigin }
                    : { objectPosition: cropFocus(p.meta?.crop_anchor) || undefined }}
-                 onLoad={handleLoaded} onError={handleLoaded} />
+                 onLoad={handleLoaded} onError={handleError} />
           </div>
         );
       })}

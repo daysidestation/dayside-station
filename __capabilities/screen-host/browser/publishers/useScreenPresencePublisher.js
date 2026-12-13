@@ -21,7 +21,7 @@ const HEARTBEAT_MS = 5000;
  * @param {string} opts.deviceId - from wsConfig.guardrails.device; no-op when falsy
  * @param {boolean} opts.active  - isContentActive(currentContent, hasOverlay)
  */
-export function useScreenPresencePublisher({ deviceId, active, playing = false }) {
+export function useScreenPresencePublisher({ deviceId, active, playing = false, scene = null }) {
   useEffect(() => {
     if (!deviceId) return undefined;
 
@@ -32,6 +32,7 @@ export function useScreenPresencePublisher({ deviceId, active, playing = false }
           deviceId,
           active: !!active,
           playing: !!playing,
+          ...(scene ? { scene } : {}),
           ts: new Date().toISOString(),
         });
       } catch (err) {
@@ -46,7 +47,7 @@ export function useScreenPresencePublisher({ deviceId, active, playing = false }
     if (!active) return () => { logger().info('unmounted', { deviceId }); };
     const timer = setInterval(send, HEARTBEAT_MS);
     return () => { clearInterval(timer); logger().info('unmounted', { deviceId }); };
-  }, [deviceId, active, playing]);
+  }, [deviceId, active, playing, scene?.kind, scene?.ref, scene?.paused, scene?.ready, scene?.visitId]);
 }
 
 export default useScreenPresencePublisher;

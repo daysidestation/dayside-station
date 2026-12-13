@@ -1,16 +1,12 @@
-// frontend/src/screen-framework/providers/ScreenSceneContext.jsx
 import React, { createContext, useState, useCallback, useMemo } from 'react';
 
-// Tracks whether an ArtMode "scene" (the idle screensaver OR an ambient-loaded
-// art preset) is currently mounted. The presence publisher reads this to mark
-// art as passive (playing:false) even though it occupies a fullscreen overlay.
-const ScreenSceneContext = createContext({ artSceneActive: false, setArtSceneActive: () => {} });
+const ScreenSceneContext = createContext({ artScene: null, artSceneActive: false, setArtScene: () => {}, setArtSceneActive: () => {} });
 
 export function ScreenSceneProvider({ children }) {
-  const [artSceneActive, setActive] = useState(false);
-  const setArtSceneActive = useCallback((v) => setActive(!!v), []);
-  const value = useMemo(() => ({ artSceneActive, setArtSceneActive }), [artSceneActive, setArtSceneActive]);
+  const [artScene, setArtScene] = useState(null);
+  // Compatibility for existing screensavers until they publish their state.
+  const setArtSceneActive = useCallback(value => setArtScene(value ? {kind:'art', ready:false} : null), []);
+  const value = useMemo(() => ({ artScene, artSceneActive: !!artScene, setArtScene, setArtSceneActive }), [artScene, setArtSceneActive]);
   return <ScreenSceneContext.Provider value={value}>{children}</ScreenSceneContext.Provider>;
 }
-
 export default ScreenSceneContext;

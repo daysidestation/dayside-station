@@ -135,6 +135,7 @@ export function createDeviceApiRouter(config) {
   return createDeviceRouter({
     phoneInbox: getPhoneInboxService({ logger }),
     phoneNfcTaps,
+    ambienceRuntime: config.ambienceRuntime ?? null,
     fleetService: fleetService ?? createDeviceFleetControlService({ deviceServices, configService, callControl, logger }),
     presenceService: new DevicePresenceService({
       store: config.presenceStore ?? null,

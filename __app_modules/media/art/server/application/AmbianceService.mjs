@@ -27,6 +27,84 @@ export class AmbianceService {
     return { trackIds: Object.entries(catalog.tracks).filter(([, item]) => isEligible(item, profile, policy)).map(([id]) => id) };
   }
 
+  async recentFor(profile, window) {
+    let persisted = [];
+    try {
+      const history = await this.recencyStore?.load();
+      const prefix = `${profile}/`;
+      persisted = [...(history || [])].filter(([id]) => id.startsWith(prefix))
+        .sort((a, b) => String(a[1]).localeCompare(String(b[1]))).map(([id]) => id.slice(prefix.length));
+    } catch (err) { this.logger.warn?.('art.ambiance.history_unavailable', { error: err.message }); }
+    return [...new Set([...persisted, ...(this.history.get(profile) || [])])].slice(-window);
+  }
+
+  async reviewedPool(profile) {
+    const { catalog, policy } = await this.context(profile);
+    const reviewed = Object.fromEntries(Object.entries(catalog.artworks).filter(([, art]) => isEligible(art, profile, policy, 'artwork')));
+    const available = await this.artworkSource.resolveArtworks(Object.keys(reviewed));
+    return { catalog, policy, reviewed, available,
+      artworks: Object.fromEntries(Object.entries(reviewed).filter(([id]) => Object.hasOwn(available, id))) };
+  }
+
+  async featured(profile) {
+    const previous = this.pending.get(profile) || Promise.resolve();
+    const next = previous.catch(() => {}).then(() => this.featuredNext(profile));
+    this.pending.set(profile, next);
+    try { return await next; }
+    finally { if (this.pending.get(profile) === next) this.pending.delete(profile); }
+  }
+
+  async featuredNext(profile) {
+    const { policy, reviewed, available, artworks } = await this.reviewedPool(profile);
+    const window = Number.isInteger(policy.repeatWindow) ? Math.max(1, Math.min(1000, policy.repeatWindow)) : 50;
+    const recent = await this.recentFor(profile, window);
+    const candidates = Object.keys(artworks);
+    while (candidates.length) {
+      const fresh = candidates.filter((id) => !recent.includes(id));
+      const pool = fresh.length ? fresh : candidates;
+      const index = Math.max(0, Math.min(pool.length - 1, Math.floor(this.random() * pool.length)));
+      const id = pool[index];
+      candidates.splice(candidates.indexOf(id), 1);
+      try {
+        const verified = await this.artworkSource.verifyArtwork(available[id], reviewed[id]);
+        if (!verified) continue;
+        const presented = await this.artworkSource.presentArtwork(verified);
+        const nextHistory = [...recent.filter((item) => item !== id), id].slice(-window);
+        this.history.set(profile, nextHistory);
+        try { await this.recencyStore?.record([`${profile}/${id}`]); }
+        catch (err) { this.logger.warn?.('art.ambiance.history_unavailable', { error: err.message }); }
+        return { ...presented, match: { artId: id, kind: 'reviewed' } };
+      } catch { /* Try another reviewed candidate if decoding or presentation fails. */ }
+    }
+    return null;
+  }
+
+  async canPresent({ profile, trackIds }) {
+    const { catalog, policy, reviewed, available, artworks } = await this.reviewedPool(profile);
+    if (!Object.keys(artworks).length) return false;
+    if (trackIds === null) {
+      for (const id of Object.keys(artworks)) {
+        try { if (await this.artworkSource.verifyArtwork(available[id], reviewed[id])) return true; } catch { /* next */ }
+      }
+      return false;
+    }
+    if (!Array.isArray(trackIds) || !trackIds.length) return false;
+    for (const id of trackIds) {
+      const record = catalog.tracks[id];
+      const track = record ? { ...record, id } : null;
+      if (!isEligible(track, profile, policy)) continue;
+      const remaining = { ...artworks };
+      while (Object.keys(remaining).length) {
+        const selection = selectAmbianceArtwork({ track, artworks: remaining, profileKey: profile, policy, overrides: catalog.pairings, random: this.random });
+        if (!selection) break;
+        try { if (await this.artworkSource.verifyArtwork(available[selection.artId], reviewed[selection.artId])) return true; }
+        catch { /* try another eligible match */ }
+        delete remaining[selection.artId];
+      }
+    }
+    return false;
+  }
+
   async match(request) {
     // Rapid skips can overlap requests. Reserve selections in order so they
     // share the updated history instead of choosing the same fresh work.
@@ -45,14 +123,7 @@ export class AmbianceService {
     const available = await this.artworkSource.resolveArtworks(Object.keys(reviewed));
     const artworks = Object.fromEntries(Object.entries(catalog.artworks).filter(([id]) => Object.hasOwn(available, id)));
     const window = Number.isInteger(policy.repeatWindow) ? Math.max(1, Math.min(1000, policy.repeatWindow)) : 50;
-    let persisted = [];
-    try {
-      const history = await this.recencyStore?.load();
-      const prefix = `${profile}/`;
-      persisted = [...(history || [])].filter(([id]) => id.startsWith(prefix))
-        .sort((a, b) => String(a[1]).localeCompare(String(b[1]))).map(([id]) => id.slice(prefix.length));
-    } catch (err) { this.logger.warn?.('art.ambiance.history_unavailable', { error: err.message }); }
-    const recent = [...new Set([...persisted, ...(this.history.get(profile) || []), ...recentIds].reverse())].reverse().slice(-window);
+    const recent = [...new Set([...(await this.recentFor(profile, window)), ...recentIds])].slice(-window);
     const options = { track, profileKey: profile, policy, recentIds: recent, overrides: catalog.pairings, random: this.random };
     while (Object.keys(artworks).length) {
       const selection = selectAmbianceArtwork({ ...options, artworks });

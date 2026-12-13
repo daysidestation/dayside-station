@@ -48,3 +48,15 @@ describe('useScreenPresencePublisher', () => {
     expect(wsService.send).toHaveBeenCalledTimes(1);
   });
 });
+
+it('forwards the visible paused scene', () => {
+  const scene = {kind:'active',ref:'art:quiet',paused:true,ready:true};
+  renderHook(() => useScreenPresencePublisher({deviceId:'tv',active:true,playing:false,scene}));
+  expect(lastMsg()).toMatchObject({scene,active:true,playing:false});
+});
+
+it('emits a changed visit even when the reference remains the same', () => {
+  const {rerender} = renderHook(({visitId}) => useScreenPresencePublisher({deviceId:'tv',active:true,scene:{kind:'active',ref:'art:quiet',ready:true,visitId}}), {initialProps:{visitId:'one'}});
+  wsService.send.mockClear();rerender({visitId:'two'});
+  expect(lastMsg().scene.visitId).toBe('two');
+});

@@ -82,3 +82,48 @@ describe('ScreenContentTracker', () => {
     expect(tracker.isPlaying('d')).toBe(true);
   });
 });
+
+it('expires a paused occupied scene without calling it home', () => {
+  const clock = fakeClock(); const tracker = build({clock});
+  const scene = {kind:'media',ready:true,paused:true};
+  tracker.record({deviceId:'tv',active:true,playing:false,scene});
+  expect(tracker.current('tv')).toMatchObject({scene,active:true,playing:false});
+  clock.advance(15001);
+  expect(tracker.current('tv')).toBeNull();
+});
+
+it('clears only the disconnected client’s presence', () => {
+  let onDisconnect;
+  const presenceGateway = fakeGateway();
+  presenceGateway.subscribeScreenDisconnections = fn => {onDisconnect=fn;};
+  const tracker = build({presenceGateway}); tracker.start();
+  presenceGateway.handler({clientId:'a',deviceId:'tv',active:true,playing:false});
+  presenceGateway.handler({clientId:'b',deviceId:'other',active:true,playing:true});
+  onDisconnect('a');
+  expect(tracker.current('tv')).toBeNull();
+  expect(tracker.current('other')).toMatchObject({active:true,playing:true,scene:null});
+});
+
+it('remembers intervening owners while allowing home and boot screensaver', () => {
+  const clock = fakeClock(); const tracker = build({clock});
+  const record = scene => tracker.record({deviceId:'tv',active:true,playing:false,scene});
+  record({kind:'home',ready:true}); record({kind:'art',ready:true});
+  expect(tracker.ownerGeneration('tv')).toBe(0);
+  record({kind:'media',ready:true});
+  record({kind:'media',ready:true,paused:true});
+  record({kind:'home',ready:true});
+  expect(tracker.ownerGeneration('tv')).toBe(1);
+  clock.advance(15001);
+  expect(tracker.current('tv')).toBeNull();
+  expect(tracker.ownerGeneration('tv')).toBe(1);
+  record({kind:'art',ref:'art:manual',ready:true});
+  expect(tracker.ownerGeneration('tv')).toBe(2);
+});
+
+it('records a replacement of an active scene with the same reference', () => {
+  const tracker=build();
+  tracker.record({deviceId:'tv',active:true,scene:{kind:'active',ref:'art:quiet',visitId:'one',ready:true}});
+  const before=tracker.ownerGeneration('tv');
+  tracker.record({deviceId:'tv',active:true,scene:{kind:'active',ref:'art:quiet',visitId:'two',ready:true}});
+  expect(tracker.ownerGeneration('tv')).toBeGreaterThan(before);
+});

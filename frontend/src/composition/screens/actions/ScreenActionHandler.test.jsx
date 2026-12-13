@@ -67,14 +67,13 @@ vi.mock('../../../../../__capabilities/playback/browser/player/Player.jsx', () =
 // registry from this file's `WidgetRegistry` CLASS, and a partial mock that drops
 // that export breaks the import chain (ScreenPlayer -> SurroundHost -> registry).
 // Only `getWidgetRegistry` is stubbed, exactly as before.
-vi.mock('../../../../../__capabilities/screen-host/browser/widgets/registry.js', async (importOriginal) => ({
-  ...(await importOriginal()),
-  getWidgetRegistry: () => ({
-    get: () => (props) => (
-      <button data-testid="art-scene" data-collection={props.collection || ''} onClick={props.onExit}>art</button>
-    ),
-  }),
-}));
+vi.mock('../../../../../__capabilities/screen-host/browser/widgets/registry.js', async (importOriginal) => {
+  const MockArt = (props) => {
+    if (props.collection === 'throw-on-mount') throw new Error('mount failed');
+    return <button data-testid="art-scene" data-collection={props.collection || ''} onClick={props.onExit}>art</button>;
+  };
+  return { ...(await importOriginal()), getWidgetRegistry: () => ({get: () => MockArt}) };
+});
 
 vi.mock('../../../../../__app_modules/household/agenda/browser/screen.mjs', () => ({ default: ({contentId}) => <div data-testid="agenda-host">{contentId}</div>, createAgendaMenuController: vi.fn() }));
 
@@ -1518,4 +1517,35 @@ describe('ScreenActionHandler', () => {
       expect(onValue.mock.calls.at(-1)[0].master).toBe(before);
     });
   });
+});
+
+it('does not apply an obsolete art preset after Home', async () => {
+  let resolvePreset;
+  const spy = vi.spyOn(apiModule, 'DaylightAPI').mockImplementation(() => new Promise(resolve => {resolvePreset = resolve;}));
+  const {queryByTestId} = render(<MenuNavigationProvider><ScreenOverlayProvider><ScreenActionHandler /></ScreenOverlayProvider></MenuNavigationProvider>);
+  act(() => getActionBus().emit('display:content',{id:'art:quiet',commandId:'scene-1'}));
+  act(() => getActionBus().emit('home',{}));
+  await act(async () => resolvePreset({collection:'all'}));
+  expect(queryByTestId('art-scene')).toBeNull();
+  spy.mockRestore();
+});
+
+it('reports a display widget mount failure', async () => {
+  const spy = vi.spyOn(apiModule, 'DaylightAPI').mockResolvedValue({collection:'throw-on-mount'});
+  const consoleSpy = vi.spyOn(console,'error').mockImplementation(() => {});
+  const errors = []; const off = getActionBus().subscribe('command-handler-error', e => errors.push(e));
+  render(<ScreenOverlayProvider><ScreenActionHandler /></ScreenOverlayProvider>);
+  await act(async () => {getActionBus().emit('display:content',{id:'art:broken',commandId:'failed-mount'});});
+  expect(errors).toEqual([expect.objectContaining({commandId:'failed-mount',code:'DISPLAY_FAILED'})]);
+  off(); spy.mockRestore(); consoleSpy.mockRestore();
+});
+
+it('remounts an art scene when the same preset is displayed again',async()=>{
+  const spy=vi.spyOn(apiModule,'DaylightAPI').mockResolvedValue({collection:'same'});
+  const view=render(<ScreenOverlayProvider><ScreenActionHandler /></ScreenOverlayProvider>);
+  await act(async()=>{getActionBus().emit('display:content',{id:'art:quiet',commandId:'one'});});
+  const first=view.getByTestId('art-scene');
+  await act(async()=>{getActionBus().emit('display:content',{id:'art:quiet',commandId:'two'});});
+  expect(view.getByTestId('art-scene')).not.toBe(first);
+  spy.mockRestore();
 });

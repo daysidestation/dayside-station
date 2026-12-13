@@ -128,7 +128,7 @@ function requireSessions(service, res) {
 
 export function createDeviceRouter({ fleetService, presenceService, sessionService, screenService,
   dispatchService, recoveryService, kioskFrictionTracker, excursionGuard, startStatusService, prepareService,
-  phoneInbox = null, phoneNfcTaps = null } = {}) {
+  phoneInbox = null, phoneNfcTaps = null, ambienceRuntime = null } = {}) {
   const router = express.Router();
 
   // An ad-hoc screen is a browser (`browser:<token>`, /screen/adhoc): its commands and
@@ -140,6 +140,22 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
     }
     return next();
   });
+
+  router.post('/:deviceId/ambience', asyncHandler(async (req, res) => {
+    const body = req.body ?? {};
+    if (!isRecord(body) || Object.keys(body).some(key => !['tier', 'source'].includes(key))
+      || (body.tier !== undefined && !['art', 'active', 'showtime'].includes(body.tier))
+      || (body.source !== undefined && !['api', 'schedule'].includes(body.source))) {
+      return badRequest(res, 'Invalid ambience request');
+    }
+    if (!ambienceRuntime || !await ambienceRuntime.configured(req.params.deviceId)) return notFound(res);
+    const result = await ambienceRuntime.service.start({ deviceId: req.params.deviceId, tier: body.tier ?? 'art', source: body.source ?? 'api' });
+    return res.status(result.status === 'failed' ? 502 : 200).json(result);
+  }));
+  router.get('/:deviceId/ambience', asyncHandler(async (req, res) => {
+    if (!ambienceRuntime || !await ambienceRuntime.configured(req.params.deviceId)) return notFound(res);
+    return res.json(ambienceRuntime.status());
+  }));
 
   router.get('/config', (req, res) => res.json(fleetService.configuration(req.query.householdId)));
 

@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useMenuNavigationContext } from "../navigation/useMenuNavigationContext.js";
 import { useScreenOverlay } from '../overlays/ScreenOverlayProvider.jsx';
 import { useScreenScene } from '../providers/useScreenScene.js';
@@ -18,11 +19,17 @@ import { useRegistryPlaybackState } from "../../../playback/browser/sessions.mjs
 export function ScreenPresencePublisher({ deviceId }) {
   const { currentContent } = useMenuNavigationContext();
   const { hasOverlay } = useScreenOverlay();
-  const { artSceneActive } = useScreenScene();
+  const { artScene, artSceneActive } = useScreenScene();
   const { registered, playing: registryPlaying } = useRegistryPlaybackState();
-  const active = isContentActive(currentContent, hasOverlay);
+  const active = !!artSceneActive || registered || isContentActive(currentContent, hasOverlay);
   const playing = active && !artSceneActive && (registered ? registryPlaying : true);
-  useScreenPresencePublisher({ deviceId, active, playing });
+  const scene = useMemo(() => {
+    if (artSceneActive) return artScene || {kind:'art',ready:false};
+    if (registered) return {kind:'media',paused:!registryPlaying,ready:true};
+    if (!active) return {kind:'home',ready:true};
+    return {kind:'other',ready:true};
+  }, [artScene, artSceneActive, registered, registryPlaying, active]);
+  useScreenPresencePublisher({ deviceId, active, playing, scene });
   return null;
 }
 

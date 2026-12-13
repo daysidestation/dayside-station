@@ -170,3 +170,36 @@ describe('EventBusDeviceTransportGateway — wake-and-load screen slice', () => 
     expect(eventBus.subscribe).toHaveBeenCalledWith('device-state:tv', listener);
   });
 });
+
+it('forwards a paused active scene to the presence listener', () => {
+  let handler; const listener = vi.fn();
+  const gateway = new EventBusDeviceTransportGateway({eventBus:{onClientMessage: fn => {handler=fn;}}});
+  gateway.subscribeScreenPresence(listener);
+  const scene = {kind:'active',ref:'art:quiet',paused:true,ready:true};
+  handler('client',{type:'screen.presence',deviceId:'tv',active:true,playing:false,scene});
+  expect(listener).toHaveBeenCalledWith(expect.objectContaining({scene}));
+});
+
+it('drops malformed scene fields rather than claiming a safe state', () => {
+  let handler; const listener = vi.fn();
+  const gateway = new EventBusDeviceTransportGateway({eventBus:{onClientMessage: fn => {handler=fn;}}});
+  gateway.subscribeScreenPresence(listener);
+  handler('client',{type:'screen.presence',deviceId:'tv',active:true,playing:false,scene:{kind:'home',ready:'yes'}});
+  expect(listener.mock.calls[0][0]).not.toHaveProperty('scene');
+});
+
+it('forwards a valid scene visit identity', () => {
+  let handler;const listener=vi.fn();
+  const gateway=new EventBusDeviceTransportGateway({eventBus:{onClientMessage:fn=>{handler=fn;}}});
+  gateway.subscribeScreenPresence(listener);
+  handler('client',{type:'screen.presence',deviceId:'tv',active:true,playing:false,scene:{kind:'active',ref:'art:quiet',visitId:'visit-a',ready:true}});
+  expect(listener).toHaveBeenCalledWith(expect.objectContaining({scene:expect.objectContaining({visitId:'visit-a'})}));
+});
+
+it('rejects malformed scene visit identifiers', () => {
+  let handler;const listener=vi.fn();
+  const gateway=new EventBusDeviceTransportGateway({eventBus:{onClientMessage:fn=>{handler=fn;}}});
+  gateway.subscribeScreenPresence(listener);
+  for (const visitId of ['',42,'x'.repeat(129)]) handler('client',{type:'screen.presence',deviceId:'tv',active:true,scene:{kind:'active',ready:true,visitId}});
+  expect(listener.mock.calls.every(([message])=>!message.scene)).toBe(true);
+});

@@ -9,6 +9,7 @@ vi.mock('../../../../frontend/src/services/WebSocketService.js', () => ({
 
 import { wsService } from '../../../../frontend/src/services/WebSocketService.js';
 import { useCommandAckPublisher } from './useCommandAckPublisher.js';
+import { parseAutoplayParams, autoplayToAction, AUTOPLAY_ACTIONS } from '../../../../frontend/src/lib/parseAutoplayParams.js';
 
 /** Minimal ActionBus stub with `.subscribe(event, handler)` + `.emit(event, payload)`. */
 function makeBus() {
@@ -47,6 +48,22 @@ describe('useCommandAckPublisher', () => {
   // (the beacon publisher also calls wsService.send on a separate topic).
   const ackCalls = () =>
     wsService.send.mock.calls.filter(([m]) => m?.topic === 'device-ack');
+
+  it('acknowledges a guarded cold Showtime queue through the parsed play-now action', () => {
+    renderHook(() => useCommandAckPublisher({deviceId:'tv-1',actionBus:bus}));
+    const action = autoplayToAction(parseAutoplayParams('?queue=query%3Aambient-general&op=play-now&dispatchId=cold-show', AUTOPLAY_ACTIONS));
+    expect(action).toEqual({event:'media:queue-op',payload:{op:'play-now',contentId:'query:ambient-general',commandId:'cold-show'}});
+    act(() => bus.emit(action.event, action.payload));
+    expect(ackCalls()[0][0]).toMatchObject({deviceId:'tv-1',commandId:'cold-show',ok:true});
+  });
+
+  it('acknowledges display after the widget applies it', () => {
+    renderHook(() => useCommandAckPublisher({deviceId:'tv-1',actionBus:bus}));
+    act(() => bus.emit('display:content',{id:'art:quiet',commandId:'scene-1'}));
+    expect(ackCalls()).toHaveLength(0);
+    act(() => bus.emit('display:applied',{commandId:'scene-1'}));
+    expect(ackCalls()[0][0]).toMatchObject({commandId:'scene-1',ok:true});
+  });
 
   it('sends an ok=true ack when a commanded event is emitted on the bus', () => {
     renderHook(() => useCommandAckPublisher({ deviceId: 'tv-1', actionBus: bus }));

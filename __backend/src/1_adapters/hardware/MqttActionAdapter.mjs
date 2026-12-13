@@ -1,7 +1,7 @@
 import mqtt from 'mqtt';
 
 /** Subscribes to configured Zigbee2MQTT action topics for playback hub controls. */
-export class MqttHubControlsAdapter {
+export class MqttActionAdapter {
   #brokerUrl;
   #topics;
   #controller;
@@ -24,7 +24,7 @@ export class MqttHubControlsAdapter {
   start() {
     if (this.#client) return;
     this.#stopping = false;
-    this.#client = this.#connect(this.#brokerUrl, { reconnectPeriod: 5000, connectTimeout: 10000 });
+    this.#client = this.#connect(this.#brokerUrl, { reconnectPeriod: 5000, connectTimeout: 10000, resubscribe: false });
     this.#client.on('connect', () => {
       this.#client.subscribe(this.#topics, { qos: 0 }, error => {
         if (error) this.#logger.error?.('playback-hub.dial.subscribe_failed', { error: error.message });
@@ -32,18 +32,23 @@ export class MqttHubControlsAdapter {
       });
     });
     this.#client.on('message', (topic, message, packet) => {
-      if (packet?.retain || this.#stopping || !this.#topics.includes(topic)) return;
+      if (packet?.retain || packet?.dup || this.#stopping || !this.#topics.includes(topic)) return;
       const text = message.toString().trim();
+      if (!text) return;
       let action = text;
-      try {
-        const parsed = JSON.parse(text);
-        if (typeof parsed?.action === 'string') action = parsed.action;
-      } catch { /* Zigbee2MQTT publishes action as a plain string on /action. */ }
+      if (/^[\[{"']/.test(text)) {
+        try {
+          const parsed = JSON.parse(text);
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || typeof parsed.action !== 'string') return;
+          action = parsed.action.trim();
+        } catch { return; }
+      }
       if (!action) return;
       Promise.resolve(this.#controller.handleAction(topic, action)).catch(error => {
-        this.#logger.warn?.('playback-hub.dial.action_failed', { topic, action, error: error.message });
+        this.#logger.warn?.('playback-hub.dial.action_failed', { error: error.message });
       });
     });
+    this.#client.on('close', () => { if (!this.#stopping) this.#controller.disconnect?.(); });
     this.#client.on('error', error => {
       this.#logger.error?.('playback-hub.dial.mqtt_error', { code: error.code, error: error.message });
     });

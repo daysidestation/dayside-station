@@ -166,6 +166,8 @@ export class WakeAndLoadService {
   /** @type {Map<string, Promise<Object>>} In-flight wake-and-load per device */
   #inflight = new Map();
   #inflightPlay = new Map();
+  #ambientGeneration = new Map();
+  #inflightAmbient = new Set();
   /** deviceId -> the ticket of the newest load requested for it (newest wins) */
   #latestRequest = new Map();
   #dispatchCorrelation = new Map();
@@ -221,6 +223,18 @@ export class WakeAndLoadService {
    * @returns {Promise<Object>} - Result with per-step outcomes + dispatchId
    */
   async execute(deviceId, query = {}, options = {}) {
+    const ambient = typeof options.guardAmbience === 'function';
+    if (ambient && this.#inflight.has(deviceId)) {
+      return { ok: false, error: 'load already in flight', deviceId, dispatchId: options.dispatchId ?? null };
+    }
+    const generation = this.#ambientGeneration.get(deviceId) ?? 0;
+    if (!ambient) this.#ambientGeneration.set(deviceId, generation + 1);
+    else {
+      const guard = options.guardAmbience;
+      options = { ...options, guardAmbience: () =>
+        (this.#ambientGeneration.get(deviceId) ?? 0) === generation && guard() === true };
+      if (!options.guardAmbience()) return { ok: false, error: 'ambience guard rejected', deviceId, dispatchId: options.dispatchId ?? null };
+    }
     // Newest wins per screen: every caller with a title registers as the latest request.
     // A phone that gave up waiting sends the same move again (same moveId). If the first one
     // loaded, answer with its result: loading twice restarts the item and left the phone
@@ -254,6 +268,10 @@ export class WakeAndLoadService {
       // A load for a DIFFERENT title is a new intent too (a newer share to the same screen):
       // folding it into the earlier one would play the old title and never the new. A repeat
       // of the running title folds in only while nothing different is queued behind it.
+      if (this.#inflightAmbient.has(deviceId) && typeof options.guardAmbience !== 'function') {
+        await this.#inflight.get(deviceId).catch(() => {});
+        return this.#admit(deviceId, query, options, ticket, previous);
+      }
       const inflightPlay = this.#inflightPlay.get(deviceId) ?? null;
       const folds = ticket && ticket.intent === inflightPlay && (!previous || previous.intent === ticket.intent);
       if (query.itemAction || (ticket && !folds)) {
@@ -271,11 +289,13 @@ export class WakeAndLoadService {
 
     let completedDispatchId = options.dispatchId;
     this.#inflightPlay.set(deviceId, loadIntent(query));
+    if (typeof options.guardAmbience === 'function') this.#inflightAmbient.add(deviceId);
     const promise = this.#executeInner(deviceId, query, options)
       .then(result => { completedDispatchId = result?.dispatchId || completedDispatchId; return result; })
       .finally(() => {
         this.#inflight.delete(deviceId);
         this.#inflightPlay.delete(deviceId);
+        this.#inflightAmbient.delete(deviceId);
         if (completedDispatchId) this.#dispatchCorrelation.delete(completedDispatchId);
       });
     this.#inflight.set(deviceId, promise);
@@ -405,7 +425,7 @@ export class WakeAndLoadService {
       cameraAvailable: true
     };
     const stopIfCancelled = (afterStep) => {
-      if (!options.isCancelled?.()) return false;
+      if (!options.isCancelled?.() && (!options.guardAmbience || options.guardAmbience())) return false;
       result.error = 'Dispatch cancelled';
       result.cancelled = true;
       result.failedStep = afterStep;
@@ -432,6 +452,7 @@ export class WakeAndLoadService {
       dispatchIdSource: clientSuppliedDispatchId ? 'client' : 'server',
     });
 
+    if (stopIfCancelled('power')) return result;
     const powerResult = canPowerOn
       ? await device.powerOn()
       : { ok: true, skipped: 'no_device_control' };
@@ -604,6 +625,7 @@ export class WakeAndLoadService {
     // power off during this window because no active content is displayed.
     // Re-check and power on again if needed before loading content.
     if (device.hasCapability('power')) {
+      if (stopIfCancelled('powerRecheck')) return result;
       const postPreparePower = await device.powerOn();
       if (postPreparePower.ok && postPreparePower.wasPoweredOff) {
         this.#logger.warn?.('wake-and-load.power.re-verified', {
@@ -845,7 +867,7 @@ export class WakeAndLoadService {
 
     const screenName = screenPath.replace(/^\/screen\//, '');
     const hasContentQuery = Object.keys(contentQuery).length > 0;
-    const hasAcknowledgedContent = !!resolveContentId(contentQuery);
+    const hasAcknowledgedContent = !!resolveContentId(contentQuery) || (typeof options.guardAmbience === 'function' && typeof contentQuery.display === 'string');
 
     // --- WS-first delivery ---
     // Gate on TWO signals:
@@ -858,6 +880,7 @@ export class WakeAndLoadService {
     const subscriberCount = warmPrepare ? this.#screenGateway.screenSubscriberCount(deviceId) ?? 0 : 0;
     const handlerFresh = liveness ? liveness.isFresh(deviceId) : false;
     let wsDelivered = false;
+    let wsAttempted = false;
     let wsSkipReason = null;
     let wsErrorMessage = null;
     let outcomeCommandAcknowledged = false;
@@ -882,7 +905,8 @@ export class WakeAndLoadService {
           // Resolve contentId from the query using the same priority order as
           // WebSocketContentAdapter. If nothing resolves, skip WS-first and let
           // the URL fallback handle it.
-          const resolved = resolveContentId(contentQuery);
+          const isDisplay = typeof options.guardAmbience === 'function' && typeof contentQuery.display === 'string';
+          const resolved = isDisplay ? { contentId: contentQuery.display, resolvedKey: 'display' } : resolveContentId(contentQuery);
           if (!resolved) {
             throw new Error('ws-first.no-contentId');
           }
@@ -898,11 +922,13 @@ export class WakeAndLoadService {
           // a few lines up and keeps all correlated logs tied to one id.
           const envelope = this.#screenGateway.buildCommand({
             targetDevice: deviceId,
-            command: 'queue',
+            command: isDisplay ? 'display' : 'queue',
             commandId: dispatchId,
-            params: itemActionParams(contentQuery) ?? { ...passThroughOpts, op: requestedOp, contentId: resolvedContentId },
+            params: isDisplay ? { contentId: resolvedContentId } : (itemActionParams(contentQuery) ?? { ...passThroughOpts, op: requestedOp, contentId: resolvedContentId }),
             origin: commandOrigin,
           });
+          if (stopIfCancelled('load')) return result;
+          wsAttempted = true;
           this.#screenGateway.publishScreenCommand(deviceId, envelope);
 
           // Wait for device-ack from useCommandAckPublisher (frontend emits
@@ -930,6 +956,11 @@ export class WakeAndLoadService {
           // What the receiver (or the wait) said, kept: a caller can tell a rejected command from a timeout.
           wsErrorMessage = String(err.message || 'ack-timeout').slice(0, 200);
           result.steps.load = { ok: false, method: 'websocket', wsError: wsErrorMessage };
+          if (options.guardAmbience && wsAttempted) {
+            result.error = wsErrorMessage;
+            result.failedStep = 'load';
+            return result;
+          }
         }
       } else {
         this.#logger.info?.('wake-and-load.load.ws-skipped', {
@@ -958,12 +989,17 @@ export class WakeAndLoadService {
       const urlAckPromise = pendingUrlAck
         ? pendingUrlAck.catch((error) => ({ ok: false, error: error?.message ?? String(error) }))
         : null;
+      if (options.guardAmbience && !urlAckPromise) {
+        result.error = 'Cannot confirm ambience delivery';
+        result.failedStep = 'load';
+        return result;
+      }
       // DeviceContentDispatchService correctly lifts dispatchId out of the
       // content query into execute options. Put it back only at the receiver
       // delivery boundary so URL parsers/adapters can publish the same
       // commandId without contaminating content resolution.
       const receiverContentQuery = hasAcknowledgedContent
-        ? { ...contentQuery, dispatchId }
+        ? { ...contentQuery, ...(options.guardAmbience && contentQuery.queue ? { op: 'play-now' } : {}), dispatchId }
         : contentQuery;
       // Show briefly / a camera (RQ-PLAY-11) is a command the page's own
       // handler runs OVER its programme. A page URL cannot carry it (its
@@ -971,6 +1007,7 @@ export class WakeAndLoadService {
       // cannot render, and drop `brief`), so a cold or unsubscribed screen
       // gets the base page and then the same envelope as a warm one.
       const briefOnly = isCameraRef || (hasContentQuery && isBriefQuery(contentQuery));
+      if (stopIfCancelled('load')) return result;
       const loadResult = briefOnly
         ? { ok: false, error: 'brief-needs-websocket' }
         : await device.loadContent(screenPath, receiverContentQuery, { verifyAsync: true });
@@ -979,6 +1016,11 @@ export class WakeAndLoadService {
         if (urlAckPromise) {
           const ack = await urlAckPromise;
           outcomeCommandAcknowledged = ack?.ok === true;
+          if (!outcomeCommandAcknowledged && options.guardAmbience) {
+            result.error = ack?.error || 'Ambience delivery was not acknowledged';
+            result.failedStep = 'load';
+            return result;
+          }
           if (!outcomeCommandAcknowledged) {
             this.#logger.warn?.('wake-and-load.load.url-ack-missing', {
               deviceId, dispatchId, error: ack?.error,
@@ -1029,6 +1071,10 @@ export class WakeAndLoadService {
         result.failedStep = 'load';
         result.totalElapsedMs = this.#clock.now() - startTime;
         return result;
+      } else if (options.guardAmbience) {
+        result.error = loadResult.error || 'Ambience delivery failed';
+        result.failedStep = 'load';
+        return result;
       } else if (hasContentQuery) {
         // --- WebSocket Fallback (existing) ---
         // URL load failed but there IS content to deliver. The screen may already
@@ -1046,6 +1092,7 @@ export class WakeAndLoadService {
         if (!briefOnly) await this.#scheduler.wait(3000);
 
         // Load the base URL first if it hasn't loaded yet
+        if (stopIfCancelled('load')) return result;
         const baseLoadResult = await device.loadContent(screenPath, {});
         if (baseLoadResult.ok) {
           this.#logger.info?.('wake-and-load.load.baseUrlLoaded', { deviceId, dispatchId });
@@ -1106,6 +1153,7 @@ export class WakeAndLoadService {
             params: itemActionParams(contentQuery) ?? { ...fbPassThrough, op: fbOp, contentId: fbContentId },
             origin: commandOrigin,
           });
+          if (stopIfCancelled('load')) return result;
           this.#screenGateway.publishScreenCommand(deviceId, fbEnvelope);
           this.#logger.info?.('wake-and-load.load.wsFallbackSent', {
             deviceId, dispatchId, contentId: fbContentId,

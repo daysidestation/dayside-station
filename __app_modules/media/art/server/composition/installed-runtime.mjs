@@ -47,8 +47,7 @@ export async function createArtContentRuntime({ configService, immichConfig, axi
   const { FilesystemArtPresetCatalog } = await import("../adapters/FilesystemArtPresetCatalog.mjs");
   const { FilesystemAmbianceCatalog } = await import('../adapters/FilesystemAmbianceCatalog.mjs');
   const { AmbianceService } = await import('../application/AmbianceService.mjs');
-  const artRouter = createArtRouter({
-    ambianceService: new AmbianceService({
+  const ambianceService = new AmbianceService({
       catalog: new FilesystemAmbianceCatalog({
         householdDir: configService.getHouseholdPath(''),
         logger: rootLogger.child({ module: 'ambiance-catalog' }),
@@ -59,16 +58,17 @@ export async function createArtContentRuntime({ configService, immichConfig, axi
         logger: rootLogger.child({ module: 'ambiance-history' }),
       }),
       logger: rootLogger.child({ module: 'ambiance' }),
-    }),
-    artService: new ArtPresetService({
+    });
+  const artService = new ArtPresetService({
       catalog: new FilesystemArtPresetCatalog({
         householdDir: configService.getHouseholdPath(''),
         logger: rootLogger.child({ module: 'art-catalog' }),
       }),
       artSource: artAdapter,
-    }),
+    });
+  const artRouter = createArtRouter({ ambianceService, artService,
     logger: rootLogger.child({ module: 'art-api' })
   });
 
-  return { artAdapter, artRouter };
+  return { artAdapter, artRouter, artService, ambianceService };
 }

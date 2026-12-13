@@ -53,6 +53,18 @@ export function createArtRouter(config = {}) {
   });
   router.get('/ambiance/:profile/tracks', ambianceRequest('tracks'));
   router.post('/ambiance/:profile/match', ambianceRequest('match'));
+  router.get('/ambiance/:profile/featured', asyncHandler(async (req, res) => {
+    if (!ambianceService?.featured) return res.status(503).json({ error: 'Ambiance unavailable' });
+    const { profile } = req.params;
+    if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(profile)) return res.status(400).json({ error: 'Invalid ambiance profile' });
+    try {
+      const result = await ambianceService.featured(profile);
+      return result ? res.json(result) : res.status(404).json({ error: 'No reviewed artwork available' });
+    } catch (err) {
+      logger.warn?.('art.ambiance.unavailable', { profile, error: err.message });
+      return res.status(err.status === 404 ? 404 : 503).json({ error: 'Ambiance unavailable' });
+    }
+  }));
 
   /**
    * GET /featured

@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { describe, expect, it, vi } from 'vitest';
-import { MqttHubControlsAdapter } from '../../../__app_modules/media/media/server/adapters/playback-hub/MqttHubControlsAdapter.mjs';
+import { MqttActionAdapter } from '../../../__backend/src/1_adapters/hardware/MqttActionAdapter.mjs';
 
 function fakeClient() {
   const client = new EventEmitter();
@@ -9,13 +9,14 @@ function fakeClient() {
   return client;
 }
 
-describe('MqttHubControlsAdapter', () => {
+describe('MqttActionAdapter', () => {
   it('subscribes configured topics, handles plain and JSON actions, and ignores retained messages', async () => {
     const client = fakeClient();
     const connect = vi.fn(() => client);
     const controller = { handleAction: vi.fn(async () => true), disconnect: vi.fn() };
-    const adapter = new MqttHubControlsAdapter({ brokerUrl: 'mqtt://broker', topics: ['dial/action'], controller, connect });
+    const adapter = new MqttActionAdapter({ brokerUrl: 'mqtt://broker', topics: ['dial/action'], controller, connect });
     adapter.start();
+    expect(connect).toHaveBeenCalledWith('mqtt://broker', expect.objectContaining({resubscribe:false}));
     client.emit('connect');
     expect(client.subscribe).toHaveBeenCalledWith(['dial/action'], { qos: 0 }, expect.any(Function));
     client.emit('message', 'dial/action', Buffer.from('toggle'), { retain: false });
@@ -29,4 +30,26 @@ describe('MqttHubControlsAdapter', () => {
     expect(controller.disconnect).toHaveBeenCalledOnce();
     expect(client.end).toHaveBeenCalledOnce();
   });
+});
+
+it('drops duplicate and malformed packets and clears gestures on connection loss', async () => {
+  const client=fakeClient(); const controller={handleAction:vi.fn(),disconnect:vi.fn()};
+  const adapter=new MqttActionAdapter({brokerUrl:'mqtt://broker',topics:['dial/action'],controller,connect:()=>client});
+  adapter.start();client.emit('connect');
+  client.emit('message','dial/action',Buffer.from('toggle'),{dup:true});
+  client.emit('message','dial/action',Buffer.from('{invalid'),{});
+  client.emit('message','dial/action',Buffer.from('{"action":42}'),{});
+  client.emit('close');
+  expect(controller.handleAction).not.toHaveBeenCalled();
+  expect(controller.disconnect).toHaveBeenCalledOnce();
+  await adapter.stop();
+});
+
+it('explicitly subscribes once per MQTT connection, including reconnect', async () => {
+  const client=fakeClient();const connect=vi.fn(()=>client);
+  const adapter=new MqttActionAdapter({brokerUrl:'mqtt://broker',topics:['dial/action'],controller:{handleAction:vi.fn()},connect});
+  adapter.start();expect(connect).toHaveBeenCalledWith('mqtt://broker',expect.objectContaining({resubscribe:false}));
+  client.emit('connect');expect(client.subscribe).toHaveBeenCalledTimes(1);
+  client.emit('close');client.emit('connect');expect(client.subscribe).toHaveBeenCalledTimes(2);
+  await adapter.stop();
 });

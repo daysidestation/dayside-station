@@ -40,6 +40,48 @@ describe('reviewed ambiance service', () => {
     }
   });
   it('reports an unknown profile', async () => expect(makeService().getTracks('absent')).rejects.toMatchObject({ status: 404 }));
+  it('rotates reviewed art without a recording', async () => {
+    const service = makeService();
+    const first = await service.featured('quiet');
+    const second = await service.featured('quiet');
+    expect(second.panels[0].image).not.toEqual(first.panels[0].image);
+    expect(await service.canPresent({ profile: 'quiet', trackIds: null })).toBe(true);
+  });
+  it('refuses stale art and unapproved recordings during preflight', async () => {
+    const service = makeService();
+    expect(await service.canPresent({ profile: 'quiet', trackIds: ['plex:103'] })).toBe(false);
+    service.artworkSource.verifyArtwork = async () => null;
+    expect(await service.featured('quiet')).toBeNull();
+    expect(await service.canPresent({ profile: 'quiet', trackIds: null })).toBe(false);
+  });
+  it('preflight tries another approved artwork when the preferred one is stale', async () => {
+    const service = makeService();
+    const checked = [];
+    service.artworkSource.verifyArtwork = async (item) => {
+      checked.push(item.id);
+      return item.id === 'religious/neutral' ? item : null;
+    };
+    expect(await service.canPresent({ profile: 'quiet', trackIds: ['plex:101'] })).toBe(true);
+    expect(checked).toEqual(['religious/comfort', 'religious/neutral']);
+  });
+  it('serializes featured rotation so concurrent requests reserve distinct rested art', async () => {
+    const service = makeService();
+    let release;
+    const firstVerification = new Promise((resolve) => { release = resolve; });
+    const verify = service.artworkSource.verifyArtwork;
+    let count = 0;
+    service.artworkSource.verifyArtwork = async (...args) => {
+      count += 1;
+      if (count === 1) await firstVerification;
+      return verify(...args);
+    };
+    const first = service.featured('quiet');
+    const second = service.featured('quiet');
+    await Promise.resolve();
+    release();
+    const [a, b] = await Promise.all([first, second]);
+    expect(a.panels[0].image).not.toEqual(b.panels[0].image);
+  });
   it('records recent selections without allowing irrelevant art into the pool', async () => {
     const catalog = doc(); catalog.artworks['religious/alternative'] = annotation();
     const service = makeService(catalog, ['religious/comfort', 'religious/alternative']);

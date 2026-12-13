@@ -185,6 +185,7 @@ export function useCommandAckPublisher({ deviceId, actionBus, handoffExecutor = 
     for (const evt of ACKED_COMMAND_EVENTS) {
       unsubs.push(bus.subscribe(evt, successHandler));
     }
+    unsubs.push(bus.subscribe('display:applied', successHandler));
     unsubs.push(bus.subscribe('media:playback-applied', payload => {
       if (payload?.command === 'retry') publishAck({ ...payload, ok: payload.ok === true });
     }));
