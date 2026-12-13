@@ -113,6 +113,17 @@ public final class MidiBridgeCapability implements Capability {
             if (b == null) return Replies.json(Replies.err("no_connector"));
             return Replies.json(Replies.ok().put("devices", b.scanForDevices(Replies.intParam(req, "ms", 4000))));
         });
+        r.route("POST", "/midi/gatt", req -> {
+            BleMidiConnector b = ble();
+            if (b == null) return Replies.json(Replies.err("no_connector"));
+            String hex = Replies.strParam(req, "write", null);
+            byte[] write = null;
+            if (hex != null) {
+                try { write = MidiWire.parseHexBytes(hex); }
+                catch (IllegalArgumentException e) { return Router.Response.json(400, Replies.err("write must be hex bytes")); }
+            }
+            return Replies.json(b.gattProbe(Replies.intParam(req, "refresh", 0) == 1, Replies.intParam(req, "mtu", 0), write));
+        });
         r.route("GET", "/midi/tap", req -> {
             MidiLink l = link;
             return Replies.json(l == null ? Replies.err("not_ready") : Replies.ok().put("tap", l.midiInTapSnapshot()));

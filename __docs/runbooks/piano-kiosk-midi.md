@@ -157,6 +157,32 @@ evidence.
 
 ---
 
+## 4c. The connect burst wedges Android's MIDI writer (2026-12-12)
+
+**Tell:** after the §4b cache refresh, the JamCorder lists the tablet with `Ble Midi`
+under `subscriptions` and IN works, but the JamCorder's `ble.in` stays at 0 and the
+loopback never echoes. A Write Command from the app's own GATT client reaches the piano:
+`dd post /midi/gatt write=8080900101` moved `ble.in` and the piano echoed. So the radio
+works and Android's MIDI service is the part that stopped writing.
+
+**Mechanism.** Android 10's `BluetoothMidiDevice` sends each packet with
+`writeCharacteristic` and waits for `onCharacteristicWrite` before the next one. While its
+characteristic read or CCCD write is in flight, `writeCharacteristic` returns false and no
+callback ever comes, so its encoder waits for ever. The kiosk page sends its
+local-control, bank and voice burst about a second after every connect (`midi.out.*` in
+`dd get /debug/logcat`), so it lost that race on every reconnect.
+
+**Evidence, 2026-12-12.** With the page live, `/forget` then `/connect` gave no echo.
+With the page parked on another URL, the same cycle echoed (462 ms). With `WriteHold`
+deployed, three `/forget` + `/connect` cycles with the Studio page live all echoed (56 to
+1146 ms), and the log said `released 11 writes held while the link settled` each time.
+
+**Fixed in the payload:** `WriteHold` keeps OUT back for 3 s after the write port opens,
+then sends what it held in order. `/doctor/fix` L1 (drop and reconnect) can cure this
+again, because the reconnect no longer re-creates the race.
+
+---
+
 ## 5. Reading the history
 
 ### Short hardware smoke test
@@ -284,6 +310,7 @@ named, in every heartbeat. Nothing alerts on it.
 | 2026-08-23 | Same, one layer down — sends moved to the bridge path | `forceResetLink` (L2 radio bounce) |
 | 2026-08-26 | **Chromium's Web MIDI wedging the shared Android GATT queue** | quiesce browser → L2 → reload (§4) |
 | 2026-11-18 | **Phantom `CONNECTED` with no JamCorder client** (§4a), trigger unknown | Tablet reboot |
+| 2026-12-12 | **The page's connect burst wedging Android's MIDI writer** (§4c), after the §4b cache refresh | `WriteHold` in the payload |
 
 **2026-08-26 timeline.** Last `VERIFIED` beat `2026-08-25T17:49:28Z` (RTT 38ms);
 `ZOMBIE` from `17:51:30` **on the same unbroken GATT connection** (`bleUptimeS` kept

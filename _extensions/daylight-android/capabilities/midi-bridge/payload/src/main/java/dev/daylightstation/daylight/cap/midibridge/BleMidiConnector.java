@@ -2,6 +2,9 @@ package dev.daylightstation.daylight.cap.midibridge;
 
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothGatt;
+import android.bluetooth.BluetoothGattCallback;
+import android.bluetooth.BluetoothGattService;
 import android.bluetooth.BluetoothManager;
 import android.bluetooth.BluetoothProfile;
 import android.bluetooth.le.BluetoothLeScanner;
@@ -563,6 +566,107 @@ public class BleMidiConnector {
             } catch (JSONException ignored) { }
         }
         return arr;
+    }
+
+    /**
+     * Opens a GATT client of our own to the target and lists the services Android
+     * reports for it (POST /midi/gatt). With {@code refresh}, it first calls the
+     * hidden {@code BluetoothGatt.refresh()}, which drops Android's cached service
+     * table for the device, so the discovery that follows reads the router again.
+     * Android's MIDI service reads that same per-device table: a cached table
+     * without the MIDI service leaves a link that connects and never subscribes
+     * (2026-12-12: the router saw MTU 23 and no subscription through two reboots).
+     * {@code mtu} &gt; 0 asks for that MTU and reports the answer; {@code write} sends
+     * those bytes, a BLE-MIDI packet, to the MIDI characteristic as a Write Command
+     * from this client, which tests the tablet's transmit path apart from Android's
+     * MIDI service. Blocks for up to about 35 s; call it off the BLE handler.
+     */
+    public JSONObject gattProbe(boolean refresh, int mtu, byte[] write) {
+        JSONObject o = new JSONObject();
+        final CountDownLatch connected = new CountDownLatch(1);
+        final CountDownLatch discovered = new CountDownLatch(1);
+        final int[] discoverStatus = { -1 };
+        final CountDownLatch mtuDone = new CountDownLatch(1);
+        final int[] mtuResult = { -1, -1 };
+        BluetoothGatt gatt = null;
+        try {
+            String mac = cfg.targetMac();
+            if (adapter == null || !adapter.isEnabled() || mac.isEmpty()) {
+                return o.put("ok", false).put("error", mac.isEmpty() ? "no targetMac" : "Bluetooth is off");
+            }
+            BluetoothDevice dev = adapter.getRemoteDevice(mac);
+            BluetoothGattCallback cb = new BluetoothGattCallback() {
+                @Override public void onConnectionStateChange(BluetoothGatt g, int status, int newState) {
+                    if (newState == BluetoothProfile.STATE_CONNECTED) connected.countDown();
+                }
+                @Override public void onServicesDiscovered(BluetoothGatt g, int status) {
+                    discoverStatus[0] = status;
+                    discovered.countDown();
+                }
+                @Override public void onMtuChanged(BluetoothGatt g, int value, int status) {
+                    mtuResult[0] = value;
+                    mtuResult[1] = status;
+                    mtuDone.countDown();
+                }
+            };
+            gatt = dev.connectGatt(ctx, false, cb, BluetoothDevice.TRANSPORT_LE);
+            if (gatt == null) return o.put("ok", false).put("error", "connectGatt returned null");
+            if (!connected.await(10, TimeUnit.SECONDS)) return o.put("ok", false).put("error", "no GATT connection in 10 s");
+            if (refresh) {
+                boolean refreshed;
+                try {
+                    refreshed = (Boolean) BluetoothGatt.class.getMethod("refresh").invoke(gatt);
+                } catch (Exception e) {
+                    refreshed = false;
+                    o.put("refreshError", String.valueOf(e));
+                }
+                o.put("refreshed", refreshed);
+                Diag.log(TAG, "gatt refresh -> " + refreshed);
+                Thread.sleep(600); // the stack clears the table asynchronously
+            }
+            if (!gatt.discoverServices()) return o.put("ok", false).put("error", "discoverServices refused");
+            if (!discovered.await(15, TimeUnit.SECONDS)) return o.put("ok", false).put("error", "no discovery in 15 s");
+            JSONArray services = new JSONArray();
+            boolean hasMidi = false;
+            String midi = cfg.midiServiceUuid().toLowerCase(Locale.US);
+            for (BluetoothGattService svc : gatt.getServices()) {
+                String uuid = svc.getUuid().toString();
+                services.put(uuid);
+                if (uuid.equalsIgnoreCase(midi)) hasMidi = true;
+            }
+            Diag.log(TAG, "gatt probe: " + services.length() + " services, midi=" + hasMidi);
+            if (mtu > 0) {
+                boolean asked = gatt.requestMtu(mtu);
+                boolean answered = asked && mtuDone.await(5, TimeUnit.SECONDS);
+                o.put("mtuRequested", asked).put("mtu", answered ? mtuResult[0] : JSONObject.NULL)
+                        .put("mtuStatus", answered ? mtuResult[1] : JSONObject.NULL);
+            }
+            if (write != null && hasMidi) {
+                BluetoothGattService svc = gatt.getService(java.util.UUID.fromString(midi));
+                android.bluetooth.BluetoothGattCharacteristic ch = svc == null ? null
+                        : svc.getCharacteristic(java.util.UUID.fromString("7772e5db-3868-4112-a1a9-f2669d106bf3"));
+                if (ch == null) o.put("written", false).put("writeError", "no MIDI characteristic");
+                else {
+                    o.put("characteristicProperties", ch.getProperties());
+                    ch.setWriteType(android.bluetooth.BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE);
+                    ch.setValue(write);
+                    o.put("written", gatt.writeCharacteristic(ch));
+                    Thread.sleep(500); // a Write Command has no answer; let it leave before disconnecting
+                }
+            }
+            return o.put("ok", true).put("discoverStatus", discoverStatus[0])
+                    .put("services", services).put("hasMidiService", hasMidi);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            try { return o.put("ok", false).put("error", "interrupted"); } catch (JSONException ignored) { return o; }
+        } catch (Exception e) {
+            try { return o.put("ok", false).put("error", String.valueOf(e)); } catch (JSONException ignored) { return o; }
+        } finally {
+            if (gatt != null) {
+                try { gatt.disconnect(); } catch (Exception ignored) { }
+                try { gatt.close(); } catch (Exception ignored) { }
+            }
+        }
     }
 
     public JSONObject status() {

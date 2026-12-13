@@ -329,7 +329,7 @@ and is disconnected; the others are not affected.
 | `volume` | `GET /volume`, `POST /volume` |
 | `app-launcher` | `POST /launch` |
 | `synth` | `POST /panic` |
-| `midi-bridge` | `POST /connect`, `POST /forget`, `POST /scan`, `GET /midi/tap`, `GET /midi/send`, `POST /midi/send`, `GET /doctor`, `POST /doctor/check`, `POST /doctor/fix`, `GET /loopback`, `POST /loopback`, `POST /tone` |
+| `midi-bridge` | `POST /connect`, `POST /forget`, `POST /scan`, `GET /midi/tap`, `GET /midi/send`, `POST /midi/send`, `POST /midi/gatt`, `GET /doctor`, `POST /doctor/check`, `POST /doctor/fix`, `GET /loopback`, `POST /loopback`, `POST /tone` |
 | `audio-guard` | `GET /speaker`, `POST /speaker`, `POST /speaker/reconnect`, `POST /speaker/bt-cycle`, `POST /audio-guard/bootstrap`, `POST /audio-guard/override`, `POST /audio-guard/volume-check` |
 | `bluetooth-controls` | `GET /bluetooth`, `POST /bluetooth/{scan, scan/stop, pair, unpair, connect, disconnect, pairing, power}` |
 | `volume-keys` | `POST /accessibility/silence-beep` |
@@ -1043,6 +1043,7 @@ drops, and checks delivery by sending a probe note the instrument echoes back.
 | HTTP | `POST /forget` | Close the link and stop reconnecting |
 | HTTP | `POST /scan?ms=` | Nearby BLE devices: `name`, `mac`, `rssi`, `isTarget`, `isBlocklisted` |
 | HTTP | `GET /midi/tap` | The last 64 raw chunks the read port delivered, with counters |
+| HTTP | `POST /midi/gatt[?refresh=1&mtu=&write=]` | Opens a GATT client of the app's own to the router and lists the services Android has cached for it (`services`, `hasMidiService`). `refresh=1` first drops that cache (the hidden `BluetoothGatt.refresh()`) so discovery reads the router again. `mtu` asks for that MTU; `write` sends those hex bytes, a BLE-MIDI packet, to the MIDI characteristic as a Write Command. Follow a refresh with `/forget` and `/connect`. See `__docs/runbooks/piano-kiosk-midi.md` §4b |
 | HTTP | `GET`, `POST /midi/send?hex=&repeat=&inMs=` | Write raw MIDI, SysEx included. `hex` may be the POST body. `inMs` sends that many ms from now on the device's clock |
 | HTTP | `GET /doctor` | The piano doctor's latest check, the open incident, the fix in progress and the last fix's answer (below) |
 | HTTP | `POST /doctor/check` | Check every layer now; answers as `GET /doctor` |

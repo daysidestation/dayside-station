@@ -63,6 +63,7 @@ public class MidiBridgeCapabilityTest {
                 "GET /doctor", "POST /doctor/check", "POST /doctor/fix", // the piano doctor
                 "GET /loopback", "POST /loopback",                     // pbctl, backend health probe
                 "POST /tone",                                          // pbctl
+                "POST /midi/gatt",                                     // GATT cache check and refresh
         }) {
             assertTrue(route, core.router().routes().contains(route));
         }

@@ -86,7 +86,7 @@ export const CAPABILITY_ROUTES = {
   presence: ['GET /presence'],
   synth: ['POST /panic'],
   'midi-bridge': ['GET /doctor', 'GET /loopback', 'GET /midi/send', 'GET /midi/tap', 'POST /connect', 'POST /doctor/check',
-    'POST /doctor/fix', 'POST /forget', 'POST /loopback', 'POST /midi/send', 'POST /scan', 'POST /tone'],
+    'POST /doctor/fix', 'POST /forget', 'POST /loopback', 'POST /midi/gatt', 'POST /midi/send', 'POST /scan', 'POST /tone'],
   'bluetooth-controls': ['GET /bluetooth'],
   'audio-guard': ['GET /speaker', 'POST /audio-guard/bootstrap', 'POST /audio-guard/override', 'POST /audio-guard/volume-check',
     'POST /speaker', 'POST /speaker/bt-cycle', 'POST /speaker/reconnect'],

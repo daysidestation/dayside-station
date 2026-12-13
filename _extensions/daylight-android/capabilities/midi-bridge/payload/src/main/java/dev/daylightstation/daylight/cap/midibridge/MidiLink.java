@@ -67,6 +67,9 @@ public class MidiLink {
     private MidiInputPort openMidiInPort;
     private volatile boolean midiWriteOpen = false;
     private volatile String midiWriteLastError = null;
+    // Holds OUT for a few seconds after the write port opens, while Android's MIDI
+    // service is still subscribing; see WriteHold.
+    private final WriteHold writeHold = new WriteHold();
 
     // MIDI-IN health (the note-read path: device output port → PianoMidiReceiver →
     // WS fan-out). Surfaced in /diagnostics so a dead input path is VISIBLE instead
@@ -226,6 +229,12 @@ public class MidiLink {
             openMidiInPort = port;
             midiWriteOpen = true;
             midiWriteLastError = null;
+            writeHold.start(System.nanoTime());
+            final MidiInputPort opened = port;
+            ensureMidiPortExec().schedule(() -> {
+                try { releaseHeldWrites(opened); }
+                catch (Throwable t) { Log.e(TAG, "held-write release crashed", t); }
+            }, WriteHold.SETTLE_MS, TimeUnit.MILLISECONDS);
             Log.i(TAG, "MIDI input port (write path) connected (attempt " + attempt + ")");
             CrashLog.note("MIDI", "note-OUT port connected (attempt " + attempt + ")");
             return;
@@ -261,6 +270,25 @@ public class MidiLink {
             midiWriteLastError = "write port not open";
             return false;
         }
+        if (writeHold.offer(bytes, System.nanoTime())) return true;
+        return writeNow(port, bytes);
+    }
+
+    /** The settle window after an open is over: send what was held, oldest first. */
+    private synchronized void releaseHeldWrites(MidiInputPort port) {
+        if (port != openMidiInPort) return; // closed or reopened; closeMidi cleared the hold
+        java.util.List<byte[]> held = writeHold.release();
+        int dropped = writeHold.dropped();
+        if (!held.isEmpty() || dropped > 0) {
+            dev.daylightstation.daylight.core.Diag.log(TAG, "released " + held.size() + " writes held while the link settled"
+                    + (dropped > 0 ? " (" + dropped + " dropped)" : ""));
+        }
+        for (byte[] b : held) {
+            if (!writeNow(port, b)) return;
+        }
+    }
+
+    private synchronized boolean writeNow(MidiInputPort port, byte[] bytes) {
         try {
             port.send(bytes, 0, bytes.length);
             return true;
@@ -387,6 +415,7 @@ public class MidiLink {
         if (midiPortOpen) notes.inputReset();
         midiPortOpen = false;
         midiWriteOpen = false;
+        writeHold.clear();
         try {
             if (openMidiInPort != null) openMidiInPort.close();
         } catch (IOException e) {
