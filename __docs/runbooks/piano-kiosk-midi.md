@@ -53,7 +53,9 @@ check. Use the echo.
 | 7 | Is it the tablet or the JamCorder? | connect a second BLE central (§4b) | a laptop gets an echo: the fault is on the tablet |
 
 Checks 1–3 were green during every outage so far. They are necessary, never
-sufficient.
+sufficient. One more tell sits in check 1: the piano is listed on USB and the
+JamCorder's `midiMsgCounts` show `usb.out` rising while `usb.in` stays at 0. That is a
+silent piano (§7e), and only the piano's power cures it.
 
 `dd` needs the household `daylight-android` credential. On a laptop, run it through
 `_extensions/daylight-android/tools/private-from-infisical.sh` (set
@@ -426,6 +428,7 @@ named, in every heartbeat. Nothing alerts on it.
 | 2026-11-18 | **Phantom `CONNECTED` with no JamCorder client** (§4a), trigger unknown | Tablet reboot |
 | 2026-12-11 | **Stale GATT service cache on the tablet** (§4b), after two JamCorder network drops | `pm clear com.android.bluetooth` (USB), `/midi/gatt refresh=1`, L3 re-pair |
 | 2026-12-12 | **The page's connect burst wedging Android's MIDI writer** (§4c), after the §4b cache refresh | `WriteHold` in the payload |
+| 2026-12-12 | **A silent piano**: after the JamCorder was power-cycled the piano listed on USB and took writes but sent nothing (`usb.in` 0) | Piano plug off 12 s, then on (§7e) |
 
 **2026-08-26 timeline.** Last `VERIFIED` beat `2026-08-25T17:49:28Z` (RTT 38ms);
 `ZOMBIE` from `17:51:30` **on the same unbroken GATT connection** (`bleUptimeS` kept
@@ -600,7 +603,7 @@ up. See §7e for the lease itself and for how the link ladder uses it.
   attempt. The episode keeps its place and asks again next tick, and
   `piano.speaker.deferred` carries `reason: "lease"` and the `holder`.
 - **A person is repairing.** When the lease is pre-empted by `doctor-person`, or `/doctor`
-  shows a `doctor-person` lease, the ladder takes no action until 10 minutes after that
+  shows a `doctor-person` lease, the ladder takes no action until 2 minutes after that
   lease ends (`piano.speaker.deferred`, `reason: "person"`). Alerts still go out.
 - **No lease endpoint.** A tablet whose `/doctor/lease` answers 404 is treated as having
   no lease, and the ladder acts as it did before leases.
@@ -809,9 +812,10 @@ fresh `POST /loopback`, so a stale `outVerified` on `/status` cannot open or clo
   - **A person pre-empts.** `doctor-person` pre-empts any other owner. If it takes the lease
     mid-rung, the tablet answers the rung's next call `409`; if `/doctor` shows a
     `doctor-person` lease, or a take is refused because of one, the supervisor takes no
-    action on either ladder until 10 minutes after that lease ends
+    action on either ladder until 2 minutes after that lease ends
     (`piano.link.deferred`, `reason: "person"`, logged once per back-off). The rung that was
-    cut short is not counted either.
+    cut short is not counted either. A silent piano (§7e) is the one exception: the back-off
+    does not hold back its power cycle, because the tablet cannot cut the piano's power.
   - **404 on `/doctor/lease`** (an older payload) means no lease: the rung runs as before.
   - Without `link_recovery` or `speaker_recovery` the supervisor makes no lease calls.
 - **Only approved devices, each in its role** (shell 48). `bluetooth.allowedMacs` in the
@@ -854,6 +858,42 @@ fresh `POST /loopback`, so a stale `outVerified` on `/status` cannot open or clo
   push says the automatic repairs did not bring it back. A recovery after that push
   sends the "back" card. Without `link_recovery`, the old rule holds: a push after
   `one_way_alert_after_ms`.
+
+### The silent piano (2026-12-12)
+
+**Tells.** After the JamCorder is power-cycled or rebooted, the piano can stay listed
+on its USB port, with both USB tasks running and `usb` among the active inputs, and still
+send nothing. In `midiMsgCounts` the tablet's writes arrive (`ble.in` and `usb.out` climb
+together) and `usb.in` stays at 0. The echo probe times out, and the tablet sees no keys.
+Bluetooth is healthy, so nothing on the tablet or in the JamCorder's Bluetooth settings
+changes it.
+
+**Cure.** Cut the piano's power at the plug for 12 seconds, then switch it on. The echo
+returns at once (`usb.in` climbs, round trip 31 to 59 ms). A JamCorder reboot makes it
+worse, not better: the reboot is what silences the piano.
+
+**What the repair does.**
+
+- **The tablet doctor names it.** When the echo fails with the JamCorder up and the piano
+  listed on USB, the doctor reads `usb.out` and `usb.in` before the probe and again about
+  1.5 s after it. If `usb.out` rose and `usb.in` did not, the verdict is `piano-silent`.
+  It is checked before `ble-stale-cache`, `ble-unbonded` and `ble-zombie`, and only when
+  both reads are valid. `/doctor` shows `usbIn` and `usbOut` in its `jamcorder` block.
+- **No Bluetooth rung runs for it.** An automatic run does nothing. A person's Fix
+  answers `needs-a-person` with "The piano stopped answering. Restarting the piano."
+  The panel shows that line with no Fix button.
+- **The backend jumps to the plug.** The supervisor reads the doctor's verdict. For
+  `piano-silent` with the piano on, the ladder skips `linkCycle` and `adapterReset` (logged
+  as `rung-skipped`, reason `piano-silent`) and runs `instrumentPower`. `piano.link.attempt`
+  carries `reason: "piano-silent"`. It never runs `adapterReset` for a silent piano. The
+  usual limits apply: at most 2 power cycles an hour, and the wait for an idle piano
+  (keys arriving, or a take playing). A silent piano sends no keys, so the doctor's
+  `bytesInSinceLast` reads 0 and the wait ends at once unless a take is playing.
+- **A person's back-off does not hold it back.** The back-off still blocks the Bluetooth
+  rungs, but not the power cycle for a silent piano, because the tablet cannot cut the
+  piano's power. A person's repair that is still running (its lease held) is waited out.
+  The back-off lasts until 2 minutes after the person's lease ends, since a person's run
+  is finished when its lease is released.
 
 **Config** (`household/piano/config.yml`, top level). The plug and the screen hold are
 shared with `speaker_recovery`.
