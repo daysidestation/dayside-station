@@ -23,6 +23,10 @@
  * - **Speaker** (bridge up, piano on, A2DP speaker disconnected): climb the
  *   PianoSpeakerRecoveryPolicy ladder — A2DP reconnect, tablet Bluetooth off/on,
  *   plug power-cycle — silently, then push once and flag the kiosk banner.
+ * - **Leases**: before a rung, a ladder takes the tablet's repair lease (`backend-link` or
+ *   `backend-speaker`) and passes it on the tablet calls the rung makes. A busy lease defers
+ *   the rung without counting it; a person's repair backs both ladders off for 10 minutes
+ *   after it ends. A tablet with no lease endpoint is acted on as before.
  * - **Recovered**: log it and, if a person was told about the problem, replace
  *   that card with a quiet "back" card.
  *
@@ -30,7 +34,7 @@
  */
 
 import {
-  initialSpeakerEpisode, decideSpeaker, forceGiveUp, speakerPublicState,
+  initialSpeakerEpisode, decideSpeaker, forceGiveUp, speakerPublicState, openSpeakerRepair,
 } from './PianoSpeakerRecoveryPolicy.mjs';
 import { initialLinkEpisode, decideLink, linkPublicState } from './PianoLinkRecoveryPolicy.mjs';
 
@@ -50,11 +54,28 @@ const WEEKLY_HOUR = 18;
 const DEFAULT_LOG_MODULE = 'piano-bridge-supervisor';
 const READY_CONFIRM_MS = 10 * 60_000;
 
+/** The tablet's repair lease owners this supervisor takes (one per ladder). */
+const LEASE_OWNER = Object.freeze({ link: 'backend-link', speaker: 'backend-speaker' });
+/** After a person's repair lease ends, the ladders stay quiet this long. */
+const PERSON_BACKOFF_MS = 10 * 60_000;
+/** A rung's own calls beyond its settle/off wait: radio-on settle, reconnects, request time. */
+const RUNG_OVERHEAD_MS = 20_000;
+
+/** How long a rung holds the tablet's lease: its duration plus the window it is judged in. */
+export function rungLeaseTtlMs(step) {
+  return (step.settleMs ?? 0) + (step.offMs ?? 0) + RUNG_OVERHEAD_MS + step.checkAfterMs;
+}
+
 export class PianoBridgeSupervisorService {
   #probe; #relaunch; #readPianoPower; #notify; #compose;
   #scheduler; #clock; #logger;
   #deviceId; #location; #timezone;
   #afterReachable;
+  // The tablet's repair lease: taken before a rung, released after its check window.
+  #lease = null;
+  #held = null;            // { ladder, owner, checkAt, expiresAt, inflight, pendingRelease }
+  #personSeenAt = null;    // last time a doctor-person lease was seen or took ours
+  #backoffLogged = { link: false, speaker: false };
   #unauthorized = false;   // the bridge answered 401: a credential fault, not an outage
   #intervalMs; #downConfirmChecks; #alertAfterMs; #oneWayAlertAfterMs; #relaunchBackoffMs;
   #timer = null;
@@ -84,6 +105,9 @@ export class PianoBridgeSupervisorService {
   #speakerAlert = null;       // {kind, fields} still owed to a person
   #speakerAlertTried = false;
   #speakerTold = false;       // a push actually went out (not merely attempted)
+  #speakerSteps = [];         // the rungs of the current ladder run, for the panel
+  #speakerLastResult = null;  // how the last episode ended
+  #speakerStarting = false;   // a person's repair request is between its checks and its first rung
   // readiness: can the ladder actually work if the speaker drops?
   #readyNextAt = 0;
   #readyAlertedAt = null;
@@ -106,6 +130,7 @@ export class PianoBridgeSupervisorService {
    * @param {string} [opts.location]
    * @param {string} [opts.timezone]
    * @param {(health:Object) => Promise<void>} [opts.afterReachable] - runs after each reachable check
+   * @param {{take:Function, release:Function, read:Function}|null} [opts.lease] - the tablet's repair lease
    */
   constructor({
     probe, relaunch, readPianoPower = null, notify = null, compose,
@@ -120,6 +145,7 @@ export class PianoBridgeSupervisorService {
     link = null,
     logModule = DEFAULT_LOG_MODULE,
     afterReachable = null,
+    lease = null,
   } = {}) {
     if (typeof probe?.readHealth !== 'function') throw new Error('PianoBridgeSupervisorService requires probe');
     if (typeof relaunch !== 'function') throw new Error('PianoBridgeSupervisorService requires relaunch');
@@ -146,6 +172,7 @@ export class PianoBridgeSupervisorService {
     this.#link = link;
     this.#logModule = logModule;
     this.#afterReachable = typeof afterReachable === 'function' ? afterReachable : null;
+    this.#lease = typeof lease?.take === 'function' ? lease : null;
   }
 
   start() {
@@ -185,6 +212,7 @@ export class PianoBridgeSupervisorService {
           this.#unauthorized = false;
           this.#logger.info?.('piano-bridge.supervisor.authorized', { deviceId: this.#deviceId });
         }
+        await this.#refreshLease(this.#clock.now());
         await this.#onReachable(health);
         // Work that needs the device up, such as re-syncing the note-wake hold. Its
         // failure is its own; it never stops a tick.
@@ -327,6 +355,8 @@ export class PianoBridgeSupervisorService {
   // ── link recovery ───────────────────────────────────────────────────────
 
   async #checkLink(health, now) {
+    await this.#releaseWhenWindowEnds('link', now);
+    if (this.#personBackoff('link', now)) return;
     if (this.#heldByOther('link', now)) return;
     const ep = this.#linkEpisode;
     // /status carries the doctor's last echo, up to a minute old. While anything looks
@@ -355,7 +385,8 @@ export class PianoBridgeSupervisorService {
       powerCycleAvailable: !!this.#link.plugCycle,
     });
     this.#linkEpisode = episode;
-    await this.#onLinkAction(action, now, adapter);
+    await this.#onLinkAction(action, now, adapter, ep);
+    if (['recovered', 'ended', 'gave-up'].includes(action.type)) await this.#releaseLease('link', now);
   }
 
   /**
@@ -388,7 +419,7 @@ export class PianoBridgeSupervisorService {
     return true;
   }
 
-  async #onLinkAction(action, now, adapter) {
+  async #onLinkAction(action, now, adapter, prevEpisode) {
     const deviceId = this.#deviceId;
     if (action.type === 'none') return;
     if (action.type === 'deferred') {
@@ -396,17 +427,25 @@ export class PianoBridgeSupervisorService {
       return;
     }
     if (action.type === 'attempt') {
+      const { step } = action;
+      const gate = await this.#beginRung('link', step, now);
+      if (!gate.ok) {
+        // Not an attempt: the episode goes back to where it was and asks again next tick.
+        this.#linkEpisode = prevEpisode;
+        this.#logDeferred('link', step, gate, now);
+        return;
+      }
       if (action.opened) {
         this.#oneWaySince = now;
         this.#logger.warn?.('piano.link.one-way', { deviceId, adapter: adapter.kind });
       }
       for (const s of action.skipped) this.#logger.info?.('piano.link.rung-skipped', { deviceId, ...s });
-      const { step } = action;
       this.#takeHold('link', step, now);
       this.#logger.info?.('piano.link.attempt', { deviceId, rung: step.rung, action: step.action, adapter: adapter.kind });
       let result;
+      await this.#markInflight(true);
       try {
-        if (step.action === 'linkCycle') result = await this.#link.actions.linkCycle(step.settleMs);
+        if (step.action === 'linkCycle') result = await this.#link.actions.linkCycle(step.settleMs, { lease: gate.owner });
         else if (step.action === 'adapterReset') result = await this.#link.adapter.reset();
         else {
           try { await this.#link.holdScreen?.(step.offMs + step.checkAfterMs); } catch (err) {
@@ -416,6 +455,15 @@ export class PianoBridgeSupervisorService {
         }
       } catch (err) {
         result = { ok: false, error: String(err?.message ?? err) };
+      }
+      await this.#markInflight(false);
+      if (result?.busy) {
+        // Someone took the lease from under the rung (a person's fix pre-empts it).
+        this.#linkEpisode = prevEpisode;
+        this.#hold = null;
+        this.#held = null;
+        this.#logDeferred('link', step, this.#busyGate(result.lease, now), now);
+        return;
       }
       const level = result?.ok ? 'info' : 'warn';
       this.#logger[level]?.('piano.link.attempt-result', {
@@ -477,26 +525,36 @@ export class PianoBridgeSupervisorService {
 
   async #checkSpeaker(health) {
     const now = this.#clock.now();
+    await this.#releaseWhenWindowEnds('speaker', now);
     if (this.#heldByOther('speaker', now)) return;
     const bridgeUp = !!health?.reachable;
     const speaker = typeof health?.speaker === 'boolean' ? health.speaker : null;
     // Power only matters while the speaker is down; skip the HA read otherwise.
     const pianoPower = bridgeUp && speaker === false ? await this.#pianoPower() : 'unknown';
     const before = speakerPublicState(this.#speakerEpisode);
-    const { episode, action } = decideSpeaker(
-      this.#speakerEpisode,
-      { speaker, pianoPower, bridgeUp },
-      now,
-      { ...(this.#speaker.policy ?? {}), plugAvailable: !!this.#speaker.plugCycle },
-    );
-    this.#speakerEpisode = episode;
-    await this.#onSpeakerAction(action, now);
+    // A person's repair on the tablet comes first; the ladder keeps its place and waits.
+    if (!this.#personBackoff('speaker', now)) {
+      const prevEpisode = this.#speakerEpisode;
+      const { episode, action } = decideSpeaker(
+        this.#speakerEpisode,
+        { speaker, pianoPower, bridgeUp },
+        now,
+        this.#speakerPolicy(),
+      );
+      this.#speakerEpisode = episode;
+      await this.#onSpeakerAction(action, now, prevEpisode);
+      if (['recovered', 'ended', 'gave-up'].includes(action.type)) await this.#releaseLease('speaker', now);
+    }
     const after = speakerPublicState(this.#speakerEpisode);
     await this.#deliverSpeakerAlert();
     if (after !== before || after === 'needs-help' || !this.#speakerAnnounced) {
       this.#speakerAnnounced = true;
       this.#publishSpeaker(this.#speakerPublic());
     }
+  }
+
+  #speakerPolicy() {
+    return { ...(this.#speaker.policy ?? {}), plugAvailable: !!this.#speaker.plugCycle };
   }
 
   #speakerPublic() {
@@ -511,42 +569,19 @@ export class PianoBridgeSupervisorService {
     this.#speakerTold = await this.#push(this.#speakerAlert.kind, this.#speakerAlert.fields, this.#speaker.compose);
   }
 
-  async #onSpeakerAction(action, now) {
+  async #onSpeakerAction(action, now, prevEpisode) {
     const deviceId = this.#deviceId;
     if (action.type === 'attempt') {
+      const gate = await this.#beginRung('speaker', action.step, now);
+      if (!gate.ok) {
+        // Not an attempt: the episode goes back to where it was and asks again next tick.
+        this.#speakerEpisode = prevEpisode;
+        this.#logDeferred('speaker', action.step, gate, now);
+        return;
+      }
       if (action.opened) this.#logger.warn?.('piano.speaker.dropped', { deviceId });
       for (const s of action.skipped) this.#logger.info?.('piano.speaker.rung-skipped', { deviceId, ...s });
-      const { step } = action;
-      // An A2DP reconnect leaves the radio alone; every other rung touches the radio or the plug.
-      if (step.action !== 'a2dpReconnect') this.#takeHold('speaker', step, now);
-      this.#logger.info?.('piano.speaker.attempt', {
-        deviceId, rung: step.rung, action: step.action, settleMs: step.settleMs ?? null, offMs: step.offMs ?? null,
-      });
-      let result;
-      try {
-        if (step.action === 'a2dpReconnect') result = await this.#speaker.actions.a2dpReconnect();
-        else if (step.action === 'btCycle') result = await this.#speaker.actions.bluetoothCycle(step.settleMs);
-        else {
-          // Pin the screen for the whole outage so the power-sync authority neither
-          // blanks it at 15 s of "piano off" nor pulses it on the power edge.
-          try { await this.#speaker.holdScreen?.(step.offMs + step.checkAfterMs); } catch (err) {
-            this.#logger.warn?.('piano.speaker.screen-hold-failed', { deviceId, error: String(err?.message ?? err) });
-          }
-          result = await this.#speaker.plugCycle(step.offMs);
-        }
-      } catch (err) {
-        result = { ok: false, error: String(err?.message ?? err) };
-      }
-      if (!result?.ok) {
-        this.#logger.warn?.('piano.speaker.attempt-failed', {
-          deviceId, rung: step.rung, action: step.action, error: result?.error ?? null,
-        });
-      }
-      if (result?.unpowered) {
-        this.#speakerEpisode = forceGiveUp(this.#speakerEpisode, now, 'piano-unpowered').episode;
-        this.#logger.error?.('piano.speaker.gave-up', { deviceId, reason: 'piano-unpowered', error: result.error ?? null });
-        this.#owe('unpowered', {});
-      }
+      await this.#runSpeakerRung(action.step, gate, now, prevEpisode);
       return;
     }
     if (action.type === 'recovered') {
@@ -556,16 +591,228 @@ export class PianoBridgeSupervisorService {
       this.#speakerAlert = null;
       this.#speakerAlertTried = false;
       this.#speakerTold = false;
+      this.#speakerLastResult = { ok: true, outcome: 'recovered', rung: action.rung, durationMs: action.durationMs, finishedAt: now };
       return;
     }
     if (action.type === 'ended') {
       this.#logger.info?.('piano.speaker.ended', { deviceId, rung: action.rung, reason: 'piano-off' });
+      this.#speakerLastResult = { ok: false, outcome: 'ended', rung: action.rung, reason: 'piano-off', finishedAt: now };
       return;
     }
     if (action.type === 'gave-up') {
       this.#logger.error?.('piano.speaker.gave-up', { deviceId, reason: action.reason, skipped: action.skipped });
+      this.#speakerLastResult = { ok: false, outcome: 'gave-up', rung: this.#speakerEpisode.rung, reason: action.reason, finishedAt: now };
       if (action.notify) this.#owe('needs-help', { reason: action.reason, skipped: action.skipped });
     }
+  }
+
+  /** Runs one speaker rung that already holds its lease; shared by the tick and a person's request. */
+  async #runSpeakerRung(step, gate, now, prevEpisode) {
+    const deviceId = this.#deviceId;
+    // An A2DP reconnect leaves the radio alone; every other rung touches the radio or the plug.
+    if (step.action !== 'a2dpReconnect') this.#takeHold('speaker', step, now);
+    this.#logger.info?.('piano.speaker.attempt', {
+      deviceId, rung: step.rung, action: step.action, settleMs: step.settleMs ?? null, offMs: step.offMs ?? null,
+    });
+    if (step.rung === 1) this.#speakerSteps = [];
+    const record = { rung: step.rung, action: step.action, startedAt: now, ok: null, error: null };
+    this.#speakerSteps.push(record);
+    let result;
+    await this.#markInflight(true);
+    try {
+      if (step.action === 'a2dpReconnect') result = await this.#speaker.actions.a2dpReconnect({ lease: gate.owner });
+      else if (step.action === 'btCycle') result = await this.#speaker.actions.bluetoothCycle(step.settleMs, { lease: gate.owner });
+      else {
+        // Pin the screen for the whole outage so the power-sync authority neither
+        // blanks it at 15 s of "piano off" nor pulses it on the power edge.
+        try { await this.#speaker.holdScreen?.(step.offMs + step.checkAfterMs); } catch (err) {
+          this.#logger.warn?.('piano.speaker.screen-hold-failed', { deviceId, error: String(err?.message ?? err) });
+        }
+        result = await this.#speaker.plugCycle(step.offMs);
+      }
+    } catch (err) {
+      result = { ok: false, error: String(err?.message ?? err) };
+    }
+    await this.#markInflight(false);
+    if (result?.busy) {
+      // Someone took the lease from under the rung (a person's fix pre-empts it).
+      this.#speakerSteps.pop();
+      this.#speakerEpisode = prevEpisode;
+      this.#hold = null;
+      this.#held = null;
+      this.#logDeferred('speaker', step, this.#busyGate(result.lease, now), now);
+      return;
+    }
+    record.ok = !!result?.ok;
+    record.error = result?.ok ? null : String(result?.error ?? 'failed');
+    if (!result?.ok) {
+      this.#logger.warn?.('piano.speaker.attempt-failed', {
+        deviceId, rung: step.rung, action: step.action, error: result?.error ?? null,
+      });
+    }
+    if (result?.unpowered) {
+      this.#speakerEpisode = forceGiveUp(this.#speakerEpisode, now, 'piano-unpowered').episode;
+      this.#logger.error?.('piano.speaker.gave-up', { deviceId, reason: 'piano-unpowered', error: result.error ?? null });
+      this.#speakerLastResult = { ok: false, outcome: 'gave-up', rung: step.rung, reason: 'piano-unpowered', finishedAt: now };
+      this.#owe('unpowered', {});
+    }
+  }
+
+  /**
+   * A person asked for the speaker repair (the panel's Fix): open an episode now, with no
+   * debounce, and run the ladder from rung 1. The first rung runs in the background; the
+   * panel follows it with {@link speakerRepairState}.
+   * @returns {Promise<Object>} `{ok:true, episode}`, or `{ok:false, code}` with
+   *   `busy` (an episode is running, or the tablet's lease is held), `unknown_device`, `unavailable`
+   */
+  async startSpeakerRepair(deviceId) {
+    if (!this.#speaker) return { ok: false, code: 'unavailable' };
+    if (deviceId !== this.#deviceId) return { ok: false, code: 'unknown_device' };
+    const now = this.#clock.now();
+    if (this.#speakerEpisode.phase === 'recovering' || this.#speakerStarting) {
+      return { ok: false, code: 'busy', episode: this.speakerRepairState() };
+    }
+    if (this.#heldByOther('speaker', now)) {
+      return { ok: false, code: 'busy', reason: 'link-repair', episode: this.speakerRepairState() };
+    }
+    this.#speakerStarting = true;
+    try {
+      const prevEpisode = this.#speakerEpisode;
+      const pianoPower = await this.#pianoPower();
+      const { episode, action } = openSpeakerRepair(prevEpisode, pianoPower, now, this.#speakerPolicy());
+      this.#speakerEpisode = episode;
+      this.#logger.info?.('piano.speaker.repair-requested', { deviceId, pianoPower });
+      if (action.type === 'attempt') {
+        const gate = await this.#beginRung('speaker', action.step, now);
+        if (!gate.ok) {
+          this.#speakerEpisode = prevEpisode;
+          this.#logDeferred('speaker', action.step, gate, now);
+          return { ok: false, code: 'busy', reason: gate.reason, holder: gate.holder, episode: this.speakerRepairState() };
+        }
+        for (const s of action.skipped) this.#logger.info?.('piano.speaker.rung-skipped', { deviceId, ...s });
+        this.#speakerAnnounced = true;
+        this.#publishSpeaker(this.#speakerPublic());
+        this.#runSpeakerRung(action.step, gate, now, prevEpisode).catch((err) => this.#logger.error?.('piano.speaker.repair-failed', {
+          deviceId, error: String(err?.message ?? err),
+        }));
+      } else {
+        await this.#onSpeakerAction(action, now, prevEpisode);
+      }
+      return { ok: true, episode: this.speakerRepairState() };
+    } finally {
+      this.#speakerStarting = false;
+    }
+  }
+
+  /** What the panel's speaker card reads while a repair runs. */
+  speakerRepairState() {
+    const ep = this.#speakerEpisode;
+    return {
+      ok: true,
+      phase: ep.phase === 'ok' ? 'ok' : ep.phase === 'recovering' ? 'recovering' : 'gave-up',
+      rung: ep.rung,
+      action: ep.phase === 'recovering' ? ep.lastAction : null,
+      steps: this.#speakerSteps.map((x) => ({ ...x })),
+      lastResult: this.#speakerLastResult ? { ...this.#speakerLastResult } : null,
+    };
+  }
+
+  /** Is this the device the speaker ladder watches? */
+  watchesDevice(deviceId) {
+    return deviceId === this.#deviceId;
+  }
+
+  // ── the tablet's repair lease ───────────────────────────────────────────
+
+  /**
+   * Take the ladder's lease before a rung. A tablet that has no lease endpoint, or that
+   * cannot be asked, is treated as having none: the rung runs as it did before leases.
+   * @returns {Promise<{ok:true, owner:string|null}|{ok:false, reason:'lease'|'person', holder:string|null, lease:Object|null}>}
+   */
+  async #beginRung(ladder, step, now) {
+    if (!this.#lease) return { ok: true, owner: null };
+    const owner = LEASE_OWNER[ladder];
+    const ttlMs = rungLeaseTtlMs(step);
+    let r;
+    try {
+      r = await this.#lease.take(owner, ttlMs, step.action);
+    } catch (err) {
+      r = { ok: false, error: String(err?.message ?? err) };
+    }
+    if (r.ok) {
+      this.#held = { ladder, owner, checkAt: now + step.checkAfterMs, expiresAt: now + ttlMs, inflight: false, pendingRelease: false };
+      return { ok: true, owner };
+    }
+    if (r.busy) return this.#busyGate(r.lease, now);
+    if (!r.unsupported) {
+      this.#logger.warn?.(`piano.${ladder}.lease-failed`, { deviceId: this.#deviceId, error: r.error ?? null });
+    }
+    this.#held = null;
+    return { ok: true, owner: null };
+  }
+
+  #busyGate(lease, now) {
+    const holder = lease?.owner ?? null;
+    if (holder === 'doctor-person') this.#personSeenAt = now;
+    return { ok: false, reason: holder === 'doctor-person' ? 'person' : 'lease', holder, lease: lease ?? null };
+  }
+
+  #logDeferred(ladder, step, gate, now) {
+    this.#logger.info?.(`piano.${ladder}.deferred`, {
+      deviceId: this.#deviceId, rung: step.rung, action: step.action, reason: gate.reason, holder: gate.holder,
+      ...(gate.reason === 'person' ? { backoffMs: PERSON_BACKOFF_MS } : {}),
+    });
+    this.#backoffLogged[ladder] = gate.reason === 'person';
+  }
+
+  /** A rung is running: a release that falls due waits for it to end. */
+  async #markInflight(on) {
+    const h = this.#held;
+    if (!h) return;
+    h.inflight = on;
+    if (!on && h.pendingRelease) await this.#releaseLease(h.ladder, this.#clock.now());
+  }
+
+  async #releaseWhenWindowEnds(ladder, now) {
+    const h = this.#held;
+    if (h?.ladder === ladder && !h.inflight && now >= h.checkAt) await this.#releaseLease(ladder, now);
+  }
+
+  async #releaseLease(ladder, now) {
+    const h = this.#held;
+    if (!h || h.ladder !== ladder) return;
+    if (h.inflight) { h.pendingRelease = true; return; }
+    this.#held = null;
+    let r;
+    try { r = await this.#lease.release(h.owner); } catch (err) { r = { ok: false, error: String(err?.message ?? err) }; }
+    if (r.ok && r.released === false && now < h.expiresAt) {
+      // Not ours any more before it ran out: only a person's repair can take it.
+      this.#logger.warn?.(`piano.${ladder}.lease-lost`, { deviceId: this.#deviceId, owner: h.owner });
+      await this.#refreshLease(now);
+    }
+  }
+
+  /** Reads the tablet's lease each tick; a person's lease starts (and extends) the back-off. */
+  async #refreshLease(now) {
+    if (!this.#lease || typeof this.#lease.read !== 'function' || (!this.#link && !this.#speaker)) return;
+    let r;
+    try { r = await this.#lease.read(); } catch { return; }
+    if (r?.lease?.owner === 'doctor-person') this.#personSeenAt = now;
+  }
+
+  /** True while a person's repair is on, and for 10 minutes after it ends. */
+  #personBackoff(ladder, now) {
+    const active = this.#personSeenAt !== null && now - this.#personSeenAt < PERSON_BACKOFF_MS;
+    if (!active) { this.#backoffLogged[ladder] = false; return false; }
+    if (!this.#backoffLogged[ladder]) {
+      this.#backoffLogged[ladder] = true;
+      this.#logger.info?.(`piano.${ladder}.deferred`, {
+        deviceId: this.#deviceId, reason: 'person', holder: 'doctor-person', backoffMs: PERSON_BACKOFF_MS,
+      });
+    } else {
+      this.#logger.debug?.(`piano.${ladder}.deferred`, { deviceId: this.#deviceId, reason: 'person' });
+    }
+    return true;
   }
 
   #owe(kind, fields) {

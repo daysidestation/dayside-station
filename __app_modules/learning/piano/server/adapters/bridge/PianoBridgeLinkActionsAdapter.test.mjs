@@ -120,3 +120,29 @@ test('link config: restoring writes each default, then reconnects MIDI', async (
     ['POST /connect', undefined],
   ]);
 });
+
+test('link cycle under a lease: lease= on the radio and connect calls', async () => {
+  const urls = [];
+  const fetchImpl = async (url) => { urls.push(url); return { ok: true, status: 200, json: async () => ({ ok: true }) }; };
+  const a = new PianoBridgeLinkActionsAdapter({ bridgeUrl: 'http://tab:8780', fetchImpl, sleep: async () => {} });
+  assert.equal((await a.linkCycle(0, { lease: 'backend-link' })).ok, true);
+  assert.deepEqual(urls, [
+    'http://tab:8780/bluetooth/power?lease=backend-link',
+    'http://tab:8780/bluetooth/power?lease=backend-link',
+    'http://tab:8780/connect?lease=backend-link',
+  ]);
+});
+
+test('link cycle: 409 busy stops the cycle and reports the holder; a radio already off is not retried', async () => {
+  const held = { owner: 'doctor-person' };
+  let power = 0;
+  const { a, calls } = fake({
+    'POST /bluetooth/power': () => (++power === 1 ? { body: { ok: true } } : { status: 409, body: { ok: false, code: 'busy', lease: held } }),
+    'POST /connect': { body: { ok: true } },
+  });
+  const r = await a.linkCycle(0, { lease: 'backend-link' });
+  assert.equal(r.ok, false);
+  assert.equal(r.busy, true);
+  assert.deepEqual(r.lease, held);
+  assert.deepEqual(calls.map((c) => c.key), ['POST /bluetooth/power', 'POST /bluetooth/power']);
+});

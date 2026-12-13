@@ -115,6 +115,22 @@ export function decideSpeaker(episode, observation, now, options) {
   return { episode: ep, action: NONE };
 }
 
+/**
+ * A person asked for the repair (the panel's speaker card): open the episode now, with no
+ * debounce, and take rung 1. The plug rungs keep their cap and idle-piano rule.
+ * Who was told and the hourly plug counter carry over.
+ */
+export function openSpeakerRepair(episode, pianoPower, now, options) {
+  const cfg = withDefaults(options);
+  const ep = {
+    ...episode,
+    plugCycles: episode.plugCycles.filter((t) => now - t < HOUR_MS),
+    phase: 'recovering', downTicks: cfg.debounceTicks, droppedAt: now, rung: 0, checkAt: 0,
+    lastAction: null, healthySince: null, gaveUpAt: null,
+  };
+  return nextRung(ep, pianoPower, now, cfg, false);
+}
+
 function nextRung(ep, pianoPower, now, cfg, opened) {
   const skipped = [];
   for (let r = ep.rung + 1; r <= SPEAKER_LADDER.length; r += 1) {

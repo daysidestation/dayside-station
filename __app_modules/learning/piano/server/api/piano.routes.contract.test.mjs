@@ -36,6 +36,7 @@ const routeInventory = [
   ['get', '/bank'], ['get', '/bank/catalog'], ['get', '/bank/search'], ['get', '/bank/*splat'],
   ['get', '/lessons/:collection'], ['get', '/lessons/:collection/:id'],
   ['get', '/courses/progress'], ['get', '/courses/:courseId/playable'], ['get', '/activity/recent'], ['get', '/activity/desk'], ['get', '/activity/desk/:userId'],
+  ['post', '/speaker/repair'], ['get', '/speaker/repair'],
   ['put', '/users/:userId/history/:date/:takeId'], ['post', '/effect-audit/:runId/clip/:label'],
   ['post', '/effect-audit/:runId/manifest'],
 ];

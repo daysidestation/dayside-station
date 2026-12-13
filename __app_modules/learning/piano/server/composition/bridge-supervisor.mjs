@@ -34,6 +34,9 @@
  *     max_power_cycles_per_hour: 2
  *     max_busy_wait_ms: (unset)              # cap on waiting for an idle piano; unset = wait
  *
+ * Both ladders take the tablet's repair lease (`/doctor/lease`) before each rung. There is
+ * no config for it: a tablet without the endpoint is treated as having no lease.
+ *
  * @module 5_composition/modules/pianoBridgeSupervisor
  */
 
@@ -45,6 +48,7 @@ import { PianoBridgeSpeakerActionsAdapter } from "../adapters/bridge/PianoBridge
 import { createHaPlugCycle, resumePlugCycles } from "../adapters/bridge/haPlugCycle.mjs";
 import { createPlugCycleJournal } from "../adapters/bridge/plugCycleJournal.mjs";
 import { PianoBridgeLinkActionsAdapter } from "../adapters/bridge/PianoBridgeLinkActionsAdapter.mjs";
+import { PianoBridgeLeaseAdapter } from "../adapters/bridge/PianoBridgeLeaseAdapter.mjs";
 import { createMidiAdapterControl } from "../adapters/bridge/midiAdapterControl.mjs";
 import { createScreenHold } from "../adapters/bridge/screenHold.mjs";
 import { createSpeakerReadinessCheck } from "../adapters/bridge/speakerReadiness.mjs";
@@ -83,6 +87,7 @@ export function createPianoBridgeSupervisor({
   scheduler = new NodeApplicationScheduler(),
   restartFactory = (options) => new PianoBridgeLifelineRestartAdapter(options),
   linkActionsFactory = (options) => new PianoBridgeLinkActionsAdapter(options),
+  leaseFactory = (options) => new PianoBridgeLeaseAdapter(options),
   adapterControlFactory = (device) => createMidiAdapterControl(device),
   plugJournal = undefined,
   wakeHoldSync = undefined,
@@ -231,6 +236,9 @@ export function createPianoBridgeSupervisor({
     oneWayAlertAfterMs: cfg.one_way_alert_after_ms,
     speaker,
     link,
+    // The tablet's repair lease: the ladders take it before a rung so a person's repair, or the
+    // tablet's own doctor, is never fought. Without a ladder there is nothing to lease for.
+    lease: speaker || link ? leaseFactory({ bridgeUrl: httpBase, headers }) : null,
     logModule: PIANO_BRIDGE_SUPERVISOR_LOG_MODULE,
     afterReachable,
   });
@@ -241,6 +249,15 @@ export function createPianoBridgeSupervisor({
     linkRecovery: !!link, readiness: !!speaker?.checkReady, weeklySummary: !!speaker?.queryLogs, wakeHoldSync: !!holdSync,
   });
   return { pianoBridgeSupervisor: service };
+}
+
+/**
+ * The running supervisor, or null (not the prod container, or disabled). The piano API
+ * reads it per request: the router is built before the supervisor.
+ * @returns {PianoBridgeSupervisorService|null}
+ */
+export function getPianoBridgeSupervisor() {
+  return instance;
 }
 
 /** Test-only: reset the module singleton. */

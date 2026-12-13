@@ -34,18 +34,27 @@ export class PianoBridgeLinkActionsAdapter {
     this.#sleep = sleep;
   }
 
-  /** @returns {Promise<{ok:boolean, error:string|null}>} */
-  async linkCycle(settleMs) {
-    const off = await this.#post('/bluetooth/power', { enabled: false });
-    if (!off.ok) return { ok: false, error: `radio off: ${off.error}` };
+  /**
+   * @param {number} settleMs
+   * @param {{lease?: string}} [opts] - the lease owner this cycle runs under; passed as `lease=` on the guarded calls
+   * @returns {Promise<{ok:boolean, error:string|null, busy?:boolean, lease?:Object|null}>}
+   *   `busy` when another owner holds the tablet's repair lease (HTTP 409)
+   */
+  async linkCycle(settleMs, { lease = null } = {}) {
+    const q = lease ? `?lease=${encodeURIComponent(lease)}` : '';
+    const fail = (stage, r) => (r.busy
+      ? { ok: false, error: `${stage}: busy`, busy: true, lease: r.lease ?? null }
+      : { ok: false, error: `${stage}: ${r.error}` });
+    const off = await this.#post(`/bluetooth/power${q}`, { enabled: false });
+    if (!off.ok) return fail('radio off', off);
     await this.#sleep(Math.max(0, Number(settleMs) || 0));
     // Once the radio is off it must come back on, whatever else fails.
-    let on = await this.#post('/bluetooth/power', { enabled: true });
-    if (!on.ok) { await this.#sleep(2_000); on = await this.#post('/bluetooth/power', { enabled: true }); }
-    if (!on.ok) return { ok: false, error: `radio on: ${on.error}` };
+    let on = await this.#post(`/bluetooth/power${q}`, { enabled: true });
+    if (!on.ok && !on.busy) { await this.#sleep(2_000); on = await this.#post(`/bluetooth/power${q}`, { enabled: true }); }
+    if (!on.ok) return fail('radio on', on);
     await this.#sleep(RADIO_ON_SETTLE_MS);
-    const connect = await this.#post('/connect');
-    return connect.ok ? { ok: true, error: null } : { ok: false, error: `connect: ${connect.error}` };
+    const connect = await this.#post(`/connect${q}`);
+    return connect.ok ? { ok: true, error: null } : fail('connect', connect);
   }
 
   /** A fresh echo probe. @returns {Promise<{echoed:boolean|null, rttMs:number|null, error:string|null}>} */
@@ -126,6 +135,10 @@ export class PianoBridgeLinkActionsAdapter {
         signal: AbortSignal.timeout(timeoutMs),
       });
       if (res?.status === 404) return { ok: false, error: 'endpoint-missing' };
+      if (res?.status === 409) {
+        const held = await res.json().catch(() => ({}));
+        return { ok: false, error: 'busy', busy: true, lease: held?.lease ?? null };
+      }
       if (!res?.ok) return { ok: false, error: `HTTP ${res?.status ?? 'error'}` };
       const parsed = await res.json().catch(() => ({}));
       if (parsed?.ok === false) return { ok: false, error: String(parsed.error ?? 'refused'), body: parsed };

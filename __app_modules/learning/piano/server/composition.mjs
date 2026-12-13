@@ -22,6 +22,7 @@ import { YamlPianoLearnCoachStore } from './adapters/persistence/YamlPianoLearnC
 import { JudgeNoteBurst } from './application/JudgeNoteBurst.mjs';
 import { NodeAsyncScheduler } from '#adapters/scheduling/NodeAsyncScheduler.mjs';
 import { createSheetMusicAdminService, createSheetMusicScoreSha } from './composition/sheetMusicAdmin.mjs';
+import { getPianoBridgeSupervisor } from './composition/bridge-supervisor.mjs';
 
 /** Installed Piano assembly; callers supply cross-product contracts explicitly. */
 export async function createPianoModule({configService, userService, rootLogger, contentRegistry, householdId, contentPath, fitnessPlayableService, contentServices, eventBus, shortId, pianoBoardGameDayService, schoolLearnerDirectory, PianoConfigProjection, legitDecisionGateway = null, segmentDecisionGateway = null, onEvidenceChanged = null}) {
@@ -230,6 +231,15 @@ export async function createPianoModule({configService, userService, rootLogger,
     pianoChallengeProfileService,
     schoolPianoChallengeCompletionService,
     eventBus,
+    // LATE-BOUND: the bridge supervisor is created after this router, and only in the prod container.
+    pianoSpeakerRepair: {
+      start: async (deviceId) => getPianoBridgeSupervisor()?.startSpeakerRepair(deviceId) ?? { ok: false, code: 'unavailable' },
+      state: (deviceId) => {
+        const supervisor = getPianoBridgeSupervisor();
+        if (!supervisor) return { ok: false, code: 'unavailable' };
+        return supervisor.watchesDevice(deviceId) ? supervisor.speakerRepairState() : { ok: false, code: 'unknown_device' };
+      },
+    },
     idFactory: shortId,
     producerRecords: await import('./application/producerRecords.mjs'),
     pianoChallengePolicy: exerciseBank.available()
