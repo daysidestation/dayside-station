@@ -41,10 +41,10 @@ export class HubDialController {
       const slots = await this.#gateway.getStatus();
       const status = slots.find(slot => (slot.position ?? slot.slot) === device.position.value);
       if (!status) throw new Error(`Playback hub speaker ${key} is missing from live status`);
-      const playback = status.playing === true || status.now_playing !== null && status.now_playing !== undefined;
       const paused = status.paused === true;
-      if (playback) await this.#gateway.playback(device.position.value, 'pause');
-      else if (paused) await this.#gateway.playback(device.position.value, 'play');
+      const playback = status.playing === true || status.now_playing !== null && status.now_playing !== undefined;
+      if (paused && playback) await this.#gateway.playback(device.position.value, 'play');
+      else if (playback) await this.#gateway.playback(device.position.value, 'pause');
       else await this.#sendHubCommand.execute({ action: 'play', target: key, contentId: controls.defaultContent });
     });
     return true;
