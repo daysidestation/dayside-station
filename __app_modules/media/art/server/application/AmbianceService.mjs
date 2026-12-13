@@ -84,7 +84,12 @@ export class AmbianceService {
     if (!Object.keys(artworks).length) return false;
     if (trackIds === null) {
       for (const id of Object.keys(artworks)) {
-        try { if (await this.artworkSource.verifyArtwork(available[id], reviewed[id])) return true; } catch { /* next */ }
+        try {
+          const verified = await this.artworkSource.verifyArtwork(available[id], reviewed[id]);
+          if (!verified) continue;
+          const presentation = await this.artworkSource.presentArtwork(verified);
+          if (presentation?.panels?.length) return true;
+        } catch { /* try the next reviewed candidate */ }
       }
       return false;
     }
@@ -97,7 +102,13 @@ export class AmbianceService {
       while (Object.keys(remaining).length) {
         const selection = selectAmbianceArtwork({ track, artworks: remaining, profileKey: profile, policy, overrides: catalog.pairings, random: this.random });
         if (!selection) break;
-        try { if (await this.artworkSource.verifyArtwork(available[selection.artId], reviewed[selection.artId])) return true; }
+        try {
+          const verified = await this.artworkSource.verifyArtwork(available[selection.artId], reviewed[selection.artId]);
+          if (verified) {
+            const presentation = await this.artworkSource.presentArtwork(verified);
+            if (presentation?.panels?.length) return true;
+          }
+        }
         catch { /* try another eligible match */ }
         delete remaining[selection.artId];
       }

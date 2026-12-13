@@ -64,6 +64,24 @@ describe('reviewed ambiance service', () => {
     expect(await service.canPresent({ profile: 'quiet', trackIds: ['plex:101'] })).toBe(true);
     expect(checked).toEqual(['religious/comfort', 'religious/neutral']);
   });
+  it('preflight skips hash-valid artwork that cannot be presented without recording history', async () => {
+    const service = makeService();
+    const attempts = [];
+    service.artworkSource.presentArtwork = async (item) => {
+      attempts.push(item.id);
+      if (item.id === 'religious/comfort') throw new Error('image decode failed');
+      return { mode: 'single', panels: [{ image: item.image }] };
+    };
+    expect(await service.canPresent({ profile: 'quiet', trackIds: ['plex:101'] })).toBe(true);
+    expect(attempts).toEqual(['religious/comfort', 'religious/neutral']);
+    expect(service.history.size).toBe(0);
+  });
+  it('rejects a silent pool when every hash-valid artwork fails presentation', async () => {
+    const service = makeService();
+    service.artworkSource.presentArtwork = async () => { throw new Error('image decode failed'); };
+    expect(await service.canPresent({ profile: 'quiet', trackIds: null })).toBe(false);
+    expect(service.history.size).toBe(0);
+  });
   it('serializes featured rotation so concurrent requests reserve distinct rested art', async () => {
     const service = makeService();
     let release;
