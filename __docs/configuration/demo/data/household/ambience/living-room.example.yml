@@ -1,0 +1,38 @@
+# Example only. This file is not read until copied to household/ambience/living-room.yml.
+# References below are placeholders: create and review their presets and queries first.
+version: 1
+device: example-tv
+timeZone: America/Los_Angeles
+programs:
+  general: {art: 'art:ambient-general', active: 'art:ambient-general-music', showtime: 'query:ambient-general'}
+  sunday: {art: 'art:ambient-sunday', active: 'art:ambient-sunday-music', showtime: 'query:ambient-sunday'}
+  july-4th: {art: 'art:ambient-july-4th', active: 'art:ambient-july-4th-music', showtime: 'query:ambient-july-4th'}
+  christmas-sacred: {art: 'art:ambient-christmas-sacred', active: 'art:ambient-christmas-sacred-music', showtime: 'query:ambient-christmas-sacred'}
+  christmas-secular: {art: 'art:ambient-christmas-secular', active: 'art:ambient-christmas-secular-music', showtime: 'query:ambient-christmas-secular'}
+  christmas-mixed: {art: 'art:ambient-christmas-mixed', active: 'art:ambient-christmas-mixed-music', showtime: 'query:ambient-christmas-mixed'}
+
+# Optional schedule requests require an explicit off reading from this entity.
+# schedule:
+#   vacation_entity: binary_sensor.example_vacation
+#
+# Optional controller; configure only after observing the physical device's actions.
+# controller:
+#   mqtt_topic: zigbee2mqtt/example-remote/action
+#   arm_ms: 600000
+#   settle_ms: 500
+#   actions:                    # raw MQTT payload -> semantic action
+#     dots_1_initial_press: dots_1_initial_press
+#     dots_1_short_release: dots_1_short_release
+#     dots_1_double_press: dots_1_double_press
+#     dots_1_long_press: dots_1_long_press
+#     dots_1_long_release: dots_1_long_release
+#     dots_2_initial_press: dots_2_initial_press
+#     dots_2_short_release: dots_2_short_release
+#     dots_2_double_press: dots_2_double_press
+#     dots_2_long_press: dots_2_long_press
+#     dots_2_long_release: dots_2_long_release
+#     toggle: toggle
+#     track_previous: track_previous
+#     track_next: track_next
+#     volume_up: volume_up
+#     volume_down: volume_down
