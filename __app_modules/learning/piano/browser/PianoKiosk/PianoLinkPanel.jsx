@@ -209,7 +209,8 @@ export default function PianoLinkPanel({ onBack, deviceId = null }) {
         const reading = await readLoopback();
         if (reading) setLoopback(reading);
         // An echo newer than the probe is its answer; an older one is not.
-        if (Number.isFinite(reading?.lastEchoAgoMs) && reading.lastEchoAgoMs <= Date.now() - sentAt) { heard = true; rttMs = reading.rttMs ?? null; }
+        // -1 means no echo yet this link; only an echo newer than the probe counts.
+        if (Number.isFinite(reading?.lastEchoAgoMs) && reading.lastEchoAgoMs >= 0 && reading.lastEchoAgoMs <= Date.now() - sentAt) { heard = true; rttMs = reading.rttMs ?? null; }
       }
     }
     if (!mounted.current) return;

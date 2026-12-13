@@ -185,6 +185,16 @@ describe('PianoLinkPanel', () => {
       expect(within(card('Piano link')).getByRole('button', { name: 'Fix' })).toBeTruthy();
     });
 
+    it('does not count "no echo yet" (-1) as the piano hearing the probe', async () => {
+      tablet.doctor = { ...DOWN_DOCTOR, verdict: 'ok' };
+      tablet.loopback = { outVerified: false, lastEchoAgoMs: -1, rttMs: -1 };
+      mount(); await tick();
+      await press('Test', within(card('Piano link')));
+      await tick(8000);
+      expect(screen.getByText('No answer from the piano.')).toBeTruthy();
+      expect(logs.info).toHaveBeenCalledWith('piano.link.panel.test', expect.objectContaining({ target: 'piano', heard: false }));
+    });
+
     it('degrades when the tablet has no probe tool', async () => {
       tools.startProbe.mockResolvedValue(false);
       mount(); await tick();
