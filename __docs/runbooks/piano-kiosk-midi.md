@@ -590,6 +590,43 @@ dd get /speaker   # speaker.connected, reconnects, guard.clampsPerMin
 
 `piano.speaker.recovered {rung}` says which rung worked.
 
+**The repair lease.** Before each rung the supervisor takes the tablet's repair lease as
+`backend-speaker` (`POST /doctor/lease`), with a time-to-live of the rung's duration plus
+its check window. It passes `lease=backend-speaker` on the tablet calls the rung makes and
+releases the lease when the check window ends, or when the ladder recovers, ends or gives
+up. See §7e for the lease itself and for how the link ladder uses it.
+
+- **Held by someone else (`409 busy`).** The rung does not run and does not count as an
+  attempt. The episode keeps its place and asks again next tick, and
+  `piano.speaker.deferred` carries `reason: "lease"` and the `holder`.
+- **A person is repairing.** When the lease is pre-empted by `doctor-person`, or `/doctor`
+  shows a `doctor-person` lease, the ladder takes no action until 10 minutes after that
+  lease ends (`piano.speaker.deferred`, `reason: "person"`). Alerts still go out.
+- **No lease endpoint.** A tablet whose `/doctor/lease` answers 404 is treated as having
+  no lease, and the ladder acts as it did before leases.
+
+**Repair on request.** The panel's speaker card runs the same ladder:
+
+```bash
+curl -s -X POST https://{env.domain}/api/v1/piano/speaker/repair \
+  -H 'content-type: application/json' -d '{"deviceId":"<tablet id>"}'
+curl -s 'https://{env.domain}/api/v1/piano/speaker/repair?deviceId=<tablet id>'
+```
+
+`POST` opens a speaker episode at once, with no two-check debounce, and runs the ladder
+from rung 1. It answers `202 {"ok":true,"episode":{…}}`, and the first rung runs in the
+background. If an episode is already running, or the tablet's lease is held by another
+owner, it answers `409 {"ok":false,"code":"busy","episode":{…}}` with the running state.
+A `deviceId` that is not a plain id is `400 invalid_device`, one the supervisor does not
+watch is `404 unknown_device`, and a backend with no supervisor (a dev container, or
+`speaker_recovery` off) is `503 unavailable`.
+
+`GET` answers `{"ok":true,"phase":"ok|recovering|gave-up","rung":<n>,"action":<name|null>,
+"steps":[{"rung","action","startedAt","ok","error"}],"lastResult":<…|null>}`. `steps` lists
+the rungs of the current ladder run, with `ok: null` while a rung runs. `lastResult` says
+how the last episode ended: `{"ok","outcome":"recovered|gave-up|ended","rung",…}`. The plug
+rungs (4 and 5) keep their hourly cap and need the piano on, exactly as above.
+
 **Prevention (payload p33):**
 - **A2DP only.** The module also offers the Headset (HFP) profile and Android connected it.
   A microphone open (voice feedback) reshuffles call audio onto an HFP link, and the
@@ -761,6 +798,22 @@ fresh `POST /loopback`, so a stale `outVerified` on `/status` cannot open or clo
   `piano.link.lease` (`taken`, `extended`, `refused`, `preempted`, `released`, `expired`,
   `forced`). A person pre-empts any owner, which tells an automatic owner to back off. With
   no lease held every route works as before.
+- **The supervisor under the lease.** Before each rung (`linkCycle`, `adapterReset`, `instrumentPower`) the
+  supervisor takes `backend-link` with a time-to-live of the rung's duration plus its check
+  window and `rung=<action>`. On the guarded tablet calls it makes (`/bluetooth/power`,
+  `/connect`) it passes `lease=backend-link`, and it releases the lease when the check
+  window ends, or when the ladder recovers, ends or gives up.
+  - **`409 busy`** (another owner holds it): the rung does not run and does not count as an
+    attempt, so the ladder keeps its place. `piano.link.deferred` carries `reason: "lease"`
+    and the `holder`, and the next tick asks again.
+  - **A person pre-empts.** `doctor-person` pre-empts any other owner. If it takes the lease
+    mid-rung, the tablet answers the rung's next call `409`; if `/doctor` shows a
+    `doctor-person` lease, or a take is refused because of one, the supervisor takes no
+    action on either ladder until 10 minutes after that lease ends
+    (`piano.link.deferred`, `reason: "person"`, logged once per back-off). The rung that was
+    cut short is not counted either.
+  - **404 on `/doctor/lease`** (an older payload) means no lease: the rung runs as before.
+  - Without `link_recovery` or `speaker_recovery` the supervisor makes no lease calls.
 - **Only approved devices, each in its role** (shell 48). `bluetooth.allowedMacs` in the
   device file is `midi=<Jamcorder>,audio=<speaker>`. The panel refuses to pair, connect or
   accept a pairing with anything else, and refuses a connect in the other role
@@ -824,7 +877,7 @@ curl -s {env.log_store_url}/select/logsql/query \
 
 Events: `recovery-configured` (at boot, with the adapter's kind and whether it can
 reset), `one-way` (warn, the episode opened), `attempt`, `attempt-result`, `rung-skipped`,
-`deferred` (waiting for an idle piano), `recovered` (with the rung that did it), `ended`
+`deferred` (`reason`: `busy` for an idle piano, `lease` with the `holder`, or `person`), `recovered` (with the rung that did it), `ended`
 (the piano was switched off), `gave-up` (error), and `instrument-unpowered` (error).
 
 ---

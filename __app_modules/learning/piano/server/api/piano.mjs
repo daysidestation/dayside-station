@@ -103,6 +103,10 @@ function attemptPolicyErrors(userId, body) {
  *   GET    /activity/desk                    → { players: [...] }  (per-player current piece, passages, next step and Polish gem/diamond)
  *   GET    /activity/desk/:userId            → { userId, name, pieces: [...] }  (every piece with real progress, newest first)
  *
+ *   Speaker repair (the maintenance panel's speaker card; needs the bridge supervisor):
+ *   POST   /speaker/repair  {deviceId}       → 202 {ok:true, episode} | 409 {ok:false, code:'busy', episode}
+ *   GET    /speaker/repair?deviceId=<id>     → {ok, phase:'ok'|'recovering'|'gave-up', rung, action, steps, lastResult}
+ *
  *   Game-time budget (server is the source of truth; unwired service fails open):
  *   GET    /users/:userId/game-budget                          → live balance ({enabled:false} if unwired/off)
  *   POST   /users/:userId/game-budget/session                  → open/adopt a session ({sessionId,cumulativeSeconds,...})
@@ -110,7 +114,7 @@ function attemptPolicyErrors(userId, body) {
  *   POST   /users/:userId/game-budget/session/:sessionId/close  → seal a session ({ok:true})
  *   POST   /users/:userId/game-budget/credits                   → idempotently mint earned time for a passed assessment
  */
-export function createPianoRouter({ pianoContainer, schoolLearnerDirectory = null, pianoAttemptStore = null, pianoLearnCoachService = null, pianoPolishReward = null, pianoChallengePolicy = null, pianoChallengeProfileService = null, schoolPianoChallengeCompletionService = null, pianoLearningService = null, pianoGameBudgetService = null, pianoBoardGameDayService = null, exerciseBank = null, eventBus = null, idFactory, producerRecords, lessonSittingLog = null, judgeNoteBurst = null, sheetMusicScoreSha = null, logger = console }) {
+export function createPianoRouter({ pianoContainer, schoolLearnerDirectory = null, pianoAttemptStore = null, pianoLearnCoachService = null, pianoPolishReward = null, pianoChallengePolicy = null, pianoChallengeProfileService = null, schoolPianoChallengeCompletionService = null, pianoLearningService = null, pianoGameBudgetService = null, pianoBoardGameDayService = null, exerciseBank = null, eventBus = null, pianoSpeakerRepair = null, idFactory, producerRecords, lessonSittingLog = null, judgeNoteBurst = null, sheetMusicScoreSha = null, logger = console }) {
   if (!pianoContainer) throw new Error('createPianoRouter: pianoContainer required');
   if (typeof idFactory !== 'function') throw new Error('createPianoRouter: idFactory required');
   if (!producerRecords) throw new Error('createPianoRouter: producerRecords required');
@@ -1313,6 +1317,37 @@ export function createPianoRouter({ pianoContainer, schoolLearnerDirectory = nul
     const player = pianoContainer.getPianoDesk().forPlayer(userId);
     if (!player) return res.status(404).json({ error: 'unknown player' });
     res.json(player);
+  }));
+
+  // ── Speaker repair: a person's Fix on the speaker card ─────────────────────
+  // The supervisor owns the ladder; these routes only start it and read it. The router is
+  // built before the supervisor, so `pianoSpeakerRepair` answers 503 until one exists
+  // (it exists only in the prod container).
+  const DEVICE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+  const repairStatus = { unavailable: 503, unknown_device: 404, invalid_device: 400, busy: 409 };
+  const repairError = (res, result) => res.status(repairStatus[result.code] ?? 500).json(result);
+
+  router.post('/speaker/repair', asyncHandler(async (req, res) => {
+    const deviceId = req.body?.deviceId;
+    if (typeof deviceId !== 'string' || !DEVICE_ID_RE.test(deviceId)) {
+      return res.status(400).json({ ok: false, code: 'invalid_device', error: 'deviceId required' });
+    }
+    if (!pianoSpeakerRepair) return repairError(res, { ok: false, code: 'unavailable' });
+    const result = await pianoSpeakerRepair.start(deviceId);
+    logger.info?.('piano.speaker.repair-request', { deviceId, ok: !!result.ok, code: result.code ?? null });
+    if (!result.ok) return repairError(res, result);
+    res.status(202).json({ ok: true, episode: result.episode });
+  }));
+
+  router.get('/speaker/repair', asyncHandler(async (req, res) => {
+    const deviceId = req.query?.deviceId;
+    if (typeof deviceId !== 'string' || !DEVICE_ID_RE.test(deviceId)) {
+      return res.status(400).json({ ok: false, code: 'invalid_device', error: 'deviceId required' });
+    }
+    if (!pianoSpeakerRepair) return repairError(res, { ok: false, code: 'unavailable' });
+    const result = await pianoSpeakerRepair.state(deviceId);
+    if (!result.ok) return repairError(res, result);
+    res.json(result);
   }));
 
   // ── Always-on MIDI history (.mid per user/date) ─────────────────────────────

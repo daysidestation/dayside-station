@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { test, afterEach } from 'vitest';
 import assert from 'node:assert/strict';
-import { createPianoBridgeSupervisor, _resetForTests } from "./bridge-supervisor.mjs";
+import { createPianoBridgeSupervisor, getPianoBridgeSupervisor, _resetForTests } from "./bridge-supervisor.mjs";
 
 afterEach(() => _resetForTests());
 
@@ -268,4 +268,30 @@ test('link_recovery: off by default', () => {
     logger: log, scheduler,
   });
   assert.equal(log.logs.find((l) => l.event === 'piano-bridge.supervisor.created').data.linkRecovery, false);
+});
+
+test('the lease client talks to the control API with the token, and the running supervisor is reachable for the API', () => {
+  const seen = {};
+  const { pianoBridgeSupervisor } = createPianoBridgeSupervisor({
+    configService: configService({
+      midi_wake: { device_id: 'yellow-room-tablet' },
+      bridge_supervisor: { enabled: true },
+      speaker_recovery: { enabled: true },
+    }),
+    leaseFactory: (opts) => { seen.opts = opts; return { take: async () => ({ ok: true }), release: async () => ({ ok: true }), read: async () => ({ supported: true, lease: null }) }; },
+    logger: logger(), scheduler,
+  });
+  assert.equal(seen.opts.headers['X-Daylight-Token'], TOKEN);
+  assert.match(seen.opts.bridgeUrl, /^http:\/\/tablet\.invalid:8780$/);
+  assert.equal(getPianoBridgeSupervisor(), pianoBridgeSupervisor);
+});
+
+test('no ladder, no lease client', () => {
+  let made = false;
+  createPianoBridgeSupervisor({
+    configService: configService({ midi_wake: { device_id: 'yellow-room-tablet' }, bridge_supervisor: { enabled: true } }),
+    leaseFactory: () => { made = true; return {}; },
+    logger: logger(), scheduler,
+  });
+  assert.equal(made, false);
 });

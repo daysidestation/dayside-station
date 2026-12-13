@@ -1,5 +1,7 @@
 const DEFAULT_TIMEOUT_MS = 10_000;
 
+const leaseQuery = (lease, lead) => (lease ? `${lead}lease=${encodeURIComponent(lease)}` : '');
+
 /**
  * The tablet app's speaker-repair endpoints (its control API), used by the supervisor's
  * speaker ladder. Never throws: every outcome is `{ok, error}`, because a failed
@@ -17,10 +19,11 @@ export class PianoBridgeSpeakerActionsAdapter {
     this.#headers = { ...headers };
   }
 
-  a2dpReconnect() { return this.#post('/speaker/reconnect'); }
+  /** `lease` is the owner the call runs under (`lease=` on the guarded tablet routes). */
+  a2dpReconnect({ lease = null } = {}) { return this.#post(`/speaker/reconnect${leaseQuery(lease, '?')}`); }
 
-  bluetoothCycle(settleMs) {
-    return this.#post(`/speaker/bt-cycle?settleMs=${Math.max(0, Math.round(Number(settleMs) || 0))}`);
+  bluetoothCycle(settleMs, { lease = null } = {}) {
+    return this.#post(`/speaker/bt-cycle?settleMs=${Math.max(0, Math.round(Number(settleMs) || 0))}${leaseQuery(lease, '&')}`);
   }
 
   /**
@@ -51,6 +54,10 @@ export class PianoBridgeSpeakerActionsAdapter {
         signal: AbortSignal.timeout(this.#timeoutMs),
       });
       if (res?.status === 404) return { ok: false, error: 'endpoint-missing' };
+      if (res?.status === 409) {
+        const held = await res.json().catch(() => ({}));
+        return { ok: false, error: 'busy', busy: true, lease: held?.lease ?? null };
+      }
       if (!res?.ok) return { ok: false, error: `HTTP ${res?.status ?? 'error'}` };
       const body = await res.json().catch(() => ({}));
       return body?.ok === false ? { ok: false, error: String(body.error ?? 'refused') } : { ok: true, error: null };

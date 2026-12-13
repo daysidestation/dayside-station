@@ -80,3 +80,20 @@ test('a 405 to the GET probe means the POST route exists (the Android app answer
   const a = new PianoBridgeSpeakerActionsAdapter({ bridgeUrl: 'http://tablet:8780', fetchImpl: async () => res(405, { ok: false }) });
   assert.deepEqual(await a.probeEndpoints(), { present: true });
 });
+
+test('a lease owner rides along as lease= on both calls', async () => {
+  const calls = [];
+  const a = new PianoBridgeSpeakerActionsAdapter({ bridgeUrl: 'http://tablet:8780', fetchImpl: async (url) => { calls.push(url); return res(200); } });
+  await a.a2dpReconnect({ lease: 'backend-speaker' });
+  await a.bluetoothCycle(5000, { lease: 'backend-speaker' });
+  assert.deepEqual(calls, [
+    'http://tablet:8780/speaker/reconnect?lease=backend-speaker',
+    'http://tablet:8780/speaker/bt-cycle?settleMs=5000&lease=backend-speaker',
+  ]);
+});
+
+test('409 busy from the tablet is a busy result carrying the holder', async () => {
+  const held = { owner: 'doctor-person' };
+  const a = new PianoBridgeSpeakerActionsAdapter({ bridgeUrl: 'http://tablet:8780', fetchImpl: async () => res(409, { ok: false, code: 'busy', lease: held }) });
+  assert.deepEqual(await a.bluetoothCycle(5000, { lease: 'backend-speaker' }), { ok: false, error: 'busy', busy: true, lease: held });
+});
