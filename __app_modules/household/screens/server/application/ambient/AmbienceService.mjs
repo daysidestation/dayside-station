@@ -31,7 +31,7 @@ export class AmbienceService {
     const resolution = await catalog.resolve(ref);
     return resolution ? await catalog.resolvePlayables(resolution, ref) : [];
   }
-  async #choice(choice, occasion) {
+  async #choice(choice, occasion, row) {
     const { artService, ambianceService, savedQueryService } = this.#ports;
     if (choice.tier === 'showtime') {
       const query = await savedQueryService.getQuery(choice.ref.slice(6));
@@ -44,19 +44,35 @@ export class AmbienceService {
     const preset = result?.kind === 'found' ? result.value : null;
     if (!preset) return null;
     if (choice.tier === 'art') {
+      // An explicitly configured art collection is the artwork approval unit
+      // for collection-backed modes. Art and Active can share that exact pool.
+      if (typeof preset.collection === 'string' && preset.collection && !preset.music && !preset.matching) return { ...choice };
       if (preset.reviewProfile !== occasion || preset.advance !== 'timer' || preset.music || preset.matching) return null;
       return await ambianceService.canPresent({ profile: occasion, trackIds: null }) ? { ...choice } : null;
     }
-    if (preset.matching?.profile !== occasion || !preset.music?.queue) return null;
+    if (!preset.music?.queue) return null;
     const playables = await this.#playables(preset.music.queue);
-    const trackIds = Array.isArray(playables) ? playables.map(item => item?.id).filter(Boolean) : [];
+    if (!Array.isArray(playables) || !playables.length) return null;
+
+    // Collection-backed Active uses the same curated artwork pool as its Art
+    // tier and adds its configured music queue. Profile-matched Active remains
+    // available for catalogs that pair individual tracks with artwork.
+    if (!preset.matching && typeof preset.collection === 'string' && preset.collection) {
+      const artChoice = typeof row?.art === 'string' && row.art.startsWith('art:')
+        ? await artService.getPreset(row.art.slice(4)) : null;
+      const artPreset = artChoice?.kind === 'found' ? artChoice.value : null;
+      if (artPreset?.collection !== preset.collection || artPreset.music || artPreset.matching) return null;
+      return { ...choice, playables };
+    }
+    if (preset.matching?.profile !== occasion) return null;
+    const trackIds = playables.map(item => item?.id).filter(Boolean);
     return trackIds.length && await ambianceService.canPresent({ profile: occasion, trackIds }) ? { ...choice } : null;
   }
   async #select(selector, tier, at) {
     const selection = selectAmbience(selector, at, tier);
     for (const choice of selection.choices) {
       try {
-        const viable = await this.#choice(choice, selection.occasion);
+        const viable = await this.#choice(choice, selection.occasion, selector.programs?.[selection.occasion]);
         if (viable) return { ...selection, ...viable, choices: undefined };
       } catch (error) {
         this.#ports.logger?.warn?.('ambience.preflight.unavailable', { tier: choice.tier, ref: choice.ref, error: error.message });
@@ -142,7 +158,7 @@ export class AmbienceService {
       if (!await this.#admit(deviceId, source, selector)) return finish('skipped', 'occupied-or-unavailable');
       selected = await this.#select(selector, source === 'step-back' ? 'art' : tier, new Date(this.#now()));
       if (!selected) return finish('skipped', 'unavailable');
-      if (source === 'schedule' && !selected.occasion.startsWith('christmas-')) return finish('skipped', 'out-of-season');
+      if (source === 'schedule' && !selected.occasion.startsWith('christmas-') && selected.occasion !== 'july-4th') return finish('skipped', 'out-of-season');
       if ((this.#ports.tracker.ownerGeneration?.(deviceId) ?? 0) !== ownerGeneration || !await this.#admit(deviceId, source, selector)) return finish('skipped', 'occupied-or-unavailable');
       const id = this.#ports.newId();
       const deliveredAt = this.#now();

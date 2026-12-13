@@ -6,8 +6,8 @@ Daylight Station supports guarded, one-shot ambience requests and a separate leg
 
 Install a selector as `data/household/ambience/living-room.yml`. Version 1 names a configured screen, an IANA `timeZone`, and all six program rows. Each row can omit unavailable tiers. Art and Active references use `art:<slug>`; Showtime references use `query:<slug>`. Slugs contain lowercase letters, digits and hyphens. Create the referenced presets, review profiles and saved queries separately; a reference alone does not approve content.
 
-- **Art** rotates reviewed artwork silently. Its preset uses the row's `reviewProfile`, `advance: timer` and no music or matching block.
-- **Active** uses reviewed artwork matched to approved music. Its preset's `matching.profile` must equal the row key; the music queue must intersect the profile's approved recordings.
+- **Art** rotates artwork silently. A review-profile preset uses the row's `reviewProfile`, `advance: timer` and no music or matching block. A collection-backed preset can use its configured art collection directly.
+- **Active** adds a music queue to artwork. A review-profile preset uses `matching.profile` and a queue that intersects approved recordings. A collection-backed preset must use the same `collection` as that row's Art preset and add a music queue; this keeps the image pool identical while adding sound.
 - **Showtime** plays reviewed videos with their own sound. Its saved query uses `type: reviewed-rotation` and `params` containing the row's `profile`, a rotation `program` and `timeZone`. Entries require explicit per-performance approval; timed clips also require the reviewed start and end to match their sidecar.
 
 For example, `data/content/lists/queries/ambient-general.yml` can point to a reviewed program:
@@ -24,7 +24,7 @@ Its program lives at `data/content/lists/rotations/concerts.yml`. A group names 
 
 Selection uses the configured local date: June 28–July 4 first; then Christmas from the day after US Thanksgiving through January 6 (Sunday sacred, Wednesday and Saturday secular, other days mixed); then other Sundays; then general. Showtime falls back to Active and then Art; Active falls back to Art. Fallback stays in the selected row. If no choice is available, the request leaves the screen alone.
 
-`POST /api/v1/device/<device-id>/ambience` accepts `{ "tier": "art" | "active" | "showtime", "source": "api" | "schedule" }`; both fields are optional and default to Art and API. A scheduled request also needs `schedule.vacation_entity` in the selector, an explicit off reading for that entity, and a Christmas occasion. A scheduler such as Home Assistant may send this one request; Daylight does not create a timer or automatic stop for it. Automatic starts require the individual TV power sensor to report off and yield to occupied playback, including paused media. Delivery errors do not cause another tier to launch.
+`POST /api/v1/device/<device-id>/ambience` accepts `{ "tier": "art" | "active" | "showtime", "source": "api" | "schedule" }`; both fields are optional and default to Art and API. A scheduled request also needs `schedule.vacation_entity` in the selector, an explicit off reading for that entity, and a Christmas or July 4th occasion. A scheduler such as Home Assistant may send this one request; Daylight does not create a timer or automatic stop for it. Automatic starts require the individual TV power sensor to report off and yield to occupied playback, including paused media. Delivery errors do not cause another tier to launch.
 
 ## Optional MQTT controller
 
