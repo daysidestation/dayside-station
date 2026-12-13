@@ -12,9 +12,13 @@ import dev.daylightstation.daylight.core.StatusBoard;
 import dev.daylightstation.daylight.core.spi.PairingDialogExemption;
 
 import dev.daylightstation.daylight.core.spi.PianoKioskTools;
+import dev.daylightstation.daylight.core.spi.RepairLeaseGate;
 import org.json.JSONObject;
 
 public final class BluetoothControlsCapability implements Capability {
+    /** The routes that change the link: the repair lease guards these. Scanning and the pairing dialog are not. */
+    private static final java.util.Set<String> LEASE_GUARDED = new java.util.HashSet<>(
+            java.util.Arrays.asList("power", "pair", "unpair", "connect", "disconnect"));
     private static final String[] ACTIONS = { "scan", "scan/stop", "pair", "unpair", "connect", "disconnect", "pairing", "power" };
 
     static final String MODE_ROLES = "roles", MODE_GAMEPAD = "gamepad";
@@ -44,7 +48,16 @@ public final class BluetoothControlsCapability implements Capability {
 
         core.router().route("GET", "/bluetooth", req -> respond(request("GET", "", null), false));
         for (final String action : ACTIONS) {
-            core.router().route("POST", "/bluetooth/" + action, req -> respond(request("POST", action, req.body), true));
+            core.router().route("POST", "/bluetooth/" + action, req -> {
+                // While another owner holds the repair lease these routes refuse (409 busy), as midi-bridge's do.
+                if (LEASE_GUARDED.contains(action)) {
+                    RepairLeaseGate gate = core.services().find(RepairLeaseGate.class);
+                    JSONObject busy = gate == null ? null : gate.refusal(Replies.strParam(req, "lease", null),
+                            Replies.intParam(req, "force", 0) == 1, "/bluetooth/" + action);
+                    if (busy != null) return Router.Response.json(409, busy);
+                }
+                return respond(request("POST", action, req.body), true);
+            });
         }
         core.status().add(StatusBoard.Surface.STATUS, name(), o -> {
             String why = unavailable;

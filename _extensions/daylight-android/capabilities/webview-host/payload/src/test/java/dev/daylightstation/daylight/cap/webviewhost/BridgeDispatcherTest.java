@@ -89,7 +89,7 @@ public class BridgeDispatcherTest {
     @Test public void kioskToolsRequireTheCurrentDocumentAndTrustedTopFrame() {
         String top = bridge.open(KEY, "top");
         String frame = bridge.open(KEY, "frame");
-        for (String op : new String[]{"pianoBluetoothState", "pianoBluetoothCommand", "pianoMidiTap", "pianoCheckVolume", "pianoWifi"}) {
+        for (String op : new String[]{"pianoBluetoothState", "pianoBluetoothCommand", "pianoMidiTap", "pianoCheckVolume", "pianoWifi", "pianoLoopback", "pianoProbe", "pianoSpeaker"}) {
             assertEquals("ok", bridge.call(top, op, ""));
             assertEquals("", bridge.call(frame, op, ""));
         }
@@ -147,6 +147,38 @@ public class BridgeDispatcherTest {
         assertEquals("", PianoToolCalls.call(services, "pianoBluetoothCommand", "{action:'settings',body:{}}"));
         String denied = PianoToolCalls.call(services, "pianoBluetoothCommand", "{action:'pair',body:{address:'fixture'}}");
         assertEquals("permission_denied", new org.json.JSONObject(denied).getString("code"));
+    }
+
+    @Test public void theEchoAndSpeakerToolsProjectOnlyTheContractFields() throws Exception {
+        dev.daylightstation.daylight.core.ServiceRegistry services = new dev.daylightstation.daylight.core.ServiceRegistry();
+        assertEquals("no link, nothing", "", PianoToolCalls.call(services, "pianoLoopback", ""));
+        assertEquals("no link, nothing started", "false", PianoToolCalls.call(services, "pianoProbe", ""));
+        assertEquals("", PianoToolCalls.call(services, "pianoSpeaker", ""));
+        final boolean[] probed = { false };
+        services.provide(dev.daylightstation.daylight.core.spi.PianoKioskTools.MidiLoopback.class,
+                new dev.daylightstation.daylight.core.spi.PianoKioskTools.MidiLoopback() {
+                    @Override public org.json.JSONObject snapshot() {
+                        try { return new org.json.JSONObject().put("outVerified", true).put("lastEchoAgoMs", 420).put("rttMs", 38).put("private", "x"); }
+                        catch (org.json.JSONException e) { throw new IllegalStateException(e); }
+                    }
+                    @Override public boolean probe() { probed[0] = true; return true; }
+                });
+        org.json.JSONObject loop = new org.json.JSONObject(PianoToolCalls.call(services, "pianoLoopback", ""));
+        assertTrue(loop.getBoolean("outVerified"));
+        assertEquals(420, loop.getLong("lastEchoAgoMs"));
+        assertEquals(38, loop.getLong("rttMs"));
+        assertFalse(loop.has("private"));
+        assertEquals("true", PianoToolCalls.call(services, "pianoProbe", ""));
+        assertTrue(probed[0]);
+        services.provide(dev.daylightstation.daylight.core.spi.PianoKioskTools.Speaker.class, () -> {
+            try { return new org.json.JSONObject().put("connected", true).put("proxyReady", true).put("bondState", "bonded")
+                    .put("lastError", org.json.JSONObject.NULL).put("targetMac", "AA:BB").put("targetName", "n"); }
+            catch (org.json.JSONException e) { throw new IllegalStateException(e); }
+        });
+        org.json.JSONObject speaker = new org.json.JSONObject(PianoToolCalls.call(services, "pianoSpeaker", ""));
+        assertTrue(speaker.getBoolean("connected"));
+        assertEquals("bonded", speaker.getString("bondState"));
+        assertFalse("the speaker's address and name stay off the page", speaker.has("targetMac") || speaker.has("targetName"));
     }
 
     @Test public void portalShimOffersDistinctVolumeAndKeyboardSubscriptions() {

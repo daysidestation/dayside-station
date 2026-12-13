@@ -329,7 +329,7 @@ and is disconnected; the others are not affected.
 | `volume` | `GET /volume`, `POST /volume` |
 | `app-launcher` | `POST /launch` |
 | `synth` | `POST /panic` |
-| `midi-bridge` | `POST /connect`, `POST /forget`, `POST /scan`, `GET /midi/tap`, `GET /midi/send`, `POST /midi/send`, `POST /midi/gatt`, `GET /doctor`, `POST /doctor/check`, `POST /doctor/fix`, `GET /loopback`, `POST /loopback`, `POST /tone` |
+| `midi-bridge` | `POST /connect`, `POST /forget`, `POST /scan`, `GET /midi/tap`, `GET /midi/send`, `POST /midi/send`, `POST /midi/gatt`, `GET /doctor`, `POST /doctor/check`, `POST /doctor/fix`, `POST /doctor/lease`, `POST /doctor/lease/release`, `GET /loopback`, `POST /loopback`, `POST /tone` |
 | `audio-guard` | `GET /speaker`, `POST /speaker`, `POST /speaker/reconnect`, `POST /speaker/bt-cycle`, `POST /audio-guard/bootstrap`, `POST /audio-guard/override`, `POST /audio-guard/volume-check` |
 | `bluetooth-controls` | `GET /bluetooth`, `POST /bluetooth/{scan, scan/stop, pair, unpair, connect, disconnect, pairing, power}` |
 | `volume-keys` | `POST /accessibility/silence-beep` |
@@ -1039,15 +1039,17 @@ drops, and checks delivery by sending a probe note the instrument echoes back.
 
 | Kind | Name | What it does |
 |---|---|---|
-| HTTP | `POST /connect` | Scan and connect now |
-| HTTP | `POST /forget` | Close the link and stop reconnecting |
+| HTTP | `POST /connect[?lease=&force=1]` | Scan and connect now. Guarded by the repair lease (below) |
+| HTTP | `POST /forget[?lease=&force=1]` | Close the link and stop reconnecting. Guarded by the repair lease |
 | HTTP | `POST /scan?ms=` | Nearby BLE devices: `name`, `mac`, `rssi`, `isTarget`, `isBlocklisted` |
 | HTTP | `GET /midi/tap` | The last 64 raw chunks the read port delivered, with counters |
-| HTTP | `POST /midi/gatt[?refresh=1&mtu=&write=]` | Opens a GATT client of the app's own to the router and lists the services Android has cached for it (`services`, `hasMidiService`). `refresh=1` first drops that cache (the hidden `BluetoothGatt.refresh()`) so discovery reads the router again. `mtu` asks for that MTU; `write` sends those hex bytes, a BLE-MIDI packet, to the MIDI characteristic as a Write Command. Follow a refresh with `/forget` and `/connect`. See `__docs/runbooks/piano-kiosk-midi.md` §4b |
+| HTTP | `POST /midi/gatt[?refresh=1&mtu=&write=]` | Opens a GATT client of the app's own to the router and lists the services Android has cached for it (`services`, `hasMidiService`). `refresh=1` first drops that cache (the hidden `BluetoothGatt.refresh()`) so discovery reads the router again. `mtu` asks for that MTU; `write` sends those hex bytes, a BLE-MIDI packet, to the MIDI characteristic as a Write Command. A refresh or a write is guarded by the repair lease (`lease=`, `force=1`); a plain read is not. Follow a refresh with `/forget` and `/connect`. See `__docs/runbooks/piano-kiosk-midi.md` §4b |
 | HTTP | `GET`, `POST /midi/send?hex=&repeat=&inMs=` | Write raw MIDI, SysEx included. `hex` may be the POST body. `inMs` sends that many ms from now on the device's clock |
-| HTTP | `GET /doctor` | The piano doctor's latest check, the open incident, the fix in progress and the last fix's answer (below) |
+| HTTP | `GET /doctor` | The piano doctor's latest check, the open incident, the rung being applied (`fixing`), the last fix's answer with `steps`, the repair `lease` (or null) and a `jamcorder` block `{up, clients, subscribed, mtu}` (below) |
 | HTTP | `POST /doctor/check` | Check every layer now; answers as `GET /doctor` |
-| HTTP | `POST /doctor/fix[?from=L1\|L2\|L3]` | Check, then apply the fix for the failed layer and wait for it (up to a few minutes). `from` runs the Bluetooth ladder from that rung even on a passing check; it is refused while the piano is off USB or the router is away |
+| HTTP | `POST /doctor/fix[?from=L1\|L1b\|L2\|L3\|L4&confirm=1&owner=]` | A person's fix: check, then apply the fix for the failed layer and wait for it (up to a few minutes). It takes the repair lease as `doctor-person` (or as `owner`), holds it for the run and releases it at the end. With no `from` the verdict picks the first rung and the run ends at `L3`. `from` runs the Bluetooth ladder from that rung even on a passing check; it is refused while the piano is off USB or the router is away. `from=L4` runs that rung alone and needs `confirm=1`, else `400 {"ok":false,"code":"confirm_required"}`. `409 {"ok":false,"code":"busy","lease":{…}}` when `owner` names another owner and someone holds the lease |
+| HTTP | `POST /doctor/lease?owner=&ttlMs=&rung=` | Take or extend the repair lease. `owner` is `doctor-auto`, `doctor-person`, `backend-link` or `backend-speaker`. `ttlMs` is held to 1000..600000 (default 120000); `rung` is free text for the panel. A free, expired or own lease is taken or extended: `{"ok":true,"lease":{owner,rung,startedAt,expiresAt}}`. A `doctor-person` request pre-empts any other owner and adds `"preempted":"<old owner>"`. Anyone else is refused: `409 {"ok":false,"code":"busy","lease":{…held…}}` |
+| HTTP | `POST /doctor/lease/release?owner=` | Release the lease if that owner holds it: `{"ok":true,"released":true\|false}` |
 | HTTP | `GET /loopback`, `POST /loopback` | The echo check's rolling state; `POST` probes now and waits for the echo. With no open write port it answers at once: `sent: false`, `echoed: false`, `reason: write_port_closed` |
 | HTTP | `POST /tone?note=&velocity=&ms=` | One audible note, then an echo probe. With no open write port: `ok: false`, `error: write_port_closed`, and no note |
 | WS out | `note.on` `{note, velocity, t}`, `note.off` `{note, t}` | Live notes; `t` is the key event's epoch ms |
@@ -1081,11 +1083,11 @@ own witness, and the first that fails is the verdict:
 |---|---|---|---|
 | 1 | Router reachable | `GET <doctor.jamcorderUrl>/api/device-state/get` answers | `jamcorder-unreachable` |
 | 2 | Piano on the router's USB | the router's `midiConverters.activeInputs` contains `usb` | `piano-off-usb` |
-| 3 | Tablet linked | Android says CONNECTED, and the router has a client subscribed to its BLE MIDI characteristic | `ble-down`, or `ble-zombie` when only the router side is missing |
-| 4 | Delivery | the piano echoes the probe note | `ble-zombie` |
+| 3 | Tablet linked | Android says CONNECTED, and the router has a client subscribed to its BLE MIDI characteristic | `ble-down`, or `ble-stale-cache` when the router lists at least one Bluetooth client and none is subscribed, or `ble-zombie` for any other missing client |
+| 4 | Delivery | the piano echoes the probe note | `ble-unbonded` when the router sees a subscribed client and the tablet's bond with the router is gone, else `ble-zombie` |
 | 5 | Page listening | the piano page, when it is in front, is subscribed and polled the bridge in the last 10 s | `page-deaf` |
 
-All passing is `ok`. The router's client list cannot name the tablet: BLE privacy
+All passing is `ok`. `GET /doctor` reports the router's counts as `jamcorder`: `up`, `clients` (all Bluetooth clients), `subscribed` (clients with a MIDI subscription) and `mtu` (the largest client MTU, -1 when there is none); a stale cache shows as `clients: 1`, `subscribed: 0`, `mtu: 23`. The router's client list cannot name the tablet: BLE privacy
 gives the tablet a changing address, so layer 3 counts subscribed clients. The
 router's uptime is read as seconds since it set its clock, which it does at boot.
 
@@ -1096,25 +1098,65 @@ Fixes, by verdict:
   The router is asked every 5 s for the first 30 minutes, so the time to return is
   measured; after that, every minute. The app never restarts the router: its restart
   is what knocks the piano off USB.
-- `ble-down`, `ble-zombie`: L1 drop the MIDI device and connect again; L2 bounce the
-  tablet's Bluetooth radio; L3 forget the router in Android Bluetooth, scan, pair
-  again through `bluetooth-controls` (which presses the pairing dialog's Pair button
-  through accessibility when `bluetooth.systemPairingDialog` is on) and connect.
-  Each rung is judged by a full check; the ladder stops at the first that passes. L3
-  runs only after L1 and L2 failed in the same run, or when asked by name.
+- `ble-down`, `ble-zombie`, `ble-stale-cache`, `ble-unbonded`: the Bluetooth ladder,
+  `L1`, `L1b`, `L2`, `L3`, `L4`. L1 drops the MIDI device and connects again. L1b
+  refreshes the tablet's cached GATT table (`/midi/gatt?refresh=1`), then forgets and
+  connects as L1 does. L2 bounces the tablet's Bluetooth radio. L3 forgets the router
+  in Android Bluetooth, scans, pairs again through `bluetooth-controls` (which presses
+  the pairing dialog's Pair button through accessibility when
+  `bluetooth.systemPairingDialog` is on) and connects. L4 clears the Bluetooth stack's
+  own data with `DevicePolicyManager.clearApplicationUserData` on
+  `com.android.bluetooth` (device owner, Android 9 or later), waits for the adapter to
+  come back (turning it on if it does not), pairs the piano again and connects. L4
+  removes every pairing, so the speaker's goes too; L4 does not pair the speaker, and
+  the fix result carries `speakerNeedsPairing: true` when its bond is gone. An app that
+  is not device owner fails L4 with `not device owner`. Each rung is judged by a full
+  check; the ladder stops at the first that passes. The verdict picks the first rung:
+  `ble-stale-cache` starts at L1b, `ble-unbonded` at L3, the rest at L1.
+  - An automatic run (the doctor's own timer) holds `doctor-auto` and stops at L2.
+    For `ble-unbonded` it does nothing and reports `needs-a-person` with "Tap Fix to
+    pair the tablet with the piano again."
+  - A person's run (`POST /doctor/fix`, or the page's `fixDoctor`) holds
+    `doctor-person` and stops at L3. L4 runs only when a person names it with
+    `confirm`.
 - `page-deaf`: drop the page's subscription (its next poll subscribes again), then
   reload the page.
+
+`fixing` is the rung being applied (`check`, `L1`, `L1b`, …, `page-resubscribe`, `page-reload`), or null. `lastFix` carries `steps`, one `{rung, fixed, ms, error}` for every rung of the run, and `speakerNeedsPairing` when L4 ran.
 
 An automatic fix runs after two checks in a row with the same fixable verdict, then
 again after 10 min, 30 min, 1 h, 2 h and every 4 h while the incident stays open. A
 `ble-zombie` is fixed automatically only when the router says the piano is on USB:
 with no router address, a missing echo may be a piano that is switched off.
 
+#### The repair lease
+
+One lease per tablet, held in memory, keeps the callers that repair the link from
+fighting over the radio: the doctor's own automatic fixes, a person's fix, and the
+backend's two ladders. It is `{owner, rung, startedAt, expiresAt}` or null; it expires
+at `expiresAt` and is lost when the app restarts. `GET /doctor` shows it as `lease`.
+
+While another owner holds it, the guarded routes refuse with
+`409 {"ok":false,"code":"busy","lease":{…}}`: `POST /connect`, `POST /forget`,
+`POST /midi/gatt` with `refresh=1` or `write=`, and, in `bluetooth-controls`,
+`POST /bluetooth/power`, `/pair`, `/unpair`, `/connect` and `/disconnect`.
+`bluetooth-controls` asks `midi-bridge` through the `RepairLeaseGate` service, so it
+refuses only on a device that has `midi-bridge`. A caller passes `lease=<owner>` to
+act under its own lease, or `force=1` to override another's (logged as `forced`). The
+doctor's own Bluetooth rungs and the page's `bluetoothCommand` do not go through these
+routes and are not guarded. With no lease held every route works as before, so a
+caller that knows nothing of leases is not affected.
+
+The doctor's automatic fix takes `doctor-auto` first and skips the cycle, without
+counting an attempt, when another owner holds the lease. A person's fix pre-empts any
+owner, and an automatic run that loses its lease stops before its next rung.
+
 Log lines (log store, the device's `context.app`):
 
 | Event | When | Fields |
 |---|---|---|
-| `piano.doctor.check` | a verdict change at once; the same verdict at most every 10 min; every check a person or a fix asked for | `verdict`, `source`, `jamcorderUp`, `pianoOnUsb`, `bleConnected`, `jamcorderSeesTablet`, `echo` (`ok`, `timeout`, `not-sent`), `bytesInSinceLast`, `pageSubscribed`, `pageLastFrameAgoMs`, `jamcorderUptimeS`, `bleReconnects`, `bleUptimeS`, `wifiRssi`, `thermal`, `incidentId` |
+| `piano.link.lease` | the lease changes hands or a guarded route is refused | `action` (`taken`, `extended`, `refused`, `preempted`, `released`, `expired`, `forced`), `owner` (the holder; for `preempted`, the owner that lost it), `rung`, `by` (who asked), and `route` for `refused` and `forced` on a guarded route |
+| `piano.doctor.check` | a verdict change at once; the same verdict at most every 10 min; every check a person or a fix asked for | `verdict`, `source`, `jamcorderUp`, `pianoOnUsb`, `bleConnected`, `jamcorderSeesTablet`, `jamcorderClients`, `jamcorderSubscribed`, `jamcorderMtu`, `tabletBonded`, `echo` (`ok`, `timeout`, `not-sent`), `bytesInSinceLast`, `pageSubscribed`, `pageLastFrameAgoMs`, `jamcorderUptimeS`, `bleReconnects`, `bleUptimeS`, `wifiRssi`, `thermal`, `incidentId` |
 | `piano.doctor.incident.opened` | a verdict leaves `ok` | `incidentId`, `verdict`, `previousVerdict`, `jamcorderUptimeS`, `bleUptimeS`, `bleReconnects`, `tabletUptimeMs`, `pianoOnUsbBefore` |
 | `piano.doctor.fix.attempt`, `.result` | each rung | `incidentId`, `rung`, `before`, `after`, `fixed`, `ms`, `error`, `source` |
 | `piano.doctor.manual` | something the doctor saw and did not cause | `incidentId`, `observed`: `piano on usb again` (`awayMs`), `jamcorder restart`, `pairing changed`, `tablet reboot` |
@@ -1137,6 +1179,10 @@ and disconnect. `bluetooth.mode` picks what it manages.
 | POST | `/bluetooth/connect`, `/bluetooth/disconnect` | `{address, profile}` | Use, or stop using, a device for a profile |
 | POST | `/bluetooth/pairing` | `{address, accept, pin?}` | Answer the pairing request this app started |
 | POST | `/bluetooth/power` | `{enabled}` | Turn the adapter on or off (role mode only) |
+
+`power`, `pair`, `unpair`, `connect` and `disconnect` take `?lease=<owner>` and
+`?force=1` and answer `409 {"ok":false,"code":"busy","lease":{…}}` while another owner
+holds the repair lease (see the piano doctor, above).
 
 Every action needs a JSON object body of 1 to 8192 bytes. An answer is
 `{ok: true, accepted: true}` or `{ok: false, code, error}` with `code` one of

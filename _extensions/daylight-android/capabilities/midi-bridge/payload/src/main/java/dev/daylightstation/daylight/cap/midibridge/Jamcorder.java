@@ -32,6 +32,10 @@ final class Jamcorder {
         final boolean pianoOnUsb;
         /** Clients subscribed to its Bluetooth MIDI characteristic. */
         final int bleClients;
+        /** All Bluetooth clients, subscribed or not. */
+        final int bleClientsTotal;
+        /** The largest MTU among the clients, -1 when there is none or it was not given. */
+        final int bleMtu;
         /**
          * Seconds since the router last set its clock, which it does once at boot: the
          * router's uptime, near enough. -1 when it did not say.
@@ -40,9 +44,15 @@ final class Jamcorder {
         final String error;
 
         State(boolean reachable, boolean pianoOnUsb, int bleClients, long uptimeS, String error) {
+            this(reachable, pianoOnUsb, bleClients, bleClients, -1, uptimeS, error);
+        }
+
+        State(boolean reachable, boolean pianoOnUsb, int bleClients, int bleClientsTotal, int bleMtu, long uptimeS, String error) {
             this.reachable = reachable;
             this.pianoOnUsb = pianoOnUsb;
             this.bleClients = bleClients;
+            this.bleClientsTotal = bleClientsTotal;
+            this.bleMtu = bleMtu;
             this.uptimeS = uptimeS;
             this.error = error;
         }
@@ -88,18 +98,21 @@ final class Jamcorder {
         JSONArray inputs = converters == null ? null : converters.optJSONArray("activeInputs");
         boolean usb = false;
         if (inputs != null) for (int i = 0; i < inputs.length(); i++) if ("usb".equals(inputs.optString(i))) usb = true;
-        int clients = 0;
+        int clients = 0, total = 0, mtu = -1;
         JSONObject ble = o.optJSONObject("bluetoothState");
         JSONArray list = ble == null ? null : ble.optJSONArray("clients");
         if (list != null) for (int i = 0; i < list.length(); i++) {
             JSONObject client = list.optJSONObject(i);
-            JSONArray subs = client == null ? null : client.optJSONArray("subscriptions");
+            if (client == null) continue;
+            total++;
+            mtu = Math.max(mtu, client.optInt("mtu", -1));
+            JSONArray subs = client.optJSONArray("subscriptions");
             if (subs != null && subs.length() > 0) clients++;
         }
         JSONObject time = o.optJSONObject("time");
         JSONObject details = time == null ? null : time.optJSONObject("timeDetails");
         long uptime = details == null ? -1 : details.optLong("secondsSinceTimeSet", -1);
-        return new State(true, usb, clients, uptime, null);
+        return new State(true, usb, clients, total, mtu, uptime, null);
     }
 
     static byte[] decode(byte[] body, String encoding) throws IOException {

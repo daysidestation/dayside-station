@@ -11,6 +11,7 @@ import dev.daylightstation.daylight.core.LogEvents;
 import dev.daylightstation.daylight.core.SettingsRegistry;
 import dev.daylightstation.daylight.core.StatusBoard;
 import dev.daylightstation.daylight.core.spi.PianoDoctorAccess;
+import dev.daylightstation.daylight.core.spi.RepairLeaseGate;
 import dev.daylightstation.daylight.core.spi.BluetoothRole;
 
 import org.json.JSONArray;
@@ -31,6 +32,10 @@ public final class MidiBridgeCapability implements Capability {
     private volatile MidiLink link;
     private volatile boolean applying;
     private volatile PianoDoctor doctor;
+    /** The tablet's repair lease. It outlives the doctor so the routes can answer before the link starts. */
+    private final RepairLease lease = new RepairLease(System::currentTimeMillis, LogEvents::emit);
+    /** An echo probe started by the page, so a second press does not start a second. */
+    private final AtomicBoolean pageProbe = new AtomicBoolean();
     private volatile DoctorEnv doctorEnv;
     private volatile ScheduledExecutorService doctorThread;
     /** A page request waiting for the doctor thread, so a second press does not queue a second fix. */
@@ -96,13 +101,18 @@ public final class MidiBridgeCapability implements Capability {
             }
         });
         Router r = core.router();
+        core.services().provide(RepairLeaseGate.class, lease::refusal);
         r.route("POST", "/connect", req -> {
+            Router.Response busy = guarded(req, "/connect");
+            if (busy != null) return busy;
             BleMidiConnector b = ble();
             if (b == null) return Replies.json(Replies.err("no_connector"));
             b.connectNow();
             return Replies.json(Replies.ok().put("action", "connect"));
         });
         r.route("POST", "/forget", req -> {
+            Router.Response busy = guarded(req, "/forget");
+            if (busy != null) return busy;
             BleMidiConnector b = ble();
             if (b == null) return Replies.json(Replies.err("no_connector"));
             b.forget();
@@ -114,9 +124,14 @@ public final class MidiBridgeCapability implements Capability {
             return Replies.json(Replies.ok().put("devices", b.scanForDevices(Replies.intParam(req, "ms", 4000))));
         });
         r.route("POST", "/midi/gatt", req -> {
+            String hex = Replies.strParam(req, "write", null);
+            // A read-only check is free to anyone; a refresh or a write changes the link.
+            if (hex != null || Replies.intParam(req, "refresh", 0) == 1) {
+                Router.Response busy = guarded(req, "/midi/gatt");
+                if (busy != null) return busy;
+            }
             BleMidiConnector b = ble();
             if (b == null) return Replies.json(Replies.err("no_connector"));
-            String hex = Replies.strParam(req, "write", null);
             byte[] write = null;
             if (hex != null) {
                 try { write = MidiWire.parseHexBytes(hex); }
@@ -146,9 +161,33 @@ public final class MidiBridgeCapability implements Capability {
             PianoDoctor d = doctor;
             if (d == null) return Replies.json(Replies.err("not_ready"));
             String from = Replies.strParam(req, "from", null);
-            if (from != null && !FixLadder.RUNGS.contains(from)) return Router.Response.json(400, Replies.err("from must be L1, L2 or L3"));
+            if (from != null && !FixLadder.RUNGS.contains(from)) return Router.Response.json(400, Replies.err("from must be one of " + FixLadder.RUNGS));
+            String ownerAsked = Replies.strParam(req, "owner", null);
+            if (ownerAsked != null && !RepairLease.validOwner(ownerAsked)) return Router.Response.json(400, Replies.err("owner must be one of " + RepairLease.OWNERS));
+            boolean confirm = Replies.intParam(req, "confirm", 0) == 1;
+            if (FixLadder.needsConfirm(from) && !confirm)
+                return Router.Response.json(400, new JSONObject().put("ok", false).put("code", "confirm_required"));
             Diag.log(TAG, "/doctor/fix from " + req.remote + (from == null ? "" : " from=" + from));
-            return Replies.json(onDoctor(() -> d.fix(from, "route"), FIX_WAIT_MS));
+            // Take the lease before queueing, so an automatic run ahead of this one sees it go and backs off.
+            RepairLease.Taken taken = d.acquire("route", ownerAsked);
+            if (!taken.ok) return Router.Response.json(409, busyBody(taken.lease));
+            JSONObject result = onDoctor(() -> d.fix(from, "route", ownerAsked, confirm), FIX_WAIT_MS);
+            return "busy".equals(result.optString("code")) ? Router.Response.json(409, result) : Replies.json(result);
+        });
+        r.route("POST", "/doctor/lease", req -> {
+            String owner = Replies.strParam(req, "owner", null);
+            if (!RepairLease.validOwner(owner)) return Router.Response.json(400, Replies.err("owner must be one of " + RepairLease.OWNERS));
+            long ttl = Replies.intParam(req, "ttlMs", (int) RepairLease.TTL_DEFAULT_MS);
+            RepairLease.Taken t = lease.take(owner, ttl, Replies.strParam(req, "rung", null));
+            if (!t.ok) return Router.Response.json(409, busyBody(t.lease));
+            JSONObject o = Replies.ok().put("lease", t.lease.toJson());
+            if (t.preempted != null) o.put("preempted", t.preempted);
+            return Replies.json(o);
+        });
+        r.route("POST", "/doctor/lease/release", req -> {
+            String owner = Replies.strParam(req, "owner", null);
+            if (!RepairLease.validOwner(owner)) return Router.Response.json(400, Replies.err("owner must be one of " + RepairLease.OWNERS));
+            return Replies.json(Replies.ok().put("released", lease.release(owner)));
         });
         r.route("GET", "/loopback", req -> {
             Loopback lb = loopback();
@@ -252,15 +291,63 @@ public final class MidiBridgeCapability implements Capability {
             DoctorCheck c = d == null ? null : d.latest();
             o.put("doctorVerdict", c == null ? JSONObject.NULL : c.verdict);
         });
+        core.services().provide(PianoKioskTools.MidiLoopback.class, new PianoKioskTools.MidiLoopback() {
+            @Override public JSONObject snapshot() {
+                Loopback lb = loopback();
+                if (lb == null) return null;
+                JSONObject s = lb.snapshot();
+                try { return new JSONObject().put("outVerified", s.optBoolean("outVerified"))
+                        .put("lastEchoAgoMs", s.optLong("lastEchoAgoMs", -1)).put("rttMs", s.optLong("lastRttMs", -1)); }
+                catch (org.json.JSONException e) { return null; }
+            }
+            @Override public boolean probe() {
+                final Loopback lb = loopback();
+                if (lb == null || !pageProbe.compareAndSet(false, true)) return false;
+                try {
+                    Thread t = new Thread(() -> {
+                        try { lb.probeAndWait(); } catch (Throwable e) { Diag.log(TAG, "page probe failed: " + e); }
+                        finally { pageProbe.set(false); }
+                    }, "PianoBridge-page-probe");
+                    t.setDaemon(true);
+                    t.start();
+                    return true;
+                } catch (Throwable e) {
+                    pageProbe.set(false);
+                    return false;
+                }
+            }
+        });
         core.services().provide(PianoDoctorAccess.class, new PianoDoctorAccess() {
             @Override public JSONObject summary() { PianoDoctor d = doctor; return d == null ? null : d.summary(); }
             @Override public boolean requestCheck(String source) { return request(d -> d.check(source)); }
-            @Override public boolean requestFix(String source) { return request(d -> d.fix(null, source)); }
+            @Override public boolean requestFix(String source, String from, boolean confirm) {
+                PianoDoctor d = doctor;
+                if (d == null || (from != null && !FixLadder.RUNGS.contains(from)) || (FixLadder.needsConfirm(from) && !confirm)) return false;
+                // A person's press: take the lease first (pre-empting an automatic owner), then queue the run.
+                if (doctorBusy.get() || !d.acquire(source, null).ok) return false;
+                boolean queued = request(doc -> doc.fix(from, source, null, confirm));
+                if (!queued) lease.release(PianoDoctor.ownerFor(source, null));
+                return queued;
+            }
             @Override public void maintenance(String event, JSONObject detail) {
                 PianoDoctor d = doctor;
                 if (d != null) d.maintenance(event, detail);
             }
         });
+    }
+
+    /** The 409 body for a lease held by someone else. */
+    private static JSONObject busyBody(RepairLease.Held held) throws org.json.JSONException {
+        return new JSONObject().put("ok", false).put("code", "busy").put("lease", held.toJson());
+    }
+
+    /**
+     * A guarded route: null when it may run, else the 409. {@code lease=<owner>} acts
+     * under that owner's lease; {@code force=1} overrides another's (logged).
+     */
+    private Router.Response guarded(Router.Request req, String route) {
+        JSONObject refusal = lease.refusal(Replies.strParam(req, "lease", null), Replies.intParam(req, "force", 0) == 1, route);
+        return refusal == null ? null : Router.Response.json(409, refusal);
     }
 
     /** GET|POST /midi/send?hex=F0 41 … F7[&repeat=3][&inMs=120]. hex may also be the POST body. */
@@ -352,7 +439,7 @@ public final class MidiBridgeCapability implements Capability {
         // Audio priority: the playing thread's lateness is the audible part of this design.
         seq.start(() -> android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO));
         DoctorEnv env = new DoctorEnv(ctx, core, config, () -> link);
-        PianoDoctor d = new PianoDoctor(env, LogEvents::emit);
+        PianoDoctor d = new PianoDoctor(env, LogEvents::emit, lease);
         ScheduledExecutorService t = Executors.newSingleThreadScheduledExecutor(r -> {
             Thread th = new Thread(r, "PianoBridge-doctor");
             th.setDaemon(true);

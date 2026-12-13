@@ -45,6 +45,10 @@ public final class AudioGuardCapability implements Capability {
             AudioGuardHost current = host;
             return current == null ? null : current.checkAudioVolumeNow();
         });
+        core.services().provide(PianoKioskTools.Speaker.class, () -> {
+            A2dpConnector spk = speaker();
+            return spk == null ? null : spk.status();
+        });
         SpeakerConfig.declare(core.settings());
         config = new SpeakerConfig(core.settings());
         core.settings().onChange(key -> {

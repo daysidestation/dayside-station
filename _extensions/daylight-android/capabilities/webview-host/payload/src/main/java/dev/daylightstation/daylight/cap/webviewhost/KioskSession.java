@@ -763,7 +763,12 @@ final class KioskSession implements KioskController, KioskSurface, dev.daylights
         switch (method) {
             case "pianoDoctor": { JSONObject summary = doctor.summary(); return summary == null ? "" : summary.toString(); }
             case "pianoDoctorCheck": return String.valueOf(doctor.requestCheck("page"));
-            case "pianoDoctorFix": return String.valueOf(doctor.requestFix("page"));
+            case "pianoDoctorFix": {
+                if (arg.length() > 256) return "false";
+                JSONObject request = arg.isEmpty() ? new JSONObject() : new JSONObject(arg);
+                String from = request.isNull("from") ? null : request.optString("from", null);
+                return String.valueOf(doctor.requestFix("page", from, request.optBoolean("confirm", false)));
+            }
             default: {
                 if (arg.length() > 2048) return "";
                 JSONObject request = new JSONObject(arg);

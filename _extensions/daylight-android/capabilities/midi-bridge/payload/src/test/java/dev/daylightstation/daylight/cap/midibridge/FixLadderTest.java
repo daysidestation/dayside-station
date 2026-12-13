@@ -43,16 +43,16 @@ public class FixLadderTest {
         FixLadder.Result r = FixLadder.run(null, link, link, () -> 0L);
         assertTrue(r.fixed);
         assertEquals("L3", r.rung);
-        assertEquals(java.util.Arrays.asList("L1", "L2", "L3"), link.applied);
-        assertEquals(java.util.Arrays.asList("attempt L1", "result L1 false", "attempt L2", "result L2 false",
-                "attempt L3", "result L3 true"), link.log);
+        assertEquals(java.util.Arrays.asList("L1", "L1b", "L2", "L3"), link.applied);
+        assertEquals(java.util.Arrays.asList("attempt L1", "result L1 false", "attempt L1b", "result L1b false",
+                "attempt L2", "result L2 false", "attempt L3", "result L3 true"), link.log);
     }
 
     @Test public void aRungThatThrowsIsAFailedRungAndTheLadderGoesOn() {
         FakeLink link = new FakeLink("throw");
         FixLadder.Result r = FixLadder.run(null, link, link, () -> 0L);
         assertFalse(r.fixed);
-        assertEquals(3, r.attempts);
+        assertEquals(4, r.attempts);
         assertTrue(link.log.contains("result L2 false radio refused"));
     }
 
@@ -72,6 +72,45 @@ public class FixLadderTest {
         FakeLink link = new FakeLink("L3");
         FixLadder.Result r = FixLadder.run(null, "L2", link, link, () -> 0L);
         assertFalse(r.fixed);
-        assertEquals(java.util.Arrays.asList("L1", "L2"), link.applied);
+        assertEquals(java.util.Arrays.asList("L1", "L1b", "L2"), link.applied);
+    }
+
+    @Test public void theLadderIsL1L1bL2L3L4InThatOrder() {
+        assertEquals(java.util.Arrays.asList("L1", "L1b", "L2", "L3", "L4"), FixLadder.RUNGS);
+    }
+
+    @Test public void aRunWithNoLimitEndsAtL3AndNeverReachesL4() {
+        FakeLink link = new FakeLink("L4");
+        FixLadder.Result r = FixLadder.run(null, link, link, () -> 0L);
+        assertFalse(r.fixed);
+        assertEquals(java.util.Arrays.asList("L1", "L1b", "L2", "L3"), link.applied);
+    }
+
+    @Test public void fromL4RunsL4Alone() {
+        FakeLink link = new FakeLink("L4");
+        FixLadder.Result r = FixLadder.run("L4", "L3", link, link, () -> 0L);
+        assertTrue(r.fixed);
+        assertEquals("L4", r.rung);
+        assertEquals(java.util.Collections.singletonList("L4"), link.applied);
+    }
+
+    @Test public void fromL1bSkipsL1() {
+        FakeLink link = new FakeLink("L2");
+        FixLadder.run("L1b", "L2", link, link, () -> 0L);
+        assertEquals(java.util.Arrays.asList("L1b", "L2"), link.applied);
+    }
+
+    @Test public void theVerdictPicksTheFirstRung() {
+        assertEquals("L1", FixLadder.firstRungFor(DoctorCheck.BLE_ZOMBIE));
+        assertEquals("L1", FixLadder.firstRungFor(DoctorCheck.BLE_DOWN));
+        assertEquals("L1b", FixLadder.firstRungFor(DoctorCheck.BLE_STALE_CACHE));
+        assertEquals("L3", FixLadder.firstRungFor(DoctorCheck.BLE_UNBONDED));
+    }
+
+    @Test public void gatingAnAutomaticRunStopsAtL2APersonAtL3AndOnlyL4NeedsConfirm() {
+        assertEquals("L2", FixLadder.lastRungFor(false));
+        assertEquals("L3", FixLadder.lastRungFor(true));
+        assertTrue(FixLadder.needsConfirm("L4"));
+        for (String rung : new String[] { null, "L1", "L1b", "L2", "L3" }) assertFalse(String.valueOf(rung), FixLadder.needsConfirm(rung));
     }
 }

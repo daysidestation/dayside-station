@@ -42,10 +42,18 @@ public class BridgeScriptTest {
 
     @Test public void thePianoShimReachesTheDoctorAndNoLongerTheOldRepair() {
         String js = BridgeScript.shim("tok-123", "p3-kiosk", "piano");
-        for (String member : new String[] { "doctor:", "checkDoctor:", "fixDoctor:", "maintenance:" })
+        for (String member : new String[] { "doctor:", "checkDoctor:", "fixDoctor:", "maintenance:", "loopback:", "probe:", "speaker:" })
             assertTrue("missing " + member, js.contains(member));
         assertFalse(js.contains("startRepair"));
         assertFalse(js.contains("repairResult"));
+    }
+
+    @Test public void fixDoctorPassesTheRungAndTheConfirmationAndTheOtherToolsCallTheirOperations() {
+        String js = BridgeScript.shim("tok-123", "p3-kiosk", "piano");
+        assertTrue(js.contains("fixDoctor:function(from,confirm){return c('pianoDoctorFix',JSON.stringify({from:from||null,confirm:confirm===true}))==='true';}"));
+        assertTrue(js.contains("tool('pianoLoopback')"));
+        assertTrue(js.contains("c('pianoProbe')==='true'"));
+        assertTrue(js.contains("tool('pianoSpeaker')"));
     }
 
     @Test public void theShimOffersThePageNothingBeyondTheContract() {

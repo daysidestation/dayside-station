@@ -11,6 +11,8 @@ import org.json.JSONObject;
  *   1 router reachable      its state API answers
  *   2 piano on its USB      the router lists `usb` among its active inputs
  *   3 tablet linked         Android says CONNECTED and the router has a Bluetooth MIDI client
+ *                           (a linked tablet the router lists with no subscription is a stale
+ *                           GATT cache; one that is subscribed but unbonded needs a new pairing)
  *   4 delivery              the piano echoes the probe note
  *   5 page listening        the page is subscribed and took from the bridge lately
  * </pre>
@@ -24,6 +26,10 @@ final class DoctorCheck {
     static final String PIANO_OFF_USB = "piano-off-usb";
     static final String BLE_DOWN = "ble-down";
     static final String BLE_ZOMBIE = "ble-zombie";
+    /** Linked, and the router lists the tablet, but no client has a MIDI subscription: the tablet's GATT cache is stale. */
+    static final String BLE_STALE_CACHE = "ble-stale-cache";
+    /** The router sees a subscribed client, the echo fails, and the tablet has lost its bond with the router. */
+    static final String BLE_UNBONDED = "ble-unbonded";
     static final String PAGE_DEAF = "page-deaf";
 
     static final String ECHO_OK = "ok";
@@ -39,6 +45,14 @@ final class DoctorCheck {
     Boolean pianoOnUsb;
     boolean bleConnected;
     Boolean jamcorderSeesTablet;
+    /** All Bluetooth clients the router lists, subscribed or not; -1 when unknown. */
+    int jamcorderClients = -1;
+    /** Clients with a MIDI subscription; -1 when unknown. */
+    int jamcorderSubscribed = -1;
+    /** The largest client MTU; -1 when none or unknown. */
+    int jamcorderMtu = -1;
+    /** Is the tablet bonded to the router? Null when unknown. */
+    Boolean tabletBonded;
     String echo = ECHO_NOT_SENT;
     long bytesInSinceLast;
     boolean pageVisible;
@@ -56,13 +70,20 @@ final class DoctorCheck {
         if (Boolean.FALSE.equals(c.jamcorderUp)) return JAMCORDER_UNREACHABLE;
         if (Boolean.FALSE.equals(c.pianoOnUsb)) return PIANO_OFF_USB;
         if (!c.bleConnected) return BLE_DOWN;
-        if (Boolean.FALSE.equals(c.jamcorderSeesTablet) || !ECHO_OK.equals(c.echo)) return BLE_ZOMBIE;
+        if (Boolean.FALSE.equals(c.jamcorderSeesTablet) || !ECHO_OK.equals(c.echo)) {
+            if (c.jamcorderClients >= 1 && c.jamcorderSubscribed == 0) return BLE_STALE_CACHE;
+            if (c.jamcorderSubscribed >= 1 && !ECHO_OK.equals(c.echo) && Boolean.FALSE.equals(c.tabletBonded)) return BLE_UNBONDED;
+            return BLE_ZOMBIE;
+        }
         if (c.pageVisible && (!c.pageSubscribed || c.pageLastFrameAgoMs < 0 || c.pageLastFrameAgoMs > PAGE_STALE_MS))
             return PAGE_DEAF;
         return OK;
     }
 
-    static boolean bluetooth(String verdict) { return BLE_DOWN.equals(verdict) || BLE_ZOMBIE.equals(verdict); }
+    static boolean bluetooth(String verdict) {
+        return BLE_DOWN.equals(verdict) || BLE_ZOMBIE.equals(verdict)
+                || BLE_STALE_CACHE.equals(verdict) || BLE_UNBONDED.equals(verdict);
+    }
 
     /** Only these verdicts have a fix the app may apply. The piano's power and the router are a person's. */
     static boolean fixable(String verdict) { return bluetooth(verdict) || PAGE_DEAF.equals(verdict); }
@@ -71,6 +92,7 @@ final class DoctorCheck {
     static String advice(String verdict) {
         if (PIANO_OFF_USB.equals(verdict)) return "Turn the piano off and on again.";
         if (JAMCORDER_UNREACHABLE.equals(verdict)) return "The MIDI box is off or restarting. Wait a minute.";
+        if (BLE_UNBONDED.equals(verdict)) return "Tap Fix to pair the tablet with the piano again.";
         return null;
     }
 
@@ -82,6 +104,10 @@ final class DoctorCheck {
                 .put("pianoOnUsb", nullable(pianoOnUsb))
                 .put("bleConnected", bleConnected)
                 .put("jamcorderSeesTablet", nullable(jamcorderSeesTablet))
+                .put("jamcorderClients", jamcorderClients)
+                .put("jamcorderSubscribed", jamcorderSubscribed)
+                .put("jamcorderMtu", jamcorderMtu)
+                .put("tabletBonded", nullable(tabletBonded))
                 .put("echo", echo)
                 .put("bytesInSinceLast", bytesInSinceLast)
                 .put("pageSubscribed", pageVisible ? pageSubscribed : JSONObject.NULL)
@@ -92,6 +118,12 @@ final class DoctorCheck {
                 .put("bleUptimeS", bleUptimeS)
                 .put("wifiRssi", nullable(wifiRssi))
                 .put("thermal", nullable(thermal));
+    }
+
+    /** {up, clients, subscribed, mtu} for GET /doctor and the page. Unknowns are null (up) or -1. */
+    JSONObject jamcorderJson() throws JSONException {
+        return new JSONObject().put("up", nullable(jamcorderUp)).put("clients", jamcorderClients)
+                .put("subscribed", jamcorderSubscribed).put("mtu", jamcorderMtu);
     }
 
     private static Object nullable(Object v) { return v == null ? JSONObject.NULL : v; }
