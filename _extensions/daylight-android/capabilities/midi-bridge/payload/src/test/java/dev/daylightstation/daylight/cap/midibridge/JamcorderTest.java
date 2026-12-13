@@ -87,4 +87,20 @@ public class JamcorderTest {
         Jamcorder.State s = Jamcorder.parse(saved(), "deflate");
         assertEquals(1, s.bleClientsTotal);
     }
+
+    @Test public void readsTheUsbCountsOfASilentPiano() {
+        String json = "{\"midiConverters\":{\"activeInputs\":[\"usb\"]},\"midiMsgCounts\":{\"ble\":{\"in\":157,\"out\":0,\"usbOut\":157},"
+                + "\"usb\":{\"in\":0,\"out\":157}}}";
+        Jamcorder.State s = Jamcorder.parse(json.getBytes(StandardCharsets.UTF_8), null);
+        assertTrue(s.pianoOnUsb);
+        assertEquals(0, s.usbIn);
+        assertEquals(157, s.usbOut);
+    }
+
+    @Test public void absentCountsAreMinusOne() {
+        Jamcorder.State s = Jamcorder.parse("{}".getBytes(StandardCharsets.UTF_8), null);
+        assertEquals(-1, s.usbIn);
+        assertEquals(-1, s.usbOut);
+        assertEquals(-1, new Jamcorder.State(true, true, 1, 5000, null).usbIn);
+    }
 }

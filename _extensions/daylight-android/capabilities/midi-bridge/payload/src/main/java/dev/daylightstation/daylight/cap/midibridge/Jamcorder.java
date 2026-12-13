@@ -41,6 +41,10 @@ final class Jamcorder {
          * router's uptime, near enough. -1 when it did not say.
          */
         final long uptimeS;
+        /** Messages the router counts from the piano on USB (`midiMsgCounts.usb.in`); -1 when absent. */
+        final long usbIn;
+        /** Messages the router counts sent to the piano on USB (`midiMsgCounts.usb.out`); -1 when absent. */
+        final long usbOut;
         final String error;
 
         State(boolean reachable, boolean pianoOnUsb, int bleClients, long uptimeS, String error) {
@@ -48,6 +52,13 @@ final class Jamcorder {
         }
 
         State(boolean reachable, boolean pianoOnUsb, int bleClients, int bleClientsTotal, int bleMtu, long uptimeS, String error) {
+            this(reachable, pianoOnUsb, bleClients, bleClientsTotal, bleMtu, uptimeS, -1, -1, error);
+        }
+
+        State(boolean reachable, boolean pianoOnUsb, int bleClients, int bleClientsTotal, int bleMtu, long uptimeS,
+              long usbIn, long usbOut, String error) {
+            this.usbIn = usbIn;
+            this.usbOut = usbOut;
             this.reachable = reachable;
             this.pianoOnUsb = pianoOnUsb;
             this.bleClients = bleClients;
@@ -112,7 +123,11 @@ final class Jamcorder {
         JSONObject time = o.optJSONObject("time");
         JSONObject details = time == null ? null : time.optJSONObject("timeDetails");
         long uptime = details == null ? -1 : details.optLong("secondsSinceTimeSet", -1);
-        return new State(true, usb, clients, total, mtu, uptime, null);
+        JSONObject counts = o.optJSONObject("midiMsgCounts");
+        JSONObject usbCounts = counts == null ? null : counts.optJSONObject("usb");
+        long usbIn = usbCounts == null ? -1 : usbCounts.optLong("in", -1);
+        long usbOut = usbCounts == null ? -1 : usbCounts.optLong("out", -1);
+        return new State(true, usb, clients, total, mtu, uptime, usbIn, usbOut, null);
     }
 
     static byte[] decode(byte[] body, String encoding) throws IOException {

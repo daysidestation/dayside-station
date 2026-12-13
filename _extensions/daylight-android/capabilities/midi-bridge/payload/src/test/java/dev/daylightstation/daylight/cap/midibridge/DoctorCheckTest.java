@@ -134,4 +134,30 @@ public class DoctorCheckTest {
         assertEquals(1, j.getInt("subscribed"));
         assertEquals(185, j.getInt("mtu"));
     }
+
+    @Test public void pianoSilentComesBeforeTheBluetoothVerdicts() {
+        DoctorCheck c = healthy();
+        c.echo = DoctorCheck.ECHO_TIMEOUT;
+        c.jamcorderClients = 1; c.jamcorderSubscribed = 0;   // would be ble-stale-cache
+        c.pianoSilent = true;
+        assertEquals("piano-silent", DoctorCheck.verdictOf(c));
+        c.jamcorderSubscribed = 1; c.tabletBonded = false;   // would be ble-unbonded
+        assertEquals("piano-silent", DoctorCheck.verdictOf(c));
+        c.pianoSilent = false;
+        assertEquals("ble-unbonded", DoctorCheck.verdictOf(c));
+    }
+
+    @Test public void pianoSilentIsNotFixableAndNotBluetooth() {
+        assertFalse(DoctorCheck.fixable("piano-silent"));
+        assertFalse(DoctorCheck.bluetooth("piano-silent"));
+        assertEquals("The piano stopped answering. Restarting the piano.", DoctorCheck.advice("piano-silent"));
+    }
+
+    @Test public void silenceIsUsbOutRisingWithUsbInFlat() {
+        assertTrue(DoctorCheck.silentBetween(0, 157, 0, 158));
+        assertFalse("both rise: the piano answered", DoctorCheck.silentBetween(0, 157, 1, 158));
+        assertFalse("nothing was sent", DoctorCheck.silentBetween(0, 157, 0, 157));
+        assertFalse("invalid before", DoctorCheck.silentBetween(-1, -1, 0, 158));
+        assertFalse("invalid after", DoctorCheck.silentBetween(0, 157, 0, -1));
+    }
 }

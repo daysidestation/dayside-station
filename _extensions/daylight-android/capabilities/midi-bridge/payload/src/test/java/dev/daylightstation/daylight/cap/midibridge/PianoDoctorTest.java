@@ -32,6 +32,10 @@ public class PianoDoctorTest {
         String healsAt;
         final List<String> rungs = new ArrayList<>();
         int routerReads;
+        /** The router's USB counters; -1 for a router that does not report them. */
+        long usbIn = -1, usbOut = -1;
+        /** When set, a probe that is sent reaches the piano (usb.out rises); the piano answers (usb.in rises) unless silent. */
+        boolean silentPiano;
 
         @Override public long now() { return now; }
         @Override public long uptimeMs() { return uptime; }
@@ -39,13 +43,17 @@ public class PianoDoctorTest {
         @Override public String jamcorderUrl() { return url; }
         @Override public Jamcorder.State jamcorder(String url) {
             routerReads++;
-            return routerUp ? new Jamcorder.State(true, pianoOnUsb, clients, clientsTotal < 0 ? clients : clientsTotal, mtu, routerUptimeS, null) : Jamcorder.State.unreachable("timeout");
+            return routerUp ? new Jamcorder.State(true, pianoOnUsb, clients, clientsTotal < 0 ? clients : clientsTotal, mtu, routerUptimeS, usbIn, usbOut, null) : Jamcorder.State.unreachable("timeout");
         }
         @Override public boolean bleConnected() { return linked; }
         @Override public int bleReconnects() { return 0; }
         @Override public long bleUptimeS() { return 100; }
         @Override public long bytesIn() { return bytes; }
-        @Override public String echo() { return pianoOnUsb && linked && clients > 0 ? echo : DoctorCheck.ECHO_TIMEOUT; }
+        @Override public String echo() {
+            if (usbOut >= 0 && linked) { usbOut++; if (!silentPiano) usbIn++; }
+            return echoNow();
+        }
+        String echoNow() { return silentPiano ? DoctorCheck.ECHO_TIMEOUT : pianoOnUsb && linked && clients > 0 ? echo : DoctorCheck.ECHO_TIMEOUT; }
         @Override public PianoPageWitness.State page() { return new PianoPageWitness.State(pageVisible, pageSubscribed, 500); }
         @Override public Integer wifiRssi() { return -50; }
         @Override public String thermal() { return "none"; }
@@ -446,5 +454,40 @@ public class PianoDoctorTest {
         assertEquals("L2", seen[0]);
         assertEquals("L2", seen[1]);
         assertTrue(doctor.summary().isNull("fixing"));
+    }
+
+    @Test public void aProbeThePianoNeverAnswersIsPianoSilentAndNoBluetoothRungRuns() throws Exception {
+        FakeEnv env = new FakeEnv();
+        env.usbIn = 0; env.usbOut = 157; env.silentPiano = true;
+        Lines lines = new Lines();
+        PianoDoctor d = new PianoDoctor(env, lines);
+        DoctorCheck c = d.check("route");
+        assertEquals("piano-silent", c.verdict);
+        assertEquals(158, c.usbOutAfter);
+        assertEquals(0, c.usbInAfter);
+        JSONObject r = d.fix(null, "route");
+        assertEquals("piano-silent", r.getString("verdict"));
+        assertFalse(r.getBoolean("fixed"));
+        assertEquals("needs-a-person", r.getString("reason"));
+        assertEquals("The piano stopped answering. Restarting the piano.", r.getString("advice"));
+        assertTrue(env.rungs.isEmpty());
+        JSONObject j = d.snapshot().getJSONObject("jamcorder");
+        assertEquals(0, j.getInt("usbIn"));
+        assertTrue(j.getInt("usbOut") > 157);
+        assertEquals("piano-silent", lines.last("piano.doctor.check").getString("verdict"));
+    }
+
+    @Test public void anAutomaticRunNeverFixesAPianoSilent() {
+        FakeEnv env = new FakeEnv();
+        env.usbIn = 0; env.usbOut = 157; env.silentPiano = true;
+        PianoDoctor d = new PianoDoctor(env, new Lines());
+        d.tick(); d.tick(); d.tick();
+        assertTrue(env.rungs.isEmpty());
+    }
+
+    @Test public void aRouterWithoutUsbCountersFallsThroughToTheBluetoothVerdict() {
+        FakeEnv env = new FakeEnv();
+        env.silentPiano = true;   // counters stay -1
+        assertEquals("ble-zombie", new PianoDoctor(env, new Lines()).check("route").verdict);
     }
 }

@@ -30,6 +30,11 @@ final class DoctorCheck {
     static final String BLE_STALE_CACHE = "ble-stale-cache";
     /** The router sees a subscribed client, the echo fails, and the tablet has lost its bond with the router. */
     static final String BLE_UNBONDED = "ble-unbonded";
+    /**
+     * The piano is on USB and takes the probe (the router's `usb.out` rises) but sends nothing back
+     * (`usb.in` stays flat). Bluetooth cannot cure it; the piano's power does.
+     */
+    static final String PIANO_SILENT = "piano-silent";
     static final String PAGE_DEAF = "page-deaf";
 
     static final String ECHO_OK = "ok";
@@ -53,6 +58,10 @@ final class DoctorCheck {
     int jamcorderMtu = -1;
     /** Is the tablet bonded to the router? Null when unknown. */
     Boolean tabletBonded;
+    /** The router's USB counters read before and after the probe; -1 when not read. */
+    long usbInBefore = -1, usbOutBefore = -1, usbInAfter = -1, usbOutAfter = -1;
+    /** The probe went out to the piano over USB and nothing came back. Set only from two valid reads. */
+    boolean pianoSilent;
     String echo = ECHO_NOT_SENT;
     long bytesInSinceLast;
     boolean pageVisible;
@@ -71,6 +80,7 @@ final class DoctorCheck {
         if (Boolean.FALSE.equals(c.pianoOnUsb)) return PIANO_OFF_USB;
         if (!c.bleConnected) return BLE_DOWN;
         if (Boolean.FALSE.equals(c.jamcorderSeesTablet) || !ECHO_OK.equals(c.echo)) {
+            if (c.pianoSilent && !ECHO_OK.equals(c.echo)) return PIANO_SILENT;
             if (c.jamcorderClients >= 1 && c.jamcorderSubscribed == 0) return BLE_STALE_CACHE;
             if (c.jamcorderSubscribed >= 1 && !ECHO_OK.equals(c.echo) && Boolean.FALSE.equals(c.tabletBonded)) return BLE_UNBONDED;
             return BLE_ZOMBIE;
@@ -85,6 +95,15 @@ final class DoctorCheck {
                 || BLE_STALE_CACHE.equals(verdict) || BLE_UNBONDED.equals(verdict);
     }
 
+    /**
+     * Did the probe reach the piano and get no answer? True only when both reads are valid,
+     * {@code usb.out} rose and {@code usb.in} did not.
+     */
+    static boolean silentBetween(long inBefore, long outBefore, long inAfter, long outAfter) {
+        if (inBefore < 0 || outBefore < 0 || inAfter < 0 || outAfter < 0) return false;
+        return outAfter > outBefore && inAfter <= inBefore;
+    }
+
     /** Only these verdicts have a fix the app may apply. The piano's power and the router are a person's. */
     static boolean fixable(String verdict) { return bluetooth(verdict) || PAGE_DEAF.equals(verdict); }
 
@@ -92,6 +111,7 @@ final class DoctorCheck {
     static String advice(String verdict) {
         if (PIANO_OFF_USB.equals(verdict)) return "Turn the piano off and on again.";
         if (JAMCORDER_UNREACHABLE.equals(verdict)) return "The MIDI box is off or restarting. Wait a minute.";
+        if (PIANO_SILENT.equals(verdict)) return "The piano stopped answering. Restarting the piano.";
         if (BLE_UNBONDED.equals(verdict)) return "Tap Fix to pair the tablet with the piano again.";
         return null;
     }
@@ -108,6 +128,8 @@ final class DoctorCheck {
                 .put("jamcorderSubscribed", jamcorderSubscribed)
                 .put("jamcorderMtu", jamcorderMtu)
                 .put("tabletBonded", nullable(tabletBonded))
+                .put("usbIn", usbInAfter)
+                .put("usbOut", usbOutAfter)
                 .put("echo", echo)
                 .put("bytesInSinceLast", bytesInSinceLast)
                 .put("pageSubscribed", pageVisible ? pageSubscribed : JSONObject.NULL)
@@ -123,7 +145,8 @@ final class DoctorCheck {
     /** {up, clients, subscribed, mtu} for GET /doctor and the page. Unknowns are null (up) or -1. */
     JSONObject jamcorderJson() throws JSONException {
         return new JSONObject().put("up", nullable(jamcorderUp)).put("clients", jamcorderClients)
-                .put("subscribed", jamcorderSubscribed).put("mtu", jamcorderMtu);
+                .put("subscribed", jamcorderSubscribed).put("mtu", jamcorderMtu)
+                .put("usbIn", usbInAfter).put("usbOut", usbOutAfter);
     }
 
     private static Object nullable(Object v) { return v == null ? JSONObject.NULL : v; }

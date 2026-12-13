@@ -74,6 +74,8 @@ final class PianoDoctor {
     static final long[] AUTO_BACKOFF_MS = { 10 * 60_000L, 30 * 60_000L, 60 * 60_000L, 2 * 60 * 60_000L, 4 * 60 * 60_000L };
     /** Checks in a row with the same failing verdict before an automatic fix: a blip is not an incident to fix. */
     static final int AUTO_AFTER_CHECKS = 2;
+    /** After a failed probe, the wait before the router's USB counters are read again. */
+    static final long SILENCE_SETTLE_MS = 1_500L;
     static final long PAGE_RESUBSCRIBE_SETTLE_MS = 5_000L;
     static final long PAGE_RELOAD_SETTLE_MS = 20_000L;
 
@@ -154,8 +156,9 @@ final class PianoDoctor {
         c.atMs = env.now();
         c.source = source;
         String url = env.jamcorderUrl();
+        Jamcorder.State s = null;
         if (url != null && !url.isEmpty()) {
-            Jamcorder.State s = env.jamcorder(url);
+            s = env.jamcorder(url);
             c.jamcorderUp = s.reachable;
             if (s.reachable) {
                 c.pianoOnUsb = s.pianoOnUsb;
@@ -164,6 +167,10 @@ final class PianoDoctor {
                 c.jamcorderSubscribed = s.bleClients;
                 c.jamcorderMtu = s.bleMtu;
                 c.jamcorderUptimeS = s.uptimeS;
+                c.usbInBefore = s.usbIn;
+                c.usbOutBefore = s.usbOut;
+                c.usbInAfter = s.usbIn;
+                c.usbOutAfter = s.usbOut;
             }
         }
         c.tabletBonded = env.targetBonded();
@@ -175,6 +182,7 @@ final class PianoDoctor {
         c.bytesInSinceLast = lastBytesIn < 0 || bytes < lastBytesIn ? 0 : bytes - lastBytesIn;
         lastBytesIn = bytes;
         c.echo = env.echo();
+        if (s != null && s.reachable && s.pianoOnUsb && !DoctorCheck.ECHO_OK.equals(c.echo)) readSilence(c, url, s);
         PianoPageWitness.State page = env.page();
         if (page != null && page.visible) {
             c.pageVisible = true;
@@ -188,6 +196,20 @@ final class PianoDoctor {
         try { observe(c); } catch (JSONException e) { throw new IllegalStateException(e); }
         latest = c;
         return c;
+    }
+
+    /**
+     * The probe failed with the router up and the piano on USB: read the router's USB counters
+     * again, after it had time to count the probe, and compare with the read taken before it.
+     */
+    private void readSilence(DoctorCheck c, String url, Jamcorder.State before) {
+        if (before.usbIn < 0 || before.usbOut < 0) return;
+        try { env.sleep(SILENCE_SETTLE_MS); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
+        Jamcorder.State after = env.jamcorder(url);
+        if (!after.reachable || after.usbIn < 0 || after.usbOut < 0) return;
+        c.usbInAfter = after.usbIn;
+        c.usbOutAfter = after.usbOut;
+        c.pianoSilent = DoctorCheck.silentBetween(before.usbIn, before.usbOut, after.usbIn, after.usbOut);
     }
 
     /** Things the doctor saw happen and did not cause, then the incident, then the log line. */
