@@ -20,6 +20,7 @@ import { KomgaAdapter } from "../adapters/providers/readable/komga/KomgaAdapter.
 import { QueryAdapter } from "../adapters/providers/query/QueryAdapter.mjs";
 import { SavedQueryService } from "../application/SavedQueryService.mjs";
 import { YamlSavedQueryDatastore } from "../adapters/persistence/YamlSavedQueryDatastore.mjs";
+import { YamlRotationStore } from "../adapters/persistence/YamlRotationStore.mjs";
 import { YamlSurroundSegmentReader } from "../adapters/persistence/YamlSurroundSegmentReader.mjs";
 import mediaManifest from "#adapters/content/media/files/manifest.mjs";
 import plexManifest from "../adapters/providers/plex/manifest.mjs";
@@ -150,7 +151,7 @@ export function createCatalogSources(config, deps = {}, { curriculumEnrichment }
       logger: deps.logger?.child?.({ app: 'surround', module: 'surround-segments' }) || deps.logger || null,
     });
     registry.register(
-      new QueryAdapter({ savedQueryService, fileAdapter, mediaProgressMemory, registry, surroundSegments }),
+      new QueryAdapter({ savedQueryService, fileAdapter, mediaProgressMemory, registry, surroundSegments, rotationStore: new YamlRotationStore({ rootDir: path.join(listDataPath, 'content', 'lists', 'rotations'), logger: manifestLogger }) }),
       { category: queryManifest.capability, provider: queryManifest.provider }
     );
   }

@@ -4,7 +4,9 @@ import path from 'path';
 import { fileExists } from '#system/utils/FileIO.mjs';
 import { ItemSelectionService } from "../../../domain/services/ItemSelectionService.mjs";
 import { PlayableItem } from "../../../items.mjs";
-import { segmentItems } from "../../../domain/services/surroundSegments.mjs";
+import { rotateGroups } from "../../../domain/services/reviewedRotation.mjs";
+import { localDay } from "#shared/calendar/seasonCalendar.mjs";
+import { avoidNeighbourRepeats, segmentItems } from "../../../domain/services/surroundSegments.mjs";
 import { listItemMatchesDay } from "../../../domain/services/ListPlaybackPolicy.mjs";
 
 /** Percentage threshold above which a video is considered "watched". */
@@ -25,6 +27,7 @@ export class QueryAdapter {
   #mediaProgressMemory;
   #registry;
   #surroundSegments;
+  #rotationStore;
   #random;
   #now;
 
@@ -39,12 +42,13 @@ export class QueryAdapter {
    * @param {() => number} [deps.random] - Uniform [0, 1) for query-owned shuffles
    * @param {() => Date} [deps.now] - Clock for per-entry `days:` filtering
    */
-  constructor({ savedQueryService, fileAdapter, mediaProgressMemory, registry, surroundSegments, random, now } = {}) {
+  constructor({ savedQueryService, fileAdapter, mediaProgressMemory, registry, surroundSegments, rotationStore, random, now } = {}) {
     this.#savedQueryService = savedQueryService;
     this.#fileAdapter = fileAdapter || null;
     this.#mediaProgressMemory = mediaProgressMemory || null;
     this.#registry = registry || null;
     this.#surroundSegments = surroundSegments || null;
+    this.#rotationStore = rotationStore || null;
     this.#random = typeof random === 'function' ? random : Math.random;
     this.#now = typeof now === 'function' ? now : () => new Date();
   }
@@ -126,6 +130,8 @@ export class QueryAdapter {
     const query = this.#savedQueryService.getQuery(name);
     if (!query) return [];
 
+    if (query.items.some(entry => (entry.source || entry.type) === 'reviewed-rotation') &&
+        (query.audio || query.items.some(entry => entry.audio))) return [];
     const allItems = [];
     // An entry may carry its own `audio:` (the music that goes with it); the
     // first entry that plays today wins over the query's root `audio:`.
@@ -162,7 +168,7 @@ export class QueryAdapter {
     if (entryAudio || query.audio) allItems.audio = entryAudio || query.audio;
     // A surround-segments entry shuffles its own clips (and keeps two of the
     // same song apart); a second shuffle by the queue would undo that.
-    if (query.items.some((entry) => (entry.source || entry.type) === 'surround-segments')) {
+    if (query.items.some((entry) => ['surround-segments', 'reviewed-rotation'].includes(entry.source || entry.type))) {
       allItems.preserveOrder = true;
     }
     // Queue resolution returns an Array with collection-level properties (the
@@ -250,6 +256,10 @@ export class QueryAdapter {
     // Composite items use `type`, flat-normalized items use `source`
     const src = entry.source || entry.type;
 
+    if (src === 'reviewed-rotation') {
+      return this.#resolveReviewedRotation(entry);
+    }
+
     if (src === 'freshvideo') {
       return this.#resolveFreshVideo(entry);
     }
@@ -268,6 +278,84 @@ export class QueryAdapter {
 
     console.warn(`[QueryAdapter] Unknown content source: ${src}`);
     return [];
+  }
+
+  async #resolveReviewedRotation(entry) {
+    const { program, profile, timeZone } = entry.params || {};
+    if (typeof profile !== 'string' || !profile || typeof timeZone !== 'string') return [];
+    let day;
+    try { day = localDay(this.#now(), timeZone).num; } catch { return []; }
+    const rotation = this.#rotationStore?.read(program);
+    if (!Array.isArray(rotation?.groups)) return [];
+    const recordings = new Map();
+    const recording = async (id) => {
+      if (!recordings.has(id)) recordings.set(id, (async () => {
+        try {
+          const resolved = this.#registry?.resolve?.(id);
+          const item = await resolved?.adapter?.getItem?.(resolved.localId);
+          if (!item || item.id !== id || !['video','hls_video','dash_video'].includes(item.mediaType) || item.itemType === 'container') return null;
+          // Plex plays the first media/part. Explicit streams take precedence;
+          // older metadata without stream details may report an audio codec.
+          const media = item.metadata?.Media?.[0];
+          const part = media?.Part?.[0];
+          const streams = Array.isArray(part?.Stream) ? part.Stream : [];
+          const hasAudio = streams.length
+            ? streams.some(stream => Number(stream?.streamType) === 2)
+            : typeof media?.audioCodec === 'string' && !!media.audioCodec.trim();
+          if (!part || !hasAudio) return null;
+          return { item, timeline: this.#recordingTimeline(resolved.adapter, item) };
+        } catch { return null; }
+      })());
+      return recordings.get(id);
+    };
+    const groups = [];
+    for (const group of rotation.groups) {
+      if (!group || !group.items || typeof group.items !== 'object' || Array.isArray(group.items)) continue;
+      const approved = Object.entries(group.items).filter(([id, review]) =>
+        /^plex:[0-9]+(?:#[0-9]+)?$/.test(id) && review?.status === 'approved' &&
+        Array.isArray(review.profiles) && review.profiles.includes(profile) &&
+        ['reviewer','reviewedAt','evidence'].every(key => typeof review[key] === 'string' && review[key].trim()));
+      const output = [];
+      if (group.source === 'video') {
+        for (const [id] of approved) {
+          if (id.includes('#')) continue;
+          const resolved = await recording(id);
+          if (resolved) {
+            try {
+              const source = this.#registry?.resolve?.(id);
+              const playables = await source?.adapter?.resolvePlayables?.(source.localId);
+              if (Array.isArray(playables) && playables.length === 1 && playables[0]?.id === id &&
+                  ['video','hls_video','dash_video'].includes(playables[0].mediaType) && !playables.audio) output.push(playables[0]);
+            } catch { /* unavailable recording */ }
+          }
+        }
+      } else if (typeof group.source === 'string' && /^query:[a-z0-9-]+$/.test(group.source)) {
+        const query = this.#savedQueryService.getQuery(group.source.slice(6));
+        const source = query?.items?.length === 1 && query.items[0];
+        if (!source || (source.source || source.type) !== 'surround-segments' || query.audio || source.audio || !this.#surroundSegments) continue;
+        const allowed = new Map(approved);
+        let sidecars;
+        try { sidecars = this.#surroundSegments.read(source.params?.works); } catch { continue; }
+        const clips = segmentItems({ sidecars, params: { ...source.params, noRepeatSong: false, noRepeatRecording: false } });
+        for (const clip of clips) {
+          const review = allowed.get(clip.id);
+          if (!review || review.segment?.start !== clip.segment.start || review.segment?.end !== clip.segment.end) continue;
+          const resolved = await recording(clip.contentId);
+          if (resolved) output.push({ ...resolved.item, ...clip, ...(resolved.timeline ? {contentTimeline:resolved.timeline} : {}), resumable:false, resumePosition:null });
+        }
+        if (source.params?.noRepeatSong || source.params?.noRepeatRecording) {
+          // Apply the source's spacing policy after day rotation below.
+          output.spacing = source.params;
+        }
+      }
+      groups.push(output);
+    }
+    let result = rotateGroups(groups, day);
+    const rules = groups.map(g => g.spacing).filter(Boolean);
+    if (rules.length) result = avoidNeighbourRepeats(result, (a,b) => rules.some(rule =>
+      (rule.noRepeatSong && a.song && a.song === b.song) ||
+      (rule.noRepeatRecording && a.segment && b.segment && a.contentId === b.contentId)));
+    return result;
   }
 
   /**
