@@ -49,9 +49,17 @@ check. Use the echo.
 | 3 | Tablet↔JamCorder BLE up | `dd status` | `ble.state: CONNECTED` |
 | 4 | **The piano echoes** | `dd post /loopback` | `echoed: true` |
 | 5 | Every layer, as the piano doctor sees it | `dd post /doctor/check` | no failed layer |
+| 6 | The JamCorder's view of the tablet | `curl -s http://{jamcorder}/api/bluetooth/state/get` | one client, `subscriptions` lists `Ble Midi` |
+| 7 | Is it the tablet or the JamCorder? | connect a second BLE central (§4b) | a laptop gets an echo: the fault is on the tablet |
 
 Checks 1–3 were green during every outage so far. They are necessary, never
 sufficient.
+
+`dd` needs the household `daylight-android` credential. On a laptop, run it through
+`_extensions/daylight-android/tools/private-from-infisical.sh` (set
+`DAYLIGHT_SKIP_KEYSTORE=1` when you only need the CLI), for example
+`DAYLIGHT_SKIP_KEYSTORE=1 tools/private-from-infisical.sh node ../../tools/cli/daylight-device.cli.mjs piano post /loopback`
+from `_extensions/daylight-android`. The backend container does not ship the CLI.
 
 ---
 
@@ -137,9 +145,10 @@ the bridge could reach it with no link and stop retrying. Later reopens returned
 10 ms with no GATT connection. What started the 2026-11-18 episode is unknown: it followed
 79 minutes with the piano plug off, but the JamCorder is not on that plug.
 
-**Cure: reboot the tablet** when nobody is using it (`adb -s {tablet}:5555 reboot`;
-`dd reboot` needs device owner, which the tablet is not). The link came back about a
-minute later on 2026-11-18.
+**Cure: reboot the tablet** when nobody is using it (`dd reboot`; the Daylight app is
+device owner). The link came back about a minute later on 2026-11-18. If a reboot does
+not bring it back and the JamCorder lists the tablet with `"subscriptions": []`, it is
+§4b, not this.
 
 **These did not work:** the §4 sequence (including the old APK's `/reset`, which still
 answered `fixed:true`), `/forget` + `/connect`, and a JamCorder reboot. The likely mechanism is a stale
@@ -154,6 +163,99 @@ goes to `FAILED` and retries, backing off to one attempt a minute.
 `ZOMBIE` with `data.speaker:false` is normally just the piano being off. Do not count those
 hours as an outage. `/scan` returned 0 devices even with MIDI healthy, so do not use it as
 evidence.
+
+---
+
+## 4b. Stale GATT service cache: connected, never subscribed (2026-12-11/12)
+
+**Tell:** the JamCorder lists the tablet as a client with `"mtu": 23` and
+`"subscriptions": []`. The doctor says `ble-zombie` with `jamcorderSeesTablet: false`
+(the doctor counts only clients with a MIDI subscription, `Jamcorder.java`). The
+tablet's `/status` says `ble.state: CONNECTED` and `gattConnected: true`. The
+JamCorder's own web page shows Bluetooth "Not Connected" with no peers. MIDI is dead
+in both directions.
+
+In logcat (needs `READ_LOGS`, below), Android's MIDI service connects and finishes
+service discovery in about 2 ms:
+
+```
+BluetoothMidiDevice: Attempting to start service discovery:true
+bt_stack: [ERROR:bta_gattc_cache.cc] No server cache available
+BluetoothGatt: onSearchComplete() = Device=… Status=0
+```
+
+A discovery that completes that fast read a cached service table, not the JamCorder.
+The table did not hold the MIDI service, so the MIDI service never found its
+characteristic and never subscribed. The cache survives reboots and Bluetooth
+off/on.
+
+**What started it.** 2026-12-11 17:08 and 17:11 local, during sequencer playback, the
+JamCorder dropped off the network twice (doctor: `jamcorder-unreachable`). The link
+came back `ZOMBIE` and stayed that way for 25 hours. The last `VERIFIED` beat was
+2026-12-12T01:10:34Z. Shell 49, installed two days earlier, had run that link
+healthily for more than a day, so the install was not the trigger.
+
+**Prove which side is broken.** Connect a second BLE central to the JamCorder and
+send the probe. On 2026-12-12 a laptop with Python `bleak` connected at MTU 512,
+subscribed to `7772e5db-3868-4112-a1a9-f2669d106bf3`, wrote `80 80 90 01 01`, and got
+the piano's echo back at once. The JamCorder, its routing and the piano were fine; the
+fault was the tablet's. This takes two minutes and ends the "is it the hardware"
+argument. Do not factory-reset the JamCorder: it was never the problem.
+
+**Cure, in this order:**
+
+1. Refresh the tablet's cached service table:
+   `dd post /midi/gatt refresh=1`. It opens a GATT client of the bridge's own, calls
+   the hidden `BluetoothGatt.refresh()`, rediscovers, and answers the service list
+   with `hasMidiService`. Then `dd post /forget` and `dd post /connect`.
+2. Check the JamCorder now lists `"Ble Midi"` under `subscriptions`.
+3. If the subscription is there but `ble.in` on the JamCorder stays at 0 after
+   `dd post /midi/send hex=900101`, Android's MIDI writer is wedged: see §4c. The
+   `WriteHold` fix in the payload stops the page's connect burst from causing it, so
+   a `/forget` + `/connect` should now clear it. If the tablet's bond reads `none` in
+   `dd get /bluetooth` and logcat shows `Encryption failed (5)`, re-pair with
+   `dd post /doctor/fix from=L3` as well.
+4. `dd post /loopback` until it echoes.
+
+On 2026-12-12 the cure also needed `pm clear com.android.bluetooth` over USB ADB,
+which wipes every Bluetooth pairing and the stack's caches. That removes the speaker's
+pairing too: re-pair it with `dd post /bluetooth/connect '{"address":"<speaker>","profile":"audio"}'`
+after it is paired again. Try steps 1–4 first. `pm clear` needs the shell user, which
+the app cannot become (below).
+
+**These did not work on the stale cache:** two tablet reboots, four Bluetooth off/on
+cycles, `/forget` + `/connect`, an L3 re-pair, parking the page, connecting with the
+speaker disconnected, and the backend ladder's JamCorder resets (about 20 of them over
+the day). Parking the page does help once the cache is fresh (§4c).
+
+**Concurrent repairs make it worse.** During the outage the backend ladder, the
+tablet doctor and a person at the CLI all acted on the same link: JamCorder resets
+every few minutes, a tablet reboot nobody at the CLI asked for (17:29), and Bluetooth
+toggles at 17:53 from the app. Each one tore down a link that was trying to settle.
+Before working by hand, look at `docker logs daylight-station | grep piano.link` and
+`dd get /doctor` to see what else is running.
+
+**What the app may do without ADB.** The app is device owner, but `/debug/exec`
+runs as the app's own Linux user (`untrusted_app`), not ADB's `shell` user. It cannot
+run `pm clear`, `dumpsys` (before the grant), or `setprop`. Android 10 cannot keep
+network ADB across a reboot (`persist.adb.tcp.port` is refused to the shell user too).
+On 2026-12-12, over a one-time USB session, the piano app was granted:
+
+| Permission | Lets the app |
+|---|---|
+| `DUMP` | run `dumpsys bluetooth_manager`, `dumpsys midi` through `/debug/exec` |
+| `READ_LOGS` | read every process's logcat through `/debug/logcat`, including the Bluetooth stack and the MIDI service |
+| `WRITE_SECURE_SETTINGS` | change secure settings (Bluetooth HCI snoop log, ADB toggles) |
+| `PACKAGE_USAGE_STATS`, `BATTERY_STATS`, `CHANGE_CONFIGURATION` | usage, battery and configuration reads and changes |
+
+`debug.execEnabled` is on for the piano. Grants persist across reboots and app updates
+signed with the same key; a reinstall from scratch loses them and needs USB again.
+Permissions the shell can grant must also be declared in the app's manifest
+(`capabilities/debug-tools/shell/src/main/AndroidManifest.xml`).
+
+**Still needs a person or USB:** clearing the Bluetooth stack's data. A device owner
+can do it with `DevicePolicyManager.clearApplicationUserData` (Android 9+) on
+`com.android.bluetooth`; the app has no route for it yet (§8).
 
 ---
 
@@ -310,6 +412,7 @@ named, in every heartbeat. Nothing alerts on it.
 | 2026-08-23 | Same, one layer down — sends moved to the bridge path | `forceResetLink` (L2 radio bounce) |
 | 2026-08-26 | **Chromium's Web MIDI wedging the shared Android GATT queue** | quiesce browser → L2 → reload (§4) |
 | 2026-11-18 | **Phantom `CONNECTED` with no JamCorder client** (§4a), trigger unknown | Tablet reboot |
+| 2026-12-11 | **Stale GATT service cache on the tablet** (§4b), after two JamCorder network drops | `pm clear com.android.bluetooth` (USB), `/midi/gatt refresh=1`, L3 re-pair |
 | 2026-12-12 | **The page's connect burst wedging Android's MIDI writer** (§4c), after the §4b cache refresh | `WriteHold` in the payload |
 
 **2026-08-26 timeline.** Last `VERIFIED` beat `2026-08-25T17:49:28Z` (RTT 38ms);
@@ -704,6 +807,14 @@ reset), `one-way` (warn, the episode opened), `attempt`, `attempt-result`, `rung
   `IOException: unexpected end of stream`. Gaps are the shipper, not the device.
 - **The A2DP speaker reconnect loop** (3,781 reconnects, attempt every ~3s) is real
   and unexplained. Not this bug, but worth its own look.
+- **No remote way to clear the Bluetooth stack** (§4b). Needs a device-owner route
+  (`DevicePolicyManager.clearApplicationUserData` on `com.android.bluetooth`) and the
+  doctor using `/midi/gatt refresh=1` as a rung before L3.
+- **The doctor cannot see a stale cache.** `ble-zombie` covers both §4a and §4b. The
+  JamCorder's `subscriptions` and `mtu`, and the speed of service discovery, tell
+  them apart; the doctor reads only the subscription count.
+- **Three repairers, no owner.** The backend ladder, the tablet doctor and the
+  maintenance panel can all act on the link at once (§4b).
 
 ---
 
