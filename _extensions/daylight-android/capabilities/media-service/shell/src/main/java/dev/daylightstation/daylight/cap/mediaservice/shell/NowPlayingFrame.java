@@ -168,6 +168,8 @@ final class NowPlayingFrame {
         boolean screen;
         /** That screen has power and volume controls. */
         boolean power, volume;
+        /** That screen shows a picture whose fit (fit, zoom, fill) can be changed from here. */
+        boolean picture;
         /** Quality can be chosen here and the bottom row does not already offer it (one place per action). */
         boolean quality;
         /** The item has captions to choose. */
@@ -191,6 +193,7 @@ final class NowPlayingFrame {
             r.add("stop-home");
             if (m.power) r.add("power");
             if (m.volume) { r.add("volume-down"); r.add("volume-up"); }
+            if (m.picture) r.add("picture");
         }
         if (m.quality) r.add("quality");
         if (m.captions) r.add("captions");
@@ -201,6 +204,22 @@ final class NowPlayingFrame {
         if (!m.screen) r.add("phone");
         if (m.session && m.clearable) r.add("clear-queue");
         return r;
+    }
+
+    /** The picture fits a screen can be set to, in the order the ⋮ row cycles them (home's `fit` setting). */
+    static final String[] FITS = { "fit", "zoom", "fill" };
+
+    /** The fit after {@code now} (null or unknown: the screen's own, so the first change goes to zoom). */
+    static String nextFit(String now) {
+        for (int i = 0; i < FITS.length; i++) if (FITS[i].equals(now)) return FITS[(i + 1) % FITS.length];
+        return FITS[1];
+    }
+
+    /** A fit in words, for ⋮'s Picture row: Fit (whole picture), Zoom (fills, edges cropped), Fill (stretched). */
+    static String fitWord(String fit) {
+        if ("zoom".equals(fit)) return "Zoom";
+        if ("fill".equals(fit)) return "Fill";
+        return "Fit";
     }
 
     /** ⋮'s Stop row on a screen: "Stop and go home on Office". */

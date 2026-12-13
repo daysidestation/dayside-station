@@ -107,6 +107,26 @@ export function kindOf(payload = {}) {
   return /^(audio|music|podcast|audiobook|libby|hymn|primary|singalong)$/i.test(source) ? 'audio' : 'video';
 }
 
+const finiteOrNull = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Math.max(0, Number(v)));
+const positiveOrNull = (v) => { const n = finiteOrNull(v); return n != null && n > 0 ? n : null; };
+
+/** The new item's length, once its player knows it: the card's timeline gets its end. */
+export function noteDuration(moveId, seconds) {
+  const s = state;
+  if (s?.role !== 'receiving' || s.moveId !== moveId || s.durationSec != null) return;
+  const n = positiveOrNull(seconds);
+  if (n != null) setState({ ...s, durationSec: n });
+}
+
+/** 5:07 or 1:39:06, for the card's timeline. */
+export function clockText(seconds) {
+  const total = Math.max(0, Math.floor(Number(seconds) || 0));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const sec = String(total % 60).padStart(2, '0');
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
+}
+
 function pick(...values) { return values.find(nonEmpty)?.trim() ?? null; }
 
 /**
@@ -131,6 +151,10 @@ export function beginReceiving(payload = {}, { doc = (typeof document !== 'undef
     kind: kindOf(payload),
     sourceName: sourceId || nonEmpty(payload.moveFromName) ? deviceLabel(sourceId, payload.moveFromName) : null,
     receivedAt,
+    // Where in the item it was handed over, and how long the item is (when the command or the new
+    // player says): the card's timeline.
+    startSeconds: finiteOrNull(payload.startSeconds),
+    durationSec: positiveOrNull(item.duration ?? payload.duration),
     oldMedia,
     fetched: false,
     phase: 'covering',

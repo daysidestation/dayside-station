@@ -5820,6 +5820,11 @@ public class NowPlayingActivity extends Activity implements dev.daylightstation.
                 JSONObject request = ScreenCommands.load(device, sent[0], sent[1], shuffle, sent[2]);
                 if (atMs >= 0) request = ScreenCommands.handedOff(request, atMs, rate, paused);
                 request = ScreenCommands.moveLoad(request, moveId, moveFrom, moveFromName, title, art);
+                // A Move from another screen takes its volume and picture fit along (not from this phone: its
+                // volume is its own, and it has no fit).
+                if (!moveId.isEmpty() && !moveFrom.isEmpty()) {
+                    request = ScreenCommands.carried(request, carriedVolume, fitByScreen.get(moveFrom));
+                }
                 if (!moveId.isEmpty()) {
                     // Try again sends this very load again, with the same id.
                     final JSONObject built = request;
@@ -5854,6 +5859,9 @@ public class NowPlayingActivity extends Activity implements dev.daylightstation.
             });
         });
     }
+
+    /** The source screen's volume (0 to 100) a relayed Move takes along; -1 when it did not report one. */
+    private volatile int carriedVolume = -1;
 
     /** The Starting frame of a hand-off in flight (QueueVerbs.handOff), or null. */
     private Starting handOffStart;
@@ -6581,11 +6589,13 @@ public class NowPlayingActivity extends Activity implements dev.daylightstation.
                 boolean longItem = longForm();
                 String from = target, fromName = targetName;
                 String moveId = MoveState.newId();
+                carriedVolume = c.getDeviceVolume();
                 note("move.tap", "moveId", moveId, "act", "relay", "from", from, "to", id);
                 pauseScreen(from, moveId, id, label);
                 // The view goes to the target at once, in this same turn: the header never shows the source again.
                 switchTo(id, label, snapshot);
                 beginMove(moveId, from, fromName, id, label, TextIds.leafCanonical(content), at, duration, paused);
+                if (fitByScreen.get(from) != null) fitByScreen.put(id, fitByScreen.get(from));
                 startOnScreen(new String[] { "play", content, "" }, false, title, art, longItem, at, rate, paused, moveId, from, fromName);
                 holdForMove();
                 return;
@@ -6806,6 +6816,7 @@ public class NowPlayingActivity extends Activity implements dev.daylightstation.
         m.screen = remote();
         m.power = controls != null && controls.power;
         m.volume = controls != null && controls.volume;
+        m.picture = remote() && isVideo();
         m.quality = qa != null && qa.choosable() && !qualityInRow;
         m.captions = any && hasCaptions();
         m.session = any;
@@ -6833,6 +6844,12 @@ public class NowPlayingActivity extends Activity implements dev.daylightstation.
                     break;
                 case "volume-up":
                     sheet.row(R.drawable.daylight_np_volume_up, "Volume up", () -> volumeTapped(null, true));
+                    break;
+                case "picture":
+                    // How the picture meets that screen: each tap goes to the next (Fit, Zoom, Fill) and is kept for the
+                    // screen, so a Move carries it to the next one.
+                    sheet.row(dev.daylightstation.daylight.shellkit.R.drawable.daylight_ic_tune, "Picture",
+                            NowPlayingFrame.fitWord(fitByScreen.get(target)), this::cycleFit);
                     break;
                 case "quality":
                     sheet.row(dev.daylightstation.daylight.shellkit.R.drawable.daylight_ic_tune, "Quality", QualityRows.summary(qa, q.decided(), lexiconNow()), this::chooseQuality);
@@ -7444,6 +7461,75 @@ public class NowPlayingActivity extends Activity implements dev.daylightstation.
     /** The power line waits this long for home at most; home's answer replaces it. */
     private static final long POWER_WAIT_MS = 90_000;
 
+    /** Where a big jump of the seek bar came from, to take it back: -1 none; good until {@link #jumpUndoUntil}. */
+    private long jumpUndoMs = -1;
+    private long jumpUndoUntil;
+    /** A jump this far (or a tenth of the item, if more) is offered an Undo. */
+    private static final long JUMP_UNDO_MIN_MS = 120_000;
+    private static final long JUMP_UNDO_FOR_MS = 8_000;
+
+    /**
+     * A sideways swipe that starts on the seek bar scrubs to wherever the finger ends: on 2026-12-12 one swipe took a
+     * film from 38% to 0 on the tablet, and the place it had was gone. A jump of two minutes or a tenth of the item,
+     * whichever is more, says where it landed and offers Undo (a tap on the line) for a few seconds.
+     */
+    private void offerJumpUndo(long from, long to, long duration) {
+        if (from < 0 || Math.abs(to - from) < Math.max(JUMP_UNDO_MIN_MS, duration / 10)) return;
+        jumpUndoMs = from;
+        jumpUndoUntil = SystemClock.elapsedRealtime() + JUMP_UNDO_FOR_MS;
+        note("player.scrub-undo-offered", "fromSec", from / 1000, "toSec", to / 1000);
+        sayBriefly("Jumped to " + jumpClock(to) + " · Tap to undo", JUMP_UNDO_FOR_MS);
+    }
+
+    private void undoJump() {
+        MediaController c = controller;
+        long back = jumpUndoMs;
+        jumpUndoMs = -1;
+        jumpUndoUntil = 0;
+        if (c == null || back < 0 || !can(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) return;
+        note("player.scrub-undo", "toSec", back / 1000);
+        if (!remote()) localSeek.ask(back);
+        c.seekTo(back);
+        clock.reset();
+        textStage.follow("seek");
+        sayBriefly("Back at " + jumpClock(back), 3000);
+    }
+
+    /** 5:07 or 1:39:06. */
+    static String jumpClock(long ms) {
+        long total = Math.max(0, ms / 1000);
+        long h = total / 3600, m = (total % 3600) / 60, sec = total % 60;
+        return h > 0 ? String.format(java.util.Locale.ROOT, "%d:%02d:%02d", h, m, sec)
+                : String.format(java.util.Locale.ROOT, "%d:%02d", m, sec);
+    }
+
+    /** The picture fit this phone last set on each screen (fit, zoom, fill); a screen it never set is not in it. */
+    private final java.util.Map<String, String> fitByScreen = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** ⋮'s Picture row: the screen's next fit (home's `fit` setting), kept here so a Move carries it on. */
+    private void cycleFit() {
+        if (!remote()) return;
+        final String device = target, name = targetName;
+        final String next = NowPlayingFrame.nextFit(fitByScreen.get(device));
+        note("device.fit", "to", next);
+        padIo.execute(() -> {
+            JSONObject reply;
+            try {
+                reply = new JSONObject(media.screenCommand(ScreenCommands.fit(device, next), 4000));
+            } catch (Exception unreachable) {
+                reply = null;
+            }
+            final JSONObject answered = reply;
+            main.post(() -> {
+                boolean ok = answered != null && answered.optBoolean("accepted", false);
+                if (ok) fitByScreen.put(device, next);
+                if (!device.equals(target)) return;
+                sayBriefly(answered == null ? "Can't reach home" : ok ? name + ": " + NowPlayingFrame.fitWord(next)
+                        : name + " did not take it", ok ? 1500 : 4000);
+            });
+        });
+    }
+
     /**
      * Vol − / Vol +: a screen's hardware level through home (screen-volume, one step from what it reports), a
      * speaker's through its session, exactly as the volume keys do (stepSessionVolume).
@@ -8043,11 +8129,13 @@ public class NowPlayingActivity extends Activity implements dev.daylightstation.
                 // The time scale is drawn over the status line's row while the bar is touched: the line steps aside.
                 status.setAlpha(wave.scrubbing() ? 0f : 1f);
                 if (done && can(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) {
-                    note("player.scrub", "fromPct", Math.round(100f * c.getCurrentPosition() / d), "toPct", Math.round(100f * fraction));
+                    final long from = c.getCurrentPosition();
+                    note("player.scrub", "fromPct", Math.round(100f * from / d), "toPct", Math.round(100f * fraction));
                     if (!remote()) localSeek.ask(to);
                     c.seekTo(to);
                     clock.reset();
                     textStage.follow("seek");
+                    offerJumpUndo(from, to, d);
                 }
             }
             @Override public void onStep(int direction) {
@@ -8136,7 +8224,10 @@ public class NowPlayingActivity extends Activity implements dev.daylightstation.
         deck.addView(qualityLine);
         status = line();
         // A failed start's line is its retry (this phone only).
-        status.setOnClickListener(v -> { if (failedStart != null && !remote()) retryStarting(); });
+        status.setOnClickListener(v -> {
+            if (jumpUndoUntil > SystemClock.elapsedRealtime()) undoJump();
+            else if (failedStart != null && !remote()) retryStarting();
+        });
         status.setMaxLines(1);
         status.setEllipsize(TextUtils.TruncateAt.END);
         // Over the foot of the leftover, not a row of the stack (NowPlayingFrame.rows): it speaks without moving

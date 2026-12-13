@@ -98,6 +98,72 @@
   .screen-move-card__bar > span { animation-duration: 3s; }
 }
 
+/* The place the item is picked up at: a track with a mark, and the words. */
+.screen-move-card__timeline { margin-top: 1em; }
+
+.screen-move-card__track {
+  position: relative;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.screen-move-card__track > span {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.screen-move-card__track > b {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.25);
+}
+
+.screen-move-card__place {
+  margin-top: 0.5em;
+  font-size: clamp(0.9rem, 2.2vmin, 1.3rem);
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+/* Three dots passing along: the item is on its way. */
+.screen-move-card__transit {
+  display: inline-flex;
+  gap: 0.28em;
+  margin-right: 0.7em;
+  vertical-align: middle;
+}
+
+.screen-move-card__transit > i {
+  width: 0.5em;
+  height: 0.5em;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.25;
+  animation: screen-move-transit 1.2s ease-in-out infinite;
+}
+
+.screen-move-card__transit > i:nth-child(2) { animation-delay: 0.2s; }
+.screen-move-card__transit > i:nth-child(3) { animation-delay: 0.4s; }
+
+@keyframes screen-move-transit {
+  0%, 100% { opacity: 0.25; transform: translateX(0); }
+  50% { opacity: 1; transform: translateX(0.25em); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .screen-move-card__transit > i { animation: none; opacity: 0.7; }
+}
+
 /* The sender: over the paused frame, which stays visible. */
 .screen-move-sending {
   position: absolute;

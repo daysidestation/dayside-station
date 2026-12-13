@@ -169,6 +169,14 @@ public class ScreenRemoteTest {
         assertEquals(2, calls.size());
     }
 
+    /** Stop and go home sends the Home input; the allow-list refused it once, so no Home press ever left the phone. */
+    @Test public void homeIsAnInputTheScreenAccepts() throws Exception {
+        remote.command(new JSONObject().put("device", "yellow-room-tablet").put("command", "input").put("action", "home"));
+        assertTrue(calls.get(0), calls.get(0).startsWith("POST https://home.example/api/v1/device/yellow-room-tablet/input "));
+        assertEquals("home", new JSONObject(calls.get(0).substring(calls.get(0).indexOf('{'))).getString("action"));
+        assertFalse("only navigate carries a direction", calls.get(0).contains("direction"));
+    }
+
     @Test public void aReorderSendsTheNewOrderById() throws Exception {
         remote.command(new JSONObject().put("device", "office-tv").put("command", "queue").put("queueOp", "reorder")
                 .put("items", new org.json.JSONArray().put("q2").put("q1")));
@@ -313,6 +321,28 @@ public class ScreenRemoteTest {
                 .put("startSeconds", 61).put("paused", true));
         assertEquals("GET https://home.example/api/v1/device/office-tv/load?play=plex%3A1&dispatchId=cmd-1&deferredRetry=0"
                 + "&startSeconds=61&paused=1", calls.get(2));
+    }
+
+    /** A Move from a screen takes the volume it was heard at and how its picture fit; both are checked. */
+    @Test public void aMoveLoadCarriesTheVolumeAndFit() throws Exception {
+        remote.command(new JSONObject().put("device", "tablet").put("command", "load").put("play", "plex:775444")
+                .put("startSeconds", 93.1).put("masterVolume", 35).put("fit", "zoom"));
+        assertEquals("GET https://home.example/api/v1/device/tablet/load?play=plex%3A775444&dispatchId=cmd-1&deferredRetry=0"
+                + "&startSeconds=93.1&masterVolume=35&fit=zoom", calls.get(0));
+        for (JSONObject bad : new JSONObject[] {
+                new JSONObject().put("device", "tablet").put("command", "load").put("play", "plex:1").put("fit", "stretch"),
+                new JSONObject().put("device", "tablet").put("command", "load").put("play", "plex:1").put("masterVolume", 101) }) {
+            try { remote.command(bad); fail("accepted " + bad); } catch (IllegalArgumentException expected) { }
+        }
+    }
+
+    /** The phone's Picture row: PUT /session/fit with the mode. */
+    @Test public void fitIsAPutToTheScreensFitRoute() throws Exception {
+        remote.command(new JSONObject().put("device", "office-tv").put("command", "fit").put("mode", "fill"));
+        assertTrue(calls.get(0), calls.get(0).startsWith("PUT https://home.example/api/v1/device/office-tv/session/fit "));
+        assertTrue(calls.get(0).contains("\"mode\":\"fill\""));
+        try { remote.command(new JSONObject().put("device", "office-tv").put("command", "fit").put("mode", "stretch")); fail("accepted"); }
+        catch (IllegalArgumentException expected) { }
     }
 
     /** Phone 378: a Move to a screen replaces its queue (clearRest), never merges in front of it. */

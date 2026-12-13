@@ -9,6 +9,8 @@ import { shareFromParams, withItemShares, itemShare } from '@shared-contracts/me
 import React, { useRef, useCallback, useState, useEffect, useLayoutEffect, useMemo, forwardRef, useImperativeHandle } from 'react';
 import PropTypes from 'prop-types';
 import './styles/Player.scss';
+import './styles/playbackFit.scss';
+import './lib/playbackFit.js'; // applies the screen's saved fit as soon as a Player is imported
 import { useQueueController } from './hooks/useQueueController.js';
 import { SinglePlayer } from './components/SinglePlayer.jsx';
 import { AudioLayer } from './components/AudioLayer.jsx';

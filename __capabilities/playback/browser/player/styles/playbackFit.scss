@@ -1,0 +1,15 @@
+// How a picture meets the screen (lib/playbackFit.js sets <html data-playback-fit>).
+// `fit` is the default (object-fit: contain) and needs no rule here.
+html[data-playback-fit='zoom'] {
+  .video-player video,
+  .video-player dash-video video,
+  .video-element,
+  .player-handoff-element { object-fit: cover; }
+}
+
+html[data-playback-fit='fill'] {
+  .video-player video,
+  .video-player dash-video video,
+  .video-element,
+  .player-handoff-element { object-fit: fill; }
+}

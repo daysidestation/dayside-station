@@ -104,6 +104,27 @@ describe('the receiving screen', () => {
     expect(logged('move.received')[0]).toMatchObject({ moveId: 'mv-42', contentId: 'youtube:V-pMq-Grr0A', from: 'office-tv', origin: 'fleet:phone' });
   });
 
+  it('says where in the item it picks up, and marks the place once the length is known', () => {
+    render(<Screen ws={fakeWs()} />);
+    getPlayerQueueOpRegistry().register(() => {});
+    act(() => { getActionBus().emit('media:queue-op', { ...MOVE, startSeconds: '1426.3' }); });
+    expect(card().querySelector('[data-testid="screen-move-timeline"]').textContent).toBe('Resuming at 23:46');
+    expect(card().querySelector('.screen-move-card__track')).toBeNull();
+    // The new item's player reports its length: the card gets its bar and its end.
+    const incoming = video({ playing: false, src: '/new.mp4' });
+    Object.defineProperty(incoming.el, 'duration', { configurable: true, get: () => 5946 });
+    tick();
+    expect(card().querySelector('[data-testid="screen-move-timeline"]').textContent).toBe('Resuming at 23:46 of 1:39:06');
+    expect(card().querySelector('.screen-move-card__track > span').style.width).toMatch(/^23\.9/);
+  });
+
+  it('a move from the very top has no timeline', () => {
+    render(<Screen ws={fakeWs()} />);
+    getPlayerQueueOpRegistry().register(() => {});
+    act(() => { getActionBus().emit('media:queue-op', { ...MOVE, startSeconds: '0' }); });
+    expect(card().querySelector('[data-testid="screen-move-timeline"]')).toBeNull();
+  });
+
   it('with nothing to show of the item, the card is the kind glyph on dark', () => {
     render(<Screen ws={fakeWs()} />);
     act(() => { getActionBus().emit('media:queue-op', { ...MOVE, title: undefined, thumbnail: undefined }); });

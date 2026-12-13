@@ -220,4 +220,23 @@ public class ScreenCommandsTest {
         assertEquals("readalong:poetry/remedy", ScreenCommands.load("d", "queue", "readalong:poetry/remedy", false).optString("queue"));
         assertEquals("talk:ldsgc/ldsgc202510", ScreenCommands.load("d", "play", "talk:ldsgc/ldsgc202510", false).optString("play"));
     }
+
+    /** A Move from a screen takes the volume and picture fit it had; none is sent when none is known. */
+    @Test public void aMoveCarriesVolumeAndFit() throws Exception {
+        JSONObject load = ScreenCommands.load("tablet", "play", "plex:775444", false, "");
+        JSONObject both = ScreenCommands.carried(load, 35, "zoom");
+        assertEquals(35, both.getInt("masterVolume"));
+        assertEquals("zoom", both.getString("fit"));
+        JSONObject none = ScreenCommands.carried(ScreenCommands.load("tablet", "play", "plex:775444", false, ""), -1, null);
+        assertFalse(none.has("masterVolume"));
+        assertFalse(none.has("fit"));
+        assertEquals(100, ScreenCommands.carried(ScreenCommands.load("tablet", "play", "plex:1", false, ""), 250, "").getInt("masterVolume"));
+    }
+
+    @Test public void fitIsItsOwnCommandAndControl() throws Exception {
+        JSONObject fit = ScreenCommands.fit("office-tv", "fill");
+        assertEquals("fit", fit.getString("command"));
+        assertEquals("fill", fit.getString("mode"));
+        assertEquals("fit", ScreenCommands.controlOf(fit));
+    }
 }

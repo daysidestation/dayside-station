@@ -192,6 +192,23 @@ final class ScreenCommands {
         return transport(device, "rate", screenSpeed(value));
     }
 
+    /** How the picture meets the screen: {@code fit}, {@code zoom} or {@code fill} (home's `fit` setting). */
+    static JSONObject fit(String device, String mode) {
+        return with(base(device, "fit"), "mode", mode);
+    }
+
+    /**
+     * What a Move carries beside the place: the volume the item was heard at on its source screen (0 to 100; none
+     * when the screen did not report one) and how its picture fit that screen (none when this phone never changed it),
+     * so it sounds and looks the same where it lands.
+     */
+    static JSONObject carried(JSONObject load, int volume, String fit) {
+        JSONObject o = load;
+        if (volume >= 0) o = with(o, "masterVolume", Math.min(100, volume));
+        if (fit != null && !fit.isEmpty()) o = with(o, "fit", fit);
+        return o;
+    }
+
     static JSONObject volume(String device, int level) {
         return with(base(device, "volume"), "level", Math.max(0, Math.min(100, level)));
     }
@@ -229,6 +246,7 @@ final class ScreenCommands {
         String command = request.optString("command", "");
         switch (command) {
             case "volume": return "volume";
+            case "fit": return "fit";
             case "queue": return "jump".equals(request.optString("queueOp", "")) ? "item" : "queue";
             case "transport": {
                 String action = request.optString("action", "");

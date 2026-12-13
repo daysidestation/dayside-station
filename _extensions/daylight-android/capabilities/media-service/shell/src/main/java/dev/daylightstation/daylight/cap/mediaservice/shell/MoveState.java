@@ -26,6 +26,13 @@ final class MoveState {
     static final long NEAR_MS = 5_000;
     /** A start under this (the very top; no startSeconds was sent) is not checked: the target starts it as it would. */
     static final long CHECKED_FROM_MS = 1_000;
+    /**
+     * The handed item playing on the target, at a place the hand-off does not explain, still lands the Move once this
+     * long has passed since the tap: it is playing there, and a Move that says "didn't start" over it is the lie.
+     * (A 67 s track handed over at 56 s started at 0 on the tablet; the phone waited for 56 s, timed out, and spun while
+     * it played, 2026-12-12.)
+     */
+    static final long PLAYING_ELSEWHERE_MS = 8_000;
 
     static final String TRY_AGAIN = "Try again";
 
@@ -136,10 +143,16 @@ final class MoveState {
      */
     boolean report(String reportedContentId, String state, long positionMs) {
         if (!holdsFrame()) return false;
-        if (!confirms(reportedContentId, state, positionMs)) return false;
+        if (!confirms(reportedContentId, state, positionMs) && !playingElsewhereInIt(reportedContentId, state)) return false;
         phase = Phase.CONFIRMED;
         confirmedMs = sinceTap();
         return true;
+    }
+
+    /** The handed item, playing, but not where it was handed off: lands the Move only after {@link #PLAYING_ELSEWHERE_MS}. */
+    boolean playingElsewhereInIt(String reportedContentId, String state) {
+        return !contentId.isEmpty() && contentId.equals(bare(reportedContentId)) && "playing".equals(state)
+                && sinceTap() >= PLAYING_ELSEWHERE_MS;
     }
 
     /** Whether a report is the hand-off playing on the target (pure, the rule {@link #report} applies). */

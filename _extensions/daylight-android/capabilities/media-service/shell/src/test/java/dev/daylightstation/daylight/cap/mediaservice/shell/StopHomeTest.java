@@ -44,4 +44,14 @@ public class StopHomeTest {
     @Test public void theToggleIsNeverThePlayMark() throws Exception {
         assertFalse(body(np(), "private void paintPadToggle()").contains("daylight_np_play"));
     }
+
+    /** A big jump of the seek bar says where it landed and can be undone (one sideways swipe took a film from 38% to 0). */
+    @Test public void aBigScrubOffersUndo() throws Exception {
+        String src = np();
+        assertTrue(body(src, "private void offerJumpUndo(").contains("Tap to undo"));
+        assertTrue("the seek bar offers it", src.contains("offerJumpUndo(from, to, d);"));
+        assertTrue("a tap on the line takes it back", src.contains("if (jumpUndoUntil > SystemClock.elapsedRealtime()) undoJump();"));
+        assertEquals("5:07", NowPlayingActivity.jumpClock(307_000));
+        assertEquals("1:39:06", NowPlayingActivity.jumpClock(5_946_000));
+    }
 }

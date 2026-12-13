@@ -59,6 +59,8 @@ import GemCeremony from '@/lib/economy/GemBoard/GemCeremony.jsx';
 import { useGemCeremony } from '@/lib/economy/GemBoard/useGemCeremony.js';
 import { GAME_ACHIEVEMENT_RECORDED_EVENT } from "../../../../__capabilities/gaming/browser/platform/realtime/index.js";
 import { useWorkoutCoinCeremony, isRunOnScreen, WORKOUT_FINISHED_EVENT } from "./player/overlays/useWorkoutCoinCeremony.js";
+import { getPlayerQueueOpRegistry } from "../../../../__capabilities/playback/browser/contracts.mjs";
+import { ScreenMoveProgress } from "../../../../frontend/src/composition/screens/move/ScreenMoveProgress.jsx";
 
 registerBuiltinWidgets();
 
@@ -81,6 +83,15 @@ function layoutUsesWidget(node, widgets) {
   if (node.widget && widgets.has(node.widget)) return true;
   return Array.isArray(node.children) && node.children.some((child) => layoutUsesWidget(child, widgets));
 }
+
+
+// Where an item was when another screen handed it over (a move or Play on): the player
+// starts there instead of at its own saved place.
+const handoffFields = (handoff) => (
+  handoff && Number.isFinite(Number(handoff.startSeconds)) && Number(handoff.startSeconds) >= 0
+    ? { handoffSeconds: Number(handoff.startSeconds) }
+    : {}
+);
 
 const FitnessApp = () => {
   useDocumentTitle('Fitness');
@@ -894,7 +905,12 @@ const FitnessApp = () => {
   }, [fitnessConfiguration, contentSource]);
 
   // Handle /fitness/play/:id route
-  const handlePlayFromUrl = async (episodeId, { nogovern = false, append = false, schoolSegment = null } = {}) => {
+  const castHandoffRef = useRef(null);
+  const handlePlayFromUrl = async (episodeId, { nogovern = false, append = false, schoolSegment = null, handoff: givenHandoff = null } = {}) => {
+    // A cast or move that arrived for this item says where it starts; used once.
+    const handoff = givenHandoff
+      ?? (castHandoffRef.current?.plexId === String(episodeId) ? castHandoffRef.current.start : null);
+    if (castHandoffRef.current?.plexId === String(episodeId)) castHandoffRef.current = null;
     try {
       // Fetch episode metadata from API to get labels for governance
       const response = await DaylightAPI(`api/v1/info/${contentSource}/${episodeId}`);
@@ -913,6 +929,7 @@ const FitnessApp = () => {
           thumbId: episodeId,
           image: DaylightMediaPath(`api/v1/display/${contentSource}/${episodeId}`),
           ...(schoolSegment ? { schoolSegment } : {}),
+          ...handoffFields(handoff),
         };
         setFitnessPlayQueue((previous) => append ? [...previous, fallbackItem] : [fallbackItem]);
         logger.info('fitness-play-url-started-fallback', { episodeId, contentSource });
@@ -952,6 +969,7 @@ const FitnessApp = () => {
         summary: response.metadata?.summary || null,
         duration: Number(response.duration ?? response.metadata?.duration ?? 0) || null,
         ...(schoolSegment ? { schoolSegment } : {}),
+        ...handoffFields(handoff),
       };
 
       setFitnessPlayQueue((previous) => append ? [...previous, queueItem] : [queueItem]);
@@ -973,8 +991,10 @@ const FitnessApp = () => {
   const playQueueLengthRef = useRef(0);
   playQueueLengthRef.current = fitnessPlayQueue.length;
   handlePlayFromUrlRef.current = handlePlayFromUrl;
-  const handleCastPlay = useCallback((plexId, { commandId } = {}) => {
-    logger.info('fitness-cast-play', { plexId, commandId });
+  const handleCastPlay = useCallback((plexId, { commandId, start = null, move = null } = {}) => {
+    logger.info('fitness-cast-play', { plexId, commandId, startSeconds: start?.startSeconds ?? null, moveId: move?.moveId ?? null });
+    // Where the item was on the screen it came from; handlePlayFromUrl reads it once.
+    castHandoffRef.current = start ? { plexId: String(plexId), start } : null;
     setActiveModule(null);
     setActiveCollection(null);
     setSelectedShow(null);
@@ -985,7 +1005,20 @@ const FitnessApp = () => {
     // keeps that effect quiet, so replace it directly.
     if (playQueueLengthRef.current > 0) handlePlayFromUrlRef.current?.(plexId);
   }, [logger, navigate]);
-  useFitnessCastReceiver({ deviceId: FLEET_DEVICE_ID, onPlay: handleCastPlay });
+
+  // Home and Back from a phone, and the move card's "it started over there": stop what
+  // plays, drop the queue and go to the menu. No voice-memo prompt: nobody is here to answer it.
+  const handleCastHome = useCallback((action) => {
+    logger.info('fitness-cast-home', { action, queued: playQueueLengthRef.current });
+    getPlayerQueueOpRegistry().dispatch({ op: 'stop' });
+    setFitnessPlayQueue([]);
+    setActiveModule(null);
+    setActiveCollection(null);
+    setSelectedShow(null);
+    setCurrentView('menu');
+    navigate('/fitness', { replace: true });
+  }, [logger, navigate]);
+  useFitnessCastReceiver({ deviceId: FLEET_DEVICE_ID, onPlay: handleCastPlay, onHome: handleCastHome });
 
   // `fitness.launch` arrives on the shared WS bus with just an episodeId — no
   // pre-fetched metadata — so it plays exactly like a manually-typed
@@ -1630,6 +1663,7 @@ const FitnessApp = () => {
   
   return (
     <MantineProvider theme={{ colorScheme: 'dark' }}>
+      <ScreenMoveProgress />
       <VolumeProvider>
         <FitnessProvider
           deviceId={FLEET_DEVICE_ID}

@@ -8,7 +8,7 @@ import { onMediaInfoFetched } from '../../../../../__capabilities/playback/brows
 import { wsService as defaultWsService } from '../../../services/WebSocketService.js';
 import {
   getMoveState, subscribeMove, PROGRAMME_MEDIA_SELECTOR,
-  noteOldCleared, noteFetchDone, noteFirstFrame, noteFirstFrameTimeout, finishReceiving,
+  noteOldCleared, noteFetchDone, noteFirstFrame, noteFirstFrameTimeout, finishReceiving, noteDuration, clockText,
   noteTargetFailed, releaseSource, abandonMove,
 } from './moveProgress.js';
 import './ScreenMoveProgress.css';
@@ -53,6 +53,7 @@ function useReceivingWatch(move, doc) {
       if (s.phase !== 'covering') return;
       for (const el of doc.querySelectorAll(PROGRAMME_MEDIA_SELECTOR)) {
         if (!isNew(el)) continue;
+        if (s.durationSec == null && Number.isFinite(el.duration) && el.duration > 0) noteDuration(moveId, el.duration);
         const playing = el.paused === false && (el.readyState ?? 0) >= 2;
         const t = Number(el.currentTime);
         if (!playing || !Number.isFinite(t)) { seen.delete(el); continue; }
@@ -131,6 +132,22 @@ function KindGlyph({ kind }) {
   );
 }
 
+/** Where in the item it is picked up: a bar with the place marked, "at 1:33 of 1:39:06". */
+function Timeline({ move }) {
+  if (move.startSeconds == null || move.startSeconds <= 0) return null;
+  const at = clockText(move.startSeconds);
+  const whole = move.durationSec != null ? clockText(move.durationSec) : null;
+  const pct = move.durationSec ? Math.min(100, (move.startSeconds / move.durationSec) * 100) : null;
+  return (
+    <div className="screen-move-card__timeline" data-testid="screen-move-timeline">
+      {pct != null && (
+        <div className="screen-move-card__track"><span style={{ width: `${pct}%` }} /><b style={{ left: `${pct}%` }} /></div>
+      )}
+      <div className="screen-move-card__place">{whole ? `Resuming at ${at} of ${whole}` : `Resuming at ${at}`}</div>
+    </div>
+  );
+}
+
 function ReceivingCard({ move }) {
   const from = move.sourceName ? `Moving from ${move.sourceName}` : 'Moving here';
   return (
@@ -148,7 +165,11 @@ function ReceivingCard({ move }) {
         : <div className="screen-move-card__plain"><KindGlyph kind={move.kind} /></div>}
       <div className="screen-move-card__text">
         {move.title && <div className="screen-move-card__title">{move.title}</div>}
-        <div className="screen-move-card__from">{from}</div>
+        <div className="screen-move-card__from">
+          <span className="screen-move-card__transit" aria-hidden="true"><i /><i /><i /></span>
+          {from}
+        </div>
+        <Timeline move={move} />
         <div className="screen-move-card__bar"><span /></div>
       </div>
     </div>
@@ -160,7 +181,10 @@ function SendingNote({ move }) {
   const text = move.status === 'failed' ? `Didn’t start on ${where}` : `Playing on ${where}`;
   return (
     <div className="screen-move-sending" data-testid="screen-move-sending" data-move-id={move.moveId} data-status={move.status} role="status">
-      <div className="screen-move-sending__text">{text}</div>
+      <div className="screen-move-sending__text">
+        {move.status !== 'failed' && <span className="screen-move-card__transit" aria-hidden="true"><i /><i /><i /></span>}
+        {text}
+      </div>
     </div>
   );
 }

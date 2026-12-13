@@ -10,6 +10,7 @@ import MenuStack from "../../../../../__app_modules/media/media/browser/menu.mjs
 import {menuSourceHost,resolveMenuSource,screenOwnership} from '../menuSourceHosts.js';
 import {TVActionDialog} from '../../participants/TVActionDialog.jsx';
 import { ScreenPlayer as Player } from '../publishers/ScreenPlayer.jsx';
+import { setPlaybackFit } from "../../../../../__capabilities/playback/browser/player/lib/playbackFit.js";
 import { getPlayerQueueOpRegistry } from "../../../../../__capabilities/playback/browser/contracts.mjs";
 import { usePlayerSessionBinding } from "../../../../../__capabilities/playback/browser/sessions.mjs";
 import AppContainer from '../../../modules/AppContainer/AppContainer.jsx';
@@ -378,6 +379,16 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
       // sound goes with it (screen/move/moveProgress.js).
       const moving = isMoveCommand(payload, deviceId);
       if (moving) beginReceiving(payload);
+      // What a move carries besides the position: the volume it was heard at and how
+      // the picture fits the screen, so the item sounds and looks the same here.
+      if (op === 'play-now') {
+        const volume = Number(payload.masterVolume);
+        if (payload.masterVolume != null && payload.masterVolume !== '' && Number.isFinite(volume)) {
+          setMasterVolume(Math.max(0, Math.min(100, volume)) / 100);
+          logger().info('media.queue-op.master-volume', { value: volume, moveId: payload.moveId ?? null });
+        }
+        if (payload.fit != null && payload.fit !== '') setPlaybackFit(payload.fit);
+      }
       if (getPlayerQueueOpRegistry().dispatch({ op, ...payload, ...resultCallbacks })) {
         logger().info('media.queue-op.dispatched', { op, contentId: payload.contentId, ...(moving ? { moveId: payload.moveId ?? null } : {}) });
         return;
@@ -414,15 +425,22 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
     }
 
     logger().debug('media.queue-op.unhandled', { op, contentId: payload?.contentId });
-  }, [showOverlay, dismissOverlay, isMediaDuplicate, itemActions, sessionSource, ensurePlaybackOwner, deviceId]);
+  }, [showOverlay, dismissOverlay, isMediaDuplicate, itemActions, sessionSource, ensurePlaybackOwner, deviceId, setMasterVolume]);
 
   // --- Remote shuffle / repeat / volume / playback speed (`config` command -> media:config-set) ---
   // Only the playback-config settings are handled here; shader and the session-control settings
   // (addOnly, endOfQueue, stopAfterCurrent) have their own paths and are ignored.
   const handleMediaConfigSet = useCallback((payload = {}) => {
     const { setting, value, commandId } = payload;
-    if (!['shuffle', 'repeat', 'volume', 'playbackRate'].includes(setting)) return;
+    if (!['shuffle', 'repeat', 'volume', 'playbackRate', 'fit'].includes(setting)) return;
     const fail = (code, error) => getActionBus().emit('command-handler-error', { commandId, code, error });
+    if (setting === 'fit') {
+      // How the picture meets the screen: a screen-wide style, so it needs no player.
+      if (!setPlaybackFit(value)) return fail('INVALID_VALUE', 'fit requires fit|zoom|fill');
+      logger().info('media.config-set.fit', { value });
+      getActionBus().emit('media:session-control-applied', { commandId });
+      return;
+    }
     if (setting === 'shuffle' && typeof value !== 'boolean') return fail('INVALID_VALUE', 'shuffle requires a boolean');
     if (setting === 'repeat' && !['off', 'one', 'all'].includes(value)) return fail('INVALID_VALUE', 'repeat requires off|one|all');
     if (setting === 'volume' && !Number.isFinite(Number(value))) return fail('INVALID_VALUE', 'volume requires a number');
@@ -807,6 +825,19 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
     return { atRoot, signature: JSON.stringify({ ...state, captures }) };
   }, []);
 
+  // Home's last resort: a page reload lands on the screen's home. Once per 30 s, so a
+  // screen that cannot reach its root cannot reload in a loop.
+  const reloadAsHome = useCallback((why, reason) => {
+    try {
+      const key = 'screen.home.reloadedAt';
+      const last = Number(window.sessionStorage?.getItem(key) || 0);
+      if (Date.now() - last < 30_000) { logger().warn('screen.home.reload-skipped', { why, reason }); return; }
+      window.sessionStorage?.setItem(key, String(Date.now()));
+    } catch (_) { /* storage blocked: reload anyway */ }
+    logger().warn('screen.home.reload', { why, reason });
+    window.location.reload();
+  }, []);
+
   const handleHome = useCallback((payload = {}) => {
     const reason = payload?.reason ?? 'press';
     // Home ends any move shown here (a move's own release has already ended it).
@@ -829,10 +860,16 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
       if (pipRef.current?.hasPip) pipRef.current.dismiss?.();
       if ((navDepthRef.current ?? 0) > 0) navRef.current?.reset?.();
       logger().info('screen.home.forced', { stopped, reason, before: left.signature });
+      // Still not at the root after closing everything by hand: reload, which is Home.
+      return new Promise((resolve) => setTimeout(resolve, 150)).then(() => {
+        if (!homeProbe().atRoot) reloadAsHome('stuck', reason);
+      });
     }).catch((error) => {
       logger().warn('screen.home.failed', { reason, error: error?.message });
+      // Home must always land: when the unwind itself fails, reload the page.
+      reloadAsHome('failed', reason);
     }).finally(() => { homeRunningRef.current = false; });
-  }, [homeProbe, dismissOverlay]);
+  }, [homeProbe, dismissOverlay, reloadAsHome]);
 
   // --- Overlay: show a registered widget by name ---
   const handleDisplayOverlay = useCallback((payload) => {

@@ -546,4 +546,23 @@ public class NowPlayingFrameTest {
         assertFalse(asking.contains("setLayoutParams"));
         assertTrue("asked once per item", asking.contains("descriptionFor"));
     }
+
+    /** ⋮'s Picture row: a screen showing a picture gets it, after volume; nothing else changes. */
+    @Test public void aScreensPictureRowComesAfterItsVolume() {
+        NowPlayingFrame.More m = new NowPlayingFrame.More();
+        m.screen = true; m.power = true; m.volume = true; m.picture = true;
+        assertEquals(Arrays.asList("stop-home", "power", "volume-down", "volume-up", "picture", "search"), NowPlayingFrame.moreRows(m));
+        m.picture = false;
+        assertFalse(NowPlayingFrame.moreRows(m).contains("picture"));
+    }
+
+    @Test public void theFitCyclesFitZoomFillAndWordsThem() {
+        assertEquals("zoom", NowPlayingFrame.nextFit(null));
+        assertEquals("zoom", NowPlayingFrame.nextFit("fit"));
+        assertEquals("fill", NowPlayingFrame.nextFit("zoom"));
+        assertEquals("fit", NowPlayingFrame.nextFit("fill"));
+        assertEquals("Fit", NowPlayingFrame.fitWord(null));
+        assertEquals("Zoom", NowPlayingFrame.fitWord("zoom"));
+        assertEquals("Fill", NowPlayingFrame.fitWord("fill"));
+    }
 }

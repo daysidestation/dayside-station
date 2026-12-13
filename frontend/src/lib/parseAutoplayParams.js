@@ -39,6 +39,9 @@ const CONFIG_KEYS = [
   // at a hand-off. Beside `playbackRate`, the phone's speed, and `paused` (the phone
   // was paused: the screen holds the item paused there) (player/lib/queueStart.js).
   'startSeconds', 'paused',
+  // What a move carries beside the position: the volume it was heard at (0..100, the
+  // screen's master) and how the picture fits the screen (fit|zoom|fill).
+  'masterVolume', 'fit',
   // A move (the phone's Move) to a screen woken by URL: the move card and its log
   // lines need the id and the source (shared/contracts/media/move.mjs).
   'moveId', 'moveFrom', 'moveFromName',

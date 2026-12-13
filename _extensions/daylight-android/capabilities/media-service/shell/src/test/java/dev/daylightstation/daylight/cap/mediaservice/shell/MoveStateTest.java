@@ -112,6 +112,21 @@ public class MoveStateTest {
         assertEquals(21_000, m.confirmedMs());
     }
 
+    /** The handed item plays on the target at a place the hand-off does not explain: it landed, say so after a moment. */
+    @Test public void theHandedItemPlayingElsewhereInItStillLandsTheMove() {
+        MoveState m = officeToTablet(978_400, false);
+        m.sending();
+        m.sent(true, "");
+        now += 3_000;
+        assertFalse("not at once: it may still be seeking", m.report("plex:643870", "playing", 0));
+        assertFalse("another item never lands it", m.report("plex:1", "playing", 978_400));
+        now += MoveState.PLAYING_ELSEWHERE_MS;
+        assertFalse("another item never lands it", m.report("plex:1", "playing", 978_400));
+        assertFalse("not while it only loads", m.report("plex:643870", "buffering", 0));
+        assertTrue(m.report("plex:643870", "playing", 0));
+        assertEquals(MoveState.Phase.CONFIRMED, m.phase());
+    }
+
     /** Confirmed only by the same content id, playing, near the handed-off start. */
     @Test public void confirmMatchesTheContentIdAndPlaying() {
         MoveState m = officeToTablet(978_400, false);

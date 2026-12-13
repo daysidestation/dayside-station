@@ -5,7 +5,7 @@ import { buildErrorBody, ERROR_CODES } from '#shared-contracts/media/errors.mjs'
 import { validateHandoffCommandAck, validateHandoffParams } from '#shared-contracts/media/handoff.mjs';
 import { validateSessionSnapshot } from '#shared-contracts/media/shapes.mjs';
 import { buildCommandEnvelope, validateCommandEnvelope } from '#shared-contracts/media/envelopes.mjs';
-import { TRANSPORT_ACTIONS, QUEUE_OPS, REPEAT_MODES, INPUT_ACTIONS, INPUT_DIRECTIONS, isTransportAction, isPlaybackRate, isKeepMusicParam, isQueueOp, isRepeatMode, isInputAction, isInputDirection } from '#shared-contracts/media/commands.mjs';
+import { TRANSPORT_ACTIONS, QUEUE_OPS, REPEAT_MODES, INPUT_ACTIONS, INPUT_DIRECTIONS, isTransportAction, isPlaybackRate, isKeepMusicParam, isQueueOp, isRepeatMode, isInputAction, isInputDirection, FIT_MODES, isFitMode } from '#shared-contracts/media/commands.mjs';
 import { END_OF_QUEUE_MODES, isEndOfQueueMode, validateSessionActionParams } from '#shared-contracts/media/sessionControls.mjs';
 import { normalizePlaybackQuality, normalizePlaybackQualityChange } from '#shared-contracts/media/playbackQuality.mjs';
 import { pickMoveParams } from '#shared-contracts/media/move.mjs';
@@ -671,6 +671,15 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
       return res.status(400).json(buildErrorBody({ error: 'level must be an integer between 0 and 100' }));
     }
     return mapCommand(await sessionService.config(req.params.deviceId, { setting: 'volume', value: level, commandId }), res);
+  }));
+
+  // How the picture meets the screen: fit (letterbox), zoom (crop to fill), fill (stretch).
+  router.put('/:deviceId/session/fit', asyncHandler(async (req, res) => {
+    if (!requireSessions(sessionService, res)) return;
+    const { mode, commandId } = req.body || {};
+    if (!nonEmpty(commandId)) return res.status(400).json(buildErrorBody({ error: 'commandId required (non-empty string)' }));
+    if (!isFitMode(mode)) return res.status(400).json(buildErrorBody({ error: `mode must be one of: ${FIT_MODES.join(', ')}` }));
+    return mapCommand(await sessionService.config(req.params.deviceId, { setting: 'fit', value: mode, commandId }), res);
   }));
 
   // Playback speed on a screen (the peek / remote speed control).

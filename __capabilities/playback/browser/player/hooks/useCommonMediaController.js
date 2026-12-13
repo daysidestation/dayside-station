@@ -1325,10 +1325,15 @@ export function useCommonMediaController({
         // Do not consult or mutate process-wide resume/sticky caches here.
         startTime = null;
       } else if (isEffectiveInitial) {
-        const shouldApplyStart = (duration > (12 * 60) || isVideo);
+        // A place a move or a hand-off carried is applied whatever the item is: the saved-resume rules
+        // below (only video and 12-minute audio resume; nearly finished starts over) are for a place
+        // the screen found for itself. A 67 s track handed over at 56 s started at 0, the phone never
+        // saw it at the place it handed over, and said it did not start (2026-12-12).
+        const handedOff = meta?.handedOff === true;
+        const shouldApplyStart = (duration > (12 * 60) || isVideo || handedOff);
         startTime = shouldApplyStart ? start : 0;
 
-        if (duration > 0 && startTime > 0 && !segment) {
+        if (duration > 0 && startTime > 0 && !segment && !handedOff) {
           const progressPercent = (startTime / duration) * 100;
           const secondsRemaining = duration - startTime;
           if (progressPercent > 95 || secondsRemaining < 30) {

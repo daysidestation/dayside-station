@@ -60,7 +60,7 @@ const escapes = () => {
 };
 
 describe('ScreenActionHandler: home', () => {
-  beforeEach(() => { resetActionBus(); logs.length = 0; nav = null; });
+  beforeEach(() => { resetActionBus(); logs.length = 0; nav = null; window.sessionStorage.clear(); });
 
   it('unwinds a nested menu to its root in one press', async () => {
     const view = render(<Screen />);
@@ -139,6 +139,23 @@ describe('ScreenActionHandler: home', () => {
       await waitFor(() => expect(homeLog()).toEqual([{ levels: 1, stopped: 'root', reason: 'reset' }]));
       expect(view.queryByTestId('menu-stack')).toBeNull();
       expect(reload).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(window, 'location', { configurable: true, value: original });
+    }
+  });
+  it('reloads the page when the unwind itself fails, and not twice within 30 s', async () => {
+    const reload = vi.fn();
+    const original = window.location;
+    Object.defineProperty(window, 'location', { configurable: true, value: { ...original, reload } });
+    try {
+      render(<Screen />);
+      vi.spyOn(getActionBus(), 'captureCount').mockImplementation(() => { throw new Error('probe broke'); });
+      act(() => { getActionBus().emit('home', {}); });
+      await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+      expect(logs.some(l => l.event === 'screen.home.failed')).toBe(true);
+      act(() => { getActionBus().emit('home', {}); });
+      await waitFor(() => expect(logs.some(l => l.event === 'screen.home.reload-skipped')).toBe(true));
+      expect(reload).toHaveBeenCalledTimes(1);
     } finally {
       Object.defineProperty(window, 'location', { configurable: true, value: original });
     }

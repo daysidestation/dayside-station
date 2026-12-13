@@ -826,6 +826,13 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
       }
     }
 
+    // A move or a hand-off from another screen says where the item was; that wins over
+    // the saved place, and over whether the item is of a kind that resumes at all.
+    const handedSeconds = Number(currentItem.handoffSeconds);
+    if (currentItem.handoffSeconds != null && Number.isFinite(handedSeconds) && handedSeconds >= 0) {
+      resumeSeconds = handedSeconds;
+    }
+
     if (resumeSeconds && totalDuration) {
       resumeSeconds = Math.min(resumeSeconds, totalDuration);
     }

@@ -10,6 +10,7 @@ import {
   isInputAction,
   isInputDirection,
   isRepeatMode,
+  isFitMode,
   TRANSPORT_INTENTS,
   isPlaybackRate,
 } from './commands.mjs';
@@ -187,6 +188,9 @@ function validateCommandParams(command, params, errors) {
         if (p.value !== null && !isStr(p.value)) {
           errors.push('params.value: shader requires string or null');
         }
+        break;
+      case 'fit':
+        if (!isFitMode(p.value)) errors.push('params.value: fit requires enum (fit|zoom|fill)');
         break;
       case 'volume':
         if (!isIntInRange(p.value, 0, 100)) {

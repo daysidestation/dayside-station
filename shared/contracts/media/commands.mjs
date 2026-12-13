@@ -38,7 +38,13 @@ export const QUEUE_OPS = Object.freeze([
 // (RQ-PLAY-10, RQ-STEER-19, RQ-STEER-20); see sessionControls.mjs.
 export const CONFIG_SETTINGS = Object.freeze([
   'shuffle', 'repeat', 'shader', 'volume', 'playbackRate', 'addOnly', 'endOfQueue', 'stopAfterCurrent',
+  // How a picture meets the screen: fit (whole picture, bars where shapes differ),
+  // zoom (fills the screen, edges cropped), fill (stretched to the screen).
+  'fit',
 ]);
+
+export const FIT_MODES = Object.freeze(['fit', 'zoom', 'fill']);
+export const isFitMode = (v) => FIT_MODES.includes(v);
 
 // Playback speed a remote may set on a screen (the Player's own range). The
 // config setting `playbackRate` takes any number in range; the transport

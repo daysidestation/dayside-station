@@ -35,7 +35,9 @@ final class ScreenRemote {
     private static final Pattern TRANSPORT = Pattern.compile("play|pause|stop|seekAbs|seekRel|skipNext|skipPrev|rate");
     private static final Pattern QUEUE_OP = Pattern.compile("jump|remove|clear|reorder");
     private static final Pattern REPEAT = Pattern.compile("off|one|all");
-    private static final Pattern INPUT = Pattern.compile("navigate|select|escape");
+    private static final Pattern INPUT = Pattern.compile("navigate|select|escape|home");
+    /** How the picture meets the screen: fit (whole picture), zoom (fills, edges cropped), fill (stretched). */
+    private static final Pattern FIT = Pattern.compile("fit|zoom|fill");
     private static final Pattern DIRECTION = Pattern.compile("up|down|left|right");
     /** A Move's one id (a UUID), on the hand-off load to the target and the pause to the source, so every surface logs it. */
     static final Pattern MOVE_ID = Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
@@ -433,6 +435,14 @@ final class ScreenRemote {
                 put = true;
                 break;
             }
+            case "fit": {
+                String mode = request.optString("mode", "");
+                if (!FIT.matcher(mode).matches()) throw new IllegalArgumentException("fit mode");
+                body.put("mode", mode);
+                path = "/fit";
+                put = true;
+                break;
+            }
             case "volume": {
                 int level = request.getInt("level");
                 if (level < 0 || level > 100) throw new IllegalArgumentException("volume level");
@@ -442,7 +452,7 @@ final class ScreenRemote {
                 break;
             }
             case "input": {
-                // A D-pad press for a screen-framework screen: up, down, left, right, OK, Back.
+                // A D-pad press for a screen: up, down, left, right, OK, Back, and Home (Stop and go home sends it).
                 String action = request.optString("action", "");
                 if (!INPUT.matcher(action).matches()) throw new IllegalArgumentException("input action");
                 body.put("action", action);
@@ -592,6 +602,14 @@ final class ScreenRemote {
         if (request.has("playbackRate")) q.append("&playbackRate=").append(number(request, "playbackRate", 0.5, 3.0));
         // A paused phone: the screen holds the item paused there.
         if (request.optBoolean("paused", false)) q.append("&paused=1");
+        // What a Move carries beside the place: the screen's volume it was heard at (0 to 100) and how the picture
+        // fit that screen, so it sounds and looks the same where it lands.
+        if (request.has("masterVolume")) q.append("&masterVolume=").append(Math.round(Double.parseDouble(number(request, "masterVolume", 0, 100))));
+        String fit = request.optString("fit", "");
+        if (!fit.isEmpty()) {
+            if (!FIT.matcher(fit).matches()) throw new IllegalArgumentException("fit");
+            q.append("&fit=").append(fit);
+        }
         // A Move replaces the target's queue: the screen's play-now with clearRest drops what it had (its Player reads
         // the item's queue from /queue and replaces its own), never puts the moved item in front of it.
         if (request.optBoolean("replace", false)) q.append("&clearRest=true");

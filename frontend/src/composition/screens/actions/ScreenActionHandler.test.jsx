@@ -370,6 +370,33 @@ describe('ScreenActionHandler', () => {
       unmount();
     });
 
+    it('applies fit without a player, and refuses a value that is not a fit mode', () => {
+      const errors = [];
+      getActionBus().subscribe('command-handler-error', (e) => errors.push(e));
+      const applied = [];
+      getActionBus().subscribe('media:session-control-applied', (e) => applied.push(e.commandId));
+      const { unmount } = mountHandler();
+      act(() => getActionBus().emit('media:config-set', { setting: 'fit', value: 'zoom', commandId: 'f1' }));
+      expect(document.documentElement.getAttribute('data-playback-fit')).toBe('zoom');
+      expect(applied).toEqual(['f1']);
+      act(() => getActionBus().emit('media:config-set', { setting: 'fit', value: 'stretch', commandId: 'f2' }));
+      expect(errors.map((e) => [e.commandId, e.code])).toEqual([['f2', 'INVALID_VALUE']]);
+      expect(document.documentElement.getAttribute('data-playback-fit')).toBe('zoom');
+      act(() => getActionBus().emit('media:config-set', { setting: 'fit', value: 'fit', commandId: 'f3' }));
+      unmount();
+    });
+
+    it('a play-now that carries fit sets it, so a moved picture looks the same', () => {
+      const owner = vi.fn();
+      getPlayerQueueOpRegistry().register(owner);
+      const { unmount } = mountHandler();
+      act(() => getActionBus().emit('media:queue-op', { op: 'play-now', contentId: 'plex:1', fit: 'fill', commandId: 'm1' }));
+      expect(document.documentElement.getAttribute('data-playback-fit')).toBe('fill');
+      expect(owner).toHaveBeenCalledWith(expect.objectContaining({ op: 'play-now', contentId: 'plex:1' }));
+      act(() => getActionBus().emit('media:config-set', { setting: 'fit', value: 'fit', commandId: 'f4' }));
+      unmount();
+    });
+
     it('leaves other settings (shader, session flags) alone, and rejects a bad value or a missing owner', () => {
       const owner = vi.fn();
       const errors = [];

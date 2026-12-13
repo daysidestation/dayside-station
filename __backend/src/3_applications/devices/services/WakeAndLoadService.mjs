@@ -111,6 +111,9 @@ function itemActionParams(contentQuery) {
 const BRIEF_SUBSCRIBE_TIMEOUT_MS = 30_000;
 const BRIEF_SUBSCRIBE_POLL_MS = 500;
 
+/** How long a loaded move is remembered, so a retry of it is recognised. */
+const RECENT_MOVE_MS = 2 * 60_000;
+
 const STEPS = ['power', 'verify', 'volume', 'prepare', 'prewarm', 'load', 'playback'];
 // Origin of a dispatch no caller named (HA buttons, schedules, triggers).
 const AUTOMATION_ORIGIN = Object.freeze({ kind: 'routine', name: 'Automation' });
@@ -166,6 +169,8 @@ export class WakeAndLoadService {
   /** deviceId -> the ticket of the newest load requested for it (newest wins) */
   #latestRequest = new Map();
   #dispatchCorrelation = new Map();
+  /** `deviceId|moveId` -> { at, result } of a move that already loaded: a phone's retry of it must not load twice */
+  #recentMoves = new Map();
   #contentRequiresCamera;
 
   constructor(deps) {
@@ -217,11 +222,26 @@ export class WakeAndLoadService {
    */
   async execute(deviceId, query = {}, options = {}) {
     // Newest wins per screen: every caller with a title registers as the latest request.
+    // A phone that gave up waiting sends the same move again (same moveId). If the first one
+    // loaded, answer with its result: loading twice restarts the item and left the phone
+    // playing it too (2026-12-12, a slow tablet answered 0.15 s after the phone's 20 s limit).
+    const moveKey = isMoveId(query?.moveId) ? `${deviceId}|${query.moveId}` : null;
+    if (moveKey) {
+      const now = this.#clock.now();
+      for (const [key, seen] of this.#recentMoves) if (now - seen.at > RECENT_MOVE_MS) this.#recentMoves.delete(key);
+      const loaded = this.#recentMoves.get(moveKey);
+      if (loaded) {
+        this.#logger.info?.('wake-and-load.move-repeated', { deviceId, moveId: query.moveId, firstDispatchId: loaded.result?.dispatchId ?? null });
+        return { ...loaded.result, repeated: true };
+      }
+    }
     const ticket = query.play != null ? { play: String(query.play), intent: loadIntent(query) } : null;
     const previous = this.#latestRequest.get(deviceId) ?? null;
     if (ticket) this.#latestRequest.set(deviceId, ticket);
     try {
-      return await this.#admit(deviceId, query, options, ticket, previous);
+      const result = await this.#admit(deviceId, query, options, ticket, previous);
+      if (moveKey && result?.ok === true && !result.superseded) this.#recentMoves.set(moveKey, { at: this.#clock.now(), result });
+      return result;
     } finally {
       if (ticket && this.#latestRequest.get(deviceId) === ticket) this.#latestRequest.delete(deviceId);
     }

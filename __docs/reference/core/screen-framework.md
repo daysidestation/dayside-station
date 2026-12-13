@@ -464,6 +464,8 @@ difference from pressing Back by hand at the root: Home never sends that extra p
 the escape chain's `idle` step (`do: reload`) never runs from Home (its `escape` carries
 `{home: true}` and the idle step skips it).
 
+**Home always lands (2026-12-13).** If, after closing everything by hand, the screen is still not at its root (`screen.home.reload` `why: stuck`), or the unwind itself throws (`screen.home.failed`, then `screen.home.reload` `why: failed`), the page reloads: a reload is Home. Once per 30 s per tab (`sessionStorage` `screen.home.reloadedAt`; `screen.home.reload-skipped`), so a screen that cannot reach its root cannot reload in a loop. The phone's Stop and Home both send the `home` input; the Android payload's input allow-list (`ScreenRemote.INPUT`) refused it until 2026-12-13, so no Home press from the phone ever left it (`remote.command` `action: home`, `status: 0`, `ms` 0 to 1) while Back (`escape`) went through.
+
 A screen whose root layout is an app that holds `escape` for its own levels (a modal app
 using `useScopedRemoteControls` without an overlay) is "at root" for Home: Home does not
 walk the app's own internal levels.
@@ -515,6 +517,46 @@ Home press does (`home {reason: 'move'}`, `screen.home`), which closes the playe
 paused. Pressing Play here, closing the player (Back) or Home ends the move on this screen. A status without
 a `moveId` counts only when it is live (not a replay) and about the same item. A
 phone can also release the source itself with an `input` `home`.
+
+**What a move carries (2026-12-13).** Beside the place (`startSeconds`), speed and
+pause, a move from a screen carries the volume it was heard at (`masterVolume`, 0 to
+100: the screen master, the same dial as the config `volume` setting) and how its picture
+fit that screen (`fit`). The receiving screen applies both when it takes the `play-now`
+(`ScreenActionHandler`; `masterVolume` and `fit` are `parseAutoplayParams` `CONFIG_KEYS`,
+so a screen woken by URL gets them too). The card shows where the item is picked up,
+"Resuming at 23:46 of 1:39:06" with a marked track once the new player knows the
+length, and dots moving along the "Moving from" line (the sender's "Playing on" has
+them too).
+
+A place that was handed over is applied whatever the item is. The saved-resume rules in
+`useCommonMediaController` (audio under 12 minutes starts over; an item past 95%, or
+with under 30 s left, starts over) do not apply to it: `withLoadStart` marks the item
+`handedOff`. A 67 s track handed over at 56 s started at 0 on 2026-12-12, so the phone,
+which looks for the item near 56 s, never saw it land and said it did not start while it
+played.
+
+The server answers a repeat of a move that already loaded from the first load
+(`wake-and-load.move-repeated`, 2 min per screen and `moveId`): a phone that gave up
+waiting and sent the same move again does not load it twice.
+
+**The garage display** (the fitness app, not a screen-framework screen) takes the same
+commands through `useFitnessCastReceiver`: `play-now` with its place, speed, volume and
+fit; transport (play, pause, stop, seek, speed) on the foreground Player through the same
+queue-op registry; `input` `home` and `escape` (Home stops the player, empties the queue
+and goes to the menu, with no voice-memo prompt); the `volume` and `fit` settings. It
+mounts the same move card. Its power comes from `device_control` on `garage-tv` in
+`devices.yml` (`script.garage_tv_on`, `script.garage_tv_off`, `binary_sensor.garage_tv_state`;
+the on script retries for up to 21 s, so `powerOnWaitOptions.timeoutMs` is 40000).
+
+### Picture fit
+
+`fit` is a config setting (`PUT /device/:id/session/fit {mode}`, `config` `fit`):
+`fit` (the whole picture, bars where the shapes differ; the default), `zoom` (fills the
+screen, edges cropped) and `fill` (stretched). One value per screen, kept in
+`localStorage` (`playback.fit`) and on `<html data-playback-fit>`; `playbackFit.scss`
+does the rest, so a Player needs no prop. The phone's ⋮ sheet has a Picture row on a
+screen showing a video: each tap goes to the next mode and the phone remembers it per
+screen, so a Move carries it to the next one.
 
 **Android kiosk idle close.** A kiosk window with `webview.closeIdleSec` closed
 itself mid-move on 2026-12-11: the receiving tablet was silent while the new item

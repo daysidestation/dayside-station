@@ -86,7 +86,9 @@ export function withLoadStart(items, startIndex, { startItem = null, startSecond
   const out = items.slice();
   out[startIndex] = {
     ...target,
-    ...(startSeconds != null ? { seconds: startSeconds, resume: false } : {}),
+    // `handedOff`: the place is the one it was handed over at, so the start-time rules for a saved
+    // resume (short audio, nearly finished) do not drop it (useCommonMediaController).
+    ...(startSeconds != null ? { seconds: startSeconds, resume: false, handedOff: true } : {}),
     ...(playbackRate != null ? { loadPlaybackRate: playbackRate } : {}),
     ...(paused ? { loadPaused: true } : {}),
   };

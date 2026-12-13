@@ -55,14 +55,14 @@ describe('withLoadStart', () => {
 
   it('starts the start item at the hand-off position and pins its speed', () => {
     const out = withLoadStart(items, 1, { startItem: 'plex:2', startSeconds: 978, playbackRate: 2 });
-    expect(out[1]).toEqual({ contentId: 'plex:2', seconds: 978, resume: false, loadPlaybackRate: 2 });
+    expect(out[1]).toEqual({ contentId: 'plex:2', seconds: 978, resume: false, handedOff: true, loadPlaybackRate: 2 });
     expect(out[0]).toBe(items[0]);
     expect(out[2]).toBe(items[2]);
     expect(items[1]).toEqual({ contentId: 'plex:2' });
   });
   it('only the start item gets the position: the rest start where they would', () => {
     const out = withLoadStart(items, 0, { startSeconds: 30, playbackRate: null });
-    expect(out[0]).toEqual({ contentId: 'plex:1', seconds: 30, resume: false });
+    expect(out[0]).toEqual({ contentId: 'plex:1', seconds: 30, resume: false, handedOff: true });
     expect(out[1]).toBe(items[1]);
   });
   it('a speed alone leaves the position to the item', () => {
@@ -71,7 +71,7 @@ describe('withLoadStart', () => {
   });
   it('a paused hand-off holds the start item paused there', () => {
     const out = withLoadStart(items, 0, { startSeconds: 30, playbackRate: 2, paused: true });
-    expect(out[0]).toEqual({ contentId: 'plex:1', seconds: 30, resume: false, loadPlaybackRate: 2, loadPaused: true });
+    expect(out[0]).toEqual({ contentId: 'plex:1', seconds: 30, resume: false, handedOff: true, loadPlaybackRate: 2, loadPaused: true });
   });
   it('changes nothing when the start item is not the one named, or nothing was asked', () => {
     expect(withLoadStart(items, 0, { startItem: 'plex:2', startSeconds: 5, playbackRate: 2 })).toBe(items);

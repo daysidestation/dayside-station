@@ -18,4 +18,50 @@ describe('interpretCastCommand', () => {
     expect(interpretCastCommand(cmd({ op: 'add', contentId: 'plex:1' }), 'garage-tv').reject.code).toBe('UNSUPPORTED');
     expect(interpretCastCommand(cmd({ op: 'play-now', contentId: 'youtube:abc' }), 'garage-tv').reject.code).toBe('UNSUPPORTED_SOURCE');
   });
+
+  it('carries where a moved item was, its speed, volume and fit, and the move that brought it', () => {
+    const decision = interpretCastCommand(cmd({
+      op: 'play-now', contentId: 'plex:775444', startSeconds: 136.2, playbackRate: 1.25, paused: true,
+      masterVolume: 35, fit: 'zoom', moveId: '7ce1afa9-3aa1-4e8f-8cc9-2e4c3493adcc', moveFrom: 'tablet', moveFromName: 'Tablet',
+    }), 'garage-tv');
+    expect(decision.play).toBe('775444');
+    expect(decision.start).toEqual({ startSeconds: 136.2, playbackRate: 1.25, paused: true, masterVolume: 35, fit: 'zoom' });
+    expect(decision.move).toMatchObject({ moveId: '7ce1afa9-3aa1-4e8f-8cc9-2e4c3493adcc', moveFrom: 'tablet', moveFromName: 'Tablet', startSeconds: 136.2, contentId: 'plex:775444' });
+  });
+
+  it('drops a start that is out of range instead of failing the play', () => {
+    const decision = interpretCastCommand(cmd({ op: 'play-now', contentId: 'plex:1', startSeconds: -5, playbackRate: 99, fit: 'stretch' }), 'garage-tv');
+    expect(decision).toEqual({ play: '1' });
+  });
+
+  it('takes the transport the phone shows', () => {
+    const t = (params) => interpretCastCommand(cmd(params, { command: 'transport' }), 'garage-tv');
+    expect(t({ action: 'pause' })).toEqual({ transport: { op: 'pause' } });
+    expect(t({ action: 'play' })).toEqual({ transport: { op: 'play' } });
+    expect(t({ action: 'stop' })).toEqual({ transport: { op: 'stop' } });
+    expect(t({ action: 'seekAbs', value: 600 })).toEqual({ transport: { op: 'seek-abs', value: 600 } });
+    expect(t({ action: 'seekRel', value: -10 })).toEqual({ transport: { op: 'seek-rel', value: -10 } });
+    expect(t({ action: 'rate', value: 1.5 })).toEqual({ transport: { op: 'set-rate', value: 1.5 } });
+    expect(t({ action: 'skipNext' }).reject.code).toBe('UNSUPPORTED');
+  });
+
+  it('a pause that carries a move id says where it went', () => {
+    const d = interpretCastCommand(cmd({ action: 'pause', moveId: 'm-1', moveTo: 'tablet', moveToName: 'Tablet' }, { command: 'transport' }), 'garage-tv');
+    expect(d.transport.move).toEqual({ moveId: 'm-1', moveTo: 'tablet', moveToName: 'Tablet' });
+  });
+
+  it('takes Home and Back, refuses the D-pad', () => {
+    const i = (action, extra = {}) => interpretCastCommand(cmd({ action, ...extra }, { command: 'input' }), 'garage-tv');
+    expect(i('home')).toEqual({ input: 'home' });
+    expect(i('escape')).toEqual({ input: 'escape' });
+    expect(i('select').reject.code).toBe('UNSUPPORTED');
+    expect(i('navigate', { direction: 'up' }).reject.code).toBe('UNSUPPORTED');
+  });
+
+  it('takes volume and fit, refuses other settings', () => {
+    const c = (setting, value) => interpretCastCommand(cmd({ setting, value }, { command: 'config' }), 'garage-tv');
+    expect(c('volume', 40)).toEqual({ config: { setting: 'volume', value: 40 } });
+    expect(c('fit', 'fill')).toEqual({ config: { setting: 'fit', value: 'fill' } });
+    expect(c('shuffle', true).reject.code).toBe('UNSUPPORTED');
+  });
 });

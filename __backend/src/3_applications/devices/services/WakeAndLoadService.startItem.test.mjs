@@ -90,10 +90,11 @@ describe('WakeAndLoadService: a queue begun at an item', () => {
     expect(progress.every((m) => m.moveId === 'mv-42')).toBe(true);
 
     eventBus.getTopicSubscriberCount.mockReturnValue(0);
-    await svc.execute('tv', { ...move }, { dispatchId: 'cold' });
+    // A second move of the same item (a repeat of mv-42 is answered from the first load).
+    await svc.execute('tv', { ...move, moveId: 'mv-43' }, { dispatchId: 'cold' });
     const coldQuery = device.loadContent.mock.calls.at(-1)[1];
     expect(autoplayToAction(parseAutoplayParams(`?${new URLSearchParams({ ...coldQuery, dispatchId: 'cold' })}`, AUTOPLAY_ACTIONS)).payload)
-      .toMatchObject({ contentId: 'youtube:V-pMq-Grr0A', moveId: 'mv-42', moveFrom: 'office-tv', startSeconds: '1426.3' });
+      .toMatchObject({ contentId: 'youtube:V-pMq-Grr0A', moveId: 'mv-43', moveFrom: 'office-tv', startSeconds: '1426.3' });
   });
 });
 
