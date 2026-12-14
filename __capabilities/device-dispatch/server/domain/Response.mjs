@@ -29,10 +29,10 @@ export const Response = {
    * @param {string} [a.end]
    * @param {string} [a.endLocation]
    */
-  content({ target, expression, posture, location, end, endLocation } = {}) {
+  content({ target, expression, posture, location, end, endLocation, phoneContentSource } = {}) {
     if (!target) throw new ValidationError('Response.content target required', { code: 'RESPONSE_CONTENT_TARGET' });
     if (!expression || !expression.contentId) throw new ValidationError('Response.content expression.contentId required', { code: 'RESPONSE_CONTENT_EXPR' });
-    return Object.freeze({ kind: 'content', target, expression, posture: posture || 'authoritative', location, end, endLocation });
+    return Object.freeze({ kind: 'content', target, expression, posture: posture || 'authoritative', location, end, endLocation, ...(phoneContentSource ? { phoneContentSource } : {}) });
   },
 
   /** @param {{target:string, op:'open'|'clear', path?:string, params?:Object}} a */

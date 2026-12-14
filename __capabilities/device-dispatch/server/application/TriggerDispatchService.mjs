@@ -110,6 +110,8 @@ export class TriggerDispatchService {
     // interceptor handed to composition can both be right while nothing
     // connects them, and the book simply plays.
     contentInterceptors = [],
+    phoneTargetAvailable = null,
+    phoneControl = null,
     endpointGateway = null,
     learnerActions = null,
     // D9 — told about every NFC tap that resolved to nothing, alongside the
@@ -141,7 +143,7 @@ export class TriggerDispatchService {
     this.#contentIdResolver = contentIdResolver;
     // #deps is an explicit whitelist, not a spread of the constructor args —
     // a dep that is not named here never reaches responseHandlers.
-    this.#deps = { wakeAndLoadService, actuationGateway: assertTriggerActuationGateway(actuationGateway || unavailableActuationGateway), contentDispatcher, contentInterceptors, endpointGateway, learnerActions, createDispatchId, logger };
+    this.#deps = { wakeAndLoadService, actuationGateway: assertTriggerActuationGateway(actuationGateway || unavailableActuationGateway), contentDispatcher, contentInterceptors, endpointGateway, learnerActions, createDispatchId, logger, phoneTargetAvailable, phoneControl };
     this.#tagWriter = tagWriter;
     this.#onUnknownTag = onUnknownTag;
     this.#locationLabel = typeof locationLabel === 'function' ? locationLabel : null;
@@ -336,7 +338,8 @@ export class TriggerDispatchService {
     // concurrent in-flight retries are debounced; success refreshes the key
     // at end (extending the lockout slightly post-success); failure deletes
     // it so the user can retry immediately. dryRun bypasses entirely.
-    const debounceKey = `${location}:${modality}:${normalizedValue}`;
+    const dialId = modality === 'phone' && typeof options.phoneDialId === 'string' ? options.phoneDialId : null;
+    const debounceKey = JSON.stringify([location, modality, dialId, normalizedValue]);
     if (!options.dryRun) {
       const { debounced, sinceMs } = this.#debounce.check(debounceKey, startedAt);
       if (debounced) {
@@ -474,10 +477,27 @@ export class TriggerDispatchService {
     // room's `livingroom-tv` is the one guarded target — so the tap whose whole
     // promise is that it changes nothing disabled a TV safety automation for 90
     // seconds. A refusal must not reach Home Assistant.
-    if (response.kind === 'content') this.#suppressGuardForTarget(target, dispatchId);
+    const notifyPhone = (observer, event) => {
+      if (typeof observer !== 'function') return;
+      const failed = () => this.#logger.warn?.('trigger.phone.feedback_failed', { dispatchId });
+      try {
+        Promise.resolve(observer(event)).catch(failed);
+      } catch {
+        failed();
+      }
+    };
+    if (modality === 'phone') {
+      notifyPhone(options.onPhoneResolved, { dispatchId, target, kind: response.kind, action: logAction });
+    }
 
     try {
-      const dispatchResult = await dispatchResponse({ ...response, dispatchId }, this.#deps);
+      const dispatchResult = await dispatchResponse({ ...response, dispatchId, ...(dialId ? { requirePlaybackConfirmation: true } : {}) }, {
+        ...this.#deps,
+        beforeContentLoad: (device, id) => this.#suppressGuardForTarget(device, id),
+        onPhoneContentFound: modality === 'phone' && typeof options.onPhoneContentFound === 'function'
+          ? () => notifyPhone(options.onPhoneContentFound, { dispatchId })
+          : undefined,
+      });
       const elapsedMs = this.#clock() - startedAt;
       // A handler that ANSWERS instead of throwing can still have failed, and
       // the release-on-failure below is reachable only by a thrown error. So a
@@ -487,9 +507,12 @@ export class TriggerDispatchService {
       // it asked for is swallowed with the handler never invoked.
       if (dispatchResult?.retryable) this.#debounce.delete(debounceKey);
       else this.#debounce.set(debounceKey, this.#clock());
-      this.#logger.info?.('trigger.fired', { ...baseLog, action: logAction, target, ok: true, elapsedMs });
-      this.#emit(location, modality, { ...summary, ok: true });
-      return { ok: true, ...summary, ...phoneFields, dispatch: dispatchResult, elapsedMs };
+      const phoneOutcome = modality === 'phone'
+        ? { phoneOutcome: classifyPhoneOutcome(response, dispatchResult) }
+        : {};
+      this.#logger.info?.('trigger.fired', { ...baseLog, action: logAction, target, ok: true, ...phoneOutcome, elapsedMs });
+      this.#emit(location, modality, { ...summary, ok: true, ...phoneOutcome });
+      return { ok: true, ...summary, ...phoneFields, ...phoneOutcome, dispatch: dispatchResult, elapsedMs };
     } catch (err) {
       const elapsedMs = this.#clock() - startedAt;
       // On failure, ensure no debounce entry persists — user should be
@@ -652,3 +675,11 @@ export class TriggerDispatchService {
 }
 
 export default TriggerDispatchService;
+
+function classifyPhoneOutcome(response, result) {
+  if (result?.cancelled) return { status: 'refused', reason: 'cancelled' };
+  if (result?.refused || result?.ok === false || result?.claimed || result?.ok !== true) {
+    return { status: 'refused', reason: result?.reason ?? result?.refusal ?? result?.code ?? 'delivery_failed' };
+  }
+  return { status: response.kind === 'phone-control' ? 'executed' : 'delivered' };
+}

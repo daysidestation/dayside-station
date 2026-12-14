@@ -27,12 +27,55 @@ const DEFAULT_GAP_PT = 8;
 /** Space between a section rule and the title beneath it, in points. */
 const DEFAULT_DIVIDER_GAP_PT = 9;
 
+function planRows(count, cols, itemLayout) {
+  const rows = [];
+  let row;
+  for (let index = 0; index < count; index += 1) {
+    const hint = itemLayout?.[index];
+    if (!row || row.fullWidth || row.indices.length === cols || hint?.fullWidth || hint?.gapBeforePt > 0) {
+      row = {
+        indices: [], fullWidth: hint?.fullWidth === true, keepWithNext: hint?.keepWithNext === true,
+        gapBeforePt: hint?.gapBeforePt ?? 0, keepTogether: hint?.keepTogether === true,
+      };
+      rows.push(row);
+    }
+    row.indices.push(index);
+  }
+  return rows;
+}
+
+function keepGroupsTogether(rows, start, count, maxRows, freshHeight, cellHeight, gap) {
+  for (let offset = 0; offset < count; offset += 1) {
+    const index = start + offset;
+    if (!rows[index].keepTogether) continue;
+    let next = index + 1;
+    while (next < rows.length && !rows[next].fullWidth) next += 1;
+    const size = next - index;
+    if (offset + size > count && measureRows(rows, index, maxRows, freshHeight, cellHeight, gap) >= size) {
+      return offset;
+    }
+  }
+  return count;
+}
+
+function measureRows(rows, start, maxRows, available, height, gapPt) {
+  let count = 0;
+  let needed = 0;
+  while (start + count < rows.length && count < maxRows) {
+    const lead = count ? gapPt + rows[start + count].gapBeforePt : 0;
+    if (needed + lead + height > available) break;
+    needed += lead + height;
+    count += 1;
+  }
+  return count;
+}
+
 /**
  * Compute cell and title placements for a sheet.
  *
  * @param {object} spec
  * @param {{widthPt:number, heightPt:number, marginPt:number}} spec.page
- * @param {Array<{id:string, title?:string, cols:number, rows:number, count:number, gapPt?:number, titleHeightPt?:number}>} spec.blocks
+ * @param {Array<{id:string, title?:string, cols:number, rows:number, count:number, gapPt?:number, titleHeightPt?:number, startNewPage?:boolean}>} spec.blocks
  * @returns {{pages:number, cells:Array<{page:number, block:string, index:number, x:number, y:number, w:number, h:number}>, titles:Array<{page:number, block:string, text:string, x:number, y:number, continued:boolean}>, underfull:Array<{block:string, capacity:number, items:number}>}}
  */
 export function layout({ page, blocks }) {
@@ -56,6 +99,10 @@ export function layout({ page, blocks }) {
   let pageIdx = 0;
 
   for (const block of blocks) {
+    if (block.startNewPage && block.count > 0 && cursorY > page.marginPt) {
+      pageIdx += 1;
+      cursorY = page.marginPt;
+    }
     const gap = block.gapPt ?? DEFAULT_GAP_PT;
     // Cells are square: the width follows from the column count, and the height copies it.
     // Columns alone cannot express "3 across, but small". Without a cap, cell
@@ -105,27 +152,23 @@ export function layout({ page, blocks }) {
       underfull.push({ block: block.id, capacity, items: block.count });
     }
 
-    // A block is emitted one page-chunk at a time. `placed` counts items already laid
-    // out and doubles as the absolute item index, which must NOT restart at a page
-    // break: the caller maps index → item, so cell 25 of a 30-item block is index 25
-    // whichever page it lands on.
+    const rows = planRows(block.count, block.cols, block.itemLayout);
     let placed = 0;
     let continued = false;
 
-    while (placed < block.count) {
-      // How many rows survive between the pen and the bottom margin, capped at the
-      // block's declared per-page maximum. The trailing `+ gap` is because the last row
-      // on a page needs no gap beneath it.
-      let rowsHere = Math.min(
-        block.rows,
-        Math.max(0, Math.floor((bottom - cursorY - titleH + gap) / (cellH + gap))),
-      );
-
-      if (rowsHere < 1) {
-        // Not even one row fits under whatever precedes us. Move to a fresh page and
-        // re-measure. Guard against spinning forever: if the pen is ALREADY at the top
-        // of a page and a row still will not fit, no page will ever hold this block, so
-        // place a row anyway and let it overflow visibly rather than hang the request.
+    while (placed < rows.length) {
+      const available = bottom - cursorY - titleH;
+      let rowsHere = measureRows(rows, placed, block.rows, available, cellH, gap);
+      if (block.itemLayout) {
+        rowsHere = keepGroupsTogether(rows, placed, rowsHere, block.rows, bottom - page.marginPt - titleH, cellH, gap);
+      }
+      if (rowsHere && placed + rowsHere < rows.length && rows[placed + rowsHere - 1].keepWithNext) {
+        if (rowsHere > 1 || cursorY > page.marginPt) rowsHere -= 1;
+        else if (measureRows(rows, placed, 2, available, cellH, gap) === 2) rowsHere = 2;
+      }
+      if (!rowsHere) {
+        // Even the first row will not fit. Retry once at the top of the next
+        // page, then place an oversized row rather than hanging.
         if (cursorY > page.marginPt) {
           pageIdx += 1;
           cursorY = page.marginPt;
@@ -159,27 +202,27 @@ export function layout({ page, blocks }) {
         cursorY += titleH;
       }
 
-      const chunk = Math.min(block.count - placed, rowsHere * block.cols);
-      for (let i = 0; i < chunk; i += 1) {
-        const col = i % block.cols;
-        const row = Math.floor(i / block.cols);
-        cells.push({
-          page: pageIdx,
-          block: block.id,
-          index: placed + i,
-          x: originX + col * (cellW + colGap),
-          y: cursorY + row * (cellH + gap),
-          w: cellW,
-          h: cellH,
-        });
+      for (let row = 0; row < rowsHere; row += 1) {
+        const { indices, fullWidth, gapBeforePt } = rows[placed + row];
+        if (row) cursorY += gapBeforePt;
+        for (const [col, index] of indices.entries()) {
+          cells.push({
+            page: pageIdx,
+            block: block.id,
+            index,
+            x: fullWidth ? page.marginPt : originX + col * (cellW + colGap),
+            y: cursorY,
+            w: fullWidth ? contentW : cellW,
+            h: cellH,
+          });
+        }
+        cursorY += cellH + gap;
       }
 
-      const usedRows = Math.ceil(chunk / block.cols);
-      cursorY += usedRows * (cellH + gap);
-      placed += chunk;
+      placed += rowsHere;
       continued = true;
 
-      if (placed < block.count) {
+      if (placed < rows.length) {
         pageIdx += 1;
         cursorY = page.marginPt;
       }

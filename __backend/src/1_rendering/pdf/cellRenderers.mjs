@@ -46,6 +46,57 @@ const stripXmlDecl = (svg) => String(svg)
   .replace(/<!--[\s\S]*?-->/g, '')
   .trim();
 
+function dialNumber(item, { w, h }, { style = 'dense', show = {} } = {}) {
+  const featured = style === 'featured';
+  const guide = style === 'guide';
+  const group = item.kind === 'group';
+  const pad = featured ? 10 : 4;
+  const allowedCover = show.artwork ?? featured;
+  const cover = allowedCover && /^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+=*$/.test(item.cover ?? '') ? item.cover : null;
+  const artW = cover ? Math.min(h - 2 * pad, w * (featured ? 0.43 : 0.19)) : 0;
+  const x = pad + (cover ? artW + pad : 0);
+  const available = w - pad - x;
+  const textAt = (value, position, baseline, width, size, bold = false, fit = false) => {
+    if (!value || width <= 0) return '';
+    const text = String(value);
+    const fontSize = fit ? Math.min(size, width / (text.length * 0.61)) : size;
+    const max = Math.max(1, Math.floor(width / (fontSize * 0.56)));
+    const shown = text.length > max ? `${text.slice(0, max - 1)}…` : text;
+    return `<text x="${position}" y="${baseline}" font-family="Helvetica" font-size="${fontSize.toFixed(2)}"`
+      + ` font-weight="${bold ? 'bold' : 'normal'}" fill="#000">${esc(shown)}</text>`;
+  };
+  const outline = featured ? `<rect x="0.5" y="0.5" width="${w - 1}" height="${h - 1}" rx="4" fill="none" stroke="#888"/>` : '';
+  const image = cover ? `<image x="${pad}" y="${(h - artW) / 2}" width="${artW}" height="${artW}"
+    preserveAspectRatio="xMidYMid meet" xlink:href="${cover}"/>` : '';
+  const title = show.title !== false || group || guide ? item.label : null;
+  const detail = [show.artist ? item.artist : null, show.album ? item.album : null].filter(Boolean).join(' · ');
+  let lines;
+  if (group) {
+    lines = `<path d="M0 ${h - 1}H${w}" stroke="#777"/>` + textAt(title, x, h * 0.7, available, Math.min(15, h * 0.55), true);
+  } else if (featured) {
+    lines = textAt(item.code, x, h * 0.37, available, Math.min(34, h * 0.27), true, true)
+      + textAt(title, x, h * 0.61, available, Math.min(16, h * 0.15), true, true)
+      + textAt(detail, x, h * 0.79, available, Math.min(12, h * 0.12));
+  } else {
+    const codeW = item.code ? Math.min(available * 0.48, guide ? 130 : 92) : 0;
+    const baseline = detail ? h * 0.44 : h * 0.64;
+    const titleW = available - codeW;
+    const titleSize = Math.min(13, h * (detail ? 0.37 : 0.53));
+    const lineLength = Math.floor(titleW / (titleSize * 0.56));
+    const splitAt = title && !guide && !detail && h >= 23 && title.length > lineLength
+      ? title.lastIndexOf(' ', lineLength) : -1;
+    const titleText = splitAt > 0
+      ? textAt(title.slice(0, splitAt), x + codeW, h * 0.43, titleW, titleSize, true)
+        + textAt(title.slice(splitAt + 1), x + codeW, h * 0.86, titleW, titleSize, true)
+      : textAt(title, x + codeW, baseline, titleW, titleSize, !guide);
+    lines = textAt(item.code, x, h * 0.66, codeW - pad, Math.min(18, h * 0.59), true, true)
+      + titleText
+      + textAt(detail, x + codeW, h * 0.83, titleW, Math.min(10, h * 0.34));
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">`
+    + outline + image + lines + '</svg>';
+}
+
 /**
  * Build the renderer registry, keyed by the `cell.kind` string in sheet config.
  *
@@ -61,6 +112,8 @@ const stripXmlDecl = (svg) => String(svg)
  */
 export function createCellRenderers({ qrRenderer = createQRCodeRenderer() } = {}) {
   return {
+    'dial-number': dialNumber,
+
     /** A scannable QR code carrying `item.code`, captioned with the item's label. */
     qr(item, rect, opts = {}) {
       return qrRenderer.renderSvg(item.code, {

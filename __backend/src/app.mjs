@@ -149,9 +149,12 @@ import { startHomeActivityWatchdog } from '#composition/modules/homeActivityWatc
 import { createDeviceStartStatusService } from '#composition/modules/deviceStartStatus.mjs';
 import { createTriggerApiRouter } from "../../__capabilities/device-dispatch/server/composition/triggerApi.mjs";
 import { createPhoneNfcTapIngress } from "../../__capabilities/device-dispatch/server/composition/phoneNfcTaps.mjs";
-import { MediaPolicyInterceptor, listedPhoneContentIds } from "../../__capabilities/device-dispatch/server/application/MediaPolicyInterceptor.mjs";
+import { MediaPolicyInterceptor } from "../../__capabilities/device-dispatch/server/application/MediaPolicyInterceptor.mjs";
 import { MediaPolicyGate, RegistryMediaPolicyCatalog } from "../../__capabilities/content-catalog/server/media-policy.mjs";
 import { startPhoneDialInputs } from "../../__capabilities/device-dispatch/server/composition/phoneDial.mjs";
+import { createPhoneTargetAccess } from "../../__capabilities/device-dispatch/server/composition/phoneControls.mjs";
+import { PhoneFeedbackService } from "../../__capabilities/device-dispatch/server/application/PhoneFeedbackService.mjs";
+import { HUB_SPEAKER_ID_PREFIX, hubSpeakerColor } from '#apps/devices/services/HubSpeakerLoad.mjs';
 import { declaredEntryActions } from "../../__app_modules/learning/school/server/domain-reachability.mjs";
 import { reportUnreachableSchoolPrograms } from "../../__app_modules/learning/school/server/composition-school-reachability.mjs";
 import { createLearnerActions } from "../../__capabilities/device-dispatch/server/application/learnerActions.mjs";
@@ -2739,12 +2742,6 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     logger: rootLogger.child({ module: 'catalog' }),
   });
 
-  // Printable sheets — config-driven pages of scannable marks that act as input
-  // devices (the nutrition fridge sheet is the first). Providers are injected
-  // rather than imported by the service, which is what keeps the printed codes
-  // and the parsing grammar from drifting: both come from ScanVocabularyService.
-  v1Routers.sheets = await createInstalledPrintableSheets({configService,householdId,rootLogger});
-
   // Nutribot report renderer (canvas-based PNG generation)
   const nutribotReportRenderer = await createNutribotReportRenderer({ configService, rootLogger });
 
@@ -3387,6 +3384,10 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // The phone's sticker taps reach trigger dispatch, which is built further down;
   // a tap before then answers 503.
   let phoneNfcTapIngress = null;
+  const speakerSessionControl = playbackHubContainer?.createSessionControl({
+    livenessService: deviceLivenessService,
+    logger: rootLogger.child({ module: 'playback-hub-session' }),
+  }) ?? null;
   v1Routers.device = withRequestContext(createDeviceApiRouter({
     phoneNfcTaps: { get handleTap() { return phoneNfcTapIngress ? (tap) => phoneNfcTapIngress.handleTap(tap) : undefined; } },
     presenceStore,
@@ -3397,10 +3398,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     ambienceRuntime,
     sessionControlService,
     // speaker-* remote presses go to the playback hub (RoutingSessionControl).
-    speakerSessionControl: playbackHubContainer?.createSessionControl({
-      livenessService: deviceLivenessService,
-      logger: rootLogger.child({ module: 'playback-hub-session' }),
-    }) ?? null,
+    speakerSessionControl,
     dispatchIdempotencyService,
     configService,
     loadFile,
@@ -3584,27 +3582,21 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
 
   // Trigger dispatch (NFC modality source: apps/nfc/config.yml; barcode modality
   // shares this same dispatch core — see the barcode-relay wiring just below).
-  // A reader that takes typed content (`dial_plex`) or declares a
-  // `media_policy` has its content checked before anything wakes: the item
-  // must exist, and must be inside the policy. Readers are read from the
-  // trigger config once it exists (assigned just below).
+  // A direct dial must name an existing item that passes the reader's policy
+  // before the target wakes. The interceptor reads the loaded trigger config.
   let mediaPolicyReaders = null;
-  const listedPhoneContentCache = new Map();
-  const listedPhoneContent = (location) => {
-    const phone = mediaPolicyReaders?.phone;
-    if (!phone) return new Set();
-    if (!listedPhoneContentCache.has(location)) {
-      listedPhoneContentCache.set(location, listedPhoneContentIds({ phone, location, contentIdResolver: contentServices.contentIdResolver }));
-    }
-    return listedPhoneContentCache.get(location);
-  };
   const triggerMediaPolicyCatalog = new RegistryMediaPolicyCatalog({ contentRegistry, primaryVoiceSource: 'plex' });
   const triggerMediaPolicyInterceptor = new MediaPolicyInterceptor({
     readerFor: (location) => mediaPolicyReaders?.phone?.locations?.[location] ?? null,
-    // A listed code is the household's own binding (any source); only a
-    // number typed straight through (`dial_plex`) is checked.
-    isListed: (location, contentId) => listedPhoneContent(location).has(contentId),
     lookupItem: triggerMediaPolicyCatalog.lookupItem,
+    lookupShortcut: async (contentId) => {
+      if (/^plex:\d+$/.test(contentId)) return triggerMediaPolicyCatalog.lookupItem(contentId);
+      if (!contentId) return undefined;
+      const resolved = contentRegistry.resolve(contentId);
+      if (typeof resolved?.adapter?.getItem !== 'function') return undefined;
+      const item = await resolved.adapter.getItem(resolved.localId, { resolveThumbnail: false });
+      return item?.childCount === 0 && resolved.adapter.source === 'list' ? null : item;
+    },
     gate: new MediaPolicyGate({
       labelLookup: triggerMediaPolicyCatalog.ancestorLabels,
       playlistMembershipLookup: triggerMediaPolicyCatalog.playlistItemIds,
@@ -3628,6 +3620,14 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     // D8 half: while one IS open, the location's `end: tv-off` is suppressed
     // so the ceremony gets to render before the room goes dark.
     contentInterceptors: [triggerMediaPolicyInterceptor, ...(readingSessionInterceptor ? [readingSessionInterceptor] : [])],
+    ...createPhoneTargetAccess({
+      devices: deviceServices.deviceService,
+      colorOf: hubSpeakerColor,
+      hubConfig: () => playbackHubContainer?.getHubConfig.execute(),
+      speakers: speakerSessionControl,
+      screens: sessionControlService,
+      fleet: deviceFleetService,
+    }),
     // D9 — a tag that resolves to nothing never becomes a content Response, so
     // the interceptor seam above never sees it. This is the only point that
     // can tell the screen in front of the child "I don't know that book yet",
@@ -3665,11 +3665,52 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   });
   mediaPolicyReaders = triggerConfig;
   v1Routers.trigger = triggerRouter;
+  v1Routers.sheets = await createInstalledPrintableSheets({
+    configService, householdId, rootLogger,
+    phoneCatalog: {
+      getPhoneRegistry: () => triggerConfig.phone,
+      contentRegistry,
+      contentIdResolver: contentServices.contentIdResolver,
+    },
+  });
   // Phone dials (an analog telephone adapter's syslog over UDP) dispatch like
   // NFC scans. Only readers in triggers/phone that declare `listen` open a
   // socket; with no such config this does nothing. Never let it stop boot.
   try {
-    startPhoneDialInputs({ triggerConfig, triggerDispatchService, logger: rootLogger.child({ module: 'phone-dial' }) });
+    const phoneLogger = rootLogger.child({ module: 'phone-dial' });
+    const readers = Object.values(triggerConfig?.phone?.locations ?? {});
+    const ha = homeAutomationAdapters.haGateway;
+    const phoneFeedback = ha && readers.some((reader) => reader.listen && Object.values(reader.feedback ?? {}).some((hook) => typeof hook === 'string'))
+      ? new PhoneFeedbackService({
+        triggerConfig, logger: phoneLogger, scheduler: new NodeApplicationScheduler(),
+        actuationGateway: {
+          invokeHomeAction: (_service, entity_id, data) => ha.callService('script', 'turn_on', { entity_id, ...data }),
+        },
+      })
+      : null;
+    const inputs = startPhoneDialInputs({ triggerConfig, triggerDispatchService, phoneFeedback, logger: phoneLogger });
+    if (inputs.length) {
+      const stopWakeObserver = phoneFeedback && devicePresenceGateway.subscribeWakeProgress((target, event) => {
+        if (event.step !== 'playback') return;
+        const phase = { confirmed: 'started', failed: 'failed', timeout: 'timeout', cancelled: 'failed' }[event.status];
+        if (phase) phoneFeedback.handleProgress(target, { dispatchId: event.dispatchId, phase });
+      });
+      const stopHubObserver = phoneFeedback && eventBus.subscribe('playback-hub:status', ({ data } = {}) => {
+        for (const slot of data?.devices ?? []) {
+          if (slot?.color && slot.dispatchId && slot.dispatchPhase) {
+            phoneFeedback.handleProgress(HUB_SPEAKER_ID_PREFIX + slot.color, {
+              dispatchId: slot.dispatchId, phase: slot.dispatchPhase,
+            });
+          }
+        }
+      });
+      process.once('SIGTERM', () => {
+        for (const input of inputs) input.stop();
+        stopWakeObserver?.();
+        stopHubObserver?.();
+        phoneFeedback?.stop();
+      });
+    }
   } catch (err) {
     rootLogger.error('phone-dial.start_failed', { error: err.message });
   }

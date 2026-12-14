@@ -3,7 +3,7 @@
  * @module domains/playback-hub/value-objects/PlayCommand
  *
  * Describes one playback intent: { action, queue?, volume?, durationMin?,
- * shuffle?, start? }. `shuffle` (boolean) and `start` (a content id such as
+ * shuffle?, start?, dispatchId? }. `shuffle` (boolean) and `start` (a content id such as
  * `plex:582033`) belong to one cast: the backend shuffles, the hub never
  * reshuffles a cast that carried `shuffle`. Absent stays null (not sent).
  * The hub adapter is responsible for marshaling into the wire format; this VO
@@ -25,6 +25,7 @@ export class PlayCommand {
   /** @type {number|null} */ #durationMin;
   /** @type {boolean|null} */ #shuffle;
   /** @type {string|null} */ #start;
+  /** @type {string|null} */ #dispatchId;
 
   /**
    * @param {{
@@ -33,10 +34,11 @@ export class PlayCommand {
    *   volume?: number|null,
    *   durationMin?: number|null,
    *   shuffle?: boolean|null,
-   *   start?: string|null
+   *   start?: string|null,
+   *   dispatchId?: string|null
    * }} args
    */
-  constructor({ action, queue = null, volume = null, durationMin = null, shuffle = null, start = null } = {}) {
+  constructor({ action, queue = null, volume = null, durationMin = null, shuffle = null, start = null, dispatchId = null } = {}) {
     if (!ACTIONS.includes(action)) {
       throw new ValidationError(
         `PlayCommand.action must be one of ${ACTIONS.join('|')}`,
@@ -96,6 +98,12 @@ export class PlayCommand {
         value: start
       });
     }
+    if (dispatchId !== null && (action !== 'play' || typeof dispatchId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(dispatchId))) {
+      throw new ValidationError('dispatchId must identify a play request', {
+        code: 'INVALID_PLAY_COMMAND', field: 'dispatchId', value: dispatchId
+      });
+    }
+    this.#dispatchId = dispatchId;
     this.#action = action;
     this.#shuffle = typeof shuffle === 'boolean' ? shuffle : null;
     this.#start = typeof start === 'string' ? start.trim() : null;
@@ -134,6 +142,9 @@ export class PlayCommand {
   get start() {
     return this.#start;
   }
+
+  /** @returns {string|null} opaque correlation for an independently observed start */
+  get dispatchId() { return this.#dispatchId; }
 
   /** Allowed action enum (read-only copy). */
   static get ACTIONS() {

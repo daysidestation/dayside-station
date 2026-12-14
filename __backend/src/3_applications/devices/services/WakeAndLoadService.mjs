@@ -274,7 +274,7 @@ export class WakeAndLoadService {
       }
       const inflightPlay = this.#inflightPlay.get(deviceId) ?? null;
       const folds = ticket && ticket.intent === inflightPlay && (!previous || previous.intent === ticket.intent);
-      if (query.itemAction || (ticket && !folds)) {
+      if (options.requirePlaybackConfirmation || query.itemAction || (ticket && !folds)) {
         await this.#inflight.get(deviceId).catch(() => {});
         if (ticket && this.#latestRequest.get(deviceId) !== ticket) {
           // A newer request arrived while this waited: it is the one that plays.
@@ -400,6 +400,7 @@ export class WakeAndLoadService {
     if (this.#hubSpeakerLoad?.owns(deviceId, device)) {
       return this.#hubSpeakerLoad.load(deviceId, query, {
         device, dispatchId, startTime, adoptSnapshot,
+        requirePlaybackConfirmation: options.requirePlaybackConfirmation === true,
         isCancelled: options.isCancelled ?? null,
         emit: (step, status, extra) => this.#emitProgress(deviceId, dispatchId, step, status, extra),
       });

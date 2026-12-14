@@ -50,6 +50,10 @@ export class RegistryMediaPolicyCatalog {
       librarySectionID: md.librarySectionID != null ? String(md.librarySectionID) : null,
       type: md.type ?? null,
       title: md.title ?? null,
+      artist: md.type === 'album' ? md.parentTitle ?? null : md.grandparentTitle ?? null,
+      album: md.type === 'track' ? md.parentTitle ?? null : null,
+      discIndex: md.parentIndex ?? null,
+      trackIndex: md.index ?? null,
       labels: (md.Label ?? []).map(l => l?.tag).filter(Boolean),
     };
   };

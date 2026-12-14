@@ -278,20 +278,20 @@ describe('SendHubCommand', () => {
 
   describe('supports', () => {
     it('false until the gateway has seen features', () => {
-      expect(useCase.supports).toEqual({ shuffle: false, start: false });
+      expect(useCase.supports).toEqual({ shuffle: false, start: false, watchlist: false });
     });
     it('true after the hub lists them', () => {
       gateway.setFeatures(['shuffle', 'start', 'skip_reasons', 'fast_play']);
-      expect(useCase.supports).toEqual({ shuffle: true, start: true });
+      expect(useCase.supports).toEqual({ shuffle: true, start: true, watchlist: false });
     });
     it('per feature', () => {
       gateway.setFeatures(['start']);
-      expect(useCase.supports).toEqual({ shuffle: false, start: true });
+      expect(useCase.supports).toEqual({ shuffle: false, start: true, watchlist: false });
     });
     it('a gateway with no features property → false', () => {
       const bare = { sendCommand: async () => new CommandResult({}) };
       const uc = new SendHubCommand({ headsetHubGateway: bare, hubConfigRepository: repo });
-      expect(uc.supports).toEqual({ shuffle: false, start: false });
+      expect(uc.supports).toEqual({ shuffle: false, start: false, watchlist: false });
     });
   });
 

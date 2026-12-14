@@ -24,6 +24,7 @@ function buildContentQuery(expression) {
 
 function buildLoadOptions(response, suppressEnd = false, createDispatchId) {
   const opts = { dispatchId: response.dispatchId || createDispatchId() };
+  if (response.requirePlaybackConfirmation) opts.requirePlaybackConfirmation = true;
   if (response.end && !suppressEnd) {
     opts.endBehavior = response.end;
     if (response.endLocation) opts.endLocation = response.endLocation;
@@ -54,9 +55,16 @@ export const responseHandlers = {
     const log = (level, event, data) => {
       try { deps.logger?.[level]?.(event, data); } catch { /* the tap outranks the log line */ }
     };
+    if (response.phoneContentSource && !await deps.phoneTargetAvailable?.(response.target)) {
+      return { ok: false, refused: true, reason: 'target_unavailable' };
+    }
+    let directPolicyChecked = false;
+    let phoneContentFound = false;
+    const markPhoneContentFound = deps.onPhoneContentFound ? () => { phoneContentFound = true; } : undefined;
     for (const interceptor of deps.contentInterceptors ?? []) {
       try {
-        const claim = await interceptor?.claim?.(response);
+        const claim = await interceptor?.claim?.(response, markPhoneContentFound);
+        if (interceptor?.checksDirectPhoneContent === true) directPolicyChecked = true;
         if (claim?.claimed) {
           log('info', 'trigger.content.claimed', {
             by: claim.by ?? null,
@@ -73,6 +81,10 @@ export const responseHandlers = {
           location: response.location ?? null,
         });
       }
+    }
+
+    if (response.phoneContentSource === 'direct' && !directPolicyChecked) {
+      return { ok: false, refused: true, reason: 'policy_unavailable' };
     }
 
     // D8 — THE SECOND HALF OF THE SEAM, AND A LIVE HAZARD IF IT IS MISSING.
@@ -113,10 +125,19 @@ export const responseHandlers = {
 
     const query = buildContentQuery(response.expression);
     const loadOptions = buildLoadOptions(response, suppressEnd, deps.createDispatchId);
+    if (phoneContentFound) deps.onPhoneContentFound();
+    deps.beforeContentLoad?.(response.target, loadOptions.dispatchId);
     if (response.posture === 'optimistic' && deps.contentDispatcher?.optimistic) {
       return deps.contentDispatcher.optimistic(response.target, query, loadOptions);
     }
     return deps.wakeAndLoadService.execute(response.target, query, loadOptions);
+  },
+
+  'phone-control': async (response, deps) => {
+    if (!await deps.phoneTargetAvailable?.(response.target)) {
+      return { ok: false, refused: true, reason: 'target_unavailable' };
+    }
+    return deps.phoneControl?.(response) ?? { ok: false, refused: true, reason: 'unsupported_control' };
   },
 
   device: async (response, deps) => {

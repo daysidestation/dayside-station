@@ -27,8 +27,8 @@
  *
  * Returns one merged CommandResult ({applied, skipped}); the API layer renders
  * 200/502 from it. `supports` says which per-cast fields (`shuffle`, `start`)
- * the hub has said it understands; both false until the gateway has seen the
- * hub's features, since the hub deploys separately.
+ * and which queue sources the hub has said it understands. The hub deploys
+ * separately, so a feature is unavailable until its advertisement arrives.
  */
 
 import { PlayCommand } from "../../../domain/playback-hub/value-objects/PlayCommand.mjs";
@@ -68,9 +68,9 @@ export class SendHubCommand {
   }
 
   /**
-   * Which per-cast fields the hub understands, from the features the gateway
-   * last saw. Both false until seen.
-   * @returns {{shuffle: boolean, start: boolean}}
+   * Which cast options the hub understands, from the features the gateway
+   * last saw.
+   * @returns {{shuffle: boolean, start: boolean, watchlist: boolean}}
    */
   get supports() {
     let features = [];
@@ -79,7 +79,7 @@ export class SendHubCommand {
     } catch {
       features = [];
     }
-    return { shuffle: features.includes('shuffle'), start: features.includes('start') };
+    return { shuffle: features.includes('shuffle'), start: features.includes('start'), watchlist: features.includes('watchlist') };
   }
 
   /**
@@ -91,13 +91,14 @@ export class SendHubCommand {
    *   durationMin?: number|null,
    *   resumePrevious?: boolean,
    *   shuffle?: boolean|null,
-   *   start?: string|null
+   *   start?: string|null,
+   *   dispatchId?: string|null
    * }} input
    * @returns {Promise<CommandResult>}
    */
   async execute({
     action, target, contentId = null, volume = null, durationMin = null, resumePrevious = false,
-    shuffle = null, start = null
+    shuffle = null, start = null, dispatchId = null
   } = {}) {
     const config = await this.#repo.getConfig();
     const targets = this.#expandTargets(target, config);
@@ -105,7 +106,7 @@ export class SendHubCommand {
     // Build the canonical PlayCommand once — domain invariants enforced here
     // (action/queue/volume/shuffle/start validation).
     const queue = contentId != null && contentId !== '' ? QueueRef.parse(contentId) : null;
-    const baseCommand = new PlayCommand({ action, queue, volume, durationMin, shuffle, start });
+    const baseCommand = new PlayCommand({ action, queue, volume, durationMin, shuffle, start, dispatchId });
 
     const applied = [];
     const skipped = [];
@@ -207,7 +208,8 @@ export class SendHubCommand {
       volume: clamped,
       durationMin: baseCommand.durationMin,
       shuffle: baseCommand.shuffle,
-      start: baseCommand.start
+      start: baseCommand.start,
+      dispatchId: baseCommand.dispatchId
     });
   }
 }

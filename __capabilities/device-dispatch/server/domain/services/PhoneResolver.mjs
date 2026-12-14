@@ -1,46 +1,86 @@
 /**
- * Phone resolver: a dialed code, looked up in the household's code list.
- * A code carries the same content fields as an NFC tag. Precedence:
- * reader defaults < code entry.
- *
- * Only listed codes resolve, unless the reader sets `dial_plex`: then any other
- * number is taken as a Plex rating key.
+ * Resolve a completed, unframed phone dial against the reader's rules.
+ * A reserved dial matches an exact command. Content uses a reader override,
+ * household alias, or opt-in direct Plex rating key in that order.
  *
  * Layer: DOMAIN service (2_domains/trigger/services). Stateless.
  * @module domains/trigger/services/PhoneResolver
  */
 import { expandShorthand } from "./NfcResolver.mjs";
+import { matches } from './BindingConditions.mjs';
 
-const FIELDS = new Set(['action', 'target', 'content', 'note']);
+const FIELDS = new Set(['action', 'target', 'content', 'note', 'when', 'variants']);
+
+export function parsePhoneDial(value) {
+  if (typeof value !== 'string' || !/^\d+(?:\*\d+)*$/.test(value)) return null;
+  const [base, ...parameters] = value.split('*');
+  return { base, parameters };
+}
+
+function resolveCommand(reader, location, value) {
+  if (!Object.hasOwn(reader.commands || {}, value)) return null;
+  const { action, preset, seconds } = reader.commands[value];
+  const params = {};
+  if (preset) params.level = reader.volume_presets[preset];
+  if (seconds) params.seconds = seconds;
+  return { target: reader.target, location, action, params, phoneCommand: true };
+}
+
+function chooseContentBinding(reader, sharedCodes, base) {
+  if (Object.hasOwn(reader.overrides || {}, base)) return { entry: reader.overrides[base], source: 'reader' };
+  if (Object.hasOwn(sharedCodes || {}, base)) return { entry: sharedCodes[base], source: 'shared' };
+  if (reader.direct_dial && base.length <= 9) {
+    return { entry: { [reader.direct_dial]: Number(base) }, source: 'direct' };
+  }
+  return null;
+}
 
 export class PhoneResolver {
-  static resolve({ location, value, registry, contentIdResolver }) {
-    const reader = registry?.locations?.[location];
-    let entry = reader && Object.hasOwn(registry.codes || {}, value) ? registry.codes[value] : null;
-    // dial_plex: a number that is not a listed code is a Plex rating key.
-    if (!entry && reader?.dial_plex && /^\d{1,9}$/.test(value)) entry = { plex: Number(value) };
-    if (!entry) return null;
+  static resolve({ location, value, registry, contentIdResolver, ctx = {} }) {
+    if (!Object.hasOwn(registry?.locations || {}, location)) return null;
+    const reader = registry.locations[location];
+    const dial = parsePhoneDial(value);
+    if (!dial) return null;
+    const { base, parameters } = dial;
+    if (base === reader.command_base) return resolveCommand(reader, location, value);
 
-    const merged = { ...(reader.defaults || {}), ...entry };
-    let content = merged.content;
-    let consumed = null;
-    if (!content) {
-      const { action, target, note, ...candidates } = merged;
-      const shorthand = expandShorthand(candidates, contentIdResolver);
-      if (shorthand) ({ compound: content, key: consumed } = shorthand);
-    }
+    const values = reader.parameters?.[0]?.values || {};
+    const [selector] = parameters;
+    if (parameters.length > 1 || (selector && !Object.hasOwn(values, selector))) return null;
+
+    const binding = chooseContentBinding(reader, registry.codes, base);
+    if (!binding) return null;
+    const { entry, source } = binding;
+    const { when, variants, ...fields } = entry;
+    const bindingContext = {
+      userId: ctx.userId,
+      minuteOfDay: ctx.minuteOfDay,
+      weekday: ctx.weekday,
+      targetState: () => ctx.targetStateOf?.(values[selector] ?? fields.target ?? reader.target),
+    };
+    if (!matches(when, bindingContext)) return { refused: 'CONDITION_NOT_MET', location };
+    const variant = variants?.find((candidate) => matches(candidate.when, bindingContext));
+
+    const merged = { ...reader.defaults, ...fields, ...variant?.fields };
+    // Default playback options still apply to a direct dial. Its content comes
+    // from the keypad even when a reader default supplies a named item.
+    const shorthand = source === 'direct'
+      ? expandShorthand(fields, contentIdResolver)
+      : !merged.content && expandShorthand(merged, contentIdResolver);
+    const content = source === 'direct' ? shorthand?.compound : merged.content || shorthand?.compound;
     if (!content) return null;
 
     const params = {};
-    for (const [k, v] of Object.entries(merged)) {
-      if (!FIELDS.has(k) && k !== consumed) params[k] = v;
+    for (const [key, option] of Object.entries(merged)) {
+      if (!FIELDS.has(key) && key !== shorthand?.key) params[key] = option;
     }
     return {
       action: merged.action ?? reader.action,
-      target: merged.target ?? reader.target,
+      target: values[selector] ?? merged.target ?? reader.target,
       location,
       content,
       params,
+      phoneContentSource: source,
     };
   }
 }
