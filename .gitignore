@@ -311,3 +311,7 @@ node_modules/
 /_extensions/*/shell-api/bin/
 /_extensions/*/app/shell-api/bin/
 /_extensions/portal-keys/app/app/src/main/assets/payload-baked.jar
+
+# Generated brand deliverables (rebuild with __docs/assets/branding/construction and brand-guide/guide.py)
+__docs/assets/branding/brand-guide/*.pdf
+__docs/assets/branding/motion/*.mp4
