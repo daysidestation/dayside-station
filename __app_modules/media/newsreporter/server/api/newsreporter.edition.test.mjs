@@ -19,7 +19,7 @@ describe('newsreporter router — edition routes', () => {
   beforeEach(() => {
     h = harness();
     const reporterDirectory = {
-      list: () => [{ id: 'office-paper', kind: 'edition', title: 'The Daylight Ledger', enabled: true }, { id: 'world-cup', kind: 'report', title: 'world-cup', enabled: true }],
+      list: () => [{ id: 'office-paper', kind: 'edition', title: 'The Dayside Ledger', enabled: true }, { id: 'world-cup', kind: 'report', title: 'world-cup', enabled: true }],
     };
     app = express();
     app.use(express.json());
@@ -37,7 +37,7 @@ describe('newsreporter router — edition routes', () => {
     const res = await request(app).get(`${BASE}/`);
     expect(res.status).toBe(200);
     expect(res.body).toEqual([
-      { id: 'office-paper', kind: 'edition', title: 'The Daylight Ledger', enabled: true },
+      { id: 'office-paper', kind: 'edition', title: 'The Dayside Ledger', enabled: true },
       { id: 'world-cup', kind: 'report', title: 'world-cup', enabled: true },
     ]);
   });
@@ -58,7 +58,7 @@ describe('newsreporter router — edition routes', () => {
     expect(typeof detail.body.inputs.headlines).toBe('number');
     expect(Array.isArray(detail.body.inputs.missing)).toBe(true);
     expect(detail.body.stories[0]).toEqual(expect.objectContaining({ ids: expect.any(Array), urls: expect.any(Array), titles: expect.any(Array) }));
-    expect(detail.body.layout.masthead.title).toBe('The Daylight Ledger');
+    expect(detail.body.layout.masthead.title).toBe('The Dayside Ledger');
 
     const image = await request(app).get(`${BASE}/office-paper/editions/2026-11-24/image.png`);
     expect(image.status).toBe(200);
@@ -120,7 +120,7 @@ describe('NewsReporterContainer edition wiring', () => {
       edition: { store: h.store, renderer: { measure: async () => ({ heightCm: 1 }), render: async () => ({ canvas: { toBuffer: () => Buffer.from('png') }, width: 576, height: 8, heightCm: 0.1 }), renderText: () => '' } },
     });
     expect(built.reporterDirectory.list()).toEqual([
-      { id: 'office-paper', kind: 'edition', title: 'The Daylight Ledger', enabled: true },
+      { id: 'office-paper', kind: 'edition', title: 'The Dayside Ledger', enabled: true },
       { id: 'world-cup', kind: 'report', title: 'world-cup', enabled: true },
     ]);
     // No headline service wired: the compose fails, and run reports it as an error.

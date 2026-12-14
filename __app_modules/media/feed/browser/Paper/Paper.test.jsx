@@ -14,7 +14,7 @@ const at = (h, m, day = 23) => new Date(2026, 10, day, h, m).toISOString();
 
 const REPORTERS = [
   { id: 'world-cup', kind: 'report', title: 'World Cup', enabled: true },
-  { id: 'office-paper', kind: 'edition', title: 'The Daylight Ledger', enabled: true },
+  { id: 'office-paper', kind: 'edition', title: 'The Dayside Ledger', enabled: true },
 ];
 const SUMMARIES = [
   { date: '2026-11-23', number: 142, status: 'composed', composedAt: at(5, 31), deliveredAt: at(8, 11), printer: 'office', costUsd: 0.041, leadHeadline: 'Senate passes the budget', missing: ['strava'] },
@@ -102,7 +102,7 @@ describe('Paper newsstand', () => {
     fakeApi();
     renderPaper();
 
-    const image = await screen.findByRole('img', { name: /The Daylight Ledger, No\. 142,/ });
+    const image = await screen.findByRole('img', { name: /The Dayside Ledger, No\. 142,/ });
     expect(image.getAttribute('src')).toBe(`${BASE}/editions/2026-11-23/image.png?v=${encodeURIComponent(SUMMARIES[0].composedAt)}`);
     expect(screen.getByRole('status')).toHaveTextContent('Printed 08:11 · office');
     expect(await screen.findByText('214 headlines · 2 stories · missing: strava')).toBeInTheDocument();
@@ -198,7 +198,7 @@ describe('Paper newsstand', () => {
     await screen.findByRole('img', { name: /No\. 142/ });
     fireEvent.click(button('Preview'));
 
-    const preview = await screen.findByRole('img', { name: /^Preview of The Daylight Ledger/ });
+    const preview = await screen.findByRole('img', { name: /^Preview of The Dayside Ledger/ });
     expect(preview).toHaveAttribute('src', 'data:image/png;base64,iVBORw0KGgo=');
     expect(screen.queryByRole('button', { name: 'Print' })).toBeNull();
     fireEvent.click(button('Keep'));
@@ -266,7 +266,7 @@ describe('Paper newsstand', () => {
       'GET /api/v1/newsreporter/kids-paper/printers': () => ['office'],
     });
     renderPaper();
-    await screen.findByRole('img', { name: /Daylight Ledger/ });
+    await screen.findByRole('img', { name: /Dayside Ledger/ });
     const picker = screen.getByRole('combobox', { name: 'Paper' });
     fireEvent.change(picker, { target: { value: 'kids-paper' } });
     expect(screen.getByTestId('where')).toHaveTextContent('/feed/paper?paper=kids-paper');

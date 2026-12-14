@@ -1,6 +1,6 @@
 # Media
 
-Use Daylight Station to browse your own libraries, play them on household screens, and decide what those screens do between titles or when idle.
+Use Dayside Station to browse your own libraries, play them on household screens, and decide what those screens do between titles or when idle.
 
 | Experience | What you bring |
 | --- | --- |
@@ -11,7 +11,7 @@ Use Daylight Station to browse your own libraries, play them on household screen
 
 ## Get your first library playing
 
-Organize your content in its source library and connect that source to Daylight Station. Open Media at `/media`, find a known title, and play it in the browser. If the title is missing, check the source connection and library access first. When local playback works, configure a TV or other playback target and try the same title there. [Media app](../reference/media/README.md) · [Screen configuration](../reference/screen-configs.md)
+Organize your content in its source library and connect that source to Dayside Station. Open Media at `/media`, find a known title, and play it in the browser. If the title is missing, check the source connection and library access first. When local playback works, configure a TV or other playback target and try the same title there. [Media app](../reference/media/README.md) · [Screen configuration](../reference/screen-configs.md)
 
 ## Program a screen
 

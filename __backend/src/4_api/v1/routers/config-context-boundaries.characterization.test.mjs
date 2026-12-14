@@ -23,7 +23,7 @@ function mount(path, router, { json = true } = {}) {
 describe('config-backed semantic API seams', () => {
   it('preserves auth public-context envelope and request household precedence', async () => {
     const authPublicContext = { get: vi.fn(() => ({
-      householdId: 'host-house', householdName: 'Daylight', setupAdmin: 'admin',
+      householdId: 'host-house', householdName: 'Dayside', setupAdmin: 'admin',
     })) };
     const authService = { needsSetup: vi.fn(() => true) };
     const app = express();
@@ -35,7 +35,7 @@ describe('config-backed semantic API seams', () => {
 
     const response = await request(app).get('/auth/context');
     expect(response.body).toEqual({
-      householdId: 'host-house', householdName: 'Daylight', authMethod: 'password',
+      householdId: 'host-house', householdName: 'Dayside', authMethod: 'password',
       isLocal: true, needsSetup: true, setupAdmin: 'admin',
     });
     expect(authPublicContext.get).toHaveBeenCalledWith({ householdId: 'host-house', needsSetup: true });

@@ -1,4 +1,4 @@
-# Daylight Station server, for `docker compose` (Compose Specification).
+# Dayside Station server, for `docker compose` (Compose Specification).
 #
 # Install: put this file in an empty folder, create `data` and `media` beside
 # it, configure `data/` (see __docs/runbooks/installation.md), then run:

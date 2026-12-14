@@ -1,6 +1,6 @@
 # Share router
 
-Anything shared from the phone (Android's share sheet → **Daylight**) arrives
+Anything shared from the phone (Android's share sheet → **Dayside**) arrives
 through one intake. The backend finds the URL in the shared text and hands it to
 the first handler that takes it. A handler belongs to the app that owns that
 kind of thing. Today there is one handler: a **media link**, which plays on a
@@ -553,7 +553,7 @@ job's item as an ephemeral share item; it answers from the job's stream content 
 
 ### Libby audiobooks
 
-The owner shares a title from the Libby app (share sheet → **Daylight**) and picks a
+The owner shares a title from the Libby app (share sheet → **Dayside**) and picks a
 screen or the phone. When the title is an audiobook on loan to one of the household's
 cards, it plays that loan (`libby:loan/<cardId>/<titleId>`), with nothing fetched.
 

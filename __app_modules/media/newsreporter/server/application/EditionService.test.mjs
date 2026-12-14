@@ -17,7 +17,7 @@ describe('EditionService.compose', () => {
     expect(stored.inputs.pick).toEqual({ method: 'decision', units: 4, failed: 0, merged: 0 });
     expect(stored.inputs.headlines).toBe(5);
     expect(stored.inputs.missing).toEqual([]);
-    expect(stored.layout.masthead).toMatchObject({ title: 'The Daylight Ledger', number: 1, weatherLabel: '41°/22°' });
+    expect(stored.layout.masthead).toMatchObject({ title: 'The Dayside Ledger', number: 1, weatherLabel: '41°/22°' });
     const types = stored.layout.blocks.map((b) => b.type);
     expect(types.slice(0, 4)).toEqual(['weather', 'agenda', 'tasks', 'lead']);
     // The budget cluster (two outlets) is the lead, and it carries its interest.
@@ -133,7 +133,7 @@ describe('EditionService.deliver', () => {
     expect(job.items).toHaveLength(1);
     expect(job.items[0]).toMatchObject({ type: 'image', path: `/media/newsreporter/office-paper/${TODAY}.png`, width: 576 });
     expect(job.items[0].height).toBeGreaterThan(1000);
-    expect(job.transcript).toMatch(/THE DAYLIGHT LEDGER/);
+    expect(job.transcript).toMatch(/THE DAYSIDE LEDGER/);
     const stored = await h.store.get('office-paper', TODAY);
     expect(stored.deliveries).toEqual([{ at: h.now.value.toISOString(), printer: 'office', trigger: 'ha', confirmed: true }]);
     expect(result.edition).toMatchObject({ deliveredAt: h.now.value.toISOString(), printer: 'office' });

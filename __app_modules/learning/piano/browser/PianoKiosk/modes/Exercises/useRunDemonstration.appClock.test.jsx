@@ -3,7 +3,7 @@ import { act, renderHook, cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import useRunDemonstration, { DEMO_LEAD_MS } from './useRunDemonstration.js';
 
-// The coach's Listen on the Daylight app's clock (app 49+): the app plays the passage, and a
+// The coach's Listen on the Dayside app's clock (app 49+): the app plays the passage, and a
 // key that ends it leaves that key's pitch sounding (seq.stop {keep}) for the page to release.
 const midi = vi.hoisted(() => ({ sendNoteAt: vi.fn(), sendNoteOffAt: vi.fn(), sendPanic: vi.fn() }));
 vi.mock('../../PianoMidiContext.jsx', () => ({ usePianoMidi: () => midi }));

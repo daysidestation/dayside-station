@@ -422,8 +422,8 @@ describe('DaylightAndroidRemoteAdministrationAdapter', () => {
     });
 
     it.each([
-      ['game_in_front', 'a game (RetroArch) is in front, and only Daylight\'s own screens can be captured'],
-      ['not_in_front', 'no Daylight screen is in front (the screen is off, or another app is open)'],
+      ['game_in_front', 'a game (RetroArch) is in front, and only Dayside\'s own screens can be captured'],
+      ['not_in_front', 'no Dayside screen is in front (the screen is off, or another app is open)'],
     ])('says why there is no picture when %s', async (word, words) => {
       const { adapter } = build({ 'GET /debug/screenshot': { status: 409, data: { ok: false, error: word } } });
       await expect(adapter.captureScreenshot('tablet')).rejects.toMatchObject({
@@ -545,9 +545,9 @@ describe('DaylightAndroidRemoteAdministrationAdapter', () => {
       });
 
       it.each([
-        [{ activity: 'dev.daylightstation.daylight.cap.widgets.shell.PhoneHomeActivity', notOurs: null }, 'Daylight · Phone screens'],
+        [{ activity: 'dev.daylightstation.daylight.cap.widgets.shell.PhoneHomeActivity', notOurs: null }, 'Dayside · Phone screens'],
         [{ activity: null, notOurs: 'game_in_front' }, 'RetroArch (a game)'],
-        [{ activity: null, notOurs: 'not_in_front' }, 'Not Daylight (screen off or another app)'],
+        [{ activity: null, notOurs: 'not_in_front' }, 'Not Dayside (screen off or another app)'],
       ])('says what is in front: %j', async (front, label) => {
         const { adapter } = build({ ...table, 'GET /home': home({ front }) });
         expect((await adapter.readStatus('tablet')).summary.foregroundPackage).toBe(label);

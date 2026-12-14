@@ -1,6 +1,6 @@
 # Games and shared play
 
-Daylight Station supports games on a shared TV, at a piano, and on an exercise screen. Pick the kind of play you want first. The controller, game files, and access rules depend on the setup.
+Dayside Station supports games on a shared TV, at a piano, and on an exercise screen. Pick the kind of play you want first. The controller, game files, and access rules depend on the setup.
 
 | Kind of play | Setup |
 | --- | --- |

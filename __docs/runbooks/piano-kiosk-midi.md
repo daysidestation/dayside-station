@@ -131,7 +131,7 @@ APK's `/reset` bounced the link (`{"fixed":true,"recoveredAt":"L2",
 page live), and the kiosk was reloaded. OUT survived the reload.
 
 Fix 1 in §7 removed the second GATT client, so the page no longer needs quiescing.
-The Daylight app has no `/reset`: `dd post /doctor/fix` checks every layer and fixes
+The Dayside app has no `/reset`: `dd post /doctor/fix` checks every layer and fixes
 the one that failed, and never touches Bluetooth while the piano is off USB.
 
 ---
@@ -147,7 +147,7 @@ the bridge could reach it with no link and stop retrying. Later reopens returned
 10 ms with no GATT connection. What started the 2026-11-18 episode is unknown: it followed
 79 minutes with the piano plug off, but the JamCorder is not on that plug.
 
-**Cure: reboot the tablet** when nobody is using it (`dd reboot`; the Daylight app is
+**Cure: reboot the tablet** when nobody is using it (`dd reboot`; the Dayside app is
 device owner). The link came back about a minute later on 2026-11-18. If a reboot does
 not bring it back and the JamCorder lists the tablet with `"subscriptions": []`, it is
 §4b, not this.
@@ -391,7 +391,7 @@ exist); chorus 0–3 Chorus 1–4, 4 FB Chorus, 5 Flanger.
 The app's heartbeat carries the verdict, once a minute.
 
 > The tablet's lines carry `context.app: daylight-piano` since the 2026-12-08 cutover
-> (the Daylight app replaced piano-bridge). Rows before that are under `piano-bridge`.
+> (the Dayside app replaced piano-bridge). Rows before that are under `piano-bridge`.
 
 ```bash
 # When did OUT last work?
@@ -489,7 +489,7 @@ sandbox cannot read app-ops or the Samsung sleeping list, so it is not proven.
 Meanwhile the backend's MIDI-wake WebSocket logged 7,950
 `piano-midi-wake.ws.reconnect` warnings, and nothing read them.
 
-**Recover by hand.** On the Daylight app the bridge is part of the kiosk app, so a
+**Recover by hand.** On the Dayside app the bridge is part of the kiosk app, so a
 dead bridge means a dead or stopped payload:
 
 ```bash
@@ -709,7 +709,7 @@ Two blind spots:
 - **Where `data.bssid` comes from.** Android 10 redacts the BSSID unless Location
   *services* are on; holding the permission is not enough. Location services stay off
   on purpose, because their scans load the link being diagnosed. The old APK fell
-  back to Fully Kiosk's BSSID; the Daylight app has no such fallback, so when Android
+  back to Fully Kiosk's BSSID; the Dayside app has no such fallback, so when Android
   redacts the BSSID `data.bssid` is null, roams cannot be seen and a missing
   `bridge.wifi.roam` row proves nothing. `data.bssidSource` is `wifimanager` when a
   BSSID was read and null when it was redacted. `data.band` and `data.freqMhz` still
@@ -996,7 +996,7 @@ and `piano.link.panel.advanced`.
 
 ## 9. Reference
 
-- Tablet (kiosk): `<tablet-ip>` — the Daylight app's control port and lifeline (ports from the device file)
+- Tablet (kiosk): `<tablet-ip>` — the Dayside app's control port and lifeline (ports from the device file)
 - JamCorder (`midi-relay-01`): web `<jamcorder-ip>` (**DHCP — it drifts**), BLE `aa:bb:cc:00:10:01`
 - Piano: Roland MDG-400 / `MG-300 Grand Piano` on JamCorder USB
 - Path IN:  piano →USB→ JamCorder →BLE→ the app's `midi-bridge` →`window.daylight.piano`→ page
@@ -1004,7 +1004,7 @@ and `piano.link.panel.advanced`.
 - Prior investigation: `ops:docs/_wip/bugs/2026-08-22-piano-midi-one-way-outage.md`
 
 
-## Page health on the Daylight app
+## Page health on the Dayside app
 
 The tablet runs the DaylightStation Android app since 2026-12-08. It has no render
 watchdog and no automatic low-FPS recovery: the old piano APK's `/kiosk` watchdog

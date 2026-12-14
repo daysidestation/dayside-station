@@ -17,7 +17,7 @@ function RootApp() {
   return (
     <div className='App root-app'>
       <div className='root-menu-container'>
-        <h1>Daylight Station</h1>
+        <h1>Dayside Station</h1>
         <p>Menu App - Coming Soon</p>
         {/* TODO: Add main navigation menu */}
       </div>

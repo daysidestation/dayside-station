@@ -4,7 +4,7 @@ import { findPushTextDefects } from '../push/pushText.mjs';
  * What a push does while its phone projects to Android Auto
  * (__docs/reference/notifications/push-standard.md "In the car").
  *
- *   speak  sent to the car at once, as a message from Daylight that is read aloud;
+ *   speak  sent to the car at once, as a message from Dayside that is read aloud;
  *          needs `spoken`, one or two sentences written to be heard
  *   hold   kept on the phone until the drive ends, then summed up in one card (the default)
  *   never  phone only, as when not driving

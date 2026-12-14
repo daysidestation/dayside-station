@@ -7,10 +7,10 @@
  * device type. Cameras, scanners, relays, printers and MIDI gear are not.
  * `wakeable` = something at home can turn its screen on before content loads:
  * `device_control` (a TV's power), or a `content_control` whose adapter wakes
- * the screen in prepareForContent (the Daylight app, for a tablet that is its
+ * the screen in prepareForContent (the Dayside app, for a tablet that is its
  * own display). A sleeping wakeable screen can still be sent content.
  * `power` = what a remote's power button toggles: 'device' (device_control,
- * GET /device/<id>/toggle, a TV's power), 'screen' (the Daylight app turns
+ * GET /device/<id>/toggle, a TV's power), 'screen' (the Dayside app turns
  * its own display on and off, GET /device/<id>/screen/toggle), or null.
  * `shortName` = devices.yml `short_name`, what a target chip says ("Piano" for
  * "Piano Tablet"); left out when not set.

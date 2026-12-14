@@ -1,4 +1,4 @@
-# Tablet (managed SM-T590: RetroArch + Daylight)
+# Tablet (managed SM-T590: RetroArch + Dayside)
 
 A Samsung Galaxy Tab A 10.5 (SM-T590, Android 10, **armeabi-v7a only**, Adreno 506,
 1920x1200) set up as a managed household tablet with two apps: RetroArch, with our bezels and
@@ -39,7 +39,7 @@ needs a newer one.
 
 **Camera.** The camera apps are uninstalled and the power-key camera gesture is off
 (`camera_double_tap_power_gesture_disabled 1`). Android won't let ADB revoke CAMERA from
-system-UID components, so that is as far as it goes without root. The Daylight app keeps
+system-UID components, so that is as far as it goes without root. The Dayside app keeps
 `webview.allowCamera: false`. Note that `adb install -g` grants every runtime permission,
 camera included: revoke CAMERA again after installing that way.
 
@@ -51,7 +51,7 @@ one.** The Play build targets SDK 36 and can't be granted storage access, so it 
 `adb install -g RetroArch_ra32.apk` (`buildbot.libretro.com/stable/<version>/android/`).
 A phone whose CPU has no 32-bit mode (`getprop ro.product.cpu.abilist` is only `arm64-v8a`)
 takes `RetroArch_aarch64.apk` (`com.retroarch.aarch64`) from the same folder instead; the
-Daylight app starts whichever is installed.
+Dayside app starts whichever is installed.
 
 **Since 2026-11-29 the tablet's look comes from home, like the phone's**
 (`games.runnerConfig: true` in `devices/tablet.yml`): the Games tab writes
@@ -66,8 +66,8 @@ The server also publishes these APKs and the RetroArch settings for a handheld t
 install without adb: `handheld.yml` and `GET /api/v1/emulator/handheld`, see
 [Handheld setup](../../reference/gaming/emulator-resilience.md#handheld-setup).
 
-**Cores** are packed into the Daylight APK (`gameCores:` in `devices/tablet.yml`, the
-32-bit set) and handed to RetroArch at each game start from Daylight's library folder, so a
+**Cores** are packed into the Dayside APK (`gameCores:` in `devices/tablet.yml`, the
+32-bit set) and handed to RetroArch at each game start from Dayside's library folder, so a
 game from the Games tab needs no core inside RetroArch (verified 2026-11-29: RetroArch's
 history names the packed `core_path` and `core_name: Snes9x`). RetroArch's own playlists
 still use its own cores, which come from
@@ -106,7 +106,7 @@ The presets are `_extensions/game-tablet/retroarch/presets/`:
   passes still at 3x. Sampling the 3x texture nearest-neighbour at 5x made dots 1 and 2
   pixels wide by turns, which showed as moiré.
 
-**Bezels** are the Shield's overlay borders. The Daylight app's presentation sync gets each
+**Bezels** are the Shield's overlay borders. The Dayside app's presentation sync gets each
 core's viewport from the server, which measures the bezel's opening from the overlay art and
 lays it out as RetroArch 1.22 does (the emulator reference, `handheldPicture.mjs`): a bezel
 keeps its declared aspect (16:9 when none), letterboxed on this 16:10 screen, unless the
@@ -115,7 +115,7 @@ a viewport of that size would sit centred, not corner positions.
 
 Game Boy and Game Boy Color share the Gambatte core, so a core override alone would put a
 Color game in the grey Game Boy's bezel. `config/Gambatte/gbc.cfg` is a RetroArch content-folder
-override (it applies to ROMs in a folder named `gbc`, which is where Daylight keeps them) that
+override (it applies to ROMs in a folder named `gbc`, which is where Dayside keeps them) that
 swaps in `overlays/borders/gbc_bezel/`, the web player's Game Boy Color art with touch areas on
 its drawn buttons. Everything else, including the viewport, comes from `Gambatte.cfg`: the two
 arts have the same screen cut-out (803x725 at 556,115 of 1920x1080), so the 5x picture fits
@@ -154,7 +154,7 @@ adb shell am start -n com.retroarch.ra32/com.retroarch.browser.retroactivity.Ret
 
 The network command port (`network_cmd_enable`) does not open in this build.
 
-**Game icons on the home screen.** The Daylight app makes them, from its Games tab: it
+**Game icons on the home screen.** The Dayside app makes them, from its Games tab: it
 lists the household's game library (the web arcade's, `GET /api/v1/emulator/library`) on
 the systems RetroArch has a core for here (NES, SNES, Genesis, Game Boy, Game Boy Color,
 Game Boy Advance), with covers. Tap **+** on a game: the app downloads the ROM and the cover
@@ -203,7 +203,7 @@ its CRT shader and 27 fps without (frame counter over DevTools); RetroArch holds
 mount's `emulation/_retroarch-android/tablet-final/`): RetroArch asks Android for landscape
 (`setRequestedOrientation(0)`), so a game never runs upright with the "rotate device" overlay
 card, however the tablet is held. The tablet's natural orientation is portrait (rotation 0);
-the Daylight app itself still follows auto-rotate.
+the Dayside app itself still follows auto-rotate.
 
 **Controllers.** RetroArch's own profile folder is private, so it reads libretro's Android
 profiles from `/sdcard/RetroArch/autoconfig/android/`
@@ -216,7 +216,7 @@ working `config/`, `playlists/`, `retroarch.cfg`, `shaders_glsl/` and `shaders_d
 as they were on the tablet. Push them back to the same paths after installing ra32 and
 downloading the cores.
 
-## Daylight app
+## Dayside app
 
 The device file `tablet.yml` (in the household Android folder,
 `$DAYLIGHT_BASE_PATH/data/household/android/`) is the tablet's native runtime config: a
@@ -329,7 +329,7 @@ drive reaches the app, and `GET /usb-key` shows it. Nothing is unlocked by a key
 comes as a payload swap. Pair a new key once with owner policy released, because Android's
 "open with" dialog is System UI and lock task is expected to keep it out (not yet checked on
 the tablet): `tablet owner release`, plug the key in, tick
-"Always" for Daylight, `tablet owner resume`.
+"Always" for Dayside, `tablet owner resume`.
 
 ### Photo panels (build 39)
 
@@ -424,10 +424,10 @@ otherwise the start answers `409 game_not_on_device`. RetroArch runs with its ki
 
 From build 47, `GET /home` also says `state` (`locked`, `open`, `session`), who it is
 `open` for, the running `session` (`for`, `name`, `title`, `remainingMs`, `parentHere`) and
-what is in `front` (the Daylight screen, or `notOurs`: `game_in_front` / `not_in_front`).
+what is in `front` (the Dayside screen, or `notOurs`: `game_in_front` / `not_in_front`).
 The admin console's Lock tile reads these. `POST /home/lock` (the console's **Lock now**)
 closes a parent's open tablet as the padlock does and answers `{locked:true, was}`; there is
-no remote unlock. `GET /debug/screenshot` captures whichever Daylight screen is in front,
+no remote unlock. `GET /debug/screenshot` captures whichever Dayside screen is in front,
 and answers 409 `game_in_front` when RetroArch is.
 
 ### Grants (adb, once)

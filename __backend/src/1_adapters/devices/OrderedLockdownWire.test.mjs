@@ -6,7 +6,7 @@ import { createPortalInputLock } from '../../5_composition/modules/supervision.m
 const fixture = new URL('../../../../_extensions/daylight-android/capabilities/lockdown/payload/src/test/resources/ordered-lockdown.json', import.meta.url);
 const commands = JSON.parse(readFileSync(fixture, 'utf8'));
 
-it('round trips ordered stop and release on the Daylight Android wire', async () => {
+it('round trips ordered stop and release on the Dayside Android wire', async () => {
   const received = [];
   function receive(method, url, body, headers) {
     const row = commands[received.length];

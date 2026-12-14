@@ -49,18 +49,18 @@ Call uses the household network and opens local preview before screen selection.
 
 Tap the named service or capture row marked **+** to request a shortcut.
 The row announces **Add to home screen** with its name in TalkBack. **Confirm
-in Android** means Daylight is waiting for the launcher. **Added** means the launcher
+in Android** means Dayside is waiting for the launcher. **Added** means the launcher
 reported success. Check Android Home for the icon. After 10 seconds without a
 callback, **Placement unconfirmed** lets you check your home screen and retry.
 Each confirmed request is announced once ("Added to your home screen", then Home),
 including an item placed before and since taken off Home: the page tells a new
 confirmation by its request (`PlacementStore.addedRequestIds`), not by which items
 were ever added, so placing Goof Troop a second time turns its tile ✓ at once.
-Launchers such as Apex can also offer Daylight in their shortcut chooser. Choose
+Launchers such as Apex can also offer Dayside in their shortcut chooser. Choose
 a supported service or capture action there when assigning a gesture.
 
 Use **Play on demand → Playlists** to stage a playlist, then use **Staged**
-or the launcher's **Daylight playlist** widget picker to place its 1×1 widget.
+or the launcher's **Dayside playlist** widget picker to place its 1×1 widget.
 See the [phone experience guide](../../../_extensions/daylight-android/PHONE-EXPERIENCE.md)
 for catalog selection, search and recents in the picker, Drive staples, and
 Driving Radio.
@@ -152,7 +152,7 @@ keyguard.
 On the phone, `webview.callPermissions` scopes runtime prompts to trusted
 household capture pages. Call can request camera and microphone. The Health
 barcode route can request camera for barcode scanning. Open the Call widget and allow Camera and
-Microphone while using Daylight. A denial offers **App settings**. Choose
+Microphone while using Dayside. A denial offers **App settings**. Choose
 **Permissions**, change the relevant permission, then return and retry.
 A call page opened from an external unkeyed link cannot request capture.
 Other phone pages keep general web audio and video capture disabled. That
@@ -391,7 +391,7 @@ characters.
 | `game:<system>:<rom file>` | Starts RetroArch (the buildbot's `com.retroarch.ra32`, or `com.retroarch.aarch64` where that is the one installed) on `/sdcard/Games/<folder>/<rom file>` with that system's core (nes, snes, genesis, gb, gbc, gba; `RetroArchGame.java`). A game downloaded in the Games tab is a game action too, made by the app, never a settings line (see "Games tab" below). A pinned game shortcut goes to the shell's `GameLaunchActivity` (no window), which starts RetroArch, with the game's box art from `Android/data/<package>/files/boxart/<id>.jpg` (or `.png`, `.webp`) as its icon. Used by the tablet (`__docs/runbooks/android/tablet.md`) |
 | `location:share` | A placeholder. A tap shows "Location sharing is not built yet" and does nothing else; `GET /actions` marks it `placeholder: true`. See "On my way" below |
 
-Long-press Daylight for four shortcuts. **Journal voice** and **Meal voice** open
+Long-press Dayside for four shortcuts. **Journal voice** and **Meal voice** open
 the recorder for their respective destinations. **Meal photo** opens the camera.
 **Journal text** opens the keyboard. The four Quick Settings tiles use the same
 actions. The four-button widget initially shows Journal voice, Meal voice, Meal
@@ -450,11 +450,11 @@ is runner-neutral (`GET /api/v1/emulator/handheld`, from `handheld.yml`; see
 
 | Piece | Where it comes from |
 |---|---|
-| The app | Where RetroArch is missing, the tab shows **Install RetroArch** with home's copy for this device's CPU. The payload downloads it into the app's cache (size and SHA-256 checked against home's answer) and the shell's `EmulatorInstallActivity` installs it through `PackageInstaller`; Android asks the owner to confirm, and the first time to allow "Install unknown apps" for Daylight. |
+| The app | Where RetroArch is missing, the tab shows **Install RetroArch** with home's copy for this device's CPU. The payload downloads it into the app's cache (size and SHA-256 checked against home's answer) and the shell's `EmulatorInstallActivity` installs it through `PackageInstaller`; Android asks the owner to confirm, and the first time to allow "Install unknown apps" for Dayside. |
 | The cores | Packed into the APK by the device file's `gameCores:` (the phone: fceumm, snes9x, genesis_plus_gx, gambatte, mgba for arm64-v8a), unpacked on install in the app's library folder as `lib<core>_libretro_android.so`. `GameLaunchActivity` hands RetroArch that file as `LIBRETRO` at each start, so nothing is installed inside RetroArch. A build without the core falls back to RetroArch's own core folder. |
 | The settings | With `games.runnerConfig: true` (the phone and the tablet), each list that reaches home writes `retroarch.cfg` in the games folder from home's settings (only when the text changed; a value with a quote or a line break is left out; `{root}` becomes the presentation folder), and games start with it as `CONFIGFILE`. RetroArch's defaults fill every other key, and RetroArch's own config is never edited. Off by default; turning it off deletes the written file. Landscape only (`screen_orientation: "1"`). |
 | Kiosk mode | `games.kioskMode: true` (the tablet) adds RetroArch's kiosk keys to the written config: `kiosk_mode_enable`, no menu toggle by key, button, combo or Back, no core or online updater, quit at the first press, and auto save and load states. A game shows no RetroArch menu, and quitting returns to the app (`RetroArchRunner.KIOSK`). Needs `games.runnerConfig`. |
-| Switching games | RetroArch cannot take a new game while one is open (it sticks or crashes), and from Android 14 no app may end another's process (`killBackgroundProcesses` logs `Invalid packageName`). This RetroArch build has no network command port either (`network_cmd_enable` opens nothing). So from Android 14 every game starts with RetroArch's `QUITFOCUS` extra, as external launchers do: RetroArch quits when it leaves the screen, and every start finds it closed. Leaving a game ends it; the battery save is written every `autosave_interval` (10 s). Up to Android 13 (the tablet) Daylight ends the old RetroArch instead, and returning to the same game resumes it. |
+| Switching games | RetroArch cannot take a new game while one is open (it sticks or crashes), and from Android 14 no app may end another's process (`killBackgroundProcesses` logs `Invalid packageName`). This RetroArch build has no network command port either (`network_cmd_enable` opens nothing). So from Android 14 every game starts with RetroArch's `QUITFOCUS` extra, as external launchers do: RetroArch quits when it leaves the screen, and every start finds it closed. Leaving a game ends it; the battery save is written every `autosave_interval` (10 s). Up to Android 13 (the tablet) Dayside ends the old RetroArch instead, and returning to the same game resumes it. |
 | Bezels and shaders | Home's presentation (`GET /api/v1/emulator/handheld/presentation/retroarch?w=&h=` for this screen) is copied into `retroarch/` in the games folder by `PresentationSync`, on the download thread, at every start of the app and each time the Games tab lists (no tab has to be opened for a device to follow home): per-core overrides with this screen's viewport, CRT and Game Boy shaders, the bezel overlays (whose buttons are the touch controls, so the same overlay serves a controller and a touch player) and controller maps. A file is fetched again only when home's digest or its viewport changed (each is recorded as it lands, so a copy cut short by the app closing resumes); one home stops listing is deleted; every download is checked against home's SHA-256. The phone and the tablet read this one source. |
 
 Downloaded ROMs are `roms/<system>/<game id>.<ext>` and covers `boxart/<id>.<ext>` in the
@@ -560,7 +560,7 @@ publishing.
 
 ## `widgets`
 
-New phone placements use the one-cell **Daylight playlist** widget. Legacy
+New phone placements use the one-cell **Dayside playlist** widget. Legacy
 action assignments continue to draw and launch from the surface cache.
 A playlist tap uses the native play service and keeps the launcher visible.
 The widget provider validates widget ownership before recording an assignment.
@@ -1758,7 +1758,7 @@ with a screen's D-pad up, **Vol −** and **Vol +**; the status line; and the **
     <name>** for an off one, a toggle decided at home, never guessed here: the payload's
     `screen-power`, `GET /api/v1/device/<id>/toggle` for `power: "device"` (a TV's power
     control) or `GET /api/v1/device/<id>/screen/toggle` for `power: "screen"` (a tablet's own
-    display through the Daylight app). The status line says "Switching <name>…", then "<name> is
+    display through the Dayside app). The status line says "Switching <name>…", then "<name> is
     on" / "is off", "is still switching" (no answer within 30 s: a TV can take a minute to
     confirm), "is in a call" (409), or "Couldn't switch <name>: <home's words>".
   - Volume on a screen is its hardware level through home: the payload's `screen-volume`, `GET
@@ -2399,7 +2399,7 @@ and the screen remote.
     not answer and home can wake it), **Off** (it does not answer and home cannot: a Bluetooth
     speaker, the tablet), or "Not answering" (**Unknown**: no answer yet, or the wake path
     is not known). Whether home can wake it is the household screen list's `wakeable`
-    (`GET /api/v1/media/screens`: the device has `device_control` in devices.yml, or the Daylight
+    (`GET /api/v1/media/screens`: the device has `device_control` in devices.yml, or the Dayside
     app turns its own screen on), which the payload's `screens` op copies onto each player with
     `power` and `volume` (Now playing's rail); the phone never works them out itself. Off
     tiles are dimmed and listed last. Asked when drawn and every 20 s while Devices is on
@@ -2551,8 +2551,8 @@ is its own change.
   request is refused. Android Auto asks on connect when "Start music automatically"
   is on; the line `playback resumption asked by <package>` is in `Daylight-Media`.
   An item the backend remembers as finished comes back at its end and waits paused.
-- **The rail.** With the service stopped Android Auto still lists Daylight and shows
-  the card "Daylight / Tap to open", because the system keeps the receiver as the
+- **The rail.** With the service stopped Android Auto still lists Dayside and shows
+  the card "Dayside / Tap to open", because the system keeps the receiver as the
   last media-button target. A `recent` root (`LibraryParams.isRecent`) answers the
   one last item.
 - **Drive is a grid.** The root answers `CONTENT_STYLE_SUPPORTED`, and the Drive
@@ -2609,7 +2609,7 @@ home is a new file (lifecycle spec §3.5). Contract:
   draw it with no backend; that record is not something the owner manages. Playlists used by
   nothing are dropped when their last use is removed.
 - **Widgets.** Apex cannot be asked to pin a widget, so there the sheet shows the real steps
-  (hold an empty spot on Home, Widgets, Daylight playlist, choose the playlist) instead of an
+  (hold an empty spot on Home, Widgets, Dayside playlist, choose the playlist) instead of an
   "Add widget" button. A launcher that can pin gets the button.
 - **Home sections.** A bottom navigation bar (design sweep D2, `HomeSections`): **Play,
   Capture, Devices, Services**, each an icon and its name, Play first and the section a cold
@@ -2828,7 +2828,7 @@ beginning.
 
 ### Voice search in the car
 
-Android Auto's voice button and "play ... on Daylight" reach the library session's
+Android Auto's voice button and "play ... on Dayside" reach the library session's
 search callbacks. Only connected controllers can search, and every connection was
 admitted by `ControllerPolicy` (see "Who may connect").
 
@@ -4603,7 +4603,7 @@ install (`PlayInbox`): `GET /api/v1/device/<id>/commands?wait=20&installId=&mode
 
 - **What reaches a closed app, and how fast.** Android stops the phone's shell service
   about a minute after the app leaves the screen, and the long poll stops with it. So:
-  - **Listening** (the long poll runs): while any Daylight screen is open, and while the
+  - **Listening** (the long poll runs): while any Dayside screen is open, and while the
     phone plays (playing makes the app foreground; the media service brings the shell back
     if Android stopped it). A Play on Phone or a keep arrives within a second or two.
   - **Closed:** a background job (`KeepJob.INBOX_ID`, every 15 min, Android's shortest
@@ -4733,7 +4733,7 @@ must be one lower-case word; whatever else the native side holds is dropped.
    publish, and before every request, an entry whose `pin-<id>` shortcut the launcher
    no longer holds (`getPinnedShortcuts()`) is dropped, so removing a shortcut from
    the home screen frees its slot.
-8. The surfaces are published again: the "Daylight button" chooser lists the
+8. The surfaces are published again: the "Dayside button" chooser lists the
    pinned action after the configured ones, and a button bound to it plays with no
    window (the play service asks the payload for an action id, and the pinned
    actions are among those it answers for). The pinned shortcut is rewritten under
@@ -4775,7 +4775,7 @@ same mechanism as `POST /actions/pin`'s shortcuts).
 The phone APK declares Android Auto's standard media browser through
 `com.google.android.gms.car.application` and the media-only
 `automotive_app_desc.xml` in the phone flavor. Android Auto opens the native
-Daylight media library with Playlists, Recent, and Browse tabs. The household
+Dayside media library with Playlists, Recent, and Browse tabs. The household
 action templates use a separate Android for Cars App Library surface and are
 outside the sideloaded phone's media declaration.
 
@@ -4785,7 +4785,7 @@ setting on the phone. This setting is separate from Android's USB debugging:
 1. Open Android Auto's settings, scroll to "Version and permission info" and tap
    it ten times; accept developer mode.
 2. In the three-dot menu open "Developer settings" and turn on **Unknown sources**.
-3. Reconnect the head unit and open Daylight from the car's app menu. Verify that
+3. Reconnect the head unit and open Dayside from the car's app menu. Verify that
    its media icon appears, the Playlists tab opens, and choosing a playlist
    starts playback. A working media card alone verifies playback only.
 
@@ -4833,7 +4833,7 @@ and "On my way"). Usable in a car:
 | `api:/api/...` | Yes: the household call runs and its outcome is a car toast |
 | `location:share` | Yes: the toast says location sharing is not built yet |
 | `open:`, `bookmark:` | No: a web page is no use while driving |
-| `media:` | No: household media plays through Daylight's media app in the car |
+| `media:` | No: household media plays through Dayside's media app in the car |
 | `input:text:`, `input:photo:` | No: they need the phone's keyboard or camera |
 | `input:voice:<dest>`, `memo:new` | Yes: a tap records a voice memo through the car's microphone (below) |
 
@@ -5133,7 +5133,7 @@ If the write fails, the draft remains available.
 
 ### Photo
 
-**Meal photo** opens Daylight's own camera (`MealCameraActivity`): a viewfinder and a
+**Meal photo** opens Dayside's own camera (`MealCameraActivity`): a viewfinder and a
 shutter, no review step. Each shot is handed to the private draft pipeline on a background
 thread (draft, EXIF removed, prepared, queued), so the camera is ready for the next shot at
 once. A chip shows how many were sent; tapping it opens the capture status screen, where a
@@ -5155,12 +5155,12 @@ The camera permission is asked for once, in the camera screen. If it is refused,
 phone has no usable back camera, the capture opens the phone's camera app instead and the
 older review flow below applies: Android's camera app writes to a single-URI grant provided
 by `InputFileProvider`. After the camera confirms the image and the grant is withdrawn,
-Daylight shows a private review. **Use photo** reveals **Send**. **Retake** opens the
+Dayside shows a private review. **Use photo** reveals **Send**. **Retake** opens the
 camera again and retains the previous photo if canceled. **Discard** and Back ask before
-dropping a photo draft. Daylight recovers the capture where Android delivers the camera
+dropping a photo draft. Dayside recovers the capture where Android delivers the camera
 result after process recreation.
 
-Daylight applies EXIF orientation, scales the long edge to at most 2048 pixels,
+Dayside applies EXIF orientation, scales the long edge to at most 2048 pixels,
 and re-encodes the image as JPEG. It checks the encoded file for EXIF, XMP and
 IPTC blocks and removes the camera source after processing. Upload uses the
 processed image and the capture timestamp kept separately.
@@ -5857,7 +5857,7 @@ something else keeps it loaded, and Home Assistant covers the rest.
 
 **Samsung.** The battery exemption keeps the network in Doze, but Samsung's own
 "Sleeping apps" list can still stop the service and has no API. Once per install:
-Settings → Battery → Background usage limits → Never sleeping apps → add Daylight.
+Settings → Battery → Background usage limits → Never sleeping apps → add Dayside.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -6048,7 +6048,7 @@ provider `androidx.car.app.connection`, column `CarConnectionState` 2, and its
 `CAR_CONNECTION_UPDATED` broadcast), the push link's pushes go through
 `CarRouter` by their `car.mode` (push standard, **In the car**):
 
-- `speak`: posted to one MessagingStyle conversation from "Daylight"
+- `speak`: posted to one MessagingStyle conversation from "Dayside"
   (`AndroidCarMessenger`, channel `daylight-car`, tag `car:daylight`), updated in
   place with the drive's last six lines. Android Auto reads it aloud. It has
   **Reply** (RemoteInput, semantic reply, no UI) and **Mark as read** (clears the
@@ -6167,8 +6167,8 @@ through the payload's `privacy` port, which answers as the control routes do:
 the time, or `refused` by the home server) and `detail` (`not_allowed`,
 `device_token`, only while refused).
 
-The title is the action bar's. Top to bottom: "Daylight is self-hosted. Everything on
-this page goes only to your home server (<host>). Nothing is sent to Daylight, Google or
+The title is the action bar's. Top to bottom: "Dayside is self-hosted. Everything on
+this page goes only to your home server (<host>). Nothing is sent to Dayside, Google or
 anyone else.", then three groups, each a small heading over one rounded box of rows split
 by hairlines. A row is an icon tile (a Material icon per check, Apache 2.0, shell-kit;
 red when not allowed), the name over its state, and at the end the switch where it has one.
@@ -6324,7 +6324,7 @@ then on every activity of the app is covered without code of its own. It records
 | `player.stage.overflow` | A visible stage view draws outside the stage (its lists may reach into the page margin by a flat list item's padding, no further): `view`, `overflowPx`, `side` (`left`, `top`, `right`, `bottom`), `drawn`, `stageBox`, `stage`, `device`, `remoteReach`, `hasItem`, `startShownFor`, `recent`. Once per view and target, at most one every 10 s |
 | `player.position.drift` | Every 30 s while a screen or a speaker plays: the drawn position (`PositionClock`) just before each tick's report against the report (`PositionDrift`). `device`, `speaker`, `windowMs`, `ticks`, `landings` (ticks 100 ms or more off), `meanAbsMs` and `maxAbsMs` over the landings, `snaps` (1 s or more, shown at once), `behind` (landings where the report was behind the drawn position), `backward` (ticks where the drawn position went back) and `maxBackMs` |
 | `player.start` (`how`: `play`, `queue` or `handoff`; `start`: a list started at one item; `shuffle`), `player.shuffle` (`on`, `target`: `local` or `screen`, `items`), `player.shuffle-refused` (`why`: `locked` or `one-item`), `player.view-context` (`level`: `season` or `show`) | A start on a screen (or a hand-off from this phone showing its Starting frame); a shuffle toggle; a tap on a dimmed shuffle (a hub speaker that refuses it, or a screen with one item queued); View season / View show |
-| `home.on_home` | Each time Capture or Services is drawn: `tab`, `source` (`android`, Android's pinned list; `records`, the fallback), `launcher` (the Home package), `ids` on the home screen, `disagree` (ids where Daylight's placement records and Android's list differ) |
+| `home.on_home` | Each time Capture or Services is drawn: `tab`, `source` (`android`, Android's pinned list; `records`, the fallback), `launcher` (the Home package), `ids` on the home screen, `disagree` (ids where Dayside's placement records and Android's list differ) |
 | `placement.request`, `placement.added`, `placement.refused`, `placement.unconfirmed`, `placement.busy` | A shortcut placement: `id`, `request`, `kind` (`action` or `bookmark`), `launcher`; `added` (from Android's callback) adds `waitedMs`; `refused` adds `why`; `unconfirmed` is logged once per request when Android never answered; `busy` when another placement was still waiting |
 | `placement.added_sheet`, `placement.added_sheet.go_home`, `placement.added_sheet.add_again` | The sheet a ✓ row opens and its two buttons, with `id` |
 | `remote.command`, `remote.command.failed` | Every command to another device, from the one place they all pass (`PayloadMedia.screenCommand`: Now playing, the remote service, speaker starts, queue verbs; ⋮'s power and the volume buttons through `PayloadMedia.screenPower` / `screenVolume`, `command` `screen-power` / `screen-volume`, `control` `power`, `volume-up`, `volume-down`): `device`, `command`, `control`, `action`, `status`, `accepted`, `code`, `ms`; a failure has `error` |
@@ -6676,7 +6676,7 @@ From screenshot review of build 150 and the design sweep
   aren't set up on this phone", "That link has expired. Try it again from the app",
   "Sharing isn't set up on this phone yet". Tiles and widget fallbacks are "Action 1–4",
   "Playlist" and "Open"; the widgets are "Actions" and "Playlist"; the notification channel
-  is "General". The device file's `label:` (default "Home", at most 30 characters, the phone's is "Daylight" by the
+  is "General". The device file's `label:` (default "Home", at most 30 characters, the phone's is "Dayside" by the
   owner's choice, for the application label only; buildSrc
   `DeviceSpec.label`) is the manifest's `${appLabel}`: the application, the share target and
   the kiosk activity. At run time the notification channel group, the shell's notice and the

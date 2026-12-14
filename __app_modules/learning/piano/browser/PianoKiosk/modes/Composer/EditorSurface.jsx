@@ -232,7 +232,7 @@ export function EditorSurface({ initialScore, songId = null, initialRevision = 1
 
   const transport = useScoreTransport({
     timeline: playTimeline,
-    // Notes play on the Daylight app's clock when the app offers it; onSchedule
+    // Notes play on the Dayside app's clock when the app offers it; onSchedule
     // below is the lookahead fallback outside the app.
     appClock: true,
     onAppEnded: ({ reason, summary }) => logger.info('composer.transport.app', {

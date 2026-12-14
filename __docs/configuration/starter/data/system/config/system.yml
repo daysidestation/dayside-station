@@ -1,4 +1,4 @@
-# Daylight Station system settings. The server reads this file at boot; without
+# Dayside Station system settings. The server reads this file at boot; without
 # it every route answers 500 "Application not configured".
 
 # IANA time zone name, e.g. America/Chicago or Europe/Berlin. The container

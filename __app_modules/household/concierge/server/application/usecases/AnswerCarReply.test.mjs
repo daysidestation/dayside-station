@@ -33,7 +33,7 @@ describe('AnswerCarReply', () => {
     expect(messages[2].content).toBe('close it');
     expect(context).toEqual({ satellite, conversationId: 'car:phone', channel: 'car' });
     expect(sent[0]).toMatchObject({
-      title: 'Daylight', body: 'The garage door is closing now.',
+      title: 'Dayside', body: 'The garage door is closing now.',
       recipient: { username: 'kim', deviceId: 'phone' },
       car: { mode: 'speak', spoken: 'The garage door is closing now.' },
       presentation: { tag: 'car:daylight' },

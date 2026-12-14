@@ -148,7 +148,7 @@ jobs:
             BUILD_TIME=${{ steps.meta.outputs.time }}
             COMMIT_HASH=${{ steps.meta.outputs.sha }}
           labels: |
-            org.opencontainers.image.title=Daylight Station
+            org.opencontainers.image.title=Dayside Station
             org.opencontainers.image.description=A self-hosted operating system for your household and lifestyle.
             org.opencontainers.image.source=https://github.com/daysidestation/dayside-station
             org.opencontainers.image.url=https://github.com/daysidestation/dayside-station
@@ -173,5 +173,5 @@ jobs:
           else
             pre=""; [ "$CHANNEL" = beta ] && pre="--prerelease"
             gh release create "$TAG" tools/docker/compose.yaml --draft --verify-tag \
-              --title "Daylight Station $VERSION" --generate-notes $pre
+              --title "Dayside Station $VERSION" --generate-notes $pre
           fi

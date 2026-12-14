@@ -33,7 +33,7 @@ Use the [configuration reference](../__docs/reference/core/configuration.md) for
 the system, household, and integration configuration layout. Credentials and
 personal data belong in that external directory.
 
-For the shared VS Code settings, open the [Daylight Station workspace](../__docs/DaylightStation.code-workspace).
+For the shared VS Code settings, open the [Dayside Station workspace](../__docs/DaylightStation.code-workspace).
 
 ### 3. Start development servers
 

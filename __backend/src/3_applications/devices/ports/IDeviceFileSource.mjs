@@ -3,7 +3,7 @@
  *
  * Some content lives only on a device: RetroArch's playlists, saves and
  * thumbnails sit on the TV's own storage. Something on that device serves
- * them over the network (a file-manager app, the Daylight Android app), and
+ * them over the network (a file-manager app, the Dayside Android app), and
  * which one is a deployment choice made in the device's `file_server` block.
  * Callers depend on this port and never learn which provider answered, how
  * it builds its URLs, or what its listing looks like on the wire.

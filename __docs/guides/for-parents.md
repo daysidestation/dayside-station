@@ -1,6 +1,6 @@
 # For parents
 
-Daylight Station can help a household coordinate school, practice, play, and rewards across the rooms where they happen. Start with one routine and add the pieces that fit your household.
+Dayside Station can help a household coordinate school, practice, play, and rewards across the rooms where they happen. Start with one routine and add the pieces that fit your household.
 
 | Household need | Where to start |
 | --- | --- |

@@ -3,7 +3,7 @@ import { takeDuration, closeOpenNotes, rowsToTake, TAKE_VERSION } from './studio
 import { hasTransport, pianoSeq, onTransportFrame } from '../../pianoTransport.js';
 
 /**
- * useStudioRecorder — records a take with the Daylight app's recorder.
+ * useStudioRecorder — records a take with the Dayside app's recorder.
  *
  * The app stamps every message (notes AND pedal) with the time Android gave it, as
  * it arrives from the piano, so a stalled page cannot drop or move an event. The

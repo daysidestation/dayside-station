@@ -91,7 +91,7 @@ describe('buildLayout', () => {
       composedLabel: '5:31 AM',
       headlineCount: 200,
     });
-    expect(out.masthead).toMatchObject({ title: 'The Daylight Ledger', dateLabel: 'Tuesday, November 24, 2026', number: 7, weatherLabel: '41°/22°' });
+    expect(out.masthead).toMatchObject({ title: 'The Dayside Ledger', dateLabel: 'Tuesday, November 24, 2026', number: 7, weatherLabel: '41°/22°' });
     expect(out.blocks.map((b) => b.type)).toEqual(['weather', 'agenda', 'tasks', 'lead', 'section', 'section', 'note', 'footer']);
     expect(out.blocks[4].label).toBe('Nation');
     expect(out.blocks[4].stories.map((s) => s.headline)).toEqual(['U1', 'U2']);

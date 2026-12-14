@@ -5,12 +5,12 @@ import { useScreenVolume } from '../../../frontend/src/lib/volume/ScreenVolumeCo
 /**
  * Bridges the Portal panel's physical volume buttons into the SPA.
  *
- * The Daylight Android app consumes VOLUME_UP / VOLUME_DOWN natively and hands
+ * The Dayside Android app consumes VOLUME_UP / VOLUME_DOWN natively and hands
  * them to the page through `window.daylight.portal.subscribeVolume`. This hook
  * turns each press into a ScreenVolumeContext step() call. Only the press
  * (`action: 'down'`) counts; the release is ignored so one press is one step.
  *
- * Inert anywhere but the Portal's Daylight shell.
+ * Inert anywhere but the Portal's Dayside shell.
  */
 export function usePortalVolumeKeys() {
   const { step, stepSize } = useScreenVolume();

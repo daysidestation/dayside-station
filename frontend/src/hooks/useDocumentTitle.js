@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 
-const SUFFIX = 'Daylight Station';
+const SUFFIX = 'Dayside Station';
 
 export default function useDocumentTitle(name) {
   useEffect(() => {

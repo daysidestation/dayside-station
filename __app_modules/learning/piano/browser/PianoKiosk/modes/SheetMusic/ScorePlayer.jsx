@@ -636,7 +636,7 @@ export default function ScorePlayer({ score: scoreMeta }) {
     // Polish grades its last note when the run ends: keep it open for that note's
     // whole match window (useScoreEvaluator: timingToleranceMs × 5).
     tailMs: mode === 'polish' ? (smCfg.scoring?.timingToleranceMs ?? 80) * 5 : 0,
-    // Listen's notes play on the Daylight app's clock when the app offers it; the
+    // Listen's notes play on the Dayside app's clock when the app offers it; the
     // lookahead below (onSchedule) is the fallback outside the app.
     appClock: sendsAudio,
     // The app's own timing summary for a Listen run: how late each note left, measured

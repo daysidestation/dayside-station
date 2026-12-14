@@ -13,7 +13,7 @@
  * @param {string} raw.departureAt - ISO
  * @param {number} raw.lat
  * @param {number} raw.lng
- * @param {string|null} [raw.placeId] - the Daylight place it falls in, when it does
+ * @param {string|null} [raw.placeId] - the Dayside place it falls in, when it does
  */
 export function createStay({ id, placeName, arrivalAt, departureAt, lat, lng, placeId = null }) {
   return Object.freeze({ id: String(id), placeName, arrivalAt, departureAt, lat, lng, placeId });

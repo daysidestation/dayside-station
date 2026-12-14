@@ -407,7 +407,7 @@ A push says what it does while the phone projects to Android Auto, in `car`
 
 | `car.mode` | While driving | Use for |
 |---|---|---|
-| `speak` | Read aloud as a message from "Daylight", answerable by voice | Something the driver should hear now: a calendar start, a door left open |
+| `speak` | Read aloud as a message from "Dayside", answerable by voice | Something the driver should hear now: a calendar start, a door left open |
 | `hold` (the default) | Not shown; kept on the phone and summed up in one card ("3 updates while you drove") when projection ends | Everything else |
 | `never` | Shown on the phone as always, never in the car | Rare: a push that must reach the phone screen at once |
 

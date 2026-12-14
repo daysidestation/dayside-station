@@ -10,30 +10,30 @@ function Host({ name }) {
 
 describe('useDocumentTitle', () => {
   beforeEach(() => {
-    document.title = 'Daylight Station';
+    document.title = 'Dayside Station';
   });
 
-  it('sets "<name> | Daylight Station" on mount', () => {
+  it('sets "<name> | Dayside Station" on mount', () => {
     render(<Host name="Media" />);
-    expect(document.title).toBe('Media | Daylight Station');
+    expect(document.title).toBe('Media | Dayside Station');
   });
 
   it('falls back to plain suffix when name is falsy', () => {
     render(<Host name="" />);
-    expect(document.title).toBe('Daylight Station');
+    expect(document.title).toBe('Dayside Station');
   });
 
   it('updates the title when name changes', () => {
     const { rerender } = render(<Host name="Media" />);
-    expect(document.title).toBe('Media | Daylight Station');
+    expect(document.title).toBe('Media | Dayside Station');
     rerender(<Host name="Feed" />);
-    expect(document.title).toBe('Feed | Daylight Station');
+    expect(document.title).toBe('Feed | Dayside Station');
   });
 
   it('restores the previous title on unmount', () => {
     document.title = 'Previous';
     const { unmount } = render(<Host name="Media" />);
-    expect(document.title).toBe('Media | Daylight Station');
+    expect(document.title).toBe('Media | Dayside Station');
     unmount();
     expect(document.title).toBe('Previous');
   });

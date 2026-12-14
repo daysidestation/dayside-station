@@ -5,7 +5,7 @@ import {createArcadeSupervisionConsumers} from '../../../../__app_modules/games/
 import {createTrustedParentalScanner} from '../../../../__app_modules/wellness/fitness/server/supervision-runtime.mjs';
 import {randomUUID} from 'node:crypto';
 import {createLedgerWriterGate,createRefusedSupervisionRuntime,EnforcementIncidentReporter,createSupervisionModule,createDisabledSupervisionRouter,JsonSupervisionRepository,StateGatesSupervisionPort,HaStopActuator,KioskSessionAuthority,BrowserStopConsumer,validateConsumerManifest,readLegacyStops,AccessDenied,ApprovalWorkflow,createApprovalTokenPrimitives,HaApprovalNotifier,ApprovalCallbackAuthority,ApprovalModeProducer,validateApprovalModeConfig,EffectiveEnforcement,ActivityCatalog,NativeLeaseConsumer,NativeLeaseAuthority,NativeLeaseCredentials,EligibilitySnapshot} from '../../../../__app_modules/household/supervision/server/index.mjs';
-/** The device's input lock, from the same device entry as kiosk control (Daylight Android only). */
+/** The device's input lock, from the same device entry as kiosk control (Dayside Android only). */
 export function createPortalInputLock({configService, householdId, deviceId, httpClient, logger}) {
   const control = configService.getDeviceConfig?.(deviceId, householdId)?.content_control;
   if (control?.provider !== 'daylight-android') return new DaylightAndroidInputLockAdapter(null);

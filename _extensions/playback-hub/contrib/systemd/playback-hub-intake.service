@@ -1,5 +1,5 @@
 [Unit]
-Description=Daylight audio intake (link phone streams to their intake sinks)
+Description=Dayside audio intake (link phone streams to their intake sinks)
 After=pipewire.service wireplumber.service bluetooth.target
 
 [Service]

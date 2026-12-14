@@ -842,7 +842,7 @@ it.
     A game in the space puts RetroArch on the lock-task list until the space ends.
 - **An adult**: no session and no timer. The tablet opens for them with the phone app's own
   screens (`PhoneHomeActivity`, so the tablet build lists `widgets`); the home shows "Open for
-  <name>" with **Open Daylight** and **Switch user**, and the padlock stands open with
+  <name>" with **Open Dayside** and **Switch user**, and the padlock stands open with
   "Lock" by it: a tap on the padlock locks.
   Every other screen of the app has **Lock** in its own structure (shell-kit `LockControl`),
   never floated over the page: on screens with the adaptive navigation it is the last

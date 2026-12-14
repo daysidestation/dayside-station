@@ -348,7 +348,7 @@ are the only gates, so every later arrival that morning answers
 office-paper:
   enabled: true
   kind: edition
-  title: "The Daylight Ledger"
+  title: "The Dayside Ledger"
   tagline: "optional line under the masthead"
   schedule: "30 5 * * *"          # COMPOSE time (household TZ); delivery is separate
   deliver:

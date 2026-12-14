@@ -34,7 +34,7 @@ not allowed as written, `409` it cannot be done in the state the device is in,
 | `POST /kiosk/renderer/reset` | The page did not finish in time (`timeout`) | 200, or 500 `internal` when the wait itself ran out | 504 |
 | `POST /kiosk/load`, `/kiosk/load-start`, `/kiosk/reload` with `wait:false` | No kiosk Activity | 200 `ok:false`, `accepted:false`, `no_kiosk_activity` | 200 `ok:true`, `accepted:true`, `queued:true` (the load is queued; the latest wins) |
 | `POST /kiosk/load` | A URL outside the start origin and `webview.allowedOrigins` | loaded | 400 `bad_request`, message `origin_not_allowed: …` |
-| `GET /debug/screenshot` | A native-home build with a game (`game_in_front`) or no Daylight screen (`not_in_front`) in front | 200 | 409 |
+| `GET /debug/screenshot` | A native-home build with a game (`game_in_front`) or no Dayside screen (`not_in_front`) in front | 200 | 409 |
 | `GET /debug/screenshot`, `POST /debug/eval`, `GET /debug/html`, `GET /debug/fps` | No kiosk Activity (`no_kiosk_activity`) | 200 | 409 |
 | `POST /sound` | A redirect leaves the trusted origins, or more than three redirects | followed | 400 `bad_request` |
 | `POST /sound` | The URL could not be reached while its redirects were followed (`sound_unreachable`) | 200 `sound_failed` | 502 |
@@ -147,7 +147,7 @@ Routes, beyond what the control API contract lists:
   overlay fills the screen, takes no touch or focus and has no page bridge. Both
   layers are cleared when the payload stops.
 - `POST /kiosk/restart` answers and then restarts the payload in place; the kiosk
-  Activity stays up and shows "Daylight is restarting…" in between.
+  Activity stays up and shows "Dayside is restarting…" in between.
 
 **The page bridge.** `window.daylight` is given only to frames of an allowed
 origin (`webview.bridgeOrigins`, or the start URL's origin when that is empty). The
@@ -619,7 +619,7 @@ only way in: nothing here is offered to the page bridge or the WebSocket.
 | Method | Path | Body / query | Answer |
 |---|---|---|---|
 | GET | `/debug/info` | | `device`, `model`, `sdkInt`, `elapsedRealtimeMs` |
-| GET | `/debug/screenshot` | | `image/png` bytes of the WebView's own drawing when the web kiosk is in front; on a native-home build, otherwise, of the Daylight window in front (the home, the kid space, the phone screens), through `WindowCapture` (PixelCopy). A game or another app in front answers 409 `game_in_front` / `not_in_front` |
+| GET | `/debug/screenshot` | | `image/png` bytes of the WebView's own drawing when the web kiosk is in front; on a native-home build, otherwise, of the Dayside window in front (the home, the kid space, the phone screens), through `WindowCapture` (PixelCopy). A game or another app in front answers 409 `game_in_front` / `not_in_front` |
 | POST | `/debug/eval` | `{js, timeoutMs?}` | `{result}`: the script's value from the live page, as JSON |
 | GET | `/debug/html` | | `{html}` of the current document |
 | GET | `/debug/fps` | `?ms=1000` | `{fps, frames, ms, visible}` sampled in the live page |

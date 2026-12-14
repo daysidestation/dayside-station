@@ -62,7 +62,7 @@ describe('PortalInputBridge', () => {
     expect(volume.size + keyboard.size).toBe(0);
   });
 
-  it('renders nothing and does not throw outside the Daylight shell', () => {
+  it('renders nothing and does not throw outside the Dayside shell', () => {
     const { container } = renderBridge();
     expect(container.innerHTML).toBe('');
   });

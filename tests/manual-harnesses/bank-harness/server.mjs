@@ -1,6 +1,6 @@
 // Market-only API for the Bank harness: the REAL market composition
 // (createMarketRuntime) over a temp household dir, with the household's own
-// `market:` config switched to live. Not the Daylight backend: no Home
+// `market:` config switched to live. Not the Dayside backend: no Home
 // Assistant, no kiosks, no bus. POST /__touch {userId} plays the garage reader.
 import os from 'node:os';
 import path from 'node:path';

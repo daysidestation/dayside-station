@@ -1,8 +1,8 @@
-# Installing Daylight Station
+# Installing Dayside Station
 
-This guide installs the Daylight Station server with Docker Compose. It is written so that a person or an AI coding agent can follow it step by step. If you are a person, you can hand it to your agent: "install Daylight Station by following `__docs/runbooks/installation.md`".
+This guide installs the Dayside Station server with Docker Compose. It is written so that a person or an AI coding agent can follow it step by step. If you are a person, you can hand it to your agent: "install Dayside Station by following `__docs/runbooks/installation.md`".
 
-It assumes the machine already runs Docker, and usually already runs some of the services Daylight connects to: Plex, Audiobookshelf, Immich, Home Assistant.
+It assumes the machine already runs Docker, and usually already runs some of the services Dayside connects to: Plex, Audiobookshelf, Immich, Home Assistant.
 
 Two companion pages hold the detail; this guide links to them at the right step:
 
@@ -17,7 +17,7 @@ Ask the human (and wait for the answer):
 - Each `# ASK:` value in the starter files: time zone, household name, admin username, admin display name.
 - The admin password. Let them type it, or take it into a shell variable; never write it to a file or leave it in shell history.
 - Which of their services to connect, and the credential (token or API key) for each.
-- Before exposing Daylight beyond the LAN: how they want it protected (see [step 3](#3-decide-how-it-is-reached)).
+- Before exposing Dayside beyond the LAN: how they want it protected (see [step 3](#3-decide-how-it-is-reached)).
 
 Decide yourself, and report what you chose:
 
@@ -31,7 +31,7 @@ Stop and ask rather than guess if a command fails in a way this guide does not c
 
 | | |
 |---|---|
-| Host | A machine that stays on: home server, NAS, mini PC. Daylight runs schedules and serves room displays, so a desktop that sleeps is a poor fit. |
+| Host | A machine that stays on: home server, NAS, mini PC. Dayside runs schedules and serves room displays, so a desktop that sleeps is a poor fit. |
 | CPU | The published image is `linux/amd64` only. On ARM (Raspberry Pi, ARM NAS), build the image from a checkout (see [Troubleshooting](#troubleshooting)); this has not been tested. |
 | Memory | 2 GB free to run. Building the image yourself needs more: the frontend build alone is given a 4 GB heap. |
 | Docker | Docker Engine with the Compose v2 plugin (`docker compose`, not `docker-compose`). |
@@ -78,13 +78,13 @@ DAYLIGHT_PORT=3111
 
 `DAYLIGHT_CHANNEL=beta` is required for now. The Compose file defaults to the `stable` image tag, which does not exist until the first stable release. The `beta` tag is published nightly from `main` (see [Releasing](releasing.md#versions-and-channels)), but the image may not be public yet. If `docker compose pull` in step 5 is denied, build the image from a checkout instead, as described under [Troubleshooting](#pull-denied). In Option B, put these values in the existing stack's `.env`, or write the image tag and port into the service block directly.
 
-**Join the services' Docker network.** Daylight reaches services by container name, which only works on a shared network. Add a `compose.override.yaml` as described in the integration checklist, [Before you start: one Docker network](install-integrations.md#before-you-start-one-docker-network). In Option B, add the network to the service block instead.
+**Join the services' Docker network.** Dayside reaches services by container name, which only works on a shared network. Add a `compose.override.yaml` as described in the integration checklist, [Before you start: one Docker network](install-integrations.md#before-you-start-one-docker-network). In Option B, add the network to the service block instead.
 
 ## 3. Decide how it is reached
 
-By default Daylight is reachable on the LAN at `http://<host>:3111`. Keep it that way unless the human asks otherwise.
+By default Dayside is reachable on the LAN at `http://<host>:3111`. Keep it that way unless the human asks otherwise.
 
-> **Security: do not put Daylight on the internet behind a plain reverse proxy.**
+> **Security: do not put Dayside on the internet behind a plain reverse proxy.**
 >
 > The server treats every request from a private or loopback address (10.x, 172.16–31.x, 192.168.x, 127.x, `::1`) as a system administrator, with no sign-in. On the LAN that means any device that can reach the port has full admin access. Behind a reverse proxy (Nginx Proxy Manager, Traefik, Caddy, Cloudflare Tunnel), every request arrives from the proxy's private address, so **anyone who can reach the proxy gets admin access to the house**.
 >
@@ -102,7 +102,7 @@ The values to ask for:
 |---|---|
 | `data/system/config/system.yml` | The household's time zone (an IANA name such as `America/Chicago`). |
 | `data/household/household.yml` | The household's name; the admin username (lowercase, no spaces). |
-| `data/users/<username>/profile.yml` | The same admin username; the name Daylight shows for the admin. |
+| `data/users/<username>/profile.yml` | The same admin username; the name Dayside shows for the admin. |
 
 Do not create `data/system/config/auth.yml`; the server writes it on first boot.
 
@@ -195,7 +195,7 @@ Then wait for `healthy` as in step 5. When a stable release exists, the human ca
 
 ## Room displays
 
-Any browser on the LAN can show a Daylight screen at a room route such as `http://<host>:3111/office`, `/tv` or `/fitness`. This is optional and not part of the install.
+Any browser on the LAN can show a Dayside screen at a room route such as `http://<host>:3111/office`, `/tv` or `/fitness`. This is optional and not part of the install.
 
 - **Android tablet or TV.** Build the DaylightStation Android app for the device with its start URL and install it ([Android builds](../../_extensions/daylight-android/README.md), sections Build and Add a device). Then add the device to `devices.yml` with `content_control.provider: daylight-android` (see [The `daylight-android` provider](../reference/integrations/adb.md#the-daylight-android-provider)).
 - **Mini PC.** Chromium or Firefox in kiosk mode pointed at the room route.

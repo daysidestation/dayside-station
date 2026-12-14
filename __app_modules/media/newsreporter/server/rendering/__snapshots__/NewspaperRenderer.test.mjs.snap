@@ -1,7 +1,7 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
 exports[`NewspaperRenderer > renderText matches the snapshot 1`] = `
-"THE DAYLIGHT LEDGER
+"THE DAYSIDE LEDGER
 All the news that fits the roll
 ================================================
 Tuesday, November 24, 2026 · No. 142 · 41°/22°

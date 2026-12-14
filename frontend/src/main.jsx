@@ -140,7 +140,7 @@ interceptConsole({
 configurePlaybackLogger({
   websocket: {
     enabled: true,
-    // Force playback logger to the same backend websocket endpoint used by the Daylight logger
+    // Force playback logger to the same backend websocket endpoint used by the Dayside logger
     url: getWebSocketUrl()
   },
   forwardToDaylight: true,

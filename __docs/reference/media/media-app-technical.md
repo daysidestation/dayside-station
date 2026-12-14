@@ -616,7 +616,7 @@ Power on when off, off when on, decided by the backend from the device's
 unreadable state turns it on. Answers the on or off result with
 `action: "on" | "off"`. Turning off during an active video call is **409**
 `DEVICE_BUSY`, as `/off` without `force`. A screen whose own display the
-Daylight app turns on and off uses `GET /api/v1/device/:id/screen/toggle`
+Dayside app turns on and off uses `GET /api/v1/device/:id/screen/toggle`
 instead (`{ screenOn, override, result }`).
 
 ### 2.4 Household media memory
@@ -2720,7 +2720,7 @@ send is unchanged (`GET /api/v1/device/:id/load`, WakeAndLoad, the dispatch tray
   its job checks every 15 min with `wait=0`) hands over what waits for that install but
   makes the phone neither present (no device-state heartbeat, no `lastPollAt`) nor live,
   and never supersedes a listening poll. So Play on is offered only to a listening phone:
-  a phone whose fleet entry is missing, offline or stale reads "Open Daylight to play
+  a phone whose fleet entry is missing, offline or stale reads "Open Dayside to play
   here" in the picker and is disabled (`pickerRowState`), and a keep not yet handed over
   reads "Waiting for Phone · asked 12:04 · usually within 15 min".
 - **Which install.** Every poll names its install: `installId` (8–64 of

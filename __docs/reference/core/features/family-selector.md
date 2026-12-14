@@ -361,7 +361,7 @@ function calculateSpinAngle(selectedIndex, memberCount, config) {
 
 ## Future Enhancements
 
-- **Voice Activation**: "Hey Daylight, spin the wheel"
+- **Voice Activation**: "Hey Dayside, spin the wheel"
 - **Streak Tracking**: "KC has been selected 3 times in a row!"
 - **Fairness Mode**: Track history and bias toward under-selected members
 - **Custom Wheels**: Different wheels for different purposes (chores, games, meals)

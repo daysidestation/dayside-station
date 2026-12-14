@@ -1,17 +1,17 @@
 # Connecting existing services to a new install
 
-This checklist is for an agent finishing a Daylight Station install for a user who already runs services such as Plex, Audiobookshelf, Immich or Home Assistant in Docker. It assumes the server boots with the [starter configuration](../configuration/starter/README.md) and the admin password is set. Each section below covers one service with the same five steps: find its URL, ask the user for its credential, write both into Daylight's data folder, prove the credential works against the service itself, then confirm Daylight sees it.
+This checklist is for an agent finishing a Dayside Station install for a user who already runs services such as Plex, Audiobookshelf, Immich or Home Assistant in Docker. It assumes the server boots with the [starter configuration](../configuration/starter/README.md) and the admin password is set. Each section below covers one service with the same five steps: find its URL, ask the user for its credential, write both into Dayside's data folder, prove the credential works against the service itself, then confirm Dayside sees it.
 
 ## Before you start: one Docker network
 
-Daylight reaches each service by its container name (`http://plex:32400`), and container names resolve only between containers on the same Docker network. Find the network the services use:
+Dayside reaches each service by its container name (`http://plex:32400`), and container names resolve only between containers on the same Docker network. Find the network the services use:
 
 ```bash
 docker network ls
 docker inspect <service-container> --format '{{json .NetworkSettings.Networks}}'
 ```
 
-To join Daylight to that network without editing the downloaded `compose.yaml`, put a `compose.override.yaml` beside it (Compose reads it automatically):
+To join Dayside to that network without editing the downloaded `compose.yaml`, put a `compose.override.yaml` beside it (Compose reads it automatically):
 
 ```yaml
 services:
@@ -30,7 +30,7 @@ Then `docker compose up -d`. A `docker network connect` made by hand works too, 
 
 If `docker inspect` shows `"host"` as a service's network (common for Plex and Home Assistant), it has no container-name address. Use the Docker host's LAN address and the service's port instead, for example `http://<host-ip>:32400`.
 
-Run every test `curl` below from inside the Daylight container, so it resolves names the way Daylight does. The image includes `curl`:
+Run every test `curl` below from inside the Dayside container, so it resolves names the way Dayside does. The image includes `curl`:
 
 ```bash
 docker exec daylight-station curl -s <url>
@@ -47,7 +47,7 @@ docker exec daylight-station curl -s <url>
 Notes on these files:
 
 - In `services.yml`, each service maps an environment name to a full URL, including the scheme and port. The container always runs with the environment name `docker`, so use that key. A `default:` key is used when no `docker:` key exists.
-- The server reads `services.yml`, the auth files and `integrations.yml` once, at boot. **Restart Daylight after changing any of them**: `docker compose restart daylight-station`. `POST /api/v1/system/reload` does not cover these files.
+- The server reads `services.yml`, the auth files and `integrations.yml` once, at boot. **Restart Dayside after changing any of them**: `docker compose restart daylight-station`. `POST /api/v1/system/reload` does not cover these files.
 - Keep the auth files readable only by their owner (`chmod 600`). They hold live credentials.
 
 All the `services.yml` entries from this checklist together look like this (keep only the services the user runs):
@@ -63,7 +63,7 @@ homeassistant:
   docker: http://homeassistant:8123
 ```
 
-## Confirming Daylight sees a service
+## Confirming Dayside sees a service
 
 ```bash
 curl -s http://localhost:3111/api/v1/admin/integrations
@@ -142,13 +142,13 @@ docker exec daylight-station curl -s -o /dev/null -w '%{http_code}\n' \
 
 Expect `200`. A wrong or missing token gives `401`.
 
-**Confirm Daylight sees it.** Restart, then in `/api/v1/admin/integrations` look for `"provider": "plex"` with the URL above and `"hasAuth": true`.
+**Confirm Dayside sees it.** Restart, then in `/api/v1/admin/integrations` look for `"provider": "plex"` with the URL above and `"hasAuth": true`.
 
 ## Audiobookshelf
 
 **Find the URL.** Container name on the shared network. The official image listens on port `80` inside the container (it is often published on another host port, such as 13378; use the container port): `http://audiobookshelf:80`.
 
-**Ask the user for** an Audiobookshelf API token for a user that can see the libraries Daylight should read. It is shown under Settings → Users → that user. Newer releases also offer API keys under Settings; either is sent the same way.
+**Ask the user for** an Audiobookshelf API token for a user that can see the libraries Dayside should read. It is shown under Settings → Users → that user. Newer releases also offer API keys under Settings; either is sent the same way.
 
 **Put it in.**
 
@@ -181,7 +181,7 @@ docker exec daylight-station curl -s \
 
 Expect a JSON object describing the user (`id`, `username`, ...). A bad token gives `Unauthorized`.
 
-**Confirm Daylight sees it.** Restart. If you listed it in `integrations.yml`, look for `"provider": "audiobookshelf"` with `"hasAuth": true`.
+**Confirm Dayside sees it.** Restart. If you listed it in `integrations.yml`, look for `"provider": "audiobookshelf"` with `"hasAuth": true`.
 
 ## Immich
 
@@ -222,7 +222,7 @@ docker exec daylight-station curl -s \
 
 Expect a JSON object describing the key's owner (`id`, `email`, `name`, ...). A bad key gives a `401` error object. (`/api/server/ping` answers `{"res":"pong"}` without a key, so it proves the URL but not the key.)
 
-**Confirm Daylight sees it.** Restart. If you listed it in `integrations.yml`, look for `"provider": "immich"` with `"hasAuth": true`.
+**Confirm Dayside sees it.** Restart. If you listed it in `integrations.yml`, look for `"provider": "immich"` with `"hasAuth": true`.
 
 ## Home Assistant
 
@@ -263,11 +263,11 @@ docker exec daylight-station curl -s \
 
 Expect `{"message": "API running."}`. A bad token gives `401: Unauthorized`.
 
-**Confirm Daylight sees it.** Restart. In `/api/v1/admin/integrations` look for `"provider": "homeassistant"`, `"category": "home_automation"`, `"hasAuth": true`. The `integrations.loaded` boot log line should list `home_automation` under `capabilities`.
+**Confirm Dayside sees it.** Restart. In `/api/v1/admin/integrations` look for `"provider": "homeassistant"`, `"category": "home_automation"`, `"hasAuth": true`. The `integrations.loaded` boot log line should list `home_automation` under `capabilities`.
 
 ## Komga (partial)
 
-Komga support is limited: Daylight uses it to proxy Komga page images and as a source for the Feed app. It is not browsable as a content library. Connect it only if the user asks for it.
+Komga support is limited: Dayside uses it to proxy Komga page images and as a source for the Feed app. It is not browsable as a content library. Connect it only if the user asks for it.
 
 **Find the URL.** Container name on the shared network, port `25600`: `http://komga:25600`.
 
@@ -297,8 +297,8 @@ docker exec daylight-station curl -s -o /dev/null -w '%{http_code}\n' \
 
 Expect `200`. A bad key gives `401`.
 
-**Confirm Daylight sees it.** Komga has no category in `integrations.yml` that the server acts on, so it does not appear in the admin list unless you add one for display. Restart and rely on the test above.
+**Confirm Dayside sees it.** Komga has no category in `integrations.yml` that the server acts on, so it does not appear in the admin list unless you add one for display. Restart and rely on the test above.
 
 ## Not supported
 
-Jellyfin has no adapter in Daylight. Do not configure it.
+Jellyfin has no adapter in Dayside. Do not configure it.

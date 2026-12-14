@@ -53,7 +53,7 @@ export function timelineToRows(timeline) {
  * be recalled — the CONSUMER must flush (silence now + panic after the
  * lookahead window; see ScorePlayer's silenceScheduled).
  *
- * APP CLOCK (`appClock: true`, 2026-12-10): when the Daylight app offers its sequencer
+ * APP CLOCK (`appClock: true`, 2026-12-10): when the Dayside app offers its sequencer
  * (pianoTransport), the note events are loaded into it once and play on the app's
  * clock; onSchedule is not called and no lookahead window exists. The page's tick
  * still drives the visual plane, anchored to the app's own anchor (seq.state frames).

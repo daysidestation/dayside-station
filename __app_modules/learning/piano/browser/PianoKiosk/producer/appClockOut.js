@@ -1,5 +1,5 @@
 /**
- * appClockOut — the Producer's notes on the Daylight app's clock (app 49+).
+ * appClockOut — the Producer's notes on the Dayside app's clock (app 49+).
  *
  * The Producer's transport plans in the page (bars, swaps, jumps, loop, metronome,
  * count-in) and hands each note to the voice router at its due time. On the onboard

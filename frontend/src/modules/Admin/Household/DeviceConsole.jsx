@@ -584,7 +584,7 @@ function DeviceConsoleBody({ deviceId }) {
 
             {supports('reboot') && (
               <ControlPanel title="Device" icon={<IconReload size={18} />}>
-                <Text size="sm" c="dimmed">Reboot is sent through the Daylight app. The device may drop the request while it restarts.</Text>
+                <Text size="sm" c="dimmed">Reboot is sent through the Dayside app. The device may drop the request while it restarts.</Text>
                 <Group>
                   <ActionButton action="reboot" label="Reboot device" run={runAction} loadingActions={loadingActions} color="red" />
                 </Group>

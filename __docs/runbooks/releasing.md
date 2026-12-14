@@ -1,6 +1,6 @@
 # Releasing
 
-Daylight Station develops on `main` and releases by tagging it. There is no
+Dayside Station develops on `main` and releases by tagging it. There is no
 long-lived release branch. Each release tag publishes a server image to
 `ghcr.io/daysidestation/daylight-station`, and a nightly job publishes `main`
 to the beta channel. A push to `main` does not publish anything by itself.
@@ -40,7 +40,7 @@ visibility**, or no one can pull it without signing in.
 1. Check that `main` is green, then tag the commit:
 
    ```sh
-   git tag -a v2027.1.0-beta.1 -m "Daylight Station 2027.1.0 beta 1"
+   git tag -a v2027.1.0-beta.1 -m "Dayside Station 2027.1.0 beta 1"
    git push origin v2027.1.0-beta.1
    ```
 
@@ -56,7 +56,7 @@ Tag the same commit (or a later one) with the stable version and push the tag.
 The workflow drafts the stable GitHub Release; write the notes and publish it.
 
 ```sh
-git tag -a v2027.1.0 -m "Daylight Station 2027.1.0"
+git tag -a v2027.1.0 -m "Dayside Station 2027.1.0"
 git push origin v2027.1.0
 ```
 
@@ -69,7 +69,7 @@ and delete the branch once the tag is pushed:
 ```sh
 git switch -c release/2027.1 v2027.1.0
 git cherry-pick <fix-commit>
-git tag -a v2027.1.1 -m "Daylight Station 2027.1.1"
+git tag -a v2027.1.1 -m "Dayside Station 2027.1.1"
 git push origin v2027.1.1
 git switch main && git branch -D release/2027.1
 ```

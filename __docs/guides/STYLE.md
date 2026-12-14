@@ -1,4 +1,4 @@
-# Writing Daylight Station category guides
+# Writing Dayside Station category guides
 
 These guides sit one click below the main README. A reader should be able to start on any of them and understand what the area does, what they need to supply, and how to get a first result.
 

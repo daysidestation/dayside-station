@@ -4,7 +4,7 @@ export function sampleEditionConfig(overrides = {}) {
   return {
     enabled: true,
     kind: 'edition',
-    title: 'The Daylight Ledger',
+    title: 'The Dayside Ledger',
     schedule: '30 5 * * *',
     deliver: { printer: 'office', fallback: false, once_per_day: true, expires_after: '12:00' },
     length: { target_cm: 50, max_cm: 60 },
@@ -40,7 +40,7 @@ export function sampleEditionConfig(overrides = {}) {
 export function sampleLayout() {
   return {
     masthead: {
-      title: 'The Daylight Ledger',
+      title: 'The Dayside Ledger',
       tagline: 'All the news that fits the roll',
       dateLabel: 'Tuesday, November 24, 2026',
       number: 142,

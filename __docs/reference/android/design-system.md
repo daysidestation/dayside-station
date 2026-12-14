@@ -464,7 +464,7 @@ with capitalised buttons: always pass the theme.
 
 ## Compose
 
-Compose screens build on the module `shell-kit-compose`: the theme bridge and the Daylight
+Compose screens build on the module `shell-kit-compose`: the theme bridge and the Dayside
 buttons. It is optional. Only a capability shell half that has a Compose screen applies
 `gradle/compose-lib.gradle` (the Kotlin plugin, the Compose compiler, the Compose BOM, Material
 3, activity-compose) and depends on `:shell-kit-compose`. No shell release build is minified, so
@@ -501,7 +501,7 @@ the configuration changes (dark mode, rotation). A screen about one piece of med
 Colour roles. primary, onPrimary, secondary, onSecondary, background, surface, surfaceVariant,
 outline, scrim, surfaceContainer and surfaceContainerHigh are the View colour of the same name.
 onBackground and onSurface are ink, onSurfaceVariant is inkMuted, error is danger. The M3 roles
-with no View counterpart get the nearest Daylight colour, never a new one: primaryContainer is
+with no View counterpart get the nearest Dayside colour, never a new one: primaryContainer is
 the tile, secondaryContainer and surfaceContainerHighest the surface variant, tertiary and
 tertiaryContainer attention and its container, surfaceContainerLow and surfaceDim the page,
 surfaceContainerLowest and surfaceBright the surface. surfaceTint is the surface, so tonal
@@ -513,8 +513,8 @@ M3 slots: display from NUMERAL and DISPLAY, headline from DISPLAY and HEADLINE, 
 TITLE, titleMedium and titleSmall BODY and LABEL in bold, body from BODY, LABEL and CAPTION,
 labelLarge LABEL bold (what Buttons draws).
 
-Buttons. Use the Daylight buttons, not M3's `Button` or `TextButton`. The stock ones are
-pills, 40 dp tall, in M3 type, and would not match the View screens. The Daylight buttons
+Buttons. Use the Dayside buttons, not M3's `Button` or `TextButton`. The stock ones are
+pills, 40 dp tall, in M3 type, and would not match the View screens. The Dayside buttons
 have Buttons' heights (52 dp filled, 48 dp text and quiet), paddings, type and theme ripple
 (bounded to the button, as the View's ripple is), the 38 % disabled look, and
 read as a button to TalkBack.
