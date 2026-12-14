@@ -1,9 +1,7 @@
 import { createPrintableSheetsRuntime } from '../../../../__capabilities/printable-sheets/server/composition.mjs';
 import { normalizeScaleNutribotConfig } from '../../../../__app_modules/wellness/health/server/scale-config.mjs';
 import { createPhoneListeningBook } from '../../../../__capabilities/device-dispatch/server/application/PhoneListeningBook.mjs';
-import { RegistryMediaPolicyCatalog } from '../../../../__capabilities/content-catalog/server/adapters/RegistryMediaPolicyCatalog.mjs';
-import { RegistryPhoneCatalog } from '../../../../__capabilities/content-catalog/server/adapters/RegistryPhoneCatalog.mjs';
-import { MediaPolicyGate, rulesFor } from '../../../../__capabilities/content-catalog/server/application/MediaPolicyGate.mjs';
+import { MediaPolicyGate, RegistryMediaPolicyCatalog, RegistryPhoneCatalog, rulesFor } from '../../../../__capabilities/content-catalog/server/media-policy.mjs';
 
 function connectPhoneCatalog({ getPhoneRegistry, contentRegistry, contentIdResolver }, logger) {
   const policyCatalog = new RegistryMediaPolicyCatalog({ contentRegistry, primaryVoiceSource: 'plex' });
