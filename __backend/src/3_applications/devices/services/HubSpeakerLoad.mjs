@@ -87,7 +87,7 @@ function parseVolume(value) {
  * What to play, from a load query: `{ contentId, kind }` or `{ refusal: <code> }`.
  * The Media app sends `play=<id>` with an `itemAction` (playNow / shuffle /
  * playNext / playFirst / add); automations send `play`, `queue` or `plex`.
- * Only a Plex rating key can play on the hub (hubPlayableContentId).
+ * Plex is supported by every hub. Newer hubs accept named watchlist queues.
  */
 export function speakerPlayRequest(query = {}) {
   let raw = null; let kind = 'play';
@@ -106,11 +106,13 @@ export function speakerPlayRequest(query = {}) {
     raw = ['play', 'queue', 'contentId', 'plex'].map((key) => query[key]).find((v) => typeof v === 'string' && v) ?? null;
     if (raw === null) return { refusal: 'nothing-to-play' };
   }
-  const contentId = hubPlayableContentId(raw);
+  const watchlistId = typeof raw === 'string' && /^watchlist:[A-Za-z0-9_-]{1,128}$/.test(raw) ? raw : null;
+  const contentId = hubPlayableContentId(raw) ?? watchlistId;
   if (!contentId) return { refusal: 'unsupported-source' };
-  const shuffle = kind === 'shuffle' || query.shuffle === '1' || query.shuffle === 'true' || query.shuffle === true;
+  const shuffle = kind === 'shuffle' || [true, 'true', '1'].includes(query.shuffle) ? true
+    : [false, 'false', '0'].includes(query.shuffle) ? false : undefined;
   const start = hubPlayableContentId(query.start);
-  return { contentId, kind, ...(shuffle ? { shuffle: true } : {}), ...(start ? { start } : {}) };
+  return { contentId, kind, ...(shuffle !== undefined ? { shuffle } : {}), ...(start ? { start } : {}) };
 }
 
 /** The container an item was played from: `containerContentId`, else where it was launched from. */
@@ -190,13 +192,14 @@ export class HubSpeakerLoad {
    * @param {Object} ctx
    * @param {Object} ctx.device
    * @param {string} ctx.dispatchId
+   * @param {boolean} [ctx.requirePlaybackConfirmation]
    * @param {number} ctx.startTime
    * @param {(step: string, status: string, extra?: Object) => void} ctx.emit - wake-progress for this dispatch
    * @param {Object|null} [ctx.adoptSnapshot]
    * @param {() => boolean} [ctx.isCancelled]
    * @returns {Promise<Object>} the wake-and-load result shape
    */
-  async load(deviceId, query, { device, dispatchId, startTime, emit, adoptSnapshot = null, isCancelled = null }) {
+  async load(deviceId, query, { device, dispatchId, startTime, emit, adoptSnapshot = null, isCancelled = null, requirePlaybackConfirmation = false }) {
     const color = hubSpeakerColor(deviceId, device);
     const result = { ok: false, deviceId, dispatchId, delivery: 'playback-hub', steps: {}, canProceed: false, allowOverride: false, coldWake: false, cameraAvailable: true };
     const finish = () => { result.totalElapsedMs = this.#clock.now() - startTime; return result; };
@@ -238,6 +241,9 @@ export class HubSpeakerLoad {
     emit('load', 'running', { method: 'playback-hub' });
     if (!this.#sendHubCommand) return refuse('not-set-up');
     if (request.refusal) return refuse(request.refusal);
+    if (request.contentId.startsWith('watchlist:') && this.#sendHubCommand.supports?.watchlist !== true) {
+      return refuse('unsupported-source');
+    }
     if (isCancelled?.()) {
       result.error = 'Dispatch cancelled';
       result.cancelled = true;
@@ -250,7 +256,8 @@ export class HubSpeakerLoad {
     try {
       commandResult = await this.#sendHubCommand.execute({
         action: 'play', target: color, contentId: request.contentId, volume,
-        ...(request.shuffle ? { shuffle: true } : {}),
+        ...(requirePlaybackConfirmation ? { dispatchId } : {}),
+        ...(request.shuffle !== undefined ? { shuffle: request.shuffle } : {}),
         ...(request.start ? { start: request.start } : {}),
       });
     } catch (err) {

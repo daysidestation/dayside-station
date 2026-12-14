@@ -2,17 +2,17 @@ import { describe, it, expect, vi } from 'vitest';
 import { MediaPolicyInterceptor } from './MediaPolicyInterceptor.mjs';
 
 const silent = { info() {}, warn() {}, error() {} };
-const response = (contentId = 'plex:42', location = 'toy-room-phone') => ({ kind: 'content', location, target: 'speaker-grey', expression: { contentId } });
+const response = (contentId = 'plex:42', phoneContentSource = 'direct', location = 'toy-room-phone') =>
+  ({ kind: 'content', location, target: 'speaker-grey', expression: { contentId }, phoneContentSource });
 const ITEM = { source: 'plex', ratingKey: '42', librarySectionID: '7', title: 'Sing-Along' };
 
-const make = ({ reader = { dial_plex: true }, lookupItem = async () => ITEM, gate = null, isListed } = {}) =>
-  new MediaPolicyInterceptor({ readerFor: () => reader, isListed, lookupItem, gate, logger: silent });
+const make = ({ reader = {}, lookupItem = async () => ITEM, lookupShortcut, gate = null } = {}) =>
+  new MediaPolicyInterceptor({ readerFor: () => reader, lookupItem, lookupShortcut, gate, logger: silent });
 
 describe('MediaPolicyInterceptor', () => {
-  it('leaves readers without dial_plex or media_policy alone', async () => {
+  it('leaves content that did not come from a phone dial alone', async () => {
     const lookupItem = vi.fn();
-    expect(await make({ reader: {}, lookupItem }).claim(response())).toBeNull();
-    expect(await make({ reader: null, lookupItem }).claim(response())).toBeNull();
+    expect(await make({ lookupItem }).claim(response('plex:42', null))).toBeNull();
     expect(lookupItem).not.toHaveBeenCalled();
   });
 
@@ -21,8 +21,10 @@ describe('MediaPolicyInterceptor', () => {
     expect(r).toMatchObject({ claimed: true, refused: true, reason: 'not_found', ok: false });
   });
 
-  it('lets an existing dialed item through when no policy is set', async () => {
-    expect(await make().claim(response())).toBeNull();
+  it('lets an existing dialed item through when no policy is set, and marks it found', async () => {
+    const found = vi.fn();
+    expect(await make().claim(response(), found)).toBeNull();
+    expect(found).toHaveBeenCalledOnce();
   });
 
   it('fails closed when the source cannot be asked or the lookup throws', async () => {
@@ -31,7 +33,7 @@ describe('MediaPolicyInterceptor', () => {
   });
 
   it('applies the policy: allow passes, deny is refused', async () => {
-    const reader = { dial_plex: true, media_policy: { plex: { auto_approved_libraries: [7] } } };
+    const reader = { media_policy: { plex: { auto_approved_libraries: [7] } } };
     const allow = { decide: vi.fn(async () => ({ effect: 'allow', reason: 'library' })) };
     expect(await make({ reader, gate: allow }).claim(response())).toBeNull();
     expect(allow.decide).toHaveBeenCalledWith(ITEM, reader.media_policy);
@@ -46,16 +48,22 @@ describe('MediaPolicyInterceptor', () => {
     expect((await make({ reader, gate: broken }).claim(response())).reason).toBe('policy_failed');
   });
 
-  it('trusts a listed code: any source, no lookup, no policy', async () => {
+  it('trusts a listed code: no direct lookup and no policy', async () => {
     const lookupItem = vi.fn(async () => undefined);
-    const reader = { dial_plex: true, media_policy: { plex: { auto_approved_libraries: [7] } } };
-    const r = await make({ reader, lookupItem, isListed: (loc, id) => id === 'abs:7f3c-uuid' }).claim(response('abs:7f3c-uuid'));
-    expect(r).toBeNull();
+    const gate = { decide: vi.fn() };
+    const reader = { media_policy: { plex: { auto_approved_libraries: [7] } } };
+    expect(await make({ reader, lookupItem, gate }).claim(response('abs:7f3c-uuid', 'shared'))).toBeNull();
+    expect(await make({ reader, lookupItem, gate }).claim(response('abs:7f3c-uuid', 'reader'))).toBeNull();
     expect(lookupItem).not.toHaveBeenCalled();
+    expect(gate.decide).not.toHaveBeenCalled();
   });
 
-  it('checks a direct dial even when the code list cannot be read', async () => {
-    const r = await make({ lookupItem: async () => null, isListed: () => { throw new Error('bad yaml'); } }).claim(response('plex:911'));
-    expect(r?.reason).toBe('not_found');
+  it('checks that a listed code exists when the handset waits for a content-found cue', async () => {
+    const found = vi.fn();
+    const missing = make({ lookupShortcut: async () => null });
+    expect(await missing.claim(response('plex:911', 'reader'), found)).toMatchObject({ refused: true, reason: 'not_found' });
+    expect(found).not.toHaveBeenCalled();
+    expect(await make({ lookupShortcut: async () => ITEM }).claim(response('plex:42', 'reader'), found)).toBeNull();
+    expect(found).toHaveBeenCalledOnce();
   });
 });

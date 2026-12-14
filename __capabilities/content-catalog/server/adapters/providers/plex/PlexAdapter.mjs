@@ -1,4 +1,5 @@
 // __backend/src/2_adapters/content/media/plex/PlexAdapter.mjs
+import imageSize from 'image-size';
 import { plexFileVersion } from './plexFileVersion.mjs';
 import { plexMediaFacts, plexDefaultKind } from './plexMediaFacts.mjs';
 import { ListableItem } from "../../../domain/capabilities/Listable.mjs";
@@ -219,6 +220,27 @@ const PLEX_TRANSCODE_SESSION = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}
  */
 export function plexArtPath(item) {
   return item?.thumb || item?.composite || null;
+}
+
+const PRINT_ART_SIZE = 320;
+const PRINT_ART_MAX_BYTES = 512000;
+const PRINT_ART_TIMEOUT_MS = 3000;
+// Plex's photo service accepts arbitrary URLs. Only pass its own artwork keys.
+const PLEX_ART_KEY = /^\/(?:library\/(?:metadata|collections)\/\d+\/(?:thumb|art)|playlists\/\d+\/(?:composite|thumb))(?:\/\d+)?$/;
+const PNG_END = Buffer.from('0000000049454e44ae426082', 'hex');
+const JPEG_END = Buffer.from('ffd9', 'hex');
+
+function printableArtworkData(bytes) {
+  if (!Buffer.isBuffer(bytes) || bytes.length > PRINT_ART_MAX_BYTES) return null;
+  const { height, width, type } = imageSize(bytes);
+  if (!(width > 0 && height > 0 && width <= PRINT_ART_SIZE && height <= PRINT_ART_SIZE)) return null;
+  if (type === 'png' && bytes.subarray(-PNG_END.length).equals(PNG_END)) {
+    return `data:image/png;base64,${bytes.toString('base64')}`;
+  }
+  if (type === 'jpg' && bytes.subarray(-JPEG_END.length).equals(JPEG_END)) {
+    return `data:image/jpeg;base64,${bytes.toString('base64')}`;
+  }
+  return null;
 }
 
 /** Audio long enough to be listened to in sittings: resumable, like video. 20 minutes, the phone's long-form line. */
@@ -669,6 +691,36 @@ export class PlexAdapter {
       });
       return null;
     }
+  }
+
+  /** Small self-contained artwork for a printable catalog, or null. */
+  async getArtworkData(ratingKey) {
+    const key = String(ratingKey);
+    if (!/^\d+$/.test(key)) return null;
+
+    let item;
+    try {
+      const metadata = await this.client.getMetadata(key, { deadline: PRINT_ART_TIMEOUT_MS });
+      item = metadata?.MediaContainer?.Metadata?.[0];
+    } catch {
+      return null;
+    }
+
+    const artPaths = new Set([plexArtPath(item), item?.composite, item?.parentThumb]);
+    for (const path of artPaths) {
+      if (typeof path !== 'string' || !PLEX_ART_KEY.test(path)) continue;
+      const params = new URLSearchParams({ width: PRINT_ART_SIZE, height: PRINT_ART_SIZE, upscale: 0, url: path });
+      try {
+        const bytes = await this.client.imageHead(`/photo/:/transcode?${params}`, {
+          bytes: PRINT_ART_MAX_BYTES - 1,
+          maxResponseBytes: PRINT_ART_MAX_BYTES,
+          timeout: PRINT_ART_TIMEOUT_MS,
+        });
+        const cover = printableArtworkData(bytes);
+        if (cover) return cover;
+      } catch { /* A missing or unreadable poster leaves the dial entry intact. */ }
+    }
+    return null;
   }
 
   /**

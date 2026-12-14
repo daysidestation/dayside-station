@@ -7,6 +7,7 @@
  * config; this class only evaluates it.
  *
  * Policy shape, either flat or keyed by content source (`plex: {...}`):
+ *   excluded_ancestor_ids: (string|number)[]    // deny the item itself or its ancestor first
  *   auto_approved_libraries: (string|number)[]  // library IDs allowed outright
  *   ancestor_gated:                             // allow by the item or an ancestor
  *     allowed_ids: (string|number)[]            //   the item itself, its parent
@@ -22,7 +23,7 @@
  * A source-keyed policy applies the block for the item's `source`; an item from
  * a source with no block is denied. A flat policy applies to every source.
  *
- * Paths are OR-combined; anything else is denied. `decide()` answers in the
+ * Exclusions take precedence over all approvals. Approval paths are OR-combined; anything else is denied. `decide()` answers in the
  * shape of the access layer's decision (`effect` + `reason`), so a policy can
  * later feed it unchanged.
  *
@@ -31,7 +32,15 @@
  * calls injected lookups (`labelLookup`, `playlistMembershipLookup`) for the
  * rest. The composition root wires them to the content sources.
  */
-const RULE_KEYS = new Set(['auto_approved_libraries', 'ancestor_gated', 'label_gated', 'playlist_gated']);
+const RULE_KEYS = new Set(['excluded_ancestor_ids', 'auto_approved_libraries', 'ancestor_gated', 'label_gated', 'playlist_gated']);
+
+function lineageIds(item) {
+  return [
+    item?.ratingKey ?? item?.metadata?.ratingKey ?? item?.localId,
+    item?.parentRatingKey ?? item?.metadata?.parentRatingKey,
+    item?.grandparentRatingKey ?? item?.metadata?.grandparentRatingKey,
+  ].filter((id) => id != null).map(String);
+}
 
 /** The rules that apply to `item`: the source's block, the flat policy, or none. */
 export function rulesFor(policy, item) {
@@ -86,6 +95,10 @@ export class MediaPolicyGate {
   async decide(item, policy) {
     const rules = rulesFor(policy, item);
     if (!rules) return { effect: 'deny', reason: 'no_rules_for_source' };
+    const excluded = (rules.excluded_ancestor_ids ?? []).map(String);
+    if (excluded.length && lineageIds(item).some((id) => excluded.includes(id))) {
+      return { effect: 'deny', reason: 'excluded_ancestor' };
+    }
     const path = await this.#allowedBy(item, rules);
     return path ? { effect: 'allow', reason: path } : { effect: 'deny', reason: 'not_in_policy' };
   }
@@ -98,14 +111,7 @@ export class MediaPolicyGate {
 
     // Path 2: the item or an ancestor (album, season, book; artist, author, show).
     const allowedIds = (policy.ancestor_gated?.allowed_ids ?? []).map(String);
-    if (allowedIds.length) {
-      const own = [
-        item?.ratingKey ?? item?.metadata?.ratingKey,
-        item?.parentRatingKey ?? item?.metadata?.parentRatingKey,
-        item?.grandparentRatingKey ?? item?.metadata?.grandparentRatingKey,
-      ].filter(v => v != null).map(String);
-      if (own.some(id => allowedIds.includes(id))) return 'ancestor';
-    }
+    if (allowedIds.length && lineageIds(item).some((id) => allowedIds.includes(id))) return 'ancestor';
 
     // Path 3: label-based allow (item or ancestor has a required label).
     if (libId && policy.label_gated) {

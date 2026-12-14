@@ -15,7 +15,8 @@
  *         "volume":      45,                            // optional
  *         "duration_min": 30,                           // optional
  *         "shuffle":     true,                          // optional (cast's own)
- *         "start":       "plex:582033"                  // optional (cast's own)
+ *         "start":       "plex:582033",                 // optional (cast's own)
+ *         "dispatch_id": "request-42"                  // optional play correlation
  *       }
  *     Responses (current hub, README "Play answers"):
  *       200 / 404 / 409 → `{ok, action, applied:[colors],
@@ -77,6 +78,8 @@ export function mapHubStatus(json) {
     positionSec: json.position,
     durationSec: json.duration,
     trackId: json.track_id,
+    dispatchId: json.dispatch_id,
+    dispatchPhase: json.dispatch_phase,
   });
 }
 
@@ -415,6 +418,7 @@ export class HttpPlaybackHubAdapter extends IPlaybackHubGateway {
     }
     if (typeof playCommand.shuffle === 'boolean') body.shuffle = playCommand.shuffle;
     if (typeof playCommand.start === 'string' && playCommand.start.length > 0) body.start = playCommand.start;
+    if (playCommand.dispatchId) body.dispatch_id = playCommand.dispatchId;
     return body;
   }
 

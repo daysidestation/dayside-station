@@ -37,6 +37,7 @@ function projectSlotStatus(slot) {
     playing: slot.playing ?? null, title: slot.title ?? null, label: slot.label ?? null,
     positionSec: slot.positionSec ?? null, durationSec: slot.durationSec ?? null,
     trackId: slot.trackId ?? null,
+    dispatchId: slot.dispatchId ?? null, dispatchPhase: slot.dispatchPhase ?? null,
   };
 }
 

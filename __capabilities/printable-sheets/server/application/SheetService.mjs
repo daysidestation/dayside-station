@@ -86,7 +86,7 @@ function toCellOpts(cell = {}) {
  * Build the sheet service.
  *
  * @param {object} deps
- * @param {() => object} deps.getConfig Returns the whole sheets config
+ * @param {(sheetId: string) => object} deps.getConfig Returns the whole sheets config
  *   (`{ defaults, sheets }`). Called per build, so an edited sheets.yml reaches the
  *   next request without rebuilding the service.
  * @param {Record<string, (params: object, ctx: object) => Array<object>|Promise<Array<object>>>} deps.providers
@@ -110,8 +110,8 @@ export function createSheetService({ getConfig, providers, cellKinds, layoutShee
    *   household id or a limit reads it here.
    */
   async function build(sheetId, params = {}) {
-    const config = getConfig() || {};
-    const spec = config.sheets?.[sheetId];
+    const config = getConfig(sheetId) || {};
+    const spec = Object.hasOwn(config.sheets || {}, sheetId) ? config.sheets[sheetId] : null;
     if (!spec) throw new Error(`unknown sheet "${sheetId}"`);
 
     const defaults = config.defaults || {};
@@ -128,6 +128,7 @@ export function createSheetService({ getConfig, providers, cellKinds, layoutShee
     // guarantee that matters: the first structural failure aborts before any model
     // exists to be half-returned.
     const blocks = [];
+    const state = new Map();
     for (const [i, b] of (spec.blocks || []).entries()) {
       const provider = providers[b.source];
       if (!provider) throw new Error(`unknown source "${b.source}" in sheet "${sheetId}"`);
@@ -138,13 +139,14 @@ export function createSheetService({ getConfig, providers, cellKinds, layoutShee
       // Awaited, not wrapped: a provider that throws (an encoder rejecting an
       // unprintable code, say) is structural, and its error must reach the caller
       // unaltered so the message names the offending row.
-      const items = await provider(params, { sheetId });
+      const blockId = b.id || b.source || `block-${i}`;
+      const items = await provider(params, { sheetId, blockId, state });
 
       blocks.push({
         // `id` keys the placement records back to this block, so it must be stable
         // and unique. `source` is the natural name; the index is the tiebreaker for
         // a sheet that draws two blocks from one provider.
-        id: b.id || b.source || `block-${i}`,
+        id: blockId,
         title: b.title,
         cols: b.grid?.cols ?? DEFAULT_COLS,
         rows: b.grid?.rows ?? DEFAULT_ROWS,
@@ -162,6 +164,7 @@ export function createSheetService({ getConfig, providers, cellKinds, layoutShee
         align: b.align ?? defaults.align,
         // A rule above this block, separating it from the section before it.
         divider: b.divider ?? false,
+        startNewPage: b.start_new_page === true,
         dividerGapPt: b.divider_gap_pt ?? defaults.divider_gap_pt,
         kind,
         cellOpts: toCellOpts(b.cell),
@@ -177,12 +180,14 @@ export function createSheetService({ getConfig, providers, cellKinds, layoutShee
         cols: b.cols,
         rows: b.rows,
         count: b.items.length,
+        itemLayout: b.items.some((item) => item.layout) ? b.items.map((item) => item.layout) : undefined,
         gapPt: b.gapPt,
         aspect: b.aspect,
         maxCellWPt: b.maxCellWPt,
         titleHeightPt: b.titleHeightPt,
         align: b.align,
         divider: b.divider,
+        startNewPage: b.startNewPage,
         dividerGapPt: b.dividerGapPt,
       })),
     });

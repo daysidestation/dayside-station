@@ -262,7 +262,7 @@ export class PlexClient {
    * Relative keys go to Plex with the token; absolute URLs (metadata-static.plex.tv) go as they are.
    * @returns {Promise<Buffer|null>}
    */
-  async imageHead(keyOrUrl, { bytes = 65535, timeout = 10_000 } = {}) {
+  async imageHead(keyOrUrl, { bytes = 65535, timeout = 10_000, maxResponseBytes } = {}) {
     const absolute = /^https?:\/\//i.test(keyOrUrl);
     let url = absolute ? keyOrUrl : `${this.#host}${keyOrUrl}`;
     const headers = { Range: `bytes=0-${bytes}` };
@@ -273,8 +273,12 @@ export class PlexClient {
     // Production wires axios (no requestRaw); the app's HttpClient has requestRaw. Support both.
     const response = typeof this.#httpClient.requestRaw === 'function'
       ? await this.#httpClient.requestRaw('GET', url, { headers, timeout, responseType: 'buffer' })
-      : await this.#httpClient.get(url, { headers, timeout, responseType: 'arraybuffer' });
+      : await this.#httpClient.get(url, {
+        headers, timeout, responseType: 'arraybuffer',
+        ...(maxResponseBytes === undefined ? {} : { maxContentLength: maxResponseBytes, maxRedirects: 0 }),
+      });
     const body = response?.data ?? response?.body ?? null;
+    if (maxResponseBytes !== undefined && body?.byteLength > maxResponseBytes) return null;
     return body ? Buffer.from(body) : null;
   }
 

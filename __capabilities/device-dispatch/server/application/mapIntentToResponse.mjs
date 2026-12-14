@@ -47,6 +47,12 @@ export function mapIntentToResponse(intent, { posture = 'authoritative' } = {}) 
     });
   }
 
+  if (intent.phoneCommand) {
+    return Object.freeze({
+      kind: 'phone-control', action, location: intent.location, target: intent.target, params: intent.params,
+    });
+  }
+
   if (CONTENT_ACTIONS.has(action)) {
     return Response.content({
       target: intent.target,
@@ -57,6 +63,7 @@ export function mapIntentToResponse(intent, { posture = 'authoritative' } = {}) 
       location: intent.location,
       end: intent.end,
       endLocation: intent.endLocation,
+      phoneContentSource: intent.phoneContentSource,
     });
   }
   if (action === 'open') {

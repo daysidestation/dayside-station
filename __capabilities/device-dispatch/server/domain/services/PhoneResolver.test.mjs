@@ -14,7 +14,7 @@ const resolve = (value) => ResolverRegistry.resolve({ modality: 'phone', locatio
 
 describe('phone triggers', () => {
   it('maps a listed code to content on the reader target', () => {
-    expect(resolve('42')).toEqual({ action: 'play', target: 'tv', location: 'hall', content: 'plex:123', params: { shader: 'dark' } });
+    expect(resolve('42')).toEqual({ action: 'play', target: 'tv', location: 'hall', content: 'plex:123', params: { shader: 'dark' }, phoneContentSource: 'shared' });
   });
   it('does not resolve unlisted numbers, and drops a bad code on its own', () => {
     expect(resolve('123')).toBeNull();

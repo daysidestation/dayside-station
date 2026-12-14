@@ -88,6 +88,8 @@ const OPTIONAL = Object.freeze({
   label: nonEmptyString,
   positionSec: (v) => finiteAtLeast(v, 0),
   durationSec: (v) => { const n = finiteAtLeast(v, 0); return n !== null && n > 0 ? n : null; },
+  dispatchId: (v) => (typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v) ? v : null),
+  dispatchPhase: (v) => (['connecting', 'started', 'failed'].includes(v) ? v : null),
   trackId: (v) => (typeof v === 'number' && Number.isInteger(v) && v > 0 ? String(v) : nonEmptyString(v)),
 });
 
@@ -253,6 +255,8 @@ export class SlotStatus {
   get durationSec() { return this.#optional.durationSec; }
   /** @returns {string|null} the current track's Plex id */
   get trackId() { return this.#optional.trackId; }
+  get dispatchId() { return this.#optional.dispatchId; }
+  get dispatchPhase() { return this.#optional.dispatchPhase; }
 
 }
 
