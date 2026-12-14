@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-28 -28 56 56" width="512" height="512" id="m"><title>Dayside Station</title><defs><clipPath id="m-sun"><rect x="-60" y="-60" width="120" height="60"/></clipPath><clipPath id="m-earth"><rect x="-60" y="1.25" width="120" height="60"/></clipPath></defs><style>#m *{transform-origin:0 0}#m .d1,#m .d2,#m .d3,#m .rise,#m .rays,#m .hz line{transform-box:view-box}
+#m .hz{opacity:0}
+#m .hz line{stroke-dasharray:1;stroke-dashoffset:0}
+#m .hz{animation:m-hzd 0.3s cubic-bezier(0.22, 1, 0.36, 1) 0.0s both,m-hzf 0.3s linear 0.9s forwards}
+@keyframes m-hzd{from{opacity:1}to{opacity:1}}
+@keyframes m-hzf{from{opacity:1}to{opacity:0}}
+#m .hz line{animation:m-hzl 0.3s cubic-bezier(0.22, 1, 0.36, 1) 0.0s both}
+@keyframes m-hzl{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+#m .d1{animation:m-grow 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both}
+#m .d2{animation:m-grow 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.24s both}
+#m .d3{animation:m-grow 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.28s both}
+@keyframes m-grow{from{transform:scale(0)}to{transform:scale(1)}}
+#m .rise{animation:m-rise 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.4s both}
+@keyframes m-rise{from{transform:translateY(27px)}to{transform:translateY(0)}}
+#m .rays{animation:m-turn 2.4s cubic-bezier(0.2, 0.4, 0.3, 1) 0.4s both}
+@keyframes m-turn{from{transform:rotate(-630deg)}to{transform:rotate(0)}}
+@media (prefers-reduced-motion:reduce){#m *{animation:none!important}}</style><g id="m-earth-basin" clip-path="url(#m-earth)"><path class="d1" d="M-25,0 a25,25 0 1 0 50,0 a25,25 0 1 0 -50,0 Z" fill="#8FCDF4"/><path class="d2" d="M-20,0 a20,20 0 1 0 40,0 a20,20 0 1 0 -40,0 Z" fill="#2F8A4E"/><path class="d3" d="M-10,0 a10,10 0 1 0 20,0 a10,10 0 1 0 -20,0 Z" fill="#1E6B3A"/></g><g id="m-sun" clip-path="url(#m-sun)"><g class="rise"><g class="rays"><path d="M5,0 L15,0 L15,20 L10,20 A5,5 0 0 1 5,15 Z" fill="#E4481C" transform="rotate(36.87)"/><path d="M5,0 L15,0 L15,20 L10,20 A5,5 0 0 1 5,15 Z" fill="#E4481C" transform="rotate(81.87)"/><path d="M5,0 L15,0 L15,20 L10,20 A5,5 0 0 1 5,15 Z" fill="#E4481C" transform="rotate(126.87)"/><path d="M5,0 L15,0 L15,20 L10,20 A5,5 0 0 1 5,15 Z" fill="#E4481C" transform="rotate(171.87)"/><path d="M5,0 L15,0 L15,20 L10,20 A5,5 0 0 1 5,15 Z" fill="#E4481C" transform="rotate(216.87)"/><path d="M5,0 L15,0 L15,20 L10,20 A5,5 0 0 1 5,15 Z" fill="#E4481C" transform="rotate(261.87)"/><path d="M5,0 L15,0 L15,20 L10,20 A5,5 0 0 1 5,15 Z" fill="#E4481C" transform="rotate(306.87)"/><path d="M5,0 L15,0 L15,20 L10,20 A5,5 0 0 1 5,15 Z" fill="#E4481C" transform="rotate(351.87)"/></g><g class="ring"><path fill-rule="evenodd" fill="#FFAE1A" d="M-15,0 a15,15 0 1 0 30,0 a15,15 0 1 0 -30,0 Z M-5,0 a5,5 0 1 0 10,0 a5,5 0 1 0 -10,0 Z"/></g></g></g><g class="hz" stroke="#FAF8F3" stroke-width="0.4" stroke-linecap="round" fill="none"><line x1="0" y1="0.625" x2="-25" y2="0.625" pathLength="1"/><line x1="0" y1="0.625" x2="25" y2="0.625" pathLength="1"/></g></svg>

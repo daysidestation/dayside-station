@@ -1,44 +1,39 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The household mark as a status-bar and notification icon: one colour,
-     which the system tints. Drawn from shell/.../ic_daylight_mark_monochrome.xml
-     with the same paths; keep the two in step. -->
+<!-- The mark as a status-bar and notification icon: one colour, which the system tints. The same shape
+     as ic_daylight_mark_monochrome.xml, scaled to 22 dp. Keep the two in step. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-    <group android:translateX="-0.1856" android:translateY="-0.1856" android:scaleX="0.0476" android:scaleY="0.0476">
-        <!-- The sun: the half above the horizon. -->
-        <group android:translateY="-7">
-            <clip-path android:pathData="M0,0 H512 V256 H0 Z" />
-            <group android:translateX="256" android:translateY="256" android:scaleX="0.1" android:scaleY="0.1">
-                <group android:rotation="0">
-                    <path android:fillColor="#FFFFFFFF" android:pathData="M511,0 L1314,0 L1314,1898 L908.5,1898 A397.5,397.5 0 0 1 511,1500.5 Z" />
-                </group>
-                <group android:rotation="45">
-                    <path android:fillColor="#FFFFFFFF" android:pathData="M511,0 L1314,0 L1314,1898 L908.5,1898 A397.5,397.5 0 0 1 511,1500.5 Z" />
-                </group>
-                <group android:rotation="90">
-                    <path android:fillColor="#FFFFFFFF" android:pathData="M511,0 L1314,0 L1314,1898 L908.5,1898 A397.5,397.5 0 0 1 511,1500.5 Z" />
-                </group>
-                <group android:rotation="135">
-                    <path android:fillColor="#FFFFFFFF" android:pathData="M511,0 L1314,0 L1314,1898 L908.5,1898 A397.5,397.5 0 0 1 511,1500.5 Z" />
-                </group>
-                <group android:rotation="180">
-                    <path android:fillColor="#FFFFFFFF" android:pathData="M511,0 L1314,0 L1314,1898 L908.5,1898 A397.5,397.5 0 0 1 511,1500.5 Z" />
-                </group>
-                <group android:rotation="225">
-                    <path android:fillColor="#FFFFFFFF" android:pathData="M511,0 L1314,0 L1314,1898 L908.5,1898 A397.5,397.5 0 0 1 511,1500.5 Z" />
-                </group>
-                <group android:rotation="270">
-                    <path android:fillColor="#FFFFFFFF" android:pathData="M511,0 L1314,0 L1314,1898 L908.5,1898 A397.5,397.5 0 0 1 511,1500.5 Z" />
-                </group>
-                <group android:rotation="315">
-                    <path android:fillColor="#FFFFFFFF" android:pathData="M511,0 L1314,0 L1314,1898 L908.5,1898 A397.5,397.5 0 0 1 511,1500.5 Z" />
-                </group>
-                <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M-1314,0 a1314,1314 0 1 0 2628,0 a1314,1314 0 1 0 -2628,0 Z M-511,0 a511,511 0 1 0 1022,0 a511,511 0 1 0 -1022,0 Z" />
+    <group android:translateX="12" android:translateY="13.1" android:scaleX="0.44" android:scaleY="0.44">
+        <!-- The earth band below the horizon. -->
+        <path android:pathData="M-19.843,2.5 A20,20 0 0 0 19.843,2.5 L9.682,2.5 A10,10 0 0 1 -9.682,2.5 Z" android:fillColor="#FFFFFFFF" />
+        <!-- The sun above the horizon. -->
+        <group>
+            <clip-path android:pathData="M-30,-30 H30 V0 H-30 Z" />
+            <group android:rotation="36.87">
+                <path android:pathData="M5,0 L15,0 L15,20 L10,20 A5,5 0 0 1 5,15 Z" android:fillColor="#FFFFFFFF" />
             </group>
-        </group>
-        <!-- The Earth: water, then land, below the horizon. -->
-        <group android:translateX="256" android:translateY="263" android:scaleX="0.1" android:scaleY="0.1">
-            <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M-2300,0 H2300 A2300,2300 0 0 1 -2300,0 Z M-1600,0 H1600 A1600,1600 0 0 1 -1600,0 Z" />
+            <group android:rotation="81.87">
+                <path android:pathData="M5,0 L15,0 L15,20 L10,20 A5,5 0 0 1 5,15 Z" android:fillColor="#FFFFFFFF" />
+            </group>
+            <group android:rotation="126.87">
+                <path android:pathData="M5,0 L15,0 L15,20 L10,20 A5,5 0 0 1 5,15 Z" android:fillColor="#FFFFFFFF" />
+            </group>
+            <group android:rotation="171.87">
+                <path android:pathData="M5,0 L15,0 L15,20 L10,20 A5,5 0 0 1 5,15 Z" android:fillColor="#FFFFFFFF" />
+            </group>
+            <group android:rotation="216.87">
+                <path android:pathData="M5,0 L15,0 L15,20 L10,20 A5,5 0 0 1 5,15 Z" android:fillColor="#FFFFFFFF" />
+            </group>
+            <group android:rotation="261.87">
+                <path android:pathData="M5,0 L15,0 L15,20 L10,20 A5,5 0 0 1 5,15 Z" android:fillColor="#FFFFFFFF" />
+            </group>
+            <group android:rotation="306.87">
+                <path android:pathData="M5,0 L15,0 L15,20 L10,20 A5,5 0 0 1 5,15 Z" android:fillColor="#FFFFFFFF" />
+            </group>
+            <group android:rotation="351.87">
+                <path android:pathData="M5,0 L15,0 L15,20 L10,20 A5,5 0 0 1 5,15 Z" android:fillColor="#FFFFFFFF" />
+            </group>
+            <path android:fillType="evenOdd" android:pathData="M-15,0 a15,15 0 1 0 30,0 a15,15 0 1 0 -30,0 Z M-5,0 a5,5 0 1 0 10,0 a5,5 0 1 0 -10,0 Z" android:fillColor="#FFFFFFFF" />
         </group>
     </group>
 </vector>
