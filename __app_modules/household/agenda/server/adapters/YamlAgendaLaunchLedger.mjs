@@ -6,6 +6,7 @@ import { canonicalJson } from "../../../../../__capabilities/content-catalog/por
 import { sha256Text } from "#system/utils/sha256.mjs";
 const hashValue = (value) => sha256Text(canonicalJson(value));
 import { AgendaWriteLanes } from "./AgendaWriteLanes.mjs";
+import { parseLaunchPlanId } from "../domain/planIdentity.mjs";
 const activityLanes = new AgendaWriteLanes();
 const fail = (code, message) => {
   throw Object.assign(new Error(message), { code });
@@ -133,7 +134,9 @@ class YamlAgendaLaunchLedger {
       const d = this.read(scopeKey), record = Object.hasOwn(d.launches, launchId) ? d.launches[launchId] : null;
       if (!record) return null;
       const target = record.provenance?.return_to;
-      const [, seriesId, planId, itemUid] = scope(scopeKey);
+      const [, seriesId, scopedPlanId, itemUid] = scope(scopeKey);
+      // A written list's launch id is series-qualified (`fhe.occ-<date>`); its content id is not.
+      const planId = parseLaunchPlanId(scopedPlanId)?.planId ?? scopedPlanId;
       if (target && (target.kind !== "content" || target.content_id !== `agenda:${seriesId}/plans/${planId}` || target.item_uid !== itemUid || Object.keys(target).some((k) => !["kind", "content_id", "item_uid"].includes(k)))) fail("invalid_document", "Invalid return target");
       return { snapshot: clone(record.snapshot), receipt: receipt(record), ...target ? { return_to: clone(target) } : {}, ...record.provenance?.execution_metadata ? {execution_metadata: clone(record.provenance.execution_metadata)} : {} };
     });

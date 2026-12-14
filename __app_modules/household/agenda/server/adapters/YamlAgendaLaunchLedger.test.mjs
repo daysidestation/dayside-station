@@ -148,3 +148,17 @@ it('does not treat inherited object properties as retained launch IDs',async()=>
   expect(await store.readRetained({scopeKey,launchId:'__proto__'})).toBeNull();
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
+it('reads back a written-list launch whose return target names the list by its own id',async()=>{
+ const dir=mkdtempSync(path.join(tmpdir(),'agenda-ledger-')); try {
+ const repo=new YamlAgendaRepository({pathForHousehold:()=>dir});
+ const store=new YamlAgendaLaunchLedger({repository:repo,pathForHousehold:()=>dir});
+ const snap={schema:'participant-launch-snapshot/v1',consumer:{id:'fake',version:1},action:'open',target:{kind:'content'},participant_context:null,prepared:{},setup_hash:'hash'};
+ const scopeKey=JSON.stringify(['home','fhe','fhe.occ-2026-12-13','item','open']);
+ const returnTo={kind:'content',content_id:'agenda:fhe/plans/occ-2026-12-13',item_uid:'item'};
+ const first=await store.reserve({scopeKey,requestId:'one',requestDigest:'digest'},async()=>({snapshot:snap,provenance:{return_to:returnTo}}));
+ expect((await store.readRetained({scopeKey,launchId:first.snapshot.launch_id})).return_to).toEqual(returnTo);
+ const otherKey=JSON.stringify(['home','fhe','fhe.occ-2026-12-20','item','open']);
+ const other=await store.reserve({scopeKey:otherKey,requestId:'two',requestDigest:'digest'},async()=>({snapshot:snap,provenance:{return_to:returnTo}}));
+ await expect(store.readRetained({scopeKey:otherKey,launchId:other.snapshot.launch_id})).rejects.toMatchObject({code:'invalid_document'});
+ } finally { rmSync(dir,{recursive:true,force:true}); }
+});
