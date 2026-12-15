@@ -42,6 +42,10 @@ describe('pianoCard', () => {
   it('is checking on a stale echo until a failure is established', () => {
     expect(pianoCard({ doctor: { verdict: 'ok' }, loopback: echo(90000), nowMs: NOW }).state).toBe('checking');
   });
+  it("reads the doctor's own checking verdict as checking, never as broken", () => {
+    expect(pianoCard({ doctor: { verdict: 'checking' }, nowMs: NOW })).toMatchObject({ state: 'checking', title: 'Checking…', showFix: false });
+    expect(pianoCard({ doctor: { verdict: 'checking' }, loopback: echo(120000), nowMs: NOW }).state).toBe('checking');
+  });
   it('is not working on the doctor’s failing verdict, with the verdict in words and a Fix', () => {
     const card = pianoCard({ doctor: { verdict: 'ble-stale-cache' }, loopback: echo(120000), nowMs: NOW });
     expect(card).toMatchObject({ state: 'not-working', title: 'The piano isn’t hearing the tablet', detail: 'Connected, but the piano can’t hear it', showFix: true });

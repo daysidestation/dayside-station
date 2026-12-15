@@ -14,7 +14,7 @@ const OK = { reachable: true, ble: 'CONNECTED', outVerified: true };
  */
 function rig({ fixAt = null, canReset = true, plug = true, busy = false, power = 'on', echo = undefined, doctorFixing = false, drift = [], verdict = null } = {}) {
   let t = 1_790_000_000_000;
-  const state = { health: DEAD, power, busy, fixed: false, doctorFixing, drift, fixedByConfig: fixAt === 'configRestore' };
+  const state = { health: DEAD, power, busy, fixed: false, doctorFixing, drift, verdict, fixedByConfig: fixAt === 'configRestore' };
   const calls = [];
   const pushes = [];
   const logs = [];
@@ -38,7 +38,7 @@ function rig({ fixAt = null, canReset = true, plug = true, busy = false, power =
       actions: {
         linkCycle: async () => { done('linkCycle'); return { ok: true, error: null }; },
         probeEcho: async () => (echo !== undefined ? echo : { echoed: state.fixed, rttMs: state.fixed ? 30 : null, error: null }),
-        activity: async () => ({ busy: state.busy, known: true, doctorFixing: state.doctorFixing, verdict }),
+        activity: async () => ({ busy: state.busy, known: true, doctorFixing: state.doctorFixing, verdict: state.verdict }),
         linkConfig: async () => ({ known: true, drift: state.drift }),
         restoreLinkConfig: async (d) => {
           calls.push(`restore:${d.map((x) => x.key).join(',')}`);
@@ -135,6 +135,15 @@ test('link: waits while the tablet doctor is running its own ladder', async () =
   await r.step(6);
   assert.deepEqual(r.calls, []);
   r.state.doctorFixing = false;
+  await r.step(4);
+  assert.deepEqual(r.calls, ['linkCycle']);
+});
+
+test('link: waits while the tablet doctor is still checking (a piano booting or one failed probe)', async () => {
+  const r = rig({ verdict: 'checking', fixAt: 'linkCycle' });
+  await r.step(6);
+  assert.deepEqual(r.calls, [], 'no Bluetooth link cycle on a piano the doctor has not judged yet');
+  r.state.verdict = 'ble-zombie';
   await r.step(4);
   assert.deepEqual(r.calls, ['linkCycle']);
 });

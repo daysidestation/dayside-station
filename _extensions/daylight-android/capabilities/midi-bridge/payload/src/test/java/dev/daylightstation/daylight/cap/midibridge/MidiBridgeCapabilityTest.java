@@ -218,4 +218,39 @@ public class MidiBridgeCapabilityTest {
             TestCore.releaseMainThread();
         }
     }
+
+    // ── the page's check and its one confirm ───────────────────────────────
+
+    /** Records what was scheduled instead of running it. */
+    static final class Recorder implements MidiBridgeCapability.Later {
+        final java.util.List<Long> delays = new java.util.ArrayList<>();
+        final java.util.List<Runnable> jobs = new java.util.ArrayList<>();
+        @Override public void after(long ms, Runnable job) { delays.add(ms); jobs.add(job); }
+    }
+
+    @Test public void aPageCheckThatRaisesASuspicionSchedulesExactlyOneConfirmFiveSecondsLater() {
+        PianoDoctorTest.FakeEnv env = new PianoDoctorTest.FakeEnv();
+        PianoDoctorTest.Lines lines = new PianoDoctorTest.Lines();
+        PianoDoctor d = new PianoDoctor(env, lines);
+        env.now += d.tick();
+        env.echo = DoctorCheck.ECHO_TIMEOUT;
+        Recorder later = new Recorder();
+        MidiBridgeCapability.pageCheck(d, "page", later);
+        assertEquals(Collections.singletonList(PianoDoctor.CONFIRM_MS), later.delays);
+        env.now += 1_000;
+        MidiBridgeCapability.pageCheck(d, "page", later);   // a second tap inside the same blip
+        assertEquals("still one confirm", 1, later.delays.size());
+        env.now += PianoDoctor.CONFIRM_MS;
+        later.jobs.get(0).run();
+        assertNotNull("the confirm ran and the link is still dead", d.incident());
+        assertEquals("confirm", d.latest().source);
+    }
+
+    @Test public void aPassingPageCheckSchedulesNothing() {
+        PianoDoctorTest.FakeEnv env = new PianoDoctorTest.FakeEnv();
+        PianoDoctor d = new PianoDoctor(env, new PianoDoctorTest.Lines());
+        Recorder later = new Recorder();
+        MidiBridgeCapability.pageCheck(d, "page", later);
+        assertTrue(later.delays.isEmpty());
+    }
 }

@@ -136,7 +136,8 @@ export function pianoCard({ doctor = null, loopback = null, probing = false, pro
   const fresh = Number.isFinite(echoAge) && echoAge >= 0 && echoAge <= ECHO_FRESH_MS;
   if (fresh) return { state: 'working', title: `${WORDS.pianoWorking}${rttWords(loopback.rttMs)}`, detail: null, showFix: false, lease };
   const verdict = doctor?.verdict;
-  const failed = (verdict && verdict !== 'ok') || probeMisses >= PROBES_TO_FAIL || loopback?.outVerified === false;
+  // `checking` is the doctor's own: a failed probe not yet confirmed, or a piano still booting.
+  const failed = (verdict && verdict !== 'ok' && verdict !== 'checking') || probeMisses >= PROBES_TO_FAIL || loopback?.outVerified === false;
   if (probing || !failed) return { state: 'checking', title: WORDS.pianoChecking, detail: null, showFix: false, lease };
   // A silent piano is restarted by the backend (the tablet cannot cut the piano's power): no Fix button.
   return { state: 'not-working', title: WORDS.pianoNotWorking, detail: verdictWords(verdict, doctor?.advice), showFix: verdict !== 'piano-silent', lease };

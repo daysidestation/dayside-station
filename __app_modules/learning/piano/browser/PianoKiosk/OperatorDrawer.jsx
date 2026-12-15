@@ -3,7 +3,7 @@ import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import { usePianoMidi } from './PianoMidiContext.jsx';
 import { usePianoConnection } from './usePianoConnection.js';
 import { usePianoKioskConfig } from './PianoConfig.jsx';
-import { markMaintenance } from './pianoBridgeClient.js';
+import { markMaintenance, requestDoctorCheck } from './pianoBridgeClient.js';
 import { usePianoScreenOff } from './usePianoScreenOff.js';
 import { screenOffFailureMessage } from './useScreenControl.js';
 import { useArmedAction } from '../../../../../frontend/src/lib/identity/useArmedAction.js';
@@ -99,6 +99,8 @@ export default function OperatorDrawer({ open, onClose }) {
     report('test-note', 'working', 'Sending test note…');
     const sent = midi.sendNote(60, 100, 0, 500);
     report('test-note', sent ? 'success' : 'failed', sent ? 'Test note command sent.' : 'Piano not connected.', { sent });
+    // The piano's echo of the note is fresh evidence: the doctor re-checks now (fire and forget).
+    if (sent) requestDoctorCheck();
   }, [midi, report]);
 
   const stopStuckNotes = useCallback(() => {
@@ -115,6 +117,8 @@ export default function OperatorDrawer({ open, onClose }) {
 
   const { armed: reloadArmed, trigger: reload, reset: disarmReload } = useArmedAction(() => {
     report('restart-app', 'working', 'Restarting piano app…');
+    // Logged natively first: the page's own log line is lost to the reload.
+    markMaintenance('action', { action: 'restart-app', state: 'pressed' });
     window.location.reload();
   }, { armMs: 3000 });
 
@@ -164,7 +168,7 @@ export default function OperatorDrawer({ open, onClose }) {
             <StatusRow label="Sound" tone={outputUp ? 'on' : 'off'} text={outputUp ? (health.output.name || 'connected') : 'not connected'} />
             <StatusRow label="Bridge" tone={bridge.tone} text={bridge.text} />
           </div>
-          <p className="piano-settings__advice">{doctor?.advice || (ready && (!doctor?.verdict || doctor.verdict === 'ok') ? 'Keys, sound and bridge are all connected.' : 'Not working? Open Piano & speaker to check and fix it.')}</p>
+          <p className="piano-settings__advice">{doctor?.advice || (ready && (!doctor?.verdict || doctor.verdict === 'ok' || doctor.verdict === 'checking') ? 'Keys, sound and bridge are all connected.' : 'Not working? Open Piano & speaker to check and fix it.')}</p>
         </section>
         <SettingsTile layout="row" icon="feedback" label="Record feedback" hint="Tell us what went wrong" className="piano-settings__feedback" onPress={() => setFeedbackOpen(true)} />
       </div>

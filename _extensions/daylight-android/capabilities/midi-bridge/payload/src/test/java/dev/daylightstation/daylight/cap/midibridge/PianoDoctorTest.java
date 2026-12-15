@@ -37,8 +37,11 @@ public class PianoDoctorTest {
         /** When set, a probe that is sent reaches the piano (usb.out rises); the piano answers (usb.in rises) unless silent. */
         boolean silentPiano;
 
-        @Override public long now() { return now; }
-        @Override public long uptimeMs() { return uptime; }
+        /** A wall-clock jump (NTP, a manual set): moves now() and not the monotonic uptime. */
+        long wallJump;
+        @Override public long now() { return now + wallJump; }
+        /** Monotonic: advances with the test's clock, never with a wall-clock jump. */
+        @Override public long uptimeMs() { return uptime + (now - 1_000_000L); }
         String url = "http://router.test";
         @Override public String jamcorderUrl() { return url; }
         @Override public Jamcorder.State jamcorder(String url) {
@@ -134,11 +137,15 @@ public class PianoDoctorTest {
         env.linked = false;
         env.healsAt = "L2";
         env.now += 60_000;
-        doctor.tick();
+        doctor.tick();     // one failing check is a suspicion: no incident yet
+        assertNull(doctor.incident());
+        env.now += PianoDoctor.CONFIRM_MS;
+        doctor.tick();     // the confirming check opens the incident
         String id = doctor.incident().id;
         assertTrue(id.matches("[0-9a-f]{8}"));
+        assertTrue("no automatic fix within the first minute", env.rungs.isEmpty());
         env.now += 60_000;
-        doctor.tick();     // second failing check in a row: the automatic fix runs
+        doctor.tick();     // a minute after the first failure: the automatic fix runs
         assertEquals(java.util.Arrays.asList("L1", "L1b", "L2"), env.rungs);
         for (int i = 0; i < lines.msgs.size(); i++) {
             String m = lines.msgs.get(i);
@@ -489,5 +496,266 @@ public class PianoDoctorTest {
         FakeEnv env = new FakeEnv();
         env.silentPiano = true;   // counters stay -1
         assertEquals("ble-zombie", new PianoDoctor(env, new Lines()).check("route").verdict);
+    }
+
+    // ── no false alarms: boot grace, confirmation, evidence ─────────────────
+
+    /** incident.opened lines whose verdict is a probe judgement, not an away observation. */
+    private int judgedOpens() throws Exception {
+        int n = 0;
+        for (int i = 0; i < lines.msgs.size(); i++) {
+            if (!lines.msgs.get(i).equals("piano.doctor.incident.opened")) continue;
+            String v = lines.data.get(i).getString("verdict");
+            if (!v.equals("piano-off-usb") && !v.equals("jamcorder-unreachable")) n++;
+        }
+        return n;
+    }
+
+    /** The piano is switched off (an away incident opens), then on again: on USB, taking the probe, not answering yet. */
+    private long switchedOffThenOnBooting() {
+        env.usbIn = 0; env.usbOut = 100;
+        env.now += doctor.tick();
+        env.pianoOnUsb = false;
+        env.now += doctor.tick();
+        assertEquals("piano-off-usb", doctor.incident().verdict);
+        env.now += PianoDoctor.FAST_MS;
+        env.pianoOnUsb = true;
+        env.silentPiano = true;
+        return env.now;
+    }
+
+    @Test public void offThenOnWithNoEchoDuringGraceOpensNoIncident() throws Exception {
+        long back = switchedOffThenOnBooting();
+        long next;
+        do {
+            next = doctor.tick();
+            JSONObject s = doctor.summary();
+            assertEquals("checking", s.getString("verdict"));
+            assertTrue("nothing to tell a person while it boots", s.isNull("advice"));
+            assertEquals(PianoDoctor.CONFIRM_MS, next);
+            env.now += next;
+        } while (env.now - back < PianoDoctor.BOOT_GRACE_MS - PianoDoctor.CONFIRM_MS);
+        assertEquals(0, judgedOpens());
+        assertEquals("the raw verdict is kept for diagnosis", "piano-silent",
+                lines.last("piano.doctor.check").getString("rawVerdict"));
+        assertTrue("the backend reads checking, not piano-silent",
+                !"piano-silent".equals(doctor.snapshot().getJSONObject("check").getString("verdict")));
+    }
+
+    @Test public void graceEndsAtFirstInboundByte() throws Exception {
+        switchedOffThenOnBooting();
+        env.now += doctor.tick();
+        assertEquals("checking", doctor.latest().verdict);
+        env.bytes += 40;              // the piano sends: it has booted
+        env.silentPiano = false;
+        doctor.tick();
+        assertEquals("ok", doctor.latest().verdict);
+        assertNull(doctor.incident());
+        assertEquals("manual: piano power", lines.last("piano.doctor.incident.closed").getString("resolvedBy"));
+        assertEquals(0, judgedOpens());
+    }
+
+    @Test public void deadPianoStillOpensAfterGraceAndConfirm() throws Exception {
+        long back = switchedOffThenOnBooting();
+        for (int i = 0; i < 40 && judgedOpens() == 0; i++) env.now += doctor.tick();
+        assertEquals(1, judgedOpens());
+        JSONObject opened = lines.last("piano.doctor.incident.opened");
+        assertEquals("piano-silent", opened.getString("verdict"));
+        long at = doctor.incident().openedAt - back;
+        assertTrue("not before the grace: " + at, at >= PianoDoctor.BOOT_GRACE_MS);
+        assertTrue("one confirm after the grace: " + at, at <= PianoDoctor.BOOT_GRACE_MS + 2 * (PianoDoctor.CONFIRM_MS + PianoDoctor.SILENCE_SETTLE_MS));
+        assertEquals("the away incident ended when the piano came back", "manual: piano power",
+                lines.last("piano.doctor.incident.closed").getString("resolvedBy"));
+        JSONObject s = doctor.summary();
+        assertEquals("piano-silent", s.getString("verdict"));
+        assertEquals("The piano stopped answering. Restarting the piano.", s.getString("advice"));
+    }
+
+    @Test public void singleFailedProbeOpensNoIncident() throws Exception {
+        env.now += doctor.tick();
+        env.echo = DoctorCheck.ECHO_TIMEOUT;   // one ble-zombie blip
+        long next = doctor.tick();
+        assertEquals("checking", doctor.summary().getString("verdict"));
+        assertEquals(PianoDoctor.CONFIRM_MS, next);
+        assertNull(doctor.incident());
+        env.echo = DoctorCheck.ECHO_OK;
+        env.now += next;
+        doctor.tick();
+        assertEquals("ok", doctor.summary().getString("verdict"));
+        assertEquals(0, lines.count("piano.doctor.incident.opened"));
+        assertEquals(1, lines.count("piano.doctor.suspect.cleared"));
+        JSONObject cleared = lines.last("piano.doctor.suspect.cleared");
+        assertEquals("ble-zombie", cleared.getString("rawVerdict"));
+        assertEquals(PianoDoctor.CONFIRM_MS, cleared.getLong("heldMs"));
+    }
+
+    @Test public void twoFailingChecksOpenIncidentWithSecondVerdict() throws Exception {
+        env.now += doctor.tick();
+        env.echo = DoctorCheck.ECHO_TIMEOUT;
+        env.now += doctor.tick();
+        env.linked = false;                    // the second check finds the link down
+        env.autoFix = false;
+        long second = env.now;
+        doctor.tick();
+        assertEquals(1, lines.count("piano.doctor.incident.opened"));
+        assertEquals("ble-down", lines.last("piano.doctor.incident.opened").getString("verdict"));
+        assertEquals(second, doctor.incident().openedAt);
+        assertEquals("the last real verdict, not checking", "ok",
+                lines.last("piano.doctor.incident.opened").getString("previousVerdict"));
+        assertEquals(0, lines.count("piano.doctor.suspect.cleared"));
+    }
+
+    @Test public void personCheckReportsRawVerdict() {
+        env.echo = DoctorCheck.ECHO_TIMEOUT;
+        DoctorCheck c = doctor.check("route");
+        assertEquals("ble-zombie", c.verdict);
+        assertNotNull("a person asked: the incident opens at once", doctor.incident());
+    }
+
+    @Test public void autoFixNeverRunsOnUnconfirmedVerdict() {
+        env.linked = false;
+        env.now += doctor.tick();
+        assertTrue("one failed check is a suspicion: " + env.rungs, env.rungs.isEmpty());
+        assertNull(doctor.incident());
+        doctor.tick();
+        assertNotNull("the confirming check opens the incident", doctor.incident());
+        assertTrue("but a fix waits a minute from the first failure: " + env.rungs, env.rungs.isEmpty());
+        env.now += PianoDoctor.INTERVAL_MS;    // the next full check, a minute after the confirming one
+        doctor.tick();
+        assertEquals("past a minute from the first failure the automatic fix runs", "L1", env.rungs.get(0));
+    }
+
+    @Test public void inboundMidiDuringIncidentClosesWithinFastMs() throws Exception {
+        env.usbIn = 0; env.usbOut = 100; env.silentPiano = true;
+        env.now += doctor.tick();
+        long next = doctor.tick();
+        assertEquals("piano-silent", doctor.incident().verdict);
+        assertEquals("an open incident watches for evidence", PianoDoctor.FAST_MS, next);
+        env.now += next;
+        int reads = env.routerReads;
+        assertEquals(PianoDoctor.FAST_MS, doctor.tick());
+        assertEquals("no traffic: no full check", reads, env.routerReads);
+        env.now += PianoDoctor.FAST_MS;
+        env.silentPiano = false;
+        env.bytes += 566;                      // someone plays
+        doctor.tick();
+        assertNull("closed at once, not on the next minute", doctor.incident());
+        assertEquals("evidence", lines.last("piano.doctor.check").getString("source"));
+    }
+
+    @Test public void trafficAFailingCheckAlreadySawDoesNotReProbeEveryFewSeconds() {
+        env.autoFix = false;
+        env.echo = DoctorCheck.ECHO_TIMEOUT;   // keys arrive but the probe is lost: a one-way link
+        env.now += doctor.tick();
+        env.bytes += 50;
+        assertEquals(PianoDoctor.INTERVAL_MS, doctor.tick());
+        assertEquals("ble-zombie", doctor.incident().verdict);
+        env.now += PianoDoctor.FAST_MS;
+        env.bytes += 50;
+        int reads = env.routerReads;
+        long next = doctor.tick();
+        assertEquals("no new full check", reads, env.routerReads);
+        assertEquals("the next full check waits for the minute", PianoDoctor.INTERVAL_MS - PianoDoctor.FAST_MS, next);
+    }
+
+    @Test public void aPageCheckOnAHealthyLinkWithOneLostEchoOpensNoIncident() throws Exception {
+        env.now += doctor.tick();
+        env.echo = DoctorCheck.ECHO_TIMEOUT;   // the test note's re-check loses one echo
+        env.bytes += 50;                       // while the piano is sending
+        DoctorCheck c = doctor.check("page");
+        assertEquals("checking", c.verdict);
+        assertNull(doctor.incident());
+        assertTrue(doctor.suspectPending());
+        assertTrue(doctor.summary().isNull("advice"));
+        env.echo = DoctorCheck.ECHO_OK;
+        env.now += PianoDoctor.CONFIRM_MS;
+        assertEquals("ok", doctor.confirmSuspect().verdict);
+        assertEquals(0, lines.count("piano.doctor.incident.opened"));
+        assertEquals(1, lines.count("piano.doctor.suspect.cleared"));
+        assertNull("nothing left to confirm", doctor.confirmSuspect());
+    }
+
+    @Test public void aPageCheckFailureConfirmedFiveSecondsLaterOpensTheIncident() throws Exception {
+        env.now += doctor.tick();
+        env.echo = DoctorCheck.ECHO_TIMEOUT;
+        doctor.check("page");
+        env.now += PianoDoctor.CONFIRM_MS;
+        assertEquals("ble-zombie", doctor.confirmSuspect().verdict);
+        assertEquals(1, lines.count("piano.doctor.incident.opened"));
+    }
+
+    @Test public void aStalledSchedulerStillConfirmsADeadLink() throws Exception {
+        env.autoFix = false;
+        env.now += doctor.tick();
+        env.echo = DoctorCheck.ECHO_TIMEOUT;
+        doctor.tick();                         // suspicion
+        env.now += 10 * 60_000L;               // the tablet slept; the next tick is ten minutes late
+        doctor.tick();
+        assertNotNull("two failing checks in a row confirm, however far apart", doctor.incident());
+        assertEquals("ble-zombie", lines.last("piano.doctor.incident.opened").getString("verdict"));
+    }
+
+    @Test public void theBootGraceRunsOnTheMonotonicClock() throws Exception {
+        switchedOffThenOnBooting();
+        env.now += doctor.tick();
+        env.wallJump = 2 * 60 * 60_000L;       // the wall clock jumps two hours
+        env.now += doctor.tick();
+        env.now += doctor.tick();              // on the wall clock, the grace would be over and this the confirm
+        assertEquals("still in the grace", "checking", doctor.latest().verdict);
+        assertEquals(0, judgedOpens());
+    }
+
+    @Test public void aPersonsFixWhileThePianoBootsRunsNoRung() throws Exception {
+        switchedOffThenOnBooting();
+        env.now += doctor.tick();
+        JSONObject r = doctor.fix(null, "page");
+        assertFalse(r.getBoolean("fixed"));
+        assertEquals("checking", r.getString("reason"));
+        assertTrue(env.rungs.isEmpty());
+        assertEquals(0, judgedOpens());
+    }
+
+    @Test public void twoTapsInsideOneBlipAreOneFailure() throws Exception {
+        env.now += doctor.tick();
+        env.echo = DoctorCheck.ECHO_TIMEOUT;
+        assertEquals("checking", doctor.check("page").verdict);
+        env.now += 1_000;                      // the second tap, a second later
+        assertEquals("checking", doctor.check("page").verdict);
+        assertNull("not a confirmation: too soon after the suspicion", doctor.incident());
+        env.echo = DoctorCheck.ECHO_OK;
+        env.now += PianoDoctor.CONFIRM_MS;
+        assertEquals("ok", doctor.confirmSuspect().verdict);
+        assertEquals(0, lines.count("piano.doctor.incident.opened"));
+    }
+
+    @Test public void aSuspicionPendingWhenThePianoPowersOffIsDropped() throws Exception {
+        env.now += doctor.tick();
+        env.echo = DoctorCheck.ECHO_TIMEOUT;
+        env.now += doctor.tick();
+        assertTrue(doctor.suspectPending());
+        env.pianoOnUsb = false;
+        env.now += doctor.tick();
+        assertFalse(doctor.suspectPending());
+        env.now += PianoDoctor.FAST_MS;
+        env.pianoOnUsb = true;                 // back on, the probe still failing: booting
+        env.now += doctor.tick();
+        env.now += doctor.tick();
+        assertEquals("a fresh start, inside the grace", "checking", doctor.latest().verdict);
+        assertEquals(0, judgedOpens());
+    }
+
+    @Test public void aSuspicionPendingWhenTheMidiSwitchGoesOffIsDroppedAndTheNextStartHasGrace() throws Exception {
+        env.now += doctor.tick();
+        env.echo = DoctorCheck.ECHO_TIMEOUT;
+        env.now += doctor.tick();
+        assertTrue(doctor.suspectPending());
+        doctor.paused();                       // the MIDI switch went off
+        assertFalse(doctor.suspectPending());
+        assertNull(doctor.confirmSuspect());
+        env.now += 10 * 60_000L;               // switched on again later; the link still failing at first
+        env.now += doctor.tick();
+        env.now += doctor.tick();
+        assertEquals("not a confirmation of the old suspicion: a fresh start with grace", "checking", doctor.latest().verdict);
+        assertEquals(0, lines.count("piano.doctor.incident.opened"));
     }
 }
