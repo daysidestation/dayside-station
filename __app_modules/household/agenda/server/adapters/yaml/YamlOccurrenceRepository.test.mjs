@@ -114,15 +114,18 @@ describe('YamlOccurrenceRepository', () => {
     expect(fileExists(file('20300106'))).toBe(false);
   });
 
-  it('a stored date put back to its default is removed: no planned file is left behind (O12)', async () => {
+  it('a stored date put back to its default is removed when the save asks for it, and only then', async () => {
     const occurrence = await repository.get({ householdId: HOUSEHOLD, occurrenceId: id('2030-01-06') });
     occurrence.apply({ type: 'setNote', value: 'Bring snacks' });
     expect(await repository.save({ householdId: HOUSEHOLD, occurrence, expectedVersion: 0 })).toBe(1);
     occurrence.apply({ type: 'setNote', value: null });
-    expect(await repository.save({ householdId: HOUSEHOLD, occurrence, expectedVersion: 1 })).toBe(0);
+    // Only when the caller asks (a carried meeting day and its undo): otherwise the default is written.
+    expect(await repository.save({ householdId: HOUSEHOLD, occurrence, expectedVersion: 1 })).toBe(2);
+    expect(fileExists(file('20300106'))).toBe(true);
+    expect(await repository.save({ householdId: HOUSEHOLD, occurrence, expectedVersion: 2, removeDefault: true })).toBe(0);
     expect(fileExists(file('20300106'))).toBe(false);
     expect((await repository.get({ householdId: HOUSEHOLD, occurrenceId: id('2030-01-06') })).version).toBe(0);
-    await expect(repository.save({ householdId: HOUSEHOLD, occurrence, expectedVersion: 1 })).rejects.toMatchObject({ code: 'stale_version' });
+    await expect(repository.save({ householdId: HOUSEHOLD, occurrence, expectedVersion: 2, removeDefault: true })).rejects.toMatchObject({ code: 'stale_version' });
   });
 
   it('lists open and closed, finds closed ones by the date they closed on, and the latest held', async () => {

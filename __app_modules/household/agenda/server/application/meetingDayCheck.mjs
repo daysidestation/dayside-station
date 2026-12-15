@@ -29,7 +29,9 @@ const SEARCH_DAYS = 400;
 export function meetingDayCheck({ series, occurrences, clock = () => new Date() }) {
   return async (commands, { householdId, seriesId }) => {
     const changes = commands.filter((command) => command?.type === 'changeRecurrence');
-    const unskips = commands.filter((command) => command?.type === 'unskip' && typeof command.aggregate === 'string' && command.aggregate !== 'series');
+    // An undo that restores the recurrence puts the old day back with its dates: its unskips are its own.
+    const restores = commands.some((command) => command?.type === 'restoreRecurrence');
+    const unskips = restores ? [] : commands.filter((command) => command?.type === 'unskip' && typeof command.aggregate === 'string' && command.aggregate !== 'series');
     if (!changes.length && !unskips.length) return;
     const aggregate = await series.get({ householdId, seriesId });
     const recurrence = aggregate.recurrence;
@@ -46,6 +48,13 @@ export function meetingDayCheck({ series, occurrences, clock = () => new Date() 
       const since = typeof command.since === 'string' ? command.since : null;
       if (!since || since <= today) continue;
       const plan = await carryPlan({ recurrence, occurrences, householdId, seriesId, since, newDay: command.rule?.day, now: clock() });
+      // Tonight's meeting on the old day is never carried away, launched or not (the legacy `meeting_tonight`).
+      if (plan && plan.moveFrom <= today && recurrence.produces(today)) {
+        const tonight = await occurrences.get({ householdId, occurrenceId: OccurrenceId.of(seriesId, today) });
+        if (tonight.status !== 'skipped' && !tonight.isClosed) {
+          throw Object.assign(new Error('The meeting is tonight; change the day once it is over'), { code: 'meeting_tonight', field: 'since', value: today });
+        }
+      }
       // The old-day meetings from `moveFrom` on move with the day; any before it must have been held or skipped.
       const until = plan ? plan.moveFrom : since;
       let date = LocalDate.parse(today);

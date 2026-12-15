@@ -425,11 +425,14 @@ its undo is the op `<opId>:undo`. After every op the open lists are written agai
   `on`/`off`, `off_from`) move as a row's do. A new date with another meeting stored on it, a bonus included,
   answers 409 `date_conflict`; one holding only a skip (what an earlier change left) is free, so a day changed and
   changed back returns its facts. An old-day meeting still to come before the moving ones (a `since` later than
-  `first`) answers 409 `meeting_day_not_yet`, naming it; `since` must be after today
+  `first`) answers 409 `meeting_day_not_yet`, naming it; tonight's meeting on the old day, open and not skipped
+  (launched or not), is never carried away: 409 `meeting_tonight`; `since` must be after today
   (`recurrence_since_not_future`). Once the day has changed, an `unskip` of an old-day date before `since`, or an
-  undo whose inverses would unskip one, answers 409 `meeting_day_not_yet`. A retried op replays without being
-  checked or carried again. A stored date put back to its default is removed, so an undo leaves no planned date
-  files behind (versions still advance). After the change the open lists of dates no longer meetings are set
+  undo whose inverses would unskip one without restoring the recurrence, answers 409 `meeting_day_not_yet` (the
+  undo of the day change itself goes through). A retried op replays without being
+  checked or carried again. Within a day change and its undo only, a stored date put back to its default is
+  removed, so the undo leaves no planned date files behind (versions still advance); every other save, and
+  everything under `planner: program`, writes it as before. After the change the open lists of dates no longer meetings are set
   aside in `plans/_rescheduled/`.
 - **Refused.** The planner's program bodies (`POST …/commands` without `aggregate`), the undo of a program op (an
   edit made before the switch: "can no longer be undone: change it back by hand") and `PUT /:seriesId/calendar`

@@ -34,7 +34,7 @@ export class Undo {
   }
 
   /** `{householdId, seriesId, opId}` → the undo op's result. */
-  execute({ householdId, seriesId, opId }) {
+  execute({ householdId, seriesId, opId, removeDefaults = false }) {
     return this.serialization.run({ householdId, seriesId }, async () => {
       if (String(opId).endsWith(UNDO_SUFFIX)) throw refuse('undo_of_undo', 'An undo cannot be undone; make the change again', 'opId', opId);
       const undoOpId = `${opId}${UNDO_SUFFIX}`;
@@ -63,7 +63,7 @@ export class Undo {
         }
       }
       const commands = await this.journal.inverseOf(opId);
-      return this.applyCommands.applyWithin({ householdId, seriesId, opId: undoOpId, commands });
+      return this.applyCommands.applyWithin({ householdId, seriesId, opId: undoOpId, commands, removeDefaults });
     });
   }
 

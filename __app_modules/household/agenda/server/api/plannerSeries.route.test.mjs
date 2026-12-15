@@ -66,10 +66,11 @@ let readProgram;
 let programBytes;
 let seriesModel;
 let uiReady;
+let seriesOccurrences;
 let checks;
 const listFile = (date) => path.join(home, 'agendas', 'series', 'series-a', 'plans', writtenListFile(date));
 const config = () => readTextFromPath(path.join(home, 'agendas', 'config.yml'));
-const now = new Date('2030-01-03T12:00:00Z');
+let now = new Date('2030-01-03T12:00:00Z');
 const listTitles = (date = '2030-01-06') => {
   const file = listFile(date);
   return yaml.load(readTextFromPath(file)).list.sections.flatMap((section) => section.items.map((item) => item.title));
@@ -111,6 +112,7 @@ beforeEach(async () => {
     store, writer, clock, logger: quiet, materializer, heldState, planner, syncSeries: (input) => (materializer() === 'series' && planner() !== 'series' ? sync.execute(input) : null),
   });
   await service.writeLists({ ids, now });
+  seriesOccurrences = occurrences;
   readOccurrence = (date) => occurrences.get({ householdId: HOUSEHOLD, occurrenceId: OccurrenceId.of('series-a', date) });
   readProgram = async () => (await store.readProgram(ids)).document;
   const apply = new ApplyCommands({ series: seriesModel, occurrences, journal, clock, serialization, logger: quiet });
@@ -146,7 +148,7 @@ beforeEach(async () => {
     },
   }));
 });
-afterEach(() => deleteDir(home));
+afterEach(() => { deleteDir(home); now = new Date('2030-01-03T12:00:00Z'); });
 
 
 const toSeries = () => post('/settings/planner', { planner: 'series' });
@@ -320,7 +322,7 @@ describe('the planner on the series, at the route', () => {
     expect(undo.body.code).toBe('meeting_day_not_yet');
   });
 
-  const dateFiles = () => readdirSync(path.join(home, 'agendas', 'series-a')).filter((name) => name.endsWith('.yml')).sort();
+  const dateFiles = () => (existsSync(path.join(home, 'agendas', 'series-a')) ? readdirSync(path.join(home, 'agendas', 'series-a')) : []).filter((name) => name.endsWith('.yml')).sort();
   const plainOn = async (date) => (await readOccurrence(date)).toPlain();
   const dayTo = (opId, day, since) => post('/series-a/commands', { op_id: opId, commands: [command('series', 'changeRecurrence', { rule: { frequency: 'weekly', day }, since })] });
 
@@ -400,6 +402,49 @@ describe('the planner on the series, at the route', () => {
     expect(again.status).toBe(200);
     expect(again.body.replayed).toBe(true);
     expect(checks).toBe(seen);
+  });
+
+  it('a meeting tonight on the old day is not carried away: refused meeting_tonight, launched or not', async () => {
+    await toSeries();
+    now = new Date('2030-01-06T18:00:00Z');
+    const change = meetingDayChange({ now, calendar: series.calendar, meetingDay: 'tuesday' });
+    const refused = await dayTo('k-1', 'tuesday', change.first);
+    expect(refused.status).toBe(409);
+    expect(refused.body.code).toBe('meeting_tonight');
+    const tonight = await readOccurrence('2030-01-06');
+    tonight.markLaunched(new Date('2030-01-06T18:30:00Z'));
+    await seriesOccurrences.save({ householdId: HOUSEHOLD, occurrence: tonight, expectedVersion: tonight.version });
+    const launched = await dayTo('k-2', 'tuesday', change.first);
+    expect(launched.status).toBe(409);
+    expect(launched.body.code).toBe('meeting_tonight');
+    expect((await plainOn('2030-01-06')).status).toBe('planned');
+  });
+
+  it('a later day\'s change is undone, with or without picks planned on the moving dates', async () => {
+    for (const picks of [false, true]) {
+      await toSeries();
+      const op = picks ? 'u-p' : 'u-n';
+      if (picks) {
+        expect((await post('/series-a/commands', { op_id: `${op}-0`, commands: [command('series-a/2030-01-06', 'changeItem', { itemId: 'item-b', change: { selection: { value: 'video:7', mode: 'once' } } })] })).status).toBe(200);
+      }
+      const files = dateFiles();
+      const change = meetingDayChange({ now, calendar: series.calendar, meetingDay: 'tuesday' });
+      expect((await dayTo(op, 'tuesday', change.first)).status).toBe(200);
+      const undo = await post(`/series-a/commands/${op}/undo`, {});
+      expect(undo.status, JSON.stringify(undo.body)).toBe(200);
+      expect((await plainOn('2030-01-06')).status).toBe('planned');
+      if (picks) expect((await plainOn('2030-01-06')).itemChanges).toEqual({ 'item-b': { selection: { value: 'video:7', mode: 'once' } } });
+      expect(dateFiles()).toEqual(files);
+      expect((await seriesModel.get(ids)).toPlain().recurrence.rules).toHaveLength(1);
+      expect((await post('/settings/planner', { planner: 'program' })).status).toBe(200);
+    }
+  });
+
+  it('under planner: program a date put back to its default keeps its file (nothing deleted)', async () => {
+    expect((await post('/series-a/commands', { op_id: 'g-1', commands: [command('series-a/2030-01-13', 'hide', { itemId: 'item-b' })] })).status).toBe(200);
+    expect((await post('/series-a/commands/g-1/undo', {})).status).toBe(200);
+    expect((await plainOn('2030-01-13')).itemChanges).toBeUndefined();
+    expect(dateFiles()).toContain('20300113.yml');
   });
 });
 

@@ -50,7 +50,8 @@ const MAX_COMMANDS = 200;
 const BASES = ['template', 'empty'];
 // Refusals that mean "something changed or is taken", not "the request is malformed".
 const SETTING_ROLES = new Set(['sysadmin', 'parent']);
-const CONFLICT = new Set(['date_taken', 'occurrence_closed', 'undo_conflict', 'stale_version', 'already_undone', 'undo_of_undo', 'op_failed', 'undo_incomplete', 'section_not_empty', 'materializer_legacy', 'held_reads_legacy', 'planned_in_program', 'sync_failed', 'program_refused', 'meeting_day_in_planner', 'planner_series', 'meeting_day_not_yet', 'recurrence_since_not_future', 'planner_ui_not_ready', 'date_conflict']);
+const RECURRENCE = new Set(['changeRecurrence', 'restoreRecurrence']);
+const CONFLICT = new Set(['date_taken', 'occurrence_closed', 'undo_conflict', 'stale_version', 'already_undone', 'undo_of_undo', 'op_failed', 'undo_incomplete', 'section_not_empty', 'materializer_legacy', 'held_reads_legacy', 'planned_in_program', 'sync_failed', 'program_refused', 'meeting_day_in_planner', 'planner_series', 'meeting_day_not_yet', 'recurrence_since_not_future', 'planner_ui_not_ready', 'date_conflict', 'meeting_tonight']);
 
 /** The materializer in force: `series` only when the flag says so exactly. */
 export function materializerOf(config) {
@@ -120,7 +121,9 @@ export function installSeriesCommandRoutes({ router, householdId, commands, logg
       const retried = typeof commands.knowsOp === 'function' && await commands.knowsOp(opId);
       if (!retried && typeof commands.checkRecurrence === 'function') await commands.checkRecurrence(list, scope);
       const batch = !retried && typeof commands.carryMeetingDay === 'function' ? await commands.carryMeetingDay(list, scope) : list;
-      const result = await use.apply.execute({ ...scope, opId, commands: batch });
+      // A carried meeting day removes the old dates it leaves at their default (only here, under the series planner).
+      const removeDefaults = batch.some((command) => RECURRENCE.has(command?.type));
+      const result = await use.apply.execute({ ...scope, opId, commands: batch, ...(removeDefaults ? { removeDefaults } : {}) });
       await changed(scope);
       res.json(answer(result));
       return;
@@ -166,10 +169,14 @@ export function installSeriesCommandRoutes({ router, householdId, commands, logg
   }
   async function undoRoute({ req, res, scope, use }) {
     bodyFields(req.body ?? {}, ['op_id']);
-    if (onSeries() && typeof commands.checkRecurrence === 'function' && typeof commands.inverseOf === 'function') {
-      await commands.checkRecurrence(await commands.inverseOf(req.params.opId), scope);
+    let removeDefaults = false;
+    if (onSeries() && typeof commands.inverseOf === 'function') {
+      const inverses = await commands.inverseOf(req.params.opId);
+      if (typeof commands.checkRecurrence === 'function') await commands.checkRecurrence(inverses, scope);
+      // The undo of a carried meeting day leaves no planned date files behind.
+      removeDefaults = inverses.some((command) => RECURRENCE.has(command?.type));
     }
-    const result = await use.undo.execute({ ...scope, opId: opIdOf(req.params.opId) });
+    const result = await use.undo.execute({ ...scope, opId: opIdOf(req.params.opId), ...(removeDefaults ? { removeDefaults } : {}) });
     await changed(scope);
     res.json(answer(result));
   }
