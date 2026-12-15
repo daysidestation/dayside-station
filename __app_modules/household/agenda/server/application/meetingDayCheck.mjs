@@ -14,7 +14,9 @@
  * The same holds once the day has changed: an `unskip` of an old-day date
  * still to come before the new day's `since` would put a meeting there again,
  * so it is refused `meeting_day_not_yet` too, and so is an undo whose
- * inverses would (the route checks an undo's inverses the same way).
+ * inverses would (the route checks an undo's inverses the same way). Only the
+ * undo route may exempt its own unskips, when its inverses restore the
+ * recurrence (`{undo: true}`); a posted `restoreRecurrence` is refused there.
  *
  * `(commands, {householdId, seriesId}) → Promise<void>` over the series
  * repository, the occurrence repository (for skipped dates) and the clock.
@@ -27,10 +29,11 @@ import { beforeNewDay, carryPlan } from './meetingDayCarry.mjs';
 const SEARCH_DAYS = 400;
 
 export function meetingDayCheck({ series, occurrences, clock = () => new Date() }) {
-  return async (commands, { householdId, seriesId }) => {
+  return async (commands, { householdId, seriesId }, { undo = false } = {}) => {
     const changes = commands.filter((command) => command?.type === 'changeRecurrence');
-    // An undo that restores the recurrence puts the old day back with its dates: its unskips are its own.
-    const restores = commands.some((command) => command?.type === 'restoreRecurrence');
+    // An undo (the undo route says so) that restores the recurrence puts the old day back with its dates: its
+    // unskips are its own. Never inferred from the commands alone.
+    const restores = undo === true && commands.some((command) => command?.type === 'restoreRecurrence');
     const unskips = restores ? [] : commands.filter((command) => command?.type === 'unskip' && typeof command.aggregate === 'string' && command.aggregate !== 'series');
     if (!changes.length && !unskips.length) return;
     const aggregate = await series.get({ householdId, seriesId });

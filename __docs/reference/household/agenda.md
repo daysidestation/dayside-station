@@ -413,7 +413,7 @@ its undo is the op `<opId>:undo`. After every op the open lists are written agai
   meeting date's facts (`skip`, `unskip`, `move`, `setNote`, `setPresence`, `changeItem`, and a date's own
   changes), the series' structure (`addItem`, `removeItem`, `changeItem`, `renameItem`, `moveItem`, `setDefaults`,
   `addSection`, `removeSection`, `renameSection`, `addStanding`, `removeStanding`) and the meeting day
-  (`changeRecurrence {rule: {frequency, day}, since}`, undone by `restoreRecurrence`). Nothing is translated for
+  (`changeRecurrence {rule: {frequency, day}, since}`, undone by its journaled `restoreRecurrence`). Nothing is translated for
   the program.
 - **The meeting day** is a `changeRecurrence {rule: {frequency, day}, since}`, `since` being the first new-day date
   as the portable `meetingDayChange` computes it (its `first`). The meetings that move are the legacy ones: from
@@ -429,7 +429,8 @@ its undo is the op `<opId>:undo`. After every op the open lists are written agai
   (launched or not), is never carried away: 409 `meeting_tonight`; `since` must be after today
   (`recurrence_since_not_future`). Once the day has changed, an `unskip` of an old-day date before `since`, or an
   undo whose inverses would unskip one without restoring the recurrence, answers 409 `meeting_day_not_yet` (the
-  undo of the day change itself goes through). A retried op replays without being
+  undo of the day change itself goes through; only the undo route grants that). A posted `restoreRecurrence` answers
+  409 `restore_recurrence_is_undo`: a meeting day is put back only by undoing its change. A retried op replays without being
   checked or carried again. Within a day change and its undo only, a stored date put back to its default is
   removed, so the undo leaves no planned date files behind (versions still advance); every other save, and
   everything under `planner: program`, writes it as before. After the change the open lists of dates no longer meetings are set

@@ -131,7 +131,7 @@ beforeEach(async () => {
       accepts: dateOwnCommandCheck({ series: seriesModel, occurrences, bonusMeetings: () => service.bonusMeetings() }),
       bonusMeetings: () => service.bonusMeetings(),
       changed: (scope) => service.rewriteLists(scope),
-      checkRecurrence: (list, scope) => { checks += 1; return meetingDayCheck({ series: seriesModel, occurrences, clock })(list, scope); },
+      checkRecurrence: (list, scope, options) => { checks += 1; return meetingDayCheck({ series: seriesModel, occurrences, clock })(list, scope, options); },
       carryMeetingDay: meetingDayCarry({ series: seriesModel, occurrences, clock }),
       inverseOf: (opId) => journal.inverseOf(opId),
       plannerUiReady: () => uiReady,
@@ -445,6 +445,32 @@ describe('the planner on the series, at the route', () => {
     expect((await post('/series-a/commands/g-1/undo', {})).status).toBe(200);
     expect((await plainOn('2030-01-13')).itemChanges).toBeUndefined();
     expect(dateFiles()).toContain('20300113.yml');
+  });
+
+  it('a posted restoreRecurrence is refused: it is only ever an undo\'s inverse', async () => {
+    await toSeries();
+    expect((await dayTo('x-1', 'tuesday', '2030-01-08')).status).toBe(200);
+    const before = (await seriesModel.get(ids)).toPlain().recurrence;
+    const friday = { ...before, rules: [before.rules[0], { frequency: 'weekly', day: 'friday', since: '2030-02-01' }] };
+    const refused = await post('/series-a/commands', { op_id: 'x-2', commands: [command('series', 'restoreRecurrence', { recurrence: friday })] });
+    expect(refused.status).toBe(409);
+    expect(refused.body.code).toBe('restore_recurrence_is_undo');
+    expect((await seriesModel.get(ids)).toPlain().recurrence).toEqual(before);
+  });
+
+  it('a no-op restoreRecurrence posted beside an unskip does not let the old day back in', async () => {
+    await toSeries();
+    expect((await post('/series-a/commands', { op_id: 'y-1', commands: [command('series-a/2030-01-06', 'skip')] })).status).toBe(200);
+    expect((await dayTo('y-2', 'tuesday', '2030-01-15')).status).toBe(200);
+    const recurrence = (await seriesModel.get(ids)).toPlain().recurrence;
+    const sneak = await post('/series-a/commands', { op_id: 'y-3', commands: [command('series', 'restoreRecurrence', { recurrence }), command('series-a/2030-01-13', 'unskip')] });
+    expect(sneak.status).toBe(409);
+    expect((await plainOn('2030-01-13')).status).toBe('skipped');
+    // Nor does the check alone exempt an unskip because a restoreRecurrence sits in the list.
+    const check = meetingDayCheck({ series: seriesModel, occurrences: seriesOccurrences, clock: () => now });
+    await expect(check([command('series', 'restoreRecurrence', { recurrence }), command('series-a/2030-01-13', 'unskip')], ids)).rejects.toMatchObject({ code: 'meeting_day_not_yet' });
+    // Only the undo route grants it.
+    await expect(check([command('series', 'restoreRecurrence', { recurrence }), command('series-a/2030-01-13', 'unskip')], ids, { undo: true })).resolves.toBeUndefined();
   });
 });
 

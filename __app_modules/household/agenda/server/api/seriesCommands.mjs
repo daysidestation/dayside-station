@@ -51,7 +51,7 @@ const BASES = ['template', 'empty'];
 // Refusals that mean "something changed or is taken", not "the request is malformed".
 const SETTING_ROLES = new Set(['sysadmin', 'parent']);
 const RECURRENCE = new Set(['changeRecurrence', 'restoreRecurrence']);
-const CONFLICT = new Set(['date_taken', 'occurrence_closed', 'undo_conflict', 'stale_version', 'already_undone', 'undo_of_undo', 'op_failed', 'undo_incomplete', 'section_not_empty', 'materializer_legacy', 'held_reads_legacy', 'planned_in_program', 'sync_failed', 'program_refused', 'meeting_day_in_planner', 'planner_series', 'meeting_day_not_yet', 'recurrence_since_not_future', 'planner_ui_not_ready', 'date_conflict', 'meeting_tonight']);
+const CONFLICT = new Set(['date_taken', 'occurrence_closed', 'undo_conflict', 'stale_version', 'already_undone', 'undo_of_undo', 'op_failed', 'undo_incomplete', 'section_not_empty', 'materializer_legacy', 'held_reads_legacy', 'planned_in_program', 'sync_failed', 'program_refused', 'meeting_day_in_planner', 'planner_series', 'meeting_day_not_yet', 'recurrence_since_not_future', 'planner_ui_not_ready', 'date_conflict', 'meeting_tonight', 'restore_recurrence_is_undo']);
 
 /** The materializer in force: `series` only when the flag says so exactly. */
 export function materializerOf(config) {
@@ -116,6 +116,10 @@ export function installSeriesCommandRoutes({ router, householdId, commands, logg
     const body = bodyFields(req.body ?? {}, ['op_id', 'commands']);
     const list = commandsOf(body.commands);
     const opId = opIdOf(body.op_id);
+    // A recurrence is restored only by an undo (its journaled inverse), never posted: it would skip every check.
+    if (list.some((command) => command?.type === 'restoreRecurrence')) {
+      throw Object.assign(new Error('A meeting day is put back by undoing its change'), { code: 'restore_recurrence_is_undo', field: 'commands' });
+    }
     if (onSeries()) {
       // A retried op replays as it was applied: nothing is checked or carried again.
       const retried = typeof commands.knowsOp === 'function' && await commands.knowsOp(opId);
@@ -172,7 +176,7 @@ export function installSeriesCommandRoutes({ router, householdId, commands, logg
     let removeDefaults = false;
     if (onSeries() && typeof commands.inverseOf === 'function') {
       const inverses = await commands.inverseOf(req.params.opId);
-      if (typeof commands.checkRecurrence === 'function') await commands.checkRecurrence(inverses, scope);
+      if (typeof commands.checkRecurrence === 'function') await commands.checkRecurrence(inverses, scope, { undo: true });
       // The undo of a carried meeting day leaves no planned date files behind.
       removeDefaults = inverses.some((command) => RECURRENCE.has(command?.type));
     }
