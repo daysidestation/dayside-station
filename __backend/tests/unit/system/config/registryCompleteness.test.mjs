@@ -37,7 +37,10 @@ function requireDataDir() {
 // that has not set up device keys needs no file.
 // Audio intake routes nothing without media/intake.yml: a phone plays to the
 // hub and no screen is woken for it (RouteNewIntakeSession, reason no-config).
-const OPTIONAL_CONFIGS = new Set(['state-gates', 'libby', 'supervision', 'agenda', 'feedback', 'device-trust', 'intake']);
+// The Home Assistant bridge exposes nothing without its config
+// (normalizeExposure(null) is {gates: [], triggers: []}); Admin writes the file
+// when someone first exposes a gate or trigger.
+const OPTIONAL_CONFIGS = new Set(['state-gates', 'libby', 'supervision', 'agenda', 'feedback', 'device-trust', 'intake', 'home-assistant-bridge']);
 
 it('every registered app config exists on disk at its registered path', () => {
   const dataDir = requireDataDir();

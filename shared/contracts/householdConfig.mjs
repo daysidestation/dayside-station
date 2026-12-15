@@ -98,6 +98,8 @@ export const HOUSEHOLD_APP_CONFIGS = Object.freeze({
   player:           'player/config',
   'playback-hub':   'playback-hub/config',
   'pressure-mats':  'hardware/pressure-mats/config',
+  // Home Assistant bridge exposure: which gates and triggers HA sees.
+  'home-assistant-bridge': 'home-assistant-bridge/config',
   'state-gates':    'state-gates/config',
   // Parent approval types (__docs/reference/state-gates/approvals.md).
   'state-gates-approvals': 'state-gates/approvals',
