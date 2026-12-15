@@ -98,7 +98,7 @@ public final class UsbKeyActivity extends Activity {
                 try {
                     storage.init();
                     for (Partition partition : storage.getPartitions()) {
-                        UsbFile file = partition.getFileSystem().getRootDirectory().search("DAYLIGHT.KEY");
+                        UsbFile file = partition.getFileSystem().getRootDirectory().search("DAYSIDE.KEY");
                         if (file == null || file.isDirectory()) continue;
                         long size = file.getLength();
                         if (size <= 0 || size > MAX_CERTIFICATE_BYTES) {

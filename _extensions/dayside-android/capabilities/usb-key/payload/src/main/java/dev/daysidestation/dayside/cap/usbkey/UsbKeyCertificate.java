@@ -9,7 +9,7 @@ import java.security.spec.X509EncodedKeySpec;
 import java.util.Base64;
 import java.util.Set;
 
-/** Verifies a DAYLIGHT.KEY envelope against trusted USB identity and household state. */
+/** Verifies a DAYSIDE.KEY envelope against trusted USB identity and household state. */
 final class UsbKeyCertificate {
     static final int MAX_BYTES = 8192;
 
