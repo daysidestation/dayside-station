@@ -237,6 +237,22 @@ describe('a timed run paints the judge, not the held key', () => {
     expect(screen.getByText(/Wrong/).closest('span').textContent).toMatch(/Wrong\s*\d/);
   });
 
+  it('a wrong note leaves the staff when its beat lapses, even with no right note played', () => {
+    mountAndArm();
+    advanceTo(LEAD_IN_MS + 10);
+    strike(60);
+    release();
+    advanceTo(LEAD_IN_MS + GAP_MS + 10);
+    strike(63);
+    release();
+    advance(60);
+    expect(document.querySelectorAll('.sequence-staff__ghost--wrong')).toHaveLength(1);
+    // Nothing more is played: the clock carries the cursor on to E, then F.
+    advanceTo(LEAD_IN_MS + 2 * GAP_MS + 300);
+    expect(document.querySelector('.sequence-staff__cursor').getAttribute('data-cursor-index')).not.toBe('1');
+    expect(document.querySelectorAll('.sequence-staff__ghost--wrong')).toHaveLength(0);
+  });
+
   it('judges a note at its own MIDI time, not when the effect ran', () => {
     mountAndArm();
     // Struck 10 ms after the first beat, delivered 300 ms later: on the beat.

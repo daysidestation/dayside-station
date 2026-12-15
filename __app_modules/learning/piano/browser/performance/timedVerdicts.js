@@ -52,9 +52,9 @@ export function assessmentVerdicts(snapshot) {
 }
 
 /**
- * liveWrongVerdicts(verdicts, snapshot) -> the same record, with at most ONE
- * wrong pitch left in it: the latest one, and only while no right note has
- * been played since.
+ * liveWrongVerdicts(verdicts, snapshot, { cursorIndex }) -> the same record,
+ * with at most ONE wrong pitch left in it: the last one recorded, and only
+ * while it is still the news.
  *
  * The record keeps every wrong pitch, which is right for the grade and the
  * tally and wrong for a staff a child reads while playing. Drawn whole, every
@@ -62,28 +62,31 @@ export function assessmentVerdicts(snapshot) {
  * child hunting for a note (or leaning on the keys) built a column of red
  * heads and ledger lines at one beat, and a second beside the next, until the
  * staff was a pile-up (2026-12-12, a match gate's scale). The staff is a
- * mirror of what was just played, not a log: the mistake shows until the next
- * input answers it, a newer mistake replaces it, and the Wrong count keeps the
- * history. Right-note verdicts (hit, early, late, lapsed, miss) pass through.
+ * mirror of what was just played, not a log, so the last wrong goes when
+ *   - a right note is played after it (its time is before a hit's), or
+ *   - the cursor has moved past the beat it was charged to — the free run's
+ *     cursor moving on, or a timed beat lapsing with no hit at all. This is
+ *     also the only rule that can clear a wrong recorded without a time.
+ * A newer mistake replaces it; the Wrong count keeps the history. Right-note
+ * verdicts (hit, early, late, lapsed, miss) pass through untouched.
  */
-export function liveWrongVerdicts(verdicts, snapshot) {
+export function liveWrongVerdicts(verdicts, snapshot, { cursorIndex = null } = {}) {
   if (!(verdicts instanceof Map)) return verdicts ?? null;
-  let latest = null;
-  for (const wrong of snapshot?.wrong || []) {
-    if (!Number.isFinite(wrong?.midi)) continue;
-    if (!latest || !(Number(wrong.time) < Number(latest.time))) latest = wrong;
-  }
+  // The record is appended as it happens, so the last entry is the latest.
+  const latest = (snapshot?.wrong || []).filter((wrong) => Number.isFinite(wrong?.midi)).at(-1) ?? null;
+  const indexById = new Map((snapshot?.expectation?.events || []).map((event, index) => [event.id, index]));
+  const latestIndex = latest ? indexById.get(latest.eventId) : undefined;
+  const wrongAt = Number(latest?.time);
   const lastHitAt = Math.max(-Infinity, ...Object.values(snapshot?.hits || {})
     .map((hit) => Number(hit?.time)).filter(Number.isFinite));
-  const answered = latest && Number.isFinite(Number(latest.time)) && lastHitAt > Number(latest.time);
-  const keep = latest && !answered ? latest : null;
-  const indexById = new Map((snapshot?.expectation?.events || []).map((event, index) => [event.id, index]));
-  const keepIndex = keep ? indexById.get(keep.eventId) : null;
+  const answered = Number.isFinite(wrongAt) && lastHitAt > wrongAt;
+  const passed = Number.isFinite(cursorIndex) && latestIndex != null && latestIndex < cursorIndex;
+  const keep = latest && latestIndex != null && !answered && !passed ? latest : null;
   const live = new Map();
   for (const [index, byMidi] of verdicts) {
     const kept = new Map();
     for (const [midi, verdict] of byMidi) {
-      if (verdict?.state !== 'wrong' || (index === keepIndex && verdict.midi === keep.midi)) kept.set(midi, verdict);
+      if (verdict?.state !== 'wrong' || (keep && index === latestIndex && verdict.midi === keep.midi)) kept.set(midi, verdict);
     }
     if (kept.size) live.set(index, kept);
   }

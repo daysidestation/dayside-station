@@ -1012,13 +1012,6 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
    * only when the runtime publishes, so the 50 ms clock tick does not rebuild it.
    */
   const verdicts = useMemo(() => assessmentVerdicts(snapshot), [snapshot]);
-  /**
-   * What the drawn staves paint: the record with only the mistake just made
-   * left in it (`liveWrongVerdicts`). Every wrong key stayed on the staff
-   * otherwise, and a child hunting for a note piled red heads beside it. The
-   * engraved score keeps the whole record — it marks owed notes, not pitches.
-   */
-  const staffRecord = useMemo(() => liveWrongVerdicts(verdicts, snapshot), [verdicts, snapshot]);
   const liveTally = useMemo(() => verdictSummary(snapshot), [snapshot]);
   const presentationNow = snapshot.paused && Number.isFinite(snapshot.pausedAt)
     ? snapshot.pausedAt : Math.max(clockNow, Date.now());
@@ -1955,6 +1948,16 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
   const visualCursor = timed
     ? { index: timeline.phase === 'countdown' || timeline.phase === 'prepared' ? -1 : timeline.expectedCursor, reason: 'clock' }
     : visualCursorFor(askEvents, eventIndex, snapshot.status);
+  /**
+   * What the drawn staves paint: the record with only the mistake just made
+   * left in it (`liveWrongVerdicts`), cleared by the next right note or by the
+   * cursor moving past its beat. Every wrong key stayed on the staff
+   * otherwise, and a child hunting for a note piled red heads beside it. The
+   * engraved score keeps the whole record — it marks owed notes, not pitches.
+   * A plain call, not a memo: it needs the cursor, which only exists past the
+   * early returns above.
+   */
+  const staffRecord = liveWrongVerdicts(verdicts, snapshot, { cursorIndex: visualCursor.index });
   const windowOpen = timed && timeline?.phase === 'running'
     ? timedWindowOpen(snapshot, visualCursor.index, Math.max(clockNow, Date.now()))
     : undefined;

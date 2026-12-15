@@ -65,6 +65,40 @@ describe('liveWrongVerdicts — the staff shows the mistake just made, not every
     expect(wrongsOf(live)).toEqual([[2, 71]]);
   });
 
+  it('a ghost goes once the cursor has moved past its beat, hit or no hit (a timed beat lapsing)', () => {
+    const snapshot = {
+      expectation: { events },
+      hits: { n0: { time: 100 } },
+      wrong: [{ midi: 65, time: 200, eventId: 'e1' }],
+      lapsed: ['n1'],
+    };
+    const recorded = assessmentVerdicts(snapshot);
+    expect(wrongsOf(liveWrongVerdicts(recorded, snapshot, { cursorIndex: 1 }))).toEqual([[1, 65]]);
+    const moved = liveWrongVerdicts(recorded, snapshot, { cursorIndex: 2 });
+    expect(wrongsOf(moved)).toEqual([]);
+    expect(moved.get(1).get(62)).toEqual({ state: 'lapsed' });
+  });
+
+  it('a wrong with no time of its own is still cleared, by the cursor moving on', () => {
+    const snapshot = {
+      expectation: { events },
+      hits: { n0: { time: 100 }, n1: { time: 400 } },
+      wrong: [{ midi: 65, eventId: 'e1' }],
+    };
+    const recorded = assessmentVerdicts(snapshot);
+    expect(wrongsOf(liveWrongVerdicts(recorded, snapshot, { cursorIndex: 1 }))).toEqual([[1, 65]]);
+    expect(wrongsOf(liveWrongVerdicts(recorded, snapshot, { cursorIndex: 2 }))).toEqual([]);
+  });
+
+  it('the latest is the last one recorded, even when a later one carries no time', () => {
+    const snapshot = {
+      expectation: { events },
+      hits: {},
+      wrong: [{ midi: 65, time: 200, eventId: 'e1' }, { midi: 66, eventId: 'e1' }],
+    };
+    expect(wrongsOf(liveWrongVerdicts(assessmentVerdicts(snapshot), snapshot, { cursorIndex: 1 }))).toEqual([[1, 66]]);
+  });
+
   it('passes a missing record through', () => {
     expect(liveWrongVerdicts(null, {})).toBeNull();
   });

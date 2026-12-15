@@ -1085,36 +1085,6 @@ describe('the exercise run, per tier, in a real layout engine at 1280x800', () =
     expect(await probe.all('.sequence-note-wrong-verdict'), 'the recorded wrong note vanished on key-up').toHaveLength(1);
   });
 
-  // 2026-12-12, a match gate's scale: every wrong key stayed on the staff, so
-  // a child hunting for a note (and leaning on the keys) piled red heads and
-  // ledger lines into columns beside the notes. The staff shows the mistake
-  // just made, until the next note answers it; the Wrong count keeps the rest.
-  it('tier 2 shows one wrong note at a time: hunting for a note does not pile up the staff', async () => {
-    await openStage(css, js, GROOVE_KIOSK);
-    await page.evaluate(PROBE);
-    await page.evaluate((arg) => window.__stage.mountRun(arg), {
-      instance: SCALE, props: { tier: 2, ask: 'Play C major, right hand.', intent: 'practice', practiceMode: 'free' },
-    });
-    await page.waitForFunction((needle) => document.body.innerText.includes(needle), FREE_READY, { timeout: 30_000 });
-    await probe.press(60);
-    // Hunting for D: four wrong keys one at a time, then a palm on three.
-    for (const midi of [57, 59, 61, 64]) await probe.press(midi);
-    await probe.hold([52, 53, 55]);
-    await probe.hold([]);
-    await probe.press(63);
-    const shots = process.env.GHOST_SHOT_DIR;
-    if (shots) await page.screenshot({ path: `${shots}/pileup-after-wrongs.png` });
-    const wrongs = await probe.all('.sequence-note-wrong-verdict');
-    expect(wrongs.map((w) => w.midi), 'the staff kept more than the mistake just made').toEqual(['63']);
-    const style = await probe.prop('.sequence-note-wrong-verdict', 'fill');
-    expect(style, 'a recorded wrong note is drawn half there').toBe('rgb(200, 40, 40)');
-    // The right note answers it: the ghost goes, the tally keeps the count.
-    await probe.press(62);
-    if (shots) await page.screenshot({ path: `${shots}/pileup-after-right.png` });
-    expect(await probe.count('.sequence-note-wrong-verdict')).toBe(0);
-    expectNoPageErrors();
-  }, 60000);
-
   it('tier 2 ends on a percentage, where tier 0 ended on words', async () => {
     await run({ instance: SCALE, props: { tier: 2, ask: 'Play C major, right hand.', intent: 'practice', practiceMode: 'free' } }, FREE_READY);
     for (const midi of SCALE_MIDIS) await probe.press(midi);
@@ -1189,6 +1159,75 @@ describe('the exercise run, per tier, in a real layout engine at 1280x800', () =
     expect(overlay.reachable, 'the count-in layer is swallowing taps meant for the run').toBe(false);
     expect(await probe.text()).toContain('Listen to the count-in.');
   });
+});
+
+/** The office screen the pile-up was reported on (2026-12-12). */
+const OFFICE_SCREEN = Object.freeze({ width: 1920, height: 1080 });
+/** The ticket's own ask: G major, right hand, two octaves up. */
+const G_MAJOR_TWO_OCTAVES = Object.freeze({
+  ...scaleInstance([67, 69, 71, 72, 74, 76, 78, 79, 81, 83, 84, 86, 88, 90, 91]),
+  id: 'scales/g-major@hands=1,span_octaves=2',
+  title: 'G major, right hand',
+  key: 'G',
+});
+
+describe('wrong notes on the staff, in real Chromium at 1920x1200 and 1920x1080', () => {
+  // 2026-12-12, a match gate's scale: every wrong key stayed on the staff, so
+  // a child hunting for a note (and leaning on the keys) piled red heads and
+  // ledger lines into columns beside the notes. The staff shows the mistake
+  // just made, until the next note answers it; the Wrong count keeps the rest.
+  it('tier 2 shows one wrong note at a time: hunting for a note does not pile up the staff', async () => {
+    await openStage(css, js, GROOVE_KIOSK);
+    await page.evaluate(PROBE);
+    await page.evaluate((arg) => window.__stage.mountRun(arg), {
+      instance: SCALE, props: { tier: 2, ask: 'Play C major, right hand.', intent: 'practice', practiceMode: 'free' },
+    });
+    await page.waitForFunction((needle) => document.body.innerText.includes(needle), FREE_READY, { timeout: 30_000 });
+    await probe.press(60);
+    // Hunting for D: four wrong keys one at a time, then a palm on three.
+    for (const midi of [57, 59, 61, 64]) await probe.press(midi);
+    await probe.hold([52, 53, 55]);
+    await probe.hold([]);
+    await probe.press(63);
+    const shots = process.env.GHOST_SHOT_DIR;
+    if (shots) await page.screenshot({ path: `${shots}/pileup-after-wrongs.png` });
+    const wrongs = await probe.all('.sequence-note-wrong-verdict');
+    expect(wrongs.map((w) => w.midi), 'the staff kept more than the mistake just made').toEqual(['63']);
+    const style = await probe.prop('.sequence-note-wrong-verdict', 'fill');
+    expect(style, 'a recorded wrong note is drawn half there').toBe('rgb(200, 40, 40)');
+    // The right note answers it: the ghost goes, the tally keeps the count.
+    await probe.press(62);
+    if (shots) await page.screenshot({ path: `${shots}/pileup-after-right.png` });
+    expect(await probe.count('.sequence-note-wrong-verdict')).toBe(0);
+    expectNoPageErrors();
+  }, 60000);
+
+  it('the ticket\'s case, two octaves of G major at 1920x1080: one ghost while hunting, none after', async () => {
+    await openStage(css, js, OFFICE_SCREEN);
+    await page.evaluate(PROBE);
+    await page.evaluate((arg) => window.__stage.mountRun(arg), {
+      instance: G_MAJOR_TWO_OCTAVES, props: { tier: 2, ask: 'Play G major, right hand.', intent: 'practice', practiceMode: 'free' },
+    });
+    await page.waitForFunction((needle) => document.body.innerText.includes(needle), FREE_READY, { timeout: 30_000 });
+    await probe.press(67);
+    await probe.press(69);
+    // Hunting for B: wrong keys one at a time, a palm, and a last A#.
+    for (const midi of [72, 74, 64, 65]) await probe.press(midi);
+    await probe.hold([60, 62, 64, 65]);
+    await probe.hold([]);
+    await probe.press(70);
+    const shots = process.env.GHOST_SHOT_DIR;
+    if (shots) await page.screenshot({ path: `${shots}/g-major-1920x1080-hunting.png` });
+    const wrongs = await probe.all('.sequence-note-wrong-verdict');
+    expect(wrongs.map((w) => w.midi), 'the staff kept more than the mistake just made').toEqual(['70']);
+    const staff = await probe.one('.sequence-staff');
+    expect(inside(wrongs[0], staff), `the ghost ${say(wrongs[0])} is off the staff ${say(staff)}`).toBe(true);
+    await probe.press(71);
+    await probe.press(72);
+    if (shots) await page.screenshot({ path: `${shots}/g-major-1920x1080-after-right.png` });
+    expect(await probe.count('.sequence-note-wrong-verdict')).toBe(0);
+    expectNoPageErrors();
+  }, 60000);
 });
 
 /* -------------------------------------------------------------------------- */

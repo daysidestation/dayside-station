@@ -514,6 +514,48 @@ export function SvgSequenceStaff({
   }, [heldGhosts, heldSustains, cursorIndex, cursorArrivedAt, cursorTargetMidis]);
 
   /**
+   * ROOM FOR A GHOST'S ACCIDENTAL, made by the notes already played.
+   *
+   * A ghost's accidental stands left of its column (see `ghostAccidentalX`),
+   * one accidental-column further out when the owed note carries its own at a
+   * nearby height. At the house column pitch that second column runs into the
+   * PREVIOUS note: a D# ghost for an owed C#, after a D, drew its sharp over
+   * the D. There is no free slot to put it in, so the columns BEHIND the
+   * ghost's column step left as one block, exactly as far as the accidental
+   * needs and never into the clef or the signature. The owed note and the
+   * music ahead of it do not move — that is what the child is reading — and
+   * the block steps back the moment the ghost goes.
+   */
+  const laidColumns = useMemo(() => {
+    const spots = [
+      ...heldGhosts.map((ghost) => ({ column: columns[cursorColumn], x: ghostX, ghost })),
+      ...columns.flatMap((col) => col.wrongs.map((ghost) => ({ column: col, x: col.colX + GHOST_DX, ghost }))),
+    ].filter((spot) => spot.column && spot.ghost.ink);
+    if (!spots.length) return columns;
+    const shiftBefore = new Map();
+    for (const { column, x, ghost } of spots) {
+      const y = yOf(ghost.position);
+      const left = ghostAccidentalX(column, x, y) - ACCIDENTAL_WIDTH / 2;
+      const top = y - ACCIDENTAL_HEIGHT / 2;
+      const bottom = y + ACCIDENTAL_HEIGHT / 2;
+      const behind = columns.filter((col) => col.index < column.index);
+      const right = Math.max(-Infinity, ...behind.map((col) => columnInkRight(col, top, bottom)));
+      const deficit = right + GHOST_ACCIDENTAL_AIR - left;
+      if (deficit > 0) shiftBefore.set(column.index, Math.max(shiftBefore.get(column.index) ?? 0, deficit));
+    }
+    if (!shiftBefore.size) return columns;
+    // Never into the clef or the key signature.
+    const leftLimit = (signature.length
+      ? signatureX + (signature.length - 1) * SIGNATURE_PITCH + ACCIDENTAL_WIDTH / 2
+      : clefRightEdge(LINE_SPACING, activeClef)) + ACCIDENTAL_GAP;
+    const room = columns.length ? Math.max(0, columnInkLeft(columns[0]) - leftLimit) : 0;
+    return columns.map((col) => {
+      const shift = Math.min(room, Math.max(0, ...[...shiftBefore].filter(([at]) => col.index < at).map(([, by]) => by)));
+      return shift > 0 ? { ...col, colX: col.colX - shift } : col;
+    });
+  }, [columns, heldGhosts, cursorColumn, ghostX, signature, signatureX, activeClef]);
+
+  /**
    * The band the cursor lane covers: the staff, plus however far this ask's own
    * ink actually reaches beyond it.
    *
@@ -597,7 +639,7 @@ export function SvgSequenceStaff({
             <rect
               className={`sequence-staff__cursor${windowOpen === true ? ' is-window-open' : windowOpen === false ? ' is-window-closed' : ''}`}
               data-cursor-index={cursorIndex}
-              x={firstColumnX + cursorIndex * COLUMN_W - COLUMN_W / 2}
+              x={(laidColumns[cursorIndex]?.colX ?? firstColumnX + cursorIndex * COLUMN_W) - COLUMN_W / 2}
               y={cursorBand.y}
               width={COLUMN_W}
               height={cursorBand.height}
@@ -605,7 +647,7 @@ export function SvgSequenceStaff({
             />
           )}
 
-          {columns.map((col) => (
+          {laidColumns.map((col) => (
             <g
               key={col.index}
               className="action-staff__note-group"
@@ -701,18 +743,55 @@ export function SvgSequenceStaff({
               of `activeNotes`, so it is gone the instant the key is released —
               nothing here remembers a past mistake (rule 4). */}
           {heldGhosts.map((ghost) => (
-            <Ghost key={`ghost-${ghost.midi}`} ghost={ghost} x={ghostX} column={columns[cursorColumn]} />
+            <Ghost key={`ghost-${ghost.midi}`} ghost={ghost} x={(laidColumns[cursorColumn]?.colX ?? ghostX - GHOST_DX) + GHOST_DX} column={laidColumns[cursorColumn]} />
           ))}
           {/* Judged runs: a RECORDED wrong note, red, at the pitch played and
               beside the entry it was charged to. Same geometry as the live
               ghost; the colour is the verdict. */}
-          {columns.flatMap((col) => col.wrongs.map((ghost) => (
+          {laidColumns.flatMap((col) => col.wrongs.map((ghost) => (
             <Ghost key={`wrong-${col.index}-${ghost.midi}`} ghost={ghost} x={col.colX + GHOST_DX} column={col} wrong entryIndex={col.index} />
           )))}
         </svg>
       </div>
     </div>
   );
+}
+
+/** Air between a ghost's accidental and the notes behind its column. */
+const GHOST_ACCIDENTAL_AIR = 2;
+
+/** A column's stem as drawn: its x and vertical span. */
+function columnStem(col) {
+  const ys = col.heads.map((h) => yOf(h.position));
+  return col.stemUp
+    ? { x: col.colX + 8, top: Math.min(...ys) - col.stemLen, bottom: Math.max(...ys) }
+    : { x: col.colX - 8, top: Math.min(...ys), bottom: Math.max(...ys) + col.stemLen };
+}
+
+/** The rightmost ink a column draws between `top` and `bottom`: heads, ledgers, stem. */
+function columnInkRight(col, top, bottom) {
+  const within = (a, b) => b >= top && a <= bottom;
+  let right = -Infinity;
+  for (const head of col.heads) {
+    const y = yOf(head.position);
+    if (within(y - NOTEHEAD_RY, y + NOTEHEAD_RY)) right = Math.max(right, col.colX + head.offset + NOTEHEAD_RX);
+    for (const ly of ledgerLineYs(head.position, BOTTOM_LINE_Y, STEP_SIZE)) {
+      if (within(ly, ly)) right = Math.max(right, col.colX + 14);
+    }
+  }
+  const stem = columnStem(col);
+  if (within(stem.top, stem.bottom)) right = Math.max(right, stem.x + 0.5);
+  return right;
+}
+
+/** The leftmost ink a column draws: its heads and their accidentals. */
+function columnInkLeft(col) {
+  return Math.min(...col.heads.map((head) => {
+    const headLeft = col.colX + head.offset - NOTEHEAD_RX;
+    if (!head.hasAccidental) return headLeft;
+    return Math.min(headLeft, Math.min(col.colX, col.colX + head.offset) - NOTEHEAD_RX - ACCIDENTAL_GAP
+      - ACCIDENTAL_WIDTH - head.accStagger * ACCIDENTAL_COLUMN_PITCH);
+  }));
 }
 
 /**

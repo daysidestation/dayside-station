@@ -460,6 +460,38 @@ describe('SvgSequenceStaff', () => {
       expect(accX + ACCIDENTAL_WIDTH / 2).toBeLessThanOrEqual(owedLeft);
     });
 
+    // The tight chromatic case: the owed note carries an accidental of its
+    // own near the ghost's height, so the ghost's accidental must stand one
+    // column further left — and at the house column pitch that ran it into
+    // the PREVIOUS note (a D# ghost for an owed C#, after a D). The played
+    // notes behind the cursor make room instead.
+    it.each([
+      ['a live ghost', { activeNotes: new Map([[63, { velocity: 80 }]]) }],
+      ['a recorded wrong', { verdicts: new Map([[2, new Map([[63, { state: 'wrong', midi: 63 }]])]]) }],
+    ])('%s with an accidental beside an owed accidental clears the previous note', (_label, props) => {
+      const { container } = render(
+        <SvgSequenceStaff notes={notes(64, 62, 61, 64)} cursorIndex={2} {...props} />
+      );
+      const xOf = (el) => Number(el.getAttribute('transform').match(/translate\(([-\d.]+)/)[1]);
+      const ghostAcc = container.querySelector('.sequence-staff__ghost-accidental');
+      const ghostLeft = xOf(ghostAcc) - ACCIDENTAL_WIDTH / 2;
+      const ghostRight = xOf(ghostAcc) + ACCIDENTAL_WIDTH / 2;
+      const owedAcc = container.querySelector('[data-sequence-index="2"] .action-staff__accidental');
+      expect(ghostRight).toBeLessThanOrEqual(xOf(owedAcc) - ACCIDENTAL_WIDTH / 2);
+      const prev = container.querySelector('[data-sequence-index="1"]');
+      const prevRight = Math.max(
+        ...[...prev.querySelectorAll('.action-staff__note')].map((h) => Number(h.getAttribute('cx')) + NOTEHEAD_RX),
+        ...[...prev.querySelectorAll('line')].map((l) => Math.max(Number(l.getAttribute('x1')), Number(l.getAttribute('x2')))),
+      );
+      expect(ghostLeft).toBeGreaterThanOrEqual(prevRight);
+      // The owed note and the music ahead of it stay where they were.
+      const plain = render(<SvgSequenceStaff notes={notes(64, 62, 61, 64)} cursorIndex={2} />).container;
+      for (const index of [2, 3]) {
+        const cx = (root) => root.querySelector(`[data-sequence-index="${index}"] .action-staff__note`).getAttribute('cx');
+        expect(cx(container)).toBe(cx(plain));
+      }
+    });
+
     it('carries no stem of its own', () => {
       const active = new Map([[65, { velocity: 80 }]]);
       const { container } = render(
