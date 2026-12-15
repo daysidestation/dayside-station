@@ -9,8 +9,10 @@ const { api } = vi.hoisted(() => ({ api: vi.fn() }));
 vi.mock('../../../lib/api.mjs', async (importOriginal) => ({ ...(await importOriginal()), DaysideAPI: (...args) => api(...args) }));
 const { notifySuccess, notifyFailure } = vi.hoisted(() => ({ notifySuccess: vi.fn(), notifyFailure: vi.fn() }));
 vi.mock('../shared/feedback.js', () => ({ notifySuccess, notifyFailure }));
+const { guard } = vi.hoisted(() => ({ guard: vi.fn() }));
+vi.mock('../shared/useUnsavedGuard.js', () => ({ useUnsavedGuard: (...args) => guard(...args) }));
 import HomeAssistantBridge from './HomeAssistantBridge.jsx';
-import { SAVE_DELAY_MS } from './useExposureAutosave.js';
+import { RETRY_DELAYS_MS, SAVE_DELAY_MS } from './useExposureAutosave.js';
 
 const BASE = '/api/v1/home-assistant/admin';
 const HOUSEHOLD = '/api/v1/admin/household';
@@ -78,6 +80,7 @@ beforeEach(() => {
   api.mockImplementation(async (path, body) => body);
   notifySuccess.mockReset();
   notifyFailure.mockReset();
+  guard.mockReset();
   serve();
 });
 
@@ -136,7 +139,9 @@ describe('HomeAssistantBridge', () => {
     fireEvent.click(toggle);
     await settle();
     await waitFor(() => expect(screen.getByRole('switch', { name: 'Show Homework done for Avery' })).not.toBeChecked());
-    expect(notifyFailure).toHaveBeenCalledWith(expect.objectContaining({ message: 'gates[0].name is required' }));
+    expect(notifyFailure).toHaveBeenCalledWith(expect.objectContaining({
+      message: 'The last change was undone: gates[0].name is required',
+    }));
   });
 
   it('saves a rename as it is made, and there is no Save button', async () => {
@@ -146,8 +151,8 @@ describe('HomeAssistantBridge', () => {
     } });
     renderPage();
     expect(screen.queryByRole('button', { name: /save/i })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Rename Avery homework done' }));
-    const input = screen.getByRole('textbox', { name: 'Name in Home Assistant' });
+    fireEvent.click(screen.getByRole('button', { name: 'Rename Homework done for Avery: Avery homework done' }));
+    const input = screen.getByRole('textbox', { name: 'Name in Home Assistant for Homework done for Avery' });
     fireEvent.change(input, { target: { value: 'Avery homework' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     await settle();
@@ -253,13 +258,16 @@ describe('HomeAssistantBridge', () => {
       },
     });
     renderPage();
-    fireEvent.click(screen.getByRole('button', { name: 'Rename Old gate' }));
-    const input = screen.getByRole('textbox', { name: 'Name in Home Assistant' });
+    fireEvent.click(screen.getByRole('button', { name: /^Rename Gate for Household/ }));
+    const input = screen.getByRole('textbox', { name: /^Name in Home Assistant/ });
     fireEvent.change(input, { target: { value: 'Retired gate' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     const skipped = screen.getByTestId('preview-skipped-gate__old.gate__household__house-a');
     expect(within(skipped).getByText('Retired gate')).toBeInTheDocument();
     expect(within(skipped).queryByText('gate__old.gate__household__house-a')).toBeNull();
+    await settle();
+    expect(puts()).toHaveLength(1);
+    expect(screen.getByText('Saved')).toBeInTheDocument();
   });
 
   it('holds gate switches until learner names have loaded, so no default name is built from an id', () => {
@@ -335,7 +343,164 @@ describe('HomeAssistantBridge', () => {
       fill({ location: 'kitchen', value: '0123' });
       await settle();
       expect(puts()).toHaveLength(0);
-      expect(screen.getByTestId('trigger-row-kitchen|barcode|0123')).toHaveAttribute('data-flash', 'true');
+      const row = screen.getByTestId('trigger-row-kitchen|barcode|0123');
+      expect(row).toHaveClass('ha-bridge__row--flash');
+      await act(async () => { vi.advanceTimersByTime(2_100); });
+      expect(row).not.toHaveClass('ha-bridge__row--flash');
+      openAdd();
+      fill({ location: 'kitchen', value: '0123' });
+      expect(screen.getByTestId('trigger-row-kitchen|barcode|0123')).toHaveClass('ha-bridge__row--flash');
     });
+  });
+
+  describe('saving, timed', () => {
+    beforeEach(() => {
+      vi.useRealTimers();
+      vi.useFakeTimers();
+    });
+
+    const step = async (ms) => {
+      await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    };
+    const toggleAvery = () => fireEvent.click(screen.getByRole('switch', { name: 'Show Homework done for Avery' }));
+    const toggleBlake = () => fireEvent.click(screen.getByRole('switch', { name: 'Show Homework done for Blake' }));
+
+    it('gathers a burst of changes into one save', async () => {
+      renderPage();
+      expand('Homework done');
+      toggleAvery();
+      await step(SAVE_DELAY_MS / 2);
+      toggleBlake();
+      await step(SAVE_DELAY_MS / 2);
+      expect(puts()).toHaveLength(0);
+      await step(SAVE_DELAY_MS);
+      expect(puts()).toHaveLength(1);
+      expect(puts()[0][1].gates).toHaveLength(2);
+    });
+
+    it('sends one more save for changes made while a save was on its way', async () => {
+      const answers = [];
+      api.mockImplementation((path, body, method) => (method === 'PUT'
+        ? new Promise(resolve => answers.push(() => resolve(body)))
+        : Promise.resolve(body)));
+      renderPage();
+      expand('Homework done');
+      toggleAvery();
+      await step(SAVE_DELAY_MS);
+      expect(puts()).toHaveLength(1);
+      toggleBlake();
+      await step(SAVE_DELAY_MS);
+      fireEvent.click(screen.getByRole('switch', { name: 'Show Homework done for Blake' }));
+      fireEvent.click(screen.getByRole('switch', { name: 'Show Homework done for Blake' }));
+      await step(SAVE_DELAY_MS);
+      expect(puts()).toHaveLength(1);
+      await act(async () => { answers[0](); });
+      await step(0);
+      expect(puts()).toHaveLength(2);
+      expect(puts()[1][1].gates).toHaveLength(2);
+      await act(async () => { answers[1](); });
+      await step(SAVE_DELAY_MS);
+      expect(puts()).toHaveLength(2);
+      expect(screen.getByText('Saved')).toBeInTheDocument();
+    });
+
+    it('keeps the change and retries when the server is unreachable', async () => {
+      let calls = 0;
+      api.mockImplementation(async (path, body, method) => {
+        if (method !== 'PUT') return body;
+        calls += 1;
+        if (calls === 1) throw Object.assign(new Error('HTTP 503'), { status: 503, transient: true });
+        return body;
+      });
+      renderPage();
+      expand('Homework done');
+      toggleAvery();
+      await step(SAVE_DELAY_MS);
+      expect(screen.getByRole('switch', { name: 'Show Homework done for Avery' })).toBeChecked();
+      expect(screen.getByText('Not saved, retrying')).toBeInTheDocument();
+      expect(notifyFailure).not.toHaveBeenCalled();
+      expect(guard).toHaveBeenLastCalledWith(true, expect.anything());
+      await step(RETRY_DELAYS_MS[0]);
+      expect(puts()).toHaveLength(2);
+      expect(screen.getByText('Saved')).toBeInTheDocument();
+      expect(guard).toHaveBeenLastCalledWith(false, expect.anything());
+    });
+
+    it('arms the unsaved guard from the first change until the save lands', async () => {
+      renderPage();
+      expand('Homework done');
+      expect(guard).toHaveBeenLastCalledWith(false, expect.anything());
+      toggleAvery();
+      expect(guard).toHaveBeenLastCalledWith(true, expect.anything());
+      expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+      await step(SAVE_DELAY_MS);
+      expect(guard).toHaveBeenLastCalledWith(false, expect.anything());
+    });
+
+    it('sends unsaved changes with keepalive when the page closes', async () => {
+      const view = renderPage();
+      expand('Homework done');
+      toggleAvery();
+      view.unmount();
+      expect(api).toHaveBeenCalledWith(`${BASE}/exposure`, expect.objectContaining({ gates: [expect.objectContaining({ name: 'Avery homework done' })] }), 'PUT', { keepalive: true });
+      await step(SAVE_DELAY_MS);
+      expect(puts()).toHaveLength(1);
+    });
+
+    it('sends unsaved changes with keepalive on pagehide, and only once', async () => {
+      renderPage();
+      expand('Homework done');
+      toggleAvery();
+      act(() => { window.dispatchEvent(new Event('pagehide')); });
+      expect(puts()).toHaveLength(1);
+      expect(puts()[0][3]).toEqual({ keepalive: true });
+      await step(SAVE_DELAY_MS);
+      expect(puts()).toHaveLength(1);
+    });
+  });
+
+  describe('names', () => {
+    const exposed = () => serve({ [`${BASE}/exposure`]: {
+      gates: [{ id: 'school.homework_done', subject: { kind: 'learner', id: 'learner-a' }, name: 'Avery homework done', uniqueId: 'gate__x' }],
+      triggers: [],
+    } });
+    const rename = () => screen.getByRole('button', { name: /^Rename Homework done for Avery/ });
+
+    it('Escape puts the name back and saves nothing', async () => {
+      exposed();
+      renderPage();
+      fireEvent.click(rename());
+      const input = screen.getByRole('textbox', { name: /^Name in Home Assistant/ });
+      fireEvent.change(input, { target: { value: 'Something else' } });
+      fireEvent.keyDown(input, { key: 'Escape' });
+      fireEvent.blur(input);
+      await settle();
+      expect(puts()).toHaveLength(0);
+      expect(rename()).toHaveTextContent('Avery homework done');
+      expect(rename()).toHaveFocus();
+    });
+
+    it('Enter keeps the name and returns focus to it', async () => {
+      exposed();
+      renderPage();
+      fireEvent.click(rename());
+      const input = screen.getByRole('textbox', { name: /^Name in Home Assistant/ });
+      fireEvent.change(input, { target: { value: 'Avery homework' } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      expect(rename()).toHaveFocus();
+      expect(rename()).toHaveTextContent('Avery homework');
+    });
+  });
+
+  it('announces the pairing code and not its countdown', async () => {
+    api.mockImplementation(async (path, body, method) => {
+      if (path === `${BASE}/pairings/code` && method === 'POST') return { code: 'K7Q2-M9XD', expiresAt: Date.now() + 600_000 };
+      return body;
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Create pairing code' }));
+    const live = await screen.findByRole('status');
+    expect(live).toHaveTextContent(/^K7Q2-M9XD$/);
+    expect(within(live).queryByText(/Expires/)).toBeNull();
   });
 });

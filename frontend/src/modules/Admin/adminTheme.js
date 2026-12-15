@@ -5,6 +5,17 @@ const DS_BLUE = [
   '#3d6be0', '#3360cc', '#2952b3', '#1f4499', '#163680' // data-color: Mantine ramp for the admin accent
 ];
 
+/** Every admin text-entry field: one surface and border, so none shows Mantine's grey fill. */
+const inputLook = {
+  defaultProps: { radius: 'sm' },
+  styles: {
+    input: {
+      backgroundColor: 'var(--ds-background)',
+      borderColor: 'var(--ds-border)',
+    },
+  },
+};
+
 const themeExtras = {
   primaryColor: 'ds-blue',
   defaultRadius: 'sm',
@@ -22,33 +33,13 @@ const themeExtras = {
         },
       },
     },
-    TextInput: {
-      defaultProps: { radius: 'sm' },
-      styles: {
-        input: {
-          backgroundColor: 'var(--ds-background)',
-          borderColor: 'var(--ds-border)',
-        },
-      },
-    },
-    NumberInput: {
-      defaultProps: { radius: 'sm' },
-      styles: {
-        input: {
-          backgroundColor: 'var(--ds-background)',
-          borderColor: 'var(--ds-border)',
-        },
-      },
-    },
-    Select: {
-      defaultProps: { radius: 'sm' },
-      styles: {
-        input: {
-          backgroundColor: 'var(--ds-background)',
-          borderColor: 'var(--ds-border)',
-        },
-      },
-    },
+    TextInput: inputLook,
+    NumberInput: inputLook,
+    Select: inputLook,
+    Autocomplete: inputLook,
+    Textarea: inputLook,
+    TagsInput: inputLook,
+    MultiSelect: inputLook,
     Badge: {
       defaultProps: { radius: 'sm', variant: 'light' },
     },

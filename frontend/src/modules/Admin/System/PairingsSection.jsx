@@ -24,6 +24,16 @@ function countdown(ms) {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
 
+/** The time now, updated once a minute: enough for "Seen N min ago". */
+function useMinuteTick() {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(tick);
+  }, []);
+  return now;
+}
+
 /** The code, until it expires. It lives only in this page's memory: shown once. */
 function PairingCode({ code, expiresAt, onExpired }) {
   const [now, setNow] = useState(() => Date.now());
@@ -36,8 +46,9 @@ function PairingCode({ code, expiresAt, onExpired }) {
     if (left <= 0) onExpired();
   }, [left, onExpired]);
   return (
-    <div className="ha-bridge__code" role="status">
-      <span className="ha-bridge__code-value">{code}</span>
+    <div className="ha-bridge__code">
+      {/* Only the code is announced, once; the countdown ticks outside the live region. */}
+      <span className="ha-bridge__code-value" role="status">{code}</span>
       <CopyButton value={code}>
         {({ copied, copy }) => (
           <Tooltip label={copied ? 'Copied' : 'Copy'}>
@@ -100,7 +111,7 @@ export default function PairingsSection({ pairings, reload }) {
   const [creating, setCreating] = useState(false);
   const [revoking, setRevoking] = useState(null);
   const [busy, setBusy] = useState(false);
-  const now = Date.now();
+  const now = useMinuteTick();
 
   const createCode = async () => {
     setCreating(true);
@@ -144,7 +155,7 @@ export default function PairingsSection({ pairings, reload }) {
         </div>
       </div>
       {code && (
-        <div style={{ padding: '0 8px 8px' }}>
+        <div className="ha-bridge__code-slot">
           <PairingCode code={code.code} expiresAt={code.expiresAt} onExpired={() => setCode(null)} />
         </div>
       )}

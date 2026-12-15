@@ -150,7 +150,7 @@ function ProviderDetail({ provider }) {
         )}
 
         {provider === HOME_ASSISTANT_PROVIDER && (
-          <Anchor component={Link} to="/admin/system/integrations/home-assistant/bridge" size="sm">
+          <Anchor component={Link} to="/admin/system/integrations/homeassistant/bridge" size="sm">
             Dayside Station in Home Assistant
           </Anchor>
         )}

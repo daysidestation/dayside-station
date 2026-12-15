@@ -48,8 +48,13 @@ export function defaultGateName(gateId, subject, names) {
 
 /** The entity id HA derives from the device name and the entity name. */
 export function slug(name) {
-  return String(name ?? '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '')
-    .replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  const plain = String(name ?? '')
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, ''); // combining accents left by NFKD
+  return plain
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
 }
 
 export function entityId(platform, name) {
@@ -75,15 +80,25 @@ export const triggerKey = t => `${t.location}|${t.type}|${canonicalValue(t.type,
  */
 export function uniqueIdOf(kind, entry) {
   if (kind === 'gate') return ['gate', entry.id, entry.subject.kind, entry.subject.id].join('__');
-  return ['trigger', entry.location, entry.type, canonicalValue(entry.type, entry.value)].join('__');
+  const value = canonicalValue(entry.type, entry.value);
+  return ['trigger', entry.location, entry.type, value].join('__');
 }
 
 /** The exposure as PUT takes it: no derived ids. */
 export function exposureBody(exposure) {
   return {
-    gates: (exposure?.gates ?? []).map(({ id, subject, name }) => ({ id, subject: { kind: subject.kind, id: subject.id }, name })),
-    triggers: (exposure?.triggers ?? []).map(({ location, type, value, name, inbound, outbound }) => ({
-      location, type, value, name, inbound: inbound === true, outbound: outbound === true,
+    gates: (exposure?.gates ?? []).map(gate => ({
+      id: gate.id,
+      subject: { kind: gate.subject.kind, id: gate.subject.id },
+      name: gate.name,
+    })),
+    triggers: (exposure?.triggers ?? []).map(trigger => ({
+      location: trigger.location,
+      type: trigger.type,
+      value: trigger.value,
+      name: trigger.name,
+      inbound: trigger.inbound === true,
+      outbound: trigger.outbound === true,
     })),
   };
 }
@@ -99,7 +114,14 @@ export function gateGroups({ candidates, exposure, names }) {
   const groups = new Map();
   const groupFor = (gateId, subjectKinds, inPolicy) => {
     if (!groups.has(gateId)) {
-      groups.set(gateId, { gateId, label: gateLabel(gateId), area: gateArea(gateId), subjectKinds, inPolicy, rows: [] });
+      groups.set(gateId, {
+        gateId,
+        label: gateLabel(gateId),
+        area: gateArea(gateId),
+        subjectKinds,
+        inPolicy,
+        rows: [],
+      });
     }
     return groups.get(gateId);
   };
@@ -114,7 +136,8 @@ export function gateGroups({ candidates, exposure, names }) {
   }
   for (const [key, entry] of exposed) {
     if (seen.has(key)) continue;
-    groupFor(entry.id, [entry.subject.kind], false).rows.push(gateRow(entry.id, entry.subject, entry, names));
+    const group = groupFor(entry.id, [entry.subject.kind], false);
+    group.rows.push(gateRow(entry.id, entry.subject, entry, names));
   }
   return [...groups.values()];
 }
@@ -138,10 +161,15 @@ export function triggerGroups({ candidates, exposure }) {
   const exposed = new Map((exposure?.triggers ?? []).map(t => [triggerKey(t), t]));
   const catalog = candidates?.triggers ?? [];
   const labelLocations = new Map();
-  for (const t of catalog) labelLocations.set(t.label, (labelLocations.get(t.label) ?? new Set()).add(t.location));
+  for (const t of catalog) {
+    const locations = labelLocations.get(t.label) ?? new Set();
+    labelLocations.set(t.label, locations.add(t.location));
+  }
   const groups = new Map();
   const groupFor = location => {
-    if (!groups.has(location)) groups.set(location, { location, label: humanize(location), rows: [] });
+    if (!groups.has(location)) {
+      groups.set(location, { location, label: humanize(location), rows: [] });
+    }
     return groups.get(location).rows;
   };
   const seen = new Set();
@@ -150,16 +178,27 @@ export function triggerGroups({ candidates, exposure }) {
     seen.add(key);
     const shared = (labelLocations.get(t.label)?.size ?? 0) > 1;
     groupFor(t.location).push({
-      key, location: t.location, type: t.type, value: t.value, label: humanize(t.label),
-      entry: exposed.get(key) ?? null, manual: false,
+      key,
+      location: t.location,
+      type: t.type,
+      value: t.value,
+      label: humanize(t.label),
+      entry: exposed.get(key) ?? null,
+      manual: false,
       defaultName: shared ? `${humanize(t.location)} ${t.label}` : humanize(t.label),
     });
   }
   for (const [key, entry] of exposed) {
     if (seen.has(key)) continue;
     groupFor(entry.location).push({
-      key, location: entry.location, type: entry.type, value: entry.value, label: entry.name,
-      entry, manual: true, defaultName: entry.name,
+      key,
+      location: entry.location,
+      type: entry.type,
+      value: entry.value,
+      label: entry.name,
+      entry,
+      manual: true,
+      defaultName: entry.name,
     });
   }
   return [...groups.values()];

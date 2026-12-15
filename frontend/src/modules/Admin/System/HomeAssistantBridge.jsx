@@ -4,6 +4,7 @@ import { Anchor, Stack, Text } from '@mantine/core';
 import { IconAlertTriangle, IconArrowBack } from '@tabler/icons-react';
 import { useApiResource } from '../../../lib/hooks/useApiResource.js';
 import { ErrorState, LoadingState } from '../../../lib/ui/states.jsx';
+import { useBreadcrumbLabel } from '../shared/breadcrumbLabels.jsx';
 import ExposureGatesTable from './ExposureGatesTable.jsx';
 import ExposureTriggersTable from './ExposureTriggersTable.jsx';
 import PairingsSection from './PairingsSection.jsx';
@@ -15,7 +16,13 @@ import {
 import './HomeAssistantBridge.scss';
 
 const HOUSEHOLD_PATH = '/api/v1/admin/household';
-const STATUS_TEXT = { saving: 'Saving…', saved: 'Saved' };
+const STATUS_TEXT = {
+  pending: 'Unsaved changes',
+  saving: 'Saving…',
+  saved: 'Saved',
+  retrying: 'Not saved, retrying',
+};
+const PROVIDER_PATH = '/admin/system/integrations/homeassistant';
 
 function connectionSummary(pairings, connected) {
   if (!pairings?.length) return 'Not paired yet.';
@@ -69,16 +76,16 @@ export default function HomeAssistantBridge() {
   // Learner names first: a default gate name is never built from an id.
   const namesReady = Boolean(householdRead.data) || Boolean(householdRead.error);
 
-  /** A preview id's name as the page shows it now, else as loaded; null if neither knows it. */
+  useBreadcrumbLabel(PROVIDER_PATH, 'Home Assistant');
+  useBreadcrumbLabel(`${PROVIDER_PATH}/bridge`, 'Dayside Station');
+
+  /** A preview id's name as the page shows it now; null once it is no longer exposed. */
   const nameOf = (uniqueId) => {
     const current = [
       ...(exposure?.gates ?? []).map(gate => [uniqueIdOf('gate', gate), gate.name]),
       ...(exposure?.triggers ?? []).map(trigger => [uniqueIdOf('trigger', trigger), trigger.name]),
     ];
-    const live = current.find(([id]) => id === uniqueId);
-    if (live) return live[1];
-    const loaded = [...(exposureRead.data?.gates ?? []), ...(exposureRead.data?.triggers ?? [])];
-    return loaded.find(entry => entry.uniqueId === uniqueId)?.name ?? null;
+    return current.find(([id]) => id === uniqueId)?.[1] ?? null;
   };
 
   let body;
@@ -113,9 +120,9 @@ export default function HomeAssistantBridge() {
     <Stack className="ha-bridge" gap="lg">
       <Anchor
         component={Link}
-        to="/admin/system/integrations/homeassistant"
+        to={PROVIDER_PATH}
         size="sm"
-        style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+        className="ha-bridge__back"
       >
         <IconArrowBack size={14} aria-hidden="true" /> Home Assistant
       </Anchor>

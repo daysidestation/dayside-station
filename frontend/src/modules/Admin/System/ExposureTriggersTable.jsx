@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActionIcon, Autocomplete, Button, Menu, Select, Switch, Text, TextInput } from '@mantine/core';
+import {
+  ActionIcon, Autocomplete, Button, Menu, Select, Switch, Text, TextInput, VisuallyHidden,
+} from '@mantine/core';
 import {
   IconBarcode, IconDotsVertical, IconMicrophone, IconNfc, IconPlus, IconToggleRight, IconTrash,
 } from '@tabler/icons-react';
@@ -35,6 +37,11 @@ function RowMenu({ row, onRemove }) {
   );
 }
 
+const prefersReducedMotion = () => (
+  typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+);
+
+/** `flash` is a number that changes on each repeat add, so the row is pointed at every time. */
 function TriggerRow({ row, flash, onDirection, onRename, onRemove }) {
   const ref = useRef(null);
   const on = Boolean(row.entry);
@@ -42,7 +49,9 @@ function TriggerRow({ row, flash, onDirection, onRename, onRemove }) {
   const typeLabel = TYPE_LABELS[row.type] ?? row.type;
 
   useEffect(() => {
-    if (flash) ref.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    if (!flash) return;
+    const behavior = prefersReducedMotion() ? 'auto' : 'smooth';
+    ref.current?.scrollIntoView?.({ block: 'nearest', behavior });
   }, [flash]);
 
   const classes = ['ha-bridge__row', !on && 'ha-bridge__row--off', flash && 'ha-bridge__row--flash'];
@@ -51,10 +60,10 @@ function TriggerRow({ row, flash, onDirection, onRename, onRemove }) {
       ref={ref}
       className={classes.filter(Boolean).join(' ')}
       data-testid={`trigger-row-${row.key}`}
-      data-flash={flash ? 'true' : undefined}
     >
       <div className="col-icon" title={typeLabel}>
         <Icon size={16} aria-hidden="true" />
+        <VisuallyHidden>{typeLabel}</VisuallyHidden>
       </div>
       <div className="col-subject ha-bridge__subject">
         <Text size="sm" truncate>{row.label}</Text>
@@ -64,6 +73,7 @@ function TriggerRow({ row, flash, onDirection, onRename, onRemove }) {
         {on && (
           <InlineName
             value={row.entry.name}
+            rowLabel={row.label}
             hint={entityHint(row.entry, row.entry.name)}
             onCommit={next => onRename(row, next)}
           />
@@ -124,7 +134,7 @@ function AddTriggerRow({ locations, onAdd, onCancel }) {
       />
       <TextInput
         size="xs"
-        style={{ flex: 1 }}
+        className="ha-bridge__grow"
         aria-label="Value"
         placeholder={type === 'voice' ? 'Spoken keyword' : 'Value'}
         value={value}
@@ -144,14 +154,14 @@ function AddTriggerRow({ locations, onAdd, onCancel }) {
  */
 export default function ExposureTriggersTable({ groups, change }) {
   const [adding, setAdding] = useState(false);
-  const [flashKey, setFlashKey] = useState(null);
+  const [flash, setFlash] = useState(null); // {key, nonce}
   const same = row => trigger => triggerKey(trigger) === row.key;
 
   useEffect(() => {
-    if (!flashKey) return undefined;
-    const timer = setTimeout(() => setFlashKey(null), FLASH_MS);
+    if (!flash) return undefined;
+    const timer = setTimeout(() => setFlash(null), FLASH_MS);
     return () => clearTimeout(timer);
-  }, [flashKey]);
+  }, [flash]);
 
   const onDirection = (row, direction, value) => change((current) => {
     const existing = current.triggers.find(same(row));
@@ -187,7 +197,7 @@ export default function ExposureTriggersTable({ groups, change }) {
     const key = triggerKey({ location, type, value });
     setAdding(false);
     if (groups.some(group => group.rows.some(row => row.key === key))) {
-      setFlashKey(key);
+      setFlash(previous => ({ key, nonce: (previous?.nonce ?? 0) + 1 }));
       return;
     }
     const entry = { location, type, value, name: value, inbound: false, outbound: true };
@@ -210,16 +220,18 @@ export default function ExposureTriggersTable({ groups, change }) {
           <div className="ha-bridge__group">
             <Text size="sm" fw={600}>{group.label}</Text>
           </div>
-          {group.rows.map(row => (
-            <TriggerRow
-              key={row.key}
-              row={row}
-              flash={row.key === flashKey}
-              onDirection={onDirection}
-              onRename={onRename}
-              onRemove={onRemove}
-            />
-          ))}
+          <div className="ha-bridge__rows">
+            {group.rows.map(row => (
+              <TriggerRow
+                key={row.key}
+                row={row}
+                flash={row.key === flash?.key ? flash.nonce : 0}
+                onDirection={onDirection}
+                onRename={onRename}
+                onRemove={onRemove}
+              />
+            ))}
+          </div>
         </React.Fragment>
       ))}
       {!groups.length && !adding && (

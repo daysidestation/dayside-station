@@ -62,7 +62,7 @@ describe('IntegrationDetail reconnect', () => {
     resource.mockReturnValue({ data: { integration: { provider: 'homeassistant', category: 'home_automation' } }, loading: false, error: null, reload: vi.fn() });
     renderAt('homeassistant');
     const link = await screen.findByRole('link', { name: 'Dayside Station in Home Assistant' });
-    expect(link).toHaveAttribute('href', '/admin/system/integrations/home-assistant/bridge');
+    expect(link).toHaveAttribute('href', '/admin/system/integrations/homeassistant/bridge');
   });
 
   it('shows no bridge link for other providers', async () => {

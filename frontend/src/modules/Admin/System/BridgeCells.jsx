@@ -1,50 +1,54 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Avatar, Text, TextInput, Tooltip, UnstyledButton } from '@mantine/core';
 import { IconDeviceTablet, IconDoor, IconHome, IconUser } from '@tabler/icons-react';
-import { DaysideMediaPath } from '../../../lib/api.mjs';
+import { MemberAvatar } from '../shared/MemberAvatar.jsx';
 
 const KIND_ICONS = { household: IconHome, room: IconDoor, device: IconDeviceTablet };
 
-/**
- * A subject as people know it: a learner's photo, else an icon for the kind.
- * Mantine shows the child only when the photo does not load: an icon, not initials.
- */
+/** A subject as people know it: a learner's photo, else an icon for the kind. */
 export function SubjectAvatar({ subject, name, size = 24 }) {
-  if (subject.kind === 'learner') {
-    const src = DaysideMediaPath(`/static/img/users/${encodeURIComponent(subject.id)}`);
-    return (
-      <Avatar size={size} radius="xl" src={src} alt={name}>
-        <IconUser size={size * 0.6} aria-hidden="true" />
-      </Avatar>
-    );
-  }
+  if (subject.kind === 'learner') return <MemberAvatar id={subject.id} name={name} size={size} />;
   const Icon = KIND_ICONS[subject.kind] ?? IconUser;
   return (
     <Avatar size={size} radius="xl" variant="light" color="gray" aria-hidden="true">
-      <Icon size={size * 0.6} />
+      <Icon size={Math.round(size * 0.6)} />
     </Avatar>
   );
 }
 
 /**
  * A name edited where it stands, the way the Lists table edits a label:
- * click to edit, Enter or leaving the field keeps it, Escape puts it back.
- * An empty name is not kept.
+ * click to edit; Enter or leaving the field keeps it; Escape puts it back
+ * and never saves. After Enter or Escape focus returns to the name, so the
+ * keyboard stays in the row. `rowLabel` names the row for assistive tech.
  */
-export function InlineName({ value, onCommit, disabled = false, hint }) {
+export function InlineName({ value, rowLabel, onCommit, disabled = false, hint }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
   const input = useRef(null);
+  const button = useRef(null);
+  const done = useRef(false);
+  const refocus = useRef(false);
 
   useEffect(() => {
-    if (editing) input.current?.select();
+    if (editing) {
+      input.current?.select();
+    } else if (refocus.current) {
+      refocus.current = false;
+      button.current?.focus();
+    }
   }, [editing]);
 
   const start = () => {
+    done.current = false;
     setDraft(value);
     setEditing(true);
   };
-  const finish = (keep) => {
+  // One ending per edit: Escape followed by the blur of the closing field must not save.
+  const finish = (keep, { returnFocus = false } = {}) => {
+    if (done.current) return;
+    done.current = true;
+    refocus.current = returnFocus;
     setEditing(false);
     const next = draft.trim();
     if (keep && next && next !== value) onCommit(next);
@@ -55,15 +59,15 @@ export function InlineName({ value, onCommit, disabled = false, hint }) {
       <TextInput
         ref={input}
         size="xs"
-        aria-label="Name in Home Assistant"
+        className="ha-bridge__name-input"
+        aria-label={`Name in Home Assistant for ${rowLabel}`}
         value={draft}
         onChange={event => setDraft(event.currentTarget.value)}
         onBlur={() => finish(true)}
         onKeyDown={(event) => {
-          if (event.key === 'Enter') finish(true);
-          if (event.key === 'Escape') finish(false);
+          if (event.key === 'Enter') finish(true, { returnFocus: true });
+          if (event.key === 'Escape') finish(false, { returnFocus: true });
         }}
-        styles={{ input: { minHeight: 24, height: 24 } }}
       />
     );
   }
@@ -71,9 +75,15 @@ export function InlineName({ value, onCommit, disabled = false, hint }) {
     return <Text size="sm" c="dimmed" truncate className="ha-bridge__name">{value}</Text>;
   }
   const label = (
-    <UnstyledButton className="ha-bridge__editable ha-bridge__name" aria-label={`Rename ${value}`} onClick={start}>
+    <UnstyledButton
+      ref={button}
+      className="ha-bridge__editable ha-bridge__name"
+      aria-label={`Rename ${rowLabel}: ${value}`}
+      onClick={start}
+    >
       <Text size="sm" truncate>{value}</Text>
     </UnstyledButton>
   );
-  return hint ? <Tooltip label={hint} position="top-start" openDelay={400}>{label}</Tooltip> : label;
+  if (!hint) return label;
+  return <Tooltip label={hint} position="top-start" openDelay={400}>{label}</Tooltip>;
 }

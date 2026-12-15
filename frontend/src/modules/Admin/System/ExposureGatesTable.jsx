@@ -25,6 +25,7 @@ function GateRow({ group, row, ready, onToggle, onRename }) {
       <div className="col-name">
         <InlineName
           value={name}
+          rowLabel={`${group.label} for ${row.subjectName}`}
           disabled={!on}
           hint={entityId('binary_sensor', name)}
           onCommit={next => onRename(row, next)}
@@ -89,12 +90,16 @@ export default function ExposureGatesTable({ groups, change, ready = true }) {
 
   const onToggle = (group, row) => {
     keepOpen(group);
-    change(current => ({
-      ...current,
-      gates: row.entry
-        ? current.gates.filter(gate => !matches(row)(gate))
-        : [...current.gates, entryFor(row)],
-    }));
+    // Decided from the exposure as it is when the change applies, not as last rendered.
+    change((current) => {
+      const exposed = current.gates.some(matches(row));
+      return {
+        ...current,
+        gates: exposed
+          ? current.gates.filter(gate => !matches(row)(gate))
+          : [...current.gates, entryFor(row)],
+      };
+    });
   };
   const onRename = (row, name) => change(current => ({
     ...current,
@@ -102,7 +107,10 @@ export default function ExposureGatesTable({ groups, change, ready = true }) {
   }));
   const onAddLearners = (group, rows) => {
     keepOpen(group);
-    change(current => ({ ...current, gates: [...current.gates, ...rows.map(entryFor)] }));
+    change((current) => {
+      const missing = rows.filter(row => !current.gates.some(matches(row)));
+      return { ...current, gates: [...current.gates, ...missing.map(entryFor)] };
+    });
   };
 
   if (!groups.length) {
@@ -126,9 +134,20 @@ export default function ExposureGatesTable({ groups, change, ready = true }) {
               onOpen={value => setOpened(current => ({ ...current, [group.gateId]: value }))}
               onAddLearners={onAddLearners}
             />
-            {open && group.rows.map(row => (
-              <GateRow key={row.key} group={group} row={row} ready={ready} onToggle={onToggle} onRename={onRename} />
-            ))}
+            {open && (
+              <div className="ha-bridge__rows">
+                {group.rows.map(row => (
+                  <GateRow
+                    key={row.key}
+                    group={group}
+                    row={row}
+                    ready={ready}
+                    onToggle={onToggle}
+                    onRename={onRename}
+                  />
+                ))}
+              </div>
+            )}
           </React.Fragment>
         );
       })}

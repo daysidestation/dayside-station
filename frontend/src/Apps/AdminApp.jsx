@@ -151,7 +151,7 @@ function AdminApp() {
 
               {/* System */}
               <Route path="system/integrations" element={<IntegrationsIndex />} />
-              <Route path="system/integrations/home-assistant/bridge" element={<HomeAssistantBridge />} />
+              <Route path="system/integrations/homeassistant/bridge" element={<HomeAssistantBridge />} />
               <Route path="system/integrations/:provider" element={<IntegrationDetail />} />
               <Route path="system/scheduler" element={<SchedulerIndex />} />
               <Route path="system/scheduler/:jobId" element={<JobDetail />} />

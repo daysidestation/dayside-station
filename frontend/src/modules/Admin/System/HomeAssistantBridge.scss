@@ -6,6 +6,27 @@
   width: 100%;
   max-width: 1000px;
 
+  &__back {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  // A group's rows: striping restarts in each group.
+  &__rows {
+    display: flex;
+    flex-direction: column;
+  }
+
+  &__grow { flex: 1; }
+
+  &__code-slot { padding: 0 8px 8px; }
+
+  &__name-input .mantine-TextInput-input {
+    min-height: 24px;
+    height: 24px;
+  }
+
   &__header {
     display: flex;
     align-items: baseline;
