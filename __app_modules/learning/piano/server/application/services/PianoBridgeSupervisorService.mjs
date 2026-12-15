@@ -542,6 +542,11 @@ export class PianoBridgeSupervisorService {
   // ── speaker ─────────────────────────────────────────────────────────────
 
   #heldByOther(owner, now) {
+    if (this.#drill) {
+      // A power drill has the plug: no rung may cut across it or restore power early.
+      this.#logger.debug?.('piano.recovery.held', { deviceId: this.#deviceId, waiting: owner, holder: 'drill', drillId: this.#drill.drillId });
+      return true;
+    }
     const h = this.#hold;
     if (!h || now >= h.until) return false;
     if (h.owner === owner) return false;
@@ -785,6 +790,14 @@ export class PianoBridgeSupervisorService {
     // Claimed before the power read, so two requests in the same moment cannot both cycle.
     const drillId = Math.floor(Math.random() * 0x1_0000_0000).toString(16).padStart(8, '0');
     this.#drill = { drillId };
+    // The tablet's own view: keys since the doctor's last check, a take playing, the doctor
+    // mid-fix, or a piano it has not judged well. Unread counts as in use.
+    let activity = null;
+    try { activity = await this.#link?.actions?.activity?.(); } catch { activity = null; }
+    if (this.#link?.actions?.activity && (!activity || activity.busy !== false || activity.doctorFixing || activity.verdict !== 'ok')) {
+      this.#drill = null;
+      return refuse('DRILL_BUSY', 'The drill was refused: the tablet sees the piano in use, mid-repair, or not yet well.');
+    }
     const power = this.#readPianoPower ? await this.#pianoPower() : 'unknown';
     if (power !== 'on') {
       this.#drill = null;

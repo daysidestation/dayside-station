@@ -9,20 +9,21 @@ const OK = { reachable: true, ble: 'CONNECTED', outVerified: true, speaker: true
 const DEAD = { reachable: true, ble: 'CONNECTED', outVerified: false, speaker: true };
 
 /** A supervisor whose plug cycle is recorded, and held open until `release()` when `hold` is set. */
-function rig({ power = 'on', plug = true, health = OK, hold = false, cycleResult = { ok: true, unpowered: false, error: null } } = {}) {
+function rig({ power = 'on', plug = true, health = OK, hold = false, cycleResult = { ok: true, unpowered: false, error: null }, activity = { busy: false, known: true, doctorFixing: false, verdict: 'ok' } } = {}) {
   let t = 1_790_000_000_000;
   const cycles = [];
   const logs = [];
   const pushes = [];
   let release = () => {};
   const log = (level) => (event, data) => logs.push({ level, event, data });
+  const state = { activity, health };
   const plugCycle = async (offMs) => {
     cycles.push(offMs);
     if (hold) await new Promise((r) => { release = r; });
     return cycleResult;
   };
   const svc = new PianoBridgeSupervisorService({
-    probe: { readHealth: async () => health },
+    probe: { readHealth: async () => state.health },
     relaunch: async () => ({ ok: true }),
     readPianoPower: power === null ? null : async () => { if (power === 'throw') throw new Error('ha down'); return power; },
     notify: async (push) => { pushes.push(push); },
@@ -36,7 +37,7 @@ function rig({ power = 'on', plug = true, health = OK, hold = false, cycleResult
       actions: {
         linkCycle: async () => ({ ok: true, error: null }),
         probeEcho: async () => ({ echoed: false, rttMs: null, error: null }),
-        activity: async () => ({ busy: false, known: true, doctorFixing: false, verdict: 'piano-silent' }),
+        activity: async () => state.activity,
       },
       adapter: { describe: () => ({ kind: 'jamcorder', canReset: true }), reset: async () => ({ ok: true, error: null }) },
       plugCycle: plug ? plugCycle : null,
@@ -45,7 +46,7 @@ function rig({ power = 'on', plug = true, health = OK, hold = false, cycleResult
   });
   const settle = () => new Promise((r) => setImmediate(r));
   const events = (name) => logs.filter((l) => l.event === name);
-  return { svc, cycles, logs, pushes, events, settle, release: () => release(), advance: (ms) => { t += ms; } };
+  return { svc, state, cycles, logs, pushes, events, settle, release: () => release(), advance: (ms) => { t += ms; } };
 }
 
 test('power drill: cuts the piano plug long enough for the doctor to see it off, then restores it', async () => {
@@ -135,4 +136,29 @@ test('power drill: a plug that will not come back on is reported at once', async
   assert.equal(result.data.drillId, res.drillId);
   assert.equal(result.data.unpowered, true);
   assert.equal(r.events('piano.link.instrument-unpowered').length, 1);
+});
+
+test.each([
+  [{ busy: true, known: true, doctorFixing: false, verdict: 'ok' }],
+  [{ busy: true, known: false, doctorFixing: false, verdict: null }],
+  [{ busy: false, known: true, doctorFixing: true, verdict: 'ok' }],
+  [{ busy: false, known: true, doctorFixing: false, verdict: 'checking' }],
+])('power drill: refused while the tablet sees the piano in use, unread, or not judged well: %j', async (activity) => {
+  const r = rig({ activity });
+  const res = await r.svc.drillPianoPower('piano-tablet');
+  assert.equal(res.code, 'DRILL_BUSY');
+  assert.deepEqual(r.cycles, []);
+});
+
+test('power drill: the ladders stand aside while it runs, so no rung cuts across it', async () => {
+  const r = rig({ hold: true });
+  assert.equal((await r.svc.drillPianoPower('piano-tablet')).ok, true);
+  // The piano is off: the link reads one-way and the doctor says nothing useful.
+  r.state.activity = { busy: false, known: true, doctorFixing: false, verdict: 'piano-silent' };
+  r.state.health = DEAD;
+  for (let i = 0; i < 12; i++) { await r.svc.tick(); r.advance(INTERVAL); }
+  assert.deepEqual(r.cycles, [POWER_DRILL_OFF_MS], 'only the drill touched the plug');
+  assert.equal(r.events('piano.link.attempt').length, 0);
+  r.release();
+  await r.settle();
 });
