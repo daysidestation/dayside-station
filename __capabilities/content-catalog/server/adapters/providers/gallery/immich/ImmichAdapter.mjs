@@ -341,11 +341,12 @@ export class ImmichAdapter {
       if (localId.startsWith('album:')) {
         const albumId = localId.replace('album:', '');
         const album = await this.#client.getAlbum(albumId);
+        const assets = await this.#client.getAlbumAssets(albumId, { order: album.order });
         const context = {
           parentTitle: album.albumName,
           parentId: `${this.#source}:album:${albumId}`
         };
-        return (album.assets || []).map(asset =>
+        return assets.map(asset =>
           asset.type === 'VIDEO'
             ? this.#toPlayableItem(asset, false, context)
             : this.#toListableItem(asset, context)
@@ -387,11 +388,12 @@ export class ImmichAdapter {
       if (localId.startsWith('album:')) {
         const albumId = localId.replace('album:', '');
         const album = await this.#client.getAlbum(albumId);
+        const assets = await this.#client.getAlbumAssets(albumId, { order: album.order });
         const context = {
           parentTitle: album.albumName,
           parentId: `${this.#source}:album:${albumId}`
         };
-        return (album.assets || []).map(asset => this.#toPlayableItem(asset, true, context));
+        return assets.map(asset => this.#toPlayableItem(asset, true, context));
       }
 
       // Single asset
@@ -904,7 +906,7 @@ export class ImmichAdapter {
    * @returns {ListableItem}
    */
   #toAlbumListable(album) {
-    const assetCount = album.assetCount || album.assets?.length || 0;
+    const assetCount = album.assetCount || 0;
     return new ListableItem({
       id: `${this.#source}:album:${album.id}`,
       source: this.#source,

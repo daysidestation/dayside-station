@@ -102,7 +102,8 @@ export class ImmichClient {
   }
 
   /**
-   * Get album with assets
+   * An album's details (name, assetCount, order, thumbnail). Since Immich 3 the album
+   * answer carries no `assets`; read them with {@link getAlbumAssets}.
    * @param {string} albumId - Album UUID
    * @returns {Promise<Object>}
    */
@@ -112,6 +113,30 @@ export class ImmichClient {
       { headers: this.#getHeaders() }
     );
     return response.data;
+  }
+
+  /**
+   * Every asset in an album, read a page at a time from the metadata search
+   * (`albumIds`), in the album's own order (`asc` oldest first, `desc` newest first).
+   * @param {string} albumId - Album UUID
+   * @param {{order?: 'asc'|'desc', pageSize?: number}} [opts]
+   * @returns {Promise<Array>}
+   */
+  async getAlbumAssets(albumId, { order = 'asc', pageSize = 1000 } = {}) {
+    const assets = [];
+    let page = 1;
+    while (page) {
+      const response = await this.#httpClient.post(
+        `${this.#host}/api/search/metadata`,
+        { albumIds: [albumId], order: order === 'desc' ? 'desc' : 'asc', size: pageSize, page },
+        { headers: { ...this.#getHeaders(), 'Content-Type': 'application/json' } }
+      );
+      const found = response.data?.assets || {};
+      assets.push(...(found.items || []));
+      const next = Number(found.nextPage);
+      page = Number.isInteger(next) && next > page ? next : null;
+    }
+    return assets;
   }
 
   /**

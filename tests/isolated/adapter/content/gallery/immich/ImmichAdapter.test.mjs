@@ -213,16 +213,13 @@ describe('ImmichAdapter', () => {
     });
 
     test('returns assets for album id', async () => {
+      // Immich 3: the album answer has no assets; they come from the metadata search, paged.
       mockHttpClient.get.mockResolvedValue({
-        data: {
-          id: 'album-1',
-          albumName: 'Vacation',
-          assets: [
-            { id: 'asset-1', type: 'IMAGE', originalFileName: 'photo1.jpg' },
-            { id: 'asset-2', type: 'VIDEO', originalFileName: 'video1.mp4', duration: '00:00:30.000' }
-          ]
-        }
+        data: { id: 'album-1', albumName: 'Vacation', assetCount: 2, order: 'desc' }
       });
+      mockHttpClient.post
+        .mockResolvedValueOnce({ data: { assets: { items: [{ id: 'asset-1', type: 'IMAGE', originalFileName: 'photo1.jpg' }], nextPage: '2' } } })
+        .mockResolvedValueOnce({ data: { assets: { items: [{ id: 'asset-2', type: 'VIDEO', originalFileName: 'video1.mp4', duration: '00:00:30.000' }], nextPage: null } } });
 
       const adapter = new ImmichAdapter(
         { host: 'http://localhost:2283', apiKey: 'test-key' },
@@ -234,6 +231,27 @@ describe('ImmichAdapter', () => {
       expect(result).toHaveLength(2);
       expect(result[0].id).toBe('immich:asset-1');
       expect(result[1].id).toBe('immich:asset-2');
+      expect(mockHttpClient.post).toHaveBeenCalledTimes(2);
+      const [url, body] = mockHttpClient.post.mock.calls[0];
+      expect(url).toBe('http://localhost:2283/api/search/metadata');
+      expect(body).toMatchObject({ albumIds: ['album-1'], order: 'desc', page: 1 });
+      expect(mockHttpClient.post.mock.calls[1][1]).toMatchObject({ page: 2 });
+    });
+
+    test('an album slideshow reads its assets from the metadata search', async () => {
+      mockHttpClient.get.mockResolvedValue({ data: { id: 'album-1', albumName: 'Vacation', assetCount: 1 } });
+      mockHttpClient.post.mockResolvedValueOnce({ data: { assets: { items: [{ id: 'asset-1', type: 'IMAGE', originalFileName: 'photo1.jpg' }], nextPage: null } } });
+
+      const adapter = new ImmichAdapter(
+        { host: 'http://localhost:2283', apiKey: 'test-key' },
+        { httpClient: mockHttpClient }
+      );
+
+      const result = await adapter.resolvePlayables('immich:album:album-1');
+
+      expect(result).toHaveLength(1);
+      expect(result[0].id).toBe('immich:asset-1');
+      expect(mockHttpClient.post.mock.calls[0][1]).toMatchObject({ albumIds: ['album-1'], order: 'asc' });
     });
   });
 
