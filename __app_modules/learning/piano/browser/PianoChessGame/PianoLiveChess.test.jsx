@@ -41,7 +41,7 @@ const open = (over = {}) => ({
 });
 const playing = (over = {}) => open({
   state: 'playing', revision: 2,
-  host: { ...host, color: 'w', away: false }, guest: { id: 'kid-b', name: 'Kid B', color: 'b', away: false }, ...over,
+  host: { ...host, color: 'w', away: false }, guest: { id: 'kid-b', name: 'Kid B', color: 'b', away: false, deviceId: 'tablet' }, ...over,
 });
 
 /** A server that answers every live chess call from one mutable board. */
@@ -142,7 +142,7 @@ describe('chess with a friend, at the piano', () => {
     await act(async () => { await new Promise((r) => { setTimeout(r, 5200); }); });
     const restore = srv.calls.find(([m, url, body]) => m === 'POST' && url.endsWith('/chess/live') && body?.restore);
     expect(restore[2].restore).toEqual({
-      id: 'live-1', guest: { id: 'kid-b', name: 'Kid B' }, guestDeviceId: null, hostColor: 'w',
+      id: 'live-1', guest: { id: 'kid-b', name: 'Kid B' }, guestDeviceId: 'tablet', hostColor: 'w',
       moves: [{ from: 'e2', to: 'e4' }],
     });
   }, 10000);

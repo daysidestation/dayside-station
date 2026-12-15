@@ -335,4 +335,12 @@ describe('LiveChessService', () => {
     await h.service.sweep();
     expect(h.announced.length).toBe(count);
   });
+
+  it("names each seat's screen in the snapshot, so a restore can reopen the guest's time against it", async () => {
+    const { service } = harness();
+    const offered = await service.offer({ host: { id: 'kid-a', name: 'A' }, deviceId: 'piano' });
+    const joined = await service.join(offered.id, { player: { id: 'kid-b', name: 'B' }, deviceId: 'tablet' });
+    expect(joined.host.deviceId).toBe('piano');
+    expect(joined.guest.deviceId).toBe('tablet');
+  });
 });

@@ -484,6 +484,9 @@ export class LiveChessService {
     const now = this.#clock();
     const seat = (s) => (s ? {
       id: s.id, name: s.name, color: s.color,
+      // Which screen the seat is on: a restore after a server restart reopens
+      // the guest's game time against it.
+      deviceId: s.deviceId ?? null,
       away: Boolean(game.away[s.id]),
       awayMs: game.away[s.id] ? Math.max(0, now - (game.seen[s.id] ?? now)) : 0,
     } : null);
