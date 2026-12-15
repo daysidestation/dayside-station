@@ -8,7 +8,7 @@ import { ActionIcon, Alert, Button, Group, Menu, Stack, Text, UnstyledButton } f
 import { notifications } from '@mantine/notifications';
 import { useMediaQuery } from '@mantine/hooks';
 import {
-  IconCalendarEvent, IconCalendarMinus, IconCalendarRepeat, IconDotsVertical, IconEye, IconEyeOff, IconHistory, IconPhoto,
+  IconCalendarEvent, IconCalendarMinus, IconCalendarPlus, IconCalendarRepeat, IconDotsVertical, IconEye, IconEyeOff, IconHistory, IconPhoto,
 } from '@tabler/icons-react';
 import { ListDraftEditor, fetchContentMetadata } from '../../../../../__capabilities/content-catalog/browser/list-editor.jsx';
 import { ActionMenu } from '../../../../../frontend/src/lib/ui/ActionMenu.jsx';
@@ -26,7 +26,8 @@ import DateColumnHeader from './DateColumnHeader.jsx';
 import MeetingDayModal from './MeetingDayModal.jsx';
 import { SeriesAvatar, SeriesPictureModal } from './SeriesPicture.jsx';
 import { useRowSettings } from './useRowSettings.jsx';
-import { useDateChanges } from './useDateChanges.jsx';
+import { dateOfKey, useDateChanges } from './useDateChanges.jsx';
+import { AddMeetingModal } from './DateOwnModals.jsx';
 import { usePeopleDirectory } from './usePeopleDirectory.js';
 import { personName, unusualPeople } from './whosHere.js';
 import WhosHereModal from './WhosHereModal.jsx';
@@ -233,12 +234,23 @@ function dateOwnMenu(dateOwn, actions) {
   return [{ key: 'hide', label: 'Hide on this date', icon: IconEyeOff, onClick: () => actions.current?.hide(dateOwn, true) }];
 }
 
-/** The date being planned: the one date shown on a phone, else the focused or current date. */
+/**
+ * The date being planned: the one date shown on a phone (a bonus meeting's
+ * column names its date), else the focused or current date.
+ */
 function plannedDateOf(table, shownDates, focusDate) {
   if (shownDates.length === 1) {
-    return shownDates[0];
+    return dateOfKey(shownDates[0]);
   }
   return focusDate || table.current.date;
+}
+
+/** The first day a meeting can be added on: today, or the current meeting's day if the clock says later. */
+function firstAddableDay(table) {
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const current = table.current.heldOn || table.current.date;
+  return current < today ? current : today;
 }
 
 export default function AgendaTable({
@@ -256,6 +268,7 @@ export default function AgendaTable({
   const [whosHereDate, setWhosHereDate] = useState(null);
   const [meetingDayOpen, setMeetingDayOpen] = useState(false);
   const [pictureOpen, setPictureOpen] = useState(false);
+  const [addingMeeting, setAddingMeeting] = useState(false);
   const overlay = useOverlay();
   const revision = useRef(null);
   // The layout in use, for logs: the phone's one date ("narrow") or the dates that fit ("wide").
@@ -484,7 +497,7 @@ export default function AgendaTable({
         seriesTitle={seriesTitle}
         narrow={narrow}
         step={step}
-        unusual={unusualPeople(program, directory.people, column.key)}
+        unusual={unusualPeople(program, directory.people, column.date || column.key)}
         onCommand={sendOne}
         onShowChanges={setChangesDate}
         onWhosHere={setWhosHereDate}
@@ -527,6 +540,11 @@ export default function AgendaTable({
             <Menu.Item leftSection={<IconHistory size={14} />} onClick={() => setChangesDate(currentDate)}>
               {changesLabel}
             </Menu.Item>
+            {table.bonusMeetings && dateChanges && (
+              <Menu.Item leftSection={<IconCalendarPlus size={14} />} onClick={() => setAddingMeeting(true)}>
+                Add a meeting…
+              </Menu.Item>
+            )}
             <Menu.Item leftSection={<IconCalendarRepeat size={14} />} onClick={() => setMeetingDayOpen(true)}>
               Meeting day…
             </Menu.Item>
@@ -572,6 +590,14 @@ export default function AgendaTable({
         onRestoreDateChange={dateChanges?.undo}
         onClose={() => setChangesDate(null)}
       />
+      {addingMeeting && (
+        <AddMeetingModal
+          opened
+          today={firstAddableDay(table)}
+          onClose={() => setAddingMeeting(false)}
+          onAdd={(date, basis) => dateChanges?.addMeeting(date, basis)}
+        />
+      )}
       <SeriesPictureModal
         opened={pictureOpen}
         client={client}

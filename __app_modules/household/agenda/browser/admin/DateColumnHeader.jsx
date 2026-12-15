@@ -9,14 +9,14 @@ import { DatePicker } from '@mantine/dates';
 import '@mantine/dates/styles.css';
 import {
   IconCalendarOff, IconCalendarEvent, IconChevronLeft, IconChevronRight, IconDotsVertical, IconHistory,
-  IconArrowBackUp, IconUsers, IconCalendarPlus, IconClock,
+  IconArrowBackUp, IconUsers, IconCalendarPlus, IconClock, IconPencil,
 } from '@tabler/icons-react';
 import { ActionMenu } from '../../../../../frontend/src/lib/ui/ActionMenu.jsx';
 import { addDays } from '../../portable/occurrences.mjs';
 import { formatMeetingLabel } from './tableModel.js';
 import { portrait } from './PlayersSection.jsx';
 import { startTimeText } from './commandWords.js';
-import { AddOneOffModal, StartTimeModal } from './DateOwnModals.jsx';
+import { AddOneOffModal, StartTimeModal, TitleModal } from './DateOwnModals.jsx';
 
 // A meeting moves only to a day after the one before it and before the one after it.
 const MOVE_RANGE_DAYS = 6;
@@ -146,7 +146,7 @@ function UnusualPeople({ column, unusual, onOpen }) {
   );
 }
 
-function ColumnMenu({ column, seriesTitle, onCommand, onShowChanges, onAnotherDay, onWhosHere, onAddOneOff, onStartTime }) {
+function ColumnMenu({ column, seriesTitle, onCommand, onShowChanges, onAnotherDay, onWhosHere, onAddOneOff, onStartTime, onTitle }) {
   const skip = () => onCommand({ type: 'skip-occurrence', date: column.key, skipped: true });
   return (
     <ActionMenu position="bottom-end" trigger={(
@@ -175,6 +175,11 @@ function ColumnMenu({ column, seriesTitle, onCommand, onShowChanges, onAnotherDa
           Start time…
         </Menu.Item>
       )}
+      {onTitle && (
+        <Menu.Item leftSection={<IconPencil size={14} />} onClick={onTitle}>
+          Title…
+        </Menu.Item>
+      )}
       <Menu.Item leftSection={<IconHistory size={14} />} onClick={() => onShowChanges(column.key)}>
         Changes this week
       </Menu.Item>
@@ -182,9 +187,39 @@ function ColumnMenu({ column, seriesTitle, onCommand, onShowChanges, onAnotherDa
   );
 }
 
-/** A date with no meeting: a narrow strip whose one control brings it back. */
+/**
+ * A bonus meeting's ⋮ (Phase 9): all of it is its own, so every change is a
+ * command of its own; "Changes this week" lists its date's.
+ */
+function BonusMenu({ column, own, onShowChanges, onAddOneOff, onStartTime, onTitle }) {
+  return (
+    <ActionMenu position="bottom-end" trigger={(
+      <ActionIcon variant="subtle" size="sm" aria-label={`More for ${column.label}`}>
+        <IconDotsVertical size={14} />
+      </ActionIcon>
+    )}>
+      <Menu.Item leftSection={<IconPencil size={14} />} onClick={onTitle}>
+        Title…
+      </Menu.Item>
+      <Menu.Item leftSection={<IconCalendarPlus size={14} />} onClick={onAddOneOff}>
+        Add to this date only…
+      </Menu.Item>
+      <Menu.Item leftSection={<IconClock size={14} />} onClick={onStartTime}>
+        Start time…
+      </Menu.Item>
+      <Menu.Item leftSection={<IconCalendarOff size={14} />} onClick={() => own.cancelMeeting(column.key)}>
+        Cancel this meeting
+      </Menu.Item>
+      <Menu.Item leftSection={<IconHistory size={14} />} onClick={() => onShowChanges(column.date)}>
+        Changes this week
+      </Menu.Item>
+    </ActionMenu>
+  );
+}
+
+/** A date with no meeting (or a cancelled bonus meeting): a narrow strip whose one control brings it back. */
 function SkippedHeading({ column, seriesTitle, narrow, onRestore }) {
-  const text = `No ${seriesTitle} on ${column.label}`;
+  const text = column.bonus ? `Meeting on ${column.label} cancelled` : `No ${seriesTitle} on ${column.label}`;
   if (narrow) {
     return (
       <Group gap={4} wrap="nowrap">
@@ -202,9 +237,17 @@ function SkippedHeading({ column, seriesTitle, narrow, onRestore }) {
   );
 }
 
-/** Under the date, when the date has its own: its start time, and where it moved from. */
+/**
+ * Under the date, when the date has its own: its title (a bonus meeting with
+ * none reads "Extra meeting"), its start time, and where it moved from.
+ */
 function DateOwnLine({ column }) {
   const parts = [];
+  if (column.title) {
+    parts.push(column.title);
+  } else if (column.bonus) {
+    parts.push('Extra meeting');
+  }
   if (column.displayStart) {
     parts.push(`Starts ${startTimeText(column.displayStart)}`);
   }
@@ -227,20 +270,35 @@ function DateHeading({ column, seriesTitle, narrow, unusual, onCommand, onShowCh
   const [anotherDay, setAnotherDay] = useState(false);
   const [adding, setAdding] = useState(false);
   const [startTime, setStartTime] = useState(false);
+  const [titling, setTitling] = useState(false);
   const own = dateChanges && column.dateChanges ? dateChanges : null;
-  const restore = () => onCommand({ type: 'skip-occurrence', date: column.key, skipped: false });
+  // A bonus meeting (Phase 9) is no date of the planner's: its cancel and its return are its own.
+  const restore = column.bonus
+    ? () => dateChanges?.restoreMeeting(column.key)
+    : () => onCommand({ type: 'skip-occurrence', date: column.key, skipped: false });
   const move = (heldOn) => onCommand({ type: 'move-occurrence', date: column.key, held_on: heldOn });
-  if (column.skipped) {
+  if (column.skipped && (!column.bonus || dateChanges)) {
     return <SkippedHeading column={column} seriesTitle={seriesTitle} narrow={narrow} onRestore={restore} />;
   }
+  const showOwn = own || (column.bonus && column.readOnly);
   return (
     <>
       <Group gap={4} wrap="nowrap" justify="space-between" w="100%">
         <Stack gap={0} miw={0}>
           <Text size="xs" fw={600} c={column.current ? undefined : 'dimmed'} miw={0} truncate>{column.label}</Text>
-          {own && <DateOwnLine column={column} />}
+          {showOwn && <DateOwnLine column={column} />}
         </Stack>
-        {!column.readOnly && (
+        {!column.readOnly && column.bonus && own && (
+          <BonusMenu
+            column={column}
+            own={own}
+            onShowChanges={onShowChanges}
+            onAddOneOff={() => setAdding(true)}
+            onStartTime={() => setStartTime(true)}
+            onTitle={() => setTitling(true)}
+          />
+        )}
+        {!column.readOnly && !column.bonus && (
           <Group gap={2} wrap="nowrap" style={{ flexShrink: 0 }}>
             <UnusualPeople column={column} unusual={unusual} onOpen={() => onWhosHere?.(column.key)} />
             <ColumnMenu
@@ -252,6 +310,7 @@ function DateHeading({ column, seriesTitle, narrow, unusual, onCommand, onShowCh
               onWhosHere={onWhosHere}
               onAddOneOff={own ? () => setAdding(true) : null}
               onStartTime={own ? () => setStartTime(true) : null}
+              onTitle={own ? () => setTitling(true) : null}
             />
           </Group>
         )}
@@ -276,21 +335,33 @@ function DateHeading({ column, seriesTitle, narrow, unusual, onCommand, onShowCh
           onSave={(value) => own.setStartTime(column.key, value)}
         />
       )}
+      {own && titling && (
+        <TitleModal
+          opened
+          label={column.label}
+          value={column.title}
+          onClose={() => setTitling(false)}
+          onSave={(value) => own.setTitle(column.key, value)}
+        />
+      )}
     </>
   );
 }
 
 /**
- * column: {key, label, current, readOnly, skipped, heldOn}
+ * column: {key, date, label, current, readOnly, skipped, heldOn, bonus?, title?}
+ *   (`key` is the meeting date, or a bonus meeting's own id; `date` its meeting date)
  * step: from the table, ‹ (previous) on the first date shown and › (next) on the last;
  *   each a function, or null at the end of the dates
  * onCommand(command): a change to the meeting (skip, restore, another day)
  * unusual: the people that make the week unlike usual (whosHere.unusualPeople)
  * onWhosHere(date): opens "Who's here…" for the date
- * dateChanges: {addOneOff(date, {title, target, action}), setStartTime(date, 'HH:MM'|null)},
+ * dateChanges: {addOneOff(key, {title, target, action}), setStartTime(key, 'HH:MM'|null),
+ *   setTitle(key, text|null), cancelMeeting(key), restoreMeeting(key)},
  *   only when the household reads its open dates from the series files (else null):
- *   the ⋮ then offers "Add to this date only…" and "Start time…" on an open date,
- *   and the heading shows the date's own start time and where it moved from
+ *   the ⋮ then offers "Add to this date only…", "Start time…" and "Title…" on an open date,
+ *   and the heading shows the date's own title, start time and where it moved from.
+ *   A bonus meeting's ⋮ offers its own changes only, "Cancel this meeting" among them.
  */
 export default function DateColumnHeader({
   column, seriesTitle, narrow = false, step, unusual, onCommand, onShowChanges, onWhosHere, dateChanges = null,

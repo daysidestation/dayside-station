@@ -71,6 +71,18 @@ it('authorizes retained access independently from live policy and names people f
  await expect(provider.resolve(ref,{viewer:{}})).rejects.toMatchObject({code:'launch_not_found'});
 });
 
+it('a further meeting of a day (a bonus, Phase 9) launches from its own list, in its own scope',async()=>{
+ const plan=writtenList({action:'display', plan_id:writtenPlanId(DATE, SERIES, 1)});
+ const provider=providerFor({plan,target:contentTarget});
+ const ref=codec.encode({householdId:'home',occurrenceId:`${OCCURRENCE}-1`,itemId:'item',action:'display'});
+ const access=await provider.authorizeAccess(ref,{action:'display',viewer:{}});
+ expect(access.scope_key).toBe(JSON.stringify(['home',SERIES,`${LAUNCH_PLAN_ID}-1`,'item','display']));
+ expect(access.occurrence_key).toBe(JSON.stringify(['home',`${OCCURRENCE}-1`]));
+ const source=await provider.resolve(ref,{viewer:{}});
+ expect(source.scope.id).toBe(`${LAUNCH_PLAN_ID}-1`);
+ expect(source.roster.map(entry=>entry.key)).toEqual(['user:parent-1','user:child-1']);
+});
+
 it('prepares a draft item the way a launch does: the explicit audience is applied before, the selector is all',async()=>{
  const plan=writtenList({action:'display',binding:{participants:{mode:'explicit',ids:['e2']}}});
  const provider=agendaLaunchWiring({registry:registryOf(),directory:directoryOf(),resolveTarget:async()=>contentTarget}).provider;
@@ -252,12 +264,11 @@ describe('plain rows (Phase 9)', () => {
     });
   });
 
-  it('ItemLaunched marks the ref\'s occurrence, and a further meeting of a day marks nothing', async () => {
+  it('ItemLaunched marks the ref\'s occurrence, a further meeting of a day (a bonus, Phase 9) its own', async () => {
     const marked = [];
     const provider = providerFor({plan:writtenList({binding:null}), target:plainTarget, onLaunched:async(input)=>{marked.push(input);}});
     await provider.itemLaunched(refFor());
-    expect(marked.map(({householdId, occurrenceId}) => [householdId, occurrenceId.toString()])).toEqual([['home', OCCURRENCE]]);
     await provider.itemLaunched(codec.encode({householdId:'home',occurrenceId:`${OCCURRENCE}-1`,itemId:'item',action:'open'}));
-    expect(marked).toHaveLength(1);
+    expect(marked.map(({householdId, occurrenceId}) => [householdId, occurrenceId.toString()])).toEqual([['home', OCCURRENCE], ['home', `${OCCURRENCE}-1`]]);
   });
 });

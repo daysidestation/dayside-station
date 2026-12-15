@@ -68,11 +68,20 @@ describe('OccurrenceId', () => {
     expect(() => OccurrenceId.parse('a.b.occ-2030-01-06')).toThrow(expect.objectContaining({ code: 'invalid_occurrence_id' }));
   });
 
-  it('writes today\'s legacy spellings for the first meeting of a day, and none for a further one', () => {
+  it('writes today\'s legacy spellings for the first meeting of a day', () => {
     expect(first.legacyPlanId()).toBe('occ-2030-01-06');
     expect(first.legacyScopeId()).toBe('series-a.occ-2030-01-06');
     expect(first.legacyAnonymousScope()).toBe('series-a.occ-2030-01-06');
-    expect(() => OccurrenceId.of('series-a', '2030-01-06', 1).legacyScopeId()).toThrow(expect.objectContaining({ code: 'invalid_occurrence_id' }));
+  });
+
+  it('a further meeting of a day (a bonus) has its own written list and launch scope (Phase 9)', () => {
+    const second = OccurrenceId.of('series-a', '2030-01-06', 1);
+    expect(second.legacyPlanId()).toBe('occ-2030-01-06-1');
+    expect(second.legacyScopeId()).toBe('series-a.occ-2030-01-06-1');
+    expect(OccurrenceId.parse(second.legacyPlanId(), { seriesId: 'series-a' }).equals(second)).toBe(true);
+    expect(OccurrenceId.parse(second.legacyScopeId()).equals(second)).toBe(true);
+    expect(OccurrenceId.parse('series-a.occ-2030-01-06-1').equals(first)).toBe(false);
+    expect(OccurrenceId.tryParse('occ-2030-01-06-0', { seriesId: 'series-a' })).toBeNull();
   });
 
   it('legacy spellings parse back to the same id', () => {

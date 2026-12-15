@@ -35,9 +35,13 @@ import { isAgendaEventPublisher } from '../ports/IAgendaEventPublisher.mjs';
 
 const NOTHING = Object.freeze({ closed: [], deferred: [], waiting: [], nextClosesAt: null });
 
-/** Brings an open occurrence in line with the planner's skip and move for its date (interim, until Phase 8 stores them on it). */
+/**
+ * Brings an open occurrence in line with the planner's skip and move for its
+ * date (interim, until Phase 8 stores them on it). A bonus meeting (an extra)
+ * is no date of the planner's: its skip and move are its own.
+ */
 function withFacts(occurrence, fact) {
-  if (occurrence.isClosed) return occurrence;
+  if (occurrence.isClosed || occurrence.origin === 'extra') return occurrence;
   const skipped = fact?.skipped === true;
   if (skipped && occurrence.status !== 'skipped') occurrence.skip();
   if (!skipped && occurrence.status === 'skipped') occurrence.unskip();
@@ -158,7 +162,7 @@ export class CloseDueOccurrences {
 
   /** What the date showed, frozen; null while it cannot be told yet. */
   async freeze({ householdId, occurrence, now, on, heldLate, held }) {
-    const contents = await this.contents.read({ householdId, occurrenceId: occurrence.id });
+    const contents = await this.contents.read({ householdId, occurrenceId: occurrence.id, extra: occurrence.origin === 'extra' });
     if (!contents) return null;
     const before = held.filter((entry) => entry.effectiveDate.compare(occurrence.effectiveDate) < 0);
     const played = playedOf(contents.items, latestPlayed(before));

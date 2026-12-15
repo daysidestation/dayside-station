@@ -213,7 +213,9 @@ export class AgendaContentAdapter {
       return this.fallbackList({...request, date:null, error});
     }
     const date = meeting.current.date;
-    const planId = OccurrenceId.of(seriesId, date).legacyPlanId();
+    // A bonus meeting (Phase 9) names its own list.
+    const occurrence = meeting.current.occurrenceId ? OccurrenceId.parse(meeting.current.occurrenceId) : OccurrenceId.of(seriesId, date);
+    const planId = occurrence.legacyPlanId();
     const plan = await this.readWritten({...ids, planId});
     if (!plan) {
       this.askForList(ids);
@@ -222,9 +224,15 @@ export class AgendaContentAdapter {
     }
     const label = occurrenceLabel(meeting.current);
     const menu = await this.projectList({...request, plan, label, preview:false});
-    this.compareWithSeries(ids, {date, revision: plan.revision});
-    if (!menu.items.length) {
+    if (!meeting.current.bonus) this.compareWithSeries(ids, {date, revision: plan.revision});
+    if (!menu.items.length && !meeting.alsoToday?.length) {
       return this.fallbackList({...request, date, error:null, reason:'nothing_to_show', tried:date});
+    }
+    // A further meeting the same day (a bonus): reached from this one.
+    const also = meeting.current.isToday ? 'Also tonight' : `Also on ${formatMeetingLabel(meeting.current.heldOn ?? date)}`;
+    for (const bonus of meeting.alsoToday ?? []) {
+      const id = AgendaContentId.forOccurrence(OccurrenceId.parse(bonus.occurrenceId)).toString();
+      menu.items.push(nav(id, `${also}: ${bonus.title || 'another meeting'}`));
     }
     if (meeting.skipped) {
       const skippedLabel = formatMeetingLabel(meeting.skipped);
@@ -365,7 +373,9 @@ export class AgendaContentAdapter {
       return this.noWrittenList({seriesId, series, id, date});
     }
     const current = await this.currentOrNull(ids);
-    const isCurrent = Boolean(current) && Boolean(listId.occurrence?.equals(OccurrenceId.of(seriesId, current.date)));
+    // The current meeting's list, or a further meeting's on its day (a bonus), launches; any other is a preview.
+    const isCurrent = Boolean(current) && Boolean(listId.occurrence) && listId.occurrence.seriesId === seriesId && plan.schema === 'agenda-plan/v2'
+      && plan.meeting_on === current.date && listId.occurrence.date === current.date;
     const label = isCurrent ? occurrenceLabel(current) : (formatMeetingLabel(date) ?? plan.week_of);
     return this.projectList({...request, plan, label, preview:!isCurrent});
   }
@@ -399,9 +409,9 @@ function listAddress(address) {
   if (parsed.route === 'series') return {seriesId: parsed.seriesId, route: undefined, planId: undefined};
   if (parsed.route === 'current' || parsed.route === 'weeks') return {seriesId: parsed.seriesId, route: parsed.route, planId: undefined};
   if (parsed.planId !== undefined) return {seriesId: parsed.seriesId, route: 'plans', planId: parsed.planId};
-  // A further meeting of a day has no written list until the series cutover: it reads as a list not written.
+  // A further meeting of a day (a bonus) has its own written list, `occ-<date>-<n>`.
   const {occurrence} = parsed;
-  return {seriesId: parsed.seriesId, route: 'plans', planId: occurrence.sequence ? null : occurrence.legacyPlanId(), occurrence};
+  return {seriesId: parsed.seriesId, route: 'plans', planId: occurrence.legacyPlanId(), occurrence};
 }
 
 /** A list's content id: an occurrence in its own spelling, else the plan id. */

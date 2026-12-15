@@ -6,6 +6,7 @@ import { SyncSeriesFromProgram, SeriesSyncState } from './SyncSeriesFromProgram.
 import { YamlSeriesRepository } from '../../adapters/yaml/YamlSeriesRepository.mjs';
 import { YamlOccurrenceRepository } from '../../adapters/yaml/YamlOccurrenceRepository.mjs';
 import { OccurrenceId } from '../../domain/ids.mjs';
+import { Occurrence } from '../../domain/entities/Occurrence.mjs';
 import { goldenProgram, goldenSeries } from '../../testing/__fixtures__/goldenProgram.mjs';
 
 const ids = { householdId: 'h', seriesId: 'series-a' };
@@ -57,6 +58,23 @@ describe('SyncSeriesFromProgram', () => {
     expect(merged.status).toBe('skipped');
     expect(merged.displayStart).toBe('18:30');
     expect(logs.filter((line) => line.event === 'agenda.series.synced')).toHaveLength(2);
+  });
+
+  it('never touches a bonus meeting: the program has no such date (Phase 9)', async () => {
+    await sync.execute(ids);
+    const wednesday = Occurrence.extra(OccurrenceId.of('series-a', '2030-01-16'), { basis: 'empty' });
+    wednesday.apply({ type: 'skip' });
+    wednesday.apply({ type: 'setNote', value: 'Kept' });
+    await occurrences.save({ householdId: 'h', occurrence: wednesday, expectedVersion: 0 });
+    const sameDay = Occurrence.extra(OccurrenceId.of('series-a', '2030-01-20', 1));
+    await occurrences.save({ householdId: 'h', occurrence: sameDay, expectedVersion: 0 });
+    program.occurrences['2030-01-16'] = { note: 'Program note' };
+    program.occurrences['2030-01-20'] = { skipped: true };
+    await sync.execute(ids);
+    expect((await date('2030-01-16')).toPlain()).toEqual({ id: 'series-a/2030-01-16', origin: 'extra', basis: 'empty', status: 'skipped', note: 'Kept' });
+    const second = await occurrences.get({ householdId: 'h', occurrenceId: OccurrenceId.of('series-a', '2030-01-20', 1) });
+    expect(second.status).toBe('planned');
+    expect((await date('2030-01-20')).status).toBe('skipped');
   });
 
   it('a fact the program dropped leaves the date', async () => {

@@ -158,19 +158,27 @@ function openForChanges(column) {
   return !column.held && !column.skipped;
 }
 
-/** The list uid of a one-off item: its id is the date's own, so the date makes it unique. */
-function oneOffUid(rowId, date) {
-  return `${rowId}--${date}`;
+/**
+ * A column's key: its meeting date, or a bonus meeting's own id
+ * (`<series>/<date>[-<n>]`, Phase 9), so two meetings on one date are two columns.
+ */
+export function columnKey(column) {
+  return column.occurrenceId || column.date;
 }
 
-/** [{date, entry}] for each item one open date alone has, in date order. */
+/** The list uid of a one-off item: its id is the date's own, so the column makes it unique. */
+function oneOffUid(rowId, key) {
+  return `${rowId}--${String(key).replace(/\//g, '--')}`;
+}
+
+/** [{date, entry}] for each item one open date alone has, in date order; `date` is the column's key. */
 function oneOffEntries(table) {
   if (!table.dateChanges) {
     return [];
   }
   return table.columns
     .filter(openForChanges)
-    .flatMap((column) => column.rows.filter((entry) => entry.oneOff).map((entry) => ({ date: column.date, entry })));
+    .flatMap((column) => column.rows.filter((entry) => entry.oneOff).map((entry) => ({ date: columnKey(column), entry })));
 }
 
 /** A one-off item as a list row: shown with its date's value, locked as a row. */
@@ -187,18 +195,24 @@ function oneOffItem({ date, entry }) {
   return item;
 }
 
-/** The cell of a series row on an open date: what can be changed for that date alone. */
+/**
+ * The cell of a series row on an open date: what can be changed for that date
+ * alone. On a bonus meeting it is locked: the planner's edits are the meeting
+ * dates' (the program's), so a bonus changes only through its own menu.
+ */
 function dateOwnCell(entry, column) {
+  const key = columnKey(column);
   if (entry.hidden) {
     return {
       value: '',
       active: false,
       locked: true,
       note: HIDDEN_NOTE,
-      dateOwn: { kind: 'hidden', itemId: entry.itemId, row: entry.rowId, date: column.date },
+      dateOwn: { kind: 'hidden', itemId: entry.itemId, row: entry.rowId, date: key },
     };
   }
-  return { ...cellFrom(entry), dateOwn: { kind: 'series', itemId: entry.itemId, row: entry.rowId, date: column.date } };
+  const cell = { ...cellFrom(entry), dateOwn: { kind: 'series', itemId: entry.itemId, row: entry.rowId, date: key } };
+  return column.bonus ? { ...cell, locked: true } : cell;
 }
 
 /** "Moved from Sun, Jan 11" for a meeting held on another day. */
@@ -222,11 +236,17 @@ function isShown(column) {
  * itemId, row?, title?, date}) for the host's cell menu, and a hidden one
  * reads as hidden; a column carries its own start time and, when the meeting
  * is held on another day, where it moved from. Without it nothing differs.
+ *
+ * A bonus meeting (Phase 9) is a column of its own, keyed by its id
+ * (`columnKey`), marked `bonus` with its `basis` and `title`; its cells are
+ * locked, changed only as its own.
  */
 export function toListAndColumns(table) {
   const program = table.program;
   const currentDate = table.current.date;
-  const currentColumn = table.columns.find((column) => column.date === currentDate);
+  // The current meeting: a bonus meeting while it is the next to meet, else the date's own.
+  const currentKey = table.current.occurrenceId || currentDate;
+  const currentColumn = table.columns.find((column) => columnKey(column) === currentKey);
   const dateChanges = Boolean(table.dateChanges);
   const oneOffs = oneOffEntries(table);
   const sectionUids = new Set(program.sections.map((section) => section.uid));
@@ -239,22 +259,29 @@ export function toListAndColumns(table) {
     return { uid: section.uid, title: section.title || '', items };
   });
   const columns = table.columns.filter(isShown).map((column) => {
-    const current = column.date === currentDate;
+    const key = columnKey(column);
+    const current = key === currentKey;
     const heldOn = column.heldOn || column.date;
     const shown = {
-      key: column.date,
+      key,
+      date: column.date,
       heldOn,
       label: formatMeetingLabel(heldOn, { tonight: current && Boolean(table.current.isToday) }),
       current,
       readOnly: Boolean(column.held),
       skipped: Boolean(column.skipped),
     };
+    if (column.bonus) {
+      Object.assign(shown, { bonus: true, basis: column.basis || null, title: column.title || null });
+    }
     if (dateChanges && !column.held) {
-      Object.assign(shown, { dateChanges: true, displayStart: column.displayStart || null, movedFrom: movedFrom(column) });
+      Object.assign(shown, {
+        dateChanges: true, displayStart: column.displayStart || null, movedFrom: movedFrom(column), title: column.title || null,
+      });
     }
     return shown;
   });
-  const byDate = new Map(table.columns.map((column) => [column.date, column]));
+  const byDate = new Map(table.columns.map((column) => [columnKey(column), column]));
   const oneOffByUid = new Map(oneOffs.map((found) => [oneOffUid(found.entry.rowId, found.date), found]));
   const cellFor = (item, column) => {
     const once = oneOffByUid.get(item.uid);
@@ -268,10 +295,9 @@ export function toListAndColumns(table) {
     }
     const dated = byDate.get(column.key);
     const entry = entryFor(dated, item.uid);
-    if (dateChanges && entry?.itemId && dated && openForChanges(dated)) {
-      return dateOwnCell(entry, dated);
-    }
-    return cellFrom(entry);
+    const cell = dateChanges && entry?.itemId && dated && openForChanges(dated) ? dateOwnCell(entry, dated) : cellFrom(entry);
+    // A planner edit names a meeting date: a bonus meeting's cell never takes one.
+    return dated?.bonus && !cell.locked ? { ...cell, locked: true } : cell;
   };
   return { list: { sections }, columns, cellFor };
 }

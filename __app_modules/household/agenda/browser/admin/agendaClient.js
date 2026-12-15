@@ -50,6 +50,12 @@ export function createAgendaClient(fetcher) {
       method: 'POST',
       body: { op_id: opId, commands },
     }),
+    // A bonus meeting (only when the table says `bonusMeetings`): a meeting on
+    // `date`, a copy of the next meeting (`template`) or `empty`. Its undo is a date change's.
+    addMeeting: (id, { op_id: opId, date, basis }) => request(`${seriesPath(id)}/occurrences`, {
+      method: 'POST',
+      body: { op_id: opId, date, basis },
+    }),
     undoDateChange: (id, opId) => request(`${seriesPath(id)}/commands/${encode(opId)}/undo`, { method: 'POST', body: {} }),
     journal: (id, { date, signal } = {}) => request(`${seriesPath(id)}/journal${query({ date })}`, { signal }),
     checkRule: (id, within) => request(`${seriesPath(id)}/rules/check`, { method: 'POST', body: { within } }),

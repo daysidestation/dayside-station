@@ -33,7 +33,8 @@ export function launchEntryOf(plan, itemUid) {
     : {all: true};
   const keyMap = Object.fromEntries(refByEntry);
   const written = plan.schema === WRITTEN_LIST;
-  const occurrence = written ? OccurrenceId.of(plan.series_id, plan.meeting_on) : null;
+  // A bonus meeting's list names its sequence in its plan id (`occ-<date>-<n>`).
+  const occurrence = written ? (OccurrenceId.tryParse(plan.plan_id, {seriesId: plan.series_id}) ?? OccurrenceId.of(plan.series_id, plan.meeting_on)) : null;
   const contentId = written
     ? AgendaContentId.forOccurrence(occurrence).toString()
     : AgendaContentId.forPlan(plan.series_id, plan.plan_id).toString();
@@ -64,7 +65,8 @@ export function launchEntryOf(plan, itemUid) {
 /**
  * The occurrence items source for ResolveLaunchSource while written lists are
  * the agenda's storage: an occurrence's list is launchable while its meeting is
- * the current one, its series is active and the occurrence is not closed
+ * the current one (or a further meeting, a bonus, on the current one's day),
+ * its series is active and the occurrence is not closed nor a cancelled bonus
  * (`occurrences`, the IOccurrenceRepository, when wired).
  */
 export class WrittenListItems {
@@ -86,15 +88,17 @@ export class WrittenListItems {
     if (!entry) {
       return null;
     }
-    const closed = await this.isClosed(householdId, occurrence);
-    return {...entry, closed, launchable: !closed && await this.launchable(plan)};
+    const {closed, cancelled} = await this.stateOf(householdId, occurrence);
+    return {...entry, closed, launchable: !closed && !cancelled && await this.launchable(plan)};
   }
 
-  async isClosed(householdId, occurrenceId) {
+  /** Whether the occurrence is closed, and whether it is a cancelled bonus meeting (Phase 9: its list stays on disk). */
+  async stateOf(householdId, occurrenceId) {
     if (!this.occurrences) {
-      return false;
+      return {closed: false, cancelled: false};
     }
-    return (await this.occurrences.get({householdId, occurrenceId})).isClosed;
+    const occurrence = await this.occurrences.get({householdId, occurrenceId});
+    return {closed: occurrence.isClosed, cancelled: occurrence.origin === 'extra' && occurrence.status === 'skipped'};
   }
 
   async launchable(plan) {

@@ -179,8 +179,10 @@ export function createAgendaRuntime({
     // An undo is the series' only when its journal knows the op; the planner's own ops are the program's.
     knowsOp: async (opId) => (await journal.find(opId)).length > 0,
     // At the cutover the program still plans the series: only what a date alone has is changed
-    // through these commands (Phase 9 moves the rest).
-    accepts: dateOwnCommandCheck({series: seriesModel, occurrences}),
+    // through these commands, and all of a bonus meeting (Phase 9 moves the rest).
+    accepts: dateOwnCommandCheck({series: seriesModel, occurrences, bonusMeetings: () => seriesCommands.bonusMeetings()}),
+    // A bonus meeting (Phase 9) needs the series files and the closed held reads.
+    bonusMeetings: () => seriesCommands.materializer() === 'series' && heldReads() === 'closed',
     // A date's own change rewrites the written lists at once (sync, then write), so the TV shows it.
     changed: (ids) => programRuntime.service.rewriteLists(ids),
     // The rollback (and its return) as an admin action: synced first when going to series, the

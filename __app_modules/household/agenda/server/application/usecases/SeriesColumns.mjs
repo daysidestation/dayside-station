@@ -18,8 +18,18 @@
  * `held` is the held values as the `held_reads` setting reads them (the legacy
  * history, or the closed date files after the Phase 9 switch), read as
  * cursors (a repeating item starts fresh).
+ *
+ * Bonus meetings (Phase 9): asked with `bonuses: {from?, through}`, each open
+ * extra meeting meeting in that range is a column of its own (`bonus: true`,
+ * `occurrenceId`, `basis`), in date order among the others (a same-day bonus
+ * after its date's meeting), resolved from the series alone: the program has
+ * no such date. Its series items carry their planner row ids, so a written
+ * list puts each in its section with its setup. A template bonus walks the
+ * rotations on, as the model says, so the dates after it read on from it. A
+ * bonus column that cannot be read is left out, never written empty.
  */
 import { OccurrenceId } from '../../domain/ids.mjs';
+import { AgendaCalendar } from '../../domain/services/AgendaCalendar.mjs';
 import { Occurrence } from '../../domain/entities/Occurrence.mjs';
 import { ResolveOccurrence } from './ResolveOccurrence.mjs';
 import { legacyShown, seriesShown } from './CompareOccurrences.mjs';
@@ -49,18 +59,72 @@ export class SeriesColumns {
     this.resolver = new ResolveOccurrence();
   }
 
-  /** `{ids, program, columns, held, sequences}` → the open columns as the series reads them. */
-  async overlay({ ids, program, columns, held = {}, sequences = {} }) {
-    if (!columns?.length || this.materializer() !== 'series') return columns;
+  /**
+   * The open bonus meetings of a series (open extras), by the date they meet
+   * on: `{occurrenceId, date, sequence, heldOn, closesAt, skipped, title}`.
+   * None unless the series files are read (the series flag, and not stood down).
+   */
+  async openBonuses(ids) {
+    if (this.materializer() !== 'series' || this.syncState?.stoodDown(ids)) return [];
+    try {
+      const aggregate = await this.series.get(ids);
+      return (await this.bonusesOf(ids))
+        .map((occurrence) => ({
+          occurrenceId: occurrence.id.toString(),
+          date: occurrence.id.date,
+          sequence: occurrence.id.sequence,
+          heldOn: occurrence.effectiveDate.toString(),
+          closesAt: AgendaCalendar.closesAt(aggregate.recurrence, occurrence.effectiveDate),
+          skipped: occurrence.status === 'skipped',
+          title: occurrence.title,
+        }));
+    } catch (error) {
+      this.report(ids, 'agenda.occurrence.series_read_failed', error);
+      return [];
+    }
+  }
+
+  /** Open extras, by effective date then sequence. */
+  async bonusesOf(ids) {
+    const open = await this.occurrences.listOpen({ householdId: ids.householdId, seriesId: ids.seriesId, invalid: [] });
+    return open.filter((occurrence) => occurrence.origin === 'extra')
+      .sort((a, b) => a.effectiveDate.compare(b.effectiveDate) || a.id.sequence - b.id.sequence);
+  }
+
+  /** The columns with a placeholder for each bonus in range, in the order they meet. */
+  async withBonusColumns(ids, columns, range) {
+    if (!range) return { columns, stored: new Map() };
+    const stored = new Map();
+    const placed = [...columns];
+    for (const occurrence of await this.bonusesOf(ids)) {
+      const day = occurrence.effectiveDate.toString();
+      if ((range.from && day < range.from) || (range.through && day > range.through)) continue;
+      const occurrenceId = occurrence.id.toString();
+      stored.set(occurrenceId, occurrence);
+      const column = { date: occurrence.id.date, occurrenceId, bonus: true, basis: occurrence.basis, skipped: false, heldOn: day, rows: [] };
+      const at = placed.findIndex((other) => (other.heldOn ?? other.date) > day);
+      placed.splice(at < 0 ? placed.length : at, 0, column);
+    }
+    return { columns: placed, stored };
+  }
+
+  /**
+   * `{ids, program, columns, held, sequences, bonuses?}` → the open columns as
+   * the series reads them; with `bonuses` ({from?, through}), the bonus
+   * meetings in that range among them.
+   */
+  async overlay({ ids, program, columns: given, held = {}, sequences = {}, bonuses = null }) {
+    if (!given?.length || this.materializer() !== 'series') return given;
     if (this.syncState?.stoodDown(ids)) {
       this.report(ids, 'agenda.occurrence.series_stood_down', { code: 'sync_failed', message: 'The last sync failed' });
-      return columns;
+      return given;
     }
     try {
       const aggregate = await this.series.get(ids);
-      const occurrences = await Promise.all(columns.map((column) => this.occurrences.get({
+      const { columns, stored } = await this.withBonusColumns(ids, given, bonuses);
+      const occurrences = await Promise.all(columns.map((column) => (column.bonus ? stored.get(column.occurrenceId) : this.occurrences.get({
         householdId: ids.householdId, occurrenceId: OccurrenceId.of(ids.seriesId, column.date),
-      })));
+      }))));
       const played = {};
       for (const [rowId, value] of Object.entries(held ?? {})) {
         if (value === undefined || value === null) continue;
@@ -73,18 +137,19 @@ export class SeriesColumns {
       const resolved = this.resolver.resolveInOrder({ series: aggregate, occurrences: stepped, played, sequences });
       this.#reported.delete(`agenda.occurrence.series_stood_down|${ids.seriesId}|sync_failed|The last sync failed`);
       // Column by column: a date the series cannot show as the program does (a closed one) keeps its legacy column.
+      // A bonus has no legacy column: one that cannot be read is left out.
       return columns.map((column, index) => {
         if (occurrences[index].isClosed) return column;
         try {
           return this.column({ program, aggregate, column, resolved: resolved[index], occurrence: occurrences[index] });
         } catch (error) {
-          this.report(ids, 'agenda.occurrence.series_read_failed', { ...error, code: error.code, message: error.message, field: error.field, date: column.date });
-          return column;
+          this.report(ids, 'agenda.occurrence.series_read_failed', { ...error, code: error.code, message: error.message, field: error.field, date: column.occurrenceId ?? column.date });
+          return column.bonus ? null : column;
         }
-      });
+      }).filter(Boolean);
     } catch (error) {
       this.report(ids, 'agenda.occurrence.series_read_failed', error);
-      return columns;
+      return given;
     }
   }
 
@@ -104,6 +169,8 @@ export class SeriesColumns {
     if (occurrence.title) own.title = occurrence.title;
     if (skipped) return { ...column, skipped: true, heldOn, rows: [], ...own };
     const legacyRows = new Map((column.skipped ? [] : column.rows).map((row) => [aggregate.canonicalItemId(row.rowId), row]));
+    // A bonus's series items under their planner rows (the program's row id an item is aliased from).
+    const plannerRow = new Map(Object.entries(aggregate.itemAliases ?? {}).filter(([rowId]) => program.rows?.[rowId]).map(([rowId, slug]) => [slug, rowId]));
     const rows = [];
     for (const entry of resolved.items) {
       const row = legacyRows.get(entry.itemId);
@@ -117,7 +184,7 @@ export class SeriesColumns {
       }
       const hidden = entry.state === 'hidden';
       const written = {
-        rowId: row?.rowId ?? entry.itemId,
+        rowId: row?.rowId ?? (entry.scope === 'occurrence' ? entry.itemId : plannerRow.get(entry.itemId) ?? entry.itemId),
         itemId: entry.itemId,
         state: hidden ? 'off' : entry.state,
         item: seriesItem(entry),
@@ -126,6 +193,11 @@ export class SeriesColumns {
       };
       if (hidden) written.hidden = true;
       if (!row) Object.assign(written, { oneOff: entry.scope === 'occurrence', title: entry.title, ...(entry.label ? { label: entry.label } : {}), section: entry.section });
+      if (!row && program.rows?.[written.rowId]) {
+        // A bonus's series item: it is the planner's row, shown as the row is.
+        delete written.title;
+        delete written.label;
+      }
       rows.push(written);
     }
     if (legacyRows.size) {

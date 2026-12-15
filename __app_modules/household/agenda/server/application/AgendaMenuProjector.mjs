@@ -9,7 +9,8 @@ const WRITTEN_LIST = 'agenda-plan/v2';
  */
 function listIds(plan) {
   if (plan.schema === WRITTEN_LIST) {
-    const occurrence = OccurrenceId.of(plan.series_id, plan.meeting_on);
+    // A bonus meeting's list names its sequence in its plan id (`occ-<date>-<n>`).
+    const occurrence = OccurrenceId.tryParse(plan.plan_id, {seriesId: plan.series_id}) ?? OccurrenceId.of(plan.series_id, plan.meeting_on);
     return {sourceId: AgendaContentId.forOccurrence(occurrence).toString(), occurrence};
   }
   return {sourceId: AgendaContentId.forPlan(plan.series_id, plan.plan_id).toString(), occurrence: null};

@@ -11,7 +11,9 @@
  * copy's item types (a fake begin answers ready), sets the clock to the coming
  * meeting at 18:00 household time, opens that meeting's screen menu and begins
  * every participant-aware row. Each must be ready with that occurrence's people.
- * Last, it runs the Phase 9 held read switch on the copy.
+ * Then it runs the Phase 9 held read switch on the copy. Last, on a fresh copy,
+ * it adds two bonus meetings at the admin route (one midweek, one on the coming
+ * meeting date) and reads them back as the TV and the planner do.
  *
  * A copy taken after the Phase 8 cutover already ran live (its series file
  * exists) skips the cutover's own data-step checks; what they compare is
@@ -22,6 +24,8 @@ import { cpSync, mkdtempSync, rmSync, readdirSync, readFileSync, existsSync, wri
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import yaml from 'js-yaml';
+import express from 'express';
+import request from '../../../../tests/_lib/memory-http/request.mjs';
 import { EmbeddedListCodec } from '../../../../__capabilities/content-catalog/server/list-codec.mjs';
 import { ListMenuProjector } from '../../../../__capabilities/content-catalog/server/list-menu-projector.mjs';
 import {
@@ -43,6 +47,7 @@ import { resolveParticipants } from './application/resolveParticipants.mjs';
 import { writtenPlanId } from './testing/writtenListIds.mjs';
 import { AgendaContentId, OccurrenceId } from './domain/ids.mjs';
 import { LocalDate, instantOf } from './domain/value-objects/LocalDate.mjs';
+import { addDays } from '../portable/occurrences.mjs';
 
 const SNAPSHOT = process.env.AGENDA_REHEARSAL_SNAPSHOT;
 const SERIES = process.env.AGENDA_REHEARSAL_SERIES;
@@ -406,5 +411,55 @@ describe.skipIf(!SNAPSHOT)('Friday launch rehearsal on a snapshot', () => {
       }
     });
     if (process.env.AGENDA_REHEARSAL_REPORT) writeFileSync(process.env.AGENDA_REHEARSAL_REPORT, JSON.stringify({ differences }, null, 1));
+  });
+
+  it('bonus meetings (Phase 9): added at the route on a fresh copy, each with its own list; the TV and the planner read them', async () => {
+    // A fresh copy: the tests above launched and closed the coming meeting on theirs.
+    household = path.join(dir, 'bonus', 'household');
+    cpSync(path.join(SNAPSHOT, 'household'), household, { recursive: true });
+    const ids = { householdId, seriesId: SERIES };
+    const settings = readYaml(path.join(household, 'agendas', 'config.yml')) ?? {};
+    if (settings.materializer !== 'series' || settings.held_reads !== 'closed') return;
+    const coming = (await compose(() => new Date()).runtime.program.service.currentMeeting(ids)).current.date;
+    const clock = () => wallClock(addDays(coming, -2), 12, timezone);
+    const lines = [];
+    const recording = { info: (event, data) => lines.push({ event, data }), warn: (event, data) => lines.push({ event, data }), error: (event, data) => lines.push({ event, data }), debug() {} };
+    const { runtime } = compose(clock, recording);
+    const before = await runtime.program.service.table(ids);
+    const app = express();
+    app.use(express.json());
+    app.use((req, _res, next) => { req.user = { sub: 'rehearsal-host', roles: ['parent'] }; next(); });
+    app.use('/agendas', runtime.adminRouter);
+    const add = (opId, date, basis) => request(app).post(`/agendas/${SERIES}/occurrences`).send({ op_id: opId, date, basis });
+
+    const midweek = await add('rehearsal-bonus-1', addDays(coming, -1), 'template');
+    expect(midweek.status, JSON.stringify(midweek.body)).toBe(201);
+    const sameDay = await add('rehearsal-bonus-2', coming, 'empty');
+    expect(sameDay.status, JSON.stringify(sameDay.body)).toBe(201);
+    const midweekId = midweek.body.results[0].occurrenceId;
+    const sameDayId = sameDay.body.results[0].occurrenceId;
+    expect(midweekId).toBe(`${SERIES}/${addDays(coming, -1)}`);
+    expect(sameDayId).toBe(`${SERIES}/${coming}-1`);
+    const listOf = (occurrenceId) => runtime.repository.readPlanInSeries({ ...ids, planId: OccurrenceId.parse(occurrenceId).legacyPlanId() });
+    const written = (await listOf(midweekId))?.document;
+    expect(written?.list.sections.flatMap((section) => section.items).length).toBeGreaterThan(0);
+
+    // The TV: the midweek bonus is the meeting, its rows launch against it; the coming meeting's list is as it was.
+    expect((await runtime.program.service.currentMeeting(ids)).current.occurrenceId).toBe(midweekId);
+    const viewer = { participant_id: 'rehearsal-host', householdId, role: 'host' };
+    const menu = await runtime.contentAdapter.getList(AgendaContentId.forCurrent(SERIES).toString(), { viewer, participantLaunchVersion: 1 });
+    const refs = menu.items.filter((row) => row.participantLaunches).map((row) => Object.values(row.participantLaunches)[0].ref);
+    expect(refs.length).toBeGreaterThan(0);
+    expect(new Set(refs.map((ref) => runtime.contextProvider.codec.decode(ref).occurrenceId))).toEqual(new Set([midweekId]));
+
+    // The planner: both bonus columns, each once; every other column is where it was, the held ones unchanged.
+    const after = await runtime.program.service.table(ids);
+    const keys = after.columns.map((column) => column.occurrenceId ?? column.date);
+    expect(keys.filter((key) => key === midweekId || key === sameDayId)).toEqual([midweekId, sameDayId]);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(after.columns.filter((column) => !column.bonus).map((column) => column.date)).toEqual(before.columns.map((column) => column.date));
+    expect(after.columns.filter((column) => column.held && !column.bonus)).toEqual(before.columns.filter((column) => column.held));
+    const failures = lines.filter((line) => ['agenda.occurrence.series_read_failed', 'agenda.occurrence.write_failed', 'agenda.series.sync_failed', 'agenda.held.diff'].includes(line.event));
+    expect(failures.map((line) => [line.event, line.data?.code ?? null])).toEqual([]);
   });
 });

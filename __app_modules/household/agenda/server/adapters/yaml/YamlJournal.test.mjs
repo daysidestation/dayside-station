@@ -39,6 +39,16 @@ describe('YamlJournal', () => {
     expect(entries.map((entry) => [entry.opId, entry.command.type])).toEqual([['op-2', 'hide'], ['op-1', 'addItem']]);
   });
 
+  it('dateChanges of a date names every meeting that day: a bonus meeting\'s too (Phase 9)', async () => {
+    const at = (opId, aggregate, command) => journal.append(record(opId, 0, 'applied', { aggregate, command }));
+    await at('op-1', 'series-a/2030-01-13', { type: 'hide', itemId: 'song', hidden: true });
+    await at('op-2', 'series-a/2030-01-13-1', { type: 'addBonus', date: '2030-01-13', basis: 'empty', occurrenceId: 'series-a/2030-01-13-1' });
+    await at('op-3', 'series-a/2030-01-13-12', { type: 'skip' });
+    await at('op-4', 'series-a/2030-01-14', { type: 'skip' });
+    const entries = await journal.dateChanges({ seriesId: 'series-a', date: '2030-01-13' });
+    expect(entries.map((entry) => entry.opId)).toEqual(['op-3', 'op-2', 'op-1']);
+  });
+
   it('implements IJournal', () => {
     expect(isJournal(journal)).toBe(true);
   });

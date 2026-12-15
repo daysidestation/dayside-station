@@ -510,42 +510,48 @@ export class YamlProgramStore {
 
   /* ---------- written lists ---------- */
 
-  /** The meeting on `date`; a date (or series) that cannot name one is `invalid_id`. */
-  occurrenceId(ids, date) {
+  /**
+   * The meeting on `date` (`sequence` 1+: a further meeting that day, a bonus);
+   * a date (or series) that cannot name one is `invalid_id`.
+   */
+  occurrenceId(ids, date, sequence = 0) {
     try {
-      return OccurrenceId.of(ids.seriesId, date);
+      return OccurrenceId.of(ids.seriesId, date, sequence);
     } catch {
       throw fail('invalid_id', 'Invalid meeting date');
     }
   }
 
-  occurrenceFile(ids, date) {
-    return this.file(ids, 'plans', `${this.occurrenceId(ids, date).legacyPlanId()}${YAML_FILE}`);
+  occurrenceFile(ids, date, sequence = 0) {
+    return this.file(ids, 'plans', `${this.occurrenceId(ids, date, sequence).legacyPlanId()}${YAML_FILE}`);
   }
 
-  async readOccurrence({ householdId, seriesId, date }) {
+  /** The written list of the meeting on `date` (`sequence`: a further meeting that day), or null. */
+  async readOccurrence({ householdId, seriesId, date, sequence = 0 }) {
     const ids = { householdId, seriesId };
-    const raw = readText(this.occurrenceFile(ids, date));
+    const raw = readText(this.occurrenceFile(ids, date, sequence));
     if (raw === null) {
       return null;
     }
     const document = parseYaml(raw);
-    if (!validateWrittenPlan(document).valid || document.meeting_on !== date) {
+    if (!validateWrittenPlan(document).valid || document.meeting_on !== date || document.plan_id !== this.occurrenceId(ids, date, sequence).legacyPlanId()) {
       throw fail('invalid_document', 'Invalid written list');
     }
     this.checkOwner(document, ids);
     return { document, digest: sha256(raw) };
   }
 
+  /** A written list, saved under its plan id (a bonus's names its sequence: `occ-<date>-<n>`). */
   async writeOccurrence({ householdId, seriesId, plan }) {
     const ids = { householdId, seriesId };
     this.assertWritable(ids);
     const validation = validateWrittenPlan(plan);
-    if (!validation.valid || plan.plan_id !== this.occurrenceId(ids, plan.meeting_on).legacyPlanId()) {
+    const occurrence = validation.valid ? OccurrenceId.tryParse(plan.plan_id, { seriesId }) : null;
+    if (!validation.valid || !occurrence || occurrence.date !== plan.meeting_on || plan.plan_id !== occurrence.legacyPlanId()) {
       throw Object.assign(fail('invalid_document', 'Invalid written list'), { errors: validation.errors });
     }
     this.checkOwner(plan, ids);
-    saveYamlToPathAtomic(this.occurrenceFile(ids, plan.meeting_on), plan, { durable: true });
+    saveYamlToPathAtomic(this.occurrenceFile(ids, plan.meeting_on, occurrence.sequence), plan, { durable: true });
   }
 
   /**
@@ -565,7 +571,8 @@ export class YamlProgramStore {
   /**
    * Every written list of the series, oldest first: { date, document, digest }.
    * A file that cannot be read as a written list is { date, document: null, broken: true },
-   * so one hand-broken file never stops the series.
+   * so one hand-broken file never stops the series. A further meeting's list
+   * (`occ-<date>-<n>`, a bonus) is not listed: its readers here are keyed by date.
    */
   async listOccurrences(ids) {
     const dates = listNames(this.file(ids, 'plans'))

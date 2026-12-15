@@ -50,7 +50,8 @@ function isV1Series(document) {
 /** Weekly plans are unique per week; written lists per meeting date. */
 function planDateKey(document) {
   if (document.meeting_on) {
-    return `meeting:${document.meeting_on}`;
+    // A further meeting that day (a bonus, Phase 9) has a list of its own: `occ-<date>-<n>`.
+    return `meeting:${document.meeting_on}:${OccurrenceId.tryParse(document.plan_id, {seriesId: document.series_id})?.sequence ?? 0}`;
   }
   return `week:${document.week_of}`;
 }

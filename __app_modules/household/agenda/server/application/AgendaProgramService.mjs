@@ -16,7 +16,7 @@
 import { mergeJournal } from './dateChangeEntries.mjs';
 import { UnplayableInputs } from './UnplayableInputs.mjs';
 import { sha256Text } from '#system/utils/sha256.mjs';
-import { currentOccurrence, meetingDatesFrom, addDays, rolloverDate } from '../../portable/occurrences.mjs';
+import { currentOccurrence, meetingDatesFrom, addDays, rolloverDate, localDate } from '../../portable/occurrences.mjs';
 import {
   meetingDayChange, moveProgramDates, openFromDate, programCalendar,
 } from '../../portable/meetingDay.mjs';
@@ -169,7 +169,26 @@ function heldRows(program, column) {
     }
     rows.push({ rowId, state: heldRowState(program, rowId, column, item), item: copy, source: 'held', flags: [] });
   }
+  // A bonus meeting's own items (one-offs) are no planner rows: shown after them, as they were added.
+  if (column.bonus) {
+    const own = new Set(order);
+    for (const [rowId, item] of Object.entries(column.items)) {
+      if (own.has(rowId)) continue;
+      const { uid, active, title, label, ...copy } = item;
+      rows.push({ rowId, oneOff: true, title: title ?? '', ...(label ? { label } : {}), state: copy.input === undefined ? 'off' : 'on', item: copy, source: 'held', flags: [] });
+    }
+  }
   return rows;
+}
+
+/** Each bonus column after the columns that met on or before its day. */
+function withBonusColumns(columns, bonuses) {
+  const placed = [...columns];
+  for (const bonus of bonuses) {
+    const at = placed.findIndex((column) => (column.heldOn ?? column.date) > bonus.heldOn);
+    placed.splice(at < 0 ? placed.length : at, 0, bonus);
+  }
+  return placed;
 }
 
 /** The inputs of the rows that play on the open dates shown, for the playability check. */
@@ -411,16 +430,43 @@ export class AgendaProgramService {
   }
 
   /**
-   * The meeting screens offer now, read only: { series, program, current, skipped }.
+   * The meeting screens offer now, read only: { series, program, current, skipped, alsoToday }.
    * `skipped` is the date of a skipped meeting the current one stands in for, else null.
+   * `current` is a bonus meeting's (`occurrenceId`, `bonus: true`) while it is the next to meet;
+   * `alsoToday` lists further meetings (bonuses) on the day of the one shown.
    */
   async currentMeeting(ids) {
     const { series, program } = await this.loadSeries(ids);
     const now = this.clock();
     const current = this.currentFor(series, program, now);
+    const bonuses = await this.openBonuses(ids, now);
+    const bonus = bonuses.find((entry) => entry.heldOn < current.heldOn) ?? null;
+    const shown = bonus
+      ? { date: bonus.date, heldOn: bonus.heldOn, isToday: bonus.heldOn === localDate({ now, timezone: series.calendar.timezone }), occurrenceId: bonus.occurrenceId, bonus: true }
+      : current;
+    // A further meeting the same day as the one shown (a bonus): the screens offer it beside it.
+    const alsoToday = bonuses.filter((entry) => entry.heldOn === shown.heldOn && entry.occurrenceId !== shown.occurrenceId);
+    if (bonus) return { series, program, current: shown, skipped: null, alsoToday };
     const unskipped = this.dateIgnoringSkips(series, program, now);
     const skipped = unskipped < current.date ? unskipped : null;
-    return { series, program, current, skipped };
+    return { series, program, current, skipped, alsoToday };
+  }
+
+  /** Whether a bonus meeting can be added: the series flag, and held reads from the closed date files. */
+  bonusMeetings() {
+    return this.materializer() === 'series' && this.heldState?.mode?.() === 'closed';
+  }
+
+  /**
+   * The bonus meetings (Phase 9) the screens may offer: open, not cancelled,
+   * not rolled over, in the order they meet. One is the screens' meeting while
+   * it meets before the program's current one; on the day of a meeting the
+   * day's own meeting comes first, and the bonus is offered beside it.
+   */
+  async openBonuses(ids, now) {
+    if (typeof this.writer.openBonuses !== 'function') return [];
+    const bonuses = await this.writer.openBonuses(ids);
+    return bonuses.filter((bonus) => !bonus.skipped && bonus.closesAt > now);
   }
 
   /**
@@ -1099,13 +1145,15 @@ export class AgendaProgramService {
     const { state: heldState, pending } = await this.pendingHolds({
       ids, series, program, state: storedState, currentDate: current.date, now,
     });
+    // A bonus meeting (Phase 9) is a column of its own, placed among these by the day it met.
+    const recurringHeld = storedState.columns.filter((column) => !column.bonus);
     const dates = datesBeforeSince({
       dates: meetingDatesFrom({ calendar, from: start, count }),
       since: calendar.since,
-      held: [...storedState.columns.map((column) => column.date), ...pending.keys()],
+      held: [...recurringHeld.map((column) => column.date), ...pending.keys()],
       occurrences: program.occurrences || {},
     });
-    const heldByDate = new Map(storedState.columns.map((column) => [column.date, column]));
+    const heldByDate = new Map(recurringHeld.map((column) => [column.date, column]));
 
     const lastDate = dates[dates.length - 1];
     let resolved = [];
@@ -1121,9 +1169,9 @@ export class AgendaProgramService {
       resolved = resolveTable({ program, dates: open, held, sequences, history });
       const comparison = this.compareOpen(ids, { series, program, columns: resolved, held, sequences });
       onCompared?.(comparison);
-      resolved = await this.openColumns({ ids, program, columns: resolved, held, sequences });
+      resolved = await this.openColumns({ ids, program, columns: resolved, held, sequences, bonuses: { from: dates[0], through: lastDate } });
     }
-    const resolvedByDate = new Map(resolved.map((column) => [column.date, column]));
+    const resolvedByDate = new Map(resolved.filter((column) => !column.bonus).map((column) => [column.date, column]));
 
     const columns = dates.map((date) => {
       if (date < openFrom) {
@@ -1140,6 +1188,13 @@ export class AgendaProgramService {
       const column = resolvedByDate.get(date) ?? { date, skipped: false, heldOn: date, rows: [] };
       return { ...column, held: false };
     });
+    const inRange = (column) => column.heldOn >= dates[0] && column.heldOn <= lastDate;
+    const bonuses = [
+      ...storedState.columns.filter((column) => column.bonus && inRange(column)).map((column) => ({
+        date: column.date, occurrenceId: column.occurrenceId, bonus: true, held: true, skipped: false, heldOn: column.heldOn, title: column.title, rows: heldRows(program, column),
+      })),
+      ...resolved.filter((column) => column.bonus).map((column) => ({ ...column, held: false })),
+    ];
 
     return {
       series: {
@@ -1148,9 +1203,11 @@ export class AgendaProgramService {
       revision: program.revision,
       current,
       program,
-      columns,
+      columns: withBonusColumns(columns, bonuses),
       // A date's own changes (one-off items, hiding, start time) are offered only under the series flag.
       dateChanges: this.materializer() === 'series',
+      // Bonus meetings need the series files and the held reads from the closed date files (Phase 9).
+      bonusMeetings: this.bonusMeetings(),
     };
   }
 

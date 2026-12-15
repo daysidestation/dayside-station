@@ -2,10 +2,12 @@
  * Writes the resolved list for the current and the next meeting into
  * `plans/occ-<date>.yml`, so screens keep reading plain list files. A file is
  * rewritten only when its own content changed, and its revision moves only
- * then; a held file is never rewritten.
+ * then; a held file is never rewritten. Under the series flag each open,
+ * uncancelled bonus meeting up to the next meeting has its own list too
+ * (`plans/occ-<date>[-<n>].yml`, Phase 9).
  */
 import { sha256Text } from '#system/utils/sha256.mjs';
-import { addDays, currentOccurrence, meetingDatesFrom } from '../../portable/occurrences.mjs';
+import { addDays, currentOccurrence, meetingDatesFrom, rolloverDate } from '../../portable/occurrences.mjs';
 import { personPresent } from '../../portable/presence.mjs';
 import { resolveTable } from '../../portable/resolveTable.mjs';
 import { writtenItemAction } from '../domain/programContract.mjs';
@@ -52,6 +54,11 @@ function writtenItem(program, resolved) {
     item.label = row.label;
   }
   Object.assign(item, resolved.item);
+  // An action with nothing to act on makes the list unreadable: an off item of the
+  // series on a bonus meeting (Phase 9) keeps no value, so it keeps no action either.
+  if (item.action != null && !item.input) {
+    delete item.action;
+  }
   item.active = resolved.state === 'on';
   return item;
 }
@@ -131,13 +138,18 @@ function writtenSettings({ program, list, participants }) {
  * The written list for one resolved column. Pure apart from the directory lookup.
  * `previous` is the file currently on disk for that date, if any.
  */
+/** The meeting a column is: a bonus names its own; else the program's date. */
+export function columnOccurrence(seriesId, column) {
+  return column.occurrenceId ? OccurrenceId.parse(column.occurrenceId) : OccurrenceId.of(seriesId, column.date);
+}
+
 export async function buildWrittenPlan({ series, program, column, previous, directory }) {
   const householdId = program.household_id;
   const list = writtenList({ series, program, column });
   const participants = await writtenParticipants({ program, date: column.date, directory, householdId });
   const plan = {
     schema: 'agenda-plan/v2',
-    plan_id: OccurrenceId.of(program.series_id, column.date).legacyPlanId(),
+    plan_id: columnOccurrence(program.series_id, column).legacyPlanId(),
     series_id: program.series_id,
     household_id: householdId,
     meeting_on: column.date,
@@ -295,29 +307,36 @@ export class OccurrenceWriter {
     const through = next ?? current.date;
     const dates = openDates({ calendar, lastHeldDate: heldState.lastHeldDate, current: current.date, through });
     const { sequences, failed } = await this.loadSequences({ program, seriesId });
+    // Bonus meetings that have not rolled over, through the next meeting.
+    const bonuses = { from: rolloverDate({ now, calendar }), through };
     const table = await this.openColumns({
-      ids, program, held: heldState.held, sequences,
+      ids, program, held: heldState.held, sequences, bonuses,
       columns: resolveTable({ program, dates, held: heldState.held, sequences, history: heldState.history }),
     });
 
     const written = [];
-    for (const date of [current.date, next].filter(Boolean)) {
-      const column = table.find((entry) => entry.date === date);
+    const due = [current.date, next].filter(Boolean).map((date) => table.find((entry) => !entry.bonus && entry.date === date));
+    for (const column of [...due, ...table.filter((entry) => entry.bonus)]) {
       if (!column || column.skipped) {
         continue;
       }
       const kept = await this.keepFailedRows({ ids, column, failed });
       if (await this.writeColumn({ ids, series: series.document, program, column: kept })) {
-        written.push(date);
+        written.push(column.occurrenceId ?? column.date);
       }
     }
     return { current, written };
   }
 
-  /** Open columns as the series files have them under the series flag; else as given. */
-  async openColumns({ ids, program, columns, held, sequences }) {
+  /** The open bonus meetings (SeriesColumns.openBonuses); none without the series files. */
+  async openBonuses(ids) {
+    return this.seriesColumns ? this.seriesColumns.openBonuses(ids) : [];
+  }
+
+  /** Open columns as the series files have them under the series flag (with the bonuses in `bonuses`); else as given. */
+  async openColumns({ ids, program, columns, held, sequences, bonuses = null }) {
     if (!this.seriesColumns) return columns;
-    return this.seriesColumns.overlay({ ids, program, columns, held, sequences });
+    return this.seriesColumns.overlay({ ids, program, columns, held, sequences, bonuses });
   }
 
   /**
@@ -329,7 +348,7 @@ export class OccurrenceWriter {
     if (!failed.length) {
       return column;
     }
-    const previous = await this.readPrevious({ ids, date: column.date });
+    const previous = await this.readPrevious({ ids, column });
     const writtenItems = new Map();
     for (const section of previous?.list.sections || []) {
       for (const entry of section.items) {
@@ -351,10 +370,11 @@ export class OccurrenceWriter {
     return { ...column, rows };
   }
 
-  /** The list on disk for a date; a file broken by hand counts as none and is rewritten. */
-  async readPrevious({ ids, date }) {
+  /** The list on disk for a column's meeting; a file broken by hand counts as none and is rewritten. */
+  async readPrevious({ ids, column }) {
+    const { date, sequence } = columnOccurrence(ids.seriesId, column);
     try {
-      const existing = await this.store.readOccurrence({ ...ids, date });
+      const existing = await this.store.readOccurrence({ ...ids, date, sequence });
       return existing?.document ?? null;
     } catch (error) {
       if (error.code !== 'invalid_document') {
@@ -366,7 +386,7 @@ export class OccurrenceWriter {
   }
 
   async writeColumn({ ids, series, program, column }) {
-    const previous = await this.readPrevious({ ids, date: column.date });
+    const previous = await this.readPrevious({ ids, column });
     if (previous?.status === 'held') {
       return false;
     }
@@ -382,6 +402,7 @@ export class OccurrenceWriter {
     this.logger.info?.('agenda.occurrence.written', {
       seriesId: ids.seriesId,
       date: column.date,
+      ...(column.occurrenceId ? { occurrenceId: column.occurrenceId } : {}),
       revision: plan.revision,
       programRevision: program.revision,
     });

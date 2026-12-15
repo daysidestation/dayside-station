@@ -37,7 +37,14 @@ describe('a date\'s own changes', () => {
     expect(describeChange({ type: 'hide', date: 'd', row: 'story', hidden: false }, tonight)).toBe('Story shown again tonight');
     expect(describeChange({ type: 'setDisplayStart', date: 'd', value: '18:30' }, sunday)).toBe('Sun, Jan 11 starts at 6:30 PM');
     expect(describeChange({ type: 'setDisplayStart', date: 'd', value: null }, tonight)).toBe('Tonight starts at the usual time');
-    expect(describeChange({ type: 'setTitle', date: 'd', value: 'Party' }, sunday)).toBe('Renamed Sun, Jan 11');
+    expect(describeChange({ type: 'setTitle', date: 'd', value: 'Party' }, sunday)).toBe('Sun, Jan 11 is called Party');
+    expect(describeChange({ type: 'setTitle', date: 'd', value: null }, sunday)).toBe('Sun, Jan 11 has no title of its own');
+  });
+
+  it('names a bonus meeting added, cancelled and brought back (Phase 9)', () => {
+    expect(describeChange({ type: 'addBonus', date: 'd' }, sunday)).toBe('Added a meeting on Sun, Jan 11');
+    expect(describeChange({ type: 'skip', date: 'd' }, sunday)).toBe('Cancelled the meeting on Sun, Jan 11');
+    expect(describeChange({ type: 'unskip', date: 'd' }, tonight)).toBe('Brought back the meeting tonight');
   });
   it('a change the program still plans reads as such', () => {
     expect(describeRefusal('planned_in_program')).toBe('That can only be changed for every week.');
