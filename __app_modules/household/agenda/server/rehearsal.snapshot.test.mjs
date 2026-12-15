@@ -11,6 +11,11 @@
  * copy's item types (a fake begin answers ready), sets the clock to the coming
  * meeting at 18:00 household time, opens that meeting's screen menu and begins
  * every participant-aware row. Each must be ready with that occurrence's people.
+ * Last, it runs the Phase 9 held read switch on the copy.
+ *
+ * A copy taken after the Phase 8 cutover already ran live (its series file
+ * exists) skips the cutover's own data-step checks; what they compare is
+ * still checked.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { cpSync, mkdtempSync, rmSync, readdirSync, readFileSync, existsSync, writeFileSync } from 'node:fs';
@@ -30,6 +35,9 @@ import backfillClosedOccurrences from './adapters/housekeeping/steps/2026-12-15-
 import writeSeriesFromProgram from './adapters/housekeeping/steps/2026-12-16-write-series-from-program.mjs';
 import materializerSeries from './adapters/housekeeping/steps/2026-12-16-materializer-series.mjs';
 import removeRuntimeLaunchLedgers from './adapters/housekeeping/steps/2026-12-22-remove-runtime-launch-ledgers.mjs';
+import reconcileAgain from './adapters/housekeeping/steps/2026-12-23-reconcile-lapsed-legacy-held-again.mjs';
+import heldReadsClosed from './adapters/housekeeping/steps/2026-12-23-held-reads-closed.mjs';
+import { YamlAgendaSettings } from './adapters/yaml/YamlAgendaSettings.mjs';
 import { YamlSeriesRepository } from './adapters/yaml/YamlSeriesRepository.mjs';
 import { resolveParticipants } from './application/resolveParticipants.mjs';
 import { writtenPlanId } from './testing/writtenListIds.mjs';
@@ -114,6 +122,9 @@ describe.skipIf(!SNAPSHOT)('Friday launch rehearsal on a snapshot', () => {
   });
   afterAll(() => dir && rmSync(dir, { recursive: true, force: true }));
 
+  /** Whether the copy was taken after the Phase 8 cutover ran live (its series file exists). */
+  const cutOverLive = () => existsSync(path.join(household, 'agendas', `${SERIES}.yml`));
+
   function compose(clock, logger = silent) {
     const householdFile = path.join(household, 'household.yml');
     const users = existsSync(householdFile) ? (readYaml(householdFile)?.users ?? []) : [];
@@ -159,6 +170,7 @@ describe.skipIf(!SNAPSHOT)('Friday launch rehearsal on a snapshot', () => {
     const same = lines.filter((line) => line.event === 'agenda.occurrence.same');
     expect(same.length).toBeGreaterThan(0);
     if (written) expect(same.some((line) => line.data.surface === 'menu')).toBe(true);
+    if (cutOverLive()) return;
 
     // The data step writes the series file and the open dates' files on the copy; a second run writes nothing.
     const ledgerFile = path.join(household, 'agendas', '_housekeeping.yml');
@@ -295,8 +307,9 @@ describe.skipIf(!SNAPSHOT)('Friday launch rehearsal on a snapshot', () => {
     else if (existsSync(ledgerFile)) rmSync(ledgerFile);
   });
 
-  // Last, as it leaves the copy cut over.
+  // Before the held read switch, as the cutover leaves the copy cut over.
   it('the cutover (Phase 8): with the series files read, the planner and the written lists are as before, and nothing is rewritten', async () => {
+    if (cutOverLive()) return;
     const ids = { householdId, seriesId: SERIES };
     const probe = compose(() => new Date());
     const { current } = await probe.runtime.program.service.currentMeeting(ids);
@@ -327,5 +340,66 @@ describe.skipIf(!SNAPSHOT)('Friday launch rehearsal on a snapshot', () => {
     expect(lists()).toEqual(listsBefore);
     const bad = lines.filter((line) => ['agenda.occurrence.series_read_failed', 'agenda.series.sync_failed', 'agenda.occurrence.diff'].includes(line.event));
     expect(bad.map((line) => line.data)).toEqual([]);
+  });
+
+  // Last: the Phase 9 held read switch, as a deploy runs it (housekeeping before the keep pass and the close).
+  it('the held read switch (Phase 9): both steps complete, the planner table and the lists are as before, and no held diff', async () => {
+    const ids = { householdId, seriesId: SERIES };
+    const probe = compose(() => new Date());
+    const { current } = await probe.runtime.program.service.currentMeeting(ids);
+    // The launch rehearsal held the coming meeting on the copy; read the day after it closed.
+    const closesAt = instantOf(LocalDate.parse(current.heldOn).addDays(1), rollover, timezone);
+    const clock = () => new Date(closesAt.getTime() + 60 * 1000);
+    const lines = [];
+    const recording = { info: (event, data) => lines.push({ event, data }), warn: (event, data) => lines.push({ event, data }), error: (event, data) => lines.push({ event, data }), debug() {} };
+    const before = compose(clock, recording).runtime;
+    await before.program.service.keepCurrent(ids);
+    await before.program.closing.execute(ids);
+    const legacyTable = await before.program.service.table(ids);
+    const legacyHeld = await before.program.service.heldValues(ids);
+    const plans = path.join(household, 'agendas', 'series', SERIES, 'plans');
+    const lists = () => readdirSync(plans).filter((name) => name.endsWith('.yml')).sort().map((name) => [name, readFileSync(path.join(plans, name), 'utf8')]);
+    const listsBefore = lists();
+
+    const steps = await new YamlAgendaHousekeeping({
+      pathForHousehold: () => household, steps: [reconcileAgain, heldReadsClosed], logger: recording, occurrences: before.program.occurrences,
+    }).runPending({ householdId });
+    expect(steps.ran.map((step) => step.stepId)).toEqual([reconcileAgain.id, heldReadsClosed.id]);
+    expect(steps.ran.map((step) => step.outcome)).not.toContain('failed');
+    expect(steps.ran[1].outcome).toBe('done');
+    const ledger = readYaml(path.join(household, 'agendas', '_housekeeping.yml'));
+    expect(Object.keys(ledger.steps)).toEqual(expect.arrayContaining([reconcileAgain.id, heldReadsClosed.id]));
+    expect(new YamlAgendaSettings({ pathForHousehold: () => household, logger: silent }).heldReads(householdId)).toBe('closed');
+
+    const after = compose(clock, recording).runtime;
+    const closedTable = await after.program.service.table(ids);
+    // A held cell shows what its date file froze: title, label, image and the value played, with the row's
+    // action (not playback options, and no value on an off row).
+    const frozen = (row) => {
+      const item = {};
+      for (const key of ['title', 'label', 'image']) if (row.item?.[key]) item[key] = row.item[key];
+      if (row.state === 'on' && row.item?.input) item.input = row.item.input;
+      return { ...row, item };
+    };
+    const asFrozen = (table) => table.columns.map((column) => (column.held ? { ...column, rows: column.rows.map(frozen) } : column));
+    expect(asFrozen(closedTable)).toEqual(asFrozen(legacyTable));
+    expect(closedTable.columns.filter((column) => !column.held)).toEqual(legacyTable.columns.filter((column) => !column.held));
+    expect(await after.program.service.heldValues(ids)).toEqual(legacyHeld);
+    await after.program.service.keepCurrent(ids);
+    await after.program.closing.execute(ids);
+    expect(lists()).toEqual(listsBefore);
+    const bad = lines.filter((line) => ['agenda.held.diff', 'agenda.held.compare_failed', 'agenda.held.closed_unreadable', 'agenda.occurrence.series_read_failed'].includes(line.event));
+    expect(bad.map((line) => ({ event: line.event, ...line.data }))).toEqual([]);
+    expect(lines.some((line) => line.event === 'agenda.held.same')).toBe(true);
+    // For the report: every held cell difference the frozen view hides.
+    const differences = [];
+    legacyTable.columns.filter((column) => column.held).forEach((column) => {
+      const closedColumn = closedTable.columns.find((entry) => entry.date === column.date);
+      for (const row of column.rows) {
+        const other = closedColumn.rows.find((entry) => entry.rowId === row.rowId);
+        if (JSON.stringify(other) !== JSON.stringify(row)) differences.push({ date: column.date, rowId: row.rowId, state: row.state, legacy: row.item, closed: other?.item ?? null });
+      }
+    });
+    if (process.env.AGENDA_REHEARSAL_REPORT) writeFileSync(process.env.AGENDA_REHEARSAL_REPORT, JSON.stringify({ differences }, null, 1));
   });
 });

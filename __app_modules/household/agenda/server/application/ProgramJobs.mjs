@@ -31,13 +31,15 @@ export class ProgramJobs {
   /** `housekeeping` (a RunHousekeeping) runs before each pass: data steps, then archive expiry. */
   /** `scheduler` may be given here or to `start`; `request` needs one. */
   /**
-   * `closingNeedsStep`: a housekeeping step closing waits on (the backfill of
-   * closed dates). Until the housekeeping records it completed, nothing is
-   * closed, so catch-up never closes a past the step has not written yet.
+   * `closingNeedsStep`: a housekeeping step, or a list of them, closing waits on
+   * (the backfill of closed dates, and the reconcile run just before the held
+   * read switch). Until the housekeeping records each completed, nothing is
+   * closed, so catch-up never closes a past a step has not written yet.
    */
   constructor({
     householdId, store, service, clock = () => new Date(), logger = console, playability = null, housekeeping = null,
     scheduler = null, closing = null, closingNeedsStep = null, resumeCommands = null, materializer = () => 'legacy', syncSeries = null,
+    heldReads = () => 'legacy',
   }) {
     if (!householdId || !store || typeof service?.keepCurrent !== 'function') {
       throw new Error('ProgramJobs requires a household, a program store and the program service');
@@ -50,7 +52,10 @@ export class ProgramJobs {
     this.playability = playability;
     this.housekeeping = housekeeping;
     this.closing = closing;
-    this.closingNeedsStep = closingNeedsStep;
+    // One step id or several: closing waits until every one is completed.
+    this.closingNeedsSteps = [closingNeedsStep].flat().filter(Boolean);
+    // Under closed held reads a date that just closed changes what the open dates resolve from.
+    this.heldReads = heldReads;
     // ApplyCommands.resume: finishes a series' interrupted ops; run once per series at boot.
     this.resumeCommands = resumeCommands;
     // Only once the flag is `series` may a pending op touch the series files.
@@ -259,6 +264,7 @@ export class ProgramJobs {
         });
       }
       this.wakeAt(result.nextClosesAt);
+      await this.rewriteAfterClose(ids, result);
     } catch (error) {
       this.logger.error?.('agenda.occurrence.close_failed', {
         seriesId: ids.seriesId,
@@ -270,14 +276,34 @@ export class ProgramJobs {
     }
   }
 
-  /** Whether the step closing needs is completed; logs a held-back series once until it is. */
+  /**
+   * Under closed held reads, the open lists are written again once a pass closed
+   * a date: the keep pass wrote them before the date closed, when it was not yet
+   * held or lapsed in the date files (a lapsed date moves no cursor).
+   */
+  async rewriteAfterClose(ids, result) {
+    if (!result.closed.length || this.heldReads() !== 'closed' || typeof this.service.rewriteLists !== 'function') {
+      return;
+    }
+    await this.service.rewriteLists(ids);
+    this.logger.info?.('agenda.held.lists_rewritten', { seriesId: ids.seriesId, closed: result.closed.map((entry) => entry.occurrenceId) });
+  }
+
+  /** Whether the steps closing needs are completed; logs a held-back series once until they are. */
   async closingReady(ids) {
-    if (!this.closingNeedsStep) {
+    if (!this.closingNeedsSteps.length) {
       return true;
     }
-    const stepId = this.closingNeedsStep;
-    const ready = typeof this.housekeeping?.completed === 'function'
-      && await this.housekeeping.completed({ householdId: ids.householdId, stepId });
+    let stepId = null;
+    for (const step of this.closingNeedsSteps) {
+      const done = typeof this.housekeeping?.completed === 'function'
+        && await this.housekeeping.completed({ householdId: ids.householdId, stepId: step });
+      if (!done) {
+        stepId = step;
+        break;
+      }
+    }
+    const ready = stepId === null;
     if (ready) {
       this.closingHeldBack.delete(ids.seriesId);
       return true;

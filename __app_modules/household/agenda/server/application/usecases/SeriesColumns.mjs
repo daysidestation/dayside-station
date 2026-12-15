@@ -15,8 +15,9 @@
  * open column names its series item (`itemId`: the item's slug, or a one-off
  * item's own id), which is what a date's own change is addressed to.
  *
- * Held reads stay on the legacy history (until Phase 9): `held` is the legacy
- * held values, read as cursors (a repeating item starts fresh).
+ * `held` is the held values as the `held_reads` setting reads them (the legacy
+ * history, or the closed date files after the Phase 9 switch), read as
+ * cursors (a repeating item starts fresh).
  */
 import { OccurrenceId } from '../../domain/ids.mjs';
 import { Occurrence } from '../../domain/entities/Occurrence.mjs';

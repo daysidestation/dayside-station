@@ -63,6 +63,26 @@ export function withHeldMeeting(state, { date, plan, rows }) {
   return { lastHeldDate: date, columns, held, history };
 }
 
+/** Per row, the input at the last column it played in (`held`) and every input it played, newest first (`history`). */
+function playedBy(columns) {
+  const held = {};
+  const history = {};
+  for (const column of [...columns].reverse()) {
+    for (const [rowId, item] of Object.entries(column.items)) {
+      const input = playedInput(item);
+      if (input === undefined) {
+        continue;
+      }
+      if (!(rowId in held)) {
+        held[rowId] = input;
+      }
+      history[rowId] = history[rowId] || [];
+      history[rowId].push(input);
+    }
+  }
+  return { held, history };
+}
+
 /**
  * @returns {Promise<{
  *   lastHeldDate: string|null,
@@ -94,22 +114,106 @@ export async function readHeldState({ store, householdId, seriesId, occurrences 
     columns.push({ date, planId: entry.plan_id, plan, items });
   }
 
-  const held = {};
-  const history = {};
-  for (const column of [...columns].reverse()) {
-    for (const [rowId, item] of Object.entries(column.items)) {
-      const input = playedInput(item);
-      if (input === undefined) {
-        continue;
-      }
-      if (!(rowId in held)) {
-        held[rowId] = input;
-      }
-      history[rowId] = history[rowId] || [];
-      history[rowId].push(input);
+  const lastHeldDate = dates.length ? dates[dates.length - 1] : null;
+  return { lastHeldDate, columns, ...playedBy(columns) };
+}
+
+
+/**
+ * A closed held date's items in the held state's shape: per row (the item id),
+ * what it showed, with the value it played as its `input`. An item that played
+ * nothing (off, or with no value) reads as off, as the legacy state reads an
+ * off item: it moves nothing.
+ */
+function closedItems(record) {
+  const items = {};
+  for (const entry of record?.items ?? []) {
+    const item = { uid: entry.itemId, title: entry.title };
+    for (const key of ['label', 'image']) {
+      if (entry[key]) item[key] = entry[key];
     }
+    const value = entry.value;
+    if (value === undefined || value === null) {
+      item.active = false;
+    } else {
+      item.input = value;
+    }
+    items[entry.itemId] = item;
+  }
+  return items;
+}
+
+/**
+ * The held state read from the closed date files (Phase 9 held read switch),
+ * in readHeldState's shape (each column marked `frozen`): a column per held date (by the date its id names,
+ * a date skipped in the program aside, as the legacy state skips it), and the
+ * held values and history worked from them in the same way. `lastHeldDate` is
+ * the last date that closed held or lapsed: a lapsed date moves no cursor, so
+ * the dates after it resolve from the last held one, never through it.
+ * A date file that cannot be read is left out and handed to `onInvalid`.
+ */
+export async function readClosedHeldState({ repository, householdId, seriesId, occurrences = {}, before = null, onInvalid = null }) {
+  const invalid = [];
+  const closed = await repository.listClosed({ householdId, seriesId, invalid });
+  if (invalid.length) {
+    onInvalid?.(invalid);
+  }
+  const counted = closed
+    .filter((occurrence) => occurrence.status === 'held' || occurrence.status === 'lapsed')
+    .filter((occurrence) => !occurrences[occurrence.id.date]?.skipped)
+    .filter((occurrence) => before === null || occurrence.id.date < before)
+    .sort((a, b) => a.id.date.localeCompare(b.id.date));
+  const columns = counted
+    .filter((occurrence) => occurrence.status === 'held')
+    .map((occurrence) => ({ date: occurrence.id.date, planId: null, plan: null, frozen: true, items: closedItems(occurrence.held) }));
+  const lastHeldDate = counted.length ? counted[counted.length - 1].id.date : null;
+  return { lastHeldDate, columns, ...playedBy(columns) };
+}
+
+export const HELD_READS = Object.freeze(['legacy', 'closed']);
+
+/**
+ * Where held state is read from, by the `held_reads` setting asked on every
+ * read (so a data step or the admin action takes effect without a restart):
+ * `closed` reads the closed date files, anything else the legacy held history.
+ * `read` takes readHeldState's input; `legacy` always reads the legacy history
+ * (the dual-write check compares it whichever way reads go).
+ */
+export class HeldStateReader {
+  #reported = new Set();
+
+  constructor({ store, repository = null, heldReads = () => 'legacy', logger = console }) {
+    if (!store) throw new Error('HeldStateReader requires the program store');
+    Object.assign(this, { store, repository, heldReads, logger });
   }
 
-  const lastHeldDate = dates.length ? dates[dates.length - 1] : null;
-  return { lastHeldDate, columns, held, history };
+  /** `legacy` or `closed`; `closed` only with the closed date files wired. */
+  mode() {
+    return this.repository && this.heldReads() === 'closed' ? 'closed' : 'legacy';
+  }
+
+  legacy(input) {
+    return readHeldState({ store: this.store, ...input });
+  }
+
+  read(input) {
+    if (this.mode() !== 'closed') {
+      return this.legacy(input);
+    }
+    return readClosedHeldState({
+      repository: this.repository,
+      ...input,
+      onInvalid: (invalid) => this.report(input.seriesId, invalid),
+    });
+  }
+
+  /** An unreadable date file, logged once per file and cause. */
+  report(seriesId, invalid) {
+    for (const entry of invalid) {
+      const key = `${entry.occurrenceId}|${entry.code ?? ''}|${entry.message ?? ''}`;
+      if (this.#reported.has(key)) continue;
+      this.#reported.add(key);
+      this.logger.warn?.('agenda.held.closed_unreadable', { seriesId, occurrenceId: entry.occurrenceId, code: entry.code ?? null, message: entry.message ?? null });
+    }
+  }
 }

@@ -1,6 +1,7 @@
 import { afterEach, expect, it } from 'vitest';
 import yaml from 'js-yaml';
 import step from './2026-12-21-reconcile-lapsed-legacy-held.mjs';
+import again from './2026-12-23-reconcile-lapsed-legacy-held-again.mjs';
 import { stepHarness } from '../../../testing/housekeepingStepHarness.mjs';
 import { OccurrenceId } from '../../../domain/ids.mjs';
 import { LocalDate } from '../../../domain/value-objects/LocalDate.mjs';
@@ -46,8 +47,8 @@ const get = (date) => harness.occurrences.get({ householdId: HOUSEHOLD, occurren
 const file = (date) => `series-a/${id(date).fileStem()}.yml`;
 const closedAt = new Date('2030-01-07T11:00:00Z');
 
-async function seeded() {
-  harness = await stepHarness(step, { withOccurrences: true });
+async function seeded(under = step) {
+  harness = await stepHarness(under, { withOccurrences: true });
   harness.write('series/series-a/series.yml', yaml.dump(series));
   harness.write('series/series-a/program.yml', yaml.dump(program));
   harness.write('series/series-a/history.yml', yaml.dump(history));
@@ -130,4 +131,15 @@ it('a date skipped in the program is not reconciled, even when its file lapsed',
   const result = await harness.run();
   expect(result.rewritten).toEqual([]);
   expect(harness.read(file(DATES.lapsed))).toBe(before);
+});
+
+it('the step once more, before the held read switch, is a new step id over the same code', async () => {
+  expect(again.id).not.toBe(step.id);
+  await seeded(again);
+  const lapsedBefore = harness.read(file(DATES.lapsed));
+  const result = await harness.run();
+  expect(result).toMatchObject({ outcome: 'done', rewritten: [file(DATES.lapsed)], written: [file(DATES.missing)] });
+  expect(harness.read(`_archive/${again.id}/${file(DATES.lapsed)}`)).toBe(lapsedBefore);
+  expect((await get(DATES.lapsed)).toPlain().closed.reconciled).toBe(true);
+  expect(await harness.run()).toMatchObject({ outcome: 'noop', written: [], rewritten: [] });
 });

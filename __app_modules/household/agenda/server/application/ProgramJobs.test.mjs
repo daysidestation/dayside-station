@@ -226,7 +226,7 @@ describe('ProgramJobs.request when scheduling fails or repeats', () => {
 });
 
 describe('ProgramJobs closing', () => {
-  function closingJobs({ now, results = [], keepFails = false, closeFails = false, housekeeping = null, closingNeedsStep = null } = {}) {
+  function closingJobs({ now, results = [], keepFails = false, closeFails = false, housekeeping = null, closingNeedsStep = null, heldReads = () => 'legacy' } = {}) {
     const order = [];
     const logs = [];
     const scheduled = [];
@@ -238,6 +238,7 @@ describe('ProgramJobs closing', () => {
         if (keepFails) throw new Error('keep broke');
         return { current: { date: '2026-01-07' }, held: [], written: [] };
       },
+      rewriteLists: async (ids) => { order.push(`rewrite:${ids.seriesId}`); },
     };
     const closing = {
       execute: async (ids) => {
@@ -251,7 +252,7 @@ describe('ProgramJobs closing', () => {
       after: (ms, task) => { const entry = { ms, task, cancelled: false }; scheduled.push(entry); return () => { entry.cancelled = true; }; },
       every: () => () => {},
     };
-    const jobs = new ProgramJobs({ householdId: 'h', store, service, logger, closing, clock: () => clock.now, housekeeping, closingNeedsStep });
+    const jobs = new ProgramJobs({ householdId: 'h', store, service, logger, closing, clock: () => clock.now, housekeeping, closingNeedsStep, heldReads });
     return { jobs, order, logs, scheduled, scheduler, clock };
   }
 
@@ -326,6 +327,32 @@ describe('ProgramJobs closing', () => {
     // The third pass reruns the step, which now succeeds; closing follows it.
     await jobs.run('daily');
     expect(order).toEqual(['keep', 'close:h:one']);
+  });
+
+  it('closing waits for every step it needs: the backfill and the reconcile run again before the held read switch', async () => {
+    const done = new Set(['backfill-step']);
+    const housekeeping = { runPending: async () => ({ ran: [], expired: [] }), completed: async ({ stepId }) => done.has(stepId) };
+    const { jobs, order, logs } = closingJobs({ now: new Date('2026-01-07T12:00:00Z'), housekeeping, closingNeedsStep: ['backfill-step', 'reconcile-again'] });
+    await jobs.run('boot');
+    expect(order).toEqual(['keep']);
+    expect(logs.find((line) => line.event === 'agenda.occurrence.close_held_back').data).toMatchObject({ stepId: 'reconcile-again' });
+    done.add('reconcile-again');
+    await jobs.run('closing');
+    expect(order.at(-1)).toBe('close:h:one');
+  });
+
+  it('under closed held reads a pass that closed a date writes the open lists again; under legacy, or with nothing closed, it does not', async () => {
+    const closedOne = () => ({ closed: [{ occurrenceId: 'one/2026-01-04', outcome: 'lapsed', heldLate: false }], deferred: [], waiting: [], nextClosesAt: null });
+    let reads = 'closed';
+    const { jobs, order, logs } = closingJobs({ now: new Date('2026-01-07T12:00:00Z'), results: [closedOne(), { closed: [], deferred: [], waiting: [], nextClosesAt: null }, closedOne()], heldReads: () => reads });
+    await jobs.run('boot');
+    expect(order).toEqual(['keep', 'close:h:one', 'rewrite:one']);
+    expect(logs.find((line) => line.event === 'agenda.held.lists_rewritten').data).toEqual({ seriesId: 'one', closed: ['one/2026-01-04'] });
+    await jobs.run('closing');
+    expect(order.at(-1)).toBe('close:h:one');
+    reads = 'legacy';
+    await jobs.run('closing');
+    expect(order.at(-1)).toBe('close:h:one');
   });
 
   it('closing waits when it needs a step and no housekeeping can say the step is done', async () => {
