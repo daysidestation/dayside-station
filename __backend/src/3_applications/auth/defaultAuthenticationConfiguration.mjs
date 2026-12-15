@@ -119,3 +119,15 @@ export function withDeviceTrustAuthenticationConfiguration(configuration = {}) {
 export function withApprovalsAuthenticationConfiguration(configuration = {}) {
   return withCapabilityRoutes(configuration, { app: 'approvals', routes: ['approvals/*'] });
 }
+
+/**
+ * Home Assistant bridge (see withCapabilityRoutes): only the admin sub-tree is
+ * mapped, to household admins. The HA-facing routes (/home-assistant/pair,
+ * manifest, state, stream, triggers/*) stay unmapped on purpose: Home
+ * Assistant sends its pairing token and no fleet device header, so the gate's
+ * `device_routes` exemption would never apply, and the HA router checks the
+ * bearer itself (401 HA_TOKEN_INVALID).
+ */
+export function withHomeAssistantBridgeAuthenticationConfiguration(configuration = {}) {
+  return withCapabilityRoutes(configuration, { app: 'home-assistant', routes: ['home-assistant/admin/*'], roleIds: ['admin'] });
+}

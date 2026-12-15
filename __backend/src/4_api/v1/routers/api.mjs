@@ -167,6 +167,7 @@ export function createApiRouter(config) {
     '/state-gates': 'stateGates',
     '/approvals': 'approvals',  // Parent approvals raised by a kiosk, decided on a phone. See __docs/reference/state-gates/approvals.md
     '/device-trust': 'deviceTrust',  // Device trust: device keys, attestation, proofs. See __docs/reference/device-trust/README.md
+    '/home-assistant': 'homeAssistant',  // Home Assistant companion bridge — see __docs/reference/integrations/home-assistant-bridge.md
     '/location': 'location',  // Location capability: phone ingest, places, timeline. See __docs/reference/integrations/location.md
     '/speech': 'speech',  // Speech capability: the household voice as cached clips. See __docs/reference/speech/README.md
     '/entitlements': 'entitlements',
