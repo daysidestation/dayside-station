@@ -906,3 +906,6 @@
   color: var(--ds-color-text, #e8eaed);
   background: var(--ds-color-surface-raised, rgba(255, 255, 255, 0.06));
 }
+
+// End game takes Resign's place in the controls row; one line, like the word it replaces.
+.piano-chess__end { white-space: nowrap; }

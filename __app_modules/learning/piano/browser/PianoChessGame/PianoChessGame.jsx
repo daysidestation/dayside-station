@@ -1149,7 +1149,7 @@ export function PianoChessGame({
               )}
               {/* THE WAY OUT OF A GAME IN PROGRESS. Always on screen while a
                   game is live, and it only ever ASKS — see ChessResignSheet. */}
-              {!game.status?.game_over && !liveOver && (
+              {!game.status?.game_over && !liveOver && !live?.mayEnd && (
                 <GameButton
                   variant="ghost"
                   className="piano-chess__resign"
@@ -1160,7 +1160,9 @@ export function PianoChessGame({
                 </GameButton>
               )}
               {/* Never walled in by a friend who walked off: once they have been
-                  away long enough, the game can be ended with no winner. */}
+                  away long enough, the game can be ended with no winner. It takes
+                  Resign's place (the row holds no more); the Resign gesture
+                  card still asks. */}
               {live?.mayEnd && !liveOver && (
                 <GameButton variant="primary" className="piano-chess__end" onClick={() => live.end?.()}>
                   End game
