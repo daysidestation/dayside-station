@@ -1,0 +1,101 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import {
+  appendTextFile, createTempDir, deleteDir, fileExists, readTextFromPath,
+} from '#system/utils/FileIO.mjs';
+import { YamlJournal } from './YamlJournal.mjs';
+import { isJournal } from '../../application/ports/IJournal.mjs';
+import { fixedClock } from '../../testing/commandFakes.mjs';
+
+const HOUSEHOLD = 'home';
+const record = (opId, index, state, extra = {}) => ({
+  householdId: HOUSEHOLD, seriesId: 'series-a', opId, index, aggregate: 'series', state,
+  command: { type: 'renameSection', sectionId: 's', title: `t${index}` }, inverse: { type: 'renameSection', sectionId: 's', title: 'old' },
+  fragment: { key: 'section:s', value: { id: 's' } }, expectedVersion: 1, result: {}, ...extra,
+});
+
+describe('YamlJournal', () => {
+  let home;
+  let clock;
+  let journal;
+  const file = (month, series = 'series-a') => path.join(home, 'agendas', series, 'journal', `${month}.ndjson`);
+
+  beforeEach(async () => {
+    home = await createTempDir(path.join(tmpdir(), 'agenda-journal-'));
+    clock = fixedClock('2030-01-06T20:00:00Z');
+    journal = new YamlJournal({ pathForHousehold: () => home, householdId: HOUSEHOLD, clock });
+  });
+  afterEach(() => deleteDir(home));
+
+  it('implements IJournal', () => {
+    expect(isJournal(journal)).toBe(true);
+  });
+
+  it('appends one line per record to agendas/<series>/journal/<yyyy-mm>.ndjson (O9)', async () => {
+    await journal.append(record('op-1', 0, 'pending'));
+    await journal.append(record('op-1', 0, 'applied', { resultingVersion: 2 }));
+    const lines = readTextFromPath(file('2030-01')).trim().split('\n').map((line) => JSON.parse(line));
+    expect(lines.map((line) => line.state)).toEqual(['pending', 'applied']);
+    expect(lines[0].at).toBe('2030-01-06T20:00:00.000Z');
+  });
+
+  it('finds an op in append order, across months and series', async () => {
+    await journal.append(record('op-1', 0, 'pending'));
+    clock.now = '2030-02-01T10:00:00Z';
+    await journal.append(record('op-1', 0, 'applied'));
+    await journal.append(record('op-2', 0, 'pending', { seriesId: 'series-b' }));
+    expect((await journal.find('op-1')).map((entry) => entry.state)).toEqual(['pending', 'applied']);
+    expect(fileExists(file('2030-02', 'series-b'))).toBe(true);
+    expect(await journal.find('op-9')).toEqual([]);
+  });
+
+  it('inverseOf gives the applied inverses, last command first', async () => {
+    await journal.append(record('op-1', 0, 'applied', { inverse: { type: 'a' } }));
+    await journal.append(record('op-1', 1, 'applied', { inverse: { type: 'b' } }));
+    await journal.append(record('op-1', 2, 'pending', { inverse: { type: 'c' } }));
+    expect(await journal.inverseOf('op-1')).toEqual([{ type: 'b' }, { type: 'a' }]);
+  });
+
+  it('unfinished lists ops with a pending command, oldest first, never one ended failed or applied', async () => {
+    await journal.append(record('op-1', 0, 'pending'));
+    await journal.append(record('op-2', 0, 'pending'));
+    await journal.append(record('op-2', 0, 'applied'));
+    await journal.append(record('op-3', 0, 'pending'));
+    await journal.append(record('op-3', 0, 'failed', { error: { code: 'date_taken', message: 'Taken', field: 'date', value: '2030-01-13' } }));
+    await journal.append(record('op-4', 0, 'pending'));
+    expect(await journal.unfinished()).toEqual(['op-1', 'op-4']);
+  });
+
+  it('stores the failed state and its error as written', async () => {
+    const error = { code: 'date_taken', message: 'Taken', field: 'date', value: '2030-01-13' };
+    await journal.append(record('op-3', 0, 'failed', { error }));
+    expect((await journal.find('op-3'))[0]).toMatchObject({ state: 'failed', error });
+  });
+
+  it('only consults the op-id retention window (OP_ID_RETENTION_DAYS)', async () => {
+    clock.now = '2029-10-01T10:00:00Z';
+    await journal.append(record('op-old', 0, 'pending'));
+    clock.now = '2030-01-06T20:00:00Z';
+    expect(await journal.find('op-old')).toEqual([]);
+    expect(await journal.unfinished()).toEqual([]);
+  });
+
+  it('a torn last line (a crash mid-append) is skipped and the next record starts on its own line', async () => {
+    await journal.append(record('op-1', 0, 'pending'));
+    appendTextFile(file('2030-01'), '{"opId":"op-1","ind');
+    await journal.append(record('op-1', 0, 'applied'));
+    expect((await journal.find('op-1')).map((entry) => entry.state)).toEqual(['pending', 'applied']);
+  });
+
+  it('a malformed line that is not the torn last one fails loudly, naming the file', async () => {
+    appendTextFile(file('2030-01'), 'not json\n');
+    await journal.append(record('op-1', 0, 'pending'));
+    await expect(journal.find('op-1')).rejects.toMatchObject({ code: 'invalid_document', field: 'series-a/journal/2030-01.ndjson' });
+  });
+
+  it('refuses a record without its series or an op id', async () => {
+    await expect(journal.append({ ...record('op-1', 0, 'pending'), seriesId: '../x' })).rejects.toMatchObject({ code: 'invalid_id' });
+    await expect(journal.append({ ...record('op-1', 0, 'pending'), householdId: 'other' })).rejects.toMatchObject({ code: 'invalid_id' });
+  });
+});

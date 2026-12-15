@@ -36,9 +36,10 @@ export function isCalendarDate(text) {
 /**
  * Folders the household's agendas folder keeps for itself, beside each series'
  * own date-file folder: a series with one of these ids would share its folder.
+ * `config` is the agendas settings file, beside each series' `<series>.yml`.
  * (Names starting with `_` are already outside SERIES_ID.)
  */
-export const RESERVED_SERIES_IDS = Object.freeze(new Set(['series', 'runtime', 'migrations']));
+export const RESERVED_SERIES_IDS = Object.freeze(new Set(['series', 'runtime', 'migrations', 'config']));
 
 /** True for a series id this kernel accepts. */
 export function isSeriesId(text) {
