@@ -53,4 +53,25 @@ public class HymnNumberTest {
         assertEquals("below the highest loaded: not there, loading or not", -1, HymnNumber.find(hymns(1, 2, 5), "4", true));
         assertEquals(-1, HymnNumber.find(inFlight, "x", true));
     }
+
+    /** Every songbook has the field (2026-12-15): the text Hymns page and the singalong collections, not their songs. */
+    @Test public void songbooksAreTheHymnsPageAndTheSingalongCollections() {
+        assertTrue(HymnNumber.isSongbook("c:text:hymn"));
+        assertTrue(HymnNumber.isSongbook("c:singalong:hymn"));
+        assertTrue(HymnNumber.isSongbook("c:singalong:primary"));
+        assertTrue(HymnNumber.isSongbook("c:singalong:sacred"));
+        assertFalse("a song", HymnNumber.isSongbook("c:singalong:hymn/245"));
+        assertFalse(HymnNumber.isSongbook("p:singalong:hymn/245|singalong:hymn"));
+        assertFalse(HymnNumber.isSongbook("c:singalong:"));
+        assertFalse(HymnNumber.isSongbook("c:plex:1"));
+        assertFalse(HymnNumber.isSongbook(null));
+    }
+
+    @Test public void aSongbookWithGapsStillFindsTheTypedHymn() throws Exception {
+        List<JSONObject> rows = hymns(1, 2, 4, 10);
+        rows.add(new JSONObject().put("id", "m:50|singalong:hymn"));
+        assertEquals("3 is missing", -1, HymnNumber.find(rows, "3"));
+        assertEquals(3, HymnNumber.find(rows, "10"));
+        assertEquals("past what is loaded: the next page", HymnNumber.LOAD_MORE, HymnNumber.find(rows, "245"));
+    }
 }

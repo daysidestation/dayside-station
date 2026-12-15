@@ -91,6 +91,22 @@ public class BrowseTreeTest {
         assertFalse(nodes.get(1).toJson().has("artShape"));
     }
 
+    /** A songbook's songs carry their hymn number (2026-12-15): home's when it sends one, else the id's. */
+    @Test public void aSongbookSongCarriesItsHymnNumber() throws Exception {
+        JSONObject response = new JSONObject("{\"items\":["
+                + "{\"id\":\"singalong:hymn/245\",\"title\":\"This House We Dedicate\",\"itemType\":\"leaf\",\"play\":{\"contentId\":\"singalong:hymn/245\"}},"
+                + "{\"id\":\"singalong:primary/2a\",\"title\":\"Odd\",\"itemType\":\"leaf\",\"number\":7,\"play\":{\"contentId\":\"singalong:primary/2a\"}},"
+                + "{\"id\":\"singalong:sacred/x\",\"title\":\"No number\",\"itemType\":\"leaf\",\"play\":{\"contentId\":\"singalong:sacred/x\"}},"
+                + "{\"id\":\"plex:245\",\"title\":\"Not a song\",\"itemType\":\"leaf\",\"play\":{\"contentId\":\"plex:245\"}}]}");
+        List<MediaNode> nodes = BrowseTree.fromList(response, "singalong:hymn", backend).nodes;
+        assertEquals(245, nodes.get(0).toJson().getInt("number"));
+        assertEquals("home's number wins", 7, nodes.get(1).toJson().getInt("number"));
+        assertFalse(nodes.get(2).toJson().has("number"));
+        assertFalse(nodes.get(3).toJson().has("number"));
+        JSONObject book = new JSONObject().put("id", "singalong:hymn").put("itemType", "container");
+        assertEquals("a songbook itself has no number", 0, BrowseTree.songNumber(book));
+    }
+
     /** The list route turns a string of digits into a number, a title among them. */
     @Test public void aTitleThatArrivesAsANumberIsStillATitle() throws Exception {
         JSONObject response = new JSONObject("{\"items\":[{\"id\":\"plex:10\",\"title\":1984,\"itemType\":\"container\"}]}");

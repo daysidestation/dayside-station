@@ -5,14 +5,26 @@ import org.json.JSONObject;
 import java.util.List;
 
 /**
- * The Hymns page's Hymn number field (readalong spec 8.2, 12): what is typed, as the row it
- * scrolls to. Pure.
+ * A songbook's Hymn number field (readalong spec 8.2, 12; every songbook since 2026-12-15): which pages are
+ * songbooks, and what is typed as the row it scrolls to. Pure.
  */
 final class HymnNumber {
     private HymnNumber() { }
 
     /** The hymns page of the text library. */
     static final String PAGE = "c:text:hymn";
+
+    /**
+     * Whether a page is a songbook: the text library's Hymns, or a singalong collection ("c:singalong:hymn",
+     * "c:singalong:primary", "c:singalong:sacred": the Hymns &amp; Songs shelf's albums), not one of its songs.
+     */
+    static boolean isSongbook(String pageId) {
+        if (PAGE.equals(pageId)) return true;
+        String prefix = "c:singalong:";
+        if (pageId == null || !pageId.startsWith(prefix) || pageId.length() == prefix.length()) return false;
+        String book = pageId.substring(prefix.length());
+        return book.indexOf('/') < 0 && book.indexOf('|') < 0;
+    }
 
     /** {@link #find}: the hymn is on a page not loaded yet; load the next one and look again. */
     static final int LOAD_MORE = -2;

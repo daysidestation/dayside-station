@@ -776,8 +776,11 @@ public final class BrowseActivity extends Activity {
     /** A scripture book of the text library: its chapters are a number grid (ChapterGrid), not rows. */
     private boolean textBook() { return "level".equals(mode) && ChapterGrid.isTextBook(parent, kind); }
 
-    /** The Hymns page: the Hymn number field over rows "5 · High on the Mountain Top · 4 min". */
-    private boolean hymnPage() { return "level".equals(mode) && HymnNumber.PAGE.equals(parent); }
+    /**
+     * A songbook (the text library's Hymns, a singalong collection): the Hymn number field, and its songs as one
+     * compact line each, numbered by hymn number ("5 · High on the Mountain Top · 4 min").
+     */
+    private boolean songbook() { return "level".equals(mode) && HymnNumber.isSongbook(parent); }
 
     /**
      * A level of the library that is a list of things, not one thing's page: a shelf, a library, Movies, Shows.
@@ -1729,6 +1732,8 @@ public final class BrowseActivity extends Activity {
 
     /** The kind a row of this page opens as: its own, else the page's child kind. */
     private String rowKindOf(JSONObject n) {
+        // A songbook opens as an album: one cover over its numbered songs.
+        if (HymnNumber.isSongbook(n.optString("id"))) return "album";
         String k = MediaKind.normal(n.optString("kind", ""));
         return k.isEmpty() ? childKind(kind, n.optString("id")) : k;
     }
@@ -1803,11 +1808,8 @@ public final class BrowseActivity extends Activity {
         applyShape();
         sameLine = sharedLine();
         if (!keyed.show(rows) && !append) return;   // the same answer: nothing is redrawn
-        if (textPage()) {
-            // A text level comes a page at a time: the next is asked as its More row nears the screen,
-            // and a hymn number typed before its page came is looked for again.
-            if (append && pendingHymn != null) { String typed = pendingHymn; pendingHymn = null; main.post(() -> scrollToHymn(typed)); }
-        }
+        // A songbook comes a page at a time: a hymn number typed before its page came is looked for again.
+        if (songbook() && append && pendingHymn != null) { String typed = pendingHymn; pendingHymn = null; main.post(() -> scrollToHymn(typed)); }
         rowViews.clear();
         rowViews.addAll(keyed.views());
         drawRail();
@@ -1953,7 +1955,7 @@ public final class BrowseActivity extends Activity {
         boolean[] present = LetterIndex.present(rows);
         int letters = 0;
         for (boolean b : present) if (b) letters++;
-        boolean loadedOnly = "level".equals(mode) && !detail() && !hymnPage() && !whole && rows.size() >= LetterIndex.MIN_ROWS && letters >= 3;
+        boolean loadedOnly = "level".equals(mode) && !detail() && !songbook() && !whole && rows.size() >= LetterIndex.MIN_ROWS && letters >= 3;
         railWhole = whole;
         boolean show = whole || loadedOnly;
         if (show) {
@@ -2371,7 +2373,7 @@ public final class BrowseActivity extends Activity {
         headerBox.setPadding(0, dp(8), 0, dp(4));
         // The Library has no header line (phone 395): its group headings say what it holds.
         if (MODE_LIBRARY.equals(mode)) return;
-        if (hymnPage()) headerBox.addView(hymnField(), new LinearLayout.LayoutParams(-1, -2));
+        if (songbook() && !detail()) headerBox.addView(hymnField(), new LinearLayout.LayoutParams(-1, -2));
         if (!detail()) {
             // A level with nothing over its rows reserves nothing either.
             if (headerBox.getChildCount() == 0) headerBox.setPadding(0, 0, 0, 0);
@@ -2410,6 +2412,8 @@ public final class BrowseActivity extends Activity {
         // A person's side is the portrait's height exactly: what arrives later moves nothing below it.
         top.addView(side, new LinearLayout.LayoutParams(0, person ? dp(COVER_DP) : -2, 1));
         headerBox.addView(top);
+        // A songbook's page (one cover over its numbered songs): the Hymn number field under the header.
+        if (songbook()) headerBox.addView(hymnField(), new LinearLayout.LayoutParams(-1, -2));
         if (armActive() && !person) headerBox.addView(armedRow());
         if (video()) headerBox.addView(videoSummary());
         if (rest != null) headerBox.addView(rest);
@@ -4875,8 +4879,9 @@ public final class BrowseActivity extends Activity {
         if (n.optBoolean("video") && !n.optString("id").startsWith("m:")) return videoRow(n);
         if ("section".equals(n.optString("kind"))) return sectionHeading(n);
         if (searchGroup == null && textBook() && n.optString("id").startsWith("p:")) return chapterCell(n);
-        if (searchGroup == null && hymnPage() && n.optInt("number", 0) > 0) {
-            return compactRow(n, n.optInt("number"), kind, MediaKind.textRowMenu(n.optString("kind", "")));
+        if (searchGroup == null && songbook() && n.optInt("number", 0) > 0) {
+            // A song's number is its hymn number, not its place in the list (a songbook may skip numbers).
+            return compactRow(n, n.optInt("number"), kind, textPage() ? MediaKind.textRowMenu(n.optString("kind", "")) : MediaKind.rowMenu(kind));
         }
         final String id = n.optString("id");
         // A search row of scripture, a talk, a hymn or a poem: its own title ("Alma 32:21") and line (spec 10.2).
@@ -4950,7 +4955,7 @@ public final class BrowseActivity extends Activity {
         row.setOnClickListener(v -> {
             if (id.startsWith("m:")) { loadMore(n); return; }
             if (tap == MediaKind.Tap.OPEN) {
-                String k = rowKind.isEmpty() ? childKind(kind, id) : rowKind;
+                String k = rowKindOf(n);
                 UiTelemetry.tag(row, "browse.open");
                 openDetail(n, k, searchGroup);
             } else if (tap == MediaKind.Tap.PLAY_FROM_HERE) {
@@ -5004,8 +5009,9 @@ public final class BrowseActivity extends Activity {
         lead.getLayoutParams().height = playing ? dp(18) : -2;
         t.style(row.headlineView(), Type.BODY, t.ink, playing);
         // A hymn's length is home's words ("4 min"), as the row reads "5 · High on the Mountain Top · 4 min".
-        final boolean hymn = hymnPage() && n.optInt("number", 0) > 0;
-        TextView length = t.text(this, hymn ? sub : DetailLook.rowLength(pageKind, seconds), Type.LABEL, t.inkMuted, false);
+        final boolean hymn = songbook() && n.optInt("number", 0) > 0;
+        // The text library's hymn length is home's words ("4 min"); a singalong song's is its own.
+        TextView length = t.text(this, hymn && textPage() ? sub : DetailLook.rowLength(pageKind, seconds), Type.LABEL, t.inkMuted, false);
         length.setFontFeatureSettings("tnum");
         row.trailing(length);
         row.setTag(R.id.daylight_browse_row_id, id);
@@ -5113,7 +5119,7 @@ public final class BrowseActivity extends Activity {
     }
 
     /** A level that asks its next page as its More row nears the screen: a text level, and a browse level drawn as a grid. */
-    private boolean pagesItself() { return textPage() || (browseLevel() && LevelShape.grid(shape)); }
+    private boolean pagesItself() { return textPage() || songbook() || (browseLevel() && LevelShape.grid(shape)); }
 
     /** The next page once the More row is within two screens of being shown (spec 8.2: a level of 176 chapters is one grid). */
     private void nextPageIfNear() {
@@ -5182,7 +5188,7 @@ public final class BrowseActivity extends Activity {
         return cell;
     }
 
-    /** The Hymns page's Hymn number field: numbers only; what is typed scrolls to that hymn. */
+    /** A songbook's Hymn number field: numbers only; what is typed scrolls to that hymn. */
     private View hymnField() {
         EditText f = new EditText(this);
         t.style(f, Type.BODY, t.ink, false);
@@ -5211,7 +5217,7 @@ public final class BrowseActivity extends Activity {
     private String pendingHymn;
 
     /**
-     * Scrolls the Hymns page to the hymn whose number is {@code typed}; a hymn on a page not
+     * Scrolls a songbook to the hymn whose number is {@code typed}; a hymn on a page not
      * loaded yet loads the next page and looks again (HymnNumber.find). False when there is none
      * (or not yet).
      */

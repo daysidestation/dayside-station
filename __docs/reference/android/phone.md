@@ -1130,7 +1130,14 @@ to 90 %, ringed while started; a cell plays that chapter with the rest of the bo
 it). A conference lists its talks (under session headings only when home sends `session`); a tap
 plays the talk with the rest of the conference queued. Hymns are rows "5 · High on the Mountain
 Top · 4 min" under a **Hymn number** field that scrolls to the typed number, loading later pages
-as needed (`HymnNumber`); a hymn plays alone. A poem plays with its collection queued after it.
+as needed (`HymnNumber`); a hymn plays alone. **Songbooks** (2026-12-15): the Hymns & Songs
+shelf lists its songbooks (`singalong:hymn`, `singalong:primary`, `singalong:sacred`) as albums,
+and a songbook opens as one: its cover once in the header, the Hymn number field under it, and
+its songs as one compact line each in home's order (number order), the number column being the
+song's hymn number, not its place (a songbook may skip numbers; `HymnNumber.isSongbook`). The
+payload gives each singalong song its `number`: home's `number` (or `metadata.number`) when sent,
+else the number its id ends in (`singalong:hymn/245` is 245; `BrowseTree.songNumber`). Typing 245
+scrolls to it, reading later pages as needed. A poem plays with its collection queued after it.
 There is no version picker: home's default text and recording per volume. Offline the library
 lists what is kept, the text among it under the Read along heading (`Lookup.offlineLibrary`),
 and a kept text collection opens from the phone when its level was never read.

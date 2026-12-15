@@ -346,6 +346,8 @@ final class BrowseTree {
             String artist = Json.first(Json.str(item, "artist"), Json.str(item, "grandparentTitle"));
             if (!artist.isEmpty()) f.put("artist", artist);
             if (ownArt(item)) f.put("ownArt", true);
+            int number = songNumber(item);
+            if (number > 0) f.put("number", number);
             // Home's word for the picture's shape (tall, square, landscape): the phone's grid draws posters for tall art.
             JSONObject pic = item.optJSONObject("art");
             String shape = pic == null ? "" : Json.str(pic, "shape");
@@ -354,6 +356,23 @@ final class BrowseTree {
         } catch (JSONException impossible) {
             return null;
         }
+    }
+
+    /**
+     * A songbook song's hymn number (the phone numbers a songbook's songs by it and jumps to a typed one): home's
+     * {@code number} (or {@code metadata.number}) when it sends one, else the number its id ends in
+     * ("singalong:hymn/245" is 245). 0 for anything that is not a singalong song.
+     */
+    static int songNumber(JSONObject item) {
+        String id = Json.str(item, "id");
+        if (!id.startsWith("singalong:") || "container".equals(Json.str(item, "itemType"))) return 0;
+        JSONObject meta = item.optJSONObject("metadata");
+        int given = item.optInt("number", meta == null ? 0 : meta.optInt("number", 0));
+        if (given > 0) return given;
+        int slash = id.lastIndexOf('/');
+        String tail = slash < 0 ? "" : id.substring(slash + 1);
+        if (tail.isEmpty() || tail.length() > 5 || !tail.chars().allMatch(Character::isDigit)) return 0;
+        return Integer.parseInt(tail);
     }
 
     /**
