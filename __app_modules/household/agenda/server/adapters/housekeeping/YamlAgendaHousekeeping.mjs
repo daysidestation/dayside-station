@@ -356,7 +356,7 @@ export class YamlAgendaHousekeeping {
       itemTypes: this.itemTypes,
       people: this.people,
       programs: this.programStore ? this.programContext({ householdId, stepId, result, archive: archiveForRewrite, log }) : null,
-      occurrences: this.occurrences ? this.occurrenceContext({ householdId, result, log }) : null,
+      occurrences: this.occurrences ? this.occurrenceContext({ householdId, result, log, archive: archiveForRewrite }) : null,
       seriesModel: this.seriesModel ? this.seriesContext({ householdId, result, log }) : null,
       householdFiles: this.householdFiles({ householdId, stepId, result, archiveAt, log }),
       exists: (rel) => Boolean(getStats(resolve(rel))),
@@ -409,6 +409,24 @@ export class YamlAgendaHousekeeping {
         return archived;
       },
       /**
+       * Set one top-level key of a YAML map file, keeping every comment and the
+       * rest of the text (YAML.parseDocument): strict read, original archived
+       * first, atomic save. Null (nothing written) when it already holds `value`.
+       */
+      setYamlKey: (rel, key, value) => {
+        const full = resolve(rel);
+        const text = readTextFromPath(full);
+        const doc = YAML.parseDocument(text, { uniqueKeys: true });
+        if (doc.errors.length || !YAML.isMap(doc.contents)) throw failure('invalid_document', 'Malformed YAML', { field: rel });
+        if (JSON.stringify(doc.get(key)) === JSON.stringify(value)) return null;
+        doc.set(key, value);
+        archiveForRewrite(rel);
+        writeFileAtomic(full, doc.toString());
+        result.rewritten.push(rel);
+        log('rewrite', rel, Buffer.byteLength(text));
+        return { rewritten: rel };
+      },
+      /**
        * Rewrite a YAML file with `fn(document)`: strict read, original archived
        * first, atomic save. Null (nothing written) when `fn` changes nothing.
        */
@@ -438,10 +456,19 @@ export class YamlAgendaHousekeeping {
    * that has no file yet (a file already there refuses it as stale, so nothing
    * is ever overwritten) and records it as written.
    */
-  occurrenceContext({ householdId, result, log }) {
+  occurrenceContext({ householdId, result, log, archive }) {
     const repository = this.occurrences;
     return {
       get: (occurrenceId) => repository.get({ householdId, occurrenceId }),
+      /** Rewrite a date that has a file, at the version it was read at: archived first. */
+      update: async (occurrence) => {
+        const rel = `${occurrence.id.seriesId}/${occurrence.id.fileStem()}${LIST_FILE}`;
+        archive(rel);
+        await repository.save({ householdId, occurrence, expectedVersion: occurrence.version });
+        result.rewritten.push(rel);
+        log('rewrite', rel, null);
+        return rel;
+      },
       create: async (occurrence) => {
         await repository.save({ householdId, occurrence, expectedVersion: 0 });
         const rel = `${occurrence.id.seriesId}/${occurrence.id.fileStem()}${LIST_FILE}`;

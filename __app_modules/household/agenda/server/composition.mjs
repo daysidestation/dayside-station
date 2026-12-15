@@ -34,7 +34,7 @@ import {YamlSeriesRepository} from './adapters/yaml/YamlSeriesRepository.mjs';
 import {YamlJournal} from './adapters/yaml/YamlJournal.mjs';
 import {ApplyCommands} from './application/usecases/ApplyCommands.mjs';
 import {Undo} from './application/usecases/Undo.mjs';
-import {materializerOf} from './api/seriesCommands.mjs';
+import {YamlAgendaSettings} from './adapters/yaml/YamlAgendaSettings.mjs';
 
 /** Used when the caller wires no content sequences: every `next` source is refused. */
 const noSequences = {
@@ -128,10 +128,12 @@ export function createAgendaRuntime({
   // The series model (Phase 8): `agendas/<series>.yml`, the op journal and the commands over them.
   // Screens and the planner still read the program until the materializer flag says `series`.
   const seriesModel = new YamlSeriesRepository({pathForHousehold, assertWritable: ownership?.assertAgendaWritable});
+  const agendaSettings = new YamlAgendaSettings({pathForHousehold, logger});
   const journal = new YamlJournal({pathForHousehold, householdId, clock, logger});
   const applyCommands = new ApplyCommands({series: seriesModel, occurrences, journal, clock, serialization, logger});
   const seriesCommands = {
-    materializer: () => materializerOf(configService.getHouseholdAppConfig?.(householdId, 'agenda')),
+    // Read from agendas/config.yml as it is now: the cutover step sets it while the app runs.
+    materializer: () => agendaSettings.materializer(householdId),
     apply: applyCommands,
     undo: new Undo({series: seriesModel, occurrences, journal, serialization, applyCommands}),
   };

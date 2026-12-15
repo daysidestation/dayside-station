@@ -9,22 +9,23 @@
  * (`ctx.itemTypes.legacyParameters`), stamped with the item type and its
  * schema version.
  *
- * It writes only: a series that already has its file, or a date that already
- * has one (a launched or closed date), is left as it is and logged, so a
- * second run writes nothing. Passed dates are the closed occurrences'
- * business: facts start the day after the last date `history.yml` holds.
- * What the translation cannot carry is logged per series
+ * A series that already has its file is left as it is and logged. An open
+ * date that already has a file (a launched date, or one a series command
+ * wrote) takes the program's facts over its own (`mergeProgramFacts`: its
+ * one-off items, hidden items and display start are kept), archived first; a
+ * closed date is never touched. A second run writes nothing. Passed dates are
+ * the closed occurrences' business: facts start the day after the last date
+ * `history.yml` holds. What the translation cannot carry is logged per series
  * (`agenda.housekeeping.skip`, reason `not_carried`).
  *
- * Not in the step list yet: while screens read the program (materializer
- * `legacy`), the program keeps changing and these files would go stale. The
- * cutover registers it just before the flag step (PR 2 of Phase 8).
+ * Registered just before the flag step (Phase 8 cutover); from then on the
+ * program job keeps both in step with every program edit (SyncSeriesFromProgram).
  */
 import { Series } from '../../../domain/entities/Series.mjs';
 import { Occurrence } from '../../../domain/entities/Occurrence.mjs';
 import { OccurrenceId, isSeriesId } from '../../../domain/ids.mjs';
 import { LocalDate } from '../../../domain/value-objects/LocalDate.mjs';
-import { programToSeries } from '../../../domain/services/programToSeries.mjs';
+import { programToSeries, mergeProgramFacts } from '../../../domain/services/programToSeries.mjs';
 import { programCalendar } from '../../../../portable/meetingDay.mjs';
 
 const PROGRAM_SERIES = 'agenda-series/v2';
@@ -60,11 +61,18 @@ async function writeSeries(ctx, seriesId) {
   }
   for (const [date, plain] of translated.occurrences) {
     const id = OccurrenceId.of(seriesId, date);
-    if ((await ctx.occurrences.get(id)).version > 0) {
-      ctx.skip(`${seriesId}/${id.fileStem()}.yml`, 'date_file_exists', { seriesId, date });
+    const stored = await ctx.occurrences.get(id);
+    if (stored.version === 0) {
+      await ctx.occurrences.create(Occurrence.fromPlain(plain));
       continue;
     }
-    await ctx.occurrences.create(Occurrence.fromPlain(plain));
+    if (stored.isClosed) {
+      ctx.skip(`${seriesId}/${id.fileStem()}.yml`, 'date_closed', { seriesId, date });
+      continue;
+    }
+    const merged = mergeProgramFacts(stored.toPlain(), plain);
+    if (JSON.stringify(merged) === JSON.stringify(stored.toPlain())) continue;
+    await ctx.occurrences.update(Occurrence.fromPlain(merged, { version: stored.version }));
   }
 }
 
