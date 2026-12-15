@@ -14,7 +14,7 @@ const migration = (phase) => {
 };
 
 it('drops only the migration key, then archives and deletes migrations/', async () => {
-  h = await stepHarness(step);
+  h = await stepHarness(step, { facts: { migrationSettledAtBoot: true } });
   h.write('config.yml', CONFIG);
   migration('complete');
   const first = await h.run();
@@ -28,7 +28,7 @@ it('drops only the migration key, then archives and deletes migrations/', async 
 });
 
 it('a malformed config.yml fails the step and touches nothing', async () => {
-  h = await stepHarness(step);
+  h = await stepHarness(step, { facts: { migrationSettledAtBoot: true } });
   h.write('config.yml', 'enabled: [true\n');
   migration('complete');
   expect(await h.run()).toMatchObject({ outcome: 'failed', code: 'invalid_document' });
@@ -38,7 +38,7 @@ it('a malformed config.yml fails the step and touches nothing', async () => {
 });
 
 it('an unfinished migration is refused and nothing is touched', async () => {
-  h = await stepHarness(step);
+  h = await stepHarness(step, { facts: { migrationSettledAtBoot: true } });
   h.write('config.yml', CONFIG);
   migration('installed');
   expect(await h.run()).toMatchObject({ outcome: 'failed', code: 'migration_unfinished' });
@@ -47,7 +47,21 @@ it('an unfinished migration is refused and nothing is touched', async () => {
 });
 
 it('a household that never migrated is a no-op', async () => {
-  h = await stepHarness(step);
+  h = await stepHarness(step, { facts: { migrationSettledAtBoot: true } });
   h.write('config.yml', 'enabled: true\n');
   expect(await h.run()).toMatchObject({ outcome: 'noop', rewritten: [], deleted: [] });
+});
+
+it('refuses, touching nothing, when this process did not settle the migration at boot', async () => {
+  for (const facts of [{ migrationSettledAtBoot: false }, {}]) {
+    h = await stepHarness(step, { facts });
+    h.write('config.yml', CONFIG);
+    migration('complete');
+    expect(await h.run()).toMatchObject({ outcome: 'failed', code: 'migration_unsettled' });
+    expect(h.read('config.yml')).toBe(CONFIG);
+    expect(h.exists('migrations/series-a.json')).toBe(true);
+    expect(h.exists('_archive')).toBe(false);
+    h.cleanup();
+  }
+  h = await stepHarness(step);
 });

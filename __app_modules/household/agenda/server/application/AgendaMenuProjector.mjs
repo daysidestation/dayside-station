@@ -29,12 +29,17 @@ function menuTitle({plan, label, preview}) {
  */
 function seatParticipants(row, binding, entries) {
   const open = row.actions?.open;
-  if (!entries || !open || typeof open !== 'object') return;
+  if (!entries || !open || typeof open !== 'object') return null;
   const selection = binding?.participants;
   const chosen = selection?.mode === 'explicit'
     ? entries.filter(entry => selection.ids?.includes(entry.id))
     : entries;
+  // An app seats only active named people: an anonymous slot or an archived
+  // guest would be refused as an unknown participant, so none are sent.
+  const unseatable = chosen.find(entry => !entry.person || entry.active !== true);
+  if (unseatable) return unseatable.person ? 'inactive' : 'anonymous';
   row.actions.open = {...open, params: {...open.params, participants: chosen.map(entry => entry.runtimeId)}};
+  return null;
 }
 
 /** Projects plan-owned runtime references without placing setup or people in catalog metadata. */
@@ -48,7 +53,11 @@ export class AgendaMenuProjector {
   async participantEntries(plan) {
     if (!this.directory || !Array.isArray(plan.participants)) return null;
     try {
-      return await resolveParticipants({plan, directory: this.directory});
+      const entries = await resolveParticipants({plan, directory: this.directory});
+      return await Promise.all(entries.map(async entry => ({
+        ...entry,
+        active: entry.person ? (await this.directory.resolve({householdId: plan.household_id, person: entry.person}))?.active === true : false,
+      })));
     } catch (error) {
       this.logger.warn?.('agenda.projection.participants_unresolved', {planId: plan.plan_id, code: error.code ?? null, field: error.field ?? null});
       return null;
@@ -67,7 +76,8 @@ export class AgendaMenuProjector {
     let entries;
     const seat = async (row, binding) => {
       if (entries === undefined) entries = await this.participantEntries(plan);
-      seatParticipants(row, binding, entries);
+      const reason = seatParticipants(row, binding, entries);
+      if (reason) this.logger.info?.('agenda.projection.participants_not_seated', {planId: plan.plan_id, uid: row.metadata?.uid ?? null, reason});
     };
     for (const row of menu.items) {
       const item = byUid.get(row.metadata?.uid);

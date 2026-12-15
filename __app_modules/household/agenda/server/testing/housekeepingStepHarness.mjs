@@ -6,7 +6,7 @@ import {
 } from '#system/utils/FileIO.mjs';
 import { YamlAgendaHousekeeping } from '../adapters/housekeeping/YamlAgendaHousekeeping.mjs';
 
-export async function stepHarness(step) {
+export async function stepHarness(step, { facts } = {}) {
   const home = await createTempDir(path.join(tmpdir(), 'agenda-step-'));
   const root = path.join(home, 'agendas');
   ensureDir(root);
@@ -19,7 +19,7 @@ export async function stepHarness(step) {
     /** Runs the step on a fresh runner (no ledger skip), as a re-run after a crash would. */
     async run() {
       deleteFile(path.join(root, '_housekeeping.yml'));
-      const { ran } = await new YamlAgendaHousekeeping({ pathForHousehold: () => home, steps: [step], logger }).runPending({ householdId: 'h' });
+      const { ran } = await new YamlAgendaHousekeeping({ pathForHousehold: () => home, steps: [step], logger, facts }).runPending({ householdId: 'h' });
       return ran[0];
     },
     cleanup() { deleteDir(home); },

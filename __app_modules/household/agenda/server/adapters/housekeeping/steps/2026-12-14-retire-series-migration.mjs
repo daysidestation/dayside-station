@@ -6,7 +6,10 @@ const FINISHED = new Set(['complete', 'retired']);
  * key from the agenda config (so the next boot registers no menu alias and no
  * ownership guard), then archive and delete `migrations/` (its manifests,
  * review files and the source backups taken when it ran). Refuses, touching
- * nothing, while any manifest is not finished; a malformed config fails
+ * nothing, while any manifest is not finished, or while this process did not
+ * settle the migration from its manifest at boot (`facts.migrationSettledAtBoot`):
+ * such a process still reads the manifest on every agenda write, so deleting
+ * it would refuse those writes until a restart. A malformed config fails
  * strictly and is not rewritten.
  */
 export default {
@@ -19,6 +22,11 @@ export default {
       const phase = ctx.readJson(`migrations/${entry.name}`)?.phase;
       if (!FINISHED.has(phase)) {
         throw Object.assign(new Error('A migration is not finished'), { code: 'migration_unfinished', field: `migrations/${entry.name}` });
+      }
+    }
+    if ((config && Object.hasOwn(config, 'migration')) || manifests.length) {
+      if (ctx.facts?.migrationSettledAtBoot !== true) {
+        throw Object.assign(new Error('This process still reads the migration manifest'), { code: 'migration_unsettled', field: 'migrations' });
       }
     }
     if (config && Object.hasOwn(config, 'migration')) {

@@ -6,7 +6,8 @@
  * - remove(rel) copies to `_archive/<step-id>/<rel>`, checks that the copy has
  *   the same files with the same sizes, and only then deletes. A mismatch
  *   deletes nothing, logs `agenda.housekeeping.archive_mismatch` and fails the
- *   step, which is retried on the next pass.
+ *   step, which is retried on the next pass. An archive left by a run that
+ *   crashed mid-delete is accepted when it still holds every remaining file.
  * - A completed step is recorded in `_housekeeping.yml` and never runs again;
  *   a step re-run after a crash finds less to do and finishes.
  * - Archives older than ARCHIVE_RETENTION_DAYS (dated by the step's record)
@@ -56,12 +57,17 @@ function inventory(target) {
   return files;
 }
 
-function sameInventory(a, b) {
-  if (!a || !b || a.size !== b.size) return false;
-  for (const [rel, size] of a) {
-    if (b.get(rel) !== size) return false;
+/** Whether `copy` holds every file of `original` at the same size (it may hold more). */
+function covers(copy, original) {
+  if (!original || !copy) return false;
+  for (const [rel, size] of original) {
+    if (copy.get(rel) !== size) return false;
   }
   return true;
+}
+
+function sameInventory(a, b) {
+  return Boolean(a && b && a.size === b.size && covers(b, a));
 }
 
 const totalBytes = (files) => [...files.values()].reduce((sum, size) => sum + Math.max(size, 0), 0);
@@ -74,8 +80,9 @@ export class YamlAgendaHousekeeping {
    * @param {() => Date} [deps.clock]
    * @param {object} [deps.logger]
    * @param {{copyDirectory?: Function, copyFile?: Function}} [deps.io]  archive copies (tests inject faults)
+   * @param {object} [deps.facts]  what this process knows that a step may need (`migrationSettledAtBoot`)
    */
-  constructor({ pathForHousehold, steps, clock = () => new Date(), logger = console, io = {} }) {
+  constructor({ pathForHousehold, steps, clock = () => new Date(), logger = console, io = {}, facts = {} }) {
     if (typeof pathForHousehold !== 'function' || !Array.isArray(steps)) {
       throw new Error('YamlAgendaHousekeeping requires pathForHousehold and steps');
     }
@@ -92,6 +99,7 @@ export class YamlAgendaHousekeeping {
     this.logger = logger;
     this.copyDirectory = io.copyDirectory ?? copyDirectoryOnce;
     this.copyFile = io.copyFile ?? copyFileOnce;
+    this.facts = Object.freeze({ ...facts });
     this.running = null;
   }
 
@@ -183,10 +191,17 @@ export class YamlAgendaHousekeeping {
       const original = inventory(source);
       if (!original) return null;
       const destination = path.join(root, ARCHIVE, stepId, rel);
-      if (original.has('') && original.size === 1) this.copyFile(source, destination);
-      else this.copyDirectory(source, destination);
+      // An archive already there was made, whole, by an earlier run of this step
+      // (the copy is staged and renamed into place) that then crashed part-way
+      // through the delete. It must still hold everything that remains; a fresh
+      // copy must match the original exactly.
+      const existed = Boolean(getStats(destination));
+      if (!existed) {
+        if (original.has('') && original.size === 1) this.copyFile(source, destination);
+        else this.copyDirectory(source, destination);
+      }
       const copy = inventory(destination);
-      if (!sameInventory(original, copy)) {
+      if (!(existed ? covers(copy, original) : sameInventory(original, copy))) {
         this.logger.error?.('agenda.housekeeping.archive_mismatch', { stepId, path: rel, files: original.size, copied: copy?.size ?? 0 });
         throw failure('archive_mismatch', 'Archive copy does not match the original', { field: rel });
       }
@@ -231,6 +246,7 @@ export class YamlAgendaHousekeeping {
           throw failure('invalid_document', 'Malformed JSON', { field: rel });
         }
       },
+      facts: this.facts,
       archive,
       /** Archive, verify, then delete `rel`. Null when it is already gone. */
       remove: (rel) => {

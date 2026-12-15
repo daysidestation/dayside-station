@@ -43,7 +43,7 @@ function fakeDirectory(participants) {
   return {
     async resolve({ person }) {
       const ref = `${person.kind}:${person.id}`;
-      return known.has(ref) ? { display: { name: displayName(ref), avatar: null } } : null;
+      return known.has(ref) ? { display: { name: displayName(ref), avatar: null }, active: true } : null;
     },
   };
 }

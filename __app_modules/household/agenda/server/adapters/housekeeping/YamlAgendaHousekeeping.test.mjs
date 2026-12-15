@@ -88,6 +88,28 @@ describe('YamlAgendaHousekeeping', () => {
     expect(existsSync(path.join(root, 'junk'))).toBe(false);
   });
 
+  it('a crash part-way through deleting a folder resumes against the archive it already made', async () => {
+    write('junk/a.yml', 'a: 1\n');
+    write('junk/deep/b.yml', 'b: 22\n');
+    cpSync(path.join(root, 'junk'), path.join(root, '_archive/2030-01-06-remove-junk/junk'), { recursive: true });
+    rmSync(path.join(root, 'junk/deep'), { recursive: true });
+    const { ran } = await runner([removeStep('2030-01-06-remove-junk', 'junk')]).runPending({ householdId: 'h' });
+    expect(ran[0]).toMatchObject({ outcome: 'done', deleted: ['junk'] });
+    expect(existsSync(path.join(root, 'junk'))).toBe(false);
+    expect(readFileSync(path.join(root, '_archive/2030-01-06-remove-junk/junk/deep/b.yml'), 'utf8')).toBe('b: 22\n');
+  });
+
+  it('an existing archive that lacks a remaining file, or holds it at another size, deletes nothing', async () => {
+    write('junk/a.yml', 'a: 1\n');
+    write('_archive/2030-01-06-remove-junk/junk/other.yml', 'x: 1\n');
+    const missing = await runner([removeStep('2030-01-06-remove-junk', 'junk')]).runPending({ householdId: 'h' });
+    expect(missing.ran[0]).toMatchObject({ outcome: 'failed', code: 'archive_mismatch' });
+    write('_archive/2030-01-06-remove-junk/junk/a.yml', 'a: 12345\n');
+    const resized = await runner([removeStep('2030-01-06-remove-junk', 'junk')]).runPending({ householdId: 'h' });
+    expect(resized.ran[0]).toMatchObject({ outcome: 'failed', code: 'archive_mismatch' });
+    expect(readFileSync(path.join(root, 'junk/a.yml'), 'utf8')).toBe('a: 1\n');
+  });
+
   it('refuses a path that escapes agendas/', async () => {
     writeFileSync(path.join(home, 'outside.yml'), 'keep: true\n');
     for (const rel of ['../outside.yml', '/etc/passwd', 'a/../../outside.yml', '_archive', '_housekeeping.yml', '']) {
@@ -128,6 +150,14 @@ describe('YamlAgendaHousekeeping', () => {
     expect(ran.map((r) => r.outcome)).toEqual(['noop', 'done']);
     expect(readFileSync(path.join(root, 'config.yml'), 'utf8')).toBe('enabled: true\n');
     expect(readFileSync(path.join(root, '_archive/2030-01-06-drop/config.yml'), 'utf8')).toBe('enabled: true\nextra: 1\n');
+  });
+
+  it('hands each step the runner facts, frozen', async () => {
+    let seen;
+    const step = { id: '2030-01-06-facts', describe: 'test', run: (ctx) => { seen = ctx.facts; return { outcome: 'noop' }; } };
+    await runner([step], { facts: { migrationSettledAtBoot: true } }).runPending({ householdId: 'h' });
+    expect(seen).toEqual({ migrationSettledAtBoot: true });
+    expect(Object.isFrozen(seen)).toBe(true);
   });
 
   it('does nothing for a household with no agendas folder', async () => {

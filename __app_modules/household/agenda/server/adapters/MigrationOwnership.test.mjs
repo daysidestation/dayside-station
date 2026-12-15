@@ -41,6 +41,7 @@ describe('migration ownership', () => {
       expect(() => ownership.assertLegacyWritable({ kind: 'menu', id: 'list-a' })).toThrow(expect.objectContaining({ code: 'resource_moved' }));
     }
     expect(ownership.read().phase).toBe('complete');
+    expect(ownership.settledAtBoot).toBe(true);
     expect(info).toEqual([['agenda.ownership.retired', { seriesId: SERIES, phase: 'complete' }]]);
   });
 
@@ -62,11 +63,13 @@ describe('migration ownership', () => {
     const manifestPath = writeMigration('installed');
     const ownership = createMigrationOwnership({ manifestPath, aliases, householdId: HOUSEHOLD });
     expect(() => ownership.assertAgendaWritable({ seriesId: SERIES })).toThrow(expect.objectContaining({ code: 'resource_moved' }));
+    expect(ownership.settledAtBoot).toBe(false);
   });
 
   it('an unreadable manifest at boot keeps today\'s guarded behaviour instead of failing the boot', () => {
     dir = mkdtempSync(path.join(tmpdir(), 'agenda-ownership-'));
     const ownership = createMigrationOwnership({ manifestPath: path.join(dir, 'missing.json'), aliases, householdId: HOUSEHOLD });
     expect(() => ownership.assertAgendaWritable({ seriesId: SERIES })).toThrow();
+    expect(ownership.settledAtBoot).toBe(false);
   });
 });

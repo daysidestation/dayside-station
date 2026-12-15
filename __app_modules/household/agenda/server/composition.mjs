@@ -51,14 +51,18 @@ function createProgramRuntime({
  * household's `agenda.program_jobs`), so a dev backend on a shared data tree
  * writes nothing in the background. Returns { booted, stop } or null.
  */
-function startProgramJobs({enabled, scheduler, householdId, programRuntime, playability, clock, logger, pathForHousehold}) {
+function startProgramJobs({enabled, scheduler, householdId, programRuntime, playability, clock, logger, pathForHousehold, ownership}) {
   if (enabled !== true || !scheduler) {
     logger.info?.('agenda.program.jobs_off', {reason: enabled === true ? 'no scheduler' : 'program_jobs is not on'});
     return null;
   }
   // Housekeeping changes live data, so it runs only where the jobs run.
   const housekeeping = new RunHousekeeping({
-    housekeeping: new YamlAgendaHousekeeping({pathForHousehold, steps: housekeepingSteps, clock, logger}),
+    housekeeping: new YamlAgendaHousekeeping({
+      pathForHousehold, steps: housekeepingSteps, clock, logger,
+      // With no migration guard there is no manifest to keep; otherwise only a guard that settled it at boot lets it go.
+      facts: {migrationSettledAtBoot: ownership ? ownership.settledAtBoot === true : true},
+    }),
     logger,
   });
   const jobs = new ProgramJobs({
@@ -127,6 +131,7 @@ export function createAgendaRuntime({
     clock,
     logger,
     pathForHousehold,
+    ownership,
   });
   programRuntime.jobs = jobs;
   // Identity asks this before purging a guest; identity never imports Agenda.

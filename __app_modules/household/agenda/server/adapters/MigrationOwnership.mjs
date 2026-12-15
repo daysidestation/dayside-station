@@ -40,6 +40,8 @@ function finishedOwnership({ state, aliases, logger }) {
   });
   logger?.info?.('agenda.ownership.retired', { seriesId: state.seriesId, phase: state.phase });
   return {
+    // This process settled the migration from the manifest at boot and never reads it again.
+    settledAtBoot: true,
     aliases: resourceAliases,
     read: () => structuredClone(state),
     assertLegacyWritable({
@@ -102,6 +104,8 @@ export function createMigrationOwnership({
   });
   const manages = seriesId => aliases.some(a => a.canonicalContentId === `agenda:${seriesId}`);
   return {
+    // Unfinished or unreadable at boot: every check reads the manifest, so it must stay.
+    settledAtBoot: false,
     aliases: resourceAliases,
     read,
     assertLegacyWritable({

@@ -161,6 +161,21 @@ describe('the jobs that keep program series written', () => {
     expect(readdirSync(seriesDir('weekly'))).toEqual(weeklyBefore);
   });
 
+  it('retires a finished migration only when this process settled it at boot', async () => {
+    const seed = () => {
+      writeFileSync(join(dir, 'agendas', 'config.yml'), 'enabled: true\nmigration:\n  series_id: midweek\nprogram_jobs: true\n');
+      mkdirSync(join(dir, 'agendas', 'migrations'), { recursive: true });
+      writeFileSync(join(dir, 'agendas', 'migrations', 'midweek.json'), JSON.stringify({ phase: 'complete' }));
+    };
+    seed();
+    await runtimeWith({ programJobs: true, ownership: { settledAtBoot: false, assertAgendaWritable() {} } }).program.jobs.booted;
+    expect(logs).toContainEqual(expect.objectContaining({ event: 'agenda.housekeeping.step_failed', data: expect.objectContaining({ stepId: '2026-12-14-retire-series-migration', code: 'migration_unsettled' }) }));
+    expect(existsSync(join(dir, 'agendas', 'migrations', 'midweek.json'))).toBe(true);
+    logs = [];
+    await runtimeWith({ programJobs: true, ownership: { settledAtBoot: true, assertAgendaWritable() {} } }).program.jobs.booted;
+    expect(existsSync(join(dir, 'agendas', 'migrations'))).toBe(false);
+  });
+
   it('logs a failing series and goes on, never throwing into the scheduler', async () => {
     writeFileSync(join(seriesDir('midweek'), 'program.yml'), 'rows: [');
     const runtime = runtimeWith({ programJobs: true });
