@@ -29,6 +29,9 @@ import { LibbyStreamGateway } from '#adapters/content/media/libby/LibbyStreamGat
 import { WebSocketEventBus } from '#adapters/eventbus/WebSocketEventBus.mjs';
 import { createDeviceStartStatusService, stopDeviceStartStatusService } from './modules/deviceStartStatus.mjs';
 import { createHomeAssistantBridgeModule } from './modules/homeAssistantBridge.mjs';
+import { TriggerDispatchService } from '../../../__capabilities/device-dispatch/server/application/TriggerDispatchService.mjs';
+import express from 'express';
+import request from 'supertest';
 import { createPlaybackRiskMemory, createPlaybackReadOperations } from '../../../__capabilities/playback/server/composition/content-api.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -539,17 +542,37 @@ const contracts = [
     id: 'home-assistant-bridge.bus-broadcasts-reach-the-stream',
     async verify() {
       // The bridge hears trigger:* only through subscribePattern, which
-      // WebSocketEventBus has and the in-memory EventBusImpl does not; a
-      // broadcast must reach a paired HA's stream through the real bus.
+      // WebSocketEventBus has and the in-memory EventBusImpl does not. Real
+      // TriggerDispatchService (fakes only at wake-and-load) on the real bus:
+      // a dispatch reaches a paired HA's stream as a trigger event, and HA's
+      // own press comes back with transport home-assistant and is dropped.
       const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'ha-bridge-composition-'));
       const eventBus = new WebSocketEventBus({ logger: logger() });
       eventBus._testSetServerAttached();
+      let now = 1_000_000;
+      const emitted = [];
+      const wakeAndLoadService = { execute: vi.fn(async () => ({ ok: true })) };
+      const triggerDispatchService = new TriggerDispatchService({
+        createDispatchId: () => 'dispatch-contract',
+        scheduler: { after: () => () => {} },
+        config: {
+          nfc: {
+            locations: { livingroom: { target: 'livingroom-tv', action: 'play-next', auth_token: null, defaults: {} } },
+            tags: { '838e6806': { global: { plex: '620707' }, overrides: {} } },
+          },
+        },
+        contentIdResolver: { resolve: (id) => (/^plex:/.test(id) ? { source: 'plex' } : null) },
+        wakeAndLoadService,
+        broadcast: (message) => { emitted.push(message); eventBus.broadcast(message.topic, message); },
+        logger: logger(),
+        clock: () => now,
+      });
       const timers = [];
       const module = createHomeAssistantBridgeModule({
         configService: {
           reloadHouseholdAppConfig: () => ({
             gates: [{ id: 'g.one', subject: { kind: 'learner', id: 'user_4' }, name: 'One' }],
-            triggers: [{ location: 'livingroom', type: 'nfc', value: '04a1', name: 'Tag', outbound: true }],
+            triggers: [{ location: 'livingroom', type: 'nfc', value: '838e6806', name: 'Tag', inbound: true, outbound: true }],
           }),
           getHouseholdAppConfigPath: () => path.join(directory, 'home-assistant-bridge.yml'),
           getHouseholdPath: (relative, hid) => path.join(directory, hid, relative),
@@ -560,24 +583,46 @@ const contracts = [
           getCurrentGates: async () => ({ currentRevision: 1, definitions: [{ id: 'g.one' }], items: [] }),
           listSubjects: async () => [],
         },
-        triggerDispatchService: { handleEvent: async () => ({}) },
+        triggerDispatchService,
         getTriggerConfig: () => ({}),
-        scheduler: { after: (_ms, task) => { timers.push(task); return () => {}; }, every: () => () => {} },
+        scheduler: { after: (ms, task) => { if (ms < 1_000) timers.push(task); return () => {}; }, every: () => () => {} },
+        clock: { now: () => now },
         logger: logger(),
       });
+      const app = express();
+      app.use(express.json());
+      app.use((req, _res, next) => { req.householdId = 'home'; req.user = { roles: ['admin'] }; next(); });
+      app.use('/api/v1/home-assistant', module.router);
       const frames = [];
       module.hub.attach({ writeHead() {}, write: text => frames.push(text), on() {}, off() {}, end() {} }, { hid: 'home', pairingId: 'p1' });
+      const settle = () => new Promise(resolve => setImmediate(resolve));
+      const of = type => frames.filter(f => f.includes(`event: ${type}\n`)).map(f => JSON.parse(f.split('data: ')[1]));
+      expect(eventBus.getSubscriberCount('state-gates')).toBe(1);
       try {
-        eventBus.broadcast('trigger:livingroom:nfc', { topic: 'trigger:livingroom:nfc', value: '04a1', ok: true, type: 'trigger.fired' });
+        expect((await triggerDispatchService.handleTrigger('livingroom', 'nfc', '838e6806')).ok).toBe(true);
+        await settle();
+        expect(of('trigger')).toEqual([expect.objectContaining({ uniqueId: 'trigger__livingroom__nfc__838e6806' })]);
+
+        now += 60_000; // past the dispatch debounce
+        const { body: { code } } = await request(app).post('/api/v1/home-assistant/admin/pairings/code').expect(200);
+        const { body: { token } } = await request(app).post('/api/v1/home-assistant/pair').send({ code, label: 'HA' }).expect(200);
+        await request(app).post('/api/v1/home-assistant/triggers/trigger__livingroom__nfc__838e6806').set('Authorization', `Bearer ${token}`).expect(202);
+        for (let i = 0; i < 20 && emitted.filter(m => m.type === 'trigger.fired').length < 2; i += 1) await settle();
+        expect(emitted.filter(m => m.type === 'trigger.fired')[1]).toMatchObject({ ok: true, transport: 'home-assistant', topic: 'trigger:livingroom:nfc' });
+        await settle();
+        expect(of('trigger')).toHaveLength(1);
+
         eventBus.broadcast('state-gates', { transitionId: 'state-gates:home:1', kind: 'GateStateChanged', payload: { gateId: 'g.one', subject: { kind: 'learner', id: 'user_4' } } });
-        await new Promise(resolve => setImmediate(resolve));
-        for (const task of timers.splice(0)) await task();
-        expect(frames.filter(f => f.includes('event: trigger\n'))).toHaveLength(1);
-        expect(frames.filter(f => f.includes('event: state\n'))).toHaveLength(1);
+        await settle();
+        for (const task of timers.splice(0)) task();
+        await settle();
+        expect(of('state')).toHaveLength(1);
       } finally {
         module.dispose();
         fs.rmSync(directory, { recursive: true, force: true });
       }
+      // The pattern subscription has no count API on the bus; the topic one does.
+      expect(eventBus.getSubscriberCount('state-gates')).toBe(0);
     },
   },
   {

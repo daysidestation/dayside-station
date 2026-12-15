@@ -21,6 +21,9 @@
  * is one run of non-space characters, so `Bearer`, `Basic …` and
  * `Bearer a b` are all 401. HEAD /stream answers 200 without attaching.
  *
+ * A state-gates POLICY_UNAVAILABLE (no usable policy) is 503 with its code,
+ * logged as a warning rather than an unexpected error.
+ *
  * /pair allows 5 attempts a minute per IP. That limiter is defense in depth
  * only: with `trust proxy`, req.ip comes from X-Forwarded-For and is spoofable
  * on the LAN. The control is the code itself: 8 characters, single use, valid
@@ -152,6 +155,13 @@ export function createHomeAssistantRouter({ bridge, pairingsFor, hub, now, logge
     }
   }));
 
+  // State Gates with no usable policy is an expected outage (the admin fixes
+  // the policy), not a crash: answer 503 and log a warning without a stack.
+  router.use(HA_PATHS, (error, req, res, next) => {
+    if (error?.code !== 'POLICY_UNAVAILABLE' || res.headersSent) return next(error);
+    logger?.warn?.('home-assistant.state-gates.unavailable', { householdId: req.householdId, path: req.originalUrl.split('?')[0], code: error.code });
+    res.status(503).json({ error: 'State Gates policy is unavailable', code: error.code });
+  });
   router.use(HA_PATHS, errorHandlerMiddleware({ shape: 'string' }));
   return router;
 }

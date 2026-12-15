@@ -14,7 +14,7 @@ function emptyStore() {
   return { verify: vi.fn(async () => null), touch: vi.fn(async () => {}), redeem: vi.fn(async () => { throw named('AuthorizationError', 'Pairing code is not valid', { code: 'PAIRING_CODE_INVALID' }); }) };
 }
 
-function make({ bridge = {}, pairings = {}, hub = {}, clock = { t: 1_000_000 } } = {}) {
+function make({ bridge = {}, pairings = {}, hub = {}, clock = { t: 1_000_000 }, logger = undefined } = {}) {
   const stores = {
     home: {
       verify: vi.fn(async token => (token === TOKEN ? PAIRING : null)),
@@ -39,6 +39,7 @@ function make({ bridge = {}, pairings = {}, hub = {}, clock = { t: 1_000_000 } }
       ...hub,
     },
     now: () => clock.t,
+    ...(logger ? { logger } : {}),
   };
   const app = express();
   app.use(express.json());
@@ -97,11 +98,16 @@ describe('HA router: reads', () => {
     expect(deps.bridge.state).toHaveBeenCalledWith('home');
   });
 
-  it('passes a 503 from state gates through', async () => {
+  it('answers an unavailable state-gates policy as an expected 503, logged without a stack', async () => {
     const unavailable = named('StateGatesApplicationError', 'State Gates policy is unavailable', { code: 'POLICY_UNAVAILABLE', status: 503 });
-    const { app } = make({ bridge: { state: vi.fn(async () => { throw unavailable; }) } });
-    const r = await request(app).get('/state').set(auth).expect(503);
-    expect(r.body.code).toBe('POLICY_UNAVAILABLE');
+    const logger = { warn: vi.fn(), error: vi.fn() };
+    const { app } = make({ logger, bridge: { state: vi.fn(async () => { throw unavailable; }), manifest: vi.fn(async () => { throw unavailable; }) } });
+    for (const route of ['/state', '/manifest']) {
+      const r = await request(app).get(route).set(auth).expect(503);
+      expect(r.body).toEqual({ error: 'State Gates policy is unavailable', code: 'POLICY_UNAVAILABLE' });
+    }
+    expect(logger.warn).toHaveBeenCalledWith('home-assistant.state-gates.unavailable', { householdId: 'home', path: '/state', code: 'POLICY_UNAVAILABLE' });
+    expect(logger.warn.mock.calls[0][1]).not.toHaveProperty('stack');
   });
 
   it('attaches the stream with the household, pairing and Last-Event-ID', async () => {

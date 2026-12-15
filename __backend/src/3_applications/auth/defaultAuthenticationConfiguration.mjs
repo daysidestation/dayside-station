@@ -127,6 +127,12 @@ export function withApprovalsAuthenticationConfiguration(configuration = {}) {
  * Assistant sends its pairing token and no fleet device header, so the gate's
  * `device_routes` exemption would never apply, and the HA router checks the
  * bearer itself (401 HA_TOKEN_INVALID).
+ *
+ * Unmapped means this gate does nothing for those paths: the HA router's
+ * bearer check is the only control on them. Anyone adding to HA_PATHS (or any
+ * non-admin route in homeAssistantRouter.mjs) must keep it behind
+ * `requirePairing`; /pair alone is open, and it is rate limited and needs a
+ * single-use code an admin created.
  */
 export function withHomeAssistantBridgeAuthenticationConfiguration(configuration = {}) {
   return withCapabilityRoutes(configuration, { app: 'home-assistant', routes: ['home-assistant/admin/*'], roleIds: ['admin'] });
