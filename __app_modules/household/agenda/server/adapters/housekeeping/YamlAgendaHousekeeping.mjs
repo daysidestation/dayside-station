@@ -9,10 +9,12 @@
  *   step, which is retried on the next pass. An archive left by a run that
  *   crashed mid-delete is accepted when it still holds every remaining file.
  * - A rewrite archives the file first too. An archive already there (a run that
- *   stopped after archiving, before or during the rewrite) is accepted when it
- *   is byte-identical to the live file; otherwise the live file, which the step
- *   would still change, is copied over it, verified byte for byte, and only then
- *   rewritten. Nothing is written over a live file without a verified archive.
+ *   stopped after archiving, before or during the rewrite) is accepted when the
+ *   newest one is byte-identical to the live file; otherwise the live file, which
+ *   the step would still change, is archived BESIDE it as `<name>.1`, `.2`, …
+ *   (verified byte for byte), and only then rewritten. No archive is ever
+ *   replaced, so the true original survives, and nothing is written over a live
+ *   file without a verified archive.
  * - A completed step is recorded in `_housekeeping.yml` and never runs again;
  *   a step re-run after a crash finds less to do and finishes.
  * - Archives older than ARCHIVE_RETENTION_DAYS (dated by the step's record)
@@ -228,16 +230,25 @@ export class YamlAgendaHousekeeping {
       this.logger.error?.('agenda.housekeeping.archive_mismatch', { stepId, path: rel, files, copied });
       return failure('archive_mismatch', 'Archive copy does not match the original', { field: rel });
     };
+    /** The archives of one file, oldest first: `<name>`, then `<name>.1`, `<name>.2`, … */
+    const archivesOf = (destination) => {
+      const found = [];
+      for (let n = 0; getStats(n ? `${destination}.${n}` : destination); n += 1) found.push(n ? `${destination}.${n}` : destination);
+      return found;
+    };
     /**
-     * Copy the live file over an archive left by a run that stopped before its
-     * rewrite: staged beside it, verified byte for byte, then renamed into place.
+     * Archive the live file beside the archives a run that stopped before its
+     * rewrite left: staged, verified byte for byte, then renamed to the next free
+     * number. An earlier archive is never replaced.
      */
     const rearchive = (source, destination, rel, bytes) => {
+      const next = `${destination}.${archivesOf(destination).length}`;
       const staged = `${destination}.rearchive-${process.pid}-${Date.now()}`;
       try {
         this.copyFile(source, staged);
         if (!sameBytes(source, staged)) throw mismatch(rel, 1, getStats(staged) ? 1 : 0);
-        renameFile(staged, destination, { durable: true });
+        if (getStats(next)) throw mismatch(rel, 1, 0);
+        renameFile(staged, next, { durable: true });
       } finally {
         if (getStats(staged)) deleteFile(staged);
       }
@@ -255,9 +266,9 @@ export class YamlAgendaHousekeeping {
       const archivedTo = `${ARCHIVE}/${stepId}/${archiveRel}`;
       if (rewrite && original.has('') && original.size === 1 && getStats(destination)) {
         // An earlier run archived this file and stopped before (or during) its
-        // rewrite. The live file is the one to keep: accept the archive when it is
-        // the same bytes, else archive the live file over it.
-        if (!sameBytes(source, destination)) rearchive(source, destination, rel, totalBytes(original));
+        // rewrite. Accept the newest archive when it is the same bytes as the live
+        // file, else archive the live file beside the earlier ones.
+        if (!sameBytes(source, archivesOf(destination).at(-1))) rearchive(source, destination, rel, totalBytes(original));
         result.archived.push(rel);
         log('archive', rel, totalBytes(original));
         return { archivedTo, bytes: totalBytes(original), files: 1 };

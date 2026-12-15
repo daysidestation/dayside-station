@@ -133,6 +133,7 @@ it('a run that stops after archiving the program, before its rewrite, finishes o
   rig.store.writeProgram = writeProgram;
   expect(rig.exists(`agendas/_archive/${step.id}/series/${SERIES}/program.yml`)).toBe(true);
   expect(rig.read(DEFINITION)).toBe(definition());
+  const first = rig.read(`agendas/_archive/${step.id}/series/${SERIES}/program.yml`);
 
   // The planner saves the program in between: the archive no longer matches it.
   const joined = [...people(), { id: 'user-child-2', person: { kind: 'user', id: 'child-2' } }];
@@ -140,7 +141,9 @@ it('a run that stops after archiving the program, before its rewrite, finishes o
   const live = rig.read(PROGRAM);
   const rerun = await rig.run();
   expect(rerun.outcome).toBe('done');
-  expect(rig.read(`agendas/_archive/${step.id}/series/${SERIES}/program.yml`)).toBe(live);
+  // The first archive is kept; the live program is archived beside it.
+  expect(rig.read(`agendas/_archive/${step.id}/series/${SERIES}/program.yml`)).toBe(first);
+  expect(rig.read(`agendas/_archive/${step.id}/series/${SERIES}/program.yml.1`)).toBe(live);
   const program = (await rig.store.readProgram(rig.ids(SERIES))).document;
   expect(program.rows.game.setup.settings.per_person).toEqual({ 'user-parent-1': 'planner', 'user-child-1': 'image' });
   expect(yaml.load(rig.read(DEFINITION))).toEqual({ rounds: 2, named: named() });

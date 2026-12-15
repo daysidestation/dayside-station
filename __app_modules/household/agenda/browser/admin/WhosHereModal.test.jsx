@@ -122,6 +122,20 @@ describe("Who's here", () => {
     await waitFor(() => expect(personLine(dialog, 'Grandpa Joe')).toBeTruthy());
   });
 
+  it('a new guest whose name the directory gives to someone already here is a different guest, numbered', async () => {
+    // Tonight's list has guest grandpa-joe, whom this planner's directory does not show yet.
+    const server = plannerWith((program) => ({
+      ...program,
+      people: [...program.people, { id: 'g1', person: { kind: 'guest', id: 'grandpa-joe' }, on: [TONIGHT] }],
+    }));
+    const dialog = await openWhosHere();
+    await search(dialog, 'Grandpa Joe');
+    fireEvent.click(await within(dialog).findByText('Add "Grandpa Joe" as a guest'));
+    await waitFor(() => expect(sentCommands(server)).toHaveLength(1));
+    expect(server.requests.filter(([kind]) => kind === 'createGuest').map(([, guest]) => guest)).toEqual([{ name: 'Grandpa Joe' }, { name: 'Grandpa Joe 2' }]);
+    expect(sentCommands(server)[0]).toEqual(expect.objectContaining({ type: 'add-person', person: { kind: 'guest', id: 'grandpa-joe-2' } }));
+  });
+
   it('offers no new guest for a name already in the directory', async () => {
     plannerWith();
     const dialog = await openWhosHere();

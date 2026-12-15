@@ -7,7 +7,9 @@
  *
  * - `edit` (saving): any invalid value or unknown key is refused. The set is returned as given.
  * - `launch`: an invalid value falls back to its default and is listed in
- *   `degraded`; with no default it is refused. An unknown key is dropped and
+ *   `degraded`. With no default, an item value is refused, and a per-person value
+ *   is dropped and listed: that person then has no value, and the item type gives
+ *   them what it gives anyone without one (a stale setting never stops a launch). An unknown key is dropped and
  *   listed. Missing keys take their defaults (not listed). With `participants`,
  *   the per-person values are exactly those people's.
  *
@@ -53,7 +55,7 @@ function isValid(spec, value) {
 }
 
 /** One `{key: value}` map checked against `fields`; `field` is the path prefix. */
-function checkValues(fields, values, field, mode, degraded) {
+function checkValues(fields, values, field, mode, degraded, {dropWithoutDefault = false} = {}) {
   const out = {};
   for (const [key, value] of Object.entries(values)) {
     if (value === UNSET) continue;
@@ -66,6 +68,10 @@ function checkValues(fields, values, field, mode, degraded) {
     }
     if (isValid(spec, value)) {
       out[key] = value;
+      continue;
+    }
+    if (mode === 'launch' && !hasDefault(spec) && dropWithoutDefault) {
+      degraded.push({ field: path, value, reason: 'invalid_value' });
       continue;
     }
     if (mode === 'edit' || !hasDefault(spec)) throw refuse(path, value, `Invalid value for parameter "${key}"`);
@@ -99,7 +105,7 @@ export function validateParameters(schema, set, { mode, participants } = {}) {
   const perParticipant = {};
   for (const ref of people) {
     const values = input.perParticipant[ref] || {};
-    perParticipant[ref] = checkValues(personFields, values, `parameters.perParticipant.${ref}`, mode, degraded);
+    perParticipant[ref] = checkValues(personFields, values, `parameters.perParticipant.${ref}`, mode, degraded, { dropWithoutDefault: true });
   }
 
   const parameters = ParameterSet.from({

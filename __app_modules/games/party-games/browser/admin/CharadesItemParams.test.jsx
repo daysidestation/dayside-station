@@ -90,6 +90,17 @@ it('shows an unknown id as "Unknown person" and never renders ids', () => {
   expect(onChange).toHaveBeenLastCalledWith({ participants: ['learner-a', 'guest_1111'] });
 });
 
+it('a new guest with the name of a guest already selected is someone else: numbered, never merged into them', async () => {
+  // The directory answers a repeated name with the guest it has (Visitor One is already selected).
+  directory.createGuest = vi.fn(async name => name === 'Visitor One' ? guest('guest_1111', name) : guest('visitor-one-2', name));
+  const { onChange } = renderEditor({ participants: ['learner-a', 'guest_1111'] });
+  fireEvent.click(within(openAdd()).getByRole('option', { name: 'New guest…' }));
+  fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Visitor One' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+  await waitFor(() => expect(onChange).toHaveBeenLastCalledWith({ participants: ['learner-a', 'guest_1111', 'visitor-one-2'] }));
+  expect(directory.createGuest.mock.calls.map(([name]) => name)).toEqual(['Visitor One', 'Visitor One 2']);
+});
+
 it('creates a named guest from "New guest…" and selects them', async () => {
   directory.createGuest = vi.fn(async name => guest('guest_new', name));
   const { onChange } = renderEditor({ participants: ['learner-a'] });

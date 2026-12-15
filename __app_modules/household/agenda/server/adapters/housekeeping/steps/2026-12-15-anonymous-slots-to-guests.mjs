@@ -1,5 +1,6 @@
 import { ParticipantRef } from '../../../../portable/ParticipantRef.mjs';
 import { changed, rekeyList, rekeyProgramRows } from './peopleReferences.mjs';
+import { guestNameCandidate } from '../../../../../../../__capabilities/household-identity/portable/distinctGuest.mjs';
 
 const UNNAMED = 'Guest';
 // A directory that hands back one guest whatever the name would loop forever.
@@ -26,7 +27,7 @@ function seriesNamer(guestFor) {
       if (seatGuests.has(seat.id)) return seatGuests.get(seat.id);
       const base = typeof seat.name === 'string' && seat.name.trim() ? seat.name.trim() : UNNAMED;
       for (let count = 1; count <= MAX_CANDIDATES; count += 1) {
-        const name = count === 1 ? base : `${base} ${count}`;
+        const name = guestNameCandidate(base, count);
         if (usedNames.has(name.toLowerCase())) continue;
         usedNames.add(name.toLowerCase());
         const ref = ParticipantRef.of('guest', await guestFor(name));

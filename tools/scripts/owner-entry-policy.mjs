@@ -531,6 +531,7 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__capabilities/content-catalog/portable/list-structure.mjs': 'domain',
   '__capabilities/content-catalog/portable/participant-launch.mjs': 'domain',
   '__capabilities/household-identity/portable/participants.mjs': 'domain',
+  '__capabilities/household-identity/portable/distinctGuest.mjs': 'domain',
   '__capabilities/content-catalog/server/participant-launch.mjs': 'application',
   '__app_modules/household/agenda/portable/planEdits.mjs': 'domain',
   '__app_modules/household/agenda/server/content.mjs': 'composition',
