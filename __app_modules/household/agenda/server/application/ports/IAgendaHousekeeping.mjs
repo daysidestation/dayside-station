@@ -1,11 +1,12 @@
 /**
  * Port: the agenda's housekeeping runner, the one way live agenda data is
  * cleaned. Each step archives, verifies and only then deletes; a completed
- * step is recorded and never runs again.
+ * step is recorded and never runs again. A `pending` step did what it could,
+ * waits on live data (such as an open date), and runs again next pass.
  *
  * @typedef {Object} StepResult
  * @property {string} stepId
- * @property {'done'|'noop'|'failed'} outcome
+ * @property {'done'|'noop'|'pending'|'failed'} outcome
  * @property {string[]} [archived]
  * @property {string[]} [deleted]
  * @property {string[]} [rewritten]

@@ -14,7 +14,6 @@ import {agendaLaunchWiring} from '../../../../__app_modules/household/agenda/ser
 import {writtenPlanId} from '../../../../__app_modules/household/agenda/server/testing/writtenListIds.mjs';
 import {AgendaContentId,OccurrenceId} from '../../../../__app_modules/household/agenda/server/domain/ids.mjs';
 import {YamlAgendaRepository} from '../../../../__app_modules/household/agenda/server/adapters/YamlAgendaRepository.mjs';
-import {YamlAgendaLaunchLedger} from '../../../../__app_modules/household/agenda/server/adapters/YamlAgendaLaunchLedger.mjs';
 import {AgendaLaunchRefCodec} from '../../../../__app_modules/household/agenda/server/adapters/AgendaLaunchRefCodec.mjs';
 import {AgendaMenuProjector} from '../../../../__app_modules/household/agenda/server/application/AgendaMenuProjector.mjs';
 import {ListMenuProjector} from '../../../../__capabilities/content-catalog/server/list-menu-projector.mjs';
@@ -37,14 +36,14 @@ it('retains isolated participant context for the same content across lists and s
   const launchId=seriesId=>`${seriesId}.${writtenPlanId(DATE,seriesId)}`;
   const plans={[launchId('series-a')]:makePlan('series-a',{kind:'user',id:'parent-1'}),[launchId('series-b')]:makePlan('series-b',{kind:'user',id:'child-1'})};
   const repo=new YamlAgendaRepository({pathForHousehold:()=>dir});repo.readPlan=async({planId})=>(plans[planId] ? {document:plans[planId]} : null);repo.readSeries=async()=>({document:{status:'active'}});
-  const store=new YamlAgendaLaunchLedger({repository:repo,pathForHousehold:()=>dir});const codec=new AgendaLaunchRefCodec();
+  const codec=new AgendaLaunchRefCodec();
   let now=new Date('2026-11-17T00:00:00Z');
   const names={'parent-1':'One','child-1':'Two'};
   const directory={resolve:async({person})=>names[person.id] ? {active:true,display:{name:names[person.id],avatar:null}} : null};
   // The meeting rolls over to the next week once the injected clock passes it.
   const programs={currentMeeting:async()=>({current:{date:now<new Date('2026-11-20T00:00:00Z') ? DATE : '2026-11-23'}})};
   const resolveTarget=({item,action,viewer})=>resolve({target:{kind:'authored-action',value:item[action]},action,viewer});
-  const {provider,catalog:itemTypes}=agendaLaunchWiring({repository:repo,store,codec,registry,directory,programs,resolveTarget,authorize:async({viewer})=>viewer.householdId==='home'});
+  const {provider,catalog:itemTypes}=agendaLaunchWiring({repository:repo,codec,registry,directory,programs,resolveTarget,authorize:async({viewer})=>viewer.householdId==='home'});
   const projector=new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec,resolveTarget,logger:{warn(){}}});
   const first=plans[launchId('series-a')];
   const projectedPlan={...first,list:{sections:[{uid:'s',items:[...first.list.sections[0].items,{uid:'ordinary',title:'Ordinary',display:{contentId:'neutral:ordinary'}}]}]}};

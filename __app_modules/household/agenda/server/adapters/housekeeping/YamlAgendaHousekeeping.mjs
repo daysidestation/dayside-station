@@ -228,7 +228,8 @@ export class YamlAgendaHousekeeping {
       if (ledger.steps[step.id]) continue;
       const result = await this.runStep(root, step, householdId);
       ran.push(result);
-      if (result.outcome !== 'failed') {
+      // A `pending` step did what it could and runs again next pass (it waits on live data, such as an open date).
+      if (result.outcome !== 'failed' && result.outcome !== 'pending') {
         ledger.steps[step.id] = {
           at: this.clock().toISOString(),
           outcome: result.outcome,
@@ -269,7 +270,7 @@ export class YamlAgendaHousekeeping {
     try {
       const outcome = (await step.run(ctx))?.outcome;
       const done = outcome === 'done' || result.deleted.length > 0 || result.rewritten.length > 0 || result.written.length > 0;
-      result.outcome = done ? 'done' : 'noop';
+      result.outcome = outcome === 'pending' ? 'pending' : done ? 'done' : 'noop';
       this.logger.info?.('agenda.housekeeping.step', {
         stepId: step.id, outcome: result.outcome,
         archived: result.archived.length, deleted: result.deleted.length, rewritten: result.rewritten.length,
@@ -368,6 +369,8 @@ export class YamlAgendaHousekeeping {
     return {
       stepId,
       householdId,
+      /** The runner's clock, for steps that judge data by its age. */
+      now: () => this.clock(),
       log: this.logger,
       /** One line for something a step leaves as it is on purpose: `agenda.housekeeping.skip`. */
       skip: (rel, reason, fields = {}) => this.logger.warn?.('agenda.housekeeping.skip', { stepId, path: rel, reason, ...fields }),

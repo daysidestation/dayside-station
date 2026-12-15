@@ -3,6 +3,7 @@ import { ParticipantRef } from '../../portable/ParticipantRef.mjs';
 import { resolveParticipants } from './resolveParticipants.mjs';
 import { launchEntryOf } from './launchEntries.mjs';
 import { OccurrenceId } from '../domain/ids.mjs';
+import { agendaOccurrenceKey, assertReturnTarget } from '../domain/services/launchScope.mjs';
 
 const WRITTEN_LIST = 'agenda-plan/v2';
 
@@ -57,12 +58,24 @@ export class AgendaParticipantContextProvider {
   /**
    * `onLaunched({householdId, occurrenceId})` handles the launch context's ItemLaunched for an
    * occurrence's item (MarkOccurrenceLaunched), for a plain row and a participant row alike.
+   * `lifetime({householdId, occurrenceId})` answers the launch context's retention question
+   * (DescribeLaunchLifetime); `resumeAcross({householdId, seriesId})` says whether the series
+   * resumes an item's launch across occurrences (H10). The launch store is the launch
+   * context's own: a `store` argument is still accepted from older callers and ignored.
    */
-  constructor({repository, store, codec, authorize, launchSource, directory = null, onLaunched = null}) {
-    if (!repository || !store || !codec || typeof authorize !== 'function' || !launchSource?.execute || !launchSource?.resolveEntry || (onLaunched !== null && typeof onLaunched !== 'function')) {
+  constructor({repository, codec, authorize, launchSource, directory = null, onLaunched = null, lifetime = null, resumeAcross = null}) {
+    if (!repository || !codec || typeof authorize !== 'function' || !launchSource?.execute || !launchSource?.resolveEntry || (onLaunched !== null && typeof onLaunched !== 'function')
+      || (lifetime !== null && typeof lifetime !== 'function') || (resumeAcross !== null && typeof resumeAcross !== 'function')) {
       throw Error('Agenda provider dependencies required');
     }
-    Object.assign(this, {repository, store, codec, authorize, launchSource, directory, onLaunched});
+    Object.assign(this, {repository, codec, authorize, launchSource, directory, onLaunched, lifetime, resumeAcross});
+  }
+
+  /** Retention (H10): when the ref's occurrence closed, when the next one rolls over, and whether its series resumes across them. */
+  async launchLifetime(ref) {
+    if (!this.lifetime) return null;
+    const decoded = this.codec.decode(ref);
+    return this.lifetime({householdId: decoded.householdId, occurrenceId: OccurrenceId.parse(decoded.occurrenceId)});
   }
 
   /** ItemLaunched: the ref's occurrence records that one of its items was launched. */
@@ -87,8 +100,17 @@ export class AgendaParticipantContextProvider {
     if (!await this.authorize({householdId:decoded.householdId, seriesId:plan.series_id, planId, itemUid:decoded.itemId, action, viewer})) {
       fail('authorization_denied', 'Agenda authority required');
     }
-    // The ledger scope keeps its legacy spelling, so a v1 and a v2 reference to one item share one ledger.
-    return {store:this.store, scope_key:JSON.stringify([decoded.householdId, plan.series_id, planId, decoded.itemId, action])};
+    // The scope keeps its legacy spelling, so a v1 and a v2 reference to one item share one scope.
+    const scopeKey = JSON.stringify([decoded.householdId, plan.series_id, planId, decoded.itemId, action]);
+    return {
+      scope_key: scopeKey,
+      occurrence_key: agendaOccurrenceKey(decoded.householdId, occurrence),
+      // Resume is by series and item (H10), across occurrences only when the series asks for it.
+      resume_key: JSON.stringify([decoded.householdId, plan.series_id, decoded.itemId, action]),
+      resume_across: this.resumeAcross ? await this.resumeAcross({householdId: decoded.householdId, seriesId: plan.series_id}) === true : false,
+      // A launch that could never be read back is refused before anything is written (F1b).
+      verify_return_to: (target) => assertReturnTarget(scopeKey, target, [action]),
+    };
   }
 
   async resolve(ref, {viewer}) {

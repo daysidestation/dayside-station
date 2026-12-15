@@ -15,9 +15,9 @@ export function createParticipantLaunchesRouter({householdId,service,logger}={})
     if (name==='begin' || name==='resume') logger?.info?.('participant.launch.http',{operation:name,kind:result.kind});
     res.json(result);
   },{hideForbidden:true}));
-  // A host surface reports a launch's end here (the item experience's onComplete).
-  // Until the launch context completes launches (CompleteLaunch, Phase 9) this only
-  // logs that it arrived: the result body is the item type's and is never logged.
+  // A host surface reports a launch's end here (the item experience's onComplete):
+  // CompleteLaunch(launchId, result). The result body is the item type's and is never logged.
+  // An unknown launch (one begun before a redeploy) is accepted, not refused.
   router.post('/complete',handler(logger,async(req,res)=>{
     screenOrUserViewerFor(req,householdId);
     const body=bodyFields(req.body,['launch_id','result']);
@@ -26,7 +26,8 @@ export function createParticipantLaunchesRouter({householdId,service,logger}={})
       throw httpError('invalid_request','Launch id required',[{field:'launch_id',message:'Launch id required'}]);
     }
     logger?.info?.('participant.launch.complete_received',{launchId:body.launch_id});
-    res.status(202).json({accepted:true});
+    const outcome=typeof service?.complete==='function' ? await service.complete({launchId:body.launch_id,result:body.result ?? null}) : null;
+    res.status(202).json({accepted:true,...(outcome ? {completed:outcome.completed===true} : {})});
   },{hideForbidden:true}));
   return router;
 }

@@ -1,14 +1,14 @@
 import {AgendaMigration} from './application/AgendaMigration.mjs';
 import {AgendaMigrationStore} from './adapters/AgendaMigrationStore.mjs';
 import {createAgendaMigrationRouter} from './api/agendaMigration.mjs';
-import {AgendaPlanningService, AgendaParticipantContextProvider, createAgendaActivityValidator, AgendaLaunchRefCodec, YamlAgendaRepository, YamlAgendaLaunchLedger, createAdminAgendasRouter} from './agenda.mjs';
+import {AgendaPlanningService, AgendaParticipantContextProvider, createAgendaActivityValidator, AgendaLaunchRefCodec, YamlAgendaRepository, createAdminAgendasRouter} from './agenda.mjs';
 import {AgendaContentAdapter, AgendaMenuProjector} from './content.mjs';
 import {ResolveLaunchSource} from './application/usecases/ResolveLaunchSource.mjs';
 import {WrittenListItems} from './application/launchEntries.mjs';
 import {ConsumerRegistryItemTypes} from './adapters/itemTypes/ConsumerRegistryItemTypes.mjs';
 import {PeopleDirectoryParticipants} from './adapters/launchSource/PeopleDirectoryParticipants.mjs';
 import {AgendaResourceAliases} from './AgendaResourceAliases.mjs';
-import {LAUNCH_ACTIONS, ParticipantSetupResolver} from '../../../../__capabilities/content-catalog/server/participant-launch.mjs';
+import {LAUNCH_ACTIONS, ParticipantSetupResolver, LaunchActivity, MemoryLaunchRepository} from '../../../../__capabilities/content-catalog/server/participant-launch.mjs';
 import {sharedAgendaWriteLanes} from './adapters/AgendaWriteLanes.mjs';
 import {YamlProgramStore} from './adapters/YamlProgramStore.mjs';
 import {OccurrenceWriter, contentDigest} from './application/OccurrenceWriter.mjs';
@@ -24,7 +24,8 @@ import {DirectoryGuests} from './adapters/housekeeping/DirectoryGuests.mjs';
 import {YamlOccurrenceRepository} from './adapters/yaml/YamlOccurrenceRepository.mjs';
 import {WrittenListSchedule} from './adapters/writtenList/WrittenListSchedule.mjs';
 import {WrittenListContents, WrittenListPresentation} from './adapters/writtenList/WrittenListContents.mjs';
-import {LedgerLaunchActivity} from './adapters/launchActivity/LedgerLaunchActivity.mjs';
+import {LaunchContextActivity} from './adapters/launchActivity/LaunchContextActivity.mjs';
+import {DescribeLaunchLifetime} from './application/usecases/DescribeLaunchLifetime.mjs';
 import {SeriesSerialization} from './application/SeriesSerialization.mjs';
 import {CloseDueOccurrences} from './application/usecases/CloseDueOccurrences.mjs';
 import {MarkOccurrenceLaunched} from './application/usecases/MarkOccurrenceLaunched.mjs';
@@ -136,6 +137,8 @@ export function createAgendaRuntime({
   scheduler = null, programJobs = false, playability = null, dataRoot = 'household',
   // The item types' answers about people their old definitions named, for housekeeping (composition root supplies them).
   housekeepingItemTypes = null,
+  // The launch context's repository (ILaunchRepository), built by the composition root; launches are kept in memory without one.
+  launches = null,
 }) {
   if (!configService || !peopleDirectory || !listCodec || !listProjector || !consumerRegistry || !gaming?.resolveTarget || !gaming?.resolveItemImage || !logger) throw Error('Agenda runtime dependencies required');
   const householdId=configService.getDefaultHouseholdId();
@@ -185,7 +188,16 @@ export function createAgendaRuntime({
     seriesModel, materializer: seriesCommands.materializer, parametersOf: (input) => catalog.legacyParameters(input), journal, serialization,
   });
   const markLaunched = new MarkOccurrenceLaunched({occurrences, clock, logger, serialization});
-  const launchStore=new YamlAgendaLaunchLedger({pathForHousehold, logger});
+  // Launches live in the launch context's repository (Phase 9); the composition root places it.
+  if (!launches) logger.warn?.('agenda.launch.runtime_dir_unavailable', {reason: 'no launch repository injected; launches are kept in memory'});
+  const launchRepository = launches ?? new MemoryLaunchRepository();
+  const launchActivity = new LaunchContextActivity({activity: new LaunchActivity({repository: launchRepository, clock})});
+  const schedule = new WrittenListSchedule({store: programRuntime.store});
+  const resumeAcross = async ({householdId: id, seriesId}) => {
+    if (!await seriesModel.exists({householdId: id, seriesId})) return false;
+    return (await seriesModel.get({householdId: id, seriesId})).resumeAcrossOccurrences === true;
+  };
+  const launchLifetime = new DescribeLaunchLifetime({occurrences, schedule, resumeAcross});
   // A ref names only actions a launch takes: every row launches (a plain row passes its action through).
   const codec=new AgendaLaunchRefCodec({actions: () => LAUNCH_ACTIONS});
   const authorized=viewer=>Boolean(viewer?.participant_id && viewer.householdId===householdId);
@@ -201,13 +213,15 @@ export function createAgendaRuntime({
   });
   const contextProvider = new AgendaParticipantContextProvider({
     repository,
-    store: launchStore,
     codec,
     directory: peopleDirectory,
     authorize: authorizeHost,
     launchSource,
     // The launch context's ItemLaunched (a plain row or a ready launch) marks the date launched.
     onLaunched: (input) => markLaunched.execute(input),
+    // Retention (H10) and resume across occurrences, asked by the launch context.
+    lifetime: (input) => launchLifetime.execute(input),
+    resumeAcross,
   });
   const setupResolver=new ParticipantSetupResolver({registry:consumerRegistry});
   const resourceAliases=gaming.resourceAliases ?? ownership?.aliases ?? new AgendaResourceAliases();
@@ -236,9 +250,9 @@ export function createAgendaRuntime({
   }
   const migrationRouter=createAgendaMigrationRouter({householdId,migration,logger});
   const closing = new CloseDueOccurrences({
-    schedule: new WrittenListSchedule({store: programRuntime.store}),
+    schedule,
     occurrences,
-    launchActivity: new LedgerLaunchActivity({ledger: launchStore}),
+    launchActivity,
     contents: new WrittenListContents({store: programRuntime.store}),
     presentation: new WrittenListPresentation(),
     directory: new PeopleDirectoryParticipants({directory: peopleDirectory}),
@@ -272,7 +286,7 @@ export function createAgendaRuntime({
   // Identity asks this before purging a guest; identity never imports Agenda.
   const references = new PersonReferences({store: programRuntime.store});
   const personReferences = ({householdId: id, person}) => references.find({householdId: id, person});
-  return {personReferences,migration,migrationRouter,repository,adminRouter:createAdminAgendasRouter({householdId,planning,program:programRuntime.service,programMigration:programRuntime.migration,logger,dataRoot,seriesCommands}),program:programRuntime,contentAdapter,contextProvider,launchStore,resourceAliases};
+  return {personReferences,migration,migrationRouter,repository,adminRouter:createAdminAgendasRouter({householdId,planning,program:programRuntime.service,programMigration:programRuntime.migration,logger,dataRoot,seriesCommands}),program:programRuntime,contentAdapter,contextProvider,launchRepository,resourceAliases};
 }
 
 export {AgendaResourceAliases};

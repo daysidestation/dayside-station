@@ -292,7 +292,7 @@ adds `-<n>`). A date with no file reads as planned. Reads are strict: a malforme
 `stale_version` if the file changed since; they are atomic, and a closed file is never removed.
 
 - **Launched.** A ready launch marks its date launched (`launchedAt`, the first launch only), reported by the launch
-  ledger without making the launch wait. A launch on a closed date is refused (`agenda_not_launchable`, 409).
+  context (`ItemLaunched`) without making the launch wait. A launch on a closed date is refused (`agenda_not_launchable`, 409).
 - **Closing.** A date closes at the series rollover on the local day after it is held (its "hold on" day when moved).
   The background job closes every due date after each keep pass, and wakes itself at the next closing time.
   Nothing closes until the backfill step below is recorded done (`agenda.occurrence.close_held_back` until then).
@@ -544,8 +544,17 @@ Screens never sign in. For a program series (`server/adapters/AgendaContentAdapt
 - **A list by id.** A retired weekly-plan id resolves through `history.yml` `aliases` to its meeting date, so a
   menu pinned before the move keeps working. Anything other than the current list opens as a preview.
 
-A participant launch from a written list is accepted only while the list is open and its meeting is current. A launch takes only its own item's lane in the launch ledger, never the series write lane, so it never waits behind a planner edit; two devices opening the same item at once get one launch. The
+A participant launch from a written list is accepted only while the list is open and its meeting is current. A launch takes only its own item's lane in the launch context, never the series write lane, so it never waits behind a planner edit; two devices opening the same item at once get one launch. The
 session's source label is the meeting date ("Thu Dec 10").
+
+Launch records live in the launch context's runtime store (see the participant launch contract), under
+`agendas/config.yml` `launch_runtime_dir` (a relative folder, default `agenda-launches`) in the machine's runtime cache
+(the container temp dir), so a redeploy forgets them: a launch in flight reads as no launch, and the next tap is a new
+attempt. `launch_retention_min_hours` (default 168) is the retention minimum. A reserved launch on an open date holds its
+closing; a started game does not. A series with `resumeAcrossOccurrences` keeps its launches until the next meeting's
+rollover and logs `participant.launch.resume_not_durable` once, because resume does not survive a redeploy. The earlier
+YAML launch ledgers (`agendas/runtime/`) are not read; the housekeeping step `2026-12-22-remove-runtime-launch-ledgers`
+archives and deletes each one once no open date references it (it stays `pending`, and reruns, while one does).
 
 ## Background job
 
@@ -638,6 +647,9 @@ Server events reach the log store. Editor events carry `seriesId`, op ids, dates
 | `agenda.occurrence.close_waiting` | info, warn | A held close waits for the old list to be held; a warning once when it has waited an hour. |
 | `agenda.occurrence.close_held_back` | warn | Closing waits for the backfill step to be recorded done; once until it is. |
 | `agenda.housekeeping.ledger_unreadable` | warn | Whether a step is done could not be read; closing waits. |
+| `agenda.housekeeping.pending` | info | A step left something live data still needs (a launch ledger of an open date); it reruns next pass. |
+| `agenda.launch.runtime_dir_refused` | warn | `launch_runtime_dir` was not a relative folder; the default is used. |
+| `agenda.launch.runtime_dir_unavailable` | warn | No runtime cache path, or no launch repository injected; launches are kept in memory. |
 | `agenda.occurrence.close_conflict`, `close_failed` | warn | A close lost a save race (retried next pass), or failed. |
 | `agenda.held.diff`, `agenda.held.same` | warn, info | Held values differ between the held history and the closed dates, or agree again. |
 | `agenda.held.compare_failed` | warn | The closed dates could not be read for the comparison. |

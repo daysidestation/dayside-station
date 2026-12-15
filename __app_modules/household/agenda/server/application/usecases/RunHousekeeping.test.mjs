@@ -11,11 +11,12 @@ describe('RunHousekeeping', () => {
         { stepId: 'a', outcome: 'done', archived: ['x', 'y'], deleted: ['x', 'y'], rewritten: [] },
         { stepId: 'b', outcome: 'noop', archived: [], deleted: [], rewritten: [] },
         { stepId: 'c', outcome: 'failed', archived: [], deleted: [], rewritten: [], code: 'archive_mismatch' },
+        { stepId: 'd', outcome: 'pending', archived: [], deleted: [], rewritten: [] },
       ] : [],
       expired: ['old'],
     }) };
     await new RunHousekeeping({ housekeeping: port, logger }).execute({ householdId: 'h', reason: 'boot' });
-    expect(logger.calls).toEqual([['info', 'agenda.housekeeping.pass', { reason: 'boot', steps: 3, done: 1, noop: 1, failed: 1, archived: 2, deleted: 2, rewritten: 0, expired: 1 }]]);
+    expect(logger.calls).toEqual([['info', 'agenda.housekeeping.pass', { reason: 'boot', steps: 4, done: 1, noop: 1, pending: 1, failed: 1, archived: 2, deleted: 2, rewritten: 0, expired: 1 }]]);
   });
 
   it('a pass with nothing to do logs nothing', async () => {

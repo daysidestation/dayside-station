@@ -16,7 +16,6 @@ import {OccurrenceId} from '../../../../__app_modules/household/agenda/server/do
 import {AgendaMenuProjector} from '../../../../__app_modules/household/agenda/server/application/AgendaMenuProjector.mjs';
 import {AgendaContentAdapter} from '../../../../__app_modules/household/agenda/server/adapters/AgendaContentAdapter.mjs';
 import {YamlAgendaRepository} from '../../../../__app_modules/household/agenda/server/adapters/YamlAgendaRepository.mjs';
-import {YamlAgendaLaunchLedger} from '../../../../__app_modules/household/agenda/server/adapters/YamlAgendaLaunchLedger.mjs';
 import {AgendaLaunchRefCodec} from '../../../../__app_modules/household/agenda/server/adapters/AgendaLaunchRefCodec.mjs';
 import {ListMenuProjector} from '../../../../__capabilities/content-catalog/server/list-menu-projector.mjs';
 import {toListItem} from '../../../../__capabilities/content-catalog/server/api/list.mjs';
@@ -39,13 +38,13 @@ it.each(['root','nested'])('returns a saved activity to its dated preview after 
    service:{currentMeeting:async()=>({series,current:{date:currentDate(),heldOn:currentDate(),isToday:false},skipped:null})},
   };
   const repo=new YamlAgendaRepository({pathForHousehold:()=>dir});repo.readPlan=async()=>({document:plan});repo.readSeries=async()=>({document:series});repo.readPlanInSeries=async({planId:id})=>(id===planId ? {document:plan} : null);
-  const store=new YamlAgendaLaunchLedger({repository:repo,pathForHousehold:()=>dir}),codec=new AgendaLaunchRefCodec();
+  const codec=new AgendaLaunchRefCodec();
   // A long opaque reference still travels intact.
   expect(codec.encode({householdId:'home',occurrenceId:OccurrenceId.of('series-a',date),itemId:itemUid,action:'display'}).length).toBeGreaterThan(256);
   const consumer={id:'neutral',version:1,targets:[{action:'display',kind:'content',source:'neutral',capability:'displayable'}],describe:()=>({participantRequirement:'required',minParticipants:1,maxParticipants:3,selectorSupport:['all']}),prepareSetup:async()=>({schema:'participant-prepared-setup/v1',consumer:{id:'neutral',version:1},setup:{schema:'neutral/v1',data:{}},preview:{schema:'neutral-preview/v1',data:{}},artifacts:[],confirmation:'required'}),begin:async({snapshot})=>({schema:'participant-launch-result/v1',kind:'ready',launch_id:snapshot.launch_id,consumer:snapshot.consumer,snapshot_hash:snapshot.snapshot_hash,participant_context:snapshot.participant_context,runtime_ref:{provider:'runtime-a',id:snapshot.launch_id},output:{schema:'neutral-output/v1',data:{}}})};
   const registry=new ParticipantConsumerRegistry();registry.register({consumer});const resolveTarget=async()=>target;
   const directory={resolve:async()=>({active:true,display:{name:'Parent 1',avatar:null}})};
-  const {provider}=agendaLaunchWiring({repository:repo,store,codec,registry,directory,resolveTarget,programs:programs.service});
+  const {provider}=agendaLaunchWiring({repository:repo,codec,registry,directory,resolveTarget,programs:programs.service});
   const service=new ParticipantLaunchService({registry,providers:[provider],resolveDirectTarget:async({target:t})=>t,logger:{info(){}}});
   const projector=new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec,resolveTarget,logger:{warn(){}}});
   const adapter=new AgendaContentAdapter({repository:repo,projector,programs,clock:()=>now,resolveHousehold:async()=> 'home',logger:{info(){},warn(){},debug(){}}});

@@ -20,7 +20,7 @@ import yaml from 'js-yaml';
 import { EmbeddedListCodec } from '../../../../__capabilities/content-catalog/server/list-codec.mjs';
 import { ListMenuProjector } from '../../../../__capabilities/content-catalog/server/list-menu-projector.mjs';
 import {
-  ParticipantConsumerRegistry, ParticipantLaunchService,
+  ParticipantConsumerRegistry, LaunchContext,
 } from '../../../../__capabilities/content-catalog/server/participant-launch.mjs';
 import { PeopleDirectory } from '../../../../__capabilities/household-identity/server/public.mjs';
 import { YamlNamedGuestStore } from '../../../../__capabilities/household-identity/server/adapters/index.mjs';
@@ -29,6 +29,7 @@ import { YamlAgendaHousekeeping } from './adapters/housekeeping/YamlAgendaHousek
 import backfillClosedOccurrences from './adapters/housekeeping/steps/2026-12-15-backfill-closed-occurrences.mjs';
 import writeSeriesFromProgram from './adapters/housekeeping/steps/2026-12-16-write-series-from-program.mjs';
 import materializerSeries from './adapters/housekeeping/steps/2026-12-16-materializer-series.mjs';
+import removeRuntimeLaunchLedgers from './adapters/housekeeping/steps/2026-12-22-remove-runtime-launch-ledgers.mjs';
 import { YamlSeriesRepository } from './adapters/yaml/YamlSeriesRepository.mjs';
 import { resolveParticipants } from './application/resolveParticipants.mjs';
 import { writtenPlanId } from './testing/writtenListIds.mjs';
@@ -210,12 +211,16 @@ describe.skipIf(!SNAPSHOT)('Friday launch rehearsal on a snapshot', () => {
     // Re-project now that the registry knows the consumers.
     const live = await runtime.contentAdapter.getList(AgendaContentId.forCurrent(SERIES).toString(), { viewer, participantLaunchVersion: 1 });
     expect(live.items.every((row) => !row.disabled), 'a row is greyed out').toBe(true);
-    const launchable = live.items.filter((row) => row.participantLaunches);
-    expect(launchable.length).toBe(Object.keys(written.activity_settings).filter((uid) => appOf(items.get(uid) ?? {})).length);
+    // Every row carries a launch ref (Phase 9: plain rows too); the participant-aware ones are those the occurrence binds.
+    const bound = new Set(Object.keys(written.activity_settings).filter((uid) => appOf(items.get(uid) ?? {})));
+    const plain = live.items.filter((row) => row.participantLaunches && !bound.has(row.metadata?.uid));
+    const launchable = live.items.filter((row) => row.participantLaunches && bound.has(row.metadata?.uid));
+    expect(launchable.length).toBe(bound.size);
 
     const entries = await resolveParticipants({ plan: written, directory: peopleDirectory });
-    const service = new ParticipantLaunchService({
+    const service = new LaunchContext({
       registry, providers: [runtime.contextProvider], resolveDirectTarget: async ({ target }) => target, logger: silent,
+      repository: runtime.launchRepository, clock,
     });
     for (const [index, row] of launchable.entries()) {
       const [action, ref] = Object.entries(row.participantLaunches)[0];
@@ -227,6 +232,14 @@ describe.skipIf(!SNAPSHOT)('Friday launch rehearsal on a snapshot', () => {
         .map((entry) => entry.runtimeId);
       expect(result.participant_context.participants.map((p) => p.participant_id), `row ${row.metadata?.uid}`).toEqual(expected);
     }
+
+    // A plain row passes its own target through (one launch path), admitting nothing.
+    for (const [index, row] of plain.entries()) {
+      const [action, ref] = Object.entries(row.participantLaunches)[0];
+      const result = await service.begin({ ref, action, requestId: `rehearsal-plain-${index}`, intent: 'open', viewer });
+      expect(result.kind, `row ${row.metadata?.uid}`).toBe('passthrough');
+    }
+    expect((await runtime.launchRepository.all()).map((launch) => launch.state).sort()).toEqual(launchable.map(() => 'started'));
 
     // Phase 6: the launches marked the date in its own file, and after its rollover
     // the job's keep pass and close hold it, with the same held values as the old files.
@@ -256,6 +269,30 @@ describe.skipIf(!SNAPSHOT)('Friday launch rehearsal on a snapshot', () => {
       await next.program.service.heldValues(ids);
       expect(lines.filter((line) => line.event === 'agenda.held.diff').map((line) => line.data)).toEqual([]);
     }
+  });
+
+  it('the launch ledgers (Phase 9): every runtime ledger no open meeting references is archived and deleted; a second run deletes nothing', async () => {
+    const runtimeDir = path.join(household, 'agendas', 'runtime');
+    const before = existsSync(runtimeDir) ? readdirSync(runtimeDir).sort() : [];
+    const ledgerFile = path.join(household, 'agendas', '_housekeeping.yml');
+    const ledger = existsSync(ledgerFile) ? readFileSync(ledgerFile, 'utf8') : null;
+    const lines = [];
+    const recording = { info: (event, data) => lines.push({ event, data }), warn: (event, data) => lines.push({ event, data }), error: (event, data) => lines.push({ event, data }), debug() {} };
+    const run = () => new YamlAgendaHousekeeping({ pathForHousehold: () => household, steps: [removeRuntimeLaunchLedgers], logger: recording }).runPending({ householdId });
+    const first = (await run()).ran[0];
+    expect(['done', 'noop', 'pending']).toContain(first.outcome);
+    const kept = existsSync(runtimeDir) ? readdirSync(runtimeDir).sort() : [];
+    const waiting = lines.filter((line) => line.event === 'agenda.housekeeping.pending').map((line) => line.data.path.slice('runtime/'.length)).sort();
+    // Only a ledger an open meeting references is left, and each one left says why.
+    expect(kept).toEqual(waiting);
+    for (const name of before.filter((entry) => !kept.includes(entry))) {
+      expect(existsSync(path.join(household, 'agendas', '_archive', removeRuntimeLaunchLedgers.id, 'runtime', name)), name).toBe(true);
+    }
+    if (existsSync(ledgerFile)) rmSync(ledgerFile);
+    const second = (await run()).ran[0];
+    expect(second.deleted).toEqual([]);
+    if (ledger !== null) writeFileSync(ledgerFile, ledger);
+    else if (existsSync(ledgerFile)) rmSync(ledgerFile);
   });
 
   // Last, as it leaves the copy cut over.

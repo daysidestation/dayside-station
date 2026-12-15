@@ -166,8 +166,8 @@ it('passes frozen snapshot and retained source metadata to reserved creation',as
  await consumer.begin({snapshot,executionKey:'key',executionMetadata,viewer:{role:'host'}});
  expect(executionPort.createReserved.mock.calls[0][0].participantEvidence).toEqual({schema:'participant-execution-evidence/v1',snapshot,metadata:executionMetadata});
 });
-it('threads retained source through service, real consumer and Gaming journal on creation recovery',async()=>{
- const {ParticipantLaunchService,ParticipantConsumerRegistry,hashValue}=await import('../../../../../../__capabilities/content-catalog/server/participant-launch.mjs');
+it('an interrupted creation writes failed, and the next tap is a new attempt that threads the source into the Gaming journal',async()=>{
+ const {LaunchContext,ItemTypeRegistry,MemoryLaunchRepository}=await import('../../../../../../__capabilities/content-catalog/server/participant-launch.mjs');
  const {GameSessionCoordinator,GameRuntime,defineRuleModule,SessionActorAuthorization}=await import('../../../../../../__capabilities/gaming/portable/kernel/index.mjs');
  const {createGamingSessionRuntime}=await import('../../../../../../__capabilities/gaming/server/composition/session-runtime.mjs');
  const {mkdtempSync,readdirSync,readFileSync,rmSync}=await import('node:fs');const {tmpdir}=await import('node:os');const path=await import('node:path');
@@ -184,23 +184,26 @@ it('threads retained source through service, real consumer and Gaming journal on
  const consumer=createPartyGamesParticipantConsumer({definitions,manifestStore:{get:()=>structuredClone(manifest)},gamingApplication:app,clueHistory:{list:async()=>[]}});
  const canonicalTarget={...target,kind:'app',appId:'party-games',participantConsumer:{id:'party-games',version:1}};
  const source={scope:{provider:'agenda',id:'plan',revision:1},roster,selector:{schema:'participant-selector/v1',mode:'explicit',keys:['c','b']},action:'open',target:canonicalTarget,consumer:{id:'party-games',version:1},settings,sourceLabel:'Week of 2026-11-16',returnTo:{kind:'content',content_id:'agenda:s/plans/p',item_uid:'i'}};
- let record, live=true;
- const store={inspect:async(_scope,build)=>build([]),reserve:async(_request,build)=>{if(!record){const built=await build([]);const base={...built.snapshot,launch_id:'launch'};record={snapshot:{...base,snapshot_hash:hashValue(base)},provenance:built.provenance};}return {kind:'reserved',snapshot:record.snapshot,executionKey:'key'};},readRetained:async()=>({snapshot:record.snapshot,receipt:{launch_id:'launch',snapshot_hash:record.snapshot.snapshot_hash,result:record.result},return_to:record.provenance.return_to,execution_metadata:record.provenance.execution_metadata}),complete:async({result})=>(record.result=result)};
- const registry=new ParticipantConsumerRegistry(); registry.register({consumer});
- const service=new ParticipantLaunchService({registry,providers:[{id:'agenda',authorizeAccess:async()=>({store,scope_key:'scope'}),resolve:async()=>{if(!live)throw Error('source changed');return source;}}],resolveDirectTarget:async()=>canonicalTarget,logger:{info(){}}});
+ const repository=new MemoryLaunchRepository();
+ const registry=new ItemTypeRegistry(); registry.register({consumer});
+ const service=new LaunchContext({registry,repository,providers:[{id:'agenda',authorizeAccess:async()=>({scope_key:'scope'}),resolve:async()=>source}],resolveDirectTarget:async()=>canonicalTarget,logger:{info(){},warn(){}}});
  const ref={schema:'participant-launch-ref/v1',provider:'agenda',ref:'opaque'}, input={ref,action:'open',intent:'new',requestId:'same',viewer:{role:'host'}};
  const inspect=await service.inspect({...input});input.expectedSetupHash=inspect.setup_hash;
  await expect(service.begin(input)).rejects.toThrow('snapshot interrupted');
+ // F1b: the error after reserve wrote the attempt failed; it is never reused.
+ const [failed]=await repository.all();
+ expect(failed.state).toBe('failed');
  const journalFile=readdirSync(path.join(dir,'journals'))[0];const before=readFileSync(path.join(dir,'journals',journalFile),'utf8');
- const sessionId=journalFile.slice(0,-6);
- store.inspect=async(_scope,build)=>build([{launch_id:'launch',consumer:{id:'party-games',version:1},runtime_ref:{provider:'gaming',id:sessionId}}]);
  snapshots.put.mockClear();
  await service.inspect(input);
  expect(snapshots.put).not.toHaveBeenCalled();
- expect(await snapshots.get(sessionId)).toBeNull();expect(readdirSync(path.join(dir,'snapshots'))).toEqual([]);expect(readFileSync(path.join(dir,'journals',journalFile),'utf8')).toBe(before);
- live=false;
+ expect(readdirSync(path.join(dir,'snapshots'))).toEqual([]);expect(readFileSync(path.join(dir,'journals',journalFile),'utf8')).toBe(before);
+ // The next tap (the same request) begins a new attempt with its own launch id and session.
  const result=await service.begin(input); const saved=(await journal.read(result.runtime_ref.id))[0];
- expect(saved.header.launch.participant_launch).toMatchObject({launch_id:'launch',snapshot_hash:result.snapshot_hash,source_ref:ref,source_label:'Week of 2026-11-16',return_to:source.returnTo});
+ expect(result.launch_id).not.toBe(failed.id);
+ expect(result.runtime_ref.id).not.toBe(journalFile.slice(0,-6));
+ expect((await repository.all()).map(launch=>launch.state).sort()).toEqual(['failed','started']);
+ expect(saved.header.launch.participant_launch).toMatchObject({launch_id:result.launch_id,snapshot_hash:result.snapshot_hash,source_ref:ref,source_label:'Week of 2026-11-16',return_to:source.returnTo});
  expect(saved.participant_evidence.snapshot.participant_context.participants.map(p=>p.participant_id)).toEqual(['anon:plan:slot','guest:visitor']);
  expect(saved.setup.charades_presentation.by_participant).toEqual({'anon:plan:slot':'image','guest:visitor':'reader'});
  expect((await journal.read(result.runtime_ref.id))).toHaveLength(1);

@@ -61,13 +61,13 @@ it('authorizes retained access independently from live policy and names people f
  const plan=writtenList({action:'display'}); const store={};
  const provider=providerFor({plan,target:contentTarget,store,directory:directoryOf({'user:parent-1':'Changed'})});
  const ref=refFor({action:'display'});
- expect((await provider.authorizeAccess(ref,{action:'display',viewer:{}})).store).toBe(store);
+ expect((await provider.authorizeAccess(ref,{action:'display',viewer:{}})).scope_key).toBe(JSON.stringify(['home',SERIES,LAUNCH_PLAN_ID,'item','display']));
  const source=await provider.resolve(ref,{viewer:{}});
  expect(source.roster.map(entry=>entry.key)).toEqual(['user:parent-1','user:child-1']);
  expect(source.roster[0]).toMatchObject({participant_id:'parent-1',identity:{kind:'user',id:'parent-1'},display:{name:'Changed'}});
  expect(source.selector).toEqual({schema:'participant-selector/v1',mode:'all'});
  plan.status='held'; plan.list.sections[0].items=[];
- expect((await provider.authorizeAccess(ref,{action:'display',viewer:{}})).store).toBe(store);
+ expect((await provider.authorizeAccess(ref,{action:'display',viewer:{}})).scope_key).toBe(JSON.stringify(['home',SERIES,LAUNCH_PLAN_ID,'item','display']));
  await expect(provider.resolve(ref,{viewer:{}})).rejects.toMatchObject({code:'launch_not_found'});
 });
 

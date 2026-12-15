@@ -77,7 +77,7 @@ export function launchActivity() {
   const started = new Set();
   return {
     started,
-    async hasStarted({ occurrenceId }) {
+    async isBeingLaunched({ occurrenceId }) {
       return started.has(occurrenceId.toString());
     },
   };
