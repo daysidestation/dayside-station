@@ -10,7 +10,7 @@
  * Read-only. Used by `school.mjs catalog banks <subject/course>` and by the
  * course-authoring agent skill (.agents/skills/course-authoring).
  */
-import fs from 'node:fs';
+import { fileExists, readDirectory, readTextFromPath } from '../../../../__backend/src/0_system/utils/FileIO.mjs';
 import path from 'node:path';
 import yaml from 'js-yaml';
 import { validateQuestionBank } from '../server/domain/questionBankValidation.mjs';
@@ -20,7 +20,7 @@ const BANK_SCHEMAS = new Set(['school.question-bank/v1', 'school.question-bank/v
 
 function yamlFiles(dir) {
   const out = [];
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+  for (const entry of readDirectory(dir, { withFileTypes: true })) {
     if (entry.name.startsWith('.')) continue;
     const file = path.join(dir, entry.name);
     if (entry.isDirectory()) out.push(...yamlFiles(file));
@@ -41,12 +41,12 @@ export function checkCourseBanks(courseDir, { subject, course }) {
   let questions = 0;
   // A shelf outside the nine is not an error to the catalog: the course just never shows up.
   if (!SUBJECT_IDS.includes(subject)) errors.push(`"${subject}" is not a subject shelf; use one of: ${SUBJECT_IDS.join(' ')}`);
-  if (!fs.existsSync(courseDir)) return { banks, invalid, questions, errors: [...errors, `no course folder at ${courseDir}`] };
+  if (!fileExists(courseDir)) return { banks, invalid, questions, errors: [...errors, `no course folder at ${courseDir}`] };
   const bankIds = new Map();
   for (const file of yamlFiles(courseDir)) {
     const rel = path.relative(courseDir, file);
     let raw;
-    try { raw = yaml.load(fs.readFileSync(file, 'utf8')); } catch (err) {
+    try { raw = yaml.load(readTextFromPath(file)); } catch (err) {
       errors.push(`${rel}: not valid YAML (${err.reason || err.message})`);
       continue;
     }
