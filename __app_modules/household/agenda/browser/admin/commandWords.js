@@ -1,8 +1,49 @@
 // commandWords.js — one planner change in the household's words, for the
 // Undo toast and the "Changes this week" list. Never names a command type.
 
+/** "18:30" -> "6:30 PM", in the browser's own clock style. */
+export function startTimeText(value) {
+  const match = /^(\d\d):(\d\d)$/.exec(value || '');
+  if (!match) {
+    return '';
+  }
+  const at = new Date(2000, 0, 1, Number(match[1]), Number(match[2]));
+  // Some locales put a narrow no-break space before AM/PM; read as a plain space.
+  return at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }).replace(/\u202f/g, ' ');
+}
+
+function capitalized(text) {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 /**
- * describeChange({ type, row, second, date, on, skipped, person, away }, words)
+ * A date's own change: something on that date only, hidden on it, or its own
+ * start time. `title` names the item (else the row's title); `value` is the
+ * start time or the date's own title.
+ */
+function describeDateOwn(change, { row, when, onWhen }) {
+  const title = change.title || row;
+  const day = when === 'Tonight' ? 'tonight' : when;
+  switch (change.type) {
+    case 'addItem':
+      return `Added ${title} to ${day} only`;
+    case 'removeItem':
+      return `Took ${title} off ${day}`;
+    case 'hide':
+      return change.hidden === false ? `${title} shown again ${onWhen}` : `${title} hidden ${onWhen}`;
+    case 'setDisplayStart':
+      return change.value ? `${capitalized(when)} starts at ${startTimeText(change.value)}` : `${capitalized(when)} starts at the usual time`;
+    case 'setTitle':
+      return `Renamed ${when}`;
+    case 'place':
+      return `Moved ${title} ${onWhen}`;
+    default:
+      return null;
+  }
+}
+
+/**
+ * describeChange({ type, row, second, date, on, skipped, person, away, title, hidden, value }, words)
  * words: { rowTitle, dateLabel, seriesTitle, personName }
  * rowTitle(rowId) -> the row's title; dateLabel(date) -> "Tonight" or "Sun, Jan 11";
  * personName({kind, id}) -> the directory's name, or null.
@@ -12,6 +53,10 @@ export function describeChange(change, { rowTitle, dateLabel, seriesTitle, perso
   const name = (change.person && personName?.(change.person)) || null;
   const when = change.date ? dateLabel(change.date) : '';
   const onWhen = when === 'Tonight' ? 'tonight' : `on ${when}`;
+  const own = describeDateOwn(change, { row, when, onWhen });
+  if (own) {
+    return own;
+  }
   switch (change.type) {
     case 'set-cell':
     case 'clear-cell':
@@ -65,6 +110,11 @@ const REFUSALS = {
   stale_op: 'Someone changed this first.',
   person_archived: 'That guest is archived.',
   person_unknown: 'That guest is no longer in the people list.',
+  planned_in_program: 'That can only be changed for every week.',
+  not_a_meeting: 'There is no meeting on that date.',
+  occurrence_closed: 'That date has already been held.',
+  already_undone: 'That was already undone.',
+  materializer_legacy: "That change couldn't be saved.",
 };
 
 /**

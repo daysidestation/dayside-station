@@ -774,6 +774,13 @@ $sticky-left-columns: (
         min-width: 0;
       }
 
+      // A finger-sized ⋮ on a phone, always at full strength (no hover there).
+      .input-cell-menu {
+        min-width: 40px;
+        min-height: 40px;
+        opacity: 1;
+      }
+
       .col-config {
         width: auto;
         min-width: 0;
@@ -836,6 +843,43 @@ $sticky-left-columns: (
       .mantine-Checkbox-input {
         border-color: var(--ds-text-secondary, var(--ds-text-muted));
       }
+    }
+
+    // What the cell is instead of a value (the host's words, e.g. hidden on
+    // that date): a dashed outline with its icon, never just a greyed value.
+    .input-cell-note {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 28px;
+      padding: 2px 8px;
+      border: 1px dashed var(--ds-text-muted);
+      border-radius: 4px;
+      color: var(--ds-text-secondary, var(--ds-text-muted));
+      min-width: 0;
+
+      .mantine-Text-root {
+        font-style: italic;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      svg {
+        flex-shrink: 0;
+      }
+    }
+
+    // The cell's own ⋮ (host actions for that one date): quiet until wanted.
+    .input-cell-menu {
+      flex-shrink: 0;
+      opacity: 0.45;
+    }
+
+    &:hover .input-cell-menu,
+    .input-cell-menu:focus-visible,
+    .input-cell-menu[aria-expanded='true'] {
+      opacity: 1;
     }
 
     // The closed cell: the value card as a full-width button.

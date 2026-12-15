@@ -149,7 +149,12 @@ function ShownDates({ columns, step }) {
  * Optional date columns: `columns` ([{key, label, current, readOnly, skipped}])
  * repeats the Input column once per column, `cellFor(item, column)` gives each
  * cell's `{value, action, active, filledByRow, marks}` (marks: [{key, text}], the host's
- * wording), and a cell edit is
+ * wording), and optionally `absent` (nothing on that date: the cell is empty),
+ * `locked` (shown, not edited: no checkbox), `note` (+ `noteIcon`: what the cell
+ * reads as instead of a value) and `menu` ([{key, label, icon, onClick}]: the
+ * cell's own ⋮; keep each onClick stable for its key, cells re-render by
+ * content). A list item with `locked: true` is shown but not edited as a row
+ * (host `rowActionsFor` actions stay). A cell edit is
  * emitted as `{type:'update-cell', itemUid, column, changes}`. Without
  * `columns` the table renders and behaves exactly as an ordinary list.
  * Only whole date columns show, as many as fit (one below 700 px), opening on
@@ -284,7 +289,7 @@ export default function ListDraftEditor({
         onEdit={()=>!readOnly && setEditing({item,sectionUid:section.uid})}
         onMoveItem={(action,target)=>moveItemTo(section,index,item,action,target)}
       /></div>
-      {!readOnly && <div className="draft-kbd-actions" role="group" aria-label={`Keyboard actions for ${label}`}><Group gap="xs"><Button size="xs" variant="subtle" disabled={index===0} onClick={()=>move(section,index,'up')}>Move {label} up</Button><Button size="xs" variant="subtle" disabled={index===section.items.length-1} onClick={()=>move(section,index,'down')}>Move {label} down</Button><Button size="xs" variant="subtle" onClick={()=>setEditing({item,sectionUid:section.uid})}>Edit {label}</Button><Button size="xs" variant="subtle" onClick={()=>emit({type:'delete-item',itemUid:item.uid})}>Delete {label}</Button><Select size="xs" w={180} comboboxProps={{withinPortal:false}} aria-label={`Swap ${label} with`} placeholder="Swap with" value={null} data={sections.flatMap(s=>s.items.filter(other=>other.uid!==item.uid).map(other=>({value:other.uid,label:other.label || other.title || other.uid})))} onChange={uid=>uid && emit({type:'swap-items',firstUid:item.uid,secondUid:uid})}/></Group></div>}
+      {!readOnly && !item.locked && <div className="draft-kbd-actions" role="group" aria-label={`Keyboard actions for ${label}`}><Group gap="xs"><Button size="xs" variant="subtle" disabled={index===0} onClick={()=>move(section,index,'up')}>Move {label} up</Button><Button size="xs" variant="subtle" disabled={index===section.items.length-1} onClick={()=>move(section,index,'down')}>Move {label} down</Button><Button size="xs" variant="subtle" onClick={()=>setEditing({item,sectionUid:section.uid})}>Edit {label}</Button><Button size="xs" variant="subtle" onClick={()=>emit({type:'delete-item',itemUid:item.uid})}>Delete {label}</Button><Select size="xs" w={180} comboboxProps={{withinPortal:false}} aria-label={`Swap ${label} with`} placeholder="Swap with" value={null} data={sections.flatMap(s=>s.items.filter(other=>other.uid!==item.uid).map(other=>({value:other.uid,label:other.label || other.title || other.uid})))} onChange={uid=>uid && emit({type:'swap-items',firstUid:item.uid,secondUid:uid})}/></Group></div>}
       {renderItemSettings?.({item,readOnly})}</div>; })}</div></SortableContext>
     {!readOnly && inlineAdd && (
       <EmptyItemRow

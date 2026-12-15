@@ -3,7 +3,9 @@
 // date" checkbox; the full editor (ContentCombobox, app parameter picker,
 // auto-resolve) mounts only while that one cell is being edited.
 import React, { createContext, forwardRef, memo, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { Checkbox, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Checkbox, Menu, Text, UnstyledButton } from '@mantine/core';
+import { IconDotsVertical } from '@tabler/icons-react';
+import { ActionMenu } from '../../../../frontend/src/lib/ui/ActionMenu.jsx';
 import ListInputCell, { CellMark } from './ListInputCell.jsx';
 import { ContentValueCard } from './ContentDisplays.jsx';
 import { useCatalogContentInfo } from './catalogContentInfo.js';
@@ -59,7 +61,7 @@ export function DateColumnCells({ item, columns, cells }) {
     const requested = request?.itemUid === item.uid && request.column === column.key;
     return (
       <div key={column.key} className="col-input" data-column={column.key} {...columnStateAttributes(column)}>
-        {!column.skipped && (
+        {!column.skipped && !cells?.[columnIndex]?.absent && (
           <DateCell
             itemUid={item.uid}
             rowLabel={rowLabel}
@@ -89,11 +91,20 @@ function sameColumn(a, b) {
     && !!a.skipped === !!b.skipped;
 }
 
+/** A cell menu by what it shows: the host keeps each entry's onClick stable for its key. */
+function menuWords(menu) {
+  return (menu || []).map((entry) => `${entry.key}:${entry.label}`).join('\n');
+}
+
 function sameCell(a, b) {
   return (a.value || '') === (b.value || '')
     && a.action === b.action
     && a.active === b.active
     && !!a.filledByRow === !!b.filledByRow
+    && !!a.locked === !!b.locked
+    && (a.note || '') === (b.note || '')
+    && a.noteIcon === b.noteIcon
+    && menuWords(a.menu) === menuWords(b.menu)
     && markTexts(a.marks).join('\n') === markTexts(b.marks).join('\n');
 }
 
@@ -114,7 +125,9 @@ const DateCell = memo(function DateCell({ itemUid, rowLabel, rowAction, rowIndex
   const contentInfoMap = useContext(DateCellContentInfo);
   const [editing, setEditing] = useState(false);
   const value = cell.value || '';
-  const readOnly = !!column.readOnly;
+  // A locked cell (the host's: e.g. what one date alone has) shows, but is not edited here.
+  const locked = !!cell.locked;
+  const readOnly = !!column.readOnly || locked;
   const rawContentInfo = useCatalogContentInfo(value, contentInfoMap.get(value));
   const unresolvedMark = useContext(DateCellUnresolvedMark);
   const contentInfo = knownGone(rawContentInfo, cell.marks, unresolvedMark);
@@ -157,7 +170,8 @@ const DateCell = memo(function DateCell({ itemUid, rowLabel, rowAction, rowIndex
     if (focusIsFree) cardRef.current?.focus();
   }, [editing]);
 
-  const body = editing && !readOnly ? (
+  const note = cell.note ? <CellNote text={cell.note} icon={cell.noteIcon} /> : null;
+  const body = note || (editing && !readOnly ? (
     <ListInputCell
       value={value}
       action={cell.action || rowAction}
@@ -184,21 +198,56 @@ const DateCell = memo(function DateCell({ itemUid, rowLabel, rowAction, rowIndex
       marks={marks}
       onOpen={readOnly ? null : () => setEditing(true)}
     />
-  );
+  ));
 
   return (
-    <div ref={cellRef} className="input-cell" data-off={cell.active === false ? '' : undefined}>
-      <Checkbox
-        size="xs"
-        checked={cell.active !== false}
-        onChange={() => update({ active: cell.active === false })}
-        aria-label={cellName}
-        disabled={readOnly}
-      />
+    <div
+      ref={cellRef}
+      className="input-cell"
+      data-off={cell.active === false && !note ? '' : undefined}
+      data-noted={note ? '' : undefined}
+    >
+      {!locked && !note && (
+        <Checkbox
+          size="xs"
+          checked={cell.active !== false}
+          onChange={() => update({ active: cell.active === false })}
+          aria-label={cellName}
+          disabled={readOnly}
+        />
+      )}
       <div className="input-cell-body">{body}</div>
+      {cell.menu?.length > 0 && <CellMenu name={cellName} menu={cell.menu} />}
     </div>
   );
 }, sameCellProps);
+
+/** What the cell is instead of a value (the host's words, e.g. "Hidden on this date"). */
+function CellNote({ text, icon: Icon }) {
+  return (
+    <div className="input-cell-note" role="note">
+      {Icon && <Icon size={14} aria-hidden="true" />}
+      <Text size="xs" span>{text}</Text>
+    </div>
+  );
+}
+
+/** The host's actions for this one cell ([{key, label, icon, onClick}]), behind a ⋮. */
+function CellMenu({ name, menu }) {
+  return (
+    <ActionMenu position="bottom-end" trigger={(
+      <ActionIcon variant="subtle" color="gray" size="sm" className="input-cell-menu" aria-label={`More for ${name}`}>
+        <IconDotsVertical size={14} />
+      </ActionIcon>
+    )}>
+      {menu.map(({ key, label, icon: Icon, onClick }) => (
+        <Menu.Item key={key} leftSection={Icon ? <Icon size={14} /> : null} onClick={onClick}>
+          {label}
+        </Menu.Item>
+      ))}
+    </ActionMenu>
+  );
+}
 
 /** "Title · Source" on hover: a date cell shows no source badge of its own. */
 function sourceTooltip(contentInfo) {

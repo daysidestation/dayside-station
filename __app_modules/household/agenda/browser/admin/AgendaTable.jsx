@@ -7,7 +7,9 @@ import { useParams, useSearchParams } from 'react-router-dom';
 import { ActionIcon, Alert, Button, Group, Menu, Stack, Text, UnstyledButton } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useMediaQuery } from '@mantine/hooks';
-import { IconCalendarEvent, IconCalendarRepeat, IconDotsVertical, IconHistory, IconPhoto } from '@tabler/icons-react';
+import {
+  IconCalendarEvent, IconCalendarMinus, IconCalendarRepeat, IconDotsVertical, IconEye, IconEyeOff, IconHistory, IconPhoto,
+} from '@tabler/icons-react';
 import { ListDraftEditor, fetchContentMetadata } from '../../../../../__capabilities/content-catalog/browser/list-editor.jsx';
 import { ActionMenu } from '../../../../../frontend/src/lib/ui/ActionMenu.jsx';
 import { getChildLogger } from '../../../../../frontend/src/lib/logging/singleton.js';
@@ -24,6 +26,7 @@ import DateColumnHeader from './DateColumnHeader.jsx';
 import MeetingDayModal from './MeetingDayModal.jsx';
 import { SeriesAvatar, SeriesPictureModal } from './SeriesPicture.jsx';
 import { useRowSettings } from './useRowSettings.jsx';
+import { useDateChanges } from './useDateChanges.jsx';
 import { usePeopleDirectory } from './usePeopleDirectory.js';
 import { personName, unusualPeople } from './whosHere.js';
 import WhosHereModal from './WhosHereModal.jsx';
@@ -213,6 +216,21 @@ const UNRESOLVED_MARK = Object.freeze({ key: 'cannot_play', text: FLAG_TEXT.cann
 
 function undoToastId(opId) {
   return `agenda-undo-${opId}`;
+}
+
+/**
+ * A date's own cell menu ([{key, label, icon, onClick}]) for a cell's `dateOwn`.
+ * Each onClick goes through `actions` (a ref), so a cell that keeps an old
+ * menu (cells re-render by content) still reaches the current handlers.
+ */
+function dateOwnMenu(dateOwn, actions) {
+  if (dateOwn.kind === 'oneOff') {
+    return [{ key: 'remove', label: 'Remove from this date', icon: IconCalendarMinus, onClick: () => actions.current?.remove(dateOwn) }];
+  }
+  if (dateOwn.kind === 'hidden') {
+    return [{ key: 'show', label: 'Show on this date', icon: IconEye, onClick: () => actions.current?.hide(dateOwn, false) }];
+  }
+  return [{ key: 'hide', label: 'Hide on this date', icon: IconEyeOff, onClick: () => actions.current?.hide(dateOwn, true) }];
 }
 
 /** The date being planned: the one date shown on a phone, else the focused or current date. */
@@ -418,12 +436,45 @@ export default function AgendaTable({
   });
 
   const model = useMemo(() => (table ? toListAndColumns(table) : null), [table]);
-  const rowActionsFor = useCallback((item) => [{
-    key: 'this-week-only',
-    label: 'This week only',
-    icon: IconCalendarEvent,
-    onClick: () => onEdit({ type: 'row-this-week-only', itemUid: item.uid }),
-  }], [onEdit]);
+  // A date's own changes, only while the household reads its open dates from the series files.
+  const dateChanges = useDateChanges({
+    client, seriesId, enabled: Boolean(table?.dateChanges), words, read, log,
+  });
+  const dateChangesRef = useRef(dateChanges);
+  dateChangesRef.current = dateChanges;
+  const modelCellFor = model?.cellFor;
+  const cellFor = useCallback((item, column) => {
+    const cell = modelCellFor(item, column);
+    if (!cell.dateOwn) {
+      return cell;
+    }
+    const { dateOwn, ...shown } = cell;
+    if (!dateChangesRef.current) {
+      return shown;
+    }
+    return { ...shown, ...(shown.note ? { noteIcon: IconEyeOff } : {}), menu: dateOwnMenu(dateOwn, dateChangesRef) };
+  }, [modelCellFor]);
+  const rowActionsFor = useCallback((item) => {
+    if (item.locked) {
+      // An item one date alone has: its only change here is taking it off that date.
+      const cell = model.columns.map((column) => modelCellFor(item, column)).find((entry) => entry.dateOwn);
+      if (!cell) {
+        return [];
+      }
+      return [{
+        key: 'remove-from-date',
+        label: 'Remove from this date',
+        icon: IconCalendarMinus,
+        onClick: () => dateChangesRef.current?.remove(cell.dateOwn),
+      }];
+    }
+    return [{
+      key: 'this-week-only',
+      label: 'This week only',
+      icon: IconCalendarEvent,
+      onClick: () => onEdit({ type: 'row-this-week-only', itemUid: item.uid }),
+    }];
+  }, [onEdit, model, modelCellFor]);
   const seriesTitle = table?.series.title;
   const shownDate = focusDate || table?.current.date;
 
@@ -439,9 +490,10 @@ export default function AgendaTable({
         onCommand={sendOne}
         onShowChanges={setChangesDate}
         onWhosHere={setWhosHereDate}
+        dateChanges={dateChanges}
       />
     );
-  }, [narrow, seriesTitle, sendOne, program, directory.people]);
+  }, [narrow, seriesTitle, sendOne, program, directory.people, dateChanges]);
 
   if (!table) {
     if (loadError) {
@@ -489,7 +541,7 @@ export default function AgendaTable({
       <ListDraftEditor
         list={model.list}
         columns={model.columns}
-        cellFor={model.cellFor}
+        cellFor={cellFor}
         focusColumn={shownDate}
         renderColumnHeader={renderColumnHeader}
         onShownDates={setShownDates}
@@ -519,6 +571,7 @@ export default function AgendaTable({
         seriesId={seriesId}
         words={words}
         onRestore={undo}
+        onRestoreDateChange={dateChanges?.undo}
         onClose={() => setChangesDate(null)}
       />
       <SeriesPictureModal
