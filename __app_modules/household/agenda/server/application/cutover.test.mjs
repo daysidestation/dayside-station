@@ -109,7 +109,12 @@ describe('the cutover to the series files', () => {
     flag = 'series';
     await service.syncFromProgram(ids);
     const seriesTable = await service.table({ ...ids, from: '2030-01-06', count: 5 });
-    expect(seriesTable.columns).toEqual(legacyTable.columns);
+    // Each open row also names its series item (what a date's own change is addressed to); nothing else differs.
+    const withoutItemIds = (columns) => columns.map((column) => ({ ...column, rows: column.rows.map(({ itemId, ...row }) => row) }));
+    expect(withoutItemIds(seriesTable.columns)).toEqual(legacyTable.columns);
+    expect(legacyTable.columns.flatMap((column) => column.rows).some((row) => 'itemId' in row)).toBe(false);
+    const open = seriesTable.columns.find((column) => !column.held && !column.skipped);
+    expect(Object.fromEntries(open.rows.map((row) => [row.rowId, row.itemId]))).toEqual({ a: 'item-a', r: 'turn', p: 'pick' });
     // The planner offers a date's own changes only once the series files are read.
     expect(seriesTable.dateChanges).toBe(true);
     await service.keepCurrent(ids);
@@ -128,8 +133,8 @@ describe('the cutover to the series files', () => {
     const table = await service.table({ ...ids, from: '2030-01-06', count: 2 });
     const [tonight, next] = table.columns;
     expect(tonight.displayStart).toBe('18:30');
-    expect(tonight.rows.find((row) => row.rowId === 'a')).toMatchObject({ hidden: true, state: 'off' });
-    expect(tonight.rows.find((row) => row.oneOff)).toMatchObject({ rowId: 'once-visitor-talk', title: 'Visitor talk' });
+    expect(tonight.rows.find((row) => row.rowId === 'a')).toMatchObject({ hidden: true, state: 'off', itemId: 'item-a' });
+    expect(tonight.rows.find((row) => row.oneOff)).toMatchObject({ rowId: 'once-visitor-talk', itemId: 'once-visitor-talk', title: 'Visitor talk' });
     expect(next.rows.some((row) => row.oneOff || row.hidden)).toBe(false);
     await service.keepCurrent(ids);
     expect(titles(written())).toEqual(['Turn', 'Pick', 'Visitor talk']);

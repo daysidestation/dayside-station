@@ -11,7 +11,9 @@
  * (its flags and source included); where they differ the series wins. What
  * only a date has shows on that date: one-off items (`oneOff`, by their own
  * id, after the items they were placed with), a hidden item (`state: 'off'`,
- * `hidden`), its own start time (`displayStart`) and title.
+ * `hidden`), its own start time (`displayStart`) and title. Every row of an
+ * open column names its series item (`itemId`: the item's slug, or a one-off
+ * item's own id), which is what a date's own change is addressed to.
  *
  * Held reads stay on the legacy history (until Phase 9): `held` is the legacy
  * held values, read as cursors (a repeating item starts fresh).
@@ -79,13 +81,14 @@ export class SeriesColumns {
       if (row && entry.state !== 'hidden') {
         const old = legacyShown({ itemId: entry.itemId, title: program.rows?.[row.rowId]?.title, label: program.rows?.[row.rowId]?.label, item: row.item, state: row.state });
         if (same(old, seriesShown(entry))) {
-          rows.push(row);
+          rows.push({ ...row, itemId: entry.itemId });
           continue;
         }
       }
       const hidden = entry.state === 'hidden';
       const written = {
         rowId: row?.rowId ?? entry.itemId,
+        itemId: entry.itemId,
         state: hidden ? 'off' : entry.state,
         item: seriesItem(entry),
         source: row?.source ?? entry.source,

@@ -42,8 +42,14 @@ beforeEach(async () => {
 afterEach(() => deleteDir(home));
 
 describe('SeriesColumns: the open dates read from the series files', () => {
-  it('with nothing but the program, reads exactly as the legacy table', async () => {
-    expect(await read()).toEqual(legacy());
+  // Each row of an open column also names its series item; otherwise the read is the legacy table's.
+  const withoutItemIds = (columns) => columns.map((column) => ({ ...column, rows: column.rows.map(({ itemId, ...row }) => row) }));
+
+  it('with nothing but the program, reads exactly as the legacy table (each row naming its series item)', async () => {
+    const columns = await read();
+    expect(withoutItemIds(columns)).toEqual(legacy());
+    expect(columns.every((column) => column.rows.every((row) => typeof row.itemId === 'string'))).toBe(true);
+    expect(columns[0].rows.find((row) => row.rowId === 'row-song').itemId).toBe('song');
   });
 
   it('a one-off item, a hidden item and a start time show on their date only', async () => {
@@ -52,12 +58,12 @@ describe('SeriesColumns: the open dates read from the series files', () => {
       { type: 'hide', itemId: 'song' },
       { type: 'setDisplayStart', value: '18:30' });
     const [first, second] = await read();
-    expect(first).toEqual(legacy()[0]);
+    expect(withoutItemIds([first])).toEqual([legacy()[0]]);
     expect(second.displayStart).toBe('18:30');
     const song = second.rows.find((row) => row.rowId === 'row-song');
-    expect(song).toMatchObject({ state: 'off', hidden: true });
+    expect(song).toMatchObject({ state: 'off', hidden: true, itemId: 'song' });
     const visitor = second.rows.find((row) => row.rowId === 'once-visitor-talk');
-    expect(visitor).toMatchObject({ oneOff: true, state: 'on', title: 'Visitor talk', item: { input: 'video:77', action: 'Play' }, section: expect.any(String) });
+    expect(visitor).toMatchObject({ oneOff: true, itemId: 'once-visitor-talk', state: 'on', title: 'Visitor talk', item: { input: 'video:77', action: 'Play' }, section: expect.any(String) });
     expect(second.rows.at(-1).rowId).toBe('once-visitor-talk');
   });
 
