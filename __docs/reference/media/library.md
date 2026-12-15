@@ -29,11 +29,9 @@ groups:
         art: library/shelves/movies.png   # under the media image folder (optional)
         from: ["plex:6"]              # content ids, one or more
 hidden: ["plex:14"]                   # libraries kept off the page, Other included
-lists:                                # the household's own lists, drawn as their own band
-  - { id: "program:", title: Programs, icon: schedule }
 ```
 
-`from` takes library-level content ids:
+`from` takes library-level content ids, or one of the household's own lists:
 
 | Id | Library |
 |---|---|
@@ -41,12 +39,14 @@ lists:                                # the household's own lists, drawn as thei
 | `abs:lib:<id>`, `komga:lib:<id>` | An Audiobookshelf or Komga library |
 | `immich:`, `<instance>:` | A whole Immich server (each extra Immich instance has its own name, e.g. `familyphotos:`) |
 | `singalong:<set>`, `readalong:<set>` | A sing-along or read-along set (`singalong:hymn`, `readalong:scripture`) |
+| `plex:playlists`, `program:`, `watchlist:`, `menu:` | The household's playlists, programs, watchlists and custom lists. They are ordinary shelves: put them in a group of their own (for example "Your lists" first) to place them. |
 
 What cannot be used is left out and logged once per config load as
 `library.config.problems`: a group with no title, a shelf with a bad or repeated
 key or no title, a `kind` that is not a media kind, `art` that is absolute or
-climbs out with `..`, a list without an id or title. A shelf source that `hidden`
-also lists is dropped from the shelf.
+climbs out with `..`, and a leftover top-level `lists:` block (no longer read; name
+those ids in a shelf's `from`). A shelf source that `hidden` also lists is
+dropped from the shelf.
 
 ### Art
 
@@ -104,8 +104,7 @@ title, `word: null` and `art: null`; its `key` is its content id (`plex:12`,
       { "key": "plex:9", "title": "Radio Plays", "word": null, "kind": "music",
         "art": null, "covers": ["/api/v1/display/plex/9009"], "count": 38 }
     ] }
-  ],
-  "lists": [ { "id": "program:", "title": "Programs", "icon": "schedule" } ]
+  ]
 }
 ```
 

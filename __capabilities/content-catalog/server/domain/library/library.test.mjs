@@ -17,7 +17,6 @@ const config = {
     ] },
   ],
   hidden: ['plex:7'],
-  lists: [{ id: 'program:', title: 'Programs', icon: 'schedule' }, { title: 'No id' }],
 };
 
 describe('library ids', () => {
@@ -45,7 +44,7 @@ describe('readLibraryConfig', () => {
     expect(library.groups[0].shelves[1].from).toEqual(['plex:4', 'plex:9']);
     expect(library.groups[1].shelves[0]).toMatchObject({ word: null, art: null, kind: 'music' });
   });
-  it('drops a list without an id, a repeated key, a bad kind, art outside the folder and a hidden source, and says so', () => {
+  it('drops a repeated key, a bad kind, art outside the folder and a hidden source, and says so', () => {
     const library = readLibraryConfig({
       groups: [{ title: 'G', shelves: [
         { key: 'a', title: 'A', kind: 'pictures', art: '../secret.png', from: ['plex:1', 'plex:7'] },
@@ -53,17 +52,32 @@ describe('readLibraryConfig', () => {
         { key: 'bad key', title: 'B' },
       ] }],
       hidden: ['plex:7'],
-      lists: [{ title: 'No id' }],
     });
     expect(library.groups[0].shelves).toHaveLength(1);
     expect(library.groups[0].shelves[0]).toMatchObject({ kind: null, art: null, from: ['plex:1'] });
-    expect(library.lists).toEqual([]);
     expect(library.problems.join('\n')).toMatch(/pictures.*not a media kind/);
     expect(library.problems.join('\n')).toMatch(/used twice/);
     expect(library.problems.join('\n')).toMatch(/hidden/);
   });
   it('reads a missing config as an empty library', () => {
-    expect(readLibraryConfig(null)).toEqual({ groups: [], hidden: [], lists: [], problems: [] });
+    expect(readLibraryConfig(null)).toEqual({ groups: [], hidden: [], problems: [] });
+  });
+  it('takes the household\'s lists as shelf sources, and names a leftover lists block', () => {
+    const library = readLibraryConfig({
+      groups: [{ title: 'Your lists', shelves: [
+        { key: 'playlists', title: 'Playlists', word: 'Yours', from: ['plex:playlists'] },
+        { key: 'programs', title: 'Programs', word: 'Daily', from: ['program:'] },
+        { key: 'watchlists', title: 'Watchlists', from: ['watchlist'] },
+        { key: 'custom-lists', title: 'Custom lists', from: ['menu:'] },
+      ] }],
+      lists: [{ id: 'program:', title: 'Programs' }],
+    });
+    expect(library.groups[0].shelves.map((s) => s.from)).toEqual([['plex:playlists'], ['program:'], ['watchlist:'], ['menu:']]);
+    expect(library).not.toHaveProperty('lists');
+    expect(library.problems).toEqual([expect.stringMatching(/lists is not read/)]);
+    expect(sourceAddress('plex:playlists')).toEqual({ source: 'plex', localId: 'playlists' });
+    expect(sourceAddress('program:')).toEqual({ source: 'program', localId: '' });
+    expect(recentAddress('plex:playlists')).toBeNull();
   });
 });
 

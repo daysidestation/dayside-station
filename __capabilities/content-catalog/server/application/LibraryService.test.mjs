@@ -58,7 +58,6 @@ const libraryConfig = {
     ] },
   ],
   hidden: ['plex:7'],
-  lists: [{ id: 'program:', title: 'Programs', icon: 'schedule' }],
 };
 
 const deadline = { run: (work, { timeoutMs, message }) => Promise.race([work, new Promise((_, reject) => setTimeout(() => reject(new Error(message)), timeoutMs))]) };
@@ -76,13 +75,13 @@ function service({ catalog = fakeCatalog(), config = media(libraryConfig), listB
 }
 
 describe('LibraryService.overview', () => {
-  it('keeps the groups and shelves in their configured order, Other last, and the lists', async () => {
+  it('keeps the groups and shelves in their configured order, Other last, and answers no lists', async () => {
     const { svc } = service();
     const answer = await svc.overview({ surface: 'phone' });
     expect(answer.groups.map((g) => g.title)).toEqual(['Watch', 'Sing', 'Other']);
     expect(answer.groups[0].shelves.map((s) => s.key)).toEqual(['films', 'serials']);
     expect(answer.groups[1].shelves.map((s) => s.key)).toEqual(['songbook', 'tales']);
-    expect(answer.lists).toEqual([{ id: 'program:', title: 'Programs', icon: 'schedule' }]);
+    expect(answer).not.toHaveProperty('lists');
   });
 
   it('Other holds the unnamed libraries with their own titles, never a hidden one', async () => {
@@ -139,7 +138,6 @@ describe('LibraryService.overview', () => {
   it('a library config that is missing gives an empty page with every library under Other', async () => {
     const { svc } = service({ config: {} });
     const answer = await svc.overview();
-    expect(answer.lists).toEqual([]);
     expect(answer.groups.map((g) => g.title)).toEqual(['Other']);
     expect(answer.groups[0].shelves.map((s) => s.key)).toEqual(['plex:3', 'plex:4', 'plex:7', 'plex:12', 'singalong:carols', 'singalong:rounds', 'harbor:']);
   });
@@ -225,6 +223,25 @@ describe('LibraryService.shelf', () => {
     const { svc } = service({ listBrowse });
     const answer = await svc.shelf('songbook');
     expect(answer.items.map((i) => i.id)).toEqual(['singalong:rounds/sub', 'singalong:carols/1']);
+  });
+
+  it('a household list is a shelf: it browses as its list does, and its tile has no covers when the list has none', async () => {
+    const config = media({ groups: [{ title: 'Your lists', shelves: [
+      { key: 'playlists', title: 'Playlists', word: 'Yours', from: ['plex:playlists'] },
+      { key: 'programs', title: 'Programs', word: 'Daily', from: ['program:'] },
+    ] }] });
+    const listBrowse = { browse: vi.fn(async () => found([leaf('program:cartoons', 'Cartoons')])) };
+    const { svc } = service({ config, listBrowse });
+    const answer = await svc.shelf('programs');
+    expect(answer).toMatchObject({ mode: 'single', source: 'program', localId: '' });
+    await svc.shelf('playlists');
+    expect(listBrowse.browse).toHaveBeenLastCalledWith(expect.objectContaining({ source: 'plex', localId: 'playlists' }));
+    const [lists] = (await svc.overview()).groups;
+    expect(lists.title).toBe('Your lists');
+    expect(lists.shelves).toEqual([
+      { key: 'playlists', title: 'Playlists', word: 'Yours', kind: null, art: null, covers: [], count: 0 },
+      { key: 'programs', title: 'Programs', word: 'Daily', kind: null, art: null, covers: [] },
+    ]);
   });
 
   it('an Other library answers by its content id; an unknown key is null', async () => {

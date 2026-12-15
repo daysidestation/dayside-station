@@ -18,7 +18,7 @@ export function createLibraryRouter(config) {
   if (!libraryService) throw new TypeError('createLibraryRouter requires libraryService');
   const router = express.Router();
 
-  /** GET /api/v1/library?surface=phone — the groups of shelves and the household's lists. */
+  /** GET /api/v1/library?surface=phone — the groups of shelves. */
   router.get('/', asyncHandler(async (req, res) => {
     const surface = typeof req.query.surface === 'string' ? req.query.surface : null;
     res.json(await libraryService.overview({ surface }));

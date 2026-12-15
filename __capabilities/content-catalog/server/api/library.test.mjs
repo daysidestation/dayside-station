@@ -15,7 +15,6 @@ const found = (items, containerInfo = null) => ({ kind: 'found', items, containe
 
 const overview = {
   groups: [{ title: 'Watch', shelves: [{ key: 'serials', title: 'Serials', word: 'Episodes', kind: 'show', art: null, covers: ['/api/v1/display/plex:41'], count: 1 }] }],
-  lists: [{ id: 'program:', title: 'Programs', icon: 'schedule' }],
 };
 
 const listBrowse = {
@@ -59,10 +58,11 @@ const get = async (path) => {
 };
 
 describe('GET /library', () => {
-  it('answers the groups and lists the service gives, passing the surface', async () => {
+  it('answers the groups the service gives, passing the surface, and no lists', async () => {
     const { status, body } = await get('/library?surface=phone');
     expect(status).toBe(200);
     expect(body).toEqual(overview);
+    expect(body).not.toHaveProperty('lists');
     expect(libraryService.overview).toHaveBeenCalledWith({ surface: 'phone' });
   });
 });

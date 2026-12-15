@@ -4,9 +4,12 @@
  * media/config.yml).
  *
  * A shelf names content ids in `from`; where a thing is stored never decides
- * where it is found. Every library-level source the catalog knows that no shelf
- * names and `hidden` does not list lands on one "Other" shelf group, so nothing
- * goes missing.
+ * where it is found. A source is a library (`plex:<section>`, `abs:lib:<id>`,
+ * `singalong:<set>`) or one of the household's own lists (`plex:playlists`,
+ * `program:`, `watchlist:`, `menu:`), so curated lists are shelves like any other
+ * and the config places them. Every library-level source the catalog knows that
+ * no shelf names and `hidden` does not list lands on one "Other" shelf group, so
+ * nothing goes missing.
  *
  * Pure: no I/O, no clock. The application layer reads the sources.
  *
@@ -112,12 +115,11 @@ function idList(value, problems, where) {
 
 /**
  * The `library` config, checked: groups in order with their shelves in order,
- * `hidden` and `lists`. What cannot be used is left out and named in `problems`.
+ * and `hidden`. What cannot be used is left out and named in `problems`.
  * @param {*} raw - media config `library`
  * @returns {{groups: Array<{title: string, shelves: Array<{key: string, title: string,
  *   word: string|null, kind: string|null, art: string|null, from: string[]}>}>,
- *   hidden: string[], lists: Array<{id: string, title: string, icon: string|null}>,
- *   problems: string[]}}
+ *   hidden: string[], problems: string[]}}
  */
 export function readLibraryConfig(raw) {
   const problems = [];
@@ -149,14 +151,10 @@ export function readLibraryConfig(raw) {
     }
     groups.push({ title, shelves });
   }
-  const lists = [];
-  for (const [i, list] of (Array.isArray(config.lists) ? config.lists : []).entries()) {
-    const id = text(list?.id);
-    const title = text(list?.title);
-    if (!id || !title) { problems.push(`lists[${i}] needs an id and a title`); continue; }
-    lists.push({ id, title, icon: text(list.icon) });
+  if (config.lists != null) {
+    problems.push('lists is not read: put a list source (plex:playlists, program:, watchlist:, menu:) in a shelf\'s from');
   }
-  return { groups, hidden, lists, problems };
+  return { groups, hidden, problems };
 }
 
 /** Every shelf, in page order. */

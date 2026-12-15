@@ -192,7 +192,7 @@ export class LibraryService {
   /**
    * The Library page.
    * @param {{surface?: string}} [opts] - the asking surface (`phone`); every surface gets the same shelves today
-   * @returns {Promise<{groups: Array<{title: string, shelves: Object[]}>, lists: Object[]}>}
+   * @returns {Promise<{groups: Array<{title: string, shelves: Object[]}>}>}
    */
   async overview({ surface = null } = {}) {
     const { library, libraryKinds } = this.#config();
@@ -205,7 +205,7 @@ export class LibraryService {
     this.#logger.info?.('library.overview', {
       surface, groups: answered.length, shelves: answered.reduce((n, g) => n + g.shelves.length, 0), other: others.length,
     });
-    return { groups: answered, lists: library.lists };
+    return { groups: answered };
   }
 
   /** A shelf by key: a configured one, or an Other library (its key is its content id). */

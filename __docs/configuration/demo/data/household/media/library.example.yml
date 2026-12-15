@@ -18,10 +18,18 @@
 #   art    image under media/img (served at /api/v1/static/img/<art>); left out or
 #          missing → the tile builds a mosaic from the shelf's newest covers
 #   from   content ids: plex:<section>, abs:lib:<id>, komga:lib:<id>, immich:,
-#          <immich instance>:, singalong:<set>, readalong:<set>
+#          <immich instance>:, singalong:<set>, readalong:<set>; or the household's
+#          own lists: plex:playlists, program:, watchlist:, menu:
 # A library no shelf names is shown under "Other", so nothing goes missing.
 
 groups:
+  # Household-made lists first: they are what the household curated.
+  - title: Your lists
+    shelves:
+      - { key: playlists, title: Playlists, word: Yours, from: ["plex:playlists"] }
+      - { key: programs, title: Programs, word: Daily, from: ["program:"] }
+      - { key: watchlists, title: Watchlists, word: Queued, from: ["watchlist:"] }
+      - { key: custom-lists, title: Custom lists, word: Menus, from: ["menu:"] }
   - title: Watch
     shelves:
       - { key: films, title: Films, word: Evenings, kind: film, art: library/shelves/films.png, from: ["plex:2"] }
@@ -51,10 +59,3 @@ groups:
 
 # Kept off the Library page on purpose: Jo's bike workouts belong to the Fitness app.
 hidden: ["plex:9"]
-
-# Household-made lists, drawn as their own band under the libraries ("Your lists").
-lists:
-  - { id: "plex:playlists", title: Playlists, icon: playlist }
-  - { id: "program:", title: Programs, icon: schedule }
-  - { id: "watchlist:", title: Watchlists, icon: bookmark }
-  - { id: "menu:", title: Custom lists, icon: list }
