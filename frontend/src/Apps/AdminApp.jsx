@@ -55,7 +55,7 @@ const parameterEditors = createParameterEditorRegistry([
 registerItemParams({
   id: 'charades', label: 'Charades',
   matches: input => /^app:party-games\/charades:/.test(input),
-  summary: p => [p.autostart ? 'auto-start' : null, Array.isArray(p.participants) ? `${p.participants.length} people` : null].filter(Boolean).join(' · ') || 'not set',
+  summary: p => (p.clue_modes && typeof p.clue_modes === 'object' ? `${Object.keys(p.clue_modes).length} clue modes preset` : 'not set'),
   Editor: CharadesItemParams,
 });
 

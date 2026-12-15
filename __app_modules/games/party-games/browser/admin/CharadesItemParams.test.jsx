@@ -120,10 +120,9 @@ it('uses no bare native select', () => {
   expect(container.querySelectorAll('select:not(.mantine-NativeSelect-input)').length).toBe(0);
 });
 
-it('toggles autostart', () => {
-  const { onChange } = renderEditor(undefined);
-  fireEvent.click(screen.getByLabelText('Start automatically'));
-  expect(onChange).toHaveBeenLastCalledWith({ autostart: true });
+it('offers no automatic start: the game opens its lobby, where these clue modes are preset', () => {
+  renderEditor(undefined);
+  expect(screen.queryByLabelText('Start automatically')).toBeNull();
 });
 
 it('warns once per unknown id across renders', () => {
