@@ -204,8 +204,9 @@ Queues can contain items of **mixed formats**:
 ## Media kinds, terms, relations and art
 
 Spec: `docs/superpowers/specs/2026-12-11-media-kinds-terms-relations.md` (ops repo).
-Code: `__capabilities/content-catalog/server/media-terms.mjs` (public face; domain in
-`server/domain/media/`, `MediaDescriber` in `server/application/`).
+Code: `__capabilities/content-catalog/server/media-terms.mjs` (public face of the domain
+in `server/domain/media/`) and `server/media-describer.mjs` (public face of
+`MediaDescriber` in `server/application/`).
 
 Every item and container in these answers carries three objects:
 

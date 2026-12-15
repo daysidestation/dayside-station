@@ -9,7 +9,7 @@ import request from 'supertest';
 import { createMediaRouter } from "./media.mjs";
 import { errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
 import { HouseholdMediaMemoryService } from "../application/HouseholdMediaMemoryService.mjs";
-import { MediaDescriber } from '../../../../../__capabilities/content-catalog/server/media-terms.mjs';
+import { MediaDescriber } from '../../../../../__capabilities/content-catalog/server/media-describer.mjs';
 
 const BOOK = 'plex:900';
 // A Libby loan: no library, its kind declared on the item; a part names its book by

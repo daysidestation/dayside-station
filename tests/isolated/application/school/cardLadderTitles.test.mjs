@@ -22,7 +22,10 @@ function recordingLogger() {
 describe('packageOfLexicon', () => {
   it('is the lexicon directory name', () => {
     expect(packageOfLexicon('media:card-ladder/korean-vocab/lexicon.yml')).toBe('korean-vocab');
-    expect(packageOfLexicon('media:card-ladder/korean-vocab/other.yml')).toBeNull();
+    // Any document in the package directory names the package: the lexicon's
+    // file name belongs to the YAML adapter, not the domain (2026-11-30).
+    expect(packageOfLexicon('media:card-ladder/korean-vocab/other.yml')).toBe('korean-vocab');
+    expect(packageOfLexicon('media:lexicon.yml')).toBeNull();
     expect(packageOfLexicon('not-media')).toBeNull();
   });
 });

@@ -3,7 +3,6 @@ import { selectAmbience } from '../../domain/ambient/selectAmbience.mjs';
 const TIERS = ['art', 'active', 'showtime'];
 const SOURCES = ['api', 'remote', 'schedule', 'step-back'];
 const FRESH_MS = 15000;
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /** Prove the current queue visit is an exact resolved recording or reviewed clip. */
 export function matchesVideoVisit(snapshot, playables) {
@@ -24,7 +23,14 @@ export function matchesVideoVisit(snapshot, playables) {
 /** Selects only reviewed material and admits a start against live screen state. */
 export class AmbienceService {
   #ports; #inflight = new Map();
-  constructor(ports) { this.#ports = ports; }
+  constructor(ports) {
+    // Waiting for a screen goes through the clock port: this layer holds no
+    // timers. Composition (ambient-runtime) gives a plain clock a wait.
+    if (typeof ports?.clock?.wait !== 'function') {
+      throw new TypeError('AmbienceService needs a clock port with wait(ms); build it through createAmbienceRuntime');
+    }
+    this.#ports = ports;
+  }
   #now() { return this.#ports.clock?.now?.() ?? Date.now(); }
   async #playables(ref) {
     const catalog = this.#ports.contentCatalog;
@@ -130,7 +136,8 @@ export class AmbienceService {
     const end = this.#now() + FRESH_MS;
     do {
       if (await test()) return true;
-      await (this.#ports.clock?.wait?.(250) ?? sleep(250));
+      // The clock port waits (composition supplies it): no global timers here.
+      await this.#ports.clock.wait(250);
     } while (this.#now() < end);
     return false;
   }
@@ -177,7 +184,7 @@ export class AmbienceService {
           if (current?.lastSeen > deliveredAt && current.scene?.kind === 'home') { root = true; break; }
           const scene = current?.scene;
           if (!scene || scene.kind !== owner.kind || scene.ref !== owner.ref || scene.visitId !== owner.visitId) return finish('skipped', 'new-owner');
-          await (this.#ports.clock?.wait?.(250) ?? sleep(250));
+          await this.#ports.clock.wait(250);
         } while (this.#now() < end);
         if (!root) return finish('failed', 'home-timeout');
         if (await this.#ports.hasActiveCall(deviceId)) return finish('skipped', 'new-owner');

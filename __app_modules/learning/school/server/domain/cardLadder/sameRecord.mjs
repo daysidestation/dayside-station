@@ -4,6 +4,11 @@
  * free of Node built-ins, so this stands in for node:util's isDeepStrictEqual
  * over the shapes the card ladder actually stores: same keys (order ignored),
  * same values, arrays element by element, Object.is for primitives.
+ *
+ * PLAIN YAML RECORDS ONLY. It compares own enumerable string keys, so symbol
+ * keys are ignored, and a Map or Set compares as an empty object (two Maps with
+ * different entries read as equal). Stored records never hold either; a caller
+ * that needs them wants a real deep-equality library, not this.
  */
 export function sameRecord(a, b) {
   if (Object.is(a, b)) return true;

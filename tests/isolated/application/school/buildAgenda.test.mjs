@@ -989,20 +989,26 @@ describe('remediation cap: two rounds, then a grown-up', () => {
 });
 
 // The economy line (School Economy Slice 1, C4): the week's silver and the
-// next item, printed first. It is decoration on a sheet whose job is the work,
-// so nothing about it may cost a child their paper.
+// next item. Since the 2026-12-03 print redesign it follows the work, just above
+// the footer: it is decoration on a sheet whose job is the work, so nothing
+// about it may cost a child their paper.
 describe('the economy line', () => {
+  const bankLine = (document) => document.blocks.find((b) => typeof b.md === 'string' && b.md.startsWith('In the bank'));
   const recordingLogger = () => {
     const warnings = [];
     return { warnings, logger: { ...silentLogger, warn: (event, data) => warnings.push({ event, data }) } };
   };
 
-  it('opens the agenda with the week\'s silver and the next item', async () => {
+  it('closes the work with the week\'s silver and the next item', async () => {
     const asked = [];
     build({ economy: { bankSummary: async (id) => { asked.push(id); return { silver: 7, next: { title: 'Math', reward: null } }; } } });
     const { document } = await useCase.execute({ learnerId: 'kid1' });
     expect(asked).toEqual(['kid1']);
-    expect(document.blocks[0]).toEqual({ type: 'rich_text', md: 'In the bank: 7 silver · Next: Math', align: 'center' });
+    expect(bankLine(document)).toEqual({ type: 'rich_text', md: 'In the bank: 7 silver · Next: Math', align: 'center' });
+    const at = document.blocks.indexOf(bankLine(document));
+    const lastWork = document.blocks.findLastIndex((b) => b.type === 'scan_action');
+    expect(lastWork).toBeGreaterThanOrEqual(0);
+    expect(at).toBeGreaterThan(lastWork);
     expect(validateDocument(document).errors).toEqual([]);
   });
 
@@ -1011,19 +1017,19 @@ describe('the economy line', () => {
     build({ economy: { bankSummary: async (id) => { asked.push(id); return { silver: 7, next: null }; } } });
     const { document } = await useCase.execute({ learnerId: 'kid1', economy: false });
     expect(asked).toEqual([]);
-    expect(document.blocks[0]?.md ?? '').not.toMatch(/In the bank/);
+    expect(bankLine(document)).toBeUndefined();
   });
 
   it('adds the reward when the next item pays silver', async () => {
     build({ economy: { bankSummary: async () => ({ silver: 7, next: { title: 'Math', reward: { silver: 2 } } }) } });
     const { document } = await useCase.execute({ learnerId: 'kid1' });
-    expect(document.blocks[0].md).toBe('In the bank: 7 silver · Next: Math +2');
+    expect(bankLine(document)?.md).toBe('In the bank: 7 silver · Next: Math +2');
   });
 
   it('prints the silver alone when there is no next item', async () => {
     build({ economy: { bankSummary: async () => ({ silver: 7, next: null }) } });
     const { document } = await useCase.execute({ learnerId: 'kid1' });
-    expect(document.blocks[0].md).toBe('In the bank: 7 silver');
+    expect(bankLine(document)?.md).toBe('In the bank: 7 silver');
   });
 
   it('prints no line when the silver is unknown', async () => {
@@ -1068,7 +1074,7 @@ describe('the economy line', () => {
     build({ scheduler, economy: { bankSummary: async () => ({ silver: 3, next: null }) } });
     const { document } = await useCase.execute({ learnerId: 'kid1' });
     expect(deadlines).toEqual([2000]);
-    expect(document.blocks[0].md).toBe('In the bank: 3 silver');
+    expect(bankLine(document)?.md).toBe('In the bank: 3 silver');
   });
 
   it('without the port, the agenda carries no line', async () => {

@@ -9,8 +9,15 @@ export function createAmbientScheduler({ loadSchedule, tracker, wakeAndLoadServi
 import { AmbienceService } from './application/ambient/AmbienceService.mjs';
 import { AmbienceRemote } from './application/ambient/AmbienceRemote.mjs';
 
+/** The service waits through its clock port; a plain clock (Date) gets a timer-backed wait here. */
+const withWait = (clock = Date) => (typeof clock.wait === 'function' ? clock : {
+  ...clock,
+  now: clock.now ?? Date.now,
+  wait: (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }),
+});
+
 export function createAmbienceRuntime(ports) {
-  const service = new AmbienceService(ports);
+  const service = new AmbienceService({ ...ports, clock: withWait(ports.clock) });
   let remote = null;
   return {
     service,

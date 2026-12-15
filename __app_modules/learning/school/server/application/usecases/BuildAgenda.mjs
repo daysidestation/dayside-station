@@ -139,7 +139,7 @@ export class BuildAgenda {
    *   Optional — absent, the agenda simply carries no notes section.
    * @param {{bankSummary: (learnerId: string) => Promise<{silver: number,
    *   next: {title: string, reward: {silver?: number}|null}|null}|null>}|null} [deps.economy]
-   *   source of the economy line at the top of the paper (`agendaEconomyLine`).
+   *   source of the economy line, printed after the work (`agendaEconomyLine`).
    *   `silver` is the UNSPENT silver in the bank, not the week's mints.
    *   Optional: absent, the agenda is byte-identical to one built before the
    *   line existed. Every failure means no line:

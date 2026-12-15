@@ -667,7 +667,7 @@ const ECONOMY_LINE_MAX_CHARS = 50;
 const isPrintableSilver = (n) => Number.isSafeInteger(n) && n >= 0;
 
 /**
- * The one economy line at the top of the agenda: `In the bank: 7 silver ·
+ * The one economy line on the agenda, after the work and above the footer: `In the bank: 7 silver ·
  * Next: Math +2`. Pure: the caller fetches the figures. The silver is the
  * UNSPENT silver in the bank (what the week close converts on Sunday), not the
  * week's mints, so the line says "in the bank" rather than "this week".

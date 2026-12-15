@@ -11,7 +11,7 @@ import MenuStack from "../../../../../__app_modules/media/media/browser/menu.mjs
 import {menuSourceHost,resolveMenuSource,screenOwnership} from '../menuSourceHosts.js';
 import {TVActionDialog} from '../../participants/TVActionDialog.jsx';
 import { ScreenPlayer as Player } from '../publishers/ScreenPlayer.jsx';
-import { setPlaybackFit } from "../../../../../__capabilities/playback/browser/player/lib/playbackFit.js";
+import { setPlaybackFit } from "../../../../../__capabilities/playback/browser/playback-fit.mjs";
 import { getPlayerQueueOpRegistry } from "../../../../../__capabilities/playback/browser/contracts.mjs";
 import { usePlayerSessionBinding } from "../../../../../__capabilities/playback/browser/sessions.mjs";
 import AppContainer from '../../../modules/AppContainer/AppContainer.jsx';
