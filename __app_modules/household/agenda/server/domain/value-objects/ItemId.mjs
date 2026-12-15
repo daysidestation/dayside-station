@@ -9,6 +9,10 @@ import { ValidationError } from '../ids.mjs';
 
 const SLUG = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 const ONCE = 'once-';
+/** A minted slug keeps the title's first words: long enough to read, short enough for a file key. */
+const MINT_LENGTH = 48;
+/** The slug of a title with no letters or digits. */
+const MINT_FALLBACK = 'item';
 
 function invalid(value, message = 'Invalid item id') {
   return new ValidationError(message, { code: 'invalid_item_id', field: 'itemId', value });
@@ -41,6 +45,23 @@ export class ItemId {
   static parse(text) {
     if (typeof text !== 'string') throw invalid(text);
     return text.startsWith(ONCE) ? ItemId.occurrence(text.slice(ONCE.length)) : ItemId.series(text);
+  }
+
+  /**
+   * A new id in `scope` from a title (O2): its words as a slug, suffixed
+   * `-2`, `-3`, … while the canonical spelling is in `taken`. The domain mints
+   * every new id; nothing else does.
+   */
+  static mint(scope, title, taken = new Set()) {
+    if (scope !== 'series' && scope !== 'occurrence') throw invalid(scope, 'Invalid item scope');
+    let base = String(title ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, MINT_LENGTH).replace(/-+$/, '');
+    if (!base) base = MINT_FALLBACK;
+    if (scope === 'series' && base.startsWith(ONCE)) base = `${MINT_FALLBACK}-${base}`;
+    const build = (slug) => (scope === 'series' ? ItemId.series(slug) : ItemId.occurrence(slug));
+    let candidate = build(base);
+    for (let suffix = 2; taken.has(candidate.toString()); suffix += 1) candidate = build(`${base}-${suffix}`);
+    return candidate;
   }
 
   /** `parse`, or null for text that is not an item id. */
