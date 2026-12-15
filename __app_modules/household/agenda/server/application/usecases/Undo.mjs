@@ -1,0 +1,64 @@
+/**
+ * Undoes an op by applying its journaled inverses, last command first, as a
+ * new op (`<opId>:undo`, so a repeated undo replays) (O9). It is refused:
+ *
+ *   - for an op the journal does not have, or one still unfinished;
+ *   - when the op touched a closed date (C4, S4): the past is frozen;
+ *   - as a conflict, when a fragment the op touched has changed since (the
+ *     later change would be lost).
+ *
+ * Inverses go through ApplyCommands, so an undone move or unskip meets the
+ * same collision checks as any other.
+ */
+import { ValidationError, OccurrenceId } from '../../domain/ids.mjs';
+import { isSeriesRepository } from '../ports/ISeriesRepository.mjs';
+import { isOccurrenceRepository } from '../ports/IOccurrenceRepository.mjs';
+import { isJournal } from '../ports/IJournal.mjs';
+import { latestByIndex, stableJson } from './ApplyCommands.mjs';
+
+const UNDO_SUFFIX = ':undo';
+
+function refuse(code, message, field, value) {
+  return new ValidationError(message, { code, field, value });
+}
+
+export class Undo {
+  constructor({ series, occurrences, journal, serialization, applyCommands }) {
+    if (!isSeriesRepository(series) || !isOccurrenceRepository(occurrences) || !isJournal(journal)
+      || typeof serialization?.run !== 'function' || typeof applyCommands?.applyWithin !== 'function') {
+      throw new Error('Undo dependencies required');
+    }
+    Object.assign(this, { series, occurrences, journal, serialization, applyCommands });
+  }
+
+  /** `{householdId, seriesId, opId}` → the undo op's result. */
+  execute({ householdId, seriesId, opId }) {
+    return this.serialization.run({ householdId, seriesId }, async () => {
+      const undoOpId = `${opId}${UNDO_SUFFIX}`;
+      if ((await this.journal.find(undoOpId)).length) return this.applyCommands.applyWithin({ householdId, seriesId, opId: undoOpId });
+      const latest = latestByIndex(await this.journal.find(opId));
+      if (!latest.length) throw refuse('undo_unknown_op', 'Nothing to undo for this op', 'opId', opId);
+      if (latest.some((record) => record.state !== 'applied')) throw refuse('undo_incomplete', 'This change has not finished; try again shortly', 'opId', opId);
+
+      // The last record that touched each fragment holds what the fragment must still be.
+      const touched = new Map();
+      for (const record of latest) touched.set(`${record.aggregate}\u0000${record.fragment.key}`, record);
+      for (const record of touched.values()) {
+        const aggregate = await this.#read({ householdId, seriesId, aggregate: record.aggregate });
+        if (aggregate.isClosed) {
+          throw refuse('occurrence_closed', 'This meeting is closed', 'occurrence', record.aggregate);
+        }
+        if (stableJson(aggregate.fragment(record.fragment.key)) !== stableJson(record.fragment.value)) {
+          throw refuse('undo_conflict', 'This was changed again since; undo the later change first', record.fragment.key, record.aggregate);
+        }
+      }
+      const commands = await this.journal.inverseOf(opId);
+      return this.applyCommands.applyWithin({ householdId, seriesId, opId: undoOpId, commands });
+    });
+  }
+
+  #read({ householdId, seriesId, aggregate }) {
+    if (aggregate === 'series') return this.series.get({ householdId, seriesId });
+    return this.occurrences.get({ householdId, occurrenceId: OccurrenceId.parse(aggregate, { seriesId }) });
+  }
+}

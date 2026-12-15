@@ -297,7 +297,7 @@ export class Occurrence {
     throw invalidCommand('type', type, 'Unknown command');
   }
 
-  /** The plain value of one fragment (`item:<id>`, `presence:<ref>`, `status`, `movedTo`, `title`, `note`, `displayStart`). */
+  /** The plain value of one fragment (`item:<id>`, `presence:<ref>`, `status`, `origin`, `movedTo`, `title`, `note`, `displayStart`). */
   fragment(key) {
     if (key.startsWith('item:')) {
       const itemId = key.slice('item:'.length);
@@ -307,6 +307,7 @@ export class Occurrence {
     }
     if (key.startsWith('presence:')) return this.#presenceOf(key.slice('presence:'.length));
     if (key === 'status') return this.#status;
+    if (key === 'origin') return { origin: this.#origin, basis: this.#basis };
     if (key === 'movedTo') return this.#movedTo?.toString() ?? null;
     if (Object.values(TEXT_FIELDS).includes(key)) return this.#textField(key);
     return null;

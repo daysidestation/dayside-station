@@ -37,3 +37,10 @@ export const HOLD_LATE_AFTER_MS = 60 * 60 * 1000;
  * means that pass is failing, not slow.
  */
 export const CLOSE_WAITING_WARN_AFTER_MS = 60 * 60 * 1000;
+
+/**
+ * How long an op id stays in the journal (O9). A retried command arrives
+ * within minutes, and an undo is refused once its date has closed, which is a
+ * week for a weekly series; a month covers both with room for a missed week.
+ */
+export const OP_ID_RETENTION_DAYS = 30;
