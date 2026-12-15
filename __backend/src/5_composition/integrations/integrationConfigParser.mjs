@@ -23,6 +23,7 @@ export const PROVIDER_CAPABILITY_MAP = {
 
   // Finance
   buxfer: 'finance',
+  ynab: 'finance',
 };
 
 /**
