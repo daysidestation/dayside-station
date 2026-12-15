@@ -1,0 +1,153 @@
+import { describe, it, expect, vi } from 'vitest';
+import express from 'express';
+import request from 'supertest';
+import { createHomeAssistantRouter } from './homeAssistantRouter.mjs';
+
+const TOKEN = 'tok-1';
+const PAIRING = { id: 'p1', label: 'Home Assistant', createdAt: 1, lastSeenAt: null };
+
+function named(name, message, extra = {}) {
+  return Object.assign(new Error(message), { name, ...extra });
+}
+
+function make({ bridge = {}, pairings = {}, hub = {}, clock = { t: 1_000_000 } } = {}) {
+  const deps = {
+    bridge: {
+      manifest: vi.fn(async hid => ({ hid, gates: [], triggers: [] })),
+      state: vi.fn(async hid => ({ hid, gates: {} })),
+      fireTrigger: vi.fn(async () => ({ accepted: true })),
+      ...bridge,
+    },
+    pairings: {
+      verify: vi.fn(async token => (token === TOKEN ? PAIRING : null)),
+      touch: vi.fn(async () => {}),
+      redeem: vi.fn(async ({ code }) => {
+        if (code !== 'GOOD') throw named('AuthorizationError', 'Pairing code is not valid', { code: 'PAIRING_CODE_INVALID' });
+        return { token: TOKEN, pairingId: 'p1' };
+      }),
+      ...pairings,
+    },
+    hub: {
+      attach: vi.fn((res) => { res.status(200).end(); return () => {}; }),
+      ...hub,
+    },
+    now: () => clock.t,
+  };
+  const app = express();
+  app.use(express.json());
+  app.use((req, _res, next) => { req.householdId = 'home'; next(); });
+  app.use(createHomeAssistantRouter(deps));
+  return { app, deps, clock };
+}
+const auth = { Authorization: `Bearer ${TOKEN}` };
+
+describe('HA router: bearer auth', () => {
+  it('answers 401 HA_TOKEN_INVALID without a token, and with a token verify refuses', async () => {
+    const { app, deps } = make();
+    const none = await request(app).get('/manifest').expect(401);
+    expect(none.body).toEqual({ error: expect.any(String), code: 'HA_TOKEN_INVALID' });
+    const bad = await request(app).get('/state').set('Authorization', 'Bearer nope').expect(401);
+    expect(bad.body.code).toBe('HA_TOKEN_INVALID');
+    expect(deps.bridge.manifest).not.toHaveBeenCalled();
+    expect(deps.bridge.state).not.toHaveBeenCalled();
+  });
+
+  it('touches the pairing at most once a minute', async () => {
+    const { app, deps, clock } = make();
+    await request(app).get('/manifest').set(auth).expect(200);
+    await request(app).get('/manifest').set(auth).expect(200);
+    expect(deps.pairings.touch).toHaveBeenCalledTimes(1);
+    expect(deps.pairings.touch).toHaveBeenCalledWith('p1', 1_000_000);
+    clock.t += 60_000;
+    await request(app).get('/state').set(auth).expect(200);
+    expect(deps.pairings.touch).toHaveBeenCalledTimes(2);
+  });
+
+  it('still answers when touch fails', async () => {
+    const { app } = make({ pairings: { touch: vi.fn(async () => { throw new Error('disk'); }) } });
+    await request(app).get('/manifest').set(auth).expect(200);
+  });
+});
+
+describe('HA router: reads', () => {
+  it('returns the bridge manifest and state for the household', async () => {
+    const { app, deps } = make();
+    const m = await request(app).get('/manifest').set(auth).expect(200);
+    expect(m.body).toEqual({ hid: 'home', gates: [], triggers: [] });
+    const s = await request(app).get('/state').set(auth).expect(200);
+    expect(s.body).toEqual({ hid: 'home', gates: {} });
+    expect(deps.bridge.manifest).toHaveBeenCalledWith('home');
+    expect(deps.bridge.state).toHaveBeenCalledWith('home');
+  });
+
+  it('passes a 503 from state gates through', async () => {
+    const unavailable = named('StateGatesApplicationError', 'State Gates policy is unavailable', { code: 'POLICY_UNAVAILABLE', status: 503 });
+    const { app } = make({ bridge: { state: vi.fn(async () => { throw unavailable; }) } });
+    const r = await request(app).get('/state').set(auth).expect(503);
+    expect(r.body.code).toBe('POLICY_UNAVAILABLE');
+  });
+
+  it('attaches the stream with the household, pairing and Last-Event-ID', async () => {
+    const { app, deps } = make();
+    await request(app).get('/stream').set(auth).set('Last-Event-ID', 'E.4').expect(200);
+    expect(deps.hub.attach).toHaveBeenCalledWith(expect.anything(), { hid: 'home', pairingId: 'p1', lastEventId: 'E.4' });
+  });
+});
+
+describe('HA router: presses', () => {
+  it('passes the uniqueId through and answers 202', async () => {
+    const { app, deps } = make();
+    const r = await request(app).post('/triggers/trigger__livingroom__nfc__04a1').set(auth).expect(202);
+    expect(r.body).toEqual({ accepted: true });
+    expect(deps.bridge.fireTrigger).toHaveBeenCalledWith('home', 'trigger__livingroom__nfc__04a1');
+  });
+
+  it('answers 429 with Retry-After in whole seconds when the bridge rate-limits', async () => {
+    const limited = named('RateLimitError', 'Trigger was pressed less than 2 s ago', { code: 'TRIGGER_RATE_LIMITED', retryAfterMs: 1_200 });
+    const { app } = make({ bridge: { fireTrigger: vi.fn(async () => { throw limited; }) } });
+    const r = await request(app).post('/triggers/x').set(auth).expect(429);
+    expect(r.headers['retry-after']).toBe('2');
+    expect(r.body).toEqual({ error: limited.message, code: 'TRIGGER_RATE_LIMITED' });
+  });
+
+  it('passes 404 and 403 from the bridge through', async () => {
+    const notExposed = named('NotFoundError', 'Trigger is not exposed', { code: 'TRIGGER_NOT_EXPOSED' });
+    const notInbound = named('AuthorizationError', 'Trigger does not accept presses', { code: 'TRIGGER_NOT_INBOUND' });
+    const fire = vi.fn().mockRejectedValueOnce(notExposed).mockRejectedValueOnce(notInbound);
+    const { app } = make({ bridge: { fireTrigger: fire } });
+    expect((await request(app).post('/triggers/x').set(auth).expect(404)).body.code).toBe('TRIGGER_NOT_EXPOSED');
+    expect((await request(app).post('/triggers/x').set(auth).expect(403)).body.code).toBe('TRIGGER_NOT_INBOUND');
+  });
+
+  it('refuses a press without a token', async () => {
+    const { app, deps } = make();
+    await request(app).post('/triggers/x').expect(401);
+    expect(deps.bridge.fireTrigger).not.toHaveBeenCalled();
+  });
+});
+
+describe('HA router: pairing', () => {
+  it('redeems a code for a token without a bearer', async () => {
+    const { app, deps } = make();
+    const r = await request(app).post('/pair').send({ code: 'GOOD', label: 'Home Assistant' }).expect(200);
+    expect(r.body).toEqual({ token: TOKEN, pairingId: 'p1' });
+    expect(deps.pairings.redeem).toHaveBeenCalledWith({ code: 'GOOD', label: 'Home Assistant', now: 1_000_000 });
+  });
+
+  it('answers 401 on a bad code', async () => {
+    const { app } = make();
+    const r = await request(app).post('/pair').send({ code: 'BAD', label: 'x' }).expect(401);
+    expect(r.body.code).toBe('PAIRING_CODE_INVALID');
+  });
+
+  it('answers 429 to a sixth attempt within a minute, and lets attempts through again after', async () => {
+    const { app, deps, clock } = make();
+    for (let i = 0; i < 5; i += 1) await request(app).post('/pair').send({ code: 'BAD', label: 'x' }).expect(401);
+    const r = await request(app).post('/pair').send({ code: 'GOOD', label: 'x' }).expect(429);
+    expect(r.body.code).toBe('PAIRING_RATE_LIMITED');
+    expect(Number(r.headers['retry-after'])).toBeGreaterThan(0);
+    expect(deps.pairings.redeem).toHaveBeenCalledTimes(5);
+    clock.t += 60_000;
+    await request(app).post('/pair').send({ code: 'GOOD', label: 'x' }).expect(200);
+  });
+});
