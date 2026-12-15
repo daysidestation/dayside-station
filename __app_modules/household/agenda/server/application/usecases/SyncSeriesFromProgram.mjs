@@ -19,15 +19,47 @@ import { programToSeries, mergeProgramFacts } from '../../domain/services/progra
 import { programCalendar } from '../../../portable/meetingDay.mjs';
 
 const PROGRAM_SERIES = 'agenda-series/v2';
+const keyOf = ({ householdId, seriesId }) => `${householdId}|${seriesId}`;
+
+/**
+ * Which series' last sync failed. Until a sync succeeds, the series files of
+ * such a series may be behind the program, so its reads stand down to the
+ * program (SeriesColumns). In memory: a restart syncs again on its first pass.
+ */
+export class SeriesSyncState {
+  #failed = new Map();
+
+  failed(ids, error) { this.#failed.set(keyOf(ids), { code: error?.code ?? null, message: error?.message ?? null }); }
+
+  succeeded(ids) { this.#failed.delete(keyOf(ids)); }
+
+  stoodDown(ids) { return this.#failed.has(keyOf(ids)); }
+}
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 export class SyncSeriesFromProgram {
-  constructor({ store, series, occurrences, parametersOf = null, logger = console }) {
+  /**
+   * `serialization`: the per-series lane the date commands run in, so a sync and
+   * a date command never interleave; `state`: where a failure is recorded.
+   */
+  constructor({ store, series, occurrences, parametersOf = null, logger = console, serialization = null, state = null }) {
     if (!store?.readProgram || !series?.get || !occurrences?.get) throw new Error('SyncSeriesFromProgram dependencies required');
-    Object.assign(this, { store, series, occurrences, parametersOf, logger });
+    Object.assign(this, { store, series, occurrences, parametersOf, logger, serialization, state });
   }
 
   async execute(ids) {
+    const lane = { householdId: ids.householdId, seriesId: ids.seriesId };
+    try {
+      const result = this.serialization ? await this.serialization.run(lane, () => this.sync(ids)) : await this.sync(ids);
+      this.state?.succeeded(ids);
+      return result;
+    } catch (error) {
+      this.state?.failed(ids, error);
+      throw error;
+    }
+  }
+
+  async sync(ids) {
     const legacy = (await this.store.readSeries(ids))?.document;
     const program = (await this.store.readProgram(ids))?.document;
     if (legacy?.schema !== PROGRAM_SERIES || !program) return { series: 'none', dates: [] };

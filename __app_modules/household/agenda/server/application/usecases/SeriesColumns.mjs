@@ -34,15 +34,20 @@ function seriesItem(entry) {
 export class SeriesColumns {
   #reported = new Set();
 
-  constructor({ series, occurrences, materializer, logger = console }) {
+  /** `syncState`: a series whose last sync failed stands down to the program until one succeeds. */
+  constructor({ series, occurrences, materializer, syncState = null, logger = console }) {
     if (!series?.get || !occurrences?.get || typeof materializer !== 'function') throw new Error('SeriesColumns dependencies required');
-    Object.assign(this, { series, occurrences, materializer, logger });
+    Object.assign(this, { series, occurrences, materializer, syncState, logger });
     this.resolver = new ResolveOccurrence();
   }
 
   /** `{ids, program, columns, held, sequences}` → the open columns as the series reads them. */
   async overlay({ ids, program, columns, held = {}, sequences = {} }) {
     if (!columns?.length || this.materializer() !== 'series') return columns;
+    if (this.syncState?.stoodDown(ids)) {
+      this.report(ids, 'agenda.occurrence.series_stood_down', { code: 'sync_failed', message: 'The last sync failed' });
+      return columns;
+    }
     try {
       const aggregate = await this.series.get(ids);
       const occurrences = await Promise.all(columns.map((column) => this.occurrences.get({
@@ -55,15 +60,29 @@ export class SeriesColumns {
         played[rowId] = { value, cursor: repeats ? null : value };
       }
       const resolved = this.resolver.resolveInOrder({ series: aggregate, occurrences, played, sequences });
-      return columns.map((column, index) => this.column({ program, aggregate, column, resolved: resolved[index], occurrence: occurrences[index] }));
+      this.#reported.delete(`agenda.occurrence.series_stood_down|${ids.seriesId}|sync_failed|The last sync failed`);
+      // Column by column: a date the series cannot show as the program does (a closed one) keeps its legacy column.
+      return columns.map((column, index) => {
+        if (occurrences[index].isClosed) return column;
+        try {
+          return this.column({ program, aggregate, column, resolved: resolved[index], occurrence: occurrences[index] });
+        } catch (error) {
+          this.report(ids, 'agenda.occurrence.series_read_failed', { ...error, code: error.code, message: error.message, field: error.field, date: column.date });
+          return column;
+        }
+      });
     } catch (error) {
-      const key = `${ids.seriesId}|${error.code ?? ''}|${error.message}`;
-      if (!this.#reported.has(key)) {
-        this.#reported.add(key);
-        this.logger.warn?.('agenda.occurrence.series_read_failed', { seriesId: ids.seriesId, code: error.code ?? null, field: error.field ?? null, message: error.message });
-      }
+      this.report(ids, 'agenda.occurrence.series_read_failed', error);
       return columns;
     }
+  }
+
+  /** One line per series and distinct cause. */
+  report(ids, event, error) {
+    const key = `${event}|${ids.seriesId}|${error.code ?? ''}|${error.message}`;
+    if (this.#reported.has(key)) return;
+    this.#reported.add(key);
+    this.logger.warn?.(event, { seriesId: ids.seriesId, code: error.code ?? null, field: error.field ?? null, message: error.message, ...(error.date ? { date: error.date } : {}) });
   }
 
   column({ program, aggregate, column, resolved, occurrence }) {

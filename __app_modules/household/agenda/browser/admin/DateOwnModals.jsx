@@ -48,7 +48,7 @@ export function AddOneOffModal({ opened, label, onClose, onAdd }) {
   return (
     <Modal opened={opened} onClose={onClose} title={`Add to ${label} only`} size="md">
       <Stack gap="sm">
-        <Text size="sm" c="dimmed">It shows on this date only. The other weeks stay as they are.</Text>
+        <Text size="sm" c="dimmed">It shows on this date only. Other dates stay as they are.</Text>
         <TextInput
           label="Title"
           value={title}
@@ -94,7 +94,7 @@ export function StartTimeModal({ opened, label, value, onClose, onSave }) {
           onChange={(event) => setTime(event.currentTarget.value)}
           data-autofocus
         />
-        <Text size="xs" c="dimmed">For this date only. The other weeks keep the usual time.</Text>
+        <Text size="xs" c="dimmed">For this date only. Other dates keep the usual time.</Text>
         <Group justify="space-between" gap="xs">
           {value ? <Button variant="subtle" onClick={() => save(null)}>Usual time</Button> : <span />}
           <Group gap="xs">

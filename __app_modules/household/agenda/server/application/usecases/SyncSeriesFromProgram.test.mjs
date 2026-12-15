@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { createTempDir, deleteDir } from '#system/utils/FileIO.mjs';
-import { SyncSeriesFromProgram } from './SyncSeriesFromProgram.mjs';
+import { SyncSeriesFromProgram, SeriesSyncState } from './SyncSeriesFromProgram.mjs';
 import { YamlSeriesRepository } from '../../adapters/yaml/YamlSeriesRepository.mjs';
 import { YamlOccurrenceRepository } from '../../adapters/yaml/YamlOccurrenceRepository.mjs';
 import { OccurrenceId } from '../../domain/ids.mjs';
@@ -65,5 +65,26 @@ describe('SyncSeriesFromProgram', () => {
     const result = await sync.execute(ids);
     expect(result.dates).toEqual(['2030-01-27']);
     expect((await date('2030-01-27')).status).toBe('planned');
+  });
+
+  it('runs in the series lane the date commands run in', async () => {
+    const lanes = [];
+    const serialization = { run: (key, work) => { lanes.push(key); return work(); } };
+    const store = { readSeries: async () => ({ document: goldenSeries() }), readProgram: async () => ({ document: program }), readHistory: async () => history };
+    await new SyncSeriesFromProgram({ store, series, occurrences, serialization, logger: {} }).execute(ids);
+    expect(lanes).toEqual([ids]);
+  });
+
+  it('a failed sync marks the series stood down until a sync succeeds', async () => {
+    const state = new SeriesSyncState();
+    const store = { readSeries: async () => ({ document: goldenSeries() }), readProgram: async () => ({ document: program }), readHistory: async () => history };
+    const synced = new SyncSeriesFromProgram({ store, series, occurrences, state, logger: {} });
+    const good = program.sections[0].uid;
+    program.sections[0].uid = 'not a section id';
+    await expect(synced.execute(ids)).rejects.toBeTruthy();
+    expect(state.stoodDown(ids)).toBe(true);
+    program.sections[0].uid = good;
+    await synced.execute(ids);
+    expect(state.stoodDown(ids)).toBe(false);
   });
 });

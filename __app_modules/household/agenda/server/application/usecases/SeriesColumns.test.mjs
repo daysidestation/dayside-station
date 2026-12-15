@@ -3,10 +3,12 @@ import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { createTempDir, deleteDir } from '#system/utils/FileIO.mjs';
 import { SeriesColumns } from './SeriesColumns.mjs';
-import { SyncSeriesFromProgram } from './SyncSeriesFromProgram.mjs';
+import { SyncSeriesFromProgram, SeriesSyncState } from './SyncSeriesFromProgram.mjs';
 import { YamlSeriesRepository } from '../../adapters/yaml/YamlSeriesRepository.mjs';
 import { YamlOccurrenceRepository } from '../../adapters/yaml/YamlOccurrenceRepository.mjs';
 import { OccurrenceId } from '../../domain/ids.mjs';
+import { LocalDate } from '../../domain/value-objects/LocalDate.mjs';
+import { HeldRecord } from '../../domain/entities/HeldRecord.mjs';
 import { resolveTable } from '../../../portable/resolveTable.mjs';
 import { goldenProgram, goldenSeries } from '../../testing/__fixtures__/goldenProgram.mjs';
 
@@ -20,6 +22,7 @@ let occurrences;
 let flag;
 let logs;
 let columns;
+let syncState;
 const program = goldenProgram();
 const legacy = () => resolveTable({ program, dates: DATES, held: HELD, sequences: SEQUENCES });
 const change = async (date, ...commands) => {
@@ -37,7 +40,8 @@ beforeEach(async () => {
   await new SyncSeriesFromProgram({ store, series, occurrences, logger: {} }).execute(ids);
   flag = 'series';
   logs = [];
-  columns = new SeriesColumns({ series, occurrences, materializer: () => flag, logger: { warn: (event, data) => logs.push({ event, data }) } });
+  syncState = new SeriesSyncState();
+  columns = new SeriesColumns({ series, occurrences, materializer: () => flag, syncState, logger: { warn: (event, data) => logs.push({ event, data }) } });
 });
 afterEach(() => deleteDir(home));
 
@@ -76,5 +80,28 @@ describe('SeriesColumns: the open dates read from the series files', () => {
     await read();
     expect(await read()).toEqual(legacy());
     expect(logs.map((line) => line.event)).toEqual(['agenda.occurrence.series_read_failed']);
+  });
+
+  it('a series whose last sync failed stands down to the legacy table until a sync succeeds (logged once)', async () => {
+    await change('2030-01-20', { type: 'setDisplayStart', value: '18:30' });
+    syncState.failed(ids, Object.assign(new Error('changed meanwhile'), { code: 'stale_version' }));
+    expect(await read()).toEqual(legacy());
+    expect(await read()).toEqual(legacy());
+    expect(logs.map((line) => line.event)).toEqual(['agenda.occurrence.series_stood_down']);
+    syncState.succeeded(ids);
+    expect((await read())[1].displayStart).toBe('18:30');
+  });
+
+  it('a closed date among the open columns keeps its legacy column; the others still read the series', async () => {
+    await change('2030-01-20', { type: 'setDisplayStart', value: '18:30' });
+    const closing = await occurrences.get({ householdId: 'h', occurrenceId: OccurrenceId.of('series-a', '2030-01-13') });
+    closing.markLaunched(new Date('2030-01-13T20:00:00Z'));
+    const on = LocalDate.parse('2030-01-14');
+    const snapshot = HeldRecord.from({ heldAt: '2030-01-14T11:00:00.000Z', heldOn: on.toString(), heldLate: false, items: [], participants: [], played: {} });
+    closing.close('held', { at: new Date('2030-01-14T11:00:00Z'), on, snapshot });
+    await occurrences.save({ householdId: 'h', occurrence: closing, expectedVersion: closing.version });
+    const [first, second] = await read();
+    expect(first).toEqual(legacy()[0]);
+    expect(second.displayStart).toBe('18:30');
   });
 });

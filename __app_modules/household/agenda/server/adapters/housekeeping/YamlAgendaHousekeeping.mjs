@@ -186,6 +186,24 @@ export class YamlAgendaHousekeeping {
     this.running = null;
   }
 
+  /**
+   * Set one agenda setting (`agendas/config.yml`) by hand — the materializer
+   * switch (Phase 8 rollback) — through the steps' own `setYamlKey`: comments
+   * kept, the old file archived under `_archive/settings-<stamp>/`, logged as
+   * `agenda.settings.set`. `{changed, archivedTo}`.
+   */
+  async setSetting({ householdId, key, value, actor = null }) {
+    const root = path.join(this.pathForHousehold(householdId), 'agendas');
+    const stamp = this.clock().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+    const stepId = `settings-${stamp}`;
+    const result = { stepId, archived: [], deleted: [], rewritten: [], written: [] };
+    const ctx = this.context(root, stepId, result, householdId);
+    const done = ctx.setYamlKey('config.yml', key, value);
+    if (!done) return { changed: false, archivedTo: null };
+    this.logger.info?.('agenda.settings.set', { key, value, actor });
+    return { changed: true, archivedTo: `_archive/${stepId}/config.yml` };
+  }
+
   /** One pass at a time; a call while a pass runs shares it. */
   runPending({ householdId }) {
     if (!this.running) {

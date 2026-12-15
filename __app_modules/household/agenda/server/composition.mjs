@@ -32,7 +32,9 @@ import {CompareHeldValues} from './application/usecases/CompareHeldValues.mjs';
 import {CompareOccurrences} from './application/usecases/CompareOccurrences.mjs';
 import {SeriesColumns} from './application/usecases/SeriesColumns.mjs';
 import {dateChangeEntry} from './application/dateChangeEntries.mjs';
-import {SyncSeriesFromProgram} from './application/usecases/SyncSeriesFromProgram.mjs';
+import {dateOwnCommandCheck} from './application/dateOwnCommands.mjs';
+import {SwitchMaterializer} from './application/usecases/SwitchMaterializer.mjs';
+import {SyncSeriesFromProgram, SeriesSyncState} from './application/usecases/SyncSeriesFromProgram.mjs';
 import {YamlSeriesRepository} from './adapters/yaml/YamlSeriesRepository.mjs';
 import {YamlJournal} from './adapters/yaml/YamlJournal.mjs';
 import {ApplyCommands} from './application/usecases/ApplyCommands.mjs';
@@ -47,12 +49,9 @@ const noSequences = {
 };
 
 /** The program model: one authored program per series, lists written per meeting date. */
-// What only a date has (Phase 8 cutover): its own items, hidden items, placements, title and start time.
-const DATE_OWN_COMMANDS = new Set(['addItem', 'removeItem', 'hide', 'place', 'setTitle', 'setDisplayStart']);
-
 function createProgramRuntime({
   pathForHousehold, peopleDirectory, sequenceSource, clock, logger, ownership, playability, scheduler,
-  seriesRepository, occurrences, timezone, seriesModel = null, materializer = () => 'legacy', parametersOf = null, journal = null,
+  seriesRepository, occurrences, timezone, seriesModel = null, materializer = () => 'legacy', parametersOf = null, journal = null, serialization = null,
 }) {
   if (!sequenceSource) {
     logger.warn?.('agenda.program.no_sequence_source', {reason: 'every "next" row will show as not playable'});
@@ -65,8 +64,11 @@ function createProgramRuntime({
   const sequences = sequenceSource || noSequences;
   // Phase 8 cutover: under the series flag the open dates are read from the series files,
   // which follow every program edit.
-  const seriesColumns = seriesModel ? new SeriesColumns({series: seriesModel, occurrences, materializer, logger}) : null;
-  const sync = seriesModel ? new SyncSeriesFromProgram({store, series: seriesModel, occurrences, parametersOf, logger}) : null;
+  // A series whose last sync failed reads from the program until a sync succeeds; a sync runs
+  // in the lane the date commands run in.
+  const syncState = new SeriesSyncState();
+  const seriesColumns = seriesModel ? new SeriesColumns({series: seriesModel, occurrences, materializer, syncState, logger}) : null;
+  const sync = seriesModel ? new SyncSeriesFromProgram({store, series: seriesModel, occurrences, parametersOf, logger, serialization, state: syncState}) : null;
   const syncSeries = sync ? (ids) => (materializer() === 'series' ? sync.execute(ids) : null) : null;
   const writer = new OccurrenceWriter({store, directory: peopleDirectory, sequenceSource: sequences, clock, logger, seriesColumns});
   const dateChanges = journal && seriesModel ? async (ids) => {
@@ -83,7 +85,7 @@ function createProgramRuntime({
   const occurrenceComparison = new CompareOccurrences({logger, clock, timezone});
   const service = new AgendaProgramService({store, writer, clock, logger, playability, after, seriesRepository, heldComparison, occurrenceComparison, syncSeries, materializer, dateChanges});
   const migration = new ProgramMigration({store, writer, clock, logger});
-  return {store, writer, service, migration, syncSeries};
+  return {store, writer, service, migration, syncSeries, sync};
 }
 
 /**
@@ -157,12 +159,30 @@ export function createAgendaRuntime({
     knowsOp: async (opId) => (await journal.find(opId)).length > 0,
     // At the cutover the program still plans the series: only what a date alone has is changed
     // through these commands (Phase 9 moves the rest).
-    accepts: (command) => DATE_OWN_COMMANDS.has(command?.type) && String(command?.aggregate ?? '').includes('/'),
+    accepts: dateOwnCommandCheck({series: seriesModel, occurrences}),
+    // A date's own change rewrites the written lists at once (sync, then write), so the TV shows it.
+    changed: (ids) => programRuntime.service.writeLists({ids, now: clock()}),
+    // The rollback (and its return) as an admin action: synced first when going to series, the
+    // setting archived and logged, then every list rewritten at once.
+    switchMaterializer: new SwitchMaterializer({
+      series: {activeIds: async () => {
+        const active = [];
+        for (const seriesId of await programRuntime.store.listSeriesIds({householdId})) {
+          const found = await programRuntime.store.readSeries({householdId, seriesId});
+          if (found?.document?.schema === 'agenda-series/v2' && found.document.status === 'active') active.push(seriesId);
+        }
+        return active;
+      }},
+      sync: (ids) => programRuntime.sync.execute(ids),
+      settings: {set: (input) => new YamlAgendaHousekeeping({pathForHousehold, steps: [], clock, logger}).setSetting(input)},
+      rewrite: (ids) => programRuntime.service.writeLists({ids, now: clock()}),
+      logger,
+    }),
   };
   const programRuntime = createProgramRuntime({
     pathForHousehold, peopleDirectory, sequenceSource, clock, logger, ownership, playability, scheduler,
     seriesRepository: repository, occurrences, timezone: configService.getHouseholdTimezone?.(householdId) || undefined,
-    seriesModel, materializer: seriesCommands.materializer, parametersOf: (input) => catalog.legacyParameters(input), journal,
+    seriesModel, materializer: seriesCommands.materializer, parametersOf: (input) => catalog.legacyParameters(input), journal, serialization,
   });
   const markLaunched = new MarkOccurrenceLaunched({occurrences, clock, logger, serialization});
   // Until the launch context publishes ItemLaunched (Phase 9), the ledger reports each ready launch.
