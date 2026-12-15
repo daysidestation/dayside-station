@@ -337,7 +337,7 @@ describe('ProgramJobs closing', () => {
 
 
 describe('ProgramJobs resumes interrupted commands', () => {
-  function resumingJobs({ resumeFails = false } = {}) {
+  function resumingJobs({ resumeFails = false, materializer = () => 'series' } = {}) {
     const order = [];
     const logs = [];
     const store = { listSeriesIds: async () => ['one'], readSeries: async () => ({ document: series }), listOccurrences: async () => [] };
@@ -349,7 +349,7 @@ describe('ProgramJobs resumes interrupted commands', () => {
       return ['op-1'];
     };
     const logger = { info: (event, data) => logs.push({ event, data }), warn: (event, data) => logs.push({ event, data }), error: (event, data) => logs.push({ event, data }) };
-    const jobs = new ProgramJobs({ householdId: 'h', store, service, logger, closing, clock: () => new Date('2026-01-07T12:00:00Z'), resumeCommands });
+    const jobs = new ProgramJobs({ householdId: 'h', store, service, logger, closing, clock: () => new Date('2026-01-07T12:00:00Z'), resumeCommands, materializer });
     return { jobs, order, logs };
   }
 
@@ -366,5 +366,15 @@ describe('ProgramJobs resumes interrupted commands', () => {
     await jobs.run('boot');
     expect(order).toEqual(['keep', 'resume:h:one', 'close']);
     expect(logs.find((line) => line.event === 'agenda.command.resume_failed').data).toMatchObject({ seriesId: 'one', code: 'invalid_document', field: 'one/journal/2026-01.ndjson' });
+  });
+
+  it('while the flag is legacy no pending op is applied to the series files; it is once the flag is series', async () => {
+    let flag = 'legacy';
+    const { jobs, order } = resumingJobs({ materializer: () => flag });
+    await jobs.run('boot');
+    expect(order).toEqual(['keep', 'close']);
+    flag = 'series';
+    await jobs.run('daily');
+    expect(order).toEqual(['keep', 'close', 'resume:h:one', 'close']);
   });
 });

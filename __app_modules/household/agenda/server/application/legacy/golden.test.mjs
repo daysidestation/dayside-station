@@ -49,6 +49,24 @@ describe('golden: legacy and target model agree on open dates', () => {
     expect(warnings[0]).toMatchObject({ event: 'agenda.occurrence.diff', data: { seriesId: 'series-a', date: '2030-01-13', surface: 'planner', changed: [{ itemId: 'song', field: 'target', legacy: 'song:8', series: 'song:9' }] } });
   });
 
+  it('a date that stays the same is logged once a day (the heartbeat), so a quiet day shows the check ran', () => {
+    const program = goldenProgram();
+    const infos = [];
+    let now = new Date('2030-01-12T18:00:00Z');
+    const compare = new CompareOccurrences({ logger: { info: (event, data) => infos.push({ event, data }), warn() {} }, clock: () => now });
+    const poll = () => compare.comparePlanner({ householdId: 'home', seriesId: 'series-a', series: goldenSeries(), program, columns: legacyColumns(program), held: HELD, sequences: SEQUENCES });
+    const sameFor = (date) => infos.filter((line) => line.event === 'agenda.occurrence.same' && line.data.date === date);
+    poll(); poll();
+    expect(sameFor('2030-01-13')).toHaveLength(1);
+    now = new Date('2030-01-12T23:00:00Z');
+    poll();
+    expect(sameFor('2030-01-13')).toHaveLength(1);
+    now = new Date('2030-01-13T09:00:00Z');
+    poll(); poll();
+    expect(sameFor('2030-01-13')).toHaveLength(2);
+    expect(sameFor('2030-01-13')[1].data).toMatchObject({ seriesId: 'series-a', date: '2030-01-13', surface: 'planner', day: '2030-01-13' });
+  });
+
   it('the translation is a valid Series with slugs, aliases for the old ids, and parameters stamped with the item type', () => {
     const translated = programToSeries({
       series: goldenSeries(), program: goldenProgram(), from: DATES[0],

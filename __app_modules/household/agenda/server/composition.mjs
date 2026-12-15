@@ -46,7 +46,7 @@ const noSequences = {
 /** The program model: one authored program per series, lists written per meeting date. */
 function createProgramRuntime({
   pathForHousehold, peopleDirectory, sequenceSource, clock, logger, ownership, playability, scheduler,
-  seriesRepository, occurrences,
+  seriesRepository, occurrences, timezone,
 }) {
   if (!sequenceSource) {
     logger.warn?.('agenda.program.no_sequence_source', {reason: 'every "next" row will show as not playable'});
@@ -64,7 +64,7 @@ function createProgramRuntime({
   // Dual write (Phase 6): each planner read compares its held values with the closed occurrences.
   const heldComparison = new CompareHeldValues({occurrences, logger});
   // Side by side (Phase 8): each planner and screen read resolves its open dates again through the series model.
-  const occurrenceComparison = new CompareOccurrences({logger});
+  const occurrenceComparison = new CompareOccurrences({logger, clock, timezone});
   const service = new AgendaProgramService({store, writer, clock, logger, playability, after, seriesRepository, heldComparison, occurrenceComparison});
   const migration = new ProgramMigration({store, writer, clock, logger});
   return {store, writer, service, migration};
@@ -75,7 +75,7 @@ function createProgramRuntime({
  * household's `agenda.program_jobs`), so a dev backend on a shared data tree
  * writes nothing in the background. Returns { booted, stop, request } or null.
  */
-function startProgramJobs({enabled, scheduler, householdId, programRuntime, playability, clock, logger, pathForHousehold, ownership, itemTypes, people, occurrences, closing, resumeCommands, seriesModel}) {
+function startProgramJobs({enabled, scheduler, householdId, programRuntime, playability, clock, logger, pathForHousehold, ownership, itemTypes, people, occurrences, closing, resumeCommands, materializer, seriesModel}) {
   if (enabled !== true || !scheduler) {
     logger.info?.('agenda.program.jobs_off', {reason: enabled === true ? 'no scheduler' : 'program_jobs is not on'});
     return null;
@@ -104,8 +104,8 @@ function startProgramJobs({enabled, scheduler, householdId, programRuntime, play
     closing,
     // Nothing closes until the past is backfilled: catch-up must never lapse a date the backfill would hold.
     closingNeedsStep: backfillClosedOccurrences.id,
-    // At boot, before closing, every interrupted series-model op is finished (or ended failed).
-    resumeCommands,
+    // At boot, before closing, every interrupted series-model op is finished (or ended failed), once the flag is `series`.
+    resumeCommands, materializer,
   });
   return jobs.start({scheduler});
 }
@@ -137,7 +137,7 @@ export function createAgendaRuntime({
   };
   const programRuntime = createProgramRuntime({
     pathForHousehold, peopleDirectory, sequenceSource, clock, logger, ownership, playability, scheduler,
-    seriesRepository: repository, occurrences,
+    seriesRepository: repository, occurrences, timezone: configService.getHouseholdTimezone?.(householdId) || undefined,
   });
   const markLaunched = new MarkOccurrenceLaunched({occurrences, clock, logger, serialization});
   // Until the launch context publishes ItemLaunched (Phase 9), the ledger reports each ready launch.
@@ -216,6 +216,7 @@ export function createAgendaRuntime({
     seriesModel,
     people: typeof peopleDirectory.createGuest === 'function' && typeof peopleDirectory.revision === 'function' ? new DirectoryGuests({directory: peopleDirectory}) : null,
     resumeCommands: (ids) => applyCommands.resume(ids),
+    materializer: seriesCommands.materializer,
   });
   programRuntime.jobs = jobs;
   // The job's close, for the launch rehearsal (it runs it after a keep pass on a copy).

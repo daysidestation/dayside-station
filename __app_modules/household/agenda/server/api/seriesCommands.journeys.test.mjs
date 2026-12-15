@@ -60,7 +60,11 @@ describe('series command journeys', () => {
     const apply = new ApplyCommands({ series, occurrences, journal, clock, serialization, logger: quiet });
     await series.save({ householdId: HOUSEHOLD, series: Series.fromPlain(seriesPlain()), expectedVersion: 0 });
     materializer = 'series';
-    program = { calls: [], applyCommands: async (input) => { program.calls.push(input); return { legacy: true }; } };
+    program = {
+      calls: [],
+      applyCommands: async (input) => { program.calls.push(input); return { legacy: true }; },
+      undo: async (input) => { program.calls.push(input); return { legacyUndo: true }; },
+    };
     app = express();
     app.use(express.json());
     app.use((req, _res, next) => { req.user = { sub: 'parent-1', roles: ['parent'] }; next(); });
@@ -124,6 +128,15 @@ describe('series command journeys', () => {
     expect(program.calls).toHaveLength(1);
     const bonus = await post('/series-a/occurrences', { op_id: 'op-6', date: '2030-01-09' });
     expect(bonus).toMatchObject({ status: 409, body: { code: 'materializer_legacy' } });
+    expect(changed(before)).toEqual([]);
+  });
+
+  it('while the flag is legacy an undo goes to the program, and the series files and journal are untouched', async () => {
+    materializer = 'legacy';
+    const before = treeFingerprint(home);
+    const res = await post('/series-a/commands/op-1/undo', { op_id: 'op-1-undo' });
+    expect(res.body).toEqual({ legacyUndo: true });
+    expect(program.calls).toEqual([expect.objectContaining({ opId: 'op-1', undoOpId: 'op-1-undo' })]);
     expect(changed(before)).toEqual([]);
   });
 

@@ -19,6 +19,7 @@
 import { Series } from '../../domain/entities/Series.mjs';
 import { Occurrence } from '../../domain/entities/Occurrence.mjs';
 import { OccurrenceId } from '../../domain/ids.mjs';
+import { localDateOf } from '../../domain/value-objects/LocalDate.mjs';
 import { programToSeries } from '../../domain/services/programToSeries.mjs';
 import { ResolveOccurrence } from './ResolveOccurrence.mjs';
 import { personPresent } from '../../../portable/presence.mjs';
@@ -101,8 +102,16 @@ export function legacyParticipants(program, date) {
 }
 
 export class CompareOccurrences {
-  constructor({ logger = console } = {}) {
+  /**
+   * @param {object} [deps.clock]  now, for the daily heartbeat
+   * @param {string} [deps.timezone]  the household's, for the heartbeat's day
+   */
+  constructor({ logger = console, clock = () => new Date(), timezone = 'UTC' } = {}) {
     this.logger = logger;
+    this.clock = clock;
+    this.timezone = timezone;
+    // `household|series|date|surface` -> the day `same` was last logged (the heartbeat)
+    this.sameOn = new Map();
     this.resolver = new ResolveOccurrence();
     // `household|series|date|surface` -> the signature last logged (null: same)
     this.logged = new Map();
@@ -209,12 +218,17 @@ export class CompareOccurrences {
     const same = Object.keys(diff).length === 0;
     const signature = same ? null : JSON.stringify(diff);
     const key = [householdId, seriesId, date, surface].join('|');
-    if (this.logged.has(key) && this.logged.get(key) === signature) return;
-    this.logged.set(key, signature);
     if (same) {
-      this.logger.info?.('agenda.occurrence.same', { seriesId, date, surface });
+      // A heartbeat: `same` again once a day, so a quiet day is told apart from a check that is not running.
+      const day = localDateOf(this.clock(), this.timezone).toString();
+      if (this.logged.has(key) && this.logged.get(key) === null && this.sameOn.get(key) === day) return;
+      this.logged.set(key, null);
+      this.sameOn.set(key, day);
+      this.logger.info?.('agenda.occurrence.same', { seriesId, date, surface, day });
       return;
     }
+    if (this.logged.get(key) === signature) return;
+    this.logged.set(key, signature);
     this.logger.warn?.('agenda.occurrence.diff', { seriesId, date, surface, ...diff, diagnostics: diagnostics.map((entry) => entry.code) });
   }
 

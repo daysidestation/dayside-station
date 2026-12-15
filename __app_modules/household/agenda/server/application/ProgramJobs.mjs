@@ -37,7 +37,7 @@ export class ProgramJobs {
    */
   constructor({
     householdId, store, service, clock = () => new Date(), logger = console, playability = null, housekeeping = null,
-    scheduler = null, closing = null, closingNeedsStep = null, resumeCommands = null,
+    scheduler = null, closing = null, closingNeedsStep = null, resumeCommands = null, materializer = () => 'legacy',
   }) {
     if (!householdId || !store || typeof service?.keepCurrent !== 'function') {
       throw new Error('ProgramJobs requires a household, a program store and the program service');
@@ -53,6 +53,8 @@ export class ProgramJobs {
     this.closingNeedsStep = closingNeedsStep;
     // ApplyCommands.resume: finishes a series' interrupted ops; run once per series at boot.
     this.resumeCommands = resumeCommands;
+    // Only once the flag is `series` may a pending op touch the series files.
+    this.materializer = materializer;
     this.resumed = new Set();
     // series ids whose held-back closing is already logged, until it runs
     this.closingHeldBack = new Set();
@@ -205,9 +207,11 @@ export class ProgramJobs {
   /**
    * Finish the series' interrupted command ops, once per process (at its first
    * pass, before closing); never throws. A failure is logged and boot goes on.
+   * Nothing is resumed while the materializer flag is not `series`; the first
+   * pass after the flag turns resumes.
    */
   async resumeSeries(ids) {
-    if (!this.resumeCommands || this.resumed.has(ids.seriesId)) {
+    if (!this.resumeCommands || this.resumed.has(ids.seriesId) || this.materializer() !== 'series') {
       return;
     }
     this.resumed.add(ids.seriesId);
