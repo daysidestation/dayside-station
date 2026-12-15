@@ -15,6 +15,7 @@ export const relocatedProviderManifests=[
   {legacyPath:"__backend/src/1_adapters/content/singalong/manifest.mjs",path:fileURLToPath(new URL("../../../../__capabilities/content-catalog/server/adapters/providers/singalong/manifest.mjs",import.meta.url))},
   {legacyPath:"__backend/src/1_adapters/content/stream/manifest.mjs",path:fileURLToPath(new URL("../../../../__capabilities/playback/server/adapters/stream/manifest.mjs",import.meta.url))},
   {legacyPath:'__backend/src/1_adapters/finance/buxfer/manifest.mjs',path:fileURLToPath(new URL('../../../../__app_modules/money/finance/server/adapters/buxfer/manifest.mjs',import.meta.url))},
+  {legacyPath:'__backend/src/1_adapters/finance/ynab/manifest.mjs',path:fileURLToPath(new URL('../../../../__app_modules/money/finance/server/adapters/ynab/manifest.mjs',import.meta.url))},
   {legacyPath:'__backend/src/1_adapters/home-automation/homeassistant/manifest.mjs',path:fileURLToPath(new URL('../../../../__capabilities/home-control/server/adapters/homeassistant/manifest.mjs',import.meta.url))},
   {legacyPath:'__backend/src/1_adapters/livestream/manifest.mjs',path:fileURLToPath(new URL('../../../../__app_modules/media/livestream/server/adapters/manifest.mjs',import.meta.url))},
 ];
