@@ -208,6 +208,19 @@ export async function createMeetingNightRig({
     list(address, { participantLaunchVersion = 1 } = {}) {
       return content.getList(address, { viewer, participantLaunchVersion });
     },
+    /**
+     * Rewrites the written list as the program job does: the whole file replaced,
+     * its revision bumped and its digest changed. `mutate(plan)` edits it first.
+     */
+    rewriteList(mutate = () => {}) {
+      const file = path.join(folder, 'plans', `${occurrence.legacyPlanId()}.yml`);
+      const plan = yaml.load(readTextFromPath(file));
+      mutate(plan);
+      plan.revision += 1;
+      plan.written_from = { ...plan.written_from, digest: `sha256:rig-${plan.revision}` };
+      writeFile(file, yaml.dump(plan));
+      return plan;
+    },
     /** The ledger folders written, as `runtime/<name>`. */
     ledgerScopes() {
       try { return readDirectory(path.join(dir, 'agendas', 'runtime')).map((name) => `runtime/${name}`); } catch { return []; }

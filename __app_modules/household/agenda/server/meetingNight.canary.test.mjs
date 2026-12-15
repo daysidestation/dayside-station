@@ -84,6 +84,29 @@ describe('meeting night', () => {
     expect(rig.ledgerLaunchIds()).toEqual([fresh.launch_id]);
   });
 
+  it('a menu opened before a background write still launches (F2)', async () => {
+    rig = await createMeetingNightRig({
+      items: [
+        { uid: 'row-a', title: 'Item A', input: 'app:item-type-a', action: 'Open' },
+        { uid: 'row-b', title: 'Item B', input: 'app:plain-app', action: 'Open', binding: null },
+      ],
+    });
+    const row = (await rig.menu()).items[0];
+    // The job rewrites the list behind the open menu: a new revision, and an unrelated item changed.
+    const written = rig.rewriteList((plan) => {
+      plan.list.sections[0].items.find((item) => item.uid === 'row-b').title = 'Item B, renamed';
+    });
+    expect(written.revision).toBe(2);
+    const result = await rig.begin({ row, intent: 'open', requestId: 'r1' });
+    expect(result.kind).toBe('ready');
+    expect(result.return_to.content_id).toBe(rig.occurrenceContentId);
+    expect(result.participant_context.participants.map((p) => p.participant_id))
+      .toEqual(['parent-1', 'child-1', 'guest:guest-1']);
+    // The menu opened after the write hands out the very same reference.
+    const reopened = (await rig.menu()).items.find((entry) => entry.metadata?.uid === 'row-a');
+    expect(reopened.participantLaunches.open.ref).toBe(row.participantLaunches.open.ref);
+  });
+
   it('a moved occurrence keeps one id from menu to ledger', async () => {
     // The 2030-01-06 meeting is held on Monday 2030-01-07; the TV opens on the Monday.
     rig = await createMeetingNightRig({ occurrences: { '2030-01-06': { held_on: '2030-01-07' } }, now: '2030-01-07T18:00:00Z' });
