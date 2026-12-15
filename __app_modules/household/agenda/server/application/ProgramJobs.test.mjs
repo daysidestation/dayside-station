@@ -131,3 +131,44 @@ describe('ProgramJobs.request', () => {
       .toMatchObject({ seriesId: 'one', reason: 'requested', code: 'EIO' });
   });
 });
+
+describe('ProgramJobs timing', () => {
+  it('a keep pass logs its duration and counts', async () => {
+    let ms = Date.parse('2026-01-07T12:00:00Z');
+    // Each reading of the clock is 5 ms after the last.
+    const clock = () => new Date((ms += 5));
+    const logs = [];
+    const store = { listSeriesIds: async () => ['one'], readSeries: async () => ({ document: series }), listOccurrences: async () => [] };
+    const service = {
+      keepCurrent: async () => {
+        clock();
+        return { current: { date: '2026-01-07' }, held: ['2025-12-31'], written: ['2026-01-07', '2026-01-14'] };
+      },
+    };
+    const logger = { info: (event, data) => logs.push({ event, data }), warn() {}, error() {} };
+    const jobs = new ProgramJobs({ householdId: 'h', store, service, clock, logger });
+    await jobs.run('boot');
+    const kept = logs.filter((entry) => entry.event === 'agenda.program.keep');
+    expect(kept).toHaveLength(1);
+    expect(kept[0].data).toMatchObject({
+      seriesId: 'one', reason: 'boot', current: '2026-01-07', held: ['2025-12-31'], written: ['2026-01-07', '2026-01-14'],
+    });
+    expect(kept[0].data.durationMs).toBeGreaterThan(0);
+  });
+
+  it('a requested pass logs its duration too', async () => {
+    let ms = Date.parse('2026-01-07T12:00:00Z');
+    const clock = () => new Date((ms += 5));
+    const logs = [];
+    const scheduled = [];
+    const scheduler = { after: (_ms, task) => { scheduled.push(task); return () => {}; }, every: () => () => {} };
+    const service = { keepCurrent: async () => ({ current: { date: '2026-01-07' }, held: [], written: ['2026-01-07'] }) };
+    const logger = { info: (event, data) => logs.push({ event, data }), warn() {}, error() {} };
+    const jobs = new ProgramJobs({ householdId: 'h', store: { listSeriesIds: async () => [] }, service, clock, logger, scheduler });
+    jobs.request({ householdId: 'h', seriesId: 'one' });
+    await scheduled[0]();
+    const kept = logs.find((entry) => entry.event === 'agenda.program.keep');
+    expect(kept.data).toMatchObject({ seriesId: 'one', reason: 'requested', written: ['2026-01-07'] });
+    expect(kept.data.durationMs).toBeGreaterThan(0);
+  });
+});

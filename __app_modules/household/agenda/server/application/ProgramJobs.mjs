@@ -91,7 +91,7 @@ export class ProgramJobs {
 
   async keepRequested({ householdId, seriesId }) {
     try {
-      await this.service.keepCurrent({ householdId, seriesId });
+      await this.keepTimed({ householdId, seriesId }, 'requested');
     } catch (error) {
       this.logger.error?.('agenda.program.job_failed', {
         seriesId,
@@ -134,15 +134,8 @@ export class ProgramJobs {
       if (this.keptFor.get(seriesId) === day) {
         return;
       }
-      const result = await this.service.keepCurrent(ids);
+      await this.keepTimed(ids, reason);
       this.keptFor.set(seriesId, day);
-      this.logger.info?.('agenda.program.job_ran', {
-        seriesId,
-        reason,
-        current: result.current.date,
-        held: result.held,
-        written: result.written,
-      });
       await this.checkPlayable(ids);
     } catch (error) {
       this.logger.error?.('agenda.program.job_failed', {
@@ -152,6 +145,25 @@ export class ProgramJobs {
         message: error.message,
       });
     }
+  }
+
+  /**
+   * One keep pass (the service's keepCurrent, the only non-command caller of
+   * settling and holding), logged as `agenda.program.keep` with how long it took
+   * and the dates it held and wrote.
+   */
+  async keepTimed(ids, reason) {
+    const started = this.clock().getTime();
+    const result = await this.service.keepCurrent(ids);
+    this.logger.info?.('agenda.program.keep', {
+      seriesId: ids.seriesId,
+      reason,
+      current: result?.current?.date ?? null,
+      durationMs: this.clock().getTime() - started,
+      held: result?.held ?? [],
+      written: result?.written ?? [],
+    });
+    return result;
   }
 
   /**

@@ -156,8 +156,9 @@ describe('the jobs that keep program series written', () => {
     const written = readdirSync(join(seriesDir('midweek'), 'plans')).sort();
     expect(written).toEqual([writtenListFile('2026-01-07'), writtenListFile('2026-01-14')]);
     expect(ticks).toHaveLength(1);
-    const ran = logs.filter((entry) => entry.event === 'agenda.program.job_ran');
+    const ran = logs.filter((entry) => entry.event === 'agenda.program.keep');
     expect(ran.map((entry) => entry.data.seriesId)).toEqual(['midweek']);
+    expect(ran[0].data).toMatchObject({ reason: 'boot', durationMs: expect.any(Number) });
     // A series still on weekly plans is left exactly as it was.
     expect(readdirSync(seriesDir('weekly'))).toEqual(weeklyBefore);
   });
