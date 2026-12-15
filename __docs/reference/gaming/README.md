@@ -38,3 +38,6 @@ house (per-ROM memory-map sidecars, bindings, the Home Assistant effect registry
 a Bluetooth controller connected in the garage, see [controller pairing](controller-pairing.md). For whether a
 Shield RetroArch game resumes its last savestate (off by default, opted in per
 game), see [RetroArch per-game overrides](retroarch-game-overrides.md).
+
+For chess between two children, one at the piano and one on the kids' tablet, see
+[live chess](live-chess.md).
