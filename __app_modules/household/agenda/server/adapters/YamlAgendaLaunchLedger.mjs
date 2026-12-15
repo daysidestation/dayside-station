@@ -135,6 +135,8 @@ class YamlAgendaLaunchLedger {
         d.launches[launchId] = record;
         d.preferred_launch_id = launchId;
       }
+      // A launch that could never be read back is refused before anything is written (F1b).
+      assertReturnTarget(scopeKey, record.provenance?.return_to);
       // One durable replacement admits the snapshot, key, and request mapping together.
       d.requests[k] = { digest: requestDigest, launch_id: record.snapshot.launch_id };
       this.write(scopeKey, d);

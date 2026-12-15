@@ -21,7 +21,9 @@ import { YamlAgendaLaunchLedger } from '../adapters/YamlAgendaLaunchLedger.mjs';
 import { AgendaLaunchRefCodec } from '../adapters/AgendaLaunchRefCodec.mjs';
 import { AgendaParticipantContextProvider } from '../application/AgendaParticipantContextProvider.mjs';
 import { AgendaMenuProjector } from '../application/AgendaMenuProjector.mjs';
-import { WEEKDAYS } from '../../portable/occurrences.mjs';
+import { WEEKDAYS, currentOccurrence } from '../../portable/occurrences.mjs';
+import { AgendaContentAdapter } from '../adapters/AgendaContentAdapter.mjs';
+import { AgendaContentId, OccurrenceId } from '../domain/ids.mjs';
 
 const HOUSEHOLD = 'home';
 const SERIES = 'series-a';
@@ -89,7 +91,7 @@ function writtenList({ date, participants, items }) {
     };
   }
   return {
-    schema: 'agenda-plan/v2', household_id: HOUSEHOLD, series_id: SERIES, plan_id: `occ-${date}`,
+    schema: 'agenda-plan/v2', household_id: HOUSEHOLD, series_id: SERIES, plan_id: OccurrenceId.of(SERIES, date).legacyPlanId(),
     meeting_on: date, revision: 1, status: 'open', written_from: { program_revision: 1, digest: 'sha256:rig' },
     title: 'Series A',
     participants: participants.map((ref, index) => {
@@ -103,21 +105,30 @@ function writtenList({ date, participants, items }) {
 /**
  * `items`: [{uid, title, input, action, binding?}] where `binding` is
  * `{participants, consumer}` overrides, or null for an item with no setup.
+ * `occurrences`: the program's per-date changes (`{<date>: {held_on}}` moves a
+ * meeting); `now`: the clock (default the meeting date, 18:00 UTC). Which
+ * meeting is current comes from the real `currentOccurrence` over both.
  */
 export async function createMeetingNightRig({
   date = DEFAULT_DATE,
   participants = DEFAULT_PARTICIPANTS,
   items = [{ uid: 'row-a', title: 'Item A', input: `app:${CONSUMER.id}`, action: 'Open' }],
   logger = { info() {}, warn() {}, error() {}, debug() {} },
+  occurrences = {},
+  now = `${date}T18:00:00Z`,
 } = {}) {
+  const occurrence = OccurrenceId.of(SERIES, date);
   const dir = await createTempDir(path.join(tmpdir(), 'agenda-meeting-night-'));
   const folder = path.join(dir, 'agendas', 'series', SERIES);
   ensureDir(path.join(folder, 'plans'));
-  writeFile(path.join(folder, 'series.yml'), yaml.dump({
+  const series = {
     schema: 'agenda-series/v2', household_id: HOUSEHOLD, series_id: SERIES, revision: 0, title: 'Series A',
     status: 'active', calendar: { frequency: 'weekly', timezone: 'UTC', meeting_day: WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()], rollover: '03:00' },
-  }));
-  writeFile(path.join(folder, 'plans', `occ-${date}.yml`), yaml.dump(writtenList({ date, participants, items })));
+  };
+  writeFile(path.join(folder, 'series.yml'), yaml.dump(series));
+  writeFile(path.join(folder, 'plans', `${occurrence.legacyPlanId()}.yml`), yaml.dump(writtenList({ date, participants, items })));
+  const clock = () => new Date(now);
+  const currentMeeting = async () => ({ series, current: currentOccurrence({ now: clock(), calendar: series.calendar, occurrences }), skipped: null });
 
   const pathForHousehold = () => dir;
   const repository = new YamlAgendaRepository({ pathForHousehold, listCodec: EmbeddedListCodec });
@@ -130,9 +141,9 @@ export async function createMeetingNightRig({
   const registry = new ParticipantConsumerRegistry();
   registry.register({ consumer });
   const provider = new AgendaParticipantContextProvider({
-    repository, store: ledger, codec, clock: () => new Date(`${date}T18:00:00Z`), directory,
+    repository, store: ledger, codec, clock, directory,
     authorize: async () => true, resolveTarget,
-    programs: { currentMeeting: async () => ({ current: { date } }) },
+    programs: { currentMeeting },
   });
   const projector = new AgendaMenuProjector({
     listProjector: new ListMenuProjector(), codec, resolveTarget, registry, directory, logger,
@@ -141,15 +152,33 @@ export async function createMeetingNightRig({
     registry, providers: [provider], resolveDirectTarget: async ({ target: value }) => value, logger,
   });
   const viewer = { participant_id: 'parent-1', householdId: HOUSEHOLD };
+  // The screen's source: the real content adapter over the real repository; the
+  // program service is reduced to which meeting is current.
+  const content = new AgendaContentAdapter({
+    repository, projector, resolveHousehold: async () => HOUSEHOLD, clock, logger,
+    programs: {
+      store: { readSeries: async () => ({ document: series }) },
+      service: { currentMeeting, keepCurrent: async () => ({}) },
+    },
+  });
 
   return {
     dir, repository, ledger, provider, projector, service, codec, consumerState: state,
     seriesId: SERIES,
-    occurrenceContentId: `agenda:${SERIES}/plans/occ-${date}`,
+    occurrence,
+    occurrenceContentId: AgendaContentId.forOccurrence(occurrence).toString(),
     entryIdOf,
     async menu({ participantLaunchVersion = 1 } = {}) {
-      const found = await repository.readPlanInSeries({ householdId: HOUSEHOLD, seriesId: SERIES, planId: `occ-${date}` });
+      const found = await repository.readPlanInSeries({ householdId: HOUSEHOLD, seriesId: SERIES, planId: occurrence.legacyPlanId() });
       return projector.project({ plan: found.document, viewer, participantLaunchVersion, label: 'Meeting' });
+    },
+    /** The TV's menu: the series' current list, as the screen asks for it. */
+    screenMenu({ participantLaunchVersion = 1 } = {}) {
+      return content.getList(AgendaContentId.forCurrent(SERIES).toString(), { viewer, participantLaunchVersion });
+    },
+    /** The ledger folders written, as `runtime/<name>`. */
+    ledgerScopes() {
+      try { return readDirectory(path.join(dir, 'agendas', 'runtime')).map((name) => `runtime/${name}`); } catch { return []; }
     },
     begin({ row, intent = 'open', requestId }) {
       const ref = row.participantLaunches?.open;
