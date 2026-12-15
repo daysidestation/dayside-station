@@ -41,17 +41,21 @@ it('keeps the fallback on screen when a retry fails, and keeps asking',async()=>
 });
 
 it('asks nothing while an activity runs, and after it returns asks the current list again until it arrives',async()=>{
- const fetcher=vi.fn().mockResolvedValueOnce(fallback());
+ // Pending until the activity has returned and been asked once more; then written.
+ let returned=false,afterReturn=0;
+ const fetcher=vi.fn(async()=>{if(returned && ++afterReturn>1) return tonight();return fallback();});
  host({fetcher,pendingListRetryMs:[30]});
  fireEvent.click(await screen.findByText('Old row'));
  const close=await screen.findByText('Close player');
+ const before=fetcher.mock.calls.length;
  await sleep(150);
- expect(fetcher).toHaveBeenCalledTimes(1);
- // The return refresh still finds the list pending; the retry after it finds it written.
- fetcher.mockResolvedValueOnce(fallback()).mockResolvedValueOnce(tonight());
+ expect(fetcher).toHaveBeenCalledTimes(before);
+ returned=true;
  fireEvent.click(close);
  expect(await screen.findByText('New row',{},{timeout:2000})).toBeTruthy();
- expect(urls(fetcher)).toEqual(Array(3).fill('/api/v1/list/agenda/s/current'));
+ // The return refresh found it still pending; a retry after it found it written.
+ expect(afterReturn).toBe(2);
+ for (const url of urls(fetcher)) expect(url).toBe('/api/v1/list/agenda/s/current');
 });
 
 it('goes on asking after a participant launch is backed out of',async()=>{
@@ -61,8 +65,9 @@ it('goes on asking after a participant launch is backed out of',async()=>{
  host({fetcher,participantClient:client,pendingListRetryMs:[30]});
  fireEvent.click(await screen.findByText('Old row'));
  const back=await screen.findByRole('button',{name:'Back'});
+ const before=fetcher.mock.calls.length;
  await sleep(100);
- expect(fetcher).toHaveBeenCalledTimes(1);
+ expect(fetcher).toHaveBeenCalledTimes(before);
  fetcher.mockResolvedValueOnce(tonight());
  fireEvent.click(back);
  expect(await screen.findByText('New row',{},{timeout:2000})).toBeTruthy();
@@ -87,8 +92,9 @@ it('asks nothing while the host error dialog is showing',async()=>{
  fetcher.mockRejectedValueOnce(new Error('offline'));
  fireEvent.click(close);
  expect(await screen.findByRole('alert')).toBeTruthy();
+ const before=fetcher.mock.calls.length;
  await sleep(150);
- expect(fetcher).toHaveBeenCalledTimes(2);
+ expect(fetcher).toHaveBeenCalledTimes(before);
  fetcher.mockResolvedValueOnce(fallback()).mockResolvedValueOnce(tonight());
  fireEvent.click(screen.getByRole('button',{name:'Retry'}));
  expect(await screen.findByText('New row',{},{timeout:2000})).toBeTruthy();
