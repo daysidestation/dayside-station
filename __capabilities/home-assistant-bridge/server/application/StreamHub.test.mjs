@@ -200,4 +200,13 @@ describe('StreamHub', () => {
     hub.close();
     expect(a.ended && b.ended).toBe(true);
   });
+
+  it('hasClients answers per household', () => {
+    expect(hub.hasClients('home')).toBe(false);
+    const detach = hub.attach(fakeRes(), { hid: 'home', pairingId: 'p1' });
+    expect(hub.hasClients('home')).toBe(true);
+    expect(hub.hasClients('other')).toBe(false);
+    detach();
+    expect(hub.hasClients('home')).toBe(false);
+  });
 });

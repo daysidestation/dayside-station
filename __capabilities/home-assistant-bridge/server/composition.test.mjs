@@ -12,6 +12,7 @@ const EXPOSURE = {
   gates: [GATE],
   triggers: [{ location: 'livingroom', type: 'nfc', value: '04a1', name: 'Tag', outbound: true }],
 };
+const flush = () => new Promise(resolve => setImmediate(resolve));
 const logger = () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() });
 
 function fakeBus({ pattern = true } = {}) {
@@ -41,15 +42,17 @@ function fakeBus({ pattern = true } = {}) {
 
 function fakeScheduler() {
   const pending = new Set();
+  const run = async predicate => {
+    const due = [...pending].filter(entry => predicate(entry.ms));
+    for (const entry of due) { pending.delete(entry); entry.task(); }
+    await flush();
+  };
   return {
     after: vi.fn((ms, task) => { const entry = { ms, task }; pending.add(entry); return () => pending.delete(entry); }),
     every: vi.fn(() => () => {}),
-    pending: () => pending.size,
-    async runAll() {
-      const due = [...pending];
-      pending.clear();
-      for (const entry of due) await entry.task();
-    },
+    pending: (ms = 250) => [...pending].filter(entry => entry.ms === ms).length,
+    runWindow: () => run(ms => ms === 250),
+    runTimeouts: () => run(ms => ms !== 250),
   };
 }
 
@@ -72,7 +75,7 @@ const evaluation = state => ({
 let directory;
 afterEach(() => { if (directory) fs.rmSync(directory, { recursive: true, force: true }); directory = null; });
 
-function setup({ pattern = true } = {}) {
+function setup({ pattern = true, attach = true } = {}) {
   directory = fs.mkdtempSync(path.join(os.tmpdir(), 'ha-bridge-composition-'));
   let gateState = 'unsatisfied';
   const stateGates = {
@@ -84,11 +87,12 @@ function setup({ pattern = true } = {}) {
     listSubjects: vi.fn(async () => [{ kind: 'learner', id: 'user_4' }]),
   };
   const eventBus = fakeBus({ pattern });
+  const exposureLoad = vi.fn(() => EXPOSURE);
   const scheduler = fakeScheduler();
   const log = logger();
   const module = createHomeAssistantBridgeModule({
     configService: {
-      reloadHouseholdAppConfig: () => EXPOSURE,
+      reloadHouseholdAppConfig: exposureLoad,
       getHouseholdAppConfigPath: () => path.join(directory, 'home-assistant-bridge.yml'),
       getHouseholdPath: (relative, hid) => path.join(directory, hid, relative),
       getAllHouseholdIds: () => ['home'],
@@ -99,15 +103,15 @@ function setup({ pattern = true } = {}) {
     scheduler, clock: { now: () => 5_000 }, logger: log,
   });
   const res = fakeRes();
-  module.hub.attach(res, { hid: 'home', pairingId: 'p1' });
-  return { module, eventBus, scheduler, stateGates, res, log, setGate: s => { gateState = s; } };
+  const connect = (target = res) => module.hub.attach(target, { hid: 'home', pairingId: 'p1' });
+  const detach = attach ? connect() : null;
+  return { module, eventBus, scheduler, stateGates, exposureLoad, res, log, connect, detach, setGate: s => { gateState = s; } };
 }
 
 const gateEnvelope = (n, gateId = GATE.id) => ({
   schema: 'dayside.state-gates-event/v1', transitionId: `state-gates:home:${n}`, kind: 'GateStateChanged',
   payload: { gateId, subject: { ...GATE.subject } },
 });
-const flush = () => new Promise(resolve => setImmediate(resolve));
 const fired = (extra = {}) => ({ topic: 'trigger:livingroom:nfc', location: 'livingroom', modality: 'nfc', value: '04a1', ok: true, type: 'trigger.fired', ...extra });
 
 describe('home-assistant-bridge composition', () => {
@@ -116,8 +120,7 @@ describe('home-assistant-bridge composition', () => {
     for (const n of [1, 2, 3]) eventBus.publish('state-gates', gateEnvelope(n));
     await flush();
     expect(scheduler.pending()).toBe(1);
-    expect(scheduler.after.mock.calls[0][0]).toBe(250);
-    await scheduler.runAll();
+        await scheduler.runWindow();
     expect(stateGates.getCurrentGates).toHaveBeenCalledTimes(1);
     const states = res.messages('state');
     expect(states).toHaveLength(1);
@@ -128,13 +131,13 @@ describe('home-assistant-bridge composition', () => {
   it('sends nothing when the state has not changed, and only the change when it has', async () => {
     const { module, eventBus, scheduler, res, setGate } = setup();
     eventBus.publish('state-gates', gateEnvelope(1));
-    await flush(); await scheduler.runAll();
+    await flush(); await scheduler.runWindow();
     eventBus.publish('state-gates', gateEnvelope(2));
-    await flush(); await scheduler.runAll();
+    await flush(); await scheduler.runWindow();
     expect(res.messages('state')).toHaveLength(1);
     setGate('satisfied');
     eventBus.publish('state-gates', gateEnvelope(3));
-    await flush(); await scheduler.runAll();
+    await flush(); await scheduler.runWindow();
     const states = res.messages('state');
     expect(states).toHaveLength(2);
     expect(states[1].entities[GATE_UID]).toMatchObject({ on: true });
@@ -154,7 +157,7 @@ describe('home-assistant-bridge composition', () => {
     const { module, eventBus, scheduler, stateGates, res, log } = setup();
     stateGates.getCurrentGates.mockRejectedValueOnce(Object.assign(new Error('down'), { code: 'POLICY_UNAVAILABLE' }));
     eventBus.publish('state-gates', gateEnvelope(1));
-    await flush(); await scheduler.runAll();
+    await flush(); await scheduler.runWindow();
     expect(res.messages('state')).toHaveLength(0);
     expect(log.error).toHaveBeenCalledWith('home-assistant-bridge.refresh.failed', expect.objectContaining({ householdId: 'home', code: 'POLICY_UNAVAILABLE' }));
     module.dispose();
@@ -169,6 +172,69 @@ describe('home-assistant-bridge composition', () => {
     const triggers = res.messages('trigger');
     expect(triggers).toHaveLength(1);
     expect(triggers[0]).toMatchObject({ type: 'trigger', uniqueId: 'trigger__livingroom__nfc__04a1', data: { location: 'livingroom', type: 'nfc', value: '04a1' } });
+    module.dispose();
+  });
+
+  it('runs one refresh at a time, and exactly one more for events that arrived during it', async () => {
+    const { module, eventBus, scheduler, stateGates } = setup();
+    let release;
+    stateGates.getCurrentGates.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+    for (const n of [1, 2, 3]) {
+      eventBus.publish('state-gates', gateEnvelope(n));
+      await flush();
+      await scheduler.runWindow();
+    }
+    expect(stateGates.getCurrentGates).toHaveBeenCalledTimes(1);
+    release({ currentRevision: 1, definitions: [], items: [] });
+    await flush();
+    expect(scheduler.pending()).toBe(1);
+    await scheduler.runWindow();
+    expect(stateGates.getCurrentGates).toHaveBeenCalledTimes(2);
+    await scheduler.runWindow();
+    expect(stateGates.getCurrentGates).toHaveBeenCalledTimes(2);
+    module.dispose();
+  });
+
+  it('releases a refresh that does not answer within the timeout', async () => {
+    const { module, eventBus, scheduler, stateGates, log } = setup();
+    stateGates.getCurrentGates.mockImplementationOnce(() => new Promise(() => {}));
+    eventBus.publish('state-gates', gateEnvelope(1));
+    await flush(); await scheduler.runWindow();
+    expect(scheduler.pending(10_000)).toBe(1);
+    await scheduler.runTimeouts();
+    expect(log.error).toHaveBeenCalledWith('home-assistant-bridge.refresh.failed', expect.objectContaining({ code: 'REFRESH_TIMEOUT' }));
+    eventBus.publish('state-gates', gateEnvelope(2));
+    await flush(); await scheduler.runWindow();
+    expect(stateGates.getCurrentGates).toHaveBeenCalledTimes(2);
+    module.dispose();
+  });
+
+  it('does no work for a household with no Home Assistant connected', async () => {
+    const { module, eventBus, scheduler, stateGates, exposureLoad } = setup({ attach: false });
+    eventBus.publish('state-gates', gateEnvelope(1));
+    eventBus.publish('trigger:livingroom:nfc', fired());
+    await flush(); await scheduler.runWindow();
+    expect(scheduler.pending()).toBe(0);
+    expect(stateGates.getCurrentGates).not.toHaveBeenCalled();
+    expect(exposureLoad).not.toHaveBeenCalled();
+    module.dispose();
+  });
+
+  it('sends full state to the first client after a time with none', async () => {
+    const { module, eventBus, scheduler, res, detach, connect } = setup();
+    eventBus.publish('state-gates', gateEnvelope(1));
+    await flush(); await scheduler.runWindow();
+    expect(res.messages('state')).toHaveLength(1);
+    detach();
+    eventBus.publish('state-gates', gateEnvelope(2));
+    await flush(); await scheduler.runWindow();
+    const later = fakeRes();
+    connect(later);
+    eventBus.publish('state-gates', gateEnvelope(3));
+    await flush(); await scheduler.runWindow();
+    const states = later.messages('state');
+    expect(states).toHaveLength(1);
+    expect(Object.keys(states[0].entities)).toEqual([GATE_UID]);
     module.dispose();
   });
 

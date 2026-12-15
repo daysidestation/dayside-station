@@ -9,9 +9,16 @@
  *     `refreshWindowMs`. The refresh reads `bridge.state(hid)` and sends
  *     `{type: 'state', entities}` with only the entities that changed since the
  *     last one sent for that household; nothing changed, nothing is sent.
+ *     One refresh runs at a time per household; events during it cause
+ *     exactly one more. A read slower than `refreshTimeoutMs` is logged and
+ *     released.
  *   - `trigger:<location>:<modality>` (a pattern subscription): a fired
  *     outbound trigger becomes a `trigger` message. Presses that came from HA
  *     are dropped by the bridge, so an HA automation cannot loop.
+ *
+ * A household with no stream attached costs nothing: its events are dropped
+ * before any read, and what was last sent is forgotten, so the first refresh
+ * after a client attaches carries every exposed entity.
  *
  * A trigger broadcast names no household, so with several households each one
  * that exposes the trigger hears it.
@@ -42,11 +49,12 @@ const isTriggerTopic = topic => typeof topic === 'string' && topic.startsWith('t
  * @param {{now: () => number}} [deps.clock]
  * @param {object} [deps.logger]
  * @param {number} [deps.refreshWindowMs]
+ * @param {number} [deps.refreshTimeoutMs] - a state read that takes longer is logged and released
  * @returns {{router: import('express').Router, hub: StreamHub, dispose: () => void}}
  */
 export function createHomeAssistantBridgeModule({
   configService, eventBus, householdId, stateGates, triggerDispatchService, getTriggerConfig, scheduler,
-  clock = { now: () => Date.now() }, logger = console, refreshWindowMs = 250,
+  clock = { now: () => Date.now() }, logger = console, refreshWindowMs = 250, refreshTimeoutMs = 10_000,
 }) {
   if (typeof scheduler?.after !== 'function') throw new TypeError('createHomeAssistantBridgeModule requires scheduler.after');
   if (typeof eventBus?.subscribe !== 'function') throw new TypeError('createHomeAssistantBridgeModule requires eventBus.subscribe');
@@ -71,41 +79,68 @@ export function createHomeAssistantBridgeModule({
   };
 
   let disposed = false;
-  const pending = new Map(); // hid -> cancel
-  const chains = new Map(); // hid -> the refresh in flight, so refreshes never overlap
+  // hid -> {cancel, running, dirty}: one refresh in flight per household;
+  // events during it set `dirty`, which runs exactly one more after it.
+  const refreshes = new Map();
   const lastSent = new Map(); // hid -> {uniqueId: JSON of the state sent}
+  const refreshOf = hid => {
+    let entry = refreshes.get(hid);
+    if (!entry) refreshes.set(hid, entry = { cancel: null, running: false, dirty: false });
+    return entry;
+  };
+  // Nobody to tell: skip the work, and forget what was sent, so the first
+  // refresh after a client attaches sends every exposed entity.
+  const listening = hid => {
+    if (hub.hasClients(hid)) return true;
+    lastSent.delete(hid);
+    return false;
+  };
+
+  /** bridge.state(hid), or a REFRESH_TIMEOUT rejection after refreshTimeoutMs. */
+  const stateWithin = hid => new Promise((resolve, reject) => {
+    const cancel = scheduler.after(refreshTimeoutMs, () => reject(Object.assign(
+      new Error(`State read took longer than ${refreshTimeoutMs} ms`), { code: 'REFRESH_TIMEOUT' },
+    )));
+    Promise.resolve().then(() => bridge.state(hid)).then(resolve, reject).finally(() => cancel?.());
+  });
 
   const refresh = async hid => {
-    try {
-      const { entities } = await bridge.state(hid);
-      if (disposed) return;
-      const previous = lastSent.get(hid) ?? {};
-      const next = {};
-      const changed = {};
-      for (const [uniqueId, state] of Object.entries(entities)) {
-        next[uniqueId] = JSON.stringify(state);
-        if (previous[uniqueId] !== next[uniqueId]) changed[uniqueId] = state;
-      }
-      lastSent.set(hid, next);
-      if (Object.keys(changed).length) hub.send({ type: 'state', entities: changed }, { hid });
-    } catch (error) {
-      log.error?.('home-assistant-bridge.refresh.failed', { householdId: hid, code: error?.code, error: error?.message });
+    const { entities } = await stateWithin(hid);
+    if (disposed || !listening(hid)) return;
+    const previous = lastSent.get(hid) ?? {};
+    const next = {};
+    const changed = {};
+    for (const [uniqueId, state] of Object.entries(entities)) {
+      next[uniqueId] = JSON.stringify(state);
+      if (previous[uniqueId] !== next[uniqueId]) changed[uniqueId] = state;
     }
+    lastSent.set(hid, next);
+    if (Object.keys(changed).length) hub.send({ type: 'state', entities: changed }, { hid });
   };
+
   const scheduleRefresh = hid => {
-    if (disposed || pending.has(hid)) return;
-    pending.set(hid, scheduler.after(refreshWindowMs, () => {
-      pending.delete(hid);
-      if (disposed) return undefined;
-      const run = (chains.get(hid) ?? Promise.resolve()).then(() => refresh(hid));
-      chains.set(hid, run);
-      return run.finally(() => { if (chains.get(hid) === run) chains.delete(hid); });
-    }));
+    if (disposed) return;
+    const entry = refreshOf(hid);
+    if (entry.running) { entry.dirty = true; return; }
+    if (entry.cancel) return;
+    entry.cancel = scheduler.after(refreshWindowMs, () => {
+      entry.cancel = null;
+      if (disposed || !listening(hid)) return;
+      entry.running = true;
+      entry.dirty = false;
+      refresh(hid)
+        .catch(error => log.error?.('home-assistant-bridge.refresh.failed', { householdId: hid, code: error?.code, error: error?.message }))
+        .finally(() => {
+          entry.running = false;
+          if (entry.dirty) { entry.dirty = false; scheduleRefresh(hid); }
+        });
+    });
   };
 
   const onGateEvent = envelope => {
     if (disposed) return;
     for (const hid of householdIds()) {
+      if (!listening(hid)) continue;
       Promise.resolve()
         .then(() => bridge.translateGateEvent(hid, envelope))
         .then(hint => { if (hint) scheduleRefresh(hid); })
@@ -115,6 +150,7 @@ export function createHomeAssistantBridgeModule({
   const onTriggerEvent = (payload, topic) => {
     if (disposed) return;
     for (const hid of householdIds()) {
+      if (!hub.hasClients(hid)) continue;
       Promise.resolve()
         .then(() => bridge.translateTriggerEvent(hid, topic, payload))
         .then(message => { if (message && !disposed) hub.send(message, { hid }); })
@@ -145,8 +181,9 @@ export function createHomeAssistantBridgeModule({
       if (disposed) return;
       disposed = true;
       for (const unsubscribe of unsubscribes) unsubscribe?.();
-      for (const cancel of pending.values()) cancel?.();
-      pending.clear();
+      for (const entry of refreshes.values()) entry.cancel?.();
+      refreshes.clear();
+      lastSent.clear();
       hub.close();
     },
   };

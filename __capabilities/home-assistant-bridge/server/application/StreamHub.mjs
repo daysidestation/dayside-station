@@ -111,6 +111,12 @@ export class StreamHub {
     return false;
   }
 
+  /** Whether any stream of this household is attached. */
+  hasClients(hid) {
+    for (const client of this.#clients) if (client.hid === hid) return true;
+    return false;
+  }
+
   close() {
     for (const client of [...this.#clients]) this.#end(client);
     this.#stopPing();
