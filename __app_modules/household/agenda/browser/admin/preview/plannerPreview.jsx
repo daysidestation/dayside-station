@@ -21,41 +21,42 @@ import { ADMIN_PACK } from '../../../../../../frontend/src/modules/Admin/adminTh
 import AdminLayout from '../../../../../../frontend/src/modules/Admin/AdminLayout.jsx';
 import AgendaTable from '../AgendaTable.jsx';
 import { createFakeServer } from '../journeys/fakeServer.js';
+import { WEEKDAYS } from '../../../portable/occurrences.mjs';
 import { ListDraftEditor } from '../../../../../../__capabilities/content-catalog/browser/list-editor.jsx';
 
 /* ---------- invented content ---------- */
 
 const SONGS = {
-  'plex:5101': 'Hearth and Home',
-  'plex:5102': 'Little Lanterns',
-  'plex:5103': 'Paper Boats',
-  'plex:5104': 'The Long Road',
-  'plex:5105': 'Morning on the Hill',
+  'library:5101': 'Hearth and Home',
+  'library:5102': 'Little Lanterns',
+  'library:5103': 'Paper Boats',
+  'library:5104': 'The Long Road',
+  'library:5105': 'Morning on the Hill',
 };
 
 const EPISODES = {
-  'plex:7001': 'Winter Tales 1: The Fox and the Lantern',
-  'plex:7002': 'Winter Tales 2: The Frozen Mill',
-  'plex:7003': 'Winter Tales 3: A Coat for the Moon',
-  'plex:7004': 'Winter Tales 4: The Snow Bell',
-  'plex:7005': 'Winter Tales 5: Home by Starlight',
-  'plex:7006': 'Winter Tales 6: The Last Sleigh',
+  'library:7001': 'Winter Tales 1: The Fox and the Lantern',
+  'library:7002': 'Winter Tales 2: The Frozen Mill',
+  'library:7003': 'Winter Tales 3: A Coat for the Moon',
+  'library:7004': 'Winter Tales 4: The Snow Bell',
+  'library:7005': 'Winter Tales 5: Home by Starlight',
+  'library:7006': 'Winter Tales 6: The Last Sleigh',
 };
 
 const TREATS = {
-  'plex:8101': 'Cocoa and Cookies',
-  'plex:8102': 'Popcorn Bar',
+  'library:8101': 'Cocoa and Cookies',
+  'library:8102': 'Popcorn Bar',
 };
 
 const FILMS = {
-  'plex:9101': 'The Kite Makers',
-  'plex:9102': 'Harbor Lights',
-  'plex:9103': 'A Year of Small Things',
-  'plex:9104': 'The Paper Garden',
-  'plex:9105': 'North Wind',
+  'library:9101': 'The Kite Makers',
+  'library:9102': 'Harbor Lights',
+  'library:9103': 'A Year of Small Things',
+  'library:9104': 'The Paper Garden',
+  'library:9105': 'North Wind',
 };
 
-const TITLES = { ...SONGS, ...EPISODES, ...TREATS, ...FILMS, 'plex:7000': 'Winter Tales' };
+const TITLES = { ...SONGS, ...EPISODES, ...TREATS, ...FILMS, 'library:7000': 'Winter Tales' };
 
 const PEOPLE = [
   { id: 'mara', name: 'Mara' },
@@ -71,7 +72,7 @@ const GUESTS = [
 ];
 
 /** Titles with no artwork, as real catalog items sometimes are: they show the source glyph. */
-const WITHOUT_ARTWORK = new Set(['plex:5104']);
+const WITHOUT_ARTWORK = new Set(['library:5104']);
 
 /**
  * Placeholder cover art for an invented title: a small landscape (sky, sun,
@@ -108,7 +109,7 @@ function metadataOf(id) {
     const itemIndex = Object.keys(EPISODES).indexOf(id) + 1;
     return { type: 'episode', parentTitle: 'Season 1', grandparentTitle: 'Winter Tales', itemIndex };
   }
-  if (id === 'plex:7000') return { type: 'show', librarySectionTitle: 'Family Shows', childCount: 6 };
+  if (id === 'library:7000') return { type: 'show', librarySectionTitle: 'Family Shows', childCount: 6 };
   if (TREATS[id]) return { type: 'movie', librarySectionTitle: 'Kitchen Videos' };
   return { type: 'movie', librarySectionTitle: 'Family Films' };
 }
@@ -118,7 +119,7 @@ function contentItem(id) {
   return {
     id,
     title: TITLES[id],
-    source: 'plex',
+    source: 'library',
     type: metadata.type,
     thumbnail: artworkOf(id),
     parent: metadata.parentTitle,
@@ -174,7 +175,7 @@ function familyNight() {
     series_id: 'family-night',
     title: 'Family Night',
     status: 'active',
-    calendar: { frequency: 'weekly', timezone: 'America/Los_Angeles', meeting_day: 'sunday', rollover: '03:00' },
+    calendar: { frequency: 'weekly', timezone: 'America/Los_Angeles', meeting_day: WEEKDAYS[0], rollover: '03:00' },
   };
   const program = {
     schema: 'agenda-program/v2',
@@ -182,36 +183,36 @@ function familyNight() {
     series_id: 'family-night',
     revision: 12,
     people: PEOPLE.map((person, index) => ({ id: `p${index + 1}`, person: { kind: 'user', id: person.id } })),
-    sections: [{ uid: 'main', rows: ['opening', 'spotlight', 'story', 'review', 'game', 'treat'] }],
+    sections: [{ uid: 'main', rows: ['opening', 'featured', 'story', 'review', 'game', 'treat'] }],
     rows: {
       opening: row('Opening song', { action: 'Play' }, { kind: 'pick', when_empty: 'hold' }, {
         cells: {
-          '2026-12-13': { input: 'plex:5102' },
-          '2026-12-20': { input: 'plex:5103' },
-          '2027-01-03': { input: 'plex:5104' },
+          '2026-12-13': { input: 'library:5102' },
+          '2026-12-20': { input: 'library:5103' },
+          '2027-01-03': { input: 'library:5104' },
         },
       }),
-      spotlight: row(
-        'Spotlight',
+      featured: row(
+        'Featured person',
         { action: 'Open' },
-        { kind: 'rotate', over: 'people', value: 'app:family-selector/{person.id}' },
+        { kind: 'rotate', over: 'people', value: 'app:person-card/{person.id}' },
       ),
-      story: row('Story', { action: 'Play' }, { kind: 'next', within: 'plex:7000' }, {
-        cells: { '2026-12-27': { input: 'plex:9105', once: true } },
+      story: row('Story', { action: 'Play' }, { kind: 'next', within: 'library:7000' }, {
+        cells: { '2026-12-27': { input: 'library:9105', once: true } },
       }),
       review: row('Weekly review', { input: 'app:weekly-review', action: 'Open' }, { kind: 'repeat' }),
       game: row('Game', { input: 'app:gratitude', action: 'Open' }, { kind: 'repeat' }),
       treat: row('Treat', { action: 'Play' }, { kind: 'pick', when_empty: 'off' }, {
-        cells: { '2026-12-13': { input: 'plex:8101' }, '2026-12-20': { input: 'plex:8102' } },
+        cells: { '2026-12-13': { input: 'library:8101' }, '2026-12-20': { input: 'library:8102' } },
       }),
     },
     occurrences: {},
   };
   const held = {
     '2026-12-06': {
-      opening: { input: 'plex:5101', action: 'Play' },
-      spotlight: { input: 'app:family-selector/owen', action: 'Open' },
-      story: { input: 'plex:7001', action: 'Play' },
+      opening: { input: 'library:5101', action: 'Play' },
+      featured: { input: 'app:person-card/owen', action: 'Open' },
+      story: { input: 'library:7001', action: 'Play' },
       review: { input: 'app:weekly-review', action: 'Open' },
       game: { input: 'app:gratitude', action: 'Open' },
     },
@@ -223,9 +224,9 @@ function familyNight() {
   }));
   const guests = GUESTS.map((guest) => ({ person: { kind: 'guest', id: guest.id }, display: { name: guest.name } }));
   const people = [...household, ...guests];
-  // Sunday evening, 7 pm in the series' timezone: the meeting is tonight.
+  // The meeting day's evening, 7 pm in the series' timezone: the meeting is tonight.
   const now = () => new Date('2026-12-14T03:00:00Z');
-  const sources = { 'plex:7000': 'Winter Tales' };
+  const sources = { 'library:7000': 'Winter Tales' };
   const server = createFakeServer({ series, program, held, sequences, now, people, sources });
   server.describe = async (target) => {
     if (target.value !== 'gratitude') {
