@@ -16,10 +16,6 @@ public class LibraryTilesTest {
         assertEquals(228, LibraryTiles.tileWidth(984, 24));
         assertEquals("https://h/a.png?w=474", LibraryTiles.sized("https://h/a.png", 474));
         assertEquals("https://h/a.png?v=2&w=474", LibraryTiles.sized("https://h/a.png?v=2", 474));
-        // Lists: 2 across a phone, up to 4 on a wide page.
-        assertEquals(2, LibraryTiles.chipColumns(328));
-        assertEquals(2, LibraryTiles.chipColumns(380));
-        assertEquals(4, LibraryTiles.chipColumns(1200));
     }
 
     @Test public void theMosaicHoldsWhatThereIs() {
@@ -64,7 +60,5 @@ public class LibraryTilesTest {
         for (String k : new String[] { "film", "book", "songs", "collection", "music", null }) {
             dev.daylightstation.daylight.shellkit.CoverGlyph.Kind.valueOf(LibraryTiles.glyph(k));
         }
-        assertEquals("timer", LibraryTiles.icon("schedule"));
-        assertEquals("list", LibraryTiles.icon("anything"));
     }
 }

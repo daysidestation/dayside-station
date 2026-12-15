@@ -594,8 +594,7 @@ the shapes are the three radii, and Space, Motion and the window-class margins m
   8 dp gap), rounded as the Continue cards: the shelf's art, else a mosaic of up to four
   covers (`LibraryTiles.cells`, each centre-cropped), else the kind's glyph; the title (label,
   ink) and the word (caption, muted) under it, one line each. Group headings in home's section
-  style. "Your lists" under them as outlined chips (icon and title, at least 48 dp, 2 to 4
-  across), lighter than the tiles. The art's background (#121A18) is within 1.02:1 of the dark
+  style; household lists are shelves like any other (no band of chips). The art's background (#121A18) is within 1.02:1 of the dark
   page (#0F1916), so the square does not show its edge there; on the light theme (#F4F7F4) it
   reads as a dark square.
 - **Browse library, Now playing, Drive playlists, Driving Radio, Capture status, the screens to

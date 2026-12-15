@@ -3199,7 +3199,7 @@ public final class MediaServiceCapability implements Capability {
             try {
                 JSONObject page = LibraryShelves.parse(api.librarySurface(surface), backend);
                 health.answered();
-                return new Outcome(200, Replies.ok().put("groups", page.getJSONArray("groups")).put("lists", page.getJSONArray("lists"))
+                return new Outcome(200, Replies.ok().put("groups", page.getJSONArray("groups"))
                         .put("source", "shelves").put("offline", false));
             } catch (MediaApi.Refused refused) {
                 if (core != null) core.shell().note("MEDIA", "library: no shelves (" + refused.status + "): the old rows");

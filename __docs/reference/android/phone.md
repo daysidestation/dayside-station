@@ -3160,8 +3160,9 @@ One screen, `BrowseActivity` (not exported), in three modes:
   `c:shelf:<key>`, which the payload reads from `GET /api/v1/library/shelf/<key>?page=&take=`
   (the `shelf` op answers the same); its items keep their own source ids, so going deeper is
   each source's own browse, and paging is as any level's. The ripple keeps to the tile's
-  rounded shape. At the foot, **Your lists**: home's `lists` as light outlined chips (icon and
-  title, at least 48 dp tall, 2 to 4 across), each opening its list. No header line over the
+  rounded shape. Household lists (playlists, programs, watchlists, custom lists) are ordinary
+  shelves in home's groups; the old "Your lists" band of chips is gone, and a `lists` field an
+  older home still sends is not passed on. No header line over the
   page: the groups say what it holds. The last answer is kept and drawn at once on the next
   open. A home without the route (404) or a failure gets the old rows, unchanged: every audio
   Plex library, Movies and Shows, Read along, then the household's list sources. Offline:

@@ -1382,15 +1382,14 @@ public final class BrowseActivity extends Activity {
 
     /**
      * The Library as tiles (phone 395; LibraryTiles, the payload's LibraryShelves): a small heading over each group
-     * (Watch, Listen, Read, Learn, Photos &amp; home video, Other), its shelves as square tiles two across (the
-     * shelf's art, else a mosaic of its newest covers, else its kind's glyph) with the title and word under each,
-     * then "Your lists" as a lighter band of chips. A tile opens the shelf's level ("c:shelf:&lt;key&gt;").
+     * (Watch, Listen, Read, Learn, Photos &amp; home video, Other), its shelves as square tiles four across (the
+     * shelf's art, else a mosaic of its newest covers, else its kind's glyph) with the title and word under each.
+     * A tile opens the shelf's level ("c:shelf:&lt;key&gt;").
      */
     private void drawShelves(JSONObject answer, boolean fresh) {
         if (shelvesBox == null) return;
         JSONArray groups = answer.optJSONArray("groups");
-        JSONArray lists = answer.optJSONArray("lists");
-        String said = String.valueOf(groups) + "|" + lists;
+        String said = String.valueOf(groups);
         int shelves = 0;
         for (int g = 0; groups != null && g < groups.length(); g++) {
             JSONArray s = groups.optJSONObject(g) == null ? null : groups.optJSONObject(g).optJSONArray("shelves");
@@ -1419,18 +1418,6 @@ public final class BrowseActivity extends Activity {
                 if (tile != null) grid.addView(shelfTile(tile, side));
             }
             shelvesBox.addView(grid, new LinearLayout.LayoutParams(-1, -2));
-        }
-        if (lists != null && lists.length() > 0) {
-            shelvesBox.addView(shelfHeading("Your lists"));
-            int across = LibraryTiles.chipColumns(Math.round(contentPx / getResources().getDisplayMetrics().density));
-            LibraryViews.Columns chips = new LibraryViews.Columns(this, across, dp(Space.S));
-            for (int i = 0; i < lists.length(); i++) {
-                JSONObject l = lists.optJSONObject(i);
-                if (l != null) chips.addView(listChip(l));
-            }
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-            lp.bottomMargin = dp(Space.L);
-            shelvesBox.addView(chips, lp);
         }
     }
 
@@ -1498,41 +1485,6 @@ public final class BrowseActivity extends Activity {
             open(this, "level", id, pageKind, title, word, art);
         });
         return cell;
-    }
-
-    /** One of "Your lists": a small icon and the title in a light outlined chip, at least 48 dp tall. */
-    private View listChip(JSONObject list) {
-        final String title = list.optString("title"), id = list.optString("id");
-        LinearLayout chip = new LinearLayout(this);
-        chip.setGravity(Gravity.CENTER_VERTICAL);
-        chip.setMinimumHeight(dp(LibraryTiles.CHIP_MIN_DP));
-        chip.setPadding(dp(12), 0, dp(12), 0);
-        android.graphics.drawable.GradientDrawable outline = DaylightTheme.round(0x00000000, t.radius(Radius.SMALL));
-        outline.setStroke(Math.max(1, dp(1)), t.outline);
-        chip.setBackground(t.pressable(outline));
-        ImageView icon = new ImageView(this);
-        icon.setImageResource(listIcon(LibraryTiles.icon(list.optString("icon", null))));
-        icon.setImageTintList(ColorStateList.valueOf(t.inkMuted));
-        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        chip.addView(icon, new LinearLayout.LayoutParams(dp(LibraryTiles.CHIP_ICON_DP), dp(LibraryTiles.CHIP_ICON_DP)));
-        TextView name = t.text(this, title, Type.LABEL, t.ink, false);
-        name.setSingleLine(true);
-        name.setEllipsize(TextUtils.TruncateAt.END);
-        name.setPadding(dp(8), 0, 0, 0);
-        chip.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
-        chip.setContentDescription(title);
-        UiTelemetry.tag(chip, "browse.list_chip");
-        chip.setOnClickListener(v -> open(this, "level", id, "", title, "", ""));
-        return chip;
-    }
-
-    private static int listIcon(String name) {
-        switch (name) {
-            case "playlist": return dev.daylightstation.daylight.shellkit.R.drawable.daylight_ic_playlist;
-            case "timer": return dev.daylightstation.daylight.shellkit.R.drawable.daylight_ic_timer;
-            case "flag": return dev.daylightstation.daylight.shellkit.R.drawable.daylight_ic_flag;
-            default: return dev.daylightstation.daylight.shellkit.R.drawable.daylight_ic_list;
-        }
     }
 
     /** A tile's picture: from memory at once, else read off the main thread. */

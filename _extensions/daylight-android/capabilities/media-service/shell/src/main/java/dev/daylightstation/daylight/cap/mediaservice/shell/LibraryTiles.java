@@ -3,8 +3,7 @@ package dev.daylightstation.daylight.cap.mediaservice.shell;
 /**
  * The phone's Library page as tiles (phone 395; the payload's LibraryShelves reads home's answer): four columns of
  * square tiles, each the shelf's art (a clay emblem on the page's own colour) or, without art, a mosaic of its
- * newest covers, its title and word under it; a small heading over each group; "Your lists" as a lighter band of
- * chips at the foot. The maths and words. Pure.
+ * newest covers, its title and word under it; a small heading over each group. The maths and words. Pure.
  */
 final class LibraryTiles {
     private LibraryTiles() { }
@@ -13,17 +12,10 @@ final class LibraryTiles {
     static final int COLUMNS = 4, GAP_DP = 8;
     /** Under the square: the title's and the word's lines start this far below it. */
     static final int TEXT_GAP_DP = 6;
-    /** A list chip: at least a touch target tall; 2 to 4 across, each at least this wide. */
-    static final int CHIP_MIN_DP = 48, CHIP_WIDE_DP = 140, CHIP_ICON_DP = 20;
 
     /** A tile's width (and its square's side), px: {@code COLUMNS} across {@code contentPx} with a gap between each. */
     static int tileWidth(int contentPx, int gapPx) {
         return Math.max(1, (contentPx - (COLUMNS - 1) * gapPx) / COLUMNS);
-    }
-
-    /** How many list chips across {@code contentDp}: as many 140 dp chips as fit, 2 to 4. */
-    static int chipColumns(int contentDp) {
-        return Math.max(2, Math.min(4, contentDp / CHIP_WIDE_DP));
     }
 
     /** The art at the tile's own pixel size: {@code ?w=} (or {@code &w=}) on the art's URL. */
@@ -74,17 +66,6 @@ final class LibraryTiles {
             default:
                 // A course is a book of lessons (its word is the Lexicon's to say).
                 return dev.daylightstation.daylight.shellkit.Lexicon.classify(kind, "", "") == dev.daylightstation.daylight.shellkit.Lexicon.Kind.COURSE ? "BOOK" : "ALBUM";
-        }
-    }
-
-    /** A list chip's icon by home's name for it (playlist, schedule, bookmark, list); a list's glyph otherwise. */
-    static String icon(String name) {
-        if (name == null) return "list";
-        switch (name) {
-            case "playlist": return "playlist";
-            case "schedule": return "timer";
-            case "bookmark": return "flag";
-            default: return "list";
         }
     }
 }

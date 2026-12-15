@@ -9,7 +9,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 
-/** The Library page's views (phone 395; the maths is LibraryTiles'): columns of tiles or chips, a square, a mosaic. */
+/** The Library page's views (phone 395; the maths is LibraryTiles'): columns of tiles, a square, a mosaic. */
 final class LibraryViews {
     private LibraryViews() { }
 

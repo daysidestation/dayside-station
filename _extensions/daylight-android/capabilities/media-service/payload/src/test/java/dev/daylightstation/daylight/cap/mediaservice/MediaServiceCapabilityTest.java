@@ -1230,7 +1230,7 @@ public class MediaServiceCapabilityTest {
         JSONObject films = body.getJSONArray("groups").getJSONObject(0).getJSONArray("shelves").getJSONObject(0);
         assertEquals("c:shelf:films", films.getString("id"));
         assertEquals("library-movies", films.getString("pageKind"));
-        assertEquals("c:plex:playlists", body.getJSONArray("lists").getJSONObject(0).getString("id"));
+        assertFalse("a home that still sends lists: they are not passed on (household lists are shelves)", body.has("lists"));
         assertFalse("the old rows are not asked", api.calls.contains("audioLibraries"));
     }
 

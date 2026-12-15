@@ -10,7 +10,7 @@ import org.json.JSONObject;
  * The phone's Library page as shelves (phone 395): home's GET /api/v1/library answer read into what the page
  * draws. Each shelf becomes a tile ({@code id} "c:shelf:&lt;key&gt;", the level its tap opens, and the level's kind);
  * its art and covers are made absolute (https only, as every cover); a word or art home leaves null (the "Other"
- * group's tiles) is "" or absent. Each list becomes a chip opening its own container. Pure.
+ * group's tiles) is "" or absent. Household lists are ordinary shelves in the groups. Pure.
  */
 final class LibraryShelves {
     private LibraryShelves() { }
@@ -50,7 +50,7 @@ final class LibraryShelves {
         }
     }
 
-    /** Home's answer as {groups:[{title, shelves:[tile]}], lists:[chip]}; a group with no tile left is dropped. */
+    /** Home's answer as {groups:[{title, shelves:[tile]}]}; a group with no tile left is dropped. */
     static JSONObject parse(JSONObject answer, Backend backend) throws JSONException {
         JSONArray groups = new JSONArray();
         JSONArray in = answer == null ? null : answer.optJSONArray("groups");
@@ -65,15 +65,7 @@ final class LibraryShelves {
             }
             if (tiles.length() > 0) groups.put(new JSONObject().put("title", Json.str(group, "title")).put("shelves", tiles));
         }
-        JSONArray lists = new JSONArray();
-        JSONArray listsIn = answer == null ? null : answer.optJSONArray("lists");
-        for (int i = 0; listsIn != null && i < listsIn.length(); i++) {
-            JSONObject l = listsIn.optJSONObject(i);
-            String id = Json.str(l, "id"), title = Json.str(l, "title");
-            if (id.isEmpty() || title.isEmpty() || !ContentId.valid(id)) continue;
-            lists.put(new JSONObject().put("id", MediaId.container(id)).put("contentId", id).put("title", title).put("icon", Json.str(l, "icon")));
-        }
-        return new JSONObject().put("groups", groups).put("lists", lists);
+        return new JSONObject().put("groups", groups);
     }
 
     /** How many tiles the groups hold, for browse.library. */

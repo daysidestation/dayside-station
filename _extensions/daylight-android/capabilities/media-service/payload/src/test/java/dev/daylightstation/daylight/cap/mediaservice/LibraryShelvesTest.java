@@ -8,7 +8,7 @@ import org.junit.Test;
 
 /** Home's Library answer read into the phone's tiles (phone 395). */
 public class LibraryShelvesTest {
-    @Test public void theContractIsReadIntoTilesAndChips() throws Exception {
+    @Test public void theContractIsReadIntoTiles() throws Exception {
         JSONObject page = LibraryShelves.parse(new JSONObject(MediaServiceCapabilityTest.SHELVES), null);
         JSONArray groups = page.getJSONArray("groups");
         assertEquals("Watch", groups.getJSONObject(0).getString("title"));
@@ -25,8 +25,7 @@ public class LibraryShelvesTest {
         assertEquals("library", other.getString("pageKind"));
         assertEquals("c:shelf:plex:10", other.getString("id"));
         assertEquals(2, other.getJSONArray("covers").length());
-        assertEquals("Playlists", page.getJSONArray("lists").getJSONObject(0).getString("title"));
-        assertEquals("playlist", page.getJSONArray("lists").getJSONObject(0).getString("icon"));
+        assertFalse("household lists are shelves now, not a band of chips", page.has("lists"));
         assertEquals(2, LibraryShelves.count(groups));
     }
 
@@ -34,11 +33,9 @@ public class LibraryShelvesTest {
         JSONObject answer = new JSONObject().put("groups", new JSONArray()
                 .put(new JSONObject().put("title", "Empty").put("shelves", new JSONArray()
                         .put(new JSONObject().put("key", "").put("title", "No key"))
-                        .put(new JSONObject().put("key", "x").put("title", "")))))
-                .put("lists", new JSONArray().put(new JSONObject().put("id", "javascript:alert(1)").put("title", "Bad")));
+                        .put(new JSONObject().put("key", "x").put("title", "")))));
         JSONObject page = LibraryShelves.parse(answer, null);
         assertEquals("a group with no tile left is dropped", 0, page.getJSONArray("groups").length());
-        assertEquals("a list that is not household content is dropped", 0, page.getJSONArray("lists").length());
         // Covers: https only, at most four.
         JSONArray covers = new JSONArray().put("http://plain.example/a.jpg").put("https://h/1").put("https://h/2").put("https://h/3").put("https://h/4").put("https://h/5");
         JSONObject one = LibraryShelves.parse(new JSONObject().put("groups", new JSONArray().put(new JSONObject().put("title", "G")
