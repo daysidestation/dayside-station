@@ -770,7 +770,10 @@ fresh `POST /loopback`, so a stale `outVerified` on `/status` cannot open or clo
 - **Disruptive rungs wait for an idle piano.** Rungs 2 and 3 wait while keys are
   arriving (the doctor's `bytesInSinceLast`) or a Studio take is playing, for as long as
   that lasts. The count leaves out the doctor's own echo probe (note 1, which no key
-  plays), so an empty room reads 0 and a disruptive rung runs without waiting. The
+  plays) and the piano's echo of the control and program changes the tablet wrote (the
+  page's setup on every load: the same bytes back within a second, one echo per send),
+  so an empty room reads 0, also right after a reload, and a disruptive rung runs
+  without waiting. A pedal, a sound or a volume that differs from what was sent counts. The
   probe's echo still counts as the piano answering when the doctor looks for evidence
   to close an incident. With OUT dead the piano still sounds from its own keys; a reboot and a power
   cut under a child in a lesson cost more (2026-12-09). `max_busy_wait_ms` sets a cap if
