@@ -3150,7 +3150,7 @@ One screen, `BrowseActivity` (not exported), in three modes:
   read by `LibraryShelves`; drawn by `LibraryTiles` and `LibraryViews`). A small heading over
   each group (Watch, Listen, Read, Learn, Photos & home video, and a last Other for every
   library no shelf names), home's section style. Under it the group's shelves as square tiles,
-  two across in the 16 dp margins with 12 dp between (158 dp at 360 dp, 184 dp at 412 dp),
+  four across in the 16 dp margins with 8 dp between (76 dp at 360 dp, 89 dp at 412 dp),
   rounded as the Continue cards: the shelf's art (a clay emblem on the app's own background,
   asked at the tile's pixel width with `?w=`), else a mosaic of up to four of its newest covers
   (4 a 2 x 2 grid, 3 a full-height half and two quarters, 2 two halves, 1 the whole square,

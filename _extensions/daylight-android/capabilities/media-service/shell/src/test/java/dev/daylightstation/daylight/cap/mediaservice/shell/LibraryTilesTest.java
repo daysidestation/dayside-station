@@ -6,13 +6,14 @@ import org.junit.Test;
 
 /** The Library page's tiles (phone 395). */
 public class LibraryTilesTest {
-    @Test public void twoColumnsAt360And412Dp() {
-        // 360 dp: 16 dp margins leave 328, one 12 dp gap: 158 dp tiles (squares).
-        assertEquals(158, LibraryTiles.tileWidth(328, LibraryTiles.GAP_DP));
-        // 412 dp: 380 of content, 184 dp tiles.
-        assertEquals(184, LibraryTiles.tileWidth(380, LibraryTiles.GAP_DP));
-        // In px at 3 px/dp the same: 474 and 552 (the art is asked at that width).
-        assertEquals(474, LibraryTiles.tileWidth(984, 36));
+    @Test public void fourColumnsAt360And412Dp() {
+        assertEquals(4, LibraryTiles.COLUMNS);
+        // 360 dp: 16 dp margins leave 328, three 8 dp gaps: 76 dp tiles (squares).
+        assertEquals(76, LibraryTiles.tileWidth(328, LibraryTiles.GAP_DP));
+        // 412 dp: 380 of content, 89 dp tiles.
+        assertEquals(89, LibraryTiles.tileWidth(380, LibraryTiles.GAP_DP));
+        // In px at 3 px/dp the same: 228 and 267 (the art is asked at that width).
+        assertEquals(228, LibraryTiles.tileWidth(984, 24));
         assertEquals("https://h/a.png?w=474", LibraryTiles.sized("https://h/a.png", 474));
         assertEquals("https://h/a.png?v=2&w=474", LibraryTiles.sized("https://h/a.png?v=2", 474));
         // Lists: 2 across a phone, up to 4 on a wide page.

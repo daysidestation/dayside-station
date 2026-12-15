@@ -1,7 +1,7 @@
 package dev.daylightstation.daylight.cap.mediaservice.shell;
 
 /**
- * The phone's Library page as tiles (phone 395; the payload's LibraryShelves reads home's answer): two columns of
+ * The phone's Library page as tiles (phone 395; the payload's LibraryShelves reads home's answer): four columns of
  * square tiles, each the shelf's art (a clay emblem on the page's own colour) or, without art, a mosaic of its
  * newest covers, its title and word under it; a small heading over each group; "Your lists" as a lighter band of
  * chips at the foot. The maths and words. Pure.
@@ -9,14 +9,14 @@ package dev.daylightstation.daylight.cap.mediaservice.shell;
 final class LibraryTiles {
     private LibraryTiles() { }
 
-    /** Two columns, 12 dp apart, in the page's 16 dp margins; the same 12 dp between rows of tiles. */
-    static final int COLUMNS = 2, GAP_DP = 12;
+    /** Four columns, 8 dp apart, in the page's 16 dp margins; the same 8 dp between rows of tiles. */
+    static final int COLUMNS = 4, GAP_DP = 8;
     /** Under the square: the title's and the word's lines start this far below it. */
     static final int TEXT_GAP_DP = 6;
     /** A list chip: at least a touch target tall; 2 to 4 across, each at least this wide. */
     static final int CHIP_MIN_DP = 48, CHIP_WIDE_DP = 140, CHIP_ICON_DP = 20;
 
-    /** A tile's width (and its square's side), px: two across {@code contentPx} with one gap. */
+    /** A tile's width (and its square's side), px: {@code COLUMNS} across {@code contentPx} with a gap between each. */
     static int tileWidth(int contentPx, int gapPx) {
         return Math.max(1, (contentPx - (COLUMNS - 1) * gapPx) / COLUMNS);
     }
