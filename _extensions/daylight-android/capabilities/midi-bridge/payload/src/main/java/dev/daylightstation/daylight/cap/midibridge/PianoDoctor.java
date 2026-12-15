@@ -76,6 +76,17 @@ final class PianoDoctor {
     static final int AUTO_AFTER_CHECKS = 2;
     /** After a failed probe, the wait before the router's USB counters are read again. */
     static final long SILENCE_SETTLE_MS = 1_500L;
+    /**
+     * After the piano (or the router) comes back from away, how long a failed probe is read as
+     * "still booting" rather than a fault. The first inbound MIDI byte ends it early.
+     * Measured 2026-12-14 over seven days of power-ons: the first real MIDI arrived 7 to 39 s
+     * after the doctor saw the piano back on USB; 39 s x 1.5, rounded up.
+     */
+    static final long BOOT_GRACE_MS = 60_000L;
+    /** A failed probe is checked again this soon; only a second failure is a fault. */
+    static final long CONFIRM_MS = 5_000L;
+    /** What a person's Fix answers while the piano is still starting up. */
+    static final String STARTING_ADVICE = "The piano is still starting up. Try again in a moment.";
     static final long PAGE_RESUBSCRIBE_SETTLE_MS = 5_000L;
     static final long PAGE_RELOAD_SETTLE_MS = 20_000L;
 
@@ -126,6 +137,16 @@ final class PianoDoctor {
     private String runVerdict;
     private int runLength;
     private long lastFullAt;
+    /** MIDI bytes counted at the end of the last full check, after its probe's echo. */
+    private long bytesAfterProbe = -1;
+    /** The raw verdict of the last check, to see something come back from away. */
+    private String lastRawVerdict;
+    /** When the piano or the router came back from away; 0 when no boot grace runs. */
+    private long backAt;
+    private long bytesAtBack;
+    /** A failed probe not yet confirmed, and when it was seen; null when none. */
+    private String suspectVerdict;
+    private long suspectSince;
 
     PianoDoctor(Env env, Sink sink) {
         this(env, sink, new RepairLease(env::now, sink));
@@ -191,11 +212,58 @@ final class PianoDoctor {
         }
         c.wifiRssi = env.wifiRssi();
         c.thermal = env.thermal();
-        c.verdict = DoctorCheck.verdictOf(c);
+        c.rawVerdict = DoctorCheck.verdictOf(c);
+        c.verdict = judge(c, bytes);
         lastFullAt = c.atMs;
+        bytesAfterProbe = env.bytesIn();
         try { observe(c); } catch (JSONException e) { throw new IllegalStateException(e); }
         latest = c;
         return c;
+    }
+
+    /**
+     * What to publish for a raw verdict. A failed probe is not a fault until it is confirmed:
+     * <ul>
+     * <li>Boot grace: for {@link #BOOT_GRACE_MS} after the piano or the router comes back from
+     *     away, a failure reads {@link DoctorCheck#CHECKING}, unless MIDI arrives first (then
+     *     the piano has booted and is judged as usual). Applies to the timer and to the page.</li>
+     * <li>Confirmation: a timer check's failure is a suspicion ({@code checking}); the next
+     *     failing check, {@link #CONFIRM_MS} later, publishes its own verdict. A person's check
+     *     (route, page) and a fix's own checks report the raw verdict.</li>
+     * </ul>
+     * Away verdicts are observations, not probe judgements: they publish at once. So does OK.
+     */
+    private String judge(DoctorCheck c, long bytes) {
+        String raw = c.rawVerdict;
+        boolean ok = DoctorCheck.OK.equals(raw), away = awayVerdict(raw);
+        if (lastRawVerdict != null && awayVerdict(lastRawVerdict) && !away) { backAt = c.atMs; bytesAtBack = bytes; }
+        lastRawVerdict = raw;
+        if (backAt > 0) {
+            if (bytes < bytesAtBack) bytesAtBack = bytes;   // the link restarted its count
+            if (away || bytes > bytesAtBack || c.atMs - backAt >= BOOT_GRACE_MS) backAt = 0;
+        }
+        String source = c.source;
+        boolean timer = "timer".equals(source) || "evidence".equals(source);
+        if (ok || away || !(timer || "page".equals(source))) return settle(c, raw, ok);
+        if (backAt > 0) return DoctorCheck.CHECKING;
+        if (!timer) return settle(c, raw, false);
+        Incident open = incident;
+        if (open != null && !awayVerdict(open.lastVerdict)) return settle(c, raw, false);   // already confirmed
+        if (suspectVerdict != null && c.atMs - suspectSince <= INTERVAL_MS + CONFIRM_MS) return settle(c, raw, false);
+        suspectVerdict = raw;
+        suspectSince = c.atMs;
+        return DoctorCheck.CHECKING;
+    }
+
+    /** Publish the raw verdict; a passing check clears a suspicion with one info line. */
+    private String settle(DoctorCheck c, String raw, boolean ok) {
+        String held = suspectVerdict;
+        suspectVerdict = null;
+        if (held != null && ok) {
+            try { emit("piano.doctor.suspect.cleared", "info", data().put("rawVerdict", held).put("heldMs", c.atMs - suspectSince)); }
+            catch (JSONException e) { throw new IllegalStateException(e); }
+        }
+        return raw;
     }
 
     /**
@@ -230,18 +298,31 @@ final class PianoDoctor {
         if (c.pianoOnUsb != null) lastPianoOnUsb = c.pianoOnUsb;
         if (bonded != null) lastBonded = bonded;
 
-        if (c.verdict.equals(runVerdict)) runLength++;
-        else { runVerdict = c.verdict; runLength = 1; }
+        // Counted on the raw verdict: the confirming check is the second of a run.
+        String raw = c.rawVerdict == null ? c.verdict : c.rawVerdict;
+        if (raw.equals(runVerdict)) runLength++;
+        else { runVerdict = raw; runLength = 1; }
 
         boolean ok = DoctorCheck.OK.equals(c.verdict);
-        if (!ok && incident == null) open(c, wasOnUsb);
+        // Unconfirmed: no incident opens, and an open one keeps its last confirmed verdict.
+        boolean checking = DoctorCheck.CHECKING.equals(c.verdict);
+        if (!ok && !checking) {
+            Incident was = incident;
+            if (was == null) open(c, wasOnUsb);
+            else if (awayVerdict(was.verdict) && awayVerdict(was.lastVerdict) && !awayVerdict(c.verdict)) {
+                // Back from away with a confirmed fault: the away incident is over, this is a new one.
+                close(c, was);
+                open(c, wasOnUsb);
+            }
+        }
         Incident current = incident;
-        if (current != null && !ok) current.lastVerdict = c.verdict;
+        if (current != null && !ok && !checking) current.lastVerdict = c.verdict;
         boolean changed = !c.verdict.equals(lastLoggedVerdict);
-        if (changed || !"timer".equals(c.source) || c.atMs - lastLoggedAt >= LOG_EVERY_MS) {
+        boolean scheduled = "timer".equals(c.source) || "evidence".equals(c.source);
+        if (changed || !scheduled || c.atMs - lastLoggedAt >= LOG_EVERY_MS) {
             lastLoggedVerdict = c.verdict;
             lastLoggedAt = c.atMs;
-            emit("piano.doctor.check", ok ? "info" : "warn", checkData(c));
+            emit("piano.doctor.check", ok || checking ? "info" : "warn", checkData(c));
         }
         if (ok && current != null) close(c, current);
     }
@@ -289,10 +370,30 @@ final class PianoDoctor {
                     : s.reachable && !s.pianoOnUsb;
             if (still) return FAST_MS;
         }
+        if (open != null && last != null && evidenceCloses(last.verdict) && now - lastFullAt < INTERVAL_MS) {
+            // Between full checks, look only for MIDI from the piano: real traffic is the piano
+            // answering, and it closes the incident at once rather than on the next minute.
+            // Traffic the last check already saw alongside its failure is not new evidence.
+            if (last.bytesInSinceLast > 0) return INTERVAL_MS - (now - lastFullAt);
+            if (env.bytesIn() <= bytesAfterProbe) return Math.min(FAST_MS, INTERVAL_MS - (now - lastFullAt));
+            return nextWait(check("evidence"));
+        }
         DoctorCheck c = check("timer");
         maybeAutoFix(c);
+        return nextWait(c);
+    }
+
+    private long nextWait(DoctorCheck c) {
+        if (DoctorCheck.CHECKING.equals(c.verdict)) return CONFIRM_MS;
         Incident after = incident;
-        return after != null && awayVerdict(c.verdict) && env.now() - after.openedAt < FAST_WINDOW_MS ? FAST_MS : INTERVAL_MS;
+        if (after == null) return INTERVAL_MS;
+        if (awayVerdict(c.verdict)) return env.now() - after.openedAt < FAST_WINDOW_MS ? FAST_MS : INTERVAL_MS;
+        return evidenceCloses(c.verdict) && c.bytesInSinceLast == 0 ? FAST_MS : INTERVAL_MS;
+    }
+
+    /** Verdicts that inbound MIDI disproves: the piano or the link to it. A deaf page is not cured by traffic. */
+    private static boolean evidenceCloses(String v) {
+        return DoctorCheck.PIANO_SILENT.equals(v) || DoctorCheck.bluetooth(v);
     }
 
     private static boolean awayVerdict(String v) {
@@ -368,6 +469,11 @@ final class PianoDoctor {
             final JSONArray steps = new JSONArray();
             JSONObject r = new JSONObject().put("ok", true).put("verdict", before.verdict)
                     .put("incidentId", incidentId == null ? JSONObject.NULL : incidentId);
+            if (from == null && DoctorCheck.CHECKING.equals(before.verdict)) {
+                // The piano has just come back and is still starting: nothing to fix yet.
+                r.put("fixed", false).put("reason", "checking").put("advice", STARTING_ADVICE).put("steps", steps);
+                return remember(r);
+            }
             String advice = DoctorCheck.advice(before.verdict);
             // A lost bond is the one piece of advice a person's Fix acts on: it pairs again.
             if (advice != null && !(person && DoctorCheck.BLE_UNBONDED.equals(before.verdict))) {

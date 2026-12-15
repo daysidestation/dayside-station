@@ -160,4 +160,21 @@ public class DoctorCheckTest {
         assertFalse("invalid before", DoctorCheck.silentBetween(-1, -1, 0, 158));
         assertFalse("invalid after", DoctorCheck.silentBetween(0, 157, 0, -1));
     }
+
+    @Test public void bytesInMeansNotSilent() {
+        DoctorCheck c = healthy();
+        c.echo = DoctorCheck.ECHO_TIMEOUT;
+        c.pianoSilent = true;
+        c.bytesInSinceLast = 566;   // the piano sent MIDI since the last check: it is answering
+        assertNotEquals("piano-silent", DoctorCheck.verdictOf(c));
+    }
+
+    @Test public void checkingHasNoAdviceAndIsNotFixable() throws Exception {
+        assertNull(DoctorCheck.advice(DoctorCheck.CHECKING));
+        assertFalse(DoctorCheck.fixable(DoctorCheck.CHECKING));
+        DoctorCheck c = healthy();
+        c.verdict = DoctorCheck.CHECKING;
+        c.rawVerdict = "piano-silent";
+        assertEquals("piano-silent", c.toJson().getString("rawVerdict"));
+    }
 }

@@ -36,6 +36,12 @@ final class DoctorCheck {
      */
     static final String PIANO_SILENT = "piano-silent";
     static final String PAGE_DEAF = "page-deaf";
+    /**
+     * Published, never judged: the raw verdict failed but is not yet a fault. Either the piano
+     * came back on USB and is still booting, or one probe failed and a second check will
+     * confirm it. No advice, no incident, no fix. The raw verdict stays in {@link #rawVerdict}.
+     */
+    static final String CHECKING = "checking";
 
     static final String ECHO_OK = "ok";
     static final String ECHO_TIMEOUT = "timeout";
@@ -72,7 +78,10 @@ final class DoctorCheck {
     long bleUptimeS;
     Integer wifiRssi;
     String thermal;
+    /** What the page and the incident see: the raw verdict, or {@link #CHECKING} while it is unconfirmed. */
     String verdict;
+    /** The first failing layer as read, before the boot grace and the confirmation. */
+    String rawVerdict;
 
     /** The first failing layer. */
     static String verdictOf(DoctorCheck c) {
@@ -80,7 +89,8 @@ final class DoctorCheck {
         if (Boolean.FALSE.equals(c.pianoOnUsb)) return PIANO_OFF_USB;
         if (!c.bleConnected) return BLE_DOWN;
         if (Boolean.FALSE.equals(c.jamcorderSeesTablet) || !ECHO_OK.equals(c.echo)) {
-            if (c.pianoSilent && !ECHO_OK.equals(c.echo)) return PIANO_SILENT;
+            // MIDI that arrived since the last check is the piano answering, whatever the probe saw.
+            if (c.pianoSilent && !ECHO_OK.equals(c.echo) && c.bytesInSinceLast == 0) return PIANO_SILENT;
             if (c.jamcorderClients >= 1 && c.jamcorderSubscribed == 0) return BLE_STALE_CACHE;
             if (c.jamcorderSubscribed >= 1 && !ECHO_OK.equals(c.echo) && Boolean.FALSE.equals(c.tabletBonded)) return BLE_UNBONDED;
             return BLE_ZOMBIE;
@@ -119,6 +129,7 @@ final class DoctorCheck {
     JSONObject toJson() throws JSONException {
         return new JSONObject()
                 .put("verdict", verdict)
+                .put("rawVerdict", rawVerdict == null ? verdict : rawVerdict)
                 .put("source", source)
                 .put("jamcorderUp", nullable(jamcorderUp))
                 .put("pianoOnUsb", nullable(pianoOnUsb))
