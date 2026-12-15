@@ -295,3 +295,18 @@ it('uses journaled presentation modes ahead of legacy definition arrays while pr
  const state=activityPartyRuleModule.createInitialState(casualDefinition,{...args,setup:{charades_presentation:override}});
  state.turn_order.forEach((id,i)=>expect(state.clue_presentations[i]).toBe(override.by_participant[id]));
 });
+it('an override ignores the definition lists: an all-text override deals no image or reader clues', () => {
+ const readerDefinition = { ...casualDefinition, presentation: { image_participants: ['a'], reader_participants: ['b'] } };
+ const override = { schema: 'charades-presentation/v1', by_participant: { a: 'text', b: 'text' } };
+ const state = activityPartyRuleModule.createInitialState(readerDefinition, { seed: 3, seats: [{ id: 'a' }, { id: 'b' }], setup: { charades_presentation: override } });
+ expect(state.clue_presentations.every(mode => mode === 'text')).toBe(true);
+});
+it('reads the generic history_policy as well as the old field name, and carries both', () => {
+ const seats = [{ id: 'a' }, { id: 'b' }];
+ for (const setup of [{ history_policy: 'disabled' }, { charades_history_policy: 'disabled' }]) {
+  const state = activityPartyRuleModule.createInitialState(casualDefinition, { seed: 1, seats, setup });
+  expect(state).toMatchObject({ history_policy: 'disabled', charades_history_policy: 'disabled' });
+ }
+ const recorded = activityPartyRuleModule.createInitialState(casualDefinition, { seed: 1, seats, setup: { charades_history_ids: [] } });
+ expect(recorded).toMatchObject({ history_policy: 'recorded', charades_history_policy: 'recorded' });
+});
