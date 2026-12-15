@@ -29,7 +29,7 @@ describe('textMetadata', () => {
   it('hymn and poem: kind only; anything else: nothing', () => {
     expect(textMetadata('singalong:hymn/5', {})).toEqual({ textKind: 'hymn' });
     expect(textMetadata('readalong:poetry/remedy/01', {})).toEqual({ textKind: 'poem' });
-    expect(textMetadata('singalong:primary/2', {})).toEqual({});
+    expect(textMetadata('singalong:primary/2', {})).toEqual({ textKind: 'hymn' });
     expect(textMetadata('plex:1', { speaker: 'x' })).toEqual({});
   });
 });

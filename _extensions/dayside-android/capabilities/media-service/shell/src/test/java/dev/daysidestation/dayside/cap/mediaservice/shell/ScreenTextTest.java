@@ -50,9 +50,9 @@ public class ScreenTextTest {
         assertEquals("", film.textKind);
         assertTrue(film.video);
         assertTrue(ScreenPlayer.textExtras(film).isEmpty());
+        // A Primary song is sung along to as a hymn is (every songbook's song is home's "hymn").
         ScreenSnapshot.Entry primary = current("singalong:primary/2", "singalong");
-        assertEquals("", primary.textKind);
-        assertTrue(ScreenPlayer.textExtras(primary).isEmpty());
+        assertEquals("hymn", primary.textKind);
         assertTrue(ScreenPlayer.textExtras(null).isEmpty());
     }
 

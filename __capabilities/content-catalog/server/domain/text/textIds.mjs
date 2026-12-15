@@ -23,6 +23,9 @@ export function isNonTalkTitle(title) {
   return NON_TALK_TITLES.includes(t) || NON_TALK_TITLE_PREFIXES.some(p => t.startsWith(p));
 }
 
+/** `<songbook>/<n>`: one song of a songbook. */
+const SONG = /^[^/]+\/\d+$/;
+
 /** `<conference>/<n>`: a conference folder (letters + YYYYMM) and a talk, no series. */
 const SHORT_TALK = /^([a-z]+)\d{6}\/[^/]+$/;
 
@@ -55,13 +58,17 @@ export function canonicalTextId(id) {
   return String(id ?? '');
 }
 
-/** scripture | talk | poem | hymn, or null for anything else (Primary and sacred songs included). */
+/**
+ * scripture | talk | poem | hymn, or null for anything else. `hymn` is a songbook song with
+ * words to sing along to: a hymn, and a song of any other songbook (`singalong:primary/2`)
+ * too, since every songbook carries its verses.
+ */
 export function textKindOf(id) {
   const [src, local] = split(canonicalTextId(id));
   if (src === 'talk' && local) return 'talk';
   if (src === 'readalong' && local.startsWith('scripture/')) return 'scripture';
   if (src === 'readalong' && local.startsWith('poetry/')) return 'poem';
-  if (src === 'singalong' && local.startsWith('hymn/')) return 'hymn';
+  if (src === 'singalong' && SONG.test(local)) return 'hymn';
   return null;
 }
 

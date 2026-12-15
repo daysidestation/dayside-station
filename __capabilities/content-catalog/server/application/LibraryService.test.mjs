@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { LibraryService } from './LibraryService.mjs';
+import { LibraryService, songbookOf } from './LibraryService.mjs';
 
 // A made-up household: two Plex sections on shelves, one hidden, one nobody named;
 // a sing-along source with two sets; an Immich-like gallery; a story server that is down.
@@ -73,6 +73,16 @@ function service({ catalog = fakeCatalog(), config = media(libraryConfig), listB
     }),
   };
 }
+
+describe('songbookOf', () => {
+  it('a shelf of one songbook opens it; several songbooks, a song or any other source does not', () => {
+    expect(songbookOf({ from: ['singalong:hymn'] })).toBe('singalong:hymn');
+    expect(songbookOf({ from: ['singalong:carols', 'singalong:rounds'] })).toBeNull();
+    expect(songbookOf({ from: ['singalong:hymn/5'] })).toBeNull();
+    expect(songbookOf({ from: ['plex:3'] })).toBeNull();
+    expect(songbookOf({})).toBeNull();
+  });
+});
 
 describe('LibraryService.overview', () => {
   it('keeps the groups and shelves in their configured order, Other last, and answers no lists', async () => {

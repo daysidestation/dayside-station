@@ -185,8 +185,10 @@ export class TextService {
       return { title, byline: parsed.byline, context: compact({ conference: md.conference ?? md.parentTitle, session: md.session, date: dayOf(md.date), office }) };
     }
     if (kind === 'poem') return { title, byline: md.author ?? '', context: {} };
-    const number = md.number ?? md.hymn_num;
-    return { title, byline: number != null ? `Hymn ${number}` : '', context: compact({ number }) };
+    // A hymn is "Hymn 5"; a song of another songbook (Primary) is "Song 5".
+    const number = md.number ?? md.hymn_num ?? md.song_number;
+    const unit = (md.collection ?? 'hymn') === 'hymn' ? 'Hymn' : 'Song';
+    return { title, byline: number != null ? `${unit} ${number}` : '', context: compact({ number }) };
   }
 
   /** The saved anchors; a store that throws is logged once and read as none (`unreadable`). */

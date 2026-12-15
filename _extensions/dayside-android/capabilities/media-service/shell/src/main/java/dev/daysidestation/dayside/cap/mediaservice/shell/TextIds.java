@@ -42,13 +42,14 @@ final class TextIds {
     /** A scripture chapter's canonical id: volume, version, the chapter's first verse id (scriptureProgressKey). */
     private static final java.util.regex.Pattern SCRIPTURE_LEAF =
             java.util.regex.Pattern.compile("^readalong:scripture/(ot|nt|bom|dc|pgp)/[^/]+/\\d+$");
-    private static final java.util.regex.Pattern HYMN_LEAF = java.util.regex.Pattern.compile("^singalong:hymn/\\d+$");
+    /** One song of any songbook ({@code singalong:hymn/5}, {@code singalong:primary/2}): home's kind "hymn". */
+    private static final java.util.regex.Pattern HYMN_LEAF = java.util.regex.Pattern.compile("^singalong:[^/]+/\\d+$");
 
     /**
      * scripture, talk, poem or hymn for the id of ONE chapter, talk, poem or hymn; "" for anything else,
      * containers included ({@code talk:ldsgc/ldsgc202510}, {@code scripture:nt}, {@code readalong:poetry/remedy}):
      * home's textKindOf answers for containers too, so the shape of the canonical id decides, as home's
-     * continueTextKindOf and scriptureProgressKey do. Primary and sacred songs are "".
+     * continueTextKindOf and scriptureProgressKey do. A song of every songbook (Primary too) is "hymn".
      */
     static String kindOf(String id) {
         String c = canonical(id);

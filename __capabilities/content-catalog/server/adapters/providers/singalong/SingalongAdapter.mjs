@@ -222,7 +222,7 @@ export class SingalongAdapter {
         // The song's number in its book, as every list answer carries a place (`itemIndex`).
         // Hymn numbers can skip, so this is never the song's position in the list.
         ...(/^\d+$/.test(itemId) ? { itemIndex: parseInt(itemId, 10) } : {}),
-        // textKind for a hymn (spec 4.1, B4); Primary and sacred songs carry none.
+        // textKind `hymn` for every songbook's song: its verses are sung along to (spec 4.1, B4).
         ...textMetadata(`singalong:${localId}`, metadata, metadata.title),
         ...media,
         ...(itemCount ? { itemCount } : {}),

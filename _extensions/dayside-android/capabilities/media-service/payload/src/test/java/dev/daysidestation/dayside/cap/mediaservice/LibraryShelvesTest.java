@@ -29,6 +29,19 @@ public class LibraryShelvesTest {
         assertEquals(2, LibraryShelves.count(groups));
     }
 
+    @Test public void aShelfThatIsOneSongbookOpensItAsAnAlbum() throws Exception {
+        JSONObject answer = new JSONObject("{\"groups\":[{\"title\":\"Gospel\",\"shelves\":["
+                + "{\"key\":\"hymns\",\"title\":\"Hymns\",\"kind\":\"songs\",\"opens\":\"singalong:hymn\"},"
+                + "{\"key\":\"songs\",\"title\":\"Songs\",\"kind\":\"songs\"},"
+                + "{\"key\":\"odd\",\"title\":\"Odd\",\"kind\":\"songs\",\"opens\":\"no id\"}]}]}");
+        JSONArray tiles = LibraryShelves.parse(answer, null).getJSONArray("groups").getJSONObject(0).getJSONArray("shelves");
+        assertEquals("c:singalong:hymn", tiles.getJSONObject(0).getString("id"));
+        assertEquals("album", tiles.getJSONObject(0).getString("pageKind"));
+        assertEquals("c:shelf:songs", tiles.getJSONObject(1).getString("id"));
+        assertEquals("library", tiles.getJSONObject(1).getString("pageKind"));
+        assertEquals("an id that is not a content id opens the shelf", "c:shelf:odd", tiles.getJSONObject(2).getString("id"));
+    }
+
     @Test public void untrustworthyEntriesAreLeftOut() throws Exception {
         JSONObject answer = new JSONObject().put("groups", new JSONArray()
                 .put(new JSONObject().put("title", "Empty").put("shelves", new JSONArray()

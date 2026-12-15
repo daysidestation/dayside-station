@@ -32,6 +32,15 @@ function thumbOf(item) {
   return typeof url === 'string' && url ? url : null;
 }
 
+/**
+ * The songbook a shelf is, when its one source is one songbook (`singalong:hymn`): its tile
+ * opens that songbook, an album of numbered songs, and not a shelf of song tiles. Else null.
+ */
+export function songbookOf(shelf) {
+  const from = shelf?.from ?? [];
+  return from.length === 1 && /^singalong:[^/:]+$/.test(from[0]) ? from[0] : null;
+}
+
 export class LibraryService {
   #catalog;
   #listBrowse;
@@ -183,10 +192,12 @@ export class LibraryService {
   async #tile(shelf) {
     const art = this.#artUrl(shelf.art);
     const { covers, count } = await this.#probe(shelf);
+    const opens = songbookOf(shelf);
     return {
       key: shelf.key, title: shelf.title, word: shelf.word, kind: shelf.kind, art,
       covers: art ? [] : covers,
       ...(Number.isInteger(count) ? { count } : {}),
+      ...(opens ? { opens } : {}),
     };
   }
 

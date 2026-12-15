@@ -11,6 +11,7 @@ const items = {
     metadata: { speaker: 'By Elder Gary E. Stevenson • Of the Quorum of the Twelve Apostles', parentTitle: 'October 2025', date: '2025-10-04', content: ['First.', '## Peace', 'Second.'] },
   },
   'singalong:hymn/5': { id: 'singalong:hymn/5', mediaUrl: '/h', title: 'High on the Mountain Top', metadata: { number: 5 }, content: { data: [['High on the mountain top']] } },
+  'singalong:primary/2': { id: 'singalong:primary/2', mediaUrl: '/s', title: 'I Am a Child of God', metadata: { collection: 'primary', song_number: 2 }, content: { data: [['I am a child of God']] } },
   'readalong:poetry/remedy/01': { id: 'readalong:poetry/remedy/01', mediaUrl: '/p', title: 'The Peace of Wild Things', metadata: { author: 'Wendell Berry' }, content: { data: [['When despair']] } },
   'readalong:poetry/remedy/99': { id: 'readalong:poetry/remedy/99', mediaUrl: '/p', title: 'Empty', metadata: {}, content: { data: [] } },
 };
@@ -58,6 +59,11 @@ describe('TextService.item', () => {
   it('hymn and poem', async () => {
     expect((await svc().item('hymn', '5')).text).toMatchObject({ id: 'singalong:hymn/5', kind: 'hymn', byline: 'Hymn 5', context: { number: 5 } });
     expect((await svc().item('readalong', 'poetry/remedy/01')).text).toMatchObject({ kind: 'poem', byline: 'Wendell Berry' });
+  });
+  it('a Primary song sings along as a hymn does, numbered as a song', async () => {
+    const r = await svc().item('singalong', 'primary/2');
+    expect(r.text).toMatchObject({ id: 'singalong:primary/2', kind: 'hymn', byline: 'Song 2', context: { number: 2 } });
+    expect(r.text.blocks.length).toBeGreaterThan(0);
   });
   it('none when the item has no text, not_found when unknown or not a text kind', async () => {
     expect((await svc().item('readalong', 'poetry/remedy/99')).kind).toBe('none');

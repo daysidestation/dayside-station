@@ -38,8 +38,9 @@ public class TextIdsTest {
         assertEquals("poem", TextIds.kindOf("poem:remedy/01"));
         assertEquals("hymn", TextIds.kindOf("hymn:5"));
         assertEquals("hymn", TextIds.kindOf("singalong:hymn/5"));
-        assertEquals("", TextIds.kindOf("singalong:primary/2"));
-        assertEquals("", TextIds.kindOf("singalong:sacred/3"));
+        assertEquals("hymn", TextIds.kindOf("singalong:primary/2"));
+        assertEquals("hymn", TextIds.kindOf("singalong:sacred/3"));
+        assertEquals("", TextIds.kindOf("singalong:primary"));
         assertEquals("", TextIds.kindOf("plex:1"));
         assertEquals("", TextIds.kindOf("talk:"));
         assertEquals("", TextIds.kindOf(null));

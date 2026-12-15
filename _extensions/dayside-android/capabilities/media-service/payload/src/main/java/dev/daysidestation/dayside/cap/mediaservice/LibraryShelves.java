@@ -8,7 +8,8 @@ import org.json.JSONObject;
 
 /**
  * The phone's Library page as shelves (phone 395): home's GET /api/v1/library answer read into what the page
- * draws. Each shelf becomes a tile ({@code id} "c:shelf:&lt;key&gt;", the level its tap opens, and the level's kind);
+ * draws. Each shelf becomes a tile ({@code id} "c:shelf:&lt;key&gt;", the level its tap opens, and the level's kind;
+ * a shelf that is one songbook opens the songbook itself, "c:singalong:hymn", as an album);
  * its art and covers are made absolute (https only, as every cover); a word or art home leaves null (the "Other"
  * group's tiles) is "" or absent. Household lists are ordinary shelves in the groups. Pure.
  */
@@ -115,8 +116,12 @@ final class LibraryShelves {
         String key = Json.str(shelf, "key"), title = Json.str(shelf, "title");
         if (key.isEmpty() || title.isEmpty() || !ContentId.valid(contentId(key))) return null;
         String kind = Json.str(shelf, "kind");
-        JSONObject t = new JSONObject().put("key", key).put("id", MediaId.container(contentId(key))).put("title", title)
-                .put("word", Json.str(shelf, "word")).put("kind", kind).put("pageKind", pageKind(kind.isEmpty() ? null : kind));
+        // A shelf that is one songbook (home's "opens": "singalong:hymn") opens that songbook as an album:
+        // one cover over its numbered songs, the Hymn number field, its songs sung along to.
+        String opens = Json.str(shelf, "opens");
+        boolean songbook = !opens.isEmpty() && ContentId.valid(opens);
+        JSONObject t = new JSONObject().put("key", key).put("id", MediaId.container(songbook ? opens : contentId(key))).put("title", title)
+                .put("word", Json.str(shelf, "word")).put("kind", kind).put("pageKind", songbook ? "album" : pageKind(kind.isEmpty() ? null : kind));
         String art = absolute(backend, Json.str(shelf, "art"));
         if (art != null) t.put("art", art);
         JSONArray covers = new JSONArray();
