@@ -749,6 +749,7 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__capabilities/location/server/api/locationRouter.mjs': 'api',
   '__capabilities/device-trust/server/public.mjs': 'application',
   '__capabilities/device-trust/server/composition.mjs': 'composition',
+  '__capabilities/home-assistant-bridge/server/composition.mjs': 'composition',
   '__capabilities/device-trust/server/adapters/index.mjs': 'adapters',
   '__capabilities/device-trust/server/api/device-trust.mjs': 'api',
   '__capabilities/device-trust/cli/device-keys.cli.mjs': null,

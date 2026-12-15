@@ -1,0 +1,212 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import express from 'express';
+import request from 'supertest';
+import { createHomeAssistantBridgeModule } from './composition.mjs';
+
+const GATE = { id: 'school.day-complete', subject: { kind: 'learner', id: 'user_4' }, name: 'Day complete' };
+const GATE_UID = 'gate__school.day-complete__learner__user_4';
+const EXPOSURE = {
+  gates: [GATE],
+  triggers: [{ location: 'livingroom', type: 'nfc', value: '04a1', name: 'Tag', outbound: true }],
+};
+const logger = () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() });
+
+function fakeBus({ pattern = true } = {}) {
+  const topics = new Map();
+  const patterns = new Set();
+  const bus = {
+    subscribe: vi.fn((topic, handler) => {
+      if (!topics.has(topic)) topics.set(topic, new Set());
+      topics.get(topic).add(handler);
+      return () => topics.get(topic).delete(handler);
+    }),
+    publish(topic, payload) {
+      for (const handler of topics.get(topic) ?? []) handler(payload, topic);
+      for (const entry of patterns) if (entry.predicate(topic)) entry.handler(payload, topic);
+    },
+    listeners: () => [...topics.values()].reduce((n, set) => n + set.size, 0) + patterns.size,
+  };
+  if (pattern) {
+    bus.subscribePattern = vi.fn((predicate, handler) => {
+      const entry = { predicate, handler };
+      patterns.add(entry);
+      return () => patterns.delete(entry);
+    });
+  }
+  return bus;
+}
+
+function fakeScheduler() {
+  const pending = new Set();
+  return {
+    after: vi.fn((ms, task) => { const entry = { ms, task }; pending.add(entry); return () => pending.delete(entry); }),
+    every: vi.fn(() => () => {}),
+    pending: () => pending.size,
+    async runAll() {
+      const due = [...pending];
+      pending.clear();
+      for (const entry of due) await entry.task();
+    },
+  };
+}
+
+function fakeRes() {
+  const frames = [];
+  return {
+    frames, writeHead: vi.fn(), write: vi.fn(text => { frames.push(text); return true; }),
+    on: vi.fn(), off: vi.fn(), end: vi.fn(),
+    messages(type) {
+      return frames.filter(f => f.includes(`event: ${type}\n`)).map(f => JSON.parse(f.split('data: ')[1]));
+    },
+  };
+}
+
+const evaluation = state => ({
+  gateId: GATE.id, subject: { ...GATE.subject }, state, reasons: [],
+  period: { kind: 'local_day', id: 'd', startsAt: 0, endsAt: 10_000 }, validUntil: null, householdRevision: 1,
+});
+
+let directory;
+afterEach(() => { if (directory) fs.rmSync(directory, { recursive: true, force: true }); directory = null; });
+
+function setup({ pattern = true } = {}) {
+  directory = fs.mkdtempSync(path.join(os.tmpdir(), 'ha-bridge-composition-'));
+  let gateState = 'unsatisfied';
+  const stateGates = {
+    getCurrentGates: vi.fn(async () => ({
+      currentRevision: 1,
+      definitions: [{ id: GATE.id, subjectKinds: ['learner'] }],
+      items: [{ evaluation: evaluation(gateState) }],
+    })),
+    listSubjects: vi.fn(async () => [{ kind: 'learner', id: 'user_4' }]),
+  };
+  const eventBus = fakeBus({ pattern });
+  const scheduler = fakeScheduler();
+  const log = logger();
+  const module = createHomeAssistantBridgeModule({
+    configService: {
+      reloadHouseholdAppConfig: () => EXPOSURE,
+      getHouseholdAppConfigPath: () => path.join(directory, 'home-assistant-bridge.yml'),
+      getHouseholdPath: (relative, hid) => path.join(directory, hid, relative),
+      getAllHouseholdIds: () => ['home'],
+    },
+    eventBus, householdId: 'home', stateGates,
+    triggerDispatchService: { handleEvent: vi.fn(async () => ({ ok: true })) },
+    getTriggerConfig: () => ({ nfc: { locations: { livingroom: {} }, tags: { '04a1': { global: { note: 'Tag' } } } } }),
+    scheduler, clock: { now: () => 5_000 }, logger: log,
+  });
+  const res = fakeRes();
+  module.hub.attach(res, { hid: 'home', pairingId: 'p1' });
+  return { module, eventBus, scheduler, stateGates, res, log, setGate: s => { gateState = s; } };
+}
+
+const gateEnvelope = (n, gateId = GATE.id) => ({
+  schema: 'dayside.state-gates-event/v1', transitionId: `state-gates:home:${n}`, kind: 'GateStateChanged',
+  payload: { gateId, subject: { ...GATE.subject } },
+});
+const flush = () => new Promise(resolve => setImmediate(resolve));
+const fired = (extra = {}) => ({ topic: 'trigger:livingroom:nfc', location: 'livingroom', modality: 'nfc', value: '04a1', ok: true, type: 'trigger.fired', ...extra });
+
+describe('home-assistant-bridge composition', () => {
+  it('coalesces a burst of gate envelopes into one state read and one state message', async () => {
+    const { module, eventBus, scheduler, stateGates, res } = setup();
+    for (const n of [1, 2, 3]) eventBus.publish('state-gates', gateEnvelope(n));
+    await flush();
+    expect(scheduler.pending()).toBe(1);
+    expect(scheduler.after.mock.calls[0][0]).toBe(250);
+    await scheduler.runAll();
+    expect(stateGates.getCurrentGates).toHaveBeenCalledTimes(1);
+    const states = res.messages('state');
+    expect(states).toHaveLength(1);
+    expect(states[0]).toEqual({ type: 'state', entities: { [GATE_UID]: expect.objectContaining({ on: false, available: true }) } });
+    module.dispose();
+  });
+
+  it('sends nothing when the state has not changed, and only the change when it has', async () => {
+    const { module, eventBus, scheduler, res, setGate } = setup();
+    eventBus.publish('state-gates', gateEnvelope(1));
+    await flush(); await scheduler.runAll();
+    eventBus.publish('state-gates', gateEnvelope(2));
+    await flush(); await scheduler.runAll();
+    expect(res.messages('state')).toHaveLength(1);
+    setGate('satisfied');
+    eventBus.publish('state-gates', gateEnvelope(3));
+    await flush(); await scheduler.runAll();
+    const states = res.messages('state');
+    expect(states).toHaveLength(2);
+    expect(states[1].entities[GATE_UID]).toMatchObject({ on: true });
+    module.dispose();
+  });
+
+  it('ignores gates that are not exposed and other households', async () => {
+    const { module, eventBus, scheduler } = setup();
+    eventBus.publish('state-gates', gateEnvelope(1, 'other.gate'));
+    eventBus.publish('state-gates', { ...gateEnvelope(2), transitionId: 'state-gates:elsewhere:2' });
+    await flush();
+    expect(scheduler.pending()).toBe(0);
+    module.dispose();
+  });
+
+  it('logs and swallows a failed refresh', async () => {
+    const { module, eventBus, scheduler, stateGates, res, log } = setup();
+    stateGates.getCurrentGates.mockRejectedValueOnce(Object.assign(new Error('down'), { code: 'POLICY_UNAVAILABLE' }));
+    eventBus.publish('state-gates', gateEnvelope(1));
+    await flush(); await scheduler.runAll();
+    expect(res.messages('state')).toHaveLength(0);
+    expect(log.error).toHaveBeenCalledWith('home-assistant-bridge.refresh.failed', expect.objectContaining({ householdId: 'home', code: 'POLICY_UNAVAILABLE' }));
+    module.dispose();
+  });
+
+  it('pushes an outbound trigger, and drops one that came from Home Assistant', async () => {
+    const { module, eventBus, res } = setup();
+    eventBus.publish('trigger:livingroom:nfc', fired());
+    await flush();
+    eventBus.publish('trigger:livingroom:nfc', fired({ transport: 'home-assistant' }));
+    await flush();
+    const triggers = res.messages('trigger');
+    expect(triggers).toHaveLength(1);
+    expect(triggers[0]).toMatchObject({ type: 'trigger', uniqueId: 'trigger__livingroom__nfc__04a1', data: { location: 'livingroom', type: 'nfc', value: '04a1' } });
+    module.dispose();
+  });
+
+  it('warns and skips trigger pushes on a bus without subscribePattern', () => {
+    const { module, log } = setup({ pattern: false });
+    expect(log.warn).toHaveBeenCalledWith('home-assistant-bridge.triggers.unavailable', expect.any(Object));
+    module.dispose();
+  });
+
+  it('dispose unsubscribes, cancels a pending refresh and closes the hub', async () => {
+    const { module, eventBus, scheduler, res } = setup();
+    eventBus.publish('state-gates', gateEnvelope(1));
+    await flush();
+    expect(scheduler.pending()).toBe(1);
+    module.dispose();
+    expect(eventBus.listeners()).toBe(0);
+    expect(scheduler.pending()).toBe(0);
+    expect(res.end).toHaveBeenCalled();
+    expect(module.hub.isConnected('p1')).toBe(false);
+  });
+
+  it('mounts the HA and admin routes on one router, with the trigger and subject candidates', async () => {
+    const { module } = setup();
+    const app = express();
+    app.use(express.json());
+    app.use((req, _res, next) => { req.householdId = 'home'; if (req.get('x-test-admin')) req.user = { roles: ['admin'] }; next(); });
+    app.use('/api/v1/home-assistant', module.router);
+    expect((await request(app).get('/api/v1/home-assistant/manifest')).status).toBe(401);
+    const r = await request(app).get('/api/v1/home-assistant/admin/candidates').set('x-test-admin', '1').expect(200);
+    expect(r.body).toEqual({
+      gates: [{ id: GATE.id, subjectKinds: ['learner'] }],
+      subjects: [{ kind: 'learner', id: 'user_4' }],
+      triggers: [{ location: 'livingroom', type: 'nfc', value: '04a1', label: 'Tag' }],
+    });
+    const code = await request(app).post('/api/v1/home-assistant/admin/pairings/code').set('x-test-admin', '1').expect(200);
+    const paired = await request(app).post('/api/v1/home-assistant/pair').send({ code: code.body.code, label: 'HA' }).expect(200);
+    expect(fs.existsSync(path.join(directory, 'home', 'home-assistant-bridge/pairings.yml'))).toBe(true);
+    await request(app).get('/api/v1/home-assistant/state').set('Authorization', `Bearer ${paired.body.token}`).expect(200);
+    module.dispose();
+  });
+});

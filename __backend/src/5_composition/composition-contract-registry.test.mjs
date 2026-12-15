@@ -28,6 +28,7 @@ import { runWithRequestContext } from '#system/runtime/requestContext.mjs';
 import { LibbyStreamGateway } from '#adapters/content/media/libby/LibbyStreamGateway.mjs';
 import { WebSocketEventBus } from '#adapters/eventbus/WebSocketEventBus.mjs';
 import { createDeviceStartStatusService, stopDeviceStartStatusService } from './modules/deviceStartStatus.mjs';
+import { createHomeAssistantBridgeModule } from './modules/homeAssistantBridge.mjs';
 import { createPlaybackRiskMemory, createPlaybackReadOperations } from '../../../__capabilities/playback/server/composition/content-api.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -531,6 +532,51 @@ const contracts = [
         expect(replayed).toMatchObject({ phase: 'failed', lastFailure: { error: 'TV did not turn on' } });
       } finally {
         stopDeviceStartStatusService();
+      }
+    },
+  },
+  {
+    id: 'home-assistant-bridge.bus-broadcasts-reach-the-stream',
+    async verify() {
+      // The bridge hears trigger:* only through subscribePattern, which
+      // WebSocketEventBus has and the in-memory EventBusImpl does not; a
+      // broadcast must reach a paired HA's stream through the real bus.
+      const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'ha-bridge-composition-'));
+      const eventBus = new WebSocketEventBus({ logger: logger() });
+      eventBus._testSetServerAttached();
+      const timers = [];
+      const module = createHomeAssistantBridgeModule({
+        configService: {
+          reloadHouseholdAppConfig: () => ({
+            gates: [{ id: 'g.one', subject: { kind: 'learner', id: 'user_4' }, name: 'One' }],
+            triggers: [{ location: 'livingroom', type: 'nfc', value: '04a1', name: 'Tag', outbound: true }],
+          }),
+          getHouseholdAppConfigPath: () => path.join(directory, 'home-assistant-bridge.yml'),
+          getHouseholdPath: (relative, hid) => path.join(directory, hid, relative),
+          getAllHouseholdIds: () => ['home'],
+        },
+        eventBus, householdId: 'home',
+        stateGates: {
+          getCurrentGates: async () => ({ currentRevision: 1, definitions: [{ id: 'g.one' }], items: [] }),
+          listSubjects: async () => [],
+        },
+        triggerDispatchService: { handleEvent: async () => ({}) },
+        getTriggerConfig: () => ({}),
+        scheduler: { after: (_ms, task) => { timers.push(task); return () => {}; }, every: () => () => {} },
+        logger: logger(),
+      });
+      const frames = [];
+      module.hub.attach({ writeHead() {}, write: text => frames.push(text), on() {}, off() {}, end() {} }, { hid: 'home', pairingId: 'p1' });
+      try {
+        eventBus.broadcast('trigger:livingroom:nfc', { topic: 'trigger:livingroom:nfc', value: '04a1', ok: true, type: 'trigger.fired' });
+        eventBus.broadcast('state-gates', { transitionId: 'state-gates:home:1', kind: 'GateStateChanged', payload: { gateId: 'g.one', subject: { kind: 'learner', id: 'user_4' } } });
+        await new Promise(resolve => setImmediate(resolve));
+        for (const task of timers.splice(0)) await task();
+        expect(frames.filter(f => f.includes('event: trigger\n'))).toHaveLength(1);
+        expect(frames.filter(f => f.includes('event: state\n'))).toHaveLength(1);
+      } finally {
+        module.dispose();
+        fs.rmSync(directory, { recursive: true, force: true });
       }
     },
   },
