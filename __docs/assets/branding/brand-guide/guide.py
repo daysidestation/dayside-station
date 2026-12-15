@@ -5,10 +5,13 @@ Before running, build the assets it references:
   python3 construction/build.py D
   python3 construction/social.py
   python3 construction/android.py
+  python3 construction/html.py        (logo-construction.html; run it after android.py)
   python construction/wordmark.py     (needs fonttools and uharfbuzz; reads Gabarito from this folder)
 Body text is Roboto. Download it and point ROBOTO_FONT at the file (default /tmp/sun/fonts/Roboto.ttf):
   https://github.com/google/fonts/raw/main/ofl/roboto/Roboto%5Bwdth,wght%5D.ttf
 Then:  python3 brand-guide/guide.py
+The PNGs, logo-construction.html, this guide's HTML and PDF and the bumper MP4 are build
+outputs: gitignored, never committed. See ../README.md.
 """
 import os, subprocess, sys
 
@@ -405,7 +408,7 @@ pages.append(page(12, "Assets", "Where the files are", '''
 <tr><td>Motion</td><td><code>motion/lockup-hero-light.svg</code>, <code>motion/lockup-hero-dark.svg</code>, <code>motion/mark-idle.svg</code>, <code>motion/mark-blueprint.svg</code>, <code>motion/dayside-bumper.mp4</code></td></tr>
 <tr><td>Notification icons</td><td><code>android/ic_stat_daylight.svg</code>, <code>android/res/drawable-*/ic_stat_daylight.png</code></td></tr>
 <tr><td>Construction sheet</td><td><code>logo-construction-sheet-D.svg</code>, <code>logo-construction.html</code></td></tr>
-<tr><td>Generators</td><td><code>construction/build.py</code>, <code>wordmark.py</code>, <code>social.py</code>, <code>android.py</code>, <code>motion.py</code>, <code>bumper.py</code>, <code>brand-guide/guide.py</code></td></tr>
+<tr><td>Generators</td><td><code>construction/build.py</code>, <code>wordmark.py</code>, <code>social.py</code>, <code>android.py</code>, <code>html.py</code>, <code>motion.py</code>, <code>bumper.py</code>, <code>brand-guide/guide.py</code></td></tr>
 </table>
 <p class="small" style="margin-top:14px">All paths are under <code>__docs/assets/branding/</code>.</p>'''))
 

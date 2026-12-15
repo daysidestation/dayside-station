@@ -315,3 +315,7 @@ node_modules/
 # Generated brand deliverables (rebuild with __docs/assets/branding/construction and brand-guide/guide.py)
 __docs/assets/branding/brand-guide/*.pdf
 __docs/assets/branding/motion/*.mp4
+__docs/assets/branding/social/*.png
+__docs/assets/branding/android/res/
+__docs/assets/branding/logo-construction.html
+__docs/assets/branding/brand-guide/guide.html
