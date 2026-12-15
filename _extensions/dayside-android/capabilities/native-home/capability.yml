@@ -8,5 +8,7 @@
 # A cast opens the kiosk window (webview-host) over this home.
 entry: dev.daysidestation.dayside.cap.nativehome.NativeHomeCapability
 requires: [device-owner]
-permissions: []
+permissions:
+  - android.permission.CAMERA
+  - android.permission.RECORD_AUDIO
 exported: []

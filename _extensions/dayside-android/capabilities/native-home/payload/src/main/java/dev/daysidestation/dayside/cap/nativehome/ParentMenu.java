@@ -372,8 +372,15 @@ final class ParentMenu {
         sheet.addView(keys, kp);
     }
 
-    void openWho() {
+    void openWho() { openWho(null); }
+
+    void openWho(String keyLabel) {
         frame("Who's there?", "parent.who");
+        if (keyLabel != null) {
+            line(keyLabel, DaysideTheme.Type.BODY, theme.inkMuted);
+            line("USB key unlocks take a photo and a short audio clip.",
+                    DaysideTheme.Type.BODY, theme.inkMuted);
+        }
         List<Roster.Person> people = actions.people();
         if (people.isEmpty()) {
             line("The household's faces have not reached this tablet yet. They come once home answers.",

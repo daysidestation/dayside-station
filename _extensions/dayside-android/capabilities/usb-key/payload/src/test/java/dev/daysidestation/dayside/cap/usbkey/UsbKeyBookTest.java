@@ -5,8 +5,29 @@ import static org.junit.Assert.*;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.Test;
+import org.junit.Rule;
+import org.junit.rules.TemporaryFolder;
+
+import dev.daysidestation.dayside.core.CoreRuntime;
+import dev.daysidestation.dayside.core.testing.TestCore;
+
+import java.io.File;
 
 public class UsbKeyBookTest {
+    @Rule public TemporaryFolder storage = new TemporaryFolder();
+
+    @Test public void syncingRevocationsMergesAndPersistsAcrossRestart() throws Exception {
+        File dir = storage.newFolder();
+        CoreRuntime core = TestCore.create(dir);
+        new UsbKeyCapability().register(core);
+        String route = "/usb-key/revoke";
+        assertEquals(200, TestCore.call(core, "POST", route, null, "{\"keyIds\":[\"second\"]}").getInt("_status"));
+        assertEquals(200, TestCore.call(core, "POST", route, null, "{\"keyIds\":[\"first\"]}").getInt("_status"));
+        CoreRuntime restarted = TestCore.create(dir);
+        new UsbKeyCapability().register(restarted);
+        assertEquals("first,second", restarted.settings().get(UsbKeyCapability.REVOKED));
+    }
+
     private static JSONObject device(int vendor, int product, int... classes) throws Exception {
         JSONArray c = new JSONArray();
         for (int k : classes) c.put(k);

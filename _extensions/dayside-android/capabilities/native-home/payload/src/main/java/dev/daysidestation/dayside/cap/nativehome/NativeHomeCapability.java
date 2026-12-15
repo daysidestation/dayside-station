@@ -242,6 +242,7 @@ public final class NativeHomeCapability implements Capability {
     private SessionBook book = new SessionBook();
     private long lastPersistAt;
     private File stateDir;
+    private volatile UnlockEvidence unlockEvidence;
     private Timer timer;
 
     void usePolicyForTest(HomePolicy p) { policy = p; }
@@ -285,6 +286,11 @@ public final class NativeHomeCapability implements Capability {
         core.services().provide(FrontSurface.class, front);
         core.services().provide(WindowCapture.class, capture);
         Router r = core.router();
+        r.route("GET", "/home/key-evidence", req -> {
+            UnlockEvidence evidence = unlockEvidence;
+            return evidence == null ? Router.Response.error(503, "not_ready", "message", null)
+                    : evidence.review(req);
+        });
         r.route("GET", "/home", req -> Router.Response.json(200, status()));
         r.route("POST", "/home/lock", req -> Router.Response.json(200, lockByOperator()));
         r.route("POST", "/home/confirm", req -> Router.Response.json(200, confirm()));
@@ -299,6 +305,8 @@ public final class NativeHomeCapability implements Capability {
         if (ctx instanceof Context) {
             final Context c = (Context) ctx;
             ownPackage = c.getPackageName();
+            unlockEvidence = new UnlockEvidence(new File(c.getFilesDir(), "usb-unlock-evidence"));
+            unlockEvidence.prune();
             if (policy == null) policy = new AndroidHomePolicy(c);
             if (devicePolicy == null) devicePolicy = new AndroidDevicePolicy(c, core.services().find(DeviceAdminAccess.class));
             if (device == null) device = new AndroidDevice(c);
@@ -818,6 +826,8 @@ public final class NativeHomeCapability implements Capability {
 
     /** Every TICK_MS: session time, persistence, the confirmation window, the lock on the home. */
     void tick() {
+        UnlockEvidence evidence = unlockEvidence;
+        if (evidence != null) evidence.prune();
         SessionBook.Session expired = null;
         synchronized (this) {
             if (book.tick(device.elapsed())) expired = book.expire();
@@ -1456,22 +1466,38 @@ public final class NativeHomeCapability implements Capability {
 
     // ── helpers ───────────────────────────────────────────────────────────────
 
-    /**
-     * The usb-key capability's events drive the padlock. A key is checked by nothing yet (the
-     * unlock itself comes later), so every key that goes in glows, then is refused: the
-     * padlock shakes and stays shut, which is the truth about the lock.
-     */
+    /** A verified household key grants entry to the same chooser as a parent code. */
     private final dev.daysidestation.dayside.core.EventBus.Listener onUsbKey = (topic, detail) -> {
         if (!"usb-key".equals(topic) || detail == null || !running) return;
-        String event = detail.optString("event");
-        if ("attached".equals(event)) {
-            org.json.JSONObject d = detail.optJSONObject("device");
-            String kind = d == null ? "other" : d.optString("kind", "other");
-            telemetry("home.key.seen", "kind", kind, "locked", lockApplied);
-            MainThread.post(screen::keySeen);
-            if (lockApplied) MainThread.postDelayed(screen::keyRefused, 1200);
-        } else if ("detached".equals(event)) {
-            MainThread.post(screen::keyGone);
+        switch (detail.optString("event")) {
+            case "attached":
+                JSONObject d = detail.optJSONObject("device");
+                String kind = d == null ? "other" : d.optString("kind", "other");
+                telemetry("home.key.seen", "kind", kind, "locked", lockApplied);
+                MainThread.post(screen::keySeen);
+                if (lockApplied && !detail.optBoolean("checking")) MainThread.postDelayed(screen::keyRefused, 1200);
+                break;
+            case "verified":
+                String keyId = detail.optString("keyId");
+                String label = detail.optString("label");
+                if (keyId.isEmpty() || label.isEmpty()) return;
+                MainThread.post(() -> {
+                    if (running && lockApplied && screen.keyAccepted(label)) {
+                        UnlockEvidence evidence = unlockEvidence;
+                        String evidenceId = evidence == null ? "" : evidence.capture(keyId, label);
+                        telemetry("home.key.unlocked", "keyId", keyId, "label", label, "evidenceId", evidenceId);
+                    }
+                });
+                break;
+            case "refused":
+                telemetry("home.key.refused", "reason", detail.optString("reason"));
+                MainThread.post(() -> { if (running && lockApplied) screen.keyRefused(); });
+                break;
+            case "detached":
+                MainThread.post(screen::keyGone);
+                break;
+            default:
+                break;
         }
     };
 

@@ -1,11 +1,8 @@
-# A USB key for the managed tablet. Plugging in a security key (Yubico, vendor 0x1050) or a USB
-# flash drive (mass storage, class 8) starts the shell's UsbKeyActivity through Android's USB
-# dispatch. It reads the device's facts (vendor, product, classes, names) and nothing else, and
-# hands them to the payload through the payload port `usb-key`; a removal is heard by the
-# payload itself. What a key may do (an unlock window, checked by a challenge only the key
-# can answer) is the payload's, so it can arrive by a payload swap with no new install.
+# Android dispatches supported USB devices to the shell. For mass storage, the shell
+# reads the certificate and serial from the same USB device and forwards them to the
+# payload. The payload verifies the household signature and listens for removal.
 entry: dev.daysidestation.dayside.cap.usbkey.UsbKeyCapability
 exported:
   # Android's USB dispatch starts it for a device that matches the filter. It reads the
-  # device's facts only and sends nothing without the payload.
+  # attached device and forwards its certificate over the in-process payload port.
   - dev.daysidestation.dayside.cap.usbkey.shell.UsbKeyActivity

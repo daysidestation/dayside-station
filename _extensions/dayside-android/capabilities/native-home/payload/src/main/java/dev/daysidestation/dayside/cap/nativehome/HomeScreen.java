@@ -142,6 +142,13 @@ final class HomeScreen implements HomeController {
     /** The key does not open this tablet: the padlock shakes and stays shut. */
     void keyRefused() { if (padlock != null) padlock.refused(); }
 
+    boolean keyAccepted(String label) {
+        if (parent == null) return false;
+        keyGone();
+        parent.openWho(label);
+        return true;
+    }
+
     /** The key came out. */
     void keyGone() { if (padlock != null) padlock.keyGone(); }
 
