@@ -5,7 +5,7 @@ const VALID_PRESENCE_EVENTS = new Set(['pressed', 'released', 'stomped']);
 const DETECTION_STATES = new Set(['initializing', 'ready', 'pressed', 'rearmed']);
 
 /**
- * Adapter for Dayside pressure-mat ESP32 relays.
+ * Adapter for Dayside Station pressure-mat ESP32 relays.
  *
  * The board owns signal processing. This adapter validates its wire format,
  * keeps a queryable latest-value snapshot, and forwards normalized messages to

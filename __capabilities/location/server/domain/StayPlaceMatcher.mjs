@@ -1,6 +1,6 @@
 /**
  * StayPlaceMatcher: which household place a stay happened at. The store
- * detects stays; this only names the Dayside place each one falls inside,
+ * detects stays; this only names the Dayside Station place each one falls inside,
  * choosing the smallest when places overlap. Pure.
  *
  * @module location/domain/StayPlaceMatcher

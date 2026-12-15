@@ -19,7 +19,10 @@ Reconnect reconnect;
 } // namespace
 
 void startBleRelay() {
-  BLEDevice::init("Dayside Station OBD Relay");  // 25 chars: the scan response holds at most 29
+  // The GAP device name, read in full after connecting. Advertising carries only a shortened
+  // name: the scan response repeats the 128-bit service UUID (18 bytes) and adds tx power
+  // (3), leaving 10 of its 31 bytes, so scanners see the first 8 characters ("Dayside ").
+  BLEDevice::init("Dayside Station OBD Relay");
   BLEDevice::setEncryptionLevel(ESP_BLE_SEC_ENCRYPT);
   BLESecurity security;
   security.setAuthenticationMode(ESP_LE_AUTH_BOND);

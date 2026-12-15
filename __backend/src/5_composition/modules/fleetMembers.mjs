@@ -4,7 +4,7 @@
  *
  *   Home server       the machine (host uptime, load, memory): the kernel's own
  *                     clock, so a container restart does not reset it
- *   Dayside app      the software on it: process uptime, the baked build
+ *   Dayside Station app      the software on it: process uptime, the baked build
  *   Playback hub      up while its status poll succeeds; counts paired speakers
  *                     (a lane with none is left out); its page opens Speakers
  *   Kitchen relay, answer-sheet reader, car OBD relay, garage sensor bridge

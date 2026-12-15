@@ -31,7 +31,7 @@ describe('ConfigMediaScreenCatalog', () => {
       { id: 'fleet:speaker-red', screenId: 'speaker-red', name: 'Red Headset', room: "Kids' Rooms", type: 'speaker', wakeable: false, power: null, volume: false },
       // A `volume:` block reads its level back, so it steps.
       { id: 'fleet:portal', screenId: 'portal', name: 'portal', room: null, type: 'android-tablet', wakeable: false, power: null, volume: true },
-      // Its own display: the Dayside app wakes the screen before content loads, and turns it off and on.
+      // Its own display: the Dayside Station app wakes the screen before content loads, and turns it off and on.
       { id: 'fleet:piano-tablet', screenId: 'piano-tablet', name: 'Piano Tablet', room: null, type: 'android-tablet', wakeable: true, power: 'screen', volume: false },
     ]);
   });

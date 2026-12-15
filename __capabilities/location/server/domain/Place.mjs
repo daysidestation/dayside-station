@@ -1,6 +1,6 @@
 /**
  * Place: a named circle on the map the household cares about (home, a school,
- * a gym). Dayside's place list is the source of truth; the location store
+ * a gym). Dayside Station's place list is the source of truth; the location store
  * only mirrors it. Pure.
  *
  * @module location/domain/Place

@@ -1,4 +1,4 @@
--- Dayside audio intake. A phone streaming TO the hub (A2DP sink role) must
+-- Dayside Station audio intake. A phone streaming TO the hub (A2DP sink role) must
 -- never be linked to the default sink (a child's headset): the intake loop
 -- links it to its own daylight-intake.<id> sink. The hub is never a phone's
 -- hands-free unit: hfp_hf/hsp_hs are left out so calls never route here.

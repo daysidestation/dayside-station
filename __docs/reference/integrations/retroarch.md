@@ -164,7 +164,7 @@ The Games menu entry in `data/household/config/lists/menus/tvapp.yml`:
 
 ## Troubleshooting
 
-**Games menu shows empty:** Sync hasn't run yet. Trigger with `POST /api/v1/sync/retroarch`. Requires the device's file server to answer (the Dayside Android app, or X-plore for `provider: xplore`). A device without a `file_server` block, or one whose provider is unknown or lacks an address, registers no RetroArch sync and no thumbnail proxy; the backend logs `deviceFileSource.*` at startup.
+**Games menu shows empty:** Sync hasn't run yet. Trigger with `POST /api/v1/sync/retroarch`. Requires the device's file server to answer (the Dayside Station Android app, or X-plore for `provider: xplore`). A device without a `file_server` block, or one whose provider is unknown or lacks an address, registers no RetroArch sync and no thumbnail proxy; the backend logs `deviceFileSource.*` at startup.
 
 **Launch fails with "device not found":** Check ADB connectivity to the target device. Verify `devices.yml` has the device configured with ADB host/port.
 

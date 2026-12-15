@@ -65,7 +65,7 @@ it('malformed but parseable legacy lock records migrate as blocked',async()=>{
  const legacy=readLegacyStops({configService:{getHouseholdPath:name=>name},load:()=>({lockedBy:'user_9'})});expect(legacy.invalid).toBe(true);
 });
 
-it('supervision and legacy shutdown reach the Dayside input lock through the device auth ref',async()=>{
+it('supervision and legacy shutdown reach the Dayside Station input lock through the device auth ref',async()=>{
  const secret='configured-portal-secret',requests=[];
  const httpClient={
   get:vi.fn(async()=>({status:200,data:{ok:true}})),delete:vi.fn(async()=>({status:200,data:{ok:true}})),

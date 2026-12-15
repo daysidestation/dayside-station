@@ -616,7 +616,7 @@ Power on when off, off when on, decided by the backend from the device's
 unreadable state turns it on. Answers the on or off result with
 `action: "on" | "off"`. Turning off during an active video call is **409**
 `DEVICE_BUSY`, as `/off` without `force`. A screen whose own display the
-Dayside app turns on and off uses `GET /api/v1/device/:id/screen/toggle`
+Dayside Station app turns on and off uses `GET /api/v1/device/:id/screen/toggle`
 instead (`{ screenOn, override, result }`).
 
 ### 2.4 Household media memory

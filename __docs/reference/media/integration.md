@@ -1,7 +1,7 @@
 # Media Integrations
 
 This document records the patterns external media services are integrated by.
-An integration resolves a Dayside content ID into the normal media contracts;
+An integration resolves a Dayside Station content ID into the normal media contracts;
 it does not change the player or the remote-surface protocol. Services are
 described by kind, not by name: the patterns below are what a new integration
 of the same kind follows.
@@ -39,8 +39,8 @@ available, and are the right home for DRM-protected services.
 ## Pattern: loaned audiobooks (a lending service)
 
 A lending service lends the household's account a title for a fixed period.
-Dayside plays only what the account already has on loan. Discovery, borrowing,
-returns and holds stay in the service's own app: Dayside has no search,
+Dayside Station plays only what the account already has on loan. Discovery, borrowing,
+returns and holds stay in the service's own app: Dayside Station has no search,
 catalogue browse, or borrow action for a lending service.
 
 ### Addressing
@@ -59,7 +59,7 @@ content ID without a lookup.
 ### Resolution and playback
 
 The adapter verifies that the card/title pair is an active loan, obtains the
-service's own open capability, and returns an ordinary Dayside
+service's own open capability, and returns an ordinary Dayside Station
 `PlayableItem`. Queue expansion returns the audiobook's parts in spine order,
 with part title, duration, ordering, book title, author, narrator, loan expiry,
 and a same-origin cover URL.
@@ -76,9 +76,9 @@ and a same-origin cover URL.
 ### Arriving by share
 
 The household's way in is the service's own app: a title borrowed there is
-shared to Dayside from the phone's share sheet. The share resolves the link to
+shared to Dayside Station from the phone's share sheet. The share resolves the link to
 the account's active loan of that title and plays it on the chosen screen or on
-the phone, with nothing fetched. From then on it is an ordinary Dayside item:
+the phone, with nothing fetched. From then on it is an ordinary Dayside Station item:
 it resumes, appears in Continue listening, and can be sent from the media app
 to any surface it reaches.
 The service's app does not need to stay open, in control, or paired with any

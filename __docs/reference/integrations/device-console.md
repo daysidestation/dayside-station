@@ -41,14 +41,14 @@ nothing on the screen. A build that does not list its routes gets every action.
   left and whether a parent is with them), Not locked, or Lock off. The detail
   says "lock not confirmed" when the lock task has not been confirmed, and
   "lock failed: …" when it could not be applied.
-- **Foreground.** "Dayside · <screen>" (Home, Kid space, Phone screens), or
-  "RetroArch (a game)", or "Not Dayside (screen off or another app)".
+- **Foreground.** "Dayside Station · <screen>" (Home, Kid space, Phone screens), or
+  "RetroArch (a game)", or "Not Dayside Station (screen off or another app)".
 - **Lock now** (`home-lock`, `POST /home/lock`) closes a parent's open tablet,
   as the padlock does. There is no remote unlock: only the parent code on the
   tablet opens it, and a child's session is ended from the Session panel. The
   old Lock kiosk, Unlock kiosk and Maintenance buttons belong to the lockdown
   capability, which the tablet does not have, so they are not shown.
-- **Screenshot.** The capture is of whichever Dayside screen is in front (the
+- **Screenshot.** The capture is of whichever Dayside Station screen is in front (the
   home, the kid space, the phone screens), taken from that window. When a game
   or another app is in front, the console says so instead of showing a stale
   or blank picture.
@@ -127,7 +127,7 @@ household configuration for every request, and sends the call to
 - **When the kiosk cannot act.** A device that is in the wrong state for a
   command answers 409, and the console shows why in plain words
   (`DAYLIGHT_ANDROID_CONFLICT`: "the kiosk window is not open", "the kiosk is
-  not in front", "a game (RetroArch) is in front", "no Dayside screen is in
+  not in front", "a game (RetroArch) is in front", "no Dayside Station screen is in
   front", "an update is already running"). A device that answered and
   then failed on a page or download gives `DAYLIGHT_ANDROID_DEPENDENCY_FAILED`
   (502) or `DAYLIGHT_ANDROID_DEVICE_TIMEOUT` (504), which are different from
@@ -190,7 +190,7 @@ milliseconds, always above the last one the backend gave out. The backend logs
 
 ### Device contract
 
-This is the single source of truth for the session routes on the Dayside
+This is the single source of truth for the session routes on the Dayside Station
 Android app's LAN control API (token-checked with `X-Daylight-Token`, like
 every other route). `DaylightAndroidRemoteAdministrationAdapter` calls them.
 

@@ -88,7 +88,7 @@ throttle.
    renderer cgroup/priority — distinguishes Chromium renderer scheduling vs Samsung touch-boost DVFS.
 3. Try WebView command-line flags (`/data/local/tmp/webview-command-line`).
 4. **The designed fix (2026-07-02, in the old APK; confirmed NOT a lever on 2026-08-23 and
-   not carried into the Dayside app):** `PianoTouchService`
+   not carried into the Dayside Station app):** `PianoTouchService`
    (an `AccessibilityService` in the piano-bridge APK) + `TouchPulser` dispatch a tiny corner
    micro-swipe on each MIDI note (cadence-limited via `tapCadenceMs`) — the bridge already owns
    `MidiManager`, so *playing* becomes the OS-level input that un-throttles the UI. It ships entirely
@@ -133,7 +133,7 @@ next live episode the FIRST command to run is:
 `adb shell settings get global low_power` (1 = smoking gun).
 
 **Settings without ADB:** the old APK read and wrote Android settings from its own uid. The
-Dayside app does not: `dd exec` runs as the app, which may not run the `settings` command,
+Dayside Station app does not: `dd exec` runs as the app, which may not run the `settings` command,
 so global settings need ADB. `dd get /diagnostics` gives thermal, battery and CPU, and
 `dd jank` measures the aged page without reloading it.
 
@@ -184,9 +184,9 @@ every WebView frame costs 5-10x → main-thread frame delivery floors at 2-5 fps
 compositor-only animation stays smooth. All software levers downstream of that are noise.
 
 > The tablet's lines carry `context.app: daylight-piano` since the 2026-12-08 cutover
-> (the Dayside app replaced piano-bridge). Rows before that are under `piano-bridge`.
+> (the Dayside Station app replaced piano-bridge). Rows before that are under `piano-bridge`.
 
-**Standing instrumentation (payloads p13-p15, carried into the Dayside app):** every heartbeat carries
+**Standing instrumentation (payloads p13-p15, carried into the Dayside Station app):** every heartbeat carries
 `pageRafFps`, `thermalStatus`, `powerSaveMode`, `hotZone`/`hotZoneC` (hottest thermal zone,
 normalized), `gpuMhz`, `gpuBusyPct`. The correlation that took hours to dig out is now one
 LogsQL query: `context.app:daylight-piano AND _msg:bridge.heartbeat | fields _time, data.pageRafFps, data.hotZoneC, data.gpuMhz`.
@@ -244,7 +244,7 @@ symptom looks like "the screensaver stopped working" (screen stuck on), but the 
 down. Confirm by fetching the DOM (`dd html` shows the error page instead of `id="root"`);
 recover immediately with `dd load-start`.
 
-The Dayside app recovers this by itself: a page that fails to load gets a local error
+The Dayside Station app recovers this by itself: a page that fails to load gets a local error
 page naming the URL and the error, and is retried with doubling backoff. A healthy page is
 not reloaded when the network returns; only a page in a failed state is (see "Differences
 from Fully Kiosk Browser" in `__docs/reference/android/kiosk.md`).

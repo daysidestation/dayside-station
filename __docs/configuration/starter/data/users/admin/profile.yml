@@ -12,5 +12,5 @@ household_id: default
 roles:
   - sysadmin
 
-# ASK: What name should Dayside show for the administrator?
+# ASK: What name should Dayside Station show for the administrator?
 display_name: Admin

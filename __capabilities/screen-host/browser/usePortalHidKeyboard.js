@@ -117,10 +117,10 @@ export function dispatchPortalHidMessage(message) {
 }
 
 /**
- * Delivers the Portal's bonded Bluetooth keyboard into the page. The Dayside
+ * Delivers the Portal's bonded Bluetooth keyboard into the page. The Dayside Station
  * Android app claims the keyboard natively and hands each key to
  * `window.daylight.portal.subscribeKeyboard`; this hook replays it as DOM
- * keyboard events. Inert anywhere but the Portal's Dayside shell.
+ * keyboard events. Inert anywhere but the Portal's Dayside Station shell.
  */
 export function usePortalHidKeyboard() {
   useEffect(() => {

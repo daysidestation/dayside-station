@@ -28,7 +28,7 @@ function build(overrides = {}) {
     markRead: vi.fn(async () => ({ ...notification, readAt: '2026-08-28 10:01:00' })),
   };
   const telegram = {
-    isConfigured: vi.fn(() => true), getBotInfo: vi.fn(async () => ({ id: 7, username: 'bot', first_name: 'Dayside' })),
+    isConfigured: vi.fn(() => true), getBotInfo: vi.fn(async () => ({ id: 7, username: 'bot', first_name: 'Dayside Station' })),
     getWebhookInfo: vi.fn(async () => ({ url: '', pending_update_count: 2, last_error_message: '' })),
     sendMessage: vi.fn(async () => ({ ok: true, messageId: '9' })), getMetrics: vi.fn(() => ({ requests: 3 })),
   };
@@ -69,7 +69,7 @@ describe('messaging route characterization', () => {
   it('preserves Telegram, email inbox/harvest, and metrics payloads', async () => {
     const { app, telegram, email } = build();
     expect((await request(app).get('/messaging/telegram/status')).body).toEqual({ configured: true,
-      bot: { id: 7, username: 'bot', firstName: 'Dayside' },
+      bot: { id: 7, username: 'bot', firstName: 'Dayside Station' },
       webhook: { url: null, pendingUpdates: 2, lastError: null } });
     expect((await request(app).post('/messaging/telegram/send').send({ chatId: '4', text: 'hi' })).body)
       .toEqual({ ok: true, messageId: '9' });
