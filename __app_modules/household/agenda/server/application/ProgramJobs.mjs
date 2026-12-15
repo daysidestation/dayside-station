@@ -56,6 +56,8 @@ export class ProgramJobs {
     this.closingNeedsSteps = [closingNeedsStep].flat().filter(Boolean);
     // Under closed held reads a date that just closed changes what the open dates resolve from.
     this.heldReads = heldReads;
+    // series whose open lists must be written again after a close (kept until a rewrite succeeds)
+    this.rewriteDue = new Set();
     // ApplyCommands.resume: finishes a series' interrupted ops; run once per series at boot.
     this.resumeCommands = resumeCommands;
     // Only once the flag is `series` may a pending op touch the series files.
@@ -209,6 +211,7 @@ export class ProgramJobs {
     if (active) {
       await this.resumeSeries(ids);
       await this.closeSeries(ids, reason);
+      await this.rewriteAfterClose(ids);
     }
   }
 
@@ -264,7 +267,9 @@ export class ProgramJobs {
         });
       }
       this.wakeAt(result.nextClosesAt);
-      await this.rewriteAfterClose(ids, result);
+      if (result.closed.length && this.heldReads() === 'closed' && typeof this.service.rewriteLists === 'function') {
+        this.rewriteDue.add(ids.seriesId);
+      }
     } catch (error) {
       this.logger.error?.('agenda.occurrence.close_failed', {
         seriesId: ids.seriesId,
@@ -279,14 +284,21 @@ export class ProgramJobs {
   /**
    * Under closed held reads, the open lists are written again once a pass closed
    * a date: the keep pass wrote them before the date closed, when it was not yet
-   * held or lapsed in the date files (a lapsed date moves no cursor).
+   * held or lapsed in the date files (a lapsed date moves no cursor). A rewrite
+   * that fails is logged and tried again on every pass until one succeeds.
+   * Never throws.
    */
-  async rewriteAfterClose(ids, result) {
-    if (!result.closed.length || this.heldReads() !== 'closed' || typeof this.service.rewriteLists !== 'function') {
+  async rewriteAfterClose(ids) {
+    if (!this.rewriteDue.has(ids.seriesId)) {
       return;
     }
-    await this.service.rewriteLists(ids);
-    this.logger.info?.('agenda.held.lists_rewritten', { seriesId: ids.seriesId, closed: result.closed.map((entry) => entry.occurrenceId) });
+    try {
+      await this.service.rewriteLists(ids);
+      this.rewriteDue.delete(ids.seriesId);
+      this.logger.info?.('agenda.held.lists_rewritten', { seriesId: ids.seriesId });
+    } catch (error) {
+      this.logger.warn?.('agenda.held.lists_rewrite_failed', { seriesId: ids.seriesId, code: error.code ?? null, message: error.message });
+    }
   }
 
   /** Whether the steps closing needs are completed; logs a held-back series once until they are. */

@@ -238,7 +238,11 @@ describe('ProgramJobs closing', () => {
         if (keepFails) throw new Error('keep broke');
         return { current: { date: '2026-01-07' }, held: [], written: [] };
       },
-      rewriteLists: async (ids) => { order.push(`rewrite:${ids.seriesId}`); },
+      rewriteFails: 0,
+      async rewriteLists(ids) {
+        order.push(`rewrite:${ids.seriesId}`);
+        if (this.rewriteFails > 0) { this.rewriteFails -= 1; throw Object.assign(new Error('disk full'), { code: 'ENOSPC' }); }
+      },
     };
     const closing = {
       execute: async (ids) => {
@@ -253,7 +257,7 @@ describe('ProgramJobs closing', () => {
       every: () => () => {},
     };
     const jobs = new ProgramJobs({ householdId: 'h', store, service, logger, closing, clock: () => clock.now, housekeeping, closingNeedsStep, heldReads });
-    return { jobs, order, logs, scheduled, scheduler, clock };
+    return { jobs, order, logs, scheduled, scheduler, clock, service };
   }
 
   it('closes due dates after the keep pass, on every pass, even when the keep is already done for the day', async () => {
@@ -347,12 +351,28 @@ describe('ProgramJobs closing', () => {
     const { jobs, order, logs } = closingJobs({ now: new Date('2026-01-07T12:00:00Z'), results: [closedOne(), { closed: [], deferred: [], waiting: [], nextClosesAt: null }, closedOne()], heldReads: () => reads });
     await jobs.run('boot');
     expect(order).toEqual(['keep', 'close:h:one', 'rewrite:one']);
-    expect(logs.find((line) => line.event === 'agenda.held.lists_rewritten').data).toEqual({ seriesId: 'one', closed: ['one/2026-01-04'] });
+    expect(logs.find((line) => line.event === 'agenda.held.lists_rewritten').data).toEqual({ seriesId: 'one' });
     await jobs.run('closing');
     expect(order.at(-1)).toBe('close:h:one');
     reads = 'legacy';
     await jobs.run('closing');
     expect(order.at(-1)).toBe('close:h:one');
+  });
+
+  it('a list rewrite after a close that fails is retried on the next pass until it succeeds, logged as its own event', async () => {
+    const closedOne = { closed: [{ occurrenceId: 'one/2026-01-04', outcome: 'held', heldLate: false }], deferred: [], waiting: [], nextClosesAt: null };
+    const { jobs, order, logs, service } = closingJobs({ now: new Date('2026-01-07T12:00:00Z'), results: [closedOne], heldReads: () => 'closed' });
+    service.rewriteFails = 1;
+    await jobs.run('boot');
+    expect(order).toEqual(['keep', 'close:h:one', 'rewrite:one']);
+    expect(logs.find((line) => line.event === 'agenda.held.lists_rewrite_failed').data).toMatchObject({ seriesId: 'one', code: 'ENOSPC' });
+    expect(logs.some((line) => line.event === 'agenda.occurrence.close_failed')).toBe(false);
+    // The next pass closes nothing, and still writes the lists again; then it is done.
+    await jobs.run('closing');
+    expect(order.slice(3)).toEqual(['close:h:one', 'rewrite:one']);
+    expect(logs.filter((line) => line.event === 'agenda.held.lists_rewritten')).toHaveLength(1);
+    await jobs.run('closing');
+    expect(order.slice(5)).toEqual(['close:h:one']);
   });
 
   it('closing waits when it needs a step and no housekeeping can say the step is done', async () => {

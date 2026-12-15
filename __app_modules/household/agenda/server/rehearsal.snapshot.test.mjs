@@ -355,7 +355,12 @@ describe.skipIf(!SNAPSHOT)('Friday launch rehearsal on a snapshot', () => {
     const before = compose(clock, recording).runtime;
     await before.program.service.keepCurrent(ids);
     await before.program.closing.execute(ids);
-    const legacyTable = await before.program.service.table(ids);
+    // Every held column, not only the default window: from the first date the held history holds.
+    const heldSince = Object.keys(readYaml(path.join(household, 'agendas', 'series', SERIES, 'history.yml'))?.held ?? {}).sort()[0] ?? current.date;
+    const weeks = Math.ceil((Date.parse(current.date) - Date.parse(heldSince)) / (7 * 24 * 3600 * 1000));
+    const window = { ...ids, from: heldSince, count: weeks + 4 };
+    const legacyTable = await before.program.service.table(window);
+    expect(legacyTable.columns.filter((column) => column.held && column.rows.length).length).toBeGreaterThan(0);
     const legacyHeld = await before.program.service.heldValues(ids);
     const plans = path.join(household, 'agendas', 'series', SERIES, 'plans');
     const lists = () => readdirSync(plans).filter((name) => name.endsWith('.yml')).sort().map((name) => [name, readFileSync(path.join(plans, name), 'utf8')]);
@@ -372,7 +377,7 @@ describe.skipIf(!SNAPSHOT)('Friday launch rehearsal on a snapshot', () => {
     expect(new YamlAgendaSettings({ pathForHousehold: () => household, logger: silent }).heldReads(householdId)).toBe('closed');
 
     const after = compose(clock, recording).runtime;
-    const closedTable = await after.program.service.table(ids);
+    const closedTable = await after.program.service.table(window);
     // A held cell shows what its date file froze: title, label, image and the value played, with the row's
     // action (not playback options, and no value on an off row).
     const frozen = (row) => {

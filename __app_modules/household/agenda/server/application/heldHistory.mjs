@@ -122,8 +122,8 @@ export async function readHeldState({ store, householdId, seriesId, occurrences 
 /**
  * A closed held date's items in the held state's shape: per row (the item id),
  * what it showed, with the value it played as its `input`. An item that played
- * nothing (off, or with no value) reads as off, as the legacy state reads an
- * off item: it moves nothing.
+ * nothing has no `input`, so it moves nothing; whether it shows off or on is
+ * the planner's to tell from the program (the file does not keep it).
  */
 function closedItems(record) {
   const items = {};
@@ -132,11 +132,8 @@ function closedItems(record) {
     for (const key of ['label', 'image']) {
       if (entry[key]) item[key] = entry[key];
     }
-    const value = entry.value;
-    if (value === undefined || value === null) {
-      item.active = false;
-    } else {
-      item.input = value;
+    if (entry.value !== undefined && entry.value !== null) {
+      item.input = entry.value;
     }
     items[entry.itemId] = item;
   }

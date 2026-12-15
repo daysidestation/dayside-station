@@ -22,6 +22,7 @@ import {
 } from '../../portable/meetingDay.mjs';
 import { applyCommand, undoCheck } from '../../portable/programCommands.mjs';
 import { resolveTable } from '../../portable/resolveTable.mjs';
+import { rowState } from '../../portable/presence.mjs';
 import { validateProgram } from '../domain/programContract.mjs';
 import { OccurrenceId } from '../domain/ids.mjs';
 import { HeldStateReader, withHeldMeeting } from './heldHistory.mjs';
@@ -127,6 +128,29 @@ function replacedValue(program, command) {
   return storedInput;
 }
 
+/**
+ * A held row's state. A closed date file keeps the value an item played, not
+ * whether an item that played nothing was off or on with nothing to play. It
+ * reads on with no value, as the legacy history reads an on item with no
+ * input, for a row that plays nothing by design (a `repeat` row with no input);
+ * a row that otherwise plays a value, or that the program has off that date,
+ * reads off.
+ */
+function heldRowState(program, rowId, column, item) {
+  if (!column.frozen) {
+    return item.active === false ? 'off' : 'on';
+  }
+  if (item.input !== undefined) {
+    return 'on';
+  }
+  const row = program.rows?.[rowId];
+  if (!row || rowState(row, column.date) === 'off') {
+    return 'off';
+  }
+  const playsNothing = (row.rule?.kind ?? 'repeat') === 'repeat' && (row.item?.input === undefined || row.item?.input === null || row.item?.input === '');
+  return playsNothing ? 'on' : 'off';
+}
+
 function heldRows(program, column) {
   const order = program.sections.flatMap((section) => section.rows);
   const rows = [];
@@ -143,8 +167,7 @@ function heldRows(program, column) {
     if (column.frozen && copy.action === undefined && typeof action === 'string' && action) {
       copy.action = action;
     }
-    const state = item.active === false ? 'off' : 'on';
-    rows.push({ rowId, state, item: copy, source: 'held', flags: [] });
+    rows.push({ rowId, state: heldRowState(program, rowId, column, item), item: copy, source: 'held', flags: [] });
   }
   return rows;
 }

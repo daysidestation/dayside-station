@@ -42,12 +42,13 @@ const program = {
     { id: 'p1', person: { kind: 'user', id: 'parent-1' } },
     { id: 'c1', person: { kind: 'user', id: 'child-1' } },
   ],
-  sections: [{ uid: 'main', title: 'Main', rows: ['a', 'r', 's', 'o'] }],
+  sections: [{ uid: 'main', title: 'Main', rows: ['a', 'r', 's', 'o', 'n'] }],
   rows: {
     a: { title: 'Item A', item: { input: 'app:item-a', action: 'Open', image: '/media/a.png' }, rule: { kind: 'repeat' }, span },
     r: { title: 'Turn', item: {}, rule: { kind: 'rotate', over: 'people', value: 'turn:{person.id}' }, span },
     s: { title: 'Song', item: {}, rule: { kind: 'rotate', values: ['song:1', 'song:2', 'song:3'] }, span, cells: { '2030-01-13': { input: 'song:9', once: true } } },
     o: { title: 'Off', item: { input: 'video:1' }, rule: { kind: 'repeat' }, span, off: ['2030-01-06'] },
+    n: { title: 'Note', item: {}, rule: { kind: 'repeat' }, span },
   },
   occurrences: {},
 };
@@ -169,6 +170,9 @@ describe('the held read switch', () => {
     // The action is not frozen: the row's own is shown.
     expect(closedHeld.find((row) => row.rowId === 'a').item).toEqual({ title: 'Item A', image: '/media/a.png', input: 'app:item-a', action: 'Open' });
     expect(closedHeld.find((row) => row.rowId === 'o')).toMatchObject({ state: 'off', item: { title: 'Off' } });
+    // An item that is on with nothing to play reads as on with no value, as the legacy history reads it.
+    expect(legacyHeld.find((row) => row.rowId === 'n')).toMatchObject({ state: 'on', item: { title: 'Note' } });
+    expect(closedHeld.find((row) => row.rowId === 'n')).toEqual(legacyHeld.find((row) => row.rowId === 'n'));
     expect(await service.heldValues(ids)).toEqual(await (heldReads = 'legacy', service.heldValues(ids)));
     expect(events('agenda.held.diff')).toEqual([]);
     expect(events('agenda.held.same').length).toBeGreaterThan(0);

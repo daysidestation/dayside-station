@@ -381,6 +381,8 @@ export class YamlAgendaHousekeeping {
       seriesModel: this.seriesModel ? this.seriesContext({ householdId, result, log }) : null,
       householdFiles: this.householdFiles({ householdId, stepId, result, archiveAt, log }),
       exists: (rel) => Boolean(getStats(resolve(rel))),
+      /** Whether another step is recorded completed (done or noop) in the ledger, for a step that must follow it. */
+      completed: (id) => Boolean(this.readLedger(root).steps[id]),
       /** Entries directly under `rel`: [{name, directory}]; [] when it does not exist. */
       list: (rel) => entriesOf(resolve(rel)).map((entry) => ({ name: entry.name, directory: entry.isDirectory() })),
       /** A YAML file, strictly: a malformed file throws, a missing one is null. */
