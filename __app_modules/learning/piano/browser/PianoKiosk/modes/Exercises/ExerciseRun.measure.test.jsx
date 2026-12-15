@@ -279,7 +279,7 @@ import { flushSync } from 'react-dom';
 import ExerciseRun from './ExerciseRun.jsx';
 import LearnLab from '../SheetMusic/LearnLab.jsx';
 import ScorePassage from './ScorePassage.jsx';
-import ExerciseNotation from './ExerciseNotation.jsx';
+import ExerciseNotation, { ExercisePreview } from './ExerciseNotation.jsx';
 import { MusicXmlRenderer } from '../../../../../../../__capabilities/music-notation/browser/renderers/MusicXmlRenderer.jsx';
 import { loadAskSources } from '../../../ask/askResolution.js';
 import { __setNotes, __getNotes } from '../../PianoMidiContext.jsx';
@@ -416,6 +416,16 @@ window.__stage = {
     await new Promise((resolve) => setTimeout(resolve, 40));
     const at = Date.now();
     window.__stage.renderLive(new Map(midis.map((m) => [m, { velocity: 1, timestamp: at }])));
+  },
+  /**
+   * The exercise browser's preview card, at the size the browser gives it: a
+   * notation card in a fixed box. The unordered half of the bank previews on
+   * the sequence staff here.
+   */
+  mountPreview({ instance, width = 560, height = 240 }) {
+    root = createRoot(host());
+    flushSync(() => root.render(h('div', { className: 'piano-exercises__notation-card', style: { width: width + 'px', height: height + 'px', boxSizing: 'border-box' } },
+      h(ExercisePreview, { instance }))));
   },
   /** The engraver alone: the geometry every score assertion above rests on. */
   mountEngraver({ musicXml }) {
@@ -964,8 +974,8 @@ describe('the exercise run, per tier, in a real layout engine at 1280x800', () =
     // `aspect x row height` on a `container-type: size` wrapper, so the derived
     // height can never exceed the row and be cropped by the card's
     // `overflow: hidden`. No committed test asserted any of this before.
-    expect(await probe.prop('.piano-exercise-run__sequence', '--staff-aspect'),
-      'the host did not publish the staff aspect the cap is computed from').not.toBe('');
+    expect(await probe.prop('.sequence-staff', '--staff-aspect'),
+      'the staff did not publish the aspect the cap is computed from').not.toBe('');
     // The cap governs the BORDER box (`box-sizing: border-box`), so that is the
     // number it must hold for. Asserting `contentHeight` here would be the loose
     // check — slack by exactly the 6px of chrome the card carries, which is the
@@ -1016,7 +1026,7 @@ describe('the exercise run, per tier, in a real layout engine at 1280x800', () =
 
     const container = await probe.one('.piano-exercise-run__sequence');
     const staff = await probe.one('.sequence-staff');
-    const aspect = Number(await probe.prop('.piano-exercise-run__sequence', '--staff-aspect'));
+    const aspect = Number(await probe.prop('.sequence-staff', '--staff-aspect'));
     expect(Number.isFinite(aspect) && aspect > 0, 'the staff aspect was not published').toBe(true);
 
     const uncapped = container.width / aspect;
@@ -1159,6 +1169,283 @@ describe('the exercise run, per tier, in a real layout engine at 1280x800', () =
     expect(overlay.reachable, 'the count-in layer is swallowing taps meant for the run').toBe(false);
     expect(await probe.text()).toContain('Listen to the count-in.');
   });
+});
+
+/** The office screen the pile-up was reported on (2026-12-12). */
+const OFFICE_SCREEN = Object.freeze({ width: 1920, height: 1080 });
+/** The ticket's own ask: G major, right hand, two octaves up. */
+const G_MAJOR_TWO_OCTAVES = Object.freeze({
+  ...scaleInstance([67, 69, 71, 72, 74, 76, 78, 79, 81, 83, 84, 86, 88, 90, 91]),
+  id: 'scales/g-major@hands=1,span_octaves=2',
+  title: 'G major, right hand',
+  key: 'G',
+});
+
+/** Two octaves of G major from G3: the low half hangs three ledger lines under a treble staff. */
+const G_MAJOR_FROM_G3 = Object.freeze({
+  ...scaleInstance([55, 57, 59, 60, 62, 64, 66, 67, 69, 71, 72, 74, 76, 78, 79]),
+  id: 'scales/g-major@hands=1,span_octaves=2,low',
+  title: 'G major, right hand, from G3',
+  key: 'G',
+});
+/** A left-hand ask down to A1: two octaves of A minor descending on the bass staff. */
+const A_MINOR_LEFT_DOWN = Object.freeze({
+  ...scaleInstance([57, 55, 53, 52, 50, 48, 47, 45, 43, 41, 40, 38, 36, 35, 33]),
+  id: 'scales/a-minor@hands=1,span_octaves=2,direction=down,hand=left',
+  title: 'A minor, left hand, down',
+  key: 'C',
+  staff: 'bass',
+  events: [57, 55, 53, 52, 50, 48, 47, 45, 43, 41, 40, 38, 36, 35, 33]
+    .map((midi, i) => ({ id: `n${i + 1}`, value: 'quarter', notes: [{ midi, hand: 'left' }] })),
+});
+/**
+ * The one-octave C major staff as it measured before the box learned to grow
+ * (1920x1200, real Chromium): the paper card and the eight noteheads' centres.
+ * An ask that fits the old box must not change.
+ */
+const C_MAJOR_1920X1200 = Object.freeze({
+  staff: { width: 1880, height: 717.22 },
+  heads: [
+    [372.71, 777.09],
+    [566.67, 739.38],
+    [760.64, 701.66],
+    [954.61, 663.95],
+    [1148.58, 626.23],
+    [1342.55, 588.51],
+    [1536.52, 550.80],
+    [1730.49, 513.08],
+  ],
+});
+
+describe('the sequence staff holds every note it is handed, in real Chromium', () => {
+  async function mount(instance, viewport, ask) {
+    await openStage(css, js, viewport);
+    await page.evaluate(PROBE);
+    await page.evaluate((arg) => window.__stage.mountRun(arg), {
+      instance, props: { tier: 2, ask, intent: 'practice', practiceMode: 'free' },
+    });
+    await page.waitForFunction((needle) => document.body.innerText.includes(needle), FREE_READY, { timeout: 30_000 });
+  }
+
+  async function expectEveryHeadShown(label) {
+    const svg = await probe.one('.action-staff__notation-svg');
+    const paper = await probe.one('.sequence-staff');
+    const row = await probe.one('.piano-exercise-run__sequence');
+    const heads = await probe.all('.action-staff__note');
+    expect(heads.length).toBeGreaterThan(0);
+    for (const head of heads) {
+      expect(inside(head, svg), `${label}: notehead ${head.midi} ${say(head)} is outside the staff's visible box ${say(svg)}`).toBe(true);
+      expect(inside(head, paper), `${label}: notehead ${head.midi} ${say(head)} is off the paper ${say(paper)}`).toBe(true);
+    }
+    expect(inside(paper, row), `${label}: the staff ${say(paper)} overflows its row ${say(row)}`).toBe(true);
+    return { heads, paper };
+  }
+
+  for (const [name, viewport] of [['1920x1200', GROOVE_KIOSK], ['1920x1080', OFFICE_SCREEN]]) {
+    it(`two octaves of G major up to G6 shows every note at ${name}`, async () => {
+      await mount(G_MAJOR_TWO_OCTAVES, viewport, 'Play G major, right hand.');
+      await expectEveryHeadShown(`G4-G6 at ${name}`);
+      if (process.env.GHOST_SHOT_DIR) await page.screenshot({ path: `${process.env.GHOST_SHOT_DIR}/g4-g6-${name}.png` });
+      expectNoPageErrors();
+    }, 60000);
+
+    it(`notes hanging below the staff are not cropped at ${name}`, async () => {
+      await mount(G_MAJOR_FROM_G3, viewport, 'Play G major from G3, right hand.');
+      await expectEveryHeadShown(`G3-G5 at ${name}`);
+      if (process.env.GHOST_SHOT_DIR) await page.screenshot({ path: `${process.env.GHOST_SHOT_DIR}/g3-g5-${name}.png` });
+      await mount(A_MINOR_LEFT_DOWN, viewport, 'Play A minor down, left hand.');
+      await expectEveryHeadShown(`A3-A1 left hand at ${name}`);
+      if (process.env.GHOST_SHOT_DIR) await page.screenshot({ path: `${process.env.GHOST_SHOT_DIR}/a3-a1-left-${name}.png` });
+      expectNoPageErrors();
+    }, 90000);
+  }
+
+  for (const [name, viewport] of [['1920x1200', GROOVE_KIOSK], ['1920x1080', OFFICE_SCREEN]]) {
+    it(`the keys stage's reinforcement staff (KeysAsk) holds its notes at ${name}`, async () => {
+      for (const [label, instance] of [['treble dyad', TREBLE_DYAD], ['bass dyad', BASS_DYAD]]) {
+        await openStage(css, js, viewport);
+        await page.evaluate(PROBE);
+        await page.evaluate((arg) => window.__stage.mountRun(arg), {
+          instance, props: { tier: 1, ask: 'Play both lit keys together.', intent: 'practice', practiceMode: 'free' },
+        });
+        await page.waitForFunction((needle) => document.body.innerText.includes(needle), FREE_READY, { timeout: 30_000 });
+        const svg = await probe.one('.action-staff__notation-svg');
+        const card = await probe.one('.keys-ask__staff');
+        const heads = await probe.all('.action-staff__note');
+        expect(heads.length).toBe(2);
+        for (const head of heads) {
+          expect(inside(head, svg), `${label} at ${name}: notehead ${head.midi} ${say(head)} is outside ${say(svg)}`).toBe(true);
+        }
+        expect(inside(await probe.one('.sequence-staff'), card), `${label} at ${name}: the staff overflows its card`).toBe(true);
+        if (process.env.GHOST_SHOT_DIR) await page.screenshot({ path: `${process.env.GHOST_SHOT_DIR}/keysask-${label.replace(' ', '-')}-${name}.png` });
+      }
+      expectNoPageErrors();
+    }, 90000);
+
+    it(`the exercise browser's preview (ExercisePreview) holds a chord above the staff at ${name}`, async () => {
+      // E5, C6, E6: the top head three ledger lines up — past the old box.
+      const highChord = Object.freeze({
+        ...TREBLE_DYAD,
+        id: 'chords/high@test',
+        events: [{ id: 'c1', value: 'quarter', notes: [76, 84, 88].map((midi) => ({ midi, hand: 'right' })) }],
+      });
+      await openStage(css, js, viewport);
+      await page.evaluate(PROBE);
+      await page.evaluate((instance) => window.__stage.mountPreview({ instance }), highChord);
+      await page.waitForSelector('.sequence-staff .action-staff__note');
+      const svg = await probe.one('.action-staff__notation-svg');
+      const card = await probe.one('.piano-exercises__notation-card');
+      const paper = await probe.one('.sequence-staff');
+      const heads = await probe.all('.action-staff__note');
+      expect(heads.length).toBe(3);
+      for (const head of heads) {
+        expect(inside(head, svg), `preview at ${name}: notehead ${head.midi} ${say(head)} is outside ${say(svg)}`).toBe(true);
+      }
+      expect(inside(paper, card), `preview at ${name}: the staff ${say(paper)} overflows its card ${say(card)}`).toBe(true);
+      if (process.env.GHOST_SHOT_DIR) await page.screenshot({ path: `${process.env.GHOST_SHOT_DIR}/preview-high-chord-${name}.png`, clip: { x: card.left - 10, y: card.top - 10, width: card.width + 20, height: card.height + 20 } });
+      expectNoPageErrors();
+    }, 60000);
+  }
+
+  it('one octave of C major is drawn as it was', async () => {
+    await mount(SCALE, GROOVE_KIOSK, 'Play C major, right hand.');
+    const { heads, paper } = await expectEveryHeadShown('C major');
+    if (process.env.GHOST_SHOT_DIR) await page.screenshot({ path: `${process.env.GHOST_SHOT_DIR}/c-major-1920x1200.png` });
+    if (process.env.PIANO_MEASURE_GEOMETRY) {
+      process.stdout.write(`C_MAJOR ${JSON.stringify({ staff: { width: paper.width, height: paper.height }, heads: heads.map((h) => [h.cx, h.cy]) })}\n`);
+    }
+    expect(paper.width).toBeCloseTo(C_MAJOR_1920X1200.staff.width, 0);
+    expect(paper.height).toBeCloseTo(C_MAJOR_1920X1200.staff.height, 0);
+    expect(heads).toHaveLength(C_MAJOR_1920X1200.heads.length);
+    heads.forEach((head, i) => {
+      expect(Math.abs(head.cx - C_MAJOR_1920X1200.heads[i][0]), `head ${i} moved sideways`).toBeLessThan(1);
+      expect(Math.abs(head.cy - C_MAJOR_1920X1200.heads[i][1]), `head ${i} moved up or down`).toBeLessThan(1);
+    });
+  }, 60000);
+});
+
+describe('wrong notes on the staff, in real Chromium at 1920x1200 and 1920x1080', () => {
+  // 2026-12-12, a match gate's scale: every wrong key stayed on the staff, so
+  // a child hunting for a note (and leaning on the keys) piled red heads and
+  // ledger lines into columns beside the notes. The staff shows the mistake
+  // just made, until the next note answers it; the Wrong count keeps the rest.
+  it('tier 2 shows one wrong note at a time: hunting for a note does not pile up the staff', async () => {
+    await openStage(css, js, GROOVE_KIOSK);
+    await page.evaluate(PROBE);
+    await page.evaluate((arg) => window.__stage.mountRun(arg), {
+      instance: SCALE, props: { tier: 2, ask: 'Play C major, right hand.', intent: 'practice', practiceMode: 'free' },
+    });
+    await page.waitForFunction((needle) => document.body.innerText.includes(needle), FREE_READY, { timeout: 30_000 });
+    await probe.press(60);
+    // Hunting for D: four wrong keys one at a time, then a palm on three.
+    for (const midi of [57, 59, 61, 64]) await probe.press(midi);
+    await probe.hold([52, 53, 55]);
+    await probe.hold([]);
+    await probe.press(63);
+    const shots = process.env.GHOST_SHOT_DIR;
+    if (shots) await page.screenshot({ path: `${shots}/pileup-after-wrongs.png` });
+    const wrongs = await probe.all('.sequence-note-wrong-verdict');
+    expect(wrongs.map((w) => w.midi), 'the staff kept more than the mistake just made').toEqual(['63']);
+    const style = await probe.prop('.sequence-note-wrong-verdict', 'fill');
+    expect(style, 'a recorded wrong note is drawn half there').toBe('rgb(200, 40, 40)');
+    // The right note answers it: the ghost goes, the tally keeps the count.
+    await probe.press(62);
+    if (shots) await page.screenshot({ path: `${shots}/pileup-after-right.png` });
+    expect(await probe.count('.sequence-note-wrong-verdict')).toBe(0);
+    expectNoPageErrors();
+  }, 60000);
+
+  it('the ticket\'s case, two octaves of G major at 1920x1080: one ghost while hunting, none after', async () => {
+    await openStage(css, js, OFFICE_SCREEN);
+    await page.evaluate(PROBE);
+    await page.evaluate((arg) => window.__stage.mountRun(arg), {
+      instance: G_MAJOR_TWO_OCTAVES, props: { tier: 2, ask: 'Play G major, right hand.', intent: 'practice', practiceMode: 'free' },
+    });
+    await page.waitForFunction((needle) => document.body.innerText.includes(needle), FREE_READY, { timeout: 30_000 });
+    await probe.press(67);
+    await probe.press(69);
+    // Hunting for B: wrong keys one at a time, a palm, and a last A#.
+    for (const midi of [72, 74, 64, 65]) await probe.press(midi);
+    await probe.hold([60, 62, 64, 65]);
+    await probe.hold([]);
+    await probe.press(70);
+    const shots = process.env.GHOST_SHOT_DIR;
+    if (shots) await page.screenshot({ path: `${shots}/g-major-1920x1080-hunting.png` });
+    const wrongs = await probe.all('.sequence-note-wrong-verdict');
+    expect(wrongs.map((w) => w.midi), 'the staff kept more than the mistake just made').toEqual(['70']);
+    const staff = await probe.one('.sequence-staff');
+    expect(inside(wrongs[0], staff), `the ghost ${say(wrongs[0])} is off the staff ${say(staff)}`).toBe(true);
+    await probe.press(71);
+    await probe.press(72);
+    if (shots) await page.screenshot({ path: `${shots}/g-major-1920x1080-after-right.png` });
+    expect(await probe.count('.sequence-note-wrong-verdict')).toBe(0);
+    expectNoPageErrors();
+  }, 60000);
+
+  // A wrong note far outside the ask must not move the music. With the cursor
+  // on G4, a G6 is four ledger lines up and a G2 far below the treble staff —
+  // both past the ask's box, both inside the judge's two-octave window. The
+  // box and the aspect stay the ask's own; the far note is pinned at the
+  // box's edge in its column as a solid red marker, and the footer's red key
+  // names it.
+  for (const [name, viewport] of [['1920x1200', GROOVE_KIOSK], ['1920x1080', OFFICE_SCREEN]]) {
+    it(`a wrong note far outside the ask is pinned at the edge, and the staff does not move, at ${name}`, async () => {
+      await openStage(css, js, viewport);
+      await page.evaluate(PROBE);
+      await page.evaluate((arg) => window.__stage.mountRun(arg), {
+        instance: SCALE, props: { tier: 2, ask: 'Play C major, right hand.', intent: 'practice', practiceMode: 'free' },
+      });
+      await page.waitForFunction((needle) => document.body.innerText.includes(needle), FREE_READY, { timeout: 30_000 });
+      for (const midi of [60, 62, 64, 65]) await probe.press(midi);
+      const shots = process.env.GHOST_SHOT_DIR;
+      if (shots) await page.screenshot({ path: `${shots}/c-major-plain-${name}.png` });
+      const frame = () => page.evaluate(() => ({
+        viewBox: document.querySelector('.action-staff__notation-svg').getAttribute('viewBox'),
+        aspect: getComputedStyle(document.querySelector('.sequence-staff')).getPropertyValue('--staff-aspect').trim(),
+        heads: [...document.querySelectorAll('.action-staff__note')].map((h) => {
+          const r = h.getBoundingClientRect();
+          return `${r.x.toFixed(1)},${r.y.toFixed(1)},${r.width.toFixed(1)}`;
+        }).join(' '),
+      }));
+      const plain = await frame();
+      expect(plain.aspect).not.toBe('');
+      const expectPinned = async (midi, direction, fill, label) => {
+        expect(await frame(), `${label}: the staff moved for a wrong note`).toEqual(plain);
+        const markers = await probe.all('.sequence-staff__ghost-marker');
+        expect(markers.map((m) => m.midi), label).toEqual([String(midi)]);
+        expect(await probe.prop('.sequence-staff__ghost-marker', 'fill'), label).toBe(fill);
+        const lane = await probe.one('.sequence-staff__cursor');
+        const m = markers[0];
+        const apart = m.left >= lane.right || m.right <= lane.left
+          || m.top >= lane.bottom || m.bottom <= lane.top;
+        expect(apart, `${label}: the marker ${say(m)} touches the cursor lane ${say(lane)}`).toBe(true);
+        expect(await page.evaluate(() => document.querySelector('.sequence-staff__ghost-marker').dataset.direction)).toBe(direction);
+        const svg = await probe.one('.action-staff__notation-svg');
+        const paper = await probe.one('.sequence-staff');
+        expect(inside(markers[0], svg), `${label}: the marker ${say(markers[0])} is outside the staff's box ${say(svg)}`).toBe(true);
+        expect(inside(markers[0], paper), `${label}: the marker ${say(markers[0])} is off the paper ${say(paper)}`).toBe(true);
+        expect(await probe.count('.sequence-staff__ghost-ledger'), `${label}: a ledger ladder was drawn`).toBe(0);
+      };
+      await probe.hold([91]);
+      // Judged on note-on, so even while held this is the recorded wrong — red,
+      // exactly as a near held key is drawn in this run. (An unjudged live
+      // ghost's marker takes the ghost's ink: SvgSequenceStaff.test.jsx.)
+      await expectPinned(91, 'up', 'rgb(200, 40, 40)', `held G6 at ${name}`);
+      if (shots) await page.screenshot({ path: `${shots}/far-ghost-g6-held-${name}.png` });
+      await probe.hold([]);
+      await expectPinned(91, 'up', 'rgb(200, 40, 40)', `recorded G6 at ${name}`);
+      if (shots) await page.screenshot({ path: `${shots}/far-ghost-g6-recorded-${name}.png` });
+      await probe.press(43);
+      await expectPinned(43, 'down', 'rgb(200, 40, 40)', `recorded G2 at ${name}`);
+      if (shots) await page.screenshot({ path: `${shots}/far-ghost-g2-recorded-${name}.png` });
+      // The right note answers it; nothing was ever moved, so nothing moves back.
+      await probe.press(67);
+      expect(await probe.count('.sequence-staff__ghost-marker')).toBe(0);
+      const after = await frame();
+      expect([after.viewBox, after.aspect]).toEqual([plain.viewBox, plain.aspect]);
+      expectNoPageErrors();
+    }, 60000);
+  }
 });
 
 /* -------------------------------------------------------------------------- */
@@ -1923,7 +2210,7 @@ describe('the engraved stage paints a timed run\'s record, in real abcjs', () =>
     // floated off to the right of it: it overlaps the beat horizontally.
     expect(ghost.left, `the ghost ${say(ghost)} is not in its beat's column ${say(lapsed)}`).toBeLessThan(lapsed.right);
     expect(ghost.right, `the ghost ${say(ghost)} is not in its beat's column ${say(lapsed)}`).toBeGreaterThan(lapsed.left);
-    expect(await probe.prop('.exercise-notation__ghost.is-wrong ellipse', 'fill')).toBe('rgba(200, 40, 40, 0.8)');
+    expect(await probe.prop('.exercise-notation__ghost.is-wrong ellipse', 'fill')).toBe('rgb(200, 40, 40)');
     // The lane at the cursor is dimmed: this beat's window is shut.
     expect(await probe.count('.exercise-notation__cursor.is-window-closed')).toBe(1);
     await page.screenshot({ path: '/tmp/timed-record-notation.png' });

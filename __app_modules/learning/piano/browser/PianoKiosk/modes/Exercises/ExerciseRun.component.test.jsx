@@ -20,6 +20,8 @@ const cuedRequirement = ({ passScore }) => withPassScore({ mode: 'cued', passSco
 
 const h = vi.hoisted(() => ({
   activeNotes: new Map(),
+  // Every `verdicts` the run hands the sequence staff, render by render.
+  staffVerdicts: [],
   // The raw MIDI tap (control changes): `h.cc(controller, value)` sends one.
   raws: new Set(),
   cc(controller, value) { for (const listener of this.raws) listener({ data: new Uint8Array([0xb0, controller, value]) }); },
@@ -116,12 +118,12 @@ vi.mock('./KeysAsk.jsx', () => ({
     />
   ),
 }));
-// The renderer is doubled; `sequenceStaffViewBox` is NOT — the run uses it to
-// size the staff's box, and a stubbed ratio would let a real sizing mistake
-// through while the test kept measuring the stub's.
+// The renderer is doubled; everything else the module exports stays real.
 vi.mock("../../../../../../../__capabilities/music-notation/browser/renderers/SvgSequenceStaff.jsx", async (importOriginal) => ({
   ...(await importOriginal()),
-  SvgSequenceStaff: (props) => (
+  SvgSequenceStaff: (props) => {
+    h.staffVerdicts.push(props.verdicts);
+    return (
     <div
       data-testid="sequence-staff"
       // No `data-wrong`: the real component takes no `wrongMidi` prop any
@@ -133,7 +135,8 @@ vi.mock("../../../../../../../__capabilities/music-notation/browser/renderers/Sv
       data-accidental={props.accidental}
       data-notes={JSON.stringify(props.notes)}
     />
-  ),
+    );
+  },
 }));
 vi.mock('../../../ask/askSchema.js', async (importOriginal) => {
   const actual = await importOriginal();
@@ -228,6 +231,23 @@ describe('ExerciseRun shared assessment wiring', () => {
     await screen.findByText('Play the first note to begin.');
     press(view, props, midi);
   };
+
+  // A free run's staff record is projected for the cursor; rebuilding it on
+  // every parent render handed the staff a new map each time, and the staff
+  // re-laid every column for nothing.
+  it('hands the staff the same record across renders that change neither the record nor the cursor', async () => {
+    const props = { instance: subject(), score: null, intent: 'practice', practiceMode: 'free', onExit: vi.fn(), onPassed: vi.fn() };
+    const view = render(<ExerciseRun {...props} />);
+    await screen.findByText('Play the first note to begin.');
+    press(view, props, 60);
+    await waitFor(() => expect(screen.getByTestId('sequence-staff')).toHaveAttribute('data-cursor', '1'));
+    h.staffVerdicts.length = 0;
+    act(() => { view.rerender(<ExerciseRun {...props} />); });
+    act(() => { view.rerender(<ExerciseRun {...props} />); });
+    expect(h.staffVerdicts.length).toBeGreaterThanOrEqual(2);
+    expect(h.staffVerdicts.at(-1)).toBeInstanceOf(Map);
+    expect(new Set(h.staffVerdicts).size, 'the staff got a new record on a render that changed nothing').toBe(1);
+  });
 
   it('keeps one assessment runtime across note-on and note-off rerenders', async () => {
     const props = { instance: subject(), score: null, intent: 'practice', practiceMode: 'free', onExit: vi.fn(), onPassed: vi.fn() };

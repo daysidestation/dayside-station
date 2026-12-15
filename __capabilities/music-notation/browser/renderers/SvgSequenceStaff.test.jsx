@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render } from '@testing-library/react';
 import { SvgSequenceStaff, classifyHeldPitch, sequenceStaffViewBox } from "./SvgSequenceStaff.jsx";
+import { ACCIDENTAL_WIDTH, GHOST_INK, NOTEHEAD_RX } from "./staffGlyphs.jsx";
 
 // jsdom sees SVG STRUCTURE, never layout: element counts, classes, and the
 // `data-` attributes the component publishes so vertical truth is assertable
@@ -408,11 +409,16 @@ describe('SvgSequenceStaff', () => {
     });
 
     it('reads the ghost on the CHOSEN clef too', () => {
-      const active = new Map([[65, { velocity: 80 }]]);
+      const active = new Map([[64, { velocity: 80 }]]);
       const { container } = render(
         <SvgSequenceStaff notes={notes(60, 62)} clef="bass" cursorIndex={0} activeNotes={active} />
       );
-      expect(lineOffsets(container, '.sequence-note-wrong-ghost')).toEqual([13]); // F4 on bass
+      expect(lineOffsets(container, '.sequence-note-wrong-ghost')).toEqual([12]); // E4 on bass
+      // One step higher, F4's head would poke over the box: pinned as a marker.
+      const far = render(
+        <SvgSequenceStaff notes={notes(60, 62)} clef="bass" cursorIndex={0} activeNotes={new Map([[65, { velocity: 80 }]])} />
+      ).container;
+      expect(far.querySelector('.sequence-staff__ghost-marker[data-midi="65"]').getAttribute('data-direction')).toBe('up');
     });
 
     it('stands near the cursor column so the child can compare', () => {
@@ -438,6 +444,75 @@ describe('SvgSequenceStaff', () => {
       expect(acc).toBeTruthy();
       expect(acc.querySelector('text')).toBeNull();
       expect(acc.querySelectorAll('path, line').length).toBeGreaterThan(0);
+    });
+
+    // 2026-12-12: a D# ghost beside an owed D drew its sharp straight over
+    // the D's notehead — the ghost stands only GHOST_DX right of the column,
+    // and its accidental was hung off the ghost's own head. A ghost is a note
+    // in that column, so its accidental stands left of the column, as a
+    // chord's does.
+    it.each([
+      ['a live ghost', { activeNotes: new Map([[63, { velocity: 80 }]]) }],
+      ['a recorded wrong', { verdicts: new Map([[1, new Map([[63, { state: 'wrong', midi: 63 }]])]]) }],
+    ])('%s keeps its accidental clear of the owed notehead', (_label, props) => {
+      const { container } = render(
+        <SvgSequenceStaff notes={notes(60, 62, 64)} cursorIndex={1} {...props} />
+      );
+      const acc = container.querySelector('.sequence-staff__ghost-accidental');
+      const accX = Number(acc.getAttribute('transform').match(/translate\(([-\d.]+)/)[1]);
+      const owed = container.querySelector('[data-sequence-index="1"] .action-staff__note');
+      const owedLeft = Number(owed.getAttribute('cx')) - NOTEHEAD_RX;
+      expect(accX + ACCIDENTAL_WIDTH / 2).toBeLessThanOrEqual(owedLeft);
+    });
+
+    // A ledger line is not ink a ghost's accidental can collide with: the
+    // sharp sits over the ledger's stub, as an engraver's does. Counting it
+    // nudged the played middle C about three units left (and back on release)
+    // for a plain D# ghost beside an owed D in C major.
+    it.each([
+      ['a live ghost', { activeNotes: new Map([[63, { velocity: 80 }]]) }],
+      ['a recorded wrong', { verdicts: new Map([[1, new Map([[63, { state: 'wrong', midi: 63 }]])]]) }],
+    ])('%s beside an owed D after middle C moves no column', (_label, props) => {
+      const { container } = render(
+        <SvgSequenceStaff notes={notes(60, 62, 64)} cursorIndex={1} {...props} />
+      );
+      const plain = render(<SvgSequenceStaff notes={notes(60, 62, 64)} cursorIndex={1} />).container;
+      for (const index of [0, 1, 2]) {
+        const cx = (root) => root.querySelector(`[data-sequence-index="${index}"] .action-staff__note`).getAttribute('cx');
+        expect(cx(container), `column ${index}`).toBe(cx(plain));
+      }
+    });
+
+    // The tight chromatic case: the owed note carries an accidental of its
+    // own near the ghost's height, so the ghost's accidental must stand one
+    // column further left — and at the house column pitch that ran it into
+    // the PREVIOUS note (a D# ghost for an owed C#, after a D). The played
+    // notes behind the cursor make room instead.
+    it.each([
+      ['a live ghost', { activeNotes: new Map([[63, { velocity: 80 }]]) }],
+      ['a recorded wrong', { verdicts: new Map([[2, new Map([[63, { state: 'wrong', midi: 63 }]])]]) }],
+    ])('%s with an accidental beside an owed accidental clears the previous note', (_label, props) => {
+      const { container } = render(
+        <SvgSequenceStaff notes={notes(64, 62, 61, 64)} cursorIndex={2} {...props} />
+      );
+      const xOf = (el) => Number(el.getAttribute('transform').match(/translate\(([-\d.]+)/)[1]);
+      const ghostAcc = container.querySelector('.sequence-staff__ghost-accidental');
+      const ghostLeft = xOf(ghostAcc) - ACCIDENTAL_WIDTH / 2;
+      const ghostRight = xOf(ghostAcc) + ACCIDENTAL_WIDTH / 2;
+      const owedAcc = container.querySelector('[data-sequence-index="2"] .action-staff__accidental');
+      expect(ghostRight).toBeLessThanOrEqual(xOf(owedAcc) - ACCIDENTAL_WIDTH / 2);
+      const prev = container.querySelector('[data-sequence-index="1"]');
+      const prevRight = Math.max(
+        ...[...prev.querySelectorAll('.action-staff__note')].map((h) => Number(h.getAttribute('cx')) + NOTEHEAD_RX),
+        ...[...prev.querySelectorAll('.action-staff__stem')].map((l) => Math.max(Number(l.getAttribute('x1')), Number(l.getAttribute('x2')))),
+      );
+      expect(ghostLeft).toBeGreaterThanOrEqual(prevRight);
+      // The owed note and the music ahead of it stay where they were.
+      const plain = render(<SvgSequenceStaff notes={notes(64, 62, 61, 64)} cursorIndex={2} />).container;
+      for (const index of [2, 3]) {
+        const cx = (root) => root.querySelector(`[data-sequence-index="${index}"] .action-staff__note`).getAttribute('cx');
+        expect(cx(container)).toBe(cx(plain));
+      }
     });
 
     it('carries no stem of its own', () => {
@@ -913,5 +988,130 @@ describe('SvgSequenceStaff — painting recorded verdicts', () => {
     expect(open.container.querySelector('.sequence-staff__cursor').classList.contains('is-window-open')).toBe(true);
     const plain = render(<SvgSequenceStaff notes={notes(60, 62)} cursorIndex={0} />);
     expect(plain.container.querySelector('.sequence-staff__cursor').getAttribute('class')).toBe('sequence-staff__cursor');
+  });
+});
+
+// 2026-12-14: two octaves of G major up to G6 lost its top notes — the box was
+// a fixed 132 units tall, room for two ledger lines either side, and the paper
+// card's `overflow: hidden` ate the rest while the row had room to spare. The
+// box now spans the ink it is handed; an ask that fit before is unchanged.
+describe('SvgSequenceStaff — the box follows its notes', () => {
+  const box = (container) => container.querySelector('.action-staff__notation-svg')
+    .getAttribute('viewBox').split(' ').map(Number);
+  const LINE = 14;
+  const RY = 6.5;
+  // In the default box the bottom line sits at 94 (38 of room above the top line).
+  const yOf = (position) => 94 - position * (LINE / 2);
+  const G4_G6 = [67, 69, 71, 72, 74, 76, 78, 79, 81, 83, 84, 86, 88, 90, 91];
+  const A3_A1 = [57, 55, 53, 52, 50, 48, 47, 45, 43, 41, 40, 38, 36, 35, 33];
+
+  it('one octave of C major keeps the box it always had', () => {
+    const { container } = render(<SvgSequenceStaff notes={notes(60, 62, 64, 65, 67, 69, 71, 72)} />);
+    const [x, y, , h] = box(container);
+    expect([x, y, h]).toEqual([0, 0, 132]);
+  });
+
+  it('grows upward to hold G6, four ledger lines above a treble staff', () => {
+    const { container } = render(<SvgSequenceStaff notes={notes(...G4_G6)} clef="treble" keySignature="G" />);
+    const [, y, , h] = box(container);
+    const g6 = Number(container.querySelector('.action-staff__note[data-midi="91"]').getAttribute('cy'));
+    expect(g6).toBeCloseTo(yOf(16));
+    expect(y).toBeLessThanOrEqual(g6 - RY - 2);
+    expect(y + h).toBe(132);
+  });
+
+  it('grows downward to hold A1, three ledger lines under a bass staff', () => {
+    const { container } = render(<SvgSequenceStaff notes={notes(...A3_A1)} clef="bass" />);
+    const [, y, , h] = box(container);
+    const a1 = Number(container.querySelector('.action-staff__note[data-midi="33"]').getAttribute('cy'));
+    expect(y).toBe(0);
+    expect(y + h).toBeGreaterThanOrEqual(a1 + RY + 2);
+  });
+
+  it('the size a host asks for is the box the staff draws', () => {
+    for (const [midis, opts] of [[G4_G6, { clef: 'treble', keySignature: 'G' }], [A3_A1, { clef: 'bass' }], [[60, 64, 67], {}]]) {
+      const { container } = render(<SvgSequenceStaff notes={notes(...midis)} {...opts} />);
+      const [, , w, h] = box(container);
+      const asked = sequenceStaffViewBox(midis.length, { ...opts, notes: notes(...midis) });
+      expect([asked.width, asked.height]).toEqual([w, h]);
+      expect(container.querySelector('.sequence-staff').style.aspectRatio.replace(/\s/g, '')).toBe(`${w}/${h}`);
+    }
+  });
+
+  // A wrong note far outside the ask must not move the music: growing the box
+  // for it shrank the whole staff 20-30% on one wrong key, and pulsed it on a
+  // far held key. The box follows the ask only; a ghost that would fall
+  // outside it is pinned at the band's edge, in its own column, as a solid red
+  // up or down marker. The red key on the keyboard footer names the pitch.
+  const C_ASK = notes(60, 62, 64);
+  const aspectOf = (container) => container.querySelector('.sequence-staff').style.getPropertyValue('--staff-aspect');
+  const plainRender = () => render(<SvgSequenceStaff notes={C_ASK} cursorIndex={1} />).container;
+  const markerPoints = (marker) => marker.getAttribute('points').trim().split(/\s+/)
+    .map((pair) => pair.split(',').map(Number));
+  it.each([
+    ['a held G6', { activeNotes: new Map([[91, { velocity: 80 }]]) }, 91, 'up'],
+    ['a recorded G6', { verdicts: new Map([[1, new Map([[91, { state: 'wrong', midi: 91 }]])]]) }, 91, 'up'],
+    ['a held F#2', { activeNotes: new Map([[42, { velocity: 80 }]]) }, 42, 'down'],
+    ['a recorded G2', { verdicts: new Map([[1, new Map([[43, { state: 'wrong', midi: 43 }]])]]) }, 43, 'down'],
+  ])('%s keeps the box and the aspect, and is pinned at the edge as a marker', (_label, props, midi, direction) => {
+    const { container } = render(<SvgSequenceStaff notes={C_ASK} cursorIndex={1} {...props} />);
+    const plain = plainRender();
+    expect(box(container)).toEqual(box(plain));
+    expect(aspectOf(container)).toBe(aspectOf(plain));
+    expect(aspectOf(container)).not.toBe('');
+    // No head, no ledger ladder, no accidental — the marker alone.
+    expect(container.querySelector(`[data-midi="${midi}"]:is(.sequence-note-wrong-ghost, .sequence-note-wrong-verdict)`)).toBeNull();
+    expect(container.querySelector('.sequence-staff__ghost-ledger')).toBeNull();
+    expect(container.querySelector('.sequence-staff__ghost-accidental')).toBeNull();
+    const marker = container.querySelector(`.sequence-staff__ghost-marker[data-midi="${midi}"]`);
+    expect(marker).toBeTruthy();
+    expect(marker.getAttribute('data-direction')).toBe(direction);
+    // A held key is "you are here" and takes the live ghost's ink; a recorded
+    // wrong is the verdict's red.
+    expect(marker.getAttribute('fill')).toBe(_label.startsWith('a held') ? GHOST_INK.head.fill : 'rgb(200, 40, 40)');
+    // Clear of the cursor lane — stroke and all — by about two units.
+    const lane = container.querySelector('.sequence-staff__cursor');
+    const [lx, ly, lw, lh] = ['x', 'y', 'width', 'height'].map((a) => Number(lane.getAttribute(a)));
+    const mx = markerPoints(marker).map(([px]) => px);
+    const my = markerPoints(marker).map(([, py]) => py);
+    const STROKE = 0.5;
+    const apart = Math.min(...mx) >= lx + lw + STROKE + 2 || Math.max(...mx) <= lx - STROKE - 2
+      || Math.min(...my) >= ly + lh + STROKE + 2 || Math.max(...my) <= ly - STROKE - 2;
+    expect(apart, `marker ${marker.getAttribute('points')} touches the lane ${[lx, ly, lw, lh]}`).toBe(true);
+    const [, y, , h] = box(container);
+    const points = markerPoints(marker);
+    for (const [, py] of points) {
+      expect(py).toBeGreaterThanOrEqual(y);
+      expect(py).toBeLessThanOrEqual(y + h);
+    }
+    // In its own column: beside the owed D, before the E ahead of it.
+    const xs = points.map(([px]) => px);
+    const owedX = Number(container.querySelector('[data-sequence-index="1"] .action-staff__note').getAttribute('cx'));
+    const nextX = Number(container.querySelector('[data-sequence-index="2"] .action-staff__note').getAttribute('cx'));
+    expect(Math.min(...xs)).toBeGreaterThan(owedX);
+    expect(Math.max(...xs)).toBeLessThan(nextX);
+    // The apex points the way the pitch lies.
+    const apex = direction === 'up' ? Math.min(...points.map(([, py]) => py)) : Math.max(...points.map(([, py]) => py));
+    expect(points.filter(([, py]) => py === apex)).toHaveLength(1);
+    // And no column moved for it.
+    for (const index of [0, 1, 2]) {
+      const cx = (root) => root.querySelector(`[data-sequence-index="${index}"] .action-staff__note`).getAttribute('cx');
+      expect(cx(container)).toBe(cx(plain));
+    }
+  });
+
+  it('a ghost the box already holds is drawn as a ghost, not a marker', () => {
+    const { container } = render(
+      <SvgSequenceStaff notes={C_ASK} cursorIndex={1} activeNotes={new Map([[63, { velocity: 80 }]])} />
+    );
+    expect(container.querySelector('.sequence-note-wrong-ghost[data-midi="63"]')).toBeTruthy();
+    expect(container.querySelector('.sequence-staff__ghost-marker')).toBeNull();
+    expect(box(container)).toEqual(box(plainRender()));
+  });
+
+  it('publishes the aspect of the box it draws as --staff-aspect', () => {
+    const { container } = render(<SvgSequenceStaff notes={C_ASK} cursorIndex={1} />);
+    const [, , w, h] = box(container);
+    expect(Number(aspectOf(container))).toBeCloseTo(w / h, 6);
   });
 });

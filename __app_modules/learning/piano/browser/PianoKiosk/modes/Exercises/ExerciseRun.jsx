@@ -24,12 +24,12 @@ import DrillProgress, { DrillPlacard } from './DrillProgress.jsx';
 import { deckSets, deckProjection, deckWindow } from './deckProgress.js';
 import ExerciseNotation from './ExerciseNotation.jsx';
 import { timedRunPresentation } from './timedRunPresentation.js';
-import { assessmentVerdicts, verdictSummary, timedRunSummary, roundScore } from '../../../performance/timedVerdicts.js';
+import { assessmentVerdicts, liveWrongVerdicts, verdictSummary, timedRunSummary, roundScore } from '../../../performance/timedVerdicts.js';
 import { timedTarget, timedWindowMs } from '../../../performance/timedJudge.js';
 import KeysAsk from './KeysAsk.jsx';
 import ScorePassage from './ScorePassage.jsx';
 import { titleFromScoreId } from '../SheetMusic/scoreTitle.js';
-import { SvgSequenceStaff, sequenceStaffViewBox } from "../../../../../../../__capabilities/music-notation/browser/renderers/SvgSequenceStaff.jsx";
+import { SvgSequenceStaff } from "../../../../../../../__capabilities/music-notation/browser/renderers/SvgSequenceStaff.jsx";
 import { prepareExerciseAssessment } from './assessment.js';
 import { resolveExerciseRunAccess } from './authorization.js';
 import {
@@ -1004,14 +1004,18 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
 
   const timed = snapshot.matcher === 'timed';
   /**
-   * THE RECORD, for every renderer of a timed run. The staff used to judge for
+   * THE RECORD, for every renderer of a judged run. The staff used to judge for
    * itself — green whenever the held key matched the clock cursor's note, and
    * the cursor sits on a note until the next onset — so a child up to a whole
    * beat late saw green while the grader charged them. Renderers now paint only
-   * what the judge recorded. Memoized on the snapshot, which changes identity
-   * only when the runtime publishes, so the 50 ms clock tick does not rebuild it.
+   * what the judge recorded: the engraved score this whole record, the staves
+   * its projection `staffRecord` below (only the wrong note worth showing now).
+   * Memoized on the snapshot, which changes identity only when the runtime
+   * publishes, so the 50 ms clock tick does not rebuild it.
    */
   const verdicts = useMemo(() => assessmentVerdicts(snapshot), [snapshot]);
+  /** `staffRecord`'s cache: it needs the cursor, which only exists past the early returns. */
+  const staffRecordCache = useRef(null);
   const liveTally = useMemo(() => verdictSummary(snapshot), [snapshot]);
   const presentationNow = snapshot.paused && Number.isFinite(snapshot.pausedAt)
     ? snapshot.pausedAt : Math.max(clockNow, Date.now());
@@ -1948,6 +1952,24 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
   const visualCursor = timed
     ? { index: timeline.phase === 'countdown' || timeline.phase === 'prepared' ? -1 : timeline.expectedCursor, reason: 'clock' }
     : visualCursorFor(askEvents, eventIndex, snapshot.status);
+  /**
+   * What the drawn staves paint: the record with only the mistake just made
+   * left in it (`liveWrongVerdicts`), cleared by the next right note or by the
+   * cursor moving past its beat. Every wrong key stayed on the staff
+   * otherwise, and a child hunting for a note piled red heads beside it. The
+   * engraved score keeps the whole record — it marks owed notes, not pitches.
+   * Cached on the record and the cursor (a hook cannot sit past the early
+   * returns above, so the cache is a ref declared before them): a new map on
+   * every parent render made the staff re-lay every column for nothing.
+   */
+  const cachedStaffRecord = staffRecordCache.current;
+  const staffRecord = cachedStaffRecord && cachedStaffRecord.verdicts === verdicts
+    && cachedStaffRecord.snapshot === snapshot && cachedStaffRecord.cursor === visualCursor.index
+    ? cachedStaffRecord.record
+    : (staffRecordCache.current = {
+      verdicts, snapshot, cursor: visualCursor.index,
+      record: liveWrongVerdicts(verdicts, snapshot, { cursorIndex: visualCursor.index }),
+    }).record;
   const windowOpen = timed && timeline?.phase === 'running'
     ? timedWindowOpen(snapshot, visualCursor.index, Math.max(clockNow, Date.now()))
     : undefined;
@@ -2111,10 +2133,9 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
   const deckIndex = Math.min(Math.max(visualCursor.index, 0), Math.max(allStaffNotes.length - 1, 0));
   const staffNotes = stage === 'single-note' ? allStaffNotes.slice(deckIndex, deckIndex + 1) : allStaffNotes;
   const staffCursor = stage === 'single-note' ? 0 : visualCursor.index;
-  const staffViewBox = sequenceStaffViewBox(staffNotes.length, { keySignature });
   // The staff's verdicts are keyed by index into the notes it is HANDED, which
   // for a one-card stage is the card at `deckIndex`, not the whole deck.
-  const staffVerdicts = verdicts && stage === 'single-note' ? windowOfVerdicts(verdicts, deckIndex, 1) : verdicts;
+  const staffVerdicts = staffRecord && stage === 'single-note' ? windowOfVerdicts(staffRecord, deckIndex, 1) : staffRecord;
   const cued = selectedMode === 'cued';
   // Only the ordered stages carry a keyboard footer: KeysAsk brings its own
   // keyboard as its primary surface, and two pianos on one screen is a puzzle.
@@ -2375,7 +2396,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
             activeNotes={repHold ? new Map() : feedbackNotes}
             wrongMidi={repHold || countingDown ? null : heldWrongMidi}
             {...(verdicts ? {
-              verdicts: windowOfVerdicts(verdicts, repHold ? repHold.repOffset : visualCursor.index - keysWindow.cursorIndex, keysWindow.events.length),
+              verdicts: windowOfVerdicts(staffRecord, repHold ? repHold.repOffset : visualCursor.index - keysWindow.cursorIndex, keysWindow.events.length),
               windowOpen,
             } : {})}
             showStaff={askStaff}
@@ -2410,14 +2431,14 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
         )}
         {(stage === 'sequence' || stage === 'single-note') && (
           /* The staff carries its own aspect ratio (it depends on how many
-             notes the ask has), so the host's only job is to hand it a width
-             that cannot make it taller than the row. `--staff-aspect` is that
-             ratio; the sheet caps the width at `aspect × row height`, which is
+             notes the ask has, how far they reach, and any far wrong note on
+             show), and publishes it as `--staff-aspect` on itself; the host's
+             only job is to hand it a width that cannot make it taller than the
+             row. The sheet caps the width at `aspect × row height`, which is
              what keeps the stretched staff lines and the uniformly-scaled
              notation on top of each other. */
           <div
             className={`piano-exercise-run__sequence${stage === 'single-note' ? ' piano-exercise-run__single-note' : ''}`}
-            style={{ '--staff-aspect': staffViewBox.width / staffViewBox.height }}
           >
             {/* No `wrongMidi`: the staff reads hit/miss/ghost straight off
                 `activeNotes` in real time (SvgSequenceStaff's own contract),
@@ -2437,7 +2458,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
           </div>
         )}
         {stage === 'notation' && (
-          <ExerciseNotation activeNotes={feedbackNotes} instance={instance} eventIndex={visualCursor.index} wrong={isWrong} complete={phase === 'done' && passed} {...(verdicts ? { verdicts, windowOpen } : {})} />
+          <ExerciseNotation activeNotes={feedbackNotes} instance={instance} eventIndex={visualCursor.index} wrong={isWrong} complete={phase === 'done' && passed} {...(verdicts ? { verdicts: staffRecord, windowOpen } : {})} />
         )}
         {stage === 'score' && (
           /* The passage is BOTH the stage and the source of the ask: it engraves
