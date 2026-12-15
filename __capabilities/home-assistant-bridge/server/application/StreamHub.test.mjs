@@ -158,6 +158,25 @@ describe('StreamHub', () => {
     expect(ns(slow)).toEqual([1, 2]);
   });
 
+  it('stops a replay once a frame pushes the buffer past 1 MB, writing nothing to the ended response', () => {
+    hub.send(REFRESH, H); hub.send(REFRESH, H); hub.send(REFRESH, H);
+    const res = fakeRes();
+    const afterEnd = [];
+    // A real ServerResponse does not throw on a write after end: it emits an
+    // 'error' later, which nothing handles and which takes the process down.
+    res.write = function write(chunk) {
+      if (this.ended) { afterEnd.push(chunk); return false; }
+      this.chunks.push(chunk);
+      if (chunk.includes('event: refresh')) this.writableLength = 2 * 1024 * 1024;
+      return true;
+    };
+    hub.attach(res, { hid: 'home', pairingId: 'p1', lastEventId: 'E.0' });
+    expect(ns(res)).toEqual([1]);
+    expect(afterEnd).toEqual([]);
+    expect(res.ended).toBe(true);
+    expect(hub.isConnected('p1')).toBe(false);
+  });
+
   it('disconnect ends and drops every client of one pairing', () => {
     const a = fakeRes(); const a2 = fakeRes(); const b = fakeRes();
     hub.attach(a, { hid: 'home', pairingId: 'p1' });

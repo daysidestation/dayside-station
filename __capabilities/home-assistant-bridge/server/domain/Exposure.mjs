@@ -6,11 +6,14 @@
  * keys its entities on. Absent config exposes nothing.
  *
  * NFC values are canonicalized the way device-dispatch keys tags (separators
- * dropped, lowercase), so `04:A1` and `04a1` are one entity.
+ * dropped, lowercase), so `04:A1` and `04a1` are one entity. Voice values are
+ * canonicalized with device-dispatch's `voiceKeyword`, so `Play Jazz` and
+ * `play_jazz` are one entity.
  *
  * @module home-assistant-bridge/domain/Exposure
  */
 import { canonicalizeNfcUid } from '../../../device-dispatch/server/domain/nfcUid.mjs';
+import { voiceKeyword } from '../../../device-dispatch/server/domain/services/VoiceResolver.mjs';
 
 const SEP = '__';
 
@@ -39,6 +42,11 @@ function entries(list, field) {
   return list;
 }
 function triggerValue(type, value, field) {
+  if (type === 'voice') {
+    const keyword = voiceKeyword(value);
+    if (!keyword) throw invalid(`${field} is not a voice keyword`, field);
+    return keyword;
+  }
   if (type !== 'nfc') return value.toLowerCase();
   const uid = canonicalizeNfcUid(value);
   if (!uid) throw invalid(`${field} is not an nfc uid`, field);

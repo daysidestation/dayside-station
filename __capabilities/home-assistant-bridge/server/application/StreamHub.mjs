@@ -138,6 +138,9 @@ export class StreamHub {
   }
 
   #write(client, text) {
+    // A dropped client's response may have ended: writing to it emits an
+    // 'error' nothing handles, which takes the process down.
+    if (!this.#clients.has(client)) return;
     try {
       client.res.write(text);
     } catch {

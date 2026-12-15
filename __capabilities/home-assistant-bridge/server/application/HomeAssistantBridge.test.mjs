@@ -152,7 +152,7 @@ describe('HomeAssistantBridge.translateTriggerEvent', () => {
   it('matches a voice trigger by keyword, the form device-dispatch broadcasts', async () => {
     const { bridge } = make({ raw: { triggers: [{ location: 'kitchen', type: 'voice', value: 'Play Jazz', name: 'Jazz', outbound: true }] } });
     expect(await bridge.translateTriggerEvent('home', 'trigger:kitchen:voice', fired({ location: 'kitchen', modality: 'voice', value: 'play_jazz' })))
-      .toMatchObject({ uniqueId: 'trigger__kitchen__voice__play jazz', data: { value: 'play_jazz' } });
+      .toMatchObject({ uniqueId: 'trigger__kitchen__voice__play_jazz', data: { value: 'play_jazz' } });
   });
 
   it('still forwards a press from another transport', async () => {

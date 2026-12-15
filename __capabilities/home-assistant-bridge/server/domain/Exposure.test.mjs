@@ -46,6 +46,18 @@ describe('normalizeExposure', () => {
     expect(() => normalizeExposure({ triggers: [{ location: 'livingroom', type: 'nfc', value: ':-:', name: 'T' }] }))
       .toThrow(expect.objectContaining({ code: 'INVALID_EXPOSURE', field: 'triggers[0].value' }));
   });
+  it('canonicalizes a voice keyword the way device-dispatch keys it, so "Play Jazz" and "play_jazz" are one entity', () => {
+    const { triggers } = normalizeExposure({ triggers: [
+      { location: 'livingroom', type: 'voice', value: 'Play Jazz', name: 'A' },
+      { location: 'livingroom', type: 'voice', value: 'play_jazz', name: 'B' },
+    ] });
+    expect(triggers).toHaveLength(1);
+    expect(triggers[0]).toMatchObject({ value: 'play_jazz', uniqueId: 'trigger__livingroom__voice__play_jazz', name: 'A' });
+  });
+  it('refuses a voice keyword with no letters or digits', () => {
+    expect(() => normalizeExposure({ triggers: [{ location: 'livingroom', type: 'voice', value: '!!', name: 'A' }] }))
+      .toThrow(expect.objectContaining({ code: 'INVALID_EXPOSURE', field: 'triggers[0].value' }));
+  });
   it('names the field on a missing value', () => {
     expect(rejection(() => normalizeExposure({ gates: [{ id: 'g.one', name: 'One' }] }))).toMatchObject({ name: 'ValidationError', field: 'gates[0].subject.kind' });
   });
