@@ -13,6 +13,8 @@ public class TextStageRulesTest {
     @Test public void whichStageOpens() {
         assertEquals("phone 374: the cover on open, the text from its slot", TextStage.Open.COVER, TextStage.Rules.opening("scripture", null, false));
         assertEquals(TextStage.Open.COVER, TextStage.Rules.opening("hymn", "cover", false));
+        assertEquals("a song opens on its words, sung along to", TextStage.Open.TEXT, TextStage.Rules.opening("hymn", null, false));
+        assertEquals(TextStage.Open.TEXT, TextStage.Rules.onStart("hymn", null));
         assertEquals(TextStage.Open.COVER, TextStage.Rules.opening("", null, false));          // not a text item
         assertEquals(TextStage.Open.KEEP, TextStage.Rules.opening("scripture", null, true));    // next item of a queue: the stage that is up stays
     }

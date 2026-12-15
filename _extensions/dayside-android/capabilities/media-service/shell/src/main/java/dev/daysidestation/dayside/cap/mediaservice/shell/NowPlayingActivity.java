@@ -6980,7 +6980,7 @@ public class NowPlayingActivity extends Activity implements dev.daysidestation.d
 
     private void say(String line) {
         if (isFinishing() || isDestroyed()) return;
-        android.widget.Toast.makeText(this, line, android.widget.Toast.LENGTH_LONG).show();
+        QueueSnackbar.show(this, line, null);
     }
 
     /**

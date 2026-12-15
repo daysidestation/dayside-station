@@ -16,7 +16,6 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import dev.daysidestation.dayside.shellkit.DaysideTheme;
 import dev.daysidestation.dayside.shellkit.DaysideTheme.Radius;
@@ -325,10 +324,9 @@ public final class GroupKeepFlow {
                         .put("removeFinished", removeFinished != null && removeFinished.isChecked());
             } catch (Exception never) { return; }
             dialog.dismiss();
-            Toast.makeText(a, chosen.isEmpty() ? "Removing these from this phone" : "Keeping " + GroupKeepRules.noun(kind, chosen.size()) + "…",
-                    Toast.LENGTH_SHORT).show();
+            QueueSnackbar.show(a, chosen.isEmpty() ? "Removing these from this phone" : "Keeping " + GroupKeepRules.noun(kind, chosen.size()) + "…", null);
             java.util.function.Consumer<String> said = line -> {
-                if (!a.isFinishing() && !a.isDestroyed()) Toast.makeText(a, line, Toast.LENGTH_LONG).show();
+                if (!a.isFinishing() && !a.isDestroyed()) QueueSnackbar.show(a, line, null);
             };
             // Everything unchecked in Choose…: the group itself goes.
             if (chosen.isEmpty()) KeepStore.get(a).removeGroup(gid, said);

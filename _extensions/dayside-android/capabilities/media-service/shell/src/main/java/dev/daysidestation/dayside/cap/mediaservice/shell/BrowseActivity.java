@@ -30,7 +30,6 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import androidx.media3.common.MediaItem;
 import androidx.media3.session.MediaController;
@@ -2453,7 +2452,7 @@ public final class BrowseActivity extends Activity {
 
     /** @param wholeBook every part of the book, read from home when more than the loaded rows */
     private void markFinished(List<String> ids, boolean finished, String what, boolean ask, boolean wholeBook) {
-        if (ids.isEmpty()) { Toast.makeText(this, "Open the book's parts first", Toast.LENGTH_SHORT).show(); return; }
+        if (ids.isEmpty()) { QueueSnackbar.show(this, "Open the book's parts first", null); return; }
         Runnable run = () -> {
             action(finished ? "mark_finished" : "mark_unfinished");
             final int[] n0 = { 0 };
@@ -2472,7 +2471,7 @@ public final class BrowseActivity extends Activity {
                 final int done = n0[0];
                 main.post(() -> {
                     if (isFinishing()) return;
-                    Toast.makeText(this, said, Toast.LENGTH_SHORT).show();
+                    QueueSnackbar.show(this, said, null);
                     if (video()) { if (done <= 0) videoMarked(ids, !finished, placeBefore); }
                     else loadProgress();
                 });
@@ -2488,11 +2487,11 @@ public final class BrowseActivity extends Activity {
     private void addToYourPlaylists() {
         String cid = contentIdOf(parent);
         dev.daysidestation.dayside.shellkit.DrivingRadioSettings s = new dev.daysidestation.dayside.shellkit.DrivingRadioSettings(this);
-        if (s.isStaged(cid)) { Toast.makeText(this, "Already in Your playlists", Toast.LENGTH_SHORT).show(); return; }
+        if (s.isStaged(cid)) { QueueSnackbar.show(this, "Already in Your playlists", null); return; }
         s.stage(cid, title, kind.startsWith("playlist"));
         if (!art.isEmpty()) s.setArt(cid, art);
         action("add_to_playlists");
-        Toast.makeText(this, "Added to Your playlists", Toast.LENGTH_SHORT).show();
+        QueueSnackbar.show(this, "Added to Your playlists", null);
     }
 
     /**
@@ -4796,7 +4795,7 @@ public final class BrowseActivity extends Activity {
         if (videoLeafPage()) { play(self(), false, title, subtitle, art, null, 0); return; }
         String first = null;
         for (JSONObject r : rows) if (r.optString("id").startsWith("p:")) { first = r.optString("id"); break; }
-        if (first == null) { Toast.makeText(this, "Open the book's parts first", Toast.LENGTH_SHORT).show(); return; }
+        if (first == null) { QueueSnackbar.show(this, "Open the book's parts first", null); return; }
         play(first, false, title, subtitle, art, null, 0);
     }
 
@@ -5064,7 +5063,7 @@ public final class BrowseActivity extends Activity {
             float pull = dp(28) * (direction > 0 ? -1 : 1);
             column.animate().translationX(pull).setDuration(90).withEndAction(() -> column.animate().translationX(0).setDuration(160).start()).start();
             String word = MediaKind.edgeWord(kind, direction < 0);
-            Toast.makeText(this, word, Toast.LENGTH_SHORT).show();
+            QueueSnackbar.show(this, word, null);
             scroller.announceForAccessibility(word);
             return;
         }
@@ -5829,7 +5828,7 @@ public final class BrowseActivity extends Activity {
                 pageLoading = false;
                 if (a == null || !a.optBoolean("ok")) {
                     pendingHymn = null;   // the hymn's page did not come: nothing to scroll to
-                    Toast.makeText(this, dev.daysidestation.dayside.shellkit.FailureWords.line(causeOf(a, why)), Toast.LENGTH_SHORT).show();
+                    QueueSnackbar.show(this, dev.daysidestation.dayside.shellkit.FailureWords.line(causeOf(a, why)), null);
                     rows.add(more);
                     keyed.show(rows);
                     return;
@@ -6013,7 +6012,7 @@ public final class BrowseActivity extends Activity {
                 String whole = scripture ? TextRows.bookName(n) : n.optString("conference", "");
                 sheet.row(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_album, TextRows.keepWholeWords(whole),
                         () -> textList(n, list -> {
-                            if (list.isEmpty()) { Toast.makeText(this, "Can't find it now", Toast.LENGTH_SHORT).show(); return; }
+                            if (list.isEmpty()) { QueueSnackbar.show(this, "Can't find it now", null); return; }
                             action("keep_album");
                             KeepFlow.start(this, "c:" + list, whole);
                         }));
@@ -6031,7 +6030,7 @@ public final class BrowseActivity extends Activity {
         String name = scripture ? TextRows.bookName(n) : n.optString("conference", "");
         textList(n, list -> {
             if (isFinishing()) return;
-            if (list.isEmpty()) { Toast.makeText(this, scripture ? "Can't find its book now" : "Can't find its conference now", Toast.LENGTH_SHORT).show(); return; }
+            if (list.isEmpty()) { QueueSnackbar.show(this, scripture ? "Can't find its book now" : "Can't find its conference now", null); return; }
             open(this, "level", "c:" + list, scripture ? "scripture-book" : "series", name,
                     scripture ? n.optString("volumeTitle", "") : "", "");
         });
@@ -6059,15 +6058,15 @@ public final class BrowseActivity extends Activity {
             main.post(() -> {
                 if (isDestroyed()) return;
                 android.content.ClipboardManager clip = getSystemService(android.content.ClipboardManager.class);
-                if (copy.isEmpty() || clip == null) { Toast.makeText(this, TextWords.COPY_FAILED, Toast.LENGTH_SHORT).show(); return; }
+                if (copy.isEmpty() || clip == null) { QueueSnackbar.show(this, TextWords.COPY_FAILED, null); return; }
                 try {
                     clip.setPrimaryClip(android.content.ClipData.newPlainText(TextRows.title(n), copy));
                 } catch (SecurityException denied) {
-                    Toast.makeText(this, TextWords.COPY_FAILED, Toast.LENGTH_SHORT).show();
+                    QueueSnackbar.show(this, TextWords.COPY_FAILED, null);
                     return;
                 }
                 // Android 13 and later confirm a copy themselves (as Now playing's Copy).
-                if (android.os.Build.VERSION.SDK_INT < 33) Toast.makeText(this, TextWords.COPIED, Toast.LENGTH_SHORT).show();
+                if (android.os.Build.VERSION.SDK_INT < 33) QueueSnackbar.show(this, TextWords.COPIED, null);
             });
         });
     }
@@ -6085,7 +6084,7 @@ public final class BrowseActivity extends Activity {
             JSONObject page = p;
             main.post(() -> {
                 if (isFinishing()) return;
-                if (page == null) { Toast.makeText(this, "Can't find its " + which + " now", Toast.LENGTH_SHORT).show(); return; }
+                if (page == null) { QueueSnackbar.show(this, "Can't find its " + which + " now", null); return; }
                 open(this, "level", page.optString("id"), page.optString("kind"), page.optString("title"), "", "");
             });
         });
@@ -6128,7 +6127,7 @@ public final class BrowseActivity extends Activity {
             if (isDestroyed() || mine != pending) { playGuard.done(); return; }
             try { controller = mine.get(); then.accept(controller); }
             catch (Exception failed) {
-                Toast.makeText(this, "This phone's player didn't answer. Try again", Toast.LENGTH_SHORT).show();
+                QueueSnackbar.show(this, "This phone's player didn't answer. Try again", null);
                 // A start already shown on the mini player goes back to what played before.
                 dev.daysidestation.dayside.shellkit.NowPlayingNote.abandonStart(NowPlayingActivity.LOCAL, mediaId);
             }
@@ -6247,7 +6246,7 @@ public final class BrowseActivity extends Activity {
             else if (next) c.addMediaItem(c.getCurrentMediaItemIndex() + 1, item);
             else c.addMediaItem(item);
             // Nothing queued: it plays now, and says so (audit: it said "Plays next" and sat idle).
-            Toast.makeText(this, (empty ? "Playing: " : next ? "Plays next: " : "Added to the queue: ") + name, Toast.LENGTH_SHORT).show();
+            QueueSnackbar.show(this, (empty ? "Playing: " : next ? "Plays next: " : "Added to the queue: ") + name, null);
         });
     }
 

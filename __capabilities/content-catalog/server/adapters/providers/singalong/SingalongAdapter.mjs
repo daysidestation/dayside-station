@@ -70,6 +70,9 @@ function withNameMatch(item) {
  * ID format: singalong:{collection}/{number}
  * Examples: singalong:hymn/123, singalong:primary/1
  */
+/** A songbook's cover, by name in its folder, before its icon.svg. */
+const COVER_FILES = Object.freeze(['cover.jpg', 'cover.jpeg', 'cover.png', 'cover.webp']);
+
 export class SingalongAdapter {
   /**
    * `getItem(id, { strict: true })` answers null only for an item whose files
@@ -318,7 +321,7 @@ export class SingalongAdapter {
 
   /**
    * Resolve collection icon path on disk.
-   * Checks manifest `icon` field first, then convention `icon.svg`.
+   * Checks manifest `icon` field first, then the cover (`cover.jpg`), then convention `icon.svg`.
    * @param {string} collection - Collection name (e.g., 'hymn')
    * @returns {string|null} Absolute file path or null
    */
@@ -328,6 +331,11 @@ export class SingalongAdapter {
     if (manifest?.icon) {
       const explicit = path.join(collectionPath, manifest.icon);
       if (fileExists(explicit)) return explicit;
+    }
+    // A songbook's own cover (cover.jpg in its folder) is its picture: the album cover over its songs.
+    for (const name of COVER_FILES) {
+      const cover = path.join(collectionPath, name);
+      if (fileExists(cover)) return cover;
     }
     const convention = path.join(collectionPath, 'icon.svg');
     if (fileExists(convention)) return convention;

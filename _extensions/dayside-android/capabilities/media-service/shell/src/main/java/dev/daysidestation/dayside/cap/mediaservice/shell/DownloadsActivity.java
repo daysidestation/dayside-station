@@ -16,7 +16,6 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import dev.daysidestation.dayside.shellkit.Buttons;
 import dev.daysidestation.dayside.shellkit.DaysideTheme;
@@ -603,7 +602,7 @@ public final class DownloadsActivity extends Activity {
 
     private void say(String line) {
         if (isFinishing() || isDestroyed()) return;
-        Toast.makeText(this, line, Toast.LENGTH_LONG).show();
+        QueueSnackbar.show(this, line, null);
         fill();
     }
 

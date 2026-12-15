@@ -24,6 +24,16 @@ public class BrowseTreeTest {
         core.settings().set(Backend.BASE_URL, "https://kiosk.example");
     }
 
+    @Test public void aSongbookIsBrowsedWholeNotItsSongsOrOtherLevels() {
+        assertTrue(BrowseTree.isSongbook("singalong:hymn"));
+        assertTrue(BrowseTree.isSongbook("singalong:primary"));
+        assertFalse(BrowseTree.isSongbook("singalong:hymn/5"));
+        assertFalse(BrowseTree.isSongbook("singalong:"));
+        assertFalse(BrowseTree.isSongbook("plex:12"));
+        assertFalse(BrowseTree.isSongbook(null));
+        assertTrue(BrowseTree.SONGBOOK_TAKE >= 1000);
+    }
+
     @Test public void rootsComeFromTheSettingAndAreAllBrowsable() {
         List<MediaNode> roots = BrowseTree.roots("Recent=recent; Browse=catalog ;Music=plex:5");
         assertEquals(3, roots.size());

@@ -1252,7 +1252,9 @@ public final class MediaServiceCapability implements Capability {
         final String parent = Json.first(Json.str(request, "parent"), MediaId.ROOT);
         final MediaId id = MediaId.parse(parent);
         if (id.kind == MediaId.Kind.LEAF) throw new IllegalArgumentException("unknown media id");
-        final int pageSize = (Integer) core.settings().get(PAGE_SIZE);
+        // A songbook comes whole (412 hymns are 360 KB): its number field and its list never wait on a More page.
+        final int pageSize = id.kind == MediaId.Kind.CONTAINER && BrowseTree.isSongbook(id.contentId)
+                ? BrowseTree.SONGBOOK_TAKE : (Integer) core.settings().get(PAGE_SIZE);
         final String videoKind = VideoLevels.of(Json.str(request, "kind"));
         List<MediaNode> nodes;
         JSONObject textSummary = null;

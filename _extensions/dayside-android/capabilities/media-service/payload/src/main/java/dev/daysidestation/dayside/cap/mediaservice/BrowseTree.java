@@ -223,6 +223,14 @@ final class BrowseTree {
     static final String TEXT = "text:";
 
     /** Whether a content id is a level of home's text library, read by GET /text/browse rather than the list route. */
+    /** The most songs a songbook is asked for in one answer: all of any songbook. */
+    static final int SONGBOOK_TAKE = 1000;
+
+    /** A songbook ({@code singalong:hymn}, {@code singalong:primary}): browsed whole, never a page at a time. */
+    static boolean isSongbook(String contentId) {
+        return contentId != null && contentId.matches("^singalong:[^/:|]+$");
+    }
+
     static boolean isTextLevel(String contentId) {
         return contentId != null && contentId.startsWith(TEXT) && contentId.length() > TEXT.length();
     }

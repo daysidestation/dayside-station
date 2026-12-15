@@ -11,7 +11,6 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import dev.daysidestation.dayside.shellkit.AdaptiveGrid;
 import dev.daysidestation.dayside.shellkit.DaysideTheme;
@@ -156,8 +155,8 @@ final class DeviceShelf {
             final boolean ok = done;
             main.post(() -> {
                 if (activity.isFinishing()) return;
-                Toast.makeText(activity, ok ? (on ? "Pinned " : "Unpinned ") + tile.title
-                        : "Couldn't reach home to " + (on ? "pin " : "unpin ") + tile.title, Toast.LENGTH_SHORT).show();
+                QueueSnackbar.show(activity, ok ? (on ? "Pinned " : "Unpinned ") + tile.title
+                        : "Couldn't reach home to " + (on ? "pin " : "unpin ") + tile.title, null);
                 if (ok) refresh();
             });
         });
