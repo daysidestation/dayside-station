@@ -104,4 +104,14 @@ describe('SeriesColumns: the open dates read from the series files', () => {
     expect(first).toEqual(legacy()[0]);
     expect(second.displayStart).toBe('18:30');
   });
+
+  it('a closed date that keeps its legacy column still steps the rotations, so a later open date is not one step behind', async () => {
+    const closing = await occurrences.get({ householdId: 'h', occurrenceId: OccurrenceId.of('series-a', '2030-01-13') });
+    closing.markLaunched(new Date('2030-01-13T20:00:00Z'));
+    const on = LocalDate.parse('2030-01-14');
+    const snapshot = HeldRecord.from({ heldAt: '2030-01-14T11:00:00.000Z', heldOn: on.toString(), heldLate: false, items: [], participants: [], played: {} });
+    closing.close('held', { at: new Date('2030-01-14T11:00:00Z'), on, snapshot });
+    await occurrences.save({ householdId: 'h', occurrence: closing, expectedVersion: closing.version });
+    expect(withoutItemIds(await read())).toEqual(legacy());
+  });
 });

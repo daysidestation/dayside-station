@@ -835,6 +835,15 @@ export class AgendaProgramService {
     }
   }
 
+  /**
+   * Rewrite the open lists now, outside a planner save (a date's own change,
+   * a materializer switch): in the series lane, as keepCurrent and applyBatch
+   * write, so a concurrent planner save cannot interleave with it.
+   */
+  async rewriteLists(ids) {
+    return this.store.withSeriesLane(ids, () => this.writeLists({ ids, now: this.clock() }));
+  }
+
   /** Open columns as the writer reads them (the series files under the series flag). */
   async openColumns(input) {
     return typeof this.writer.openColumns === 'function' ? this.writer.openColumns(input) : input.columns;

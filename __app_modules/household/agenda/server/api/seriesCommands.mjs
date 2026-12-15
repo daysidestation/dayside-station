@@ -20,6 +20,7 @@ const DATE = /^\d{4}-\d\d-\d\d$/;
 const MAX_COMMANDS = 200;
 const BASES = ['template', 'empty'];
 // Refusals that mean "something changed or is taken", not "the request is malformed".
+const SETTING_ROLES = new Set(['sysadmin', 'parent']);
 const CONFLICT = new Set(['date_taken', 'occurrence_closed', 'undo_conflict', 'stale_version', 'already_undone', 'undo_of_undo', 'op_failed', 'undo_incomplete', 'section_not_empty', 'materializer_legacy', 'planned_in_program', 'sync_failed']);
 
 /** The materializer in force: `series` only when the flag says so exactly. */
@@ -107,6 +108,9 @@ export function installSeriesCommandRoutes({ router, householdId, commands, logg
   // Where open dates are read from (Phase 8 rollback, and back), as an admin action, never a hand edit.
   router.post('/settings/materializer', route(async ({ req, res, viewer }) => {
     if (typeof commands?.switchMaterializer?.execute !== 'function') throw httpError('not_found', 'Not available');
+    // A household setting: a parent or a sysadmin, never a gaming host.
+    const roles = [...(req.roles || []), ...(req.user?.roles || [])].map(String);
+    if (!roles.some((role) => SETTING_ROLES.has(role))) throw httpError('authorization_denied', 'A parent or a sysadmin may change this');
     const body = bodyFields(req.body ?? {}, ['materializer']);
     if (!['series', 'legacy'].includes(body.materializer)) {
       throw httpError('invalid_request', 'Invalid materializer', [{ field: 'materializer', message: 'series or legacy' }]);

@@ -89,19 +89,23 @@ beforeEach(async () => {
   const apply = new ApplyCommands({ series: seriesModel, occurrences, journal, clock, serialization, logger: quiet });
   app = express();
   app.use(express.json());
-  app.use((req, _res, next) => { req.user = { sub: 'parent-1', roles: ['parent'] }; next(); });
+  app.use((req, _res, next) => {
+    const roles = req.headers['x-test-roles'];
+    if (roles !== 'none') req.user = { sub: 'parent-1', roles: roles ? roles.split(',') : ['parent'] };
+    next();
+  });
   app.use(BASE, createAdminAgendasRouter({
     householdId: HOUSEHOLD, planning: {}, program: service, logger: quiet,
     seriesCommands: {
       materializer, apply, undo: new Undo({ series: seriesModel, occurrences, journal, serialization, applyCommands: apply }),
       knowsOp: async (opId) => (await journal.find(opId)).length > 0,
       accepts: dateOwnCommandCheck({ series: seriesModel, occurrences }),
-      changed: (scope) => service.writeLists({ ids: scope, now: clock() }),
+      changed: (scope) => service.rewriteLists(scope),
       switchMaterializer: new SwitchMaterializer({
         series: { activeIds: async () => ['series-a'] },
         sync: (input) => sync.execute(input),
         settings: { set: (input) => new YamlAgendaHousekeeping({ pathForHousehold, steps: [], clock, logger: { info: (event, data) => logs.push({ event, data }) } }).setSetting(input) },
-        rewrite: (input) => service.writeLists({ ids: input, now: clock() }),
+        rewrite: (input) => service.rewriteLists(input),
         logger: quiet,
       }),
     },
@@ -125,6 +129,8 @@ describe('a date\'s own change at the route', () => {
     expect(notAMeeting).toMatchObject({ status: 409, body: { code: 'planned_in_program' } });
     const wholeSeries = await post('/series-a/commands', { op_id: 'op-3', commands: [{ aggregate: 'series-a', type: 'renameSection', sectionId: 'main', title: 'x' }] });
     expect(wholeSeries).toMatchObject({ status: 409, body: { code: 'planned_in_program' } });
+    const sequenced = await post('/series-a/commands', { op_id: 'op-4', commands: [{ aggregate: 'series-a/2030-01-06-2', type: 'hide', itemId: 'item-a' }] });
+    expect(sequenced).toMatchObject({ status: 409, body: { code: 'planned_in_program' } });
     expect(listTitles()).toEqual(['Item A', 'Item B']);
   });
 
@@ -140,5 +146,15 @@ describe('a date\'s own change at the route', () => {
     expect(again.status).toBe(200);
     expect(listTitles()).toEqual(['Item B']);
     expect((await post('/settings/materializer', { materializer: 'other' })).status).toBe(422);
+  });
+
+  it('only a parent or a sysadmin may switch the materializer', async () => {
+    const as = (roles) => request(app).post(`${BASE}/settings/materializer`).set('x-test-roles', roles).send({ materializer: 'legacy' });
+    expect((await as('none')).status).toBe(401);
+    expect((await as('member')).status).toBe(403);
+    expect((await as('gaming-host')).status).toBe(403);
+    expect(readTextFromPath(path.join(home, 'agendas', 'config.yml'))).toContain('materializer: series');
+    expect((await as('parent')).status).toBe(200);
+    expect((await as('sysadmin')).status).toBe(200);
   });
 });

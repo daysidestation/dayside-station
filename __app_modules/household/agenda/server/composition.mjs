@@ -161,7 +161,7 @@ export function createAgendaRuntime({
     // through these commands (Phase 9 moves the rest).
     accepts: dateOwnCommandCheck({series: seriesModel, occurrences}),
     // A date's own change rewrites the written lists at once (sync, then write), so the TV shows it.
-    changed: (ids) => programRuntime.service.writeLists({ids, now: clock()}),
+    changed: (ids) => programRuntime.service.rewriteLists(ids),
     // The rollback (and its return) as an admin action: synced first when going to series, the
     // setting archived and logged, then every list rewritten at once.
     switchMaterializer: new SwitchMaterializer({
@@ -175,7 +175,7 @@ export function createAgendaRuntime({
       }},
       sync: (ids) => programRuntime.sync.execute(ids),
       settings: {set: (input) => new YamlAgendaHousekeeping({pathForHousehold, steps: [], clock, logger}).setSetting(input)},
-      rewrite: (ids) => programRuntime.service.writeLists({ids, now: clock()}),
+      rewrite: (ids) => programRuntime.service.rewriteLists(ids),
       logger,
     }),
   };

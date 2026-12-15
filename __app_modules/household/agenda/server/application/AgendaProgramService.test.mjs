@@ -849,3 +849,18 @@ describe('guests the people directory does not allow', () => {
     expect((await stored()).people.map((entry) => entry.person.id)).toEqual(['person-1']);
   }));
 });
+
+describe('rewriteLists (a date change, a materializer switch)', () => {
+  it('writes in the series lane, so a planner save cannot interleave with it', async () => {
+    const order = [];
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    service.writeLists = async () => { order.push('write:start'); await held; order.push('write:end'); };
+    const writing = service.rewriteLists(ids);
+    const saving = store.withSeriesLane(ids, async () => { order.push('save'); });
+    await Promise.resolve();
+    release();
+    await Promise.all([writing, saving]);
+    expect(order).toEqual(['write:start', 'write:end', 'save']);
+  });
+});

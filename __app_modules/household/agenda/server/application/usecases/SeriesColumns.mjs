@@ -19,8 +19,15 @@
  * held values, read as cursors (a repeating item starts fresh).
  */
 import { OccurrenceId } from '../../domain/ids.mjs';
+import { Occurrence } from '../../domain/entities/Occurrence.mjs';
 import { ResolveOccurrence } from './ResolveOccurrence.mjs';
 import { legacyShown, seriesShown } from './CompareOccurrences.mjs';
+
+/** A closed date's own facts (its picks, its hidden items) as if it were still open. */
+function asOpen(occurrence) {
+  const { closed, held, launchedAt, ...open } = occurrence.toPlain();
+  return Occurrence.fromPlain({ ...open, status: open.status === 'held' ? 'planned' : open.status });
+}
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -59,7 +66,10 @@ export class SeriesColumns {
         const repeats = (program.rows?.[rowId]?.rule?.kind ?? 'repeat') === 'repeat';
         played[rowId] = { value, cursor: repeats ? null : value };
       }
-      const resolved = this.resolver.resolveInOrder({ series: aggregate, occurrences, played, sequences });
+      // A closed date among these columns keeps its legacy column, which the program resolved as
+      // open; it is stepped through as open too, so the dates after it advance as the legacy ones do.
+      const stepped = occurrences.map((occurrence) => (occurrence.isClosed && occurrence.status !== 'skipped' ? asOpen(occurrence) : occurrence));
+      const resolved = this.resolver.resolveInOrder({ series: aggregate, occurrences: stepped, played, sequences });
       this.#reported.delete(`agenda.occurrence.series_stood_down|${ids.seriesId}|sync_failed|The last sync failed`);
       // Column by column: a date the series cannot show as the program does (a closed one) keeps its legacy column.
       return columns.map((column, index) => {
