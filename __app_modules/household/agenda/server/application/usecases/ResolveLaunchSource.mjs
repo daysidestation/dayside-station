@@ -31,6 +31,9 @@ export class ResolveLaunchSource {
       refuse('launch_not_found', 'Item unavailable');
     }
     await this.assertHost({entry, viewer});
+    if (entry.closed) {
+      refuse('agenda_not_launchable', 'This meeting is closed');
+    }
     if (!entry.launchable) {
       refuse('agenda_not_launchable', 'This meeting is not the current one');
     }

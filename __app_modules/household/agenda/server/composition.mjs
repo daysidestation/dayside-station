@@ -20,6 +20,14 @@ import {RunHousekeeping} from './application/usecases/RunHousekeeping.mjs';
 import {YamlAgendaHousekeeping} from './adapters/housekeeping/YamlAgendaHousekeeping.mjs';
 import {housekeepingSteps} from './adapters/housekeeping/steps/index.mjs';
 import {DirectoryGuests} from './adapters/housekeeping/DirectoryGuests.mjs';
+import {YamlOccurrenceRepository} from './adapters/yaml/YamlOccurrenceRepository.mjs';
+import {WrittenListSchedule} from './adapters/writtenList/WrittenListSchedule.mjs';
+import {WrittenListContents, WrittenListPresentation} from './adapters/writtenList/WrittenListContents.mjs';
+import {LedgerLaunchActivity} from './adapters/launchActivity/LedgerLaunchActivity.mjs';
+import {SeriesSerialization} from './application/SeriesSerialization.mjs';
+import {CloseDueOccurrences} from './application/usecases/CloseDueOccurrences.mjs';
+import {MarkOccurrenceLaunched} from './application/usecases/MarkOccurrenceLaunched.mjs';
+import {CompareHeldValues} from './application/usecases/CompareHeldValues.mjs';
 
 /** Used when the caller wires no content sequences: every `next` source is refused. */
 const noSequences = {
@@ -31,7 +39,7 @@ const noSequences = {
 /** The program model: one authored program per series, lists written per meeting date. */
 function createProgramRuntime({
   pathForHousehold, peopleDirectory, sequenceSource, clock, logger, ownership, playability, scheduler,
-  seriesRepository,
+  seriesRepository, occurrences,
 }) {
   if (!sequenceSource) {
     logger.warn?.('agenda.program.no_sequence_source', {reason: 'every "next" row will show as not playable'});
@@ -46,7 +54,9 @@ function createProgramRuntime({
   // The table marks content a source says is gone (cannot_play), as the daily job logs it.
   // The unplayable check's read deadline runs on the application scheduler.
   const after = scheduler ? (ms, task) => scheduler.after(ms, task) : null;
-  const service = new AgendaProgramService({store, writer, clock, logger, playability, after, seriesRepository});
+  // Dual write (Phase 6): each planner read compares its held values with the closed occurrences.
+  const heldComparison = new CompareHeldValues({occurrences, logger});
+  const service = new AgendaProgramService({store, writer, clock, logger, playability, after, seriesRepository, heldComparison});
   const migration = new ProgramMigration({store, writer, clock, logger});
   return {store, writer, service, migration};
 }
@@ -56,7 +66,7 @@ function createProgramRuntime({
  * household's `agenda.program_jobs`), so a dev backend on a shared data tree
  * writes nothing in the background. Returns { booted, stop, request } or null.
  */
-function startProgramJobs({enabled, scheduler, householdId, programRuntime, playability, clock, logger, pathForHousehold, ownership, itemTypes, people}) {
+function startProgramJobs({enabled, scheduler, householdId, programRuntime, playability, clock, logger, pathForHousehold, ownership, itemTypes, people, occurrences, closing}) {
   if (enabled !== true || !scheduler) {
     logger.info?.('agenda.program.jobs_off', {reason: enabled === true ? 'no scheduler' : 'program_jobs is not on'});
     return null;
@@ -69,6 +79,8 @@ function startProgramJobs({enabled, scheduler, householdId, programRuntime, play
       facts: {migrationSettledAtBoot: ownership ? ownership.settledAtBoot === true : true},
       // Steps that change program people write through the store, ask item types about their parameters, and create guests in the directory.
       programStore: programRuntime.store, itemTypes, people, listDigest: contentDigest,
+      // The backfill writes closed occurrences through their repository.
+      occurrences,
     }),
     logger,
   });
@@ -80,6 +92,7 @@ function startProgramJobs({enabled, scheduler, householdId, programRuntime, play
     logger,
     playability,
     housekeeping,
+    closing,
   });
   return jobs.start({scheduler});
 }
@@ -96,17 +109,22 @@ export function createAgendaRuntime({
   const householdId=configService.getDefaultHouseholdId();
   const pathForHousehold=id=>configService.getHouseholdPath('',id);
   const repository=new YamlAgendaRepository({pathForHousehold,listCodec,lanes:sharedAgendaWriteLanes,assertWritable:ownership?.assertAgendaWritable});
+  // Each meeting's own date file (Phase 6): launched, then closed held, skipped or lapsed.
+  const occurrences = new YamlOccurrenceRepository({pathForHousehold, assertWritable: ownership?.assertAgendaWritable});
+  const serialization = new SeriesSerialization();
   const programRuntime = createProgramRuntime({
     pathForHousehold, peopleDirectory, sequenceSource, clock, logger, ownership, playability, scheduler,
-    seriesRepository: repository,
+    seriesRepository: repository, occurrences,
   });
-  const launchStore=new YamlAgendaLaunchLedger({pathForHousehold});
+  const markLaunched = new MarkOccurrenceLaunched({occurrences, clock, logger, serialization});
+  // Until the launch context publishes ItemLaunched (Phase 9), the ledger reports each ready launch.
+  const launchStore=new YamlAgendaLaunchLedger({pathForHousehold, logger, onReady: (input) => markLaunched.execute(input)});
   const codec=new AgendaLaunchRefCodec();
   const authorized=viewer=>Boolean(viewer?.participant_id && viewer.householdId===householdId);
   const catalog = new ConsumerRegistryItemTypes({registry: consumerRegistry});
   const authorizeHost = async ({householdId: id, viewer}) => id === householdId && authorized(viewer);
   const launchSource = new ResolveLaunchSource({
-    items: new WrittenListItems({repository, programs: programRuntime.service}),
+    items: new WrittenListItems({repository, programs: programRuntime.service, occurrences}),
     catalog,
     directory: new PeopleDirectoryParticipants({directory: peopleDirectory}),
     resolveTarget: gaming.resolveTarget,
@@ -147,8 +165,22 @@ export function createAgendaRuntime({
     migration=new AgendaMigration({...configuration,store,repository,listCodec,clock,timezone:configService.getHouseholdTimezone(householdId),resolvePerson:person=>peopleDirectory.resolve({householdId,person}),validateActivities:createAgendaActivityValidator({provider:contextProvider,setupResolver})});
   }
   const migrationRouter=createAgendaMigrationRouter({householdId,migration,logger});
+  const closing = new CloseDueOccurrences({
+    schedule: new WrittenListSchedule({store: programRuntime.store}),
+    occurrences,
+    launchActivity: new LedgerLaunchActivity({ledger: launchStore}),
+    contents: new WrittenListContents({store: programRuntime.store}),
+    presentation: new WrittenListPresentation(),
+    directory: new PeopleDirectoryParticipants({directory: peopleDirectory}),
+    clock,
+    events: {publish: (event) => logger.info?.('agenda.event.published', event)},
+    logger,
+    serialization,
+  });
   const jobs = startProgramJobs({
     enabled: programJobs,
+    occurrences,
+    closing,
     scheduler,
     householdId,
     programRuntime,

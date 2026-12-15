@@ -232,7 +232,7 @@ export class AgendaProgramService {
    */
   constructor({
     store, writer, clock = () => new Date(), logger = console, playability = null, after = null,
-    seriesRepository = null,
+    seriesRepository = null, heldComparison = null,
   }) {
     if (!store || typeof writer?.writeOpen !== 'function') {
       throw new Error('AgendaProgramService requires a store and an occurrence writer');
@@ -243,6 +243,25 @@ export class AgendaProgramService {
     this.logger = logger;
     this.unplayable = new UnplayableInputs({ playability, clock, logger, after });
     this.seriesRepository = seriesRepository;
+    // The dual write's check (CompareHeldValues): the closed occurrences against what this service holds.
+    this.heldComparison = heldComparison;
+  }
+
+  /** Compare held values with the closed occurrences; a failure is logged and never fails the read. */
+  async compareHeld(ids, legacy) {
+    if (!this.heldComparison) {
+      return;
+    }
+    try {
+      await this.heldComparison.execute({ ...ids, legacy });
+    } catch (error) {
+      this.logger.warn?.('agenda.held.compare_failed', {
+        seriesId: ids.seriesId,
+        code: error.code ?? null,
+        field: error.field ?? null,
+        message: error.message,
+      });
+    }
   }
 
   /* ---------- reading ---------- */
@@ -955,6 +974,7 @@ export class AgendaProgramService {
 
     const start = from ?? addDays(current.date, -7 * HELD_COLUMNS_BEFORE);
     const storedState = await readHeldState({ store: this.store, ...ids, occurrences: program.occurrences });
+    await this.compareHeld(ids, storedState.held);
     const { state: heldState, pending } = await this.pendingHolds({
       ids, series, program, state: storedState, currentDate: current.date, now,
     });
@@ -1069,6 +1089,7 @@ export class AgendaProgramService {
   async heldValues({ householdId, seriesId }) {
     const { program } = await this.loadSeries({ householdId, seriesId });
     const state = await readHeldState({ store: this.store, householdId, seriesId, occurrences: program.occurrences });
+    await this.compareHeld({ householdId, seriesId }, state.held);
     return state.held;
   }
 }

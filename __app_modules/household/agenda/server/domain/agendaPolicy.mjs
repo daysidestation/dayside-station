@@ -13,3 +13,19 @@ export const ARCHIVE_RETENTION_DAYS = 30;
  * seconds; a minute keeps a stuck series to one pass a minute.
  */
 export const KEEP_REQUEST_INTERVAL_MS = 60 * 1000;
+
+/**
+ * How long past its closing time a date's close waits while one of its launches
+ * is still being started (S8). A game that runs past the rollover finishes well
+ * inside three hours; a begin that was abandoned mid-way must not keep the date
+ * open into the next day, so after this the date closes anyway.
+ */
+export const HOLD_DEFER_MAX_MS = 3 * 60 * 60 * 1000;
+
+/**
+ * A close that runs more than an hour after the date's closing time is marked
+ * `heldLate` (M3). The job wakes at the closing time and checks every quarter
+ * hour besides, so an hour late means the server was not running: what it
+ * froze is what the meeting would show then, not what it showed.
+ */
+export const HOLD_LATE_AFTER_MS = 60 * 60 * 1000;

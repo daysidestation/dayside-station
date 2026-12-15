@@ -223,3 +223,79 @@ describe('ProgramJobs.request when scheduling fails or repeats', () => {
     expect(logs.filter((entry) => entry.event === 'agenda.program.keep_requested')).toHaveLength(3);
   });
 });
+
+describe('ProgramJobs closing', () => {
+  function closingJobs({ now, results = [], keepFails = false, closeFails = false } = {}) {
+    const order = [];
+    const logs = [];
+    const scheduled = [];
+    const clock = { now };
+    const store = { listSeriesIds: async () => ['one'], readSeries: async () => ({ document: series }), listOccurrences: async () => [] };
+    const service = {
+      keepCurrent: async () => {
+        order.push('keep');
+        if (keepFails) throw new Error('keep broke');
+        return { current: { date: '2026-01-07' }, held: [], written: [] };
+      },
+    };
+    const closing = {
+      execute: async (ids) => {
+        order.push(`close:${ids.householdId}:${ids.seriesId}`);
+        if (closeFails) throw Object.assign(new Error('unreadable'), { code: 'invalid_document', field: 'one/20260107.yml' });
+        return results.shift() ?? { closed: [], deferred: [], waiting: [], nextClosesAt: null };
+      },
+    };
+    const logger = { info: (event, data) => logs.push({ event, data }), warn: (event, data) => logs.push({ event, data }), error: (event, data) => logs.push({ event, data }) };
+    const scheduler = {
+      after: (ms, task) => { const entry = { ms, task, cancelled: false }; scheduled.push(entry); return () => { entry.cancelled = true; }; },
+      every: () => () => {},
+    };
+    const jobs = new ProgramJobs({ householdId: 'h', store, service, logger, closing, clock: () => clock.now });
+    return { jobs, order, logs, scheduled, scheduler, clock };
+  }
+
+  it('closes due dates after the keep pass, on every pass, even when the keep is already done for the day', async () => {
+    const { jobs, order } = closingJobs({ now: new Date('2026-01-07T12:00:00Z') });
+    await jobs.run('boot');
+    await jobs.run('daily');
+    expect(order).toEqual(['keep', 'close:h:one', 'close:h:one']);
+  });
+
+  it('a failed keep pass still closes; a failed close is logged with its cause', async () => {
+    const { jobs, order, logs } = closingJobs({ now: new Date('2026-01-07T12:00:00Z'), keepFails: true, closeFails: true });
+    await jobs.run('boot');
+    expect(order).toEqual(['keep', 'close:h:one']);
+    expect(logs.find((line) => line.event === 'agenda.occurrence.close_failed').data).toMatchObject({ seriesId: 'one', code: 'invalid_document', field: 'one/20260107.yml' });
+  });
+
+  it('wakes at the next closing time, and keeps only the earliest wake', async () => {
+    const next = new Date('2026-01-08T03:00:00Z');
+    const later = new Date('2026-01-15T03:00:00Z');
+    const { jobs, scheduled, scheduler, order, logs, clock } = closingJobs({
+      now: new Date('2026-01-07T12:00:00Z'),
+      results: [{ closed: [], deferred: [], waiting: [], nextClosesAt: next }, { closed: [], deferred: [], waiting: [], nextClosesAt: later }],
+    });
+    await jobs.start({ scheduler }).booted;
+    const wakes = () => scheduled.filter((entry) => !entry.cancelled);
+    expect(wakes()).toHaveLength(1);
+    expect(wakes()[0].ms).toBe(next.getTime() - clock.now.getTime() + 1000);
+    await jobs.run('daily');
+    // A later closing time does not replace the earlier wake.
+    expect(wakes()).toHaveLength(1);
+    expect(wakes()[0].ms).toBe(next.getTime() - clock.now.getTime() + 1000);
+    clock.now = new Date(next.getTime() + 1000);
+    wakes()[0].task();
+    await jobs.running;
+    expect(order.at(-1)).toBe('close:h:one');
+    expect(logs.some((line) => line.event === 'agenda.program.keep' && line.data.reason === 'closing')).toBe(true);
+  });
+
+  it('logs a pass that closed or deferred something', async () => {
+    const { jobs, logs } = closingJobs({
+      now: new Date('2026-01-08T03:30:00Z'),
+      results: [{ closed: [{ occurrenceId: 'one/2026-01-07', outcome: 'lapsed', heldLate: false }], deferred: [], waiting: [], nextClosesAt: null }],
+    });
+    await jobs.run('boot');
+    expect(logs.find((line) => line.event === 'agenda.occurrence.close_pass').data).toMatchObject({ seriesId: 'one', reason: 'boot', closed: 1, deferred: [], waiting: [] });
+  });
+});

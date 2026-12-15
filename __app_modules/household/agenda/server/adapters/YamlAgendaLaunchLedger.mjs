@@ -1,7 +1,7 @@
 import path from "node:path";
 import { randomBytes, createHash } from "node:crypto";
 import yaml from "js-yaml";
-import { readTextFromPath, saveYamlToPathAtomic } from "#system/utils/FileIO.mjs";
+import { readDirectory, readTextFromPath, saveYamlToPathAtomic } from "#system/utils/FileIO.mjs";
 import { canonicalJson } from "../../../../../__capabilities/content-catalog/portable/participant-launch.mjs";
 import { sha256Text } from "#system/utils/sha256.mjs";
 const hashValue = (value) => sha256Text(canonicalJson(value));
@@ -73,9 +73,45 @@ class YamlAgendaLaunchLedger {
    * A `repository` argument is still accepted from older callers and ignored:
    * the ledger no longer shares the series lane (Phase 9 drops the argument).
    */
-  constructor({ pathForHousehold, save = saveYamlToPathAtomic }) {
+  /**
+   * `onReady({householdId, occurrenceId})` is told, once per launch, when a
+   * launch of an occurrence's item comes back ready (until Phase 9 publishes
+   * `ItemLaunched`). It is not awaited: a launch never waits on the agenda.
+   */
+  constructor({ pathForHousehold, save = saveYamlToPathAtomic, onReady = null, logger = console }) {
     if (typeof pathForHousehold !== "function") throw Error("Household path required");
-    Object.assign(this, { pathForHousehold, save });
+    Object.assign(this, { pathForHousehold, save, onReady, logger });
+  }
+  /** Whether a launch admitted under a scope id (a list's ledger folder) has no result yet. */
+  startedIn({ householdId, scopeId }) {
+    const folder = path.join(this.pathForHousehold(householdId), "agendas", "runtime", scopeId);
+    let names;
+    try {
+      names = readDirectory(folder).filter((name) => name.endsWith(".yml"));
+    } catch (error) {
+      if (error.code === "ENOENT") return false;
+      throw error;
+    }
+    for (const name of names) {
+      let doc;
+      try {
+        doc = yaml.load(readTextFromPath(path.join(folder, name)));
+      } catch {
+        continue;
+      }
+      if (doc?.launches && typeof doc.launches === "object" && Object.values(doc.launches).some((record) => record && !record.result)) return true;
+    }
+    return false;
+  }
+  /** Tell `onReady` about a launch that has just come back ready. */
+  reportReady(scopeKey) {
+    if (typeof this.onReady !== "function") return;
+    const [householdId, seriesId, scopedPlanId] = scope(scopeKey);
+    const occurrenceId = OccurrenceId.tryParse(scopedPlanId, { seriesId });
+    if (!occurrenceId) return;
+    Promise.resolve()
+      .then(() => this.onReady({ householdId, occurrenceId }))
+      .catch((error) => this.logger.warn?.("agenda.occurrence.mark_launched_failed", { occurrenceId: occurrenceId.toString(), code: error.code ?? null, message: error.message }));
   }
   file(key) {
     const [householdId, , planId, itemUid, action] = scope(key);
@@ -152,7 +188,8 @@ class YamlAgendaLaunchLedger {
     });
   }
   async complete({ scopeKey, launchId, executionKey, snapshotHash, result }) {
-    return this.locked(scopeKey, async () => {
+    let first = false;
+    const completed = await this.locked(scopeKey, async () => {
       const d = this.read(scopeKey), record = Object.hasOwn(d.launches, launchId) ? d.launches[launchId] : null;
       if (!record || record.executionKey !== executionKey || record.snapshot.snapshot_hash !== snapshotHash) fail("invalid_reservation", "Reservation mismatch");
       const proposed = { ...record, result: clone(result) };
@@ -161,9 +198,12 @@ class YamlAgendaLaunchLedger {
       if (!record.result) {
         record.result = clone(result);
         this.write(scopeKey, d);
+        first = true;
       }
       return clone(record.result);
     });
+    if (first && completed.kind === "ready") this.reportReady(scopeKey);
+    return completed;
   }
   async readRetained({ scopeKey, launchId }) {
     try {

@@ -28,7 +28,7 @@ describe('YamlAgendaHousekeeping', () => {
     write('junk/a.yml', 'a: 1\n');
     write('junk/deep/b.yml', 'b: 22\n');
     const { ran } = await runner([removeStep('2030-01-06-remove-junk', 'junk')]).runPending({ householdId: 'h' });
-    expect(ran).toEqual([{ stepId: '2030-01-06-remove-junk', outcome: 'done', archived: ['junk'], deleted: ['junk'], rewritten: [] }]);
+    expect(ran).toEqual([{ stepId: '2030-01-06-remove-junk', outcome: 'done', archived: ['junk'], deleted: ['junk'], rewritten: [], written: [] }]);
     expect(existsSync(path.join(root, 'junk'))).toBe(false);
     expect(readFileSync(path.join(root, '_archive/2030-01-06-remove-junk/junk/deep/b.yml'), 'utf8')).toBe('b: 22\n');
     expect(ledger().steps['2030-01-06-remove-junk']).toMatchObject({ outcome: 'done', counts: { archived: 1, deleted: 1, rewritten: 0 } });

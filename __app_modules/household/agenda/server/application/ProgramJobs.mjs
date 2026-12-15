@@ -10,11 +10,18 @@
  * runs off the request path; the job and commands are the only writers.
  * A series still on weekly plans is left alone. Nothing here throws into the
  * scheduler: every failure is logged for its series and the others go on.
+ *
+ * After each series' keep pass, `closing` (CloseDueOccurrences) closes its
+ * dates whose closing time has passed, on every pass (a close can wait for a
+ * launch or a content source), and the job wakes itself at the next closing
+ * time it reports, besides the quarter-hour check (S1).
  */
 import { rolloverDate } from '../../portable/occurrences.mjs';
 import { KEEP_REQUEST_INTERVAL_MS } from '../domain/agendaPolicy.mjs';
 
 const TICK_MS = 15 * 60 * 1000;
+// Wake a moment after a closing time, so the clock has surely passed it.
+const CLOSE_WAKE_MARGIN_MS = 1000;
 
 function itemsOf(plan) {
   return (plan.list?.sections || []).flatMap((section) => section.items || []);
@@ -25,7 +32,7 @@ export class ProgramJobs {
   /** `scheduler` may be given here or to `start`; `request` needs one. */
   constructor({
     householdId, store, service, clock = () => new Date(), logger = console, playability = null, housekeeping = null,
-    scheduler = null,
+    scheduler = null, closing = null,
   }) {
     if (!householdId || !store || typeof service?.keepCurrent !== 'function') {
       throw new Error('ProgramJobs requires a household, a program store and the program service');
@@ -37,6 +44,9 @@ export class ProgramJobs {
     this.logger = logger;
     this.playability = playability;
     this.housekeeping = housekeeping;
+    this.closing = closing;
+    // The one pending wake at the next closing time: {at, cancel}.
+    this.wake = null;
     // series id -> the rollover date it was last kept for
     this.keptFor = new Map();
     this.running = null;
@@ -53,9 +63,14 @@ export class ProgramJobs {
   start({ scheduler, tickMs = TICK_MS }) {
     this.scheduler = scheduler;
     const booted = this.run('boot');
-    const stop = scheduler.every(tickMs, () => {
+    const stopTicks = scheduler.every(tickMs, () => {
       this.run('daily');
     });
+    const stop = () => {
+      stopTicks?.();
+      this.wake?.cancel?.();
+      this.wake = null;
+    };
     this.logger.info?.('agenda.program.jobs_started', { tickMs });
     return { booted, stop, request: (ids) => this.request(ids) };
   }
@@ -148,19 +163,20 @@ export class ProgramJobs {
 
   async keepSeries({ seriesId, reason }) {
     const ids = { householdId: this.householdId, seriesId };
+    let active = false;
     try {
       const found = await this.store.readSeries(ids);
       const series = found?.document;
       if (series?.schema !== 'agenda-series/v2' || series.status !== 'active') {
         return;
       }
+      active = true;
       const day = rolloverDate({ now: this.clock(), calendar: series.calendar });
-      if (this.keptFor.get(seriesId) === day) {
-        return;
+      if (this.keptFor.get(seriesId) !== day) {
+        await this.keepTimed(ids, reason);
+        this.keptFor.set(seriesId, day);
+        await this.checkPlayable(ids);
       }
-      await this.keepTimed(ids, reason);
-      this.keptFor.set(seriesId, day);
-      await this.checkPlayable(ids);
     } catch (error) {
       this.logger.error?.('agenda.program.job_failed', {
         seriesId,
@@ -169,6 +185,59 @@ export class ProgramJobs {
         message: error.message,
       });
     }
+    if (active) {
+      await this.closeSeries(ids, reason);
+    }
+  }
+
+  /** Close the series' due dates; never throws. */
+  async closeSeries(ids, reason) {
+    if (!this.closing) {
+      return;
+    }
+    try {
+      const result = await this.closing.execute(ids);
+      if (result.closed.length || result.deferred.length || result.waiting.length) {
+        this.logger.info?.('agenda.occurrence.close_pass', {
+          seriesId: ids.seriesId,
+          reason,
+          closed: result.closed.length,
+          outcomes: result.closed,
+          deferred: result.deferred,
+          waiting: result.waiting,
+        });
+      }
+      this.wakeAt(result.nextClosesAt);
+    } catch (error) {
+      this.logger.error?.('agenda.occurrence.close_failed', {
+        seriesId: ids.seriesId,
+        reason,
+        code: error.code ?? null,
+        field: error.field ?? null,
+        message: error.message,
+      });
+    }
+  }
+
+  /** Wake for a pass just after `instant`, unless an earlier wake is still pending. */
+  wakeAt(instant) {
+    if (!instant || typeof this.scheduler?.after !== 'function') {
+      return;
+    }
+    const now = this.clock().getTime();
+    const at = instant.getTime();
+    if (this.wake && this.wake.at <= at && this.wake.at > now) {
+      return;
+    }
+    this.wake?.cancel?.();
+    const wake = { at };
+    wake.cancel = this.scheduler.after(Math.max(0, at - now) + CLOSE_WAKE_MARGIN_MS, () => {
+      if (this.wake === wake) {
+        this.wake = null;
+      }
+      this.run('closing');
+    });
+    this.wake = wake;
   }
 
   /**

@@ -61,14 +61,15 @@ export function launchEntryOf(plan, itemUid) {
 /**
  * The occurrence items source for ResolveLaunchSource while written lists are
  * the agenda's storage: an occurrence's list is launchable while its meeting is
- * the current one and its series is active.
+ * the current one, its series is active and the occurrence is not closed
+ * (`occurrences`, the IOccurrenceRepository, when wired).
  */
 export class WrittenListItems {
-  constructor({repository, programs = null}) {
+  constructor({repository, programs = null, occurrences = null}) {
     if (!repository?.readPlan || !repository?.readSeries) {
       throw new Error('Agenda repository required');
     }
-    Object.assign(this, {repository, programs});
+    Object.assign(this, {repository, programs, occurrences});
   }
 
   async read({householdId, occurrenceId, itemId}) {
@@ -82,7 +83,15 @@ export class WrittenListItems {
     if (!entry) {
       return null;
     }
-    return {...entry, launchable: await this.launchable(plan)};
+    const closed = await this.isClosed(householdId, occurrence);
+    return {...entry, closed, launchable: !closed && await this.launchable(plan)};
+  }
+
+  async isClosed(householdId, occurrenceId) {
+    if (!this.occurrences) {
+      return false;
+    }
+    return (await this.occurrences.get({householdId, occurrenceId})).isClosed;
   }
 
   async launchable(plan) {

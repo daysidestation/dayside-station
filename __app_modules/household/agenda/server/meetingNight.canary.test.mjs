@@ -8,6 +8,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { createMeetingNightRig } from './testing/meetingNightRig.mjs';
 import { AgendaContentId, OccurrenceId } from './domain/ids.mjs';
 import { toListItem } from '../../../../__capabilities/content-catalog/server/api/list.mjs';
+import { LocalDate } from './domain/value-objects/LocalDate.mjs';
 
 let rig;
 afterEach(() => rig?.cleanup());
@@ -158,5 +159,27 @@ describe('meeting night', () => {
     const row = (await rig.menu()).items[0];
     expect(row.participantLaunches).toBeUndefined();
     expect(toListItem(row).open).toBeTruthy();
+  });
+
+  it('a ready launch marks its occurrence launched in its own date file, so the date holds after a redeploy', async () => {
+    rig = await createMeetingNightRig({});
+    const row = (await rig.menu()).items[0];
+    expect((await rig.occurrenceRepository.get({ householdId: 'home', occurrenceId: rig.occurrence })).launchedAt).toBeNull();
+    await rig.begin({ row, intent: 'open', requestId: 'r1' });
+    await rig.launchesMarked();
+    const marked = await rig.occurrenceRepository.get({ householdId: 'home', occurrenceId: rig.occurrence });
+    expect(marked.launchedAt).not.toBeNull();
+    expect(marked.outcomeAtClose()).toBe('held');
+  });
+
+  it('a launch on a closed occurrence is refused', async () => {
+    rig = await createMeetingNightRig({});
+    const row = (await rig.menu()).items[0];
+    const occurrence = await rig.occurrenceRepository.get({ householdId: 'home', occurrenceId: rig.occurrence });
+    occurrence.close('lapsed', { at: new Date('2030-01-07T03:00:00Z'), on: LocalDate.parse('2030-01-07') });
+    await rig.occurrenceRepository.save({ householdId: 'home', occurrence, expectedVersion: occurrence.version });
+    await expect(rig.begin({ row, intent: 'open', requestId: 'r1' })).rejects.toMatchObject({ code: 'agenda_not_launchable', message: 'This meeting is closed' });
+    expect(rig.consumerState.begins).toBe(0);
+    expect(rig.ledgerLaunchIds()).toEqual([]);
   });
 });

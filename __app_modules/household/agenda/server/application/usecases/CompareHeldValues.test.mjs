@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+import { CompareHeldValues } from './CompareHeldValues.mjs';
+import { Occurrence } from '../../domain/entities/Occurrence.mjs';
+import { HeldRecord } from '../../domain/entities/HeldRecord.mjs';
+import { OccurrenceId } from '../../domain/ids.mjs';
+import { LocalDate } from '../../domain/value-objects/LocalDate.mjs';
+import { memoryOccurrences, recordingLogger } from '../../testing/occurrenceFakes.mjs';
+
+const ids = { householdId: 'home', seriesId: 'series-a' };
+
+function held(date, played) {
+  const occurrence = Occurrence.planned(OccurrenceId.of('series-a', date));
+  occurrence.markLaunched(new Date(`${date}T20:00:00Z`));
+  occurrence.close('held', {
+    at: new Date(`${date}T23:00:00Z`), on: LocalDate.parse(date),
+    snapshot: HeldRecord.from({ heldAt: `${date}T23:00:00Z`, heldOn: date, items: [], participants: [], played }),
+  });
+  return occurrence;
+}
+
+function rig() {
+  const occurrences = memoryOccurrences();
+  const logger = recordingLogger();
+  return { occurrences, logger, compare: new CompareHeldValues({ occurrences, logger }) };
+}
+
+describe('CompareHeldValues', () => {
+  it('the same held values log no diff', async () => {
+    const { occurrences, logger, compare } = rig();
+    occurrences.put(held('2030-01-06', { 'item-a': { value: 'song:1', cursor: 'song:1' } }));
+    occurrences.put(held('2030-01-13', { 'item-a': { value: 'song:2', cursor: 'song:2' }, 'item-b': { value: 'video:1', cursor: 'video:1' } }));
+    const result = await compare.execute({ ...ids, legacy: { 'item-a': 'song:2', 'item-b': 'video:1' } });
+    expect(result).toEqual({ same: true, missing: [], extra: [], changed: [] });
+    expect(logger.events('agenda.held.diff')).toEqual([]);
+  });
+
+  it('a date the old files hold but the occurrence lapsed shows as a diff, logged once', async () => {
+    const { occurrences, logger, compare } = rig();
+    occurrences.put(held('2030-01-06', { 'item-a': { value: 'song:1', cursor: 'song:1' } }));
+    const lapsed = Occurrence.planned(OccurrenceId.of('series-a', '2030-01-13'));
+    lapsed.close('lapsed', { at: new Date('2030-01-14T03:00:00Z'), on: LocalDate.parse('2030-01-14') });
+    occurrences.put(lapsed);
+    const legacy = { 'item-a': 'song:2', 'item-c': 'x:1' };
+    const result = await compare.execute({ ...ids, legacy: { ...legacy, 'item-d': undefined } });
+    expect(result).toEqual({ same: false, missing: ['item-c'], extra: [], changed: [{ itemId: 'item-a', legacy: 'song:2', closed: 'song:1' }] });
+    await compare.execute({ ...ids, legacy });
+    const lines = logger.events('agenda.held.diff');
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ level: 'warn', data: { seriesId: 'series-a', missing: ['item-c'], extra: [], changed: [{ itemId: 'item-a', legacy: 'song:2', closed: 'song:1' }], heldDates: ['2030-01-06'] } });
+  });
+
+  it('a value only the occurrences hold is extra', async () => {
+    const { occurrences, compare } = rig();
+    occurrences.put(held('2030-01-06', { 'item-a': { value: 'song:1', cursor: 'song:1' } }));
+    expect(await compare.execute({ ...ids, legacy: {} })).toMatchObject({ same: false, extra: ['item-a'] });
+  });
+});
