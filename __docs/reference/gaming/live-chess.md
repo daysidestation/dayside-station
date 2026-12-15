@@ -23,9 +23,13 @@ screens follow it.
 The locked home's photo panel opens `/tablet/kid/<id>`. With an offer open from someone else,
 the page shows *<name> wants to play chess* and **Join**, once the child's `piano.games`
 entitlement (`GET /api/v1/entitlements?capabilityId=piano.games&...`) is granted: school first,
-closed while the answer is unknown. The game then has the page. Each presence beat also tells
-the page window it is in use (`dayside.activity('command')`), so its two-minute idle close
-waits for the game.
+closed while the answer is unknown ("Can't check right now"). A refused Join says why (no game
+time left; already started; try again). The game then has the page. Each presence beat also
+tells the page window it is in use (`dayside.activity('command')`), so its two-minute idle close
+waits for the game, but only while the child is there: on their own move, a tablet untouched
+for 2 minutes stops beating, so the seat goes away, the piano may end the game, and the window
+may close. Waiting on the partner needs no touch. A finished game put away with **Done** stays
+put away on that tablet (`localStorage` `chess-live:put-away`).
 
 ## Server
 

@@ -82,13 +82,23 @@ export function useLiveChessGames({ api: apiProp = null, fetchImpl, pollMs = LIV
  * "Still here", every few seconds while this player's game is open or being
  * played, and once more as soon as the screen is visible again. `onBeat` runs
  * with each beat (the tablet tells its page window it is in use).
+ *
+ * `present()` decides whether this beat is true. A screen that only beats on a
+ * timer is "here" forever: a child who walks away from the tablet would never
+ * read as away, so the player at the piano could never end the game and the
+ * absent child's game time ran on. Not beating is how a seat goes away.
  */
-export function useLivePresence({ gameId, by, active, act, beatMs = LIVE_CHESS_BEAT_MS, onBeat = null }) {
+export function useLivePresence({
+  gameId, by, active, act, beatMs = LIVE_CHESS_BEAT_MS, onBeat = null, present = null,
+}) {
   const onBeatRef = useRef(onBeat);
   onBeatRef.current = onBeat;
+  const presentRef = useRef(present);
+  presentRef.current = present;
   useEffect(() => {
     if (!active || !gameId || !by) return undefined;
     const beat = () => {
+      if (presentRef.current && !presentRef.current()) return;
       act('presence', gameId, { by });
       try { onBeatRef.current?.(); } catch { /* the beat is what matters */ }
     };

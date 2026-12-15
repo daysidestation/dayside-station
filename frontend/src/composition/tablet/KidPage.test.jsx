@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../../__app_modules/learning/school/browser/today.mjs', async (importOriginal) => {
   const actual = await importOriginal();
@@ -51,6 +51,8 @@ function at(path, fetchImpl) {
 }
 
 describe("a child's page on the tablet", () => {
+  beforeEach(() => { globalThis.localStorage.clear(); });
+
   it("shows their name and today's school work, and no chess to play alone", async () => {
     at('/tablet/kid/kid-a', server().fetchImpl);
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Kid A' })).toBeTruthy());
@@ -73,13 +75,38 @@ describe("a child's page on the tablet", () => {
     expect(screen.getByText('Kid C wants to play chess')).toBeTruthy();
     await act(async () => { fireEvent.click(join); });
     const posted = calls.find(([url]) => url.endsWith('/live/live-1/join'));
-    expect(JSON.parse(posted[1].body)).toEqual({ player: { id: 'kid-a', name: 'Kid A' }, deviceId: 'tablet' });
+    expect(JSON.parse(posted[1].body)).toEqual({ player: { id: 'kid-a', name: 'Kid A' }, deviceId: null });
   });
 
-  it('keeps Join closed until school is done (and when the answer cannot be read)', async () => {
-    at('/tablet/kid/kid-a', server({ games: [offer], entitlement: { items: [] } }).fetchImpl);
+  it('keeps Join closed until school is done', async () => {
+    const denied = granted();
+    denied.items[0].decision = 'denied';
+    at('/tablet/kid/kid-a', server({ games: [offer], entitlement: denied }).fetchImpl);
     await screen.findByText("Finish today's school work first.");
     expect(screen.queryByRole('button', { name: 'Join' })).toBeNull();
+  });
+
+  it('keeps Join closed when the answer cannot be read, and does not blame school for it', async () => {
+    at('/tablet/kid/kid-a', server({ games: [offer], entitlement: { items: [] } }).fetchImpl);
+    await screen.findByText("Can't check right now. Try again soon.");
+    expect(screen.queryByText("Finish today's school work first.")).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Join' })).toBeNull();
+  });
+
+  it('remembers a finished game put away, when the page opens again', async () => {
+    const ended = {
+      ...offer, id: 'live-9', state: 'ended', fen: START, turn: 'w', check: false, revision: 5,
+      host: { id: 'kid-c', name: 'Kid C', color: 'w', away: false, awayMs: 0 },
+      guest: { id: 'kid-a', name: 'Kid A', color: 'b', away: false, awayMs: 0 },
+      result: { reason: 'resigned', winner: 'b', by: 'kid-c' }, timing: { endOfferAfterMs: 120000 },
+    };
+    const first = at('/tablet/kid/kid-a', server({ games: [ended] }).fetchImpl);
+    const done = await screen.findByRole('button', { name: 'Done' });
+    await act(async () => { fireEvent.click(done); });
+    first.unmount();
+    at('/tablet/kid/kid-a', server({ games: [ended] }).fetchImpl);
+    await screen.findByRole('heading', { name: 'Kid A' });
+    expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
   });
 
   it("gives the page to this child's game and keeps the page window open while it is on", async () => {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ChessBoard from "./ChessBoard.jsx";
 import ProfileAvatar from '../../../../frontend/src/lib/identity/ProfileAvatar.jsx';
 import {
@@ -9,6 +9,21 @@ import { liveChessLogger, useLivePresence } from "./useLiveChess.js";
 import "./ChessPartner.scss";
 
 const COLOR_NAMES = { w: 'White', b: 'Black' };
+
+/**
+ * How long a child may go without touching the tablet, on their own move,
+ * before this screen stops saying they are here. The same two minutes as the
+ * tablet's page window (webview.closeIdleSec): past it the seat reads as away,
+ * the partner at the piano can end the game, and the window may close.
+ */
+export const PARTNER_IDLE_MS = 120_000;
+
+/** What a refused Join says, by the server's refusal code. */
+const JOIN_REFUSALS = {
+  out_of_time: 'No game time left today.',
+  not_open: 'That game has already started.',
+};
+const JOIN_FAILED = "Couldn't join. Try again.";
 
 /** The game this player's screen shows: being played, or ended and not yet put away. */
 export function shownGameFor(games, playerId, dismissed = new Set()) {
@@ -46,7 +61,7 @@ function stepSquare(square, key, color) {
  * as the server says it is.
  */
 export default function ChessPartner({
-  playerId, playerName = null, live, canJoin = true, lockedReason = null, deviceId = 'tablet', onBeat = null,
+  playerId, playerName = null, live, canJoin = true, lockedReason = null, deviceId = null, onBeat = null,
   // A host that lays its page out around the game keeps which finished games
   // were put away; otherwise this component keeps it.
   dismissed: dismissedProp = null, onDismiss = null,
@@ -58,9 +73,29 @@ export default function ChessPartner({
   const game = shownGameFor(games, playerId, dismissed);
   const offers = offersFor(games, playerId);
 
+  // Touch or a key on this screen is the child being here. Waiting on the
+  // partner's move needs no touch, so only this child's own turn can go idle.
+  const lastInputRef = useRef(Date.now());
+  useEffect(() => {
+    const seen = () => { lastInputRef.current = Date.now(); };
+    window.addEventListener('pointerdown', seen, true);
+    window.addEventListener('keydown', seen, true);
+    return () => {
+      window.removeEventListener('pointerdown', seen, true);
+      window.removeEventListener('keydown', seen, true);
+    };
+  }, []);
+  const gameRef = useRef(game);
+  gameRef.current = game;
+  const present = useCallback(() => (
+    !isMyTurn(gameRef.current, playerId) || Date.now() - lastInputRef.current < PARTNER_IDLE_MS
+  ), [playerId]);
+
   useLivePresence({
-    gameId: game?.id, by: playerId, active: game?.state === 'playing', act: live?.act, onBeat,
+    gameId: game?.id, by: playerId, active: game?.state === 'playing', act: live?.act, onBeat, present,
   });
+
+  const [joinRefusal, setJoinRefusal] = useState(null);
 
   if (game) {
     return (
@@ -74,16 +109,17 @@ export default function ChessPartner({
   }
   if (!offers.length) return null;
   const offer = offers[0];
+  const refusal = joinRefusal?.gameId === offer.id ? joinRefusal.text : null;
   return (
     <section className="chess-partner chess-partner--offer" aria-label="Chess">
       <ProfileAvatar id={offer.host.id} name={offer.host.name} size={96} />
       <div className="chess-partner__offer-text">
         <p className="chess-partner__headline" role="status">{`${offer.host.name} wants to play chess`}</p>
         <p className="chess-partner__note">
-          {canJoin ? 'At the piano, against you.' : (lockedReason || 'Not right now.')}
+          {refusal || (canJoin ? 'At the piano, against you.' : (lockedReason || 'Not right now.'))}
         </p>
       </div>
-      {canJoin && (
+      {canJoin && refusal !== JOIN_REFUSALS.out_of_time && (
         <button
           type="button"
           className="chess-partner__join"
@@ -91,10 +127,14 @@ export default function ChessPartner({
           autoFocus
           onClick={async () => {
             liveChessLogger().info('chess.live.join', { gameId: offer.id, player: playerId });
-            await live.act('join', offer.id, { player: { id: playerId, name: playerName || playerId }, deviceId });
+            setJoinRefusal(null);
+            const answer = await live.act('join', offer.id, { player: { id: playerId, name: playerName || playerId }, deviceId });
+            if (answer?.error) {
+              setJoinRefusal({ gameId: offer.id, text: JOIN_REFUSALS[answer.error] ?? JOIN_FAILED });
+            }
           }}
         >
-          Join
+          {refusal === JOIN_FAILED ? 'Try again' : 'Join'}
         </button>
       )}
     </section>

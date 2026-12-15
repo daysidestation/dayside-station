@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import ChessPartner from "./ChessPartner.jsx";
+import ChessPartner, { PARTNER_IDLE_MS } from "./ChessPartner.jsx";
 
 vi.mock("../../../../frontend/src/hooks/useWebSocket.js", () => ({ useWebSocketSubscription: () => {} }));
 
@@ -32,7 +32,7 @@ describe('the tablet side of a live chess game', () => {
     render(<ChessPartner playerId="kid-b" playerName="Kid B" live={liveWith([offer], act)} />);
     expect(screen.getByRole('status').textContent).toBe('Kid A wants to play chess');
     fireEvent.click(screen.getByRole('button', { name: 'Join' }));
-    expect(act).toHaveBeenCalledWith('join', 'live-1', { player: { id: 'kid-b', name: 'Kid B' }, deviceId: 'tablet' });
+    expect(act).toHaveBeenCalledWith('join', 'live-1', { player: { id: 'kid-b', name: 'Kid B' }, deviceId: null });
   });
 
   it('says why not, with no Join, when the host page does not allow it', () => {
@@ -96,5 +96,56 @@ describe('the tablet side of a live chess game', () => {
     expect(screen.getByRole('status').textContent).toBe('Kid A resigned. You won!');
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Done' })); });
     expect(container.textContent).toBe('');
+  });
+
+  it('says when a Join is refused: out of game time takes Join away, a failure offers Try again', async () => {
+    const offer = { id: 'live-1', state: 'open', host: { id: 'kid-a', name: 'Kid A' }, guest: null, moves: [] };
+    const refused = vi.fn(async () => ({ error: 'out_of_time', game: offer }));
+    const { unmount } = render(<ChessPartner playerId="kid-b" live={liveWith([offer], refused)} />);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Join' })); });
+    expect(screen.getByText('No game time left today.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Join' })).toBeNull();
+    unmount();
+
+    const failed = vi.fn(async () => ({ error: 'network', game: null }));
+    render(<ChessPartner playerId="kid-b" live={liveWith([offer], failed)} />);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Join' })); });
+    expect(screen.getByText("Couldn't join. Try again.")).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+  });
+
+  it('stops saying this child is here once their own move has gone untouched, and says so again on a touch', async () => {
+    vi.useFakeTimers();
+    try {
+      const act = vi.fn(async () => ({ error: null }));
+      const onBeat = vi.fn();
+      render(<ChessPartner playerId="kid-b" live={liveWith([playing()], act)} onBeat={onBeat} />);
+      const beats = () => act.mock.calls.filter(([what]) => what === 'presence').length;
+      expect(beats()).toBe(1);
+      vi.advanceTimersByTime(PARTNER_IDLE_MS + 30_000);
+      const atIdle = beats();
+      const beatsAtIdle = onBeat.mock.calls.length;
+      vi.advanceTimersByTime(60_000);
+      expect(beats()).toBe(atIdle);
+      expect(onBeat.mock.calls.length).toBe(beatsAtIdle);
+      fireEvent.pointerDown(square('e2'));
+      vi.advanceTimersByTime(10_000);
+      expect(beats()).toBeGreaterThan(atIdle);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps saying this child is here while they wait for the partner's move", () => {
+    vi.useFakeTimers();
+    try {
+      const act = vi.fn(async () => ({ error: null }));
+      render(<ChessPartner playerId="kid-b" live={liveWith([playing({ fen: AFTER_E4, turn: 'b' })], act)} />);
+      const before = act.mock.calls.length;
+      vi.advanceTimersByTime(PARTNER_IDLE_MS + 60_000);
+      expect(act.mock.calls.filter(([what]) => what === 'presence').length).toBeGreaterThan(before + 10);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

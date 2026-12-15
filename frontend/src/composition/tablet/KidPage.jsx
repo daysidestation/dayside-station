@@ -31,7 +31,8 @@ function useRosterEntry(userId, fetchImpl) {
  * and closed until it answers granted: a failed or undecided read stays closed.
  */
 function useGameAccess(userId, fetchImpl, wanted) {
-  const [access, setAccess] = useState({ allowed: false, read: false });
+  // read: answered at all; known: answered with a decision that can be believed.
+  const [access, setAccess] = useState({ allowed: false, read: false, known: false });
   useEffect(() => {
     if (!wanted) return undefined;
     let alive = true;
@@ -42,11 +43,11 @@ function useGameAccess(userId, fetchImpl, wanted) {
       .then((r) => (r.ok ? r.json() : null))
       .then((body) => {
         const decision = activePianoGamesDecision(body);
-        const allowed = decision?.decision === 'granted' && decision.degraded !== true
-          && decision.basisState !== 'indeterminate';
-        if (alive) setAccess({ allowed, read: true });
+        const known = Boolean(decision) && decision.degraded !== true && decision.basisState !== 'indeterminate';
+        const allowed = known && decision.decision === 'granted';
+        if (alive) setAccess({ allowed, read: true, known });
       })
-      .catch(() => { if (alive) setAccess({ allowed: false, read: true }); });
+      .catch(() => { if (alive) setAccess({ allowed: false, read: true, known: false }); });
     return () => { alive = false; };
   }, [userId, fetchImpl, wanted]);
   return access;
@@ -72,6 +73,30 @@ const defaultFetch = (...args) => globalThis.fetch(...args);
 const keepWindowOpen = () => reportActivity('command');
 
 /**
+ * Finished games this tablet has put away (Done), kept across the page window
+ * closing and opening again: the server keeps an ended game for ten minutes,
+ * and without this a child reopening their page saw the old result again.
+ */
+const PUT_AWAY_KEY = 'chess-live:put-away';
+const PUT_AWAY_KEEP = 20;
+function readPutAway() {
+  try {
+    const list = JSON.parse(globalThis.localStorage?.getItem(PUT_AWAY_KEY) ?? '[]');
+    return new Set(Array.isArray(list) ? list : []);
+  } catch { return new Set(); }
+}
+function writePutAway(set) {
+  try { globalThis.localStorage?.setItem(PUT_AWAY_KEY, JSON.stringify([...set].slice(-PUT_AWAY_KEEP))); }
+  catch { /* a page that cannot store shows the result again; nothing else */ }
+}
+
+/** Which device this page runs on, when its address says (`?device=`); null otherwise. */
+const deviceFromAddress = () => {
+  try { return new URLSearchParams(globalThis.location?.search ?? '').get('device') || null; }
+  catch { return null; }
+};
+
+/**
  * One child's page on the tablet, opened by a tap on their photo panel on the
  * locked home: their school work for today and, when a player at the piano
  * offers a game, chess against them. Chess on the tablet is only ever partnered:
@@ -85,11 +110,16 @@ export default function KidPage({ fetchImpl = defaultFetch }) {
   const person = useRosterEntry(userId, fetchImpl);
   const name = person?.group_label || person?.name || '';
   const live = useLiveChessGames({ fetchImpl });
-  const [dismissed, setDismissed] = useState(() => new Set());
+  const [dismissed, setDismissed] = useState(readPutAway);
+  const deviceId = useMemo(deviceFromAddress, []);
   const game = shownGameFor(live.games, userId, dismissed);
   const hasOffer = offersFor(live.games, userId).length > 0;
   const access = useGameAccess(userId, fetchImpl, hasOffer);
-  const onDismiss = useMemo(() => (id) => setDismissed((s) => new Set(s).add(id)), []);
+  const onDismiss = useMemo(() => (id) => setDismissed((s) => {
+    const next = new Set(s).add(id);
+    writePutAway(next);
+    return next;
+  }), []);
 
   const chess = (
     <ChessPartner
@@ -97,7 +127,9 @@ export default function KidPage({ fetchImpl = defaultFetch }) {
       playerName={name || userId}
       live={live}
       canJoin={access.allowed}
-      lockedReason={access.read ? "Finish today's school work first." : 'Checking...'}
+      lockedReason={!access.read ? 'Checking...'
+        : (access.known ? "Finish today's school work first." : "Can't check right now. Try again soon.")}
+      deviceId={deviceId}
       onBeat={keepWindowOpen}
       dismissed={dismissed}
       onDismiss={onDismiss}
