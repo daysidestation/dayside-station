@@ -1,11 +1,8 @@
 // @vitest-environment node
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import {
-  rewriteHlsPlaylist,
-  isBlockedStreamHost,
-  safeStreamFetch,
-} from '#adapters/proxy/HttpDynamicStreamGateway.mjs';
+import { rewriteHlsPlaylist } from '#adapters/proxy/HttpDynamicStreamGateway.mjs';
+import { isBlockedStreamHost, safeStreamFetch } from '#system/http/safeStreamFetch.mjs';
 
 // Minimal fake Response factory for the injectable fetchFn.
 function fakeResponse({ status = 200, location, body = 'ok' } = {}) {

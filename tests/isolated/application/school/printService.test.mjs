@@ -115,7 +115,8 @@ describe('PrintService.approve / deny', () => {
     const r = await svc.approve({ requestId: 'req1', approver: 'dad' });
     expect(r.decision).toBe('printed');
     expect(printed).toHaveLength(1);
-    expect(store.pending).toHaveLength(0);
+    // Kept as a `sent` record the child can see (2026-12-03 print redesign), no longer pending.
+    expect(store.pending).toEqual([expect.objectContaining({ id: 'req1', status: 'sent', approvedBy: 'dad', sentAt: new Date(T0).toISOString() })]);
     expect(store.log.at(-1)).toMatchObject({ userId: 'learner2', pages: 2, approvedBy: 'dad' });
   });
 

@@ -284,9 +284,10 @@ export class YamlUserVideoProgressStore {
     // whole lesson (lessonParts.mjs). A part never deals a warm-up: one below the
     // pass score simply waits for the whole lesson's ordinary credit.
     let parts = Array.isArray(existing.parts) ? existing.parts : null;
-    const splitOver = this.#videosConfig().split?.over_minutes ?? null;
+    // Only the piano store splits lessons, so only it reads the split policy.
+    const splitOver = this.#expectations ? (this.#videosConfig().split?.over_minutes ?? null) : null;
     const durationSec = Math.round(parseFloat(duration) || 0) || Number(existing.duration) || 0;
-    if (this.#expectations && !wasCompleted && splitOver) {
+    if (!wasCompleted && splitOver) {
       const split = lessonParts(durationSec, splitOver);
       const furthest = Math.max(normalizedPercent, Number(existing.furthestPercent) || 0);
       const fresh = newlyCreditedParts(split, furthest, threshold, (parts ?? []).map((p) => p.index));

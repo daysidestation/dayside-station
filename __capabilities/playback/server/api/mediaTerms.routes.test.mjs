@@ -5,7 +5,7 @@ import express from 'express';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { ContentAccessService } from '../../../content-catalog/server/application/ContentAccessService.mjs';
-import { MediaDescriber } from '../../../content-catalog/server/media-terms.mjs';
+import { MediaDescriber } from '../../../content-catalog/server/media-describer.mjs';
 import { PlayableItem, ListableItem } from '../../../content-catalog/server/items.mjs';
 import { QueuePresentationService } from '../application/QueuePresentationService.mjs';
 import { PlayResponseService } from '../application/services/PlayResponseService.mjs';

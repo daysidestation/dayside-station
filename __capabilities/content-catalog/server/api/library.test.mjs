@@ -4,7 +4,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import express from 'express';
 import { createLibraryRouter } from './library.mjs';
 import { createListRouter } from './list.mjs';
-import { MediaDescriber } from '../media-terms.mjs';
+import { MediaDescriber } from '../media-describer.mjs';
 
 const show = (id, title) => ({
   id, localId: id.split(':')[1], title, itemType: 'container', thumbnail: `/api/v1/display/${id}`,

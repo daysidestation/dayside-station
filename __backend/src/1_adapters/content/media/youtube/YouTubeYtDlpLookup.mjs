@@ -1,5 +1,5 @@
 // __backend/src/1_adapters/content/media/youtube/YouTubeYtDlpLookup.mjs
-import { isBlockedStreamHost, safeStreamFetch } from '../../../proxy/HttpDynamicStreamGateway.mjs';
+import { isBlockedStreamHost, safeStreamFetch } from '#system/http/safeStreamFetch.mjs';
 import { hasIndexRanges, mp4IndexRanges, youtubeLadder, ytDlpStreams } from './youtubeFormats.mjs';
 
 const CACHE_TTL_MS = 30 * 60 * 1000; // the same 30 minutes as the Piped lookup

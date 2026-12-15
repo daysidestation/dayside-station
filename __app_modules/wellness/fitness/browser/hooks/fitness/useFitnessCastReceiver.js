@@ -4,7 +4,7 @@ import { buildCommandAck, validateCommandEnvelope } from '@shared-contracts/medi
 import { HOMELINE_TOPIC, COMMAND_HANDLER_PRESENCE_TOPIC } from '@shared-contracts/media/topics.mjs';
 import getLogger from '../../../../../../frontend/src/lib/logging/Logger.js';
 import { getPlayerQueueOpRegistry } from '../../../../../../__capabilities/playback/browser/contracts.mjs';
-import { setPlaybackFit, isFitMode } from '../../../../../../__capabilities/playback/browser/player/lib/playbackFit.js';
+import { setPlaybackFit, isFitMode } from '../../../../../../__capabilities/playback/browser/playback-fit.mjs';
 import { getActionBus } from '../../../../../../__capabilities/screen-host/browser/input.mjs';
 import { pickMoveParams } from '@shared-contracts/media/move.mjs';
 import { beginReceiving, beginSending } from '../../../../../../frontend/src/composition/screens/move/moveProgress.js';

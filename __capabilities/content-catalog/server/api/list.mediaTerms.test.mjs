@@ -1,7 +1,7 @@
 // Media kinds on the content list answer: every item, and the container.
 import { describe, it, expect } from 'vitest';
 import { toListItem, describeListResponse } from './list.mjs';
-import { MediaDescriber } from '../media-terms.mjs';
+import { MediaDescriber } from '../media-describer.mjs';
 
 const poem = (n) => ({
   id: `readalong:poetry/quiet-hours/0${n}`, title: `Poem ${n}`, mediaUrl: `/s/${n}`, itemType: 'leaf',

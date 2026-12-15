@@ -1116,7 +1116,8 @@ describe('remediation cap: no retry ticket past two rounds', () => {
     const result = await close.execute({ sessionId: SID });
     expect(result).toMatchObject({ status: 'settled', result: 'needs_remediation', retryToken: null });
     expect(thermal.lastTranscript()).not.toMatch(/Try again|before you retry/i);
-    expect(thermal.lastTranscript()).toContain('A GROWN-UP WILL HELP');
+    expect(thermal.lastTranscript()).toContain('ASK FOR HELP');
+    expect(thermal.lastTranscript()).toContain('GO OVER THESE WITH A GROWN-UP');
     expect(thermal.lastTranscript()).toContain('After 2 retries, a grown-up will sit down with you on this one.');
   });
 
