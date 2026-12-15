@@ -130,7 +130,6 @@ describe('ids on the wire', () => {
   it('ids on the wire are unchanged by the id module', async () => {
     const { createMeetingNightRig } = await import('../testing/meetingNightRig.mjs');
     const { resolveParticipants } = await import('./resolveParticipants.mjs');
-    const { readDirectory } = await import('#system/utils/FileIO.mjs');
     const rig = await createMeetingNightRig({ date: '2030-01-06' });
     try {
       const menu = await rig.menu({ participantLaunchVersion: 1 });
@@ -149,7 +148,7 @@ describe('ids on the wire', () => {
         scopeId: source.scope.id,
         returnTo: source.returnTo.content_id,
         anonymous: anonymous[0].runtimeId,
-        ledger: readDirectory(path.join(rig.dir, 'agendas', 'runtime')).map((name) => `runtime/${name}`),
+        ledger: rig.ledgerScopes(),
       }).toEqual({
         sourceId: 'agenda:series-a/2030-01-06',
         refOccurrenceId: 'series-a/2030-01-06',

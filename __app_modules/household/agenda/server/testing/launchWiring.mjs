@@ -33,7 +33,7 @@ export function itemTypesOf(resolve) {
 
 /** The launch source and provider over a real consumer registry. */
 export function agendaLaunchWiring({
-  repository = {}, store = {}, codec = {}, registry, resolveTarget,
+  repository = {}, codec = {}, registry, resolveTarget,
   directory = nobody, authorize = async () => true, programs = null, logger = { warn() {}, info() {} }, onLaunched = null,
 }) {
   const people = typeof directory?.resolve === 'function' ? directory : nobody;
@@ -48,7 +48,7 @@ export function agendaLaunchWiring({
     logger,
   });
   const provider = new AgendaParticipantContextProvider({
-    repository, store, codec, authorize, launchSource, directory: people, onLaunched,
+    repository, codec, authorize, launchSource, directory: people, onLaunched,
   });
   return { provider, launchSource, catalog };
 }

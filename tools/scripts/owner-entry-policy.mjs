@@ -278,6 +278,7 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__capabilities/content-catalog/server/adapters/PrewarmHttpStatusClient.mjs': 'adapters',
   '__app_modules/media/media/server/adapters/persistence/FilesystemContentFilterRepository.mjs': 'adapters',
   '__capabilities/content-catalog/server/adapters/persistence/YamlListDatastore.mjs': 'adapters',
+  '__capabilities/content-catalog/server/adapters/persistence/RuntimeLaunchRepository.mjs': 'adapters',
   '__capabilities/content-catalog/server/adapters/providers/app-registry/AppRegistryAdapter.mjs': 'adapters',
   '__capabilities/content-catalog/server/adapters/providers/app-registry/manifest.mjs': 'adapters',
   '__capabilities/content-catalog/server/adapters/providers/gallery/immich/ImmichClient.mjs': 'adapters',

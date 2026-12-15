@@ -1,14 +1,15 @@
 import {AgendaMigration} from './application/AgendaMigration.mjs';
 import {AgendaMigrationStore} from './adapters/AgendaMigrationStore.mjs';
 import {createAgendaMigrationRouter} from './api/agendaMigration.mjs';
-import {AgendaPlanningService, AgendaParticipantContextProvider, createAgendaActivityValidator, AgendaLaunchRefCodec, YamlAgendaRepository, YamlAgendaLaunchLedger, createAdminAgendasRouter} from './agenda.mjs';
+import {AgendaPlanningService, AgendaParticipantContextProvider, createAgendaActivityValidator, AgendaLaunchRefCodec, YamlAgendaRepository, createAdminAgendasRouter} from './agenda.mjs';
 import {AgendaContentAdapter, AgendaMenuProjector} from './content.mjs';
 import {ResolveLaunchSource} from './application/usecases/ResolveLaunchSource.mjs';
 import {WrittenListItems} from './application/launchEntries.mjs';
 import {ConsumerRegistryItemTypes} from './adapters/itemTypes/ConsumerRegistryItemTypes.mjs';
 import {PeopleDirectoryParticipants} from './adapters/launchSource/PeopleDirectoryParticipants.mjs';
 import {AgendaResourceAliases} from './AgendaResourceAliases.mjs';
-import {LAUNCH_ACTIONS, ParticipantSetupResolver} from '../../../../__capabilities/content-catalog/server/participant-launch.mjs';
+import {LAUNCH_ACTIONS, ParticipantSetupResolver, LaunchActivity, MemoryLaunchRepository, DEFAULT_LAUNCH_RETENTION_MIN_HOURS} from '../../../../__capabilities/content-catalog/server/participant-launch.mjs';
+import {RuntimeLaunchRepository} from '../../../../__capabilities/content-catalog/server/adapters/persistence/RuntimeLaunchRepository.mjs';
 import {sharedAgendaWriteLanes} from './adapters/AgendaWriteLanes.mjs';
 import {YamlProgramStore} from './adapters/YamlProgramStore.mjs';
 import {OccurrenceWriter, contentDigest} from './application/OccurrenceWriter.mjs';
@@ -24,7 +25,8 @@ import {DirectoryGuests} from './adapters/housekeeping/DirectoryGuests.mjs';
 import {YamlOccurrenceRepository} from './adapters/yaml/YamlOccurrenceRepository.mjs';
 import {WrittenListSchedule} from './adapters/writtenList/WrittenListSchedule.mjs';
 import {WrittenListContents, WrittenListPresentation} from './adapters/writtenList/WrittenListContents.mjs';
-import {LedgerLaunchActivity} from './adapters/launchActivity/LedgerLaunchActivity.mjs';
+import {LaunchContextActivity} from './adapters/launchActivity/LaunchContextActivity.mjs';
+import {DescribeLaunchLifetime} from './application/usecases/DescribeLaunchLifetime.mjs';
 import {SeriesSerialization} from './application/SeriesSerialization.mjs';
 import {CloseDueOccurrences} from './application/usecases/CloseDueOccurrences.mjs';
 import {MarkOccurrenceLaunched} from './application/usecases/MarkOccurrenceLaunched.mjs';
@@ -40,6 +42,37 @@ import {YamlJournal} from './adapters/yaml/YamlJournal.mjs';
 import {ApplyCommands} from './application/usecases/ApplyCommands.mjs';
 import {Undo} from './application/usecases/Undo.mjs';
 import {YamlAgendaSettings} from './adapters/yaml/YamlAgendaSettings.mjs';
+
+/** Where launch records live when the household names no folder: under the machine's runtime cache (the container temp dir). */
+const DEFAULT_LAUNCH_RUNTIME_DIR = 'agenda-launches';
+const HOUR_MS = 60 * 60 * 1000;
+const RELATIVE_DIR = /^[A-Za-z0-9][A-Za-z0-9_.-]*(?:\/[A-Za-z0-9][A-Za-z0-9_.-]*)*$/;
+
+/**
+ * The launch context's repository for this household (Phase 9, owner decision 9). Its root comes
+ * from config through the path resolver: `agenda.launch_runtime_dir` (a relative folder, default
+ * `agenda-launches`) under `configService.getRuntimeCachePath`, the machine-local temp space, so
+ * launch records are lost on redeploy by design. `agenda.launch_retention_min_hours` is the
+ * retention minimum (H10). A config service with no runtime cache path (a test double) keeps
+ * launches in memory and says so.
+ * Returns `{repository, root, retentionMinimumMs}`.
+ */
+export function createAgendaLaunchRepository({configService, householdId = configService.getDefaultHouseholdId(), logger = console}) {
+  const settings = configService.getHouseholdAppConfig?.(householdId, 'agenda') ?? {};
+  const hours = Number(settings.launch_retention_min_hours);
+  const retentionMinimumMs = (Number.isFinite(hours) && hours >= 0 ? hours : DEFAULT_LAUNCH_RETENTION_MIN_HOURS) * HOUR_MS;
+  let folder = settings.launch_runtime_dir ?? DEFAULT_LAUNCH_RUNTIME_DIR;
+  if (typeof folder !== 'string' || !RELATIVE_DIR.test(folder) || folder.split('/').includes('..')) {
+    logger.warn?.('agenda.launch.runtime_dir_refused', {value: typeof folder === 'string' ? folder.slice(0, 64) : typeof folder, reason: 'must be a relative folder'});
+    folder = DEFAULT_LAUNCH_RUNTIME_DIR;
+  }
+  if (typeof configService.getRuntimeCachePath !== 'function') {
+    logger.warn?.('agenda.launch.runtime_dir_unavailable', {reason: 'no runtime cache path; launches are kept in memory'});
+    return {repository: new MemoryLaunchRepository(), root: null, retentionMinimumMs};
+  }
+  const root = configService.getRuntimeCachePath(folder, householdId);
+  return {repository: new RuntimeLaunchRepository({root, logger}), root, retentionMinimumMs};
+}
 
 /** Used when the caller wires no content sequences: every `next` source is refused. */
 const noSequences = {
@@ -136,6 +169,8 @@ export function createAgendaRuntime({
   scheduler = null, programJobs = false, playability = null, dataRoot = 'household',
   // The item types' answers about people their old definitions named, for housekeeping (composition root supplies them).
   housekeepingItemTypes = null,
+  // The launch context's repository ({repository, retentionMinimumMs}); made from config when not given.
+  launches = null,
 }) {
   if (!configService || !peopleDirectory || !listCodec || !listProjector || !consumerRegistry || !gaming?.resolveTarget || !gaming?.resolveItemImage || !logger) throw Error('Agenda runtime dependencies required');
   const householdId=configService.getDefaultHouseholdId();
@@ -185,7 +220,15 @@ export function createAgendaRuntime({
     seriesModel, materializer: seriesCommands.materializer, parametersOf: (input) => catalog.legacyParameters(input), journal, serialization,
   });
   const markLaunched = new MarkOccurrenceLaunched({occurrences, clock, logger, serialization});
-  const launchStore=new YamlAgendaLaunchLedger({pathForHousehold, logger});
+  // Launches live in the launch context's repository, in the container temp dir (Phase 9).
+  const launchRuntime = launches ?? createAgendaLaunchRepository({configService, householdId, logger});
+  const launchActivity = new LaunchContextActivity({activity: new LaunchActivity({repository: launchRuntime.repository, clock})});
+  const schedule = new WrittenListSchedule({store: programRuntime.store});
+  const resumeAcross = async ({householdId: id, seriesId}) => {
+    if (!await seriesModel.exists({householdId: id, seriesId})) return false;
+    return (await seriesModel.get({householdId: id, seriesId})).resumeAcrossOccurrences === true;
+  };
+  const launchLifetime = new DescribeLaunchLifetime({occurrences, schedule, resumeAcross});
   // A ref names only actions a launch takes: every row launches (a plain row passes its action through).
   const codec=new AgendaLaunchRefCodec({actions: () => LAUNCH_ACTIONS});
   const authorized=viewer=>Boolean(viewer?.participant_id && viewer.householdId===householdId);
@@ -201,13 +244,15 @@ export function createAgendaRuntime({
   });
   const contextProvider = new AgendaParticipantContextProvider({
     repository,
-    store: launchStore,
     codec,
     directory: peopleDirectory,
     authorize: authorizeHost,
     launchSource,
     // The launch context's ItemLaunched (a plain row or a ready launch) marks the date launched.
     onLaunched: (input) => markLaunched.execute(input),
+    // Retention (H10) and resume across occurrences, asked by the launch context.
+    lifetime: (input) => launchLifetime.execute(input),
+    resumeAcross,
   });
   const setupResolver=new ParticipantSetupResolver({registry:consumerRegistry});
   const resourceAliases=gaming.resourceAliases ?? ownership?.aliases ?? new AgendaResourceAliases();
@@ -236,9 +281,9 @@ export function createAgendaRuntime({
   }
   const migrationRouter=createAgendaMigrationRouter({householdId,migration,logger});
   const closing = new CloseDueOccurrences({
-    schedule: new WrittenListSchedule({store: programRuntime.store}),
+    schedule,
     occurrences,
-    launchActivity: new LedgerLaunchActivity({ledger: launchStore}),
+    launchActivity,
     contents: new WrittenListContents({store: programRuntime.store}),
     presentation: new WrittenListPresentation(),
     directory: new PeopleDirectoryParticipants({directory: peopleDirectory}),
@@ -272,7 +317,7 @@ export function createAgendaRuntime({
   // Identity asks this before purging a guest; identity never imports Agenda.
   const references = new PersonReferences({store: programRuntime.store});
   const personReferences = ({householdId: id, person}) => references.find({householdId: id, person});
-  return {personReferences,migration,migrationRouter,repository,adminRouter:createAdminAgendasRouter({householdId,planning,program:programRuntime.service,programMigration:programRuntime.migration,logger,dataRoot,seriesCommands}),program:programRuntime,contentAdapter,contextProvider,launchStore,resourceAliases};
+  return {personReferences,migration,migrationRouter,repository,adminRouter:createAdminAgendasRouter({householdId,planning,program:programRuntime.service,programMigration:programRuntime.migration,logger,dataRoot,seriesCommands}),program:programRuntime,contentAdapter,contextProvider,launchRepository:launchRuntime.repository,launchRetentionMinimumMs:launchRuntime.retentionMinimumMs,resourceAliases};
 }
 
 export {AgendaResourceAliases};

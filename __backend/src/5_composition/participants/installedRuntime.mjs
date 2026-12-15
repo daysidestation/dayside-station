@@ -1,5 +1,5 @@
 import {SCREEN_APP_IDS} from '../../../../__capabilities/screen-host/portable/appIds.mjs';
-import {ParticipantConsumerRegistry,ParticipantLaunchService,createParticipantLaunchesRouter} from '../../../../__capabilities/content-catalog/server/participant-launch.mjs';
+import {ItemTypeRegistry,LaunchContext,LAUNCH_EXPIRE_INTERVAL_MS,createParticipantLaunchesRouter} from '../../../../__capabilities/content-catalog/server/participant-launch.mjs';
 import {EmbeddedListCodec} from '../../../../__capabilities/content-catalog/server/list-codec.mjs';
 import {ListMenuProjector} from '../../../../__capabilities/content-catalog/server/list-menu-projector.mjs';
 import {createListArtworkResolver} from '../../../../__capabilities/content-catalog/server/list-artwork.mjs';
@@ -20,7 +20,7 @@ export function installParticipantRuntime({
 }) {
  const householdId=configService.getDefaultHouseholdId();
  if (enabled !== true) return {participantRouter:createParticipantLaunchesRouter({householdId,service:null,logger}),peopleRouter:createPeopleRouter({householdId,directory:peopleDirectory ?? null,logger}),agenda:{adminRouter:createAdminAgendasRouter({householdId,planning:null,logger,dataRoot})}};
- const registry=new ParticipantConsumerRegistry();
+ const registry=new ItemTypeRegistry();
  registry.register({consumer:createPartyGamesParticipantConsumer({definitions:gaming.definitions,manifestStore:gaming.manifestStore,clueHistory:gaming.clueHistory,gamingApplication:gaming.gamingApplication})});
  const isHouseholdViewer=viewer=>Boolean(viewer?.participant_id && viewer.householdId===householdId);
  const resolveContent=createContentTargetResolver({...contentServices,authorize:async({viewer})=>isHouseholdViewer(viewer)});
@@ -47,6 +47,13 @@ export function installParticipantRuntime({
   housekeepingItemTypes:createLegacyPeopleItemTypes(),
  });
  contentRegistry.register(agenda.contentAdapter);
- const service=new ParticipantLaunchService({registry,providers:[agenda.contextProvider],resolveDirectTarget,logger});
+ // The launch context (Phase 9): its launches live in the agenda-configured runtime repository.
+ const service=new LaunchContext({registry,providers:[agenda.contextProvider],resolveDirectTarget,logger,repository:agenda.launchRepository,retentionMinimumMs:agenda.launchRetentionMinimumMs,...(clock ? {clock} : {})});
+ // Stale reservations expire and launches past retention go, where the background jobs run.
+ if (programJobs && scheduler) {
+  const expire=()=>service.expire().catch(error=>logger.warn?.('participant.launch.expire_failed',{code:error?.code ?? null,message:error?.message}));
+  scheduler.after(0,expire);
+  scheduler.every(LAUNCH_EXPIRE_INTERVAL_MS,expire);
+ }
  return {participantRouter:createParticipantLaunchesRouter({householdId,service,logger}),peopleRouter:createPeopleRouter({householdId,directory:peopleDirectory,logger,references:agenda.personReferences}),agenda,registry,service};
 }

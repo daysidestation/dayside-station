@@ -20,7 +20,7 @@ it('installs the actual scoped Agenda admin router with shared provider and sour
   const app=express();app.use(express.json());app.use((req,_res,next)=>{req.user={sub:'host',roles:['parent']};next();});app.use('/api/v1/admin/content/agendas',runtime.adminRouter);
   const response=await request(app).get('/api/v1/admin/content/agendas');
   expect(response.status).toBe(200);expect(response.body).toEqual({series:[]});
-  expect(runtime.contentAdapter.source).toBe('agenda');expect(runtime.contextProvider.id).toBe('agenda');expect(runtime.launchStore).toBeTruthy();
+  expect(runtime.contentAdapter.source).toBe('agenda');expect(runtime.contextProvider.id).toBe('agenda');expect(runtime.launchRepository).toBeTruthy();
  } finally {rmSync(dir,{recursive:true,force:true});}
 });
 
