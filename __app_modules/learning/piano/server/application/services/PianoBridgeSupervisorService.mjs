@@ -69,6 +69,13 @@ const DOCTOR_CHECKING = 'checking';
 /** A rung's own calls beyond its settle/off wait: radio-on settle, reconnects, request time. */
 const RUNG_OVERHEAD_MS = 20_000;
 
+/**
+ * How long the power drill keeps the piano's plug off. The tablet doctor reads the MIDI
+ * adapter once a minute while all is well, so the piano must stay off longer than that for
+ * the doctor to see it gone, and then see it come back.
+ */
+export const POWER_DRILL_OFF_MS = 90_000;
+
 /** How long a rung holds the tablet's lease: its duration plus the window it is judged in. */
 export function rungLeaseTtlMs(step) {
   return (step.settleMs ?? 0) + (step.offMs ?? 0) + RUNG_OVERHEAD_MS + step.checkAfterMs;
@@ -107,6 +114,7 @@ export class PianoBridgeSupervisorService {
   // radio cycle undid a link repair 12 s after it worked). While one holds, the
   // other does not act or judge.
   #hold = null; // { owner: 'speaker'|'link', action, until }
+  #drill = null; // { drillId } while a power drill's plug cycle runs
   // speaker episode
   #speaker = null;
   #speakerEpisode = initialSpeakerEpisode();
@@ -742,6 +750,69 @@ export class PianoBridgeSupervisorService {
   /** Is this the device the speaker ladder watches? */
   watchesDevice(deviceId) {
     return deviceId === this.#deviceId;
+  }
+
+  // ── the power drill ─────────────────────────────────────────────────────
+
+  /**
+   * A drill for the tablet doctor's power-on path: the piano's plug is cut for
+   * {@link POWER_DRILL_OFF_MS} and restored, so the piano really drops off the MIDI
+   * adapter's USB and really boots again, as when a person switches it off and on. Only
+   * the plug stands in for the person; the piano, the adapter, the doctor and these
+   * ladders do what they do for a real power-on, so nothing here is held or silenced.
+   *
+   * Refused unless the piano is on (a piano switched off at its own switch stays off when
+   * the plug returns), nothing is being repaired, and no drill runs. Whether anyone is at
+   * the piano is the caller's to check first (the console's idle rule). Answers at once;
+   * the cycle runs on and ends with `piano.drill.power.result`.
+   * @returns {Promise<{ok:true, drillId:string, offMs:number}|{ok:false, code:string, message:string}>}
+   */
+  async drillPianoPower(deviceId) {
+    const refuse = (code, message) => {
+      this.#logger.warn?.('piano.drill.power.refused', { deviceId, code });
+      return { ok: false, code, message };
+    };
+    const plugCycle = this.#link?.plugCycle ?? this.#speaker?.plugCycle ?? null;
+    if (deviceId !== this.#deviceId || typeof plugCycle !== 'function') {
+      return refuse('DRILL_UNAVAILABLE', 'The drill was refused: this device has no piano plug to cycle.');
+    }
+    const now = this.#clock.now();
+    const repairing = (this.#hold && now < this.#hold.until) || this.#held
+      || this.#linkEpisode.phase !== 'ok' || this.#speakerEpisode.phase !== 'ok';
+    if (this.#drill || repairing) {
+      return refuse('DRILL_BUSY', 'The drill was refused: a drill or a repair is already working on the piano.');
+    }
+    // Claimed before the power read, so two requests in the same moment cannot both cycle.
+    const drillId = Math.floor(Math.random() * 0x1_0000_0000).toString(16).padStart(8, '0');
+    this.#drill = { drillId };
+    const power = this.#readPianoPower ? await this.#pianoPower() : 'unknown';
+    if (power !== 'on') {
+      this.#drill = null;
+      return power === 'off'
+        ? refuse('DRILL_PIANO_OFF', 'The drill was refused: the piano is switched off, so restoring its plug would not switch it on.')
+        : refuse('DRILL_POWER_UNKNOWN', 'The drill was refused: whether the piano is on could not be read.');
+    }
+    const offMs = POWER_DRILL_OFF_MS;
+    this.#logger.info?.('piano.drill.power.started', { deviceId, drillId, offMs });
+    const startedAt = now;
+    Promise.resolve()
+      .then(() => plugCycle(offMs))
+      .catch((err) => ({ ok: false, unpowered: false, error: String(err?.message ?? err) }))
+      .then(async (result) => {
+        const level = result?.unpowered ? 'error' : result?.ok ? 'info' : 'warn';
+        this.#logger[level]?.('piano.drill.power.result', {
+          deviceId, drillId, ok: !!result?.ok, unpowered: !!result?.unpowered, error: result?.error ?? null,
+          ms: this.#clock.now() - startedAt,
+        });
+        if (result?.unpowered) {
+          // The same alarm as the ladder's own plug rung: someone must switch the plug back on.
+          this.#logger.error?.('piano.link.instrument-unpowered', { deviceId, error: result.error ?? null, drillId });
+          await this.#push('one-way', { since: new Date(startedAt).toISOString(), reason: 'instrument-unpowered' });
+        }
+      })
+      .catch((err) => this.#logger.error?.('piano.drill.power.failed', { deviceId, drillId, error: String(err?.message ?? err) }))
+      .finally(() => { this.#drill = null; });
+    return { ok: true, drillId, offMs };
   }
 
   // ── the tablet's repair lease ───────────────────────────────────────────

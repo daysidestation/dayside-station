@@ -184,6 +184,7 @@ import { createPianoScreenPowerSync } from '../../__app_modules/learning/piano/s
 import { createPianoMidiWake } from "../../__app_modules/learning/piano/server/composition/midi-wake.mjs";
 import { createPianoBridgeSupervisor, PIANO_BRIDGE_SUPERVISOR_LOG_MODULE } from "../../__app_modules/learning/piano/server/composition/bridge-supervisor.mjs";
 import { createPianoKioskIdleCheckForDevices } from "../../__app_modules/learning/piano/server/composition/kiosk-idle-check.mjs";
+import { createPianoPowerDrill } from "../../__app_modules/learning/piano/server/composition/power-drill.mjs";
 import { createStateGatesModule } from '#composition/modules/stateGates.mjs';
 import {randomUUID as supervisionCommandId} from 'node:crypto';
 import {createPortalInputLock,createSupervisionRuntime,createDoNowSupervisionAuthority,createEnforcementIncidentNotifier,createShutdownIncidentReporting} from '#composition/modules/supervision.mjs';
@@ -5112,6 +5113,9 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     // The idle rule an idle-only action (the kiosk-loss drill) must pass: the piano
     // tablet's, as piano-kiosk-idle.sh reads it. Any other device has none and is refused.
     checkDeviceIdle: createPianoKioskIdleCheckForDevices({ configService, householdId }),
+    // Actions the server runs itself: the piano power drill cuts and restores the piano's
+    // plug through the bridge supervisor (prod container only), for the tablet's doctor.
+    hostActions: { 'drill-piano-power': createPianoPowerDrill() },
     logger: adminApiLogger.child?.({ submodule: 'device-remote' }) || adminApiLogger,
   });
 

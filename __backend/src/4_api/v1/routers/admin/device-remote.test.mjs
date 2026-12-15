@@ -172,6 +172,10 @@ describe('Admin device console router: the kiosk-loss drill', () => {
     ['DRILL_REFUSED_CHILD_ACTIVE', 409],
     ['DRILL_NO_IDLE_RULE', 409],
     ['DRILL_IDLE_UNKNOWN', 503],
+    ['DRILL_UNAVAILABLE', 409],
+    ['DRILL_BUSY', 409],
+    ['DRILL_PIANO_OFF', 409],
+    ['DRILL_POWER_UNKNOWN', 503],
   ])('answers a refused drill (%s) with %i and its code', async (code, status) => {
     const error = Object.assign(new Error('The drill was refused: a game is on screen'), { code, name: 'ConflictError' });
     const { app } = build({ performAction: vi.fn(async () => { throw error; }) });
