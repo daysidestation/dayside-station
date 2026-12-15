@@ -10,13 +10,29 @@
 
 const SEP = '__';
 
-function invalid(message) { return Object.assign(new Error(message), { code: 'INVALID_EXPOSURE', status: 400 }); }
+function invalid(message, field) {
+  return Object.assign(new Error(message), { name: 'ValidationError', code: 'INVALID_EXPOSURE', status: 400, field });
+}
 function text(value, field) {
-  if (typeof value !== 'string' || !value.trim()) throw invalid(`${field} is required`);
+  if (typeof value !== 'string' || !value.trim()) throw invalid(`${field} is required`, field);
   return value.trim();
 }
+/** A part of a unique id: required text that cannot contain the separator. */
+function idPart(value, field) {
+  const part = text(value, field);
+  if (part.includes(SEP)) throw invalid(`${field} must not contain "${SEP}"`, field);
+  return part;
+}
 function subjectOf(subject, field) {
-  return { kind: text(subject?.kind, `${field}.kind`), id: text(subject?.id, `${field}.id`) };
+  return { kind: idPart(subject?.kind, `${field}.kind`), id: idPart(subject?.id, `${field}.id`) };
+}
+function entries(list, field) {
+  if (list == null) return [];
+  if (!Array.isArray(list)) throw invalid(`${field} must be a list`, field);
+  list.forEach((entry, i) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw invalid(`${field}[${i}] must be a mapping`, `${field}[${i}]`);
+  });
+  return list;
 }
 export function uniqueIdFor(kind, parts) { return [kind, ...parts].join(SEP); }
 
@@ -26,15 +42,15 @@ function dedupe(items) {
 }
 
 export function normalizeExposure(raw) {
-  const gates = (raw?.gates ?? []).map((g, i) => {
+  const gates = entries(raw?.gates, 'gates').map((g, i) => {
     const subject = subjectOf(g.subject, `gates[${i}].subject`);
-    const id = text(g.id, `gates[${i}].id`);
+    const id = idPart(g.id, `gates[${i}].id`);
     return { id, subject, name: text(g.name, `gates[${i}].name`), uniqueId: uniqueIdFor('gate', [id, subject.kind, subject.id]) };
   });
-  const triggers = (raw?.triggers ?? []).map((t, i) => {
-    const location = text(t.location, `triggers[${i}].location`);
-    const type = text(t.type, `triggers[${i}].type`);
-    const value = text(t.value, `triggers[${i}].value`).toLowerCase();
+  const triggers = entries(raw?.triggers, 'triggers').map((t, i) => {
+    const location = idPart(t.location, `triggers[${i}].location`);
+    const type = idPart(t.type, `triggers[${i}].type`);
+    const value = idPart(t.value, `triggers[${i}].value`).toLowerCase();
     return {
       location, type, value, name: text(t.name, `triggers[${i}].name`),
       inbound: t.inbound === true, outbound: t.outbound === true,

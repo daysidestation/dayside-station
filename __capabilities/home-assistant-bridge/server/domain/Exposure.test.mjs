@@ -22,4 +22,30 @@ describe('normalizeExposure', () => {
     const g = { id: 'g.one', subject: { kind: 'household', id: 'home' }, name: 'One' };
     expect(normalizeExposure({ gates: [g, { ...g, name: 'Two' }] }).gates).toHaveLength(1);
   });
+  const rejection = fn => { try { fn(); } catch (error) { return error; } return null; };
+  it.each([
+    ['gates is not an array', { gates: {} }, 'gates'],
+    ['a gate entry is null', { gates: [null] }, 'gates[0]'],
+    ['triggers is a string', { triggers: 'x' }, 'triggers'],
+    ['a trigger entry is a string', { triggers: ['x'] }, 'triggers[0]'],
+  ])('rejects malformed config as a 400 validation error when %s', (_label, raw, field) => {
+    expect(rejection(() => normalizeExposure(raw))).toMatchObject({ name: 'ValidationError', code: 'INVALID_EXPOSURE', status: 400, field });
+  });
+  it('names the field on a missing value', () => {
+    expect(rejection(() => normalizeExposure({ gates: [{ id: 'g.one', name: 'One' }] }))).toMatchObject({ name: 'ValidationError', field: 'gates[0].subject.kind' });
+  });
+  it.each([
+    ['gate id', { gates: [{ id: 'a__b', subject: { kind: 'learner', id: 'user_4' }, name: 'X' }] }, 'gates[0].id'],
+    ['subject kind', { gates: [{ id: 'g.one', subject: { kind: 'learner__x', id: 'user_4' }, name: 'X' }] }, 'gates[0].subject.kind'],
+    ['subject id', { gates: [{ id: 'g.one', subject: { kind: 'learner', id: 'user__4' }, name: 'X' }] }, 'gates[0].subject.id'],
+    ['trigger location', { triggers: [{ location: 'living__room', type: 'nfc', value: '04a1', name: 'T' }] }, 'triggers[0].location'],
+    ['trigger type', { triggers: [{ location: 'livingroom', type: 'n__fc', value: '04a1', name: 'T' }] }, 'triggers[0].type'],
+    ['trigger value', { triggers: [{ location: 'livingroom', type: 'nfc', value: '04__a1', name: 'T' }] }, 'triggers[0].value'],
+  ])('rejects the unique-id separator in a %s so ids cannot collide', (_label, raw, field) => {
+    expect(rejection(() => normalizeExposure(raw))).toMatchObject({ code: 'INVALID_EXPOSURE', status: 400, field });
+  });
+  it('allows the separator in a display name', () => {
+    expect(normalizeExposure({ gates: [{ id: 'g.one', subject: { kind: 'household', id: 'home' }, name: 'A__B' }] }).gates[0].name).toBe('A__B');
+  });
 });
+
