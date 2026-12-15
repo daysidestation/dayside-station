@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import express from 'express';
 import request from 'supertest';
-import { screenOrUserViewerFor, viewerFor } from './participantHttp.mjs';
+import { handler, screenOrUserViewerFor, viewerFor } from './participantHttp.mjs';
+import { ValidationError } from '#domains/core/errors/index.mjs';
 import { screenIdentityResolver } from '../middleware/screenIdentityResolver.mjs';
 import { createParticipantLaunchesRouter } from '../../../../__capabilities/content-catalog/server/api/participantLaunches.mjs';
 
@@ -53,5 +54,51 @@ describe('participant-launch routes', () => {
     const res = await request(app({ roles: ['sysadmin'], isLocal: true, screen: { id: 'livingroom-tv' } })).post('/inspect').send(body);
     expect(res.status).toBe(200);
     expect(res.body.viewer.participant_id).toBe('screen:livingroom-tv');
+  });
+});
+
+describe('participant.http.error names its cause', () => {
+  const fakeRes = () => { const res = { statusCode: 0, body: null }; res.status = (s) => { res.statusCode = s; return res; }; res.json = (b) => { res.body = b; return res; }; return res; };
+  const req = { baseUrl: '/api/v1/participant-launches', path: '/begin', originalUrl: '/api/v1/participant-launches/begin?x=1' };
+  const logger = () => { const calls = { warn: [], error: [] }; return { calls, warn: (...a) => calls.warn.push(a), error: (...a) => calls.error.push(a) }; };
+
+  it('logs the message, field and path of a 422', async () => {
+    const log = logger();
+    const res = fakeRes();
+    await handler(log, () => { throw Object.assign(new Error('Invalid return target'), { code: 'invalid_document', field: 'return_to' }); })(req, res);
+    expect(res.statusCode).toBe(422);
+    expect(log.calls.warn).toEqual([['participant.http.error', { code: 'invalid_document', status: 422, message: 'Invalid return target', field: 'return_to', path: '/api/v1/participant-launches/begin' }]]);
+  });
+
+  it('carries the provider and scope a provider sets', async () => {
+    const log = logger();
+    await handler(log, () => { throw Object.assign(new Error('Invalid launch ledger'), { code: 'invalid_document', provider: 'agenda', scopeId: 'series-a.occ-2030-01-06' }); })(req, fakeRes());
+    expect(log.calls.warn[0][1]).toMatchObject({ provider: 'agenda', scopeId: 'series-a.occ-2030-01-06' });
+  });
+
+  it('maps ValidationError to 422 and never logs its value', async () => {
+    const log = logger();
+    const res = fakeRes();
+    await handler(log, () => { throw new ValidationError('Invalid occurrence id', { code: 'invalid_occurrence_id', field: 'occurrence', value: 'secret-value' }); })(req, res);
+    expect(res.statusCode).toBe(422);
+    expect(res.body).toEqual({ code: 'invalid_occurrence_id', message: 'Invalid occurrence id', errors: [{ field: 'occurrence', message: 'Invalid occurrence id' }] });
+    expect(JSON.stringify(log.calls)).not.toContain('secret-value');
+    expect(log.calls.warn[0][1]).toEqual({ code: 'invalid_occurrence_id', status: 422, message: 'Invalid occurrence id', field: 'occurrence', path: '/api/v1/participant-launches/begin' });
+  });
+
+  it('a ValidationError without a code is still a 422', async () => {
+    const res = fakeRes();
+    await handler(logger(), () => { throw new ValidationError('Too few people', { field: 'participants' }); })(req, res);
+    expect(res.statusCode).toBe(422);
+    expect(res.body.code).toBe('validation_error');
+  });
+
+  it('logs the cause of a 500 but never sends it', async () => {
+    const log = logger();
+    const res = fakeRes();
+    await handler(log, () => { throw Object.assign(new Error('Unreadable document at agendas/x.yml'), { code: 'boom' }); })(req, res);
+    expect(res.statusCode).toBe(500);
+    expect(res.body.message).toBe('Service unavailable');
+    expect(log.calls.error[0][1]).toMatchObject({ code: 'boom', status: 500, message: 'Unreadable document at agendas/x.yml' });
   });
 });
