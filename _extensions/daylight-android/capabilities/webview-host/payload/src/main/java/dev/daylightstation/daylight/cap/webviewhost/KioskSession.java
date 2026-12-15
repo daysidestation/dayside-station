@@ -123,7 +123,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daylights
     private volatile long pausedAt, lastLaunchAt;
 
     // Main thread only
-    private Activity activity;
+    private volatile Activity activity;
     private FrameLayout root;
     private WebView web;
     private View customView;
@@ -215,6 +215,24 @@ final class KioskSession implements KioskController, KioskSurface, dev.daylights
 
     /** True when the window last went away because this session closed it. */
     boolean closedOnPurpose() { return closedOnPurpose; }
+
+    /**
+     * The drill the next loss of the window belongs to (POST /kiosk/drill/loss). Kept apart
+     * from closedOnPurpose on purpose: a drilled window is lost, not closed.
+     */
+    final KioskDrill.Mark drill = new KioskDrill.Mark();
+
+    /** When a person last touched the window or pressed a key in it (0: not since this payload started). */
+    private volatile long lastInputAt;
+
+    /** Since the last touch or key in the window, or -1 when none. */
+    long sinceInputMs(long nowMs) { long at = lastInputAt; return at == 0 ? -1 : Math.max(0, nowMs - at); }
+
+    /** The task the kiosk Activity is in, or -1 when there is none. Any thread. */
+    int kioskTaskId() {
+        Activity a = activity;
+        try { return a == null ? -1 : a.getTaskId(); } catch (Throwable t) { return -1; }
+    }
 
     /** The page a relaunched kiosk opens: the one it was on (same origin as the start URL), else the start. */
     String restoreUrl() { return KioskRelaunchPolicy.restoreUrl(currentUrl(), startUrl()); }
@@ -338,6 +356,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daylights
             // Not destroyed: another payload's session took the window, or this one faulted.
             if (!destroyed) f.cause = "replaced-or-fault";
             if (closedOnPurpose) f.cause = "closed-by-kiosk";
+            else if (drill.peek(System.currentTimeMillis()) != null) f.cause = "drill";
             lifecycle(destroyed ? "destroyed" : "detached", f);
         }
         cancelRetry();
@@ -486,6 +505,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daylights
             return true;
         }
         touched();
+        lastInputAt = System.currentTimeMillis();
         KeyRouter.Decision d = KeyRouter.route(ev.getKeyCode(), down, ev.getRepeatCount(), backMode,
                 KeyRouter.parseIntercept(str("webview.interceptKeys")),
                 KeyRouter.parseKeyActionsOrEmpty(str("webview.keyActions")));
@@ -1346,7 +1366,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daylights
         TouchRoot(Context c) { super(c); }
 
         @Override public boolean dispatchTouchEvent(MotionEvent ev) {
-            if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) touched();
+            if (ev.getActionMasked() == MotionEvent.ACTION_DOWN) { touched(); lastInputAt = System.currentTimeMillis(); }
             TouchObserver o = touches;
             if (o != null && ev.getActionMasked() == MotionEvent.ACTION_DOWN) {
                 try { o.onTouchDown(ev.getX(), ev.getY(), getWidth(), getHeight()); } catch (Throwable ignored) { }

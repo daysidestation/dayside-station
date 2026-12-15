@@ -165,3 +165,18 @@ describe('Admin device console router', () => {
     expect(service.getStatus).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('Admin device console router: the kiosk-loss drill', () => {
+  it.each([
+    ['DRILL_REFUSED_GAME_ON_SCREEN', 409],
+    ['DRILL_REFUSED_CHILD_ACTIVE', 409],
+    ['DRILL_NO_IDLE_RULE', 409],
+    ['DRILL_IDLE_UNKNOWN', 503],
+  ])('answers a refused drill (%s) with %i and its code', async (code, status) => {
+    const error = Object.assign(new Error('The drill was refused: a game is on screen'), { code, name: 'ConflictError' });
+    const { app } = build({ performAction: vi.fn(async () => { throw error; }) });
+    const response = await request(app).post('/devices/tablet/console/actions/drill-kiosk-loss').send({}).expect(status);
+    expect(response.body).toMatchObject({ ok: false, code });
+    if (status < 500) expect(response.body.error).toBe(error.message);
+  });
+});

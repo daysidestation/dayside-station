@@ -19,6 +19,13 @@ const STATUS_BY_CODE = Object.freeze({
   DAYLIGHT_ANDROID_CONFLICT: 409,
   DAYLIGHT_ANDROID_DEPENDENCY_FAILED: 502,
   DAYLIGHT_ANDROID_DEVICE_TIMEOUT: 504,
+  // A drill refused because someone could be using the device, or because the device has
+  // no idle rule; its message is plain words for the operator.
+  DRILL_REFUSED_GAME_ON_SCREEN: 409,
+  DRILL_REFUSED_CHILD_ACTIVE: 409,
+  DRILL_NO_IDLE_RULE: 409,
+  // Whether anyone is there could not be read (the log store is down): try again later.
+  DRILL_IDLE_UNKNOWN: 503,
 });
 
 const SAFE_MESSAGE_BY_CODE = Object.freeze({
@@ -31,6 +38,7 @@ const SAFE_MESSAGE_BY_CODE = Object.freeze({
   DAYLIGHT_ANDROID_INVALID_RESPONSE: 'The kiosk app returned an unexpected response.',
   DAYLIGHT_ANDROID_DEPENDENCY_FAILED: 'The kiosk answered, and something it depends on (a page or a download) failed.',
   DAYLIGHT_ANDROID_DEVICE_TIMEOUT: 'The kiosk answered, and gave up waiting on a page or a download.',
+  DRILL_IDLE_UNKNOWN: 'The drill was refused: whether anyone is using the device could not be read.',
 });
 
 export function createAdminDeviceRemoteRouter({ service, logger = console } = {}) {

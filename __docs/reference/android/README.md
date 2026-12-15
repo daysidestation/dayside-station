@@ -320,7 +320,7 @@ and is disconnected; the others are not affected.
 |---|---|
 | core | `GET /status`, `GET /capabilities`, `GET /settings`, `POST /settings`, `DELETE /settings`, `GET /payload`, `POST /payload`, `POST /payload/rollback`, `POST /update`, `GET /update`, `GET /beat`, `POST /beat`, `GET /wifi`, `GET /log`, `GET /crashlog`, `GET /diagnostics`, `POST /accessibility/enable` |
 | `debug-tools` | `GET /debug/info`, `GET /debug/screenshot`, `POST /debug/eval`, `GET /debug/html`, `GET /debug/fps`, `POST /debug/exec`, `GET /debug/logcat`, `POST /speak`, `POST /sound` |
-| `webview-host` | `GET /kiosk/status`, `POST /kiosk/load`, `POST /kiosk/load-start`, `POST /kiosk/reload`, `POST /kiosk/foreground`, `POST /kiosk/renderer/reset`, `POST /kiosk/restart`, `POST /kiosk/overlay` |
+| `webview-host` | `GET /kiosk/status`, `POST /kiosk/load`, `POST /kiosk/load-start`, `POST /kiosk/reload`, `POST /kiosk/foreground`, `POST /kiosk/renderer/reset`, `POST /kiosk/restart`, `POST /kiosk/overlay`, `POST /kiosk/drill/loss` |
 | `device-owner` | `GET /device-owner`, `POST /device-owner/release`, `POST /device-owner/resume`, `GET /device-owner/wifi`, `POST /device-owner/wifi` |
 | `native-home` | `GET /home`, `POST /home/confirm`, `POST /home/lock`, `GET /session`, `POST /session`, `POST /session/end` |
 | `usb-key` | `GET /usb-key` |

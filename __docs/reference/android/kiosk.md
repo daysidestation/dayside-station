@@ -185,6 +185,30 @@ absentMs}`; `how` is `lockdown-recall`, `service-start` or `failed`, with
 `-unconfirmed` (warn) when no Activity appeared within 3 s),
 `kiosk.activity.relaunch-gave-up` (warn, once, at five in a row) and
 `kiosk.activity.recovered` (`{absentMs, attempts}`).
+A `recovered` that arrives while a relaunch is still waiting to see its Activity is
+logged after that `relaunched`, so the chain always reads lost → relaunched → recovered.
+
+**The kiosk-loss drill.** `POST /kiosk/drill/loss` (console action
+`drill-kiosk-loss`) proves all of the above with no USB debugging: the app removes
+its own kiosk task (`ActivityManager.AppTask.finishAndRemoveTask`, from the control
+API thread), the way the system removes one. It marks the next loss as the drill's
+and never sets the "closed on purpose" flag, so the watchdog takes it as a loss. A
+drilled loss skips the 5 s grace (it is known not to be a configuration change) and
+is otherwise a loss in every respect: a game in front still holds the relaunch.
+The device refuses with `409` and a fixed word unless every check passes:
+`not_a_kiosk` (no watchdog would bring the window back, or a timed unlock is open),
+`kiosk_loss_in_progress`, `no_kiosk_activity`, `another_app_in_front` (a game),
+`child_active` (a touch or key in the window, or a note on the keyboard, in the last
+5 min), `no_kiosk_task` (the task could not be found). The answer is
+`{ok:true, drillId, how}`. Log store lines: `kiosk.drill.started` (`{drillId, task,
+screenOn, keyguardLocked}`), `kiosk.drill.refused` (`{reason}`) and
+`kiosk.drill.failed`; then `kiosk.lifecycle` `destroyed` with `cause:"drill"`, and
+`kiosk.activity.lost`, `relaunched` and `recovered`, each with `drill:true` and the
+`drillId`. When Android's own HOME re-creates the window before the watchdog's first
+look, the drill still ends with `kiosk.activity.recovered` (`attempts:0`,
+`by:"system"`); a real loss that comes back on its own stays silent. The backend
+adds the household idle rule before it sends the action (see the device console
+reference).
 
 **Lifecycle lines.** `kiosk.lifecycle` records the kiosk window's lifecycle so a loss
 names its cause: `event` is `hidden`, `visible`, `focus-lost`, `destroyed` (warn),

@@ -44,6 +44,9 @@ const ACTION_ROUTES = Object.freeze({
   // The native home's lock (the tablet): closes an adult's open state, as the padlock does.
   // There is no remote unlock; only the parent code opens the tablet.
   'home-lock': ['/home/lock'],
+  // The kiosk-loss drill: the app removes its own kiosk task, and its watchdog must bring
+  // the window back. The device refuses it (409) unless it is an idle, watched kiosk.
+  'drill-kiosk-loss': ['/kiosk/drill/loss'],
 });
 
 /**
@@ -52,7 +55,8 @@ const ACTION_ROUTES = Object.freeze({
  * these are left out there: bringing it forward or loading a page into it would put a web
  * page in front of the lock.
  */
-const WEB_KIOSK_ACTIONS = new Set(['foreground', 'load-start-url', 'load-url', 'refresh', 'reset-webview', 'overlay-message']);
+const WEB_KIOSK_ACTIONS = new Set(['foreground', 'load-start-url', 'load-url', 'refresh', 'reset-webview', 'overlay-message',
+  'drill-kiosk-loss']);
 
 /**
  * The app's setting types are exactly STRING, BOOLEAN and INTEGER. They are
@@ -74,6 +78,12 @@ const CONFLICT_WORDS = Object.freeze({
   not_ready: 'the device is not ready yet',
   game_in_front: 'a game (RetroArch) is in front, and only Dayside Station\'s own screens can be captured',
   not_in_front: 'no Dayside Station screen is in front (the screen is off, or another app is open)',
+  // The kiosk-loss drill's refusals.
+  not_a_kiosk: 'nothing on this device would bring a lost kiosk window back',
+  kiosk_loss_in_progress: 'the kiosk window is already lost and being brought back',
+  another_app_in_front: 'another app (a game) is in front',
+  child_active: 'someone touched the screen or played a note in the last 5 minutes',
+  no_kiosk_task: 'the kiosk window has no task to remove',
 });
 
 /** What an operator is told when a build has no session routes. */

@@ -93,6 +93,7 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__capabilities/book-catalog/server/domain/BookCoverArt.mjs': 'domain',
   '__app_modules/learning/piano/server/composition/midi-wake.mjs': 'composition',
   '__app_modules/learning/piano/server/composition/bridge-supervisor.mjs': 'composition',
+  '__app_modules/learning/piano/server/composition/kiosk-idle-check.mjs': 'composition',
   '__app_modules/learning/piano/server/composition/audio-harvesters.mjs': 'composition',
   '__capabilities/content-catalog/server/composition/proxy-services.mjs': 'composition',
   '__capabilities/content-catalog/server/composition/libby.mjs': 'composition',

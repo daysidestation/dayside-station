@@ -23,6 +23,7 @@ const ACTIONS = [
   'owner-release',
   'owner-resume',
   'home-lock',
+  'drill-kiosk-loss',
 ];
 
 function buildGateway(overrides = {}) {
@@ -251,5 +252,74 @@ describe('DeviceRemoteAdministrationService', () => {
     await expect(service.updateSetting('tablet', 'webview.immersive', true)).rejects.toBe(error);
     expect(JSON.stringify(logger.warn.mock.calls)).not.toContain('private upstream detail');
     expect(logger.warn).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('DeviceRemoteAdministrationService: the kiosk-loss drill', () => {
+  const logger = () => ({ info: vi.fn(), warn: vi.fn() });
+  const idle = { gameOnScreen: false, childActive: false };
+
+  it('takes no parameters', async () => {
+    const gateway = buildGateway();
+    const service = new DeviceRemoteAdministrationService({ gateway, checkDeviceIdle: vi.fn(async () => idle) });
+    await expectInvalid(service.performAction('tablet', 'drill-kiosk-loss', { now: true }), 'now');
+    expect(gateway.executeAction).not.toHaveBeenCalled();
+  });
+
+  it('runs on an idle device, after asking whether it is idle', async () => {
+    const gateway = buildGateway();
+    const checkDeviceIdle = vi.fn(async () => idle);
+    const log = logger();
+    const service = new DeviceRemoteAdministrationService({ gateway, checkDeviceIdle, logger: log });
+    const result = await service.performAction('tablet', 'drill-kiosk-loss', {});
+    expect(checkDeviceIdle).toHaveBeenCalledWith('tablet');
+    expect(gateway.executeAction).toHaveBeenCalledWith('tablet', 'drill-kiosk-loss', {});
+    expect(result).toMatchObject({ ok: true, action: 'drill-kiosk-loss' });
+    expect(log.info).toHaveBeenCalledWith('admin.deviceRemote.drill.idle', expect.objectContaining({ deviceId: 'tablet' }));
+  });
+
+  it.each([
+    [{ gameOnScreen: true, childActive: false }, 'DRILL_REFUSED_GAME_ON_SCREEN'],
+    [{ gameOnScreen: true, childActive: true }, 'DRILL_REFUSED_GAME_ON_SCREEN'],
+    [{ gameOnScreen: false, childActive: true }, 'DRILL_REFUSED_CHILD_ACTIVE'],
+  ])('refuses while someone could be using it: %j', async (state, code) => {
+    const gateway = buildGateway();
+    const log = logger();
+    const service = new DeviceRemoteAdministrationService({ gateway, checkDeviceIdle: vi.fn(async () => state), logger: log });
+    await expect(service.performAction('tablet', 'drill-kiosk-loss', {})).rejects.toMatchObject({ name: 'ConflictError', code });
+    expect(gateway.executeAction).not.toHaveBeenCalled();
+    expect(log.warn).toHaveBeenCalledWith('admin.deviceRemote.drill.refused', expect.objectContaining({ deviceId: 'tablet', code }));
+  });
+
+  it('fails closed when it cannot tell whether anyone is there', async () => {
+    const gateway = buildGateway();
+    const service = new DeviceRemoteAdministrationService({
+      gateway, checkDeviceIdle: vi.fn(async () => { throw new Error('log store down'); }), logger: logger(),
+    });
+    await expect(service.performAction('tablet', 'drill-kiosk-loss', {})).rejects.toMatchObject({ code: 'DRILL_IDLE_UNKNOWN' });
+    expect(gateway.executeAction).not.toHaveBeenCalled();
+  });
+
+  it('fails closed with no idle check at all', async () => {
+    const gateway = buildGateway();
+    const service = new DeviceRemoteAdministrationService({ gateway, logger: logger() });
+    await expect(service.performAction('tablet', 'drill-kiosk-loss', {})).rejects.toMatchObject({ code: 'DRILL_IDLE_UNKNOWN' });
+    expect(gateway.executeAction).not.toHaveBeenCalled();
+  });
+
+  it('refuses a device that has no idle rule', async () => {
+    const gateway = buildGateway();
+    const service = new DeviceRemoteAdministrationService({ gateway, checkDeviceIdle: vi.fn(async () => null), logger: logger() });
+    await expect(service.performAction('shield', 'drill-kiosk-loss', {})).rejects.toMatchObject({ code: 'DRILL_NO_IDLE_RULE' });
+    expect(gateway.executeAction).not.toHaveBeenCalled();
+  });
+
+  it('never asks the idle check for an ordinary action', async () => {
+    const gateway = buildGateway();
+    const checkDeviceIdle = vi.fn(async () => ({ gameOnScreen: true, childActive: true }));
+    const service = new DeviceRemoteAdministrationService({ gateway, checkDeviceIdle });
+    await service.performAction('tablet', 'refresh', {});
+    expect(checkDeviceIdle).not.toHaveBeenCalled();
+    expect(gateway.executeAction).toHaveBeenCalled();
   });
 });

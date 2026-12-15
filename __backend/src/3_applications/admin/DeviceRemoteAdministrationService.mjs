@@ -1,5 +1,6 @@
 import {
   InvalidInputError,
+  StateConflictError,
 } from '#apps/common/errors/SemanticErrors.mjs';
 
 const NO_PARAMS = Object.freeze({});
@@ -60,7 +61,13 @@ const ACTIONS = Object.freeze({
   'owner-release': noParams,
   'owner-resume': noParams,
   'home-lock': noParams,
+  // The device destroys its own kiosk window the way the system does, so its relaunch
+  // watchdog can be proven with no USB debugging. Only on an idle device (see #assertIdle).
+  'drill-kiosk-loss': noParams,
 });
+
+/** Actions that take the screen away from whoever is at the device: run only when it is idle. */
+const IDLE_ONLY_ACTIONS = new Set(['drill-kiosk-loss']);
 
 /**
  * Value checks for a setting whose type the device declares. They only make
@@ -167,6 +174,7 @@ export class DeviceRemoteAdministrationService {
   #logger;
 
   #readHouseholdMembers;
+  #checkDeviceIdle;
   #clock;
   #lastRev = 0;
 
@@ -175,13 +183,18 @@ export class DeviceRemoteAdministrationService {
    * @param {Function} [deps.readHouseholdMembers] - `() => string[]`, the
    *   household's user ids as configured now. Without it no session starts.
    * @param {Function} [deps.clock] - `() => epoch ms`, for session revisions
+   * @param {Function} [deps.checkDeviceIdle] - `async deviceId => { gameOnScreen, childActive } | null`:
+   *   whether anyone could be using the device now, by the household's idle rule for it;
+   *   null when it has none. Throws when it cannot tell. Without it, an idle-only action
+   *   never runs.
    */
-  constructor({ gateway, logger = console, readHouseholdMembers = null, clock = Date.now } = {}) {
+  constructor({ gateway, logger = console, readHouseholdMembers = null, clock = Date.now, checkDeviceIdle = null } = {}) {
     if (!gateway) throw new Error('DeviceRemoteAdministrationService requires gateway');
     this.#gateway = gateway;
     this.#logger = logger;
     this.#readHouseholdMembers = typeof readHouseholdMembers === 'function' ? readHouseholdMembers : null;
     this.#clock = clock;
+    this.#checkDeviceIdle = typeof checkDeviceIdle === 'function' ? checkDeviceIdle : null;
   }
 
   /**
@@ -237,6 +250,7 @@ export class DeviceRemoteAdministrationService {
     const normalize = ACTIONS[action];
     if (!normalize) throw invalid(`Unsupported device action: ${action}`, 'action');
     const normalized = normalize(params ?? {});
+    if (IDLE_ONLY_ACTIONS.has(action)) await this.#assertIdle(deviceId, action);
     const startedAt = Date.now();
     try {
       const result = await this.#gateway.executeAction(deviceId, action, normalized);
@@ -256,6 +270,32 @@ export class DeviceRemoteAdministrationService {
       });
       throw error;
     }
+  }
+
+  /**
+   * Refuses unless the device's idle rule says nobody is using it: no game on screen and
+   * no child active. Fails closed: no rule, or a rule that cannot be read, refuses too,
+   * because "I could not tell whether anyone was there" is not "nobody is there".
+   */
+  async #assertIdle(deviceId, action) {
+    const refuse = (code, message, extra = {}) => {
+      this.#logger.warn?.('admin.deviceRemote.drill.refused', { deviceId, action, code, ...extra });
+      throw new StateConflictError(message, { code, context: { deviceId, action } });
+    };
+    if (!this.#checkDeviceIdle) refuse('DRILL_IDLE_UNKNOWN', 'The drill was refused: whether anyone is using the device cannot be checked.');
+    let state;
+    try {
+      state = await this.#checkDeviceIdle(deviceId);
+    } catch (error) {
+      refuse('DRILL_IDLE_UNKNOWN', 'The drill was refused: whether anyone is using the device could not be read.',
+        { error: error?.message });
+    }
+    if (state === null || state === undefined) {
+      refuse('DRILL_NO_IDLE_RULE', 'The drill was refused: this device has no rule for telling when it is idle.');
+    }
+    if (state.gameOnScreen) refuse('DRILL_REFUSED_GAME_ON_SCREEN', 'The drill was refused: a game is on screen.');
+    if (state.childActive) refuse('DRILL_REFUSED_CHILD_ACTIVE', 'The drill was refused: someone used the device in the last 5 minutes.');
+    this.#logger.info?.('admin.deviceRemote.drill.idle', { deviceId, action });
   }
 
   /**

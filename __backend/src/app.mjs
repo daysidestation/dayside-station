@@ -183,6 +183,7 @@ import { createScreenPresenceService } from '#composition/modules/screenPresence
 import { createPianoScreenPowerSync } from '../../__app_modules/learning/piano/server/composition/screen-power-sync.mjs';
 import { createPianoMidiWake } from "../../__app_modules/learning/piano/server/composition/midi-wake.mjs";
 import { createPianoBridgeSupervisor, PIANO_BRIDGE_SUPERVISOR_LOG_MODULE } from "../../__app_modules/learning/piano/server/composition/bridge-supervisor.mjs";
+import { createPianoKioskIdleCheckForDevices } from "../../__app_modules/learning/piano/server/composition/kiosk-idle-check.mjs";
 import { createStateGatesModule } from '#composition/modules/stateGates.mjs';
 import {randomUUID as supervisionCommandId} from 'node:crypto';
 import {createPortalInputLock,createSupervisionRuntime,createDoNowSupervisionAuthority,createEnforcementIncidentNotifier,createShutdownIncidentReporting} from '#composition/modules/supervision.mjs';
@@ -5108,6 +5109,9 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
         ? users.map(user => (typeof user === 'string' ? user : user?.username ?? user?.id)).filter(Boolean)
         : [];
     },
+    // The idle rule an idle-only action (the kiosk-loss drill) must pass: the piano
+    // tablet's, as piano-kiosk-idle.sh reads it. Any other device has none and is refused.
+    checkDeviceIdle: createPianoKioskIdleCheckForDevices({ configService, householdId }),
     logger: adminApiLogger.child?.({ submodule: 'device-remote' }) || adminApiLogger,
   });
 
