@@ -716,7 +716,7 @@ describe('PrintedActivityProgramLauncher.heldSheet', () => {
     expect(await held(store)).toBeNull();
   });
 
-  it('a sheet that came out today, inside the cooldown, is not due a reprint', async () => {
+  it('a sheet that came out today moments ago is not due a reprint', async () => {
     const store = fakeStore([issuance({ issuedAt: '2026-11-13T17:55:00.000Z' })]);
     expect(await held(store)).toEqual({ issuanceId: 'pa_00000000', reprintDue: false });
   });
@@ -733,15 +733,15 @@ describe('PrintedActivityProgramLauncher.heldSheet', () => {
     expect(await held(store, { clock, timezone: 'America/Los_Angeles' })).toMatchObject({ reprintDue: true });
   });
 
-  it('a sheet older than the cooldown is due; a reprint today restarts the clock', async () => {
-    expect(await held(fakeStore([issuance({ issuedAt: '2026-11-13T15:00:00.000Z' })]))).toMatchObject({ reprintDue: true });
-    const reprinted = fakeStore([issuance({ issuedAt: '2026-11-10T15:00:00.000Z', issuedStudyDay: '2026-11-10', lastPrintedAt: '2026-11-13T17:58:00.000Z' })]);
-    expect(await held(reprinted)).toMatchObject({ reprintDue: false });
+  it('a sheet printed today two hours ago is still being colored: not due, the cooldown long past', async () => {
+    const store = fakeStore([issuance({ issuedAt: '2026-11-13T16:00:00.000Z' })]);
+    expect(await held(store)).toEqual({ issuanceId: 'pa_00000000', reprintDue: false });
+    expect(await held(store, { reprintCooldownMs: 0 })).toMatchObject({ reprintDue: false });
   });
 
-  it('honours the configured cooldown', async () => {
-    const store = fakeStore([issuance({ issuedAt: '2026-11-13T17:30:00.000Z' })]);
-    expect(await held(store, { reprintCooldownMs: 60 * 60_000 })).toMatchObject({ reprintDue: false });
+  it('a sheet from an earlier day that was reprinted today counts as today\'s', async () => {
+    const reprinted = fakeStore([issuance({ issuedAt: '2026-11-10T15:00:00.000Z', issuedStudyDay: '2026-11-10', lastPrintedAt: '2026-11-13T15:00:00.000Z' })]);
+    expect(await held(reprinted)).toMatchObject({ reprintDue: false });
   });
 
   it('an unreadable log answers null and logs, so the tap offers the sheet', async () => {

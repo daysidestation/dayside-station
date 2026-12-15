@@ -56,7 +56,7 @@ describe('PrereaderCardSequence.steps', () => {
       .toEqual(['elsewhere:story-time', 'waiting:printed-activity', 'waiting:gratitude', 'done:']);
   });
 
-  it('a sheet in hand from an earlier day (or past the cooldown) is desk work again: a reprint', async () => {
+  it('a sheet in hand last printed on an earlier study day is desk work again: a reprint', async () => {
     const steps = await sequence({ held: 'stale' }).steps({ learnerId: 'learner_p' });
     expect(kinds(steps)).toEqual(['sheet:printed-activity', 'screen:gratitude', 'elsewhere:story-time', 'done:']);
     expect(steps[0]).toEqual({ kind: 'sheet', programId: 'printed-activity', corpusId: 'beeloo:coloring', label: 'Coloring page', reprint: true });
@@ -270,10 +270,13 @@ describe('a pre-reader holding an unscanned sheet from an earlier day (real laun
     expect(log.info).toHaveBeenCalledWith('school.printed-activity.issued', expect.objectContaining({ reprint: true, externalId: 'c-7' }));
   });
 
-  it('the same day, inside the cooldown, the tap still says keep going and prints nothing', async () => {
-    const { result, printer } = await tapAt('2026-12-10T17:05:00.000Z');
-    expect(result).toMatchObject({ status: 'under_way', printed: false, message: 'Finish your coloring page, then scan it.' });
-    expect(printer.printPdf).not.toHaveBeenCalled();
+  it('the same day, the tap still says keep going and prints nothing: moments later or hours later', async () => {
+    // 17:05 is inside the reprint cooldown; 19:00 (two hours on) is long past it.
+    for (const at of ['2026-12-10T17:05:00.000Z', '2026-12-10T19:00:00.000Z']) {
+      const { result, printer } = await tapAt(at);
+      expect(result).toMatchObject({ status: 'under_way', printed: false, message: 'Finish your coloring page, then scan it.' });
+      expect(printer.printPdf).not.toHaveBeenCalled();
+    }
   });
 
   it('a reprint the printer refuses is reported as a failed print', async () => {

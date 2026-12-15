@@ -207,13 +207,14 @@ export class PrintedActivityProgramLauncher {
    * open issuance), or null when none is open.
    *
    * `reprintDue` says whether a card tap should reprint it (`launch()`'s
-   * lost-sheet path) rather than tell the child to keep going: true once its
-   * last print (`lastPrintedAt`, else `issuedAt`) fell on an earlier study day
-   * or is older than the reprint cooldown. A page that came out today, moments
-   * ago, is the one being colored; a page from an earlier day that was never
+   * lost-sheet path) rather than tell the child to keep going: true only once
+   * its last print (`lastPrintedAt`, else `issuedAt`) fell on an earlier study
+   * day. A page printed today is the one being colored, however long ago it
+   * came out: a child mid-page must never be handed a duplicate because the
+   * reprint cooldown has passed. A page from an earlier day that was never
    * scanned back is most likely lost, and waiting on it blocked a child for two
-   * days (2026-12-10). An unparseable time is due: `launch()` cannot apply its
-   * cooldown to it either.
+   * days (2026-12-10). An unparseable print time falls back to
+   * `issuedStudyDay`; with neither, the sheet is due.
    *
    * Never throws: an unreadable log answers null, so the tap offers the sheet
    * and `launch()` decides on its own read.
@@ -229,13 +230,11 @@ export class PrintedActivityProgramLauncher {
       const sheet = opens.reduce((a, b) => (String(b.issuedAt ?? '') >= String(a.issuedAt ?? '') ? b : a));
       const lastPrintedAt = sheet.lastPrintedAt ?? sheet.issuedAt ?? null;
       const last = typeof lastPrintedAt === 'string' ? Date.parse(lastPrintedAt) : NaN;
-      const now = this.#clock().getTime();
-      let reprintDue = true;
-      if (Number.isFinite(last)) {
-        const today = studyDayForInstant(now, { timezone: this.#timezone });
-        const printedOn = studyDayForInstant(last, { timezone: this.#timezone });
-        reprintDue = printedOn < today || now - last >= this.#reprintCooldownMs;
-      }
+      const today = studyDayForInstant(this.#clock().getTime(), { timezone: this.#timezone });
+      const printedOn = Number.isFinite(last)
+        ? studyDayForInstant(last, { timezone: this.#timezone })
+        : (typeof sheet.issuedStudyDay === 'string' ? sheet.issuedStudyDay : null);
+      const reprintDue = printedOn == null || printedOn < today;
       return { issuanceId: sheet.issuanceId ?? null, reprintDue };
     } catch (err) {
       this.#log('warn', 'school.printed-activity.open-sheet-unreadable', { userId, corpusId, error: errText(err) });
