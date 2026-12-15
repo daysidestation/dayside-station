@@ -1,4 +1,4 @@
-import { validateParticipantLaunchRef } from "../../../portable/participant-launch.mjs";
+import { LAUNCH_ACTIONS, validateParticipantLaunchRef } from "../../../portable/participant-launch.mjs";
 import { ParticipantSetupResolver, hashValue } from "./ParticipantSetupResolver.mjs";
 const fail = (code, message) => {
   throw Object.assign(new Error(message), { code });
@@ -32,7 +32,7 @@ class ParticipantLaunchService {
     this.setupResolver = new ParticipantSetupResolver({ registry });
   }
   async access({ ref, target, action, viewer }, retained = false) {
-    if (!["open", "play", "queue", "display"].includes(action) || !!ref === !!target) fail("invalid_participant_launch", "Exactly one source required");
+    if (!LAUNCH_ACTIONS.includes(action) || !!ref === !!target) fail("invalid_participant_launch", "Exactly one source required");
     if (ref) {
       validateParticipantLaunchRef(ref);
       const provider = this.providers.get(ref.provider);
@@ -58,8 +58,26 @@ class ParticipantLaunchService {
     const source = access.provider ? await access.provider.resolve(input.ref.ref, { viewer: input.viewer }) : { action: input.action, target: access.resolved ? access.target : await this.resolveDirectTarget({ target: access.target, action: input.action, viewer: input.viewer }) };
     if (source.action !== input.action) fail("invalid_participant_launch", "Action mismatch");
     const returnTo = validateReturn ? safeReturn(source.returnTo) : undefined;
+    if (source.plain === true) {
+      // A plain row (one no item type takes participants for) passes its target through to the
+      // surface's ordinary action. A source cannot call a row plain to skip its participants.
+      if (!access.provider || this.registry.resolve({ action: input.action, target: source.target })) fail("invalid_participant_launch", "This item takes participants");
+      return { source, participantContext: null, prepared: null, setupHash: null, consumer: null, plain: true, returnTo };
+    }
     const setup = await this.setupResolver.resolve({ resolvedSource: source, viewer: input.viewer });
     return { source, ...setup, returnTo };
+  }
+  /**
+   * ItemLaunched, told to the launch's source (a plain row passing through, or a launch coming
+   * back ready). Never awaited: a launch never waits on its source, and a source that fails to
+   * record it never fails the launch.
+   */
+  itemLaunched(access, input) {
+    const provider = access.provider;
+    if (!input.ref || typeof provider?.itemLaunched !== "function") return;
+    Promise.resolve()
+      .then(() => provider.itemLaunched(input.ref.ref))
+      .catch((error) => this.logger.warn?.("participant.launch.item_launched_failed", { provider: provider.id, code: error?.code ?? null }));
   }
   async findChoices(receipts, viewer, participantIds = null) {
     // Newest first, decided here rather than by array position downstream: a store lists its
@@ -85,7 +103,7 @@ class ParticipantLaunchService {
     return choices;
   }
   async describe({target, action, viewer}) {
-    if (!["open", "play", "queue", "display"].includes(action) || !target || typeof target !== "object" || Array.isArray(target)) fail("invalid_participant_launch", "Action and target required");
+    if (!LAUNCH_ACTIONS.includes(action) || !target || typeof target !== "object" || Array.isArray(target)) fail("invalid_participant_launch", "Action and target required");
     const resolved = await this.resolveDirectTarget({target, action, viewer});
     return this.registry.describe({action, target:resolved});
   }
@@ -93,7 +111,7 @@ class ParticipantLaunchService {
     const access = await this.access(input);
     const build = async (receipts) => {
       const value = await this.prepare(input, access);
-      if (!value.participantContext) return { schema: "participant-launch-options/v1", consumer: refOf(value.consumer), ready: true, confirmation: "none", passthrough: true, choices: [] };
+      if (!value.participantContext) return { schema: "participant-launch-options/v1", consumer: value.consumer ? refOf(value.consumer) : null, ready: true, confirmation: "none", passthrough: true, choices: [] };
       const choices = await this.findChoices(receipts, input.viewer, value.participantContext.participants.map(p => p.participant_id));
       return { schema: "participant-launch-options/v1", consumer: refOf(value.consumer), ready: true, setup_hash: value.setupHash, participant_summary: clone(value.participantContext.participants.map(({ key, display }) => ({ key, display }))), consumer_summary: clone(value.prepared.preview), confirmation: value.prepared.confirmation, choices };
     };
@@ -139,6 +157,7 @@ class ParticipantLaunchService {
       if (hashValue(value.prepared) !== frozen) fail("prepared_artifact_unavailable", "Retention changed setup");
       return { snapshot: { schema: "participant-launch-snapshot/v1", consumer: refOf(value.consumer), action: input.action, target: clone(value.source.target), participant_context: clone(value.participantContext), prepared: clone(value.prepared), setup_hash: value.setupHash }, provenance };
     });
+    if (reservation.kind === "passthrough") this.itemLaunched(access, input);
     if (reservation.kind === "resume_available" || reservation.kind === "passthrough") return reservation;
     const snapshot = reservation.snapshot;
     verifySnapshot(snapshot, input.action);
@@ -157,6 +176,7 @@ class ParticipantLaunchService {
     const result = reservation.result ?? await consumer.begin({ snapshot: clone(snapshot), executionKey: reservation.executionKey, ...(executionMetadata ? {executionMetadata:clone(executionMetadata)} : {}), viewer: input.viewer });
     validateReady(result, snapshot);
     const saved = reservation.result ?? await store.complete({ scopeKey, launchId: snapshot.launch_id, executionKey: reservation.executionKey, snapshotHash: snapshot.snapshot_hash, result });
+    if (!reservation.result) this.itemLaunched(access, input);
     const retained = await store.readRetained({ scopeKey, launchId: snapshot.launch_id });
     if (!retained) fail("launch_not_found", "Launch unavailable");
     const returnTo = safeReturn(retained.return_to);

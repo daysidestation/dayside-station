@@ -24,7 +24,13 @@ export class ResolveLaunchSource {
     Object.assign(this, {items, catalog, directory, resolveTarget, authorize, logger});
   }
 
-  /** `{occurrenceId, itemId, action, viewer}` → LaunchSource plus the `target` and `itemType` it launches. */
+  /**
+   * `{occurrenceId, itemId, action, viewer}` → LaunchSource plus the `target` and `itemType` it
+   * launches. A plain item (no item type takes participants for it) resolves as
+   * `{plain: true, action, target, source, returnTo}`: the launch passes its target through to
+   * the surface's ordinary action and seats nobody. A closed or stand-in meeting launches
+   * nothing, plain or not: the screen refreshes its menu, as it does for any launch.
+   */
   async execute({householdId, occurrenceId, itemId, action, viewer}) {
     const entry = await this.items.read({householdId, occurrenceId, itemId});
     if (!entry) {
@@ -37,16 +43,24 @@ export class ResolveLaunchSource {
     if (!entry.launchable) {
       refuse('agenda_not_launchable', 'This meeting is not the current one');
     }
-    return this.resolveEntry({entry, action, viewer});
+    const resolved = await this.describe({entry, action, viewer});
+    if (launchabilityOf(resolved.description) !== 'participant') {
+      return {plain: true, action, target: resolved.target, source: entry.source, returnTo: entry.returnTo};
+    }
+    return this.resolveEntry({entry, action, viewer, resolved});
   }
 
-  /** The same resolution for an entry already in hand (the planner's check of a draft). */
-  async resolveEntry({entry, action, viewer}) {
+  async describe({entry, action, viewer}) {
     if (entry.action !== action) {
       refuse('invalid_participant_launch_ref', 'Action mismatch');
     }
     const target = await this.resolveTarget({item: entry.item, action, viewer});
-    const description = this.catalog.describe(target, action);
+    return {target, description: this.catalog.describe(target, action)};
+  }
+
+  /** The same resolution for an entry already in hand (the planner's check of a draft). */
+  async resolveEntry({entry, action, viewer, resolved = null}) {
+    const {target, description} = resolved ?? await this.describe({entry, action, viewer});
     if (launchabilityOf(description) !== 'participant') {
       refuse('not_participant_item', 'This item takes no participants');
     }

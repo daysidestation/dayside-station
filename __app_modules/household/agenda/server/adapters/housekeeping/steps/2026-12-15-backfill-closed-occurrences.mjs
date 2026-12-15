@@ -71,7 +71,13 @@ function shown({ program, date, entry, plan }) {
   return { items, participants };
 }
 
-async function backfillSeries(ctx, seriesId) {
+/**
+ * Every date the held history holds (a date skipped in the program is not
+ * counted), oldest first, with what it showed and its `played` worked forward:
+ * `{id, facts, items, participants, played, recurrence}`. Shared with the
+ * Phase 9 reconcile step, which writes the same record over a lapsed date.
+ */
+export async function* heldDates(ctx, seriesId) {
   const base = ['series', seriesId];
   const series = ctx.readYaml([...base, 'series.yml'].join('/'));
   if (series?.schema !== PROGRAM_SERIES) return;
@@ -94,24 +100,35 @@ async function backfillSeries(ctx, seriesId) {
     const { items, participants } = plan ? shown({ program, date, entry, plan }) : { items: [], participants: [] };
     const played = playedOf(items, previous);
     previous = { ...previous, ...played };
+    yield { id: OccurrenceId.of(seriesId, date), facts, items, participants, played, recurrence };
+  }
+}
 
-    const id = OccurrenceId.of(seriesId, date);
+/** The held record a held date froze, closed at `at` (its closing time unless given). */
+export function heldRecordOf({ items, participants, played, recurrence }, occurrence, at = null) {
+  const closesAt = at ?? AgendaCalendar.closesAt(recurrence, occurrence.effectiveDate);
+  const on = localDateOf(closesAt, recurrence.timezone);
+  const snapshot = HeldRecord.from({
+    heldAt: closesAt.toISOString(),
+    heldOn: on.toString(),
+    heldLate: false,
+    items: items.map(({ once, ...item }) => item),
+    participants,
+    played,
+  });
+  return { at: closesAt, on, snapshot };
+}
+
+async function backfillSeries(ctx, seriesId) {
+  for await (const held of heldDates(ctx, seriesId)) {
+    const { id, facts } = held;
     if ((await ctx.occurrences.get(id)).version > 0) {
-      ctx.skip(`${seriesId}/${id.fileStem()}.yml`, 'date_file_exists', { seriesId, date });
+      ctx.skip(`${seriesId}/${id.fileStem()}.yml`, 'date_file_exists', { seriesId, date: id.date });
       continue;
     }
     const occurrence = Occurrence.planned(id);
-    if (facts.held_on && facts.held_on !== date) occurrence.move(LocalDate.parse(facts.held_on));
-    const at = AgendaCalendar.closesAt(recurrence, occurrence.effectiveDate);
-    const on = localDateOf(at, recurrence.timezone);
-    const snapshot = HeldRecord.from({
-      heldAt: at.toISOString(),
-      heldOn: on.toString(),
-      heldLate: false,
-      items: items.map(({ once, ...item }) => item),
-      participants,
-      played,
-    });
+    if (facts.held_on && facts.held_on !== id.date) occurrence.move(LocalDate.parse(facts.held_on));
+    const { at, on, snapshot } = heldRecordOf(held, occurrence);
     occurrence.close('held', { at, on, snapshot, backfilled: true });
     await ctx.occurrences.create(occurrence);
   }

@@ -1,4 +1,4 @@
-const actions = ['open','play','queue','display'];
+import { LAUNCH_ACTIONS as actions } from '../../../portable/participant-launch.mjs';
 const validId = v => typeof v === 'string' && v.trim() === v && v.length > 0 && v.length <= 256;
 function fail(message) { const error = new Error(message); error.code = 'invalid_participant_registration'; throw error; }
 function matchKey(m) { return JSON.stringify(m.kind === 'app' ? [m.action,m.kind,m.appId] : [m.action,m.kind,m.source,m.capability]); }
@@ -29,6 +29,8 @@ export class ParticipantConsumerRegistry {
     if (!retainedOnly) for (const [key,matcher] of entries) this.#matchers.set(key,{...registration,matcher});
     return consumer;
   }
+  /** Every action a registered consumer (retained versions included) launches, sorted. */
+  actions() { return [...new Set([...this.#versions.values()].flatMap(({matchers}) => matchers.map(m => m.action)))].sort(); }
   get({id,version} = {}) { return this.#versions.get(JSON.stringify([id,version]))?.consumer ?? null; }
   /** Returns the registered consumer only when the resolved server target independently declares it. */
   resolve({action,target} = {}) {

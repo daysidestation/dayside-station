@@ -14,6 +14,13 @@ describe('participant consumer registry', () => {
     expect(registry.describe({action:'display',target}).participantRequirement).toBe('optional');
     expect(registry.remapActivitySettings({consumer:{id:'test-display',version:1},settings:{key:'a'},participantKeyMap:{a:'b'},itemUidMap:{}})).toEqual({key:'b'});
   });
+  it('lists the actions its consumers launch, retained versions included', () => {
+    const registry = new ParticipantConsumerRegistry();
+    expect(registry.actions()).toEqual([]);
+    registry.register({consumer:consumer()});
+    registry.register({consumer:consumer({id:'opener',targets:[{action:'open',kind:'app',appId:'opener'}]}),retainedOnly:true});
+    expect(registry.actions()).toEqual(['display','open']);
+  });
   it('rejects overlapping matchers and incomplete resume pairs', () => {
     const registry = new ParticipantConsumerRegistry(); registry.register({consumer:consumer()});
     expect(() => registry.register({consumer:consumer({id:'other'})})).toThrow();

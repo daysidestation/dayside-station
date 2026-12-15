@@ -774,6 +774,12 @@ $sticky-left-columns: (
         min-width: 0;
       }
 
+      // A phone has no room for a finger-sized ⋮ in a cell: the host puts the
+      // cell's actions in the row's ⋮ for the date shown.
+      .input-cell-menu {
+        display: none;
+      }
+
       .col-config {
         width: auto;
         min-width: 0;
@@ -835,6 +841,58 @@ $sticky-left-columns: (
 
       .mantine-Checkbox-input {
         border-color: var(--ds-text-secondary, var(--ds-text-muted));
+      }
+    }
+
+    // What the cell is instead of a value (the host's words, e.g. hidden on
+    // that date): a dashed outline with its icon, never just a greyed value.
+    .input-cell-note {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 28px;
+      padding: 2px 8px;
+      border: 1px dashed var(--ds-text-muted);
+      border-radius: 4px;
+      color: var(--ds-text-secondary, var(--ds-text-muted));
+      min-width: 0;
+
+      .mantine-Text-root {
+        font-style: italic;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      svg {
+        flex-shrink: 0;
+      }
+    }
+
+    // The cell's own ⋮ (host actions for that one date): laid over the end of
+    // the cell, so it takes no width from the value, and shown when wanted.
+    position: relative;
+
+    .input-cell-menu {
+      position: absolute;
+      top: 50%;
+      right: 2px;
+      transform: translateY(-50%);
+      background: var(--ds-bg-elevated);
+      box-shadow: 0 0 0 1px var(--ds-border);
+      opacity: 0;
+    }
+
+    &:hover .input-cell-menu,
+    &:focus-within .input-cell-menu,
+    .input-cell-menu[aria-expanded='true'] {
+      opacity: 1;
+    }
+
+    // Without hover (touch), the ⋮ stays in sight.
+    @media (hover: none) {
+      .input-cell-menu {
+        opacity: 1;
       }
     }
 

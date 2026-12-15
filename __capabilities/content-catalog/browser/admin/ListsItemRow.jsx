@@ -90,7 +90,10 @@ function ListsItemRow({
   const paramsType = allowParams ? paramsTypeFor(item) : null;
   // A host may add its own sections to the parameters modal (date columns).
   const hostSections = paramSections?.length ? paramSections : null;
-  const hasParamsModal = !!(paramsType || hostSections);
+  // A locked row (the host's: e.g. an item one date alone has) is shown, not edited:
+  // no switch, no drag, no rename, picture, action, copy or delete. Host actions stay.
+  const locked = item.locked === true;
+  const hasParamsModal = !locked && !!(paramsType || hostSections);
   const itemName = item.label || item.input || 'item';
   const paramsSummary = paramsType
     ? paramsType.summary(item.params || {})
@@ -213,28 +216,29 @@ function ListsItemRow({
     <div ref={setNodeRef} style={style} className={rowClassName} data-testid={`item-row-${sectionIndex}-${item.index}`} onMouseEnter={handleRowHover}>
       {swapFlashKey != null && <span key={swapFlashKey} className="swap-flash" aria-hidden="true" />}
       <div className="col-active">
-        <Checkbox
+        {!locked && <Checkbox
           checked={item.active !== false}
           onChange={() => { log.info('active.toggle', { index: item.index, newActive: item.active === false }); onToggleActive(); }}
           size="xs"
           aria-label={`${item.label || 'Row'} active`}
-        />
+        />}
       </div>
 
       <Menu opened={dragMenuOpen} onChange={setDragMenuOpen} position="bottom-start" withinPortal>
         <Menu.Target>
           <div
             className="col-drag drag-handle"
-            {...attributes}
-            {...listeners}
+            {...(locked ? {} : attributes)}
+            {...(locked ? {} : listeners)}
             onContextMenu={(e) => {
               e.preventDefault();
               e.stopPropagation();
+              if (locked) return;
               log.info('drag_menu.open', { index: item.index });
               setDragMenuOpen(true);
             }}
           >
-            <IconGripVertical size={14} />
+            {!locked && <IconGripVertical size={14} />}
           </div>
         </Menu.Target>
         <Menu.Dropdown>
@@ -280,7 +284,7 @@ function ListsItemRow({
         <Text size="xs" c="dimmed">{item.index + 1}</Text>
       </div>
 
-      <UnstyledButton type="button" className="col-icon" aria-label={`Edit image for ${item.label || item.input || 'item'}`} onClick={() => { log.info('image_picker.open', { index: item.index }); setImagePickerOpen(true); }}>
+      <UnstyledButton type="button" className="col-icon" disabled={locked} aria-label={`Edit image for ${item.label || item.input || 'item'}`} onClick={() => { log.info('image_picker.open', { index: item.index }); setImagePickerOpen(true); }}>
         <ShimmerAvatar src={rowThumbnail} size={28} radius="sm">
           <SourceGlyph input={item.input} source={contentInfo?.source} size={16} />
         </ShimmerAvatar>
@@ -308,7 +312,7 @@ function ListsItemRow({
             />
           </div>
         ) : (
-          <Text size="sm" truncate className="editable-text" title={item.label || undefined} onClick={handleLabelClick}>
+          <Text size="sm" truncate className="editable-text" title={item.label || undefined} onClick={locked ? undefined : handleLabelClick}>
             {item.label}
           </Text>
         )}
@@ -319,18 +323,22 @@ function ListsItemRow({
       <div
         className="col-content-drag"
         ref={setContentDragRef}
-        {...contentDragAttrs}
-        {...contentDragListeners}
+        {...(locked ? {} : contentDragAttrs)}
+        {...(locked ? {} : contentDragListeners)}
       >
-        <IconGripVertical size={14} />
+        {!locked && <IconGripVertical size={14} />}
       </div>
 
       <div ref={setContentDropRef} className="content-drop-zone">
       <div className="col-action">
-        <ActionChipSelect
-          value={item.action || 'Play'}
-          onChange={handleActionChange}
-        />
+        {locked ? (
+          <Text size="xs" c="dimmed" className="action-text">{item.action || 'Play'}</Text>
+        ) : (
+          <ActionChipSelect
+            value={item.action || 'Play'}
+            onChange={handleActionChange}
+          />
+        )}
       </div>
 
       <div className="col-preview">
@@ -481,7 +489,7 @@ function ListsItemRow({
             </ActionIcon>
           </Tooltip>
         )}
-        <ConfigIndicators item={item} extra={extraIndicators} onClick={onEdit ? () => onEdit() : undefined} />
+        <ConfigIndicators item={item} extra={extraIndicators} onClick={onEdit && !locked ? () => onEdit() : undefined} />
       </div>
       {hasParamsModal && (
         <ItemParamsModal
@@ -510,9 +518,11 @@ function ListsItemRow({
               Parameters…
             </Menu.Item>
           )}
-          <Menu.Item leftSection={<IconCopy size={14} />} onClick={() => { log.info('menu.duplicate', { index: item.index }); onDuplicate(); }}>
-            Duplicate
-          </Menu.Item>
+          {!locked && (
+            <Menu.Item leftSection={<IconCopy size={14} />} onClick={() => { log.info('menu.duplicate', { index: item.index }); onDuplicate(); }}>
+              Duplicate
+            </Menu.Item>
+          )}
           {extraActions?.map(({ key, label, icon: Icon, onClick }) => (
             <Menu.Item key={key} leftSection={Icon ? <Icon size={14} /> : null} onClick={onClick}>
               {label}
@@ -523,10 +533,12 @@ function ListsItemRow({
               Split Below
             </Menu.Item>
           )}
-          <Menu.Divider />
-          <Menu.Item color="red" data-testid={`row-delete-${sectionIndex}-${item.index}`} leftSection={<IconTrash size={14} />} onClick={() => { log.info('menu.delete', { index: item.index, label: item.label }); onDelete(); }}>
-            Delete
-          </Menu.Item>
+          {!locked && <Menu.Divider />}
+          {!locked && (
+            <Menu.Item color="red" data-testid={`row-delete-${sectionIndex}-${item.index}`} leftSection={<IconTrash size={14} />} onClick={() => { log.info('menu.delete', { index: item.index, label: item.label }); onDelete(); }}>
+              Delete
+            </Menu.Item>
+          )}
         </ActionMenu>
       </div>
       </div>

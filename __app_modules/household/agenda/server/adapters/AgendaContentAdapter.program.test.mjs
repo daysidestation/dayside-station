@@ -16,7 +16,6 @@ import { OccurrenceWriter } from '../application/OccurrenceWriter.mjs';
 import { AgendaProgramService } from '../application/AgendaProgramService.mjs';
 import { ProgramJobs } from '../application/ProgramJobs.mjs';
 import { writtenListFile } from '../testing/writtenListIds.mjs';
-import { itemTypesOf } from '../testing/launchWiring.mjs';
 
 const ids = { householdId: 'home', seriesId: 'midweek' };
 const span = { from: '2026-01-07', until: null };
@@ -117,7 +116,6 @@ beforeEach(() => {
     listProjector: new ListMenuProjector(),
     codec: new AgendaLaunchRefCodec(),
     resolveTarget: async () => ({ kind: 'content' }),
-    catalog: itemTypesOf(() => null),
     logger,
   });
   adapter = new AgendaContentAdapter({
@@ -244,6 +242,22 @@ describe('a program series on screens', () => {
     expect(menu.items.every((item) => item.disabled)).toBe(true);
   });
 
+  it('reads an occurrence by its content id, and by the spelling links used before (Phase 8)', async () => {
+    await install();
+    await keep();
+    const canonical = await list('agenda:midweek/2026-01-14');
+    expect(canonical.id).toBe('agenda:midweek/2026-01-14');
+    expect(canonical.title).toBe('Midweek · Wed Jan 14 (Preview)');
+    const old = await list('agenda:midweek/plans/occ-2026-01-14');
+    expect(old.id).toBe(canonical.id);
+    expect(titles(old)).toEqual(titles(canonical));
+    // Without the prefix, as the list route passes it.
+    expect((await list('midweek/2026-01-14')).id).toBe(canonical.id);
+    // A date with no list, and a further meeting of a day (no written list yet), answer a notice, not a crash.
+    expect((await list('agenda:midweek/2026-03-04')).notice).toMatch(/No list/);
+    expect((await list('agenda:midweek/2026-01-14-1')).notice).toMatch(/No list/);
+  });
+
   it('lists past weeks by meeting date, newest first, opening as previews', async () => {
     await install();
     await keep();
@@ -252,6 +266,7 @@ describe('a program series on screens', () => {
     const weeks = await list('agenda:midweek/weeks');
     expect(weeks.title).toBe('Midweek — Past weeks');
     expect(titles(weeks)).toEqual(['Wed Jan 14', 'Wed Jan 7']);
+    expect(weeks.items.map((item) => item.id)).toEqual(['agenda:midweek/2026-01-14', 'agenda:midweek/2026-01-07']);
     const past = await list(weeks.items[1].id);
     expect(past.preview).toBe(true);
     expect(past.title).toBe('Midweek · Wed Jan 7 (Preview)');

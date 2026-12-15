@@ -28,6 +28,17 @@ describe('YamlJournal', () => {
   });
   afterEach(() => deleteDir(home));
 
+  it('dateChanges lists the applied commands of one date, newest first, leaving out undone ops and the undos', async () => {
+    const at = (opId, index, aggregate, command, extra = {}) => journal.append(record(opId, index, 'applied', { aggregate, command, ...extra }));
+    await at('op-1', 0, 'series-a/2030-01-13', { type: 'addItem', item: { title: 'Visitor talk' } });
+    await at('op-2', 0, 'series-a/2030-01-13', { type: 'hide', itemId: 'song', hidden: true });
+    await at('op-3', 0, 'series-a/2030-01-20', { type: 'setDisplayStart', value: '18:30' });
+    await at('op-4', 0, 'series-a/2030-01-13', { type: 'setDisplayStart', value: '19:00' });
+    await at('op-4:undo', 0, 'series-a/2030-01-13', { type: 'setDisplayStart', value: null });
+    const entries = await journal.dateChanges({ seriesId: 'series-a', date: '2030-01-13' });
+    expect(entries.map((entry) => [entry.opId, entry.command.type])).toEqual([['op-2', 'hide'], ['op-1', 'addItem']]);
+  });
+
   it('implements IJournal', () => {
     expect(isJournal(journal)).toBe(true);
   });

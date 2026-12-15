@@ -378,3 +378,34 @@ describe('ProgramJobs resumes interrupted commands', () => {
     expect(order).toEqual(['keep', 'close', 'resume:h:one', 'close']);
   });
 });
+
+describe('ProgramJobs keeps the series files in step with the program', () => {
+  function syncingJobs({ fails = false } = {}) {
+    const order = [];
+    const logs = [];
+    const store = { listSeriesIds: async () => ['one'], readSeries: async () => ({ document: series }), listOccurrences: async () => [] };
+    const service = { keepCurrent: async () => { order.push('keep'); return { current: { date: '2026-01-07' }, held: [], written: [] }; } };
+    const syncSeries = async (ids) => {
+      order.push(`sync:${ids.seriesId}`);
+      if (fails) throw Object.assign(new Error('series file unreadable'), { code: 'invalid_document', field: 'one.yml' });
+      return null;
+    };
+    const logger = { info: (event, data) => logs.push({ event, data }), warn: (event, data) => logs.push({ event, data }), error: (event, data) => logs.push({ event, data }) };
+    const jobs = new ProgramJobs({ householdId: 'h', store, service, logger, clock: () => new Date('2026-01-07T12:00:00Z'), syncSeries });
+    return { jobs, order, logs };
+  }
+
+  it('every pass syncs before the lists are kept', async () => {
+    const { jobs, order } = syncingJobs();
+    await jobs.run('boot');
+    await jobs.run('hourly');
+    expect(order).toEqual(['sync:one', 'keep', 'sync:one']);
+  });
+
+  it('a failed sync is logged and the pass goes on', async () => {
+    const { jobs, order, logs } = syncingJobs({ fails: true });
+    await jobs.run('boot');
+    expect(order).toEqual(['sync:one', 'keep']);
+    expect(logs.find((line) => line.event === 'agenda.series.sync_failed').data).toMatchObject({ seriesId: 'one', code: 'invalid_document', field: 'one.yml' });
+  });
+});

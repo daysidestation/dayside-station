@@ -48,9 +48,15 @@ describe('AgendaContentId', () => {
     expect(id.toString()).toBe('agenda:series-a/plans/ap_0123abcd');
   });
 
-  it('round-trips an occurrence through today\'s spelling', () => {
+  it('round-trips an occurrence through its canonical spelling, a further meeting of a day included (Phase 8)', () => {
     const id = AgendaContentId.forOccurrence(occurrence);
-    expect(id.toString()).toBe('agenda:series-a/plans/occ-2030-01-06');
+    expect(id.toString()).toBe('agenda:series-a/2030-01-06');
+    expect(id.planId).toBeUndefined();
+    const second = AgendaContentId.forOccurrence(OccurrenceId.of('series-a', '2030-01-06', 1));
+    expect(second.toString()).toBe('agenda:series-a/2030-01-06-1');
+    expect(AgendaContentId.parse(second.toString()).equals(second)).toBe(true);
+    // The old spelling (links written before Phase 8) still names the same list.
+    expect(AgendaContentId.parse('agenda:series-a/plans/occ-2030-01-06').equals(id)).toBe(true);
     expect(AgendaContentId.parse(id.toString()).occurrence.equals(occurrence)).toBe(true);
     expect(AgendaContentId.parse(id.toString()).equals(id)).toBe(true);
   });
@@ -65,7 +71,7 @@ describe('AgendaContentId', () => {
   it('accepts an id without its prefix only when asked', () => {
     expect(AgendaContentId.parse('series-a/current', { local: true }).route).toBe('current');
     expect(() => AgendaContentId.parse('series-a/current')).toThrow(expect.objectContaining({ code: 'invalid_content_id' }));
-    expect(AgendaContentId.forOccurrence(occurrence).path()).toBe('series-a/plans/occ-2030-01-06');
+    expect(AgendaContentId.forOccurrence(occurrence).path()).toBe('series-a/2030-01-06');
   });
 
   it('an occurrence of one series never equals the same date in another (F17)', () => {

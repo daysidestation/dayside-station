@@ -179,13 +179,14 @@ it('reopens the saved UID through ScreenAutoplay and the screen action host',asy
  } finally {globalThis.fetch=previous;window.history.replaceState({},'','/');}
 });
 
-it('notices a metadata-only plan revision after returning from an activity',async()=>{
+it('refreshes the menu in place after an activity, with no revision notice: menus carry no file revision (F2)',async()=>{
  const row={uid:'uid',label:'Activity',display:{contentId:'fake:x'},participantLaunches:{display:{schema:'participant-launch-ref/v1',provider:'agenda',ref:'x'}}};
- const response=(revision,title)=>({ok:true,json:async()=>({id:'agenda:s/plans/p',revision,title,items:[row],navigationPolicy:'return-to-selected',disableAutoCountdown:true})});
- const fetcher=vi.fn().mockResolvedValueOnce(response(1,'Original')).mockResolvedValueOnce(response(2,'Renamed'));
+ const response=(title)=>({ok:true,json:async()=>({id:'agenda:s/plans/p',title,items:[row],navigationPolicy:'return-to-selected',disableAutoCountdown:true})});
+ const fetcher=vi.fn().mockResolvedValueOnce(response('Original')).mockResolvedValueOnce(response('Renamed'));
  const client={inspect:vi.fn().mockResolvedValue({schema:'participant-launch-options/v1',ready:true,consumer:{id:'neutral',version:1},confirmation:'required',setup_hash:'h',choices:[]}),begin:vi.fn().mockResolvedValue({schema:'participant-launch-result/v1',kind:'ready',launch_id:'l1',runtime_ref:{provider:'runtime-a',id:'run-1'},consumer:{id:'neutral',version:1},output:{schema:'neutral/v1',data:{}}})};
  const registry=createParticipantBrowserRegistry([{consumer:{id:'neutral',version:1},outputSchema:'neutral/v1',mount:({onExit})=><button onClick={onExit}>Close activity</button>}]);
  render(<MenuNavigationProvider><ScreenOverlayProvider><AgendaMenuHost contentId="agenda:s/current" fetcher={fetcher} participantClient={client} participantRegistry={registry}/></ScreenOverlayProvider></MenuNavigationProvider>);
  fireEvent.click(await screen.findByText('Activity'));fireEvent.click(await screen.findByRole('button',{name:'Start'}));fireEvent.click(await screen.findByText('Close activity'));
- expect(await screen.findByText('This plan has been updated.')).toBeTruthy();
+ await waitFor(()=>expect(fetcher).toHaveBeenCalledTimes(2));
+ expect(screen.queryByText('This plan has been updated.')).toBeNull();
 });

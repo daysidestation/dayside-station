@@ -99,3 +99,17 @@ it('while pending, a refresh still goes where an activity said to return, unless
  expect(menu.title).toBe('Elsewhere');
  expect(fetcher.mock.calls.map(([url])=>url)).toEqual(['/api/v1/list/agenda/s/current','/api/v1/list/agenda/s/current','/api/v1/list/agenda/s/plans/p']);
 });
+
+it('pins a dated list in either spelling when an activity starts on it (Phase 8 content ids)',async()=>{
+ for (const id of ['agenda:s/2030-01-06','agenda:s/2030-01-06-1','agenda:s/plans/occ-2030-01-06']) {
+  const fetcher=vi.fn().mockResolvedValue(reply({id:'agenda:s/current',title:'Tonight'}));
+  const controller=createAgendaMenuController('agenda:s/current',{fetcher});
+  await controller.navigate('agenda:s/current');
+  controller.activityStart({id,title:'Dated',items:[]});
+  expect(controller.returnMenuId()).toBe(id);
+ }
+ const controller=createAgendaMenuController('agenda:s/current',{fetcher:vi.fn().mockResolvedValue(reply({id:'agenda:s/current'}))});
+ await controller.navigate('agenda:s/current');
+ controller.activityStart({id:'agenda:s/weeks',items:[]});
+ expect(controller.returnMenuId()).toBe('agenda:s/current');
+});

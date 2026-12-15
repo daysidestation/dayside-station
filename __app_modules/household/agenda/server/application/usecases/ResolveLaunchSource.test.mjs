@@ -83,8 +83,28 @@ describe('ResolveLaunchSource', () => {
     await expect(useCase({ found: null }).execute(input)).rejects.toMatchObject({ code: 'launch_not_found' });
   });
 
-  it('a plain item is no launch source', async () => {
-    await expect(useCase({ found: entry({ itemType: 'not-a-type' }) }).execute(input)).rejects.toMatchObject({ code: 'not_participant_item' });
+  it('a plain item resolves as a plain launch: its target passes through, with nobody seated', async () => {
+    const result = await useCase({ found: entry({ itemType: 'not-a-type' }) }).execute(input);
+    expect(result).toEqual({
+      plain: true, action: 'open', target: { type: 'not-a-type' },
+      source: { ref: 'agenda:series-a/plans/occ-2030-01-06', label: 'Sun Jan 6' },
+      returnTo: { kind: 'content', content_id: 'agenda:series-a/plans/occ-2030-01-06', item_uid: 'row-a' },
+    });
+  });
+
+  it('a plain item on a closed meeting launches nothing, like any item', async () => {
+    const found = { ...entry({ itemType: 'not-a-type' }), closed: true };
+    await expect(useCase({ found }).execute(input)).rejects.toMatchObject({ code: 'agenda_not_launchable', message: 'This meeting is closed' });
+  });
+
+  it('a plain item still needs host authority, and a stand-in list is no launch source', async () => {
+    await expect(useCase({ found: entry({ itemType: 'not-a-type' }), host: false }).execute(input)).rejects.toMatchObject({ code: 'authorization_denied' });
+    await expect(useCase({ found: entry({ itemType: 'not-a-type', launchable: false }) }).execute(input)).rejects.toMatchObject({ code: 'agenda_not_launchable' });
+  });
+
+  it('the planner check of a draft still refuses a plain item', async () => {
+    const found = entry({ itemType: 'not-a-type' });
+    await expect(useCase({ found }).resolveEntry({ entry: found, action: 'open', viewer: {} })).rejects.toMatchObject({ code: 'not_participant_item' });
   });
 
   it('a stale parameter launches with its default and is logged as degraded', async () => {

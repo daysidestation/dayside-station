@@ -44,6 +44,13 @@ export function createAgendaClient(fetcher) {
       const path = `${seriesPath(id)}/commands/${encode(opId)}/undo`;
       return request(path, { method: 'POST', body: { op_id: undoOpId }, keepalive });
     },
+    // A date's own changes (only when the table says `dateChanges`): one op of
+    // series commands, each naming `<series>/<date>`; and its undo (empty body).
+    dateCommands: (id, { op_id: opId, commands }) => request(`${seriesPath(id)}/commands`, {
+      method: 'POST',
+      body: { op_id: opId, commands },
+    }),
+    undoDateChange: (id, opId) => request(`${seriesPath(id)}/commands/${encode(opId)}/undo`, { method: 'POST', body: {} }),
     journal: (id, { date, signal } = {}) => request(`${seriesPath(id)}/journal${query({ date })}`, { signal }),
     checkRule: (id, within) => request(`${seriesPath(id)}/rules/check`, { method: 'POST', body: { within } }),
     // `etag` is the series ETag the table carries (`series.etag`).

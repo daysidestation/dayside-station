@@ -1,5 +1,6 @@
 // ChangesModal.jsx — "Changes this week": the changes made to one meeting
-// date, newest first, each with Restore (which undoes it).
+// date, newest first, each with Restore (which undoes it). A date's own
+// change (an entry naming its `aggregate`) is undone as one.
 import React, { useEffect, useState } from 'react';
 import { Button, Group, Modal, Stack, Text } from '@mantine/core';
 import { ContentValueCard, useCatalogContentInfo } from '../../../../../__capabilities/content-catalog/browser/list-editor.jsx';
@@ -30,7 +31,7 @@ function ChangeLine({ entry, words, onRestore }) {
   const target = entry.target || {};
   const change = {
     type: entry.type, row: target.row, second: target.second, date: target.date, person: target.person,
-    away: awayOf(entry),
+    away: awayOf(entry), title: target.title, hidden: target.hidden, value: target.value,
   };
   const value = valueSet(entry);
   return (
@@ -40,7 +41,7 @@ function ChangeLine({ entry, words, onRestore }) {
         <Text size="sm" truncate>{describeChange(change, words)}</Text>
         {value && <ChangeValue value={value} />}
       </Stack>
-      <Button size="compact-xs" variant="subtle" onClick={() => onRestore(entry.op_id)}>Restore</Button>
+      <Button size="compact-xs" variant="subtle" onClick={() => onRestore(entry)}>Restore</Button>
     </Group>
   );
 }
@@ -53,7 +54,9 @@ function modalTitle(date, words) {
   return label === 'Tonight' ? 'Changes tonight' : `Changes for ${label}`;
 }
 
-export default function ChangesModal({ opened, date, client, seriesId, words, onRestore, onClose }) {
+export default function ChangesModal({
+  opened, date, client, seriesId, words, onRestore, onRestoreDateChange, onClose,
+}) {
   const [entries, setEntries] = useState(null);
   const [error, setError] = useState('');
 
@@ -80,8 +83,12 @@ export default function ChangesModal({ opened, date, client, seriesId, words, on
     };
   }, [opened, date, client, seriesId]);
 
-  const restore = (opId) => {
-    onRestore(opId);
+  const restore = (entry) => {
+    if (entry.aggregate && onRestoreDateChange) {
+      onRestoreDateChange(entry.op_id);
+    } else {
+      onRestore(entry.op_id);
+    }
     onClose();
   };
   const title = modalTitle(date, words);

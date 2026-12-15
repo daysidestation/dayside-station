@@ -20,7 +20,7 @@
  * @typedef {{snapshot:ParticipantLaunchSnapshot,receipt:LaunchReceipt,return_to?:SafeReturnTarget,execution_metadata?:ParticipantExecutionMetadata}} RetainedLaunch
  * @typedef {{action:string,kind:'app',appId:string}|{action:string,kind:'content',source:string,capability:string}} ActionTargetMatcher
  * @typedef {{participantRequirement:'required'|'optional',minParticipants:number,maxParticipants:number,selectorSupport:string[],settingsSchema:string,editorKey:string}} ParticipantConsumerDescriptor
- * @typedef {{id:string,authorizeAccess:(ref:string,input:{action:string,viewer:unknown})=>Promise<ParticipantLaunchAccess>,resolve:(ref:string,access:{viewer:unknown})=>Promise<{sourceRevision:number,scope:object,roster:object[],selector:object,action:string,target:object,consumer:ConsumerRef,settings:unknown,returnTo:SafeReturnTarget,sourceLabel?:string,provenance?:object}>}} IParticipantContextProvider
+ * @typedef {{id:string,authorizeAccess:(ref:string,input:{action:string,viewer:unknown})=>Promise<ParticipantLaunchAccess>,resolve:(ref:string,access:{viewer:unknown})=>Promise<{scope:object,roster:object[],selector:object,action:string,target:object,consumer:ConsumerRef,settings:unknown,returnTo:SafeReturnTarget,sourceLabel?:string,provenance?:object}>}} IParticipantContextProvider
  * @typedef {{id:string,version:number,targets:ActionTargetMatcher[],describe:(target:object)=>ParticipantConsumerDescriptor,resolveDefaultContext?:(target:object,viewer:unknown)=>Promise<object|null>,prepareSetup:(input:{target:object,participantContext:object|null,settings:unknown,viewer:unknown})=>Promise<PreparedParticipantSetup>,retainPrepared?:(input:{prepared:PreparedParticipantSetup,viewer:unknown})=>Promise<void>,findResumable?:(input:{receipts:readonly LaunchReceipt[],viewer:unknown})=>Promise<Array<{launch_id:string,runtime_ref:RuntimeRef,label:string}>>,resume?:(input:{snapshot:ParticipantLaunchSnapshot,receipt:LaunchReceipt,viewer:unknown})=>Promise<ReadyResult>,begin:(input:{snapshot:ParticipantLaunchSnapshot,executionKey:string,viewer:unknown})=>Promise<ReadyResult>,remapParticipantKeys?:(input:{settings:unknown,keyMap:Record<string,string|null>})=>unknown}} IParticipantConsumer
  * @typedef {{readRetained:(input:{scopeKey:string,launchId:string})=>Promise<RetainedLaunch|null>,inspect:<T>(scopeKey:string,build:(existing:readonly LaunchReceipt[])=>Promise<T>)=>Promise<T>,reserve:(input:ReservationInput,build:(existing:readonly LaunchReceipt[])=>Promise<SnapshotBuild|{reuse_launch_id:string,setup_hash:string}|Extract<ParticipantLaunchResult,{kind:'resume_available'|'passthrough'}>>)=>Promise<ReservedLaunch|Extract<ParticipantLaunchResult,{kind:'resume_available'|'passthrough'}>>,complete:(input:{scopeKey:string,launchId:string,executionKey:string,snapshotHash:string,result:ReadyResult})=>Promise<ReadyResult>}} IParticipantLaunchStore
  *
@@ -36,6 +36,11 @@
  * `{itemType, schemaVersion, item, perParticipant}` with `perParticipant` keyed by those refs.
  * @typedef {{ref:string,display:{name:string,avatar:unknown}}} LaunchParticipant
  * @typedef {{source:{ref:string,label:string},participants:LaunchParticipant[],parameters:{itemType:string,schemaVersion:number,item:object,perParticipant:Record<string,object>},returnTo:SafeReturnTarget}} LaunchPayload
+ *
+ * A provider may resolve a ref to a plain row, `{plain:true,action,target,returnTo,sourceLabel?}`:
+ * no item type takes participants for its target, so begin passes the target through to the
+ * surface's ordinary action, admitting nothing. A provider may implement `itemLaunched(ref)`
+ * (ItemLaunched): it is told, never awaited, when a ref's launch passes through or comes back ready.
  *
  * Providers may supply optional serializable, provider-owned provenance. The service validates
  * returnTo and writes it to provenance.return_to, overriding any provider value there.

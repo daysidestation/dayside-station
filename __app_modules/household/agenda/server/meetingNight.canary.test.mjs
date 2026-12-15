@@ -84,6 +84,29 @@ describe('meeting night', () => {
     expect(rig.ledgerLaunchIds()).toEqual([fresh.launch_id]);
   });
 
+  it('a menu opened before a background write still launches (F2)', async () => {
+    rig = await createMeetingNightRig({
+      items: [
+        { uid: 'row-a', title: 'Item A', input: 'app:item-type-a', action: 'Open' },
+        { uid: 'row-b', title: 'Item B', input: 'app:plain-app', action: 'Open', binding: null },
+      ],
+    });
+    const row = (await rig.menu()).items[0];
+    // The job rewrites the list behind the open menu: a new revision, and an unrelated item changed.
+    const written = rig.rewriteList((plan) => {
+      plan.list.sections[0].items.find((item) => item.uid === 'row-b').title = 'Item B, renamed';
+    });
+    expect(written.revision).toBe(2);
+    const result = await rig.begin({ row, intent: 'open', requestId: 'r1' });
+    expect(result.kind).toBe('ready');
+    expect(result.return_to.content_id).toBe(rig.occurrenceContentId);
+    expect(result.participant_context.participants.map((p) => p.participant_id))
+      .toEqual(['parent-1', 'child-1', 'guest:guest-1']);
+    // The menu opened after the write hands out the very same reference.
+    const reopened = (await rig.menu()).items.find((entry) => entry.metadata?.uid === 'row-a');
+    expect(reopened.participantLaunches.open.ref).toBe(row.participantLaunches.open.ref);
+  });
+
   it('a moved occurrence keeps one id from menu to ledger', async () => {
     // The 2030-01-06 meeting is held on Monday 2030-01-07; the TV opens on the Monday.
     rig = await createMeetingNightRig({ occurrences: { '2030-01-06': { held_on: '2030-01-07' } }, now: '2030-01-07T18:00:00Z' });
@@ -154,11 +177,28 @@ describe('meeting night', () => {
     }
   });
 
-  it('a plain item gets no launch reference and plays its ordinary action', async () => {
+  it('a plain row launches through BeginLaunch and plays the same target', async () => {
     rig = await createMeetingNightRig({ items: [{ uid: 'row-b', title: 'Item B', input: 'app:plain-app', action: 'Open', binding: null }], plainTarget: true });
     const row = (await rig.menu()).items[0];
-    expect(row.participantLaunches).toBeUndefined();
+    // One launch path: the plain row carries a launch reference like any other row, and keeps its ordinary action.
+    expect(row.participantLaunches?.open?.provider).toBe('agenda');
     expect(toListItem(row).open).toBeTruthy();
+    expect(toListItem(row).open?.params?.participants).toBeUndefined();
+    expect(await rig.inspect({ row })).toMatchObject({ ready: true, confirmation: 'none', passthrough: true, consumer: null });
+    const result = await rig.begin({ row, intent: 'open', requestId: 'r1' });
+    expect(result).toEqual({ schema: 'participant-launch-result/v1', kind: 'passthrough', action: 'open', target: { kind: 'app', appId: 'plain-app' } });
+    // Nothing is admitted to the ledger for a plain row.
+    expect(rig.ledgerLaunchIds()).toEqual([]);
+  });
+
+  it('a night where only plain rows played closes held', async () => {
+    rig = await createMeetingNightRig({ items: [{ uid: 'row-b', title: 'Item B', input: 'app:plain-app', action: 'Open', binding: null }], plainTarget: true });
+    const row = (await rig.menu()).items[0];
+    await rig.begin({ row, intent: 'open', requestId: 'r1' });
+    await rig.launchesMarked();
+    const marked = await rig.occurrenceRepository.get({ householdId: 'home', occurrenceId: rig.occurrence });
+    expect(marked.launchedAt).not.toBeNull();
+    expect(marked.outcomeAtClose()).toBe('held');
   });
 
   it('a ready launch marks its occurrence launched in its own date file, so the date holds after a redeploy', async () => {
@@ -181,5 +221,52 @@ describe('meeting night', () => {
     await expect(rig.begin({ row, intent: 'open', requestId: 'r1' })).rejects.toMatchObject({ code: 'agenda_not_launchable', message: 'This meeting is closed' });
     expect(rig.consumerState.begins).toBe(0);
     expect(rig.ledgerLaunchIds()).toEqual([]);
+  });
+
+  describe('built on the series files (Phase 8 cutover)', () => {
+    it('the list the TV reads is written from the series files and launches to ready', async () => {
+      rig = await createMeetingNightRig({ fromSeries: true });
+      const written = await rig.repository.readPlanInSeries({ householdId: 'home', seriesId: rig.seriesId, planId: rig.occurrence.legacyPlanId() });
+      expect(written.document.written_from.digest).not.toBe('sha256:rig');
+      const screen = await rig.screenMenu({ participantLaunchVersion: 1 });
+      const row = screen.items[0];
+      const result = await rig.begin({ row, intent: 'open', requestId: 'r1' });
+      expect(result.kind).toBe('ready');
+      expect(result.return_to.content_id).toBe(rig.occurrenceContentId);
+      expect(result.participant_context.participants.map((p) => p.participant_id))
+        .toEqual(['parent-1', 'child-1', 'guest:guest-1']);
+      expect(rig.ledgerScopes()).toHaveLength(1);
+    });
+
+    it('a date\'s own item reaches the TV, and a hidden one leaves it, with the launch still ready', async () => {
+      rig = await createMeetingNightRig({
+        fromSeries: true,
+        items: [
+          { uid: 'row-a', title: 'Item A', input: 'app:item-type-a', action: 'Open' },
+          { uid: 'row-b', title: 'Item B', input: 'video:1', action: 'Play', binding: null },
+        ],
+      });
+      await rig.seriesChange(
+        { type: 'addItem', item: { title: 'Visitor talk', target: 'video:77', action: 'Play' } },
+        { type: 'hide', itemId: 'item-b' },
+      );
+      const screen = await rig.screenMenu({ participantLaunchVersion: 1 });
+      expect(screen.items.map((item) => item.label ?? item.title)).toEqual(['Item A', 'Visitor talk']);
+      const result = await rig.begin({ row: screen.items[0], intent: 'open', requestId: 'r1' });
+      expect(result.kind).toBe('ready');
+    });
+
+    it('a moved meeting keeps one id from menu to ledger (Review Focus 2, on the series files)', async () => {
+      rig = await createMeetingNightRig({ fromSeries: true, occurrences: { '2030-01-06': { held_on: '2030-01-07' } }, now: '2030-01-07T18:00:00Z' });
+      const menu = await rig.screenMenu({ participantLaunchVersion: 1 });
+      expect(menu.id).toBe(rig.occurrenceContentId);
+      const row = menu.items[0];
+      const source = await rig.provider.resolve(row.participantLaunches.open.ref, { viewer: {} });
+      const result = await rig.begin({ row, intent: 'open', requestId: 'r1' });
+      expect(result.kind).toBe('ready');
+      expect(OccurrenceId.parse(source.scope.id).equals(rig.occurrence)).toBe(true);
+      expect(AgendaContentId.parse(result.return_to.content_id).occurrence.equals(rig.occurrence)).toBe(true);
+      expect(rig.ledgerScopes()).toEqual([`runtime/${rig.occurrence.legacyScopeId()}`]);
+    });
   });
 });

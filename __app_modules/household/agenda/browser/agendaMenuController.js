@@ -1,7 +1,9 @@
 import {buildHeaders} from '../../../../frontend/src/lib/api.mjs';
 import {getLogger} from '../../../../frontend/src/lib/logging/Logger.js';
+import {AgendaContentId} from '../portable/AgendaContentId.mjs';
 
-const isDatedPlan = id => /^agenda:[^/]+\/plans\/[^/]+$/.test(id || '');
+/** A list of one meeting (or a retired plan), in either spelling: not the series, its current list or its weeks. */
+const isDatedPlan = id => ['occurrence','plan'].includes(AgendaContentId.tryParse(id || '')?.route);
 const defaultFetch = (...args) => fetch(...args);
 
 /** A source-local menu frame; no participant context is propagated to ordinary actions. */
@@ -43,7 +45,7 @@ export function createAgendaMenuController(contentId, {fetcher=defaultFetch}={})
       if (generation!==request) throw Object.assign(new Error('Superseded'),{code:'stale_menu_request'});
       selectedId=data.id || id;
       if (!menu) selectedMenu=data;
-      else {if (!wasPending && menu.revision!=null && data.revision!=null && menu.revision!==data.revision && !data.notice) data.notice='This plan has been updated.';for (const key of Object.keys(menu)) delete menu[key];Object.assign(menu,data);}
+      else {for (const key of Object.keys(menu)) delete menu[key];Object.assign(menu,data);}
       return data;
     },
     /**

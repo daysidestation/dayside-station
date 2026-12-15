@@ -25,7 +25,8 @@ it('fails closed when the reference map itself is malformed',()=>{
 });
 it('dispatches an actual Agenda reference containing full-length owned identifiers',async()=>{
  const {AgendaLaunchRefCodec}=await import('../../../../__app_modules/household/agenda/server/adapters/AgendaLaunchRefCodec.mjs');
- const codec=new AgendaLaunchRefCodec();const encoded=codec.encode({householdId:'h'.repeat(128),planId:'p'.repeat(128),itemUid:'i'.repeat(128),revision:Number.MAX_SAFE_INTEGER,action:'open',targetDigest:'a'.repeat(64)});
+ const {OccurrenceId}=await import('../../../../__app_modules/household/agenda/server/domain/ids.mjs');
+ const codec=new AgendaLaunchRefCodec();const encoded=codec.encode({householdId:'h'.repeat(128),occurrenceId:OccurrenceId.of('s'.repeat(60),'2030-01-06',9),itemId:'i'.repeat(128),action:'open'});
  expect(encoded.length).toBeGreaterThan(256);expect(codec.decode(encoded).action).toBe('open');
  const ref={schema:'participant-launch-ref/v1',provider:'agenda',ref:encoded};const present=vi.fn();
  dispatchParticipantAction({selection:{open:{app:'game'},participantLaunches:{open:ref}},action:'open',onPresentation:present});

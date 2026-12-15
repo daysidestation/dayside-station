@@ -1,7 +1,7 @@
 import {it,expect,describe,beforeEach,afterEach} from 'vitest';
 import express from 'express';
 import request from '../../../../tests/_lib/memory-http/request.mjs';
-import {mkdtempSync,rmSync,mkdirSync,writeFileSync,existsSync,readdirSync} from 'node:fs';
+import {mkdtempSync,rmSync,mkdirSync,writeFileSync,existsSync,readdirSync,readFileSync} from 'node:fs';
 import yaml from 'js-yaml';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -10,6 +10,7 @@ import {ListMenuProjector} from '../../../../__capabilities/content-catalog/serv
 import {EmbeddedListCodec as ListConfigCodec} from '../../../../__capabilities/content-catalog/server/list-codec.mjs';
 import {ParticipantConsumerRegistry} from '../../../../__capabilities/content-catalog/server/participant-launch.mjs';
 import { writtenListFile } from './testing/writtenListIds.mjs';
+import { OccurrenceId } from './domain/ids.mjs';
 
 it('installs the actual scoped Agenda admin router with shared provider and source', async () => {
  const dir=mkdtempSync(join(tmpdir(),'agenda-composition-'));
@@ -20,6 +21,19 @@ it('installs the actual scoped Agenda admin router with shared provider and sour
   const response=await request(app).get('/api/v1/admin/content/agendas');
   expect(response.status).toBe(200);expect(response.body).toEqual({series:[]});
   expect(runtime.contentAdapter.source).toBe('agenda');expect(runtime.contextProvider.id).toBe('agenda');expect(runtime.launchStore).toBeTruthy();
+ } finally {rmSync(dir,{recursive:true,force:true});}
+});
+
+it('ItemLaunched from the launch marks the date launched in its own file, as composition wires it', async () => {
+ const dir=mkdtempSync(join(tmpdir(),'agenda-launched-'));
+ try {
+  const logger={info(){},warn(){},error(){},debug(){}};
+  const runtime=createAgendaRuntime({configService:{getDefaultHouseholdId:()=> 'h',getHouseholdPath:()=>dir},peopleDirectory:{resolve:()=>null},listCodec:ListConfigCodec,listProjector:new ListMenuProjector(),consumerRegistry:new ParticipantConsumerRegistry(),gaming:{resolveTarget:async()=>null,resolveItemImage:async()=>null},logger,clock:()=>new Date('2030-01-06T19:00:00Z')});
+  const provider=runtime.contextProvider;
+  await provider.itemLaunched(provider.codec.encode({householdId:'h',occurrenceId:OccurrenceId.of('series-a','2030-01-06'),itemId:'row-a',action:'play'}));
+  const file=join(dir,'agendas','series-a','20300106.yml');
+  expect(existsSync(file)).toBe(true);
+  expect(yaml.load(readFileSync(file,'utf8')).launchedAt).toBe('2030-01-06T19:00:00.000Z');
  } finally {rmSync(dir,{recursive:true,force:true});}
 });
 
