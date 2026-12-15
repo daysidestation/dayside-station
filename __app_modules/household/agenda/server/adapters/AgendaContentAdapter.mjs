@@ -215,7 +215,8 @@ export class AgendaContentAdapter {
     const plan = await this.readWritten({...ids, planId});
     if (!plan) {
       this.askForList(ids);
-      return this.fallbackList({...request, date, error:null});
+      // `pendingList` tells the screen the job is writing its list, so it asks again shortly.
+      return {...await this.fallbackList({...request, date, error:null}), pendingList: true};
     }
     const label = occurrenceLabel(meeting.current);
     const menu = await this.projectList({...request, plan, label, preview:false});

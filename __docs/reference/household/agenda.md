@@ -268,9 +268,9 @@ A meeting is **held** once its date is before the current meeting. Its list is w
 
 Holding runs under the series write lane only when a batch of commands is applied and on each pass of the
 background job (including a pass a screen asks for). Reading the table or a screen's menu never holds, writes or
-waits on the lane: the table shows a passed meeting the job has not held yet as held (`pendingHold: true`), from
-the list written for it (no rows when it has none), and resolves the open dates after it as they will be once it
-is held. A meeting-day change whose program was saved but whose `series.yml` was not is read with the program's
+waits on the lane: the table shows a passed meeting the job has not held yet as held (`pendingHold: true`), with
+the rows the job will hold for it (its written list, or the rows it will be backfilled with when it has none), and
+resolves the open dates after it as they will be once it is held. A meeting-day change whose program was saved but whose `series.yml` was not is read with the program's
 day and finished only by the job or the next command. Passed meetings are held strictly in date order, starting
 from the first meeting this planner wrote:
 
@@ -491,8 +491,11 @@ Screens never sign in. For a program series (`server/adapters/AgendaContentAdapt
 
 - **Current list.** The current meeting's `occ-<date>` list. The read writes nothing and takes no lock. If the
   list is missing or broken, the screen is served the fallback below and the background job is asked for a pass
-  (`agenda.program.keep_requested`; one pass per series however often it is asked), which writes it within
-  seconds; with the job off, `agenda.screen.keep_unavailable` is logged instead. Rows with nothing to play (a choice never made, a row
+  (`agenda.program.keep_requested`; one pass per series however often it is asked, and at most one a minute,
+  `agenda.program.keep_request_throttled` logged once), which writes it within seconds; with the job off,
+  `agenda.screen.keep_unavailable` is logged instead. That menu carries `pendingList: true`, and the screen asks
+  for its address again after 5 s, 15 s, then every 30 s (paused while an activity runs), showing the current
+  list in place once it arrives. Rows with nothing to play (a choice never made, a row
   whose source failed) are left out of the menu; the file keeps them (`agenda.occurrence.rows_left_out`, once per
   list revision). A meeting standing in for a skipped one carries the skip notice.
 - **Fallback.** If the current meeting cannot be worked out, its list is missing or broken, or its menu would be
@@ -589,6 +592,7 @@ Server events reach the log store. Editor events carry `seriesId`, op ids, dates
 | `agenda.program.jobs_started`, `jobs_off` | info | The background job started, or is off. |
 | `agenda.program.keep` | info | A keep pass of a series; reason (`boot`, `daily`, `requested`), `durationMs`, held and written dates. |
 | `agenda.program.keep_requested` | info | A screen found its list missing and asked the job for a pass. |
+| `agenda.program.keep_request_throttled` | info | A screen asked again within a minute of the last requested pass; logged once until the next pass. |
 | `agenda.screen.keep_unavailable` | warn | A screen found its list missing and no job runs here to write it. |
 | `agenda.screen.keep_request_failed` | warn | Asking the job for a pass failed; the screen still got its fallback. |
 | `agenda.program.job_failed` | error | The job failed for a series. |

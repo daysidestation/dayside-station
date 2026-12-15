@@ -33,6 +33,23 @@ export function createAgendaMenuController(contentId, {fetcher=defaultFetch}={})
       else {if (menu.revision!=null && data.revision!=null && menu.revision!==data.revision && !data.notice) data.notice='This plan has been updated.';for (const key of Object.keys(menu)) delete menu[key];Object.assign(menu,data);}
       return data;
     },
+    /**
+     * A menu served while its list is still being written (`pendingList`) is
+     * asked for again at the address it was opened with (not the fallback's
+     * own dated list). Once the answer is no longer pending it replaces the
+     * selected menu in place and returns it; otherwise, or when a navigation
+     * started meanwhile, it changes nothing and returns null.
+     */
+    async reloadPending() {
+      if (!selectedMenu?.pendingList) return null;
+      const request=generation, menu=selectedMenu;
+      const data=await fetchMenu(contentId);
+      if (generation!==request || selectedMenu!==menu || data.pendingList) return null;
+      selectedId=data.id || contentId;
+      for (const key of Object.keys(menu)) delete menu[key];
+      Object.assign(menu,data);
+      return menu;
+    },
     activityStart(menu) {generation++;if(isDatedPlan(menu?.id)){selectedId=menu.id;selectedMenu=menu;}},
     async refreshParticipant(uid,action) {const data=await this.refresh();const row=data.items.find(item=>item.uid===uid);return !row?.disabled ? row?.participantLaunches?.[action] || null : null;},
     returnTarget(target) {if(target?.kind==='content' && typeof target.content_id==='string' && target.content_id.startsWith('agenda:')) selectedId=target.content_id;},

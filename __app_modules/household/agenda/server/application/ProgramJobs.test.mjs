@@ -103,9 +103,9 @@ describe('ProgramJobs.request', () => {
     expect(logs.filter((entry) => entry.event === 'agenda.program.keep_requested')).toEqual([
       { event: 'agenda.program.keep_requested', data: { seriesId: 'one' } },
     ]);
-    // Once it is done, a new request schedules a new pass.
+    // Once it is done, a request inside KEEP_REQUEST_INTERVAL_MS waits (see the rate-limit test below).
     jobs.request(ids);
-    expect(scheduled).toHaveLength(2);
+    expect(scheduled).toHaveLength(1);
   });
 
   it('keeps each series on its own', async () => {
@@ -170,5 +170,56 @@ describe('ProgramJobs timing', () => {
     const kept = logs.find((entry) => entry.event === 'agenda.program.keep');
     expect(kept.data).toMatchObject({ seriesId: 'one', reason: 'requested', written: ['2026-01-07'] });
     expect(kept.data.durationMs).toBeGreaterThan(0);
+  });
+});
+
+describe('ProgramJobs.request when scheduling fails or repeats', () => {
+  function jobsWith({ after, clock = () => new Date('2026-01-07T12:00:00Z') }) {
+    const logs = [];
+    const kept = [];
+    const service = { keepCurrent: async (ids) => { kept.push(ids.seriesId); return { current: { date: '2026-01-07' }, held: [], written: [] }; } };
+    const logger = { info: (event, data) => logs.push({ event, data }), warn: (event, data) => logs.push({ event, data }), error: (event, data) => logs.push({ event, data }) };
+    const scheduler = { after, every: () => () => {} };
+    const jobs = new ProgramJobs({ householdId: 'h', store: { listSeriesIds: async () => [] }, service, clock, logger, scheduler });
+    return { jobs, logs, kept };
+  }
+  const ids = { householdId: 'h', seriesId: 'one' };
+
+  it('a request the scheduler refuses does not leave the series stuck', () => {
+    const scheduled = [];
+    let refuse = true;
+    const after = (_ms, task) => {
+      if (refuse) { refuse = false; throw new Error('scheduler stopped'); }
+      scheduled.push(task);
+      return () => {};
+    };
+    const { jobs } = jobsWith({ after });
+    expect(() => jobs.request(ids)).toThrow('scheduler stopped');
+    jobs.request(ids);
+    expect(scheduled).toHaveLength(1);
+  });
+
+  it('asks again at most once a minute per series, and says so once', async () => {
+    let now = Date.parse('2026-01-07T12:00:00Z');
+    const scheduled = [];
+    const after = (_ms, task) => { scheduled.push(task); return () => {}; };
+    const { jobs, logs, kept } = jobsWith({ after, clock: () => new Date(now) });
+    jobs.request(ids);
+    await scheduled.shift()();
+    // The pass wrote nothing a screen can show; screens keep asking.
+    now += 10_000;
+    jobs.request(ids);
+    jobs.request(ids);
+    jobs.request({ householdId: 'h', seriesId: 'two' });
+    expect(scheduled).toHaveLength(1);
+    await scheduled.shift()();
+    expect(kept).toEqual(['one', 'two']);
+    expect(logs.filter((entry) => entry.event === 'agenda.program.keep_request_throttled')).toEqual([
+      { event: 'agenda.program.keep_request_throttled', data: { seriesId: 'one', retryInMs: 50_000 } },
+    ]);
+    now += 60_000;
+    jobs.request(ids);
+    expect(scheduled).toHaveLength(1);
+    expect(logs.filter((entry) => entry.event === 'agenda.program.keep_requested')).toHaveLength(3);
   });
 });

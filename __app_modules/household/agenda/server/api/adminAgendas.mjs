@@ -150,10 +150,10 @@ function installProgramRoutes({ router, householdId, program, programMigration, 
   });
 
   /*
-   * GET, but it writes: under the series write lane it holds the lists of
-   * meetings that have passed, writes meetings that passed unopened, and sets
-   * aside skipped or broken lists. It waits on the lane like a command does,
-   * so screens must not poll it aggressively; load it when the planner opens.
+   * A pure read: it writes nothing and takes no lane, so it never waits on a
+   * command or delays a launch. A meeting that has passed but that the job has
+   * not held yet comes back as a held column with `pendingHold: true`, showing
+   * the rows the job will hold for it.
    */
   router.get('/:seriesId/table', route(async ({ req, res, service, scope }) => {
     const from = queryDate(req.query.from, 'from');

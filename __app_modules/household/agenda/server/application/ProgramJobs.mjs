@@ -12,6 +12,7 @@
  * scheduler: every failure is logged for its series and the others go on.
  */
 import { rolloverDate } from '../../portable/occurrences.mjs';
+import { KEEP_REQUEST_INTERVAL_MS } from '../domain/agendaPolicy.mjs';
 
 const TICK_MS = 15 * 60 * 1000;
 
@@ -42,6 +43,10 @@ export class ProgramJobs {
     this.scheduler = scheduler;
     // series ids with a requested pass, from being asked until it has finished
     this.requested = new Set();
+    // series id -> when its last requested pass finished, for KEEP_REQUEST_INTERVAL_MS
+    this.requestedPassEnded = new Map();
+    // series ids whose refused requests are already logged since their last pass
+    this.throttleLogged = new Set();
   }
 
   /** Run once now, then on every tick. Returns { booted, stop, request }. */
@@ -74,7 +79,9 @@ export class ProgramJobs {
   /**
    * Ask for a keep pass of one series now, off the caller's path: scheduled
    * with `after(0)`, never awaited. Asking again while a pass for the series
-   * is scheduled or running adds nothing: that pass writes the list.
+   * is scheduled or running adds nothing: that pass writes the list. A series
+   * is asked again at most once per KEEP_REQUEST_INTERVAL_MS after its last
+   * requested pass ended; the refusal is logged once until the next pass.
    */
   request({ householdId, seriesId }) {
     if (this.requested.has(seriesId)) {
@@ -84,9 +91,25 @@ export class ProgramJobs {
       this.logger.warn?.('agenda.screen.keep_unavailable', { seriesId, reason: 'no scheduler' });
       return;
     }
+    const ended = this.requestedPassEnded.get(seriesId);
+    const waited = ended === undefined ? Infinity : this.clock().getTime() - ended;
+    if (waited < KEEP_REQUEST_INTERVAL_MS) {
+      if (!this.throttleLogged.has(seriesId)) {
+        this.throttleLogged.add(seriesId);
+        this.logger.info?.('agenda.program.keep_request_throttled', { seriesId, retryInMs: KEEP_REQUEST_INTERVAL_MS - waited });
+      }
+      return;
+    }
     this.requested.add(seriesId);
+    try {
+      this.scheduler.after(0, () => this.keepRequested({ householdId, seriesId }));
+    } catch (error) {
+      // Nothing is scheduled, so nothing would ever clear the series: let the next request try again.
+      this.requested.delete(seriesId);
+      throw error;
+    }
+    this.throttleLogged.delete(seriesId);
     this.logger.info?.('agenda.program.keep_requested', { seriesId });
-    this.scheduler.after(0, () => this.keepRequested({ householdId, seriesId }));
   }
 
   async keepRequested({ householdId, seriesId }) {
@@ -100,6 +123,7 @@ export class ProgramJobs {
         message: error.message,
       });
     } finally {
+      this.requestedPassEnded.set(seriesId, this.clock().getTime());
       this.requested.delete(seriesId);
     }
   }

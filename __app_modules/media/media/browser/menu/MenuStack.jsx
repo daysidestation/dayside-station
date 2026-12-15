@@ -52,7 +52,13 @@ function threadShaderIntoContent(selection) {
  * @param {Object|string} props.rootMenu - The root menu configuration (list name or menu object)
  * @param {React.RefObject} [props.playerRef] - Optional ref forwarded to Player for playback broadcast
  */
-export function MenuStack({ rootMenu, initialFocusUid, playerRef, MENU_TIMEOUT = 0, participantClient, participantRegistry = participantBrowserRegistry, onActivityReturn, onHostErrorBack, onActivityStart, onReturnTarget, getReturnMenuId, loadContentMenu, resolveMenuSource, onNavigationCancel, refreshParticipant, refreshToken = 0 }) {
+/**
+ * While a source's menu says its list is still on its way (`pendingList`), the
+ * stack asks the source again after these waits, the last repeating.
+ */
+const PENDING_LIST_RETRY_MS = Object.freeze([5000, 15000, 30000]);
+
+export function MenuStack({ rootMenu, initialFocusUid, playerRef, MENU_TIMEOUT = 0, participantClient, participantRegistry = participantBrowserRegistry, onActivityReturn, onHostErrorBack, onActivityStart, onReturnTarget, getReturnMenuId, loadContentMenu, resolveMenuSource, onNavigationCancel, refreshParticipant, refreshToken = 0, pendingListRetryMs = PENDING_LIST_RETRY_MS }) {
   const { stack, currentContent, depth, push, pop, reset, replace, getSelection, setSelectionAtDepth, registerMenuBackHandler, unregisterMenuBackHandler, notifyNavigationIntent, subscribeNavigationIntent } = useMenuNavigationContext();
   const currentContentRef = React.useRef(currentContent);
   currentContentRef.current = currentContent;
@@ -71,6 +77,27 @@ export function MenuStack({ rootMenu, initialFocusUid, playerRef, MENU_TIMEOUT =
   useEffect(() => { const previous=sourceRef.current; if(previous && previous!==sourceController) previous.cancel(); sourceRef.current=sourceController; }, [sourceController]);
   useEffect(() => () => sourceRef.current?.cancel(), []);
   const { registerEscapeInterceptor, unregisterEscapeInterceptor, dismissOverlay, overlayOwnsNavStack } = useScreenOverlay();
+
+  // A source menu frame on screen whose list is still on its way is asked for
+  // again on a backoff; an activity on top (or any other frame) pauses it.
+  const pendingFrame = currentContent?.type === 'menu' && currentContent.props.list?.pendingList
+    && typeof currentContent.props.sourceController?.reloadPending === 'function' ? currentContent : null;
+  const pendingRetries = React.useRef(0);
+  const [pendingTick, setPendingTick] = React.useState(0);
+  useEffect(() => {
+    if (!pendingFrame || !pendingListRetryMs.length) { pendingRetries.current = 0; return undefined; }
+    const controller = pendingFrame.props.sourceController;
+    const delay = pendingListRetryMs[Math.min(pendingRetries.current, pendingListRetryMs.length - 1)];
+    let live = true;
+    const timer = setTimeout(() => {
+      pendingRetries.current += 1;
+      controller.reloadPending()
+        .then(menu => { if (live && menu && currentContentRef.current === pendingFrame) setSourceVersion(v => v + 1); })
+        .catch(error => getLogger().warn('menu.pending_list.retry_failed', { code: error?.code }))
+        .finally(() => { if (live) setPendingTick(t => t + 1); });
+    }, delay);
+    return () => { live = false; clearTimeout(timer); };
+  }, [pendingFrame, pendingTick, sourceVersion, pendingListRetryMs]);
 
   // Reset navigation state when rootMenu changes (including initial mount).
   // Without this, the nav stack from a previous menu persists — e.g., auto-selected

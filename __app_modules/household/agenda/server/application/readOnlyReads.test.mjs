@@ -124,7 +124,7 @@ describe('the planner table', () => {
     expect(after.columns[1]).toEqual(open);
   });
 
-  it('shows a passed date with no written list as pending with no rows, and leaves the fill-in to the job', async () => {
+  it('shows a passed date with no written list as the job will fill it in, and leaves the writing to the job', async () => {
     await passedNotHeld();
     await service.keepCurrent(ids);
     // 2030-01-06 is held; 2030-01-13 passes with its list gone.
@@ -134,9 +134,19 @@ describe('the planner table', () => {
     const table = await service.table({ ...ids, from: '2030-01-06', count: 2 });
     expect(table.columns[0]).toMatchObject({ date: '2030-01-06', held: true });
     expect(table.columns[0].pendingHold).toBeUndefined();
-    expect(table.columns[1]).toMatchObject({ date: '2030-01-13', held: true, pendingHold: true, rows: [] });
+    expect(table.columns[1]).toMatchObject({ date: '2030-01-13', held: true, pendingHold: true });
     expect(treeFingerprint(dir)).toEqual(before);
     expect(events('agenda.occurrence.backfilled')).toEqual([]);
+
+    // Its rows are the ones the job fills it in with, and the dates after it follow on from them.
+    const pendingRows = table.columns[1].rows;
+    expect(pendingRows.map((row) => row.rowId)).toEqual(['a', 'r']);
+    const shown = await service.table({ ...ids, from: '2030-01-06', count: 3 });
+    await service.keepCurrent(ids);
+    expect(events('agenda.occurrence.backfilled').map((entry) => entry.data.date)).toEqual(['2030-01-13']);
+    const after = await service.table({ ...ids, from: '2030-01-06', count: 3 });
+    expect(after.columns[1].rows).toEqual(pendingRows);
+    expect(after.columns[2]).toEqual(shown.columns[2]);
   });
 
   it("reads a half-finished meeting-day change with the program's day and finishes nothing", async () => {
@@ -217,6 +227,8 @@ describe('the screen menu', () => {
     expect(treeFingerprint(dir)).toEqual(before);
     expect(first.notice).toBe("Showing Sun Jan 6's list");
     expect(second.notice).toBe("Showing Sun Jan 6's list");
+    // The screen is told its list is on its way, so it asks again shortly.
+    expect(first.pendingList).toBe(true);
     expect(asked).toEqual([ids, ids]);
     await runScheduled();
     expect(kept).toEqual(['series-a']);
@@ -232,5 +244,6 @@ describe('the screen menu', () => {
     const served = await menu();
     expect(served.title).toBe('Series A · Sun Jan 13');
     expect(served.notice).toBeUndefined();
+    expect(served.pendingList).toBeUndefined();
   });
 });

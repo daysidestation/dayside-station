@@ -134,6 +134,7 @@ describe('a program series on screens', () => {
     await install();
     const before = await list('agenda:midweek');
     expect(before.notice).toBe('No list is available.');
+    expect(before.pendingList).toBe(true);
     expect(existsSync(path.join(seriesDir(), 'plans', writtenListFile('2026-01-07')))).toBe(false);
     await runRequested();
     const menu = await list('agenda:midweek');

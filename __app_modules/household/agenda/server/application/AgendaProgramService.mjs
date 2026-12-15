@@ -462,22 +462,34 @@ export class AgendaProgramService {
    * Edits to a passed date are refused, so its own cells are as they were.
    */
   async resolveMissed({ ids, series, program, date, now, state }) {
+    const { plan, waiting, failed } = await this.missedPlan({ ids, series, program, date, now, state });
+    if (waiting) {
+      return null;
+    }
+    if (failed.length) {
+      this.logger.warn?.('agenda.occurrence.held_without_source', { seriesId: ids.seriesId, date, rowIds: failed });
+    }
+    return plan;
+  }
+
+  /**
+   * The held list resolveMissed writes for `date`, read only: `waiting` is true
+   * while a failing source is still inside its week (the job holds nothing yet),
+   * and `failed` names the rows whose source failed (written with nothing played).
+   */
+  async missedPlan({ ids, series, program, date, now, state }) {
     const calendar = series.calendar;
     const { sequences, failed } = await this.writer.loadSequences({ program, seriesId: ids.seriesId });
     const waitedEnough = rolloverDate({ now, calendar }) >= addDays(date, 1 + SOURCE_WAIT_DAYS);
-    if (failed.length && !waitedEnough) {
-      return null;
-    }
     const dates = openDates({ calendar, lastHeldDate: state.lastHeldDate, current: date, through: date });
     const table = resolveTable({ program, dates, held: state.held, sequences, history: state.history });
     let column = table.find((entry) => entry.date === date);
     if (failed.length) {
       column = await this.writer.keepFailedRows({ ids, column, failed });
-      this.logger.warn?.('agenda.occurrence.held_without_source', { seriesId: ids.seriesId, date, rowIds: failed });
     }
     const directory = this.writer.directory;
     const plan = await buildWrittenPlan({ series, program, column, previous: null, directory });
-    return { ...plan, status: 'held' };
+    return { plan: { ...plan, status: 'held' }, waiting: failed.length > 0 && !waitedEnough, failed };
   }
 
   /** The current meeting as if nothing were skipped: dates before it have passed. */
@@ -929,8 +941,9 @@ export class AgendaProgramService {
   /**
    * A pure read: no series lane, no settling, no holding. A meeting-day change
    * half saved is read with the program's day. A passed meeting the job has
-   * not held yet shows as held (`pendingHold`) from the list written for it,
-   * and the open dates after it resolve as they will once it is held.
+   * not held yet shows as held (`pendingHold`) with the rows the job will hold:
+   * its written list, or what the job fills it in with when it has none. The
+   * open dates after it resolve as they will once it is held.
    */
   async readTable({ ids, from, count }) {
     const { seriesId } = ids;
@@ -943,7 +956,7 @@ export class AgendaProgramService {
     const start = from ?? addDays(current.date, -7 * HELD_COLUMNS_BEFORE);
     const storedState = await readHeldState({ store: this.store, ...ids, occurrences: program.occurrences });
     const { state: heldState, pending } = await this.pendingHolds({
-      ids, series, program, state: storedState, currentDate: current.date,
+      ids, series, program, state: storedState, currentDate: current.date, now,
     });
     const dates = datesBeforeSince({
       dates: meetingDatesFrom({ calendar, from: start, count }),
@@ -972,8 +985,7 @@ export class AgendaProgramService {
       if (date < openFrom) {
         const heldOn = program.occurrences?.[date]?.held_on || date;
         if (pending.has(date)) {
-          const column = pending.get(date);
-          const rows = column ? heldRows(program, column) : [];
+          const rows = heldRows(program, pending.get(date));
           return { date, held: true, pendingHold: true, skipped: false, heldOn, rows };
         }
         const held = heldByDate.get(date);
@@ -998,13 +1010,14 @@ export class AgendaProgramService {
 
   /**
    * What freezeElapsed would hold, read only. Returns `pending`, a Map of each
-   * passed, unskipped meeting not yet in history to its column from its
-   * written list (null when it has none), and `state`: the held state with
-   * those lists held in order, as the job will hold them. As in freezeElapsed,
-   * nothing after a meeting with no list is counted held; a meeting before the
-   * last held one is shown but not counted (the job fills it in from history).
+   * passed, unskipped meeting not yet in history to its column: from its
+   * written list, or, when it has none, the list the job will fill it in with
+   * (missedPlan, from what was held before it). `state` is the held state with
+   * those meetings held in order, as the job will hold them. As in
+   * freezeElapsed, nothing after a meeting still waiting for a source is
+   * counted held; a meeting before the last held one is shown but not counted.
    */
-  async pendingHolds({ ids, series, program, state, currentDate }) {
+  async pendingHolds({ ids, series, program, state, currentDate, now }) {
     const occurrences = program.occurrences || {};
     const history = await this.store.readHistory(ids);
     const lists = new Map();
@@ -1018,16 +1031,19 @@ export class AgendaProgramService {
     let held = state;
     let inOrder = true;
     for (const date of this.passedMeetings({ series, program, history, openLists: lists, currentDate })) {
-      const list = lists.get(date);
-      if (!list) {
-        pending.set(date, null);
-        inOrder = false;
-        continue;
+      const following = inOrder && (held.lastHeldDate === null || date > held.lastHeldDate);
+      let plan = lists.get(date);
+      let waiting = false;
+      if (!plan) {
+        const before = following
+          ? held
+          : await readHeldState({ store: this.store, ...ids, occurrences, before: date });
+        ({ plan, waiting } = await this.missedPlan({ ids, series, program, date, now, state: before }));
       }
-      const meeting = { date, plan: list, rows: historyEntry(list).rows };
+      const meeting = { date, plan, rows: historyEntry(plan).rows };
       const empty = { lastHeldDate: null, columns: [], held: {}, history: {} };
       pending.set(date, withHeldMeeting(empty, meeting).columns[0]);
-      if (inOrder && (held.lastHeldDate === null || date > held.lastHeldDate)) {
+      if (following && !waiting) {
         held = withHeldMeeting(held, meeting);
       } else {
         inOrder = false;
