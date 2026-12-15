@@ -1001,6 +1001,18 @@ less than 5 min (`just_started`). Expect
 with the `drillId`), then `frontend-start` from the SM-T590, and `/console/status`
 back at `ready:true`.
 
+**Drill a piano power-on, too.** The doctor's power-on path (piano off USB, then back,
+booting) is proven without waiting for someone at the switch: run
+`ops:scripts/piano-kiosk-idle.sh`; only on exit 0, send
+`POST /api/v1/admin/household/devices/<piano device>/console/actions/drill-piano-power`.
+The server cuts the piano's plug for 90 s and restores it (see the device console
+reference for its refusals). Expect `piano.drill.power.started` → a
+`piano.doctor.incident.opened` with `piano-off-usb` → `piano.doctor.manual`
+`"piano on usb again"` → `piano.doctor.incident.closed` with
+`resolvedBy:"manual: piano power"`, and no other `incident.opened` or
+`piano.maintenance.opened` in the two minutes after it; `/console/status` stays
+`ready:true` and locked.
+
 **The backend backs it up.** When the MIDI wake reads the kiosk window as missing
 (the adapter's `kioskWindow`) on two wakes in a row (an unknown read in between
 starts the count again) it logs `piano-midi-wake.kiosk-missing` (warn, once per episode),

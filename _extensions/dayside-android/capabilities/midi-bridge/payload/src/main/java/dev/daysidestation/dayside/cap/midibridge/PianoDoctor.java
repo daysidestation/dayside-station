@@ -61,7 +61,7 @@ final class PianoDoctor {
 
     interface Sink { void emit(String msg, String level, JSONObject data); }
 
-    static final long INTERVAL_MS = 60_000L;
+    static final long INTERVAL_MS = 60_000L; // the backend power drill's off time (POWER_DRILL_OFF_MS) must outlast this
     /** While the piano or the router is away, how often the router is asked whether it is back. */
     static final long FAST_MS = 5_000L;
     /** Fast polling lasts this long into an incident; a piano switched off for the night then waits for the minute. */
