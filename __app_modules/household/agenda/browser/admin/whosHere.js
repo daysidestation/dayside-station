@@ -17,7 +17,7 @@ function keyOf(person) {
   return `${person.kind}:${person.id}`;
 }
 
-function displayOf(entry, directory) {
+export function displayOf(entry, directory) {
   const known = entry.person && directory.find((candidate) => samePerson(candidate.person, entry.person));
   return known?.display || { name: entry.name || 'Guest', avatar: null };
 }

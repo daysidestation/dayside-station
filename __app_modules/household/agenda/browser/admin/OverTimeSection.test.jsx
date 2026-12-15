@@ -11,6 +11,7 @@ import {
 import { createFakeServer } from './journeys/fakeServer.js';
 import { eveningSeries } from './journeys/fixtures.js';
 import { ListsContext } from '../../../../../__capabilities/content-catalog/browser/admin/ListsContext.js';
+import { createParameterEditorRegistry } from '../../../../../frontend/src/composition/participants/ParameterEditor.js';
 
 vi.mock('../../../../../__capabilities/content-catalog/browser/admin/CapabilityWarning.jsx', () => ({
   CapabilityWarning: () => null,
@@ -194,7 +195,7 @@ describe('the planner\'s parameters modal', () => {
       const isGame = target.value === 'gratitude';
       return { document: isGame ? { consumer, editorKey: 'games', selectorSupport: ['all', 'explicit'] } : null };
     };
-    const editors = { games: { consumer, Panel: () => <div>Game settings</div>, defaultSettings: () => ({}) } };
+    const editors = createParameterEditorRegistry([{ itemType: consumer, Panel: () => <div>Game settings</div>, defaultSettings: () => ({}), remapParticipantKeys: ({ settings }) => settings, parametersOf: () => ({ item: {}, perParticipant: {} }) }]);
     renderPlanner({ server, editors });
     await waitForTable();
     const clicks = clickCounter();
@@ -208,6 +209,38 @@ describe('the planner\'s parameters modal', () => {
     // The open modal hides the table from the accessibility tree.
     const reviewGear = within(reviewRow).getByRole('button', { name: /Parameters for Review/, hidden: true });
     expect(reviewGear.getAttribute('aria-label')).toBe('Parameters for Review: Over time');
+  });
+
+  it('flags a stored setting the activity no longer offers, and one for someone not on the list', async () => {
+    const fixture = eveningSeries();
+    const consumer = { id: 'games', version: 1 };
+    fixture.program.rows.game.setup = {
+      schema: 'agenda-activity-setup/v1', action: 'open', participants: { mode: 'plan' }, consumer,
+      settings: { item: {}, people: { p1: { mode: 'whisper' }, gone: { mode: 'loud' } } },
+    };
+    const directory = [
+      { person: { kind: 'user', id: 'person-1' }, display: { name: 'Person One', avatar: null } },
+      { person: { kind: 'user', id: 'person-2' }, display: { name: 'Person Two', avatar: null } },
+    ];
+    const server = createFakeServer({ ...fixture, people: directory });
+    server.describe = async (target) => {
+      const isGame = target.value === 'gratitude';
+      const parameterSchema = { perParticipant: { mode: { type: 'enum', values: ['plain', 'loud'] } } };
+      return { document: isGame ? { consumer, selectorSupport: ['all', 'explicit'], parameterSchema } : null };
+    };
+    const editors = createParameterEditorRegistry([{
+      itemType: consumer, Panel: () => <div>Game settings</div>, defaultSettings: () => ({}),
+      remapParticipantKeys: ({ settings }) => settings,
+      parametersOf: (settings) => ({ item: settings.item, perParticipant: settings.people }),
+    }]);
+    renderPlanner({ server, editors });
+    await waitForTable();
+    const gameRow = cellAt('2026-01-04', 'Game').closest('.item-row');
+    await waitFor(() => expect(within(gameRow).getByLabelText(/Game has settings to check/)).toBeTruthy());
+    fireEvent.click(within(gameRow).getByRole('button', { name: /Parameters for Game/ }));
+    const flags = await screen.findByRole('status', { name: 'Settings to check' });
+    expect(within(flags).getByText('Mode for Person One: "whisper" is no longer offered, so they get the usual setting.')).toBeTruthy();
+    expect(within(flags).getByText('Someone no longer on the list has a saved setting, so it is not used.')).toBeTruthy();
   });
 
   it('"Add person…" brings a guest for tonight, and they play', async () => {
@@ -224,9 +257,9 @@ describe('the planner\'s parameters modal', () => {
       return { document: isGame ? { consumer, editorKey: 'games', selectorSupport: ['all', 'explicit'] } : null };
     };
     const Panel = ({ participants }) => <div>Playing: {participants.map((p) => p.display.name).join(', ')}</div>;
-    const editors = {
-      games: { consumer, Panel, defaultSettings: () => ({}), remapParticipantKeys: ({ settings }) => settings },
-    };
+    const editors = createParameterEditorRegistry([
+      { itemType: consumer, Panel, defaultSettings: () => ({}), remapParticipantKeys: ({ settings }) => settings, parametersOf: () => ({ item: {}, perParticipant: {} }) },
+    ]);
     renderPlanner({ server, editors });
     await waitForTable();
     const gameRow = cellAt('2026-01-04', 'Game').closest('.item-row');

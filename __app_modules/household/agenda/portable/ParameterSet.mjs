@@ -7,7 +7,8 @@
  * written in sorted order, and a person is keyed by the canonical participant
  * ref, so two equal sets serialise to the same text.
  */
-import { ParticipantRef, ValidationError } from '../ids.mjs';
+import { ParticipantRef } from './ParticipantRef.mjs';
+import { ValidationError } from './errors.mjs';
 
 /** Removes a key in `merge`. Its JSON spelling is `{$unset: true}`. */
 export const UNSET = Object.freeze({ $unset: true });

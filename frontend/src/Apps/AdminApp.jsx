@@ -27,7 +27,8 @@ import NotificationsIndex from '../modules/Admin/Notifications/NotificationsInde
 import { AgentsIndex, AgentDetail } from "../../../__capabilities/agent-runtime/browser/admin.mjs";
 import { AgentDashboard, HealthCoachConfigTab } from "../../../__app_modules/wellness/health/browser/admin.mjs";
 import { AgendasIndex, AgendaSeriesRoute, AgendaPlanRoute, AgendaWeekRoute } from "../../../__app_modules/household/agenda/browser/admin.mjs";
-import { CharadesParticipantSettings, defaultParticipantSettings, remapParticipantKeys } from "../../../__app_modules/games/party-games/browser/participant-settings.mjs";
+import { CharadesParticipantSettings, defaultParticipantSettings, parametersOf, remapParticipantKeys } from "../../../__app_modules/games/party-games/browser/participant-settings.mjs";
+import { createParameterEditorRegistry } from "../composition/participants/ParameterEditor.js";
 import { CharadesItemParams } from "../../../__app_modules/games/party-games/browser/item-params.mjs";
 import { registerItemParams } from "../../../__capabilities/content-catalog/browser/admin.mjs";
 import GamesIndex from "../../../__app_modules/games/party-games/browser/admin-games.mjs";
@@ -46,9 +47,10 @@ import './AdminApp.scss';
 import '@mantine/core/styles.css';
 import '@mantine/notifications/styles.css';
 
-const participantEditors = {
-  'party-games': { consumer:{id:'party-games',version:1}, Panel:CharadesParticipantSettings, defaultSettings:defaultParticipantSettings, remapParticipantKeys },
-};
+// Parameter editors plug in by item type (id and version); the planner names none.
+const parameterEditors = createParameterEditorRegistry([
+  { itemType:{id:'party-games',version:1}, Panel:CharadesParticipantSettings, defaultSettings:defaultParticipantSettings, remapParticipantKeys, parametersOf },
+]);
 
 registerItemParams({
   id: 'charades', label: 'Charades',
@@ -80,7 +82,7 @@ function AdminApp() {
               <Route path="content/lists/:type" element={<ListsIndex />} />
               <Route path="content/lists/:type/:name" element={<ListsFolder />} />
               <Route path="content/agendas" element={<AgendasIndex />} />
-              <Route path="content/agendas/:seriesId" element={<AgendaSeriesRoute editors={participantEditors} />} />
+              <Route path="content/agendas/:seriesId" element={<AgendaSeriesRoute editors={parameterEditors} />} />
               <Route path="content/agendas/:seriesId/weeks/:weekOf" element={<AgendaWeekRoute />} />
               <Route path="content/agendas/:seriesId/plans/:planId" element={<AgendaPlanRoute />} />
               <Route path="content/games" element={<GamesIndex />} />

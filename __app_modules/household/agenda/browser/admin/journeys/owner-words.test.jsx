@@ -10,6 +10,7 @@ import {
 import { createFakeServer } from './fakeServer.js';
 import { eveningSeries } from './fixtures.js';
 import { outboxKey } from '../programOutbox.js';
+import { createParameterEditorRegistry } from '../../../../../../frontend/src/composition/participants/ParameterEditor.js';
 
 // The test runner loads @mantine/dates outside the aliased @mantine/core, so
 // its calendar cannot find the provider here (as in DateColumnHeader.test).
@@ -26,14 +27,13 @@ afterEach(() => {
 });
 
 const consumer = { id: 'games', version: 1 };
-const editors = {
-  games: {
-    consumer,
-    Panel: ({ participants }) => <div>Playing: {participants.map((person) => person.display.name).join(', ')}</div>,
-    defaultSettings: () => ({}),
-    remapParticipantKeys: ({ settings }) => settings,
-  },
-};
+const editors = createParameterEditorRegistry([{
+  itemType: consumer,
+  Panel: ({ participants }) => <div>Playing: {participants.map((person) => person.display.name).join(', ')}</div>,
+  defaultSettings: () => ({}),
+  remapParticipantKeys: ({ settings }) => settings,
+  parametersOf: () => ({ item: {}, perParticipant: {} }),
+}]);
 
 function plannerServer() {
   const fixture = eveningSeries();

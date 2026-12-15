@@ -15,8 +15,8 @@
  *
  * An UNSET value counts as absent. Never mutates its input.
  */
-import { ValidationError } from '../ids.mjs';
-import { ParameterSet, UNSET } from '../value-objects/ParameterSet.mjs';
+import { ValidationError } from './errors.mjs';
+import { ParameterSet, UNSET } from './ParameterSet.mjs';
 
 const MODES = Object.freeze(['edit', 'launch']);
 
