@@ -65,6 +65,8 @@ export class AgendaContentAdapter {
     Object.assign(this,{repository,projector,resolveHousehold,clock,programs,logger,householdId,requestKeep});
     // Lists already reported for rows left out, so each is logged once.
     this.reportedEmpty = new Set();
+    // Fallbacks already warned about, by series and meeting date.
+    this.fallbacksLogged = new Set();
   }
   getCapabilities() { return ['listable']; }
 
@@ -272,7 +274,12 @@ export class AgendaContentAdapter {
    */
   async fallbackList(request) {
     const {seriesId, series, date, error, reason = null} = request;
-    this.logger.warn?.('agenda.occurrence.fallback', {
+    // Screens on a fallback ask again until the list arrives: warn the first
+    // time per series and meeting, debug on repeats.
+    const fallbackKey = `${seriesId}\u0000${date}`;
+    const repeat = this.fallbacksLogged.has(fallbackKey);
+    this.fallbacksLogged.add(fallbackKey);
+    this.logger[repeat ? 'debug' : 'warn']?.('agenda.occurrence.fallback', {
       seriesId,
       date,
       code: error?.code ?? null,

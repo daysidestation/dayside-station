@@ -503,7 +503,7 @@ Screens never sign in. For a program series (`server/adapters/AgendaContentAdapt
   whose source failed) are left out of the menu; the file keeps them (`agenda.occurrence.rows_left_out`, once per
   list revision). A meeting standing in for a skipped one carries the skip notice.
 - **Fallback.** If the current meeting cannot be worked out, its list is missing or broken, or its menu would be
-  empty, `agenda.occurrence.fallback` is logged with the reason and the screen gets the newest readable list on or
+  empty, `agenda.occurrence.fallback` is logged with the reason (warn once per meeting, then debug) and the screen gets the newest readable list on or
   before the current date that has something to show (else a later one), with the notice "Showing Thu Dec 3's
   list". A fallback list plays as plain items: participant launches are only offered for the current list. If no
   list can be shown, the screen gets a notice ("No list is available.") and a link to Past weeks.
@@ -620,7 +620,7 @@ Server events reach the log store. Editor events carry `seriesId`, op ids, dates
 | `agenda.occurrence.cannot_play` | warn | The job found an input its source says is gone. |
 | `agenda.occurrence.playability_unknown` | debug | The job could not tell whether an input plays. |
 | `agenda.occurrence.rows_left_out` | info | A screen's menu left out rows with nothing to play. |
-| `agenda.occurrence.fallback` | warn | A screen could not get the current list; reason. |
+| `agenda.occurrence.fallback` | warn | A screen could not get the current list; reason. Warned the first time per series and meeting date; repeats (a screen asking again) log at debug. |
 | `agenda.occurrence.fallback_served` | info | The date of the list served instead. |
 | `agenda.occurrence.fallback_failed` | warn | No fallback list could be read. |
 | `agenda.occurrence.unavailable`, `unreadable` | warn | A screen read failed; a list file could not be read. |

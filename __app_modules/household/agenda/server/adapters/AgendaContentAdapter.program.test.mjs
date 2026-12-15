@@ -63,6 +63,7 @@ let dir;
 let now;
 let logs;
 let infos;
+let debugs;
 let store;
 let service;
 let adapter;
@@ -92,9 +93,11 @@ beforeEach(() => {
   dir = mkdtempSync(path.join(tmpdir(), 'agenda-'));
   logs = [];
   infos = [];
+  debugs = [];
   at(WED_JAN_7_EVENING);
   const clock = () => now;
   const logger = {
+    debug: (event, data) => debugs.push({ event, data }),
     info: (event, data) => infos.push({ event, data }),
     warn: (event, data) => logs.push({ event, data }),
     error: (event, data) => logs.push({ event, data }),
@@ -195,6 +198,10 @@ describe('a program series on screens', () => {
     expect(logs.find((entry) => entry.event === 'agenda.program.job_failed').data)
       .toMatchObject({ seriesId: 'midweek', reason: 'requested', code: 'EIO' });
     expect((await list('agenda:midweek')).notice).toBe("Showing Wed Jan 7's list");
+    // A screen asking again (it polls) is not a new problem: warned once per meeting, then debug.
+    expect(logs.filter((entry) => entry.event === 'agenda.occurrence.fallback')).toHaveLength(1);
+    expect(debugs.filter((entry) => entry.event === 'agenda.occurrence.fallback').map((entry) => entry.data))
+      .toEqual([{ seriesId: 'midweek', date: '2026-01-14', code: null, reason: 'missing' }]);
   });
 
   it('has the job rewrite tonight\'s list when it was broken by hand, and starts', async () => {

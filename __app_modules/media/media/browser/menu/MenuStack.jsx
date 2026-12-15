@@ -53,7 +53,7 @@ function threadShaderIntoContent(selection) {
  * @param {Object|string} props.rootMenu - The root menu configuration (list name or menu object)
  * @param {React.RefObject} [props.playerRef] - Optional ref forwarded to Player for playback broadcast
  */
-export function MenuStack({ rootMenu, initialFocusUid, playerRef, MENU_TIMEOUT = 0, participantClient, participantRegistry = participantBrowserRegistry, onActivityReturn, onHostErrorBack, onActivityStart, onReturnTarget, getReturnMenuId, loadContentMenu, resolveMenuSource, onNavigationCancel, refreshParticipant, refreshToken = 0, reloadPendingRoot, pendingListRetryMs = PENDING_LIST_RETRY_MS }) {
+export function MenuStack({ rootMenu, initialFocusUid, playerRef, MENU_TIMEOUT = 0, participantClient, participantRegistry = participantBrowserRegistry, onActivityReturn, onHostErrorBack, onActivityStart, onReturnTarget, getReturnMenuId, loadContentMenu, resolveMenuSource, onNavigationCancel, refreshParticipant, refreshToken = 0, reloadPendingRoot, hostError = null, pendingListRetryMs = PENDING_LIST_RETRY_MS }) {
   const { stack, currentContent, depth, push, pop, reset, replace, getSelection, setSelectionAtDepth, registerMenuBackHandler, unregisterMenuBackHandler, notifyNavigationIntent, subscribeNavigationIntent } = useMenuNavigationContext();
   const currentContentRef = React.useRef(currentContent);
   currentContentRef.current = currentContent;
@@ -76,11 +76,12 @@ export function MenuStack({ rootMenu, initialFocusUid, playerRef, MENU_TIMEOUT =
   // The menu on screen, when its list is still on its way, is asked for again
   // on a backoff: a source frame through its controller, the root through the
   // host's `reloadPendingRoot`. Anything else on screen (an activity, a launch
-  // dialog, an error) pauses it, so the pause ends however that frame closes.
+  // dialog, an error here or the host's `hostError`) pauses it, so the pause
+  // ends however that frame closes.
   const pendingFrame = currentContent?.type === 'menu' && currentContent.props.list?.pendingList
     && typeof currentContent.props.sourceController?.reloadPending === 'function' ? currentContent : null;
   const pendingRoot = !currentContent && rootMenu?.pendingList && typeof reloadPendingRoot === 'function';
-  const pendingMenu = navigationError ? null : pendingFrame ? pendingFrame.props.list : pendingRoot ? rootMenu : null;
+  const pendingMenu = navigationError || hostError ? null : pendingFrame ? pendingFrame.props.list : pendingRoot ? rootMenu : null;
   usePendingListRetry({
     pending: pendingMenu,
     delaysMs: pendingListRetryMs,

@@ -87,3 +87,15 @@ it('reloads the menu it is given when the selected menu has moved on',async()=>{
  expect(root.title).toBe('Tonight');
  expect(controller.returnMenuId()).toBe('agenda:s/plans/p');
 });
+
+it('while pending, a refresh still goes where an activity said to return, unless that is the fallback itself',async()=>{
+ const fetcher=vi.fn().mockResolvedValueOnce(reply(pending)).mockResolvedValueOnce(reply(pending)).mockResolvedValueOnce(reply({id:'agenda:s/plans/p',title:'Elsewhere'}));
+ const controller=createAgendaMenuController('agenda:s/current',{fetcher});
+ const menu=await controller.refresh();
+ controller.returnTarget({kind:'content',content_id:pending.id});
+ await controller.refresh();
+ controller.returnTarget({kind:'content',content_id:'agenda:s/plans/p'});
+ await controller.refresh();
+ expect(menu.title).toBe('Elsewhere');
+ expect(fetcher.mock.calls.map(([url])=>url)).toEqual(['/api/v1/list/agenda/s/current','/api/v1/list/agenda/s/current','/api/v1/list/agenda/s/plans/p']);
+});

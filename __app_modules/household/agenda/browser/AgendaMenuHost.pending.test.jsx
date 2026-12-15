@@ -77,3 +77,19 @@ it('keeps focus and highlight on the committed row when the list swaps in',async
  await waitFor(()=>expect(document.querySelectorAll('.menu-item.active')).toHaveLength(1));
  expect(document.querySelector('.menu-item.active').textContent).toBe('Bravo');
 });
+
+it('asks nothing while the host error dialog is showing',async()=>{
+ const fetcher=vi.fn().mockResolvedValueOnce(fallback());
+ host({fetcher,pendingListRetryMs:[30]});
+ fireEvent.click(await screen.findByText('Old row'));
+ const close=await screen.findByText('Close player');
+ // The return refresh fails: the host shows its error over the menu.
+ fetcher.mockRejectedValueOnce(new Error('offline'));
+ fireEvent.click(close);
+ expect(await screen.findByRole('alert')).toBeTruthy();
+ await sleep(150);
+ expect(fetcher).toHaveBeenCalledTimes(2);
+ fetcher.mockResolvedValueOnce(fallback()).mockResolvedValueOnce(tonight());
+ fireEvent.click(screen.getByRole('button',{name:'Retry'}));
+ expect(await screen.findByText('New row',{},{timeout:2000})).toBeTruthy();
+});

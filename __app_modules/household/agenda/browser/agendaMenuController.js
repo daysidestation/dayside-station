@@ -6,7 +6,7 @@ const defaultFetch = (...args) => fetch(...args);
 
 /** A source-local menu frame; no participant context is propagated to ordinary actions. */
 export function createAgendaMenuController(contentId, {fetcher=defaultFetch}={}) {
-  let generation=0, selectedId=contentId, selectedMenu=null;
+  let generation=0, selectedId=contentId, selectedMenu=null, returnTo=null;
   async function fetchMenu(id) {
     getLogger().info('agenda-menu.request',{contentId:id});
     try {
@@ -33,10 +33,13 @@ export function createAgendaMenuController(contentId, {fetcher=defaultFetch}={})
      * menu is a fallback whose list is still being written (`pendingList`),
      * it asks at the address the menu was opened with, not the fallback's own
      * dated list, so the answer can still be pending and polling goes on.
+     * A return target an activity named (`returnTarget`) is still honored,
+     * unless it is that fallback list itself.
      */
     async refresh() {
       const request=++generation;const menu=selectedMenu,wasPending=!!menu?.pendingList;
-      const id=wasPending ? contentId : selectedId;const data=await tracked(id);
+      const target=returnTo;returnTo=null;
+      const id=wasPending && (!target || target===menu.id) ? contentId : selectedId;const data=await tracked(id);
       if (generation!==request) throw Object.assign(new Error('Superseded'),{code:'stale_menu_request'});
       selectedId=data.id || id;
       if (!menu) selectedMenu=data;
@@ -64,7 +67,7 @@ export function createAgendaMenuController(contentId, {fetcher=defaultFetch}={})
     },
     activityStart(menu) {generation++;if(isDatedPlan(menu?.id)){selectedId=menu.id;selectedMenu=menu;}},
     async refreshParticipant(uid,action) {const data=await this.refresh();const row=data.items.find(item=>item.uid===uid);return !row?.disabled ? row?.participantLaunches?.[action] || null : null;},
-    returnTarget(target) {if(target?.kind==='content' && typeof target.content_id==='string' && target.content_id.startsWith('agenda:')) selectedId=target.content_id;},
+    returnTarget(target) {if(target?.kind==='content' && typeof target.content_id==='string' && target.content_id.startsWith('agenda:')) selectedId=returnTo=target.content_id;},
     returnMenuId() {return selectedId;},
     cancel() {generation++;},
   };
