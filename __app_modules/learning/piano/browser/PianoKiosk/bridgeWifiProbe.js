@@ -47,7 +47,7 @@ export async function fetchBridgeWifi({ timeoutMs = LINK_PROBE_TIMEOUT_MS - 200 
   }
 }
 
-/** Register the probe on the tablet (inside the Dayside app). Returns unregister. */
+/** Register the probe on the tablet (inside the Dayside Station app). Returns unregister. */
 export function installBridgeWifiProbe() {
   if (!inDaylightShell()) return () => {};
   return registerPlaybackLinkProbe(() => fetchBridgeWifi());

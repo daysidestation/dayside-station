@@ -37,7 +37,7 @@
  * change.
  *
  * ── The app's clock (app 49+) ───────────────────────────────────────────────
- * Transport notes arrive with their due time (`at`, performance.now()). When the Dayside app
+ * Transport notes arrive with their due time (`at`, performance.now()). When the Dayside Station app
  * offers an open sequencer take (`appClock`, see appClockOut.js) the tier queues each
  * note there instead of sending it now, so page jank does not move it. Program and
  * control changes still go straight out. A full allNotesOff (the transport's stop)
