@@ -149,8 +149,11 @@ public class WebViewHostCapabilityTest {
         JSONObject r = post("/kiosk/foreground", null);
         assertEquals("the backend maps by status: it could not be done in this state", 409, r.getInt("_status"));
         assertFalse(r.getBoolean("ok"));
-        assertEquals("not_in_foreground", r.getString("error"));
+        // No Android context: there is no window and none could be started.
+        assertEquals("no_kiosk_activity", r.getString("error"));
         assertFalse(r.getBoolean("kioskInForeground"));
+        assertFalse("the answer says the window is missing", r.getBoolean("attached"));
+        assertTrue("an unknown display is reported as unknown", r.isNull("screenOn"));
         assertTrue(r.isNull("foreground"));
     }
 

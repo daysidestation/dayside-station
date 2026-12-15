@@ -28,7 +28,7 @@ not allowed as written, `409` it cannot be done in the state the device is in,
 
 | Route | Case | Was | Now |
 |---|---|---|---|
-| `POST /kiosk/foreground` | The kiosk could not be brought to the front (`not_in_foreground`) | 200 | 409 |
+| `POST /kiosk/foreground` | The kiosk could not be brought up (`no_kiosk_activity`, `not_in_foreground`) | 200 | 409 |
 | `POST /kiosk/renderer/reset` | No kiosk Activity (`no_kiosk_activity`) | 200 | 409 |
 | `POST /kiosk/renderer/reset` | The page failed to load in the new renderer | 200 | 502 |
 | `POST /kiosk/renderer/reset` | The page did not finish in time (`timeout`) | 200, or 500 `internal` when the wait itself ran out | 504 |
@@ -148,6 +148,41 @@ Routes, beyond what the control API contract lists:
   layers are cleared when the payload stops.
 - `POST /kiosk/restart` answers and then restarts the payload in place; the kiosk
   Activity stays up and shows "Dayside is restarting…" in between.
+- `POST /kiosk/foreground` repairs a kiosk that is not in front. It wakes the
+  display first (`screen-power`), starts the kiosk Activity when none is attached
+  (at the page it was on, as below) and waits up to 8 s for it, then recalls it to
+  the front. The answer adds `attached`, `screenOn` (null when unknown) and
+  `relaunched`. It is ok once the kiosk is in front, or attached behind a display
+  that could not be woken (`screenOn:false`): an Activity under a dark display is
+  never resumed. `409` says `no_kiosk_activity` when no Activity attached in time,
+  `not_in_foreground` when one is attached and could not be brought forward.
+
+**A destroyed kiosk Activity is started again.** Android can destroy the kiosk
+Activity while the app process lives on (a reclaim under memory pressure, a removed
+task). Nothing else brings it back: lockdown's watcher does not recall over a dark
+display or the keyguard, and the keep-screen-on flag left with the window. On a
+kiosk (`webview.launchOnBoot`, or lockdown locked) the app starts it again once it
+has been gone 5 s, the time a configuration change takes to re-create it by itself.
+It opens the page it was on when that page is on the start URL's origin, else the
+start page, unless a load asked for meanwhile is already waiting; web storage and
+the cache are never cleared. Relaunches are at most one per 30 s, and every 5 min
+after five in a row. Nothing is started while lockdown sees another app in front (a
+game the kiosk allows), or after the kiosk closed its own window (Back, idle close).
+A kiosk stopped behind another app is never touched. The display is not consulted:
+the page must exist before the next wake. Log store lines: `kiosk.activity.lost`
+(warn, `{absentMs}`, once per loss), `kiosk.activity.relaunched` (`{attempt, how,
+absentMs}`; `how` is `lockdown-recall`, `service-start` or `failed`),
+`kiosk.activity.relaunch-gave-up` (warn, once, at five in a row) and
+`kiosk.activity.recovered` (`{absentMs, attempts}`).
+
+**Lifecycle lines.** `kiosk.lifecycle` records the kiosk window's lifecycle so a loss
+names its cause: `event` is `hidden`, `visible`, `focus-lost`, `destroyed` (warn),
+`detached` (a detach without a destroy, `cause:"replaced-or-fault"`: a payload swap
+or a payload fault) or `trim` (`trimLevel`, `trimName`; only RUNNING_LOW,
+RUNNING_CRITICAL and BACKGROUND or above). Each carries `finishing` and
+`changingConfig` (on a destroy), `frontPackage`, `screenOn`, `keyguardLocked`,
+`ramFreeMb` and `uptimeSec`; what cannot be read is null. A window the kiosk closed
+itself has `cause:"closed-by-kiosk"`.
 
 **The page bridge.** `window.daylight` is given only to frames of an allowed
 origin (`webview.bridgeOrigins`, or the start URL's origin when that is empty). The
