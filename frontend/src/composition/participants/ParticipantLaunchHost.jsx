@@ -71,18 +71,20 @@ export function ParticipantLaunchHost({ refValue, action, client = participantLa
   const options = state.options;
   const Preview = options?.consumer_summary != null ? resolvePreview(options) : null;
   const previewUnavailable = options?.consumer_summary != null && !Preview;
+  // A plain row has nothing to confirm (nobody is seated), even after a refresh asked for confirmation.
+  const confirm = requireConfirmation && !(options?.passthrough === true && options?.consumer === null);
   const begin = useCallback((intent) => {
     if (!id.current || intent === 'new') id.current = requestIdFactory();
     execute('begin', { ref: refValue, action, requestId: id.current, intent, expectedSetupHash: options?.setup_hash });
   }, [action, execute, options, refValue, requestIdFactory]);
   useEffect(() => {
-    if (state.phase !== 'options' || options.confirmation !== 'none' || requireConfirmation || previewUnavailable) return;
+    if (state.phase !== 'options' || options.confirmation !== 'none' || confirm || previewUnavailable) return;
     autoStart.current = true;
     // Starting an activity goes straight in: the newest game still under way resumes (the
     // consumer only offers games clearly in progress), otherwise a new one opens.
     if (options.choices?.length) execute('resume', {ref:refValue, action, launchId:options.choices[0].launch_id});
     else begin('open');
-  }, [state.phase, options, begin, execute, refValue, action, requireConfirmation, previewUnavailable]);
+  }, [state.phase, options, begin, execute, refValue, action, confirm, previewUnavailable]);
   useEffect(() => {
     if (state.phase !== 'auto') return;
     if (state.step?.op === 'resume') execute('resume', {ref:refValue, action, launchId:state.step.launchId});
@@ -91,7 +93,7 @@ export function ParticipantLaunchHost({ refValue, action, client = participantLa
   const cancel=()=>{getLogger().info('participant-launch.cancel',{phase:state.phase});onClose?.();};
   // Starting an activity shows nothing of its own: the activity's title card is the first thing on
   // screen. A dialog appears only for an error, a conflict, or an activity that needs confirming.
-  const autoStarting = state.phase === 'options' && options?.confirmation === 'none' && !requireConfirmation && !previewUnavailable;
+  const autoStarting = state.phase === 'options' && options?.confirmation === 'none' && !confirm && !previewUnavailable;
   if (autoStarting || state.phase === 'auto' || (state.phase === 'loading' && (!inspectedConsumer.current || autoStart.current))) return null;
   return <TVActionDialog label="Activity launch" focusKey={state.phase} onBack={cancel}>
     {state.phase === 'conflict' && <><p>{state.message}</p><button onClick={recover}>Refresh</button></>}

@@ -220,3 +220,12 @@ it('a plain row goes straight through: no dialog, no consumer check, its target 
  expect(canLaunch).not.toHaveBeenCalled();
  expect(container.textContent).toBe('');
 });
+
+it('a plain row refreshed after a conflict still goes straight through', async () => {
+ const inspect=vi.fn().mockResolvedValue({schema:'participant-launch-options/v1',consumer:null,ready:true,confirmation:'none',passthrough:true,choices:[]});
+ const begin=vi.fn().mockResolvedValue({schema:'participant-launch-result/v1',kind:'passthrough',action:'play',target:{kind:'content',id:'hymn:1'}});
+ const passthrough=vi.fn();
+ render(<ParticipantLaunchHost refValue={{schema:'participant-launch-ref/v1',provider:'agenda',ref:'x'}} action="play" client={{inspect,begin}} requireConfirmation onPassthrough={passthrough} onClose={()=>{}} requestIdFactory={()=>'r1'}/>);
+ await waitFor(()=>expect(passthrough).toHaveBeenCalledTimes(1));
+ expect(screen.queryByRole('button',{name:'Start'})).toBeNull();
+});
