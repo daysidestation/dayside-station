@@ -3,7 +3,6 @@ import { Avatar, Button, Checkbox, CloseButton, Group, Modal, NativeSelect, Sele
 import { DaylightMediaPath } from '../../../../../frontend/src/lib/api.mjs';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import usePeopleDirectory from './usePeopleDirectory.js';
-import { createDistinctGuest } from '../../../../../__capabilities/household-identity/portable/distinctGuest.mjs';
 
 const NEW_GUEST = '__new_guest__';
 const UNKNOWN = 'Unknown person';
@@ -119,11 +118,10 @@ export default function CharadesItemParams({ value, onChange }) {
     if (entry) add(entry.person.id);
   };
   const createAndSelect = async name => {
-    // The directory answers a repeated name with its guest; one already selected
-    // is someone else, so the next numbered name is tried ("Name 2").
-    const taken = found => participants.includes(found?.person?.id);
-    const entry = await createDistinctGuest({ name, createGuest, taken });
+    const entry = await createGuest(name);
     if (!entry?.person?.id) throw new Error('The people directory did not return the new guest');
+    // The directory answers a name with the guest it already has: one already selected is already here.
+    if (participants.includes(entry.person.id)) throw new Error(`${name} is already here`);
     add(entry.person.id);
   };
 

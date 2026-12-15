@@ -6,7 +6,6 @@ import React, { useState } from 'react';
 import { Avatar, Button, Combobox, Group, Modal, Stack, Text, TextInput, useCombobox } from '@mantine/core';
 import { portrait } from './PlayersSection.jsx';
 import { addPersonCommand, addablePeople, peopleOn, samePerson } from './whosHere.js';
-import { createDistinctGuest } from '../../../../../__capabilities/household-identity/portable/distinctGuest.mjs';
 
 const MATCHES_SHOWN = 8;
 const NEW_GUEST = 'new-guest';
@@ -169,10 +168,13 @@ export default function WhosHereModal({ date, dateLabel, program, directory, onC
     setBusy(true);
     setError('');
     try {
-      // A guest the directory gives for this name who is already here is someone
-      // else: the next numbered name is tried ("Name 2"), as everywhere.
-      const taken = (entry) => people.some((person) => samePerson(person.entry.person, entry.person));
-      const entry = await createDistinctGuest({ name, createGuest, taken });
+      const entry = await createGuest(name);
+      // The directory answers a name with the guest it already has: if that guest
+      // is on the list, they are already here (this planner's directory was stale).
+      if (people.some((person) => samePerson(person.entry.person, entry.person))) {
+        setError(`${name} is already here`);
+        return false;
+      }
       add(entry);
       return true;
     } catch {

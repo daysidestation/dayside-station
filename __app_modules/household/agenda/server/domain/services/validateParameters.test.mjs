@@ -72,13 +72,13 @@ describe('validateParameters in launch mode', () => {
     expect(degraded).toEqual([{ field: 'parameters.perParticipant.user:child-1.level', value: 'expert', fallback: 'easy', reason: 'invalid_value' }]);
   });
 
-  it('a stale value with no default throws', () => {
+  it('a stale item value with no default throws', () => {
     expect(() => validateParameters(schema, set({ item: { title: 'far too long' } }), { mode: 'launch' })).toThrow(
       expect.objectContaining({ code: 'invalid_parameter', field: 'parameters.item.title', value: 'far too long' }),
     );
   });
 
-  it('a stale per-person value with no default is dropped and listed: the person takes what the item type gives everyone without a value', () => {
+  it('a stale per-person value with no default is dropped and listed', () => {
     const { parameters, degraded } = validateParameters(schema, set({ perParticipant: { 'user:child-1': { score: -3, level: 'hard' } } }), { mode: 'launch' });
     expect(parameters.perParticipant['user:child-1']).toEqual({ level: 'hard' });
     expect(degraded).toEqual([{ field: 'parameters.perParticipant.user:child-1.score', value: -3, reason: 'invalid_value' }]);
