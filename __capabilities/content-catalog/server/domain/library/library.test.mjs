@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   canonicalLibraryId, sourceAddress, recentAddress, readLibraryConfig, withShelfKinds, librariesFromRoot,
-  otherShelves, pickCovers, sortShelfItems, shelfPage, shelfItemKind, playOnDemandWithShelfKinds, mediaLibraryKinds,
+  otherShelves, pickCovers, sortShelfItems, holdsOnlyLeaves, sourceAlbum, shelfPage, shelfItemKind, playOnDemandWithShelfKinds, mediaLibraryKinds,
 } from './library.mjs';
 import { libraryKindsMap } from '../media/mediaKinds.mjs';
 
@@ -132,5 +132,26 @@ describe('covers, sort and paging', () => {
     expect(shelfPage({ page: '3', take: '10' })).toEqual({ skip: 20, take: 10, page: 3 });
     expect(shelfPage({ skip: '20', take: '10' })).toEqual({ skip: 20, take: 10, page: 3 });
     expect(shelfPage({ take: '5000', page: 'x' })).toEqual({ skip: 0, take: 200, page: 1 });
+  });
+});
+
+describe('songbook albums', () => {
+  const song = (id, extra = {}) => ({ id, title: id, itemType: 'leaf', ...extra });
+  it('holds only leaves when every answering source has songs and no container', () => {
+    expect(holdsOnlyLeaves([[song('s:a/1')], [song('s:b/1')]])).toBe(true);
+    expect(holdsOnlyLeaves([[song('s:a/1')], [{ id: 's:b/x', itemType: 'container' }]])).toBe(false);
+    expect(holdsOnlyLeaves([[song('s:a/1')], [{ id: 's:b/x' }]])).toBe(false);
+    expect(holdsOnlyLeaves([[], []])).toBe(false);
+  });
+  it('a source as an album: the title its songs give it, their cover, its count', () => {
+    const tree = { tree: [{ role: 'parent', kind: 'collection', id: 'singalong:primary', title: 'Primary Songs' }] };
+    expect(sourceAlbum('singalong:primary', [
+      song('singalong:primary/2', { thumbnail: '/icon/primary', metadata: { relations: tree } }),
+      song('singalong:primary/3'),
+    ])).toEqual({
+      id: 'singalong:primary', localId: 'primary', title: 'Primary Songs', itemType: 'container',
+      thumbnail: '/icon/primary', childCount: 2, metadata: { itemCount: 2 },
+    });
+    expect(sourceAlbum('singalong:sacred', [song('singalong:sacred/1')])).toMatchObject({ title: 'Sacred', thumbnail: null, childCount: 1 });
   });
 });

@@ -151,6 +151,14 @@ sorted by title (the source's sort title, else the title without a leading
 "The", "A" or "An"; numbers in order), and one page is answered. The merged list
 is kept for a minute.
 
+When every source answers only leaves (songbooks: `singalong:hymn`,
+`singalong:primary`, ...), the items are the sources themselves, as albums in
+`from` order: `{ "id": "singalong:primary", "title": "Primary Songs",
+"itemType": "container", "childCount": 239, "thumbnail": "<the songs' cover>",
+"list": { "contentId": "singalong:primary", "singalong": "primary" } }`. The
+title is the one the songs give their parent. Opening one is `/api/v1/list/<id>`,
+in number order, each song carrying its number as `itemIndex`.
+
 ```json
 { "id": "library:documentaries", "title": "Documentaries", "label": "Documentaries",
   "image": null, "info": null, "parents": null, "total": 2, "page": 1, "take": 60,

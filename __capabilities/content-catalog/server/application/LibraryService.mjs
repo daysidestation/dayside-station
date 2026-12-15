@@ -14,7 +14,7 @@
 import {
   OTHER_GROUP_TITLE, COVER_COUNT, LIBRARY_DISCOVERY, readLibraryConfig, shelvesOf, sourceAddress,
   recentAddress, mediaLibraryKinds, librariesFromRoot, otherShelves, pickCovers, sortShelfItems,
-  shelfPage, shelfItemKind,
+  holdsOnlyLeaves, sourceAlbum, shelfPage, shelfItemKind,
 } from '../domain/library/library.mjs';
 import { libraryKindsMap } from '../domain/media/mediaKinds.mjs';
 
@@ -237,7 +237,9 @@ export class LibraryService {
    *   the list route answers that id.
    * - Several: `{mode: 'merged', shelf, items, total, page, unavailable}` — every source's
    *   items as one list by title, one page of it; a source that failed is named in
-   *   `unavailable` and left out.
+   *   `unavailable` and left out. When the sources hold only leaves (songbooks), the
+   *   items are the sources themselves as albums, in `from` order; opening one lists
+   *   its songs.
    * Null when no shelf has the key.
    * @param {string} key
    * @param {{query?: Object, viewer?: Object|null}} [opts]
@@ -271,7 +273,11 @@ export class LibraryService {
           return [];
         }
       }));
-      return { ok: unavailable.length === 0, value: { items: sortShelfItems(lists.flat()), unavailable: shelf.from.filter((id) => unavailable.includes(id)) } };
+      const answered = shelf.from.map((id, i) => ({ id, items: lists[i] })).filter(({ id }) => !unavailable.includes(id));
+      const items = holdsOnlyLeaves(answered.map(({ items: list }) => list))
+        ? answered.filter(({ items: list }) => list.length).map(({ id, items: list }) => sourceAlbum(id, list))
+        : sortShelfItems(lists.flat());
+      return { ok: unavailable.length === 0, value: { items, unavailable: shelf.from.filter((id) => unavailable.includes(id)) } };
     });
     return {
       mode: 'merged', shelf,

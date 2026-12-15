@@ -74,3 +74,12 @@ describe('SingalongAdapter.hasCollection', () => {
     expect(a.hasCollection('..')).toBe(false);
   });
 });
+
+describe('SingalongAdapter.getList numbers', () => {
+  it('each song carries its hymn number as itemIndex, gaps kept, never its position', async () => {
+    const list = await adapter.getList('hymn');
+    expect(list.items.map((item) => [item.id, item.metadata.itemIndex])).toEqual([
+      ['singalong:hymn/2', 2], ['singalong:hymn/5', 5], ['singalong:hymn/10', 10],
+    ]);
+  });
+});

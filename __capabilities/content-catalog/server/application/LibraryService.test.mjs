@@ -185,6 +185,48 @@ describe('LibraryService.shelf', () => {
     expect(log.warn).toHaveBeenCalledWith('library.shelf_source_failed', expect.objectContaining({ id: 'singalong:rounds' }));
   });
 
+  const song = (book, n, title, bookTitle) => ({
+    id: `singalong:${book}/${n}`, title, itemType: 'leaf', thumbnail: `/icon/${book}`,
+    metadata: { number: n, itemIndex: n, relations: { tree: [{ role: 'parent', kind: 'collection', id: `singalong:${book}`, title: bookTitle }] } },
+  });
+
+  it('a shelf whose sources hold only songs shows each source as an album, in from order', async () => {
+    const lists = {
+      carols: [song('carols', 1, 'Joyful Bells', 'Carol Book'), song('carols', 4, 'Winter Lantern', 'Carol Book')],
+      rounds: [{ ...song('rounds', 1, 'Row the Skiff', null), thumbnail: undefined, metadata: {} }],
+    };
+    const listBrowse = { browse: vi.fn(async ({ localId }) => found(lists[localId])) };
+    const { svc } = service({ listBrowse });
+    const answer = await svc.shelf('songbook');
+    expect(answer).toMatchObject({ mode: 'merged', total: 2, unavailable: [] });
+    expect(answer.items).toEqual([
+      { id: 'singalong:carols', localId: 'carols', title: 'Carol Book', itemType: 'container', thumbnail: '/icon/carols', childCount: 2, metadata: { itemCount: 2 } },
+      { id: 'singalong:rounds', localId: 'rounds', title: 'Rounds', itemType: 'container', thumbnail: null, childCount: 1, metadata: { itemCount: 1 } },
+    ]);
+  });
+
+  it('a songbook that fails is named in unavailable; the other books are still albums', async () => {
+    const listBrowse = { browse: vi.fn(async ({ localId }) => {
+      if (localId === 'carols') throw new Error('gone');
+      return found([song('rounds', 2, 'Apple Tree', 'Rounds Book')]);
+    }) };
+    const { svc } = service({ listBrowse });
+    const answer = await svc.shelf('songbook');
+    expect(answer.items.map((i) => [i.id, i.title, i.itemType])).toEqual([['singalong:rounds', 'Rounds Book', 'container']]);
+    expect(answer.unavailable).toEqual(['singalong:carols']);
+  });
+
+  it('a shelf mixing songs and browsable items stays one merged list by title', async () => {
+    const lists = {
+      carols: [song('carols', 1, 'Joyful Bells', 'Carol Book')],
+      rounds: [leaf('singalong:rounds/sub', 'Apple Rounds')],
+    };
+    const listBrowse = { browse: vi.fn(async ({ localId }) => found(lists[localId])) };
+    const { svc } = service({ listBrowse });
+    const answer = await svc.shelf('songbook');
+    expect(answer.items.map((i) => i.id)).toEqual(['singalong:rounds/sub', 'singalong:carols/1']);
+  });
+
   it('an Other library answers by its content id; an unknown key is null', async () => {
     const listBrowse = { browse: vi.fn(async () => found([])) };
     const { svc } = service({ listBrowse });

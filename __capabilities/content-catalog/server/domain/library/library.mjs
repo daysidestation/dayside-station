@@ -273,6 +273,45 @@ export function sortShelfItems(items) {
 }
 
 /**
+ * Whether a shelf's sources hold only leaves (songs, tracks) and nothing to
+ * browse into: at least one item, none of them a container. Such a shelf shows
+ * its sources as albums (sourceAlbum) rather than every leaf in one list.
+ * @param {Object[][]} lists - each answering source's items
+ */
+export function holdsOnlyLeaves(lists) {
+  const items = lists.flat();
+  return items.length > 0 && items.every((item) => item?.itemType === 'leaf');
+}
+
+/** The title the items give their parent `id` (relations tree, else parentTitle). */
+function parentTitleOf(items, id) {
+  for (const item of items) {
+    const tree = item?.metadata?.relations?.tree ?? item?.relations?.tree;
+    const node = Array.isArray(tree) ? tree.find((n) => n?.role === 'parent' && n.id === id) : null;
+    const title = text(node?.title) ?? (item?.metadata?.parentId === id ? text(item.metadata.parentTitle) : null);
+    if (title) return title;
+  }
+  return null;
+}
+
+/**
+ * One source of a leaf-only shelf as an album: its id, the title its items give
+ * it (else its local id in Title Case), the cover its items use, and how many it
+ * holds.
+ * @param {string} id - a canonical library id, e.g. `singalong:hymn`
+ * @param {Object[]} items - the source's items
+ * @returns {{id: string, localId: string, title: string, itemType: 'container',
+ *   thumbnail: string|null, childCount: number, metadata: Object}}
+ */
+export function sourceAlbum(id, items) {
+  const { localId } = sourceAddress(id);
+  const fallback = localId.split('/').filter(Boolean).pop() ?? id;
+  const title = parentTitleOf(items, id) ?? (fallback.charAt(0).toUpperCase() + fallback.slice(1));
+  const thumbnail = items.map((item) => text(item?.thumbnail) ?? text(item?.image)).find(Boolean) ?? null;
+  return { id, localId, title, itemType: 'container', thumbnail, childCount: items.length, metadata: { itemCount: items.length } };
+}
+
+/**
  * `?page=&take=` (page from 1), or `?skip=&take=` as the list route reads it.
  * `take` defaults to 60 and is held to 200.
  * @returns {{skip: number, take: number, page: number}}
@@ -332,6 +371,6 @@ export function mediaLibraryKinds(mediaConfig) {
 export default {
   OTHER_GROUP_TITLE, COVER_COUNT, LIBRARY_DISCOVERY, canonicalLibraryId, plexSectionOf, sourceAddress,
   recentAddress, readLibraryConfig, shelvesOf, shelfLibraryKinds, withShelfKinds, librariesFromRoot,
-  otherShelves, pickCovers, sortTitle, sortShelfItems, shelfPage, shelfItemKind,
+  otherShelves, pickCovers, sortTitle, sortShelfItems, holdsOnlyLeaves, sourceAlbum, shelfPage, shelfItemKind,
   playOnDemandWithShelfKinds, mediaLibraryKinds,
 };
