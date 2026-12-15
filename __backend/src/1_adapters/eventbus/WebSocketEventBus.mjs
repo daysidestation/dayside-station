@@ -17,6 +17,7 @@ import { nowTs, nowTs24 } from '#system/utils/index.mjs';
 import crypto from 'crypto';
 import { originAllowList, webSocketOriginRefusal } from '#system/http/middleware/crossSiteGuard.mjs';
 import { parseDeviceTopic, PLAYBACK_STATE_TOPIC, ARCADE_SESSIONS_TOPIC, HOMELINE_CALL_TOPIC_PREFIX } from '#shared-contracts/media/topics.mjs';
+import { LIVE_CHESS_TOPIC } from '#shared-contracts/games/liveChess.mjs';
 import {
   buildDeviceStateBroadcast,
   validateCommandEnvelope,
@@ -52,7 +53,7 @@ const KNOWN_UNCONNECTED_TOPICS = new Set([
   'intake:session',
   ARCADE_SESSIONS_TOPIC,
   // Live chess (piano vs tablet): the tablet page subscribes only while it is open.
-  'chess-live',
+  LIVE_CHESS_TOPIC,
 ]);
 
 /**

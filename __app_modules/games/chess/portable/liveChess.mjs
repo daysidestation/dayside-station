@@ -4,7 +4,7 @@
  * `{ event, game }` after every change, and replays open games to a screen
  * that subscribes.
  */
-export const LIVE_CHESS_TOPIC = 'chess-live';
+export { LIVE_CHESS_TOPIC } from "../../../../shared/contracts/games/liveChess.mjs";
 
 /** How often a screen says its player is still there. */
 export const LIVE_CHESS_BEAT_MS = 10_000;

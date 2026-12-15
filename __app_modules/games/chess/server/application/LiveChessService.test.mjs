@@ -115,6 +115,8 @@ describe('LiveChessService', () => {
   it('a resignation is a result; leaving is not', async () => {
     const h = harness();
     const game = await started(h);
+    await h.service.move(game.id, { by: 'kid-a', ply: 0, from: 'e2', to: 'e4' });
+    await h.service.move(game.id, { by: 'kid-b', ply: 1, from: 'e7', to: 'e5' });
     const resigned = await h.service.resign(game.id, { by: 'kid-b' });
     expect(resigned.result).toMatchObject({ reason: 'resigned', winner: 'w', by: 'kid-b' });
     expect(h.day.record).toHaveBeenCalledTimes(2);
@@ -264,5 +266,73 @@ describe('LiveChessService', () => {
     });
     const promoted = await h.service.move(restored.id, { by: 'kid-a', ply: 8, from: 'b7', to: 'a8' });
     expect(promoted.moves.at(-1).san).toMatch(/=Q/);
+  });
+
+  it('a resignation before both players have moved is not a completed game', async () => {
+    const h = harness();
+    const game = await started(h);
+    await h.service.resign(game.id, { by: 'kid-a' });
+    expect(h.day.record).not.toHaveBeenCalled();
+  });
+
+  it('never overwrites a result that landed while a beat was settling the budget', async () => {
+    let release;
+    const budget = {
+      balance: async () => ({ enabled: true, limited: true, secondsLeft: 600 }),
+      open: async () => ({ enabled: true, sessionId: 's1', cumulativeSeconds: 0 }),
+      settle: () => new Promise((resolve) => { release = () => resolve({ depleted: true }); }),
+      close: async () => ({ ok: true }),
+    };
+    const h = harness({ budget });
+    const game = await started(h);
+    const beat = h.service.presence(game.id, { by: 'kid-b' });
+    await h.service.resign(game.id, { by: 'kid-a' });
+    release();
+    await beat;
+    expect(h.service.get(game.id).result.reason).toBe('resigned');
+  });
+
+  it('a second player cannot take a seat taken while the first join was checking the budget', async () => {
+    let release;
+    const budget = {
+      balance: vi.fn()
+        .mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve({ enabled: false }); }))
+        .mockResolvedValue({ enabled: false }),
+      open: async () => ({ enabled: false }),
+    };
+    const h = harness({ budget });
+    const offer = await h.service.offer({ host: HOST });
+    const slow = h.service.join(offer.id, { player: { id: 'kid-c' } });
+    await h.service.join(offer.id, { player: GUEST });
+    release();
+    expect((await code(slow)).code).toBe('not_open');
+    expect(h.service.get(offer.id).guest.id).toBe('kid-b');
+  });
+
+  it('a stale offer\'s host is away at once, and the guest may end the game without waiting again', async () => {
+    const h = harness();
+    const offer = await h.service.offer({ host: HOST });
+    h.advance(LIVE_CHESS_TIMING.endOfferAfterMs + 1000);
+    await h.service.join(offer.id, { player: GUEST });
+    await h.service.sweep();
+    expect(h.service.get(offer.id).host.away).toBe(true);
+    expect(h.announced.at(-1).event).toBe('end-offered');
+    expect((await h.service.end(offer.id, { by: 'kid-b' })).result.reason).toBe('abandoned');
+  });
+
+  it('says once more when the one still there may end the game', async () => {
+    const h = harness();
+    const game = await started(h);
+    h.advance(LIVE_CHESS_TIMING.awayAfterMs);
+    await h.service.presence(game.id, { by: 'kid-a' });
+    await h.service.sweep();
+    expect(h.announced.at(-1).event).toBe('away');
+    h.advance(LIVE_CHESS_TIMING.endOfferAfterMs - LIVE_CHESS_TIMING.awayAfterMs);
+    await h.service.presence(game.id, { by: 'kid-a' });
+    await h.service.sweep();
+    expect(h.announced.at(-1).event).toBe('end-offered');
+    const count = h.announced.length;
+    await h.service.sweep();
+    expect(h.announced.length).toBe(count);
   });
 });

@@ -146,14 +146,16 @@ export class LiveChessService {
     if (game.state !== 'open') throw this.#refuse(game, 'not_open', 'This game is not waiting for a player', { by: who.id });
     if (who.id === game.host.id) throw this.#refuse(game, 'own_game', 'You cannot join your own game', { by: who.id });
     if (await this.#outOfTime(who.id)) throw this.#refuse(game, 'out_of_time', 'No game time left today', { by: who.id });
+    // Asked again after the wait: another player may have taken the seat meanwhile.
+    if (game.state !== 'open') throw this.#refuse(game, 'not_open', 'This game is not waiting for a player', { by: who.id });
     const hostColor = this.#hostColorFor(game.host.id, who.id);
     const now = this.#clock();
     game.host.color = hostColor;
     game.guest = { ...who, color: other(hostColor), deviceId };
     game.state = 'playing';
     game.startedAt = now;
+    // The host's last beat stands: a stale offer's host shows as away at once.
     game.seen[who.id] = now;
-    game.seen[game.host.id] = Math.max(game.seen[game.host.id] ?? 0, now);
     game.budget = await this.#openBudget(game);
     this.#log('info', 'chess.live.joined', {
       gameId: game.id, host: game.host.id, guest: who.id, hostColor, deviceId,
@@ -261,16 +263,23 @@ export class LiveChessService {
         await this.#end(game, 'abandoned', { winner: null });
         continue;
       }
-      let changed = false;
+      let event = null;
       for (const s of seats) {
-        const quiet = now - (game.seen[s.id] ?? 0) >= this.#timing.awayAfterMs;
-        if (quiet && !game.away[s.id]) {
-          game.away[s.id] = true;
-          changed = true;
+        const quietMs = now - (game.seen[s.id] ?? 0);
+        if (quietMs >= this.#timing.awayAfterMs && !game.away[s.id]) {
+          game.away[s.id] = 'away';
+          event = 'away';
           this.#log('info', 'chess.live.away', { gameId: game.id, player: s.id });
         }
+        // Said once more when the one still there may end the game, so their
+        // screen shows End game then rather than at its next read.
+        if (quietMs >= this.#timing.endOfferAfterMs && game.away[s.id] === 'away') {
+          game.away[s.id] = 'endable';
+          event = 'end-offered';
+          this.#log('info', 'chess.live.end-offered', { gameId: game.id, away: s.id });
+        }
       }
-      if (changed) await this.#changed('away', game);
+      if (event) await this.#changed(event, game);
     }
   }
 
@@ -366,6 +375,9 @@ export class LiveChessService {
   }
 
   async #end(game, reason, { winner = null, by = null, event = 'ended' } = {}) {
+    // Ended once: a result that landed while this caller awaited (a budget
+    // settle, say) is never overwritten.
+    if (game.state === 'ended') return this.#snapshot(game);
     const now = this.#clock();
     game.state = 'ended';
     game.endedAt = now;
@@ -375,7 +387,9 @@ export class LiveChessService {
       this.#pairs.set([game.host.id, game.guest.id].sort().join('|'), {
         white: game.host.color === 'w' ? game.host.id : game.guest.id, endedAt: now,
       });
-      if (RESULT_REASONS.has(reason)) this.#recordDay(game, winner);
+      // A resignation before both players have moved is not a game played.
+      const played = reason !== 'resigned' || game.moves.length >= 2;
+      if (RESULT_REASONS.has(reason) && played) this.#recordDay(game, winner);
     }
     this.#log('info', 'chess.live.ended', {
       gameId: game.id, reason, winner, by, plies: game.moves.length,
