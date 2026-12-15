@@ -36,6 +36,11 @@ final class KioskRelaunchWatchdog {
          */
         String relaunch(String url);
         void log(String msg, String level, JSONObject data);
+        /**
+         * The drill this loss belongs to (POST /kiosk/drill/loss), handed over once; null
+         * for a real loss. A drill is a loss in every other respect.
+         */
+        default String takeDrill() { return null; }
     }
 
     interface Cancellable { void cancel(); }
@@ -56,6 +61,12 @@ final class KioskRelaunchWatchdog {
     private Cancellable pending;
     private boolean gaveUpSaid;
     private boolean heldSaid;
+    /** The drill this episode belongs to, or null. */
+    private String drillId;
+    /** A relaunch has been asked and its relaunched line is not yet logged. */
+    private boolean relaunchInFlight;
+    /** A recovered line that arrived during that wait: logged after relaunched, so the chain reads in order. */
+    private JSONObject recoveredLater;
 
     KioskRelaunchWatchdog(Ops ops, Scheduler scheduler, LongSupplier clock) {
         this.ops = ops;
@@ -71,13 +82,24 @@ final class KioskRelaunchWatchdog {
         cancelPending();
     }
 
+    /** A loss is being counted or repaired. */
+    synchronized boolean lossOpen() { return absentSince != 0; }
+
     /** The shell published a kiosk Activity (present) or withdrew it (gone). */
     synchronized void onComponent(boolean present) {
         if (!running) return;
         if (present) {
             boolean wasLost = absentSince != 0;
+            JSONObject recovered = null;
             if (wasLost && attempts > 0) {
-                ops.log("kiosk.activity.recovered", "info", data("absentMs", clock.getAsLong() - absentSince, "attempts", attempts));
+                recovered = data("absentMs", clock.getAsLong() - absentSince, "attempts", attempts);
+            } else if (wasLost && drillId != null) {
+                // A drill always closes its chain: the system's own HOME can beat the first look.
+                recovered = data("absentMs", clock.getAsLong() - absentSince, "attempts", 0, "by", "system");
+            }
+            if (recovered != null) {
+                if (relaunchInFlight) recoveredLater = recovered;
+                else ops.log("kiosk.activity.recovered", "info", recovered);
             }
             reset();
             return;
@@ -87,20 +109,22 @@ final class KioskRelaunchWatchdog {
         if (!ops.couldBeKiosk()) return;
         absentSince = clock.getAsLong();
         url = ops.restoreUrl();
-        schedule(KioskRelaunchPolicy.GRACE_MS);
+        drillId = ops.takeDrill();
+        schedule(drillId != null ? 0 : KioskRelaunchPolicy.GRACE_MS);
     }
 
     private void evaluate() {
         String launchUrl;
         int attempt;
         long absentMs;
+        String drill;
         synchronized (this) {
             pending = null;
             if (!running || absentSince == 0) return;
             if (!ops.couldBeKiosk()) { reset(); return; }
             long now = clock.getAsLong();
             KioskRelaunchPolicy.Decision d = KioskRelaunchPolicy.decide(ops.isKiosk(), running, false,
-                    absentSince, attempts, lastAttempt, now);
+                    absentSince, attempts, lastAttempt, now, drillId != null ? 0 : KioskRelaunchPolicy.GRACE_MS);
             if (!d.relaunch) {
                 if (d.waitMs >= 0) schedule(d.waitMs);
                 return;
@@ -123,6 +147,9 @@ final class KioskRelaunchWatchdog {
             lastAttempt = now;
             attempt = attempts;
             launchUrl = url;
+            drill = drillId;
+            relaunchInFlight = true;
+            recoveredLater = null;
             // The next look: paced, or backed off once this many in a row have not brought it back.
             schedule(attempts >= KioskRelaunchPolicy.GIVE_UP_AFTER ? KioskRelaunchPolicy.BACKOFF_MAX_MS : KioskRelaunchPolicy.MIN_GAP_MS);
             if (KioskRelaunchPolicy.givingUp(attempts) && !gaveUpSaid) {
@@ -136,7 +163,14 @@ final class KioskRelaunchWatchdog {
         try { how = ops.relaunch(launchUrl); } catch (RuntimeException e) { how = null; }
         boolean took = how != null && !how.endsWith("-unconfirmed");
         ops.log("kiosk.activity.relaunched", took ? "info" : "warn",
-                data("attempt", attempt, "how", how == null ? "failed" : how, "absentMs", absentMs));
+                fields(drill, "attempt", attempt, "how", how == null ? "failed" : how, "absentMs", absentMs));
+        JSONObject recovered;
+        synchronized (this) {
+            relaunchInFlight = false;
+            recovered = recoveredLater;
+            recoveredLater = null;
+        }
+        if (recovered != null) ops.log("kiosk.activity.recovered", "info", recovered);
     }
 
     private void schedule(long delayMs) {
@@ -159,14 +193,23 @@ final class KioskRelaunchWatchdog {
         url = null;
         gaveUpSaid = false;
         heldSaid = false;
+        drillId = null;
         ops.clearRestore();
     }
 
-    /** Key, value, key, value. Never the page address: the log store is read by people. */
-    private static JSONObject data(Object... kv) {
+    /**
+     * Key, value, key, value, and the drill when this episode is one. Never the page
+     * address: the log store is read by people. Called with the lock held.
+     */
+    private JSONObject data(Object... kv) { return fields(drillId, kv); }
+
+    private static JSONObject fields(String drill, Object... kv) {
         JSONObject o = new JSONObject();
         for (int i = 0; i + 1 < kv.length; i += 2) {
             try { o.put((String) kv[i], kv[i + 1]); } catch (Exception ignored) { }
+        }
+        if (drill != null) {
+            try { o.put("drill", true).put("drillId", drill); } catch (Exception ignored) { }
         }
         return o;
     }

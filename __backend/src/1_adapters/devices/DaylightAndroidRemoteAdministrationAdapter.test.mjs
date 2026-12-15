@@ -107,6 +107,7 @@ describe('DaylightAndroidRemoteAdministrationAdapter', () => {
       ['owner-release', {}, '/device-owner/release', {}],
       ['owner-resume', {}, '/device-owner/resume', {}],
       ['home-lock', {}, '/home/lock', {}],
+      ['drill-kiosk-loss', {}, '/kiosk/drill/loss', {}],
     ])('%s %j posts %s', async (action, params, route, body) => {
       const { adapter, calls } = build();
 
@@ -176,6 +177,12 @@ describe('DaylightAndroidRemoteAdministrationAdapter', () => {
       ['not_in_foreground', 'the kiosk is not in front'],
       ['update_in_progress', 'an update is already running'],
       ['not_ready', 'the device is not ready yet'],
+      ['not_a_kiosk', 'nothing on this device would bring a lost kiosk window back'],
+      ['kiosk_loss_in_progress', 'the kiosk window is already lost and being brought back'],
+      ['another_app_in_front', 'another app (a game) is in front'],
+      ['child_active', 'someone touched the screen or played a note in the last 5 minutes'],
+      ['just_started', 'the app started less than 5 minutes ago, so it cannot yet tell whether anyone is there'],
+      ['no_kiosk_task', 'the kiosk window has no task to remove'],
     ])('says in plain words why the device could not act on a 409 %s', async (word, words) => {
       const { adapter } = build({ 'POST /kiosk/renderer/reset': { status: 409, data: { ok: false, error: word } } });
       const error = await adapter.executeAction('tablet', 'reset-webview').catch(e => e);
@@ -557,6 +564,13 @@ describe('DaylightAndroidRemoteAdministrationAdapter', () => {
         const { adapter } = build({ ...table, 'GET /home': home(), 'GET /capabilities': routes });
         const { actions } = await adapter.readStatus('tablet');
         expect(actions).toEqual(['screen-on', 'screen-off', 'restart-app', 'reboot', 'home-lock']);
+      });
+
+      it('never offers the kiosk-loss drill on a native-home device, whose front is not the web window', async () => {
+        const withDrill = json({ routes: ['GET /home', 'POST /home/lock', 'POST /kiosk/drill/loss'] });
+        const { adapter } = build({ ...table, 'GET /home': home(), 'GET /capabilities': withDrill });
+        const { actions } = await adapter.readStatus('tablet');
+        expect(actions).toEqual(['home-lock']);
       });
 
       it('still answers when the web kiosk is not in the build', async () => {

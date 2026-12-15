@@ -52,13 +52,22 @@ final class KioskRelaunchPolicy {
      */
     static Decision decide(boolean kiosk, boolean running, boolean present, long absentSinceMs,
                            int attemptsInRow, long lastAttemptMs, long nowMs) {
+        return decide(kiosk, running, present, absentSinceMs, attemptsInRow, lastAttemptMs, nowMs, GRACE_MS);
+    }
+
+    /**
+     * As above, with the grace given. A drilled loss has none: it is known not to be a
+     * configuration change.
+     */
+    static Decision decide(boolean kiosk, boolean running, boolean present, long absentSinceMs,
+                           int attemptsInRow, long lastAttemptMs, long nowMs, long graceMs) {
         // Not a kiosk at this moment (a timed unlock is open): look again, since the lock
         // can come back while the window is still gone.
         if (!kiosk) return new Decision(false, MIN_GAP_MS, "not a kiosk");
         if (!running) return new Decision(false, -1, "stopped");
         if (present) return new Decision(false, -1, "present");
         long absent = nowMs - absentSinceMs;
-        if (absent < GRACE_MS) return new Decision(false, GRACE_MS - absent, "grace");
+        if (absent < graceMs) return new Decision(false, graceMs - absent, "grace");
         if (attemptsInRow <= 0) return new Decision(true, MIN_GAP_MS, "absent");
         boolean backedOff = attemptsInRow >= GIVE_UP_AFTER;
         long gap = backedOff ? BACKOFF_MAX_MS : MIN_GAP_MS;

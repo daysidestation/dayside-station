@@ -54,7 +54,7 @@ public class WebViewHostCapabilityTest {
     @Test public void registersEveryKioskRouteInTheContract() {
         for (String route : new String[] { "GET /kiosk/status", "POST /kiosk/load", "POST /kiosk/load-start",
                 "POST /kiosk/reload", "POST /kiosk/foreground", "POST /kiosk/renderer/reset",
-                "POST /kiosk/restart", "POST /kiosk/overlay" }) {
+                "POST /kiosk/restart", "POST /kiosk/overlay", "POST /kiosk/drill/loss" }) {
             assertTrue("missing " + route, core.router().routes().contains(route));
         }
     }
@@ -155,6 +155,22 @@ public class WebViewHostCapabilityTest {
         assertFalse("the answer says the window is missing", r.getBoolean("attached"));
         assertTrue("an unknown display is reported as unknown", r.isNull("screenOn"));
         assertTrue(r.isNull("foreground"));
+    }
+
+    @Test public void aLossDrillIsRefusedWhereNothingWouldBringTheWindowBack() throws Exception {
+        // No lockdown in this build and launchOnBoot false: no watchdog would relaunch it.
+        JSONObject r = post("/kiosk/drill/loss", null);
+        assertEquals(409, r.getInt("_status"));
+        assertFalse(r.getBoolean("ok"));
+        assertEquals("not_a_kiosk", r.getString("error"));
+    }
+
+    @Test public void aLossDrillIsRefusedUntilAWatchdogRunsEvenOnALaunchOnBootKiosk() throws Exception {
+        // A JVM start has no Android context, so no watchdog: nothing would relaunch the window.
+        core.settings().set("webview.launchOnBoot", true);
+        JSONObject r = post("/kiosk/drill/loss", null);
+        assertEquals(409, r.getInt("_status"));
+        assertEquals("not_a_kiosk", r.getString("error"));
     }
 
     @Test public void onlyALaunchOnBootOrLockdownBuildIsWatchedForALostWindow() {

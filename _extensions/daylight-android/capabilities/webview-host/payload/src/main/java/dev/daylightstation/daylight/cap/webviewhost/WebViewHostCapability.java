@@ -41,6 +41,13 @@ public final class WebViewHostCapability implements Capability {
     /** Starts a destroyed kiosk Activity again. Null until a real start. */
     private volatile KioskRelaunchWatchdog relaunch;
     private volatile ScheduledExecutorService relaunchExec;
+    /** When a note was last played on the keyboard (0: none since start). For the drill's idle check. */
+    private volatile long lastNoteAt;
+    /** When this payload began watching for input (start()); 0 before. */
+    private volatile long startedAt;
+    private final dev.daylightstation.daylight.core.spi.NoteListener noteClock = new dev.daylightstation.daylight.core.spi.NoteListener() {
+        @Override public void noteOn(int note, int velocity, long epochMs) { lastNoteAt = System.currentTimeMillis(); }
+    };
 
     private final EventBus.Listener toPage = (topic, detail) -> {
         // "key" is for a capability whose accessibility key filter sees keys before the Activity does.
@@ -170,9 +177,74 @@ public final class WebViewHostCapability implements Capability {
             session.restartPayloadSoon();
             return Router.Response.json(200, Replies.ok().put("restarting", true));
         });
+        // Destroys the kiosk window the way the system does, so the relaunch watchdog can be
+        // proven with no USB debugging. Refused while anyone could be using the device.
+        router.route("POST", "/kiosk/drill/loss", req -> drillLoss());
         router.route("POST", "/kiosk/overlay", req ->
                 Router.Response.json(200, session.overlay(OverlayRequest.parse(Requests.body(req)))));
     }
+
+    /**
+     * The kiosk-loss drill. Refused (409, the device's word in `error`) unless this is a
+     * watched kiosk, idle, with its own window up and nothing else in front. Then it marks
+     * the next loss as the drill's, logs kiosk.drill.started, and removes the kiosk's task
+     * from this (control API) thread, as the system removes a task: the session's
+     * "closed on purpose" flag is never set, so the watchdog takes it as a loss and its
+     * lost, relaunched and recovered lines follow, each carrying the drill id.
+     */
+    private Router.Response drillLoss() throws Exception {
+        long now = System.currentTimeMillis();
+        KioskRelaunchWatchdog dog = relaunch;
+        Context c = context;
+        LockdownControl lockdown = core.services().find(LockdownControl.class);
+        boolean watched = dog != null && couldBeKiosk((Boolean) core.settings().get("webview.launchOnBoot"), lockdown != null);
+        long note = lastNoteAt;
+        String refusal = KioskDrill.refusal(watched, isKiosk(), dog != null && dog.lossOpen(), session.attached(),
+                lockdown == null ? null : lockdown.front(), c == null ? null : c.getPackageName(),
+                session.sinceInputMs(now), note == 0 ? -1 : Math.max(0, now - note),
+                startedAt == 0 ? 0 : now - startedAt, session.lastLaunchAt(), session.lastResumedAt());
+        if (refusal != null) {
+            emitDrill("kiosk.drill.refused", "info", new JSONObject().put("reason", refusal));
+            return Router.Response.json(409, Replies.err(refusal));
+        }
+        int task = session.kioskTaskId();
+        String drillId = KioskDrill.newId(now);
+        session.drill.set(drillId, now);
+        emitDrill("kiosk.drill.started", "info", new JSONObject().put("drillId", drillId).put("task", task)
+                .put("screenOn", orNull(session.displayOn())).put("keyguardLocked", orNull(session.keyguardShowing())));
+        String failed = removeTask(c, task);
+        if (failed != null) {
+            session.drill.clear(drillId);
+            emitDrill("kiosk.drill.failed", "warn", new JSONObject().put("drillId", drillId).put("reason", failed));
+            return Router.Response.json(409, Replies.err(failed).put("drillId", drillId));
+        }
+        return Router.Response.json(200, Replies.ok().put("drillId", drillId).put("how", "finish-and-remove-task"));
+    }
+
+    /** Removes the app task with this id, as the system removes one. Null when done, else the device's word. */
+    private static String removeTask(Context c, int taskId) {
+        if (c == null || taskId < 0) return "no_kiosk_task";
+        try {
+            android.app.ActivityManager am = (android.app.ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE);
+            if (am == null) return "no_kiosk_task";
+            for (android.app.ActivityManager.AppTask t : am.getAppTasks()) {
+                @SuppressWarnings("deprecation") int id = t.getTaskInfo().persistentId;
+                if (id != taskId) continue;
+                t.finishAndRemoveTask();
+                return null;
+            }
+            return "no_kiosk_task";
+        } catch (RuntimeException e) {
+            return "remove_failed";
+        }
+    }
+
+    private void emitDrill(String msg, String level, JSONObject data) {
+        try { core.shell().note("KIOSK", msg + " " + data); } catch (Throwable ignored) { }
+        dev.daylightstation.daylight.core.LogEvents.emit(msg, level, data);
+    }
+
+    private static Object orNull(Object v) { return v == null ? JSONObject.NULL : v; }
 
     /** Body field `wait`: absent or true waits for the main frame; false answers at once. */
     private static boolean wait(JSONObject body) {
@@ -303,6 +375,8 @@ public final class WebViewHostCapability implements Capability {
         session.start(shellContext);
         running = true;
         core.events().subscribe(toPage);
+        core.notes().subscribe(noteClock);
+        startedAt = System.currentTimeMillis();
         ConnectivityManager cm = (ConnectivityManager) shellContext.getSystemService(Context.CONNECTIVITY_SERVICE);
         if (cm != null) {
             cm.registerDefaultNetworkCallback(network);
@@ -337,6 +411,7 @@ public final class WebViewHostCapability implements Capability {
                 try { core.shell().note("KIOSK", msg + " " + data); } catch (Throwable ignored) { }
                 dev.daylightstation.daylight.core.LogEvents.emit(msg, level, data);
             }
+            @Override public String takeDrill() { return session.drill.take(System.currentTimeMillis()); }
         }, (r, delayMs) -> {
             try {
                 ScheduledFuture<?> f = exec.schedule(r, delayMs, TimeUnit.MILLISECONDS);
@@ -374,6 +449,7 @@ public final class WebViewHostCapability implements Capability {
         relaunchExec = null;
         if (exec != null) exec.shutdownNow();
         try { if (core != null) core.events().unsubscribe(toPage); } catch (Throwable ignored) { }
+        try { if (core != null) core.notes().unsubscribe(noteClock); } catch (Throwable ignored) { }
         ConnectivityManager cm = connectivity;
         connectivity = null;
         try { if (cm != null) cm.unregisterNetworkCallback(network); } catch (Throwable ignored) { }

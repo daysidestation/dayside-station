@@ -989,6 +989,18 @@ The line before the loss, `kiosk.lifecycle` with `event:"destroyed"`, carries th
 cause candidates: `finishing`, `changingConfig`, `ramFreeMb`, and any `trim` lines
 just before it.
 
+**Drill it, never with adb.** The tablet has no USB debugging, by design. Run
+`ops:scripts/piano-kiosk-idle.sh`; only on exit 0, send
+`POST /api/v1/admin/household/devices/<piano device>/console/actions/drill-kiosk-loss`.
+The backend asks the same idle rule first (a game on screen: `409
+DRILL_REFUSED_GAME_ON_SCREEN`; a child active: `409 DRILL_REFUSED_CHILD_ACTIVE`;
+log store unreadable: `503 DRILL_IDLE_UNKNOWN`), and the tablet refuses on its own
+when it was touched or played in the last 5 min (`child_active`), or its payload has been up
+less than 5 min (`just_started`). Expect
+`kiosk.drill.started` → `kiosk.activity.lost` → `relaunched` → `recovered` (each
+with the `drillId`), then `frontend-start` from the SM-T590, and `/console/status`
+back at `ready:true`.
+
 **The backend backs it up.** When the MIDI wake reads the kiosk window as missing
 (the adapter's `kioskWindow`) on two wakes in a row (an unknown read in between
 starts the count again) it logs `piano-midi-wake.kiosk-missing` (warn, once per episode),

@@ -25,6 +25,9 @@ public class KioskRelaunchWatchdogTest {
     private Boolean screenOn = true, keyguard = false;
     private String url = "https://kiosk.example/piano/playalong";
     private String how = "test";
+    /** The drill the next loss belongs to, as the session's mark would hand it over once. */
+    private String drill;
+    private boolean appearsDuringRelaunch;
     private KioskRelaunchWatchdog dog;
 
     @Before public void setUp() {
@@ -37,8 +40,14 @@ public class KioskRelaunchWatchdogTest {
             }
             @Override public void clearRestore() { restoresCleared++; }
             @Override public String restoreUrl() { return url; }
-            @Override public String relaunch(String u) { relaunched.add(u); return how; }
+            @Override public String relaunch(String u) {
+                relaunched.add(u);
+                // The real relaunch waits to see the Activity appear: it can arrive in that wait.
+                if (appearsDuringRelaunch) back();
+                return how;
+            }
             @Override public void log(String msg, String level, JSONObject data) { logs.add(msg + ":" + level); logData.add(data); }
+            @Override public String takeDrill() { String d = drill; drill = null; return d; }
         };
         KioskRelaunchWatchdog.Scheduler scheduler = (r, delayMs) -> {
             delays.add(delayMs);
@@ -245,5 +254,89 @@ public class KioskRelaunchWatchdogTest {
         runNext();
         assertTrue("it stops looking", queued.isEmpty());
         assertTrue(relaunched.isEmpty());
+    }
+
+    // ── drills: a loss the app caused on itself, through the console ─────────
+
+    @Test public void aDrilledLossIsALossTheWholeChainIsLoggedAndCarriesTheDrill() throws Exception {
+        drill = "drill-x";
+        lost();
+        assertEquals("a drill is no configuration change: no grace", Long.valueOf(0), delays.get(0));
+        runNext();
+        assertEquals(List.of("https://kiosk.example/piano/playalong"), relaunched);
+        assertEquals(List.of("kiosk.activity.lost:warn", "kiosk.activity.relaunched:info"), logs);
+        back();
+        assertEquals("kiosk.activity.recovered:info", logs.get(logs.size() - 1));
+        for (JSONObject d : logData) {
+            assertTrue(d.getBoolean("drill"));
+            assertEquals("drill-x", d.getString("drillId"));
+        }
+        JSONObject recovered = logData.get(logData.size() - 1);
+        assertTrue(recovered.has("absentMs"));
+        assertEquals(1, recovered.getInt("attempts"));
+    }
+
+    @Test public void aDrillIsStillHeldBackByAGameInFront() {
+        drill = "drill-x";
+        front = "com.retroarch";
+        lost();
+        runNext();
+        assertTrue(relaunched.isEmpty());
+        assertEquals(List.of("kiosk.activity.relaunch-held:info"), logs);
+    }
+
+    @Test public void aDrilledWindowTheSystemBringsBackFirstStillSaysItRecovered() throws Exception {
+        drill = "drill-x";
+        lost();
+        back();                           // Android's HOME re-created it before the first look
+        assertTrue(relaunched.isEmpty());
+        assertEquals(List.of("kiosk.activity.recovered:info"), logs);
+        JSONObject d = logData.get(0);
+        assertEquals(0, d.getInt("attempts"));
+        assertEquals("system", d.getString("by"));
+        assertEquals("drill-x", d.getString("drillId"));
+    }
+
+    @Test public void theDrillEndsWithItsEpisodeTheNextLossIsRealAgain() throws Exception {
+        drill = "drill-x";
+        lost();
+        runNext();
+        back();
+        int before = logs.size();
+        lost();                           // a real loss later: grace, no drill fields
+        assertEquals(Long.valueOf(KioskRelaunchPolicy.GRACE_MS), delays.get(delays.size() - 1));
+        runNext();
+        JSONObject lostData = logData.get(before);
+        assertEquals("kiosk.activity.lost:warn", logs.get(before));
+        assertFalse(lostData.has("drill"));
+    }
+
+    @Test public void aRealLossThatComesBackInsideTheGraceIsStillQuiet() {
+        // Only a drill reports a system recovery; a rotation is still not news.
+        lost();
+        back();
+        assertTrue(logs.isEmpty());
+    }
+
+    @Test public void lossOpenSaysWhetherALossIsBeingRepaired() {
+        assertFalse(dog.lossOpen());
+        lost();
+        assertTrue(dog.lossOpen());
+        back();
+        assertFalse(dog.lossOpen());
+    }
+
+    @Test public void aWindowClosedOnPurposeDoesNotConsumeTheDrill() {
+        drill = "drill-x";
+        closedOnPurpose = true;
+        lost();
+        assertEquals("the mark is left to expire", "drill-x", drill);
+    }
+
+    @Test public void aWindowThatAppearsWhileTheRelaunchIsConfirmedIsLoggedRecoveredAfterRelaunched() {
+        appearsDuringRelaunch = true;
+        lost();
+        runNext();
+        assertEquals(List.of("kiosk.activity.lost:warn", "kiosk.activity.relaunched:info", "kiosk.activity.recovered:info"), logs);
     }
 }

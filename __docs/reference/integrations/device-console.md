@@ -31,8 +31,23 @@ none. The adapter reads the build's `GET /capabilities` route list and offers an
 action only when its route is there. On a native-home device (one that answers
 `GET /home`, the tablet) it also leaves out the web kiosk's page actions
 (`foreground`, `load-start-url`, `load-url`, `refresh`, `reset-webview`,
-`overlay-message`): the web kiosk runs behind the home there, so they change
+`overlay-message`, `drill-kiosk-loss`): the web kiosk runs behind the home there, so they change
 nothing on the screen. A build that does not list its routes gets every action.
+
+### The kiosk-loss drill (`drill-kiosk-loss`)
+
+An API-only action (no button): the device removes its own kiosk window, as the
+system does, so its relaunch watchdog can be proven without USB debugging (see the
+Android kiosk reference). It is idle-only: before sending it, the service asks the
+device's idle rule (`checkDeviceIdle`) and refuses unless nobody could be using it.
+The piano tablet's rule is the one `piano-kiosk-idle.sh` applies, read from the log
+store (`__app_modules/learning/piano/server/composition/kiosk-idle-check.mjs`): no
+`game.mount` without a later `game.unmount` in the last 2 h, and no human-driven
+`context.app:piano-kiosk` event in the last 5 min. Every other device has no rule
+and is refused. Refusals: `409 DRILL_REFUSED_GAME_ON_SCREEN`,
+`409 DRILL_REFUSED_CHILD_ACTIVE`, `409 DRILL_NO_IDLE_RULE`, and
+`503 DRILL_IDLE_UNKNOWN` when the rule cannot be read (it fails closed). The device
+then applies its own checks (`409 DAYLIGHT_ANDROID_CONFLICT` with its word).
 
 ### Native-home devices
 
