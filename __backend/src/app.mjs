@@ -2214,7 +2214,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // connect-four; match + addressing ladders): the gems' piano-rung milestones.
   const { createPianoRungLog } = await import("../../__app_modules/learning/piano/server/composition/rungLog.mjs");
   const pianoRungLog = createPianoRungLog({ dataService, logger: rootLogger.child({ module: 'piano-games' }), onEvidenceChanged: onEarningsEvidenceChanged });
-  const chessRuntime = createChessRuntime({configService,dataService,rootLogger,server,rungLog: pianoRungLog,onEvidenceChanged: onEarningsEvidenceChanged});
+  const chessRuntime = createChessRuntime({configService,dataService,rootLogger,server,rungLog: pianoRungLog,onEvidenceChanged: onEarningsEvidenceChanged,eventBus});
   const pianoBoardGameDayService = createPianoBoardGameDayRuntime({configService,householdId,rootLogger});
   // The native Chess router retains its compatibility endpoints, but their
   // dialogue and rivalry work is delegated to the shared board-game services
@@ -2242,7 +2242,16 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       });
     },
   };
-  const pianoChessRouter = chessRuntime.createRouter({pianoBoardGameDayService,sharedChessCommentary,sharedChessRivalry});
+  // The tablet player's game time in a live chess game (piano vs tablet) is
+  // metered on the server, against the piano's game budget. The service is
+  // built further down; these run only once a game is joined, after startup.
+  const liveChessGuestBudget = {
+    balance: (args) => pianoGameBudgetService?.balance(args),
+    open: (args) => pianoGameBudgetService?.open(args),
+    settle: (args) => pianoGameBudgetService?.settle(args),
+    close: (args) => pianoGameBudgetService?.close(args),
+  };
+  const pianoChessRouter = chessRuntime.createRouter({pianoBoardGameDayService,sharedChessCommentary,sharedChessRivalry,guestBudget: liveChessGuestBudget});
 
   pianoGamesModule = createPianoGamesModule({
     dataService,
