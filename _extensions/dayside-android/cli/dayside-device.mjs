@@ -455,7 +455,8 @@ export function parseArgs(args, env = {}) {
 
 export function buildRequest(device, ports, parsed) {
   const port = parsed.plane === 'lifeline' ? ports.lifelinePort : ports.port;
-  const headers = { 'X-Dayside-Token': device.token };
+  // X-Daylight-Token: the same token for a device still on the app from before the rename.
+  const headers = { 'X-Dayside-Token': device.token, 'X-Daylight-Token': device.token };
   let body;
   if (parsed.body !== undefined) {
     headers['Content-Type'] = 'application/json';
