@@ -29,6 +29,14 @@ const libraryService = {
       const browseResult = await listBrowse.browse({ source: 'plex', localId: 'library/sections/4/all', page: { skip: 0, take: 60 } });
       return { mode: 'single', shelf: { key, title: 'Serials', word: 'Episodes', kind: 'show', from: ['plex:4'] }, source: 'plex', localId: 'library/sections/4/all', browseResult, page: { skip: 0, take: 60, page: 1 } };
     }
+    if (key === 'movies') {
+      const panels = [{ key: 'collections', title: 'Collections', count: 1 }, { key: 'all', title: 'Movies', count: 412 }, { key: 'genres', title: 'Genres', count: 1 }];
+      const items = query.panel === 'genres'
+        ? [{ id: 'plex:library/sections/6/all?genre=4493', localId: 'library/sections/6/all?genre=4493', title: 'Action', itemType: 'container', metadata: { type: 'genre' } }]
+        : [{ id: 'plex:81074', localId: '81074', title: 'Disney Animation', itemType: 'container', thumbnail: '/thumb/81074', metadata: { type: 'collection' } }];
+      return { mode: 'merged', shelf: { key, title: 'Movies', word: 'Films', kind: 'film', from: ['plex:6'] },
+        items, total: 1, page: { skip: 0, take: 60, page: 1 }, unavailable: [], panels, panel: query.panel === 'genres' ? 'genres' : 'collections' };
+    }
     if (key === 'songbook') {
       const all = [song('singalong:rounds/2', 'Apple Tree'), song('singalong:carols/1', 'Joyful Bells'), song('singalong:rounds/1', 'Row the Skiff')];
       const take = Number(query.take ?? 60);
@@ -88,6 +96,24 @@ describe('GET /library/shelf/:key', () => {
     expect(body.terms.kind).toBe('songs');
     const next = await get('/library/shelf/songbook?take=2&page=2');
     expect(next.body.items.map((i) => i.id)).toEqual(['singalong:rounds/1']);
+  });
+
+  it('a Plex shelf answers its panels and the panel shown; a genre is an openable container', async () => {
+    const { body } = await get('/library/shelf/movies');
+    expect(body.panels.map((p) => p.key)).toEqual(['collections', 'all', 'genres']);
+    expect(body).toMatchObject({ panel: 'collections', total: 1 });
+    const genres = await get('/library/shelf/movies?panel=genres');
+    expect(genres.body.panel).toBe('genres');
+    expect(genres.body.items[0]).toMatchObject({
+      id: 'plex:library/sections/6/all?genre=4493', title: 'Action', itemType: 'container',
+      list: { contentId: 'plex:library/sections/6/all?genre=4493', plex: 'library/sections/6/all?genre=4493' },
+    });
+  });
+
+  it('a shelf with no panels answers no panels key', async () => {
+    const { body } = await get('/library/shelf/songbook');
+    expect(body).not.toHaveProperty('panels');
+    expect(body).not.toHaveProperty('panel');
   });
 
   it('an unknown shelf is a 404', async () => {

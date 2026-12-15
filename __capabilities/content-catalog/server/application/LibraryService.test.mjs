@@ -147,7 +147,8 @@ describe('LibraryService.shelf', () => {
   const found = (items) => ({ kind: 'found', items, containerInfo: null, info: null, sourceResult: null });
 
   it('a one-source shelf is browsed as the list route browses it, with the page window', async () => {
-    const listBrowse = { browse: vi.fn(async () => found([leaf('plex:31', 'Newest')])) };
+    const panelPath = /\/(collections|genre|decade)$/;
+    const listBrowse = { browse: vi.fn(async ({ localId }) => found(panelPath.test(localId) ? [] : [leaf('plex:31', 'Newest')])) };
     const { svc } = service({ listBrowse });
     const answer = await svc.shelf('films', { query: { page: '2', take: '10' } });
     expect(answer.mode).toBe('single');
@@ -242,6 +243,113 @@ describe('LibraryService.shelf', () => {
       { key: 'playlists', title: 'Playlists', word: 'Yours', kind: null, art: null, covers: [], count: 0 },
       { key: 'programs', title: 'Programs', word: 'Daily', kind: null, art: null, covers: [] },
     ]);
+  });
+
+  describe('a Plex-section shelf answers panels', () => {
+    const collection = (n) => ({ id: `plex:90${n}`, title: `Collection ${n}`, itemType: 'container', thumbnail: `/thumb/plex:90${n}`, metadata: { type: 'collection' } });
+    const genre = (section, key, title) => ({ id: `plex:library/sections/${section}/all?genre=${key}`, title, itemType: 'container', metadata: { type: 'genre' } });
+    const decade = (section, year) => ({ id: `plex:library/sections/${section}/all?decade=${year}&sort=year`, title: `${year}s`, itemType: 'container', metadata: {} });
+    const film = (n) => ({ id: `plex:3${n}`, title: `Film ${n}`, itemType: 'leaf', metadata: {} });
+    const films = [1, 2, 3, 4, 5].map(film);
+    const sectionThree = {
+      'library/sections/3/collections': [collection(2), collection(1), collection(3)],
+      'library/sections/3/genre': [genre(3, 11, 'Action'), genre(3, 12, 'Drama')],
+      'library/sections/3/decade': [decade(3, 1990), decade(3, 1980)],
+    };
+    const browseOf = (lists) => vi.fn(async ({ localId, page }) => {
+      if (localId in lists) return { ...found(lists[localId]), containerInfo: { title: lists.titles?.[localId] ?? null } };
+      if (localId === 'library/sections/3/all') return { ...found(films.slice(page.skip, page.skip + page.take)), paged: true, total: films.length };
+      return found([]);
+    });
+
+    it('collections, all, genres, decades with counts; the first is answered by default', async () => {
+      const listBrowse = { browse: browseOf(sectionThree) };
+      const { svc } = service({ listBrowse });
+      const answer = await svc.shelf('films', { query: { take: '2' } });
+      expect(answer.panels).toEqual([
+        { key: 'collections', title: 'Collections', count: 3 },
+        { key: 'all', title: 'Films', count: 2 },
+        { key: 'genres', title: 'Genres', count: 2 },
+        { key: 'decades', title: 'Decades', count: 2 },
+      ]);
+      expect(answer).toMatchObject({ mode: 'merged', panel: 'collections', total: 3 });
+      expect(answer.items.map((i) => i.id)).toEqual(['plex:902', 'plex:901']);
+      // No interleaving: the collections never sit ahead of the section's items.
+      expect(listBrowse.browse).not.toHaveBeenCalledWith(expect.objectContaining({ localId: 'library/sections/3/all' }));
+    });
+
+    it('each panel pages on its own; total is that panel\'s count; all answers as the section does', async () => {
+      const listBrowse = { browse: browseOf(sectionThree) };
+      const { svc } = service({ listBrowse });
+      const page2 = await svc.shelf('films', { query: { panel: 'collections', take: '2', page: '2' } });
+      expect(page2.items.map((i) => i.id)).toEqual(['plex:903']);
+      const genres = await svc.shelf('films', { query: { panel: 'genres' } });
+      expect(genres).toMatchObject({ panel: 'genres', total: 2 });
+      expect(genres.items.map((i) => [i.id, i.itemType])).toEqual([
+        ['plex:library/sections/3/all?genre=11', 'container'], ['plex:library/sections/3/all?genre=12', 'container'],
+      ]);
+      const decades = await svc.shelf('films', { query: { panel: 'decades', skip: '1', take: '1' } });
+      expect(decades.items.map((i) => i.title)).toEqual(['1980s']);
+      const all = await svc.shelf('films', { query: { panel: 'all', take: '2', page: '2' } });
+      expect(all).toMatchObject({ mode: 'single', panel: 'all' });
+      expect(all.browseResult).toMatchObject({ total: 5 });
+      expect(all.browseResult.items.map((i) => i.id)).toEqual(['plex:33', 'plex:34']);
+      // Panel lists are read once and kept.
+      expect(listBrowse.browse.mock.calls.filter(([a]) => a.localId === 'library/sections/3/genre')).toHaveLength(1);
+    });
+
+    it('empty panels are left out; an unknown panel answers the first', async () => {
+      const listBrowse = { browse: browseOf({ 'library/sections/3/genre': [genre(3, 11, 'Action')] }) };
+      const { svc } = service({ listBrowse });
+      const answer = await svc.shelf('films', { query: { panel: 'nope', take: '2' } });
+      expect(answer.panels.map((p) => p.key)).toEqual(['all', 'genres']);
+      expect(answer).toMatchObject({ mode: 'single', panel: 'all' });
+      expect(answer.browseResult.items.map((i) => i.id)).toEqual(['plex:31', 'plex:32']);
+    });
+
+    it('a panel list that fails is logged and left out; the shelf still answers', async () => {
+      const listBrowse = { browse: vi.fn(async (args) => {
+        if (args.localId.endsWith('/collections')) throw new Error('plex down');
+        return browseOf(sectionThree)(args);
+      }) };
+      const { svc, log } = service({ listBrowse });
+      const answer = await svc.shelf('films');
+      expect(answer.panels.map((p) => p.key)).toEqual(['all', 'genres', 'decades']);
+      expect(answer.panel).toBe('all');
+      expect(log.warn).toHaveBeenCalledWith('library.panel_failed', expect.objectContaining({ shelf: 'films', panel: 'collections' }));
+    });
+
+    it('several sections combine per panel: collections in from order, a shared genre told apart by its section', async () => {
+      const config = media({ groups: [{ title: 'Watch', shelves: [{ key: 'docs', title: 'Docs', from: ['plex:3', 'plex:4'] }] }] });
+      const lists = {
+        ...sectionThree,
+        'library/sections/4/collections': [collection(7)],
+        'library/sections/4/genre': [genre(4, 11, 'Action'), genre(4, 13, 'Biography')],
+        'library/sections/4/decade': [decade(4, 2000)],
+        titles: { 'library/sections/3/genre': 'Films', 'library/sections/4/genre': 'Serials' },
+        'library/sections/4/all': [],
+      };
+      const { svc } = service({ config, listBrowse: { browse: browseOf(lists) } });
+      const answer = await svc.shelf('docs', { query: { panel: 'collections' } });
+      expect(answer.items.map((i) => i.id)).toEqual(['plex:902', 'plex:901', 'plex:903', 'plex:907']);
+      const genres = await svc.shelf('docs', { query: { panel: 'genres' } });
+      expect(genres.items.map((i) => [i.title, i.id])).toEqual([
+        ['Action (Films)', 'plex:library/sections/3/all?genre=11'],
+        ['Action (Serials)', 'plex:library/sections/4/all?genre=11'],
+        ['Biography', 'plex:library/sections/4/all?genre=13'],
+        ['Drama', 'plex:library/sections/3/all?genre=12'],
+      ]);
+      const decades = await svc.shelf('docs', { query: { panel: 'decades' } });
+      expect(decades.items.map((i) => i.title)).toEqual(['2000s', '1990s', '1980s']);
+    });
+
+    it('a shelf with no Plex section has no panels', async () => {
+      const listBrowse = { browse: vi.fn(async () => found([leaf('singalong:carols/1', 'Bells')])) };
+      const { svc } = service({ listBrowse });
+      const answer = await svc.shelf('songbook');
+      expect(answer).not.toHaveProperty('panels');
+      expect(answer).not.toHaveProperty('panel');
+    });
   });
 
   it('an Other library answers by its content id; an unknown key is null', async () => {

@@ -13,7 +13,7 @@
  */
 import {
   OTHER_GROUP_TITLE, COVER_COUNT, LIBRARY_DISCOVERY, readLibraryConfig, shelvesOf, sourceAddress,
-  recentAddress, mediaLibraryKinds, librariesFromRoot, otherShelves, pickCovers, sortShelfItems,
+  recentAddress, panelAddresses, combinePanelEntries, shelfPanels, pickPanel, mediaLibraryKinds, librariesFromRoot, otherShelves, pickCovers, sortShelfItems,
   holdsOnlyLeaves, sourceAlbum, shelfPage, shelfItemKind,
 } from '../domain/library/library.mjs';
 import { libraryKindsMap } from '../domain/media/mediaKinds.mjs';
@@ -45,6 +45,7 @@ export class LibraryService {
   #probes = new Map();
   #roots = new Map();
   #merged = new Map();
+  #panels = new Map();
   #warnedConfig = null;
 
   /**
@@ -231,8 +232,55 @@ export class LibraryService {
     return result.items;
   }
 
+  /** One panel list of one source, whole: its items and the title the source gives it. */
+  async #readPanelList(shelf, source, localId, viewer) {
+    const result = await this.#bounded(
+      () => this.#listBrowse.browse({ source, localId, modifiers: {}, page: null, viewer }),
+      this.#timeouts.shelfMs, `library panel ${source}:${localId}`);
+    if (result?.kind !== 'found') throw Object.assign(new Error(`${localId} is not a list (${result?.kind})`), { code: result?.kind });
+    const items = result.items.filter((item) => item?.itemType === 'container');
+    return { items, sourceTitle: result.containerInfo?.title ?? null };
+  }
+
+  /**
+   * The panel lists of a shelf drawn from Plex sections: each section's
+   * collections (in `from` order, Plex's order), genres and decades (openable
+   * containers that list the section's items). Null for a shelf with no Plex
+   * section. A list that fails is logged and left empty; kept a minute.
+   * @returns {Promise<{collections: Object[], genres: Object[], decades: Object[]}|null>}
+   */
+  #panelLists(shelf, viewer) {
+    const sources = shelf.from.map(panelAddresses).filter(Boolean);
+    if (!sources.length) return Promise.resolve(null);
+    return this.#cached(this.#panels, `${shelf.key}\u0000${shelf.from.join(',')}`, this.#ttl.shelfMs, async () => {
+      let ok = true;
+      const read = (address, panel) => this.#readPanelList(shelf, address.source, address[panel], viewer).catch((error) => {
+        ok = false;
+        this.#logger.warn?.('library.panel_failed', { shelf: shelf.key, panel, localId: address[panel], error: error?.message, code: error?.code ?? null });
+        return { items: [], sourceTitle: null };
+      });
+      const lists = await Promise.all(sources.map(async (address) => {
+        const [collections, genres, decades] = await Promise.all(['collections', 'genres', 'decades'].map((panel) => read(address, panel)));
+        return { collections, genres, decades };
+      }));
+      return {
+        ok,
+        value: {
+          collections: lists.flatMap((list) => list.collections.items),
+          genres: combinePanelEntries(lists.map((list) => list.genres), 'asc'),
+          decades: combinePanelEntries(lists.map((list) => list.decades), 'desc'),
+        },
+      };
+    });
+  }
+
   /**
    * A shelf's contents.
+   * - A shelf drawn from Plex sections answers `panels` ({key, title, count}:
+   *   collections, all, genres, decades; empty ones left out) and the `panel` it
+   *   shows: `query.panel` when the shelf has it, else the first. A collections,
+   *   genres or decades panel answers in the merged form below, paged over that
+   *   panel; `all` answers as the shelf always has.
    * - One source: `{mode: 'single', shelf, source, localId, browseResult, page}`, answered as
    *   the list route answers that id.
    * - Several: `{mode: 'merged', shelf, items, total, page, unavailable}` — every source's
@@ -248,6 +296,21 @@ export class LibraryService {
     const shelf = await this.#findShelf(String(key ?? ''));
     if (!shelf) return null;
     const page = shelfPage(query);
+    const lists = await this.#panelLists(shelf, viewer);
+    let panelled = {};
+    if (lists) {
+      const { count } = await this.#probe(shelf);
+      const panels = shelfPanels({ title: shelf.title, allCount: count, ...lists });
+      const panel = pickPanel(panels, query.panel);
+      panelled = { panels, panel };
+      if (panel !== 'all') {
+        const list = lists[panel];
+        return {
+          mode: 'merged', shelf, items: list.slice(page.skip, page.skip + page.take),
+          total: list.length, page, unavailable: [], ...panelled,
+        };
+      }
+    }
     if (shelf.from.length === 1) {
       const [id] = shelf.from;
       const { source, localId } = sourceAddress(id);
@@ -256,15 +319,15 @@ export class LibraryService {
           () => this.#listBrowse.browse({ source, localId, modifiers: {}, page: { skip: page.skip, take: page.take }, viewer }),
           this.#timeouts.shelfMs, `library shelf ${id}`);
         if (browseResult?.kind !== 'found') throw Object.assign(new Error(`${id} is not a list (${browseResult?.kind})`), { code: browseResult?.kind });
-        return { mode: 'single', shelf, source, localId, browseResult, page };
+        return { mode: 'single', shelf, source, localId, browseResult, page, ...panelled };
       } catch (error) {
         this.#logger.warn?.('library.shelf_source_failed', { shelf: shelf.key, id, error: error?.message, code: error?.code ?? null });
-        return { mode: 'merged', shelf, items: [], total: 0, page, unavailable: [id] };
+        return { mode: 'merged', shelf, items: [], total: 0, page, unavailable: [id], ...panelled };
       }
     }
     const merged = await this.#cached(this.#merged, `${shelf.key}\u0000${shelf.from.join(',')}`, this.#ttl.shelfMs, async () => {
       const unavailable = [];
-      const lists = await Promise.all(shelf.from.map(async (id) => {
+      const sourceLists = await Promise.all(shelf.from.map(async (id) => {
         try {
           return await this.#browseWhole(shelf, id, viewer);
         } catch (error) {
@@ -273,16 +336,16 @@ export class LibraryService {
           return [];
         }
       }));
-      const answered = shelf.from.map((id, i) => ({ id, items: lists[i] })).filter(({ id }) => !unavailable.includes(id));
+      const answered = shelf.from.map((id, i) => ({ id, items: sourceLists[i] })).filter(({ id }) => !unavailable.includes(id));
       const items = holdsOnlyLeaves(answered.map(({ items: list }) => list))
         ? answered.filter(({ items: list }) => list.length).map(({ id, items: list }) => sourceAlbum(id, list))
-        : sortShelfItems(lists.flat());
+        : sortShelfItems(sourceLists.flat());
       return { ok: unavailable.length === 0, value: { items, unavailable: shelf.from.filter((id) => unavailable.includes(id)) } };
     });
     return {
       mode: 'merged', shelf,
       items: merged.items.slice(page.skip, page.skip + page.take),
-      total: merged.items.length, page, unavailable: merged.unavailable,
+      total: merged.items.length, page, unavailable: merged.unavailable, ...panelled,
     };
   }
 }

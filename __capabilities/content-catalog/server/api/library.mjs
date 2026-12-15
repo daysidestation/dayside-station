@@ -25,8 +25,9 @@ export function createLibraryRouter(config) {
   }));
 
   /**
-   * GET /api/v1/library/shelf/:key?page=&take= — a shelf's contents in the list
-   * route's item format. One source answers as /api/v1/list/<that id> does.
+   * GET /api/v1/library/shelf/:key?panel=&page=&take= — a shelf's contents in the
+   * list route's item format. One source answers as /api/v1/list/<that id> does.
+   * A Plex-section shelf also answers its `panels` and pages the one `panel` names.
    */
   router.get('/shelf/:key', asyncHandler(async (req, res) => {
     const key = req.params.key;
@@ -36,6 +37,8 @@ export function createLibraryRouter(config) {
     const { shelf, page } = found;
     const itemKind = (item) => libraryService.itemKind(item, shelf);
     const shelfFacts = { key: shelf.key, title: shelf.title, word: shelf.word, kind: shelf.kind, from: shelf.from };
+    // A Plex-section shelf's panels (collections, all, genres, decades) and the one answered.
+    const panelFacts = found.panels ? { panels: found.panels, panel: found.panel } : {};
 
     if (found.mode === 'single') {
       const { response } = buildListAnswer({
@@ -43,7 +46,7 @@ export function createLibraryRouter(config) {
         query: { skip: String(page.skip), take: String(page.take) },
         listBrowse, mediaDescriber, itemKind, logger,
       });
-      return res.json({ ...response, shelf: shelfFacts, page: page.page, take: page.take });
+      return res.json({ ...response, shelf: shelfFacts, ...panelFacts, page: page.page, take: page.take });
     }
 
     const response = {
@@ -57,6 +60,7 @@ export function createLibraryRouter(config) {
       page: page.page,
       take: page.take,
       shelf: shelfFacts,
+      ...panelFacts,
       items: found.items.map((item) => toListItem(item)),
       ...(found.unavailable.length ? { unavailable: found.unavailable } : {}),
     };
@@ -68,7 +72,7 @@ export function createLibraryRouter(config) {
     } catch (error) {
       logger.warn?.('library.media_describe_failed', { shelf: shelf.key, error: error?.message });
     }
-    logger.info?.('library.shelf', { shelf: shelf.key, total: found.total, page: page.page, take: page.take, unavailable: found.unavailable });
+    logger.info?.('library.shelf', { shelf: shelf.key, panel: found.panel ?? null, total: found.total, page: page.page, take: page.take, unavailable: found.unavailable });
     return res.json(response);
   }));
 

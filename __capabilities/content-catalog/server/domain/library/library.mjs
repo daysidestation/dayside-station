@@ -79,6 +79,71 @@ export function sourceAddress(id) {
   return { source: id.slice(0, colon), localId: id.slice(colon + 1) };
 }
 
+/** The panels a Plex-section shelf can show, in order: key and fixed title (`all` takes the shelf's). */
+export const SHELF_PANELS = Object.freeze([
+  Object.freeze({ key: 'collections', title: 'Collections' }),
+  Object.freeze({ key: 'all', title: null }),
+  Object.freeze({ key: 'genres', title: 'Genres' }),
+  Object.freeze({ key: 'decades', title: 'Decades' }),
+]);
+
+/**
+ * Where a library's panel lists are read (its collections, genres and decades);
+ * null when the library has none (only a Plex section has).
+ * @param {string} id - a canonical library id
+ * @returns {{source: 'plex', collections: string, genres: string, decades: string}|null}
+ */
+export function panelAddresses(id) {
+  const section = plexSectionOf(id);
+  if (!section) return null;
+  const base = `library/sections/${section}`;
+  return { source: 'plex', collections: `${base}/collections`, genres: `${base}/genre`, decades: `${base}/decade` };
+}
+
+/**
+ * Genre or decade entries from several sources as one list. Each source's entry
+ * keeps its own id (it lists that source's items); a title more than one source
+ * has is told apart by its source's title, "Action (Documentaries)".
+ * @param {Array<{sourceTitle: string|null, items: Object[]}>} perSource - in `from` order
+ * @param {'asc'|'desc'} [order] - by title (genres A-Z, decades newest first)
+ */
+export function combinePanelEntries(perSource, order = 'asc') {
+  const entries = perSource.flatMap(({ sourceTitle, items }, s) =>
+    (Array.isArray(items) ? items : []).map((item) => ({ item, s, sourceTitle: text(sourceTitle) })));
+  if (perSource.length < 2) return entries.map(({ item }) => item);
+  const seen = new Map();
+  for (const { item } of entries) {
+    const key = (text(item?.title) ?? '').toLowerCase();
+    seen.set(key, (seen.get(key) ?? 0) + 1);
+  }
+  const sign = order === 'desc' ? -1 : 1;
+  return entries
+    .sort((a, b) => sign * String(a.item?.title ?? '').localeCompare(String(b.item?.title ?? ''), undefined, { sensitivity: 'base', numeric: true })
+      || a.s - b.s)
+    .map(({ item, sourceTitle }) => {
+      const shared = seen.get((text(item?.title) ?? '').toLowerCase()) > 1;
+      return shared && sourceTitle ? { ...item, title: `${item.title} (${sourceTitle})`, label: `${item.title} (${sourceTitle})` } : item;
+    });
+}
+
+/**
+ * A shelf's panels, in SHELF_PANELS order, each `{key, title, count}`; an empty
+ * panel is left out (`all` stays, its count null when no source could say).
+ * @param {{title: string, allCount: number|null, collections: Object[], genres: Object[], decades: Object[]}} facts
+ */
+export function shelfPanels({ title, allCount, collections = [], genres = [], decades = [] }) {
+  const counts = { collections: collections.length, all: Number.isInteger(allCount) ? allCount : null, genres: genres.length, decades: decades.length };
+  return SHELF_PANELS
+    .filter(({ key }) => key === 'all' || counts[key] > 0)
+    .map(({ key, title: own }) => ({ key, title: own ?? title, count: counts[key] }));
+}
+
+/** The panel a request asks for when the shelf has it, else the first. */
+export function pickPanel(panels, requested) {
+  const want = typeof requested === 'string' ? requested.trim() : '';
+  return panels.find((panel) => panel.key === want)?.key ?? panels[0]?.key ?? null;
+}
+
 /**
  * Where a library's newest items are listed, for a shelf's covers; null when the
  * source has no such order (its own listing is used, first items first).
@@ -368,7 +433,7 @@ export function mediaLibraryKinds(mediaConfig) {
 
 export default {
   OTHER_GROUP_TITLE, COVER_COUNT, LIBRARY_DISCOVERY, canonicalLibraryId, plexSectionOf, sourceAddress,
-  recentAddress, readLibraryConfig, shelvesOf, shelfLibraryKinds, withShelfKinds, librariesFromRoot,
+  recentAddress, SHELF_PANELS, panelAddresses, combinePanelEntries, shelfPanels, pickPanel, readLibraryConfig, shelvesOf, shelfLibraryKinds, withShelfKinds, librariesFromRoot,
   otherShelves, pickCovers, sortTitle, sortShelfItems, holdsOnlyLeaves, sourceAlbum, shelfPage, shelfItemKind,
   playOnDemandWithShelfKinds, mediaLibraryKinds,
 };

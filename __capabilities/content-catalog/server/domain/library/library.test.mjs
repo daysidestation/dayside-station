@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  canonicalLibraryId, sourceAddress, recentAddress, readLibraryConfig, withShelfKinds, librariesFromRoot,
+  canonicalLibraryId, sourceAddress, recentAddress, panelAddresses, combinePanelEntries, shelfPanels, pickPanel, readLibraryConfig, withShelfKinds, librariesFromRoot,
   otherShelves, pickCovers, sortShelfItems, holdsOnlyLeaves, sourceAlbum, shelfPage, shelfItemKind, playOnDemandWithShelfKinds, mediaLibraryKinds,
 } from './library.mjs';
 import { libraryKindsMap } from '../media/mediaKinds.mjs';
@@ -167,5 +167,37 @@ describe('songbook albums', () => {
       thumbnail: '/icon/primary', childCount: 2, metadata: { itemCount: 2 },
     });
     expect(sourceAlbum('singalong:sacred', [song('singalong:sacred/1')])).toMatchObject({ title: 'Sacred', thumbnail: null, childCount: 1 });
+  });
+});
+
+describe('shelf panels', () => {
+  it('only a Plex section has panel lists', () => {
+    expect(panelAddresses('plex:6')).toEqual({
+      source: 'plex', collections: 'library/sections/6/collections', genres: 'library/sections/6/genre', decades: 'library/sections/6/decade',
+    });
+    expect(panelAddresses('plex:playlists')).toBeNull();
+    expect(panelAddresses('abs:lib:x')).toBeNull();
+  });
+  it('panels in order with counts, empty ones left out, all always there', () => {
+    expect(shelfPanels({ title: 'Movies', allCount: 412, collections: [{}], genres: [{}, {}], decades: [] })).toEqual([
+      { key: 'collections', title: 'Collections', count: 1 },
+      { key: 'all', title: 'Movies', count: 412 },
+      { key: 'genres', title: 'Genres', count: 2 },
+    ]);
+    expect(shelfPanels({ title: 'Movies', allCount: null })).toEqual([{ key: 'all', title: 'Movies', count: null }]);
+  });
+  it('picks the asked panel when there, else the first', () => {
+    const panels = [{ key: 'collections' }, { key: 'all' }];
+    expect(pickPanel(panels, 'all')).toBe('all');
+    expect(pickPanel(panels, 'genres')).toBe('collections');
+    expect(pickPanel(panels, undefined)).toBe('collections');
+  });
+  it('one source keeps its own order; several merge by title, a shared title told apart', () => {
+    const one = [{ title: 'Zed' }, { title: 'Alpha' }];
+    expect(combinePanelEntries([{ sourceTitle: 'A', items: one }])).toEqual(one);
+    expect(combinePanelEntries([
+      { sourceTitle: 'Films', items: [{ id: 'a', title: '1990s' }] },
+      { sourceTitle: 'Serials', items: [{ id: 'b', title: '2000s' }, { id: 'c', title: '1990s' }] },
+    ], 'desc').map((i) => [i.id, i.title])).toEqual([['b', '2000s'], ['a', '1990s (Films)'], ['c', '1990s (Serials)']]);
   });
 });

@@ -120,7 +120,7 @@ appears, with `covers: []` and no `count`. A shelf's covers and count are kept
 for ten minutes, a failure for thirty seconds; the libraries a source lists for
 Other are kept for ten minutes.
 
-## `GET /api/v1/library/shelf/<key>?page=&take=`
+## `GET /api/v1/library/shelf/<key>?panel=&page=&take=`
 
 A shelf's contents in the same item format as `GET /api/v1/list/<id>` (what the
 phone's `BrowseTree.fromList` reads). Each item keeps its own content id, so
@@ -128,6 +128,47 @@ tapping through goes to the existing per-source endpoints (`/list/<id>`,
 `/play/<id>`, `/queue/<id>`). `page` counts from 1; `take` defaults to 60 and is
 held to 200. `skip` is read as the list route reads it when `page` is not given.
 `<key>` is a shelf key or an Other tile's key. An unknown key is a 404.
+
+**Panels**: a shelf drawn from Plex sections also answers `panels`, the views
+the phone swipes between, and `panel`, the one this answer holds. In order, each
+left out when empty:
+
+| `key` | `title` | `count` | Items |
+|---|---|---|---|
+| `collections` | Collections | how many | each section's own collections (household-curated), in `from` order and Plex's order, with their art |
+| `all` | the shelf's title ("Movies") | the sections' total (null when a section could not say) | the shelf's items, answered as below |
+| `genres` | Genres | how many | one container per genre: `plex:library/sections/<n>/all?genre=<tag>` lists that section's items in it |
+| `decades` | Decades | how many | one container per decade, newest first: `plex:library/sections/<n>/all?decade=1990&sort=year` lists them by year |
+
+`?panel=<key>` picks one; absent or unknown, the first panel (collections when
+the shelf has any) is answered. `skip`/`take`/`page` page that panel and `total`
+is its count. Collections, genres and decades answer in the merged form below
+(`id: "library:<key>"`); `all` answers exactly as a shelf without panels does.
+The panel lists are read whole and kept for a minute; one that fails is logged
+(`library.panel_failed`) and left out.
+
+With several sections, the collections are concatenated in `from` order; genres
+(A-Z) and decades (newest first) keep one entry per section, since each id lists
+one section. A title two sections share is told apart by the section's title:
+"Action (Documentaries)". A shelf with no Plex section has no `panels` key.
+
+Genre and decade ids are path ids: in a URL, encode them
+(`/api/v1/list/plex/library/sections/6/all%3Fgenre%3D4493`). Their titles come
+from the filter ("Action", "1990s"), on `/list` and `/info` alike.
+
+```json
+{ "id": "library:movies", "title": "Movies", "label": "Movies", "total": 35, "page": 1, "take": 60,
+  "shelf": { "key": "movies", "title": "Movies", "word": "Films", "kind": "film", "from": ["plex:6"] },
+  "panels": [ { "key": "collections", "title": "Collections", "count": 188 },
+              { "key": "all", "title": "Movies", "count": 412 },
+              { "key": "genres", "title": "Genres", "count": 35 },
+              { "key": "decades", "title": "Decades", "count": 14 } ],
+  "panel": "genres",
+  "items": [ { "id": "plex:library/sections/6/all?genre=4493", "title": "Action", "label": "Action",
+               "type": "genre", "itemType": "container",
+               "queue": { "contentId": "plex:library/sections/6/all?genre=4493", "plex": "library/sections/6/all?genre=4493" },
+               "list": { "contentId": "plex:library/sections/6/all?genre=4493", "plex": "library/sections/6/all?genre=4493" } } ] }
+```
 
 **One source**: the answer is exactly the list route's answer for that id
 (Plex sections are paged by Plex), plus `shelf`, `page` and `take`:
@@ -184,8 +225,9 @@ this merged form with no items and `unavailable: [<id>]`.
 | Event | When |
 |---|---|
 | `library.overview` | Each page answer: surface, group and shelf counts, Other count |
-| `library.shelf` | Each merged shelf answer: key, total, page, unavailable |
+| `library.shelf` | Each merged shelf answer: key, panel, total, page, unavailable |
 | `library.config.problems` | Once per config load, when something in `library.yml` is left out |
 | `library.source_failed` | A shelf's covers read failed or timed out |
 | `library.discovery_failed` | A source's library list (for Other) failed or timed out |
 | `library.shelf_source_failed` | A source of a shelf's listing failed or timed out |
+| `library.panel_failed` | A Plex section's collections, genres or decades could not be read; that panel is left out |

@@ -410,6 +410,8 @@ export class PlexAdapter {
   // request, a dozen-plus per /fitness/suggestions. Only successful lookups
   // are kept; the 'plex' fallback on an error is not. Bounded; oldest drop.
   #storagePathCache = new Map();
+  // Section → its genres' names by tag key (a genre filter's title), kept ten minutes.
+  #genreNames = new Map();
   #curriculumEnrichment;
   #clock;
   // Search caches (see SEARCH_*_TTL_MS). A failed fetch is never cached.
@@ -854,12 +856,13 @@ export class PlexAdapter {
       const container = data.MediaContainer;
       if (!container) return null;
       const reportedTotal = Number(container.totalSize);
+      const filterTitle = await this.#filterTitle(localId);
 
       return new ListableItem({
         id: `plex:${localId}`,
         source: 'plex',
         localId,
-        title: container.title1 || container.title || localId,
+        title: filterTitle || container.title1 || container.title || localId,
         itemType: 'container',
         childCount: container.totalSize != null && Number.isInteger(reportedTotal) ? reportedTotal : (container.size || 0),
         thumbnail: container.thumb ? `${this.proxyPath}${container.thumb}` : null,
@@ -1229,9 +1232,66 @@ export class PlexAdapter {
    */
   _toContainerItems(items, opts = {}) {
     const playableTypes = ['episode', 'track', 'movie', 'clip'];
-    return items.map(item => (playableTypes.includes(item.type)
-      ? this._toPlayableItem(item, opts)
-      : this._toListableItem(item)));
+    return items.map(item => {
+      if (item?.ratingKey == null && typeof item?.fastKey === 'string') return this._toFilterItem(item);
+      return playableTypes.includes(item.type) ? this._toPlayableItem(item, opts) : this._toListableItem(item);
+    });
+  }
+
+  /**
+   * A filter listing's entry (`/library/sections/<n>/genre`, `/decade`, ...: a
+   * Directory with a `fastKey` and no ratingKey) as a container that lists the
+   * section filtered by it: id `plex:library/sections/<n>/all?genre=<key>`. Its
+   * `key` is a tag index, never a rating key, so it is not the id. A decade's
+   * items come in year order.
+   * @param {Object} entry - Plex Directory entry
+   * @returns {ListableItem}
+   * @private
+   */
+  _toFilterItem(entry) {
+    let localId = entry.fastKey.replace(/^\//, '');
+    if (/[?&]decade=/.test(localId) && !/[?&]sort=/.test(localId)) localId += '&sort=year';
+    const sectionId = /^library\/sections\/(\d+)\//.exec(localId)?.[1] ?? null;
+    return new ListableItem({
+      id: `plex:${localId}`,
+      source: 'plex',
+      localId,
+      title: entry.title || localId,
+      itemType: 'container',
+      childCount: positiveCount(entry.size ?? entry.count) ?? 0,
+      thumbnail: entry.thumb ? `${this.proxyPath}${entry.thumb}` : null,
+      metadata: {
+        type: entry.type || 'filter',
+        category: ContentCategory.CONTAINER,
+        sourceType: 'plexFilter',
+        ...(sectionId ? { librarySectionID: sectionId } : {}),
+      },
+    });
+  }
+
+  /**
+   * The title of a filtered section path: "1990s" for `?decade=1990`, the genre's
+   * name for `?genre=<key>`; null for any other path or a genre not found.
+   */
+  async #filterTitle(localId) {
+    const match = /^library\/sections\/(\d+)\/all\?(.*)$/.exec(localId);
+    if (!match) return null;
+    const params = new URLSearchParams(match[2]);
+    const decade = params.get('decade');
+    if (decade && /^\d{4}$/.test(decade)) return `${decade}s`;
+    const genre = params.get('genre');
+    if (!genre) return null;
+    const section = match[1];
+    const kept = this.#genreNames.get(section);
+    if (kept && this.#clock() - kept.at < 10 * 60_000) return kept.names.get(genre) ?? null;
+    try {
+      const data = await this.client.getContainer(`/library/sections/${section}/genre`);
+      const names = new Map((data?.MediaContainer?.Directory || []).map((d) => [String(d.key), d.title]));
+      this.#genreNames.set(section, { at: this.#clock(), names });
+      return names.get(genre) ?? null;
+    } catch {
+      return null;
+    }
   }
 
   /**
