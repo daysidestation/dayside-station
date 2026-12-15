@@ -129,6 +129,7 @@ export function createAgendaActivityValidator({provider, setupResolver}) {
         if (sourceField === 'participants' || sourceField?.startsWith('participants.')) field = sourceField;
         else if (sourceField === 'selector') field = `activity_settings.${itemUid}.participants`;
         else if (sourceField === 'selector.keys' || sourceField?.startsWith('selector.keys.')) field = `activity_settings.${itemUid}.participants.ids${sourceField.slice('selector.keys'.length)}`;
+        else if (sourceField === 'audience') field = `activity_settings.${itemUid}.participants`;
         else if (sourceField === 'selector.mode') field = `activity_settings.${itemUid}.participants.mode`;
         else field = `activity_settings.${itemUid}${sourceField ? `.${sourceField}` : ''}`;
         errors.push({field, message:error.message, code:error.code});

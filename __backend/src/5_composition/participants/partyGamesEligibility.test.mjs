@@ -45,13 +45,13 @@ it.each([
   if(eligible) {
    expect(row.participantLaunches.open.provider).toBe('agenda');
    const options=await runtime.service.inspect({ref:row.participantLaunches.open,action:'open',viewer});
-   expect(options.ready).toBe(true);expect(options.participant_summary).toEqual([{key:'pa',display:{name:'Member A',avatar:null}}]);
+   expect(options.ready).toBe(true);expect(options.participant_summary).toEqual([{key:'user:member-a',display:{name:'Member A',avatar:null}}]);
    expect(prepare).toHaveBeenCalledOnce();
   } else {
    expect(row.participantLaunches).toBeUndefined();expect(row.actions.open).toBeTruthy();
    // A reference built by hand for the ineligible row (correct plan, revision and target) is still refused at launch.
    const ref={schema:'participant-launch-ref/v1',provider:'agenda',ref:runtime.agenda.contextProvider.codec.encode({householdId:'h',planId:'s.occ-2026-11-16',itemUid:'game',revision:menu.revision,action:'open',targetDigest:hashValue({kind:'app',appId:'party-games',definitionId:id,surfaceId:'party-games'})})};
-   await expect(runtime.service.inspect({ref,action:'open',viewer})).rejects.toMatchObject({code:'consumer_unavailable'});
+   await expect(runtime.service.inspect({ref,action:'open',viewer})).rejects.toMatchObject({code:'not_participant_item'});
    expect(prepare).not.toHaveBeenCalled();
   }
  } finally {rmSync(dir,{recursive:true,force:true});}

@@ -9,12 +9,14 @@ import {ListMenuProjector} from '../../../../../__capabilities/content-catalog/s
 import {AgendaMenuProjector} from '../application/AgendaMenuProjector.mjs';
 import {AgendaContentAdapter} from './AgendaContentAdapter.mjs';
 import {AgendaLaunchRefCodec} from './AgendaLaunchRefCodec.mjs';
+import {itemTypesOf} from '../testing/launchWiring.mjs';
+import {writtenPlanId} from '../testing/writtenListIds.mjs';
 
-it('transports viewer, protocol, references, notices and privacy through real registered list path', async () => {
+it('transports viewer, protocol, notices and privacy through real registered list path; a weekly plan carries no launch references', async () => {
  const plan={household_id:'h',series_id:'s',plan_id:'p',revision:1,week_of:'2026-11-09',title:'Gather',state:'published',list:{sections:[{items:[{uid:'game',title:'Game',open:{app:'game'}}]}]},activity_settings:{game:{action:'open',consumer:{id:'game',version:1}}}};
  const repo={readSeries:async()=>({document:{title:'Gather',status:'active',calendar:{timezone:'America/Los_Angeles'}}}),listPlans:async()=>[{document:plan}]};
  let targetUnavailable=false;
- const projector=new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec:new AgendaLaunchRefCodec(),resolveTarget:async()=>{if (targetUnavailable) throw Error('unavailable'); return {kind:'app',id:'game'};},logger:{warn(){}},registry:{resolve:()=>({id:'game',version:1})}});
+ const projector=new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec:new AgendaLaunchRefCodec(),resolveTarget:async()=>{if (targetUnavailable) throw Error('unavailable'); return {kind:'app',id:'game'};},logger:{warn(){}},catalog:itemTypesOf(()=>({id:'game',version:1}))});
  const source=new AgendaContentAdapter({repository:repo,projector,clock:()=>new Date('2026-11-15T23:00:00Z'),resolveHousehold:({viewer})=>viewer.householdId});
  const registry=new ContentSourceRegistry(); registry.register(source);
  const gateway=new RegistryContentCatalogGateway({registry});
@@ -25,16 +27,15 @@ it('transports viewer, protocol, references, notices and privacy through real re
  const browse=new ListBrowseService({contentCatalog:gateway,contentIdResolver:{resolve:id=>gateway.resolve(id)}});
  const app=express(); app.use((req,res,next)=>{req.user={sub:'u',householdId:'h'};next()}); app.use('/list',createListRouter({listBrowse:browse,viewerForRequest:req=>({householdId:req.user.householdId,participant_id:req.user.sub})}));
  const supported=await request(app).get('/list/agenda/s/current').set('X-Daylight-Participant-Launch-Version','1');
- expect(supported.status).toBe(200); expect(supported.body.revision).toBe(1); expect(supported.body.items[0].participantLaunches.open.schema).toBe('participant-launch-ref/v1');
- expect(supported.body.items[0].open).toEqual({app:'game'});
+ expect(supported.status).toBe(200); expect(supported.body.revision).toBe(1);
  expect(supported.body.notice).toBeUndefined();
  expect(supported.body.items).toHaveLength(1); // a published week lists only its activities
  expect(supported.headers['cache-control']).toBe('private, no-store'); expect(supported.headers.vary).toMatch(/X-Daylight-Participant-Launch-Version/i);
  const legacy=await request(app).get('/list/agenda/s/current');
  const unsupported=await request(app).get('/list/agenda/s/current').set('X-Daylight-Participant-Launch-Version','01');
- for (const response of [legacy,unsupported]) {
+ for (const response of [supported,legacy,unsupported]) {
    expect(response.status).toBe(200);
-   // An older device still shows and plays the activity, as a plain open.
+   // A weekly plan (retired) is no launch source: every device plays the activity as a plain open.
    expect(response.body.notice).toBeUndefined();
    expect(response.body.items[0].disabled).toBeUndefined();
    expect(response.body.items[0].open).toEqual({app:'game'});
@@ -63,6 +64,38 @@ it('transports viewer, protocol, references, notices and privacy through real re
  expect(preview.body.notice).toMatch(/preview/i);
  expect(preview.body.notice).not.toMatch(/update/i);
  expect((await request(app).get('/list/agenda/s/current/playable')).status).toBe(400);
+});
+
+it('transports launch references of a written list through the real list path, whatever the device protocol', async () => {
+ const series={schema:'agenda-series/v2',title:'Gather',status:'active',calendar:{frequency:'weekly',timezone:'UTC',meeting_day:'sunday',rollover:'03:00'}};
+ const plan={schema:'agenda-plan/v2',household_id:'h',series_id:'s',plan_id:writtenPlanId('2030-01-06','s'),meeting_on:'2030-01-06',revision:1,status:'open',title:'Gather',participants:[],list:{sections:[{uid:'sec',items:[{uid:'game',title:'Game',open:{app:'game'}}]}]},activity_settings:{}};
+ const programs={
+  store:{readSeries:async()=>({document:series}),listOccurrences:async()=>[]},
+  service:{currentMeeting:async()=>({series,current:{date:'2030-01-06',heldOn:'2030-01-06',isToday:true},skipped:null})},
+ };
+ let targetUnavailable=false;
+ const projector=new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec:new AgendaLaunchRefCodec(),resolveTarget:async()=>{if (targetUnavailable) throw Error('unavailable'); return {kind:'app',id:'game'};},logger:{warn(){}},catalog:itemTypesOf(()=>({id:'game',version:1}))});
+ const source=new AgendaContentAdapter({repository:{readPlanInSeries:async()=>({document:structuredClone(plan)})},projector,programs,logger:{info(){},warn(){}},clock:()=>new Date('2030-01-06T18:00:00Z'),resolveHousehold:async()=>'h',requestKeep:()=>{}});
+ const registry=new ContentSourceRegistry(); registry.register(source);
+ const gateway=new RegistryContentCatalogGateway({registry});
+ const browse=new ListBrowseService({contentCatalog:gateway,contentIdResolver:{resolve:id=>gateway.resolve(id)}});
+ const app=express(); app.use((req,res,next)=>{req.user={sub:'u',householdId:'h'};next()}); app.use('/list',createListRouter({listBrowse:browse,viewerForRequest:req=>({householdId:req.user.householdId,participant_id:req.user.sub})}));
+ const supported=await request(app).get('/list/agenda/s').set('X-Daylight-Participant-Launch-Version','1');
+ const legacy=await request(app).get('/list/agenda/s');
+ const unsupported=await request(app).get('/list/agenda/s').set('X-Daylight-Participant-Launch-Version','01');
+ for (const response of [supported,legacy,unsupported]) {
+   expect(response.status).toBe(200);
+   // One launch path, with no setup written for the row: every device gets the reference.
+   expect(response.body.items[0].participantLaunches.open.schema).toBe('participant-launch-ref/v1');
+   expect(response.body.items[0].open).toEqual({app:'game'});
+   expect(response.body.items[0].disabled).toBeUndefined();
+ }
+ expect(supported.headers['cache-control']).toBe('private, no-store');
+ targetUnavailable=true;
+ const unavailable=await request(app).get('/list/agenda/s').set('X-Daylight-Participant-Launch-Version','1');
+ expect(unavailable.body.items[0].participantLaunches).toBeUndefined();
+ expect(unavailable.body.items[0].disabled).toBeUndefined();
+ expect(unavailable.body.items[0].open).toEqual({app:'game'});
 });
 
 it('does not repurpose legacy sources second positional options', async () => {
@@ -102,7 +135,7 @@ it('tells the screen through the real list path that its list is on its way', as
   store:{readSeries:async()=>({document:series}),listOccurrences:async()=>[]},
   service:{currentMeeting:async()=>({series,current:{date:'2030-01-06',heldOn:'2030-01-06',isToday:true},skipped:null})},
  };
- const projector=new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec:new AgendaLaunchRefCodec(),resolveTarget:async()=>null,logger:{warn(){}},registry:{resolve:()=>null}});
+ const projector=new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec:new AgendaLaunchRefCodec(),resolveTarget:async()=>null,logger:{warn(){}},catalog:itemTypesOf(()=>null)});
  const source=new AgendaContentAdapter({repository:{readPlanInSeries:async()=>null},projector,programs,logger:{info(){},warn(){}},clock:()=>new Date('2030-01-06T18:00:00Z'),resolveHousehold:async()=>'h',requestKeep:ids=>asked.push(ids)});
  const registry=new ContentSourceRegistry(); registry.register(source);
  const gateway=new RegistryContentCatalogGateway({registry});

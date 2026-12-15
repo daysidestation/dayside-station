@@ -1,0 +1,68 @@
+import { describe, it, expect } from 'vitest';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+/**
+ * Other owners reach the agenda only through its published entries:
+ * `server/public.mjs`, the browser entries and the CLI. Composition roots may
+ * also wire `server/composition.mjs`, `server/agenda.mjs` and `server/content.mjs`.
+ * Test files are not scanned: a test may reach into what it exercises.
+ */
+const root = path.dirname(fileURLToPath(import.meta.url));
+const repo = path.resolve(root, '../../..');
+const SCANNED = ['__app_modules', '__capabilities', '__backend/src', 'frontend/src', 'tools'];
+const SKIPPED = new Set(['node_modules', '.claude', '__fixtures__']);
+const AGENDA = '__app_modules/household/agenda';
+const PUBLIC = new Set([
+  `${AGENDA}/server/public.mjs`,
+  `${AGENDA}/browser/admin.mjs`,
+  `${AGENDA}/browser/screen.mjs`,
+  `${AGENDA}/browser/launch-services.mjs`,
+  `${AGENDA}/cli/agenda.cli.mjs`,
+]);
+const COMPOSITION_ENTRIES = new Set([
+  `${AGENDA}/server/composition.mjs`,
+  `${AGENDA}/server/agenda.mjs`,
+  `${AGENDA}/server/content.mjs`,
+]);
+const isCompositionRoot = (file) => file.startsWith('__backend/src/5_composition/') || file === '__backend/src/app.mjs';
+const isTest = (name) => /\.test\.(mjs|js|jsx)$/.test(name) || /\.spec\.(mjs|js|jsx)$/.test(name);
+const IMPORT = /(?:import|export)\s[^'"]*?from\s*['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)/g;
+
+function sources(folder) {
+  const found = [];
+  for (const name of readdirSync(folder)) {
+    if (SKIPPED.has(name)) continue;
+    const full = path.join(folder, name);
+    if (statSync(full).isDirectory()) found.push(...sources(full));
+    else if (/\.(mjs|js|jsx)$/.test(name) && !isTest(name)) found.push(full);
+  }
+  return found;
+}
+
+function violations() {
+  const found = [];
+  for (const top of SCANNED) {
+    for (const full of sources(path.join(repo, top))) {
+      const file = path.relative(repo, full).split(path.sep).join('/');
+      if (file.startsWith(`${AGENDA}/`)) continue;
+      for (const match of readFileSync(full, 'utf8').matchAll(IMPORT)) {
+        const spec = match[1] ?? match[2];
+        if (!spec.startsWith('.')) continue;
+        const target = path.relative(repo, path.resolve(path.dirname(full), spec)).split(path.sep).join('/');
+        if (!target.startsWith(`${AGENDA}/`)) continue;
+        if (PUBLIC.has(target)) continue;
+        if (COMPOSITION_ENTRIES.has(target) && isCompositionRoot(file)) continue;
+        found.push(`${file} -> ${target}`);
+      }
+    }
+  }
+  return found;
+}
+
+describe('the agenda public surface', () => {
+  it('other owners import the agenda only through its published entries', () => {
+    expect(violations()).toEqual([]);
+  });
+});

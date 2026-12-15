@@ -241,9 +241,9 @@ export class AgendaContentAdapter {
     }
   }
 
-  async projectList({seriesId, plan: written, label, preview, viewer, participantLaunchVersion}) {
+  async projectList({seriesId, plan: written, label, preview, viewer, participantLaunchVersion, launchable = true}) {
     const plan = this.showable({seriesId, plan: written});
-    const menu = await this.projector.project({plan, viewer, preview, participantLaunchVersion, label});
+    const menu = await this.projector.project({plan, viewer, preview, participantLaunchVersion, label, launchable});
     let notice = menu.notice;
     if (!menu.items.length) {
       notice = 'This list is empty.';
@@ -309,8 +309,8 @@ export class AgendaContentAdapter {
         continue;
       }
       const label = formatMeetingLabel(entry.date);
-      // Played as plain items: a launch check would refuse a list that is not the current one.
-      const request = {seriesId, plan, label, preview:false, viewer, participantLaunchVersion:null};
+      // Played as plain items: a stand-in list is not the current meeting, so it is no launch source.
+      const request = {seriesId, plan, label, preview:false, viewer, launchable:false};
       const menu = await this.projectList(request);
       if (menu.items.length) {
         this.logger.info?.('agenda.occurrence.fallback_served', {seriesId, date, served: entry.date});

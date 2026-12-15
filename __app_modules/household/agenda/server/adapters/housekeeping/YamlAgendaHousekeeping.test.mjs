@@ -160,6 +160,39 @@ describe('YamlAgendaHousekeeping', () => {
     expect(Object.isFrozen(seen)).toBe(true);
   });
 
+  it('lets a step touch household files only at gaming/games/<id>/rules.yml, archived under the step', async () => {
+    const definition = path.join(home, 'gaming/games/game-a/rules.yml');
+    mkdirSync(path.dirname(definition), { recursive: true });
+    writeFileSync(definition, 'rounds: 2\nnamed: [a]\n');
+    writeFileSync(path.join(home, 'gaming/games/game-a/content.yml'), 'x: 1\n');
+    const refused = [];
+    const step = {
+      id: '2030-01-06-definitions', describe: 'test',
+      run: (ctx) => {
+        const files = ctx.householdFiles;
+        expect(files.definitionPaths()).toEqual(['gaming/games/game-a/rules.yml']);
+        for (const rel of ['gaming/games/game-a/content.yml', 'gaming/games/../agendas/x/rules.yml', 'gaming/rules.yml', '/etc/rules.yml', 'household.yml']) {
+          try { files.readYaml(rel); } catch (error) { refused.push(error.code); }
+        }
+        files.rewriteYaml('gaming/games/game-a/rules.yml', ({ named, ...rest }) => rest);
+        return { outcome: 'done' };
+      },
+    };
+    const { ran } = await runner([step]).runPending({ householdId: 'h' });
+    expect(refused).toEqual(Array(5).fill('path_refused'));
+    expect(ran[0]).toMatchObject({ outcome: 'done', rewritten: ['gaming/games/game-a/rules.yml'], archived: ['gaming/games/game-a/rules.yml'] });
+    expect(readFileSync(definition, 'utf8')).toBe('rounds: 2\n');
+    expect(readFileSync(path.join(root, '_archive/2030-01-06-definitions/gaming/games/game-a/rules.yml'), 'utf8')).toBe('rounds: 2\nnamed: [a]\n');
+  });
+
+  it('gives no program access without a program store', async () => {
+    let seen;
+    const step = { id: '2030-01-06-programs', describe: 'test', run: (ctx) => { seen = ctx; return { outcome: 'noop' }; } };
+    await runner([step]).runPending({ householdId: 'h' });
+    expect(seen.programs).toBeNull();
+    expect(seen.householdId).toBe('h');
+  });
+
   it('does nothing for a household with no agendas folder', async () => {
     rmSync(root, { recursive: true });
     expect(await runner([removeStep('2030-01-06-remove-junk', 'junk')]).runPending({ householdId: 'h' })).toEqual({ ran: [], expired: [] });

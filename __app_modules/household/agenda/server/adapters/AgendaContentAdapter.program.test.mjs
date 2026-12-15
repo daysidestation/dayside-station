@@ -16,6 +16,7 @@ import { OccurrenceWriter } from '../application/OccurrenceWriter.mjs';
 import { AgendaProgramService } from '../application/AgendaProgramService.mjs';
 import { ProgramJobs } from '../application/ProgramJobs.mjs';
 import { writtenListFile } from '../testing/writtenListIds.mjs';
+import { itemTypesOf } from '../testing/launchWiring.mjs';
 
 const ids = { householdId: 'home', seriesId: 'midweek' };
 const span = { from: '2026-01-07', until: null };
@@ -116,7 +117,7 @@ beforeEach(() => {
     listProjector: new ListMenuProjector(),
     codec: new AgendaLaunchRefCodec(),
     resolveTarget: async () => ({ kind: 'content' }),
-    registry: { resolve: () => null },
+    catalog: itemTypesOf(() => null),
     logger,
   });
   adapter = new AgendaContentAdapter({

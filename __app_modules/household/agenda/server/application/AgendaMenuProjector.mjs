@@ -46,8 +46,11 @@ export class AgendaMenuProjector {
     Object.assign(this, {listProjector, codec, resolveTarget, catalog, logger});
   }
 
-  /** `participantLaunchVersion` is accepted from older callers and no longer changes a row. */
-  async project({plan, viewer, preview = false, label = null}) {
+  /**
+   * `participantLaunchVersion` is accepted from older callers and no longer changes a row.
+   * `launchable: false` (a stand-in list that is not the current meeting) leaves every row plain.
+   */
+  async project({plan, viewer, preview = false, label = null, launchable = true}) {
     const {sourceId, launchPlanId} = listIds(plan);
     const menu = await this.listProjector.project({list:plan.list, sourceId, order:'authored'});
     const byUid = new Map(plan.list.sections.flatMap(section => section.items).map(item => [item.uid,item]));
@@ -69,7 +72,7 @@ export class AgendaMenuProjector {
         continue;
       }
       // A weekly plan (retired) is not an occurrence, so it is no launch source.
-      if (launchabilityOf(description) !== 'participant' || plan.schema !== WRITTEN_LIST) continue;
+      if (!launchable || launchabilityOf(description) !== 'participant' || plan.schema !== WRITTEN_LIST) continue;
       const ref = this.codec.encode({
         householdId: plan.household_id,
         planId: launchPlanId,

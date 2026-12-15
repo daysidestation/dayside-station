@@ -1,44 +1,101 @@
 import {it,expect,describe} from 'vitest';
-import {AgendaParticipantContextProvider} from './AgendaParticipantContextProvider.mjs';
 import {AgendaLaunchRefCodec} from '../adapters/AgendaLaunchRefCodec.mjs';
-import {hashValue} from '../../../../../__capabilities/content-catalog/server/participant-launch.mjs';
+import {hashValue, ParticipantConsumerRegistry} from '../../../../../__capabilities/content-catalog/server/participant-launch.mjs';
 import { writtenPlanId } from '../testing/writtenListIds.mjs';
+import { agendaLaunchWiring } from '../testing/launchWiring.mjs';
+
+const DATE = '2026-12-13';
+const SERIES = 'series-a';
+/** A written list's plan id on the wire: series-qualified, since plan ids repeat across series. */
+const LAUNCH_PLAN_ID = `${SERIES}.${writtenPlanId(DATE, SERIES)}`;
+const appTarget = {kind:'app',appId:'fake',participantConsumer:{id:'fake',version:1}};
+const contentTarget = {kind:'content',source:'example',capabilities:{display:{participantConsumer:{id:'fake',version:1}}}};
+
+function fakeConsumer(overrides = {}) {
+ return {
+  id:'fake',version:1,
+  targets:[{action:'open',kind:'app',appId:'fake'},{action:'display',kind:'content',source:'example',capability:'display'}],
+  describe:()=>({participantRequirement:'optional',minParticipants:1,maxParticipants:5,selectorSupport:['all','explicit']}),
+  prepareSetup:async()=>{throw Error('must not prepare');},
+  begin:async()=>{throw Error('must not begin');},
+  ...overrides,
+ };
+}
+function registryOf(consumer = fakeConsumer()) { const registry=new ParticipantConsumerRegistry(); registry.register({consumer}); return registry; }
+
+const people = [
+ {id:'e1',person:{kind:'user',id:'parent-1'},display:{name:'Saved parent',avatar:null}},
+ {id:'e2',person:{kind:'user',id:'child-1'},display:{name:'Saved child',avatar:null}},
+];
+/** A written list for DATE, one item `item` acting `action`. */
+function writtenList({action='open', participants=structuredClone(people), binding={participants:{mode:'plan'}}, ...rest} = {}) {
+ const item = action === 'display' ? {uid:'item',title:'Show',display:'x'} : {uid:'item',title:'Game',open:'fake'};
+ return {
+  schema:'agenda-plan/v2',household_id:'home',series_id:SERIES,plan_id:writtenPlanId(DATE, SERIES),meeting_on:DATE,
+  revision:2,status:'open',title:'Together',participants,
+  list:{sections:[{uid:'s',items:[item]}]},
+  activity_settings:binding ? {item:{schema:'agenda-activity-setup/v1',action,consumer:{id:'fake',version:1},settings:{},...binding}} : {},
+  ...rest,
+ };
+}
+const known = new Set(['user:parent-1','user:child-1']);
+const directoryOf = (names = {}) => ({resolve:async({person})=>{const ref=`${person.kind}:${person.id}`;return known.has(ref)?{active:true,display:{name:names[ref] ?? ref,avatar:null}}:null;}});
+
+function providerFor({plan, target = appTarget, currentDate = DATE, series = {status:'active'}, directory = directoryOf(), registry = registryOf(), store = {}, logger = {warn(){},info(){}}, authorize = async()=>true}) {
+ const repository={readPlan:async()=>(plan ? {document:plan} : null),readSeries:async()=>({document:series})};
+ return agendaLaunchWiring({
+  repository, store, codec:new AgendaLaunchRefCodec(), registry, directory, authorize, logger,
+  resolveTarget:async()=>structuredClone(target),
+  programs:{currentMeeting:async()=>({current:{date:currentDate}})},
+ }).provider;
+}
+const codec = new AgendaLaunchRefCodec();
+const refFor = ({action='open', target=appTarget, ...overrides} = {}) => codec.encode({householdId:'home',planId:LAUNCH_PLAN_ID,itemUid:'item',revision:2,action,targetDigest:hashValue(target),...overrides});
+
 it('authorizes retained access independently from live policy and names people from the directory',async()=>{
- const codec=new AgendaLaunchRefCodec(), target={kind:'content',source:'example',capabilities:{display:{participantConsumer:{id:'fake',version:1}}}};
- const plan={household_id:'home',series_id:'family',plan_id:'plan',revision:2,state:'published',week_of:'2026-11-16',calendar:{timezone:'UTC'},participants:[{id:'one',person:{kind:'user',id:'user'},display:{name:'Saved',avatar:null}}],list:{sections:[{items:[{uid:'item',display:'x'}]}]},activity_settings:{item:{action:'display',participants:{mode:'plan'},consumer:{id:'fake',version:1},settings:{}}}};
- const repository={readPlan:async()=>({document:plan}),readSeries:async()=>({document:{status:'active'}})}; const store={};
- const provider=new AgendaParticipantContextProvider({repository,store,codec,clock:()=>new Date('2026-11-17T00:00:00Z'),directory:{resolve:async()=>({display:{name:'Changed'}})},authorize:async()=>true,resolveTarget:async()=>target});
- const ref=codec.encode({householdId:'home',planId:'plan',itemUid:'item',revision:2,action:'display',targetDigest:hashValue(target)});
+ const plan=writtenList({action:'display'}); const store={};
+ const provider=providerFor({plan,target:contentTarget,store,directory:directoryOf({'user:parent-1':'Changed'})});
+ const ref=refFor({action:'display',target:contentTarget});
  expect((await provider.authorizeAccess(ref,{action:'display',viewer:{}})).store).toBe(store);
- const source=await provider.resolve(ref,{viewer:{}}); expect(source.roster[0].display.name).toBe('Changed');
- plan.state='cancelled'; plan.list.sections[0].items=[];
+ const source=await provider.resolve(ref,{viewer:{}});
+ expect(source.roster.map(entry=>entry.key)).toEqual(['user:parent-1','user:child-1']);
+ expect(source.roster[0]).toMatchObject({participant_id:'parent-1',identity:{kind:'user',id:'parent-1'},display:{name:'Changed'}});
+ expect(source.selector).toEqual({schema:'participant-selector/v1',mode:'all'});
+ plan.status='held'; plan.list.sections[0].items=[];
  expect((await provider.authorizeAccess(ref,{action:'display',viewer:{}})).store).toBe(store);
- await expect(provider.resolve(ref,{viewer:{}})).rejects.toThrow();
+ await expect(provider.resolve(ref,{viewer:{}})).rejects.toMatchObject({code:'launch_not_found'});
 });
 
-it('allows the same source preparation for an authorized draft without launch policy',async()=>{
- const target={kind:'content',source:'fake',capabilities:{display:{participantConsumer:{id:'fake',version:1}}}};
- const plan={household_id:'home',series_id:'family',plan_id:'plan',revision:2,state:'draft',week_of:'2026-11-16',calendar:{timezone:'UTC'},participants:[],list:{sections:[{items:[{uid:'item',display:'x'}]}]},activity_settings:{item:{action:'display',participants:{mode:'explicit',ids:[]},consumer:{id:'fake',version:1},settings:{}}}};
- const provider=new AgendaParticipantContextProvider({repository:{},store:{},codec:new AgendaLaunchRefCodec(),clock:()=>new Date(),directory:{},authorize:async()=>true,resolveTarget:async()=>target});
- const source=await provider.resolveDraft({plan,itemUid:'item',viewer:{}});expect(source.selector).toEqual({schema:'participant-selector/v1',mode:'explicit',keys:[]});expect(source.target).toEqual(target);
+it('prepares a draft item the way a launch does: the explicit audience is applied before, the selector is all',async()=>{
+ const plan=writtenList({action:'display',binding:{participants:{mode:'explicit',ids:['e2']}}});
+ const provider=agendaLaunchWiring({registry:registryOf(),directory:directoryOf(),resolveTarget:async()=>contentTarget}).provider;
+ const source=await provider.resolveDraft({plan,itemUid:'item',viewer:{}});
+ expect(source.selector).toEqual({schema:'participant-selector/v1',mode:'all'});
+ expect(source.roster.map(entry=>entry.key)).toEqual(['user:child-1']);
+ expect(source.target).toEqual(contentTarget);
+ expect(source.consumer).toEqual({id:'fake',version:1});
+ expect(source.settings).toMatchObject({itemType:'fake',perParticipant:{}});
 });
 
 it('rejects a fresh launch from an archived series',async()=>{
- const codec=new AgendaLaunchRefCodec();const target={kind:'app',appId:'fake'};
- const plan={household_id:'home',series_id:'family',plan_id:'plan',revision:1,state:'published',week_of:'2026-11-16',calendar:{timezone:'UTC'}};
- const provider=new AgendaParticipantContextProvider({repository:{readPlan:async()=>({document:plan}),readSeries:async()=>({document:{status:'archived'}})},store:{},codec,clock:()=>new Date('2026-11-17T00:00:00Z'),directory:{},authorize:async()=>true,resolveTarget:async()=>target});
- const ref=codec.encode({householdId:'home',planId:'plan',itemUid:'item',revision:1,action:'open',targetDigest:hashValue(target)});
- await expect(provider.resolve(ref,{viewer:{}})).rejects.toMatchObject({code:'agenda_not_launchable'});
+ const provider=providerFor({plan:writtenList(),series:{status:'archived'}});
+ await expect(provider.resolve(refFor(),{viewer:{}})).rejects.toMatchObject({code:'agenda_not_launchable'});
 });
 
-it('rejects foreign households, stale revisions and target spoofing',async()=>{
- const codec=new AgendaLaunchRefCodec();const target={kind:'app',appId:'fake'};
- const plan={household_id:'home',series_id:'family',plan_id:'plan',revision:2,state:'published',week_of:'2026-11-16',calendar:{timezone:'UTC'},participants:[],list:{sections:[{items:[{uid:'item',open:'fake'}]}]},activity_settings:{item:{action:'open',participants:{mode:'plan'},consumer:{id:'fake',version:1},settings:{}}}};
- const provider=new AgendaParticipantContextProvider({repository:{readPlan:async()=>({document:plan}),readSeries:async()=>({document:{status:'active'}})},store:{},codec,clock:()=>new Date('2026-11-17T00:00:00Z'),directory:{},authorize:async()=>true,resolveTarget:async()=>target});
- const make=overrides=>codec.encode({householdId:'home',planId:'plan',itemUid:'item',revision:2,action:'open',targetDigest:hashValue(target),...overrides});
- await expect(provider.authorizeAccess(make({householdId:'foreign'}),{action:'open',viewer:{}})).rejects.toMatchObject({code:'launch_not_found'});
- await expect(provider.resolve(make({revision:1}),{viewer:{}})).rejects.toMatchObject({code:'revision_conflict'});
- await expect(provider.resolve(make({targetDigest:'a'.repeat(64)}),{viewer:{}})).rejects.toMatchObject({code:'revision_conflict'});
+it('rejects foreign households and weekly plans; a planner edit between menu and tap does not refuse the tap',async()=>{
+ const plan=writtenList();
+ const provider=providerFor({plan});
+ await expect(provider.authorizeAccess(refFor({householdId:'foreign'}),{action:'open',viewer:{}})).rejects.toMatchObject({code:'launch_not_found'});
+ // A weekly plan's id is not an occurrence: it is no launch source.
+ await expect(provider.resolve(refFor({planId:'plan'}),{viewer:{}})).rejects.toMatchObject({code:'launch_not_found'});
+ // Staleness is semantic: an older revision or another target digest still launches the item.
+ expect((await provider.resolve(refFor({revision:1}),{viewer:{}})).roster).toHaveLength(2);
+ expect((await provider.resolve(refFor({targetDigest:'a'.repeat(64)}),{viewer:{}})).roster).toHaveLength(2);
+ // The item's action changed under the reference: refused.
+ await expect(provider.resolve(refFor({action:'display'}),{viewer:{}})).rejects.toMatchObject({code:'invalid_participant_launch_ref'});
+ // The item left the list: refused.
+ plan.list.sections[0].items=[];
+ await expect(provider.resolve(refFor(),{viewer:{}})).rejects.toMatchObject({code:'launch_not_found'});
 });
 
 function validatorWithDoubles(factory,{provider,setupResolver}) {
@@ -58,10 +115,9 @@ it('uses shared setup preparation for Admin activity validation without retainin
 });
 
 it('passes the retained item and action to the authority boundary',async()=>{
- const codec=new AgendaLaunchRefCodec();let requested;
- const provider=new AgendaParticipantContextProvider({repository:{readPlan:async()=>({document:{household_id:'home',series_id:'family',plan_id:'plan'}})},store:{},codec,clock:()=>new Date(),directory:{},authorize:async value=>{requested=value;return true},resolveTarget:async()=>({})});
- const ref=codec.encode({householdId:'home',planId:'plan',itemUid:'item',revision:1,action:'open',targetDigest:'a'.repeat(64)});
- await provider.authorizeAccess(ref,{action:'open',viewer:{id:'viewer'}});expect(requested).toMatchObject({itemUid:'item',action:'open',viewer:{id:'viewer'}});
+ let requested;
+ const provider=providerFor({plan:writtenList(),authorize:async value=>{requested=value;return true;}});
+ await provider.authorizeAccess(refFor(),{action:'open',viewer:{id:'viewer'}});expect(requested).toMatchObject({itemUid:'item',action:'open',viewer:{id:'viewer'}});
 });
 
 it('propagates temporary service failure during Admin validation',async()=>{
@@ -70,15 +126,16 @@ it('propagates temporary service failure during Admin validation',async()=>{
  await expect(validate({plan:{activity_settings:{item:{}}},viewer:{}})).rejects.toMatchObject({code:'service_unavailable'});
 });
 
-it('reports an unknown person at its roster path to runtime and Admin validation',async()=>{
+it('drops a person the directory does not know from a launch (logged), and Admin validation still reports them at their roster path',async()=>{
  const {createAgendaActivityValidator}=await import('./AgendaParticipantContextProvider.mjs');
- const target={kind:'app',appId:'fake',participantConsumer:{id:'fake',version:1}};const codec=new AgendaLaunchRefCodec();
- const plan={household_id:'home',series_id:'family',plan_id:'plan',revision:1,state:'published',week_of:'2026-11-16',calendar:{timezone:'UTC'},participants:[{id:'one',person:{kind:'guest',id:'missing'},display:{name:'Saved',avatar:null}}],list:{sections:[{items:[{uid:'item',open:'fake'}]}]},activity_settings:{item:{action:'open',participants:{mode:'plan'},consumer:{id:'fake',version:1},settings:{}}}};
- const provider=new AgendaParticipantContextProvider({repository:{readPlan:async()=>({document:plan}),readSeries:async()=>({document:{status:'active'}})},store:{},codec,clock:()=>new Date('2026-11-17T00:00:00Z'),directory:{resolve:async()=>null},authorize:async()=>true,resolveTarget:async()=>target});
- const ref=codec.encode({householdId:'home',planId:'plan',itemUid:'item',revision:1,action:'open',targetDigest:hashValue(target)});
- await expect(provider.resolve(ref,{viewer:{}})).rejects.toMatchObject({code:'invalid_participant_context',field:'participants.0.person'});
+ const plan=writtenList({participants:[...structuredClone(people),{id:'e3',person:{kind:'guest',id:'missing'},display:{name:'Saved',avatar:null}}]});
+ const warned=[];
+ const provider=providerFor({plan,logger:{warn:(event,data)=>warned.push([event,data]),info(){}}});
+ const source=await provider.resolve(refFor(),{viewer:{}});
+ expect(source.roster.map(entry=>entry.key)).toEqual(['user:parent-1','user:child-1']);
+ expect(warned).toContainEqual(['agenda.participant.unresolved',{itemId:'item',ref:'guest:missing'}]);
  const validate=validatorWithDoubles(createAgendaActivityValidator,{provider,setupResolver:{resolve:async()=>{throw Error('unexpected')}}});
- expect(await validate({plan,viewer:{}})).toMatchObject({valid:false,errors:[{code:'invalid_participant_context',field:'participants.0.person'}]});
+ expect(await validate({plan,viewer:{}})).toMatchObject({valid:false,errors:[{code:'invalid_participant_context',field:'participants.2.person'}]});
 });
 
 it('maps shared selector errors to the authored activity selector in Admin validation',async()=>{
@@ -88,37 +145,50 @@ it('maps shared selector errors to the authored activity selector in Admin valid
  expect(await validate({plan:{activity_settings:{item:{}}},viewer:{}})).toMatchObject({valid:false,errors:[{code:'participant_context_required',field:'activity_settings.item.participants.ids'}]});
 });
 
-it('surfaces selector and unknown-identity paths through runtime and Admin entry points',async()=>{
- const {createAgendaActivityValidator}=await import('./AgendaParticipantContextProvider.mjs');
- const {ParticipantLaunchService,ParticipantConsumerRegistry,ParticipantSetupResolver}=await import('../../../../../__capabilities/content-catalog/server/participant-launch.mjs');
- const target={kind:'app',appId:'fake',participantConsumer:{id:'fake',version:1}};const codec=new AgendaLaunchRefCodec();
- const plan={household_id:'home',series_id:'family',plan_id:'plan',revision:1,state:'published',week_of:'2026-11-16',calendar:{timezone:'UTC'},participants:[{id:'one',person:{kind:'guest',id:'unknown'},display:{name:'Saved',avatar:null}}],list:{sections:[{items:[{uid:'item',open:'fake'}]}]},activity_settings:{item:{action:'open',participants:{mode:'explicit',ids:[]},consumer:{id:'fake',version:1},settings:{}}}};
+it('launches through the capability with the date\'s named people: anonymous and unknown seats are left out and logged',async()=>{
+ const {ParticipantLaunchService}=await import('../../../../../__capabilities/content-catalog/server/participant-launch.mjs');
+ const plan=writtenList({participants:[
+  ...structuredClone(people),
+  {id:'e3',anonymous:true,display:{name:'Visitor',avatar:null}},
+  {id:'e4',person:{kind:'guest',id:'unknown'},display:{name:'Saved',avatar:null}},
+ ]});
+ const contexts=[];
+ const consumer=fakeConsumer({prepareSetup:async({participantContext,settings})=>{contexts.push({participantContext,settings});return {schema:'participant-prepared-setup/v1',consumer:{id:'fake',version:1},setup:{schema:'fake/v1',data:{}},preview:{schema:'preview/v1',data:{}},artifacts:[],confirmation:'required'};}});
+ const registry=registryOf(consumer);
+ const warned=[];
  const store={inspect:async(_,build)=>build([]),reserve:async(_,build)=>build([])};
- const provider=new AgendaParticipantContextProvider({repository:{readPlan:async()=>({document:plan}),readSeries:async()=>({document:{status:'active'}})},store,codec,clock:()=>new Date('2026-11-17T00:00:00Z'),directory:{resolve:async()=>null},authorize:async()=>true,resolveTarget:async()=>target});
- const consumer={id:'fake',version:1,targets:[{action:'open',kind:'app',appId:'fake'}],describe:()=>({participantRequirement:'optional',minParticipants:1,maxParticipants:5,selectorSupport:['all','explicit']}),prepareSetup:async()=>{throw Error('must not prepare')},begin:async()=>{throw Error('must not begin')}};
- const registry=new ParticipantConsumerRegistry();registry.register({consumer});const setupResolver=new ParticipantSetupResolver({registry});
- const validate=validatorWithDoubles(createAgendaActivityValidator,{provider,setupResolver});const service=new ParticipantLaunchService({registry,providers:[provider],resolveDirectTarget:async()=>target,logger:{info(){}}});
- const ref={schema:'participant-launch-ref/v1',provider:'agenda',ref:codec.encode({householdId:'home',planId:'plan',itemUid:'item',revision:1,action:'open',targetDigest:hashValue(target)})};
- const inspect=()=>service.inspect({ref,action:'open',viewer:{}});const begin=()=>service.begin({ref,action:'open',requestId:'r',intent:'new',viewer:{}});
- for (const operation of [inspect,begin]) await expect(operation()).rejects.toMatchObject({code:'invalid_participant_context',field:'participants.0.person'});
- expect(await validate({plan,viewer:{}})).toMatchObject({valid:false,errors:[{code:'invalid_participant_context',field:'participants.0.person'}]});
- plan.participants[0]={id:'one',anonymous:true,display:{name:'Saved',avatar:null}};
- for (const operation of [inspect,begin]) await expect(operation()).rejects.toMatchObject({code:'participant_context_required',field:'selector.keys'});
- expect(await validate({plan,viewer:{}})).toMatchObject({valid:false,errors:[{code:'participant_context_required',field:'activity_settings.item.participants.ids'}]});
- plan.activity_settings.item.participants.ids=['missing'];
- for (const operation of [inspect,begin]) await expect(operation()).rejects.toMatchObject({code:'invalid_participant_context',field:'selector.keys.0'});
- expect(await validate({plan,viewer:{}})).toMatchObject({valid:false,errors:[{code:'invalid_participant_context',field:'activity_settings.item.participants.ids.0'}]});
+ const provider=providerFor({plan,registry,store,logger:{warn:(event,data)=>warned.push([event,data]),info(){}}});
+ const service=new ParticipantLaunchService({registry,providers:[provider],resolveDirectTarget:async()=>appTarget,logger:{info(){}}});
+ const ref={schema:'participant-launch-ref/v1',provider:'agenda',ref:refFor()};
+ await service.inspect({ref,action:'open',viewer:{}});
+ expect(contexts).toHaveLength(1);
+ expect(contexts[0].participantContext.participants.map(entry=>entry.key)).toEqual(['user:parent-1','user:child-1']);
+ expect(contexts[0].settings).toMatchObject({itemType:'fake',item:{},perParticipant:{}});
+ expect(warned).toContainEqual(['agenda.participant.unnamed',{itemId:'item',count:1}]);
+ expect(warned).toContainEqual(['agenda.participant.unresolved',{itemId:'item',ref:'guest:unknown'}]);
 });
+
+it('refuses a launch nobody named can take part in, at runtime and in Admin validation',async()=>{
+ const {createAgendaActivityValidator}=await import('./AgendaParticipantContextProvider.mjs');
+ const {ParticipantSetupResolver}=await import('../../../../../__capabilities/content-catalog/server/participant-launch.mjs');
+ const plan=writtenList({participants:[{id:'e3',anonymous:true,display:{name:'Visitor',avatar:null}}]});
+ const registry=registryOf();
+ const provider=providerFor({plan,registry});
+ await expect(provider.resolve(refFor(),{viewer:{}})).rejects.toMatchObject({code:'participants_out_of_range'});
+ const validate=validatorWithDoubles(createAgendaActivityValidator,{provider,setupResolver:new ParticipantSetupResolver({registry})});
+ expect(await validate({plan,viewer:{}})).toMatchObject({valid:false,errors:[{code:'participants_out_of_range'}]});
+});
+
 it('validates the roster even without activity bindings',async()=>{
  const {createAgendaActivityValidator}=await import('./AgendaParticipantContextProvider.mjs');
- const provider=new AgendaParticipantContextProvider({repository:{},store:{},codec:{},clock:()=>new Date(),directory:{resolve:async()=>null},authorize:async()=>true,resolveTarget:async()=>({})});
+ const provider=agendaLaunchWiring({registry:registryOf(),resolveTarget:async()=>({})}).provider;
  const validate=createAgendaActivityValidator({provider,setupResolver:{resolve:async()=>{throw Error('unexpected')},registry:{resolve:()=>null}}});
  const plan={household_id:'home',plan_id:'p',revision:1,participants:[{id:'r',person:{kind:'guest',id:'missing'},display:{name:'Visitor',avatar:null}}],list:{sections:[]},activity_settings:{}};
  expect(await validate({plan,viewer:{}})).toMatchObject({valid:false,errors:[{field:'participants.0.person',code:'invalid_participant_context'}]});
 });
 it('requires an authored binding for registered targets and leaves ordinary media unprepared',async()=>{
  const {createAgendaActivityValidator}=await import('./AgendaParticipantContextProvider.mjs');let prepares=0;
- const provider=new AgendaParticipantContextProvider({repository:{},store:{},codec:{},clock:()=>new Date(),directory:{resolve:async()=>null},authorize:async()=>true,resolveTarget:async({item})=>({kind:'content',id:item.uid})});
+ const provider=agendaLaunchWiring({registry:registryOf(),resolveTarget:async({item})=>({kind:'content',id:item.uid})}).provider;
  const setupResolver={registry:{resolve:({target})=>target.id==='aware'?{id:'fake',version:1}:null},resolve:async()=>{prepares++;}};
  const validate=validatorWithDoubles(createAgendaActivityValidator,{provider,setupResolver});
  const plan={household_id:'home',plan_id:'p',revision:1,participants:[],list:{sections:[{items:[{uid:'aware',play:'a'},{uid:'ordinary',play:'b'}]}]},activity_settings:{}};
@@ -134,59 +204,15 @@ it('validates ordinary list navigation without preparing participants',async()=>
 });
 
 describe('a list written for one meeting date', () => {
-  const codec = new AgendaLaunchRefCodec();
-  const target = { kind: 'app', appId: 'fake' };
-  const written = () => ({
-    schema: 'agenda-plan/v2',
-    household_id: 'home',
-    series_id: 'family',
-    plan_id: writtenPlanId('2026-12-13'),
-    meeting_on: '2026-12-13',
-    revision: 3,
-    status: 'open',
-    title: 'Together',
-    participants: [],
-    list: { sections: [{ uid: 's', items: [{ uid: 'row-a', title: 'Game', open: 'fake' }] }] },
-    activity_settings: {
-      'row-a': { action: 'open', participants: { mode: 'plan' }, consumer: { id: 'fake', version: 1 }, settings: {} },
-    },
-  });
-  const providerFor = ({ plan, currentDate }) => new AgendaParticipantContextProvider({
-    repository: {
-      readPlan: async () => ({ document: plan }),
-      readSeries: async () => ({ document: { status: 'active' } }),
-    },
-    store: {},
-    codec,
-    clock: () => new Date('2026-12-10T00:00:00Z'),
-    directory: {},
-    authorize: async () => true,
-    resolveTarget: async () => target,
-    programs: { currentMeeting: async () => ({ current: { date: currentDate } }) },
-  });
-  // A written list is named in a launch with its series: plan ids repeat across series.
-  const refFor = (plan) => codec.encode({
-    householdId: 'home',
-    planId: `${plan.series_id}.${plan.plan_id}`,
-    itemUid: 'row-a',
-    revision: plan.revision,
-    action: 'open',
-    targetDigest: hashValue(target),
-  });
-
   it('launches while its meeting is the current one, labelled by the meeting date', async () => {
-    const plan = written();
-    const source = await providerFor({ plan, currentDate: '2026-12-13' }).resolve(refFor(plan), { viewer: {} });
+    const source = await providerFor({ plan: writtenList(), currentDate: DATE }).resolve(refFor(), { viewer: {} });
     expect(source.sourceLabel).toBe('Sun Dec 13');
   });
 
   it('does not launch for another meeting date, or once held', async () => {
-    const plan = written();
-    const other = providerFor({ plan, currentDate: '2026-12-20' });
     const refused = { code: 'agenda_not_launchable' };
-    await expect(other.resolve(refFor(plan), { viewer: {} })).rejects.toMatchObject(refused);
-    const held = { ...written(), status: 'held' };
-    const current = providerFor({ plan: held, currentDate: '2026-12-13' });
-    await expect(current.resolve(refFor(held), { viewer: {} })).rejects.toMatchObject({ code: 'agenda_not_launchable' });
+    await expect(providerFor({ plan: writtenList(), currentDate: '2026-12-20' }).resolve(refFor(), { viewer: {} })).rejects.toMatchObject(refused);
+    const held = writtenList({ status: 'held' });
+    await expect(providerFor({ plan: held, currentDate: DATE }).resolve(refFor(), { viewer: {} })).rejects.toMatchObject(refused);
   });
 });

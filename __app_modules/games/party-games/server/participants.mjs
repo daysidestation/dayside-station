@@ -1,5 +1,7 @@
 import { PartyGamesParticipantConsumer } from './application/participants/PartyGamesParticipantConsumer.mjs';
 export { PartyGamesParticipantConsumer };
+// The legacy-people half of the item-type port a launcher's housekeeping asks (rules.yml people -> per-person settings).
+export { createLegacyPeopleItemTypes } from './application/participants/legacyRulesPeople.mjs';
 
 // Composition supplies the existing Gaming application and artifact stores.
 export function createPartyGamesParticipantConsumer({ definitions, clueHistory, manifestStore, gamingApplication }) {

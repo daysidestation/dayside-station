@@ -76,19 +76,21 @@ export class ResolveLaunchSource {
 
   /**
    * The item's stored parameters as a parameter set. Until they are stored as one,
-   * a binding's settings are its type's version-0 parameters keyed by the
-   * agenda's people entries; the type re-keys them by participant reference.
+   * a binding's settings are its type's version-0 parameters (its own document,
+   * keyed by the agenda's people entries): the type re-keys them by participant
+   * reference and migrates them to its schema. A type that declares no schema
+   * takes no parameters.
    */
   storedParameters(entry, description) {
     const legacy = entry.legacyParameters;
-    if (!legacy) {
+    if (!legacy || description.schemaVersion < 1) {
       return null;
     }
     if (legacy.itemType?.id !== description.id) {
-      return {itemType: legacy.itemType?.id, schemaVersion: 0, item: {}, perParticipant: {}};
+      return {itemType: legacy.itemType?.id, schemaVersion: description.schemaVersion, item: {}, perParticipant: {}};
     }
-    const item = this.catalog.rekeyLegacyParameters({itemType: legacy.itemType, parameters: legacy.parameters, keyMap: legacy.keyMap});
-    return {itemType: description.id, schemaVersion: 0, item, perParticipant: {}};
+    const rekeyed = this.catalog.rekeyLegacyParameters({itemType: legacy.itemType, parameters: legacy.parameters, keyMap: legacy.keyMap});
+    return description.migrate({itemType: description.id, schemaVersion: 0, item: rekeyed, perParticipant: {}}, 0);
   }
 
   async assertHost({entry, viewer}) {

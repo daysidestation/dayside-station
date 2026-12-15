@@ -125,16 +125,33 @@ it('remaps incomplete consumer settings safely and reports malformed fields',asy
  const {consumer}=await fixture();expect(consumer.remapParticipantKeys({settings:{},keyMap:{a:null}})).toEqual({});
  expect(()=>consumer.remapParticipantKeys({settings:{charades:{clue_modes:null}},keyMap:{a:null}})).toThrow(expect.objectContaining({code:'invalid_session_setup',field:'settings.charades.clue_modes'}));
 });
-it('the agenda activity validator refuses a structurally valid plan with incomplete consumer settings',async()=>{
- const {AgendaParticipantContextProvider,createAgendaActivityValidator}=await import('../../../../../household/agenda/server/agenda.mjs');
- const {ParticipantConsumerRegistry,ParticipantSetupResolver}=await import('../../../../../../__capabilities/content-catalog/server/participant-launch.mjs');
- const {consumer}=await fixture();const registry=new ParticipantConsumerRegistry();registry.register({consumer});
+describe('legacy agenda settings (version-0 parameters) through the agenda launch path',()=>{
  const resolved={...target,kind:'app',appId:'party-games',participantConsumer:{id:'party-games',version:1}};
- const provider=new AgendaParticipantContextProvider({repository:{},store:{},codec:{},clock:()=>new Date('2026-11-17T00:00:00Z'),directory:{resolve:async()=>null},authorize:async()=>true,resolveTarget:async()=>resolved});
- const validateActivities=createAgendaActivityValidator({provider,setupResolver:new ParticipantSetupResolver({registry})});
- const plan={schema:'agenda-plan/v1',plan_id:'plan',series_id:'series',household_id:'home',revision:1,week_of:'2026-11-16',scheduled_on:'2026-11-16',calendar:{timezone:'UTC',week_starts_on:'monday'},state:'draft',seeded_from:{kind:'series',id:'series',revision:1},title:'Together',participants:[{id:'p',anonymous:true,display:{name:'Guest',avatar:null}}],list:{sections:[{uid:'s',items:[{uid:'i',title:'Game',open:'party-games/charades:test'}]}]},activity_settings:{i:{schema:'agenda-activity-setup/v1',action:'open',participants:{mode:'plan'},consumer:{id:'party-games',version:1},settings:{}}}};
- const result=await validateActivities({plan,viewer:{role:'host'}});
- expect(result).toMatchObject({valid:false,errors:[expect.objectContaining({code:'invalid_session_setup'})]});
+ const directory={resolve:async({person})=>person.id==='parent-1'?{active:true,display:{name:'Parent 1',avatar:null}}:null};
+ const planWith=(settings,planId)=>({schema:'agenda-plan/v2',plan_id:planId,series_id:'series-a',household_id:'home',revision:1,meeting_on:'2026-11-15',status:'open',title:'Together',participants:[{id:'p',person:{kind:'user',id:'parent-1'},display:{name:'Parent 1',avatar:null}}],list:{sections:[{uid:'s',items:[{uid:'i',title:'Game',open:'party-games/charades:test'}]}]},activity_settings:{i:{schema:'agenda-activity-setup/v1',action:'open',participants:{mode:'plan'},consumer:{id:'party-games',version:1},settings}}});
+ async function wiring() {
+  const {createAgendaActivityValidator}=await import('../../../../../household/agenda/server/agenda.mjs');
+  const {agendaLaunchWiring}=await import('../../../../../household/agenda/server/testing/launchWiring.mjs');
+  const {writtenPlanId}=await import('../../../../../household/agenda/server/testing/writtenListIds.mjs');
+  const {ParticipantConsumerRegistry,ParticipantSetupResolver}=await import('../../../../../../__capabilities/content-catalog/server/participant-launch.mjs');
+  const {consumer}=await fixture();const registry=new ParticipantConsumerRegistry();registry.register({consumer});
+  const {provider}=agendaLaunchWiring({registry,directory,resolveTarget:async()=>structuredClone(resolved)});
+  return {planId:writtenPlanId('2026-11-15'),provider,validateActivities:createAgendaActivityValidator({provider,setupResolver:new ParticipantSetupResolver({registry})})};
+ }
+ it('the agenda activity validator accepts incomplete consumer settings: they launch with the schema defaults',async()=>{
+  const {planId,provider,validateActivities}=await wiring();
+  const plan=planWith({},planId);
+  expect(await validateActivities({plan,viewer:{role:'host'}})).toEqual({valid:true,errors:[]});
+  const source=await provider.resolveDraft({plan,itemUid:'i',viewer:{role:'host'}});
+  expect(source.settings).toMatchObject({itemType:'party-games',schemaVersion:1,item:{autostart:true},perParticipant:{'user:parent-1':{clue_mode:'text'}}});
+ });
+ it('re-keys complete legacy settings by participant reference and migrates them',async()=>{
+  const {planId,provider,validateActivities}=await wiring();
+  const plan=planWith({schema:'party-games-participant-setup/v1',autostart:false,charades:{default_clue_mode:'text',clue_modes:{p:'reader'}}},planId);
+  expect(await validateActivities({plan,viewer:{role:'host'}})).toEqual({valid:true,errors:[]});
+  const source=await provider.resolveDraft({plan,itemUid:'i',viewer:{role:'host'}});
+  expect(source.settings).toMatchObject({itemType:'party-games',schemaVersion:1,item:{autostart:false},perParticipant:{'user:parent-1':{clue_mode:'reader'}}});
+ });
 });
 it('passes frozen snapshot and retained source metadata to reserved creation',async()=>{
  const {consumer,context,executionPort}=await fixture();
