@@ -31,13 +31,22 @@ final class KioskDrill {
      * @param front the app known to be in front, or null when unknown
      * @param sinceInputMs since the last touch or key in the window; -1 when none
      * @param sinceNoteMs since the last note on the keyboard; -1 when none
+     * @param uptimeMs how long this payload has been watching for input: "none" means
+     *     nothing only once it has watched for the whole quiet window
+     * @param lastLaunchAtMs when the kiosk last launched another app (0: never)
+     * @param lastResumedAtMs when the kiosk window was last resumed (0: never)
      */
     static String refusal(boolean couldBeKiosk, boolean kiosk, boolean lossOpen, boolean attached,
-                          String front, String ownPackage, long sinceInputMs, long sinceNoteMs) {
+                          String front, String ownPackage, long sinceInputMs, long sinceNoteMs,
+                          long uptimeMs, long lastLaunchAtMs, long lastResumedAtMs) {
         if (!couldBeKiosk || !kiosk) return "not_a_kiosk";
         if (lossOpen) return "kiosk_loss_in_progress";
         if (!attached) return "no_kiosk_activity";
         if (front != null && !front.equals(ownPackage)) return "another_app_in_front";
+        // The watchdog's own hold: an unknown front after the kiosk launched an app it has
+        // not been back in front since is a game, as far as anyone can tell.
+        if (front == null && lastLaunchAtMs > lastResumedAtMs) return "another_app_in_front";
+        if (uptimeMs < QUIET_MS) return "just_started";
         if (recent(sinceInputMs) || recent(sinceNoteMs)) return "child_active";
         return null;
     }
@@ -71,6 +80,9 @@ final class KioskDrill {
             return d;
         }
 
+        /** A window attached: a drill already taken is over, and a later destroy is not its. */
+        synchronized void attached() { takenId = null; }
+
         /** The pending drill, or one taken within {@link #MARK_MS}; for the lifecycle line's cause. */
         synchronized String recent(long nowMs) {
             String d = peek(nowMs);
@@ -78,6 +90,11 @@ final class KioskDrill {
             return takenId != null && nowMs - takenAtMs < MARK_MS ? takenId : null;
         }
 
-        synchronized void clear() { id = null; takenId = null; }
+        /** Withdraw this drill's mark, and only this one's: a later request may have set its own. */
+        synchronized void clear(String drillId) {
+            if (drillId == null) return;
+            if (drillId.equals(id)) id = null;
+            if (drillId.equals(takenId)) takenId = null;
+        }
     }
 }

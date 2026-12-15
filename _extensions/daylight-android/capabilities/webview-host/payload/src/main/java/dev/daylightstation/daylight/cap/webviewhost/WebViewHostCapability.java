@@ -43,6 +43,8 @@ public final class WebViewHostCapability implements Capability {
     private volatile ScheduledExecutorService relaunchExec;
     /** When a note was last played on the keyboard (0: none since start). For the drill's idle check. */
     private volatile long lastNoteAt;
+    /** When this payload began watching for input (start()); 0 before. */
+    private volatile long startedAt;
     private final dev.daylightstation.daylight.core.spi.NoteListener noteClock = new dev.daylightstation.daylight.core.spi.NoteListener() {
         @Override public void noteOn(int note, int velocity, long epochMs) { lastNoteAt = System.currentTimeMillis(); }
     };
@@ -199,7 +201,8 @@ public final class WebViewHostCapability implements Capability {
         long note = lastNoteAt;
         String refusal = KioskDrill.refusal(watched, isKiosk(), dog != null && dog.lossOpen(), session.attached(),
                 lockdown == null ? null : lockdown.front(), c == null ? null : c.getPackageName(),
-                session.sinceInputMs(now), note == 0 ? -1 : Math.max(0, now - note));
+                session.sinceInputMs(now), note == 0 ? -1 : Math.max(0, now - note),
+                startedAt == 0 ? 0 : now - startedAt, session.lastLaunchAt(), session.lastResumedAt());
         if (refusal != null) {
             emitDrill("kiosk.drill.refused", "info", new JSONObject().put("reason", refusal));
             return Router.Response.json(409, Replies.err(refusal));
@@ -211,7 +214,7 @@ public final class WebViewHostCapability implements Capability {
                 .put("screenOn", orNull(session.displayOn())).put("keyguardLocked", orNull(session.keyguardShowing())));
         String failed = removeTask(c, task);
         if (failed != null) {
-            session.drill.clear();
+            session.drill.clear(drillId);
             emitDrill("kiosk.drill.failed", "warn", new JSONObject().put("drillId", drillId).put("reason", failed));
             return Router.Response.json(409, Replies.err(failed).put("drillId", drillId));
         }
@@ -373,6 +376,7 @@ public final class WebViewHostCapability implements Capability {
         running = true;
         core.events().subscribe(toPage);
         core.notes().subscribe(noteClock);
+        startedAt = System.currentTimeMillis();
         ConnectivityManager cm = (ConnectivityManager) shellContext.getSystemService(Context.CONNECTIVITY_SERVICE);
         if (cm != null) {
             cm.registerDefaultNetworkCallback(network);

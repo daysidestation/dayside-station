@@ -197,9 +197,13 @@ drilled loss skips the 5 s grace (it is known not to be a configuration change) 
 is otherwise a loss in every respect: a game in front still holds the relaunch.
 The device refuses with `409` and a fixed word unless every check passes:
 `not_a_kiosk` (no watchdog would bring the window back, or a timed unlock is open),
-`kiosk_loss_in_progress`, `no_kiosk_activity`, `another_app_in_front` (a game),
-`child_active` (a touch or key in the window, or a note on the keyboard, in the last
-5 min), `no_kiosk_task` (the task could not be found). The answer is
+`kiosk_loss_in_progress`, `no_kiosk_activity`, `another_app_in_front` (a game, or
+an unknown front after the kiosk launched an app it has not been back in front
+since: the watchdog's own hold), `just_started` (the payload has been up less than
+5 min, too short to know nobody is there), `child_active` (a touch or key in the
+window, or a note on the keyboard, in the last 5 min), `no_kiosk_task` (the task
+could not be found). A window that attaches ends a drill's label, so a real loss
+right after is not called a drill. The answer is
 `{ok:true, drillId, how}`. Log store lines: `kiosk.drill.started` (`{drillId, task,
 screenOn, keyguardLocked}`), `kiosk.drill.refused` (`{reason}`) and
 `kiosk.drill.failed`; then `kiosk.lifecycle` `destroyed` with `cause:"drill"`, and

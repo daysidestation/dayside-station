@@ -83,6 +83,7 @@ const CONFLICT_WORDS = Object.freeze({
   kiosk_loss_in_progress: 'the kiosk window is already lost and being brought back',
   another_app_in_front: 'another app (a game) is in front',
   child_active: 'someone touched the screen or played a note in the last 5 minutes',
+  just_started: 'the app started less than 5 minutes ago, so it cannot yet tell whether anyone is there',
   no_kiosk_task: 'the kiosk window has no task to remove',
 });
 

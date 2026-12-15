@@ -310,6 +310,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daylights
     @Override public void onHostAttached(KioskHost h) {
         host = h;
         closedOnPurpose = false;
+        drill.attached();
         activity = (Activity) h.activity();
         root = new TouchRoot(activity);
         root.setBackgroundColor(Color.BLACK);

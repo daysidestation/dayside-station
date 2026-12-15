@@ -293,6 +293,10 @@ export class DeviceRemoteAdministrationService {
     if (state === null || state === undefined) {
       refuse('DRILL_NO_IDLE_RULE', 'The drill was refused: this device has no rule for telling when it is idle.');
     }
+    // Only an answer that says no, plainly, to both is idle: anything else could hide a child.
+    if (typeof state?.gameOnScreen !== 'boolean' || typeof state?.childActive !== 'boolean') {
+      refuse('DRILL_IDLE_UNKNOWN', 'The drill was refused: whether anyone is using the device could not be read.');
+    }
     if (state.gameOnScreen) refuse('DRILL_REFUSED_GAME_ON_SCREEN', 'The drill was refused: a game is on screen.');
     if (state.childActive) refuse('DRILL_REFUSED_CHILD_ACTIVE', 'The drill was refused: someone used the device in the last 5 minutes.');
     this.#logger.info?.('admin.deviceRemote.drill.idle', { deviceId, action });

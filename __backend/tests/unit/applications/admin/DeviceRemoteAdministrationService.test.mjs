@@ -307,6 +307,19 @@ describe('DeviceRemoteAdministrationService: the kiosk-loss drill', () => {
     expect(gateway.executeAction).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [{}],
+    [{ gameOnScreen: false }],
+    [{ childActive: false }],
+    [{ gameOnScreen: 'no', childActive: false }],
+    [{ gameOnScreen: false, childActive: 0 }],
+  ])('fails closed on an idle state it cannot read: %j', async (state) => {
+    const gateway = buildGateway();
+    const service = new DeviceRemoteAdministrationService({ gateway, checkDeviceIdle: vi.fn(async () => state), logger: logger() });
+    await expect(service.performAction('tablet', 'drill-kiosk-loss', {})).rejects.toMatchObject({ code: 'DRILL_IDLE_UNKNOWN' });
+    expect(gateway.executeAction).not.toHaveBeenCalled();
+  });
+
   it('refuses a device that has no idle rule', async () => {
     const gateway = buildGateway();
     const service = new DeviceRemoteAdministrationService({ gateway, checkDeviceIdle: vi.fn(async () => null), logger: logger() });

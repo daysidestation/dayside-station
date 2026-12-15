@@ -8,9 +8,11 @@ public class KioskDrillTest {
     private static final String OWN = "own.pkg";
     private static final long QUIET = KioskDrill.QUIET_MS;
 
+    /** A payload up long enough to have seen any input, that launched nothing since its window came back. */
     private static String refusal(boolean couldBeKiosk, boolean kiosk, boolean lossOpen, boolean attached,
                                   String front, long sinceInputMs, long sinceNoteMs) {
-        return KioskDrill.refusal(couldBeKiosk, kiosk, lossOpen, attached, front, OWN, sinceInputMs, sinceNoteMs);
+        return KioskDrill.refusal(couldBeKiosk, kiosk, lossOpen, attached, front, OWN, sinceInputMs, sinceNoteMs,
+                QUIET, 0, 0);
     }
 
     @Test public void anIdleAttachedKioskMayBeDrilled() {
@@ -63,7 +65,7 @@ public class KioskDrillTest {
     @Test public void aMarkCanBeWithdrawn() {
         KioskDrill.Mark m = new KioskDrill.Mark();
         m.set("drill-a", 1_000);
-        m.clear();
+        m.clear("drill-a");
         assertNull(m.take(1_001));
     }
 
@@ -82,5 +84,43 @@ public class KioskDrillTest {
         assertEquals("drill-a", m.recent(1_060));
         assertNull("only for as long as a mark lives", m.recent(1_050 + KioskDrill.MARK_MS));
         assertNull(new KioskDrill.Mark().recent(0));
+    }
+
+    @Test public void noInputSinceAPayloadThatJustStartedIsNotQuiet() {
+        // -1 means "none seen", and a payload up for less than the quiet window has not been watching long enough.
+        assertEquals("just_started", KioskDrill.refusal(true, true, false, true, null, OWN, -1, -1, QUIET - 1, 0, 0));
+        assertEquals("just_started", KioskDrill.refusal(true, true, false, true, null, OWN, -1, -1, 0, 0, 0));
+        assertNull(KioskDrill.refusal(true, true, false, true, null, OWN, -1, -1, QUIET, 0, 0));
+    }
+
+    @Test public void anUnknownFrontAfterTheKioskLaunchedAnAppIsAGameInFront() {
+        // The watchdog's own hold: launched at 2000, not resumed since (last resume 1000).
+        assertEquals("another_app_in_front", KioskDrill.refusal(true, true, false, true, null, OWN, -1, -1, QUIET, 2_000, 1_000));
+        assertNull("back in front since the launch", KioskDrill.refusal(true, true, false, true, null, OWN, -1, -1, QUIET, 1_000, 2_000));
+        assertNull("a known own front wins", KioskDrill.refusal(true, true, false, true, OWN, OWN, -1, -1, QUIET, 2_000, 1_000));
+    }
+
+    @Test public void aFailedDrillWithdrawsOnlyItsOwnMark() {
+        KioskDrill.Mark m = new KioskDrill.Mark();
+        m.set("drill-b", 1_000);
+        m.clear("drill-a");               // an older request failing late
+        assertEquals("drill-b", m.peek(1_001));
+        m.clear("drill-b");
+        assertNull(m.peek(1_001));
+    }
+
+    @Test public void aWindowThatAttachesEndsTheTakenDrillsLabel() {
+        KioskDrill.Mark m = new KioskDrill.Mark();
+        m.set("drill-a", 1_000);
+        m.take(1_010);
+        m.attached();                     // the relaunched window is up: the drill is over
+        assertNull("a real destroy right after is not the drill's", m.recent(1_020));
+    }
+
+    @Test public void attachingLeavesAPendingMarkAlone() {
+        KioskDrill.Mark m = new KioskDrill.Mark();
+        m.set("drill-a", 1_000);
+        m.attached();
+        assertEquals("drill-a", m.peek(1_001));
     }
 }
