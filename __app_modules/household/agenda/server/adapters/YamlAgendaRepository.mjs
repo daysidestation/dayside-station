@@ -4,7 +4,7 @@ import yaml from 'js-yaml';
 import { dirExists, ensureDir, readDirectory, readTextFromPath, renameFile, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
 import { validateAnyPlan, validateAnySeries, validatePlan, validateSeries } from '../domain/contracts.mjs';
 import { AgendaWriteLanes } from './AgendaWriteLanes.mjs';
-import { isWrittenListId, parseLaunchPlanId } from '../domain/planIdentity.mjs';
+import { OccurrenceId } from '../domain/ids.mjs';
 
 const fail = (code, message) => Object.assign(new Error(message), {code});
 const safe = value => { if (typeof value !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(value) || value === '..') throw fail('invalid_id','Invalid path identity'); return value; };
@@ -133,16 +133,17 @@ export class YamlAgendaRepository {
    */
   async readPlan({householdId,planId}) {
     safe(planId);
-    const qualified = parseLaunchPlanId(planId);
+    // Series-qualified (`<series>.occ-<date>`); a bare `occ-<date>` names no series and is searched for.
+    const qualified = OccurrenceId.tryParse(planId);
     if (qualified) {
-      return this.readPlanInSeries({householdId, seriesId: safe(qualified.seriesId), planId: qualified.planId});
+      return this.readPlanInSeries({householdId, seriesId: safe(qualified.seriesId), planId: qualified.legacyPlanId()});
     }
     let found = null;
     for (const entry of seriesEntries(list(this.root(householdId)))) {
       const seriesId = safe(entry.name);
       const p = await this.readPlanInSeries({householdId, seriesId, planId});
       if (p && found) {
-        if (isWrittenListId(planId)) return null;
+        if (OccurrenceId.tryParse(planId, {seriesId})) return null;
         throw fail('invalid_document','Duplicate plan identity');
       }
       if (p) found = p;

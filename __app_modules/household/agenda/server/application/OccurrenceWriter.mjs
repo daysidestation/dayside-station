@@ -9,6 +9,7 @@ import { addDays, currentOccurrence, meetingDatesFrom } from '../../portable/occ
 import { personPresent } from '../../portable/presence.mjs';
 import { resolveTable } from '../../portable/resolveTable.mjs';
 import { writtenItemAction } from '../domain/programContract.mjs';
+import { OccurrenceId } from '../domain/ids.mjs';
 import { readHeldState } from './heldHistory.mjs';
 import { programCalendar } from '../../portable/meetingDay.mjs';
 
@@ -133,7 +134,7 @@ export async function buildWrittenPlan({ series, program, column, previous, dire
   const participants = await writtenParticipants({ program, date: column.date, directory, householdId });
   const plan = {
     schema: 'agenda-plan/v2',
-    plan_id: `occ-${column.date}`,
+    plan_id: OccurrenceId.of(program.series_id, column.date).legacyPlanId(),
     series_id: program.series_id,
     household_id: householdId,
     meeting_on: column.date,

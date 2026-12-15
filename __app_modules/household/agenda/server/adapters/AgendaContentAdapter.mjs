@@ -2,6 +2,7 @@ import {weekOf} from '../domain/calendar.mjs';
 import {formatMeetingLabel, occurrenceLabel} from '../../portable/labels.mjs';
 import {currentOccurrence} from '../../portable/occurrences.mjs';
 import {itemActions} from '../../portable/planEdits.mjs';
+import {AgendaContentId, OccurrenceId} from '../domain/ids.mjs';
 
 /** True when a list item can be shown: it plays, opens or lists something. */
 function hasSomethingToPlay(item) {
@@ -68,7 +69,7 @@ export class AgendaContentAdapter {
    * picture of its own. Decorative: anything unreadable answers null.
    */
   async getThumbnailUrl(localId) {
-    const seriesId = String(localId || '').replace(/^agenda:/, '').split('/')[0];
+    const seriesId = AgendaContentId.tryParse(String(localId || ''), {local: true})?.seriesId;
     if (!this.householdId || !seriesId) {
       return null;
     }
@@ -79,10 +80,7 @@ export class AgendaContentAdapter {
     }
   }
   async getList(address, {viewer,participantLaunchVersion = null} = {}) {
-    const localId = address.startsWith('agenda:') ? address.slice(7) : address;
-    const parts = localId.split('/');
-    const [seriesId, route, planId] = parts;
-    if (!seriesId || parts.length > 3 || (route && !['current','weeks','plans'].includes(route)) || (route === 'plans' ? !planId : !!planId)) throw Object.assign(new Error('Invalid Agenda address'),{code:'not_found'});
+    const {seriesId, route, planId} = listAddress(address);
     const householdId = await this.resolveHousehold({viewer,seriesId});
     let programSeries;
     try {
@@ -101,14 +99,16 @@ export class AgendaContentAdapter {
     const currentWeek = weekOf({instant:this.clock(),timezone:series.calendar.timezone});
     const plans = (await this.repository.listPlans({householdId,seriesId})).map(result=>result.document);
     const nav = (id,title) => ({id,title,itemType:'container',actions:{list:{contentId:id}}});
-    const weeks = nav(`agenda:${seriesId}/weeks`,'Browse published weeks');
+    const weeksId = AgendaContentId.forWeeks(seriesId).toString();
+    const weeks = nav(weeksId,'Browse published weeks');
     const common = {adminUrl:`/admin/content/agendas/${encodeURIComponent(seriesId)}`,resolveCapabilities:true,privateResponse:true,disableAutoCountdown:true,navigationPolicy:'return-to-selected',fixedOrder:true};
-    if (route === 'weeks') return {...common,id:`agenda:${seriesId}/weeks`,title:`${series.title} — Published weeks`,items:plans.filter(p=>p.state==='published').sort((a,b)=>b.week_of.localeCompare(a.week_of)).map(p=>nav(`agenda:${seriesId}/plans/${p.plan_id}`,p.week_of))};
+    if (route === 'weeks') return {...common,id:weeksId,title:`${series.title} — Published weeks`,items:plans.filter(p=>p.state==='published').sort((a,b)=>b.week_of.localeCompare(a.week_of)).map(p=>nav(AgendaContentId.forPlan(seriesId, p.plan_id).toString(),p.week_of))};
     const plan = route === 'plans' ? plans.find(p=>p.plan_id===planId) : plans.find(p=>p.week_of===currentWeek);
     const prefix = `${series.title} — ${plan?.week_of || currentWeek}`;
     if (!plan || plan.state !== 'published' || series.status !== 'active') {
       const reason = series.status !== 'active' ? 'This series is archived.' : !plan ? 'No plan exists for this week.' : plan.state === 'draft' ? 'This week is not published.' : 'This week is cancelled or archived.';
-      return {...common,id:route === 'plans' ? `agenda:${seriesId}/plans/${planId}` : `agenda:${seriesId}/current`,title:prefix,notice:`${plan?.week_of || currentWeek}: ${reason}`,items:[weeks]};
+      const id = route === 'plans' ? AgendaContentId.forPlan(seriesId, planId) : AgendaContentId.forCurrent(seriesId);
+      return {...common,id:id.toString(),title:prefix,notice:`${plan?.week_of || currentWeek}: ${reason}`,items:[weeks]};
     }
     const preview = plan.week_of !== currentWeek;
     const menu = await this.projector.project({plan,viewer,preview,participantLaunchVersion});
@@ -159,8 +159,8 @@ export class AgendaContentAdapter {
 
   /** The menu a screen ends on when nothing can be shown: a notice and the way to past weeks. */
   noListMenu({seriesId, series, notice = 'No list is available.'}) {
-    const id = `agenda:${seriesId}/current`;
-    const weeks = nav(`agenda:${seriesId}/weeks`, 'Past weeks');
+    const id = AgendaContentId.forCurrent(seriesId).toString();
+    const weeks = nav(AgendaContentId.forWeeks(seriesId).toString(), 'Past weeks');
     return {...commonFields(seriesId), id, title:series.title, notice, items:[weeks]};
   }
 
@@ -207,7 +207,7 @@ export class AgendaContentAdapter {
       return this.fallbackList({...request, date:null, error});
     }
     const date = meeting.current.date;
-    const planId = `occ-${date}`;
+    const planId = OccurrenceId.of(seriesId, date).legacyPlanId();
     let plan = await this.readWritten({...ids, planId});
     let failure = null;
     if (!plan) {
@@ -291,7 +291,7 @@ export class AgendaContentAdapter {
     const before = readable.filter((entry) => entry.date <= bound);
     const after = readable.filter((entry) => entry.date > bound);
     for (const entry of [...before, ...after]) {
-      const plan = await this.readWritten({...ids, planId:`occ-${entry.date}`});
+      const plan = await this.readWritten({...ids, planId:OccurrenceId.of(seriesId, entry.date).legacyPlanId()});
       if (!plan) {
         continue;
       }
@@ -313,9 +313,9 @@ export class AgendaContentAdapter {
     const dates = Object.keys(history.held).sort().reverse();
     const items = dates.map((date) => {
       const planId = history.held[date].plan_id;
-      return nav(`agenda:${seriesId}/plans/${planId}`, formatMeetingLabel(date));
+      return nav(AgendaContentId.forPlan(seriesId, planId).toString(), formatMeetingLabel(date));
     });
-    const id = `agenda:${seriesId}/weeks`;
+    const id = AgendaContentId.forWeeks(seriesId).toString();
     return {...commonFields(seriesId), id, title:`${series.title} — Past weeks`, items};
   }
 
@@ -327,18 +327,20 @@ export class AgendaContentAdapter {
     const {householdId, seriesId, series, planId} = request;
     const ids = {householdId, seriesId};
     const history = await this.programs.store.readHistory(ids);
-    const aliased = history.aliases[planId];
-    const targetId = aliased ? `occ-${aliased}` : planId;
+    const requested = AgendaContentId.forPlan(seriesId, planId);
+    const listId = AgendaContentId.parse(requested.toString(), {aliases: history.aliases});
+    const aliased = Object.hasOwn(history.aliases, planId) ? listId.occurrence?.date : undefined;
+    const targetId = listId.occurrence?.legacyPlanId() ?? planId;
     const plan = await this.readWritten({...ids, planId:targetId});
     const date = plan?.meeting_on ?? aliased ?? heldDateOf(history, targetId);
-    const id = `agenda:${seriesId}/plans/${planId}`;
+    const id = requested.toString();
     if (!plan) {
       const notice = `No list for ${formatMeetingLabel(date) ?? 'that meeting'}.`;
-      const weeks = nav(`agenda:${seriesId}/weeks`, 'Past weeks');
+      const weeks = nav(AgendaContentId.forWeeks(seriesId).toString(), 'Past weeks');
       return {...commonFields(seriesId), id, title:series.title, notice, items:[weeks]};
     }
     const current = await this.currentOrNull(ids);
-    const isCurrent = Boolean(current) && targetId === `occ-${current.date}`;
+    const isCurrent = Boolean(current) && Boolean(listId.occurrence?.equals(OccurrenceId.of(seriesId, current.date)));
     const label = isCurrent ? occurrenceLabel(current) : (formatMeetingLabel(date) ?? plan.week_of);
     return this.projectList({...request, plan, label, preview:!isCurrent});
   }
@@ -350,6 +352,21 @@ export class AgendaContentAdapter {
       return null;
     }
   }
+}
+
+/**
+ * `{seriesId, route, planId}` of a list address, with or without `agenda:`:
+ * the series, `current`, `weeks`, or a list by plan id (`plans`). Anything
+ * else is `not_found`.
+ */
+function listAddress(address) {
+  const parsed = AgendaContentId.tryParse(String(address ?? ''), {local: true});
+  if (!parsed || (parsed.route === 'occurrence' && parsed.planId === undefined)) {
+    throw Object.assign(new Error('Invalid Agenda address'), {code:'not_found'});
+  }
+  if (parsed.route === 'series') return {seriesId: parsed.seriesId, route: undefined, planId: undefined};
+  if (parsed.route === 'current' || parsed.route === 'weeks') return {seriesId: parsed.seriesId, route: parsed.route, planId: undefined};
+  return {seriesId: parsed.seriesId, route: 'plans', planId: parsed.planId};
 }
 
 /** The meeting date history records for a held plan id. */

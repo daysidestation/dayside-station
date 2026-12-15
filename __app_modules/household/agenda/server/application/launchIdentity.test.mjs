@@ -116,3 +116,41 @@ describe('two program series meeting on the same date', () => {
     await expect(repository.readPlan({ householdId: 'home', planId: `occ-${DATE}` })).resolves.toBeNull();
   });
 });
+
+describe('ids on the wire', () => {
+  it('ids on the wire are unchanged by the id module', async () => {
+    const { createMeetingNightRig } = await import('../testing/meetingNightRig.mjs');
+    const { resolveParticipants } = await import('./resolveParticipants.mjs');
+    const { readDirectory } = await import('#system/utils/FileIO.mjs');
+    const rig = await createMeetingNightRig({ date: '2030-01-06' });
+    try {
+      const menu = await rig.menu({ participantLaunchVersion: 1 });
+      const row = menu.items[0];
+      const ref = row.participantLaunches.open.ref;
+      const source = await rig.provider.resolve(ref, { viewer: {} });
+      const plan = (await rig.repository.readPlan({ householdId: 'home', planId: rig.codec.decode(ref).planId })).document;
+      const anonymous = await resolveParticipants({
+        plan: { ...plan, participants: [{ id: 'slot-1', anonymous: true, display: { name: 'Guest' } }] },
+        directory: { resolve: async () => null },
+      });
+      await rig.begin({ row, intent: 'open', requestId: 'pin-1' });
+      expect({
+        sourceId: menu.id,
+        refPlanId: rig.codec.decode(ref).planId,
+        scopeId: source.scope.id,
+        returnTo: source.returnTo.content_id,
+        anonymous: anonymous[0].runtimeId,
+        ledger: readDirectory(path.join(rig.dir, 'agendas', 'runtime')).map((name) => `runtime/${name}`),
+      }).toEqual({
+        sourceId: 'agenda:series-a/plans/occ-2030-01-06',
+        refPlanId: 'series-a.occ-2030-01-06',
+        scopeId: 'series-a.occ-2030-01-06',
+        returnTo: 'agenda:series-a/plans/occ-2030-01-06',
+        anonymous: 'anon:occ-2030-01-06:slot-1',
+        ledger: ['runtime/series-a.occ-2030-01-06'],
+      });
+    } finally {
+      rig.cleanup();
+    }
+  });
+});

@@ -20,6 +20,7 @@ import {
 import { applyCommand, undoCheck } from '../../portable/programCommands.mjs';
 import { resolveTable } from '../../portable/resolveTable.mjs';
 import { validateProgram } from '../domain/programContract.mjs';
+import { OccurrenceId } from '../domain/ids.mjs';
 import { readHeldState, withHeldMeeting } from './heldHistory.mjs';
 import { buildWrittenPlan, openDates } from './OccurrenceWriter.mjs';
 
@@ -419,7 +420,7 @@ export class AgendaProgramService {
   passedMeetings({ series, program, history, openLists, currentDate }) {
     const occurrences = program.occurrences || {};
     const written = Object.entries(history.held)
-      .filter(([, entry]) => entry.plan_id?.startsWith('occ-'))
+      .filter(([, entry]) => OccurrenceId.tryParse(entry.plan_id, { seriesId: program.series_id }) !== null)
       .map(([date]) => date);
     const starts = [...written, ...openLists.keys()].sort();
     if (!starts.length) {

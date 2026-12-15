@@ -6,7 +6,7 @@ import { canonicalJson } from "../../../../../__capabilities/content-catalog/por
 import { sha256Text } from "#system/utils/sha256.mjs";
 const hashValue = (value) => sha256Text(canonicalJson(value));
 import { AgendaWriteLanes } from "./AgendaWriteLanes.mjs";
-import { parseLaunchPlanId } from "../domain/planIdentity.mjs";
+import { AgendaContentId, OccurrenceId } from "../domain/ids.mjs";
 const activityLanes = new AgendaWriteLanes();
 const fail = (code, message) => {
   throw Object.assign(new Error(message), { code });
@@ -22,6 +22,32 @@ function scope(value) {
   }
   if (!Array.isArray(v) || v.length !== 5 || v.some((x) => typeof x !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(x)) || !["open", "play", "queue", "display"].includes(v[4]) || JSON.stringify(v) !== value) fail("invalid_scope", "Invalid scope");
   return v;
+}
+const RETURN_TARGET_KEYS = ["kind", "content_id", "item_uid"];
+/** The list a scope launches from: a written list's occurrence, or a weekly plan's own id. */
+function scopeList(seriesId, scopedPlanId) {
+  const occurrence = OccurrenceId.tryParse(scopedPlanId, { seriesId });
+  return occurrence ? AgendaContentId.forOccurrence(occurrence) : AgendaContentId.forPlan(seriesId, scopedPlanId);
+}
+/**
+ * A launch's return target must name the scope's own list and item. Throws
+ * `invalid_document` (field `return_to`, with the scope id) otherwise.
+ */
+function assertReturnTarget(scopeKey, target) {
+  if (target === undefined || target === null) return;
+  const [, seriesId, scopedPlanId, itemUid] = scope(scopeKey);
+  const refuse = () => {
+    throw Object.assign(new Error("Invalid return target"), { code: "invalid_document", field: "return_to", provider: "agenda", scopeId: scopedPlanId });
+  };
+  if (typeof target !== "object" || target.kind !== "content" || target.item_uid !== itemUid || Object.keys(target).some((k) => !RETURN_TARGET_KEYS.includes(k))) refuse();
+  const named = AgendaContentId.tryParse(target.content_id);
+  let expected;
+  try {
+    expected = scopeList(seriesId, scopedPlanId);
+  } catch {
+    refuse();
+  }
+  if (!named || !named.equals(expected)) refuse();
 }
 function receipt(record) {
   const { snapshot, result } = record;
@@ -151,14 +177,12 @@ class YamlAgendaLaunchLedger {
       const d = this.read(scopeKey), record = Object.hasOwn(d.launches, launchId) ? d.launches[launchId] : null;
       if (!record) return null;
       const target = record.provenance?.return_to;
-      const [, seriesId, scopedPlanId, itemUid] = scope(scopeKey);
-      // A written list's launch id is series-qualified (`<series>.occ-<date>`); its content id is not.
-      const planId = parseLaunchPlanId(scopedPlanId)?.planId ?? scopedPlanId;
-      if (target && (target.kind !== "content" || target.content_id !== `agenda:${seriesId}/plans/${planId}` || target.item_uid !== itemUid || Object.keys(target).some((k) => !["kind", "content_id", "item_uid"].includes(k)))) fail("invalid_document", "Invalid return target");
+      assertReturnTarget(scopeKey, target);
       return { snapshot: clone(record.snapshot), receipt: receipt(record), ...target ? { return_to: clone(target) } : {}, ...record.provenance?.execution_metadata ? {execution_metadata: clone(record.provenance.execution_metadata)} : {} };
     });
   }
 }
 export {
-  YamlAgendaLaunchLedger
+  YamlAgendaLaunchLedger,
+  assertReturnTarget
 };

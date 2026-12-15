@@ -31,10 +31,10 @@ import {
 } from '#system/utils/FileIO.mjs';
 import { validateProgram, validateSeriesV2, validateWrittenPlan } from '../domain/programContract.mjs';
 import { sharedAgendaWriteLanes } from './AgendaWriteLanes.mjs';
+import { OccurrenceId } from '../domain/ids.mjs';
 
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
-const DATE_ID = /^\d{4}-\d\d-\d\d$/;
-const OCCURRENCE_FILE = /^occ-(\d{4}-\d\d-\d\d)\.yml$/;
+const YAML_FILE = '.yml';
 const JOURNAL_FILE = /^\d{4}-\d\d\.ndjson$/;
 const DEFAULT_JOURNAL_LIMIT = 50;
 const BACKUPS = '_backups';
@@ -510,11 +510,17 @@ export class YamlProgramStore {
 
   /* ---------- written lists ---------- */
 
-  occurrenceFile(ids, date) {
-    if (typeof date !== 'string' || !DATE_ID.test(date)) {
+  /** The meeting on `date`; a date (or series) that cannot name one is `invalid_id`. */
+  occurrenceId(ids, date) {
+    try {
+      return OccurrenceId.of(ids.seriesId, date);
+    } catch {
       throw fail('invalid_id', 'Invalid meeting date');
     }
-    return this.file(ids, 'plans', `occ-${date}.yml`);
+  }
+
+  occurrenceFile(ids, date) {
+    return this.file(ids, 'plans', `${this.occurrenceId(ids, date).legacyPlanId()}${YAML_FILE}`);
   }
 
   async readOccurrence({ householdId, seriesId, date }) {
@@ -535,7 +541,7 @@ export class YamlProgramStore {
     const ids = { householdId, seriesId };
     this.assertWritable(ids);
     const validation = validateWrittenPlan(plan);
-    if (!validation.valid || plan.plan_id !== `occ-${plan.meeting_on}`) {
+    if (!validation.valid || plan.plan_id !== this.occurrenceId(ids, plan.meeting_on).legacyPlanId()) {
       throw Object.assign(fail('invalid_document', 'Invalid written list'), { errors: validation.errors });
     }
     this.checkOwner(plan, ids);
@@ -563,8 +569,11 @@ export class YamlProgramStore {
    */
   async listOccurrences(ids) {
     const dates = listNames(this.file(ids, 'plans'))
-      .map((name) => OCCURRENCE_FILE.exec(name)?.[1])
-      .filter(Boolean)
+      .filter((name) => name.endsWith(YAML_FILE))
+      .map((name) => name.slice(0, -YAML_FILE.length))
+      .map((stem) => ({ stem, id: OccurrenceId.tryParse(stem, { seriesId: ids.seriesId }) }))
+      .filter(({ stem, id }) => id && id.sequence === 0 && id.legacyPlanId() === stem)
+      .map(({ id }) => id.date)
       .sort();
     const result = [];
     for (const date of dates) {

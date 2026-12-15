@@ -3,11 +3,26 @@ import { itemAction } from '../../portable/planEdits.mjs';
 import { weekOf } from '../domain/calendar.mjs';
 import { resolveParticipants } from './resolveParticipants.mjs';
 import { formatMeetingLabel } from '../../portable/labels.mjs';
-import { launchPlanId } from '../domain/planIdentity.mjs';
+import { AgendaContentId, OccurrenceId } from '../domain/ids.mjs';
 
 const WRITTEN_LIST = 'agenda-plan/v2';
 
 const fail = (code, message) => { throw Object.assign(new Error(message), {code}); };
+
+/**
+ * The plan id a launch reference and its scope carry: a written list's
+ * series-qualified occurrence id (`<series>.occ-<date>`), a weekly plan's own id.
+ */
+function launchPlanId(plan) {
+  if (plan.schema !== WRITTEN_LIST) return plan.plan_id;
+  return OccurrenceId.of(plan.series_id, plan.meeting_on).legacyScopeId();
+}
+
+/** Where a launch returns to: the list's content id. */
+function listContentId(plan) {
+  if (plan.schema !== WRITTEN_LIST) return AgendaContentId.forPlan(plan.series_id, plan.plan_id).toString();
+  return AgendaContentId.forOccurrence(OccurrenceId.of(plan.series_id, plan.meeting_on)).toString();
+}
 
 /** Authorizes retained scope separately from live source resolution. */
 export class AgendaParticipantContextProvider {
@@ -88,18 +103,18 @@ export class AgendaParticipantContextProvider {
       key:entry.id,
       participant_id:entry.runtimeId,
       identity:entry.person ? {kind:entry.person.kind, id:entry.person.id} :
-        {kind:'anonymous', scope_id:launchPlanId(plan) ?? plan.plan_id, slot_id:entry.id},
+        {kind:'anonymous', scope_id:launchPlanId(plan), slot_id:entry.id},
       display:entry.display,
     }));
     const selector = binding.participants.mode === 'plan' ?
       {schema:'participant-selector/v1', mode:'all'} :
       {schema:'participant-selector/v1', mode:'explicit', keys:binding.participants.ids};
-    const returnTo = {kind:'content', content_id:`agenda:${plan.series_id}/plans/${plan.plan_id}`, item_uid:item.uid};
+    const returnTo = {kind:'content', content_id:listContentId(plan), item_uid:item.uid};
     const provenance = {
       household_id:plan.household_id, series_id:plan.series_id, plan_id:plan.plan_id,
       item_uid:item.uid, source_revision:plan.revision, item:structuredClone(item),
     };
-    const scope = {provider:'agenda', id:launchPlanId(plan) ?? plan.plan_id, revision:plan.revision};
+    const scope = {provider:'agenda', id:launchPlanId(plan), revision:plan.revision};
     return {sourceRevision:plan.revision, scope,
       roster, selector, action:binding.action, target, consumer:binding.consumer,
       settings:binding.settings, returnTo, sourceLabel:sourceLabel(plan), provenance};
