@@ -11,11 +11,14 @@ export const RETRY_DELAYS_MS = [2_000, 5_000, 15_000, 30_000];
 
 const PATH = `${BRIDGE_API}/exposure`;
 
-/** A failure worth retrying: the network, or the server, not the request. */
+/**
+ * A failure worth retrying: the network (DaysideAPI marks it transient), the
+ * server (5xx), a timeout (408) or a rate limit (429). Anything else,
+ * including an error with no status, is final.
+ */
 export function isTransient(error) {
-  if (error?.transient) return true;
   const status = error?.status;
-  return typeof status !== 'number' || status >= 500;
+  return error?.transient === true || status >= 500 || status === 408 || status === 429;
 }
 
 function refusalMessage(error) {
@@ -35,9 +38,12 @@ function refusalMessage(error) {
  * - A failure that may pass (network, 5xx) keeps the edits on screen and
  *   retries with backoff, and again on the next change.
  * - While anything is unsaved the admin unsaved-changes guard is armed, so
- *   closing the tab asks first. When the page goes away (unmount, or the
- *   browser's `pagehide`) unsaved edits are sent with `keepalive`. The
- *   browser may still drop that last request; nothing here can confirm it.
+ *   closing the tab asks first.
+ * - Leaving (unmount, or the browser's `pagehide`) stops all retries and
+ *   follow-up saves. Unsaved edits are sent once with `keepalive`: on
+ *   `pagehide` at once; on unmount after any save still on its way lands,
+ *   so an older body can never land last. The browser may still drop that
+ *   last request; nothing here can confirm it.
  *
  * @returns {{exposure, change: (update: (current) => next) => void, status: string}}
  */
@@ -52,6 +58,8 @@ export function useExposureAutosave(loaded, { onSaved } = {}) {
   const timer = useRef(null);
   const failures = useRef(0);
   const mounted = useRef(true);
+  const leaving = useRef(false);
+  const flushAfterSend = useRef(false);
   const onSavedRef = useRef(onSaved);
   onSavedRef.current = onSaved;
 
@@ -83,6 +91,13 @@ export function useExposureAutosave(loaded, { onSaved } = {}) {
     timer.current = setTimeout(() => runRef.current(), delay);
   };
 
+  /** The edits on screen, once, on a request the browser keeps alive past the page. */
+  const sendKeepalive = () => {
+    clearTimer();
+    savedEdit.current = edits.current;
+    DaysideAPI(PATH, exposureBody(current.current), 'PUT', { keepalive: true }).catch(() => {});
+  };
+
   const fail = (error) => {
     if (isTransient(error)) {
       const delay = RETRY_DELAYS_MS[Math.min(failures.current, RETRY_DELAYS_MS.length - 1)];
@@ -101,6 +116,7 @@ export function useExposureAutosave(loaded, { onSaved } = {}) {
 
   runRef.current = async () => {
     timer.current = null;
+    if (leaving.current) return;
     // A save already on its way picks up these edits when it returns.
     if (sendingEdit.current !== null) return;
     const edit = edits.current;
@@ -114,6 +130,12 @@ export function useExposureAutosave(loaded, { onSaved } = {}) {
       failure = error;
     }
     sendingEdit.current = null;
+    if (leaving.current) {
+      if (!failure) onSavedRef.current?.();
+      if (flushAfterSend.current && edit !== edits.current) sendKeepalive();
+      flushAfterSend.current = false;
+      return;
+    }
     if (failure) {
       fail(failure);
       return;
@@ -138,24 +160,39 @@ export function useExposureAutosave(loaded, { onSaved } = {}) {
     schedule(SAVE_DELAY_MS);
   }, [show, setStatus]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Unsaved edits leave with the page, on a request the browser keeps alive.
-  const flushOnLeave = useCallback(() => {
-    const unsent = edits.current !== savedEdit.current && sendingEdit.current !== edits.current;
-    if (!unsent || !current.current) return;
+  /**
+   * Unsaved edits leave with the page. `immediate` (pagehide) sends now; an
+   * unmount waits for a save still on its way, then sends what is newer.
+   */
+  const leave = useCallback((immediate) => {
+    leaving.current = true;
     clearTimer();
-    savedEdit.current = edits.current;
-    DaysideAPI(PATH, exposureBody(current.current), 'PUT', { keepalive: true }).catch(() => {});
-  }, []);
+    if (!current.current || edits.current === savedEdit.current) return;
+    if (sendingEdit.current !== null) {
+      if (sendingEdit.current === edits.current) return;
+      if (!immediate) {
+        flushAfterSend.current = true;
+        return;
+      }
+    }
+    sendKeepalive();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     mounted.current = true;
-    window.addEventListener('pagehide', flushOnLeave);
+    leaving.current = false;
+    const onPageHide = () => leave(true);
+    // A page restored from the back-forward cache is live again.
+    const onPageShow = (event) => { if (event.persisted) leaving.current = false; };
+    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('pageshow', onPageShow);
     return () => {
       mounted.current = false;
-      window.removeEventListener('pagehide', flushOnLeave);
-      flushOnLeave();
+      window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('pageshow', onPageShow);
+      leave(false);
     };
-  }, [flushOnLeave]);
+  }, [leave]);
 
   useUnsavedGuard(['pending', 'saving', 'retrying'].includes(status), { label: 'home-assistant-exposure' });
 

@@ -426,6 +426,62 @@ describe('HomeAssistantBridge', () => {
       expect(guard).toHaveBeenLastCalledWith(false, expect.anything());
     });
 
+    const holdPuts = () => {
+      const answers = [];
+      api.mockImplementation((path, body, method, options) => {
+        if (method !== 'PUT' || options?.keepalive) return Promise.resolve(body);
+        return new Promise((resolve, reject) => answers.push({ resolve: () => resolve(body), reject }));
+      });
+      return answers;
+    };
+
+    it('stops for good when a save still on its way at close fails', async () => {
+      const answers = holdPuts();
+      const view = renderPage();
+      expand('Homework done');
+      toggleAvery();
+      await step(SAVE_DELAY_MS);
+      expect(puts()).toHaveLength(1);
+      view.unmount();
+      await act(async () => { answers[0].reject(Object.assign(new Error('offline'), { transient: true })); });
+      await act(async () => { await vi.runAllTimersAsync(); });
+      expect(puts()).toHaveLength(1);
+      expect(notifyFailure).not.toHaveBeenCalled();
+    });
+
+    it('sends newer edits once, with keepalive, after the save on its way at close lands', async () => {
+      const answers = holdPuts();
+      const view = renderPage();
+      expand('Homework done');
+      toggleAvery();
+      await step(SAVE_DELAY_MS);
+      toggleBlake();
+      view.unmount();
+      expect(puts()).toHaveLength(1);
+      await act(async () => { answers[0].resolve(); });
+      await step(0);
+      expect(puts()).toHaveLength(2);
+      expect(puts()[1][1].gates).toHaveLength(2);
+      expect(puts()[1][3]).toEqual({ keepalive: true });
+      await act(async () => { await vi.runAllTimersAsync(); });
+      expect(puts()).toHaveLength(2);
+    });
+
+    it('undoes a change whose save failed for no stated reason, and does not retry', async () => {
+      api.mockImplementation(async (path, body, method) => {
+        if (method === 'PUT') throw new Error('Unreadable response');
+        return body;
+      });
+      renderPage();
+      expand('Homework done');
+      toggleAvery();
+      await step(SAVE_DELAY_MS);
+      expect(screen.getByRole('switch', { name: 'Show Homework done for Avery' })).not.toBeChecked();
+      expect(notifyFailure).toHaveBeenCalledWith(expect.objectContaining({ title: 'Change undone' }));
+      await step(RETRY_DELAYS_MS.reduce((sum, ms) => sum + ms, 0));
+      expect(puts()).toHaveLength(1);
+    });
+
     it('arms the unsaved guard from the first change until the save lands', async () => {
       renderPage();
       expand('Homework done');
@@ -500,7 +556,8 @@ describe('HomeAssistantBridge', () => {
     renderPage();
     fireEvent.click(screen.getByRole('button', { name: 'Create pairing code' }));
     const live = await screen.findByRole('status');
-    expect(live).toHaveTextContent(/^K7Q2-M9XD$/);
+    expect(live).toHaveTextContent(/^$/);
+    await waitFor(() => expect(live).toHaveTextContent(/^K7Q2-M9XD$/));
     expect(within(live).queryByText(/Expires/)).toBeNull();
   });
 });

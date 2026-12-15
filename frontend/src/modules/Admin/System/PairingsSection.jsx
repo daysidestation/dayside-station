@@ -41,6 +41,13 @@ function PairingCode({ code, expiresAt, onExpired }) {
     const tick = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(tick);
   }, []);
+  // The live region is on the page empty first and filled a tick later:
+  // a screen reader announces a change to a region, not a region born full.
+  const [announced, setAnnounced] = useState('');
+  useEffect(() => {
+    const fill = setTimeout(() => setAnnounced(code), 0);
+    return () => clearTimeout(fill);
+  }, [code]);
   const left = expiresAt - now;
   useEffect(() => {
     if (left <= 0) onExpired();
@@ -48,7 +55,7 @@ function PairingCode({ code, expiresAt, onExpired }) {
   return (
     <div className="ha-bridge__code">
       {/* Only the code is announced, once; the countdown ticks outside the live region. */}
-      <span className="ha-bridge__code-value" role="status">{code}</span>
+      <span className="ha-bridge__code-value" role="status">{announced}</span>
       <CopyButton value={code}>
         {({ copied, copy }) => (
           <Tooltip label={copied ? 'Copied' : 'Copy'}>
