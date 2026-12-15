@@ -24,6 +24,12 @@ const STATUS_BY_CODE = Object.freeze({
   DRILL_REFUSED_GAME_ON_SCREEN: 409,
   DRILL_REFUSED_CHILD_ACTIVE: 409,
   DRILL_NO_IDLE_RULE: 409,
+  // The piano power drill's own refusals: no plug or no supervisor here, a drill or a
+  // repair already running, the piano switched off at its own switch.
+  DRILL_UNAVAILABLE: 409,
+  DRILL_BUSY: 409,
+  DRILL_PIANO_OFF: 409,
+  DRILL_POWER_UNKNOWN: 503,
   // Whether anyone is there could not be read (the log store is down): try again later.
   DRILL_IDLE_UNKNOWN: 503,
 });
@@ -39,6 +45,7 @@ const SAFE_MESSAGE_BY_CODE = Object.freeze({
   DAYLIGHT_ANDROID_DEPENDENCY_FAILED: 'The kiosk answered, and something it depends on (a page or a download) failed.',
   DAYLIGHT_ANDROID_DEVICE_TIMEOUT: 'The kiosk answered, and gave up waiting on a page or a download.',
   DRILL_IDLE_UNKNOWN: 'The drill was refused: whether anyone is using the device could not be read.',
+  DRILL_POWER_UNKNOWN: 'The drill was refused: whether the piano is on could not be read.',
 });
 
 export function createAdminDeviceRemoteRouter({ service, logger = console } = {}) {

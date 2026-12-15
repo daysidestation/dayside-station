@@ -24,6 +24,7 @@ const ACTIONS = [
   'owner-resume',
   'home-lock',
   'drill-kiosk-loss',
+  'drill-piano-power',
 ];
 
 function buildGateway(overrides = {}) {
@@ -334,5 +335,67 @@ describe('DeviceRemoteAdministrationService: the kiosk-loss drill', () => {
     await service.performAction('tablet', 'refresh', {});
     expect(checkDeviceIdle).not.toHaveBeenCalled();
     expect(gateway.executeAction).toHaveBeenCalled();
+  });
+});
+
+describe('DeviceRemoteAdministrationService: the piano power drill', () => {
+  const logger = () => ({ info: vi.fn(), warn: vi.fn() });
+  const idle = { gameOnScreen: false, childActive: false };
+
+  it('runs on the server, never on the device, after asking whether the device is idle', async () => {
+    const gateway = buildGateway();
+    const checkDeviceIdle = vi.fn(async () => idle);
+    const drill = vi.fn(async () => ({ ok: true, drillId: '0a1b2c3d', offMs: 90_000 }));
+    const log = logger();
+    const service = new DeviceRemoteAdministrationService({
+      gateway, checkDeviceIdle, hostActions: { 'drill-piano-power': drill }, logger: log,
+    });
+    const result = await service.performAction('tablet', 'drill-piano-power', {});
+    expect(checkDeviceIdle).toHaveBeenCalledWith('tablet');
+    expect(drill).toHaveBeenCalledWith('tablet');
+    expect(gateway.executeAction).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ ok: true, action: 'drill-piano-power', result: { drillId: '0a1b2c3d', offMs: 90_000 } });
+    expect(log.info).toHaveBeenCalledWith('admin.deviceRemote.action.completed', expect.objectContaining({ action: 'drill-piano-power' }));
+  });
+
+  it('takes no parameters', async () => {
+    const drill = vi.fn();
+    const service = new DeviceRemoteAdministrationService({
+      gateway: buildGateway(), checkDeviceIdle: vi.fn(async () => idle), hostActions: { 'drill-piano-power': drill },
+    });
+    await expectInvalid(service.performAction('tablet', 'drill-piano-power', { offMs: 1 }), 'offMs');
+    expect(drill).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ gameOnScreen: true, childActive: false }, 'DRILL_REFUSED_GAME_ON_SCREEN'],
+    [{ gameOnScreen: false, childActive: true }, 'DRILL_REFUSED_CHILD_ACTIVE'],
+  ])('is idle-only: %j', async (state, code) => {
+    const drill = vi.fn();
+    const service = new DeviceRemoteAdministrationService({
+      gateway: buildGateway(), checkDeviceIdle: vi.fn(async () => state), hostActions: { 'drill-piano-power': drill }, logger: logger(),
+    });
+    await expect(service.performAction('tablet', 'drill-piano-power', {})).rejects.toMatchObject({ code });
+    expect(drill).not.toHaveBeenCalled();
+  });
+
+  it('passes on the drill\'s own refusal as a conflict with its code and words', async () => {
+    const log = logger();
+    const service = new DeviceRemoteAdministrationService({
+      gateway: buildGateway(),
+      checkDeviceIdle: vi.fn(async () => idle),
+      hostActions: { 'drill-piano-power': vi.fn(async () => ({ ok: false, code: 'DRILL_PIANO_OFF', message: 'The piano is off.' })) },
+      logger: log,
+    });
+    await expect(service.performAction('tablet', 'drill-piano-power', {}))
+      .rejects.toMatchObject({ name: 'ConflictError', code: 'DRILL_PIANO_OFF', message: 'The piano is off.' });
+    expect(log.warn).toHaveBeenCalledWith('admin.deviceRemote.drill.refused', expect.objectContaining({ deviceId: 'tablet', code: 'DRILL_PIANO_OFF' }));
+  });
+
+  it('is refused where no server runs it, and never sent to the device', async () => {
+    const gateway = buildGateway();
+    const service = new DeviceRemoteAdministrationService({ gateway, checkDeviceIdle: vi.fn(async () => idle), logger: logger() });
+    await expect(service.performAction('tablet', 'drill-piano-power', {})).rejects.toMatchObject({ code: 'DRILL_UNAVAILABLE' });
+    expect(gateway.executeAction).not.toHaveBeenCalled();
   });
 });

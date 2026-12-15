@@ -49,6 +49,26 @@ and is refused. Refusals: `409 DRILL_REFUSED_GAME_ON_SCREEN`,
 `503 DRILL_IDLE_UNKNOWN` when the rule cannot be read (it fails closed). The device
 then applies its own checks (`409 DAYLIGHT_ANDROID_CONFLICT` with its word).
 
+### The piano power drill (`drill-piano-power`)
+
+An API-only action (no button) that the server runs itself; nothing is sent to the
+device. The piano bridge supervisor cuts the piano's smart plug for 90 s and turns it
+back on, so the piano really drops off the MIDI adapter's USB and really boots again.
+The tablet's piano doctor then meets a real power-on with nobody at the switch. 90 s is
+longer than the doctor's minute between checks, so it sees the piano gone and back.
+Nothing else is held or silenced: the doctor and the ladders do what they do for a
+real power-on.
+
+It is idle-only, by the same rule as the kiosk-loss drill. It is also refused when the
+piano is switched off at its own switch (the plug cannot switch it on:
+`409 DRILL_PIANO_OFF`), when its power cannot be read (`503 DRILL_POWER_UNKNOWN`),
+while a drill or a ladder repair is running, or the tablet sees the piano in use (keys since the doctor's last check, a take playing), mid-repair or not reading `ok` (`409 DRILL_BUSY`); while it runs, the ladders stand aside, and where there is no
+supervisor or plug, or for any device but the piano's (`409 DRILL_UNAVAILABLE`). The
+answer comes at once with `{ drillId, offMs }`; the cycle runs on. Log lines:
+`piano.drill.power.started` and `piano.drill.power.result` (with the `drillId`), or
+`piano.drill.power.refused`. A plug that does not come back on logs
+`piano.link.instrument-unpowered` and pages, as the ladder's own plug rung does.
+
 ### Native-home devices
 
 - **Lock tile.** The tile reads the home's lock (`GET /home`) instead of the web
