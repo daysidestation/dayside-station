@@ -58,7 +58,9 @@ shapes, behavior model).
 ## Bluetooth telemetry candidate
 
 The opt-in `freematics-oneplus-b-ble` PlatformIO target adds a local BLE
-peripheral named **Dayside OBD Relay**. It uses the existing sampled vehicle
+peripheral named **Dayside Station OBD Relay** (boards flashed before 2026-12-14
+advertise **Daylight OBD Relay** until they are flashed again; nothing matches on the
+name, the phone finds the relay by its service UUID). It uses the existing sampled vehicle
 data. It adds no OBD commands and sends no location, VIN, or readings in
 advertisements. Connections do not inhibit the existing standby timer.
 The phone is the BLE central. Android Auto projection itself does not pair

@@ -19,7 +19,7 @@ Reconnect reconnect;
 } // namespace
 
 void startBleRelay() {
-  BLEDevice::init("Daylight OBD Relay");
+  BLEDevice::init("Dayside Station OBD Relay");  // 25 chars: the scan response holds at most 29
   BLEDevice::setEncryptionLevel(ESP_BLE_SEC_ENCRYPT);
   BLESecurity security;
   security.setAuthenticationMode(ESP_LE_AUTH_BOND);

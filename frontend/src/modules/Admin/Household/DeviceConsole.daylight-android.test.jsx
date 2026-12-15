@@ -81,7 +81,7 @@ describe('kiosk console for a device on the Android kiosk app', () => {
     renderConsole();
     expect(await screen.findByText('Kiosk · kiosk.test:8780')).toBeTruthy();
     expect(screen.getByText(/^Kiosk settings \(/)).toBeTruthy();
-    expect(screen.getByText(/Reboot is sent through the Dayside app/)).toBeTruthy();
+    expect(screen.getByText(/Reboot is sent through the Dayside Station app/)).toBeTruthy();
     expect(screen.queryByText(/Fully/)).toBeNull();
   });
 
@@ -128,7 +128,7 @@ describe('console for a native-home tablet', () => {
     summary: {
       model: 'SM-T590', androidVersion: '10', appVersion: '0.2-tablet.47', screenOn: true,
       kioskLocked: null, lockState: 'Open for Dad', lockDetail: 'lock not confirmed',
-      foregroundPackage: 'Dayside · Phone screens', orientation: 'landscape', resolution: '1920x1200',
+      foregroundPackage: 'Dayside Station · Phone screens', orientation: 'landscape', resolution: '1920x1200',
       ipAddress: '10.0.0.170', wifiSignal: 4, ssid: null,
     },
     capabilities: { actions: ['screen-on', 'screen-off', 'set-brightness', 'restart-app', 'set-volume', 'speak', 'reboot', 'owner-release', 'owner-resume', 'home-lock'] },
@@ -141,7 +141,7 @@ describe('console for a native-home tablet', () => {
     expect(await screen.findByText('Open for Dad')).toBeTruthy();
     expect(screen.getByText('lock not confirmed')).toBeTruthy();
     expect(screen.queryByText('Unlocked')).toBeNull();
-    expect(screen.getByText('Dayside · Phone screens')).toBeTruthy();
+    expect(screen.getByText('Dayside Station · Phone screens')).toBeTruthy();
     expect(screen.getByText(/orientation landscape/)).toBeTruthy();
     expect(screen.getByText(/Android 10/)).toBeTruthy();
     expect(screen.getByText('Connected')).toBeTruthy();

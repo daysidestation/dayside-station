@@ -15,7 +15,7 @@ describe('MediaDownloadService', () => {
     const service = new MediaDownloadService({
       videoSourceGateway: {
         fetchChannelMetadata: vi.fn(async () => ({
-          title: 'News', description: 'Daily news', uploader: 'Daylight', thumbnailUrl: 'https://example.test/show.jpg',
+          title: 'News', description: 'Daily news', uploader: 'Example Channel', thumbnailUrl: 'https://example.test/show.jpg',
         })),
       },
       newsMediaStore,
@@ -31,7 +31,7 @@ describe('MediaDownloadService', () => {
       thumbnailRelPath: 'media/video/news/news/show.jpg',
     });
     expect(newsMediaStore.saveMetadata).toHaveBeenCalledWith('news', {
-      title: 'News', description: 'Daily news', uploader: 'Daylight', thumbnailUrl: 'https://example.test/show.jpg',
+      title: 'News', description: 'Daily news', uploader: 'Example Channel', thumbnailUrl: 'https://example.test/show.jpg',
     });
     expect(downloadThumbnail).toHaveBeenCalledWith('https://example.test/show.jpg', 'news');
     expect(newsMediaStore.publicReferences).toHaveBeenCalledWith('news', { thumbnail: true });

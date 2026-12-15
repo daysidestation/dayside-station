@@ -196,7 +196,7 @@ describe('EventAggregationService', () => {
               date_created: '1767165871221',
               taxonomy: {
                 '5887321': 'Personal Projects',
-                '12120791': 'Daylight Station',
+                '12120791': 'Dayside Station',
               },
             },
           ],

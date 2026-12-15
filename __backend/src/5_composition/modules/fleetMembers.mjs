@@ -78,7 +78,7 @@ export function createFleetStatus({ eventBus, playbackHubContainer, haGateway, d
           { label: 'System', value: `${os.type()} ${os.release()} (${os.arch()})` },
         ];
       } },
-    { id: 'app', name: 'Dayside app', kind: 'app',
+    { id: 'app', name: 'Dayside Station app', kind: 'app',
       read: (now) => {
         const { commit } = build.summary();
         return { state: 'online', lastSeenAt: now,
