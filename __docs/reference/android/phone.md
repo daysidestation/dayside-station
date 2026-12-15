@@ -3605,10 +3605,13 @@ One screen, `BrowseActivity` (not exported), in three modes:
   the count line only ("13 episodes · 5 h"), not repeated in the header. A video level waits at
   most a few seconds for home when the phone knows it has no network, then says Needs a connection.
   The Play button on a film's or episode's page is the app's accent, lifted until it stands 3:1 off the page. The level is long: a
-  2,800-title library pages 50 at a time, and the A–Z strip works over the rows loaded so far. A season is asked with the
-  `expand` modifier (`GET /api/v1/list/plex/<season>/expand?take=&skip=`, as the media web
-  app does): without it the list route wraps a season as one show item
-  (`__capabilities/content-catalog/server/api/list.mjs`), so it would list itself. A movie is a
+  2,800-title library pages 50 at a time, and the A–Z strip works over the rows loaded so far. Every list the payload reads
+  is asked with the `expand` modifier (`GET /api/v1/list/<source>/<id>/expand?take=&skip=`, as
+  the media web app does; `BackendMediaApi.list`): without it the list route wraps a Plex season
+  or a playlist as one show item of itself (`__capabilities/content-catalog/server/api/list.mjs`,
+  kept for the TV menus), and a season reached from any level, not only the Shows pages, listed
+  itself and drilled into itself for ever (2026-12-15, Slow TV). As a guard, a level's child with
+  the level's own id is never a row (`BrowseTree.listsItself`). A movie is a
   leaf with no container (playing it never queues its library); an episode is a leaf inside
   its season (`p:<episode>|<season>`), so Play queues the season and starts at the episode.
   Paging is the audio levels' (50 a page, **More**, the A–Z strip from 40 rows), read from

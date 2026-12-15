@@ -1272,12 +1272,12 @@ public class MediaServiceCapabilityTest {
         assertEquals("the same level without a video kind (the car) drops the film", 0, audio.getJSONArray("items").length());
     }
 
-    @Test public void aSeasonIsAskedWithExpandSoItsEpisodesComeBack() throws Exception {
-        api.responses.put("listExpanded plex:301 50 0", "{\"total\":1,\"items\":[{\"id\":\"plex:401\",\"title\":\"First Episode\",\"itemType\":\"leaf\","
+    @Test public void aSeasonListsItsEpisodes() throws Exception {
+        api.responses.put("list plex:301 50 0", "{\"total\":1,\"items\":[{\"id\":\"plex:401\",\"title\":\"First Episode\",\"itemType\":\"leaf\","
                 + "\"type\":\"episode\",\"parentIndex\":1,\"itemIndex\":1,\"duration\":2520,\"play\":{\"contentId\":\"plex:401\"}}]}");
         JSONObject r = cap.call(new JSONObject().put("op", "browse").put("parent", "c:plex:301").put("kind", "season")).body;
         assertEquals("p:plex:401|plex:301", r.getJSONArray("items").getJSONObject(0).getString("id"));
-        assertTrue(api.calls.contains("listExpanded plex:301 50 0"));
+        assertTrue(api.calls.contains("list plex:301 50 0"));
         api.responses.put("list plex:200 50 0", "{\"total\":1,\"items\":[{\"id\":\"plex:301\",\"title\":\"Season 1\",\"itemType\":\"container\",\"type\":\"season\",\"itemIndex\":1,\"childCount\":12}]}");
         JSONObject show = cap.call(new JSONObject().put("op", "browse").put("parent", "c:plex:200").put("kind", "show")).body;
         assertEquals("12 episodes", show.getJSONArray("items").getJSONObject(0).getString("subtitle"));
@@ -1528,7 +1528,7 @@ public class MediaServiceCapabilityTest {
         api.responses.put("queue plex:700", "{\"items\":[" + realAudioOnly(701, 1) + "," + realAudioOnly(702, 2) + "," + realAudioOnly(703, 3) + "]}");
         api.responses.put("list plex:library/sections/4/all 50 0", "{\"total\":1,\"items\":[{\"id\":\"plex:200\",\"title\":\"Sample Show\",\"itemType\":\"container\",\"type\":\"show\"}]}");
         api.responses.put("list plex:200 50 0", "{\"total\":1,\"items\":[{\"id\":\"plex:700\",\"title\":\"Season 2\",\"itemType\":\"container\",\"type\":\"season\",\"itemIndex\":2,\"childCount\":3}]}");
-        api.responses.put("listExpanded plex:700 50 0", "{\"total\":3,\"items\":["
+        api.responses.put("list plex:700 50 0", "{\"total\":3,\"items\":["
                 + "{\"id\":\"plex:701\",\"title\":\"Episode 1\",\"itemType\":\"leaf\",\"type\":\"episode\",\"parentIndex\":2,\"itemIndex\":1},"
                 + "{\"id\":\"plex:702\",\"title\":\"Episode 2\",\"itemType\":\"leaf\",\"type\":\"episode\",\"parentIndex\":2,\"itemIndex\":2}]}");
     }

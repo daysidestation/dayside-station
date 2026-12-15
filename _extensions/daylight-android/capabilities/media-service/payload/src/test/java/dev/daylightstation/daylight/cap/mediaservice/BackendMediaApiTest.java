@@ -43,6 +43,12 @@ public class BackendMediaApiTest {
         assertEquals("https://kiosk.example/api/v1/content/query/search?text=miles+%26+davis%2F..%2Fx%3Fy%3D1%23z&take=50&source=plex", gets.get(0));
     }
 
+    /** Every list is asked with /expand: without it a season or a playlist answers as one item, itself. */
+    @Test public void aListIsAlwaysAskedExpanded() throws Exception {
+        api.list("plex:696308", 50, 100);
+        assertEquals("https://kiosk.example/api/v1/list/plex/696308/expand?take=50&skip=100", gets.get(0));
+    }
+
     @Test public void thePlayRequestDisablesResumeOnlyWhenAsked() throws Exception {
         api.play("plex:99", true);
         api.play("plex:99", false);

@@ -83,7 +83,7 @@ final class BrowseTree {
             JSONObject item = items.optJSONObject(i);
             if (item == null) continue;
             String id = Json.str(item, "id");
-            if (!ContentId.valid(id)) continue;
+            if (!ContentId.valid(id) || listsItself(id, parentContentId)) continue;
             String title = Json.first(Json.str(item, "title"), Json.str(item, "label"));
             if (title.isEmpty()) continue;
             String subtitle = Json.first(Json.str(item, "artist"), Json.str(item, "grandparentTitle"), Json.str(item, "parentTitle"));
@@ -101,6 +101,14 @@ final class BrowseTree {
         }
         int total = response != null && response.opt("total") instanceof Number ? response.optInt("total", -1) : -1;
         return new Level(out, received, total);
+    }
+
+    /**
+     * A child that is the level itself (a season or playlist home wrapped as one item of itself): never a row,
+     * or its tap opens the same level again, for ever.
+     */
+    static boolean listsItself(String childContentId, String parentContentId) {
+        return parentContentId != null && !parentContentId.isEmpty() && parentContentId.equals(childContentId);
     }
 
     /**
@@ -122,7 +130,7 @@ final class BrowseTree {
             String id = Json.str(item, "id");
             String title = Json.first(Json.str(item, "title"), Json.str(item, "label"));
             String kind = VideoRows.kindOf(item);
-            if (!ContentId.valid(id) || title.isEmpty() || kind == null) continue;
+            if (!ContentId.valid(id) || title.isEmpty() || kind == null || listsItself(id, parentContentId)) continue;
             boolean container = "show".equals(kind) || "season".equals(kind);
             String line = VideoRows.line(kind, item);
             String art = art(backend, Json.str(item, "thumbnail"));

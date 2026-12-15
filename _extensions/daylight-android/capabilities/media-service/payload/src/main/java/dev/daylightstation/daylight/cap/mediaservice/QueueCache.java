@@ -138,7 +138,6 @@ final class QueueCache implements MediaApi {
     // ── everything else goes to home unchanged ─────────────────────────────
     @Override public JSONObject rootList() throws Exception { return home.rootList(); }
     @Override public JSONObject list(String contentId, int take, int skip) throws Exception { return home.list(contentId, take, skip); }
-    @Override public JSONObject listExpanded(String contentId, int take, int skip) throws Exception { return home.listExpanded(contentId, take, skip); }
     @Override public JSONObject mediaSourceCheck(String contentId) throws Exception { return home.mediaSourceCheck(contentId); }
     @Override public void releaseStream(String streamSessionId, String contentId) throws Exception { home.releaseStream(streamSessionId, contentId); }
     @Override public JSONObject carryOn(int limit) throws Exception { return home.carryOn(limit); }

@@ -1288,7 +1288,7 @@ public final class MediaServiceCapability implements Capability {
 
     private List<MediaNode> loadVideo(MediaId id, String levelKind, int pageSize) throws Exception {
         try {
-            JSONObject answer = "season".equals(levelKind) ? api.listExpanded(id.contentId, pageSize, id.skip) : listOrShelf(id.contentId, pageSize, id.skip);
+            JSONObject answer = listOrShelf(id.contentId, pageSize, id.skip);
             List<MediaNode> nodes = BrowseTree.paged(BrowseTree.fromVideoList(answer, id.contentId, levelKind, backend), id.contentId, id.skip, pageSize);
             health.answered();
             videoIds.note(id.contentId);

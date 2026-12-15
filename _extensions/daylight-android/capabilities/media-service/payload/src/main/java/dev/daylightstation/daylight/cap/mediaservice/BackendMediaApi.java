@@ -22,11 +22,12 @@ final class BackendMediaApi implements MediaApi {
 
     @Override public JSONObject rootList() throws Exception { return get("audio browse", "/api/v1/queue/catalog/audio-browse?profile=audio-only"); }
 
+    /**
+     * Always with {@code /expand}: without it the list route answers a Plex season or a playlist as ONE "show"
+     * item, itself (list.mjs's season-as-show and playlist-as-show wrapping, kept for the TV menus), and a level
+     * that lists itself drills into itself forever (2026-12-15: Slow TV, show, Season 1, Season 1, ...).
+     */
     @Override public JSONObject list(String contentId, int take, int skip) throws Exception {
-        return get("list", ContentPath.of("list", contentId) + "?take=" + take + "&skip=" + skip);
-    }
-
-    @Override public JSONObject listExpanded(String contentId, int take, int skip) throws Exception {
         return get("list", ContentPath.of("list", contentId) + "/expand?take=" + take + "&skip=" + skip);
     }
 

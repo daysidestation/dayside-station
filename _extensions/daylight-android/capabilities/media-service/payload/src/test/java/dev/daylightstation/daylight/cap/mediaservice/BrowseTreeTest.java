@@ -70,6 +70,18 @@ public class BrowseTreeTest {
         assertNull("a JSON null is not the string \"null\"", track.artUrl);
     }
 
+    /** A season home wraps as one "show" item of itself is no row: its tap would open the same level for ever. */
+    @Test public void aLevelThatListsItselfOffersNoRowOfItself() throws Exception {
+        JSONObject wrapped = new JSONObject("{\"total\":1,\"items\":[{\"id\":\"plex:696308\",\"title\":\"Season 1\","
+                + "\"itemType\":\"container\",\"type\":\"show\",\"childCount\":1}]}");
+        assertTrue(BrowseTree.fromList(wrapped, "plex:696308", backend).nodes.isEmpty());
+        assertTrue(BrowseTree.fromVideoList(wrapped, "plex:696308", "season", backend).nodes.isEmpty());
+        // Under another parent the same item is an ordinary row.
+        assertEquals("c:plex:696308", BrowseTree.fromList(wrapped, "plex:696307", backend).nodes.get(0).id);
+        assertFalse(BrowseTree.listsItself("plex:1", null));
+        assertTrue(BrowseTree.listsItself("plex:1", "plex:1"));
+    }
+
     /** The list route turns a string of digits into a number, a title among them. */
     @Test public void aTitleThatArrivesAsANumberIsStillATitle() throws Exception {
         JSONObject response = new JSONObject("{\"items\":[{\"id\":\"plex:10\",\"title\":1984,\"itemType\":\"container\"}]}");

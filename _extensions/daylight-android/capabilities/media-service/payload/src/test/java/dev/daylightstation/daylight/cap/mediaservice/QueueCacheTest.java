@@ -120,8 +120,7 @@ public class QueueCacheTest {
         final List<String> seen = new ArrayList<>();
         MediaApi home = new MediaApi() {
             @Override public JSONObject rootList() { return null; }
-            @Override public JSONObject list(String c, int t, int s) { return null; }
-            @Override public JSONObject listExpanded(String c, int t, int s) { seen.add("listExpanded"); return new JSONObject(); }
+            @Override public JSONObject list(String c, int t, int s) { seen.add("list"); return new JSONObject(); }
             @Override public JSONObject recent(int l) { return null; }
             @Override public JSONObject audioSources() { return null; }
             @Override public JSONObject audioLists(String s, int c) { return null; }
@@ -135,11 +134,11 @@ public class QueueCacheTest {
             @Override public ShareReply shareRetry(String j, String t) { seen.add("shareRetry"); return new ShareReply(200, "{}"); }
         };
         QueueCache c = new QueueCache(home, Files.createTempDirectory("queue-cache").toFile(), later::add, () -> now);
-        c.listExpanded("plex:1", 10, 0);
+        c.list("plex:1", 10, 0);
         c.carryOn(5);
         c.continueListening(5);
         c.shareStatus("s0123456789ab");
         c.shareRetry("s0123456789ab", null);
-        assertEquals(java.util.Arrays.asList("listExpanded", "carryOn", "continueListening", "shareStatus", "shareRetry"), seen);
+        assertEquals(java.util.Arrays.asList("list", "carryOn", "continueListening", "shareStatus", "shareRetry"), seen);
     }
 }
