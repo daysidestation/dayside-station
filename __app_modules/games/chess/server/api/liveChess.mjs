@@ -1,0 +1,53 @@
+import express from 'express';
+import { asyncHandler } from '#system/http/middleware/index.mjs';
+import { sendInternalError } from '#api/utils/internalError.mjs';
+
+/**
+ * Live chess between the piano and the tablet, mounted under the chess router
+ * at `/live` (so `/api/v1/piano-games/chess/live`).
+ *
+ *   GET  /            → { games }   offered, being played, or ended a moment ago
+ *   GET  /:id         → { game }
+ *   POST /            → { game }    the piano offers ({ host, deviceId }) or re-hosts ({ restore })
+ *   POST /:id/join    → { game }    { player, deviceId }
+ *   POST /:id/move    → { game }    { by, ply, from, to, promotion? }
+ *   POST /:id/presence→ { game }    { by }
+ *   POST /:id/resign  → { game }    { by }
+ *   POST /:id/leave   → { game }    { by }
+ *   POST /:id/end     → { game }    { by } once the partner has been away long enough
+ *
+ * A refusal is 409 `{ error, game }` (the board as it is, for the screen to
+ * catch up), 403 for someone who is not a player, 404 for a game the server
+ * does not have (the piano re-hosts it).
+ */
+export function createLiveChessRouter({ liveChess, logger = null }) {
+  if (!liveChess) throw new Error('createLiveChessRouter requires liveChess');
+  const router = express.Router();
+
+  const run = (action) => asyncHandler(async (req, res) => {
+    try {
+      const game = await action(req);
+      return res.json({ game });
+    } catch (error) {
+      if (error?.code && error.status) {
+        return res.status(error.status).json({ error: error.code, message: error.message, ...(error.game ? { game: error.game } : {}) });
+      }
+      logger?.error?.('chess.live.route-failed', { path: req.path, error: error?.message });
+      return sendInternalError(res, { error: 'live_chess_failed' });
+    }
+  });
+  const body = (req) => req.body || {};
+
+  router.get('/', (req, res) => res.json({ games: liveChess.list() }));
+  router.get('/:id', run((req) => liveChess.get(req.params.id)));
+  router.post('/', run((req) => liveChess.offer(body(req))));
+  router.post('/:id/join', run((req) => liveChess.join(req.params.id, body(req))));
+  router.post('/:id/move', run((req) => liveChess.move(req.params.id, body(req))));
+  router.post('/:id/presence', run((req) => liveChess.presence(req.params.id, body(req))));
+  router.post('/:id/resign', run((req) => liveChess.resign(req.params.id, body(req))));
+  router.post('/:id/leave', run((req) => liveChess.leave(req.params.id, body(req))));
+  router.post('/:id/end', run((req) => liveChess.end(req.params.id, body(req))));
+  return router;
+}
+
+export default createLiveChessRouter;

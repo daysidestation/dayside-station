@@ -51,6 +51,8 @@ const KNOWN_UNCONNECTED_TOPICS = new Set([
   // Consumed by whichever screen is showing an intake item; often none.
   'intake:session',
   ARCADE_SESSIONS_TOPIC,
+  // Live chess (piano vs tablet): the tablet page subscribes only while it is open.
+  'chess-live',
 ]);
 
 /**

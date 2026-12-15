@@ -7,6 +7,9 @@ import { mergeLadderConfig } from "../../portable/ladder.mjs";
 import { createChessRouter } from "../api/chess.mjs";
 import { chessArchiveDayDir } from "../../portable/archivePaths.mjs";
 import { buildChessArchiveFilename } from "../adapters/persistence/ChessRecordNames.mjs";
+import { createLiveChessService } from "../application/LiveChessService.mjs";
+import { EventBusLiveChessAnnouncer } from "../adapters/eventbus/EventBusLiveChessAnnouncer.mjs";
+import { createLiveChessRouter } from "../api/liveChess.mjs";
 
 /**
  * The household chess archive: one file per game, under the day it was
@@ -71,7 +74,31 @@ export function createChessRungLoggedWriters({ configService, dataService, rungL
   };
 }
 
-export function createChessRuntime({configService,dataService,rootLogger,server,rungLog = null,onEvidenceChanged = null}) {
+/** How often the live games are swept (away marks, expired offers, abandoned games). */
+const LIVE_SWEEP_MS = 15_000;
+
+/**
+ * Live chess between the piano and the tablet (LiveChessService), on the house
+ * event bus. `guestBudget` is the piano's game-time budget (open/settle/close/
+ * balance) for the tablet player's seat; `boardGameDay` counts finished games
+ * toward the match gate. Both optional: absent, a live game is simply unmetered.
+ */
+export function createLiveChessRuntime({ eventBus, boardGameDay = null, guestBudget = null, rootLogger, server = null, idFactory = () => crypto.randomUUID().slice(0, 12) }) {
+  const logger = rootLogger.child({ module: 'chess-live' });
+  let service = null;
+  const announcer = eventBus?.broadcast
+    ? new EventBusLiveChessAnnouncer({ eventBus, games: () => service?.list() ?? [], logger })
+    : null;
+  service = createLiveChessService({ announcer, boardGameDay, guestBudget, idFactory, logger });
+  const timer = setInterval(() => {
+    service.sweep().catch((error) => logger.warn?.('chess.live.sweep-failed', { error: error.message }));
+  }, LIVE_SWEEP_MS);
+  timer.unref?.();
+  server?.once?.('close', () => clearInterval(timer));
+  return { service, router: createLiveChessRouter({ liveChess: service, logger }) };
+}
+
+export function createChessRuntime({configService,dataService,rootLogger,server,rungLog = null,onEvidenceChanged = null,eventBus = null}) {
   // Chess: server-side Stockfish behind a worker thread + household/user config layers.
   const chessEngine = createStockfishEngine({ logger: rootLogger.child({ module: 'chess-engine' }) });
   // A SECOND engine, never handicapped, for hints and analysis. Separate from
@@ -102,7 +129,7 @@ export function createChessRuntime({configService,dataService,rootLogger,server,
     logger: rootLogger.child({ module: 'chess-ladder' }),
   });
 
-  return {createRouter({pianoBoardGameDayService,sharedChessCommentary,sharedChessRivalry}) {
+  return {createRouter({pianoBoardGameDayService,sharedChessCommentary,sharedChessRivalry,guestBudget = null}) {
   // The server's copy of each player's unfinished game, so a reload, a cleared
   // localStorage or a deploy mid-game cannot lose it (see resumeSlot.mjs).
   const chessResumeService = createChessResumeService({
@@ -128,6 +155,13 @@ export function createChessRuntime({configService,dataService,rootLogger,server,
     boardGameDayService: pianoBoardGameDayService,
     logger: rootLogger.child({ module: 'chess-api' }),
   });
+
+    // Live chess (piano vs tablet) under /live. Counts toward the board-game
+    // day and game time, never the ladder: it never touches ladderService.
+    const live = createLiveChessRuntime({
+      eventBus, boardGameDay: pianoBoardGameDayService, guestBudget, rootLogger, server,
+    });
+    pianoChessRouter.use('/live', live.router);
 
     return pianoChessRouter;
   }};
