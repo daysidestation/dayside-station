@@ -189,7 +189,7 @@ export async function createMeetingNightRig({
   });
 
   return {
-    dir, repository, ledger, provider, projector, service, codec, launchSource, consumerState: state, occurrenceRepository,
+    dir, repository, ledger, provider, projector, service, codec, launchSource, consumerState: state, occurrenceRepository, content,
     /** Every occurrence a ready launch has marked so far, settled. */
     launchesMarked: () => Promise.all(marking),
     seriesId: SERIES,
