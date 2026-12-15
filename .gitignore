@@ -202,7 +202,11 @@ __sabotage_*.mjs
 # sheets.yml + scales.yml and is not byte-stable anyway (pdfkit stamps a creation
 # date), so committing it would churn on every regeneration.
 /*.pdf
-/.agents
+# Local agent skills stay private, except the ones shipped with the project.
+/.agents/*
+!/.agents/skills/
+/.agents/skills/*
+!/.agents/skills/course-authoring/
 # Committed visual baselines the print-design acceptance sweeps compare against
 # (they write a fresh one and FAIL when it is missing, so it must be tracked).
 # Every other proof render is scratch output.
