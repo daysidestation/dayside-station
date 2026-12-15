@@ -2,45 +2,44 @@ import { ParticipantRef } from '../../../../portable/ParticipantRef.mjs';
 import { changed, rekeyList, rekeyProgramRows } from './peopleReferences.mjs';
 
 const UNNAMED = 'Guest';
+// A directory that hands back one guest whatever the name would loop forever.
+const MAX_CANDIDATES = 1000;
 
-/** Distinct names for nameless seats, in order: `Guest`, `Guest 2`, ... (a repeated name the same way). */
-function namer() {
-  const used = new Map();
-  return (name) => {
-    const base = typeof name === 'string' && name.trim() ? name.trim() : UNNAMED;
-    const count = (used.get(base.toLowerCase()) ?? 0) + 1;
-    used.set(base.toLowerCase(), count);
-    return count === 1 ? base : `${base} ${count}`;
-  };
-}
+const refOf = (person) => `${person.kind}:${person.id}`;
+const personsOf = (entries) => entries.filter((entry) => entry.person).map((entry) => refOf(entry.person));
 
 /**
- * For each anonymous record (`{id, name}`), the named guest it becomes:
- * `{old id -> {id: entry key, person}}`. A guest already among `people`, or an
- * entry key already taken, leaves the seat as it is (noted).
+ * One series' guests, named once for the program and all its open lists: a seat
+ * keeps one guest wherever it appears (by seat id), and a repeated name is
+ * numbered across the whole series (`Guest`, `Guest 2`, ...), never per list.
+ * A candidate whose guest is already someone in scope is passed over, so two
+ * seats never collapse into one guest, nor a seat into an existing person.
  */
-async function guestsFor(seats, { people, ids, guestFor, path, notes }) {
-  const nameOf = namer();
-  const persons = new Set(people.filter((entry) => entry.person).map((entry) => `${entry.person.kind}:${entry.person.id}`));
-  const taken = new Set(ids);
-  const result = {};
-  for (const seat of seats) {
-    const guestId = await guestFor(nameOf(seat.name));
-    const ref = ParticipantRef.of('guest', guestId);
-    const key = ref.entryKey();
-    if (persons.has(ref.toString())) {
-      notes.push({ path, reason: 'identity_taken', fields: { entry: seat.id, ref: ref.toString() } });
-      continue;
-    }
-    if (taken.has(key)) {
-      notes.push({ path, reason: 'id_taken', fields: { entry: seat.id, id: key } });
-      continue;
-    }
-    persons.add(ref.toString());
-    taken.add(key);
-    result[seat.id] = { id: key, person: { kind: ref.kind, id: ref.id } };
-  }
-  return result;
+function seriesNamer(guestFor) {
+  const seatGuests = new Map();
+  const usedNames = new Set();
+  const assignedRefs = new Set();
+  return {
+    of: (seatId) => seatGuests.get(seatId) ?? null,
+    /** The guest for a seat not yet assigned; `scope` = {refs, ids} it must not collide with. */
+    async assign(seat, scope) {
+      if (seatGuests.has(seat.id)) return seatGuests.get(seat.id);
+      const base = typeof seat.name === 'string' && seat.name.trim() ? seat.name.trim() : UNNAMED;
+      for (let count = 1; count <= MAX_CANDIDATES; count += 1) {
+        const name = count === 1 ? base : `${base} ${count}`;
+        if (usedNames.has(name.toLowerCase())) continue;
+        usedNames.add(name.toLowerCase());
+        const ref = ParticipantRef.of('guest', await guestFor(name));
+        const key = ref.entryKey();
+        if (assignedRefs.has(ref.toString()) || scope.refs.has(ref.toString()) || scope.ids.has(key)) continue;
+        assignedRefs.add(ref.toString());
+        const guest = { id: key, person: { kind: ref.kind, id: ref.id } };
+        seatGuests.set(seat.id, guest);
+        return guest;
+      }
+      throw Object.assign(new Error('No distinct guest for a nameless seat'), { code: 'guest_unavailable', field: seat.id });
+    },
+  };
 }
 
 /** What the step would write for one series: `{program?, lists, notes}`. `guestFor(name)` names the guest. */
@@ -49,43 +48,61 @@ async function planSeries(ctx, seriesId, guestFor) {
   const lists = [];
   const notes = [];
   if (!program) return { program: null, lists, notes };
-  const seats = program.people.filter((entry) => entry.anonymous === true);
-  const guests = await guestsFor(seats.map((entry) => ({ id: entry.id, name: entry.name })), {
-    people: program.people, ids: program.people.map((entry) => entry.id), guestFor, path: ctx.programs.programPath(seriesId), notes,
-  });
-  const keyMap = Object.fromEntries(Object.entries(guests).map(([old, guest]) => [old, guest.id]));
+  const openLists = await ctx.programs.openLists(seriesId);
+  const namer = seriesNamer(guestFor);
+
+  // Program seats first, in program order, against the program alone: the
+  // program is written last, so a re-run after a stop finds every one of them
+  // and names them the same way.
+  const programScope = { refs: new Set(personsOf(program.people)), ids: new Set(program.people.map((entry) => entry.id)) };
+  for (const entry of program.people.filter((candidate) => candidate.anonymous === true)) {
+    await namer.assign({ id: entry.id, name: entry.name }, programScope);
+  }
+  // Seats only a list has, against everyone in the series (a guest made by a
+  // run that stopped part-way is somebody now, and is not handed out again).
+  const seriesScope = {
+    refs: new Set([...programScope.refs, ...openLists.flatMap(({ document }) => personsOf(document.participants))]),
+    ids: new Set([...programScope.ids, ...openLists.flatMap(({ document }) => document.participants.map((participant) => participant.id))]),
+  };
+  for (const { document } of openLists) {
+    for (const participant of document.participants.filter((candidate) => candidate.anonymous === true)) {
+      await namer.assign({ id: participant.id, name: participant.display?.name }, seriesScope);
+    }
+  }
+
+  for (const { document, path } of openLists) {
+    const others = new Set(personsOf(document.participants));
+    const listMap = {};
+    for (const participant of document.participants.filter((candidate) => candidate.anonymous === true)) {
+      const guest = namer.of(participant.id);
+      if (others.has(refOf(guest.person))) {
+        notes.push({ path, reason: 'identity_taken', fields: { entry: participant.id, ref: refOf(guest.person) } });
+        continue;
+      }
+      others.add(refOf(guest.person));
+      listMap[participant.id] = guest.id;
+    }
+    const next = rekeyList(ctx, document, listMap, (participant) => {
+      const { anonymous: _anonymous, id, ...rest } = participant;
+      const guest = namer.of(id);
+      return { id: guest.id, person: guest.person, ...rest };
+    });
+    if (changed(document, next)) lists.push(next);
+  }
+
   let nextProgram = null;
+  const keyMap = {};
+  for (const entry of program.people) {
+    if (entry.anonymous === true) keyMap[entry.id] = namer.of(entry.id).id;
+  }
   if (Object.keys(keyMap).length) {
     const people = program.people.map((entry) => {
-      const guest = guests[entry.id];
-      if (!guest) return entry;
+      if (entry.anonymous !== true) return entry;
+      const guest = namer.of(entry.id);
       const { anonymous, name, id, ...presence } = entry;
       return { id: guest.id, person: guest.person, ...presence };
     });
     nextProgram = rekeyProgramRows(ctx, { ...program, people }, keyMap);
-  }
-
-  for (const { document, path } of await ctx.programs.openLists(seriesId)) {
-    const anonymous = document.participants.filter((participant) => participant.anonymous === true);
-    if (!anonymous.length) continue;
-    // A seat the program renamed follows it; a seat only this list has (or one
-    // left behind by a run that stopped after the program) gets its own guest.
-    const own = anonymous.filter((participant) => !guests[participant.id]);
-    const listGuests = { ...guests };
-    Object.assign(listGuests, await guestsFor(own.map((participant) => ({ id: participant.id, name: participant.display?.name })), {
-      people: [...document.participants, ...Object.values(guests)],
-      ids: [...document.participants.map((participant) => participant.id), ...Object.values(guests).map((guest) => guest.id)],
-      guestFor,
-      path,
-      notes,
-    }));
-    const listMap = Object.fromEntries(anonymous.filter((participant) => listGuests[participant.id]).map((participant) => [participant.id, listGuests[participant.id].id]));
-    const next = rekeyList(ctx, document, listMap, (participant) => {
-      const { anonymous: _anonymous, id, ...rest } = participant;
-      const guest = listGuests[id];
-      return { id: guest.id, person: guest.person, ...rest };
-    });
-    if (changed(document, next)) lists.push(next);
   }
   return { program: nextProgram && changed(program, nextProgram) ? nextProgram : null, lists, notes };
 }
@@ -93,7 +110,9 @@ async function planSeries(ctx, seriesId, guestFor) {
 /**
  * Nameless seats (`anonymous: true`) in programs and open lists become named
  * guests, created through the people directory (idempotent by name, so a re-run
- * finds the same guest), with every reference to the seat's id rewritten.
+ * finds the same guest), with every reference to the seat's id rewritten. A
+ * repeated name is numbered across the series (`Guest`, `Guest 2`), so two seats
+ * never share a guest; one seat keeps one guest in the program and every list.
  */
 export default {
   id: '2026-12-15-anonymous-slots-to-guests',
@@ -103,7 +122,8 @@ export default {
     const seriesIds = await ctx.programs.seriesIds();
     // Every file is read and every change worked out first (no guest created):
     // a malformed file fails the step before anything is written.
-    const preview = async () => 'guest';
+    let previewed = 0;
+    const preview = async () => { previewed += 1; return `preview-${previewed}`; };
     for (const seriesId of seriesIds) await planSeries(ctx, seriesId, preview);
 
     const guestFor = async (name) => {
@@ -119,11 +139,14 @@ export default {
       await ctx.programs.inLane(seriesId, async () => {
         const plan = await planSeries(ctx, seriesId, guestFor);
         for (const note of plan.notes) ctx.skip(note.path, note.reason, note.fields);
-        const program = plan.program ? await ctx.programs.writeProgram(seriesId, plan.program) : null;
+        // Lists first, the program last: until the program is written its seats
+        // are all still there, so a re-run names them the same and the lists agree.
+        const programRevision = plan.program ? plan.program.revision + 1 : undefined;
         for (const list of plan.lists) {
-          await ctx.programs.writeList(seriesId, list, { programRevision: program?.revision });
+          await ctx.programs.writeList(seriesId, list, { programRevision });
         }
-        wrote ||= Boolean(program) || plan.lists.length > 0;
+        if (plan.program) await ctx.programs.writeProgram(seriesId, plan.program);
+        wrote ||= Boolean(plan.program) || plan.lists.length > 0;
       });
     }
     return { outcome: wrote ? 'done' : 'noop' };

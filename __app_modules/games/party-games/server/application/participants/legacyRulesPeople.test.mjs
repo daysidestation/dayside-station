@@ -12,7 +12,7 @@ const rules = () => ({
 });
 
 describe('legacyRulesPeople', () => {
-  it('reads each named person as a participant ref with their clue mode, and strips the people', () => {
+  it('reads each listed person as a participant ref with their clue mode, and strips only launch.*', () => {
     const result = legacyRulesPeople({ definitionId: 'game-a', rules: rules() });
     expect(result.perParticipant).toEqual({
       'user:child-1': { clue_mode: 'image' },
@@ -22,22 +22,34 @@ describe('legacyRulesPeople', () => {
     expect(result.stripped).toEqual({
       artifact: { kind: 'gaming-rules', version: 1, id: 'game-a' },
       rule_module: { id: 'ruleset-a', version: 1 },
-      presentation: { layout: 'grid' },
+      presentation: { image_participants: ['child-1'], reader_participants: ['parent-1', 'guest:guest-1'], layout: 'grid' },
       rounds: 2,
     });
   });
 
-  it('keeps what else the launch block holds, and drops empty blocks', () => {
+  it('keeps the presentation lists, which the game lobby still reads', () => {
+    const { stripped } = legacyRulesPeople({ definitionId: 'game-a', rules: rules() });
+    expect(stripped.presentation).toEqual(rules().presentation);
+  });
+
+  it('keeps what else the launch block holds, and drops it when it ends up empty', () => {
     const document = { ...rules(), launch: { participants: ['parent-1'], mode: 'x' }, presentation: { image_participants: [] } };
     const { stripped, perParticipant } = legacyRulesPeople({ definitionId: 'game-a', rules: document });
     expect(stripped.launch).toEqual({ mode: 'x' });
-    expect(stripped).not.toHaveProperty('presentation');
+    expect(stripped.presentation).toEqual({ image_participants: [] });
     expect(perParticipant).toEqual({});
+    expect(legacyRulesPeople({ definitionId: 'game-a', rules: { launch: { autostart: true }, rounds: 1 } }).stripped).toEqual({ rounds: 1 });
   });
 
-  it('is null for rules that name nobody, so a stripped file is left alone', () => {
+  it('with no launch.* the rules are their own stripped form, so the file is left alone', () => {
     const { stripped } = legacyRulesPeople({ definitionId: 'game-a', rules: rules() });
-    expect(legacyRulesPeople({ definitionId: 'game-a', rules: stripped })).toBeNull();
+    const again = legacyRulesPeople({ definitionId: 'game-a', rules: stripped });
+    expect(again.stripped).toEqual(stripped);
+    expect(again.perParticipant).toEqual(legacyRulesPeople({ definitionId: 'game-a', rules: rules() }).perParticipant);
+  });
+
+  it('is null for rules that name nobody', () => {
+    expect(legacyRulesPeople({ definitionId: 'game-a', rules: { rounds: 2, presentation: { layout: 'grid' } } })).toBeNull();
   });
 
   it('refuses a malformed people block', () => {

@@ -5,8 +5,10 @@
  * `launch: {autostart, participants: [bare user ids]}` seated a fixed roster, and
  * `presentation: {image_participants, reader_participants}` gave some of them a
  * clue mode. Those choices now belong to whoever launches the game (an agenda
- * item's per-person settings). These helpers are pure: a data step asks them what
- * a rules document names, what it looks like without its people, whether an item
+ * item's per-person settings). The fixed roster (`launch.*`) leaves the rules; the
+ * presentation lists stay, because the game lobby still reads them. These helpers
+ * are pure: a data step asks them what a rules document names, what it looks like
+ * without its fixed roster, whether an item
  * launches the game, and how to add the clue modes to a stored settings blob
  * without overriding what a planner already chose.
  */
@@ -35,9 +37,11 @@ function personRef(value, field) {
 
 /**
  * What a rules document says about people: `{perParticipant: {'user:<id>': {clue_mode}},
- * stripped: <the rules without its people>}`, or null when it names nobody (and
- * carries no fixed-roster launch flag). A malformed people block throws
- * `invalid_document`, so the caller changes nothing.
+ * stripped: <the rules without launch.participants / launch.autostart>}`, or null
+ * when it names nobody (and carries no fixed-roster launch flag). The presentation
+ * lists are read for the clue modes but stay in `stripped` (the lobby reads them),
+ * so rules with no `launch.*` are their own stripped form. A malformed people
+ * block throws `invalid_document`, so the caller changes nothing.
  */
 export function legacyRulesPeople({ definitionId, rules }) {
   if (typeof definitionId !== 'string' || !definitionId) throw invalid('definitionId');
@@ -69,10 +73,6 @@ export function legacyRulesPeople({ definitionId, rules }) {
   if (launchKeys.length) {
     for (const key of launchKeys) delete stripped.launch[key];
     if (!Object.keys(stripped.launch).length) delete stripped.launch;
-  }
-  if (listKeys.length) {
-    for (const key of listKeys) delete stripped.presentation[key];
-    if (!Object.keys(stripped.presentation).length) delete stripped.presentation;
   }
   return { perParticipant, stripped };
 }

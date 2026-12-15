@@ -32,6 +32,11 @@ describe('Party Games participant consumer',()=>{
   expect(definitions.pin).not.toHaveBeenCalled();
   await consumer.retainPrepared({prepared,viewer:{role:'host'}}); expect(definitions.pin).toHaveBeenCalledOnce();
  });
+ it('a person with no mode of their own plays the item default_clue_mode',async()=>{
+  const {consumer,context}=await fixture();
+  const prepared=await consumer.prepareSetup({target,settings:{...settings,item:{autostart:false,default_clue_mode:'image'},perParticipant:{b:{clue_mode:'reader'}}},participantContext:context,viewer:{role:'host'}});
+  expect(prepared.setup.data.setup.charades_presentation.by_participant).toEqual({alex:'image','guest:visitor':'reader','anon:plan:slot':'image'});
+ });
  it('honors selected order and rejects empty, unknown and missing pools without household fallback',async()=>{
   const {consumer}=await fixture(); const context=(await fixture([roster[2],roster[0]])).context;
   const selected={...settings,perParticipant:{c:{clue_mode:'image'}}};
@@ -106,9 +111,9 @@ it('discovers resumable games only through a read-only port and fails closed whe
 it('declares its parameters and migrates the settings stored before them',async()=>{
  const {consumer}=await fixture();
  expect(consumer.schemaVersion).toBe(1);
- expect(consumer.describe(target)).toMatchObject({parameterSchema:{perParticipant:{clue_mode:{type:'enum',values:['text','reader','image'],default:'text'}}},participants:{requirement:'optional',min:1,max:128},resumable:true});
+ expect(consumer.describe(target)).toMatchObject({parameterSchema:{item:{default_clue_mode:{type:'enum',values:['text','reader','image'],default:'text'}},perParticipant:{clue_mode:{type:'enum',values:['text','reader','image']}}},participants:{requirement:'optional',min:1,max:128},resumable:true});
  const legacy={schemaVersion:0,item:{schema:'party-games-participant-setup/v1',autostart:true,charades:{default_clue_mode:'text',clue_modes:{'user:child-1':'reader'}}},perParticipant:{}};
- expect(consumer.migrate(legacy,0)).toEqual({itemType:'party-games',schemaVersion:1,item:{autostart:true},perParticipant:{'user:child-1':{clue_mode:'reader'}}});
+ expect(consumer.migrate(legacy,0)).toEqual({itemType:'party-games',schemaVersion:1,item:{autostart:true,default_clue_mode:'text'},perParticipant:{'user:child-1':{clue_mode:'reader'}}});
  expect(consumer.migrate({schemaVersion:0,item:{}},0)).toEqual({itemType:'party-games',schemaVersion:1,item:{},perParticipant:{}});
 });
 it('an absent autostart asks for no confirmation; an absent clue mode is text',async()=>{
@@ -143,7 +148,7 @@ describe('legacy agenda settings (version-0 parameters) through the agenda launc
   const plan=planWith({},planId);
   expect(await validateActivities({plan,viewer:{role:'host'}})).toEqual({valid:true,errors:[]});
   const source=await provider.resolveDraft({plan,itemUid:'i',viewer:{role:'host'}});
-  expect(source.settings).toMatchObject({itemType:'party-games',schemaVersion:1,item:{autostart:true},perParticipant:{'user:parent-1':{clue_mode:'text'}}});
+  expect(source.settings).toMatchObject({itemType:'party-games',schemaVersion:1,item:{autostart:true,default_clue_mode:'text'},perParticipant:{'user:parent-1':{}}});
  });
  it('re-keys complete legacy settings by participant reference and migrates them',async()=>{
   const {planId,provider,validateActivities}=await wiring();

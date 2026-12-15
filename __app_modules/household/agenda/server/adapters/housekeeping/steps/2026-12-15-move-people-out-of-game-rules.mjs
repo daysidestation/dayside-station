@@ -89,13 +89,13 @@ async function planSeries(ctx, seriesId, definitions) {
  * named person's values become per-person settings on every program row and
  * open-list item that launches that definition, keyed by the person's entry id,
  * only where the planner has set nothing for them. A person who is not in the
- * program is skipped (logged). Then the definition is written without its
- * people. The item type says what a definition names and what launches it; the
+ * program is skipped (logged). Then the definition is written without its fixed
+ * roster (`launch.*`); the per-person lists stay, as the item still reads them. The item type says what a definition names and what launches it; the
  * agenda knows neither.
  */
 export default {
   id: '2026-12-15-move-people-out-of-game-rules',
-  describe: 'Move people and their per-person values out of item definitions into program settings',
+  describe: 'Copy per-person values from item definitions into program settings; drop their fixed roster',
   async run(ctx) {
     const files = ctx.householdFiles;
     const definitions = [];
@@ -113,6 +113,7 @@ export default {
     if (!ctx.programs) throw unavailable('programs');
 
     const seriesIds = await ctx.programs.seriesIds();
+    let wrote = false;
     // Every file is read and every change worked out first: a malformed file fails the step before anything is written.
     for (const seriesId of seriesIds) await planSeries(ctx, seriesId, definitions);
 
@@ -124,12 +125,16 @@ export default {
         for (const list of plan.lists) {
           await ctx.programs.writeList(seriesId, list, { programRevision: program?.revision });
         }
+        wrote ||= Boolean(program) || plan.lists.length > 0;
       });
     }
-    // Last, so a run stopped part-way still finds the people here next time.
+    // Last, so a run stopped part-way still finds the people here next time. Only
+    // the fixed roster (`launch.*`) leaves; a definition without one is its own
+    // stripped form and is not rewritten (nor archived): it stays byte-identical.
     for (const { path, definitionId } of definitions) {
-      files.rewriteYaml(path, (document) => ctx.itemTypes.legacyDefinitionPeople({ definitionId, document })?.stripped ?? document);
+      const rewritten = files.rewriteYaml(path, (document) => ctx.itemTypes.legacyDefinitionPeople({ definitionId, document })?.stripped ?? document);
+      wrote ||= Boolean(rewritten);
     }
-    return { outcome: 'done' };
+    return { outcome: wrote ? 'done' : 'noop' };
   },
 };

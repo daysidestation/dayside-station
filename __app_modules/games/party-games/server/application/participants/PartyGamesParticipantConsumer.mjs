@@ -13,8 +13,9 @@ function host(viewer) { if (viewer?.role !== 'host') fail('authorization_denied'
 /** The per-person and item parameters a launch carries; nothing else in them is read. */
 export const PARAMETER_SCHEMA_VERSION = 1;
 export const parameterSchema = Object.freeze({
- item: {autostart: {type: 'boolean', default: true}},
- perParticipant: {clue_mode: {type: 'enum', values: modes, default: 'text'}},
+ item: {autostart: {type: 'boolean', default: true}, default_clue_mode: {type: 'enum', values: modes, default: 'text'}},
+ // No default of its own: a person with no mode plays the item's default_clue_mode.
+ perParticipant: {clue_mode: {type: 'enum', values: modes}},
 });
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 /**
@@ -26,6 +27,7 @@ export function migrateParameters(parameters, from) {
  if (from !== 0) fail('invalid_session_setup', `Cannot migrate parameters from version ${from}`);
  const legacy = isRecord(parameters?.item) ? parameters.item : {};
  const item = typeof legacy.autostart === 'boolean' ? {autostart: legacy.autostart} : {};
+ if (modes.includes(legacy.charades?.default_clue_mode)) item.default_clue_mode = legacy.charades.default_clue_mode;
  const modesByKey = isRecord(legacy.charades?.clue_modes) ? legacy.charades.clue_modes : {};
  const perParticipant = Object.fromEntries(Object.entries(modesByKey).map(([key, mode]) => [key, {clue_mode: mode}]));
  return {itemType: ref.id, schemaVersion: PARAMETER_SCHEMA_VERSION, item, perParticipant};
@@ -34,6 +36,7 @@ function parametersValue(parameters) {
  const valid = isRecord(parameters) && parameters.schemaVersion === PARAMETER_SCHEMA_VERSION
   && isRecord(parameters.item) && isRecord(parameters.perParticipant)
   && (parameters.item.autostart === undefined || typeof parameters.item.autostart === 'boolean')
+  && (parameters.item.default_clue_mode === undefined || modes.includes(parameters.item.default_clue_mode))
   && Object.values(parameters.perParticipant).every(entry => isRecord(entry) && (entry.clue_mode === undefined || modes.includes(entry.clue_mode)));
  if (!valid) fail('invalid_session_setup', 'Invalid Party Games parameters');
  return parameters;
@@ -50,7 +53,7 @@ export function buildPartyGameSetup({target,parameters,participantContext,defini
   return {id:p.participant_id,participant_id:p.participant_id,name:p.display.name,avatar:clone(p.display.avatar),identity:clone(p.identity)};
  });
  const seats = participants.map(p=>({id:p.id,participant_id:p.id,name:p.name,avatar:clone(p.avatar),members:[clone(p)]}));
- const fallback = parameterSchema.perParticipant.clue_mode.default;
+ const fallback = parameters.item.default_clue_mode ?? parameterSchema.item.default_clue_mode.default;
  const by_participant = Object.fromEntries(participantContext.participants.map(p=>[p.participant_id,parameters.perParticipant[p.key]?.clue_mode ?? fallback]));
  const imageParticipantIds=Object.keys(by_participant).filter(id=>by_participant[id]==='image');
  const readerParticipantIds=Object.keys(by_participant).filter(id=>by_participant[id]==='reader');

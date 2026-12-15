@@ -126,7 +126,9 @@ export const participantOf = (entry) => (entry.person
 
 /**
  * An invented item type's side of the port: its settings keep per-person values
- * under `per_person`, its definition documents name people under `named`.
+ * under `per_person`. Its definition documents name people's values under
+ * `named` (which stays, as a lobby would still read it) and a fixed roster under
+ * `launch` (which leaves the definition).
  */
 export function fakeItemTypes() {
   const calls = [];
@@ -140,9 +142,9 @@ export function fakeItemTypes() {
     },
     legacyDefinitionPeople({ document }) {
       if (!document || typeof document !== 'object') throw Object.assign(new Error('bad'), { code: 'invalid_document' });
-      if (!document.named) return null;
-      const { named, ...stripped } = document;
-      return { perParticipant: structuredClone(named), stripped };
+      if (!document.named && !document.launch) return null;
+      const { launch, ...stripped } = document;
+      return { perParticipant: structuredClone(document.named ?? {}), stripped };
     },
     launchesDefinition: (item, definitionId) => item?.input === `${INPUT_PREFIX}${definitionId}`,
     mergeLegacyParameters({ itemType, parameters, perParticipant }) {

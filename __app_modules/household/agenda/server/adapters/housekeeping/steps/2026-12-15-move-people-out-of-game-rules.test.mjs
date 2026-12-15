@@ -21,10 +21,14 @@ const rows = () => ({
   game: settingsRow({ values: { 'user-parent-1': 'planner' } }),
   other: settingsRow({ definitionId: 'game-c' }),
 });
-const definition = () => yaml.dump({
-  rounds: 2,
-  named: { 'user:parent-1': 'from-definition', 'user:child-1': 'image', 'user:child-9': 'reader' },
-});
+const named = () => ({ 'user:parent-1': 'from-definition', 'user:child-1': 'image', 'user:child-9': 'reader' });
+const definition = () => yaml.dump({ rounds: 2, launch: { participants: ['parent-1', 'child-1'], autostart: true }, named: named() });
+// Per-person lists and no fixed roster, with a comment: nothing to strip.
+const LISTS_ONLY = `# the lobby reads these
+rounds: 3
+named:
+  'user:child-1': image   # keep
+`;
 
 let rig;
 afterEach(() => rig.cleanup());
@@ -57,8 +61,8 @@ it('moves named people into the settings of every item that launches the definit
   expect(list.written_from).toEqual({ program_revision: 4, digest: contentDigest(list) });
   expect(rig.read(`agendas/${listRel(HELD_DATE)}`)).toBe(held);
 
-  // The definition keeps everything but its people; the original is archived first.
-  expect(yaml.load(rig.read(DEFINITION))).toEqual({ rounds: 2 });
+  // The definition keeps everything but its fixed roster; the original is archived first.
+  expect(yaml.load(rig.read(DEFINITION))).toEqual({ rounds: 2, named: named() });
   expect(rig.read(`agendas/_archive/${step.id}/${DEFINITION}`)).toBe(definition());
   expect(rig.read(OTHER_DEFINITION)).toBe(other);
   expect(rig.logs).toContainEqual({
@@ -99,4 +103,45 @@ it('fails, touching nothing, when no item type can read a definition', async () 
   const result = await rig.run();
   expect(result).toMatchObject({ outcome: 'failed', code: 'port_unavailable' });
   expect(rig.read(DEFINITION)).toBe(definition());
+});
+
+it('keeps the per-person lists in the definition and strips only its launch block', async () => {
+  await seeded();
+  await rig.run();
+  const kept = yaml.load(rig.read(DEFINITION));
+  expect(kept).not.toHaveProperty('launch');
+  expect(kept.named).toEqual(named());
+});
+
+it('leaves a definition with no launch block byte-identical and unarchived, and still copies its people into the settings', async () => {
+  await seeded();
+  rig.write(DEFINITION, LISTS_ONLY);
+  const first = await rig.run();
+  expect(first.outcome).toBe('done');
+  expect(rig.read(DEFINITION)).toBe(LISTS_ONLY);
+  expect(rig.exists(`agendas/_archive/${step.id}/${DEFINITION}`)).toBe(false);
+  expect(first.rewritten).not.toContain(DEFINITION);
+  const program = (await rig.store.readProgram(rig.ids(SERIES))).document;
+  expect(program.rows.game.setup.settings.per_person).toEqual({ 'user-parent-1': 'planner', 'user-child-1': 'image' });
+});
+
+it('a run that stops after archiving the program, before its rewrite, finishes on a re-run even after the program changed', async () => {
+  await seeded();
+  const writeProgram = rig.store.writeProgram;
+  rig.store.writeProgram = async () => { throw Object.assign(new Error('crash'), { code: 'crash' }); };
+  expect((await rig.run()).outcome).toBe('failed');
+  rig.store.writeProgram = writeProgram;
+  expect(rig.exists(`agendas/_archive/${step.id}/series/${SERIES}/program.yml`)).toBe(true);
+  expect(rig.read(DEFINITION)).toBe(definition());
+
+  // The planner saves the program in between: the archive no longer matches it.
+  const joined = [...people(), { id: 'user-child-2', person: { kind: 'user', id: 'child-2' } }];
+  await rig.seedProgram({ ...programFixture({ people: joined, rows: rows() }), revision: 5 });
+  const live = rig.read(PROGRAM);
+  const rerun = await rig.run();
+  expect(rerun.outcome).toBe('done');
+  expect(rig.read(`agendas/_archive/${step.id}/series/${SERIES}/program.yml`)).toBe(live);
+  const program = (await rig.store.readProgram(rig.ids(SERIES))).document;
+  expect(program.rows.game.setup.settings.per_person).toEqual({ 'user-parent-1': 'planner', 'user-child-1': 'image' });
+  expect(yaml.load(rig.read(DEFINITION))).toEqual({ rounds: 2, named: named() });
 });

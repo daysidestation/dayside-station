@@ -25,7 +25,7 @@ function entry({ itemType = 'item-type-a', parameters = null, audience = { all: 
   return {
     householdId: 'home', seriesId: 'series-a', itemId: 'row-a', item: { uid: 'row-a', open: itemType }, action: 'open',
     standing, presence: { away: [], added: [] }, unnamed: [], audience,
-    legacyParameters: parameters ? { itemType: { id: itemType, version: 1 }, parameters, keyMap: {} } : null,
+    legacyParameters: parameters ? { itemType: { id: itemType, version: 1 }, parameters, keyMap: Object.fromEntries(standing.map((ref, i) => [`entry-${i + 1}`, ref])) } : null,
     source: { ref: 'agenda:series-a/plans/occ-2030-01-06', label: 'Sun Jan 6' },
     returnTo: { kind: 'content', content_id: 'agenda:series-a/plans/occ-2030-01-06', item_uid: 'row-a' },
     scope: { provider: 'agenda', id: 'series-a.occ-2030-01-06', revision: 1 },
@@ -44,7 +44,7 @@ function useCase({ found = entry(), host = true, lines = [] } = {}) {
     directory: { display: async ({ refs }) => new Map(refs.filter((ref) => ref !== 'guest:gone').map((ref) => [ref, { name: name(ref), avatar: null }])) },
     resolveTarget: async ({ item }) => ({ type: item.open }),
     authorize: async () => host,
-    logger: { warn: (event, data) => lines.push([event, data]), info() {} },
+    logger: { warn: (event, data) => lines.push([event, data]), info() {}, debug: (event, data) => lines.push([event, data]) },
   });
 }
 
@@ -60,6 +60,15 @@ describe('ResolveLaunchSource', () => {
     const b = await useCase({ found: entry({ itemType: 'item-type-b', standing: PEOPLE.slice(0, 2) }) }).execute(input);
     expect(b.itemType).toEqual({ id: 'item-type-b', version: 2 });
     expect(b.parameters.item).toEqual({ rounds: 3 });
+  });
+
+  it('a stored value for someone not on this date (away, or a nameless seat) is dropped and the launch goes ahead', async () => {
+    const lines = [];
+    const found = entry({ parameters: { modes: { 'user:child-1': 'y', 'entry-9': 'y' } }, standing: PEOPLE.filter((ref) => ref !== 'user:child-1') });
+    const source = await useCase({ found, lines }).execute(input);
+    expect(source.participants.map((p) => p.ref)).not.toContain('user:child-1');
+    expect(Object.keys(source.parameters.perParticipant)).not.toContain('user:child-1');
+    expect(lines).toContainEqual(['agenda.launch.parameters_unmapped', { itemId: 'row-a', keys: ['user:child-1', 'entry-9'] }]);
   });
 
   it('a viewer without host authority is refused', async () => {

@@ -152,6 +152,41 @@ describe('YamlAgendaHousekeeping', () => {
     expect(readFileSync(path.join(root, '_archive/2030-01-06-drop/config.yml'), 'utf8')).toBe('enabled: true\nextra: 1\n');
   });
 
+  it('a crash after archiving and before the rewrite, then an edit, re-archives the live file on the re-run and finishes', async () => {
+    const drop = { id: '2030-01-06-drop', describe: 'test', run: (ctx) => ({ outcome: ctx.rewriteYaml('config.yml', ({ extra, ...rest }) => rest) ? 'done' : 'noop' }) };
+    // The earlier run archived an older shape of the file, then stopped; the file was edited since.
+    write('_archive/2030-01-06-drop/config.yml', 'enabled: false\nextra: 1\n');
+    write('config.yml', 'enabled: true\nextra: 1\nmore: 22\n');
+    const { ran } = await runner([drop]).runPending({ householdId: 'h' });
+    expect(ran[0]).toMatchObject({ outcome: 'done', archived: ['config.yml'], rewritten: ['config.yml'] });
+    expect(readFileSync(path.join(root, '_archive/2030-01-06-drop/config.yml'), 'utf8')).toBe('enabled: true\nextra: 1\nmore: 22\n');
+    expect(yaml.load(readFileSync(path.join(root, 'config.yml'), 'utf8'))).toEqual({ enabled: true, more: 22 });
+    expect(logs).toContainEqual(['info', 'agenda.housekeeping.step', { stepId: '2030-01-06-drop', action: 'rearchive', path: 'config.yml', bytes: 32 }]);
+    expect(readdirSync(path.join(root, '_archive/2030-01-06-drop'))).toEqual(['config.yml']);
+  });
+
+  it('a crash during the rewrite (the live file still matches the archive) accepts the archive and finishes', async () => {
+    const drop = { id: '2030-01-06-drop', describe: 'test', run: (ctx) => ({ outcome: ctx.rewriteYaml('config.yml', ({ extra, ...rest }) => rest) ? 'done' : 'noop' }) };
+    write('_archive/2030-01-06-drop/config.yml', 'enabled: true\nextra: 1\n');
+    write('config.yml', 'enabled: true\nextra: 1\n');
+    const { ran } = await runner([drop]).runPending({ householdId: 'h' });
+    expect(ran[0]).toMatchObject({ outcome: 'done', rewritten: ['config.yml'] });
+    expect(readFileSync(path.join(root, 'config.yml'), 'utf8')).toBe('enabled: true\n');
+    expect(logs.some(([, , data]) => data?.action === 'rearchive')).toBe(false);
+  });
+
+  it('never rewrites over a re-archive that does not verify', async () => {
+    const drop = { id: '2030-01-06-drop', describe: 'test', run: (ctx) => ({ outcome: ctx.rewriteYaml('config.yml', ({ extra, ...rest }) => rest) ? 'done' : 'noop' }) };
+    write('_archive/2030-01-06-drop/config.yml', 'enabled: false\nextra: 1\n');
+    write('config.yml', 'enabled: true\nextra: 1\n');
+    const copyFile = (source, destination) => { writeFileSync(destination, 'enabled: true\nextra: 9\n'); return true; };
+    const { ran } = await runner([drop], { io: { copyFile } }).runPending({ householdId: 'h' });
+    expect(ran[0]).toMatchObject({ outcome: 'failed', code: 'archive_mismatch' });
+    expect(readFileSync(path.join(root, 'config.yml'), 'utf8')).toBe('enabled: true\nextra: 1\n');
+    expect(readFileSync(path.join(root, '_archive/2030-01-06-drop/config.yml'), 'utf8')).toBe('enabled: false\nextra: 1\n');
+    expect(readdirSync(path.join(root, '_archive/2030-01-06-drop'))).toEqual(['config.yml']);
+  });
+
   it('hands each step the runner facts, frozen', async () => {
     let seen;
     const step = { id: '2030-01-06-facts', describe: 'test', run: (ctx) => { seen = ctx.facts; return { outcome: 'noop' }; } };

@@ -90,7 +90,16 @@ export class ResolveLaunchSource {
       return {itemType: legacy.itemType?.id, schemaVersion: description.schemaVersion, item: {}, perParticipant: {}};
     }
     const rekeyed = this.catalog.rekeyLegacyParameters({itemType: legacy.itemType, parameters: legacy.parameters, keyMap: legacy.keyMap});
-    return description.migrate({itemType: description.id, schemaVersion: 0, item: rekeyed, perParticipant: {}}, 0);
+    const migrated = description.migrate({itemType: description.id, schemaVersion: 0, item: rekeyed, perParticipant: {}}, 0);
+    // A key the re-keying could not map (a person away from this date, a nameless
+    // seat) is no participant reference: it is dropped, not allowed to fail the launch.
+    const refs = new Set(Object.values(legacy.keyMap ?? {}));
+    const perParticipant = Object.fromEntries(Object.entries(migrated?.perParticipant ?? {}).filter(([key]) => refs.has(key)));
+    const dropped = Object.keys(migrated?.perParticipant ?? {}).filter((key) => !refs.has(key));
+    if (dropped.length) {
+      this.logger.debug?.('agenda.launch.parameters_unmapped', {itemId: entry.itemId, keys: dropped});
+    }
+    return {...migrated, perParticipant};
   }
 
   async assertHost({entry, viewer}) {

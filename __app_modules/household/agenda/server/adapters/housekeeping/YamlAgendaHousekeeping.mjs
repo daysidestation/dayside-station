@@ -8,6 +8,11 @@
  *   deletes nothing, logs `agenda.housekeeping.archive_mismatch` and fails the
  *   step, which is retried on the next pass. An archive left by a run that
  *   crashed mid-delete is accepted when it still holds every remaining file.
+ * - A rewrite archives the file first too. An archive already there (a run that
+ *   stopped after archiving, before or during the rewrite) is accepted when it
+ *   is byte-identical to the live file; otherwise the live file, which the step
+ *   would still change, is copied over it, verified byte for byte, and only then
+ *   rewritten. Nothing is written over a live file without a verified archive.
  * - A completed step is recorded in `_housekeeping.yml` and never runs again;
  *   a step re-run after a crash finds less to do and finishes.
  * - Archives older than ARCHIVE_RETENTION_DAYS (dated by the step's record)
@@ -21,8 +26,8 @@ import path from 'node:path';
 import yaml from 'js-yaml';
 import YAML from 'yaml';
 import {
-  copyDirectoryOnce, copyFileOnce, deleteDir, deleteFileStrict, getStats, readDirectory,
-  readTextFromPath, saveYamlToPathAtomic, writeFileAtomic,
+  copyDirectoryOnce, copyFileOnce, deleteDir, deleteFile, deleteFileStrict, getStats, readBinaryFromPath,
+  readDirectory, readTextFromPath, renameFile, saveYamlToPathAtomic, writeFileAtomic,
 } from '#system/utils/FileIO.mjs';
 import { ARCHIVE_RETENTION_DAYS } from '../../domain/agendaPolicy.mjs';
 import { OccurrenceId } from '../../domain/ids.mjs';
@@ -80,6 +85,16 @@ function covers(copy, original) {
 
 function sameInventory(a, b) {
   return Boolean(a && b && a.size === b.size && covers(b, a));
+}
+
+/** Whether two files hold the same bytes. */
+function sameBytes(a, b) {
+  try {
+    return readBinaryFromPath(a).equals(readBinaryFromPath(b));
+  } catch (error) {
+    if (error.code === 'ENOENT') return false;
+    throw error;
+  }
 }
 
 const totalBytes = (files) => [...files.values()].reduce((sum, size) => sum + Math.max(size, 0), 0);
@@ -209,11 +224,44 @@ export class YamlAgendaHousekeeping {
     };
     const log = (action, rel, bytes) => this.logger.info?.('agenda.housekeeping.step', { stepId, action, path: rel, bytes });
 
-    /** Copy `source` to `_archive/<step-id>/<archiveRel>` and verify the copy; `rel` is what the step names. */
-    const archiveAt = (source, archiveRel, rel) => {
+    const mismatch = (rel, files, copied) => {
+      this.logger.error?.('agenda.housekeeping.archive_mismatch', { stepId, path: rel, files, copied });
+      return failure('archive_mismatch', 'Archive copy does not match the original', { field: rel });
+    };
+    /**
+     * Copy the live file over an archive left by a run that stopped before its
+     * rewrite: staged beside it, verified byte for byte, then renamed into place.
+     */
+    const rearchive = (source, destination, rel, bytes) => {
+      const staged = `${destination}.rearchive-${process.pid}-${Date.now()}`;
+      try {
+        this.copyFile(source, staged);
+        if (!sameBytes(source, staged)) throw mismatch(rel, 1, getStats(staged) ? 1 : 0);
+        renameFile(staged, destination, { durable: true });
+      } finally {
+        if (getStats(staged)) deleteFile(staged);
+      }
+      log('rearchive', rel, bytes);
+    };
+
+    /**
+     * Copy `source` to `_archive/<step-id>/<archiveRel>` and verify the copy; `rel` is what the step names.
+     * `rewrite`: the caller is about to rewrite this file (so it still has its pre-step shape).
+     */
+    const archiveAt = (source, archiveRel, rel, { rewrite = false } = {}) => {
       const original = inventory(source);
       if (!original) return null;
       const destination = path.join(root, ARCHIVE, stepId, archiveRel);
+      const archivedTo = `${ARCHIVE}/${stepId}/${archiveRel}`;
+      if (rewrite && original.has('') && original.size === 1 && getStats(destination)) {
+        // An earlier run archived this file and stopped before (or during) its
+        // rewrite. The live file is the one to keep: accept the archive when it is
+        // the same bytes, else archive the live file over it.
+        if (!sameBytes(source, destination)) rearchive(source, destination, rel, totalBytes(original));
+        result.archived.push(rel);
+        log('archive', rel, totalBytes(original));
+        return { archivedTo, bytes: totalBytes(original), files: 1 };
+      }
       // An archive already there was made, whole, by an earlier run of this step
       // (the copy is staged and renamed into place) that then crashed part-way
       // through the delete. It must still hold everything that remains; a fresh
@@ -225,15 +273,14 @@ export class YamlAgendaHousekeeping {
       }
       const copy = inventory(destination);
       if (!(existed ? covers(copy, original) : sameInventory(original, copy))) {
-        this.logger.error?.('agenda.housekeeping.archive_mismatch', { stepId, path: rel, files: original.size, copied: copy?.size ?? 0 });
-        throw failure('archive_mismatch', 'Archive copy does not match the original', { field: rel });
+        throw mismatch(rel, original.size, copy?.size ?? 0);
       }
-      const archivedTo = `${ARCHIVE}/${stepId}/${archiveRel}`;
       result.archived.push(rel);
       log('archive', rel, totalBytes(original));
       return { archivedTo, bytes: totalBytes(original), files: original.size };
     };
     const archive = (rel) => archiveAt(resolve(rel), rel, rel);
+    const archiveForRewrite = (rel) => archiveAt(resolve(rel), rel, rel, { rewrite: true });
 
     return {
       stepId,
@@ -243,7 +290,7 @@ export class YamlAgendaHousekeeping {
       skip: (rel, reason, fields = {}) => this.logger.warn?.('agenda.housekeeping.skip', { stepId, path: rel, reason, ...fields }),
       itemTypes: this.itemTypes,
       people: this.people,
-      programs: this.programStore ? this.programContext({ householdId, stepId, result, archive, log }) : null,
+      programs: this.programStore ? this.programContext({ householdId, stepId, result, archive: archiveForRewrite, log }) : null,
       householdFiles: this.householdFiles({ householdId, stepId, result, archiveAt, log }),
       exists: (rel) => Boolean(getStats(resolve(rel))),
       /** Entries directly under `rel`: [{name, directory}]; [] when it does not exist. */
@@ -309,7 +356,7 @@ export class YamlAgendaHousekeeping {
         }
         const next = fn(structuredClone(document));
         if (JSON.stringify(next) === JSON.stringify(document)) return null;
-        archive(rel);
+        archiveForRewrite(rel);
         saveYamlToPathAtomic(full, next, { durable: true });
         result.rewritten.push(rel);
         log('rewrite', rel, Buffer.byteLength(text));
@@ -467,7 +514,7 @@ export class YamlAgendaHousekeeping {
         const document = parse(rel, text);
         const next = fn(structuredClone(document));
         if (JSON.stringify(next) === JSON.stringify(document)) return null;
-        archiveAt(full, rel, rel);
+        archiveAt(full, rel, rel, { rewrite: true });
         writeFileAtomic(full, YAML.stringify(next), { preserveMode: true });
         result.rewritten.push(rel);
         log('rewrite', rel, Buffer.byteLength(text));

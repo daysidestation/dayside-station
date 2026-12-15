@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -11,8 +11,11 @@ import { fileURLToPath } from 'node:url';
  */
 const root = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(root, '../../..');
-const SCANNED = ['__app_modules', '__capabilities', '__backend/src', 'frontend/src', 'tools'];
-const SKIPPED = new Set(['node_modules', '.claude', '__fixtures__']);
+// Every tree that ships code: module CLIs live under __app_modules (scanned there);
+// a top-level cli/ is included when a checkout has one; _extensions are the satellites.
+const SCANNED = ['__app_modules', '__capabilities', '__backend/src', 'frontend/src', 'tools', 'cli', '_extensions']
+  .filter((top) => existsSync(path.join(repo, top)));
+const SKIPPED = new Set(['node_modules', '.claude', '__fixtures__', 'build', 'dist', '.gradle']);
 const AGENDA = '__app_modules/household/agenda';
 const PUBLIC = new Set([
   `${AGENDA}/server/public.mjs`,
@@ -64,5 +67,9 @@ function violations() {
 describe('the agenda public surface', () => {
   it('other owners import the agenda only through its published entries', () => {
     expect(violations()).toEqual([]);
+  });
+
+  it('the satellites are scanned too', () => {
+    expect(SCANNED).toContain('_extensions');
   });
 });
