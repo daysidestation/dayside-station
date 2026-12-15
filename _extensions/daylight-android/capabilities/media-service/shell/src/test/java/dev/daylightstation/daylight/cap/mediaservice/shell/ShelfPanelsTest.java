@@ -35,7 +35,8 @@ public class ShelfPanelsTest {
     }
 
     @Test public void aTabSaysItsTitleAndCount() throws Exception {
-        assertEquals("Collections 188", ShelfPanels.label(movies().getJSONObject(0)));
+        assertEquals("188 Collections", ShelfPanels.label(movies().getJSONObject(0)));
+        assertEquals("no count known: the title alone", "Movies", ShelfPanels.label(new JSONObject().put("title", "Movies").put("count", JSONObject.NULL)));
         assertEquals("Decades", ShelfPanels.label(movies().getJSONObject(3)));
     }
 

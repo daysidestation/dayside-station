@@ -35,10 +35,10 @@ final class ShelfPanels {
         return levelId.equals(root(levelId)) && panels.length() > 0 ? 0 : -1;
     }
 
-    /** "Collections 188"; the title alone when home gives no count. */
+    /** "188 Collections", the count first; the title alone when home gives no count. */
     static String label(JSONObject panel) {
         String title = panel.optString("title", "");
-        return panel.has("count") ? title + " " + panel.optInt("count") : title;
+        return panel.has("count") && !panel.isNull("count") ? panel.optInt("count") + " " + title : title;
     }
 
     /** The preference a shelf's last panel is kept under. */
