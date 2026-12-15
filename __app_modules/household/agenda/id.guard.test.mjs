@@ -26,6 +26,9 @@ const PATTERNS = Object.freeze({
   // A roster entry id (`roster-0`) or its bare prefix; not the `roster-…` event names other modules log.
   'quoted roster id': /['"]roster-(?:\d|['"])/,
   'occurrence id regex': /\/\^occ-|\\\.occ-/,
+  // The 2026-12-13 spelling assembled by hand: `${series}.occ-${date}`, or a quoted '.occ-' fragment.
+  // A whole id written out ('series-a.occ-2030-01-06') and a comment's `<series>.occ-<date>` pass.
+  'series-qualified occurrence id': /`[^`\n]*\$\{[^`\n]*\.occ-|`[^`\n]*\.occ-[^`\n]*\$\{|['"]\.occ-/,
 });
 
 /** The two value objects and their tests: the only place these spellings live. */
@@ -150,6 +153,9 @@ describe('the id patterns', () => {
     expect(matches(`${q}roster-0${q}`)).toEqual(['quoted roster id']);
     expect(matches('/^occ-(\\d{4})$/')).toEqual(['occurrence id regex']);
     expect(matches('/^(.+)\\.occ-(\\d)$/')).toEqual(['occurrence id regex']);
+    expect(matches('`${seriesId}.occ-${date}`')).toEqual(['series-qualified occurrence id']);
+    expect(matches(`seriesId + ${q}.occ-${q} + date`)).toEqual(['series-qualified occurrence id']);
+    expect(matches('`${seriesId}.${planId}`')).toEqual([]);
   });
   it('pass ids written out whole and unrelated event names', () => {
     expect(matches("'agenda:series-a/plans/occ-2030-01-06'")).toEqual([]);

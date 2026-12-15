@@ -61,7 +61,7 @@ describe('OccurrenceId', () => {
   it('writes today\'s legacy spellings for the first meeting of a day, and none for a further one', () => {
     expect(first.legacyPlanId()).toBe('occ-2030-01-06');
     expect(first.legacyScopeId()).toBe('series-a.occ-2030-01-06');
-    expect(first.legacyAnonymousScope()).toBe('occ-2030-01-06');
+    expect(first.legacyAnonymousScope()).toBe('series-a.occ-2030-01-06');
     expect(() => OccurrenceId.of('series-a', '2030-01-06', 1).legacyScopeId()).toThrow(expect.objectContaining({ code: 'invalid_occurrence_id' }));
   });
 

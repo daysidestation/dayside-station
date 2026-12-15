@@ -1,7 +1,7 @@
 import { hashValue } from '../../../../../__capabilities/content-catalog/server/participant-launch.mjs';
 import { itemAction } from '../../portable/planEdits.mjs';
 import { weekOf } from '../domain/calendar.mjs';
-import { resolveParticipants } from './resolveParticipants.mjs';
+import { anonymousScope, resolveParticipants } from './resolveParticipants.mjs';
 import { formatMeetingLabel } from '../../portable/labels.mjs';
 import { AgendaContentId, OccurrenceId } from '../domain/ids.mjs';
 
@@ -103,7 +103,7 @@ export class AgendaParticipantContextProvider {
       key:entry.id,
       participant_id:entry.runtimeId,
       identity:entry.person ? {kind:entry.person.kind, id:entry.person.id} :
-        {kind:'anonymous', scope_id:launchPlanId(plan), slot_id:entry.id},
+        {kind:'anonymous', scope_id:anonymousScope(plan), slot_id:entry.id},
       display:entry.display,
     }));
     const selector = binding.participants.mode === 'plan' ?

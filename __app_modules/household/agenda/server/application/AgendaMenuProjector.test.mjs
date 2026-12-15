@@ -45,7 +45,7 @@ it('keeps ordinary list navigation and Android actions available in a current pl
 });
 
 it('never greys an activity for a viewer without host authority: it plays as a plain open', async () => {
- const plan={household_id:'h',series_id:'s',plan_id:'p',revision:1,week_of:'2026-11-09',title:'FHE',list:{sections:[{items:[{uid:'charades',title:'Charades',open:{app:'party-games/charades:fhe'}}]}]},activity_settings:{charades:{action:'open',consumer:{id:'party-games',version:1}}}};
+ const plan={household_id:'h',series_id:'s',plan_id:'p',revision:1,week_of:'2026-11-09',title:'Series A',list:{sections:[{items:[{uid:'charades',title:'Charades',open:{app:'party-games/charades:fhe'}}]}]},activity_settings:{charades:{action:'open',consumer:{id:'party-games',version:1}}}};
  const warned=[];
  const projector=new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec:new AgendaLaunchRefCodec(),logger:{warn:(e,d)=>warned.push([e,d])},resolveTarget:async()=>{throw Object.assign(Error('Household host authority required'),{code:'authorization_denied'});},registry:{resolve:()=>({id:'party-games',version:1})}});
  const row=(await projector.project({plan,viewer:{role:'participant'},participantLaunchVersion:1})).items[0];

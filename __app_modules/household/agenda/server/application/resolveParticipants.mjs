@@ -3,10 +3,11 @@ import { OccurrenceId } from '../domain/ids.mjs';
 const ID = /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/;
 const fail = (field, message) => { throw Object.assign(new Error(message), {code:'invalid_participant_context', field}); };
 /**
- * The scope of an anonymous slot's runtime id: a written list's meeting
- * (`occ-<date>`), or a weekly plan's own id.
+ * The scope of a nameless seat: its runtime id is `anon:<scope>:<slot>` and its
+ * identity carries the same `scope_id`. A written list's is its occurrence's
+ * (`<series>.occ-<date>`); a weekly plan's is its own id.
  */
-function anonymousScope(plan) {
+export function anonymousScope(plan) {
   if (plan.schema !== 'agenda-plan/v2') return plan.plan_id;
   return OccurrenceId.tryParse(plan.plan_id, { seriesId: plan.series_id })?.legacyAnonymousScope() ?? null;
 }

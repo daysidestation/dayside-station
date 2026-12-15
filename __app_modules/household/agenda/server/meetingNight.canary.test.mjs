@@ -68,6 +68,26 @@ describe('meeting night', () => {
     expect(rig.ledgerScopes()).toEqual([`runtime/${rig.occurrence.legacyScopeId()}`]);
   });
 
+  it('a nameless seat launches with the rest, its runtime id scoped by the occurrence', async () => {
+    rig = await createMeetingNightRig({ anonymous: ['slot-1'] });
+    const row = (await rig.menu({ participantLaunchVersion: 1 })).items[0];
+    const result = await rig.begin({ row, intent: 'open', requestId: 'r1' });
+    expect(result.kind).toBe('ready');
+    const seat = result.participant_context.participants.find((p) => p.identity.kind === 'anonymous');
+    expect(seat.identity).toEqual({ kind: 'anonymous', scope_id: rig.occurrence.legacyAnonymousScope(), slot_id: 'slot-1' });
+    expect(seat.participant_id).toBe(`anon:${rig.occurrence.legacyAnonymousScope()}:slot-1`);
+  });
+
+  it('the ready log names the launch scope, so a deploy can compare ledger spellings', async () => {
+    const lines = [];
+    const logger = { info: (event, data) => lines.push([event, data]), warn() {}, error() {}, debug() {} };
+    rig = await createMeetingNightRig({ logger });
+    const row = (await rig.menu({ participantLaunchVersion: 1 })).items[0];
+    const result = await rig.begin({ row, intent: 'open', requestId: 'r1' });
+    const ready = lines.filter(([event]) => event === 'participant.launch.ready').map(([, data]) => data);
+    expect(ready).toEqual([expect.objectContaining({ launchId: result.launch_id, scopeProvider: 'agenda', scopeId: rig.occurrence.legacyScopeId() })]);
+  });
+
   it('every address form a screen sends reaches the same list', async () => {
     rig = await createMeetingNightRig({});
     const { seriesId, occurrence } = rig;

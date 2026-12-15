@@ -79,7 +79,7 @@ function fakeConsumer() {
   return { consumer, state };
 }
 
-function writtenList({ date, participants, items }) {
+function writtenList({ date, participants, anonymous = [], items }) {
   const list = { sections: [{ uid: 'section-a', items: items.map(({ binding, ...item }) => item) }] };
   const settings = {};
   for (const item of items) {
@@ -97,7 +97,7 @@ function writtenList({ date, participants, items }) {
     participants: participants.map((ref, index) => {
       const [kind, id] = [ref.slice(0, ref.indexOf(':')), ref.slice(ref.indexOf(':') + 1)];
       return { id: entryIdOf(index), person: { kind, id }, display: { name: displayName(ref), avatar: null } };
-    }),
+    }).concat(anonymous.map((slot) => ({ id: slot, anonymous: true, display: { name: displayName(`slot:${slot}`), avatar: null } }))),
     list, activity_settings: settings,
   };
 }
@@ -106,7 +106,7 @@ function writtenList({ date, participants, items }) {
  * `items`: [{uid, title, input, action, binding?}] where `binding` is
  * `{participants, consumer}` overrides, or null for an item with no setup.
  * `occurrences`: the program's per-date changes (`{<date>: {held_on}}` moves a
- * meeting); `now`: the clock (default the meeting date, 18:00 UTC). Which
+ * meeting); `anonymous`: nameless seats' slot ids, after the named people; `now`: the clock (default the meeting date, 18:00 UTC). Which
  * meeting is current comes from the real `currentOccurrence` over both.
  */
 export async function createMeetingNightRig({
@@ -116,6 +116,7 @@ export async function createMeetingNightRig({
   logger = { info() {}, warn() {}, error() {}, debug() {} },
   occurrences = {},
   now = `${date}T18:00:00Z`,
+  anonymous = [],
 } = {}) {
   const occurrence = OccurrenceId.of(SERIES, date);
   const dir = await createTempDir(path.join(tmpdir(), 'agenda-meeting-night-'));
@@ -126,7 +127,7 @@ export async function createMeetingNightRig({
     status: 'active', calendar: { frequency: 'weekly', timezone: 'UTC', meeting_day: WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()], rollover: '03:00' },
   };
   writeFile(path.join(folder, 'series.yml'), yaml.dump(series));
-  writeFile(path.join(folder, 'plans', `${occurrence.legacyPlanId()}.yml`), yaml.dump(writtenList({ date, participants, items })));
+  writeFile(path.join(folder, 'plans', `${occurrence.legacyPlanId()}.yml`), yaml.dump(writtenList({ date, participants, anonymous, items })));
   const clock = () => new Date(now);
   const currentMeeting = async () => ({ series, current: currentOccurrence({ now: clock(), calendar: series.calendar, occurrences }), skipped: null });
 

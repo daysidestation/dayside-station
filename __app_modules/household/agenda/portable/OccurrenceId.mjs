@@ -6,7 +6,8 @@
  * for the n-th extra meeting on the same day (n ≥ 1). Legacy spellings, read
  * and written only until the legacy files go (Phase 10):
  *   - `occ-<date>`            a written list's plan id (unique only in its series)
- *   - `<series>.occ-<date>`   a launch scope id and launch ledger folder
+ *   - `<series>.occ-<date>`   a launch scope id, launch ledger folder and
+ *                             the scope of a nameless seat's runtime id
  * A legacy spelling exists only for the first meeting of a day.
  */
 import { ValidationError } from './errors.mjs';
@@ -130,6 +131,10 @@ export class OccurrenceId {
   /** The launch scope id and ledger folder: `series-a.occ-2030-01-06`. */
   legacyScopeId() { return `${this.#series}.${this.#legacy()}`; }
 
-  /** The scope of an anonymous participant's runtime id: `occ-2030-01-06`. */
-  legacyAnonymousScope() { return this.#legacy(); }
+  /**
+   * The scope of a nameless seat's runtime id (`anon:<scope>:<slot>`): the
+   * launch scope, `series-a.occ-2030-01-06`, so the seat's identity and its
+   * runtime id can never be spelled apart.
+   */
+  legacyAnonymousScope() { return this.legacyScopeId(); }
 }

@@ -160,7 +160,9 @@ class ParticipantLaunchService {
     const retained = await store.readRetained({ scopeKey, launchId: snapshot.launch_id });
     if (!retained) fail("launch_not_found", "Launch unavailable");
     const returnTo = safeReturn(retained.return_to);
-    this.logger.info?.("participant.launch.ready", { launchId: snapshot.launch_id, consumer: snapshot.consumer.id });
+    // The scope names the launch's source (for an agenda, its ledger spelling), so logs can compare deploys.
+    const scope = snapshot.participant_context?.scope;
+    this.logger.info?.("participant.launch.ready", { launchId: snapshot.launch_id, consumer: snapshot.consumer.id, ...scope ? { scopeProvider: scope.provider, scopeId: scope.id } : {} });
     return { ...clone(saved), ...returnTo ? { return_to: returnTo } : {} };
   }
   async resume(input) {

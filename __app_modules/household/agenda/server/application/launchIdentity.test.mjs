@@ -148,7 +148,7 @@ describe('ids on the wire', () => {
         refPlanId: 'series-a.occ-2030-01-06',
         scopeId: 'series-a.occ-2030-01-06',
         returnTo: 'agenda:series-a/plans/occ-2030-01-06',
-        anonymous: 'anon:occ-2030-01-06:slot-1',
+        anonymous: 'anon:series-a.occ-2030-01-06:slot-1',
         ledger: ['runtime/series-a.occ-2030-01-06'],
       });
     } finally {
