@@ -140,7 +140,13 @@ public class KioskWindowBindingTest {
         java.lang.ref.WeakReference<Window> ref = new java.lang.ref.WeakReference<>(gone);
         bindings.put(gone, new KioskWindowBinding(gone, session, owner));
         gone = null;
-        for (int i = 0; i < 50 && ref.get() != null; i++) { System.gc(); Thread.sleep(10); }
+        // Up to 10 s of collections, with allocation pressure: a slow GC must not flake this.
+        for (int i = 0; i < 200 && ref.get() != null; i++) {
+            byte[][] pressure = new byte[64][];
+            for (int j = 0; j < pressure.length; j++) pressure[j] = new byte[64 * 1024];
+            System.gc();
+            Thread.sleep(50);
+        }
         assertNull("the window was collected", ref.get());
         assertTrue(bindings.isEmpty());
     }

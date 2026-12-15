@@ -354,7 +354,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daylights
             }
             KioskLifecycleLog.Facts f = lifecycleFacts();
             f.cause = closedOnPurpose ? "closed-by-kiosk" : "replaced-by-new-window";
-            lifecycle("replaced", f);
+            lifecycle(closedOnPurpose ? "closed" : "replaced", f);
             releaseWindow();
         }
         host = h;

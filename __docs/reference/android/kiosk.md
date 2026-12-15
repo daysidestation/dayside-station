@@ -196,7 +196,7 @@ An older window that retries its attach cannot take the session back from the
 published one either. The new window's attach lets the old page go
 (`kiosk.lifecycle` `replaced`, `cause:"replaced-by-new-window"`) and comes back to
 the page it was on. After the kiosk closed its own window, it opens fresh instead
-(`cause:"closed-by-kiosk"`).
+(`kiosk.lifecycle` `closed`, `cause:"closed-by-kiosk"`).
 A `recovered` that arrives while a relaunch is still waiting to see its Activity is
 logged after that `relaunched`, so the chain always reads lost → relaunched → recovered.
 
@@ -234,7 +234,7 @@ reference).
 names its cause: `event` is `hidden`, `visible`, `focus-lost`, `destroyed` (warn),
 `detached` (a detach without a destroy, `cause:"replaced-or-fault"`: a payload swap
 or a payload fault), `replaced` (a newer window took the session while this one was
-still up) or `trim` (`trimLevel`, `trimName`; only RUNNING_LOW,
+still up), `closed` (the same, after the kiosk closed this window itself) or `trim` (`trimLevel`, `trimName`; only RUNNING_LOW,
 RUNNING_CRITICAL and BACKGROUND or above). Each carries `finishing` and
 `changingConfig` (on a destroy), `frontPackage`, `screenOn`, `keyguardLocked`,
 `ramFreeMb` and `uptimeSec`; what cannot be read is null. A window the kiosk closed
