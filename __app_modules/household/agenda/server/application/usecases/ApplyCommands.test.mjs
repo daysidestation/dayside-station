@@ -192,6 +192,27 @@ describe('ApplyCommands: interrupted ops (review of PR #30)', () => {
     expect(await resume(r)).toEqual([]);
   });
 
+  it('a command on a date that is no meeting is refused, and nothing is journaled', async () => {
+    const r = rig();
+    await expect(r.run('op-1', [{ aggregate: 'series-a/2030-01-07', type: 'setTitle', value: 'X' }])).rejects.toThrow(code('not_a_meeting'));
+    await expect(r.run('op-2', [{ aggregate: 'series-a/2030-01-06-1', type: 'setTitle', value: 'X' }])).rejects.toThrow(code('not_a_meeting'));
+    expect(r.journal.records).toEqual([]);
+    await r.run('op-3', [{ type: 'addBonus', date: '2030-01-07', basis: 'empty' }]);
+    await r.run('op-4', [{ aggregate: 'series-a/2030-01-07', type: 'setTitle', value: 'X' }]);
+    expect((await r.read('2030-01-07')).title).toBe('X');
+  });
+
+  it('a first save refused as stale ends the op failed; undo of it is refused op_failed', async () => {
+    const r = rig();
+    const realSave = r.occurrences.save;
+    r.occurrences.save = async () => { r.occurrences.save = realSave; throw Object.assign(new Error('changed since read'), { code: 'stale_version' }); };
+    await expect(r.run('op-1', [{ aggregate: D1, type: 'setTitle', value: 'X' }])).rejects.toThrow('changed since read');
+    expect(await r.journal.unfinished()).toEqual([]);
+    expect(r.journal.records.at(-1)).toMatchObject({ state: 'failed', error: { code: 'stale_version' } });
+    await expect(r.run('op-1', [])).rejects.toThrow(code('stale_version'));
+    await expect(r.undo.execute({ householdId: household, seriesId: 'series-a', opId: 'op-1' })).rejects.toThrow(code('op_failed'));
+  });
+
   it('a date moved back onto its own day is refused while another meeting was moved there', async () => {
     const r = rig();
     await r.run('op-1', [{ aggregate: D1, type: 'move', to: '2030-01-08' }]);

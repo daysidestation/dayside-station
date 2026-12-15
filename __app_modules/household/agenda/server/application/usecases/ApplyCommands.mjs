@@ -117,10 +117,21 @@ export class ApplyCommands {
         expectedVersion: target.version, result: entry.result,
       });
     }
+    let savedAny = false;
     for (const aggregate of new Set(applied.map((entry) => entry.aggregate))) {
       const target = session.loaded.get(aggregate);
       const entries = applied.filter((entry) => entry.aggregate === aggregate);
-      const resultingVersion = await this.#save({ householdId, target });
+      let resultingVersion;
+      try {
+        resultingVersion = await this.#save({ householdId, target });
+      } catch (error) {
+        // Refused before anything was written: the op ends failed. After a save, resume finishes it.
+        if (error.code === 'stale_version' && !savedAny) {
+          await this.#fail({ opId, seriesId, pending: latestByIndex(await this.journal.find(opId)), error });
+        }
+        throw error;
+      }
+      savedAny = true;
       for (const entry of entries) {
         await this.journal.append({
           householdId, seriesId, opId, index: entry.index, aggregate, state: 'applied',
@@ -224,6 +235,15 @@ export class ApplyCommands {
     return OccurrenceId.parse(String(named), { seriesId: session.seriesId }).toString();
   }
 
+  /** Whether a date is a meeting: stored, added in this change, or named by a meeting-day rule. */
+  #isMeeting(session, target) {
+    const occurrence = target.aggregate;
+    if (target.version > 0 || occurrence.origin === 'extra') return true;
+    if (occurrence.id.sequence) return false;
+    const { recurrence } = session.series;
+    return recurrence.produces(occurrence.id.date) || recurrence.matchesSupersededRule(occurrence.id.date);
+  }
+
   /** A date's parameters, stamped with the type of the item they are for when they carry none. */
   #stamped(session, target, body) {
     const parameters = body.change?.parameters;
@@ -256,6 +276,9 @@ export class ApplyCommands {
     delete body.aggregate;
     const target = session.loaded.get(aggregate);
     if (!target) throw new Error(`aggregate ${aggregate} not loaded`);
+    if (target.kind === 'occurrence' && !this.#isMeeting(session, target)) {
+      throw refuse('not_a_meeting', 'There is no meeting on that date', 'aggregate', aggregate);
+    }
     if (target.kind === 'occurrence') body = this.#stamped(session, target, body);
     if (target.kind === 'occurrence' && SCHEDULE_CHANGES.has(body.type)) {
       const change = body.type === 'move'

@@ -294,5 +294,7 @@ describe('MarkOccurrenceLaunched', () => {
     expect(result.closed).toEqual([{ occurrenceId: 'series-a/2030-01-13', outcome: 'lapsed', heldLate: false }]);
     expect(logger.events('agenda.occurrence.invalid_skipped')[0].data).toMatchObject({ seriesId: SERIES, occurrenceId: 'series-a/2030-01-06', code: 'invalid_document' });
     expect(occurrences.saves.map((save) => save.key)).toEqual(['series-a/2030-01-13']);
+    await close.execute(ids);
+    expect(logger.events('agenda.occurrence.invalid_skipped').map((line) => line.level)).toEqual(['warn', 'debug']);
   });
 });

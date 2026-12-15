@@ -58,6 +58,7 @@ export class CloseDueOccurrences {
     Object.assign(this, { schedule, occurrences, launchActivity, contents, presentation, directory, clock, events, logger, serialization });
     // occurrence ids whose long wait is already logged as a warning
     this.waitWarned = new Set();
+    this.invalidWarned = new Set();
   }
 
   /** `{householdId, seriesId}` → `{closed: [{occurrenceId, outcome, heldLate}], deferred, waiting, nextClosesAt}`. */
@@ -90,7 +91,10 @@ export class CloseDueOccurrences {
     }
     const unreadable = new Set(invalid.map((entry) => entry.occurrenceId));
     for (const entry of invalid) {
-      this.logger.warn?.('agenda.occurrence.invalid_skipped', { seriesId, occurrenceId: entry.occurrenceId, code: entry.code, file: entry.field ?? null, message: entry.message });
+      // Warned once per file, then at debug, so a broken file does not repeat at warn every pass.
+      const level = this.invalidWarned.has(entry.occurrenceId) ? 'debug' : 'warn';
+      this.invalidWarned.add(entry.occurrenceId);
+      this.logger[level]?.('agenda.occurrence.invalid_skipped', { seriesId, occurrenceId: entry.occurrenceId, code: entry.code, file: entry.field ?? null, message: entry.message });
     }
     for (const [date, fact] of facts) {
       const id = OccurrenceId.of(seriesId, date);

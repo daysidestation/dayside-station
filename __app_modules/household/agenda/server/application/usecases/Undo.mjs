@@ -46,6 +46,8 @@ export class Undo {
       if (undone.length) return this.applyCommands.applyWithin({ householdId, seriesId, opId: undoOpId });
       const latest = latestByIndex(await this.journal.find(opId));
       if (!latest.length) throw refuse('undo_unknown_op', 'Nothing to undo for this op', 'opId', opId);
+      if (latest.some((record) => record.state === 'failed')) throw refuse('op_failed', 'This change was refused, so there is nothing to undo', 'opId', opId);
+      // A change half-applied across dates is finished by resume, never undone part-way.
       if (latest.some((record) => record.state !== 'applied')) throw refuse('undo_incomplete', 'This change has not finished; try again shortly', 'opId', opId);
 
       // The last record that touched each fragment holds what the fragment must still be.
