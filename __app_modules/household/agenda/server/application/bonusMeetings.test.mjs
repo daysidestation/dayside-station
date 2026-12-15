@@ -272,3 +272,44 @@ describe('a bonus meeting, end to end', () => {
     expect(existsSync(listFile('series-a/2030-01-16'))).toBe(true);
   });
 });
+
+describe('a bonus meeting beside a moved meeting date (review)', () => {
+  const planner = (command, opId) => service.applyCommands({ ...ids, commands: [{ ...command, op_id: opId }], actor: 'parent-1', device: null });
+  const song = (occurrenceId) => inputs(listOf(occurrenceId)).s;
+
+  it('a closed bonus before a moved Sunday leaves that Sunday open: its column, its edits on the TV list, and its held value', async () => {
+    // Sunday the 20th meets on Thursday the 24th; a bonus on Tuesday the 22nd closes before it.
+    await planner({ type: 'move-occurrence', date: '2030-01-20', held_on: '2030-01-24' }, 'move-20');
+    const { occurrenceId } = await addBonus('2030-01-22');
+    await launched(occurrenceId, '2030-01-22T19:00:00Z');
+    await pass('2030-01-23T12:00:00Z');
+    expect((await occurrence(occurrenceId)).status).toBe('held');
+
+    const columns = (await service.table({ ...ids, from: '2030-01-13', count: 3 })).columns;
+    const sunday = columns.find((column) => !column.bonus && column.date === '2030-01-20');
+    expect(sunday.held).toBeFalsy();
+    expect(sunday.rows.length).toBeGreaterThan(0);
+
+    // A planner edit to the still-open 20th reaches its list, and is what it holds.
+    const result = await planner({ type: 'set-cell', date: '2030-01-20', row: 's', value: { input: 'song:9', once: true } }, 'cell-20');
+    expect(result.rejected).toEqual([]);
+    expect(song('series-a/2030-01-20')).toBe('song:9');
+    await launched('series-a/2030-01-20', '2030-01-24T19:00:00Z');
+    await pass('2030-01-25T12:00:00Z');
+    const held = await occurrence('series-a/2030-01-20');
+    expect(held.status).toBe('held');
+    expect(held.held.items.find((item) => item.itemId === 's').value).toBe('song:9');
+  });
+
+  it('when the planner moves Sunday onto a bonus\'s day, the "also" bonus list still launches', async () => {
+    const { occurrenceId } = await addBonus('2030-01-22');
+    await planner({ type: 'move-occurrence', date: '2030-01-20', held_on: '2030-01-22' }, 'move-onto');
+    await pass('2030-01-22T12:00:00Z');
+    const meeting = await service.currentMeeting(ids);
+    expect(meeting.current.date).toBe('2030-01-20');
+    expect(meeting.alsoToday.map((entry) => entry.occurrenceId)).toEqual([occurrenceId]);
+    const list = await content.getList(AgendaContentId.forOccurrence(OccurrenceId.parse(occurrenceId)).toString(), { viewer });
+    expect(list.preview).toBeFalsy();
+    expect((await items.read({ householdId: 'home', occurrenceId, itemId: 'a' })).launchable).toBe(true);
+  });
+});

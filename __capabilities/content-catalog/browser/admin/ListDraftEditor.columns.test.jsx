@@ -736,3 +736,11 @@ describe('the dates that fit', () => {
     expect(statuses).toContain('Showing Dec 20 to Jan 3');
   });
 });
+
+describe('the date a new row is added on', () => {
+  it('is never a column that takes no new rows (noAdd), even when it is the only one shown', async () => {
+    const { addColumnOf } = await import('./EmptyItemRow.jsx');
+    expect(addColumnOf([{ key: 'x/2026-01-07-1', noAdd: true, current: true }])).toBeNull();
+    expect(addColumnOf([{ key: 'x/2026-01-07-1', noAdd: true, current: true }, { key: '2026-01-11' }]).key).toBe('2026-01-11');
+  });
+});

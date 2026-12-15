@@ -92,6 +92,12 @@ describe('DateColumnHeader', () => {
     expect(onCommand).toHaveBeenCalledWith({ type: 'skip-occurrence', date: '2026-01-11', skipped: false });
   });
 
+  it('a cancelled bonus meeting\'s strip names its date', () => {
+    renderHeader({ column: { key: 'x/2026-01-14', date: '2026-01-14', heldOn: '2026-01-14', label: 'Wed, Jan 14', bonus: true, skipped: true }, dateChanges: { restoreMeeting: vi.fn() } });
+    expect(screen.getByText('Jan 14')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Restore Wed, Jan 14' })).toBeTruthy();
+  });
+
   it('a passed date has no menu', () => {
     renderHeader({ column: { ...column, readOnly: true } });
     expect(screen.queryByRole('button', { name: 'More for Sun, Jan 11' })).toBeNull();

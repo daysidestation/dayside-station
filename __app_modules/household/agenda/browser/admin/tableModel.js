@@ -272,7 +272,8 @@ export function toListAndColumns(table) {
       skipped: Boolean(column.skipped),
     };
     if (column.bonus) {
-      Object.assign(shown, { bonus: true, basis: column.basis || null, title: column.title || null });
+      // A new row is a program row: never added from a bonus meeting's column.
+      Object.assign(shown, { bonus: true, basis: column.basis || null, title: column.title || null, noAdd: true });
     }
     if (dateChanges && !column.held) {
       Object.assign(shown, {

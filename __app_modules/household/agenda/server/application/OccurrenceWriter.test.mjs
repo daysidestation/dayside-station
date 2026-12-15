@@ -325,4 +325,14 @@ describe('buildWrittenPlan', () => {
     expect(items.find((entry) => entry.uid === 'b')).not.toHaveProperty('action');
     expect(validateWrittenPlan(plan)).toMatchObject({ valid: true });
   });
+
+  it('an on row with an action and nothing to play is written without the action, and says so', async () => {
+    const warned = [];
+    const logger = { warn: (event, data) => warned.push({ event, data }) };
+    const rows = [{ rowId: 'a', state: 'on', item: { action: 'Open' } }, { rowId: 'b', state: 'off', item: { action: 'Display' } }];
+    const plan = await buildWrittenPlan({ series, program: program(), column: { date: '2026-01-07', rows }, previous: null, directory, logger });
+    expect(plan.list.sections.flatMap((section) => section.items).find((entry) => entry.uid === 'a')).not.toHaveProperty('action');
+    // Only the on row is news: an off row with no value is expected on a bonus meeting.
+    expect(warned).toEqual([{ event: 'agenda.occurrence.action_without_value', data: { date: '2026-01-07', occurrenceId: null, rows: ['a'] } }]);
+  });
 });

@@ -179,6 +179,8 @@ export function AddMeetingModal({ opened, today, onClose, onAdd }) {
           onChange={(value) => value && setDay(value)}
           defaultDate={fromIsoDate(today)}
           minDate={fromIsoDate(today)}
+          // Any day can hold a meeting: no day is set apart as a weekend.
+          weekendDays={[]}
         />
         <Stack gap={4} w="100%">
           <Text size="sm" fw={500}>It starts with</Text>

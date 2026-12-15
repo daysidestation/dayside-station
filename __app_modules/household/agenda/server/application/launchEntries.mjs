@@ -3,6 +3,16 @@ import { formatMeetingLabel } from '../../portable/labels.mjs';
 import { ParticipantRef } from '../../portable/ParticipantRef.mjs';
 import { AgendaContentId, OccurrenceId } from '../domain/ids.mjs';
 
+/** The occurrence ids a screen launches from now: the current meeting's, and the bonus meetings on its day. */
+export function shownMeetings(seriesId, meeting) {
+  const current = meeting?.current;
+  if (!current) {
+    return new Set();
+  }
+  const own = current.occurrenceId ?? OccurrenceId.of(seriesId, current.date).toString();
+  return new Set([own, ...(meeting.alsoToday ?? []).map((bonus) => bonus.occurrenceId)]);
+}
+
 const WRITTEN_LIST = 'agenda-plan/v2';
 const SCOPE_REVISION = 0;
 
@@ -89,7 +99,7 @@ export class WrittenListItems {
       return null;
     }
     const {closed, cancelled} = await this.stateOf(householdId, occurrence);
-    return {...entry, closed, launchable: !closed && !cancelled && await this.launchable(plan)};
+    return {...entry, closed, launchable: !closed && !cancelled && await this.launchable(plan, occurrence)};
   }
 
   /** Whether the occurrence is closed, and whether it is a cancelled bonus meeting (Phase 9: its list stays on disk). */
@@ -101,12 +111,17 @@ export class WrittenListItems {
     return {closed: occurrence.isClosed, cancelled: occurrence.origin === 'extra' && occurrence.status === 'skipped'};
   }
 
-  async launchable(plan) {
+  /**
+   * An open list launches while its meeting is the one shown: the current
+   * meeting, or a further meeting on its day (a bonus linked "Also tonight"),
+   * matched by occurrence id, so a meeting moved onto a bonus's day launches both.
+   */
+  async launchable(plan, occurrence) {
     const series = await this.repository.readSeries({householdId: plan.household_id, seriesId: plan.series_id});
     if (!series || series.document.status !== 'active' || plan.status !== 'open' || !this.programs) {
       return false;
     }
-    const {current} = await this.programs.currentMeeting({householdId: plan.household_id, seriesId: plan.series_id});
-    return current.date === plan.meeting_on;
+    const meeting = await this.programs.currentMeeting({householdId: plan.household_id, seriesId: plan.series_id});
+    return shownMeetings(plan.series_id, meeting).has(occurrence.toString());
   }
 }

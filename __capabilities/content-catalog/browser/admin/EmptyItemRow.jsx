@@ -23,9 +23,12 @@ function adminLog(component) {
   return component ? _adminLog.child({ component }) : _adminLog;
 }
 
-/** With date columns, the date a new row is added on: the current one, else the first that can change. */
+/**
+ * With date columns, the date a new row is added on: the current one, else the
+ * first that can change. A column marked `noAdd` takes no new rows.
+ */
 export function addColumnOf(columns) {
-  const editable = (columns || []).filter((column) => !column.readOnly && !column.skipped);
+  const editable = (columns || []).filter((column) => !column.readOnly && !column.skipped && !column.noAdd);
   return editable.find((column) => column.current) || editable[0] || null;
 }
 

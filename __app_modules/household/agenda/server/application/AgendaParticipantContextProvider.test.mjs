@@ -42,12 +42,12 @@ function writtenList({action='open', participants=structuredClone(people), bindi
 const known = new Set(['user:parent-1','user:child-1']);
 const directoryOf = (names = {}) => ({resolve:async({person})=>{const ref=`${person.kind}:${person.id}`;return known.has(ref)?{active:true,display:{name:names[ref] ?? ref,avatar:null}}:null;}});
 
-function providerFor({plan, target = appTarget, currentDate = DATE, series = {status:'active'}, directory = directoryOf(), registry = registryOf(), store = {}, logger = {warn(){},info(){}}, authorize = async()=>true, onLaunched = null}) {
+function providerFor({plan, target = appTarget, currentDate = DATE, series = {status:'active'}, directory = directoryOf(), registry = registryOf(), store = {}, logger = {warn(){},info(){}}, authorize = async()=>true, onLaunched = null, alsoToday = []}) {
  const repository={readPlan:async()=>(plan ? {document:plan} : null),readSeries:async()=>({document:series})};
  return agendaLaunchWiring({
   repository, store, codec:new AgendaLaunchRefCodec(), registry, directory, authorize, logger,
   resolveTarget:async()=>structuredClone(target),
-  programs:{currentMeeting:async()=>({current:{date:currentDate}})}, onLaunched,
+  programs:{currentMeeting:async()=>({current:{date:currentDate}, alsoToday})}, onLaunched,
  }).provider;
 }
 const codec = new AgendaLaunchRefCodec();
@@ -73,7 +73,8 @@ it('authorizes retained access independently from live policy and names people f
 
 it('a further meeting of a day (a bonus, Phase 9) launches from its own list, in its own scope',async()=>{
  const plan=writtenList({action:'display', plan_id:writtenPlanId(DATE, SERIES, 1)});
- const provider=providerFor({plan,target:contentTarget});
+ // It launches while it is shown with the day's meeting ("Also tonight"), by its own id.
+ const provider=providerFor({plan,target:contentTarget,alsoToday:[{occurrenceId:`${OCCURRENCE}-1`}]});
  const ref=codec.encode({householdId:'home',occurrenceId:`${OCCURRENCE}-1`,itemId:'item',action:'display'});
  const access=await provider.authorizeAccess(ref,{action:'display',viewer:{}});
  expect(access.scope_key).toBe(JSON.stringify(['home',SERIES,`${LAUNCH_PLAN_ID}-1`,'item','display']));

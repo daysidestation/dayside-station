@@ -146,7 +146,7 @@ function ShownDates({ columns, step }) {
 /**
  * Emits UID-addressed list commands; the parent owns all mutations and IDs.
  *
- * Optional date columns: `columns` ([{key, label, current, readOnly, skipped}])
+ * Optional date columns: `columns` ([{key, label, current, readOnly, skipped, noAdd}])
  * repeats the Input column once per column, `cellFor(item, column)` gives each
  * cell's `{value, action, active, filledByRow, marks}` (marks: [{key, text}], the host's
  * wording), and optionally `absent` (nothing on that date: the cell is empty),

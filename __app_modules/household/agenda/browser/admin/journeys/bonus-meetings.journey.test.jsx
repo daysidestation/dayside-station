@@ -128,4 +128,13 @@ describe('a bonus meeting', () => {
     await screen.findByRole('menuitem', { name: 'Meeting day…' });
     expect(screen.queryByRole('menuitem', { name: 'Add a meeting…' })).toBeNull();
   });
+
+  it('offers every day alike: no day of the week is marked as a weekend', async () => {
+    renderPlanner({ fixture: withBonusMeetings() });
+    await waitForTable();
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    await chooseMenuItem('Add a meeting…');
+    const dialog = await screen.findByRole('dialog', { name: 'Add a meeting' });
+    expect(within(dialog).getByRole('button', { name: '11 January 2026' }).hasAttribute('data-weekend')).toBe(false);
+  });
 });

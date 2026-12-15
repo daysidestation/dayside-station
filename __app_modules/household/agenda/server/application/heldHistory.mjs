@@ -145,7 +145,7 @@ function closedItems(record) {
  * in readHeldState's shape (each column marked `frozen`): a column per held date (by the date its id names,
  * a date skipped in the program aside, as the legacy state skips it), and the
  * held values and history worked from them in the same way. `lastHeldDate` is
- * the last date that closed held or lapsed: a lapsed date moves no cursor, so
+ * the last meeting date (not a bonus) that closed held or lapsed: a lapsed date moves no cursor, so
  * the dates after it resolve from the last held one, never through it.
  * A date file that cannot be read is left out and handed to `onInvalid`.
  * A bonus meeting (an extra, Phase 9) counts as any meeting does, in the order
@@ -170,7 +170,10 @@ export async function readClosedHeldState({ repository, householdId, seriesId, o
       date: occurrence.id.date, planId: null, plan: null, frozen: true, items: closedItems(occurrence.held),
       ...(bonus(occurrence) ? { occurrenceId: occurrence.id.toString(), bonus: true, heldOn: occurrence.effectiveDate.toString(), title: occurrence.title ?? null } : {}),
     }));
-  const lastHeldDate = counted.length ? counted[counted.length - 1].id.date : null;
+  // The open meeting dates start after the last closed meeting date: a bonus closes on its own day,
+  // which may fall before a moved meeting date still open (held on a later day), so it sets no floor.
+  const recurring = counted.filter((occurrence) => !bonus(occurrence));
+  const lastHeldDate = recurring.length ? recurring[recurring.length - 1].id.date : null;
   return { lastHeldDate, columns, ...playedBy(columns) };
 }
 

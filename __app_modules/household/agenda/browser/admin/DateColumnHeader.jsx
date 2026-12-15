@@ -228,12 +228,23 @@ function SkippedHeading({ column, seriesTitle, narrow, onRestore }) {
       </Group>
     );
   }
-  return (
+  const restore = (
     <Tooltip label={`${text} · Restore`} withArrow>
       <ActionIcon variant="subtle" size="xs" aria-label={`Restore ${column.label}`} onClick={onRestore}>
         <IconArrowBackUp size={12} />
       </ActionIcon>
     </Tooltip>
+  );
+  if (!column.bonus) {
+    return restore;
+  }
+  // A cancelled bonus sits off the meeting days: its strip says which day it was.
+  const day = String(column.label).replace(/^[A-Za-z]+, /, '');
+  return (
+    <Stack gap={0} align="center">
+      <Text size="10px" c="dimmed" lh={1.1} ta="center">{day}</Text>
+      {restore}
+    </Stack>
   );
 }
 

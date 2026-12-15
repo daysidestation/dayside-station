@@ -372,10 +372,12 @@ export class AgendaContentAdapter {
       const id = (OccurrenceId.tryParse(planId, {seriesId}) ? listContentId(seriesId, planId) : requested).toString();
       return this.noWrittenList({seriesId, series, id, date});
     }
-    const current = await this.currentOrNull(ids);
-    // The current meeting's list, or a further meeting's on its day (a bonus), launches; any other is a preview.
-    const isCurrent = Boolean(current) && Boolean(listId.occurrence) && listId.occurrence.seriesId === seriesId && plan.schema === 'agenda-plan/v2'
-      && plan.meeting_on === current.date && listId.occurrence.date === current.date;
+    const meeting = await this.meetingOrNull(ids);
+    const current = meeting?.current ?? null;
+    // The current meeting's list, or a further meeting's on its day (a bonus, by its id), launches; any other is a preview.
+    const shown = new Set(current ? [current.occurrenceId ?? OccurrenceId.of(seriesId, current.date).toString(), ...(meeting.alsoToday ?? []).map((bonus) => bonus.occurrenceId)] : []);
+    const isCurrent = Boolean(listId.occurrence) && listId.occurrence.seriesId === seriesId && plan.schema === 'agenda-plan/v2'
+      && plan.meeting_on === listId.occurrence.date && shown.has(listId.occurrence.toString());
     const label = isCurrent ? occurrenceLabel(current) : (formatMeetingLabel(date) ?? plan.week_of);
     return this.projectList({...request, plan, label, preview:!isCurrent});
   }
@@ -386,13 +388,14 @@ export class AgendaContentAdapter {
     return {...commonFields(seriesId), id, title:series.title, notice, items:[weeks]};
   }
 
-  async currentOrNull(ids) {
+  async meetingOrNull(ids) {
     try {
-      return (await this.programs.service.currentMeeting(ids)).current;
+      return await this.programs.service.currentMeeting(ids);
     } catch {
       return null;
     }
   }
+
 }
 
 /**

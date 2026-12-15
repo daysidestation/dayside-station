@@ -46,7 +46,7 @@ export function contentDigest(plan) {
 
 /* ---------- building one list ---------- */
 
-function writtenItem(program, resolved) {
+function writtenItem(program, resolved, stripped = []) {
   // A date's own item (Phase 8: a one-off from its date file) carries its title.
   const row = program.rows[resolved.rowId] ?? { title: resolved.title, label: resolved.label };
   const item = { uid: resolved.rowId, title: row.title };
@@ -58,19 +58,22 @@ function writtenItem(program, resolved) {
   // series on a bonus meeting (Phase 9) keeps no value, so it keeps no action either.
   if (item.action != null && !item.input) {
     delete item.action;
+    if (resolved.state === 'on') {
+      stripped.push(resolved.rowId);
+    }
   }
   item.active = resolved.state === 'on';
   return item;
 }
 
-function writtenList({ series, program, column }) {
+function writtenList({ series, program, column, stripped = [] }) {
   // In the column's order, each in its section; a hidden item is not on the list at all.
   const shown = column.rows.filter((resolved) => !resolved.hidden);
   const sections = program.sections.map((section) => {
     const own = new Set(section.rows);
     const items = shown
       .filter((resolved) => own.has(resolved.rowId) || (!program.rows[resolved.rowId] && resolved.section === section.uid))
-      .map((resolved) => writtenItem(program, resolved));
+      .map((resolved) => writtenItem(program, resolved, stripped));
     const written = { uid: section.uid };
     if (section.title) {
       written.title = section.title;
@@ -143,9 +146,14 @@ export function columnOccurrence(seriesId, column) {
   return column.occurrenceId ? OccurrenceId.parse(column.occurrenceId) : OccurrenceId.of(seriesId, column.date);
 }
 
-export async function buildWrittenPlan({ series, program, column, previous, directory }) {
+export async function buildWrittenPlan({ series, program, column, previous, directory, logger = null }) {
   const householdId = program.household_id;
-  const list = writtenList({ series, program, column });
+  const stripped = [];
+  const list = writtenList({ series, program, column, stripped });
+  if (stripped.length) {
+    // An on row that plays nothing is expected to show as unplayable, not to be silently changed.
+    logger?.warn?.('agenda.occurrence.action_without_value', { date: column.date, occurrenceId: column.occurrenceId ?? null, rows: stripped });
+  }
   const participants = await writtenParticipants({ program, date: column.date, directory, householdId });
   const plan = {
     schema: 'agenda-plan/v2',
@@ -390,7 +398,7 @@ export class OccurrenceWriter {
     if (previous?.status === 'held') {
       return false;
     }
-    const plan = await buildWrittenPlan({ series, program, column, previous, directory: this.directory });
+    const plan = await buildWrittenPlan({ series, program, column, previous, directory: this.directory, logger: this.logger });
     const handEdited = previous && contentDigest(previous) !== previous.written_from.digest;
     if (handEdited) {
       this.logger.warn?.('agenda.plan.external_write', { seriesId: ids.seriesId, date: column.date, file: 'list' });

@@ -368,11 +368,12 @@ its undo is the op `<opId>:undo`. After every op the open lists are written agai
 - **On the TV.** A bonus is the series' current meeting while it meets before the program's current one and has
   not rolled over: its list is served and its rows launch against it. A further meeting on the day of the meeting
   shown is a link at the end of that meeting's list ("Also tonight: <title>", or "another meeting"), and its own
-  list launches too, since it meets that day. A cancelled bonus never launches.
+  list launches too (by its id, also when the planner moves that meeting onto the bonus's day). A cancelled bonus never launches.
 - **Closing.** A bonus closes as any date does, at the rollover after its day: held if something launched (frozen
   from its own written list), skipped if cancelled, lapsed otherwise. A held bonus counts in the held state in the
   order meetings met (a same-day bonus after its day's meeting), and its held column shows in the planner between
-  the meeting dates. The dual-write check leaves bonuses out: the held history never has them.
+  the meeting dates. A closed bonus never closes the meeting dates around it: a meeting date moved past it stays
+  open, with its column, its edits and its list. The dual-write check leaves bonuses out: the held history never has them.
 - **Changes this week.** A date's changes include those of every meeting that day, the bonus's included.
 
 ## Written lists
@@ -722,6 +723,7 @@ Server events reach the log store. Editor events carry `seriesId`, op ids, dates
 | `agenda.launch.runtime_dir_unavailable` | warn | No runtime cache path, or no launch repository injected; launches are kept in memory. |
 | `agenda.occurrence.close_conflict`, `close_failed` | warn | A close lost a save race (retried next pass), or failed. |
 | `agenda.held.diff`, `agenda.held.same` | warn, info | Held values or held dates differ between the held history and the closed dates (once per difference), or agree (at the first comparison, then once per series and household `day`). A date closed lapsed shows in `heldOnlyInLegacy` until the history is retired; nothing else is expected. |
+| `agenda.occurrence.action_without_value` | warn | A written list's on row had an action and nothing to play; it was written without the action (a list with one would not read back). Date, occurrence id, rows. |
 | `agenda.held.lists_rewritten` | info | Under `held_reads: closed`, a close pass closed dates and the open lists were written again. |
 | `agenda.held.lists_rewrite_failed` | warn | That rewrite failed; it is tried again on the next pass. The close itself succeeded. |
 | `agenda.held.closed_unreadable` | warn | Under `held_reads: closed`, a date file could not be read and was left out of the held state; once per file. |
