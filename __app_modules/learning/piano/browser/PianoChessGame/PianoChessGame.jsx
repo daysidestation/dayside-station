@@ -1112,9 +1112,10 @@ export function PianoChessGame({
   const onboardCopy = addressingReady ? railOnboardCopy : null;
   // Against a friend the wait has a name, and a reason when they stepped away.
   const partnerTurn = live && !liveOver && !game.status?.game_over && game.status?.turn !== playerColor;
-  const livePrompt = partnerTurn
-    ? (live.partner?.away ? `${live.partner?.name || 'Your friend'} stepped away.` : `${live.partner?.name || 'Your friend'} is thinking.`)
-    : null;
+  const livePrompt = liveOver ? 'Game over.'
+    : partnerTurn
+      ? (live.partner?.away ? `${live.partner?.name || 'Your friend'} stepped away.` : `${live.partner?.name || 'Your friend'} is thinking.`)
+      : null;
   const prompt = livePrompt ?? (addressingReady ? railPrompt : SETTING_UP_PROMPT);
   return (
     <BoardGameFrame
