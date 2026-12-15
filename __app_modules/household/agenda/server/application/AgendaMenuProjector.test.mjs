@@ -1,4 +1,4 @@
-import {it,expect} from 'vitest';
+import {it,expect,describe} from 'vitest';
 import {AgendaMenuProjector} from './AgendaMenuProjector.mjs';
 import {ListMenuProjector} from '../../../../../__capabilities/content-catalog/server/list-menu-projector.mjs';
 import {AgendaLaunchRefCodec} from '../adapters/AgendaLaunchRefCodec.mjs';
@@ -74,4 +74,61 @@ it('titles a list written for a meeting date by the series title and the meeting
   expect(tonight.title).toBe('Together · Tonight');
   const later = await projector.project({plan, viewer: {}, label: 'Sun Dec 13', preview: true});
   expect(later.title).toBe('Together · Sun Dec 13 (Preview)');
+});
+
+describe('plain fallback seats the occurrence participants (F5)', () => {
+  const people = [
+    {id:'e1',person:{kind:'user',id:'parent-1'},display:{name:'Parent 1',avatar:null}},
+    {id:'e2',person:{kind:'user',id:'child-1'},display:{name:'Child 1',avatar:null}},
+    {id:'e3',person:{kind:'guest',id:'guest-1'},display:{name:'Guest 1',avatar:null}},
+  ];
+  const directory = {resolve: async ({person}) => ({display:{name:person.id,avatar:null}})};
+  const consumer = {id:'item-type-a',version:1};
+  const planWith = (settings, item = {uid:'a',title:'Game',open:{app:'item-type-a/x'}}) => ({household_id:'h',series_id:'series-a',plan_id:'occ-2030-01-06',meeting_on:'2030-01-06',revision:1,title:'A',participants:people,list:{sections:[{items:[item,{uid:'b',title:'Clip',play:{contentId:'files:clip'}}]}]},activity_settings:settings});
+  const bound = (participants = {mode:'plan'}) => ({a:{action:'open',participants,consumer}});
+  const make = ({resolveTarget = async () => ({kind:'app',appId:'item-type-a'}), registry = {resolve:({target})=>target.appId==='item-type-a'?consumer:null}, logger = {warn(){}}} = {}) =>
+    new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec:new AgendaLaunchRefCodec(),resolveTarget,registry,directory,logger});
+
+  it('an older device protocol seats everyone on the list', async () => {
+    const menu = await make().project({plan:planWith(bound()),viewer:{},participantLaunchVersion:null});
+    expect(menu.items[0].participantLaunches).toBeUndefined();
+    expect(menu.items[0].actions.open.params.participants).toEqual(['parent-1','child-1','guest:guest-1']);
+    expect(menu.items[1].actions.open).toBeUndefined();
+    expect(menu.items[1].actions.play.params).toBeUndefined();
+  });
+
+  it('an explicit audience seats only that audience', async () => {
+    const menu = await make().project({plan:planWith(bound({mode:'explicit',ids:['e2']})),viewer:{},participantLaunchVersion:null});
+    expect(menu.items[0].actions.open.params.participants).toEqual(['child-1']);
+  });
+
+  it('setup_missing, setup_mismatch and target_unavailable also carry the participants', async () => {
+    const missing = await make().project({plan:planWith({}),viewer:{},participantLaunchVersion:1});
+    expect(missing.items[0].actions.open.params.participants).toEqual(['parent-1','child-1','guest:guest-1']);
+    const mismatch = await make().project({plan:planWith({a:{action:'open',participants:{mode:'plan'},consumer:{id:'item-type-a',version:9}}}),viewer:{},participantLaunchVersion:1});
+    expect(mismatch.items[0].actions.open.params.participants).toEqual(['parent-1','child-1','guest:guest-1']);
+    const unavailable = await make({resolveTarget:async()=>{throw Object.assign(Error('no'),{code:'authorization_denied'});}}).project({plan:planWith(bound()),viewer:{},participantLaunchVersion:1});
+    expect(unavailable.items[0].actions.open.params.participants).toEqual(['parent-1','child-1','guest:guest-1']);
+  });
+
+  it('keeps the open action params it already has', async () => {
+    const item = {uid:'a',title:'Game',open:{app:'item-type-a/x',params:{autostart:true}}};
+    const menu = await make().project({plan:planWith(bound(),item),viewer:{},participantLaunchVersion:null});
+    expect(menu.items[0].actions.open.params).toEqual({autostart:true,participants:['parent-1','child-1','guest:guest-1']});
+  });
+
+  it('an unresolvable roster is logged and the row still plays without participants', async () => {
+    const warned = [];
+    const projector = new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec:new AgendaLaunchRefCodec(),resolveTarget:async()=>({kind:'app',appId:'item-type-a'}),registry:{resolve:()=>consumer},directory:{resolve:async()=>null},logger:{warn:(event,data)=>warned.push([event,data])}});
+    const menu = await projector.project({plan:planWith(bound()),viewer:{},participantLaunchVersion:null});
+    expect(menu.items[0].actions.open).toBeDefined();
+    expect(menu.items[0].actions.open.params).toBeUndefined();
+    expect(warned).toContainEqual(['agenda.projection.participants_unresolved',{planId:'occ-2030-01-06',code:'invalid_participant_context',field:'participants.0.person'}]);
+  });
+
+  it('a participant launch row carries no participants param', async () => {
+    const menu = await make().project({plan:planWith(bound()),viewer:{},participantLaunchVersion:1});
+    expect(menu.items[0].participantLaunches.open).toBeDefined();
+    expect(menu.items[0].actions.open.params).toBeUndefined();
+  });
 });

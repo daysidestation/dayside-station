@@ -142,3 +142,12 @@ it('fails closed for an unsupported frozen experience version',()=>{
  const state=flowReducer(initialFlowState,{type:'BOOT_LOADED',config:CONFIG,sets:[{valid:true,definitionId:'charades:old',game:'charades',presenter_id:'charades-stage'}],attachedSession:session,requestedDefinition:'charades:old'});
  expect(state.error).toMatch(/not mounted/i);expect(state.sessionId).toBeNull();expect(state.phase).toBe('loading');
 });
+
+it('item params participants replace the definition launch participants', () => {
+  const member = { id: 'parent-1', name: 'Parent 1' };
+  const other = { id: 'user-x', name: 'User X' };
+  const set = { valid: true, game: 'charades', definitionId: 'charades:one', setup: 'individuals', launch: { autostart: true, participants: ['user-x'] } };
+  const state = flowReducer(initialFlowState, { type: 'BOOT_LOADED', config: { household_members: [member, other] }, sets: [set], requestedDefinition: set.definitionId, launch: { participants: ['parent-1'] } });
+  expect(state.phase).toBe('playing');
+  expect(state.seats.map(seat => seat.id)).toEqual(['parent-1']);
+});

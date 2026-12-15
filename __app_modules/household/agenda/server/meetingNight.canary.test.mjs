@@ -6,6 +6,7 @@
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { createMeetingNightRig } from './testing/meetingNightRig.mjs';
+import { toListItem } from '../../../../__capabilities/content-catalog/server/api/list.mjs';
 
 let rig;
 afterEach(() => rig?.cleanup());
@@ -29,5 +30,13 @@ describe('meeting night', () => {
     const retried = await rig.begin({ row, intent: 'open', requestId: 'r1' });
     expect(retried.kind).toBe('ready');
     expect(rig.ledgerLaunchIds()).toEqual([retried.launch_id]);
+  });
+
+  it('plain fallback seats the occurrence participants, never a fixed list (F5)', async () => {
+    rig = await createMeetingNightRig({});
+    const row = (await rig.menu({ participantLaunchVersion: null })).items[0];   // device_protocol
+    expect(row.participantLaunches).toBeUndefined();
+    // What the screen receives: the open action's params, which the item type reads.
+    expect(toListItem(row).open.params.participants).toEqual(['parent-1', 'child-1', 'guest:guest-1']);
   });
 });

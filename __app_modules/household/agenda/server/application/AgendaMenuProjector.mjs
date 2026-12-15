@@ -1,6 +1,7 @@
 import { hashValue } from '../../../../../__capabilities/content-catalog/server/participant-launch.mjs';
 import { itemAction } from '../../portable/planEdits.mjs';
 import { launchPlanId } from '../domain/planIdentity.mjs';
+import { resolveParticipants } from './resolveParticipants.mjs';
 
 function disable(row) {
   row.disabled = true;
@@ -18,11 +19,40 @@ function menuTitle({plan, label, preview}) {
   return `${plan.title} — ${plan.scheduled_on || plan.week_of}${suffix}`;
 }
 
+/**
+ * Interim (until one launch path replaces the plain fallback): a row that plays
+ * plain still seats the list's own people. They ride on the open action's
+ * `params.participants`, the generic item params an app reads (the content
+ * catalog puts item params on the open action), as runtime ids: a bare user id
+ * or `guest:<id>`. `binding.participants` picks them: `plan` is everyone,
+ * `explicit` is its entry ids.
+ */
+function seatParticipants(row, binding, entries) {
+  const open = row.actions?.open;
+  if (!entries || !open || typeof open !== 'object') return;
+  const selection = binding?.participants;
+  const chosen = selection?.mode === 'explicit'
+    ? entries.filter(entry => selection.ids?.includes(entry.id))
+    : entries;
+  row.actions.open = {...open, params: {...open.params, participants: chosen.map(entry => entry.runtimeId)}};
+}
+
 /** Projects plan-owned runtime references without placing setup or people in catalog metadata. */
 export class AgendaMenuProjector {
-  constructor({listProjector, codec, resolveTarget, registry, logger = console}) {
+  constructor({listProjector, codec, resolveTarget, registry, directory = null, logger = console}) {
     if (!listProjector?.project || !codec?.encode || typeof resolveTarget !== 'function' || !registry?.resolve) throw new Error('Agenda projection dependencies required');
-    Object.assign(this, {listProjector, codec, resolveTarget, registry, logger});
+    Object.assign(this, {listProjector, codec, resolveTarget, registry, directory, logger});
+  }
+
+  /** The list's people as runtime entries, or null (logged) when they cannot be resolved. */
+  async participantEntries(plan) {
+    if (!this.directory || !Array.isArray(plan.participants)) return null;
+    try {
+      return await resolveParticipants({plan, directory: this.directory});
+    } catch (error) {
+      this.logger.warn?.('agenda.projection.participants_unresolved', {planId: plan.plan_id, code: error.code ?? null, field: error.field ?? null});
+      return null;
+    }
   }
   async project({plan, viewer, preview = false, participantLaunchVersion = null, label = null}) {
     const sourceId = `agenda:${plan.series_id}/plans/${plan.plan_id}`;
@@ -33,6 +63,12 @@ export class AgendaMenuProjector {
     // target, a viewer without host authority) the row keeps its ordinary action and
     // plays as a plain item; only the admin preview is inert.
     const plain = (item, reason, extra = {}) => this.logger.warn?.('agenda.projection.plain_launch', {itemUid:item.uid, planId:plan.plan_id, reason, ...extra});
+    // Resolved at most once per projection, and only when a row falls back to plain.
+    let entries;
+    const seat = async (row, binding) => {
+      if (entries === undefined) entries = await this.participantEntries(plan);
+      seatParticipants(row, binding, entries);
+    };
     for (const row of menu.items) {
       const item = byUid.get(row.metadata?.uid);
       const action = itemAction(item);
@@ -47,15 +83,19 @@ export class AgendaMenuProjector {
         target = await this.resolveTarget({item,action,viewer});
         consumer = this.registry.resolve({target,action});
       } catch (error) {
-        plain(item, 'target_unavailable', {code:error.code || 'target_unavailable'}); continue;
+        plain(item, 'target_unavailable', {code:error.code || 'target_unavailable'});
+        if (binding) await seat(row, binding);
+        continue;
       }
       if (!consumer && !binding) continue;
       if (!consumer || !binding || binding.action !== action || binding.consumer?.id !== consumer.id || binding.consumer?.version !== consumer.version) {
-        plain(item, !binding ? 'setup_missing' : 'setup_mismatch'); continue;
+        plain(item, !binding ? 'setup_missing' : 'setup_mismatch');
+        await seat(row, binding);
+        continue;
       }
-      if (participantLaunchVersion !== 1) { plain(item, 'device_protocol'); continue; }
+      if (participantLaunchVersion !== 1) { plain(item, 'device_protocol'); await seat(row, binding); continue; }
       const planId = launchPlanId(plan);
-      if (!planId) { plain(item, 'identity_too_long'); continue; }
+      if (!planId) { plain(item, 'identity_too_long'); await seat(row, binding); continue; }
       const ref = this.codec.encode({
         householdId: plan.household_id,
         planId,
