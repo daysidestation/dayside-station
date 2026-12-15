@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 // GamepadAdapter.capture.test.js
 // Verifies that window.__emulatorCapturingGamepad suppresses actionBus emits
 // while the poll loop stays alive, and that the adapter resumes normally once

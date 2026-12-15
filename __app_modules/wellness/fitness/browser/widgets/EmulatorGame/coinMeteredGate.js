@@ -30,7 +30,7 @@
  * settles are idempotent and safe to retry. ALWAYS send the running total.
  */
 
-import { DaylightAPI } from "../../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../../frontend/src/lib/api.mjs";
 import getLogger from "../../../../../../frontend/src/lib/logging/Logger.js";
 
 // Lazy module logger (avoids import-time timing issues; never raw console).
@@ -42,18 +42,18 @@ const log = () => (_log ||= getLogger().child({ component: 'coin-metered-gate' }
 const WARNING_SECONDS_LEFT = 30;
 
 /**
- * Default API adapter: a thin wrapper over DaylightAPI. Injectable so tests can
+ * Default API adapter: a thin wrapper over DaysideAPI. Injectable so tests can
  * pass a fake and fully control balance / drainPerSecond / depletion. The metering
- * logic NEVER calls DaylightAPI directly — only through this adapter.
+ * logic NEVER calls DaysideAPI directly — only through this adapter.
  */
 export function createDefaultCoinApi() {
   return {
     openSession: ({ userId, action, source }) =>
-      DaylightAPI(`api/v1/economy/users/${userId}/sessions`, { action, source }),
+      DaysideAPI(`api/v1/economy/users/${userId}/sessions`, { action, source }),
     settle: ({ userId, sessionId, coins }) =>
-      DaylightAPI(`api/v1/economy/users/${userId}/sessions/${sessionId}/settle`, { coins }),
+      DaysideAPI(`api/v1/economy/users/${userId}/sessions/${sessionId}/settle`, { coins }),
     close: ({ userId, sessionId, coins }) =>
-      DaylightAPI(`api/v1/economy/users/${userId}/sessions/${sessionId}/close`, { coins }),
+      DaysideAPI(`api/v1/economy/users/${userId}/sessions/${sessionId}/close`, { coins }),
   };
 }
 

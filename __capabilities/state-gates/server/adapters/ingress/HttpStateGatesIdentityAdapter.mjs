@@ -1,6 +1,6 @@
 export class HttpStateGatesIdentityAdapter {
   actorFromRequest(req) {
-    // X-Daylight-Device is an observability hint, not an authentication
+    // X-Dayside-Device is an observability hint, not an authentication
     // credential. Only a verified token or the existing network-trust boundary
     // can establish an attesting actor in this foundation.
     const id = req.user?.sub ?? (req.isLocal ? 'trusted-local-network' : null);

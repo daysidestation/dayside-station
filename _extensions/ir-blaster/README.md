@@ -56,10 +56,10 @@ Prereqs: PlatformIO (`pio`), Node, the ATOM on USB (`/dev/cu.usbserial-*`).
 ```bash
 cd firmware
 # one shot: gen config from SSOT, build, upload (autodetects port)
-node tools/flash.mjs "$DAYLIGHT_BASE_PATH/data/household/hardware/ir-blasters.yml" office-tv
+node tools/flash.mjs "$DAYSIDE_BASE_PATH/data/household/hardware/ir-blasters.yml" office-tv
 
 # or step by step
-node tools/gen-config.mjs "$DAYLIGHT_BASE_PATH/data/household/hardware/ir-blasters.yml" office-tv
+node tools/gen-config.mjs "$DAYSIDE_BASE_PATH/data/household/hardware/ir-blasters.yml" office-tv
 pio run -e m5-atom -t upload --upload-port /dev/cu.usbserial-XXXX
 pio device monitor -b 115200        # watch [wifi]/[http]/[ir] logs
 ```
@@ -71,7 +71,7 @@ takes updates over Wi-Fi (ArduinoOTA, espota on UDP :3232), so it can stay where
 is mounted:
 
 ```bash
-node tools/flash.mjs "$DAYLIGHT_BASE_PATH/data/household/hardware/ir-blasters.yml" office-tv --ota
+node tools/flash.mjs "$DAYSIDE_BASE_PATH/data/household/hardware/ir-blasters.yml" office-tv --ota
 ```
 
 It sends to `device.ip`, else `ir-<id>.local` (`--port` overrides). The password

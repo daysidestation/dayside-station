@@ -2,7 +2,7 @@ import React, { useContext, useEffect, useMemo, useRef } from 'react';
 import PropTypes from 'prop-types';
 import getLogger from '@/lib/logging/Logger.js';
 import FingerprintIcon from "../../widgets/FingerprintManager/FingerprintIcon.jsx";
-import { DaylightImagePath } from '@/lib/api.mjs';
+import { DaysideImagePath } from '@/lib/api.mjs';
 import { isKioskEnv } from '@/lib/kioskEnv.js';
 import { IdentityContext } from "../../identity/IdentityProvider.jsx";
 import "./UnlockPrompt.scss";
@@ -12,7 +12,7 @@ import "./UnlockPrompt.scss";
 // an image, so it's served by the static image route (/api/v1/static/img/...),
 // which sets the correct image/* content-type — NOT the AV media streamer, which
 // serves octet-stream + nosniff and so won't render in an <img>.
-const DENIED_AVATAR = DaylightImagePath('fitness/accessdenied.gif');
+const DENIED_AVATAR = DaysideImagePath('fitness/accessdenied.gif');
 
 /**
  * Default auto-dismiss timeout. The garage reader round-trip is ~15s; this is a

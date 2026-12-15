@@ -1,0 +1,37 @@
+# The phone as an NFC reader of the household's fixed stickers. A sticker carries two NDEF
+# records, the URI dayside://tap and an Android Application Record for this app, so Android
+# opens this app (the shell's TapActivity) instead of "New tag collected". The activity reads
+# the tag's id (its UID) and nothing else, and hands {uid, lockState} to the payload through
+# the payload port `nfc`. The payload applies the lock setting nfc.whenLocked (allow, unlock,
+# biometric) and posts the tap home (POST /api/v1/device/<id>/nfc/taps, the inbox token as
+# its bearer), where the sticker's binding decides what it does; home's answer is shown as a
+# card at its attention level (push-receiver's AttentionNotices). A sticker that home says
+# needs a fingerprint is signed with the biometric key (biometric's IdentityConfirmation)
+# and sent again. A sticker that is not written yet (or written for something else that no
+# other app claims) reaches the activity through the NfcA + MIFARE Ultralight tech filter,
+# which a bank card never matches; that is how a new sticker's UID reaches home.
+entry: dev.daysidestation.dayside.cap.nfctap.NfcTapCapability
+exported:
+  # Android's tag dispatch starts it for a sticker written for this app. It reads the tag's
+  # id only and sends nothing without the payload, which checks the lock setting first.
+  - dev.daysidestation.dayside.cap.nfctap.shell.TapActivity
+permissions:
+  - android.permission.NFC
+# A grant given in Settings: NFC turned on. The notifications capability's PermissionDoctor
+# checks it at start and when the app comes to the front; a phone with no NFC passes.
+specialPermissions:
+  - id: nfc
+    check: nfcOn
+    label: "NFC"
+    why: "Read the household's stickers when you tap one. Turn NFC on in Settings."
+    uses: "Tap one of the household's stickers to run what home has set it up to do. Only the sticker's id is read."
+    sendsTo: "Your home server only: the sticker's id, the time and whether the phone was locked."
+    switch: true
+# The doctor that asks for the grant is the notifications capability's. A tap's card is
+# push-receiver's and a fingerprint is biometric's, each found at tap time, so neither is
+# required: without them a tap still fires, its card is a plain notice, and a sticker that
+# needs a fingerprint does nothing.
+requires:
+  - notifications
+startsAfter:
+  - notifications

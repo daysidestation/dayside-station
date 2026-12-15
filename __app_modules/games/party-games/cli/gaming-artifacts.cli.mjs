@@ -117,8 +117,8 @@ export function verifyBundle({ dataDir, id }) {
 }
 
 function defaultDataDir() {
-  if (process.env.DAYLIGHT_DATA_PATH) return process.env.DAYLIGHT_DATA_PATH;
-  if (process.env.DAYLIGHT_BASE_PATH) return path.join(process.env.DAYLIGHT_BASE_PATH, 'data');
+  if (process.env.DAYSIDE_DATA_PATH) return process.env.DAYSIDE_DATA_PATH;
+  if (process.env.DAYSIDE_BASE_PATH) return path.join(process.env.DAYSIDE_BASE_PATH, 'data');
   return null;
 }
 

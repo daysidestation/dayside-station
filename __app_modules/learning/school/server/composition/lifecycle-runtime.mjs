@@ -499,10 +499,10 @@ try {
   // each learner's teacher day and agenda preview (data and PNG), one read at
   // a time, a minute after boot, so the first board refresh after a deploy
   // reads kept answers instead of four cold projections at once. Off with
-  // DAYLIGHT_SCHOOL_WARM_READS=off; the timer never holds the process open.
+  // DAYSIDE_SCHOOL_WARM_READS=off; the timer never holds the process open.
   const agendaResource = dependencies.schoolLifecycle?.agendaResource ?? null;
   if (dependencies.schoolLifecycle?.dayReadIndex && (getTeacherToday || agendaResource)
-    && process.env.DAYLIGHT_SCHOOL_WARM_READS !== 'off') {
+    && process.env.DAYSIDE_SCHOOL_WARM_READS !== 'off') {
     const { WarmSchoolDayReads } = await import("../application/usecases/WarmSchoolDayReads.mjs");
     const liveDay = () => agendaResource?.liveStudyDay?.() ?? null;
     const termVerdicts = dependencies.schoolLifecycle?.termVerdicts ?? null;
@@ -545,10 +545,10 @@ try {
   }
 
   // Opt-in CPU profile of the 04:00 study-day rollover
-  // (DAYLIGHT_SCHOOL_ROLLOVER_PROFILE=on): recording starts 10 s before the
+  // (DAYSIDE_SCHOOL_ROLLOVER_PROFILE=on): recording starts 10 s before the
   // boundary and is written 60 s after it to
   // <media>/logs/school/profiles/rollover-<weekday>.cpuprofile.
-  if (process.env.DAYLIGHT_SCHOOL_ROLLOVER_PROFILE === 'on') {
+  if (process.env.DAYSIDE_SCHOOL_ROLLOVER_PROFILE === 'on') {
     const { scheduleAtStudyDayBoundary } = await import("./studyDayBoundaryScheduler.mjs");
     const { createRolloverProfiler } = await import("./rolloverProfiler.mjs");
     const { writeRolloverProfile } = await import("../adapters/persistence/RolloverProfileWriter.mjs");
@@ -568,10 +568,10 @@ try {
   // (SchoolDayReadPrefetch): the index hears the event before the Portal
   // does, so the board's re-read joins a computation already running. Only
   // the live day's teacher-day row and JSON preview, and only answers someone
-  // was reading. Off with DAYLIGHT_SCHOOL_DAY_READ_PREFETCH=off (which also
+  // was reading. Off with DAYSIDE_SCHOOL_DAY_READ_PREFETCH=off (which also
   // turns off the backstop refresh below).
   if (dependencies.schoolLifecycle?.dayReadIndex && (getTeacherToday || agendaResource?.previewData)
-    && process.env.DAYLIGHT_SCHOOL_DAY_READ_PREFETCH !== 'off') {
+    && process.env.DAYSIDE_SCHOOL_DAY_READ_PREFETCH !== 'off') {
     const { SchoolDayReadPrefetch } = await import("../application/SchoolDayReadPrefetch.mjs");
     const { dayReadKeys } = await import("../application/SchoolDayReadIndex.mjs");
     const liveDay = () => agendaResource?.liveStudyDay?.() ?? null;
@@ -602,8 +602,8 @@ try {
       timers: { setInterval, clearInterval },
       // Watched answers near the 30-minute backstop are refreshed in the
       // background, one learner at a time, so the board never reads one cold.
-      // Off with DAYLIGHT_SCHOOL_DAY_READ_REFRESH=off.
-      ...(process.env.DAYLIGHT_SCHOOL_DAY_READ_REFRESH === 'off' ? { sweepEveryMs: 0 } : {}),
+      // Off with DAYSIDE_SCHOOL_DAY_READ_REFRESH=off.
+      ...(process.env.DAYSIDE_SCHOOL_DAY_READ_REFRESH === 'off' ? { sweepEveryMs: 0 } : {}),
       logger: schoolLifecycleLogger,
     }).start();
   }

@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createElement } from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
@@ -14,7 +14,7 @@ import { __clearPianoListCache } from './usePianoList.js';
 let activityResponse;
 let karaokeResponse = { items: [] };
 const schoolGate = vi.hoisted(() => ({ status: 'ready', state: 'complete', unlocked: true }));
-vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: vi.fn((path) => Promise.resolve(String(path).includes('capabilityId=piano.karaoke') ? karaokeResponse : activityResponse)) }));
+vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn((path) => Promise.resolve(String(path).includes('capabilityId=piano.karaoke') ? karaokeResponse : activityResponse)) }));
 vi.mock('./PianoConfig.jsx', () => ({
   usePianoKioskConfig: () => ({
     pianoId: 'test-piano',

@@ -43,7 +43,7 @@ describe('HubConfig', () => {
       const cfg = new HubConfig({ devices: [makeDevice()], scheduledFires: [] });
       expect(cfg.devices).toHaveLength(1);
       expect(cfg.scheduledFires).toEqual([]);
-      expect(cfg.daylightStation).toBeNull();
+      expect(cfg.daysideStation).toBeNull();
     });
 
     it('accepts a valid devices list and matching scheduled fires', () => {
@@ -54,13 +54,13 @@ describe('HubConfig', () => {
       expect(cfg.scheduledFires).toHaveLength(1);
     });
 
-    it('accepts a daylightStation block', () => {
+    it('accepts a daysideStation block', () => {
       const cfg = new HubConfig({
         devices: [makeDevice()],
         scheduledFires: [],
-        daylightStation: { base_url: 'http://localhost' }
+        daysideStation: { base_url: 'http://localhost' }
       });
-      expect(cfg.daylightStation).toEqual({ base_url: 'http://localhost' });
+      expect(cfg.daysideStation).toEqual({ base_url: 'http://localhost' });
     });
 
     it('rejects non-array devices', () => {
@@ -216,7 +216,7 @@ describe('HubConfig', () => {
         class: 'private'
       }]);
       expect(y.scheduled).toBeUndefined();
-      expect(y.daylight_station).toBeUndefined();
+      expect(y.dayside_station).toBeUndefined();
     });
 
     it('includes scheduled when present', () => {
@@ -235,12 +235,12 @@ describe('HubConfig', () => {
       });
     });
 
-    it('includes daylight_station block when set', () => {
+    it('includes dayside_station block when set', () => {
       const cfg = new HubConfig({
         devices: [makeDevice()],
-        daylightStation: { base_url: 'http://localhost' }
+        daysideStation: { base_url: 'http://localhost' }
       });
-      expect(serializeHubConfig(cfg).daylight_station).toEqual({ base_url: 'http://localhost' });
+      expect(serializeHubConfig(cfg).dayside_station).toEqual({ base_url: 'http://localhost' });
     });
   });
 

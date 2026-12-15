@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { DaylightAPI } from '../../../lib/api.mjs';
+import { DaysideAPI } from '../../../lib/api.mjs';
 import getLogger from '../../../lib/logging/Logger.js';
 
 let _logger;
@@ -9,7 +9,7 @@ const logger = () => (_logger ||= getLogger().child({ component: 'content-filter
  * Screen names by device id, for the list's "Flagged on TV (<name>)" tooltip: one read of the
  * device list per page load, and only once a flagged part is on the list (`enabled`). A failure leaves the Map empty (the tooltip falls back to the id).
  */
-export function useScreenNames({ api = DaylightAPI, enabled = true } = {}) {
+export function useScreenNames({ api = DaysideAPI, enabled = true } = {}) {
   const [names, setNames] = useState(() => new Map());
   useEffect(() => {
     if (!enabled) return undefined;

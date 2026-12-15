@@ -3,8 +3,8 @@ const reserved = operation => ['editing', 'pending', 'reconciling', 'error', 'co
 
 /** Session-owned intents. Reservations are synchronous, independent of React renders. */
 export function createHealthOperations({ userId, durableStorage }) {
-  const storagePrefix = `daylight.health.barcode-operations:${encodeURIComponent(userId)}:`;
-  const receiptPrefix = `daylight.health.barcode-receipts:${encodeURIComponent(userId)}:`;
+  const storagePrefix = `dayside.health.barcode-operations:${encodeURIComponent(userId)}:`;
+  const receiptPrefix = `dayside.health.barcode-receipts:${encodeURIComponent(userId)}:`;
   const restored = new Map();
   const restoreReceipt = (key, op) => {
     if (key === receiptPrefix + op?.id && op?.userId === userId && op.kind === 'barcode-commit'

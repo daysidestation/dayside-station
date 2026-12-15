@@ -156,7 +156,7 @@ describe('changed elsewhere, from the screen\'s notes', () => {
     // A rendered screen names itself (deviceIdentity.js); this spec runs without a DOM.
     const hadWindow = typeof globalThis.window !== 'undefined';
     if (!hadWindow) globalThis.window = {};
-    globalThis.window.__DAYLIGHT_DEVICE_ID = 'office-tv';
+    globalThis.window.__DAYSIDE_DEVICE_ID = 'office-tv';
     try {
       expect(selfOriginIds(ME)).toEqual([ME, 'fleet:office-tv']);
       let now = 0;
@@ -171,7 +171,7 @@ describe('changed elsewhere, from the screen\'s notes', () => {
       fleet.push('tv', { snapshot: snap({ notes: [note({ origin: { kind: 'device', id: 'fleet:office-tv', name: 'Office' }, at: SCREEN + 900 })] }), reportedAt: iso(SCREEN + 900) });
       expect(store.view('tv', 'playState')).toMatchObject({ state: 'pending', value: 'playing' });
     } finally {
-      if (hadWindow) delete globalThis.window.__DAYLIGHT_DEVICE_ID;
+      if (hadWindow) delete globalThis.window.__DAYSIDE_DEVICE_ID;
       else delete globalThis.window;
     }
   });

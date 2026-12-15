@@ -17,7 +17,7 @@ import { act, cleanup, render, waitFor } from '@testing-library/react';
 
 vi.mock('../../../../frontend/src/lib/api.mjs', async importOriginal => ({
   ...await importOriginal(),
-  DaylightAPI: vi.fn(() => Promise.resolve({ items: [], audio: null })),
+  DaysideAPI: vi.fn(() => Promise.resolve({ items: [], audio: null })),
 }));
 
 const CONTENT_ID = 'readalong:scripture/ot/nirv/21809';

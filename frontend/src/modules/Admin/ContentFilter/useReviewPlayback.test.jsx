@@ -3,7 +3,7 @@ import { renderHook, waitFor, act } from '@testing-library/react';
 
 const log = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), sampled: vi.fn(), child: () => log };
 vi.mock('../../../lib/logging/Logger.js', () => ({ default: () => log, flushLogs: async () => true }));
-vi.mock('../../../lib/api.mjs', () => ({ DaylightAPI: vi.fn() }));
+vi.mock('../../../lib/api.mjs', () => ({ DaysideAPI: vi.fn() }));
 const { previewStore } = await import('../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs');
 const { useReviewPlayback, __resetReviewPlaybackMemory } = await import('./useReviewPlayback.js');
 

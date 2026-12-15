@@ -23,11 +23,11 @@ import yaml from 'js-yaml';
 
 /** Resolve the data dir the same way the rest of the test infra does. */
 function getDataPath() {
-  if (process.env.DAYLIGHT_DATA_PATH) return process.env.DAYLIGHT_DATA_PATH;
-  if (process.env.DAYLIGHT_BASE_PATH) return path.join(process.env.DAYLIGHT_BASE_PATH, 'data');
+  if (process.env.DAYSIDE_DATA_PATH) return process.env.DAYSIDE_DATA_PATH;
+  if (process.env.DAYSIDE_BASE_PATH) return path.join(process.env.DAYSIDE_BASE_PATH, 'data');
   const envFile = path.join(process.cwd(), '.env');
   if (fs.existsSync(envFile)) {
-    const match = fs.readFileSync(envFile, 'utf8').match(/DAYLIGHT_BASE_PATH=(.+)/);
+    const match = fs.readFileSync(envFile, 'utf8').match(/DAYSIDE_BASE_PATH=(.+)/);
     if (match) return path.join(match[1].trim(), 'data');
   }
   return null;
@@ -66,8 +66,8 @@ function collect() {
 }
 
 describe('singalong content tree stored shape', () => {
-  it('resolves the data tree (DAYLIGHT_BASE_PATH / DAYLIGHT_DATA_PATH / .env)', () => {
-    expect(dataPath, 'no data path — set DAYLIGHT_BASE_PATH or DAYLIGHT_DATA_PATH').toBeTruthy();
+  it('resolves the data tree (DAYSIDE_BASE_PATH / DAYSIDE_DATA_PATH / .env)', () => {
+    expect(dataPath, 'no data path — set DAYSIDE_BASE_PATH or DAYSIDE_DATA_PATH').toBeTruthy();
     expect(fs.existsSync(root), `singalong tree not found at ${root}`).toBe(true);
   });
 

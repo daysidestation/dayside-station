@@ -39,7 +39,7 @@ export class RedditImageProxyAdapter {
 
   getAuthHeaders() {
     return {
-      'User-Agent': 'Mozilla/5.0 (compatible; DaylightStation/1.0)',
+      'User-Agent': 'Mozilla/5.0 (compatible; DaysideStation/1.0)',
       'Accept': 'image/*',
     };
   }

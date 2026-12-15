@@ -5,7 +5,7 @@ import { showFeedToast } from './feedToasts.jsx';
 import { FeedWorkspaceProvider, useFeedWorkspace } from "./FeedWorkspaceContext.jsx";
 
 const { apiMock } = vi.hoisted(() => ({ apiMock: vi.fn() }));
-vi.mock("../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: (...args) => apiMock(...args) }));
+vi.mock("../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...args) => apiMock(...args) }));
 vi.mock('./feedToasts.jsx', () => ({ showFeedToast: vi.fn() }));
 
 function PreferenceProbe() {

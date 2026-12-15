@@ -112,11 +112,11 @@ function build({ failReplies = 0, files = new Map(), limits, logger = nullLogger
   return { app, get lostReply() { return lostReply; }, telegram, entries, journal, files };
 }
 
-const send = (app, route, { id = '1700000000000-0a1b2c3d', user = 'user_1', recordedAt = null, device = 'fleet:phone', idHeader = 'X-Daylight-Input-Id', receipt = false, dropReply = false, type, body } = {}) => request(app)
+const send = (app, route, { id = '1700000000000-0a1b2c3d', user = 'user_1', recordedAt = null, device = 'fleet:phone', idHeader = 'X-Dayside-Input-Id', receipt = false, dropReply = false, type, body } = {}) => request(app)
   .post(`/api/v1/journalist/${route}`).query({ user })
-  .set(device ? { 'X-Daylight-Device': device } : {})
-  .set(idHeader, id).set(receipt ? { 'X-Daylight-Capture-Receipt': '1' } : {})
-  .set(dropReply ? { 'X-Fixture-Drop-Reply': 'yes' } : {}).set(recordedAt ? { 'X-Daylight-Recorded-At': String(recordedAt) } : {})
+  .set(device ? { 'X-Dayside-Device': device } : {})
+  .set(idHeader, id).set(receipt ? { 'X-Dayside-Capture-Receipt': '1' } : {})
+  .set(dropReply ? { 'X-Fixture-Drop-Reply': 'yes' } : {}).set(recordedAt ? { 'X-Dayside-Recorded-At': String(recordedAt) } : {})
   .set('Content-Type', type ?? (route === 'text' ? 'text/plain; charset=utf-8' : 'audio/ogg'))
   .send(body ?? (route === 'text' ? NOTE : Buffer.from('opus bytes')));
 
@@ -137,10 +137,10 @@ test('/voice does what /memo does and answers with the id under both names', asy
 
 test('/voice and /memo are one intake: an id sent to one is a duplicate on the other', async () => {
   const { app, telegram, entries } = build();
-  assert.equal((await send(app, 'memo', { idHeader: 'X-Daylight-Memo-Id' })).body.duplicate, false);
+  assert.equal((await send(app, 'memo', { idHeader: 'X-Dayside-Memo-Id' })).body.duplicate, false);
   const again = await send(app, 'voice');
   assert.deepEqual(again.body, { ok: true, inputId: '1700000000000-0a1b2c3d', memoId: '1700000000000-0a1b2c3d', duplicate: true });
-  const third = await send(app, 'memo', { idHeader: 'X-Daylight-Input-Id' });
+  const third = await send(app, 'memo', { idHeader: 'X-Dayside-Input-Id' });
   assert.deepEqual(third.body, { ok: true, memoId: '1700000000000-0a1b2c3d', duplicate: true });
   assert.equal(telegram.transcribed.length, 1);
   assert.equal(entries('memo:').length, 1);
@@ -283,7 +283,7 @@ test('nothing typed reaches the log anywhere on the way through', async () => {
 });
 
 test('an opted-in retry after a lost acknowledgment reads the original journal entry reference', async () => {
-  const temporary = mkdtempSync(path.join(tmpdir(), 'daylight-journal-capture-'));
+  const temporary = mkdtempSync(path.join(tmpdir(), 'dayside-journal-capture-'));
   try {
     for (const [route, prefix] of [['voice', 'memo:'], ['text', 'note:']]) {
       const id = '1700000000000-0a1b2c3d';
@@ -316,8 +316,8 @@ test('an opted-in retry after a lost acknowledgment reads the original journal e
 const sendAs = (app, route, authorization, { user = 'stranger', device = null, id = '1700000000000-5e55a0e1' } = {}) => request(app)
   .post(`/api/v1/journalist/${route}`).query({ user })
   .set(authorization === undefined ? {} : { Authorization: authorization })
-  .set(device ? { 'X-Daylight-Device': device } : {})
-  .set('X-Daylight-Input-Id', id)
+  .set(device ? { 'X-Dayside-Device': device } : {})
+  .set('X-Dayside-Input-Id', id)
   .set('Content-Type', route === 'text' ? 'text/plain; charset=utf-8' : 'audio/ogg')
   .send(route === 'text' ? NOTE : Buffer.from('opus bytes'));
 
@@ -350,7 +350,7 @@ test('an Authorization header that is not a live session is 401 and never falls 
     'Bearer ',
     'Bearer',
     `Bearer ${sessionToken({ secret: 'some-other-secret' })}`,
-    `Bearer ${sessionToken({ issuer: 'daylight-supervision' })}`,
+    `Bearer ${sessionToken({ issuer: 'dayside-supervision' })}`,
     `Bearer ${sessionToken({ sid: 'session-revoked' })}`,
     `Bearer ${sessionToken({ sid: null })}`,
     `bearer ${sessionToken()}`,

@@ -11,9 +11,9 @@ import { createMarketRuntime } from '../../../__app_modules/money/economy/server
 import { walletId, houseId } from '../../../__app_modules/money/economy/server/domain/market/journal.mjs';
 
 const PORT = Number(process.env.MARKET_PORT || 5302);
-const base = process.env.DAYLIGHT_BASE_PATH;
+const base = process.env.DAYSIDE_BASE_PATH;
 const live = base ? yaml.load(fs.readFileSync(path.join(base, 'data/household/economy/config.yml'), 'utf8'))?.market : null;
-if (!live) { console.error('harness: set DAYLIGHT_BASE_PATH (reads the household market config)'); process.exit(2); }
+if (!live) { console.error('harness: set DAYSIDE_BASE_PATH (reads the household market config)'); process.exit(2); }
 // Investing feeds would poll the internet: give them static quotes here.
 const market = { ...live, mode: 'live', policies: (live.policies || []).filter((p) => !['game-time-hours', 'schoolwork-first'].includes(p.id)) };
 for (const [id, s] of Object.entries(market.price_sources || {})) if (s.kind === 'feed') market.price_sources[id] = { ...s, provider: 'static', value: { sp500: 600, world: 120, 'lego-proxy': 25 }[id] ?? 100 };

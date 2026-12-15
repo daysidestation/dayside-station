@@ -217,7 +217,7 @@ let mediaBytes = null;
 
 test.beforeAll(() => {
   try {
-    mediaDir = fs.mkdtempSync(path.join(os.tmpdir(), 'daylight-lesson-media-'));
+    mediaDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dayside-lesson-media-'));
   } catch (err) {
     throw new Error(`MEDIA LESSON GATE PRECONDITION FAILED: could not make a temp dir (${err.message}).`);
   }

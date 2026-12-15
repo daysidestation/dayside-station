@@ -12,7 +12,7 @@ const output = path.join(dir, 'config.h');
 const run = (body) => {
   writeFileSync(source, body);
   return spawnSync(process.execPath, [path.join(here, 'gen-config.mjs'), source], {
-    env: { ...process.env, DAYLIGHT_CONFIG_OUT: output }, encoding: 'utf8',
+    env: { ...process.env, DAYSIDE_CONFIG_OUT: output }, encoding: 'utf8',
   });
 };
 

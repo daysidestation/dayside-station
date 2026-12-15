@@ -1,4 +1,4 @@
-import { DaylightAPI } from './api.mjs';
+import { DaysideAPI } from './api.mjs';
 
 let legacyPrefixMap = null;
 
@@ -9,7 +9,7 @@ async function loadPrefixMap() {
   if (legacyPrefixMap) return legacyPrefixMap;
 
   try {
-    const config = await DaylightAPI('api/v1/config/content-prefixes');
+    const config = await DaysideAPI('api/v1/config/content-prefixes');
     legacyPrefixMap = config?.legacy || {};
   } catch {
     // Fallback to hardcoded if config unavailable

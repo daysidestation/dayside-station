@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, it, expect, vi } from 'vitest';
 import { swapShareToFile } from './shareFileSwap.js';
 import { getPlayerSessionRegistry, __resetPlayerSessionRegistryForTests } from '../../../../../__capabilities/playback/browser/sessions/playerSessionRegistry.js';

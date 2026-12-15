@@ -16,7 +16,7 @@ export function createArtContentSource({ artAdapter, logger = console } = {}) {
 
   // The adapter returns the canonical `/media/img/...` path used everywhere in
   // the art domain; the browser-facing served route is `/api/v1/static/img/...`
-  // (the same rewrite DaylightMediaPath applies). The /display router redirects
+  // (the same rewrite DaysideMediaPath applies). The /display router redirects
   // to whatever we return, so hand back the served path.
   const toServedPath = (img) =>
     (img && img.startsWith('/media/img/')) ? img.replace('/media/img/', '/api/v1/static/img/') : img;

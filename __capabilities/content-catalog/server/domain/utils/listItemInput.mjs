@@ -1,7 +1,7 @@
 // Semantic mapping between supported list-item command shapes.
 import { isParamsObject } from './listConfigCodec.mjs';
 
-const AUTHORED_TITLE = Symbol.for('daylight.list-item-authored-title');
+const AUTHORED_TITLE = Symbol.for('dayside.list-item-authored-title');
 
 function preserveAuthoredTitle(result, source) {
   if (source?.title != null) Object.defineProperty(result, AUTHORED_TITLE, { value: true, enumerable: true });

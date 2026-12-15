@@ -73,12 +73,12 @@ def log(msg):
 
 def load_bases(base_dir, env=None):
     """(primary, fallback) API bases. Primary from the runtime config's
-    daylight_station.base_url; fallback from PLAYBACK_HUB_API_FALLBACK."""
+    dayside_station.base_url; fallback from PLAYBACK_HUB_API_FALLBACK."""
     env = os.environ if env is None else env
     primary = ""
     try:
         doc = json.loads((Path(base_dir) / ".devices.runtime.json").read_text())
-        primary = str(((doc or {}).get("daylight_station") or {}).get("base_url") or "")
+        primary = str(((doc or {}).get("dayside_station") or {}).get("base_url") or "")
     except Exception:
         primary = ""
     fallback = str(env.get("PLAYBACK_HUB_API_FALLBACK", "") or "")
@@ -99,7 +99,7 @@ def http_send(base, events, timeout=TIMEOUT_SEC):
     req = urllib.request.Request(
         base + PATH, data=body, method="POST",
         headers={"Content-Type": "application/json",
-                 "X-Daylight-Device": DEVICE,
+                 "X-Dayside-Device": DEVICE,
                  "User-Agent": "playback-hub-telemetry/1"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -364,7 +364,7 @@ def report(spool, result, now=None):
             log(f"sent {result['sent']} via {result.get('base')}{extra}")
         return
     if status == "no-base" and now - st.get("last_print", 0) >= FAIL_REPEAT_SEC:
-        log("no daylight_station.base_url and no PLAYBACK_HUB_API_FALLBACK: events stay in the spool")
+        log("no dayside_station.base_url and no PLAYBACK_HUB_API_FALLBACK: events stay in the spool")
         spool.set_state({**st, "last_print": now})
 
 

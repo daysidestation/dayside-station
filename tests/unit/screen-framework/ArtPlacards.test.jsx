@@ -3,8 +3,8 @@ import React from 'react';
 import { render, act, cleanup } from '@testing-library/react';
 
 vi.mock('../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(),
-  DaylightMediaPath: (p) => `/${p}`,
+  DaysideAPI: vi.fn(),
+  DaysideMediaPath: (p) => `/${p}`,
 }));
 
 import ArtPlacards, { ArtPlacard } from '../../../frontend/src/composition/screens/widgets/ArtPlacards.jsx';

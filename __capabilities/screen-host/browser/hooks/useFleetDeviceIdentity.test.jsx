@@ -10,7 +10,7 @@ import { useFleetDeviceIdentity } from './useFleetDeviceIdentity.js';
 import { getDeviceId, _resetDeviceIdForTests } from '../../../../frontend/src/lib/deviceIdentity.js';
 
 describe('useFleetDeviceIdentity', () => {
-  afterEach(() => { delete window.__DAYLIGHT_DEVICE_ID; _resetDeviceIdForTests(); });
+  afterEach(() => { delete window.__DAYSIDE_DEVICE_ID; _resetDeviceIdForTests(); });
 
   it('signs every request from a rendered screen with its fleet name', () => {
     renderHook(() => useFleetDeviceIdentity('livingroom-tv'));

@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, it, expect } from 'vitest';
 import { safeImage, proxyImage, proxyIcon } from './utils.js';
 

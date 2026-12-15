@@ -2,7 +2,7 @@
 MIDI WebSocket Broadcaster Module
 
 A thread-safe, async WebSocket client for broadcasting MIDI events
-to the DaylightStation message bus. Designed for non-blocking operation
+to the DaysideStation message bus. Designed for non-blocking operation
 with automatic reconnection and message queuing.
 """
 
@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 class MidiWebSocketBroadcaster:
     """
-    Async WebSocket client for broadcasting MIDI events to DaylightStation.
+    Async WebSocket client for broadcasting MIDI events to DaysideStation.
 
     Features:
     - Runs in a dedicated daemon thread (non-blocking)

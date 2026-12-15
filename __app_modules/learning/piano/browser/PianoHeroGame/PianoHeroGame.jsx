@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { DaylightAPIText } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPIText } from '../../../../../frontend/src/lib/api.mjs';
 import { getChildLogger } from '../../../../../frontend/src/lib/logging/singleton.js';
 import { parseMusicXml } from "../../../../../__capabilities/music-notation/browser/parseMusicXml.js";
 import { getNoteHue, getNotePosition, getNoteWidth, computeKeyboardRange } from '../noteUtils.js';
@@ -419,7 +419,7 @@ export function PianoHeroGame({
     setChart(null);
     (async () => {
       try {
-        const xml = await DaylightAPIText(`api/v1/proxy/media/stream/${encodeURIComponent(localMediaId(song.id))}`);
+        const xml = await DaysideAPIText(`api/v1/proxy/media/stream/${encodeURIComponent(localMediaId(song.id))}`);
         const parsed = parseMusicXml(xml);
         const next = buildHeroChart(parsed, {
           leadInMs: gameConfig?.leadInMs,

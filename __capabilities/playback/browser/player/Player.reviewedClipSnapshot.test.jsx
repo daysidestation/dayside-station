@@ -8,8 +8,8 @@ import {createPlayerSessionBridge} from '../sessions/playerSessionBridge.js';
 import {createPlayerSessionRegistry} from '../sessions/playerSessionRegistry.js';
 import {createRegistrySessionSource} from '../sessions/registrySessionSource.js';
 import Player from './Player.jsx';
-import {DaylightAPI} from '../../../../frontend/src/lib/api.mjs';
-vi.mock('../../../../frontend/src/lib/api.mjs',()=>({DaylightAPI:vi.fn()}));
+import {DaysideAPI} from '../../../../frontend/src/lib/api.mjs';
+vi.mock('../../../../frontend/src/lib/api.mjs',()=>({DaysideAPI:vi.fn()}));
 afterEach(()=>{cleanup();vi.restoreAllMocks();});
 
 it('carries exact reviewed clip IDs and windows from query into Player and the session snapshot',async()=>{
@@ -25,7 +25,7 @@ it('carries exact reviewed clip IDs and windows from query into Player and the s
   const raw=await query.resolvePlayables('query:rotation');
   const projected=raw.map(toQueueItem);
   expect(projected.map(item=>item.contentId).sort()).toEqual(['plex:7#3','plex:7#4']);
-  DaylightAPI.mockImplementation(async path=>String(path).includes('/queue/') ? {items:projected} : {});
+  DaysideAPI.mockImplementation(async path=>String(path).includes('/queue/') ? {items:projected} : {});
   vi.spyOn(HTMLMediaElement.prototype,'play').mockResolvedValue();
   vi.spyOn(HTMLMediaElement.prototype,'pause').mockImplementation(()=>{});
   vi.spyOn(HTMLMediaElement.prototype,'load').mockImplementation(()=>{});

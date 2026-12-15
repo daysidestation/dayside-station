@@ -33,7 +33,7 @@
  * already expanded), so the Crate path sees only take/library sources.
  */
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { DaylightAPI } from '../../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../../frontend/src/lib/api.mjs';
 import getLogger from '../../../../../../frontend/src/lib/logging/Logger.js';
 import { usePianoUser } from '../PianoUserContext.jsx';
 import { takeContentHash } from './producerIdentity.js';
@@ -156,7 +156,7 @@ export function useProducerStore() {
     setLoading(true);
     setError(null);
     try {
-      const results = await Promise.all(FAMILIES.map((f) => DaylightAPI(`${BASE}/${f}`)));
+      const results = await Promise.all(FAMILIES.map((f) => DaysideAPI(`${BASE}/${f}`)));
       if (!mountedRef.current) return;
       const next = { loops: [], crate: [], songs: [] };
       const invalidRecords = [];
@@ -196,14 +196,14 @@ export function useProducerStore() {
   const fetchFull = useCallback(async (family, id) => {
     const key = `${family}:${id}`;
     if (fullCache.current.has(key)) return fullCache.current.get(key);
-    const rec = await DaylightAPI(`${BASE}/${family}/${id}`);
+    const rec = await DaysideAPI(`${BASE}/${family}/${id}`);
     fullCache.current.set(key, rec);
     return rec;
   }, []);
 
   /** POST create → cache full + optimistic light insert into the family list. */
   const create = useCallback(async (family, body) => {
-    const rec = await DaylightAPI(`${BASE}/${family}`, body, 'POST');
+    const rec = await DaysideAPI(`${BASE}/${family}`, body, 'POST');
     fullCache.current.set(`${family}:${rec.id}`, rec);
     if (mountedRef.current) {
       setLists((prev) => {
@@ -309,7 +309,7 @@ export function useProducerStore() {
     if (meta.title) body.title = meta.title;
     let rec;
     if (id && !saveAs) {
-      rec = await DaylightAPI(`${BASE}/songs/${id}`, {
+      rec = await DaysideAPI(`${BASE}/songs/${id}`, {
         ...body,
         expectedRevision: revision,
       }, 'PATCH');
@@ -412,7 +412,7 @@ export function useProducerStore() {
   }, [fetchFull, resolveLoopRefs, logger]);
 
   const remove = useCallback(async (family, id) => {
-    await DaylightAPI(`${BASE}/${family}/${id}`, {}, 'DELETE');
+    await DaysideAPI(`${BASE}/${family}/${id}`, {}, 'DELETE');
     fullCache.current.delete(`${family}:${id}`);
     if (mountedRef.current) {
       setLists((prev) => ({ ...prev, [family]: prev[family].filter((it) => it.id !== id) }));
@@ -421,7 +421,7 @@ export function useProducerStore() {
   }, [logger]);
 
   const rename = useCallback(async (family, id, title) => {
-    const res = await DaylightAPI(`${BASE}/${family}/${id}`, { title }, 'PATCH');
+    const res = await DaysideAPI(`${BASE}/${family}/${id}`, { title }, 'PATCH');
     const key = `${family}:${id}`;
     if (fullCache.current.has(key)) {
       fullCache.current.set(key, { ...fullCache.current.get(key), title: res.title });

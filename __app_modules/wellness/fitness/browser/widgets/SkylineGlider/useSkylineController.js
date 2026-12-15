@@ -1,5 +1,5 @@
 import { useCallback,useEffect,useRef,useState } from 'react';
-import { DaylightImagePath } from '@/lib/api.mjs';
+import { DaysideImagePath } from '@/lib/api.mjs';
 import { createSkylineControlState,reduceSkylineControl,describeSkylineControls } from '../../lib/skylineGlider/controllerModel.js';
 
 export function useSkylineController({ctx,courses=[],world,access,saved,saveState,flight,sound,onEffect,modalOpen=false}){
@@ -18,7 +18,7 @@ export function useSkylineController({ctx,courses=[],world,access,saved,saveStat
  const riders=[...people].map(([id,p])=>{
   const position=Number(Object.keys(selector?.buttons||{}).find(k=>/_single$/.test(k)&&selector.buttons[k]===id)?.split('_')[0])||null;
   return {id,name:nameOf(id),position,
-   avatarSrc:p.avatarSrc||DaylightImagePath('users/'+id),
+   avatarSrc:p.avatarSrc||DaysideImagePath('users/'+id),
    // Only a hold or double press that picks someone specific is printed on the
    // card; "hold for other riders" is the screen's subtitle, said once. No colon:
    // the pixel face has no glyph for it (2026-11-17).

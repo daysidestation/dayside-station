@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { DaylightAPI } from '../../../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../../../frontend/src/lib/api.mjs';
 import { clientStudyDate } from '../../clientStudyDate.js';
 
 const initial = () => ({ studyDate: clientStudyDate(), completedGames: 0, loading: true });
@@ -12,7 +12,7 @@ export default function useBoardGameDay(learnerId, logger = null) {
     let cancelled = false;
     if (!learnerId) { setDay({ ...initial(), loading: false }); return () => {}; }
     setDay((value) => ({ ...value, loading: true }));
-    Promise.resolve(DaylightAPI(`api/v1/piano/users/${encodeURIComponent(learnerId)}/board-game-day`))
+    Promise.resolve(DaysideAPI(`api/v1/piano/users/${encodeURIComponent(learnerId)}/board-game-day`))
       .then((value) => {
         if (cancelled) return;
         if (value && Number.isInteger(value.completedGames)) setDay({ ...value, loading: false });

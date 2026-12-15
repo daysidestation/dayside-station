@@ -10,7 +10,7 @@ import appConfigFn from '../../../frontend/vite.config.js';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '../../..');
 const PORT = Number(process.env.HARNESS_PORT || 5198);
-const MEDIA = process.env.MEDIA_DIR || path.join(process.env.DAYLIGHT_BASE_PATH || '', 'media');
+const MEDIA = process.env.MEDIA_DIR || path.join(process.env.DAYSIDE_BASE_PATH || '', 'media');
 const ADAPTERS = path.join(repoRoot, '__app_modules/wellness/fitness/server/adapters/skylineGlider');
 const WORLD_DIR = process.env.WORLD_DIR || null;
 const TYPES = { '.png': 'image/png', '.json': 'application/json', '.yml': 'text/yaml', '.mp3': 'audio/mpeg' };

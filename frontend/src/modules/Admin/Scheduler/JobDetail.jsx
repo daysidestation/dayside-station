@@ -9,7 +9,7 @@ import {
 import {
   IconArrowBack, IconPlayerPlay, IconEdit, IconTrash, IconAlertCircle, IconClock
 } from '@tabler/icons-react';
-import { DaylightAPI } from '../../../lib/api.mjs';
+import { DaysideAPI } from '../../../lib/api.mjs';
 import { ADMIN_SCHEDULER_JOBS_PATH, schedulerJobPath, triggerSchedulerJob } from '../../../hooks/admin/useAdminScheduler.js';
 import { invalidateApiResources, useApiResource } from '../../../lib/hooks/useApiResource.js';
 import { notifySuccess, notifyFailure } from '../shared/feedback.js';
@@ -136,12 +136,12 @@ function JobDetailView({ jobId }) {
     const dependencies = editForm.dependencies.split(',').map(dependency => dependency.trim()).filter(Boolean);
     const minutes = Number(editForm.window);
     const window = Number.isFinite(minutes) ? Math.max(0, minutes) : 0;
-    await DaylightAPI(path, { ...editForm, dependencies, window }, 'PUT');
+    await DaysideAPI(path, { ...editForm, dependencies, window }, 'PUT');
     refreshJobConfiguration(path);
   });
 
   const handleDelete = () => submitDelete(async () => {
-    await DaylightAPI(path, {}, 'DELETE');
+    await DaysideAPI(path, {}, 'DELETE');
     refreshJobConfiguration(path);
   });
 

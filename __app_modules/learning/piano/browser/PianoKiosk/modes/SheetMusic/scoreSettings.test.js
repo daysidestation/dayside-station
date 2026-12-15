@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, it, expect, beforeEach } from 'vitest';
 import { loadScoreSettings, saveScoreSettings } from './scoreSettings.js';
 
@@ -20,7 +20,7 @@ describe('scoreSettings', () => {
   });
 
   it('never returns a persisted focus, even if an old build stored one', () => {
-    window.localStorage.setItem('daylight.piano.sm.s1', JSON.stringify({
+    window.localStorage.setItem('dayside.piano.sm.s1', JSON.stringify({
       v: 1, mode: 'polish', tempoMult: 1.25, focus: { kind: 'custom', inMeasure: 10, outMeasure: 68 },
     }));
     const s = loadScoreSettings('s1');
@@ -30,14 +30,14 @@ describe('scoreSettings', () => {
   });
 
   it('strips the retired myStaves field on read and never rewrites it', () => {
-    window.localStorage.setItem('daylight.piano.sm.x', JSON.stringify({ v: 1, myStaves: [0], mode: 'listen' }));
+    window.localStorage.setItem('dayside.piano.sm.x', JSON.stringify({ v: 1, myStaves: [0], mode: 'listen' }));
     expect(loadScoreSettings('x')).toEqual({ mode: 'listen' });
     saveScoreSettings('x', { tempoMult: 1 });
-    expect(JSON.parse(window.localStorage.getItem('daylight.piano.sm.x')).myStaves).toBeUndefined();
+    expect(JSON.parse(window.localStorage.getItem('dayside.piano.sm.x')).myStaves).toBeUndefined();
   });
 
   it('tolerates corrupt JSON and missing/blank ids', () => {
-    window.localStorage.setItem('daylight.piano.sm.files:c.musicxml', '{oops');
+    window.localStorage.setItem('dayside.piano.sm.files:c.musicxml', '{oops');
     expect(loadScoreSettings('files:c.musicxml')).toEqual({});
     expect(loadScoreSettings('')).toEqual({});
     expect(() => saveScoreSettings('', { mode: 'learn' })).not.toThrow();

@@ -1,9 +1,9 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 
 const api = vi.fn();
-vi.mock('../../../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: (...a) => api(...a) }));
+vi.mock('../../../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: (...a) => api(...a) }));
 
 import { usePianoCoursePlayable } from './usePianoCoursePlayable.js';
 

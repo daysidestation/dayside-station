@@ -1,0 +1,13 @@
+apply from: rootProject.file('gradle/shell-lib.gradle')
+
+android {
+    namespace 'dev.daysidestation.dayside.cap.pushreceiver.shell'
+}
+
+dependencies {
+    // Holds the shell (and so the payload) while the link's service runs (ShellStart.hold).
+    implementation project(':shell-kit')
+    // A payload cannot carry a library: only its own classes are dexed. The shell ships
+    // Java-WebSocket (as mic-bridge does) and the payload compiles against it.
+    api 'org.java-websocket:Java-WebSocket:1.5.4'
+}

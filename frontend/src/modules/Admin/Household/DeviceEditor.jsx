@@ -6,7 +6,7 @@ import {
   IconArrowBack, IconTrash, IconAlertCircle, IconDeviceDesktopCog
 } from '@tabler/icons-react';
 import { useApiResource } from '../../../lib/hooks/useApiResource.js';
-import { DaylightAPI } from '../../../lib/api.mjs';
+import { DaysideAPI } from '../../../lib/api.mjs';
 import { ConfirmModal } from '@/lib/ui/ConfirmModal.jsx';
 import SaveBar from '../shared/SaveBar.jsx';
 import EditorReadRegion from '../shared/EditorReadRegion.jsx';
@@ -304,7 +304,7 @@ function DeviceDraft({ deviceId, sessionKey, initialDevice }) {
     setSaving(true);
     setError(null);
     try {
-      await DaylightAPI(`/api/v1/admin/household/devices/${deviceId}`, device, 'PUT');
+      await DaysideAPI(`/api/v1/admin/household/devices/${deviceId}`, device, 'PUT');
       if (!active.current) return;
       setOriginal(JSON.parse(JSON.stringify(device)));
       notifySuccess({ title: 'Device saved', message: deviceId });
@@ -324,7 +324,7 @@ function DeviceDraft({ deviceId, sessionKey, initialDevice }) {
   const handleDelete = async () => {
     setDeleting(true);
     try {
-      await DaylightAPI(`/api/v1/admin/household/devices/${deviceId}`, {}, 'DELETE');
+      await DaysideAPI(`/api/v1/admin/household/devices/${deviceId}`, {}, 'DELETE');
       if (!active.current) return;
       notifySuccess({ title: 'Device deleted', message: deviceId });
       navigate('/admin/household/devices');
@@ -366,9 +366,9 @@ function DeviceDraft({ deviceId, sessionKey, initialDevice }) {
         onRevert={handleRevert}
         headerExtra={(
           <Group gap="xs">
-            {/* Devices on the DaylightStation Android kiosk app are administered
+            {/* Devices on the DaysideStation Android kiosk app are administered
                 through the device console. */}
-            {device.content_control?.provider === 'daylight-android' && (
+            {device.content_control?.provider === 'dayside-android' && (
               <Button
                 variant="light"
                 size="sm"

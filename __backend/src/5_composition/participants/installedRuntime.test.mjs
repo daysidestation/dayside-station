@@ -67,7 +67,7 @@ it('exposes the installed Agenda source through the real list router while prese
   expect((await request(app).post('/api/v1/admin/content/agendas').set('x-test-auth','yes').send({title:'Together',meeting_day:'monday',series_id:'s'})).status).toBe(201);
   const ordinary=await request(app).get('/api/v1/list/ordinary/test');expect(ordinary.status).toBe(200);expect(ordinary.body.title).toBe('test');
   const anonymous=await request(app).get('/api/v1/list/agenda/s');expect(anonymous.status).toBe(401);
-  const authorized=await request(app).get('/api/v1/list/agenda/s').set('x-test-auth','yes').set('X-Daylight-Participant-Launch-Version','1');
+  const authorized=await request(app).get('/api/v1/list/agenda/s').set('x-test-auth','yes').set('X-Dayside-Participant-Launch-Version','1');
   // A new program has no rows yet: the screen gets the no-list notice and the way to past weeks.
   expect(authorized.status).toBe(200);expect(authorized.body.notice).toBe('No list is available.');expect(authorized.headers['cache-control']).toBe('private, no-store');
   expect(runtime.agenda.contentAdapter.getCapabilities()).toEqual(['listable']);
@@ -202,7 +202,7 @@ it('negotiates participant references on exact legacy aliases through the instal
   expect((await request(app).post('/agendas').send({title:'Together',meeting_day:'monday',series_id:'s'})).status).toBe(201);
   const added=await request(app).post('/agendas/s/commands').send({commands:[{op_id:'op-game',type:'add-row',rowId:'game',row:{title:'Game',item:{open:'party-games/charades:test'},setup},section:'main',date:CURRENT}]});
   expect(added.body.applied).toEqual(['op-game']);
-  const supported=await request(app).get('/list/menu/fhe').set('X-Daylight-Participant-Launch-Version','1');expect(supported.status).toBe(200);expect(supported.body.items[0].participantLaunches.open.schema).toBe('participant-launch-ref/v1');expect(supported.headers['cache-control']).toBe('private, no-store');
+  const supported=await request(app).get('/list/menu/fhe').set('X-Dayside-Participant-Launch-Version','1');expect(supported.status).toBe(200);expect(supported.body.items[0].participantLaunches.open.schema).toBe('participant-launch-ref/v1');expect(supported.headers['cache-control']).toBe('private, no-store');
   // One launch path: an older device gets the same reference.
   const old=await request(app).get('/list/menu/fhe');expect(old.status).toBe(200);expect(old.body.items[0].disabled).toBeUndefined();expect(old.body.items[0].open).toBeDefined();expect(old.body.items[0].participantLaunches).toEqual(supported.body.items[0].participantLaunches);
  } finally {rmSync(dir,{recursive:true,force:true});}

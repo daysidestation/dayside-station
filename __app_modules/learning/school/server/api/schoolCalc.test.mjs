@@ -34,7 +34,7 @@ function harness() {
     requestDelivery: executable({ deviceId: '86A001', requests: [{ status: 'accepted' }] }),
     getArtifact: executable({
       artifactId: 'sc:ti86:ABC234DEFG', variableName: 'DPABC234',
-      mediaType: 'application/vnd.daylight.schoolcalc.ti86', bytes,
+      mediaType: 'application/vnd.dayside.schoolcalc.ti86', bytes,
       byteLength: bytes.length, byteDigest: 'digest-1',
     }),
     importResult: executable({ deviceId: '86A001', sequence: 1, status: 'accepted', acknowledge: true }),

@@ -28,7 +28,7 @@ export async function enrollGratitudeLearners({learnerIds,assignedBy,assignments
 }
 export async function main(argv=process.argv.slice(2)){
   const {values}=parseArgs({args:argv,options:{base:{type:'string'},learners:{type:'string'},'assigned-by':{type:'string'},apply:{type:'boolean',default:false}}});
-  const base=values.base??process.env.DAYLIGHT_BASE_PATH;
+  const base=values.base??process.env.DAYSIDE_BASE_PATH;
   if(!base||!values.learners||!values['assigned-by'])throw new Error('Usage: enroll-gratitude --base <content-base> --learners <id,id> --assigned-by <adult> [--apply]');
   const actor=values['assigned-by'];if(!/^[a-z0-9][a-z0-9_-]*$/i.test(actor))throw new Error('Invalid adult ID');
   const profile=yaml.load(fs.readFileSync(path.join(base,'data/users',actor,'profile.yml'),'utf8'));

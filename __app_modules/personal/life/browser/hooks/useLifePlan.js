@@ -1,7 +1,7 @@
 import { useState, useCallback } from 'react';
 import { invalidateApiResources, readApiResource, resetApiResourceCache, useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { useLifeUsername } from "./useLifeUser.js";
 
 let _logger;
@@ -82,7 +82,7 @@ export function useLifePlan(username) {
 
   const updateSection = useCallback(async (sectionName, data, { waitForReadback = false } = {}) => {
     try {
-      await DaylightAPI(`${API_BASE}/${sectionName}${qs}`, data, 'PATCH');
+      await DaysideAPI(`${API_BASE}/${sectionName}${qs}`, data, 'PATCH');
       await afterWrite({ waitForReadback });
       logger().info('section-updated', { section: sectionName });
     } catch (err) {
@@ -98,7 +98,7 @@ export function useLifePlan(username) {
   // Throws on failure so the caller (the editor) can surface the error inline
   // instead of losing the user's draft.
   const setPurpose = useCallback(async (statement) => {
-    const purpose = await DaylightAPI(`${API_BASE}/purpose${qs}`, { statement }, 'POST');
+    const purpose = await DaysideAPI(`${API_BASE}/purpose${qs}`, { statement }, 'POST');
     await afterWrite();
     logger().info('purpose-set');
     return purpose;
@@ -107,7 +107,7 @@ export function useLifePlan(username) {
   // Author a new value (backend assigns the next rank). Throws on failure so
   // the caller (modal) can surface the error inline; refetches on success.
   const createValue = useCallback(async ({ name, description } = {}) => {
-    const value = await DaylightAPI(`${API_BASE}/values${qs}`, { name, description }, 'POST');
+    const value = await DaysideAPI(`${API_BASE}/values${qs}`, { name, description }, 'POST');
     await afterWrite({ waitForReadback: true });
     logger().info('value-created', { valueId: value?.id });
     return value;
@@ -115,7 +115,7 @@ export function useLifePlan(username) {
 
   const reorderValue = useCallback(async command => {
     try {
-      await DaylightAPI(`${API_BASE}/values/reorder${qs}`, command, 'POST');
+      await DaysideAPI(`${API_BASE}/values/reorder${qs}`, command, 'POST');
       await afterWrite({ waitForReadback: true });
       logger().info('value-reordered', { valueId: command.valueId, direction: command.direction });
     } catch (err) {
@@ -145,7 +145,7 @@ function goalListPath(user, state) {
 
 function useGoalTransition(user, afterWrite) {
   return useCallback(async (goalId, newState, reason) => {
-    const result = await DaylightAPI(goalPath(goalId, user, '/transition'), { state: newState, reason }, 'POST');
+    const result = await DaysideAPI(goalPath(goalId, user, '/transition'), { state: newState, reason }, 'POST');
     await afterWrite([goalPath(goalId, user), goalListPath(user)]);
     return result;
   }, [user, afterWrite]);
@@ -162,7 +162,7 @@ export function useGoals(username, state) {
   // Author a new goal. Throws on failure so the caller can surface the error
   // inline; refetches the goal list on success and returns the created goal.
   const createGoal = useCallback(async ({ name, why, milestone } = {}) => {
-    const goal = await DaylightAPI(`${API_BASE}/goals${memberQuery(user)}`, { name, why, milestone }, 'POST');
+    const goal = await DaysideAPI(`${API_BASE}/goals${memberQuery(user)}`, { name, why, milestone }, 'POST');
     await afterWrite();
     logger().info('goal-created', { goalId: goal?.id });
     return goal;
@@ -192,7 +192,7 @@ export function useBeliefs(username) {
   const { data, loading, error, refetch, afterWrite } = usePlanRead(path, user, 'life beliefs');
 
   const addEvidence = useCallback(async (beliefId, evidence) => {
-    const result = await DaylightAPI(`${API_BASE}/beliefs/${beliefId}/evidence${qs}`, evidence, 'POST');
+    const result = await DaysideAPI(`${API_BASE}/beliefs/${beliefId}/evidence${qs}`, evidence, 'POST');
     await afterWrite();
     return result;
   }, [qs, afterWrite]);
@@ -200,7 +200,7 @@ export function useBeliefs(username) {
   // Author a new belief. Throws on failure so the caller can surface the error
   // inline; refetches on success and returns the created belief.
   const createBelief = useCallback(async ({ if_hypothesis, then_outcome } = {}) => {
-    const belief = await DaylightAPI(path, { if_hypothesis, then_outcome }, 'POST');
+    const belief = await DaysideAPI(path, { if_hypothesis, then_outcome }, 'POST');
     await afterWrite();
     logger().info('belief-created', { beliefId: belief?.id });
     return belief;
@@ -218,7 +218,7 @@ export function useCeremonyConfig(username) {
   const path = `${API_BASE}/cadence${qs}`;
   const { data, loading, error, refetch, afterWrite } = usePlanRead(path, user, 'life cadence');
   const setCeremonyEnabled = useCallback(async (type, enabled) => {
-    await DaylightAPI(`${API_BASE}/ceremonies/${encodeURIComponent(type)}${qs}`, { enabled }, 'PATCH');
+    await DaysideAPI(`${API_BASE}/ceremonies/${encodeURIComponent(type)}${qs}`, { enabled }, 'PATCH');
     await afterWrite();
   }, [qs, afterWrite]);
 

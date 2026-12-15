@@ -3,7 +3,7 @@ import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MantineProvider } from '@mantine/core';
 
 const apiMock = vi.fn();
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: (...a) => apiMock(...a) }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...a) => apiMock(...a) }));
 vi.mock("../history/HistoryChart.jsx", () => ({
   default: ({ history }) => <div data-testid="history-chart" data-kind={history.kind}>{history.points?.[0]?.v}</div>,
 }));

@@ -89,7 +89,7 @@ describe('createSheetMusicAdminService (composition)', () => {
     const service = createSheetMusicAdminService({ configService, pianoStudioDatastore: datastore, rootLogger: logger });
     const id = 'files:docs/sheet-music/classical/tiny.musicxml';
     expect((await service.library()).find((row) => row.id === id).poster).toBe('none');
-    const svg = '<svg xmlns="http://www.w3.org/2000/svg" data-daylight-poster="generated"><path d="M0 0L1 1"/></svg>';
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" data-dayside-poster="generated"><path d="M0 0L1 1"/></svg>';
     const result = await service.savePoster(id, svg);
     expect(result.url).toBe(`/api/v1/proxy/media/stream/${encodeURIComponent('docs/sheet-music/classical/tiny.svg')}`);
     expect(fs.readFileSync(path.join(configService.getMediaDir(), 'docs/sheet-music/classical/tiny.svg'), 'utf8')).toBe(svg);

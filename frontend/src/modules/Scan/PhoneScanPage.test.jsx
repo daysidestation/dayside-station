@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
-const api = vi.hoisted(() => ({ DaylightAPI: vi.fn() }));
+const api = vi.hoisted(() => ({ DaysideAPI: vi.fn() }));
 vi.mock('../../lib/api.mjs', () => api);
 
 const ws = vi.hoisted(() => ({ listeners: new Map(), unsubscribe: vi.fn() }));
@@ -46,8 +46,8 @@ beforeEach(() => {
   ws.listeners.clear();
   camera.args = null;
   camera.state = 'live';
-  api.DaylightAPI.mockReset();
-  api.DaylightAPI.mockImplementation(async (path, data, method) => (
+  api.DaysideAPI.mockReset();
+  api.DaysideAPI.mockImplementation(async (path, data, method) => (
     method === 'POST' ? { ok: true, eventId: data.scanId, device: 'phone-scanner' } : { ok: true, device: 'phone-scanner', routes: ['content', 'nutribot'] }
   ));
 });
@@ -66,7 +66,7 @@ describe('PhoneScanPage', () => {
     renderPage();
     await waitFor(() => expect(camera.args.active).toBe(true));
     await decode('go:living-room:plex:594036');
-    expect(api.DaylightAPI).toHaveBeenCalledWith('api/v1/scan/phone', { code: 'go:living-room:plex:594036', scanId: 'scan-1', route: 'content' }, 'POST');
+    expect(api.DaysideAPI).toHaveBeenCalledWith('api/v1/scan/phone', { code: 'go:living-room:plex:594036', scanId: 'scan-1', route: 'content' }, 'POST');
     outcome({ eventId: 'scan-1', device: 'phone-scanner', namespace: 'content', status: 'dispatched', ok: true, message: '' });
     expect(await screen.findByText('Sent to the screen')).toBeTruthy();
     // Another page's scan is not ours.
@@ -76,7 +76,7 @@ describe('PhoneScanPage', () => {
 
   it('shows the outcome even when it arrives before the POST answers', async () => {
     let answer;
-    api.DaylightAPI.mockImplementation((path, data, method) => (method === 'POST'
+    api.DaysideAPI.mockImplementation((path, data, method) => (method === 'POST'
       ? new Promise((resolve) => { answer = resolve; })
       : Promise.resolve({ ok: true, device: 'phone-scanner', routes: ['content'] })));
     renderPage();
@@ -103,7 +103,7 @@ describe('PhoneScanPage', () => {
     await decode('dl:99');
     outcome({ eventId: 'scan-1', namespace: 'nutrition', status: 'refused', ok: false, message: 'unknown density' });
     expect(await screen.findByText('unknown density')).toBeTruthy();
-    api.DaylightAPI.mockRejectedValueOnce(Object.assign(new Error('HTTP 403'), { status: 403, body: { code: 'ROUTE_NOT_ALLOWED', error: 'This scanner cannot send to nutribot' } }));
+    api.DaysideAPI.mockRejectedValueOnce(Object.assign(new Error('HTTP 403'), { status: 403, body: { code: 'ROUTE_NOT_ALLOWED', error: 'This scanner cannot send to nutribot' } }));
     await decode('012345678905');
     expect(await screen.findByText('This scanner cannot send to nutribot')).toBeTruthy();
   });
@@ -111,9 +111,9 @@ describe('PhoneScanPage', () => {
   it('retries a network failure once with the same scanId', async () => {
     renderPage();
     await waitFor(() => expect(camera.args.active).toBe(true));
-    api.DaylightAPI.mockRejectedValueOnce(Object.assign(new Error('Network error'), { transient: true }));
+    api.DaysideAPI.mockRejectedValueOnce(Object.assign(new Error('Network error'), { transient: true }));
     await decode('9780064400558');
-    const posts = api.DaylightAPI.mock.calls.filter(([, , method]) => method === 'POST');
+    const posts = api.DaysideAPI.mock.calls.filter(([, , method]) => method === 'POST');
     expect(posts).toHaveLength(2);
     expect(posts[0][1].scanId).toBe(posts[1][1].scanId);
   });
@@ -133,7 +133,7 @@ describe('PhoneScanPage', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Kitchen' }));
     expect(window.localStorage.getItem(ROUTE_STORAGE_KEY)).toBe('nutribot');
     await decode('012345678905');
-    expect(api.DaylightAPI).toHaveBeenLastCalledWith('api/v1/scan/phone', expect.objectContaining({ route: 'nutribot' }), 'POST');
+    expect(api.DaysideAPI).toHaveBeenLastCalledWith('api/v1/scan/phone', expect.objectContaining({ route: 'nutribot' }), 'POST');
     view.unmount();
 
     renderPage();
@@ -141,14 +141,14 @@ describe('PhoneScanPage', () => {
     expect(screen.getByRole('radio', { name: 'Kitchen' }).getAttribute('aria-checked')).toBe('true');
     cleanup();
 
-    api.DaylightAPI.mockImplementation(async () => ({ ok: true, device: 'phone-scanner', routes: ['content'] }));
+    api.DaysideAPI.mockImplementation(async () => ({ ok: true, device: 'phone-scanner', routes: ['content'] }));
     renderPage();
     await waitFor(() => expect(camera.args.active).toBe(true));
     expect(screen.queryByRole('radiogroup')).toBeNull();
   });
 
   it('says so, and keeps the camera off, when the user has no phone scanner', async () => {
-    api.DaylightAPI.mockRejectedValue(Object.assign(new Error('HTTP 403'), { status: 403, body: { code: 'NO_SCANNER_FOR_USER' } }));
+    api.DaysideAPI.mockRejectedValue(Object.assign(new Error('HTTP 403'), { status: 403, body: { code: 'NO_SCANNER_FOR_USER' } }));
     renderPage();
     expect(await screen.findByText('No phone scanner is set up for you yet.')).toBeTruthy();
     expect(camera.args.active).toBe(false);

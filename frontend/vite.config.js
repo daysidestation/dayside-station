@@ -9,13 +9,13 @@ import { resolvePorts } from './vite.ports.mjs'
 // Read app port from system config (SSOT)
 // Vite runs on app.port, proxies to backend on app.port + 1
 function getPortsFromConfig(env) {
-  const dataPath = env.DAYLIGHT_DATA_PATH || (env.DAYLIGHT_BASE_PATH ? path.join(env.DAYLIGHT_BASE_PATH, 'data') : null);
-  const envName = env.DAYLIGHT_ENV;
+  const dataPath = env.DAYSIDE_DATA_PATH || (env.DAYSIDE_BASE_PATH ? path.join(env.DAYSIDE_BASE_PATH, 'data') : null);
+  const envName = env.DAYSIDE_ENV;
 
   const result = resolvePorts({ dataPath, envName });
 
   if (result.usedDefault) {
-    console.warn('[vite] DAYLIGHT_DATA_PATH/DAYLIGHT_BASE_PATH or DAYLIGHT_ENV not set, using default port');
+    console.warn('[vite] DAYSIDE_DATA_PATH/DAYSIDE_BASE_PATH or DAYSIDE_ENV not set, using default port');
   } else {
     console.log(`[vite] ${envName}: app port ${result.app}, backend port ${result.backend}`);
   }
@@ -67,7 +67,7 @@ function buildId(env) {
  */
 function buildIdHtmlPlugin(id) {
   return {
-    name: 'daylight-build-id',
+    name: 'dayside-build-id',
     enforce: 'pre',
     transformIndexHtml(html) {
       return html.replaceAll('__BUILD_ID__', id);

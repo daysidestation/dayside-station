@@ -50,18 +50,18 @@ let _decisionGateway;
 /**
  * Resolve the data directory the same way __backend/index.js does:
  *   - /usr/src/app/data inside Docker (/.dockerenv present)
- *   - $DAYLIGHT_BASE_PATH/data otherwise
+ *   - $DAYSIDE_BASE_PATH/data otherwise
  */
 function resolveDataDir() {
   if (_isDocker) {
     return '/usr/src/app/data';
   }
-  return path.join(process.env.DAYLIGHT_BASE_PATH, 'data');
+  return path.join(process.env.DAYSIDE_BASE_PATH, 'data');
 }
 
 /**
  * Get the initialized ConfigService singleton.
- * Initializes from DAYLIGHT_BASE_PATH on first call; subsequent calls return
+ * Initializes from DAYSIDE_BASE_PATH on first call; subsequent calls return
  * the same instance.
  *
  * @returns {Promise<import('#system/config/ConfigService.mjs').ConfigService>}
@@ -70,10 +70,10 @@ export async function getConfigService() {
   if (_configService) return _configService;
   if (_configInitPromise) return _configInitPromise;
 
-  if (!_isDocker && !process.env.DAYLIGHT_BASE_PATH) {
+  if (!_isDocker && !process.env.DAYSIDE_BASE_PATH) {
     throw new Error(
-      'DAYLIGHT_BASE_PATH not set. ' +
-      'Set DAYLIGHT_BASE_PATH to the directory containing data/ and media/.'
+      'DAYSIDE_BASE_PATH not set. ' +
+      'Set DAYSIDE_BASE_PATH to the directory containing data/ and media/.'
     );
   }
 

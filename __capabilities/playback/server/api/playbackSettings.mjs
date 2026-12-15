@@ -21,7 +21,7 @@ import { asyncHandler } from '#system/http/middleware/index.mjs';
  * is dropped): the client has no use for it.
  *
  * Who is asking:
- * - deviceId: the X-Daylight-Device header only, and only on the house network
+ * - deviceId: the X-Dayside-Device header only, and only on the house network
  *   (`req.isLocal === true`, set by networkTrustResolver from the socket peer). The
  *   header is self-reported, so from anywhere else it would let any caller read and
  *   write the device owner's preferences; there it is ignored and the play resolves

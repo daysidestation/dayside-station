@@ -43,7 +43,7 @@ describe('mountAgentHttp — openai-chat-completions wire format', () => {
 
     try {
       const result = await postJson(port, '/api/v1/concierge/chat/completions', {
-        model: 'daylight-house',
+        model: 'dayside-house',
         messages: [{ role: 'user', content: 'hi' }],
         stream: false,
       });
@@ -73,7 +73,7 @@ describe('mountAgentHttp — openai-chat-completions wire format', () => {
 
     try {
       const result = await postJson(port, '/api/v1/concierge/chat/completions', {
-        model: 'daylight-house',
+        model: 'dayside-house',
         messages: [],
         stream: false,
       });
@@ -93,7 +93,7 @@ describe('mountAgentHttp — openai-chat-completions wire format', () => {
       agentId: 'concierge',
       mountPath: '/api/v1/concierge',
       wireFormat: 'openai-chat-completions',
-      advertisedModels: ['daylight-house', 'daylight-mini'],
+      advertisedModels: ['dayside-house', 'dayside-mini'],
       logger: silentLogger,
     });
     const { server, port } = await startServer(app);
@@ -103,9 +103,9 @@ describe('mountAgentHttp — openai-chat-completions wire format', () => {
 
       expect(result.status).toBe(200);
       expect(result.body.object).toBe('list');
-      expect(result.body.data.map((m) => m.id)).toEqual(['daylight-house', 'daylight-mini']);
+      expect(result.body.data.map((m) => m.id)).toEqual(['dayside-house', 'dayside-mini']);
       expect(result.body.data[0].object).toBe('model');
-      expect(result.body.data[0].owned_by).toBe('daylight');
+      expect(result.body.data[0].owned_by).toBe('dayside');
     } finally {
       server.close();
     }

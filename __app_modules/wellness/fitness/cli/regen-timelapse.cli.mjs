@@ -14,7 +14,7 @@
  *
  * Options:
  *   --household <id>     household id (omit for the default household)
- *   --base-url <url>     app base URL (default: $DAYLIGHT_BASE_URL or http://localhost:3111)
+ *   --base-url <url>     app base URL (default: $DAYSIDE_BASE_URL or http://localhost:3111)
  *   -h, --help           show this help
  *
  * Examples:
@@ -28,7 +28,7 @@
  * session whose frames were already cleaned up will come back `skipped`/`failed`.
  */
 
-const DEFAULT_BASE = process.env.DAYLIGHT_BASE_URL || 'http://localhost:3111';
+const DEFAULT_BASE = process.env.DAYSIDE_BASE_URL || 'http://localhost:3111';
 
 function parse(argv) {
   const ids = [];

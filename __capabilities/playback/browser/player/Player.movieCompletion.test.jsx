@@ -2,17 +2,17 @@ import React, { createRef } from 'react';
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Player from './Player.jsx';
-import { DaylightAPI } from '../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
 import { useCommonMediaController } from './hooks/useCommonMediaController.js';
 import { createRecoveryLedger, _setSharedLedgerForTests } from './lib/recoveryLedger.js';
 
-vi.mock('../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: vi.fn() }));
+vi.mock('../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn() }));
 
 const full = { expectedEndSeconds: 5895, provenance: 'catalog', rendererStartSeconds: 0, contentStartSeconds: 0 };
 let ledger;
 beforeEach(() => {
   vi.useFakeTimers();
-  DaylightAPI.mockReset();
+  DaysideAPI.mockReset();
   ledger = createRecoveryLedger();
   _setSharedLedgerForTests(ledger);
   useCommonMediaController.__appliedStartByKey = Object.create(null);
@@ -28,7 +28,7 @@ async function mount({ timeline = full, segment, seconds = 4320, catalogDuration
   const resolved = { id: 'files:movie', assetId: 'files:movie', contentId: 'files:movie', title: 'Movie',
     mediaType: format, format, mediaUrl: format === 'audio' ? '/track.mp3' : '/movie.mp4?offset=4320', duration: catalogDuration,
     ...(format === 'audio' ? {} : { contentTimeline: timeline }) };
-  DaylightAPI.mockImplementation(async path => String(path).includes('/queue/') ? { items: [resolved] } : String(path).includes('/play/') ? resolved : {});
+  DaysideAPI.mockImplementation(async path => String(path).includes('/queue/') ? { items: [resolved] } : String(path).includes('/play/') ? resolved : {});
   const completed = vi.fn();
   const held = vi.fn();
   const clear = vi.fn();
@@ -196,11 +196,11 @@ describe('movie terminal candidates through Player, SinglePlayer and native cont
     const { node, progress, unmount } = await mount();
     emit(node, 'timeupdate', 4370);
     expect(progress).toHaveBeenLastCalledWith(expect.objectContaining({ currentTime: 4370, duration: 5895, percent: '74.1' }));
-    expect(DaylightAPI.mock.calls.filter(([path]) => path === 'api/v1/play/log').at(-1)[1])
+    expect(DaysideAPI.mock.calls.filter(([path]) => path === 'api/v1/play/log').at(-1)[1])
       .toMatchObject({ seconds: 4370, percent: '74.1' });
-    DaylightAPI.mockClear();
+    DaysideAPI.mockClear();
     unmount();
-    expect(DaylightAPI.mock.calls.filter(([path]) => path === 'api/v1/play/log').at(-1)[1])
+    expect(DaysideAPI.mock.calls.filter(([path]) => path === 'api/v1/play/log').at(-1)[1])
       .toMatchObject({ seconds: 4370, percent: '74.1' });
   });
   it('maps relative native progress to original content seconds and uses clip duration for UI only', async () => {
@@ -209,9 +209,9 @@ describe('movie terminal candidates through Player, SinglePlayer and native cont
     node.duration = 60;
     emit(node, 'timeupdate', 50);
     expect(progress).toHaveBeenLastCalledWith(expect.objectContaining({ currentTime: 50, duration: 60, percent: '83.3' }));
-    DaylightAPI.mockClear();
+    DaysideAPI.mockClear();
     unmount();
-    expect(DaylightAPI.mock.calls.filter(([path]) => path === 'api/v1/play/log').at(-1)[1])
+    expect(DaysideAPI.mock.calls.filter(([path]) => path === 'api/v1/play/log').at(-1)[1])
       .toMatchObject({ seconds: 4370, percent: '74.1' });
   });
   it('does not publish a false confirmed position or watched log when known catalog mapping is unknown', async () => {
@@ -219,7 +219,7 @@ describe('movie terminal candidates through Player, SinglePlayer and native cont
     emit(node, 'timeupdate', 4370);
     expect(progress).toHaveBeenLastCalledWith(expect.objectContaining({ currentTime: null, percent: null, duration: 5895 }));
     unmount();
-    expect(DaylightAPI.mock.calls.filter(([path]) => path === 'api/v1/play/log')).toHaveLength(0);
+    expect(DaysideAPI.mock.calls.filter(([path]) => path === 'api/v1/play/log')).toHaveLength(0);
   });
 
   it.each(['native-ended', 'clip-end', 'watchdog'])('accepts %s once after pause, resume and seek on the same renderer', async reason => {
@@ -270,8 +270,8 @@ describe('movie terminal candidates through Player, SinglePlayer and native cont
     const resolved = ref.current.getNowPlaying().item;
     let resolveMedia;
     const pending = new Promise(resolve => { resolveMedia = resolve; });
-    const api = DaylightAPI.getMockImplementation();
-    DaylightAPI.mockImplementation((path, ...args) => String(path).includes('/play/') && !String(path).includes('/play/log')
+    const api = DaysideAPI.getMockImplementation();
+    DaysideAPI.mockImplementation((path, ...args) => String(path).includes('/play/') && !String(path).includes('/play/log')
       ? pending : api(path, ...args));
     await act(async () => ref.current.beginRendererBoundary({ operationId: 'terminal-replacement',
       expectedContentId: 'files:movie', targetSeconds: 4330, autoplay: false }));

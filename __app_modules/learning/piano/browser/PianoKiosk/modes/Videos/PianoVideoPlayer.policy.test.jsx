@@ -18,7 +18,7 @@ vi.mock('../../usePianoMix.js', () => ({
 }));
 vi.mock('../../PianoBreadcrumbContext.jsx', () => ({ usePianoBreadcrumb: () => {} }));
 vi.mock('../../PianoUserContext.jsx', () => ({ usePianoUser: () => ({ currentUser: 'user_1' }) }));
-vi.mock('../../../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: vi.fn().mockResolvedValue({}) }));
+vi.mock('../../../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn().mockResolvedValue({}) }));
 
 let fakeMedia = null;
 vi.mock('../../../../../../../__capabilities/playback/browser/player/Player.jsx', async () => {

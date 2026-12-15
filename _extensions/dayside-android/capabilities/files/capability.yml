@@ -1,0 +1,10 @@
+# Read-only file sharing: lists folders and returns files under the folders the device
+# file names in files.roots, and nothing outside them. The backend reads a device's
+# shared folder through this (for example RetroArch's playlists, saves and thumbnails).
+entry: dev.daysidestation.dayside.cap.files.FilesCapability
+# MANAGE_EXTERNAL_STORAGE: all-files access on shared storage (Android 11+), granted once
+# with `appops set <package> MANAGE_EXTERNAL_STORAGE allow`. READ_EXTERNAL_STORAGE covers
+# older Android. Without the grant the routes answer 403 not_readable.
+permissions:
+  - android.permission.READ_EXTERNAL_STORAGE
+  - android.permission.MANAGE_EXTERNAL_STORAGE

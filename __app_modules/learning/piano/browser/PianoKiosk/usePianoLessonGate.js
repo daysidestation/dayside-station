@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import { useWebSocketSubscription } from '../../../../../frontend/src/hooks/useWebSocket.js';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 
@@ -164,7 +164,7 @@ export function usePianoLessonGate(learnerId) {
     }
     if (!learnerId) return;
     try {
-      const result = await DaylightAPI(
+      const result = await DaysideAPI(
         `api/v1/school/lifecycle/learners/${encodeURIComponent(learnerId)}/piano-lesson-gate`,
       );
       if (generation !== requestGeneration.current) return;

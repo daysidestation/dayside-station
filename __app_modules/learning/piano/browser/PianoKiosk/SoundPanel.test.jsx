@@ -32,7 +32,7 @@ vi.mock('./PianoMidiContext.jsx', () => ({ usePianoMidi: () => midi }));
 const connection = vi.hoisted(() => ({ health: { state: 'ready', output: { state: 'up' } } }));
 vi.mock('./usePianoConnection.js', () => ({ usePianoConnection: () => connection }));
 vi.mock('../ui/icons/Icon.jsx', () => ({ default: () => <span className="piano-icon" aria-hidden /> }));
-vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaylightMediaPath: (path) => path }));
+vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideMediaPath: (path) => path }));
 const log = vi.hoisted(() => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() }));
 vi.mock('../../../../../frontend/src/lib/logging/Logger.js', () => ({ default: () => ({ child: () => log }), getLogger: () => ({ child: () => log }) }));
 

@@ -23,8 +23,8 @@ import { PlexClientIdentity } from "../../../../../__app_modules/media/media/ser
 const T0 = 1_789_577_175_000;
 
 const identity = () => new PlexClientIdentity({
-  clientIdentifier: 'daylight-livingroom-tv',
-  product: 'DaylightStation',
+  clientIdentifier: 'dayside-livingroom-tv',
+  product: 'DaysideStation',
   version: '1.0',
   platform: 'Linux',
   device: 'Living Room TV',
@@ -90,9 +90,9 @@ describe('PlexSessionAdapter.openSession', () => {
     const { adapter, get } = build();
     await adapter.openSession(identity(), session());
     const url = urlOf(get);
-    expect(url.searchParams.get('X-Plex-Client-Identifier')).toBe('daylight-livingroom-tv');
+    expect(url.searchParams.get('X-Plex-Client-Identifier')).toBe('dayside-livingroom-tv');
     expect(url.searchParams.get('X-Plex-Device-Name')).toBe('Living Room TV');
-    expect(url.searchParams.get('X-Plex-Product')).toBe('DaylightStation');
+    expect(url.searchParams.get('X-Plex-Product')).toBe('DaysideStation');
     expect(url.searchParams.get('X-Plex-Platform')).toBe('Linux');
     expect(url.searchParams.get('X-Plex-Token')).toBe('tok');
   });

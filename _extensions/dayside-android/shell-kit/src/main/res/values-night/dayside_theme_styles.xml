@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The window themes of values/ on the dark framework parents. -->
+<resources>
+    <style name="Theme.Dayside" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/dayside_background</item>
+        <item name="android:colorBackground">@color/dayside_background</item>
+        <item name="android:colorPrimary">@color/dayside_primary</item>
+        <item name="android:colorPrimaryDark">@color/dayside_background</item>
+        <item name="android:colorAccent">@color/dayside_primary</item>
+        <item name="android:textColorPrimary">@color/dayside_ink</item>
+        <item name="android:statusBarColor">@color/dayside_background</item>
+        <item name="android:navigationBarColor">@color/dayside_background</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:fontFamily">@string/dayside_font_family</item>
+    </style>
+    <style name="Theme.Dayside.WithTitle" parent="@android:style/Theme.Material">
+        <item name="android:windowBackground">@color/dayside_background</item>
+        <item name="android:colorBackground">@color/dayside_background</item>
+        <item name="android:colorPrimary">@color/dayside_surface</item>
+        <item name="android:colorPrimaryDark">@color/dayside_background</item>
+        <item name="android:colorAccent">@color/dayside_primary</item>
+        <item name="android:textColorPrimary">@color/dayside_ink</item>
+        <item name="android:navigationBarColor">@color/dayside_background</item>
+        <item name="android:fontFamily">@string/dayside_font_family</item>
+    </style>
+    <style name="Theme.Dayside.Dialog" parent="@android:style/Theme.Material.Dialog">
+        <item name="android:colorBackground">@color/dayside_surface</item>
+        <item name="android:colorPrimary">@color/dayside_primary</item>
+        <item name="android:colorAccent">@color/dayside_primary</item>
+        <item name="android:textColorPrimary">@color/dayside_ink</item>
+        <item name="android:fontFamily">@string/dayside_font_family</item>
+    </style>
+    <style name="Theme.Dayside.Alert" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorBackground">@color/dayside_surface</item>
+        <item name="android:colorPrimary">@color/dayside_primary</item>
+        <item name="android:colorAccent">@color/dayside_primary</item>
+        <item name="android:textColorPrimary">@color/dayside_ink</item>
+        <item name="android:fontFamily">@string/dayside_font_family</item>
+            <!-- Material 3: a rounded container and sentence-case text buttons. -->
+        <item name="android:windowBackground">@drawable/dayside_dialog_bg</item>
+        <item name="android:buttonBarButtonStyle">@style/Widget.Dayside.DialogButton</item>
+    </style>
+    <style name="Widget.Dayside.DialogButton" parent="@android:style/Widget.Material.Button.Borderless.Colored">
+        <item name="android:textAllCaps">false</item>
+        <item name="android:fontFamily">@string/dayside_font_family</item>
+        <item name="android:textColor">@color/dayside_primary</item>
+    </style>
+</resources>

@@ -2,7 +2,7 @@
 
 // Internal, non-serialized provenance. Enumerable symbols survive object
 // spread in application edits while YAML/JSON encoders ignore symbol keys.
-const AUTHORED_TITLE = Symbol.for('daylight.list-item-authored-title');
+const AUTHORED_TITLE = Symbol.for('dayside.list-item-authored-title');
 
 function preserveAuthoredTitle(result, source) {
   if (source?.title != null) {

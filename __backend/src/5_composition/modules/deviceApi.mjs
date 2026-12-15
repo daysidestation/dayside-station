@@ -17,8 +17,8 @@ import { DeviceContentDispatchService } from '#apps/devices/services/DeviceConte
 import { DeviceRecoveryService } from '#apps/devices/services/DeviceRecoveryService.mjs';
 import { DevicePlaybackPrepareService } from '#apps/devices/services/DevicePlaybackPrepareService.mjs';
 import { AndroidExcursionGuard } from '#apps/devices/services/AndroidExcursionGuard.mjs';
-import { DaylightAndroidForegroundProbe } from '#adapters/devices/DaylightAndroidForegroundProbe.mjs';
-import { DaylightAndroidRestClient } from '#adapters/devices/DaylightAndroidRestClient.mjs';
+import { DaysideAndroidForegroundProbe } from '#adapters/devices/DaysideAndroidForegroundProbe.mjs';
+import { DaysideAndroidRestClient } from '#adapters/devices/DaysideAndroidRestClient.mjs';
 import { NodeApplicationScheduler } from '#adapters/scheduling/NodeApplicationScheduler.mjs';
 import { ConfigDeviceConfiguration } from '#adapters/devices/ConfigDeviceConfiguration.mjs';
 import { ConfigMediaScreenCatalog } from '#adapters/devices/ConfigMediaScreenCatalog.mjs';
@@ -37,7 +37,7 @@ const EXCURSION_POLICIES = Object.freeze({
  * app reports `kioskInForeground` itself and each device has its own package,
  * so the probe answers with this name instead of the package.
  */
-const EXCURSION_KIOSK_PACKAGE = 'daylight-android';
+const EXCURSION_KIOSK_PACKAGE = 'dayside-android';
 
 /**
  * A foreground probe per kiosk device, built on first use. A device on the
@@ -48,14 +48,14 @@ export function createExcursionProbes({ configService, httpClient = null, kioskP
   const probes = new Map();
   const build = (deviceId) => {
     const control = configService?.getDeviceConfig?.(deviceId)?.content_control;
-    if (control?.provider === 'daylight-android') {
+    if (control?.provider === 'dayside-android') {
       if (!control.host || !httpClient) return null;
       // The token comes from the household auth file only; one written into
       // devices.yml is ignored.
       if (control.token) logger?.warn?.('device.excursion.inline_token_ignored', { deviceId });
       const token = control.auth_ref ? configService?.getHouseholdAuth?.(control.auth_ref)?.[deviceId]?.token : null;
-      return new DaylightAndroidForegroundProbe({
-        restClient: new DaylightAndroidRestClient(
+      return new DaysideAndroidForegroundProbe({
+        restClient: new DaysideAndroidRestClient(
           { host: control.host, port: control.port, token: token || '' },
           { httpClient, logger },
         ),

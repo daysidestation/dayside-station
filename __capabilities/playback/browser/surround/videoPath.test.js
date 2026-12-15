@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 // THE VIDEO'S PATH (videoPath.js): what the frame does so the picture can stay
 // on the cheap compositing path on the living-room Shield. See
 // __docs/reference/player/surround/design.md, "Performance on the Shield".

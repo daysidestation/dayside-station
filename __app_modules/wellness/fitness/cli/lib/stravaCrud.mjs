@@ -40,7 +40,7 @@ function requireId(positional, what = 'activity id') {
   return positional[0];
 }
 
-const USER_FLAG_HELP = '  --user=NAME   Auth as a non-default user (default: DAYLIGHT_USER)';
+const USER_FLAG_HELP = '  --user=NAME   Auth as a non-default user (default: DAYSIDE_USER)';
 
 // ---------------------------------------------------------------------------
 // me

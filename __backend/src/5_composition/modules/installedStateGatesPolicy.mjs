@@ -7,7 +7,7 @@
  * household needs any custom policy.
  */
 export const INSTALLED_STATE_GATES_POLICY = Object.freeze({
-  schema: 'daylight.state-gates-policy/v1',
+  schema: 'dayside.state-gates-policy/v1',
   // Bump this on ANY content change to this policy object (a claim type, a
   // gate expression, a reason label, an entitlement — anything that changes
   // the candidate's digest). `activatePolicyGraph` refuses to activate a

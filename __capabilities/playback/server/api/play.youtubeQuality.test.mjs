@@ -75,7 +75,7 @@ describe('YouTube on the quality interface', () => {
 
   it('the phone\'s request at auto redirects to the muxed stream as before', async () => {
     const { app } = setup();
-    const res = await request(app).get(`/api/v1/stream/youtube:${VID}?quality=auto&session=daylight-phone`).expect(302);
+    const res = await request(app).get(`/api/v1/stream/youtube:${VID}?quality=auto&session=dayside-phone`).expect(302);
     expect(res.headers.location).toMatch(/^\/api\/v1\/proxy\/stream\?src=.*itag%3D18/);
     expect(res.headers['x-delivered-quality']).toBe('360');
   });

@@ -1,0 +1,9 @@
+apply from: rootProject.file('gradle/payload-lib.gradle')
+
+android {
+    namespace 'dev.daysidestation.dayside.cap.widgets'
+}
+
+dependencies {
+    implementation project(':core')
+}

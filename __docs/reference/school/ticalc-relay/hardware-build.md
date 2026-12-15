@@ -9,7 +9,7 @@ header-includes:
     \usepackage{fancyhdr}
     \pagestyle{fancy}
     \fancyhf{}
-    \lhead{DaylightStation TI calculator relay}
+    \lhead{DaysideStation TI calculator relay}
     \rhead{Hardware build guide}
     \cfoot{\thepage}
 ---
@@ -24,7 +24,7 @@ header-includes:
 
 This guide connects a TI-86 calculator's 2.5 mm link cable to an M5Stack ATOM
 Lite. The ATOM becomes a relay that can later move catalog data, lesson
-packages, and quiz results between the calculator and DaylightStation.
+packages, and quiz results between the calculator and DaysideStation.
 
 The calculator cable does **not** plug directly into the ATOM Lite. Red and
 white are 5-volt calculator signal wires. A very small protection circuit must

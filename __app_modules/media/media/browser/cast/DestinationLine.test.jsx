@@ -77,7 +77,7 @@ function renderLine(props, controller = null, identity = { clientId: 'current-cl
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
-  delete window.__DAYLIGHT_DEVICE_ID;
+  delete window.__DAYSIDE_DEVICE_ID;
   fleetDevices = [
     { id: 'livingroom-tv', name: 'Living Room TV' },
     { id: 'yellow-room-tablet', name: 'Yellow Room Tablet' },
@@ -156,7 +156,7 @@ describe('DestinationLine', () => {
   });
 
   it('does not call a canonical fleet origin foreign when this fleet device started it', () => {
-    window.__DAYLIGHT_DEVICE_ID = 'kitchen-tablet';
+    window.__DAYSIDE_DEVICE_ID = 'kitchen-tablet';
     localStorage.setItem(
       'media-app.cast-target',
       JSON.stringify({ mode: 'transfer', targetIds: ['livingroom-tv'], activityAt: Date.now(), exemptionStartedAt: null })
@@ -168,7 +168,7 @@ describe('DestinationLine', () => {
     }]]);
     renderLine();
     expect(screen.queryByTestId('aim-busy-origin')).toBeNull();
-    delete window.__DAYLIGHT_DEVICE_ID;
+    delete window.__DAYSIDE_DEVICE_ID;
   });
 
   it('still shows explicit routine provenance as another busy origin', () => {

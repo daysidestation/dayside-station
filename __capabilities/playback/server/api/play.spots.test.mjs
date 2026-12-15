@@ -3,7 +3,7 @@
  *
  * Source of the spot device, in order:
  *   1. body `deviceId` (optional; a caller reporting for another surface)
- *   2. the X-Daylight-Device header, but only when the client actually sent
+ *   2. the X-Dayside-Device header, but only when the client actually sent
  *      it (deviceResolver's `deviceIdSource === 'header'`). The User-Agent
  *      fallback is not an identity and never keys a spot.
  */
@@ -28,15 +28,15 @@ function makeApp() {
 const body = { type: 'plex', assetId: 'plex:1', percent: 10, seconds: 720 };
 
 describe('POST /play/log spot device', () => {
-  it('uses the X-Daylight-Device header', async () => {
+  it('uses the X-Dayside-Device header', async () => {
     const { app, execute } = makeApp();
-    await request(app).post('/api/v1/play/log').set('X-Daylight-Device', 'fleet:livingroom-tv').send(body).expect(200);
+    await request(app).post('/api/v1/play/log').set('X-Dayside-Device', 'fleet:livingroom-tv').send(body).expect(200);
     expect(execute).toHaveBeenCalledWith(expect.objectContaining({ spotDeviceId: 'fleet:livingroom-tv', deviceId: 'fleet:livingroom-tv' }));
   });
 
   it('prefers an explicit body deviceId', async () => {
     const { app, execute } = makeApp();
-    await request(app).post('/api/v1/play/log').set('X-Daylight-Device', 'browser:phone').send({ ...body, deviceId: 'fleet:office-tv' }).expect(200);
+    await request(app).post('/api/v1/play/log').set('X-Dayside-Device', 'browser:phone').send({ ...body, deviceId: 'fleet:office-tv' }).expect(200);
     expect(execute).toHaveBeenCalledWith(expect.objectContaining({ spotDeviceId: 'fleet:office-tv' }));
   });
 

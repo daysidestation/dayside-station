@@ -1,5 +1,5 @@
 import { useState, useCallback, useMemo } from 'react';
-import { DaylightAPI } from "../../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../../frontend/src/lib/api.mjs";
 import { useApiResource } from "../../../../../../frontend/src/lib/hooks/useApiResource.js";
 import { useDismissibleError } from "../../../../../../frontend/src/lib/hooks/useDismissibleError.js";
 import getLogger from "../../../../../../frontend/src/lib/logging/Logger.js";
@@ -30,7 +30,7 @@ export function useAgentDashboard(userId, date) {
   }, [reload]);
 
   const deleteDashboard = useCallback(async (userId, date) => {
-    const result = await DaylightAPI(`/api/v1/health-dashboard/${userId}/${date}`, {}, 'DELETE');
+    const result = await DaysideAPI(`/api/v1/health-dashboard/${userId}/${date}`, {}, 'DELETE');
     logger.info('admin.dashboard.deleted', { userId, date });
     reload();
     return result;
@@ -40,7 +40,7 @@ export function useAgentDashboard(userId, date) {
     setRegenerating(true);
     setError(null);
     try {
-      const result = await DaylightAPI(
+      const result = await DaysideAPI(
         `/api/v1/agents/${agentId}/assignments/daily-dashboard/run`,
         { userId },
         'POST'

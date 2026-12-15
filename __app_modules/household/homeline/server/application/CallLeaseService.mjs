@@ -28,7 +28,7 @@ function isPoweredOn(power) {
 function parseRestorableContent(value) {
   if (typeof value !== 'string' || !value.trim()) return null;
   try {
-    const parsed = new URL(value, 'http://daylight.local');
+    const parsed = new URL(value, 'http://dayside.local');
     return { path: `${parsed.pathname}${parsed.hash || ''}`,
       query: Object.fromEntries(parsed.searchParams.entries()) };
   } catch { return null; }

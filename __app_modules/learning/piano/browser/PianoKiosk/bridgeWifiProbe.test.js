@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { fetchBridgeWifi, installBridgeWifiProbe } from './bridgeWifiProbe.js';
 import { probePlaybackLink } from '../../../../../__capabilities/playback/browser/player/lib/linkProbe.js';
@@ -9,10 +9,10 @@ const okBody = {
   recent: Array.from({ length: 10 }, (_, i) => ({ rssi: -70 - i, rxKbps: 1000 - i * 50 })),
   roams: 2,
 };
-const installWifi = (body) => { const wifi = vi.fn(() => body); window.daylight = { deviceId: 'piano', piano: { wifi } }; return wifi; };
+const installWifi = (body) => { const wifi = vi.fn(() => body); window.dayside = { deviceId: 'piano', piano: { wifi } }; return wifi; };
 
 let off = () => {};
-afterEach(() => { off(); off = () => {}; delete window.daylight; });
+afterEach(() => { off(); off = () => {}; delete window.dayside; });
 
 describe('fetchBridgeWifi', () => {
   it('asks the app for a sample and compacts it (no SSID, last 6 throughput samples)', async () => {
@@ -37,7 +37,7 @@ describe('installBridgeWifiProbe', () => {
     installWifi(okBody);
     off = installBridgeWifiProbe();
     const r = await probePlaybackLink();
-    expect(r.source).toBe('daylight-android');
+    expect(r.source).toBe('dayside-android');
   });
 
   it('does nothing off the tablet', async () => {

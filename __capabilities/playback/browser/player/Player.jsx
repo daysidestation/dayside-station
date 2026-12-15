@@ -56,7 +56,7 @@ import { SubtitleOverlay } from './components/SubtitleOverlay.jsx';
 import { usePlayerConfig } from './hooks/usePlayerConfig.js';
 import { useQualityLadder } from './hooks/useQualityLadder.js';
 import { REVIEW_ACTIVE } from "../player-support/reviewParams.js";
-import { DaylightAPI } from '../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
 import { seekToLiveEdge } from "../media/liveEdge.js";
 import { problemClearedByPlaying } from './lib/lastProblem.js';
 import { queueStartIndex, queueRequestQuery, loadStartOf, withLoadStart, isHandoffLeafCommand } from './lib/queueStart.js';
@@ -135,7 +135,7 @@ const isShuffleParam = (v) => v === true || v === 1 || v === '1' || v === 'true'
 async function resolveQueueCommand(contentId, { clearRest, containerAware = false, shuffle = false, startItem = null, quality, signal }) {
   if (clearRest || containerAware) {
     try {
-      const queue = await DaylightAPI(`api/v1/queue/${contentId}${queueRequestQuery({ shuffle, startItem })}`, {}, 'GET', { signal });
+      const queue = await DaysideAPI(`api/v1/queue/${contentId}${queueRequestQuery({ shuffle, startItem })}`, {}, 'GET', { signal });
       if (signal.aborted) return null;
       if (Array.isArray(queue?.items) && queue.items.length > (clearRest ? 0 : 1)) {
         const items = queue.items.map(item => item.format === 'audio' || item.mediaType === 'audio'
@@ -149,7 +149,7 @@ async function resolveQueueCommand(contentId, { clearRest, containerAware = fals
   }
   if (signal.aborted) return null;
   const query = new URLSearchParams(quality).toString();
-  const info = await DaylightAPI(`api/v1/play/${contentId}${query ? `?${query}` : ''}`, {}, 'GET', { signal });
+  const info = await DaysideAPI(`api/v1/play/${contentId}${query ? `?${query}` : ''}`, {}, 'GET', { signal });
   return { info };
 }
 
@@ -2195,7 +2195,7 @@ const Player = forwardRef(function Player(props, ref) {
     const askedFor = currentMediaGuid;
     const epochWhenAsked = rateChoiceEpochRef.current;
     const contentId = settingsContentId;
-    Promise.resolve().then(() => DaylightAPI(settingsRatePath)).then((answer) => {
+    Promise.resolve().then(() => DaysideAPI(settingsRatePath)).then((answer) => {
       const value = settingsRateOf(answer);
       if (settingsGuidRef.current !== askedFor || value == null) return;
       if (rateChoiceEpochRef.current !== epochWhenAsked) return;

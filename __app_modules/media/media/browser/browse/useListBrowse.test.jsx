@@ -3,7 +3,7 @@ import { renderHook, waitFor, act } from '@testing-library/react';
 
 const apiMock = vi.fn();
 vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({
-  DaylightAPI: (...args) => apiMock(...args),
+  DaysideAPI: (...args) => apiMock(...args),
 }));
 
 import { useListBrowse } from "./useListBrowse.js";

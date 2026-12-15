@@ -1,11 +1,11 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, act } from '@testing-library/react';
 import useDebugVoiceMemo from "./useDebugVoiceMemo.js";
 
 vi.mock('@/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(() => Promise.resolve({
+  DaysideAPI: vi.fn(() => Promise.resolve({
     ok: true,
     filename: '2026-04-23T15-22-09-123Z.webm',
     path: 'data/_debug/voice_memos/2026-04-23T15-22-09-123Z.webm',
@@ -56,8 +56,8 @@ describe('useDebugVoiceMemo', () => {
   });
 
   it('posts base64 audio to the debug endpoint after stopRecording', async () => {
-    const { DaylightAPI } = await import('@/lib/api.mjs');
-    DaylightAPI.mockClear();
+    const { DaysideAPI } = await import('@/lib/api.mjs');
+    DaysideAPI.mockClear();
 
     const apiRef = { current: null };
     render(React.createElement(Host, { apiRef }));
@@ -74,8 +74,8 @@ describe('useDebugVoiceMemo', () => {
       await Promise.resolve();
     });
 
-    expect(DaylightAPI).toHaveBeenCalledTimes(1);
-    const [pathArg, payloadArg, methodArg] = DaylightAPI.mock.calls[0];
+    expect(DaysideAPI).toHaveBeenCalledTimes(1);
+    const [pathArg, payloadArg, methodArg] = DaysideAPI.mock.calls[0];
     expect(pathArg).toBe('api/v1/fitness/debug/voice-memo');
     expect(methodArg).toBe('POST');
     expect(payloadArg).toHaveProperty('audioBase64');

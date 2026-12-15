@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // an auxiliary Player (music behind a slideshow, a brief) always plays directly.
 const state = vi.hoisted(() => ({ frame: null, leveler: null }));
 vi.mock('./components/SinglePlayer.jsx', () => ({ SinglePlayer: props => { state.frame = props; return <div />; } }));
-vi.mock('../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: vi.fn().mockRejectedValue(new Error('offline')) }));
+vi.mock('../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn().mockRejectedValue(new Error('offline')) }));
 vi.mock('./lib/audioLeveling.js', async (original) => ({ ...(await original()), getAudioLeveler: () => state.leveler }));
 import Player from './Player.jsx';
 import { PlaybackSurfaceProvider } from './PlaybackSurfaceContext.js';

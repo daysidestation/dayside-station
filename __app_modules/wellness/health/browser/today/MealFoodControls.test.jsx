@@ -3,7 +3,7 @@ import { MantineProvider } from '@mantine/core';
 import { afterEach, expect, it, vi } from 'vitest';
 import { MealFoodControls } from "./MealFoodControls.jsx";
 const api = vi.hoisted(() => vi.fn());
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: api }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: api }));
 afterEach(() => { cleanup(); api.mockReset(); });
 const rows = [{uuid:'broth', name:'Beef broth',version:1},{uuid:'tomato',name:'Tomatoes',version:2}];
 const mount = (props={}) => render(<MantineProvider><MealFoodControls date="2026-09-06" bucket="evening" rows={rows} selectedIds={[]} onSelectionMode={()=>{}} onChanged={()=>{}} {...props}/></MantineProvider>);

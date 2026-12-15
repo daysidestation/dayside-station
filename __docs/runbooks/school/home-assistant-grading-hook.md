@@ -218,7 +218,7 @@ backward through the OMR pipeline trace in
 | Caller (piano lesson completion → hook) | `__app_modules/learning/school/server/application/PianoLessonCeremonyBridge.mjs` |
 | Presence source: `card` (print-agenda taps) | `__app_modules/learning/school/server/application/workflows/LearnerCardActions.mjs` |
 | Presence source: `portal` (Express middleware on the school router) | `__app_modules/learning/school/server/api/presenceMiddleware.mjs` |
-| Portal device id (set once, sent as `X-Daylight-Device`) | `__app_modules/learning/school/browser/schoolDevice.js` |
+| Portal device id (set once, sent as `X-Dayside-Device`) | `__app_modules/learning/school/browser/schoolDevice.js` |
 | Generic HA CLI (state/list/resolve/toggle/call-service) | `tools/cli/commands/ha.mjs`, invoked as `node tools/cli/dscli.mjs ha ...` |
 | Config | `data/household/school/school.yml` → `grading_hook:` / `piano_lesson_hook:` |
 | Phone copy (title, body, tag, channel) | `__backend/src/2_domains/school/notifications/schoolPush.mjs`, composed by the two callers above |
@@ -242,7 +242,7 @@ never on the print/grade/request path, same circuit breaker.
 - `omr`: every sheet event, unreadable ones included. `device` is the
   event-bus topic (e.g. `omr`, `omr-study`), not the reader id.
 - `portal`: Express middleware on the school router. Any POST whose
-  `X-Daylight-Device` header (or body `deviceId`; a `fleet:` prefix is
+  `X-Dayside-Device` header (or body `deviceId`; a `fleet:` prefix is
   stripped) is listed in `devices`. That id is the SCREEN id
   (`deviceIdFor` returns it; the Portal is `/screen/<id>`), not a hardware
   device id. `devices` is read from the boot-cached config snapshot: restart

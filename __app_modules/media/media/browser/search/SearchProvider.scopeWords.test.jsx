@@ -17,7 +17,7 @@ vi.mock("../../../../../frontend/src/lib/logging/Logger.js", () => {
   return { default: () => logger, getLogger: () => logger };
 });
 vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({
-  DaylightAPI: vi.fn(async () => ({
+  DaysideAPI: vi.fn(async () => ({
     searchScopes: [
       { label: 'All', key: 'all', params: 'take=50' },
       { label: 'Music', key: 'music', params: 'source=plex&plex.libraryId=5' },

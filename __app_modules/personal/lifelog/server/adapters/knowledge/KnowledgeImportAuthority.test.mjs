@@ -6,7 +6,7 @@ const configuration = () => ({
   enabled: true,
   write: true,
   importWrites: true,
-  writer_env: process.env.DAYLIGHT_ENV || 'docker',
+  writer_env: process.env.DAYSIDE_ENV || 'docker',
   writer_host: os.hostname(),
   operator_uid: process.getuid()
 });

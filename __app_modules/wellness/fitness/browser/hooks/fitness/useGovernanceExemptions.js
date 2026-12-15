@@ -9,7 +9,7 @@
  * render-sensitive.
  */
 import { useEffect, useState } from 'react';
-import { DaylightAPI } from '@/lib/api.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
 import getLogger from '@/lib/logging/Logger.js';
 
 let _logger;
@@ -25,7 +25,7 @@ let cachedPromise = null;
 
 function fetchExemptions() {
   if (!cachedPromise) {
-    cachedPromise = DaylightAPI('/api/v1/fitness')
+    cachedPromise = DaysideAPI('/api/v1/fitness')
       .then((config) => {
         const list = config?.governance?.exemptions;
         const exemptions = Array.isArray(list) ? list : EMPTY;

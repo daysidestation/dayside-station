@@ -111,7 +111,7 @@ RUN commit="${COMMIT_HASH}"; \
     case "$commit" in *Format*|"") commit="" ;; esac; \
     echo "Build Time: ${BUILD_TIME:-$(date '+%Y-%m-%d %H:%M:%S %Z')}" > /build.txt \
     && if [ -n "$commit" ]; then \
-         echo "Commit: https://github.com/daylightstation/daylight-station/commit/${commit}" >> /build.txt; \
+         echo "Commit: https://github.com/daysidestation/dayside-station/commit/${commit}" >> /build.txt; \
        else \
          echo "Commit: unknown" >> /build.txt; \
        fi \

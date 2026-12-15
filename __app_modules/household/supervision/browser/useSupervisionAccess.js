@@ -1,11 +1,11 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {DaylightAPI} from '@/lib/api.mjs';
+import {DaysideAPI} from '@/lib/api.mjs';
 import {wsService} from '@/services/WebSocketService.js';
 import {readLocalStop,clearLocalStop,LOCAL_STOP_EVENT} from './localStop.js';
 const monotonicClock={now:()=>performance.now()};
 const liveSubscribe=handler=>wsService.subscribe(['state-gates','supervision.changed'],handler);
 /** Events only invalidate; a canonical bounded permit is the only way to open. */
-export function useSupervisionAccess({deviceId,activityId,learnerId,requestId,sessionId,api=DaylightAPI,subscribe=liveSubscribe,clock=monotonicClock}){
+export function useSupervisionAccess({deviceId,activityId,learnerId,requestId,sessionId,api=DaysideAPI,subscribe=liveSubscribe,clock=monotonicClock}){
   const [access,setAccess]=useState({allowed:false,reason:'checking',enabled:null,expiresAt:null,epoch:null});
   const generation=useRef(0),leaseGeneration=useRef(0),leaseTimer=useRef(null),leaseDeadline=useRef(0),mounted=useRef(false),canonicalDevice=useRef(deviceId),inFlight=useRef(false),latch=useRef(readLocalStop());
   const context=JSON.stringify({deviceId,activityId,learnerId,requestId,sessionId});

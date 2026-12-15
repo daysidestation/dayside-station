@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   mergeVoiceMemos, publishLiveMemos, publishLivePlayback, resetLiveSessionStore,

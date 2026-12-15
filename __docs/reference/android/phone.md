@@ -1,4 +1,4 @@
-# DaylightStation Android on the phone
+# DaysideStation Android on the phone
 
 The phone's device file, `phone.yml` in the household's Android folder (see [the README](README.md)), builds the owner's own phone app from the same codebase as the
 kiosks. This page covers what is different on the phone and the capabilities that
@@ -61,7 +61,7 @@ a supported service or capture action there when assigning a gesture.
 
 Use **Play on demand → Playlists** to stage a playlist, then use **Staged**
 or the launcher's **Dayside playlist** widget picker to place its 1×1 widget.
-See the [phone experience guide](../../../_extensions/daylight-android/PHONE-EXPERIENCE.md)
+See the [phone experience guide](../../../_extensions/dayside-android/PHONE-EXPERIENCE.md)
 for catalog selection, search and recents in the picker, Drive staples, and
 Driving Radio.
 
@@ -121,8 +121,8 @@ backend refuses once it requires one. A value of `control.bind` the app does not
 know is treated as `none`; the build accepts only `lan`, `loopback` and `none`.
 
 **Debugging a phone build is over adb.** `adb logcat` for the app's log lines
-(tags starting `Daylight`), and, because every build is debuggable,
-`adb shell run-as dev.daylightstation.daylight.phone` for its files: the shell log is
+(tags starting `Dayside`), and, because every build is debuggable,
+`adb shell run-as dev.daysidestation.dayside.phone` for its files: the shell log is
 `files/shell.log`, the payload's state is under `files/payloads/state`. The fleet
 CLI cannot reach the phone. Settings on the phone are the ones compiled from
 `devices/phone.yml`; changing one means a rebuild and an install.
@@ -179,7 +179,7 @@ None of these is in the repo. All go in the private tokens file.
 The phone needs no top-level entry and no control token in that file. Two more
 settings exist with defaults that normally fit, and are set under `defaults:` in
 `devices/phone.yml` only when they do not: `identity.device` (sent as
-`X-Daylight-Device`; default `fleet:phone`; on an Android emulator either becomes
+`X-Dayside-Device`; default `fleet:phone`; on an Android emulator either becomes
 `fleet:phone-emulator`, see **Testing without touching the household**) and `backend.baseUrl` (the backend's
 origin; default: the origin of the start URL). Giving the phone its own progress
 spot on the backend also needs a `phone` entry in the household's `devices.yml`,
@@ -198,18 +198,18 @@ Two forms are links:
 
 | Link | Meaning | Needs the install key |
 |---|---|---|
-| `daylight://open?path=/media[#k=<key>]` | Open that page of the site in the app | no, when the path is exactly a configured bookmark's; yes for any other page |
-| `daylight://bookmark/<id>` | Open a configured bookmark | no |
-| `daylight://action/<id>#k=<key>` | Run a one-tap action | yes |
-| `daylight://input/voice?to=<destination id>#k=<key>` | Open the recorder or resume the active recording | yes |
-| `daylight://input/text?to=<destination id>#k=<key>` | Open the text screen for that destination | yes |
-| `daylight://input/photo?to=<destination id>#k=<key>` | Open the meal camera (or, if the camera permission is refused, the phone's camera app and the destination's private photo review) | yes |
-| `daylight://input/status#k=<key>` | Open Capture status | yes |
-| `daylight://input/queue#k=<key>` | Try every waiting and parked input again, and say how many there are | yes |
-| `daylight://input/discard#k=<key>` | Throw away the inputs that could not be sent. Asks first; a second tap within twenty seconds deletes | yes |
-| `daylight://memo/new#k=<key>`, `memo/queue`, `memo/discard` | The earlier names of `input/voice?to=journal`, `input/queue` and `input/discard` | yes |
-| `daylight://media/play?id=<contentId>#k=<key>` | Play that household item natively | yes |
-| `https://<the site>/<path>` | The same as `daylight://open` for that path, without a key | no key can be given; only a bookmarked path opens |
+| `dayside://open?path=/media[#k=<key>]` | Open that page of the site in the app | no, when the path is exactly a configured bookmark's; yes for any other page |
+| `dayside://bookmark/<id>` | Open a configured bookmark | no |
+| `dayside://action/<id>#k=<key>` | Run a one-tap action | yes |
+| `dayside://input/voice?to=<destination id>#k=<key>` | Open the recorder or resume the active recording | yes |
+| `dayside://input/text?to=<destination id>#k=<key>` | Open the text screen for that destination | yes |
+| `dayside://input/photo?to=<destination id>#k=<key>` | Open the meal camera (or, if the camera permission is refused, the phone's camera app and the destination's private photo review) | yes |
+| `dayside://input/status#k=<key>` | Open Capture status | yes |
+| `dayside://input/queue#k=<key>` | Try every waiting and parked input again, and say how many there are | yes |
+| `dayside://input/discard#k=<key>` | Throw away the inputs that could not be sent. Asks first; a second tap within twenty seconds deletes | yes |
+| `dayside://memo/new#k=<key>`, `memo/queue`, `memo/discard` | The earlier names of `input/voice?to=journal`, `input/queue` and `input/discard` | yes |
+| `dayside://media/play?id=<contentId>#k=<key>` | Play that household item natively | yes |
+| `https://<the site>/<path>` | The same as `dayside://open` for that path, without a key | no key can be given; only a bookmarked path opens |
 
 The rule: a link kind needs the install key unless all it does is show a page of
 the site. `open`, `bookmark` and an https link show a page; `action`, `input`,
@@ -240,13 +240,13 @@ the phone can send it anything. What happens to a link:
 
 1. **The installed activity** reads the intent's action and its data URI as text,
    and nothing else: no extras, no flags, no clip data. The action must be `VIEW`
-   and the text must start with `daylight://`, `https://` or `http://` and be at
+   and the text must start with `dayside://`, `https://` or `http://` and be at
    most 4096 characters. Anything else ends there.
 2. **The payload** (`notifications`) parses it. A web link is accepted only when
    its origin is the backend's own or one listed in `links.origins`; origins are
    compared exactly, so a host that merely starts like the site's, a different
    port, plain http for an https site or a `user@` form is refused. `intent:`,
-   `file:`, `content:`, `javascript:`, `data:` and unknown `daylight://` kinds are
+   `file:`, `content:`, `javascript:`, `data:` and unknown `dayside://` kinds are
    refused.
 3. **The link key.** A link that changes something (`action`, `input`, `memo`, `media`)
    must carry `#k=<key>`: the key is the link's fragment and nothing else is
@@ -278,8 +278,8 @@ answers 200 with the effect, 400 `bad_link`, 403 `forbidden` or 500 `failed`.
 was last replaced and the key before it.
 
 - **It travels in the fragment.** When Android starts a link it writes a line to
-  the system log, `START ... dat=daylight://action/<id>?...`, with the scheme,
-  path and query of a `daylight://` link and without its fragment. A key in the
+  the system log, `START ... dat=dayside://action/<id>?...`, with the scheme,
+  path and query of a `dayside://` link and without its fragment. A key in the
   query would be in that log; a key in the fragment is not. A `k` in the query
   is not a key and is refused where one is needed.
 - **It is kept for the life of the install.** It is made at the first start of
@@ -287,7 +287,7 @@ was last replaced and the key before it.
   data, makes a new one. Pinned shortcuts and the widget carry it, and a key that
   changed broke them: background jobs start and stop the payload many times an
   hour, often for under a second, too briefly for every surface to be rewritten.
-  The key is only a guard against other apps on the phone sending `daylight://`
+  The key is only a guard against other apps on the phone sending `dayside://`
   links; it never leaves the phone except inside the app's own links, and it is
   never logged. If one ever leaks, clear the app's data or reinstall.
 - **Surfaces are rebuilt at every start.** `notifications` starts before the
@@ -318,7 +318,7 @@ the tile logs its slot number.
 Unproven on a phone: that the launcher accepts `updateShortcuts` for pinned
 shortcuts at the rate of once per start, and that the system log line leaves the
 fragment out on the owner's Android version (check with
-`adb logcat -d | grep 'dat=daylight'` after tapping a tile: no line may hold the
+`adb logcat -d | grep 'dat=dayside'` after tapping a tile: no line may hold the
 key).
 
 ### https links of the household site
@@ -459,7 +459,7 @@ is runner-neutral (`GET /api/v1/emulator/handheld`, from `handheld.yml`; see
 
 Downloaded ROMs are `roms/<system>/<game id>.<ext>` and covers `boxart/<id>.<ext>` in the
 games folder: this app's external files folder up to Android 10 (the tablet), and
-`Download/Daylight/` from Android 11, where no other app can read the app's own folder. The
+`Download/Dayside/` from Android 11, where no other app can read the app's own folder. The
 app creates and deletes its own files there without a permission, and RetroArch (targetSdk
 28, storage granted) reads them. A reinstall that changes the signing key leaves the old
 files there unowned; delete them by hand.
@@ -535,7 +535,7 @@ already declared by `location`), the backend's share routes, and the arrival che
 A tile on a locked phone asks for the unlock before it launches its action. The
 tiles and the widgets never call the payload: they read the surface cache (a
 private preferences file the payload writes) and launch a link. A cached value that
-is not a `daylight://` link is treated as an unassigned slot. The one exception is a
+is not a `dayside://` link is treated as an unassigned slot. The one exception is a
 `media:` action, which a widget button and a tile start through the play service
 with no window (see "Playing with no window" under `media-service`).
 
@@ -570,7 +570,7 @@ It preserves an existing assignment when a late placement callback arrives.
 on the phone, so the chooser stays a playlist picker: when the household has at least one
 `type: speaker` target, the count row gets a quiet **On this phone ▾** chip after
 **Sort ▾**. The chooser attaches the payload when it opens (`ShellStart.ensure`, so a cold
-process finds it), draws first from the cached target list (`daylight.home` `screens`),
+process finds it), draws first from the cached target list (`dayside.home` `screens`),
 then reads the household's list from the payload (the `screens` op, the same one Browse's
 Play on reads, off the main thread, 6 s) and replaces both the chooser's list and the
 cache with it: a renamed speaker takes its new name, a removed one goes, a new one
@@ -605,8 +605,8 @@ listed). With no speaker in the list the chip is not drawn and the row is as bef
   service from the background) to media-service's `SpeakerStartService`, with the widget
   id, `target`, `targetName`, `starting.id` = `c:<id>`, `starting.shuffle` = the
   playlist's saved shuffle, title and art. Its intent has its own action
-  (`dev.daylightstation.daylight.action.SPEAKER_WIDGET`) and data
-  (`daylight-widget://speaker/<widgetId>`), so its PendingIntent never matches another
+  (`dev.daysidestation.dayside.action.SPEAKER_WIDGET`) and data
+  (`dayside-widget://speaker/<widgetId>`), so its PendingIntent never matches another
   widget's or the media notifications' (request codes 0 and 1, Now playing, no action or
   data). A local widget keeps the play service path, unchanged. The service:
   1. enters the foreground at once with "Starting <playlist> on <speaker>…";
@@ -641,7 +641,7 @@ listed). With no speaker in the list the chip is not drawn and the row is as bef
   7. **The hand-off.** After "playing" the starting notice stays in the foreground, bound
      to the remote, until the remote holds the foreground itself
      (`RemoteControlService.inForeground`, set in its `onUpdateNotification` as
-     `DaylightMediaService` does), so Media3's own foreground start for the remote happens
+     `DaysideMediaService` does), so Media3's own foreground start for the remote happens
      while this app is still in the foreground. If Android refuses it anyway (the remote's
      `onForegroundServiceStartNotAllowedException`) or it has not happened within 15 s
      (`SpeakerStart.HANDOFF_MS`), that is logged (`widget.speaker.remote-handoff-failed`
@@ -660,14 +660,14 @@ listed). With no speaker in the list the chip is not drawn and the row is as bef
      else the stand-in, else the waiting hold's own text (`SpeakerStart.noticeFor`).
   A second tap while the card says "Starting…" does nothing more.
 - **The card's states** (shell-kit `SpeakerWidgetState`, kept per widget id in the
-  `daylight.speaker-widget` preferences with the time each was set, so a cold widget
+  `dayside.speaker-widget` preferences with the time each was set, so a cold widget
   process draws them). The card's words fit its smallest size (at most 32 characters,
   `CARD_WORDS_MAX`): plain (play mark, no words), **Starting…** (spinner), **Playing**
   (animation), and a problem mark with **Already playing · tap to replace**, **Couldn't
   check · tap to play**, **Couldn't start**, **Can't reach home**, **Didn't start** or
   **Speaker gone · choose another**. Each change the card makes on its own is redrawn by
   an inexact, non-waking alarm (`RTC` with `setAndAllowWhileIdle`, one per widget,
-  `daylight-widget://speaker-redraw/<id>`, cancelled when the widget is deleted): it never
+  `dayside-widget://speaker-redraw/<id>`, cancelled when the widget is deleted): it never
   wakes the phone, and while the phone sleeps it fires at the next wake, before anyone can
   see the card, so it does not wait for some later draw:
   a "Starting…" whose service died turns into **Didn't start** at 65 s; a problem settles
@@ -678,7 +678,7 @@ listed). With no speaker in the list the chip is not drawn and the row is as bef
   refreshes the card about once a minute while it reads the speaker playing). **Speaker
   gone** stays until a tap finds it listed again or the widget is reconfigured. A new pick
   in the chooser clears the card.
-- **Logs.** `Daylight-Widget` logcat lines, and telemetry events (`Widget` screen,
+- **Logs.** `Dayside-Widget` logcat lines, and telemetry events (`Widget` screen,
   `context.source:android` in the log store) `widget.speaker.tap` {anyway | repeat},
   `widget.speaker.start-sent`, `widget.speaker.busy` {why: busy | unchecked},
   `widget.speaker.refused` {reason: said | unreachable},
@@ -694,7 +694,7 @@ listed). With no speaker in the list the chip is not drawn and the row is as bef
   widget sends it any more.
 - **Placing one.** See "Playlist widgets on Apex" in the phone experience guide.
 
-The [phone experience guide](../../../_extensions/daylight-android/PHONE-EXPERIENCE.md)
+The [phone experience guide](../../../_extensions/dayside-android/PHONE-EXPERIENCE.md)
 covers the playlist visual states, the Apex chooser, and the distinction between
 staging and placement.
 
@@ -879,7 +879,7 @@ queue-add event's `kind` follows the same rule. What it changes:
   emulator (from `Build`; the rules the media inbox used, now in core), for every capability. Its
   progress reports carry session ids `phone-emulator-<8 hex>`. Home knows no
   device of that id, so a report keeps no per-screen spot and no play-ledger row
-  (`play.log.spot_device_unknown`), its Plex session is the shared "DaylightStation Web" one under
+  (`play.log.spot_device_unknown`), its Plex session is the shared "DaysideStation Web" one under
   its own surface id, and a screen command it sends is attributed to it; the household's place for
   the item does move, which is what the test opted in to. No `devices.yml` entry is needed. A real
   device is unchanged. What the other capabilities' routes do with `fleet:phone-emulator`, which no
@@ -899,7 +899,7 @@ queue-add event's `kind` follows the same rule. What it changes:
   Why: from 2026-11-27 an emulator on a laptop sent `fleet:phone` and `phone-` session ids, so its
   plays (the owner's book among them) read as a second engine playing beside the owner's phone.
   `ProgressGuard` is the other switch, and stops more: in a debuggable build only it keeps the
-  player from handing the payload any position at all (`noProgress` true in the `daylight.player`
+  player from handing the payload any position at all (`noProgress` true in the `dayside.player`
   prefs, or the file `files/noprogress`); a release build ignores both.
 - **Screen on.** For video, `FLAG_KEEP_SCREEN_ON` is set only while a video is playing and in view (in
   front, or in the small window) and cleared otherwise (`VideoLifecycle.keepsScreenOn`). A text stage
@@ -959,7 +959,7 @@ alone (the rendition, which a kept talk always plays) show Read. The surface rul
 screen), but a talk is never a film: no picture-in-picture, no `VideoLifecycle` pause or screen-on
 rule (the reading rule keeps the screen on, Watch included). Two panes win over the landscape
 rule (spec 5.2): at 840 dp and wider, turning keeps the text in the main pane and the picture
-beside it. **The service owns the video track** (`TalkStage.serviceTrackOn`): `DaylightMediaService`
+beside it. **The service owns the video track** (`TalkStage.serviceTrackOn`): `DaysideMediaService`
 sets `TrackSelectionParameters.setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, …)` when the player is
 built and at every item change, off for a talk and on for every other item, so a talk started
 from the car or the notification decodes sound only too. Now playing sends the session command
@@ -969,7 +969,7 @@ track on only while it is wanted, and a controller that disconnects without sayi
 `off`. Now playing logs `player.talk-video-track {on}` when its wish changes. A decoder failure while the picture shows gives
 the picture up for that item ("Couldn't play the picture · Try again") and plays the sound on
 (`TalkStage.keepsSound`, `player.talk-picture-error`): Now playing asks, and the service gives the
-picture up (`DaylightMediaService.recoverTalkPicture`: its track off, then a prepare) until Try again
+picture up (`DaysideMediaService.recoverTalkPicture`: its track off, then a prepare) until Try again
 (`retryTalkPicture`). The swap to the picture is not a new start: the service skips its item-change
 work and the playlist-change reset on that same-id transition (`TalkStage.isSwap`). With Read remembered, the next start of a
 talk asks for its sound alone: the resolve request carries `talkAudio` (`PayloadMedia.talkAudio`
@@ -980,7 +980,7 @@ id is in a kept collection), so the phone plays its own copy. **Cache keys:** th
 the content id's key (`KeepStore.playKey`, what Keep downloads); a talk's mp4 has its own,
 `playKey + "#picture"` (`TalkStage.cacheKey`), so the two are never read in front of each other and
 both may be preloaded. **Show picture over the sound alone**, with a network, swaps the same item to
-its mp4 in place (`DaylightMediaService.showTalkPicture`: the mp4 address is the rendition's without
+its mp4 in place (`DaysideMediaService.showTalkPicture`: the mp4 address is the rendition's without
 `stream=audio`, `TalkStage.pictureUrl`; `QueueController.replaceNow` and `QueueModel.replaceNow` make
 one swap on the player at the same position, the queue, its regions and history untouched;
 `QueuePlayer.replaceMediaItem(s)` goes through the same op). Offline it says "The picture needs
@@ -1082,11 +1082,11 @@ indent, and the column is no wider than `WindowClass.READABLE_MAX_DP`.
   (`emulator_read_only`).
 - **Aa** (`TextStage.showSizes`, also **Text size** in the ⋮ sheet while the text is up). A sheet
   titled **Text** with five "A"s: body 15, 17, 19 (default), 22, 26 sp, line height 1.45. One
-  setting for every text item on the device, `text.size` (1 to 5) in `daylight.playback`. The
+  setting for every text item on the device, `text.size` (1 to 5) in `dayside.playback`. The
   reflow keeps the marked block where it was on the screen.
 - **Which stage opens** (`TextStage.Rules.opening`, `TextPrefs`). A text item opened from
   anywhere opens on the text stage unless the person last left that kind on the cover:
-  `stage.text.<kind>` in `daylight.playback`, `text` or `cover` (a talk: `both`, `read` or
+  `stage.text.<kind>` in `dayside.playback`, `text` or `cover` (a talk: `both`, `read` or
   `cover`; Watch is never saved). It is saved when the person switches with the Text button, the
   badge or the compact transport's cover corner; Back goes to the cover without saving. An item
   arriving as the next of a queue keeps the stage that is up; a non-text item returns to the
@@ -1238,7 +1238,7 @@ this build added):
 | `search.query` | gains `text`, `reference`, `textMatches` |
 | `ui.tap` tags | `text.block`, `text.chip`, `text.aa`, `text.size`, `text.bar`, `text.cover`, `text.picture.hide`, `text.picture.full`, `player.text` |
 
-Logcat (`Daylight-Media`): `now playing stage text`, `now playing detail: text <word>`,
+Logcat (`Dayside-Media`): `now playing stage text`, `now playing detail: text <word>`,
 `text: <n> blocks in <ms> ms (<from>)`, `text anchor block <i> delta <ms>`, `keep: text kept
 <n>, unchanged <n>, not now <n>`.
 
@@ -1256,7 +1256,7 @@ guess of spec 16.7 is not used.
 
 | Piece | Installed (shell half) | Payload | With no payload loaded |
 |---|---|---|---|
-| `DaylightMediaService`, a Media3 `MediaLibraryService` | The ExoPlayer, the session, audio focus, "headphones unplugged", the media notification and the foreground state (type `mediaPlayback`) | What a browse level holds, which stream a media id resolves to, when progress is reported | Starts the shell service, which loads the payload. A browse of the root waits up to 4 s and then answers one tab, "Starting up…", with nothing under it; browsers of the root are told to ask again when a payload attaches (within two minutes). A play request fails. Nothing crashes and nothing runs on the main thread |
+| `DaysideMediaService`, a Media3 `MediaLibraryService` | The ExoPlayer, the session, audio focus, "headphones unplugged", the media notification and the foreground state (type `mediaPlayback`) | What a browse level holds, which stream a media id resolves to, when progress is reported | Starts the shell service, which loads the payload. A browse of the root waits up to 4 s and then answers one tab, "Starting up…", with nothing under it; browsers of the root are told to ask again when a payload attaches (within two minutes). A play request fails. Nothing crashes and nothing runs on the main thread |
 | `PlayActivity` (not exported, no window) | Kept for a payload older than shell 134: opens Now playing with the id (Starting, "play it") and finishes at once. Nothing waits in it and nothing sits over Now playing | A current payload opens Now playing directly on a keyed `media` link (shell 134 and later, read from the installed version code; an older shell still gets `PlayActivity`) | Not reached: the link activity already waited for the payload |
 | `SpeakerStartService` (not exported, foreground service of type `mediaPlayback`) | Started by a playlist widget aimed at a hub speaker (see `widgets`). Enters the foreground at once ("Starting <playlist> on <speaker>…"), checks the speaker is still listed, reads its session (`SpeakerBusy`), sends `screen-command load queue`, points `RemoteControlService` at the speaker, and reads it every 2 s until it plays or 60 s pass; the widget's card says each step (`SpeakerWidgetState`). Then keeps its notice in the foreground until the remote's own notification does, or stands in for it (Pause or Play, open Now playing) when Android refuses that, until the speaker stops, stays anything but playing (paused, or stuck loading) for 10 min, or three reads get no answer. Opens no window | `screens`, `screen-session`, `screen-command` | The payload port is waited on like any call; a start that cannot reach it says "Can't reach home" on the card |
 | `PlayActionService` (not exported, foreground service of type `mediaPlayback`) | Started by a widget button or a tile with one action id. Enters the foreground at once with a notice naming what starts ("Starting Morning Mix…": the widget's playlist by its saved name, an action by its label, else "Starting playback"), asks the payload for the action's media id, plays it through a media controller, and lets go once the media service holds the foreground state. One budget for the whole start (`PlayBudget`: 24 s warm, plus the loader's own wait when the payload was not up at the tap); each step waits only what is left of it | Answers `action` with the media id of a configured or pinned media action (and its label as `title`), or 404 | Starts the shell service and waits within the same budget; with no payload it says "Could not start <name>: still starting up. Tap the button again to retry.", and the cause on other failures ("offline", "home isn't answering", "home does not have it", "it took too long"; `PlayStart.failure(title, Why)`). A playlist widget sends its own label (`DirectPlayIntents.EXTRA_PLAYLIST_TITLE`), so the notice and the failure name it. The toast is not shown while Now playing is on screen showing a start |
@@ -1280,7 +1280,7 @@ targets are Media3 sessions behind one `MediaController` (see **The device surfa
 | Piece | Installed (shell half) | Payload |
 |---|---|---|
 | `NowPlayingActivity` (not exported) | Laid out after Plexamp (ops:docs/superpowers/specs/2026-11-26-phone-player-parity-design.md). Top: the device header (close, the target pill: its kind icon, its name and what it is doing, then search, or for a screen the **D-pad** toggle in search's place; a tap anywhere on the pill switches; see **The device surface**). The **stage** holds the media, full bleed straight under the header (the cover square, a video or its still at its own shape; swipe it left for next, right for previous, with a haptic tick), or the **lyrics** or the **queue** in its place (Back returns to the cover). Under it the **context block**, start-aligned at the page margin for every kind: music's title (bold), artist and album (year), then the audio quality ("FLAC · 24-bit · 96 kHz", "MP3 · 256 kbps · 44.1 kHz") when the backend knows it; a film's title and "1990 · 1 h 43 min"; an episode's course, title and place; a book's part, book and author (see **The frame (2026-12-11)** below). Then the status line. Then the **control zone**: the **seek bar is the track's loudness** (Plex's analysis, as bars; a plain line when there is none), played in ink and the rest in the line's grey, with faint round-time ticks on it and one row of times under it: "1:06" on the left and "−2:31" on the right ("−2:31 at 2×" off 1×). One transport row: previous, play/pause in a disc of the app's accent, next (hidden, its place kept, when nothing follows); an item of 20 minutes or more adds back 10 / forward 10 at its ends. One icon row: queue, lyrics (enabled only when the track has lyrics), shuffle, ⋮ (the item sheet: Sleep timer, Progress bar for a book with chapters, Keep on this phone or its state, Crossfade on this phone, Stop; then Clear queue and Remove from this phone; the queue itself is in sections, see **The queue** below), repeat. For a screen the zone's other face is the D-pad, in the same box; the header's toggle (an icon: the D-pad, or the play mark while the pad is up) chooses the face, and Vol − / Vol + show under the context block while the pad is up (see **The device surface**). A long item or a video (a book, a talk, a course, a film: `MediaKind.controls`, not a text item) has no repeat, lyrics or crossfade, and its bottom row is **Queue · 2× · Quality · More**, Quality only where it can change (see **The frame (2026-12-11)**). The seek bar of an item of 10 minutes or more shows a time scale while it is touched (see **The seek bar's time scale**). The page and the status bar take a subtle tint of the cover's colour (at most 12 %); the controls keep the app's own colours. With a screen or speaker as the target the volume keys set its session volume and show the level for a moment. The status line shows only when something is wrong, a press was answered (the D-pad, power, volume), or a sleep timer is set. A control is enabled only when the target's player makes its command available. It opens as a sheet rising from the bottom, and the down chevron, Back or a **swipe down** drops it. The swipe starts anywhere (the cover, the titles, empty space) except a control that drags by itself (the seek bar, a queue row's handle, the D-pad); on the queue, lyrics or chapters it starts only while that list is at its top, so scrolling back up a list never closes the player. The page collapses into the mini player under the finger, with the screen below showing through (Android 11+): let go past 30 % of the way, or with a fast downward fling, and it completes; short of that it springs back. A tap on the mini player runs the reverse (see **Minimize/maximize** in design-system.md). Sideways on the cover still skips (`DismissGesture`). The name opens the target picker (the bottom sheet described under **Lookup and browse**), which says what each player is doing (Off, Nothing playing, the title); off players are folded under **Off · N** and can't be picked. A screen with nothing on it shows **Play something on <screen>** in the stage: Continue listening and your playlists, one tap starting it there (the payload's `screen-command` `load`, i.e. `GET /api/v1/device/<id>/load?play|queue=…&deferredRetry=0`, as the web's Play on). An off screen offers this phone or another screen instead. While the start panel is up (nothing loaded) the deck keeps only its title (none at all for a ready screen, whose header already says Ready) and a status repeating the title is hidden; on this phone or a speaker the empty seek row, transport and icon row are hidden too, so the panel has their height, while a screen's control zone keeps its height and turns to the D-pad. A failure or a volume change still shows its line. **Chapters** (a long item whose chapters the backend or the kept copy knows): a line under the album (with the bar on the chapter, "Canto 7 of 33 · 2 h 46 min left in book"; on the whole book "Chapter 4 of 12 · 9 min left in chapter", or "4/12 · The Return · 9 min left" for a named one; time left at 1×, whatever the speed (see **Time left** under Lookup and browse); the line's place is kept while the chapters are asked for and goes when the answer is none, and a tap opens the list), the seek bar on the current chapter or, by choice, the whole book with chapter notches only when they are 24 dp apart (see **The seek bar's time scale**; numbered in the press-and-hold zoom), a **chapter rail** under a chapter-scoped bar (`ChapterRail`, `ChapterRailView`: one small segment per chapter, a rounded rectangle 6 dp tall and at least 8 dp wide with a 2 dp radius (wider than tall, so never a pill), all the same width, finished ones filled at 70 % ink, the current one in the accent, the rest outlined; chapters too many for 8 dp segments with 3 dp gaps at the rail's width are grouped by the smallest number that fits (on a phone's rail of about 267 dp, 24 segments fit: Paradise's 33 cantos go two to a segment in 17 segments, 45 chapters two in 23, 242 chapters eleven in 22), and the highlight always rests on exactly the one segment holding the current chapter, sliding over 200 ms when that segment changes; a plain tap on another segment goes to its first chapter with a haptic tick, a tap on the current one does nothing (a grouped rail never jumps back to its group's start); **press and slide scrubs**: past the touch slop the finger's x maps linearly across each segment to the chapters it holds (`ChapterRail.Layout.chapterAt`), so a grouped rail still reaches every chapter (Paradise's even cantos too), with a tick per chapter, the highlight following the finger's segment and the description saying the chapter under it, and the release goes to that chapter (past either end of the rail is the first or last chapter; a release far off the rail does nothing); TalkBack reads "Chapter 24 of 33" and offers **Previous chapter** and **Next chapter**, and a double-tap is Next chapter (none on the last chapter); hidden in Whole book mode, its place kept while the chapters are asked for), Next / Previous by chapter (Previous restarts the chapter when more than 3 s in), the queue's place shows **Chapters · N** for a single-file book (number, name, length; a tap goes there), the sleep timer offers **End of chapter** (pauses at that chapter's end, fading over its last minute), and the session subtitle names the chapter (notification, lock screen, Android Auto). No chapters means none of this shows | Opens it on a `media/now-playing?target=` link (a `player:` action); `track-levels`, `track-lyrics` and `track-chapters` read `GET /api/v1/track/levels/<source>/<id>?samples=N`, `GET /api/v1/track/lyrics/<source>/<id>` and `GET /api/v1/track/chapters/<source>/<id>` (chapters: without home, the ones kept with the track, then the ones seen this session) (none, or an older backend's 404, is "none": the strip is a line and the button is off) |
-| `RemoteControlService`, a Media3 `MediaSessionService` (not exported, session id `screen-remote`) | A second session beside `DaylightMediaService`, holding a `ScreenPlayer`. Its notification and lock-screen card drive the screen; it reports remote playback (0–100), so the phone's volume keys set the screen's volume while it is the active session | — |
+| `RemoteControlService`, a Media3 `MediaSessionService` (not exported, session id `screen-remote`) | A second session beside `DaysideMediaService`, holding a `ScreenPlayer`. Its notification and lock-screen card drive the screen; it reports remote playback (0–100), so the phone's volume keys set the screen's volume while it is the active session | — |
 | `ScreenPlayer`, a `SimpleBasePlayer` | The screen's snapshot as a Media3 player: its queue by `queueItemId`, its position carried forward while it plays. Every call becomes one command (`ScreenCommands`); its future completes after the session is read again, so the controls settle on what the screen did | `screens`, `screen-session`, `screen-command` (`ScreenRemote`): `GET /api/v1/device/config`, `GET /api/v1/device/<id>/session`, and the transport, queue, shuffle, repeat and volume routes of `__docs/reference/media/media-app-technical.md` §4 |
 
 **The stage has one owner.** `applyStage()` decides which stage view is up: the start panel
@@ -1776,7 +1776,7 @@ with a screen's D-pad up, **Vol −** and **Vol +**; the status line; and the **
     offers volume.
 - **The toggle.** For a screen, the header's D-pad toggle is the way to change face. It is an icon
   in a 48 dp target (phone 371; until then the words "D-pad" / "Player"): the D-pad glyph
-  (`daylight_np_dpad`) while the player shows, the play mark (`daylight_np_play`) while the pad is
+  (`dayside_np_dpad`) while the player shows, the play mark (`dayside_np_play`) while the pad is
   up (`NowPlayingFrame.padToggle`). TalkBack: "Show the D-pad for <name>" / "Show the player". Until 2026-12-11 this was a large two-segment
   switch under the context block; it was removed for the toggle. A sideways swipe on the zone does the same (`ZoneSwipe`): to the left
   for the D-pad, to the right for the player. It starts only on the zone's own background (never
@@ -1925,7 +1925,7 @@ from the phone, under 2 s from home).
 - **This phone, nothing loaded** shows a start panel like a screen's: Resume <what
   played last>, Continue listening, your playlists, and Play on a screen; one tap starts
   it here.
-- **Shuffle** from a library page is asked of home with the request (`daylight.shuffle`
+- **Shuffle** from a library page is asked of home with the request (`dayside.shuffle`
   on the request item); the queue that was playing is never shuffled first, and the
   player's own shuffle goes off in the same step as the new queue.
 - **The car's now-playing card** still shows the previous item while a play resolves:
@@ -1990,7 +1990,7 @@ of your queued items, so queued music never plays inside a book. Spec:
   when today's Driving Radio is set; its rows are marked Radio and always behind your
   picks; a Clear never brings it back; a new source drops it) or Repeat. For a book: Stop,
   or "Then: your N queued"; with Stop a book pauses where your queued begin. The choice is
-  remembered per kind (`daylight.queue` prefs, `end.music` / `end.spoken`); with none,
+  remembered per kind (`dayside.queue` prefs, `end.music` / `end.spoken`); with none,
   books and talks stop, and music stops, or keeps playing while a car is connected (what
   Driving Radio did before). Ended: "Finished" with Play again.
 - **Saved and restored.** Every change (and the place every 10 s while playing) is
@@ -2016,7 +2016,7 @@ of your queued items, so queued music never plays inside a book. Spec:
   {verb: next|end, kind, count, position}, `queue.remove` {region}, `queue.move` {from,
   to}, `queue.clear` {scope}, `queue.undo` {verb}, `queue.replace` {kept}, `queue.shuffle`
   {on}, `queue.repeat` {mode}, `queue.end` {choice}, `queue.restore` {items, ms},
-  `queue.save_playlist` {count}, `queue.handoff` {with, paused}. Log tag `Daylight-Queue`.
+  `queue.save_playlist` {count}, `queue.handoff` {with, paused}. Log tag `Dayside-Queue`.
 
 ### The queue prepared ahead
 
@@ -2101,7 +2101,7 @@ and the screen remote.
   same rules: none with no network, and no row covers when the preload is held to covers.
 - **Measured.** Each transition logs whether the item was ready and the time from the tap
   (Next, Previous, a queue row; or the natural change) to sound (`PreloadMeter`), in
-  logcat (`Daylight-Media`: `preload: next hit (whole, cover ready), tap to sound 205 ms;
+  logcat (`Dayside-Media`: `preload: next hit (whole, cover ready), tap to sound 205 ms;
   4 of 5 hit`) and the household log store (`UiTelemetry`, screen `Media`,
   `media.transition` {how, ready: kept|whole|start|miss, hit, cover, ms, kind, hits,
   count, and for a natural change gapless}; no titles or ids). A natural change (the
@@ -2115,7 +2115,7 @@ and the screen remote.
 - **Limits** are `media.preloadMusic` (0 to 20), `media.preloadLongFormMin` (0 to 30),
   `media.preloadVideoSec` (0 to 300), `media.preloadCacheMb` (16 to 8192) and
   `media.preloadMetered` in `devices/phone.yml`; the payload passes them with the player
-  rules (`playerRules`) and the shell keeps the last answer (prefs `daylight.preload`).
+  rules (`playerRules`) and the shell keeps the last answer (prefs `dayside.preload`).
 - Media3 here is 1.1.1, which has no `DefaultPreloadManager` (1.4): the preloader writes
   the cache itself through a `CacheDataSource`, and ExoPlayer still buffers the next item
   near the end of the current one as before, now from the phone.
@@ -2242,7 +2242,7 @@ and the screen remote.
   left) or the policy's own change heard back is not a choice. Home's answers and the choices
   run on the speed policy's own single thread, in the order they were made. **When home has no answer** (offline, or a home without the route, which
   answers 404), or an item home cannot find, the phone does what it did before the layer:
-  the cached rate, else its own memory in prefs `daylight.playback` (per collection, the
+  the cached rate, else its own memory in prefs `dayside.playback` (per collection, the
   latest long-form choice as the default for a new one, music at 1x, a video at 1x unless
   its show has one). A choice home did not save is kept there the old way, and home's cached
   rate for that collection is dropped so the choice applies to the next item. That memory is
@@ -2262,7 +2262,7 @@ and the screen remote.
   no analysis plays at full volume. The sleep timer's fade multiplies with it.
 - **Sleep timer** (⋮, this phone only): off, 15, 30, 45 or 60 minutes, or at the end
   of this item. It lives in the phone's media session (`SleepTimer`, custom command
-  `dev.daylightstation.daylight.media.SLEEP` with `minutes`, -1 for the end of the item), so it
+  `dev.daysidestation.dayside.media.SLEEP` with `minutes`, -1 for the end of the item), so it
   holds with Now playing closed; stopping playback or clearing the queue cancels it.
   A playback error does not (the player is left idle by an error too, and a lost
   connection that comes back keeps the timer).
@@ -2285,7 +2285,7 @@ and the screen remote.
   service's `onVideoError`, its waits and retry), never this one.
 - **Crossfade between songs** (⋮ → Crossfade, this phone only; `CrossfadeEngine`, rules in
   `Crossfade`). Off, 2, 4, 6, 8 or 12 s; the person's choice is kept on the phone
-  (`daylight.player` prefs) and wins over the household default `media.crossfadeSec` (4).
+  (`dayside.player` prefs) and wins over the household default `media.crossfadeSec` (4).
   Music only: never for long-form on either side (books, talks, courses: a track home calls
   resumable, `NodeItems.longFormKind`, or `CarControls.longForm`; `Crossfade.longForm`),
   never inside an album played in order (shuffle off and the next track from the same
@@ -2328,7 +2328,7 @@ and the screen remote.
   playlists**: the playlists already chosen for Drive, a widget or Driving Radio, as cover
   tiles; a tap plays one here. A long Plex track now resumes where it was left
   (`PlexAdapter`: video, or a track of 20 minutes or more, is `resumable`).
-- **This device** (notifications shell `PrivacyActivity`, also every `daylight://settings` link):
+- **This device** (notifications shell `PrivacyActivity`, also every `dayside://settings` link):
   everything about managing the device the app runs on, phone or tablet, in this order.
   **Connections:** the Freematics (the car's OBD dongle over Bluetooth, for the car screen),
   where the build has `FreematicsActivity`. **Battery:** where the build has a push link (port
@@ -2337,11 +2337,11 @@ and the screen remote.
   awake, processor) as a bar with a mark at its budget, and the last five notifications shown
   smaller (`DeviceBattery`). **Notifications:** two groups, each one card
   headed by a 56dp row: **Household** (the household's pushes, `push-<family>-<tier>`, and
-  `daylight-car`) and **This phone** (the app's own notices). The header is the group's name over a
+  `dayside-car`) and **This phone** (the app's own notices). The header is the group's name over a
   13sp muted summary ("6 on", "4 on · 1 off", "All off": `NotificationCategories.summary`; a row
   counts on unless its state reads "Off") and a chevron; a tap folds or unfolds the group's rows in
   place (150 ms). Both start folded; each group's fold is remembered (preferences
-  `daylight_this_device`, `notifications.open.<group>`), and TalkBack reads "Household, 6 on,
+  `dayside_this_device`, `notifications.open.<group>`), and TalkBack reads "Household, 6 on,
   collapsed". Each row is the category's name (15sp), one line (13sp, secondary) saying what the
   person sees and hears, and a switch at the end with a 48dp target, about 56dp a row. Names
   (`NotificationCategories.rowName`), all in sentence case: a push family with one tier reads as the
@@ -2350,7 +2350,7 @@ and the screen remote.
   family that reached Android as a bare id ("approvals") reads "Approvals": `ChannelPlan.familyLabel`
   sentence-cases it when the group is made, and the push receiver's `ensureChannels` renames existing
   `push-*` groups on every start (`ChannelPlan.renamed`). The app's own setup notices
-  (`daylight_general`) read "Setup and app notices", never "General", which is a push family's name. The state words
+  (`dayside_general`) read "Setup and app notices", never "General", which is a push family's name. The state words
   (`NotificationCategories.state`): "Off" (the app's switch off, or Android blocks it), "In the list
   only" (importance MIN), "Shown, no sound" (LOW), "Shown with sound" (DEFAULT), "Pops up with sound"
   (HIGH), "Shown while connected" for "Connected to home" when on (Android raises a foreground
@@ -2358,7 +2358,7 @@ and the screen remote.
   downloading" for Downloads off (the running download's own card belongs to Media3's
   `DownloadService` and still shows). The old "Silent", "Sound" and "Urgent" are gone: "Silent" read
   as hidden while the category showed. The switch is the app's (shell-kit `NotificationChoices`,
-  preferences `daylight_notification_choices`): every place that posts asks it first (setup notices,
+  preferences `dayside_notification_choices`): every place that posts asks it first (setup notices,
   household pushes and their approval outcomes, Android Auto messages, keep and undo notices), a
   category switched off is not posted and what it shows is cleared, and a household push left out
   acks `category_off`. Where Android itself blocks a category (the category, its group, or the app's
@@ -2377,23 +2377,23 @@ and the screen remote.
   `startForegroundService`, so `onStartCommand` enters the foreground (Android ends an app that does
   not) and, with the switch off, leaves it at once. Android 12+ defers a foreground notice by up to
   about 10 s, and a deferred notice posted after the cancel stays as a plain card (seen on phone 367:
-  the card on `daylight_push_link_2` with `flags=0` while the service ran in the background). So, off:
+  the card on `dayside_push_link_2` with `flags=0` while the service ran in the background). So, off:
   the start's notice is built with `FOREGROUND_SERVICE_DEFERRED`, the cancel is repeated on a
   main-thread Handler at about 1 s and 11 s while the switch is still off, and `onCreate` clears a
   leftover notice with that id (`PushLinkNotice`). Each step logs `push.link.notice` with
   `action` shown, removed or recancelled. The choice lives in the app's preferences, so it survives a reboot and an
   update. A category created off cannot hide a foreground service's card instead: Android raises it
   to low importance (tried on build 353). To check the link still runs with the card off:
-  `adb -s <phone> shell dumpsys activity services dev.daylightstation.daylight.phone` lists
+  `adb -s <phone> shell dumpsys activity services dev.daysidestation.dayside.phone` lists
   `PushLinkService` with `isForeground=false`, and `dumpsys notification` shows nothing on
-  `daylight_push_link_2`. **Privacy & permissions:** the statement, then the permission,
+  `dayside_push_link_2`. **Privacy & permissions:** the statement, then the permission,
   location and key cards as before. A switched-off feature says "Turned off on the This device page".
 - **The Devices tab.** A fixed strip of three panes, **Screens · Speakers · Other**
   (Other always last) (shell-kit `SwipeTabs`: equal-width names, an underline as wide as the name that
   follows the finger; a sideways drag moves the panes with the finger and snaps to the nearer
   one, or the next on a fling; a tap on a name slides there; past the first or last pane the
   flick moves the bottom tabs). Each pane scrolls on its own, so the strip never scrolls away.
-  The pane shown is remembered (prefs `daylight.home` `devicesPaneOf3`); a first open lands on
+  The pane shown is remembered (prefs `dayside.home` `devicesPaneOf3`); a first open lands on
   Screens. The header's button (a phone, or a tablet on a 600 dp screen) opens **This device**.
   - **Screens** and **Speakers:** short tiles, two across a phone (`AdaptiveGrid`, up to four on
     a tablet). A tile: a 48 dp picture, the cover of what it plays or else the device's kind from
@@ -2424,7 +2424,7 @@ and the screen remote.
     accent while playing, "Title · paused", "Stopped"), then where it shows ("· on Office").
     Only the phones home lists appear; with none, nothing is added. The payload's `intake` op
     reads the list and, when the list does not carry it, each phone's `screen`
-    (`GET /api/v1/intake/<id>`); the last answer is kept in prefs (`daylight.home` `intake`), and
+    (`GET /api/v1/intake/<id>`); the last answer is kept in prefs (`dayside.home` `intake`), and
     it is asked when Speakers opens and every 20 s while it is shown. A tap opens a sheet:
     **Play** / **Pause** (`intake-command`, `POST …/<id>/command`), **Move to…** (Now playing's
     picker headed "Move <phone> to", screens only, the one it shows on checked; a pick is
@@ -2452,7 +2452,7 @@ and the screen remote.
     the state's colour. Last-heard is kept in the server's memory, so the pane says since when.
     Asked when the pane opens and every 20 s while it is shown; the last answer is kept in prefs.
   The icons are Material icons (Apache 2.0) in shell-kit. The list is drawn at once from the last answer
-  (prefs `daylight.home`) and refreshed.
+  (prefs `dayside.home`) and refreshed.
   A browser open as a screen (`/screen/adhoc?name=MacBook`, e.g. Charades on a laptop:
   `__docs/reference/core/screen-framework.md`, Ad-hoc screens) is listed too while it is
   open: the payload's `screens` op appends the household screen list's browser screens
@@ -2476,7 +2476,7 @@ and the screen remote.
 |---|---|---|
 | `media.remoteName` | `Phone` | How a screen's notes name this device (at most 80 characters) |
 
-Logs: `adb logcat -s Daylight-Media` shows `remote screen <id>`, `remote command
+Logs: `adb logcat -s Dayside-Media` shows `remote screen <id>`, `remote command
 <kind> <action> -> <status> <code>`, `remote resting`, `now playing target <id>`,
 `now playing stage <art|lyrics|queue>`, `now playing detail: lyrics <none|synced|plain>`,
 `now playing pad <shown|hidden> [by the zone] for <id>`, `remote power <id> (<how>) -> <status> <code>`
@@ -2525,7 +2525,7 @@ The car decides what each wheel button does; no app can claim one. Source/mode,
 volume, phone and the dashboard menu buttons stay with the car, and a seek
 pressed while the car's own source is the radio seeks the tuner. What a car
 forwards to the playing app is next/previous (usually seek up/down), sometimes
-play/pause, and the voice button opens the Assistant (`play … on Daylight` reaches
+play/pause, and the voice button opens the Assistant (`play … on Dayside` reaches
 this app's search).
 
 A forwarded next/previous reaches the session player even while long-form
@@ -2536,7 +2536,7 @@ it skips the track. Each one is logged, so which wheel buttons arrive is read of
 a drive:
 
 ```bash
-adb logcat -d -s Daylight-Media | grep transport
+adb logcat -d -s Dayside-Media | grep transport
 # transport layout long-form
 # transport next-item -> forward-10      (a wheel next during a talk)
 # transport previous -> track            (a wheel previous during music)
@@ -2553,10 +2553,10 @@ is its own change.
   (a headset, a car, the system's resume card) starts the media service when it is
   not running. `onPlaybackResumption` then answers: Driving Radio for Android Auto
   when it is enabled, otherwise the last item played (`resume.*` in the
-  `daylight_buttons` preferences, written each time playback starts; the id is a
+  `dayside_buttons` preferences, written each time playback starts; the id is a
   `p:` leaf id the payload resolves like any other). With nothing played yet the
   request is refused. Android Auto asks on connect when "Start music automatically"
-  is on; the line `playback resumption asked by <package>` is in `Daylight-Media`.
+  is on; the line `playback resumption asked by <package>` is in `Dayside-Media`.
   An item the backend remembers as finished comes back at its end and waits paused.
 - **The rail.** With the service stopped Android Auto still lists Dayside and shows
   the card "Dayside / Tap to open", because the system keeps the receiver as the
@@ -2777,10 +2777,10 @@ with the package and the digest Android reports for its certificate, both public
 values:
 
 ```
-Daylight-Media: refused media controller <package>: no pin for this package. To allow it, add <package>=<sha256> to media.controllerPins
+Dayside-Media: refused media controller <package>: no pin for this package. To allow it, add <package>=<sha256> to media.controllerPins
 ```
 
-The owner reads that line from `adb logcat -s Daylight-Media`, checks that the
+The owner reads that line from `adb logcat -s Dayside-Media`, checks that the
 package is the one expected (Android Auto, the Google app for Assistant), adds the
 entry under `defaults:` in `devices/phone.yml`, rebuilds and installs. A digest is
 not private, so it may be written in the device file. The payload hands the pins
@@ -2807,7 +2807,7 @@ Read from the backend's code; the app has never called them.
 | `GET /api/v1/play/<source>/<localId>` | One item | `id` or `assetId`, `mediaUrl`, `mediaType`, `title`, `duration`, `thumbnail`, `parentTitle`, `grandparentTitle`, `metadata.artist`, `metadata.album`, `resume_position` (seconds, only for a resumable item in progress), `lastPlayedAt` (beside it, when home recorded the time). A container answers with its first playable item; the id in the answer then differs and the container is queued |
 | `GET /api/v1/media/household/recent?limit=` | The `recent` tab; home's place for a kept item | `items[]`: `contentId`, `title`, `thumbnail`, `parentTitle`, `grandparentTitle`; an entry with no title is left out. For a kept item's place: `playhead`, `lastPlayedAt` (ISO with offset; the step back's time) |
 | `GET /api/v1/content/query/search?text=&take=` | Voice search from a car | `items[]`: `id` (a content id, `<source>:<localId>`), `title`, `itemType` (`container` on a listable item), `mediaType`, `mediaUrl` (on a playable item), `metadata.type`, `subtitle`, `thumbnail`; `metadata.artist` is read when present (unverified that a source sets it). A 400 (validation), 501 (no query service) or 500 is a failure |
-| `POST /api/v1/play/log` | Progress | Sends `type` (the content's source), `assetId` (the content id), `seconds`, `percent`, `title`, `listId` (null when none): the web player's fields, plus `sessionId` (`phone-<8 hex>`, one per payload run) and `rate`. Sent with `X-Daylight-Device`. An emulator sends none unless opted in; every media-service request from an emulator carries `fleet:<id>-emulator`, and its reports `phone-emulator-<8 hex>` (see **Testing without touching the household**) |
+| `POST /api/v1/play/log` | Progress | Sends `type` (the content's source), `assetId` (the content id), `seconds`, `percent`, `title`, `listId` (null when none): the web player's fields, plus `sessionId` (`phone-<8 hex>`, one per payload run) and `rate`. Sent with `X-Dayside-Device`. An emulator sends none unless opted in; every media-service request from an emulator carries `fleet:<id>-emulator`, and its reports `phone-emulator-<8 hex>` (see **Testing without touching the household**) |
 
 Not confirmed from code, and handled so that being wrong plays nothing or reports
 nothing more than intended: that `resumePosition` on a queue item is seconds;
@@ -2817,7 +2817,7 @@ that `type` set to a source other than `plex` or `files` is accepted by
 play). A Plex track is never resumable on the backend, so music starts at its
 beginning.
 
-- A Plex stream URL gets `session=daylight-<device id>` when it has none, as the
+- A Plex stream URL gets `session=dayside-<device id>` when it has none, as the
   web player's does, so Plex sees one client.
 - Resume: the position the backend gives, for a single item. A Plex stream URL
   that already carries `offset=` is not sought again by default. With an explicit
@@ -2981,7 +2981,7 @@ against `getConnectedControllers()`), whether or not `onDisconnected` ran. A bur
 group of N units) runs one refresh, 120 ms after the first (`RefreshGate`). A build made with `-PsubscriberProbe` (debug only, never the verified build) carries
 `SubscriberProbeActivity` (exported, own task): it connects a legacy and a Media3 browser,
 subscribes both to `kept,root` (`--es parents`) and logs every callback under the tag
-`Daylight-Probe`; saving, finishing and removing a keep on the emulator showed both
+`Dayside-Probe`; saving, finishing and removing a keep on the emulator showed both
 browsers re-asking the list within a few milliseconds. A same-`versionCode` reinstall does
 not replace the extracted payload (`p0-baked-v<n>.jar`): remove it and `shell-version` with
 `run-as` to test a payload change. An image is given to a browser
@@ -3098,7 +3098,7 @@ phone". An offline answer is never written into Browse's cache of home's answers
   - A Browse load or search that met "Starting up…" runs again by itself once the
     payload attaches.
 - **Services and Capture from the last answer.** A cold start draws the home's Services
-  and Capture tabs from the last answers kept on the phone (`daylight.home` `pages`,
+  and Capture tabs from the last answers kept on the phone (`dayside.home` `pages`,
   `actions`) instead of "Loading…"; this run's answers replace them when the payload is up.
 
 ### Lookup and browse
@@ -3391,14 +3391,14 @@ One screen, `BrowseActivity` (not exported), in three modes:
   shown again with "The screen didn't move to 1:20" for 4 s; a second seek replaces the target. The
   status line says "Seeking to 1:20…" meanwhile. The local player's seek on an HLS stream was not checked.
 - **The share sheet.** The app's name in Android's share sheet is the application label (the phone's
-  device file says `label: Daylight`, the owner's choice for the application label only); its second line
+  device file says `label: Dayside`, the owner's choice for the application label only); its second line
   is the share activity's own label, "HomePlay" (`share_target_label`), and the header inside the sheet
   is set explicitly to "Play on…" (`share_header`), so it never inherits either.
   While the preview loads the card is a skeleton; when it fails or times out it shows "YouTube video"
   (or "Video") with the picture YouTube serves for the id (`https://i.ytimg.com/vi/<id>/hqdefault.jpg`,
   `PreviewFallback`), never the link; a late preview still fills the card until Send.
 - **Direct Share: the screens in the top row of the share sheet.** `res/xml/share_shortcuts.xml` declares
-  a `share-target` for `text/plain` (category `dev.daylightstation.daylight.phone.SHARE_TARGET`) on the launcher
+  a `share-target` for `text/plain` (category `dev.daysidestation.dayside.phone.SHARE_TARGET`) on the launcher
   activity; the app publishes one long-lived dynamic shortcut per playable target ("This phone" and every
   screen the sheet lists, labelled with the screen's own name, at most 4, the most recently used first,
   `DirectShare`) with the framework's `ShortcutManager` (the app has no androidx.core). They are
@@ -3470,7 +3470,7 @@ One screen, `BrowseActivity` (not exported), in three modes:
   share poll and the item frame pause for it. The share request headers come from one builder
   (`ShareClient.withFeatures`), used by the preview, the send and the queued send.
 - **Playlist backend contract (shell 265).** The share preview and the share send carry
-  `X-Daylight-Share-Features: playlist` (without it the backend reads a playlist link as the single video for the phone, or
+  `X-Dayside-Share-Features: playlist` (without it the backend reads a playlist link as the single video for the phone, or
   refuses a bare playlist link for it: the sheet says "This playlist can't be played here" or the backend's words). A
   playlist item's media route is read-only and 404s until its job is ready, so the item `/play` answered (it creates that
   item's job and the next) is the first track of a playlist queue (`Resolver`), and the service asks home to play each
@@ -3942,7 +3942,7 @@ seconds" and has a **More options for <title>** action that opens the same sheet
 (`DetailLook.rowSpoken`). Playlist and search rows keep their covers and second lines,
 and their menus are the same long-press and action: no row has a ⋮.
 
-**One list-title style** (`DaylightTheme.listTitle`): a row's title in every list (tracks,
+**One list-title style** (`DaysideTheme.listTitle`): a row's title in every list (tracks,
 parts, books, albums, search, Continue listening, On this phone) is regular weight in ink.
 Bold is for a page's title in the bar, section headings and the row that is playing.
 
@@ -4068,8 +4068,8 @@ Now playing's picker (`TargetPicker`).
 Now playing's artist and album lines open that artist's or album's page, found from the
 playing track's own `albumId`/`artistId` (`parents` op over `/api/v1/info`); only without
 them does the line open the search on the name. A link
-`daylight://media/<book|album|artist|playlist>/<content id>` (or
-`daylight://media/open?kind=…&id=…`; through the link activity, with the install key)
+`dayside://media/<book|album|artist|playlist>/<content id>` (or
+`dayside://media/open?kind=…&id=…`; through the link activity, with the install key)
 opens a page. Long-press on a Play tab playlist tile opens its item sheet: **Open** (its page), Play on
 this phone, Keep on this phone (or its state, and Remove from this phone).
 
@@ -4491,7 +4491,7 @@ removed.
   connection is worst, so the phone keeps what you are in the middle of:
   - **Trigger.** A long item played on this phone for `media.autoKeepAfterMin` minutes in
     total (default 10, counted over every sitting on the uptime clock, per book or list:
-    `ListenMeter`, prefs `daylight.autokeep`). Long means the player's own test (from a
+    `ListenMeter`, prefs `dayside.autokeep`). Long means the player's own test (from a
     household list, or at least 20 minutes) and never music: an item from a list must be at
     least 8 minutes, one not from a list at least 20, and a collection the payload calls a
     playlist is never kept this way. An item resumed from Continue listening (its id is in
@@ -4710,17 +4710,17 @@ here has run on a phone.
 
 ### Members
 
-Both exist on `window.daylight` only in a build that lists `media-service` (the
+Both exist on `window.dayside` only in a build that lists `media-service` (the
 phone). A kiosk's page has neither: a per-device test (`DeviceDefaultsTest`) fails a
 build where the members are offered without `media-service`, or on a kiosk. Like
 every member, they exist only where the bridge does (a WebView with document-start
 injection, a page of an allowed origin; see `kiosk.md`). Test for them before use:
-`typeof window.daylight?.pinMedia === "function"`.
+`typeof window.dayside?.pinMedia === "function"`.
 
 | Member | Takes | Returns |
 |---|---|---|
-| `daylight.canPinMedia()` | nothing | `true` or `false`. Read-only and not rate limited |
-| `daylight.pinMedia(request)` | an object, or its JSON text: `{"contentId": "<source>:<localId>", "label": "<text>"}` | an object `{accepted: boolean, reason?: string}` |
+| `dayside.canPinMedia()` | nothing | `true` or `false`. Read-only and not rate limited |
+| `dayside.pinMedia(request)` | an object, or its JSON text: `{"contentId": "<source>:<localId>", "label": "<text>"}` | an object `{accepted: boolean, reason?: string}` |
 
 `canPinMedia()` is `true` when all of these hold at the moment of the call: the
 calling document holds a bridge token (it is a document of an allowed origin that
@@ -4763,7 +4763,7 @@ must be one lower-case word; whatever else the native side holds is dropped.
    content id's SHA-256 (the same content is always the same action; the id does
    not spell the content), the label, the icon `play`, target `media:<contentId>`.
 3. It asks the launcher to pin a shortcut with the id `pin-<action id>`, whose link
-   is `daylight://action/<action id>#k=<key>`, keyed like every action link. The
+   is `dayside://action/<action id>#k=<key>`, keyed like every action link. The
    content id is never in a link from outside.
 4. The request carries a single-use token (16 random bytes, held in the payload's
    memory for ten minutes) inside an immutable `PendingIntent` to the app's own
@@ -4821,7 +4821,7 @@ from the home screen (at the next publish).
 | A kiosk build | No member at all | `DeviceDefaultsTest.onlyADeviceWithMediaServiceOffersThePageToPinMedia`, `BridgeScriptTest.withoutPinningTheShimHasNoPinMembers` |
 
 What is not covered: an allowed-origin frame can call its parent's
-`window.daylight.pinMedia` (same origin, so the browser allows it), and that call is
+`window.dayside.pinMedia` (same origin, so the browser allows it), and that call is
 the top frame's. Such a frame is the household site itself. Script in the top
 frame of the site can call `pinMedia` without the owner having tapped anything;
 the five-second and per-minute limits and Android's dialog are what stand between
@@ -4906,7 +4906,7 @@ known action the car cannot show is refused when it is written; a device file wi
 any problem fails `DeviceDefaultsTest` at build time.
 
 **When the list does not come** (audit). The last list that answered is kept
-(`daylight.car` `lastList`). A cold car with the payload still starting shows it (else
+(`dayside.car` `lastList`). A cold car with the payload still starting shows it (else
 one row, "Starting up…"); a list that fails shows "Couldn't reach home · retrying" above
 the last list, whose rows still work, and asks again every 5 s without blanking it
 (`CarAnswers.unreached`). Runs go on their own thread, so a list retry never holds a
@@ -4915,7 +4915,7 @@ tapped action.
 **A tap.** The car screen asks the payload over the `car` PayloadPort, in process:
 `{op: list}` and `{op: run, id}`. A run takes an id on the car list, and only such an
 id (anything else answers "That is not on the car list"), and goes through
-`ActionList.run`, the path a keyed `daylight://action/<id>` link takes. No link is
+`ActionList.run`, the path a keyed `dayside://action/<id>` link takes. No link is
 built and no key leaves the payload. The tap runs off the main thread. A car toast
 "Sending <label>…" shows at once and the row's second line reads "Sending…"; further
 taps on that action are ignored until its answer arrives or 12 s pass (the 8 s run wait
@@ -4962,7 +4962,7 @@ So the check sits at the binder boundary:
   it beyond its own uid's decision, and a refusal is logged at most once a minute per
   uid.
 - **A transaction that is let through** goes to the library's binder in
-  `DaylightCarAppService`, which is not exported and has no intent filter. The gate
+  `DaysideCarAppService`, which is not exported and has no intent filter. The gate
   binds it in process on the first transaction let through, with an intent it builds
   itself: the component and the session the binding names in its identifier
   (Android 10 and later) or data path (`"<display type>/<session id>"`, what the
@@ -4988,7 +4988,7 @@ So the check sits at the binder boundary:
   the app manager; the microphone's callback and every other app-side binder only to
   the `ICarHost` that the gated `onAppCreate` delivered. A refused caller can obtain
   none of them.
-- **Two further checks stay behind the gate.** `DaylightCarAppService` records
+- **Two further checks stay behind the gate.** `DaysideCarAppService` records
   `CarHostPolicy`'s decision per uid in `createHostValidator` (which the library calls
   on the handshake's binder thread) and hands the library's validator that one host
   and its pinned digest, or none; and the screens check `servesHost()` before drawing
@@ -5097,7 +5097,7 @@ in the car (`car-actions`) is written to the same inbox by the same rules and go
 through the same queue.
 
 The contract with the backend is
-`ops:docs/superpowers/specs/2026-11-17-daylight-quick-input-intake-contract.md`.
+`ops:docs/superpowers/specs/2026-11-17-dayside-quick-input-intake-contract.md`.
 The paired backend adds per-ID destination receipts. The older intake contract
 can acknowledge transport. The acceptance runbook distinguishes that
 acknowledgment from a saved destination entry.
@@ -5252,7 +5252,7 @@ from YouTube, a browser or any other app, often with a title around it.
    - **Online fast path.** The shell writes the draft as it always did (so the draft's id is
      the input id), then asks the payload to `share-send` it: a POST straight to the
      destination's route (`/api/v1/share/to/<target>/text`; `…/to/phone/text` for This phone)
-     with the draft's input id, the install's identity and `X-Daylight-Recorded-At`. The
+     with the draft's input id, the install's identity and `X-Dayside-Recorded-At`. The
      backend's once-only ledger holds: a repeat is answered `duplicate: true` with the same
      `share`. On `200` the draft is deleted, the destination is remembered
      (`share-remember`), Now playing opens on the job (hand-off below) and the sheet closes.
@@ -5290,12 +5290,12 @@ except the duration):
 
 | Extra | Type | |
 |---|---|---|
-| `dev.daylightstation.daylight.EXTRA_SHARE_JOB` | String | the job id, `s` and twelve hex digits. Required |
-| `dev.daylightstation.daylight.EXTRA_SHARE_TARGET` | String | the backend's target id, or `phone`. Required |
-| `dev.daylightstation.daylight.EXTRA_SHARE_TITLE` | String | the preview's title; absent when there was no preview |
-| `dev.daylightstation.daylight.EXTRA_SHARE_ART` | String | the preview's thumbnail URL; optional |
-| `dev.daylightstation.daylight.EXTRA_SHARE_CHANNEL` | String | the channel; optional |
-| `dev.daylightstation.daylight.EXTRA_SHARE_DURATION_SEC` | int | the length in seconds; absent when unknown |
+| `dev.daysidestation.dayside.EXTRA_SHARE_JOB` | String | the job id, `s` and twelve hex digits. Required |
+| `dev.daysidestation.dayside.EXTRA_SHARE_TARGET` | String | the backend's target id, or `phone`. Required |
+| `dev.daysidestation.dayside.EXTRA_SHARE_TITLE` | String | the preview's title; absent when there was no preview |
+| `dev.daysidestation.dayside.EXTRA_SHARE_ART` | String | the preview's thumbnail URL; optional |
+| `dev.daysidestation.dayside.EXTRA_SHARE_CHANNEL` | String | the channel; optional |
+| `dev.daysidestation.dayside.EXTRA_SHARE_DURATION_SEC` | int | the length in seconds; absent when unknown |
 
 With neither a job (an older ledger record answers without `share`) nor Now playing in the
 build, the sheet toasts "Sent to <label>" instead. An activity that does not know the extras
@@ -5405,7 +5405,7 @@ phone follows the screen by that, and keeps the old ids working:
 - **The screen's item carries its share.** `ScreenSnapshot` reads `currentItem.share` (and a queue
   item's `share`) into `Entry.share` (`ShareRef`, read defensively: anything malformed is no share); a
   shared item is a video whatever its format. `ScreenPlayer` puts it on the remote item's metadata
-  extras (`daylight.share.job`, `.playlist`, `.index`, `.upgrade`, `.upgradeProgress`), and Now
+  extras (`dayside.share.job`, `.playlist`, `.index`, `.upgrade`, `.upgradeProgress`), and Now
   playing reads it back (`NowPlayingActivity.shareOf`). An item under a legacy id names its share in
   the id (`ShareRef.ofLegacy`).
 - **Landing.** A share lands when the player's current item is the share (`ShareMatch.holds`): for a
@@ -5416,7 +5416,7 @@ phone follows the screen by that, and keeps the old ids working:
   (`libby:loan/<card>/<title>/part/<key>`): a part below the share's own id, with the metadata naming
   the job, is the share. On this phone the payload marks each track a `p:share:<job>` request resolved
   to with `shareJob` (`Track.shareJob`, `Resolver.shareJobOf`), the shell reads it
-  (`TrackAnswer.Track.shareJob`) and `NodeItems.tracks` puts it in `daylight.share.job`, so
+  (`TrackAnswer.Track.shareJob`) and `NodeItems.tracks` puts it in `dayside.share.job`, so
   `shareOf` names the job as it does for a screen's item. The mark is metadata only: `Ephemeral` and
   the progress reports go by the id, so a part keeps its place. The same video from a menu
   carries no share and never lands a share. `Starting.shareMatch` holds the match; with none (a frame
@@ -5474,7 +5474,7 @@ says the picture is provisional (`ShareUpgrade`, pure; drawn by `NowPlayingActiv
   inset.
 - **The seamless swap (shell 278; the owner: "should be seamless, no spinner").** No reload, no new
   item (`SeamlessUpgrade`, in the media service; reached from Now playing through
-  `DaylightMediaService.upgradeShare`):
+  `DaysideMediaService.upgradeShare`):
   1. The share's own item is resolved again (`p:share:<job>`: home answers the file now) and the file
      is prepared in a second ExoPlayer, muted and with no picture (a cache key of its own,
      `<key>#file`), 1.5 s ahead of the playing stream (`SwapTiming.LEAD_MS`), while the stream plays on.
@@ -5665,9 +5665,9 @@ reports no network; a network coming up wakes the queue.
 ```
 POST <the destination's route>?user=<identity.user>
 Content-Type: audio/ogg | audio/mp4 | text/plain; charset=utf-8 | image/jpeg
-X-Daylight-Device: fleet:<key>     (identity.device; default fleet:phone; fleet:<key>-emulator on an emulator)
-X-Daylight-Input-Id: <id>
-X-Daylight-Recorded-At: <epoch ms the input was captured>
+X-Dayside-Device: fleet:<key>     (identity.device; default fleet:phone; fleet:<key>-emulator on an emulator)
+X-Dayside-Input-Id: <id>
+X-Dayside-Recorded-At: <epoch ms the input was captured>
 <the file, as it is>
 ```
 
@@ -5678,8 +5678,8 @@ X-Daylight-Recorded-At: <epoch ms the input was captured>
 | photo | `image/jpeg` | The re-encoded photo | 15,728,640 bytes |
 
 An id is `<epoch ms>-<8 hex>`; a segment of a recording is `<id>-<nn>`. Only
-`X-Daylight-Input-Id` is sent (the backend also accepts the earlier
-`X-Daylight-Memo-Id`). No `Origin` header is sent: the client is not a page, and
+`X-Dayside-Input-Id` is sent (the backend also accepts the earlier
+`X-Dayside-Memo-Id`). No `Origin` header is sent: the client is not a page, and
 the intake refuses a request that names one as `cross_origin`.
 
 Only what the intake itself said counts toward parking. An answer is the
@@ -5706,8 +5706,8 @@ are per bot on the backend. Two destinations of one bot (`journal` and
 `journal-note`) therefore each learn of a limit from their own first answer.
 
 After 20 counted failures an input is parked. A parked input keeps its file. A
-tap on its notice (`daylight://input/queue`) tries every waiting and parked
-input again. The notice's **Discard** action (`daylight://input/discard`, keyed)
+tap on its notice (`dayside://input/queue`) tries every waiting and parked
+input again. The notice's **Discard** action (`dayside://input/discard`, keyed)
 throws parked inputs away, files included, and asks twice: the first tap says
 how many would go and changes nothing, and a second tap within twenty seconds
 deletes. Only parked inputs are discarded; one that is still waiting never is.
@@ -5815,7 +5815,7 @@ With no network nothing is tried and nothing is counted. Each batch's `client`
 reports the app version, the profile, the activity, the permission states (below),
 `onHomeWifi` (the phone compares the Wi-Fi name with `location.homeWifi`; the name
 is never sent) and the queue depth. The request carries `Authorization: Bearer
-<inbox token>`, `X-Daylight-Device: fleet:phone` and `?user=<identity.user>`; a
+<inbox token>`, `X-Dayside-Device: fleet:phone` and `?user=<identity.user>`; a
 build with no inbox token sends nothing and says so in `GET /location/status`.
 
 The backend's permission gate passes these requests to the location router, whose
@@ -5846,7 +5846,7 @@ stops reporting with nothing to say so.
 | `location.shareDefaultMin` | 120 | For "On my way" (not built yet) |
 | `location.heartbeatMin` | 60 | 15 to 720 |
 | `location.homeWifi` | `{phone_home_ssid?}` | Private: an optional placeholder, empty until the owner adds `phone_home_ssid` under `placeholders:` in the private tokens file |
-| `location.deviceId` | daylight-phone | The source name the store files the points under |
+| `location.deviceId` | dayside-phone | The source name the store files the points under |
 
 An optional placeholder (`{name?}`) resolves to an empty string when the private
 file does not have it; a plain `{name}` still fails the build.
@@ -5857,19 +5857,19 @@ After an install, over adb:
 
 ```bash
 # fine, background and activity recognition granted from the permission notices
-adb shell dumpsys package dev.daylightstation.daylight.phone | grep -A30 "runtime permissions"
+adb shell dumpsys package dev.daysidestation.dayside.phone | grep -A30 "runtime permissions"
 # a fused request only while moving; none while still
-adb shell dumpsys location | grep -A5 dev.daylightstation.daylight.phone
+adb shell dumpsys location | grep -A5 dev.daysidestation.dayside.phone
 # the queue grows offline (airplane mode) and drains on reconnect
-adb shell run-as dev.daylightstation.daylight.phone ls files/payloads/state/location-queue/
-adb shell run-as dev.daylightstation.daylight.phone ls -l files/location/
+adb shell run-as dev.daysidestation.dayside.phone ls files/payloads/state/location-queue/
+adb shell run-as dev.daysidestation.dayside.phone ls -l files/location/
 # Doze: force idle, wait, release; then the upload job has run
 adb shell dumpsys deviceidle force-idle
 adb shell dumpsys deviceidle unforce
-adb shell dumpsys jobscheduler | grep -A5 daylight
+adb shell dumpsys jobscheduler | grep -A5 dayside
 # standby bucket; with "rare", the next day still has points
-adb shell am get-standby-bucket dev.daylightstation.daylight.phone
-adb shell am set-standby-bucket dev.daylightstation.daylight.phone rare
+adb shell am get-standby-bucket dev.daysidestation.dayside.phone
+adb shell am set-standby-bucket dev.daysidestation.dayside.phone rare
 # after a reboot and an unlock: the fence is back (geofence section) and uploads resume
 adb reboot
 adb shell dumpsys location | grep -i -A5 geofence
@@ -5877,7 +5877,7 @@ adb shell dumpsys location | grep -i -A5 geofence
 
 Until the store's token exists, uploads answer 503 `store_unconfigured` and the
 queue holds (about a week at the balanced profile). Log lines: tag
-`DaylightLocation` for the shell half, `LOCATION` notes in `files/shell.log` for
+`DaysideLocation` for the shell half, `LOCATION` notes in `files/shell.log` for
 the payload.
 
 ## Notifications
@@ -5971,7 +5971,7 @@ exported) draws the push's blocks with the app's own components: title, body, a
 picture loaded from home, a countdown that ticks each second, the push's open
 actions as buttons (the first filled) and links, and Close. The payload's
 `AttentionView` checks the blocks and makes every link this app's
-`daylight://open` link with the link key before the view sees it; a view with a
+`dayside://open` link with the link key before the view sees it; a view with a
 block it does not know is not drawn, and the title, body and actions are drawn
 instead. A button on a locked phone asks for the unlock first, then opens its page.
 The view closes after the push's `timeoutSec` (0: it stays), when home cancels or
@@ -6024,7 +6024,7 @@ Inside it, a channel per tier, made the first time a push needs it:
 
 A family or channel turned off means nothing shows, so the push is not acked and
 Home Assistant shows it. The two channels from before attention levels
-(`daylight_push_alerts`, `daylight_push`) are deleted at start.
+(`dayside_push_alerts`, `dayside_push`) are deleted at start.
 
 **Vibration.** No push channel vibrates on its own. The app plays the push's
 catalog pattern with `VibrationEffect.createWaveform`, at `heads-up` and above,
@@ -6089,11 +6089,11 @@ Checking it on the phone, over adb:
 
 ```bash
 # the budget's state: economy, since, the measure over, the last rates and downgrades
-adb shell run-as dev.daylightstation.daylight.phone cat files/payloads/state/push-battery.json
+adb shell run-as dev.daysidestation.dayside.phone cat files/payloads/state/push-battery.json
 # its changes, and the pushes acked economy
-adb shell run-as dev.daylightstation.daylight.phone cat files/shell.log | grep -E "PUSH.*(economy|asked)"
+adb shell run-as dev.daysidestation.dayside.phone cat files/shell.log | grep -E "PUSH.*(economy|asked)"
 # what the platform counts for the app (the same figures takeMyUidSnapshot reads)
-adb shell dumpsys batterystats dev.daylightstation.daylight.phone | grep -i -E "wake lock|cpu:|mobile|wifi" | head -20
+adb shell dumpsys batterystats dev.daysidestation.dayside.phone | grep -i -E "wake lock|cpu:|mobile|wifi" | head -20
 # start a fresh measurement: battery stats reset (the next sample starts again)
 adb shell dumpsys batterystats --reset
 ```
@@ -6111,7 +6111,7 @@ provider `androidx.car.app.connection`, column `CarConnectionState` 2, and its
 `CarRouter` by their `car.mode` (push standard, **In the car**):
 
 - `speak`: posted to one MessagingStyle conversation from "Dayside"
-  (`AndroidCarMessenger`, channel `daylight-car`, tag `car:daylight`), updated in
+  (`AndroidCarMessenger`, channel `dayside-car`, tag `car:dayside`), updated in
   place with the drive's last six lines. Android Auto reads it aloud. It has
   **Reply** (RemoteInput, semantic reply, no UI) and **Mark as read** (clears the
   conversation). A message that cannot be posted shows on the phone instead.
@@ -6133,18 +6133,18 @@ aloud. Android 9 and later; `automotive_app_desc.xml` declares
 | What | Channel | Posted by |
 |---|---|---|
 | Playback | Media3's own | The media session. Exempt from the notification permission |
-| "Recording a voice memo", with Stop | `daylight_recording` (low) | The recorder service; a foreground-service notification |
-| "N inputs waiting to upload (Journal 2, Meal photo 1)" | `daylight_uploads` (low) | `quick-input`, after a pass that left inputs waiting |
-| "N inputs were not accepted (Meal 1). Tap to retry, or discard them.", with a Discard action | `daylight_uploads` | `quick-input`, when inputs are parked |
-| "This phone is not allowed to send to <label> yet. ..." | `daylight_uploads` | `quick-input`, after a 403 `device_not_allowed`; removed by the first input that destination accepts |
-| "The daily allowance for <label> is used up. Sending resumes at about <day and time>. ..." | `daylight_uploads` | `quick-input`, after a 429, for each destination held |
-| "N recordings were cut off and cannot be played. They are kept on this phone and not sent." | `daylight_uploads` | `quick-input`, while `memos/cutoff/` holds any |
-| "Quick inputs are not set up: identity not configured. N inputs are kept on this phone (Journal 1)." | `daylight_uploads` | `quick-input` |
+| "Recording a voice memo", with Stop | `dayside_recording` (low) | The recorder service; a foreground-service notification |
+| "N inputs waiting to upload (Journal 2, Meal photo 1)" | `dayside_uploads` (low) | `quick-input`, after a pass that left inputs waiting |
+| "N inputs were not accepted (Meal 1). Tap to retry, or discard them.", with a Discard action | `dayside_uploads` | `quick-input`, when inputs are parked |
+| "This phone is not allowed to send to <label> yet. ..." | `dayside_uploads` | `quick-input`, after a 403 `device_not_allowed`; removed by the first input that destination accepts |
+| "The daily allowance for <label> is used up. Sending resumes at about <day and time>. ..." | `dayside_uploads` | `quick-input`, after a 429, for each destination held |
+| "N recordings were cut off and cannot be played. They are kept on this phone and not sent." | `dayside_uploads` | `quick-input`, while `memos/cutoff/` holds any |
+| "Quick inputs are not set up: identity not configured. N inputs are kept on this phone (Journal 1)." | `dayside_uploads` | `quick-input` |
 | "Allow <label>", one per missing special permission (opens Permissions & data at its card) | `general` | `notifications`' permission doctor; removed once granted |
-| "Location not sent": home refused the device token or the user binding (opens Permissions & data at Location sharing, `daylight://settings/location`) | `general` | `location`, once; removed by the next batch home accepts |
+| "Location not sent": home refused the device token or the user binding (opens Permissions & data at Location sharing, `dayside://settings/location`) | `general` | `location`, once; removed by the next batch home accepts |
 
 A notice is a count, a state and the label of a destination, never anything of
-what an input holds. A tap opens a `daylight://` link through the link
+what an input holds. A tap opens a `dayside://` link through the link
 activity, with the link key added by `notifications` where the link's kind
 needs it. A notice may carry one action button, which opens such a link too. A capability posts through `LocalNotices` (`core/spi`); a state is
 posted once, and the notice is removed when nothing is left to say.
@@ -6169,10 +6169,10 @@ capability's permission doctor runs every check at payload start and each time a
 window of the app comes to the front; a missing one is one notice, "Allow <label>",
 with the capability's why, and a granted one has its notice removed. A line
 `permission.check <id> granted=<true|false>` is logged (`NOTIFY` in `shell.log`)
-when an answer changes. The notice's tap opens `daylight://settings/permission/<id>`,
+when an answer changes. The notice's tap opens `dayside://settings/permission/<id>`,
 Permissions & data at that permission's card, whose "Android settings" button opens
 the grant screen. The `settings` links need no link key: the page only shows, and every
-change on it is the person's own tap. `daylight://settings` opens the page at the top,
+change on it is the person's own tap. `dayside://settings` opens the page at the top,
 `settings/location` and `settings/keys` at those cards; any other path, and any id the
 build did not declare, is refused. The payload answers the link activity with the
 effect `{"effect":"permissions","focus":"<card>"}` (`LinkEffect.permissions`), and the
@@ -6249,16 +6249,16 @@ briefly.
 
 The way in from the app: the Devices tab ends with a "Privacy" section, one row
 "Permissions & data", "What this app uses and where it goes" (shell-kit
-`daylight_ic_shield`), which opens the page at the top. `PhoneHomeActivity` names the
+`dayside_ic_shield`), which opens the page at the top. `PhoneHomeActivity` names the
 page by class name (widgets does not link the notifications shell) and leaves the row
 out on a build without it.
 
 How a push relayed by Home Assistant can open a view (a push over the push link
 opens its page with the link key): a push whose tap target is a household https
 URL opens in the app once the host is turned on under "Open by default", and a
-`daylight://bookmark/<id>` link needs no key. Without the key such a link opens
+`dayside://bookmark/<id>` link needs no key. Without the key such a link opens
 a bookmarked page only: the https URL's path, or the `path` of a
-`daylight://open` link, must be exactly a configured bookmark's. A push that
+`dayside://open` link, must be exactly a configured bookmark's. A push that
 should open any other page needs that page added as a bookmark (`bookmarks.1` to
 `bookmarks.8`). A push cannot run an action, start a recording, open the camera or the text screen, or start playback:
 those need the link key, which never leaves the phone and changes every day. Which field of the Home Assistant companion app
@@ -6272,8 +6272,8 @@ to. The backend's side, the statement format and the owner's CLI are in
 
 | Key | Alias | Signs |
 |---|---|---|
-| Device key | `daylight.device.v1` | Without the person: the push link's hello, low-tier presses, and (later) NFC taps |
-| Biometric key | `daylight.biometric.v1` | Only inside a Class 3 biometric prompt, one fingerprint per signature (no time window). A fingerprint added in Settings ends it |
+| Device key | `dayside.device.v1` | Without the person: the push link's hello, low-tier presses, and (later) NFC taps |
+| Biometric key | `dayside.biometric.v1` | Only inside a Class 3 biometric prompt, one fingerprint per signature (no time window). A fingerprint added in Settings ends it |
 
 Both are EC P-256 signing keys, StrongBox when the phone has it, else the TEE, each
 attested with a nonce from home. Private keys never leave the Keystore.
@@ -6334,7 +6334,7 @@ notice without it).
 
 | Intent filter | Matches |
 |---|---|
-| `NDEF_DISCOVERED`, scheme `daylight`, host `tap` | a sticker written with the URI record `daylight://tap` (plus an Android Application Record, so the app opens instead of "New tag collected") |
+| `NDEF_DISCOVERED`, scheme `dayside`, host `tap` | a sticker written with the URI record `dayside://tap` (plus an Android Application Record, so the app opens instead of "New tag collected") |
 | `TECH_DISCOVERED`, NfcA together with MifareUltralight | a blank NTAG/Ultralight sticker. A bank card or a transit card (IsoDep) does not match |
 
 **When the phone is locked: `nfc.whenLocked`** (device file, default `allow`).
@@ -6362,7 +6362,7 @@ proof is never sent twice.
 `tap …e5f6 lock=locked screen=on whenLocked=allow -> send`, then
 `tap …e5f6 -> triggered (200)` (or `unknown`, `CONDITION_NOT_MET`, `unauthorized (401
 NONCE_USED)`, `not sent: ...`). A uid appears as its last four characters; the token,
-nonce and signature never appear. Logcat tag `DaylightNfc` has the same lock line from the
+nonce and signature never appear. Logcat tag `DaysideNfc` has the same lock line from the
 shell half.
 
 **Still to check on the phone.** Whether this phone reads tags with the screen on and
@@ -6433,9 +6433,9 @@ from `ShellStart.ensure`, and the inbox job never flushed). Every sender uses th
 `TelemetryDrain`: oldest first, deleted only once accepted, stopped at the first "later",
 a batch refused for good dropped. Batches are tiny, so any network will do. The store holds at most 1 MB; past that the oldest batches go
 and the next batch reports how many events were lost. Logcat: `adb logcat -s
-Daylight-Telemetry` (`telemetry sent: n batch(es)`, `telemetry kept for later`,
+Dayside-Telemetry` (`telemetry sent: n batch(es)`, `telemetry kept for later`,
 `telemetry job started|finished`, `telemetry job scheduled in n s (failed runs k)`). To exercise the job on a
-device: `adb shell cmd jobscheduler run -f dev.daylightstation.daylight.phone 7102` (`am force-stop` cancels the
+device: `adb shell cmd jobscheduler run -f dev.daysidestation.dayside.phone 7102` (`am force-stop` cancels the
 job; `kill -9` does not).
 
 Reading it: `context.source:android AND _msg:"ui.tap" | stats by ("data.control") count()`
@@ -6456,12 +6456,12 @@ Reading it: `context.source:android AND _msg:"ui.tap" | stats by ("data.control"
 - **No queue for progress reports or `api:` actions**: with no connection they are
   dropped.
 
-Debugging: `adb logcat --pid=$(adb shell pidof -s dev.daylightstation.daylight.phone)` (tags
-`Daylight`, `Daylight-Link`, `Daylight-Media`, `Daylight-Memo`, `Daylight-Input`,
-`Daylight-Action`, `Daylight-Car`), and
-`adb shell run-as dev.daylightstation.daylight.phone` for `files/shell.log`,
+Debugging: `adb logcat --pid=$(adb shell pidof -s dev.daysidestation.dayside.phone)` (tags
+`Dayside`, `Dayside-Link`, `Dayside-Media`, `Dayside-Memo`, `Dayside-Input`,
+`Dayside-Action`, `Dayside-Car`), and
+`adb shell run-as dev.daysidestation.dayside.phone` for `files/shell.log`,
 `files/payloads/state/`, `files/memos/inbox/`, `files/inputs/inbox/` and the trail's
-spool, `files/location/`. The trail's shell half logs under `DaylightLocation`.
+spool, `files/location/`. The trail's shell half logs under `DaysideLocation`.
 
 ## The exact list
 
@@ -6572,10 +6572,10 @@ What another app on the phone can reach, and what stands in the way.
 | `KioskActivity` (`webview-host`) | It is the launcher icon | It reads nothing from the intent that starts it. It shows nothing over the lock screen and has no lock task |
 | `MainActivity` (shell) | Not exported on the phone | Another app could otherwise start it to put the battery-exemption screen and permission prompts in front of the owner |
 | `BootReceiver` (shell) | Boot and package-replaced broadcasts, and the app's own keep-alive alarm | Whatever it is sent, all it ever does is start the shell service |
-| `DaylightMediaService` (`media-service`) | A car, the system's media controls and Bluetooth bind it | No permission exists that only they hold. `ControllerPolicy` accepts this app, a system uid, a platform-signed package and a package whose certificate is pinned, each checked against the caller's uid, per connection. A controller hands over media ids; what plays is the backend's answer |
+| `DaysideMediaService` (`media-service`) | A car, the system's media controls and Bluetooth bind it | No permission exists that only they hold. `ControllerPolicy` accepts this app, a system uid, a platform-signed package and a package whose certificate is pinned, each checked against the caller's uid, per connection. A controller hands over media ids; what plays is the backend's answer |
 | `CarHostGateService` (`car-actions`) | Android Auto binds it | No permission exists that only Android Auto holds. Every transaction is judged by its own calling uid (`CarGate`): only Android Auto's package, owned by that uid and signed with the certificate pinned in `car.hostPins`, gets through to the library's binder; every other transaction is refused before the library reads it |
-| `DaylightCarAppService` (`car-actions`) | Not exported | The Car App Library's service; bound only by the gate, in process |
-| `TapActivity` (`nfc-tap`) | Android's tag dispatch starts it for a `daylight://tap` sticker or a blank NfcA + MIFARE Ultralight tag | No permission exists that only the NFC service holds. It takes a uid only from the system's `Tag` object under a tag-dispatch action, so another app cannot name one. The payload applies `nfc.whenLocked`; home decides what the sticker does, as the device's owner, and a sticker with `require: biometric` needs the biometric key |
+| `DaysideCarAppService` (`car-actions`) | Not exported | The Car App Library's service; bound only by the gate, in process |
+| `TapActivity` (`nfc-tap`) | Android's tag dispatch starts it for a `dayside://tap` sticker or a blank NfcA + MIFARE Ultralight tag | No permission exists that only the NFC service holds. It takes a uid only from the system's `Tag` object under a tag-dispatch action, so another app cannot name one. The payload applies `nfc.whenLocked`; home decides what the sticker does, as the device's owner, and a sticker with `require: biometric` needs the biometric key |
 | `ButtonWidgetConfigActivity` (`widgets`) | The launcher starts it when a one-action button is placed | No permission exists that only a launcher holds. It reads the widget id, uses it only when Android says that widget is this app's button, lists the action labels and stores the owner's choice. It runs nothing |
 | `ActionWidgetProvider`, `ButtonWidgetProvider` | Not exported | Reached by the system's widget host and by the app only |
 | `PlayActivity`, `RecordActivity`, `TextInputActivity`, `PhotoCaptureActivity`, `CaptureStatusActivity`, `MemoRecorderService` | Not exported | Started by this app only, by the payload on a keyed link |
@@ -6593,7 +6593,7 @@ What another app on the phone can reach, and what stands in the way.
 | `ShellService`, `InstallReceiver` | Not exported | |
 
 Thirteen components are exported: `LinkActivity`, `ShareActivity`, `KioskActivity`,
-the four tile services (which the system alone can bind), `DaylightMediaService`,
+the four tile services (which the system alone can bind), `DaysideMediaService`,
 `MediaButtonReceiver`, `CarHostGateService`, `ButtonWidgetConfigActivity`,
 `PhoneHomeActivity` and `BootReceiver` (`tools/phone-list.test.mjs`). A fourteenth,
 or one of these no longer exported, fails the build. Sharing from other apps added
@@ -6635,7 +6635,7 @@ and 26 permissions.
 - `AndroidSurfaces` and `AndroidWidgetSink` against a real launcher. On the JVM
   they are started over a context with no shortcut service and no widget host,
   which shows only that they do nothing and do not throw there.
-- `DaylightMediaService`, `LibraryCallback`, `PlaybackEvents`, `PlayActivity`,
+- `DaysideMediaService`, `LibraryCallback`, `PlaybackEvents`, `PlayActivity`,
   `PlayActionService`: the Media3 player and session, audio focus, the media
   notification, the foreground states, a car. Their decisions are in pure classes
   that are tested (`ControllerPolicy`, `BrowseAnswer`, `TrackAnswer`,
@@ -6655,7 +6655,7 @@ and 26 permissions.
   permission dialogs, a rebuild of the screen. Their decisions are in
   `RecorderMachine`, `MemoFiles`, `MemoRecovery` and `PermissionAsk`, which are
   tested. Playability after interruption requires a phone check.
-- `CarHostGateService`, `DaylightCarAppService`, `ActionsScreen`, `RecordScreen`,
+- `CarHostGateService`, `DaysideCarAppService`, `ActionsScreen`, `RecordScreen`,
   `CarRecorder` and `CarMemoWriter`: Android Auto binding the gate, the forward to
   the library's binder, the templates on a head unit, the car's microphone, the
   Opus or AAC encoder and the muxer. Their decisions are in `CarGate`,
@@ -6705,7 +6705,7 @@ From screenshot review of build 150 and the design sweep
   row's Chapters button is the chapters glyph ("Chapters of <book>"), not the queue's: a
   book offers no queue verbs. An open detail page re-reads its keep every 2 s and redraws
   its header when it changes, so Keep on a book kept automatically stops saying "Kept
-  automatically" at once. A page opened by a link with no name (`daylight://media/book/<id>`)
+  automatically" at once. A page opened by a link with no name (`dayside://media/book/<id>`)
   takes its title, by-line and cover from home's info (`About.title`, `byline`), never
   "Library"; the Mark finished prompt never shows an empty name.
 - **Now playing on a book, talk or course** (`TitleLines`): the title is the current
@@ -6742,7 +6742,7 @@ From screenshot review of build 150 and the design sweep
   owner's choice, for the application label only; buildSrc
   `DeviceSpec.label`) is the manifest's `${appLabel}`: the application, the share target and
   the kiosk activity. At run time the notification channel group, the shell's notice and the
-  car's title read the installed app's label. Code identifiers, `X-Daylight-*` headers, log
+  car's title read the installed app's label. Code identifiers, `X-Dayside-*` headers, log
   tags and theme names keep the name.
 - **Listened time.** Each progress report carries the speed played (`rate`, when not 1) and
   this payload run's `sessionId` (`phone-<8 hex>`, `phone-emulator-<8 hex>` from an emulator), so

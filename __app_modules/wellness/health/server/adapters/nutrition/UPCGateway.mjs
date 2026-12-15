@@ -173,7 +173,7 @@ export class UPCGateway {
     try {
       const response = await this.#httpClient.get(`${OPEN_FOOD_FACTS_API}/${upc}.json`, {
         headers: {
-          'User-Agent': 'DaylightStation/1.0 (nutribot)',
+          'User-Agent': 'DaysideStation/1.0 (nutribot)',
         },
         ...(strict ? { timeout: 3500 } : {}),
       });

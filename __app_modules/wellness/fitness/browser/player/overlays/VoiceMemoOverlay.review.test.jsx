@@ -15,7 +15,7 @@ const logs = vi.hoisted(() => ({ playbackLog: null }));
 
 vi.mock('@/lib/logging/singleton.js', () => {
   const make = () => ({ log: () => {}, debug: () => {}, info: () => {}, warn: () => {}, error: () => {}, sampled: () => {}, child: () => make() });
-  return { getDaylightLogger: () => make() };
+  return { getDaysideLogger: () => make() };
 });
 vi.mock('../../../../../../__capabilities/playback/browser/contracts.mjs', async (importOriginal) => {
   const actual = await importOriginal();

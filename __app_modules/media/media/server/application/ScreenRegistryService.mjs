@@ -254,7 +254,7 @@ export class ScreenRegistryService {
   }
 
   /**
-   * The id this browser was known by before (the old `X-Daylight-Device`
+   * The id this browser was known by before (the old `X-Dayside-Device`
    * token): fold it — its spots and last-device marks — into the one it uses
    * now, the same way a confirmed merge does. Only an id no other named
    * screen holds is folded; a repeat is a no-op.

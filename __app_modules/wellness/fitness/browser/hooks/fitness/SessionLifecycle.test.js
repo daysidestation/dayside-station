@@ -1,9 +1,9 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { SessionLifecycle } from './SessionLifecycle.js';
 
 // Edges faked: the clock (fake timers + system time) and fetch. The module and
-// the real DaylightAPI client run unmodified.
+// the real DaysideAPI client run unmodified.
 const T0 = new Date(2026, 2, 7, 6, 5, 9); // local time: ids are built from local fields
 
 describe('SessionLifecycle', () => {

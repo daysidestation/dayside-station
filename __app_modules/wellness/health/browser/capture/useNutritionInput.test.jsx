@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 
 const apiMock = vi.fn();
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: (...a) => apiMock(...a) }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...a) => apiMock(...a) }));
 
 import { useNutritionInput } from "./useNutritionInput.js";
 

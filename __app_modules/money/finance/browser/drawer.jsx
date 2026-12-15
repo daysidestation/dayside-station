@@ -13,7 +13,7 @@ import { Button } from '@/lib/ui/Button.jsx';
 import { formatAsCurrency, formatCompactCurrency, PALETTE } from "./lib/format.mjs";
 import { matchesTransactionFilter } from "./lib/transactionFilter.mjs";
 import { pressable } from "./lib/a11y.mjs";
-import { DaylightAPI } from "../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../frontend/src/lib/api.mjs";
 import { useFinanceReload } from "./useFinanceReload.js";
 import { buildTreemapData, buildDrillData } from "./drawerCharts.js";
 
@@ -102,7 +102,7 @@ export function Drawer({ cellKey, transactions, periodData }) {
       const desc = pairDesc.trim() || `${source.description} \u2194 ${targetTransaction.description}`;
 
       try {
-        await DaylightAPI('api/v1/finance/pairs', { debit, credit, desc }, 'POST');
+        await DaysideAPI('api/v1/finance/pairs', { debit, credit, desc }, 'POST');
         setPairMode(null);
         setPairDesc('');
         await reload();
@@ -115,7 +115,7 @@ export function Drawer({ cellKey, transactions, periodData }) {
     const handleUnpair = async (transaction) => {
       setMenuOpenId(null);
       try {
-        await DaylightAPI('api/v1/finance/pairs', { debit: transaction.id, credit: transaction.pairedWith }, 'DELETE');
+        await DaysideAPI('api/v1/finance/pairs', { debit: transaction.id, credit: transaction.pairedWith }, 'DELETE');
         await reload();
         setPairNotice('Pair removed \u2014 amounts updated.');
       } catch (err) {

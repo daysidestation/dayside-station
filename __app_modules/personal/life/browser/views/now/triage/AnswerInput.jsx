@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { ActionIcon, TextInput, Text, Loader } from '@mantine/core';
 import { IconMicrophone, IconPlayerStopFilled, IconArrowUp } from '@tabler/icons-react';
 import { useMediaRecorderCapture } from "../../../../../../../frontend/src/modules/VoiceCapture/useMediaRecorderCapture.js";
-import { DaylightAPI } from "../../../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../../../frontend/src/lib/api.mjs";
 import { useRefreshableRead } from "../../../../../../../frontend/src/lib/hooks/useRefreshableRead.js";
 import getLogger from "../../../../../../../frontend/src/lib/logging/Logger.js";
 
@@ -46,7 +46,7 @@ export function AnswerInput({ value, onChange, onSubmit, placeholder = 'Or say w
     try {
       const audioBase64 = await blobToBase64(take.blob);
       if (!isCurrent()) return;
-      const out = await DaylightAPI('api/v1/ai/transcribe', { audioBase64 }, 'POST', { signal });
+      const out = await DaysideAPI('api/v1/ai/transcribe', { audioBase64 }, 'POST', { signal });
       if (!isCurrent()) return;
       const text = String(out?.text ?? '').trim();
       logger.info('triage.voice.transcribed', { ms: Math.round(performance.now() - t0), chars: text.length, audioMs: take.durationMs ?? null });

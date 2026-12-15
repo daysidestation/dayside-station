@@ -13,7 +13,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Paper, Text, Title } from '@mantine/core';
 import { IconPlayerPlayFilled, IconListDetails } from '@tabler/icons-react';
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import mediaLog from "../logging/mediaLog.js";
 import { contentIdToBrowsePath } from "./browsePath.js";
 
@@ -57,10 +57,10 @@ export function occasionLine(occasion, preview) {
 async function resolvePreview(occasion) {
   const path = contentIdToBrowsePath(occasion.target);
   if (occasion.mode === 'start') {
-    const body = await DaylightAPI(`api/v1/queue/${path}`);
+    const body = await DaysideAPI(`api/v1/queue/${path}`);
     return { title: null, items: Array.isArray(body?.items) ? body.items : [], totalDuration: body?.totalDuration ?? null };
   }
-  const body = await DaylightAPI(`api/v1/list/${path}`);
+  const body = await DaysideAPI(`api/v1/list/${path}`);
   let items = Array.isArray(body?.items) ? body.items : [];
   if (occasion.kind === 'agenda') {
     // A week that is not published answers a notice and only the link to the

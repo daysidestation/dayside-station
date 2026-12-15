@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { DaylightAPI } from '../../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../../frontend/src/lib/api.mjs';
 import getLogger from '../../../../../../frontend/src/lib/logging/Logger.js';
 import { useKeyedSubmission } from '../../../../../../frontend/src/lib/ui/useKeyedSubmission.js';
 
@@ -39,7 +39,7 @@ export function useDetailActions(itemId) {
         return next;
       });
       try {
-        await DaylightAPI(...actionRequest(action));
+        await DaysideAPI(...actionRequest(action));
       } catch (error) {
         log.error('feed.detail.action_failed', { actionId: action.id, error: error.message });
         if (visit.current === submittingVisit) {

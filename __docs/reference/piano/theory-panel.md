@@ -339,7 +339,7 @@ Use the configured data/media paths; never recursively crawl the SMB mount.
 `CurrentChordStaff` (component `current-chord-staff`) emits two sampled **debug** events,
 20 a minute each: `chord-staff.column-closed` (notes, span, per-staff roll, duration) as
 each column closes, and `chord-staff.legato-split` (`notes`, `next`, `stepMs`) when a
-release splits a drawn column into a legato line. Enable with `DAYLIGHT_LOG_LEVEL = 'debug'`.
+release splits a drawn column into a legato line. Enable with `DAYSIDE_LOG_LEVEL = 'debug'`.
 Register transitions also emit `chord-staff.register-changed` at info; engraving
 displacements emit sampled `chord-staff.engraving-fallback` at debug.
 

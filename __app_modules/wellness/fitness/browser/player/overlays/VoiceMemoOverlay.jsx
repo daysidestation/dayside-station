@@ -6,7 +6,7 @@ import { MicLevelIndicator } from "../../shared/index.js";
 import { formatTime } from "../../shared/utils/time.js";
 import "./VoiceMemoOverlay.scss";
 import { playbackLog } from "../../../../../../__capabilities/playback/browser/contracts.mjs";
-import { getDaylightLogger } from '@/lib/logging/singleton.js';
+import { getDaysideLogger } from '@/lib/logging/singleton.js';
 import { useFitnessContext } from "../../context/FitnessContext.jsx";
 import { resolveDismissAction } from "./voiceMemoOverlayUtils.js";
 import { resolveCurrentMemo } from "./resolveCurrentMemo.js";
@@ -456,7 +456,7 @@ const VoiceMemoOverlay = ({
   // DEBUG: Log xywh of overlay and panel
   useEffect(() => {
     if (!overlayState?.open) return;
-    const logger = getDaylightLogger();
+    const logger = getDaysideLogger();
     const logDimensions = () => {
       const overlay = overlayRef.current;
       const panel = panelRef.current;

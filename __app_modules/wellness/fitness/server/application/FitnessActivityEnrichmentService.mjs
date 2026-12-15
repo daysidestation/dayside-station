@@ -1,7 +1,7 @@
 /**
  * FitnessActivityEnrichmentService
  *
- * Orchestrates the enrichment of fitness provider activities with DaylightStation
+ * Orchestrates the enrichment of fitness provider activities with DaysideStation
  * session data (media titles, voice memos, episode descriptions).
  *
  * Flow:

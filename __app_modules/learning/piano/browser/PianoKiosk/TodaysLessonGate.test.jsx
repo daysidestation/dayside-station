@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const h = vi.hoisted(() => ({ openPianoCourseLesson: vi.fn(() => true) }));
 
 vi.mock('./pianoContentOpen.js', () => ({ openPianoCourseLesson: h.openPianoCourseLesson }));
-vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: vi.fn(async () => ({})) }));
+vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn(async () => ({})) }));
 vi.mock('../ask/AskSession.jsx', () => ({
   default: ({ onPassed }) => <button type="button" onClick={() => onPassed({ assessmentId: 'a-1', score: 1, status: 'completed' })}>Pass challenge</button>,
 }));
@@ -13,7 +13,7 @@ vi.mock('../../../../../frontend/src/lib/logging/Logger.js', () => ({
 }));
 
 import TodaysLessonGate from './TodaysLessonGate.jsx';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 
 const LESSON = {
   id: 'plex:2', title: 'Lesson 5: Broken Chords',
@@ -38,7 +38,7 @@ const startButton = () => screen.getByRole('button', { name: /start today.s less
 beforeEach(() => {
   h.openPianoCourseLesson.mockReset();
   h.openPianoCourseLesson.mockReturnValue(true);
-  DaylightAPI.mockClear();
+  DaysideAPI.mockClear();
 });
 
 describe('TodaysLessonGate', () => {
@@ -116,7 +116,7 @@ describe('TodaysLessonGate', () => {
       },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Pass challenge' }));
-    await waitFor(() => expect(DaylightAPI).toHaveBeenCalledWith(
+    await waitFor(() => expect(DaysideAPI).toHaveBeenCalledWith(
       'api/v1/piano/users/kid-one/school-piano-challenges/unit-3-c-major/completion',
       { assessmentId: 'a-1', score: 1, status: 'completed', passed: true }, 'POST',
     ));

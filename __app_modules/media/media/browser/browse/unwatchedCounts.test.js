@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const apiMock = vi.fn();
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: (...a) => apiMock(...a) }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...a) => apiMock(...a) }));
 vi.mock("../logging/mediaLog.js", () => ({ default: { unwatchedCountsFailed: vi.fn() } }));
 
 import { watchUnwatched, countsUnwatched, unwatchedLine, resetUnwatchedCounts } from "./unwatchedCounts.js";

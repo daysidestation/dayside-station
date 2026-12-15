@@ -4,7 +4,7 @@ import {it,expect,vi} from 'vitest';
 import {MenuNavigationProvider} from '../../../../__capabilities/screen-host/browser/menu-context.mjs';
 import {ScreenOverlayProvider} from '../../../../__capabilities/screen-host/browser/overlays/ScreenOverlayProvider.jsx';
 import {AgendaMenuHost} from './AgendaMenuHost.jsx';
-vi.mock('../../../../frontend/src/lib/api.mjs', async original => ({...(await original()),DaylightAPI:vi.fn().mockResolvedValue({})}));
+vi.mock('../../../../frontend/src/lib/api.mjs', async original => ({...(await original()),DaysideAPI:vi.fn().mockResolvedValue({})}));
 vi.mock('../../../media/media/browser/menu/LaunchCard.jsx',()=>({default:()=> <div>External activity</div>}));
 vi.mock('../../../media/media/browser/menu/PlexMenuRouter.jsx',()=>({PlexMenuRouter:()=>null}));
 vi.mock('../../../media/media/browser/surround-host.mjs',()=>({default:({children})=>children}));

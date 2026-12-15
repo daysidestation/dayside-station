@@ -1,5 +1,5 @@
 import React, { useRef, useEffect, useCallback, useState } from 'react';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import PropTypes from 'prop-types';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 
@@ -91,7 +91,7 @@ export function AudioLayer({
     const { signal } = controller;
     const resolve = async () => {
       try {
-        const data = await DaylightAPI(`/api/v1/queue/${encodeURIComponent(contentId)}`, {}, 'GET', { signal });
+        const data = await DaysideAPI(`/api/v1/queue/${encodeURIComponent(contentId)}`, {}, 'GET', { signal });
         if (!signal.aborted) {
           const items = data.items || data;
           if (!Array.isArray(items)) {

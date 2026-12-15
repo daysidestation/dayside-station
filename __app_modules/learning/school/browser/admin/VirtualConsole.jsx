@@ -8,7 +8,7 @@ import {
   Stack, Text, TextInput, Title,
 } from '@mantine/core';
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
-import { daylightApiResponse } from "#frontend/lib/api.mjs";
+import { daysideApiResponse } from "#frontend/lib/api.mjs";
 import { useRefreshableRead } from "#frontend/lib/hooks/useRefreshableRead.js";
 import { useVisibleRefresh } from "#frontend/lib/hooks/useVisibleRefresh.js";
 import "./VirtualConsole.scss";
@@ -41,7 +41,7 @@ const PRINTER_FAULTS = [
 
 /** @returns {Promise<any>} parsed body; throws with the router's `error` string. */
 async function callApi(path, { method = 'GET', body } = {}) {
-  const res = await daylightApiResponse(API + path, { method, data: body, withContentType: body !== undefined });
+  const res = await daysideApiResponse(API + path, { method, data: body, withContentType: body !== undefined });
   const text = await res.text();
   let parsed = null;
   try { parsed = text ? JSON.parse(text) : null; } catch { parsed = null; }

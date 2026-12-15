@@ -1,13 +1,13 @@
 import { render, act, screen } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { DaylightAPI } from '../../../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../../../frontend/src/lib/api.mjs';
 
 // --- mocks -----------------------------------------------------------------
 vi.mock('../../../../../../../frontend/src/lib/logging/Logger.js', () => ({
   default: () => ({ child: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }),
 }));
-vi.mock('../../../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: vi.fn(() => Promise.resolve({ takes: [] })) }));
+vi.mock('../../../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn(() => Promise.resolve({ takes: [] })) }));
 
 vi.mock('../../PianoMidiContext.jsx', () => ({
   usePianoMidi: () => ({ subscribe: vi.fn(() => () => {}), connected: true }),
@@ -33,7 +33,7 @@ vi.mock('../../../ui/icons/Icon.jsx', () => ({ default: ({ name }) => <span data
 
 import { Studio } from './Studio.jsx';
 
-// Mounting Studio triggers loadTakes (mocked DaylightAPI → setTakes) asynchronously;
+// Mounting Studio triggers loadTakes (mocked DaysideAPI → setTakes) asynchronously;
 // wrap render in act so that state update settles inside act and doesn't warn.
 async function renderAt(path) {
   let result;
@@ -52,7 +52,7 @@ async function renderAt(path) {
 beforeEach(() => {
   mockUser = 'test-user';
   mockRecorderAvailable = true;
-  DaylightAPI.mockClear();
+  DaysideAPI.mockClear();
 });
 
 describe('Studio tab-bar record button', () => {
@@ -95,7 +95,7 @@ describe('Studio as Guest (F1)', () => {
   it('does not fetch takes for guest (the backend 400s it)', async () => {
     mockUser = 'guest';
     await renderAt('/studio');
-    const studioCalls = DaylightAPI.mock.calls.filter(([p]) => String(p).includes('/studio'));
+    const studioCalls = DaysideAPI.mock.calls.filter(([p]) => String(p).includes('/studio'));
     expect(studioCalls).toHaveLength(0);
   });
 });

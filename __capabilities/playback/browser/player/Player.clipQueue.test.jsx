@@ -6,11 +6,11 @@ import React, { createRef } from 'react';
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Player from './Player.jsx';
-import { DaylightAPI } from '../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
 import { useCommonMediaController } from './hooks/useCommonMediaController.js';
 import { createRecoveryLedger, _setSharedLedgerForTests } from './lib/recoveryLedger.js';
 
-vi.mock('../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: vi.fn() }));
+vi.mock('../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn() }));
 
 const RECORDING = 5000;
 const TIMELINE = {
@@ -38,7 +38,7 @@ const immichSegment = (i, start, end) => ({
 let ledger;
 beforeEach(() => {
   vi.useFakeTimers();
-  DaylightAPI.mockReset();
+  DaysideAPI.mockReset();
   ledger = createRecoveryLedger();
   _setSharedLedgerForTests(ledger);
   useCommonMediaController.__appliedStartByKey = Object.create(null);
@@ -67,7 +67,7 @@ const tick = (node, seconds) => act(() => {
 });
 
 async function mountQueue(items, { via = 'queue' } = {}) {
-  DaylightAPI.mockImplementation(async (path) => {
+  DaysideAPI.mockImplementation(async (path) => {
     if (String(path).includes('/queue/')) return { items };
     // `/play` describes the recording a clip was cut from, under its own id.
     if (String(path).startsWith('api/v1/play/plex:')) {
@@ -92,7 +92,7 @@ async function mountQueue(items, { via = 'queue' } = {}) {
   return { ref, node, completed };
 }
 
-const playLogs = () => DaylightAPI.mock.calls.filter(([path]) => path === 'api/v1/play/log').map(([, body]) => body);
+const playLogs = () => DaysideAPI.mock.calls.filter(([path]) => path === 'api/v1/play/log').map(([, body]) => body);
 
 describe('a clip queue through the Player', () => {
   it.each([
@@ -141,11 +141,11 @@ describe('a clip queue through the Player', () => {
     await act(async () => ref.current.beginRendererBoundary({ operationId: 'clip-remount',
       expectedContentId: 'plex:1001#1', targetSeconds: 4000, autoplay: true }));
     for (let i = 0; i < 5; i += 1) await act(async () => { vi.advanceTimersByTime(50); });
-    expect(DaylightAPI.mock.calls.some(([path]) => String(path).startsWith('api/v1/play/plex:1001'))).toBe(true);
+    expect(DaysideAPI.mock.calls.some(([path]) => String(path).startsWith('api/v1/play/plex:1001'))).toBe(true);
     const node = document.querySelector('video');
     expect(node).toBeTruthy();
     expect(ref.current.getNowPlaying().item).toMatchObject({ segment: { start: 4000, end: 4300 } });
-    DaylightAPI.mockClear();
+    DaysideAPI.mockClear();
     prime(node, 4000);
     tick(node, 4100);
     const logs = playLogs();

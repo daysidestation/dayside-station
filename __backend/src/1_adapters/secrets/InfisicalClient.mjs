@@ -244,7 +244,7 @@ export class InfisicalClient {
    * Read one secret's raw value. A 401 on a token from an earlier login (it
    * expired, or was revoked) clears it, logs in again and reads once more.
    * @param {object} opts
-   * @param {string} opts.path - folder, e.g. /home/daylight-android
+   * @param {string} opts.path - folder, e.g. /home/dayside-android
    * @param {string} opts.name - secret key
    * @returns {Promise<string>}
    */

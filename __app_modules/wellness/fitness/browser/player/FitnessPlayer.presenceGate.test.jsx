@@ -8,9 +8,9 @@ vi.mock('../context/FitnessContext.jsx', () => ({ useFitness: () => fixture.cont
 vi.mock('../identity/useIdentity.js', () => ({ useIdentity: () => fixture.identity }));
 vi.mock('@/lib/kioskEnv.js', () => ({ isKioskEnv: () => true }));
 vi.mock('@/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(async () => ({})),
-  DaylightMediaPath: (path) => path,
-  DaylightImagePath: (path) => path,
+  DaysideAPI: vi.fn(async () => ({})),
+  DaysideMediaPath: (path) => path,
+  DaysideImagePath: (path) => path,
 }));
 vi.mock('@/lib/logging/Logger.js', () => {
   const logger = { info: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn(), sampled: vi.fn() };
@@ -61,7 +61,7 @@ vi.mock('./hooks/audioCuePlayer.js', () => ({
 
 
 import FitnessPlayer from './FitnessPlayer.jsx';
-import { DaylightAPI } from '@/lib/api.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
 import { __resetPresenceGateStore, refreshPresence } from '../hooks/usePresenceGate.js';
 
 // Presence gate (fitness config `presence_gate`) at the player: starting an
@@ -74,12 +74,12 @@ const GATE_CFG = { enabled: true, entity: 'binary_sensor.adult_home', gate: ['pl
 const presence = (home, extra = {}) => ({ enabled: true, home, state: home ? 'on' : 'off', reason: null, ...extra });
 
 const node = (items = [ITEM]) => <MemoryRouter><FitnessPlayer playQueue={items} setPlayQueue={vi.fn()} /></MemoryRouter>;
-const presenceCalls = () => DaylightAPI.mock.calls.filter(([url]) => String(url).includes('/fitness/presence'));
+const presenceCalls = () => DaysideAPI.mock.calls.filter(([url]) => String(url).includes('/fitness/presence'));
 
 beforeEach(() => {
   __resetPresenceGateStore();
-  DaylightAPI.mockReset();
-  DaylightAPI.mockImplementation(async (url) => {
+  DaysideAPI.mockReset();
+  DaysideAPI.mockImplementation(async (url) => {
     if (String(url).includes('/fitness/presence')) {
       if (fixture.presence instanceof Error) throw fixture.presence;
       return fixture.presence;

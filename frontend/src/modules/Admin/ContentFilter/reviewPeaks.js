@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useReducer } from 'react';
-import { DaylightAPI } from '../../../lib/api.mjs';
+import { DaysideAPI } from '../../../lib/api.mjs';
 import getLogger from '../../../lib/logging/Logger.js';
 import { decodePeaks, overlaps } from '../shared/media/peaks.js';
 
@@ -37,7 +37,7 @@ export const reviewPeaks = {
 };
 
 /** The segments of the clips overlapping [from, to]; fetches each clip's peaks once. */
-export function usePeaks(from, to, { api = DaylightAPI } = {}) {
+export function usePeaks(from, to, { api = DaysideAPI } = {}) {
   const [version, bump] = useReducer((n) => n + 1, 0);
   useEffect(() => { listeners.add(bump); return () => { listeners.delete(bump); }; }, []);
   useEffect(() => {

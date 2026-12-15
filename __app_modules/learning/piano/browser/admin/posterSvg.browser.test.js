@@ -100,7 +100,7 @@ describe('posterSvg on a real OSMD engraving (Chromium)', () => {
     expect(result.crop.bottom).toBeGreaterThan(0);
     expect(result.check).toEqual({ ok: true });
     expect(checkSvg(result.text)).toEqual({ ok: true }); // the server's copy agrees
-    expect(result.text).toContain('data-daylight-poster="generated"');
+    expect(result.text).toContain('data-dayside-poster="generated"');
     expect(result.text).toContain('font-family="Times New Roman, serif"');
     expect(result.text).toContain('>"Ma&amp;ry" &lt;3</text>'); // lyric text keeps its characters
     expect(result.bytes).toBeLessThan(300 * 1024);

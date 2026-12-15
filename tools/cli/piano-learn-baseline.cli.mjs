@@ -5,7 +5,7 @@
  *   node tools/cli/piano-learn-baseline.cli.mjs [--data <dataDir>] [--tz America/Los_Angeles]
  *
  * Reads <data>/users/{id}/apps/piano/attempts/{utcDay}/*.yml. The data dir is --data, else
- * $DAYLIGHT_BASE_PATH/data (env, then the repo .env).
+ * $DAYSIDE_BASE_PATH/data (env, then the repo .env).
  *
  * DEFINITIONS
  *  Take      An attempt with context.learnCoachTask and status `completed`, not voided or invalid.
@@ -269,8 +269,8 @@ export function loadAttempts(dataDir) {
 
 export function resolveDataDir({ data, env = process.env, dotenv = '' } = {}) {
   if (data) return data;
-  const base = env.DAYLIGHT_BASE_PATH || dotenv.match(/^\s*DAYLIGHT_BASE_PATH\s*=\s*["']?([^"'\r\n]+)/m)?.[1]?.trim();
-  if (!base) throw new Error('Pass --data <dataDir> or set DAYLIGHT_BASE_PATH');
+  const base = env.DAYSIDE_BASE_PATH || dotenv.match(/^\s*DAYSIDE_BASE_PATH\s*=\s*["']?([^"'\r\n]+)/m)?.[1]?.trim();
+  if (!base) throw new Error('Pass --data <dataDir> or set DAYSIDE_BASE_PATH');
   return path.join(base, 'data');
 }
 

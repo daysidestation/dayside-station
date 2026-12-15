@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAppClockOut, APP_CLOCK_DELAY_MS } from './appClockOut.js';
 import { createOnboardGmTier } from './tiers/onboardGmTier.js';
@@ -7,7 +7,7 @@ import { createVoiceRouter } from './voiceRouter.js';
 let calls;
 function installApp({ features = ['keep', 'open', 'queue', 'trim'], refuse = [] } = {}) {
   calls = [];
-  window.daylight = { piano: { seq: (method, arg) => {
+  window.dayside = { piano: { seq: (method, arg) => {
     calls.push({ method, arg: JSON.parse(JSON.stringify(arg || {})) });
     if (refuse.includes(method)) return { ok: false, error: 'refused' };
     if (method === 'seq.status') return features ? { ok: true, features } : { ok: true };
@@ -21,7 +21,7 @@ const flush = () => new Promise((resolve) => queueMicrotask(resolve));
 const sendMidi = () => ({ isConnected: () => true, sendNote: vi.fn(), sendNoteOff: vi.fn(), sendProgramChange: vi.fn(), sendControlChange: vi.fn() });
 
 beforeEach(() => { vi.spyOn(performance, 'now').mockReturnValue(1000); });
-afterEach(() => { delete window.daylight; vi.restoreAllMocks(); });
+afterEach(() => { delete window.dayside; vi.restoreAllMocks(); });
 
 describe('appClockOut', () => {
   it('opens a take at the first note and queues each frame\'s notes in one call, at due time plus the margin', async () => {

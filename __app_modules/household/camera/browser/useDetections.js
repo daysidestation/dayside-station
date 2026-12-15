@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { DaylightAPI } from '../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
 import { useRefreshableRead } from '../../../../frontend/src/lib/hooks/useRefreshableRead.js';
 import { useVisibleRefresh } from '../../../../frontend/src/lib/hooks/useVisibleRefresh.js';
 
@@ -8,7 +8,7 @@ export default function useDetections(cameraId, logger, intervalMs = 2000) {
   const [snapshot, setSnapshot] = useState(null);
   const read = useCallback(async (isCurrent, signal) => {
     try {
-      const data = await DaylightAPI(`/api/v1/camera/${encodeURIComponent(cameraId)}/state`, {}, 'GET', { signal });
+      const data = await DaysideAPI(`/api/v1/camera/${encodeURIComponent(cameraId)}/state`, {}, 'GET', { signal });
       if (isCurrent()) setSnapshot({ cameraId, detections: data.detections || [] });
     } catch (error) {
       if (isCurrent()) logger?.debug?.('detection.poll.error', { error: error.message });

@@ -433,7 +433,7 @@ Because it is the Telegram path, an open flow in the chat takes what comes next:
 
 ### The day and meal an input belongs to
 
-A meal photographed at lunch and uploaded at night belongs to lunch. When `X-Daylight-Recorded-At` is believed, the event carries `date` (the local date it was captured) and `bucket` (the meal for the local hour it was captured, by `getMealTimeFromHour`). These are the inputs the web capture already sends: `date` is the day the log is written to (for text and voice, the day the parse treats as today, so a date the words name still wins), and `bucket` sets the meal unless the words name one. The log's `createdAt` stays the time it was processed.
+A meal photographed at lunch and uploaded at night belongs to lunch. When `X-Dayside-Recorded-At` is believed, the event carries `date` (the local date it was captured) and `bucket` (the meal for the local hour it was captured, by `getMealTimeFromHour`). These are the inputs the web capture already sends: `date` is the day the log is written to (for text and voice, the day the parse treats as today, so a date the words name still wins), and `bucket` sets the meal unless the words name one. The log's `createdAt` stays the time it was processed.
 
 With no believable captured time neither is sent, and the input is filed as a Telegram message is: today, by the clock.
 
@@ -484,7 +484,7 @@ Three older routes log food from a plain HTTP request, by any method, and can ca
 | `/api/v1/nutribot/image` | `img_url` | `LogFoodFromImage` |
 | `/api/v1/nutribot/text` (earlier shape) | `text`, optional `date` | `LogFoodFromText` |
 
-The IFTTT image route (`/api/v1/nutribot/pinhole`) was retired on 2026-11-17 and now answers 404. To send a photo by URL, use `/image` with an `X-Daylight-Device` header from a device bound for Nutribot.
+The IFTTT image route (`/api/v1/nutribot/pinhole`) was retired on 2026-11-17 and now answers 404. To send a photo by URL, use `/image` with an `X-Dayside-Device` header from a device bound for Nutribot.
 
 Each sits behind one guard (`api/handlers/directInputGuard.mjs`, rules in `application/services/NutribotDirectInput.mjs`). Answers to a request it lets through are unchanged: `{ok: true, result, durationMs}`.
 
@@ -494,8 +494,8 @@ A request is refused unless it is one of these:
 
 | Caller | Must present | Acts for |
 |---|---|---|
-| A household device | `X-Daylight-Device: fleet:<device key>`, with the device bound for Nutribot (`quick_input.nutribot` on its entry in the devices file) | The user it names (`user`, or `member`), who must be in the device's list. Naming a user is required |
-| A signed-in user of the web app | A valid session (cookie or bearer token), the app's own origin, and the `X-Daylight-Device` header the app sends on every call | Themselves only |
+| A household device | `X-Dayside-Device: fleet:<device key>`, with the device bound for Nutribot (`quick_input.nutribot` on its entry in the devices file) | The user it names (`user`, or `member`), who must be in the device's list. Naming a user is required |
+| A signed-in user of the web app | A valid session (cookie or bearer token), the app's own origin, and the `X-Dayside-Device` header the app sends on every call | Themselves only |
 | Anyone, on a route the household has opened | Nothing. Only where `direct_input.allow_unbound.<route>` lists users | A listed user it names; the first listed when it names none |
 
 There is no fallback to the head of household on any of them.
@@ -509,7 +509,7 @@ Always refused, whoever the caller is:
 | Status | `error` | When |
 |---|---|---|
 | 400 | `user_required` | A bound device named no user |
-| 400 | `invalid_input_id` | `X-Daylight-Input-Id` sent and malformed |
+| 400 | `invalid_input_id` | `X-Dayside-Input-Id` sent and malformed |
 | 403 | `cross_origin` | Another origin or site; any preflight |
 | 403 | `device_not_allowed` | None of the three callers above |
 | 404 | `unknown_user` | The user has no Nutribot conversation |
@@ -523,7 +523,7 @@ All carry `ok: false` and a `message`. The handlers' own refusals (`Missing requ
 
 These routes count against the same per-user Nutribot day as the quick inputs (`quick_input.daily_inputs`, `daily_megabytes`, and the attempts cap), checked before the operation runs. Each request is one input.
 
-A caller that sends `X-Daylight-Input-Id` is processed once for that id on that route, and a repeat answers `{ok: true, duplicate: true}`. A caller that sends none (the barcode app) is not deduplicated: there is nothing to tell a repeat from a second scan.
+A caller that sends `X-Dayside-Input-Id` is processed once for that id on that route, and a repeat answers `{ok: true, duplicate: true}`. A caller that sends none (the barcode app) is not deduplicated: there is nothing to tell a repeat from a second scan.
 
 ### Opening a route to a caller that cannot send a header
 
@@ -535,7 +535,7 @@ direct_input:
     upc: [<username>, ...]       # the barcode app
 ```
 
-Off unless set, per route; `image` and `text` can be opened the same way and have no known caller that needs it. An opened route takes a request from anything that can reach it, for the listed users only: on `/upc` that is any device on the household network or VPN. The cross-site refusals and the daily allowance still apply, so the exposure is bounded by the user's day (60 inputs, 240 attempts at the defaults). Closing it means a caller that can send `X-Daylight-Device`, or putting the route behind the phone app's quick inputs and leaving the setting out.
+Off unless set, per route; `image` and `text` can be opened the same way and have no known caller that needs it. An opened route takes a request from anything that can reach it, for the listed users only: on `/upc` that is any device on the household network or VPN. The cross-site refusals and the daily allowance still apply, so the exposure is bounded by the user's day (60 inputs, 240 attempts at the defaults). Closing it means a caller that can send `X-Dayside-Device`, or putting the route behind the phone app's quick inputs and leaving the setting out.
 
 ### What is logged
 

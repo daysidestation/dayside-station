@@ -1,0 +1,10 @@
+apply from: rootProject.file('gradle/shell-lib.gradle')
+
+android {
+    namespace 'dev.daysidestation.dayside.cap.nfctap.shell'
+}
+
+dependencies {
+    // Starts the shell (and so the payload) on a cold tap, and waits for the payload's port.
+    implementation project(':shell-kit')
+}

@@ -27,7 +27,7 @@ entries = intake.read_entries(doc)
 check(len(entries) == 1, "invalid entries are dropped")
 e = entries[0]
 check(e["mac"] == "DC:69:E2:E5:AB:E8", "mac upper-cased")
-check(e["sink"] == "daylight-intake.kc-s24", "sink name derived from id")
+check(e["sink"] == "dayside-intake.kc-s24", "sink name derived from id")
 check(e["device_path"] == "/org/bluez/hci8/dev_DC_69_E2_E5_AB_E8", "device path")
 check(intake.read_entries({}) == [], "no intake section -> empty")
 check(intake.find_entry(entries, "kc-s24") is e, "find by id")
@@ -139,15 +139,15 @@ check(not any(c[1] == "set-property" for c in calls), "no write when already tru
 
 # link_once
 NODE = "bluez_input.DC_69_E2_E5_AB_E8.2"
-FL = ["pw-link", NODE + ":output_FL", "daylight-intake.kc-s24:playback_FL"]
-FR = ["pw-link", NODE + ":output_FR", "daylight-intake.kc-s24:playback_FR"]
+FL = ["pw-link", NODE + ":output_FL", "dayside-intake.kc-s24:playback_FL"]
+FR = ["pw-link", NODE + ":output_FR", "dayside-intake.kc-s24:playback_FR"]
 outputs = ("alsa_input.usb-mic:capture_FL\n"
            "bluez_input.DC_69_E2_E5_AB_E8.1:output_MONO\n"      # HFP node, same MAC: ignored
            + NODE + ":output_FL\n" + NODE + ":output_FR\n"
-           "daylight-intake.kc-s24-out:output_FL\n")
+           "dayside-intake.kc-s24-out:output_FL\n")
 other = ("bluez_input.11_22_33_44_55_66.4:output_FL\n"
-         "  |-> daylight-intake.other:playback_FL\n"
-         "daylight-intake.other:playback_FL\n"
+         "  |-> dayside-intake.other:playback_FL\n"
+         "dayside-intake.other:playback_FL\n"
          "  |<- bluez_input.11_22_33_44_55_66.4:output_FL\n")
 
 calls.clear()
@@ -167,8 +167,8 @@ check(intake.link_once(e, run=fake({"pw-link -o": (0, NODE + ":output_FL\n"), "p
 
 # only our sink's input side shows the link (FL), plus the phone linked elsewhere
 fl_only = (NODE + ":output_FL\n"
-           "  |-> daylight-intake.kc-s24:playback_FL\n"
-           "daylight-intake.kc-s24:playback_FL\n"
+           "  |-> dayside-intake.kc-s24:playback_FL\n"
+           "dayside-intake.kc-s24:playback_FL\n"
            "  |<- " + NODE + ":output_FL\n" + other)
 calls.clear()
 check(intake.link_once(e, run=fake({"pw-link -o": (0, outputs), "pw-link -l": (0, fl_only)})) == NODE,
@@ -177,18 +177,18 @@ check(FR in calls and FL not in calls, "links only the missing FR")
 
 # phone FL goes to a DIFFERENT sink: still link to ours
 elsewhere = (NODE + ":output_FL\n"
-             "  |-> daylight-intake.other:playback_FL\n"
-             "daylight-intake.kc-s24:playback_FL\n"
+             "  |-> dayside-intake.other:playback_FL\n"
+             "dayside-intake.kc-s24:playback_FL\n"
              "  |<- bluez_input.11_22_33_44_55_66.4:output_FL\n")
 calls.clear()
 check(intake.link_once(e, run=fake({"pw-link -o": (0, outputs), "pw-link -l": (0, elsewhere)})) == NODE,
       "phone linked to another sink -> links ours")
 check(FL in calls and FR in calls, "links both channels to ours")
 
-both = (NODE + ":output_FL\n  |-> daylight-intake.kc-s24:playback_FL\n"
-        + NODE + ":output_FR\n  |-> daylight-intake.kc-s24:playback_FR\n"
-        "daylight-intake.kc-s24:playback_FL\n  |<- " + NODE + ":output_FL\n"
-        "daylight-intake.kc-s24:playback_FR\n  |<- " + NODE + ":output_FR\n" + other)
+both = (NODE + ":output_FL\n  |-> dayside-intake.kc-s24:playback_FL\n"
+        + NODE + ":output_FR\n  |-> dayside-intake.kc-s24:playback_FR\n"
+        "dayside-intake.kc-s24:playback_FL\n  |<- " + NODE + ":output_FL\n"
+        "dayside-intake.kc-s24:playback_FR\n  |<- " + NODE + ":output_FR\n" + other)
 calls.clear()
 check(intake.link_once(e, run=fake({"pw-link -o": (0, outputs), "pw-link -l": (0, both)})) is None,
       "both linked -> no-op")
@@ -208,9 +208,9 @@ def fake_spawn(argv, **kw):
 check(intake.ensure_sink(e, run=fake({"pw-link -i": (0, "alsa_output.x:playback_FL\n")}),
                          spawn=fake_spawn) == "PROC", "missing sink -> spawned, returns the process")
 check(len(spawned) == 1 and spawned[0][0] == "pw-loopback"
-      and any("node.name=daylight-intake.kc-s24" in a for a in spawned[0]), "spawns one pw-loopback for the sink")
+      and any("node.name=dayside-intake.kc-s24" in a for a in spawned[0]), "spawns one pw-loopback for the sink")
 spawned.clear()
-present = "daylight-intake.kc-s24:playback_FL\ndaylight-intake.kc-s24:playback_FR\n"
+present = "dayside-intake.kc-s24:playback_FL\ndayside-intake.kc-s24:playback_FR\n"
 check(intake.ensure_sink(e, run=fake({"pw-link -i": (0, present)}), spawn=fake_spawn) is None,
       "sink present -> None")
 check(spawned == [], "sink present -> nothing spawned")
@@ -220,7 +220,7 @@ check(spawned == [], "pw-link -i fails -> nothing spawned")
 
 # stream_argv
 argv = intake.stream_argv(e)
-check(argv[0] == "sh" and "pw-record" in argv[2] and "daylight-intake.kc-s24" in argv[2], "stream reads the sink")
+check(argv[0] == "sh" and "pw-record" in argv[2] and "dayside-intake.kc-s24" in argv[2], "stream reads the sink")
 check("-f mp3" in argv[2] and "pipe:1" in argv[2], "stream encodes mp3 to stdout")
 try:
     intake.stream_argv({**e, "sink": "x'; rm -rf /"})

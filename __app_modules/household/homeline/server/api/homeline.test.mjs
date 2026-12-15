@@ -51,7 +51,7 @@ describe('homeline router', () => {
     const service = { joinActive: vi.fn(input => input.declaredDeviceId === input.deviceId && input.isLocal
       ? { kind: 'empty' } : { kind: 'forbidden' }) };
     const { app } = appWith(service);
-    const denied = await request(app).post('/api/v1/homeline/devices/tv/join-active').set('X-Daylight-Device', 'fleet:other');
+    const denied = await request(app).post('/api/v1/homeline/devices/tv/join-active').set('X-Dayside-Device', 'fleet:other');
     expect(denied.status).toBe(403);
     expect(service.joinActive).toHaveBeenCalledWith({ deviceId: 'tv', declaredDeviceId: 'other', isLocal: true });
   });
@@ -65,7 +65,7 @@ describe('homeline router', () => {
   it('accepts the fleet-prefixed declaration a rendered screen sends', async () => {
     const service = { joinActive: vi.fn(() => ({ kind: 'empty' })) };
     const { app } = appWith(service);
-    const response = await request(app).post('/api/v1/homeline/devices/tv/join-active').set('X-Daylight-Device', 'fleet:tv');
+    const response = await request(app).post('/api/v1/homeline/devices/tv/join-active').set('X-Dayside-Device', 'fleet:tv');
     expect(response.status).toBe(204);
     expect(service.joinActive).toHaveBeenCalledWith({ deviceId: 'tv', declaredDeviceId: 'tv', isLocal: true });
   });
@@ -75,7 +75,7 @@ describe('homeline router', () => {
     const { app } = appWith(service);
     for (const declared of ['browser:968748c03fe14fcc', 'ephemeral:abc', 'fleet:', '']) {
       service.joinActive.mockClear();
-      await request(app).post('/api/v1/homeline/devices/tv/join-active').set('X-Daylight-Device', declared);
+      await request(app).post('/api/v1/homeline/devices/tv/join-active').set('X-Dayside-Device', declared);
       expect(service.joinActive).toHaveBeenCalledWith({ deviceId: 'tv', declaredDeviceId: null, isLocal: true });
     }
   });
@@ -88,7 +88,7 @@ describe('homeline router', () => {
     const app = express();
     app.use((req, _res, next) => { req.isLocal = true; next(); });
     app.use('/api/v1/homeline', createHomelineRouter({ leaseService: { joinActive: () => ({ kind: 'forbidden' }) }, logger }));
-    await request(app).post('/api/v1/homeline/devices/tv/join-active').set('X-Daylight-Device', 'browser:abc');
+    await request(app).post('/api/v1/homeline/devices/tv/join-active').set('X-Dayside-Device', 'browser:abc');
     expect(logger.info).toHaveBeenCalledWith('homeline.join.denied', expect.objectContaining({
       deviceId: 'tv', declared: 'browser:abc', isLocal: true, status: 403,
     }));
@@ -97,7 +97,7 @@ describe('homeline router', () => {
   it('returns 204 for an authorized TV when no active lease exists', async () => {
     const service = { joinActive: vi.fn(() => ({ kind: 'empty' })) };
     const { app } = appWith(service);
-    const response = await request(app).post('/api/v1/homeline/devices/tv/join-active').set('X-Daylight-Device', 'fleet:tv');
+    const response = await request(app).post('/api/v1/homeline/devices/tv/join-active').set('X-Dayside-Device', 'fleet:tv');
     expect(response.status).toBe(204);
     expect(response.text).toBe('');
   });

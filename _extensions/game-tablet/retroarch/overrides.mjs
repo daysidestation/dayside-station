@@ -2,7 +2,7 @@
 // configs (shader + overlay lines) and the bezel holes in our console manifests.
 //   node overrides.mjs <stagingDir> <outDir> <screenW> <screenH>
 // stagingDir holds config/<Core>/<Core>.cfg as pulled from the Shield; the manifests are
-// read from $DAYLIGHT_BASE_PATH/media/emulation.
+// read from $DAYSIDE_BASE_PATH/media/emulation.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,8 +32,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.error('usage: overrides.mjs <stagingDir> <outDir> <screenW> <screenH>');
     process.exit(2);
   }
-  const base = process.env.DAYLIGHT_BASE_PATH;
-  if (!base) { console.error('DAYLIGHT_BASE_PATH is not set'); process.exit(2); }
+  const base = process.env.DAYSIDE_BASE_PATH;
+  if (!base) { console.error('DAYSIDE_BASE_PATH is not set'); process.exit(2); }
   const systems = parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'systems.yml'), 'utf8'));
   const here = dirname(fileURLToPath(import.meta.url));
   for (const [core, { manifest, preset }] of Object.entries(systems)) {

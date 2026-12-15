@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 
 vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({
-  buildHeaders: (token) => ({ 'X-Daylight-Device': 'browser:abc', ...(token ? { Authorization: `Bearer ${token}` } : {}) }),
+  buildHeaders: (token) => ({ 'X-Dayside-Device': 'browser:abc', ...(token ? { Authorization: `Bearer ${token}` } : {}) }),
 }));
 const token = vi.hoisted(() => ({ value: null }));
 vi.mock("../../../../../frontend/src/lib/auth.js", () => ({ getToken: () => token.value }));
@@ -17,7 +17,7 @@ describe('createEmulatorFetch', () => {
     });
     expect(fetchImpl).toHaveBeenCalledWith('/api/v1/emulator/effects/x', {
       method: 'POST', keepalive: true,
-      headers: { 'X-Daylight-Device': 'fleet:garage-tv', Authorization: 'Bearer tok', 'Content-Type': 'application/json' },
+      headers: { 'X-Dayside-Device': 'fleet:garage-tv', Authorization: 'Bearer tok', 'Content-Type': 'application/json' },
     });
   });
 
@@ -25,8 +25,8 @@ describe('createEmulatorFetch', () => {
     token.value = null;
     const fetchImpl = vi.fn(async () => ({ ok: true }));
     await createEmulatorFetch({ fetchImpl })('/x');
-    expect(fetchImpl.mock.calls[0][1].headers).toEqual({ 'X-Daylight-Device': 'browser:abc' });
+    expect(fetchImpl.mock.calls[0][1].headers).toEqual({ 'X-Dayside-Device': 'browser:abc' });
     expect(requestDeviceHeaders(null)).toBeUndefined();
-    expect(requestDeviceHeaders('fleet:a')).toEqual({ 'X-Daylight-Device': 'fleet:a' });
+    expect(requestDeviceHeaders('fleet:a')).toEqual({ 'X-Dayside-Device': 'fleet:a' });
   });
 });

@@ -1,16 +1,16 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { renderHook, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // Shared spies, hoisted so the vi.mock factories can close over them.
 const h = vi.hoisted(() => ({
-  DaylightAPI: vi.fn(),
+  DaysideAPI: vi.fn(),
   launchIntent: vi.fn(() => true),
   send: vi.fn(),
   handlers: [],
 }));
 
-vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: h.DaylightAPI }));
+vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: h.DaysideAPI }));
 vi.mock('../../../../../frontend/src/lib/kioskBridge.js', () => ({ launchIntent: h.launchIntent }));
 vi.mock('../../../../../frontend/src/services/WebSocketService.js', () => ({ wsService: { send: h.send } }));
 // Capture the subscriber so tests can push messages at it directly.
@@ -28,10 +28,10 @@ const CONTENT = 'retroarch:gb/super-mario-land';
 const deliver = (msg) => h.handlers[0](msg);
 const mount = (opts) => renderHook(() => useKioskLaunchCommand(opts));
 
-// The hook makes two different calls through DaylightAPI: the allowlist and the
+// The hook makes two different calls through DaysideAPI: the allowlist and the
 // intent. Route by path so tests can vary either independently.
 const routeApi = ({ allow = [CONTENT], intent = { target: TARGET, params: PARAMS } } = {}) => {
-  h.DaylightAPI.mockImplementation((path) => {
+  h.DaysideAPI.mockImplementation((path) => {
     if (String(path).includes('launch-targets')) {
       return Promise.resolve({ targets: [{ deviceId: 'yellow-room-tablet', allow }] });
     }
@@ -42,7 +42,7 @@ const routeApi = ({ allow = [CONTENT], intent = { target: TARGET, params: PARAMS
 
 describe('useKioskLaunchCommand', () => {
   beforeEach(() => {
-    h.DaylightAPI.mockReset();
+    h.DaysideAPI.mockReset();
     routeApi();
     h.launchIntent.mockReset().mockReturnValue(true);
     h.send.mockReset();
@@ -67,7 +67,7 @@ describe('useKioskLaunchCommand', () => {
     mount();
     await deliver({ deviceId: 'livingroom-tv', contentId: CONTENT });
 
-    expect(h.DaylightAPI).not.toHaveBeenCalled();
+    expect(h.DaysideAPI).not.toHaveBeenCalled();
     expect(h.launchIntent).not.toHaveBeenCalled();
   });
 
@@ -122,7 +122,7 @@ describe('useKioskLaunchCommand', () => {
   it('refuses when the allowlist cannot be fetched', async () => {
     // Fail closed: not knowing what is permitted must not mean permitting
     // everything — a wrong launch creates an unreconcilable second save.
-    h.DaylightAPI.mockRejectedValue(new Error('offline'));
+    h.DaysideAPI.mockRejectedValue(new Error('offline'));
     mount();
     await deliver({ deviceId: 'yellow-room-tablet', contentId: CONTENT });
 
@@ -133,7 +133,7 @@ describe('useKioskLaunchCommand', () => {
   });
 
   it('refuses when this device has no configured target', async () => {
-    h.DaylightAPI.mockImplementation((path) => (
+    h.DaysideAPI.mockImplementation((path) => (
       String(path).includes('launch-targets')
         ? Promise.resolve({ targets: [{ deviceId: 'some-other-device', allow: [CONTENT] }] })
         : Promise.resolve({ target: TARGET, params: PARAMS })
@@ -210,7 +210,7 @@ describe('useKioskLaunchCommand', () => {
       expect(onPianoCourseOpen).toHaveBeenCalledWith(expect.objectContaining({
         learnerId: 'learner4', courseId: 'plex:675689', unitId: 'season-4', lessonId: 'plex:9001',
       }));
-      expect(h.DaylightAPI).not.toHaveBeenCalled();
+      expect(h.DaysideAPI).not.toHaveBeenCalled();
       expect(h.launchIntent).not.toHaveBeenCalled();
     });
     it('routes a piano.launch message to onPianoOpen, never launchIntent', async () => {
@@ -219,7 +219,7 @@ describe('useKioskLaunchCommand', () => {
       await deliver({ deviceId: 'yellow-room-tablet', contentId: 'hymn:12', type: 'piano.launch' });
 
       expect(onPianoOpen).toHaveBeenCalledWith('hymn:12', { play: null });
-      expect(h.DaylightAPI).not.toHaveBeenCalled();
+      expect(h.DaysideAPI).not.toHaveBeenCalled();
       expect(h.launchIntent).not.toHaveBeenCalled();
     });
 
@@ -262,7 +262,7 @@ describe('useKioskLaunchCommand', () => {
       await deliver({ deviceId: 'yellow-room-tablet', contentId: 'hymn:12', type: 'piano.launch' });
 
       expect(h.launchIntent).not.toHaveBeenCalled();
-      expect(h.DaylightAPI).not.toHaveBeenCalled();
+      expect(h.DaysideAPI).not.toHaveBeenCalled();
       expect(h.send).not.toHaveBeenCalled();
     });
   });

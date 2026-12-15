@@ -6,7 +6,7 @@ import { useScreenScene } from '../../../../../__capabilities/screen-host/browse
 import { useScreenOverlay } from "../../../../../__capabilities/screen-host/browser/overlays.mjs";
 import { useHasMenuNavigationContext, useMenuNavigationContext, useOptionalMenuNavigationContext } from "../../../../../__capabilities/screen-host/browser/menu-navigation.mjs";
 import { usePip } from "../../../../../__capabilities/screen-host/browser/pip.mjs";
-import { DaylightAPI } from '../../../lib/api.mjs';
+import { DaysideAPI } from '../../../lib/api.mjs';
 import MenuStack from "../../../../../__app_modules/media/media/browser/menu.mjs";
 import {menuSourceHost,resolveMenuSource,screenOwnership} from '../menuSourceHosts.js';
 import {TVActionDialog} from '../../participants/TVActionDialog.jsx';
@@ -354,7 +354,7 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
           return { ok: false, code: 'ITEM_ACTION_UNSUPPORTED', reason: 'The screen playback owner did not become ready.' };
         }
         if (sessionSource?.ownerId) {
-          const claimed = await DaylightAPI(`api/v1/device/${encodeURIComponent(sessionSource.ownerId)}/session/item-action/${encodeURIComponent(payload.operationId)}/claim`, {}, 'POST');
+          const claimed = await DaysideAPI(`api/v1/device/${encodeURIComponent(sessionSource.ownerId)}/session/item-action/${encodeURIComponent(payload.operationId)}/claim`, {}, 'POST');
           if (claimed?.ok === false) return claimed;
         }
         return itemActions.execute(payload);
@@ -920,7 +920,7 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
       return;
     }
     const preset = String(id).slice('art:'.length);
-    DaylightAPI(`api/v1/art/preset/${encodeURIComponent(preset)}`)
+    DaysideAPI(`api/v1/art/preset/${encodeURIComponent(preset)}`)
       .then((props) => {
         if (generation !== displayGeneration.current) return;
         if (!props) throw new Error('Preset unavailable');
@@ -951,7 +951,7 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
   // --- PIP doorbell (simulate doorbell event via webhook) ---
   const handlePipDoorbell = useCallback(() => {
     logger().info('pip.action.doorbell');
-    DaylightAPI('api/v1/camera/doorbell/event', { event: 'ring' }).catch((err) => {
+    DaysideAPI('api/v1/camera/doorbell/event', { event: 'ring' }).catch((err) => {
       logger().warn('pip.doorbell.error', { error: err.message });
     });
   }, []);

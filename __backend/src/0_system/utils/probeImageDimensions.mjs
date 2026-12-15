@@ -15,7 +15,7 @@ export async function probeImageDimensions(url, timeoutMs = 3000) {
   try {
     const res = await fetch(url, {
       signal: controller.signal,
-      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; DaylightStation/1.0)' },
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; DaysideStation/1.0)' },
     });
     if (!res.ok) return null;
 

@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
   state: { value: 'idle', media: { audio: false, video: false }, controlConnected: true },
   media: { status: 'ready', stream: null, errors: {}, retry: vi.fn() },
 }));
-vi.mock("../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: mocks.api }));
+vi.mock("../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: mocks.api }));
 vi.mock("../../../../frontend/src/hooks/useDocumentTitle.js", () => ({ default: vi.fn() }));
 vi.mock("../../../../frontend/src/lib/logging/Logger.js", () => ({
   default: () => ({ child: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }),
@@ -53,7 +53,7 @@ describe('CallApp presentation', () => {
 
   it('ends the local call and returns through the Android phone bridge', async () => {
     const postMessage = vi.fn();
-    vi.stubGlobal('DaylightPhoneShortcut', { postMessage });
+    vi.stubGlobal('DaysidePhoneShortcut', { postMessage });
     try {
       mocks.api.mockResolvedValue({ devices: [] });
       render(<CallApp />);
@@ -139,7 +139,7 @@ describe('CallApp presentation', () => {
     mocks.media.stop.mockImplementation(() => { mocks.media.status = 'idle'; });
     mocks.api.mockResolvedValue({ devices: [] });
     const { rerender } = render(<CallApp />);
-    fireEvent(window, new Event('daylight:hidden'));
+    fireEvent(window, new Event('dayside:hidden'));
     expect(mocks.media.stop).toHaveBeenCalledOnce();
     rerender(<CallApp />);
     fireEvent.click(screen.getByRole('button', { name: 'Start preview' }));

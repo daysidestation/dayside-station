@@ -9,7 +9,7 @@
 
 import React, { useMemo, useState, useEffect, useRef } from 'react';
 import PropTypes from 'prop-types';
-import { DaylightMediaPath } from '@/lib/api.mjs';
+import { DaysideMediaPath } from '@/lib/api.mjs';
 import { calculateRpmProgress, getRpmZoneColor } from "./rpmUtils.mjs";
 import "./RpmDeviceAvatar.scss";
 import { GENERIC_EQUIPMENT_FALLBACK_SRC } from "../../../shared/EquipmentGlyph.jsx";
@@ -121,7 +121,7 @@ const RpmDeviceAvatar = ({
 
       <div className="avatar-core">
         <img
-          src={DaylightMediaPath(`/static/img/equipment/${equipmentId}`)}
+          src={DaysideMediaPath(`/static/img/equipment/${equipmentId}`)}
           alt={equipmentName}
           onError={handleImageError}
         />

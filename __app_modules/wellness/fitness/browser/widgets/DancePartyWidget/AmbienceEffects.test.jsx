@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 
 vi.mock('lottie-web', () => ({ default: { loadAnimation: () => ({ destroy() {} }) } }));
-vi.mock('@/lib/api.mjs', () => ({ DaylightAPI: vi.fn().mockResolvedValue({}), DaylightMediaPath: (p) => p }));
+vi.mock('@/lib/api.mjs', () => ({ DaysideAPI: vi.fn().mockResolvedValue({}), DaysideMediaPath: (p) => p }));
 
 const { resolveEffects, EffectsBoard, EffectOverlay, ArmedIndicator } = await import('./AmbienceEffects.jsx');
 

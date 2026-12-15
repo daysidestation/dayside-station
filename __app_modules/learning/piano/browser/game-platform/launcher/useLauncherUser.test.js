@@ -1,11 +1,11 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { renderHook, waitFor, act } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ roster: [] }));
 
 vi.mock('../../../../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(async () => ({ users: h.roster })),
+  DaysideAPI: vi.fn(async () => ({ users: h.roster })),
 }));
 vi.mock('../../../../../../frontend/src/lib/logging/Logger.js', () => ({
   default: () => ({ child: () => ({ warn: vi.fn(), info: vi.fn() }) }),

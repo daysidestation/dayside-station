@@ -12,7 +12,7 @@ vi.mock('../../usePianoMix.js', () => ({ usePianoMix: () => ({ mediaLevel: 1, se
 vi.mock('../../PianoBreadcrumbContext.jsx', () => ({ usePianoBreadcrumb: () => {} }));
 const user = vi.hoisted(() => ({ currentUser: 'learner_1' }));
 vi.mock('../../PianoUserContext.jsx', () => ({ usePianoUser: () => user }));
-vi.mock('../../../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: vi.fn().mockResolvedValue({}) }));
+vi.mock('../../../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn().mockResolvedValue({}) }));
 vi.mock('../../../../../../../__capabilities/playback/browser/player/Player.jsx', async () => {
   const { forwardRef } = await import('react');
   return { default: forwardRef(() => <div data-testid="player-stub" />) };

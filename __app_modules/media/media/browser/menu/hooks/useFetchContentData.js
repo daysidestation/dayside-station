@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { DaylightAPI } from "../../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../../frontend/src/lib/api.mjs";
 
 /**
  * Fetches content data from /api/v1/list/:contentId
@@ -43,7 +43,7 @@ export function useFetchContentData(legacyId, refetchKey = 0, contentId = null) 
         // one-card grid holding the season it is already inside, so there is no
         // episode left to pick. Harmless for ShowView — a show is not wrapped,
         // so the modifier changes nothing there.
-        const response = await DaylightAPI(`/api/v1/list/${resolvedId}/expand`);
+        const response = await DaysideAPI(`/api/v1/list/${resolvedId}/expand`);
         if (!canceled) {
           setData(response);
           setLoading(false);

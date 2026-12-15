@@ -11,7 +11,7 @@
 // useBluetoothScreenBluetooth() (remoteButtonsContext.js). Mounted inside IdentityProvider.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { RemoteButtonsContext } from './remoteButtonsContext.js';
-import { DaylightAPI } from '@/lib/api.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
 import getLogger from '@/lib/logging/Logger.js';
 import { isKioskEnv } from '@/lib/kioskEnv.js';
 import { getActionBus } from '@/lib/input/ActionBus.js';
@@ -87,7 +87,7 @@ export function RemoteButtonsHost({ children, kiosk = isKioskEnv() }) {
 
   const load = useCallback(async () => {
     try {
-      const doc = await DaylightAPI(API);
+      const doc = await DaysideAPI(API);
       setRemotes(doc?.remotes && typeof doc.remotes === 'object' ? doc.remotes : {});
       setLoaded(true);
       logger().info('fitness.remote-buttons.loaded', { remotes: Object.keys(doc?.remotes || {}).length });
@@ -104,7 +104,7 @@ export function RemoteButtonsHost({ children, kiosk = isKioskEnv() }) {
   useEffect(() => {
     if (!kiosk) return undefined;
     let cancelled = false;
-    DaylightAPI('api/v1/emulator/library').then((lib) => {
+    DaysideAPI('api/v1/emulator/library').then((lib) => {
       if (cancelled) return;
       controllersRef.current = Array.isArray(lib?.input?.controllers) ? lib.input.controllers : [];
       logger().info('fitness.remote-buttons.inventory-loaded', { controllers: controllersRef.current.length });
@@ -119,7 +119,7 @@ export function RemoteButtonsHost({ children, kiosk = isKioskEnv() }) {
     logger().info('fitness.remote-buttons.save-request', {
       address: addr, buttons: buttons ? Object.keys(buttons).length : null, positions: positions ? Object.keys(positions).length : null, updatedBy,
     });
-    const doc = await DaylightAPI(`${API}/${encodeURIComponent(addr)}`, { ...(buttons ? { buttons } : {}), ...(positions ? { positions } : {}), label, updatedBy }, 'PUT');
+    const doc = await DaysideAPI(`${API}/${encodeURIComponent(addr)}`, { ...(buttons ? { buttons } : {}), ...(positions ? { positions } : {}), label, updatedBy }, 'PUT');
     setRemotes(doc?.remotes || {});
     logger().info('fitness.remote-buttons.save-done', { address: addr });
     return doc;

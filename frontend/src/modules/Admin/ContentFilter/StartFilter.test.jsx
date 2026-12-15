@@ -7,7 +7,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 const calls = [];
 let refuse = null;
 vi.mock('../../../lib/api.mjs', () => ({
-  DaylightAPI: async (path, body, method) => {
+  DaysideAPI: async (path, body, method) => {
     calls.push({ path, body, method });
     if (path.includes('/library/plex-movies')) return { movies: [{ ratingKey: '5', title: 'Heidi', year: 1937, hasFilter: false }, { ratingKey: '7', title: 'Heidi', year: 2015, hasFilter: true },
       { ratingKey: '9', title: 'Heidi', year: 1952, hasFilter: false, reading: true, readStatus: 'running' },

@@ -3,7 +3,7 @@ import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 
 const apiSpy = vi.fn();
-vi.mock('@/lib/api.mjs', () => ({ DaylightAPI: (...a) => apiSpy(...a), DaylightMediaPath: (p) => p }));
+vi.mock('@/lib/api.mjs', () => ({ DaysideAPI: (...a) => apiSpy(...a), DaysideMediaPath: (p) => p }));
 const bluetooth = {
   inventory: [{ address: 'AA:BB:CC:11:22:33', name: 'R1', kind: 'keyboard', hid: true, paired: true, connected: true, input: true }],
   scan: null, pairing: null, forgetResult: null,

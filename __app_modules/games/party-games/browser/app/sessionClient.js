@@ -1,13 +1,13 @@
-import { DaylightAPI } from '@/lib/api.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
 
 export async function fetchBoot({ diagnosticSessionId = null, sessionId = null, allowCatalogFailure = Boolean(sessionId) } = {}) {
   if (diagnosticSessionId && !diagnosticSessionId.startsWith('diagnostic:')) throw new Error('Diagnostic session id must use the diagnostic: prefix');
   if (diagnosticSessionId && sessionId) throw new Error('Only one session attachment may be requested');
   const attachedSessionId = diagnosticSessionId || sessionId;
   const [profile, catalog, attachedSession] = await Promise.all([
-    DaylightAPI('api/v1/gaming/environments/party-games/profile').then(value => ({value}), error => ({error})),
-    DaylightAPI('api/v1/gaming/environments/party-games/catalog').catch(error => ({error})),
-    attachedSessionId ? DaylightAPI(`api/v1/gaming/sessions/${encodeURIComponent(attachedSessionId)}`) : null,
+    DaysideAPI('api/v1/gaming/environments/party-games/profile').then(value => ({value}), error => ({error})),
+    DaysideAPI('api/v1/gaming/environments/party-games/catalog').catch(error => ({error})),
+    attachedSessionId ? DaysideAPI(`api/v1/gaming/sessions/${encodeURIComponent(attachedSessionId)}`) : null,
   ]);
   const frozenAttachment = Boolean(sessionId && allowCatalogFailure && attachedSession?.header?.launch?.participant_launch);
   if (profile.error && !frozenAttachment) throw profile.error;
@@ -41,14 +41,14 @@ export function createSession({ definitionId, seats = [], teams = null, hostMode
     // The setup field a per-person presentation goes in is the manifest's to name.
     ...(presentation && presentationField ? { [presentationField]: presentation } : {}),
   };
-  return DaylightAPI('api/v1/gaming/sessions', {
+  return DaysideAPI('api/v1/gaming/sessions', {
     definition_id: definitionId,
     surface_id: 'party-games',
     seats: resolvedSeats, setup, participants,
   }, 'POST');
 }
 
-export function printHostPacket(id) { return DaylightAPI(`api/v1/gaming/sessions/${id}/host-packet/print`, {}, 'POST'); }
+export function printHostPacket(id) { return DaysideAPI(`api/v1/gaming/sessions/${id}/host-packet/print`, {}, 'POST'); }
 
 // Explicit session links remain attachable; automatic local recovery follows the
 // currently authored setup revision so an old setup cannot replace new defaults.
@@ -57,4 +57,4 @@ export function canResumeSavedSession(session, set) {
   return !revision || session?.state?.set?.party_games?.setup_revision === revision;
 }
 
-export function restartSession(sessionId) { return DaylightAPI(`api/v1/gaming/sessions/${encodeURIComponent(sessionId)}/restart`, {}, 'POST'); }
+export function restartSession(sessionId) { return DaysideAPI(`api/v1/gaming/sessions/${encodeURIComponent(sessionId)}/restart`, {}, 'POST'); }

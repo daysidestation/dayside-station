@@ -16,7 +16,7 @@ import Timer from "../../../../../../__capabilities/gaming/browser/platform/ui/T
 import ImageDecoderDisplay from "../../../../../../__capabilities/gaming/browser/platform/ui/ImageDecoderDisplay.jsx";
 import FamilySelector from "../../../../../../__capabilities/household-identity/browser/public.mjs";
 import getLogger from '@/lib/logging/Logger.js';
-import { DaylightMediaPath } from '@/lib/api.mjs';
+import { DaysideMediaPath } from '@/lib/api.mjs';
 import ShowHeader from "../../../../../../__capabilities/gaming/browser/platform/ui/ShowHeader.jsx";
 import GameButton from "../../../../../../__capabilities/gaming/browser/platform/ui/GameButton.jsx";
 import InstructionCard from "../../../../../../__capabilities/gaming/browser/platform/ui/InstructionCard.jsx";
@@ -29,7 +29,7 @@ import "./Charades.scss";
 
 const TIMER_CIRCUMFERENCE = 2 * Math.PI * 52;
 
-const userPortrait = userId => DaylightMediaPath(`/static/img/users/${encodeURIComponent(userId)}`);
+const userPortrait = userId => DaysideMediaPath(`/static/img/users/${encodeURIComponent(userId)}`);
 
 /** A saved avatar wins; a household user with none saved still has their own portrait. */
 function memberPortrait(member) {

@@ -1,4 +1,4 @@
-# Build & Porting Guide — DaylightStation hardware panels
+# Build & Porting Guide — DaysideStation hardware panels
 
 How the eink-panel firmware was built, the gotchas that cost time, and how to
 port this pattern to **other display devices** (other Seeed e-paper panels, or any
@@ -15,7 +15,7 @@ The reference implementation is the **Seeed reTerminal E1003** (10.3" mono,
 contract — this is the part that ports to *any* device.
 
 ```
-DaylightStation backend                          Hardware panel
+DaysideStation backend                          Hardware panel
 ─────────────────────                            ──────────────
 screens/<id>.yml  ──►  1_rendering/eink  ──► PNG  ──HTTP──►  fetch ─► decode ─►
 (SSOT: layout,         (canvas renderer)   (sized              dither ─► push ─► sleep

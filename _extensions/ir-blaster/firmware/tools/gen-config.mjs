@@ -17,7 +17,7 @@
 //
 // Usage:
 //   node tools/gen-config.mjs <path-to>/config/ir-blasters.yml [blaster-id]
-//   DAYLIGHT_IR_CONFIG=<path> node tools/gen-config.mjs [blaster-id]
+//   DAYSIDE_IR_CONFIG=<path> node tools/gen-config.mjs [blaster-id]
 //
 // blaster-id defaults to the first key under `blasters:`.
 // =============================================================================
@@ -73,9 +73,9 @@ function toDurations(value, name) {
 }
 
 // ---- main -------------------------------------------------------------------
-const src = process.argv[2] || process.env.DAYLIGHT_IR_CONFIG;
+const src = process.argv[2] || process.env.DAYSIDE_IR_CONFIG;
 if (!src) {
-  console.error('ERROR: pass ir-blasters.yml path, or set DAYLIGHT_IR_CONFIG.');
+  console.error('ERROR: pass ir-blasters.yml path, or set DAYSIDE_IR_CONFIG.');
   process.exit(1);
 }
 

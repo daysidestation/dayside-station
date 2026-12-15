@@ -2,10 +2,10 @@ import React from 'react';
 import { it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
 import { ArcadeSelector } from './ArcadeSelector.jsx';
-afterEach(()=>{cleanup();delete window.__DAYLIGHT_DEVICE_ID;vi.unstubAllGlobals();});
+afterEach(()=>{cleanup();delete window.__DAYSIDE_DEVICE_ID;vi.unstubAllGlobals();});
 it('remote reaches Controllers, panel owns input, and Back restores game selection', async()=>{
  const select=vi.fn(),close=vi.fn();
- window.__DAYLIGHT_DEVICE_ID='test-tv';
+ window.__DAYSIDE_DEVICE_ID='test-tv';
  vi.stubGlobal('fetch',vi.fn(async()=>({ok:true,json:async()=>({ok:true,adapter:{supported:true,enabled:true,discovering:false},devices:[],capabilities:{scan:true}})})));
  render(<ArcadeSelector items={[{id:'sonic',label:'Sonic',play:{contentId:'arcade:genesis/sonic'}}]} selectedIndex={0} onSelectedIndexChange={()=>{}} onSelect={select} onClose={close}/>);
  fireEvent.keyDown(window,{key:'ArrowUp'});

@@ -1,10 +1,10 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useQueueController } from './useQueueController.js';
 
 vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn().mockResolvedValue({ items: [], audio: null }),
+  DaysideAPI: vi.fn().mockResolvedValue({ items: [], audio: null }),
 }));
 
 describe('useQueueController on-deck slot', () => {
@@ -186,8 +186,8 @@ describe('useQueueController error propagation', () => {
   });
 
   it('calls onError with kind=fetch-failed when the queue API rejects', async () => {
-    const { DaylightAPI } = await import('../../../../../frontend/src/lib/api.mjs');
-    DaylightAPI.mockRejectedValueOnce(new Error('HTTP 502: Bad Gateway - {"error":"upstream"}'));
+    const { DaysideAPI } = await import('../../../../../frontend/src/lib/api.mjs');
+    DaysideAPI.mockRejectedValueOnce(new Error('HTTP 502: Bad Gateway - {"error":"upstream"}'));
     const onError = vi.fn();
     renderHook(() =>
       useQueueController({
@@ -206,8 +206,8 @@ describe('useQueueController error propagation', () => {
   });
 
   it('calls onError with kind=empty-queue when API returns items:[]', async () => {
-    const { DaylightAPI } = await import('../../../../../frontend/src/lib/api.mjs');
-    DaylightAPI.mockResolvedValueOnce({ items: [], audio: null });
+    const { DaysideAPI } = await import('../../../../../frontend/src/lib/api.mjs');
+    DaysideAPI.mockResolvedValueOnce({ items: [], audio: null });
     const onError = vi.fn();
     renderHook(() =>
       useQueueController({
@@ -223,8 +223,8 @@ describe('useQueueController error propagation', () => {
   });
 
   it('calls onError with kind=invalid-queue when items exist but all fail validation', async () => {
-    const { DaylightAPI } = await import('../../../../../frontend/src/lib/api.mjs');
-    DaylightAPI.mockResolvedValueOnce({ items: [{ junk: true }, { other: 1 }], audio: null });
+    const { DaysideAPI } = await import('../../../../../frontend/src/lib/api.mjs');
+    DaysideAPI.mockResolvedValueOnce({ items: [{ junk: true }, { other: 1 }], audio: null });
     const onError = vi.fn();
     renderHook(() =>
       useQueueController({
@@ -241,8 +241,8 @@ describe('useQueueController error propagation', () => {
 
   it('calls onError with kind=fetch-timeout when queue API does not resolve within threshold', async () => {
     vi.useFakeTimers();
-    const { DaylightAPI } = await import('../../../../../frontend/src/lib/api.mjs');
-    DaylightAPI.mockReturnValueOnce(new Promise(() => {}));
+    const { DaysideAPI } = await import('../../../../../frontend/src/lib/api.mjs');
+    DaysideAPI.mockReturnValueOnce(new Promise(() => {}));
     const onError = vi.fn();
     renderHook(() =>
       useQueueController({
@@ -270,8 +270,8 @@ describe('useQueueController prewarm transport preservation', () => {
     ['native MP4 URL', '/library/part.mp4', 'video', 'video'],
     ['extensionless URL', '/transcode/stream', 'video', 'video'],
   ])('uses the redeemed %s transport without changing the owner queue entry', async (_label, redeemedUrl, originalFormat, expectedFormat) => {
-    const { DaylightAPI } = await import('../../../../../frontend/src/lib/api.mjs');
-    DaylightAPI.mockImplementation((path) => {
+    const { DaysideAPI } = await import('../../../../../frontend/src/lib/api.mjs');
+    DaysideAPI.mockImplementation((path) => {
       if (path === 'api/v1/queue/plex:prewarm') {
         return Promise.resolve({ items: [{ id: 'plex:movie', contentId: 'plex:movie', title: 'Movie', format: originalFormat }], audio: null });
       }
@@ -303,9 +303,9 @@ describe('useQueueController re-fetches after remount (signature cache carryover
   // must not suppress the re-fetch — otherwise playQueue stays [] forever and
   // the player strands at "Music unavailable" with no recovery.
   it('repopulates the queue when remounted with the same contentRef', async () => {
-    const { DaylightAPI } = await import('../../../../../frontend/src/lib/api.mjs');
+    const { DaysideAPI } = await import('../../../../../frontend/src/lib/api.mjs');
     const items = [{ id: 'plex:140619', contentId: 'plex:140619', title: 'Gangnam Style' }];
-    DaylightAPI.mockResolvedValue({ items, audio: null });
+    DaysideAPI.mockResolvedValue({ items, audio: null });
 
     const props = {
       play: null,
@@ -350,11 +350,11 @@ describe('useQueueController with a clip query', () => {
     ['a menu queue action', { play: null, queue: { contentId: 'query:winter-songs', shuffle: true } }],
     ['a deep-linked session item', { play: { contentId: 'query:winter-songs' }, queue: null }],
   ])('keeps every clip\'s segment and surround from %s', async (_label, input) => {
-    const { DaylightAPI } = await import('../../../../../frontend/src/lib/api.mjs');
-    DaylightAPI.mockResolvedValueOnce({ items: CLIPS, audio: null });
+    const { DaysideAPI } = await import('../../../../../frontend/src/lib/api.mjs');
+    DaysideAPI.mockResolvedValueOnce({ items: CLIPS, audio: null });
     const { result } = renderHook(() => useQueueController({ ...input, clear: vi.fn() }));
     await vi.waitFor(() => expect(result.current.playQueue).toHaveLength(2));
-    expect(DaylightAPI.mock.calls[0][0]).toMatch(/^api\/v1\/queue\/query:winter-songs/);
+    expect(DaysideAPI.mock.calls[0][0]).toMatch(/^api\/v1\/queue\/query:winter-songs/);
     expect(result.current.isQueue).toBe(true);
     result.current.playQueue.forEach((item, i) => {
       expect(item.segment).toEqual(CLIPS[i].segment);

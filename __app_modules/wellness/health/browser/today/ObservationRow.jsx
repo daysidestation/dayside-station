@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@mantine/core';
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { createAppLogger } from "../../../../../frontend/src/lib/ui/createAppLogger.js";
 
 const logger = createAppLogger('health').child('observation-row');
@@ -58,7 +58,7 @@ export function ObservationRow({ observation, onDismissed, onPair, pairing = fal
   const dismiss = async () => {
     setBusy(true); setError(null);
     try {
-      await DaylightAPI(`api/v1/health/nutrition/observations/${observation.id}/dismiss`, {}, 'POST');
+      await DaysideAPI(`api/v1/health/nutrition/observations/${observation.id}/dismiss`, {}, 'POST');
       logger.info('observation.dismiss', { id: observation.id, kind: observation.kind });
       onDismissed?.(observation);
     } catch (err) {

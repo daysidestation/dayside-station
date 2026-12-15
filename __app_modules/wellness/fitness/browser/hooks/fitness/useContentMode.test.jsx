@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, waitFor, act } from '@testing-library/react';
 
 const mockApi = vi.fn();
-vi.mock('@/lib/api.mjs', () => ({ DaylightAPI: (...args) => mockApi(...args) }));
+vi.mock('@/lib/api.mjs', () => ({ DaysideAPI: (...args) => mockApi(...args) }));
 vi.mock('@/lib/logging/Logger.js', () => ({
   default: () => ({ child: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }) })
 }));

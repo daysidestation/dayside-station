@@ -6,10 +6,10 @@ const ADB = { provider: 'adb', host: '192.0.2.10', port: 5555 };
 const HOME = 'com.spocky.projengmenu/.ui.home.MainActivity';
 
 const devices = {
-  'livingroom-tv': { device_control: { home: { component: HOME, watch: true } }, content_control: { provider: 'daylight-android', fallback: ADB } },
+  'livingroom-tv': { device_control: { home: { component: HOME, watch: true } }, content_control: { provider: 'dayside-android', fallback: ADB } },
   'off-tv': { device_control: { home: { component: HOME, watch: false } }, content_control: { fallback: ADB } },
   'no-block': { content_control: { fallback: ADB } },
-  'no-adb': { device_control: { home: { component: HOME, watch: true } }, content_control: { provider: 'daylight-android' } },
+  'no-adb': { device_control: { home: { component: HOME, watch: true } }, content_control: { provider: 'dayside-android' } },
   'bad': { device_control: { home: { component: 'x; reboot', watch: true } }, content_control: { fallback: ADB } },
 };
 

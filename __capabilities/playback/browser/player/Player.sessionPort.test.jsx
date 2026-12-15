@@ -4,7 +4,7 @@ import { act, cleanup, render, waitFor } from '@testing-library/react';
 
 vi.mock('../../../../frontend/src/lib/api.mjs', async importOriginal => ({
   ...await importOriginal(),
-  DaylightAPI: vi.fn(() => Promise.resolve({ items: [], audio: null })),
+  DaysideAPI: vi.fn(() => Promise.resolve({ items: [], audio: null })),
 }));
 
 // Keep a play-next request as an on-deck entry so this wiring test exercises
@@ -35,12 +35,12 @@ import { createPlayerSessionBridge } from '../sessions/playerSessionBridge.js';
 import { createPlayerSessionRegistry } from '../sessions/playerSessionRegistry.js';
 import { createRegistrySessionSource } from '../sessions/registrySessionSource.js';
 import { __resetPlayerQueueOpRegistryForTests, getPlayerQueueOpRegistry } from './lib/queueOpRegistry.js';
-import { DaylightAPI } from '../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
 import { createScreenItemActions } from '../../../../frontend/src/composition/screens/actions/screenItemActions.js';
 
 beforeEach(() => {
-  DaylightAPI.mockReset();
-  DaylightAPI.mockImplementation((path) => {
+  DaysideAPI.mockReset();
+  DaysideAPI.mockImplementation((path) => {
     const value = String(path);
     if (value.startsWith('api/v1/queue/')) {
       const contentId = decodeURIComponent(value.slice('api/v1/queue/'.length).split('?')[0]);
@@ -114,7 +114,7 @@ describe('Player session port', () => {
     });
     mockMediaElement = native;
     let resolveQueue;
-    DaylightAPI.mockImplementation(path => String(path).startsWith('api/v1/queue/')
+    DaysideAPI.mockImplementation(path => String(path).startsWith('api/v1/queue/')
       ? new Promise(resolve => { resolveQueue = resolve; })
       : Promise.resolve({ contentId: 'plex:direct-final', title: 'Final', mediaUrl: '/stream/final', format: 'video' }));
     const direct = { contentId: 'plex:direct-final', title: 'Final', format: 'video' };
@@ -165,7 +165,7 @@ describe('Player session port', () => {
     Object.defineProperty(native, 'currentTime', { configurable: true, value: 1 });
     mockMediaElement = native;
     let resolveQueue;
-    DaylightAPI.mockImplementation((path) => {
+    DaysideAPI.mockImplementation((path) => {
       if (String(path).startsWith('api/v1/queue/plex:direct')) {
         return new Promise((resolve) => { resolveQueue = resolve; });
       }
@@ -340,7 +340,7 @@ describe('Player session port', () => {
 
   it('revokes an in-flight queue initialization before committing adoption', async () => {
     let resolvePending;
-    DaylightAPI.mockImplementationOnce(() => new Promise((resolve) => { resolvePending = resolve; }));
+    DaysideAPI.mockImplementationOnce(() => new Promise((resolve) => { resolvePending = resolve; }));
     const ref = createRef();
     render(<Player ref={ref} play={{ contentId: 'plex:pending-review' }} />);
     await waitFor(() => expect(resolvePending).toEqual(expect.any(Function)));
@@ -363,7 +363,7 @@ describe('Player session port', () => {
 
   it.each(['empty', 'error'])('revokes stale %s queue initialization side effects after adoption', async (mode) => {
     let settlePending;
-    DaylightAPI.mockImplementationOnce(() => new Promise((resolve, reject) => {
+    DaysideAPI.mockImplementationOnce(() => new Promise((resolve, reject) => {
       settlePending = mode === 'empty'
         ? () => resolve({ items: [], audio: null })
         : () => reject(new Error('stale queue failure'));
@@ -1000,8 +1000,8 @@ describe('Player session port', () => {
     ['restarts a non-queue continuous item', true, false],
     ['stops a non-queue completed item', false, true],
   ])('issues playback revision when natural completion %s before observation', async (_label, continuous, expectsClear) => {
-    const { DaylightAPI } = await import('../../../../frontend/src/lib/api.mjs');
-    DaylightAPI.mockResolvedValueOnce({ items: [{ id: 'plex:single', contentId: 'plex:single', title: 'Single', format: 'video' }], audio: null });
+    const { DaysideAPI } = await import('../../../../frontend/src/lib/api.mjs');
+    DaysideAPI.mockResolvedValueOnce({ items: [{ id: 'plex:single', contentId: 'plex:single', title: 'Single', format: 'video' }], audio: null });
     const clear = vi.fn();
     const ref = createRef();
     render(<Player ref={ref} clear={clear} play={{ contentId: 'plex:single', title: 'Single', format: 'video', continuous }} />);
@@ -1047,7 +1047,7 @@ it.each([{}, { maxResolution: '480' }])('replaces screen quality authoritatively
 
 it.each([true, false])('keeps quality from raw screen queue commands (clearRest=%s)', async clearRest => {
   const ref = createRef();
-  DaylightAPI.mockImplementation(async path => {
+  DaysideAPI.mockImplementation(async path => {
     const id = decodeURIComponent(String(path).split(/queue\/|play\//)[1]?.split('?')[0] ?? 'plex:1');
     return String(path).includes('/queue/') ? { items: [{ contentId: id, format: 'video' }] }
       : { id, contentId: id, format: 'video', mediaUrl: '/video.mp4' };

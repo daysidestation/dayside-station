@@ -1,5 +1,5 @@
 import getLogger from './logging/Logger.js';
-import { DaylightAPI } from './api.mjs';
+import { DaysideAPI } from './api.mjs';
 
 /**
  * Is there a keyboard to type on?
@@ -111,9 +111,9 @@ function onKeyDown(event) {
 async function askRegistry() {
   // Only a screen that knows its fleet name can be looked up; an anonymous
   // browser would be asking about nobody. It also has a mouse, as a rule.
-  if (typeof window === 'undefined' || !window.__DAYLIGHT_DEVICE_ID) return;
+  if (typeof window === 'undefined' || !window.__DAYSIDE_DEVICE_ID) return;
   try {
-    const answer = await DaylightAPI('api/v1/device/self/input');
+    const answer = await DaysideAPI('api/v1/device/self/input');
     if (!answer?.keyboard || declared) return;
     declared = true;
     announce('registry');

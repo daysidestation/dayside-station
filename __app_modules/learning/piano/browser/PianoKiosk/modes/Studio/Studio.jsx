@@ -1,7 +1,7 @@
 import { useMemo, useState, useEffect, useCallback, useRef } from 'react';
 import { Routes, Route, NavLink } from 'react-router-dom';
 import getLogger from '../../../../../../../frontend/src/lib/logging/Logger.js';
-import { DaylightAPI } from '../../../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../../../frontend/src/lib/api.mjs';
 import { usePianoMidi, usePianoMidiNotes } from '../../PianoMidiContext.jsx';
 import { usePianoUser } from '../../PianoUserContext.jsx';
 import { isPersistentUser } from '../../pianoUser.js';
@@ -57,7 +57,7 @@ export function Studio() {
   const loadTakes = useCallback(async () => {
     if (!studioBase) { setTakes([]); return; }
     try {
-      const res = await DaylightAPI(studioBase);
+      const res = await DaysideAPI(studioBase);
       setTakes(res?.takes ?? []);
     } catch (err) {
       logger.warn('studio.list-failed', { error: err.message });
@@ -70,7 +70,7 @@ export function Studio() {
     if (!studioBase) return;
     try {
       const title = `Take ${new Date().toLocaleString()}`;
-      const res = await DaylightAPI(studioBase, {
+      const res = await DaysideAPI(studioBase, {
         title, v: take.v, durationMs: take.durationMs, events: take.events,
       }, 'POST');
       logger.info('studio.save', { id: res?.id, events: take.events.length, v: take.v, untimed: take.untimed });
@@ -108,7 +108,7 @@ export function Studio() {
   const onToggleFavorite = useCallback(async (id, favorite) => {
     if (!studioBase) return;
     try {
-      await DaylightAPI(`${studioBase}/${id}`, { favorite }, 'PATCH');
+      await DaysideAPI(`${studioBase}/${id}`, { favorite }, 'PATCH');
       logger.info('studio.favorite', { id, favorite });
       await loadTakes();
     } catch (err) {
@@ -119,7 +119,7 @@ export function Studio() {
   const onDelete = useCallback(async (id) => {
     if (!studioBase) return;
     try {
-      await DaylightAPI(`${studioBase}/${id}`, {}, 'DELETE');
+      await DaysideAPI(`${studioBase}/${id}`, {}, 'DELETE');
       logger.info('studio.delete', { id });
       await loadTakes();
     } catch (err) {

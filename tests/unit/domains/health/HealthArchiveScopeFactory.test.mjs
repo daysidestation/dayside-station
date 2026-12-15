@@ -20,7 +20,7 @@ function HealthArchiveScopeFactory(options) {
   });
 }
 
-const PROJECT_ROOT = '/srv/daylight';
+const PROJECT_ROOT = '/srv/dayside';
 const DATA_ROOT = path.join(PROJECT_ROOT, 'data');
 const MEDIA_ROOT = path.join(PROJECT_ROOT, 'media');
 

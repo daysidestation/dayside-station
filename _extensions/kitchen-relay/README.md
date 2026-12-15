@@ -216,13 +216,13 @@ subscribes to both.
 ## Build & flash
 
 Prereqs: PlatformIO (`pio`), Node. The SSOT is
-`$DAYLIGHT_BASE_PATH/data/household/hardware/scales.yml`.
+`$DAYSIDE_BASE_PATH/data/household/hardware/scales.yml`.
 
 ### Over the air (normal path)
 
 ```bash
 cd firmware
-node tools/flash.mjs "$DAYLIGHT_BASE_PATH/data/household/hardware/scales.yml" kitchen-food-scale --ota
+node tools/flash.mjs "$DAYSIDE_BASE_PATH/data/household/hardware/scales.yml" kitchen-food-scale --ota
 ```
 
 Regenerates `config.h`, builds, and pushes via espota to `device.ip`,
@@ -251,7 +251,7 @@ node tools/flash.mjs /tmp/scales.yml kitchen-food-scale --ota && rm /tmp/scales.
 
 ```bash
 cd firmware
-node tools/flash.mjs "$DAYLIGHT_BASE_PATH/data/household/hardware/scales.yml" kitchen-food-scale  # autodetects /dev/cu.usbserial-*
+node tools/flash.mjs "$DAYSIDE_BASE_PATH/data/household/hardware/scales.yml" kitchen-food-scale  # autodetects /dev/cu.usbserial-*
 ```
 
 **Partition table: `min_spiffs.csv`** (two 1.92 MB app slots; the image is

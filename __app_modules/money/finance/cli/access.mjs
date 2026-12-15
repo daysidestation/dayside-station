@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import { readFile } from '#system/utils/FileIO.mjs';
 
-// DAYLIGHT_BASE_PATH from the repo-root .env, the way the media CLIs find it.
+// DAYSIDE_BASE_PATH from the repo-root .env, the way the media CLIs find it.
 function readRepoDotEnv(key) {
   const file = fileURLToPath(new URL('../../../../.env', import.meta.url));
   try {
@@ -19,10 +19,10 @@ export async function readBuxferCredsDirect({ env = process.env, openSecretsFn =
   if (env.BUXFER_EMAIL && env.BUXFER_PASSWORD) {
     return { email: env.BUXFER_EMAIL, password: env.BUXFER_PASSWORD };
   }
-  const base = env.DAYLIGHT_BASE_PATH || (env === process.env ? readRepoDotEnv('DAYLIGHT_BASE_PATH') : undefined);
-  const dataDir = env.DAYLIGHT_DATA_PATH || (base ? `${base}/data` : null);
+  const base = env.DAYSIDE_BASE_PATH || (env === process.env ? readRepoDotEnv('DAYSIDE_BASE_PATH') : undefined);
+  const dataDir = env.DAYSIDE_DATA_PATH || (base ? `${base}/data` : null);
   if (!dataDir) {
-    throw new Error('Buxfer credentials missing: set BUXFER_EMAIL+BUXFER_PASSWORD or DAYLIGHT_BASE_PATH.');
+    throw new Error('Buxfer credentials missing: set BUXFER_EMAIL+BUXFER_PASSWORD or DAYSIDE_BASE_PATH.');
   }
   const open = openSecretsFn || (await import('#composition/secrets/openSecrets.mjs')).openSecrets;
   let auth;

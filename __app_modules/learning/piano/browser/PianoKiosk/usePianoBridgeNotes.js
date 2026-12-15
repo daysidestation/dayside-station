@@ -9,9 +9,9 @@ import { dispatchTransportFrame } from './pianoTransport.js';
 const SPEAKER_HYSTERESIS = 3;
 
 /**
- * usePianoBridgeNotes — consumes the note feed of the DaylightStation Android
+ * usePianoBridgeNotes — consumes the note feed of the DaysideStation Android
  * app's midi-bridge (the BLE-MIDI reader on the piano tablet) through the piano
- * page bridge (`window.daylight.piano.subscribe`). On the tablet the browser does
+ * page bridge (`window.dayside.piano.subscribe`). On the tablet the browser does
  * not open the Web MIDI INPUT itself (see useWebMidiBLE's acquireInput:false)
  * because a second BLE consumer fights the app for the single connection; this
  * hook is the note-in path there.

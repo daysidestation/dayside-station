@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import { newTake, addEvent, qualified, silent, takeKey, flushBody } from './autoHistory.js';
 
 /**
@@ -33,7 +33,7 @@ export function useAutoMidiHistory(subscribe, currentUser, config) {
     take.key = key; // mutate the ref'd object directly so addEvent spreads don't lose it
     usedKeys.current.add(`${take.date}/${key}`);
     const body = flushBody(take, nowMs);
-    DaylightAPI(`api/v1/piano/users/${encodeURIComponent(take.owner)}/history/${take.date}/${key}`, body, 'PUT')
+    DaysideAPI(`api/v1/piano/users/${encodeURIComponent(take.owner)}/history/${take.date}/${key}`, body, 'PUT')
       .then(() => logger.current.info('piano.history.flush', { owner: take.owner, key, final, events: body.events.length }))
       .catch((e) => logger.current.warn('piano.history.flush.fail', { owner: take.owner, key, error: e?.message }));
   };

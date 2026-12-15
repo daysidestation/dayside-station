@@ -293,7 +293,7 @@ export function createMediaOrdinaryDeviceFixture({ upstream, logger = quiet, cat
   });
   const app = express();
   app.use(express.json());
-  // As in production: the X-Daylight-Device header names the asking device,
+  // As in production: the X-Dayside-Device header names the asking device,
   // which the device router turns into the command origin.
   app.use(deviceResolver());
   // Virtual device_control (the screen-off / power routes): recorded, never

@@ -91,8 +91,8 @@ function build({ transcript = TRANSCRIPT, failReplies = 0, failEchoes = 0, files
 }
 
 const upload = (app, { id = '1700000000000', user = 'user_1', recordedAt = null, device = 'fleet:phone' } = {}) => request(app)
-  .post('/api/v1/journalist/memo').query({ user }).set(device ? { 'X-Daylight-Device': device } : {})
-  .set('X-Daylight-Memo-Id', id).set(recordedAt ? { 'X-Daylight-Recorded-At': String(recordedAt) } : {}).set('Content-Type', 'audio/mp4')
+  .post('/api/v1/journalist/memo').query({ user }).set(device ? { 'X-Dayside-Device': device } : {})
+  .set('X-Dayside-Memo-Id', id).set(recordedAt ? { 'X-Dayside-Recorded-At': String(recordedAt) } : {}).set('Content-Type', 'audio/mp4')
   .send(Buffer.from('aac bytes'));
 
 test('a memo is transcribed from its bytes, journaled, and answered in the conversation', async () => {

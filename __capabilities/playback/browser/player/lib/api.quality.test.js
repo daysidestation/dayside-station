@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fetchMediaInfo } from './api.js';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 
-vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: vi.fn() }));
+vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn() }));
 
 describe('browser quality intent survives metadata resolution', () => {
   it.each([false, true])('sends and retains explicit quality for shuffle=%s', async shuffle => {
     let requested;
-    DaylightAPI.mockImplementation(async url => {
+    DaysideAPI.mockImplementation(async url => {
       requested = new URL(url, 'http://app.test/');
       return { id: 'plex:42', mediaUrl: '/video.m3u8' };
     });

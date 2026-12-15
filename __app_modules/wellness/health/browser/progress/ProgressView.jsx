@@ -5,7 +5,7 @@ import { Button, NumberInput, SegmentedControl, Stack, Text } from '@mantine/cor
 import { SectionCard, StatCard, Sheet, LoadingState, ErrorState, useRetryRegion } from '@/lib/ui';
 import { invalidateApiResources, useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import { unavailableError } from "../healthResources.js";
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { createAppLogger } from "../../../../../frontend/src/lib/ui/createAppLogger.js";
 import { localTodayISO } from "../today/mealBuckets.js";
 import { MACRO_GOAL_FIELDS, WATCH_MICRO_FIELDS, setMacroGoal, setWatchMicro, watchFor } from "./goalFields.js";
@@ -95,7 +95,7 @@ export function ProgressView() {
     setSaveError(null);
     try {
       const payload = Object.fromEntries(Object.entries(form).filter(([, value]) => value !== ''));
-      await DaylightAPI(goalsPath, payload, 'PUT');
+      await DaysideAPI(goalsPath, payload, 'PUT');
       logger.info('goals.saved', {});
       // Both the daily ledger and range charts include budgets calculated from these goals.
       invalidateApiResources(path => path === goalsPath || path.startsWith('api/v1/health/budget/range?')

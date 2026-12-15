@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // The module exports a singleton; each test needs its own.

@@ -242,7 +242,7 @@ POST /api/v1/playback/outcomes
 the rung reached but never raises a remembered one; `healthy` at or above the
 start rung counts toward demotion, and reaching the top rung forgets the
 entry. Malformed bodies return 400. `display` falls back to the
-`X-Daylight-Device` header. While the policy is off nothing is written
+`X-Dayside-Device` header. While the policy is off nothing is written
 (`change: "disabled"`). Evidence is logged (`playback.outcome.recorded`), not
 stored.
 
@@ -669,7 +669,7 @@ playback_context:
     collections: {}
   ceilings:                 # caps quality when the player reports a network
     metered: "720"
-    devices: {}             # "<X-Daylight-Device id>": { metered: "720" }
+    devices: {}             # "<X-Dayside-Device id>": { metered: "720" }
 ```
 
 Values: `playback_rate` 0.5 to 3; `quality` `auto` or a rung (`2160`, `1440`,
@@ -699,7 +699,7 @@ A ceiling then lowers quality, never raises it, and the result says
 network one.
 
 **Who is watching.** A signed-in person, else the `owner` of a local device:
-the device in `household/hardware/devices.yml` named by the `X-Daylight-Device`
+the device in `household/hardware/devices.yml` named by the `X-Dayside-Device`
 header (`fleet:phone` finds `phone`), and only when the request arrives on the
 house network (`req.isLocal`, which `networkTrustResolver` sets from the socket
 peer). The header is self-reported and the phone sends no device credential on
@@ -782,7 +782,7 @@ remote, the rate button, an adopted session). A collection whose first item had 
 given rate is not asked about, so a hand-off's speed holds for the next items.
 Screens do not record choices (`/choice`); only the phone does.
 
-Who a screen plays for: its `X-Daylight-Device: fleet:<name>` header resolves to
+Who a screen plays for: its `X-Dayside-Device: fleet:<name>` header resolves to
 that device's `owner` in `hardware/devices.yml`. A household screen has no owner
 (the office screen `office-tv` has none), so it resolves with no person: the
 collection, library and class defaults, never a person's remembered choice.

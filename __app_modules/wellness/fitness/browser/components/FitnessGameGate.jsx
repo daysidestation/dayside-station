@@ -1,5 +1,5 @@
 import React,{useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
-import {DaylightAPI} from '@/lib/api.mjs';
+import {DaysideAPI} from '@/lib/api.mjs';
 import {useWebSocketSubscription} from '@/hooks/useWebSocket.js';
 import getLogger from '@/lib/logging/Logger.js';
 import {useFitnessContext} from '../context/FitnessContext.jsx';
@@ -29,7 +29,7 @@ export function FitnessGameGate({moduleId,label,children,onClose}){
     if(inFlight.current && !invalidate)return;inFlight.current=true;const version=++generation.current;let timeout;
     if(invalidate)setSnapshot({row:null,status:'loading'});
     try{
-      const payload=await Promise.race([DaylightAPI(`api/v1/entitlements?${new URLSearchParams({capabilityId:CAPABILITY,subjectKind:'household',periodKind:'local_day',...(householdId?{subjectId:householdId}:{})})}`),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('Access check timed out')),2000);})]);
+      const payload=await Promise.race([DaysideAPI(`api/v1/entitlements?${new URLSearchParams({capabilityId:CAPABILITY,subjectKind:'household',periodKind:'local_day',...(householdId?{subjectId:householdId}:{})})}`),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('Access check timed out')),2000);})]);
       if(!mounted.current || version!==generation.current)return;
       const next=selectDecision(payload,householdId);setSnapshot({row:next,status:next?'ready':'unavailable'});
     }catch{if(mounted.current && version===generation.current){setSnapshot(previous=>current(previous.row,Date.now())?previous:{row:null,status:'unavailable'});logger.warn('fitness.game.calendar_unavailable',{moduleId});}}

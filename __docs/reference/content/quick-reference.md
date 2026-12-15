@@ -1,6 +1,6 @@
 # Content Taxonomy Quick Reference
 
-Every content item in DaylightStation is defined by four independent axes. This guide maps all dimensions with concrete examples.
+Every content item in DaysideStation is defined by four independent axes. This guide maps all dimensions with concrete examples.
 
 ---
 

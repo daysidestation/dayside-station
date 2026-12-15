@@ -28,7 +28,7 @@ const PDF = Buffer.from(
 );
 
 const adapter = new LaserPrinterAdapter({ host, port: 631 });
-const sent = await adapter.printPdf(PDF, { jobName: 'daylight-jobstate-probe' });
+const sent = await adapter.printPdf(PDF, { jobName: 'dayside-jobstate-probe' });
 process.stdout.write(`submitted: jobId=${sent.jobId}\n`);
 if (!Number.isInteger(sent.jobId)) {
   process.stdout.write('VERDICT: printer returned no job-id. Polling is impossible.\n');

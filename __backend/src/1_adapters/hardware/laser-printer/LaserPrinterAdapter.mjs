@@ -203,7 +203,7 @@ export class LaserPrinterAdapter {
   }
 
   async #fetchAttributes() {
-    const { ok, statusCode, attrs } = await this.#ipp(OPS.GET_PRINTER_ATTRIBUTES, baseAttrs(this.printerUri, 'daylight'));
+    const { ok, statusCode, attrs } = await this.#ipp(OPS.GET_PRINTER_ATTRIBUTES, baseAttrs(this.printerUri, 'dayside'));
     if (!ok) {
       throw new InfrastructureError(`get-printer-attributes failed (ipp status 0x${statusCode.toString(16)})`, {
         code: 'PRINTER_STATUS_ERROR', host: this.#host, statusCode,
@@ -250,8 +250,8 @@ export class LaserPrinterAdapter {
    *
    * @param {Buffer} pdf - complete PDF bytes
    * @param {Object} [opts]
-   * @param {string} [opts.jobName='daylight-print'] - job name (also our own logging)
-   * @param {string} [opts.user='daylight'] - for our own logging / job-originating-user-name
+   * @param {string} [opts.jobName='dayside-print'] - job name (also our own logging)
+   * @param {string} [opts.user='dayside'] - for our own logging / job-originating-user-name
    * @param {number} [opts.copies=1]
    * @returns {Promise<{ok:boolean, bytes:number, copies:number, jobId:?number, documentFormat:string, transport:'ipp'|'raw9100'}>}
    *   Resolves on SEND, same as before this file grew job-outcome polling —
@@ -300,7 +300,7 @@ export class LaserPrinterAdapter {
    * Callers (`IssueDocument`, `school.yml printing.duplex`) just pass intent.
    */
   async printPdf(pdf, {
-    jobName = 'daylight-print', user = 'daylight', copies = 1, duplex = this.#duplex,
+    jobName = 'dayside-print', user = 'dayside', copies = 1, duplex = this.#duplex,
   } = {}) {
     if (!Buffer.isBuffer(pdf) || pdf.length === 0) {
       throw new InfrastructureError('printPdf requires non-empty PDF buffer', { code: 'INVALID_DOCUMENT' });
@@ -466,15 +466,15 @@ export class LaserPrinterAdapter {
    * root-caused — can probe an arbitrary candidate job directly.
    *
    * @param {Object} params
-   * @param {string} [params.jobName='daylight-print']
-   * @param {string} [params.user='daylight']
+   * @param {string} [params.jobName='dayside-print']
+   * @param {string} [params.user='dayside']
    * @param {number} [params.copies=1]
    * @param {string} params.documentFormat - required, same rule as printJobAttrs: never default to octet-stream
    * @param {Object} [params.jobAttributes] - see printJobAttrs's jobAttributes shape
    * @returns {Promise<{ok:boolean, statusCode:number}>}
    */
   async validateJob({
-    jobName = 'daylight-print', user = 'daylight', copies = 1, documentFormat, jobAttributes = {},
+    jobName = 'dayside-print', user = 'dayside', copies = 1, documentFormat, jobAttributes = {},
   } = {}) {
     const attrs = printJobAttrs(this.printerUri, {
       user, jobName, copies, documentFormat, jobAttributes,
@@ -640,7 +640,7 @@ export class LaserPrinterAdapter {
   async getJobState(jobId) {
     const { ok, attrs } = await this.#ipp(
       OPS.GET_JOB_ATTRIBUTES,
-      jobAttrsRequest(this.printerUri, { user: 'daylight', jobId }),
+      jobAttrsRequest(this.printerUri, { user: 'dayside', jobId }),
       null,
       this.#timeout,
     );

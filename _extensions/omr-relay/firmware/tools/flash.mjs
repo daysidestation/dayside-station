@@ -4,7 +4,7 @@
 //
 // Usage:
 //   node tools/flash.mjs <dataDir>/household/hardware/omr/readers.yml [reader-id] [--port /dev/cu.xxx]
-//   DAYLIGHT_OMR_CONFIG=<path> node tools/flash.mjs [reader-id] [--port ...]
+//   DAYSIDE_OMR_CONFIG=<path> node tools/flash.mjs [reader-id] [--port ...]
 //
 // Port autodetects the first /dev/cu.usbserial-* if --port omitted.
 // (The ATOM Lite enumerates via its CH9102/CP210x USB-serial bridge.)
@@ -25,10 +25,10 @@ let port = portIdx !== -1 ? argv[portIdx + 1] : null;
 // filters out index 0 — silently eating the config path so gen-config received
 // the reader id as its filename and died on ENOENT.
 const rest = portIdx === -1 ? argv : argv.filter((_, i) => i !== portIdx && i !== portIdx + 1);
-const src = rest[0] || process.env.DAYLIGHT_OMR_CONFIG;
+const src = rest[0] || process.env.DAYSIDE_OMR_CONFIG;
 const readerId = rest[1] || '';
 
-if (!src) { console.error('ERROR: pass omr-readers.yml path or set DAYLIGHT_OMR_CONFIG.'); process.exit(1); }
+if (!src) { console.error('ERROR: pass omr-readers.yml path or set DAYSIDE_OMR_CONFIG.'); process.exit(1); }
 
 if (!port) {
   // M5 boards enumerate under several bridge drivers depending on the chip and

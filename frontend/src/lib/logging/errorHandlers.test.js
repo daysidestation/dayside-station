@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const logged = [];
@@ -9,7 +9,7 @@ const fakeLogger = {
   debug: (event, data) => logged.push({ level: 'debug', event, data }),
 };
 
-vi.mock('./singleton.js', () => ({ getDaylightLogger: () => fakeLogger }));
+vi.mock('./singleton.js', () => ({ getDaysideLogger: () => fakeLogger }));
 
 import { setupGlobalErrorHandlers } from './errorHandlers.js';
 

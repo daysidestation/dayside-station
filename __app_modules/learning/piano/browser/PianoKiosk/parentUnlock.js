@@ -1,4 +1,4 @@
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 
 /**
  * Parent-locked areas of the shared piano kiosk, as State Gates entitlements
@@ -63,21 +63,21 @@ export function grantedArea(payload, { area, subjectId, deviceId, at = Date.now(
 
 /** The status, and with `deviceId` this kiosk's open unlock and outstanding phone asks. */
 export function fetchUnlockStatus({ deviceId = null } = {}) {
-  return DaylightAPI(`api/v1/state-gates/parent-unlock${deviceId ? `?${new URLSearchParams({ deviceId })}` : ''}`);
+  return DaysideAPI(`api/v1/state-gates/parent-unlock${deviceId ? `?${new URLSearchParams({ deviceId })}` : ''}`);
 }
 
 /** `{ok, validUntil, areas}` or `{ok: false, reason: 'wrong'|'locked', lockedOutUntil?}`; throws on 4xx/5xx. */
 export function submitUnlockCode({ subjectId, deviceId, areas, code }) {
-  return DaylightAPI('api/v1/state-gates/parent-unlock', { subjectId, deviceId, areas, code }, 'POST');
+  return DaysideAPI('api/v1/state-gates/parent-unlock', { subjectId, deviceId, areas, code }, 'POST');
 }
 
 export function renewUnlock({ deviceId }) {
-  return DaylightAPI('api/v1/state-gates/parent-unlock/renew', { deviceId }, 'POST');
+  return DaysideAPI('api/v1/state-gates/parent-unlock/renew', { deviceId }, 'POST');
 }
 
 /** Locks everything open on this kiosk; names what the kiosk believes is open, for a server that restarted. */
 export function lockUnlocks({ deviceId, subjectId = null, areas = null, reason }) {
-  return DaylightAPI('api/v1/state-gates/parent-unlock/lock', { deviceId, subjectId, areas, reason }, 'POST');
+  return DaysideAPI('api/v1/state-gates/parent-unlock/lock', { deviceId, subjectId, areas, reason }, 'POST');
 }
 
 /**
@@ -85,18 +85,18 @@ export function lockUnlocks({ deviceId, subjectId = null, areas = null, reason }
  * `{ok: true, requestId, expiresAt}` or `{ok: false, reason}`.
  */
 export function askUnlockPhone({ subjectId, deviceId, areas, approverId }) {
-  return DaylightAPI('api/v1/state-gates/parent-unlock/phone', { subjectId, deviceId, areas, approverId }, 'POST');
+  return DaysideAPI('api/v1/state-gates/parent-unlock/phone', { subjectId, deviceId, areas, approverId }, 'POST');
 }
 
 /** `{state: pending|open|refused|expired, validUntil?}` for a request this kiosk made. */
 export function pollUnlockPhone({ requestId, deviceId }) {
   const query = new URLSearchParams({ deviceId }).toString();
-  return DaylightAPI(`api/v1/state-gates/parent-unlock/phone/${encodeURIComponent(requestId)}?${query}`);
+  return DaysideAPI(`api/v1/state-gates/parent-unlock/phone/${encodeURIComponent(requestId)}?${query}`);
 }
 
 /** Ask the gate: this area's decision for this user on this kiosk. */
 export async function readAreaDecision({ area, subjectId, deviceId, at = Date.now() }) {
-  const payload = await DaylightAPI(`api/v1/entitlements?${new URLSearchParams({
+  const payload = await DaysideAPI(`api/v1/entitlements?${new URLSearchParams({
     capabilityId: AREA_CAPABILITY[area], subjectKind: 'learner', subjectId,
     periodKind: 'interval', periodId: `parent-unlock:${deviceId}`,
   })}`);

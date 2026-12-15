@@ -418,7 +418,7 @@ still do not move.
 
 **Sound.** The coin cue plays once per pop (not per merge): `coin.mp3` on the
 media mount at `school/_ux/coin.mp3` by default, resolved through
-`DaylightMediaPath`. It rides the screen's master volume (volume times
+`DaysideMediaPath`. It rides the screen's master volume (volume times
 `getEffectiveMaster()`), a muted master plays nothing, and the audio element is
 primed muted from the first touch or key on the page, because a kiosk browser
 refuses sound before a gesture. See the School runbook, "Coin ceremony sound".
@@ -518,7 +518,7 @@ show" as "nothing to do" while flashcards were waiting. The "No school today" /
 ## How the status board loads and refreshes
 
 The board paints from a localStorage snapshot of the last board it showed
-(`status/boardCache.js`, key `daylight.school.status-board.v1`), then re-reads
+(`status/boardCache.js`, key `dayside.school.status-board.v1`), then re-reads
 everything. The snapshot is a paint cache, not a source of truth: each card is
 replaced in place as its read lands, and a card that has data never goes back
 to a skeleton. Skeletons appear only on a cold browser, and at the study-day

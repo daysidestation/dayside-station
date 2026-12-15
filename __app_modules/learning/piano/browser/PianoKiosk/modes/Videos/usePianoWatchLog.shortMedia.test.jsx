@@ -13,10 +13,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import React from 'react';
 import { render } from '@testing-library/react';
 import usePianoWatchLog from './usePianoWatchLog.js';
-import { DaylightAPI } from '../../../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../../../frontend/src/lib/api.mjs';
 
 vi.mock('../../../../../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(() => Promise.resolve({})),
+  DaysideAPI: vi.fn(() => Promise.resolve({})),
 }));
 
 function Harness({ mediaEl, contentId, title }) {
@@ -53,9 +53,9 @@ const fakeEl = ({ currentTime, duration }) => ({
   removeEventListener: () => {},
 });
 
-const logCalls = () => DaylightAPI.mock.calls.filter(([path]) => path === 'api/v1/play/log');
+const logCalls = () => DaysideAPI.mock.calls.filter(([path]) => path === 'api/v1/play/log');
 
-beforeEach(() => { DaylightAPI.mockClear(); });
+beforeEach(() => { DaysideAPI.mockClear(); });
 
 describe('usePianoWatchLog — lecture shorter than the browsing floor', () => {
   it('posts progress for a 9.45s lecture watched to the end', () => {

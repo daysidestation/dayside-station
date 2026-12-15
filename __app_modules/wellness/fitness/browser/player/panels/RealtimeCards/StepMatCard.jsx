@@ -3,7 +3,7 @@ import ReactDOM from 'react-dom';
 import PropTypes from 'prop-types';
 import { BaseRealtimeCard } from "./BaseRealtimeCard.jsx";
 import getLogger from '@/lib/logging/Logger.js';
-import { DaylightMediaPath } from '@/lib/api.mjs';
+import { DaysideMediaPath } from '@/lib/api.mjs';
 import { StepMatGlyph, GENERIC_EQUIPMENT_FALLBACK_SRC } from "../../../shared/EquipmentGlyph.jsx";
 import "./StepMatCard.scss";
 import "../../overlays/CycleRiderSwapModal.scss";
@@ -11,7 +11,7 @@ import "../../overlays/CycleRiderSwapModal.scss";
 // Rider photos in the picker; a rider with no photo gets the neutral equipment
 // mark rather than a picture of some other device.
 const avatarFor = (userId) => (userId
-  ? DaylightMediaPath(`/static/img/users/${userId}`)
+  ? DaysideMediaPath(`/static/img/users/${userId}`)
   : GENERIC_EQUIPMENT_FALLBACK_SRC);
 
 const STATES = {
@@ -173,7 +173,7 @@ export function StepMatCard({ equipment, snapshot, participants = [], assignedUs
   const stomps = count(snapshot.sessionStomps);
   // No config photo for an unpicked mat: the only face is a person someone
   // explicitly picked on this card in this session.
-  const faceSrc = assignedUserId ? DaylightMediaPath(`/static/img/users/${assignedUserId}`) : null;
+  const faceSrc = assignedUserId ? DaysideMediaPath(`/static/img/users/${assignedUserId}`) : null;
   const tapHint = assignedUserId
     ? `Stepping: ${assignedUserId}. Tap to change`
     : "Who's stepping? Tap to pick";

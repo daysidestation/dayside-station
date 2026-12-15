@@ -12,7 +12,7 @@ import { useFilterPreview, previewStore } from './previewStore.js';
 import { baseId } from '../useContentFilter.js';
 import { useFilterWrite, errText } from './useFilterWrite.js';
 import { kindOf } from './effectKinds.js';
-import { DaylightAPI } from '../../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../../frontend/src/lib/api.mjs';
 import { getChildLogger } from '../../../../../../frontend/src/lib/logging/singleton.js';
 import { Button } from '@/lib/ui/Button.jsx';
 
@@ -48,7 +48,7 @@ export default function WorkshopPanel() {
     const ruling = snap.override?.cueOverrides?.[cueId] || {};
     const cur = ruling.disabled ? 'off' : ruling.effect;
     const rule = (effect) => write(
-      () => DaylightAPI(`${base(rk)}/cues/${encodeURIComponent(cueId)}`, { effect }, 'PUT'),
+      () => DaysideAPI(`${base(rk)}/cues/${encodeURIComponent(cueId)}`, { effect }, 'PUT'),
       'content-filter.cue.ruled', { ratingKey: rk, cue: cueId, effect },
     );
     const isSkip = ['skip', 'skip-card'].includes(ruling.effect || sel.effect);
@@ -59,7 +59,7 @@ export default function WorkshopPanel() {
       setBusy(true); setError('');
       logger.info('content-filter.cue-card.requested', { ratingKey: rk, cue: cueId });
       try {
-        const out = await DaylightAPI(`${cueUrl}/card`, {}, 'POST');
+        const out = await DaysideAPI(`${cueUrl}/card`, {}, 'POST');
         setDraft({ id: sel.id, text: out?.cardDraft?.text || '' });
         setEditing(false);
         logger.info('content-filter.cue-card.drafted', { ratingKey: rk, cue: cueId });
@@ -71,13 +71,13 @@ export default function WorkshopPanel() {
     };
     const approveCue = async () => {
       const ok = await write(
-        () => DaylightAPI(cueUrl, { card: { approve: true, text: cueText } }, 'PUT'),
+        () => DaysideAPI(cueUrl, { card: { approve: true, text: cueText } }, 'PUT'),
         'content-filter.cue-card.approved', { ratingKey: rk, cue: cueId },
       );
       if (ok !== undefined) { setDraft(null); setEditing(false); }
     };
     const withdrawCue = async () => {
-      const ok = await write(() => DaylightAPI(cueUrl, { card: null }, 'PUT'), 'content-filter.cue-card.withdrawn', { ratingKey: rk, cue: cueId });
+      const ok = await write(() => DaysideAPI(cueUrl, { card: null }, 'PUT'), 'content-filter.cue-card.withdrawn', { ratingKey: rk, cue: cueId });
       if (ok !== undefined) setDraft(null);
     };
     return (
@@ -111,13 +111,13 @@ export default function WorkshopPanel() {
   const cut = (snap.cues || []).some((c) => String(c.scene) === String(sel.id));
 
   const rule = (effect) => write(
-    () => DaylightAPI(url, { effect }, 'PUT'),
+    () => DaysideAPI(url, { effect }, 'PUT'),
     'content-filter.scene.ruled', { ratingKey: rk, scene: sel.id, effect },
   );
   const draftCard = async () => {
     setBusy(true); setError('');
     try {
-      const out = await DaylightAPI(`${url}/card`, {}, 'POST');
+      const out = await DaysideAPI(`${url}/card`, {}, 'POST');
       setDraft({ id: sel.id, text: out?.card?.text || '' });
       setEditing(false);
       logger.info('content-filter.card.drafted', { ratingKey: rk, scene: sel.id });
@@ -129,13 +129,13 @@ export default function WorkshopPanel() {
   };
   const approve = async () => {
     const ok = await write(
-      () => DaylightAPI(url, { card: { approve: true, text } }, 'PUT'),
+      () => DaysideAPI(url, { card: { approve: true, text } }, 'PUT'),
       'content-filter.card.approved', { ratingKey: rk, scene: sel.id },
     );
     if (ok !== undefined) { setDraft(null); setEditing(false); }
   };
   const withdraw = async () => {
-    const ok = await write(() => DaylightAPI(url, { card: null }, 'PUT'), 'content-filter.card.withdrawn', { ratingKey: rk, scene: sel.id });
+    const ok = await write(() => DaysideAPI(url, { card: null }, 'PUT'), 'content-filter.card.withdrawn', { ratingKey: rk, scene: sel.id });
     if (ok !== undefined) setDraft(null);
   };
 

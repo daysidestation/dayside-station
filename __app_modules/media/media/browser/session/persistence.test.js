@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import {
   readPersistedSession,

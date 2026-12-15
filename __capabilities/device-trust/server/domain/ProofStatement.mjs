@@ -1,11 +1,11 @@
 /**
  * ProofStatement: the exact text a device signs to prove a decision, and the
- * phone builds the same bytes (dev.daylightstation.daylight.core.ProofStatement). Both
+ * phone builds the same bytes (dev.daysidestation.dayside.core.ProofStatement). Both
  * suites read shared/contracts/fixtures/proof-statement.json.
  *
  * Eight UTF-8 lines joined by "\n", no trailing newline:
  *
- *   daylight-proof/v1
+ *   dayside-proof/v1
  *   <deviceId>
  *   <keyId>
  *   <context>     approval:decide | nfc:tap | push:hello | notification:press
@@ -22,7 +22,7 @@
  */
 import { createHash } from 'node:crypto';
 
-export const PROOF_VERSION = 'daylight-proof/v1';
+export const PROOF_VERSION = 'dayside-proof/v1';
 
 export const PROOF_CONTEXTS = Object.freeze(['approval:decide', 'nfc:tap', 'push:hello', 'notification:press']);
 

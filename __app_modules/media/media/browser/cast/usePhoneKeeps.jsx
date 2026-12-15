@@ -6,7 +6,7 @@
 // time, and runs the verbs (POST keep / unkeep / keep/cancel). A request that fails is
 // reported on the outcome tray with Retry; it is never silent.
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { useDevices } from "../fleet/useDevices.js";
 import { deviceKind } from "./castCopy.js";
 import { DispatchContext } from "./DispatchProvider.jsx";
@@ -51,7 +51,7 @@ export function PhoneKeepsProvider({ children }) {
     try {
       for (const phone of phones) {
         try {
-          const view = await DaylightAPI(`api/v1/device/${encodeURIComponent(phone.id)}/keeps`);
+          const view = await DaysideAPI(`api/v1/device/${encodeURIComponent(phone.id)}/keeps`);
           if (!alive.current) return;
           setViews((prev) => ({ ...prev, [phone.id]: view }));
           mediaLog.phoneKeepsRead({ deviceId: phone.id, installs: view?.installs?.length ?? 0, waiting: view?.waiting?.length ?? 0 });
@@ -112,9 +112,9 @@ export function PhoneKeepsProvider({ children }) {
       }) ?? null;
       try {
         if (verb === 'cancel') {
-          await DaylightAPI(`api/v1/device/${encodeURIComponent(deviceId)}/keep/cancel`, { commandId }, 'POST');
+          await DaysideAPI(`api/v1/device/${encodeURIComponent(deviceId)}/keep/cancel`, { commandId }, 'POST');
         } else {
-          await DaylightAPI(`api/v1/device/${encodeURIComponent(deviceId)}/${verb}`, {
+          await DaysideAPI(`api/v1/device/${encodeURIComponent(deviceId)}/${verb}`, {
             contentId: item.id,
             ...(item.title ? { title: String(item.title).slice(0, 200) } : {}),
             ...(installId ? { installId } : {}),

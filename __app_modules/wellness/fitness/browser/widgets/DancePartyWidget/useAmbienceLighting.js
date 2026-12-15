@@ -1,5 +1,5 @@
 import { useEffect, useCallback, useState } from 'react';
-import { DaylightAPI } from '@/lib/api.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
 import getLogger from '@/lib/logging/Logger.js';
 
 let _logger;
@@ -9,7 +9,7 @@ function logger() {
 }
 
 const post = (ambienceId, action) =>
-  DaylightAPI(`api/v1/fitness/ambience/${encodeURIComponent(ambienceId)}/${action}`, {}, 'POST')
+  DaysideAPI(`api/v1/fitness/ambience/${encodeURIComponent(ambienceId)}/${action}`, {}, 'POST')
     .catch((err) => logger().warn('fitness.ambience.post_failed', { ambienceId, action, message: err?.message ?? null }));
 
 /**

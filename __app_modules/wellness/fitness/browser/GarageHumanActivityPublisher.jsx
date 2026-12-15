@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { DaylightAPI } from "../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../frontend/src/lib/api.mjs";
 import getLogger from "../../../../frontend/src/lib/logging/Logger.js";
 import { useFitnessSelector } from "./context/FitnessContext.jsx";
 
@@ -29,7 +29,7 @@ export function GarageHumanActivityPublisher({ deviceId, emulationOpen }) {
     const payload = { deviceId, emulationOpen: emulatorActive, hrSessionActive };
     const active = payload.emulationOpen || payload.hrSessionActive;
     const publish = () => {
-      pending.current = pending.current.catch(() => {}).then(() => DaylightAPI('api/v1/fitness/garage-human-activity', payload, 'POST'));
+      pending.current = pending.current.catch(() => {}).then(() => DaysideAPI('api/v1/fitness/garage-human-activity', payload, 'POST'));
       pending.current
         .then(() => logger.info('fitness.garage_human_activity.published', payload))
         .catch((error) => logger.warn('fitness.garage_human_activity.publish_failed', { ...payload, error: error?.message }));

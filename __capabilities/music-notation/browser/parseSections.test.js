@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, it, expect } from 'vitest';
 import { extractSections } from "./parseMusicXml.js";
 

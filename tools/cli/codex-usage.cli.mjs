@@ -95,7 +95,7 @@ function openRpc({ spawnImpl, timeoutMs }) {
     child.on('error', () => finish('spawn'));
     child.on('exit', () => { if (!settled) finish('unavailable'); });
     child.stdout.on('data', receive);
-    request('initialize', { clientInfo: { name: 'daylight_usage', version: '0.1' }, capabilities: { experimentalApi: true } })
+    request('initialize', { clientInfo: { name: 'dayside_usage', version: '0.1' }, capabilities: { experimentalApi: true } })
       .then(() => { child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'initialized', params: {} })}\n`); finish(); })
       .catch((error) => finish(error));
   });

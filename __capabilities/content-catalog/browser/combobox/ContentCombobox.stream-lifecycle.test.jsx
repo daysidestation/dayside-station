@@ -7,7 +7,7 @@ import { ContentCombobox } from "./ContentCombobox.jsx";
 
 vi.mock("../../../../frontend/src/lib/logging/singleton.js", () => {
   const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), sampled: vi.fn(), child: () => logger };
-  return { getChildLogger: () => logger, getDaylightLogger: () => logger, default: () => logger };
+  return { getChildLogger: () => logger, getDaysideLogger: () => logger, default: () => logger };
 });
 
 class MockEventSource {

@@ -88,7 +88,7 @@ export function withLocationAuthenticationConfiguration(configuration = {}) {
 
 /**
  * The device-trust routes a phone calls with its own device credential (its inbox
- * token, X-Daylight-Device): ask an enrollment challenge, enroll a key, list its
+ * token, X-Dayside-Device): ask an enrollment challenge, enroll a key, list its
  * keys. The router checks the token itself (see LOCATION_DEVICE_ROUTES).
  */
 export const DEVICE_TRUST_DEVICE_ROUTES = Object.freeze([

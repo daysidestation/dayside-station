@@ -7,7 +7,7 @@ import { markMaintenance, requestDoctorCheck } from './pianoBridgeClient.js';
 import { usePianoScreenOff } from './usePianoScreenOff.js';
 import { screenOffFailureMessage } from './useScreenControl.js';
 import { useArmedAction } from '../../../../../frontend/src/lib/identity/useArmedAction.js';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import PianoLinkPanel from './PianoLinkPanel.jsx';
 import PianoMidiMonitor from './PianoMidiMonitor.jsx';
 import ClickCalibration from './ClickCalibration.jsx';
@@ -126,7 +126,7 @@ export default function OperatorDrawer({ open, onClose }) {
   const { armed: rebootArmed, trigger: reboot, reset: disarmReboot } = useArmedAction(async () => {
     report('reboot-tablet', 'working', 'Requesting tablet reboot…');
     try {
-      const result = await DaylightAPI(`api/v1/device/${deviceId}/reboot`, {}, 'POST');
+      const result = await DaysideAPI(`api/v1/device/${deviceId}/reboot`, {}, 'POST');
       if (result?.ok === false) throw new Error(result.error || 'request rejected');
       report('reboot-tablet', 'success', 'Tablet reboot requested.');
     } catch (error) {

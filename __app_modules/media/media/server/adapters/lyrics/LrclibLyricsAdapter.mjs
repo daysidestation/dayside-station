@@ -5,7 +5,7 @@
  * Sends only the song's identity (artist, title, album, length) and a generic
  * client name: nothing about the household or who is listening.
  */
-export const LRCLIB_USER_AGENT = 'DaylightStation (https://github.com/daylightstation/daylight-station)';
+export const LRCLIB_USER_AGENT = 'DaysideStation (https://github.com/daysidestation/dayside-station)';
 
 export class LrclibLyricsAdapter {
   #fetch;

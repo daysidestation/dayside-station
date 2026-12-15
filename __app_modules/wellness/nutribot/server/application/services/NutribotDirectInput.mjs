@@ -9,7 +9,7 @@
  *
  * A request is let through as one of three callers:
  *
- *   device    A household device (`X-Daylight-Device: fleet:<key>`) bound for
+ *   device    A household device (`X-Dayside-Device: fleet:<key>`) bound for
  *             Nutribot in the devices file (`quick_input.nutribot`). It must
  *             name the user, and may only name one it is bound to.
  *
@@ -80,7 +80,7 @@ export class NutribotDirectInput {
    * Whether this request may use the route, and for which user.
    * @param {Object} request
    * @param {string} request.route - 'upc' | 'image' | 'text'
-   * @param {string|null} request.deviceId - The `X-Daylight-Device` value, if sent
+   * @param {string|null} request.deviceId - The `X-Dayside-Device` value, if sent
    * @param {boolean} request.hasAppHeader - Whether the request carries the app's header at all
    * @param {string|null} request.sessionUser - The signed-in user, if the request carries a valid session
    * @param {string|null} request.requestedUser - The user the request names

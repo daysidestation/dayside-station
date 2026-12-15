@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: vi.fn(async () => ({})) }));
+vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn(async () => ({})) }));
 
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import {
   canBuyPass, canEnterLock, consumePass, errorBody, nextSheetCard, nextSheetLabel, offersFromBank, schoolSections, refundPass, schoolProgress, passCapUsed,
 } from './earlyPass.js';
@@ -12,7 +12,7 @@ const access = (pass, offers = [{ coin: 'silver', price: 3, affordable: true }])
 });
 
 describe('earlyPass', () => {
-  it('reads the JSON body a DaylightAPI error carries', () => {
+  it('reads the JSON body a DaysideAPI error carries', () => {
     const error = new Error('HTTP 402: Payment Required - {"code":"PASS_UNAFFORDABLE","shortfall":2}');
     expect(errorBody(error)).toEqual({ code: 'PASS_UNAFFORDABLE', shortfall: 2 });
     expect(errorBody(new Error('Network error: offline'))).toBeNull();
@@ -45,7 +45,7 @@ describe('earlyPass', () => {
     expect(canEnterLock({ ...access({ state: 'none', capUsed: false }), state: 'indeterminate' })).toBe(false);
   });
 
-  it('prefers the body DaylightAPI attaches', () => {
+  it('prefers the body DaysideAPI attaches', () => {
     expect(errorBody(Object.assign(new Error('HTTP 409: Conflict'), { body: { code: 'PASS_CAP' } }))).toEqual({ code: 'PASS_CAP' });
   });
 
@@ -91,7 +91,7 @@ describe('earlyPass', () => {
   it('encodes the pass id, colons and all', async () => {
     await consumePass('kid one', 'pass:kid one:2026-10-21.2', 61000);
     await refundPass('kid one', 'pass:kid one:2026-10-21.2', 1000, 'exit');
-    expect(DaylightAPI.mock.calls).toEqual([
+    expect(DaysideAPI.mock.calls).toEqual([
       ['api/v1/economy/users/kid%20one/passes/pass%3Akid%20one%3A2026-10-21.2/consume', { playedMs: 61000 }, 'POST'],
       ['api/v1/economy/users/kid%20one/passes/pass%3Akid%20one%3A2026-10-21.2/refund', { playedMs: 1000, reason: 'exit' }, 'POST'],
     ]);

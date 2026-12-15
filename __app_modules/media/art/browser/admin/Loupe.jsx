@@ -1,5 +1,5 @@
 import React from 'react';
-import { DaylightMediaPath } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideMediaPath } from "../../../../../frontend/src/lib/api.mjs";
 import CropEditor from "./CropEditor.jsx";
 
 // 3x3 numpad compass overlay; highlights the work's current crop anchor.
@@ -20,7 +20,7 @@ export default function Loupe({ work, total, index, saved, onAnchor, onCrop }) {
         {/* key forces a fresh <img> on navigation so the previous artwork
             unmounts instead of lingering while the new src decodes. */}
         <img key={work.id} className="art-loupe__img"
-          src={DaylightMediaPath(work.image)} alt={m.title || 'Artwork'} />
+          src={DaysideMediaPath(work.image)} alt={m.title || 'Artwork'} />
         {onCrop
           ? <CropEditor crop={m.crop} onCrop={onCrop}
               axis={(m.width > 0 && m.height > 0 && m.width / m.height > 2) ? 'horizontal' : 'vertical'} />

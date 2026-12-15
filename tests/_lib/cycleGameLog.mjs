@@ -12,7 +12,7 @@ import { fileURLToPath } from 'url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../');
 
 export function readCycleGameEvents({ baseDir, maxFiles = 25 } = {}) {
-  const dir = baseDir || process.env.DAYLIGHT_MEDIA_LOGS_FITNESS || path.join(ROOT, 'media/logs/fitness');
+  const dir = baseDir || process.env.DAYSIDE_MEDIA_LOGS_FITNESS || path.join(ROOT, 'media/logs/fitness');
   if (!fs.existsSync(dir)) return [];
   const files = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl'))
     .map((f) => ({ f, m: fs.statSync(path.join(dir, f)).mtimeMs }))

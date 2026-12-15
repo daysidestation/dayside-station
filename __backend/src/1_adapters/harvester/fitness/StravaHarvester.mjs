@@ -779,7 +779,7 @@ export class StravaHarvester extends IHarvester {
   /**
    * Match Strava activities to home fitness sessions by time overlap
    * @private
-   * @param {string} username - DaylightStation username
+   * @param {string} username - DaysideStation username
    * @param {Array} activities - Strava activity objects
    * @returns {Array<{ activityId, sessionId, session, activity }>} Matched pairs
    */

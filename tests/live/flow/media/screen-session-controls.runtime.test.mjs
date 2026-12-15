@@ -33,7 +33,7 @@ const state = async (request) => (await call(request, 'GET', `${base}/receiver-s
 // screen sees a person's device; without it the load is an automation (HA).
 const load = (request, contentId, { asDevice } = {}) => call(request, 'GET',
   `${base}/load?play=${encodeURIComponent(contentId)}&dispatchId=${randomUUID()}`, undefined,
-  asDevice ? { 'X-Daylight-Device': asDevice } : undefined);
+  asDevice ? { 'X-Dayside-Device': asDevice } : undefined);
 
 // Opening the dev-server page can lose module fetches to a host network
 // change (Chromium net::ERR_NETWORK_CHANGED) and park the page in the app's

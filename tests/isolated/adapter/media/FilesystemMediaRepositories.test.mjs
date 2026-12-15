@@ -21,7 +21,7 @@ describe('FilesystemLocalMediaRepository', () => {
   let repository;
 
   beforeEach(() => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'daylight-local-media-'));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'dayside-local-media-'));
     mediaBasePath = path.join(root, 'media');
     cacheBasePath = path.join(root, 'cache');
     fs.mkdirSync(path.join(mediaBasePath, 'audio'), { recursive: true });
@@ -98,7 +98,7 @@ describe('FilesystemContentMediaRepository', () => {
   let repository;
 
   beforeEach(() => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'daylight-content-media-'));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'dayside-content-media-'));
     singalongMediaPath = path.join(root, 'singalong-media');
     singalongDataPath = path.join(root, 'singalong-data');
     readalongAudioPath = path.join(root, 'readalong-audio');

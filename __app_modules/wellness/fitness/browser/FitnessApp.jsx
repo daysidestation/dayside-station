@@ -3,7 +3,7 @@ import { PlaybackSurfaceProvider } from '../../../../__capabilities/playback/bro
 import { MantineProvider, Text } from '@mantine/core';
 import '@mantine/core/styles.css';
 import "./FitnessApp.scss";
-import { DaylightAPI, DaylightMediaPath } from "../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI, DaysideMediaPath } from "../../../../frontend/src/lib/api.mjs";
 import useDocumentTitle from "../../../../frontend/src/hooks/useDocumentTitle.js";
 import FitnessMenu from "./nav/FitnessMenu.jsx";
 import FitnessAppLoading from "./nav/FitnessAppLoading.jsx";
@@ -167,7 +167,7 @@ const FitnessApp = () => {
   // also get sessionLog: true (routes their events to the JSONL session file)
   useEffect(() => {
     // Session logging runs at 'info'. Per-component debug can be enabled at
-    // runtime via window.DAYLIGHT_LOG_LEVEL='debug' when investigating.
+    // runtime via window.DAYSIDE_LOG_LEVEL='debug' when investigating.
     configureLogger({ level: 'info', context: { app: 'fitness', sessionLog: true } });
     return () => {
       configureLogger({ level: 'info', context: { sessionLog: false } });
@@ -913,7 +913,7 @@ const FitnessApp = () => {
     if (castHandoffRef.current?.plexId === String(episodeId)) castHandoffRef.current = null;
     try {
       // Fetch episode metadata from API to get labels for governance
-      const response = await DaylightAPI(`api/v1/info/${contentSource}/${episodeId}`);
+      const response = await DaysideAPI(`api/v1/info/${contentSource}/${episodeId}`);
 
       if (!response || response.error) {
         logger.warn('fitness-play-url-no-metadata', { episodeId, error: response?.error });
@@ -925,9 +925,9 @@ const FitnessApp = () => {
           contentSource,
           type: 'episode',
           title: `Episode ${episodeId}`,
-          videoUrl: DaylightMediaPath(`api/v1/play/${contentSource}/${episodeId}`),
+          videoUrl: DaysideMediaPath(`api/v1/play/${contentSource}/${episodeId}`),
           thumbId: episodeId,
-          image: DaylightMediaPath(`api/v1/display/${contentSource}/${episodeId}`),
+          image: DaysideMediaPath(`api/v1/display/${contentSource}/${episodeId}`),
           ...(schoolSegment ? { schoolSegment } : {}),
           ...handoffFields(handoff),
         };
@@ -962,9 +962,9 @@ const FitnessApp = () => {
         title: response.title || `Episode ${episodeId}`,
         grandparentTitle: response.metadata?.grandparentTitle || null,
         parentTitle: response.metadata?.parentTitle || null,
-        videoUrl: response.mediaUrl || DaylightMediaPath(`api/v1/play/${contentSource}/${episodeId}`),
+        videoUrl: response.mediaUrl || DaysideMediaPath(`api/v1/play/${contentSource}/${episodeId}`),
         thumbId: response.metadata?.thumbId || response.thumbId || episodeId,
-        image: response.image || DaylightMediaPath(`api/v1/display/${contentSource}/${episodeId}`),
+        image: response.image || DaysideMediaPath(`api/v1/display/${contentSource}/${episodeId}`),
         labels: response.labels || response.metadata?.labels || [],
         summary: response.metadata?.summary || null,
         duration: Number(response.duration ?? response.metadata?.duration ?? 0) || null,
@@ -1042,8 +1042,8 @@ const FitnessApp = () => {
 
     try {
       const workSessionId = schoolActivity.workSessionId;
-      const plan = await DaylightAPI(`api/v1/fitness/school-attempts/${workSessionId}/plan`);
-      await DaylightAPI(`api/v1/fitness/school-attempts/${workSessionId}/accept`, { learnerId }, 'POST');
+      const plan = await DaysideAPI(`api/v1/fitness/school-attempts/${workSessionId}/plan`);
+      await DaysideAPI(`api/v1/fitness/school-attempts/${workSessionId}/accept`, { learnerId }, 'POST');
       setActiveSchoolAttempt({ ...plan, learnerId });
       // An explicit School launch is already sequence-authorized by School.
       // It must not bounce back to the Plex show browser's ordinary sequential
@@ -1098,7 +1098,7 @@ const FitnessApp = () => {
   };
   const handleSchoolLaunchDecline = async (schoolActivity, { learnerId } = {}) => {
     try {
-      await DaylightAPI(`api/v1/fitness/school-attempts/${schoolActivity.workSessionId}/decline`, { learnerId }, 'POST');
+      await DaysideAPI(`api/v1/fitness/school-attempts/${schoolActivity.workSessionId}/decline`, { learnerId }, 'POST');
     } catch (error) {
       logger.warn('school-fitness-attempt-decline-failed', {
         workSessionId: schoolActivity.workSessionId, learnerId, error: error?.message,
@@ -1115,7 +1115,7 @@ const FitnessApp = () => {
     const attempt = activeSchoolAttemptRef.current;
     if (!attempt?.workSessionId) return false;
     try {
-      const assessed = await DaylightAPI(
+      const assessed = await DaysideAPI(
         `api/v1/fitness/school-attempts/${attempt.workSessionId}/assess`,
         {
           learnerId: attempt.learnerId,
@@ -1341,7 +1341,7 @@ const FitnessApp = () => {
     const fetchFitnessData = async () => {
       try {
         logger.info('fitness-config-request');
-        const response = await DaylightAPI('/api/v1/fitness');
+        const response = await DaysideAPI('/api/v1/fitness');
         
         // Validate response structure
         if (!response || typeof response !== 'object') {
@@ -1395,9 +1395,9 @@ const FitnessApp = () => {
         // Provide the normalized config to provider
         setFitnessConfiguration(response);
         // Fetch menu music track list (non-blocking — silent on failure)
-        DaylightAPI('/api/v1/fitness/menu-music').then(music => {
+        DaysideAPI('/api/v1/fitness/menu-music').then(music => {
           if (!music || !Array.isArray(music.tracks)) return;
-          setMenuMusicTracks(music.tracks.map(t => DaylightMediaPath(t)));
+          setMenuMusicTracks(music.tracks.map(t => DaysideMediaPath(t)));
           if (typeof music.volume === 'number') setMenuMusicVolume(music.volume);
         }).catch(() => {});
         logger.info('fitness-config-loaded', {

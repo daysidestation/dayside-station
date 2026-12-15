@@ -24,7 +24,7 @@ function entitlement({ decision = 'denied', basisState = 'unsatisfied', learnerI
 }
 
 vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(async (path) => (String(path).includes('/economy/') ? h.bank() : h.response)),
+  DaysideAPI: vi.fn(async (path) => (String(path).includes('/economy/') ? h.bank() : h.response)),
 }));
 vi.mock('../../../../../frontend/src/hooks/useWebSocket.js', () => ({
   useWebSocketSubscription: (topic, handler) => {
@@ -40,14 +40,14 @@ vi.mock('../../../../../frontend/src/lib/logging/Logger.js', () => ({
   default: () => ({ child: () => h.log }),
 }));
 
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import useSchoolGameAccess, { completionAllowsGames, activePianoGamesDecision } from './useSchoolGameAccess.js';
 
 beforeEach(() => {
   h.response = entitlement();
   h.bank = () => ({ pass: {}, offers: {} });
   h.stateGatesHandler = null;
-  DaylightAPI.mockClear();
+  DaysideAPI.mockClear();
   h.log.warn.mockClear();
   h.log.info.mockClear();
 });
@@ -88,7 +88,7 @@ describe('useSchoolGameAccess', () => {
     const { result } = renderHook(() => useSchoolGameAccess('kid-one'));
     await waitFor(() => expect(result.current.status).toBe('ready'));
     expect(result.current).toMatchObject({ state: 'incomplete', unlocked: false });
-    expect(DaylightAPI).toHaveBeenCalledWith(expect.stringMatching(
+    expect(DaysideAPI).toHaveBeenCalledWith(expect.stringMatching(
       /^api\/v1\/entitlements\?.*capabilityId=piano\.games.*subjectId=kid-one/,
     ));
   });
@@ -97,18 +97,18 @@ describe('useSchoolGameAccess', () => {
     h.response = entitlement({ decision: 'granted', basisState: 'satisfied', learnerId: 'kid one' });
     const { result } = renderHook(() => useSchoolGameAccess('kid one'));
     await waitFor(() => expect(result.current.unlocked).toBe(true));
-    expect(DaylightAPI).toHaveBeenCalledWith(expect.stringContaining('subjectId=kid+one'));
+    expect(DaysideAPI).toHaveBeenCalledWith(expect.stringContaining('subjectId=kid+one'));
   });
 
   it('keeps Guest locked without asking School for a nonexistent learner', async () => {
     const { result } = renderHook(() => useSchoolGameAccess('guest'));
     await waitFor(() => expect(result.current.status).toBe('locked'));
     expect(result.current).toMatchObject({ state: null, unlocked: false });
-    expect(DaylightAPI).not.toHaveBeenCalled();
+    expect(DaysideAPI).not.toHaveBeenCalled();
   });
 
   it('fails closed when the entitlement read fails', async () => {
-    DaylightAPI.mockRejectedValueOnce(new Error('offline'));
+    DaysideAPI.mockRejectedValueOnce(new Error('offline'));
     const { result } = renderHook(() => useSchoolGameAccess('kid-one'));
     await waitFor(() => expect(result.current.status).toBe('error'));
     expect(result.current.unlocked).toBe(false);
@@ -179,7 +179,7 @@ describe('useSchoolGameAccess for a household member School does not track', () 
     expect(result.current).toMatchObject({ state: 'not_gated', unlocked: true });
     // Not merely unlocked — never asked. There is no question to put to a gate
     // whose subject it does not cover.
-    expect(DaylightAPI).not.toHaveBeenCalled();
+    expect(DaysideAPI).not.toHaveBeenCalled();
   });
 
   it('still gates a learner, and still fails closed on no evidence', async () => {
@@ -241,7 +241,7 @@ describe('useSchoolGameAccess and the early pass', () => {
     pass: { 'piano.games': { passId: pass.state === 'none' ? null : PASS_ID, capUsed: false, ...pass } },
     offers: { 'piano.games': offers },
   });
-  const bankCalls = () => DaylightAPI.mock.calls.filter(([path]) => String(path).includes('/economy/'));
+  const bankCalls = () => DaysideAPI.mock.calls.filter(([path]) => String(path).includes('/economy/'));
 
   it('unlocks with via: "pass" while today\'s pass is active', async () => {
     h.bank = bankWith({ state: 'active', capUsed: true, coin: 'silver', paid: 3, refundWithinMs: 120000 });
@@ -302,7 +302,7 @@ describe('useSchoolGameAccess and the early pass', () => {
   });
 
   it('never consults the pass when the entitlement read failed', async () => {
-    DaylightAPI.mockRejectedValueOnce(new Error('offline'));
+    DaysideAPI.mockRejectedValueOnce(new Error('offline'));
     h.bank = bankWith({ state: 'active' });
     const { result } = renderHook(() => useSchoolGameAccess('kid-one'));
     await waitFor(() => expect(result.current.status).toBe('error'));
@@ -321,8 +321,8 @@ describe('useSchoolGameAccess and the early pass', () => {
 
 describe('useSchoolGameAccess bank cadence', () => {
   const PASS_ID = 'pass:kid-one:2026-08-30';
-  const bankCalls = () => DaylightAPI.mock.calls.filter(([path]) => String(path).includes('/economy/'));
-  const entitlementCalls = () => DaylightAPI.mock.calls.filter(([path]) => String(path).includes('entitlements'));
+  const bankCalls = () => DaysideAPI.mock.calls.filter(([path]) => String(path).includes('/economy/'));
+  const entitlementCalls = () => DaysideAPI.mock.calls.filter(([path]) => String(path).includes('entitlements'));
   const tick = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 
   beforeEach(() => {

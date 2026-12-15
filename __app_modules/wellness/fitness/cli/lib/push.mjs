@@ -262,7 +262,7 @@ async function upload({ tcx, name, session, token }) {
   form.append('data_type', 'tcx');
   form.append('activity_type', 'Workout');
   form.append('name', name);
-  form.append('external_id', `daylight-${session.sessionId}`);
+  form.append('external_id', `dayside-${session.sessionId}`);
 
   console.log(`\nUploading to Strava as "${name}"…`);
   const res = await fetch(`${STRAVA_BASE}/api/v3/uploads`, {

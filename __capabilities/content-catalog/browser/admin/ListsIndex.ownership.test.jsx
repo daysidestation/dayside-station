@@ -3,11 +3,11 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MantineProvider } from '@mantine/core';
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { DaylightAPI } from '../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
 import { resetApiResourceCache } from '../../../../frontend/src/lib/hooks/useApiResource.js';
 import ListsIndex from './ListsIndex.jsx';
 
-vi.mock('../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: vi.fn() }));
+vi.mock('../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn() }));
 
 const menus = '/api/v1/admin/content/lists/menus';
 const watchlists = '/api/v1/admin/content/lists/watchlists';
@@ -32,15 +32,15 @@ async function enterName(name) {
 }
 
 beforeEach(() => {
-  DaylightAPI.mockReset();
+  DaysideAPI.mockReset();
   resetApiResourceCache();
 });
 
 it('keeps watchlist cards when a departed menus read settles', async () => {
   const pending = Promise.withResolvers();
-  DaylightAPI.mockImplementation(path => path === menus ? pending.promise : Promise.resolve(collection('watchlist')));
+  DaysideAPI.mockImplementation(path => path === menus ? pending.promise : Promise.resolve(collection('watchlist')));
   openMenus();
-  await waitFor(() => expect(DaylightAPI).toHaveBeenCalledWith(...get(menus)));
+  await waitFor(() => expect(DaysideAPI).toHaveBeenCalledWith(...get(menus)));
   fireEvent.click(screen.getByText('Browse watchlists'));
   await screen.findByTestId('list-card-watchlist');
   await act(async () => pending.resolve(collection('menu')));
@@ -49,7 +49,7 @@ it('keeps watchlist cards when a departed menus read settles', async () => {
 });
 
 it('closes a committed create and retries a failed refresh with just a GET', async () => {
-  DaylightAPI.mockResolvedValueOnce(collection('existing'))
+  DaysideAPI.mockResolvedValueOnce(collection('existing'))
     .mockResolvedValueOnce(null)
     .mockRejectedValueOnce(Error('Menus unavailable'))
     .mockResolvedValueOnce(collection('new-menu'));
@@ -60,12 +60,12 @@ it('closes a committed create and retries a failed refresh with just a GET', asy
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
   await screen.findByTestId('list-card-new-menu');
-  expect(DaylightAPI.mock.calls).toEqual([get(menus), [menus, { name: 'new-menu' }, 'POST'], get(menus), get(menus)]);
+  expect(DaysideAPI.mock.calls).toEqual([get(menus), [menus, { name: 'new-menu' }, 'POST'], get(menus), get(menus)]);
 });
 
 it('leaves the new route draft intact when a departed create settles', async () => {
   const pending = Promise.withResolvers();
-  DaylightAPI.mockImplementation((path, body, method) => method === 'POST'
+  DaysideAPI.mockImplementation((path, body, method) => method === 'POST'
     ? pending.promise : Promise.resolve(collection(path === menus ? 'menu' : 'watchlist')));
   openMenus();
   await enterName('old draft');
@@ -76,13 +76,13 @@ it('leaves the new route draft intact when a departed create settles', async () 
   await enterName('new draft');
   await act(async () => pending.resolve({ list: 'old draft' }));
   expect(screen.getByTestId('list-name-input')).toHaveValue('new draft');
-  expect(DaylightAPI.mock.calls).toEqual([get(menus), [menus, { name: 'old draft' }, 'POST'], get(watchlists)]);
+  expect(DaysideAPI.mock.calls).toEqual([get(menus), [menus, { name: 'old draft' }, 'POST'], get(watchlists)]);
 });
 
 it('revalidates the current menus reader when an earlier menus visit commits', async () => {
   const pending = Promise.withResolvers();
   let committed = false;
-  DaylightAPI.mockImplementation((path, body, method) => {
+  DaysideAPI.mockImplementation((path, body, method) => {
     if (method === 'POST') return pending.promise;
     return Promise.resolve(collection(path === watchlists ? 'watchlist' : committed ? 'created-menu' : 'original-menu'));
   });
@@ -101,7 +101,7 @@ it('revalidates the current menus reader when an earlier menus visit commits', a
 });
 
 it('keeps a rejected name editable in its create dialog', async () => {
-  DaylightAPI.mockResolvedValueOnce(collection('existing'))
+  DaysideAPI.mockResolvedValueOnce(collection('existing'))
     .mockRejectedValueOnce(Error('Name already taken'));
   openMenus();
   await enterName('existing');
@@ -109,5 +109,5 @@ it('keeps a rejected name editable in its create dialog', async () => {
   await screen.findByText('Name already taken');
   expect(screen.getByTestId('list-name-input')).toHaveValue('existing');
   expect(screen.getByTestId('create-list-submit')).toBeEnabled();
-  expect(DaylightAPI.mock.calls).toEqual([get(menus), [menus, { name: 'existing' }, 'POST']]);
+  expect(DaysideAPI.mock.calls).toEqual([get(menus), [menus, { name: 'existing' }, 'POST']]);
 });

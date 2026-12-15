@@ -6,11 +6,11 @@
 #   docker compose up -d
 #
 # Optional settings go in a `.env` file next to this one:
-#   DAYLIGHT_CHANNEL=stable   stable (default) or beta
-#   DAYLIGHT_PORT=3111        port on the host
+#   DAYSIDE_CHANNEL=stable   stable (default) or beta
+#   DAYSIDE_PORT=3111        port on the host
 #
 # The beta channel is published nightly from main. The stable channel starts
-# with the first stable release; until then set DAYLIGHT_CHANNEL=beta in `.env`,
+# with the first stable release; until then set DAYSIDE_CHANNEL=beta in `.env`,
 # or build the image from a checkout under the same name:
 #
 #   docker build -f tools/docker/Dockerfile -t ghcr.io/daysidestation/daylight-station:beta .
@@ -19,11 +19,11 @@ name: daylight-station
 
 services:
   daylight-station:
-    image: ghcr.io/daysidestation/daylight-station:${DAYLIGHT_CHANNEL:-stable}
+    image: ghcr.io/daysidestation/daylight-station:${DAYSIDE_CHANNEL:-stable}
     container_name: daylight-station
     hostname: daylight-station
     ports:
-      - "${DAYLIGHT_PORT:-3111}:3111"
+      - "${DAYSIDE_PORT:-3111}:3111"
     volumes:
       - ./data:/usr/src/app/data
       - ./media:/usr/src/app/media

@@ -3,7 +3,7 @@
  * Regression coverage for the bug reported 2026-08-14: `barcode-scan-sim.cli.mjs`
  * silently reported `{ ok: true, sections: 0, offers: [], errors: [] }` for a
  * learner (learner4) whose real agenda had exactly one offer, because the CLI never
- * loaded `.env` (so `DAYLIGHT_BASE_PATH` was unset in a plain shell invocation)
+ * loaded `.env` (so `DAYSIDE_BASE_PATH` was unset in a plain shell invocation)
  * and fell back to the Docker-only default `/usr/src/app/data`, which doesn't
  * exist outside the container. Every Yaml adapter downstream treats a missing
  * directory as "an empty shelf, legitimately" (correct FOR THEM — a household
@@ -116,10 +116,10 @@ describe('runBarcodeScanSim — data-dir gate', () => {
     expect(report.errors[0]).toMatch(/no curriculum content found/);
   });
 
-  it('reproduces the exact original bug scenario: no DAYLIGHT_BASE_PATH in the environment must not silently resolve to a nonexistent default', async () => {
+  it('reproduces the exact original bug scenario: no DAYSIDE_BASE_PATH in the environment must not silently resolve to a nonexistent default', async () => {
     // This is the literal repro from the bug report: `node
     // tools/cli/barcode-scan-sim.cli.mjs card learner4` with no --data-dir and no
-    // DAYLIGHT_BASE_PATH exported in the calling shell. Before the fix, this
+    // DAYSIDE_BASE_PATH exported in the calling shell. Before the fix, this
     // fell back to the Docker-only '/usr/src/app/data' default and reported
     // `{ ok: true, sections: 0, offers: [], errors: [] }` on any host where
     // that path doesn't exist. `env: {}` here simulates exactly that shell.

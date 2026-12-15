@@ -68,8 +68,8 @@ vi.mock('../../PianoHeroGame/usePianoHeroGame.js', () => ({
 }));
 // Flashcards reads a per-user preference on mount; keep it off the network.
 vi.mock('../../../../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(async () => ({})),
-  DaylightAPIText: vi.fn(async () => ''),
+  DaysideAPI: vi.fn(async () => ({})),
+  DaysideAPIText: vi.fn(async () => ''),
 }));
 
 const { default: PianoTetris } = await import('../../PianoTetris/PianoTetris.jsx');

@@ -20,7 +20,7 @@ import {AgendaLaunchRefCodec} from '../../../../__app_modules/household/agenda/s
 import {ListMenuProjector} from '../../../../__capabilities/content-catalog/server/list-menu-projector.mjs';
 import {toListItem} from '../../../../__capabilities/content-catalog/server/api/list.mjs';
 import {ParticipantLaunchService,ParticipantConsumerRegistry,hashValue} from '../../../../__capabilities/content-catalog/server/participant-launch.mjs';
-vi.mock('../../../../frontend/src/lib/api.mjs',async original=>({...await original(),DaylightAPI:vi.fn().mockResolvedValue({})}));
+vi.mock('../../../../frontend/src/lib/api.mjs',async original=>({...await original(),DaysideAPI:vi.fn().mockResolvedValue({})}));
 vi.mock('../../../../__app_modules/media/media/browser/menu/PlexMenuRouter.jsx',()=>({PlexMenuRouter:()=>null}));
 vi.mock('../../../../__app_modules/media/media/browser/surround-host.mjs',()=>({default:({children})=>children}));
 vi.mock('../../../../__app_modules/media/media/browser/playback.mjs',()=>({default:()=>null,PlayerOverlayLoading:()=>null}));
@@ -48,7 +48,7 @@ it.each(['root','nested'])('returns a saved activity to its dated preview after 
   const service=new ParticipantLaunchService({registry,providers:[provider],resolveDirectTarget:async({target:t})=>t,logger:{info(){}}});
   const projector=new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec,resolveTarget,catalog,logger:{warn(){}}});
   const adapter=new AgendaContentAdapter({repository:repo,projector,programs,clock:()=>now,resolveHousehold:async()=> 'home',logger:{info(){},warn(){},debug(){}}});
-  const fetcher=async (url,options)=>{expect(options.headers['X-Daylight-Participant-Launch-Version']).toBe('1');const address=decodeURIComponent(url.split('/agenda/')[1]);const menu=await adapter.getList(address,{viewer:{},participantLaunchVersion:1});return {ok:true,json:async()=>({...menu,items:menu.items.map(item=>toListItem(item))})};};
+  const fetcher=async (url,options)=>{expect(options.headers['X-Dayside-Participant-Launch-Version']).toBe('1');const address=decodeURIComponent(url.split('/agenda/')[1]);const menu=await adapter.getList(address,{viewer:{},participantLaunchVersion:1});return {ok:true,json:async()=>({...menu,items:menu.items.map(item=>toListItem(item))})};};
   const client=Object.fromEntries(['inspect','begin'].map(op=>[op,input=>service[op]({...input,viewer:{}})]));
   const browserRegistry=createParticipantBrowserRegistry([{consumer:{id:'neutral',version:1},outputSchema:'neutral-output/v1',previewSchema:'neutral-preview/v1',preview:()=> <p>Neutral preview</p>,mount:({onExit})=><button onClick={()=>{now=new Date('2026-11-24T00:00:00Z');onExit();}}>Roll over and return</button>}]);
   const resolveMenuSource=async id=>({contentId:id,controller:createAgendaMenuController(id,{fetcher})});

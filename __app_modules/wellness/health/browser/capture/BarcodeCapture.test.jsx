@@ -81,7 +81,7 @@ describe('BarcodeCapture over the shared scanner', () => {
 
   it('stops detection when the Android window is hidden', () => {
     wrap(<BarcodeCapture open onClose={() => {}} onDecode={vi.fn()} />);
-    fireEvent(window, new Event('daylight:hidden'));
+    fireEvent(window, new Event('dayside:hidden'));
     expect(scanner.stop).toHaveBeenCalled();
     expect(scanner.args.active).toBe(false);
   });

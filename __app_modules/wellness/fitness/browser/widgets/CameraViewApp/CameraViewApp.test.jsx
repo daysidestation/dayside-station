@@ -10,7 +10,7 @@ vi.mock("../../components/FitnessWebcam.jsx", () => ({
   Webcam: (props) => { webcamSpy(props); return <div data-testid="webcam" />; }
 }));
 
-vi.mock('@/lib/api.mjs', () => ({ DaylightAPI: vi.fn() }));
+vi.mock('@/lib/api.mjs', () => ({ DaysideAPI: vi.fn() }));
 
 vi.mock('@/lib/logging/Logger.js', () => ({
   default: () => ({ child: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn(), sampled: vi.fn() }) })

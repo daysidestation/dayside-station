@@ -86,7 +86,7 @@ describe('trackPolicy owners', () => {
     a.set('show:1', { subtitle: 'off' });
     expect(createTrackPreferenceStore({ namespace: 'dev', storage }).get('show:1')).toEqual({ subtitle: 'off' });
     for (let i = 0; i < 205; i += 1) a.set(`item:${i}`, { subtitle: 'off' });
-    expect(Object.keys(JSON.parse(backing.get('daylight.track-preferences.v1:dev')))).toHaveLength(200);
+    expect(Object.keys(JSON.parse(backing.get('dayside.track-preferences.v1:dev')))).toHaveLength(200);
   });
 
   it('survives storage that throws', () => {

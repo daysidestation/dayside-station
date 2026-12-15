@@ -155,7 +155,7 @@ test('a window that comes back is reported recovered, and normal wakes resume', 
 });
 
 test('a status read that fails is unknown, never missing', async () => {
-  const k = makeKioskService([new Error('timeout'), { ready: false, provider: 'daylight-android', error: 'connect ECONNREFUSED' }, new Error('timeout')]);
+  const k = makeKioskService([new Error('timeout'), { ready: false, provider: 'dayside-android', error: 'connect ECONNREFUSED' }, new Error('timeout')]);
   for (let t = 0; t < 3; t++) { await k.note(); k.advance(9_000); }
   assert.equal(k.events('piano-midi-wake.kiosk-missing').length, 0);
   assert.equal(k.calls.filter((c) => c === 'foreground').length, 0);

@@ -33,14 +33,14 @@ describe('openaiWire.parseRequest', () => {
   it('extracts messages, model, stream, conversation_id', () => {
     const req = {
       body: {
-        model: 'daylight-house', stream: true,
+        model: 'dayside-house', stream: true,
         messages: [{ role: 'user', content: 'hi' }],
         conversation_id: 'conv-1',
       },
     };
     const parsed = openaiWire.parseRequest(req);
     expect(parsed.input).toEqual([{ role: 'user', content: 'hi' }]);
-    expect(parsed.context.model).toBe('daylight-house');
+    expect(parsed.context.model).toBe('dayside-house');
     expect(parsed.context.stream).toBe(true);
     expect(parsed.context.conversationId).toBe('conv-1');
   });
@@ -53,7 +53,7 @@ describe('openaiWire.respondSync', () => {
       output: 'Hi.',
       toolCalls: [],
       usage: { prompt_tokens: 10, completion_tokens: 1, total_tokens: 11 },
-    }, { model: 'daylight-house' });
+    }, { model: 'dayside-house' });
     const { jsonBody } = res._state();
     expect(jsonBody.object).toBe('chat.completion');
     expect(jsonBody.choices[0].message.content).toBe('Hi.');
@@ -77,7 +77,7 @@ describe('openaiWire.respondStream — golden master', () => {
       yield { type: 'finish', reason: 'stop' };
     }
     const res = fakeRes();
-    await openaiWire.respondStream(res, gen(), { model: 'daylight-house', logger: silentLogger });
+    await openaiWire.respondStream(res, gen(), { model: 'dayside-house', logger: silentLogger });
     const blob = redact(res._state().writes.join(''));
     expect(blob).toBe(expected);
   });
@@ -87,7 +87,7 @@ describe('openaiWire.respondStream — invariants', () => {
   it('sets X-Accel-Buffering: no', async () => {
     async function* gen() { yield { type: 'finish', reason: 'stop' }; }
     const res = fakeRes();
-    await openaiWire.respondStream(res, gen(), { model: 'daylight-house' });
+    await openaiWire.respondStream(res, gen(), { model: 'dayside-house' });
     expect(res._state().headers['X-Accel-Buffering']).toBe('no');
   });
 
@@ -99,7 +99,7 @@ describe('openaiWire.respondStream — invariants', () => {
       yield { type: 'finish', reason: 'stop' };
     }
     const res = fakeRes();
-    await openaiWire.respondStream(res, gen(), { model: 'daylight-house' });
+    await openaiWire.respondStream(res, gen(), { model: 'dayside-house' });
     const blob = res._state().writes.join('');
     expect(blob).not.toMatch(/tool-start|tool-end|tool_start|tool_end/);
   });
@@ -107,7 +107,7 @@ describe('openaiWire.respondStream — invariants', () => {
   it('terminates with data: [DONE]\\n\\n', async () => {
     async function* gen() { yield { type: 'finish', reason: 'stop' }; }
     const res = fakeRes();
-    await openaiWire.respondStream(res, gen(), { model: 'daylight-house' });
+    await openaiWire.respondStream(res, gen(), { model: 'dayside-house' });
     const blob = res._state().writes.join('');
     expect(blob.endsWith('data: [DONE]\n\n')).toBe(true);
   });
@@ -118,7 +118,7 @@ describe('openaiWire.respondStream — invariants', () => {
       throw new Error('upstream broke');
     }
     const res = fakeRes();
-    await openaiWire.respondStream(res, gen(), { model: 'daylight-house', logger: silentLogger });
+    await openaiWire.respondStream(res, gen(), { model: 'dayside-house', logger: silentLogger });
     const blob = res._state().writes.join('');
     expect(blob).toMatch(/upstream broke/);
     expect(blob).toMatch(/"finish_reason":"error"/);
@@ -136,7 +136,7 @@ describe('openaiWire.respondStream — invariants', () => {
       }
     }
     const res = fakeRes();
-    const promise = openaiWire.respondStream(res, gen(), { model: 'daylight-house' });
+    const promise = openaiWire.respondStream(res, gen(), { model: 'dayside-house' });
     await new Promise((r) => setTimeout(r, 15));
     res._triggerClose();
     await promise;

@@ -1,5 +1,5 @@
 import { createContext, createElement, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import { usePianoUser } from './PianoUserContext.jsx';
 import { isPersistentUser } from './pianoUser.js';
@@ -70,7 +70,7 @@ function usePianoPresetState() {
     setPersistenceState('saving');
     const run = async () => {
       try {
-        await DaylightAPI(`api/v1/piano/users/${user}/preset`, patch, 'PUT');
+        await DaysideAPI(`api/v1/piano/users/${user}/preset`, patch, 'PUT');
         if (generation === generationRef.current && user === userRef.current && writeId === latestWriteRef.current) setPersistenceState('remembered');
         if (patch.default && generation === generationRef.current && user === userRef.current) lastPersistedRef.current = patch.default;
         logger().info('piano.preset.write', { user, fields: Object.keys(patch), writeId });
@@ -98,7 +98,7 @@ function usePianoPresetState() {
     if (!isPersistentUser(currentUser)) { setHydrationState('guest'); return undefined; }
     setHydrationState('loading');
     let cancelled = false;
-    DaylightAPI(`api/v1/piano/users/${currentUser}/preset`).then((raw) => {
+    DaysideAPI(`api/v1/piano/users/${currentUser}/preset`).then((raw) => {
       if (cancelled || generation !== generationRef.current) return;
       const loadedDefault = sanitizeSoundPreset(raw?.default);
       const favorites = Array.isArray(raw?.favorites) ? raw.favorites.map(sanitizeSoundPreset).filter(Boolean) : [];

@@ -197,9 +197,9 @@ export function totalWorkSteps(groups = []) {
 }
 
 /**
- * Pull the server's rejection out of whatever DaylightAPI threw.
+ * Pull the server's rejection out of whatever DaysideAPI threw.
  *
- * `DaylightAPI` does not surface the parsed body — it throws
+ * `DaysideAPI` does not surface the parsed body — it throws
  * `HTTP 400: Bad Request - {"error":"…","unknownSlugs":["…"]}`, the JSON stringified onto
  * the end of a message. The 400 that matters here NAMES the exercises that do not exist,
  * and showing "HTTP 400: Bad Request" instead of those names would send someone hunting

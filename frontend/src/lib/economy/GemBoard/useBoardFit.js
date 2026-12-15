@@ -28,7 +28,7 @@
  * for a given board shape (`signature`: who and which columns, with their
  * names) and screen size stays until the board closes, the shape changes or
  * the screen is resized. Each measurement is still kept (`localStorage`
- * `daylight.gemBoard.fit.v1`, by signature and screen size), and the next
+ * `dayside.gemBoard.fit.v1`, by signature and screen size), and the next
  * opening starts from it before its first paint, so the outline, the loaded
  * board and the reopened board are one size.
  */
@@ -56,7 +56,7 @@ export const trackSumPx = (tracks) => {
 
 const px = (v) => parseFloat(v) || 0;
 const EMPTY = { fontPx: null, headEm: null, leanEm: null };
-const FIT_KEY = 'daylight.gemBoard.fit.v1';
+const FIT_KEY = 'dayside.gemBoard.fit.v1';
 const screenOf = () => ({ vw: window.innerWidth, vh: window.innerHeight });
 
 /** The fit kept for this board shape on a screen this size, or null. */

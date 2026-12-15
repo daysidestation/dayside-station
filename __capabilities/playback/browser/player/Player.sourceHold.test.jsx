@@ -15,7 +15,7 @@ const resilience = vi.hoisted(() => ({ args: [], overlay: { current: {} } }));
 vi.mock('./components/SinglePlayer.jsx', () => ({
   SinglePlayer: (props) => { frames.push(props); return <div data-testid="single-player-stub" />; },
 }));
-vi.mock('../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: vi.fn(() => Promise.reject(new Error('offline in test'))) }));
+vi.mock('../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn(() => Promise.reject(new Error('offline in test'))) }));
 vi.mock('./hooks/useMediaResilience.js', async (importOriginal) => ({
   ...(await importOriginal()),
   useMediaResilience: (args) => {

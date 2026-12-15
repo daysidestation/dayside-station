@@ -8,7 +8,7 @@
 
 **The domain layer contains timeless business logic that would be true in ANY application using these concepts.**
 
-The Abstraction Test: If your domain logic would work identically in a completely different application (a competitor's fitness app, a different nutrition tracker), it belongs in `2_domains/`. If it's specific to how DaylightStation uses these concepts, it belongs in `3_applications/`.
+The Abstraction Test: If your domain logic would work identically in a completely different application (a competitor's fitness app, a different nutrition tracker), it belongs in `2_domains/`. If it's specific to how DaysideStation uses these concepts, it belongs in `3_applications/`.
 
 | Layer | Contains | Example |
 |-------|----------|---------|

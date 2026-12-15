@@ -8,21 +8,21 @@
 export default {
   // Explicit mappings (checked first)
   domain_mapping: {
-    'daylight.example.com': 'default',
+    'dayside.example.com': 'default',
     'localhost:3111': 'default',
     'localhost:3112': 'default',
     // Add more explicit mappings as needed:
-    // 'daylight-jones.example.com': 'jones',
+    // 'dayside-jones.example.com': 'jones',
     // 'smithfamily.example.com': 'smith',
   },
 
   // Fallback patterns (checked if no explicit match)
   // Uses named capture group (?<household>...) to extract household ID
   patterns: [
-    { regex: '^daylight-(?<household>\\w+)\\.' },
-    // Matches: daylight-jones.example.com → jones
+    { regex: '^dayside-(?<household>\\w+)\\.' },
+    // Matches: dayside-jones.example.com → jones
 
-    { regex: '^(?<household>\\w+)\\.daylight\\.' },
-    // Matches: jones.daylight.example.com → jones
+    { regex: '^(?<household>\\w+)\\.dayside\\.' },
+    // Matches: jones.dayside.example.com → jones
   ],
 };

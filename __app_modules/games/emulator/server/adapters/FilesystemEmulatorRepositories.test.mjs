@@ -29,7 +29,7 @@ describe('filesystem emulator repositories', () => {
   let config;
 
   beforeEach(() => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'daylight-emulator-'));
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'dayside-emulator-'));
     emulationDir = path.join(root, 'emulation');
     engineDir = path.join(emulationDir, '_engine');
     fs.mkdirSync(path.join(emulationDir, 'gb', 'roms'), { recursive: true });

@@ -9,8 +9,8 @@ describe('YamlHouseholdAuthReader', () => {
       getHouseholdAuth: vi.fn((ref) => { calls.push(`get:${ref}`); return { phone: { token: 't' } }; }),
     };
     const reader = new YamlHouseholdAuthReader({ configService });
-    expect(reader.read('daylight-android')).toEqual({ phone: { token: 't' } });
-    expect(calls).toEqual(['refresh:daylight-android', 'get:daylight-android']);
+    expect(reader.read('dayside-android')).toEqual({ phone: { token: 't' } });
+    expect(calls).toEqual(['refresh:dayside-android', 'get:dayside-android']);
   });
 
   it('answers null for an unsafe name, a missing credential or a failing provider', () => {

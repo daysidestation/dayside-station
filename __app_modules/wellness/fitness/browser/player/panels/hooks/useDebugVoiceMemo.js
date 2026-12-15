@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { DaylightAPI } from '@/lib/api.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
 
 const blobToBase64 = (blob) => new Promise((resolve, reject) => {
   const reader = new FileReader();
@@ -45,7 +45,7 @@ const useDebugVoiceMemo = () => {
       setUploading(true);
       const base64 = await blobToBase64(blob);
       const payload = { audioBase64: base64, mimeType: blob.type };
-      const resp = await DaylightAPI('api/v1/fitness/debug/voice-memo', payload, 'POST');
+      const resp = await DaysideAPI('api/v1/fitness/debug/voice-memo', payload, 'POST');
       if (!resp?.ok) {
         throw new Error(resp?.error || 'Upload failed');
       }

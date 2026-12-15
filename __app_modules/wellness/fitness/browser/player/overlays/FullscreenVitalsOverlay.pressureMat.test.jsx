@@ -13,7 +13,7 @@ vi.mock("../../context/FitnessContext.jsx", () => ({
   useFitnessContext: () => mockContext(),
 }));
 vi.mock('@/lib/api.mjs', () => ({
-  DaylightMediaPath: (path) => path,
+  DaysideMediaPath: (path) => path,
 }));
 
 import FullscreenVitalsOverlay from "./FullscreenVitalsOverlay.jsx";

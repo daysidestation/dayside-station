@@ -11,7 +11,7 @@ vi.mock('./hooks/useMediaResilience.js', async original => ({ ...(await original
   state.args = args;
   return { overlayProps: {}, cancelDeadline: () => {}, requestRecovery: () => {} };
 } }));
-vi.mock('../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: vi.fn().mockRejectedValue(new Error('offline')) }));
+vi.mock('../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn().mockRejectedValue(new Error('offline')) }));
 import Player from './Player.jsx';
 import { getPlayerQueueOpRegistry } from './lib/queueOpRegistry.js';
 import { getActionBus } from '../../../../frontend/src/lib/input/ActionBus.js';

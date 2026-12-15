@@ -57,10 +57,10 @@ function parseArgs(argv) {
 }
 
 function defaultMediaDir(useDotenv) {
-  if (process.env.DAYLIGHT_MEDIA_PATH) return process.env.DAYLIGHT_MEDIA_PATH;
-  let base = process.env.DAYLIGHT_BASE_PATH;
+  if (process.env.DAYSIDE_MEDIA_PATH) return process.env.DAYSIDE_MEDIA_PATH;
+  let base = process.env.DAYSIDE_BASE_PATH;
   if (!base && useDotenv && existsSync(join(ROOT, '.env'))) {
-    const m = readFileSync(join(ROOT, '.env'), 'utf8').match(/^DAYLIGHT_BASE_PATH=(.+)$/m);
+    const m = readFileSync(join(ROOT, '.env'), 'utf8').match(/^DAYSIDE_BASE_PATH=(.+)$/m);
     if (m) base = m[1].trim().replace(/^["']|["']$/g, '');
   }
   return base ? join(base, 'media') : null;
@@ -96,7 +96,7 @@ export async function runInstaller(argv, io = { out: console.log, err: console.e
   } catch (e) { io.err(`install:assets: ${e.message}`); return 2; }
 
   const mediaDir = opts.mediaDir || defaultMediaDir(opts.dotenv);
-  if (!mediaDir) { io.err('install:assets: no media dir. Pass --media-dir or set DAYLIGHT_MEDIA_PATH.'); return 2; }
+  if (!mediaDir) { io.err('install:assets: no media dir. Pass --media-dir or set DAYSIDE_MEDIA_PATH.'); return 2; }
 
   if (opts.only) {
     assets = assets.filter((a) => a.id === opts.only);

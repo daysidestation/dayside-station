@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, waitFor, act } from '@testing-library/react';
 
 const apiMock = vi.fn();
-vi.mock('../api.mjs', () => ({ DaylightAPI: (...args) => apiMock(...args) }));
+vi.mock('../api.mjs', () => ({ DaysideAPI: (...args) => apiMock(...args) }));
 
 import { useApiResource, resetApiResourceCache, TRANSIENT_RETRY_DELAYS_MS } from './useApiResource.js';
 

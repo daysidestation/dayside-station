@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
-import { DaylightMediaPath } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideMediaPath } from "../../../../../frontend/src/lib/api.mjs";
 import LoginScreen from "../../../../../frontend/src/modules/Auth/LoginScreen.jsx";
 import GamePlayer from "./GamePlayer.jsx";
 import { standaloneGameHost, deviceIdFromLocation, fleetRequestDevice } from "./gameHost.js";
@@ -80,7 +80,7 @@ function StandaloneShell({ library, viewer, onSelectGame, inputEnabled, onExit, 
   }
   return (
     <div className="game-standalone" data-input={inputEnabled ? '1' : '0'}>
-      {game.coverUrl && <img className="game-standalone__cover" src={DaylightMediaPath(game.coverUrl)} alt="" />}
+      {game.coverUrl && <img className="game-standalone__cover" src={DaysideMediaPath(game.coverUrl)} alt="" />}
       <h1 className="game-standalone__title">{game.title || game.id}</h1>
       {viewer?.userId && <p className="game-standalone__who">Playing as {viewer.userId}</p>}
       <button type="button" className="game-standalone__play" onClick={start} autoFocus>Play</button>

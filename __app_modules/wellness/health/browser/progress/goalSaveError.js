@@ -1,7 +1,7 @@
 /**
  * Turn a goals-save failure into a sentence a person can act on.
  *
- * `DaylightAPI` throws `Error("HTTP 400: Bad Request - {json body}")` — the
+ * `DaysideAPI` throws `Error("HTTP 400: Bad Request - {json body}")` — the
  * whole response body, verbatim, inside the message string. Rendering that
  * directly showed the goals form a line of raw JSON. The fix belongs here, at
  * the one consumer that knows what these codes mean, not in the shared fetch

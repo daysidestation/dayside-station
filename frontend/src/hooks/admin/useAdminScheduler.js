@@ -1,10 +1,10 @@
 import { useState, useCallback, useMemo } from 'react';
-import { DaylightAPI } from '../../lib/api.mjs';
+import { DaysideAPI } from '../../lib/api.mjs';
 import getLogger from '../../lib/logging/Logger.js';
 
 export const ADMIN_SCHEDULER_JOBS_PATH = '/api/v1/admin/scheduler/jobs';
 export const schedulerJobPath = id => `${ADMIN_SCHEDULER_JOBS_PATH}/${encodeURIComponent(id)}`;
-export const triggerSchedulerJob = id => DaylightAPI(`${schedulerJobPath(id)}/run`, {}, 'POST');
+export const triggerSchedulerJob = id => DaysideAPI(`${schedulerJobPath(id)}/run`, {}, 'POST');
 
 /**
  * Hook for managing scheduler jobs via the admin scheduler API.
@@ -20,7 +20,7 @@ export function useAdminScheduler() {
 
   const createJob = useCallback(async (jobData) => {
     try {
-      const result = await DaylightAPI(ADMIN_SCHEDULER_JOBS_PATH, jobData, 'POST');
+      const result = await DaysideAPI(ADMIN_SCHEDULER_JOBS_PATH, jobData, 'POST');
       logger.info('admin.scheduler.job.created', { id: jobData.id });
       return result;
     } catch (err) {

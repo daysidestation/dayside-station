@@ -1,7 +1,7 @@
 /**
  * The Agenda live tests write series, guests and menus. They may only do that
- * on a shadow data tree: a server started with DAYLIGHT_DATA_PATH, no
- * DAYLIGHT_BASE_PATH, and the marker system/config/shadow.yml in that tree. The server says which tree it reads at
+ * on a shadow data tree: a server started with DAYSIDE_DATA_PATH, no
+ * DAYSIDE_BASE_PATH, and the marker system/config/shadow.yml in that tree. The server says which tree it reads at
  * GET /api/v1/admin/content/agendas/_environment; anything but 'shadow' stops
  * the run before the first write.
  */
@@ -10,8 +10,8 @@ export const ENVIRONMENT_PATH = '/api/v1/admin/content/agendas/_environment';
 function refuse(reason) {
   return new Error(
     `Refusing to run the Agenda live tests: ${reason}. `
-    + 'Start one backend from this branch with DAYLIGHT_DATA_PATH set to a marked shadow data tree '
-    + '(system/config/shadow.yml) and DAYLIGHT_BASE_PATH unset (see tests/live/flow/agenda/agendaTest.mjs).',
+    + 'Start one backend from this branch with DAYSIDE_DATA_PATH set to a marked shadow data tree '
+    + '(system/config/shadow.yml) and DAYSIDE_BASE_PATH unset (see tests/live/flow/agenda/agendaTest.mjs).',
   );
 }
 

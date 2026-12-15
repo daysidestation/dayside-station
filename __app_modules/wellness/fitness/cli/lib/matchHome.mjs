@@ -17,7 +17,7 @@ export const spec = {
   summary: 'match stored strava activities against home fitness sessions',
   usage: 'fitness strava match-home [--days=N] [--user=NAME]',
   details: `  --days=N      Days back to scan (default: 90)
-  --user=NAME   User whose strava summary to match (default: DAYLIGHT_USER)
+  --user=NAME   User whose strava summary to match (default: DAYSIDE_USER)
 
 Bare positionals are still accepted for back-compat: match-home [days] [user].`,
 };

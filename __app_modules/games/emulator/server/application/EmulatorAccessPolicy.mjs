@@ -6,7 +6,7 @@
  * A caller is what the auth pipeline already established for the request:
  *
  *   userId    a signed-in person (tokenResolver: Bearer token or the session cookie)
- *   screenId  a declared fleet screen (screenIdentityResolver: `X-Daylight-Device:
+ *   screenId  a declared fleet screen (screenIdentityResolver: `X-Dayside-Device:
  *             fleet:<id>` naming a devices.yml entry, over the house network)
  *
  * Neither is anonymous. The rules, in one place:

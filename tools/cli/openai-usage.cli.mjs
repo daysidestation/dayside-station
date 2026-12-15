@@ -59,7 +59,7 @@
  *   admin key  Only if the app key lacks api.usage.read: `admin_key` in the same
  *              credential, $OPENAI_ADMIN_KEY, or --admin-key-file <path>. It must come
  *              from the app key's org, or the reports describe another account.
- *   dataDir    $DAYLIGHT_BASE_PATH/data (read from .env when unset)
+ *   dataDir    $DAYSIDE_BASE_PATH/data (read from .env when unset)
  *
  * Examples:
  *   node tools/cli/openai-usage.cli.mjs whoami
@@ -261,15 +261,15 @@ export function formatTable(rows, columns) {
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 function dataDir() {
-  let base = process.env.DAYLIGHT_BASE_PATH;
+  let base = process.env.DAYSIDE_BASE_PATH;
   if (!base) {
     const envFile = path.join(REPO_ROOT, '.env');
     if (existsSync(envFile)) {
-      const m = readFileSync(envFile, 'utf8').match(/^DAYLIGHT_BASE_PATH=(.*)$/m);
+      const m = readFileSync(envFile, 'utf8').match(/^DAYSIDE_BASE_PATH=(.*)$/m);
       if (m) base = m[1].trim().replace(/^["']|["']$/g, '');
     }
   }
-  if (!base) throw new Error('DAYLIGHT_BASE_PATH is not set (env or .env)');
+  if (!base) throw new Error('DAYSIDE_BASE_PATH is not set (env or .env)');
   return path.join(base, 'data');
 }
 

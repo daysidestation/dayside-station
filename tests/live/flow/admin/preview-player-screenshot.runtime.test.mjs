@@ -25,6 +25,6 @@ test('screenshot preview button 4 (media/video clip)', async ({ page }) => {
   }, { timeout: 15000 });
 
   await page.waitForTimeout(1000);
-  await page.screenshot({ path: '/private/tmp/claude-501/-Users-kckern-Documents-GitHub-DaylightStation/d0ea338a-9922-427d-b338-4d3f51de3c0e/scratchpad/preview-btn4.png' });
+  await page.screenshot({ path: '/private/tmp/claude-501/-Users-kckern-Documents-GitHub-DaysideStation/d0ea338a-9922-427d-b338-4d3f51de3c0e/scratchpad/preview-btn4.png' });
   console.log('PASS: video clip playing');
 });

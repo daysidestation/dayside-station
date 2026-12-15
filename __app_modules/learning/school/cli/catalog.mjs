@@ -16,7 +16,7 @@ import {createDoNowActionValidators as surfaceValidatorsForCli} from '../../../h
  *   node tools/cli/school.mjs catalog validate [--data-dir <path>] [--render-probe]
  *
  * Flags:
- *   --data-dir <path>  data directory to validate (default: $DAYLIGHT_BASE_PATH/data,
+ *   --data-dir <path>  data directory to validate (default: $DAYSIDE_BASE_PATH/data,
  *                      or /usr/src/app/data inside the container). Reads the tree
  *                      directly, so it also works against a bare fixture catalog
  *                      that has no households/users for ConfigService to load.
@@ -78,7 +78,7 @@ Usage:
   school.mjs catalog validate [--data-dir <path>] [--render-probe]
 
 Flags:
-  --data-dir <path>  data directory to validate (default: $DAYLIGHT_BASE_PATH/data)
+  --data-dir <path>  data directory to validate (default: $DAYSIDE_BASE_PATH/data)
   --render-probe     also measure-pass every valid letter-target document
   --help, -h         show this message
 

@@ -45,7 +45,7 @@ vi.mock("../../../../../__app_modules/media/media/browser/menu.mjs", async () =>
 
 const fetchList = vi.fn();
 vi.mock('../../../lib/api.mjs', () => ({
-  DaylightAPI: (...args) => fetchList(...args),
+  DaysideAPI: (...args) => fetchList(...args),
 }));
 
 const { default: MenuWidget } = await import('./MenuWidget.jsx');

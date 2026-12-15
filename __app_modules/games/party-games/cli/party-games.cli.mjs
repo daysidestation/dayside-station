@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { pathToFileURL } from 'node:url';
 
-const DEFAULT_BASE = process.env.DAYLIGHT_BASE_URL || 'http://localhost:3111';
+const DEFAULT_BASE = process.env.DAYSIDE_BASE_URL || 'http://localhost:3111';
 
 export function parseCliArgs(argv) {
   const flags = { baseUrl: DEFAULT_BASE, json: false, hostMode: null, seed: null, actor: 'host', data: {}, sets: [] };
@@ -106,7 +106,7 @@ Commands:
   url <diagnostic-session-id>               Print the attach URL
 
 Options:
-  --base-url <url>      App URL (default: $DAYLIGHT_BASE_URL or http://localhost:3111)
+  --base-url <url>      App URL (default: $DAYSIDE_BASE_URL or http://localhost:3111)
   --host-mode <mode>    human, computer, or ai-assisted when supported
   --seed <integer>      Deterministic unsigned seed for create
   --actor <id>          Semantic actor for advance (default: host)

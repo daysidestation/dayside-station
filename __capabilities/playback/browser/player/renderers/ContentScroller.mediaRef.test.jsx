@@ -10,7 +10,7 @@ import { getRecentEvents } from '../../../../../frontend/src/lib/logging/Logger.
 
 vi.mock('../../../../../frontend/src/lib/api.mjs', async (importOriginal) => ({
   ...await importOriginal(),
-  DaylightAPI: vi.fn(() => Promise.resolve({})),
+  DaysideAPI: vi.fn(() => Promise.resolve({})),
 }));
 
 const setPlay = (impl) => Object.defineProperty(HTMLMediaElement.prototype, 'play', {

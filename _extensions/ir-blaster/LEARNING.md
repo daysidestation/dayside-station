@@ -54,7 +54,7 @@ Each blaster key = one physical ATOM Lite. With a second Atom Lite on USB:
 
 ```bash
 cd _extensions/ir-blaster/firmware
-node tools/flash.mjs "$DAYLIGHT_BASE_PATH/data/household/hardware/ir-blasters.yml" ceiling-fan
+node tools/flash.mjs "$DAYSIDE_BASE_PATH/data/household/hardware/ir-blasters.yml" ceiling-fan
 ```
 
 It'll join Wi-Fi and come up at `http://ir-ceiling-fan.local` (mDNS) / its DHCP

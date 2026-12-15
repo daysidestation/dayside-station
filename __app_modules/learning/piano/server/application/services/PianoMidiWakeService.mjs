@@ -9,7 +9,7 @@
  *   and touch is not delivered to it. So a manual "Turn off screen" (or an idle
  *   sleep) could strand the tablet dark.
  *
- *   The DaylightStation Android app's midi-bridge capability owns the BLE-MIDI
+ *   The DaysideStation Android app's midi-bridge capability owns the BLE-MIDI
  *   device directly via Android MidiManager in a foreground service, so it keeps
  *   receiving note-ons regardless of display state and fans them out over the
  *   note socket on its control port as `{"type":"note.on"}`. This service is a

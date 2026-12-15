@@ -11,7 +11,7 @@ import { YamlStateGatesStateEngine } from "../../../../__capabilities/state-gate
 // injects those three, which would miss a bug in the real wiring.
 function legacyV1Yaml() {
   return {
-    schema: 'daylight.state-gates-state/v1',
+    schema: 'dayside.state-gates-state/v1',
     projection: {
       schema_version: 1, household_revision: 2, active_policy_candidate: {
         claim_types: { 'household_a.dailyDone': { schema_version: 1 } },
@@ -57,7 +57,7 @@ describe('State Gates JSON migration — real filesystem', () => {
 
     expect(fs.existsSync(jsonPath)).toBe(true);
     const disk = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
-    expect(disk.schema).toBe('daylight.state-gates-state/v2');
+    expect(disk.schema).toBe('dayside.state-gates-state/v2');
     expect(disk.projection.householdRevision).toBe(3);
 
     // The yml is never touched by the engine.

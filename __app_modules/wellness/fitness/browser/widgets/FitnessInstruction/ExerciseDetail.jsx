@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import getLogger from '@/lib/logging/Logger.js';
-import { DaylightAPI, DaylightMediaPath } from '@/lib/api.mjs';
+import { DaysideAPI, DaysideMediaPath } from '@/lib/api.mjs';
 import { humanizeSlug } from "./workoutRunnerDisplay.js";
 import { detailPath } from "./exerciseDetailPath.js";
 import "./ExerciseDetail.scss";
@@ -125,7 +125,7 @@ export default function ExerciseDetail({
     setShowVideo(false);
     logger.debug('fetch-start', { slug, path });
 
-    DaylightAPI(path)
+    DaysideAPI(path)
       .then((res) => {
         if (id !== requestRef.current) {
           logger.debug('fetch-dropped-stale', { slug });
@@ -221,7 +221,7 @@ export default function ExerciseDetail({
                 data-activity-probe="ignore"
                 className="exercise-detail__video"
                 data-testid="exercise-detail-video"
-                src={DaylightMediaPath(video)}
+                src={DaysideMediaPath(video)}
                 controls
                 loop
                 muted
@@ -232,7 +232,7 @@ export default function ExerciseDetail({
               <img
                 className="exercise-detail__gif"
                 data-testid="exercise-detail-gif"
-                src={DaylightMediaPath(record.image)}
+                src={DaysideMediaPath(record.image)}
                 alt={name}
                 decoding="async"
               />
@@ -259,7 +259,7 @@ export default function ExerciseDetail({
                   <img
                     key={still}
                     className="exercise-detail__still"
-                    src={DaylightMediaPath(still)}
+                    src={DaysideMediaPath(still)}
                     alt=""
                     decoding="async"
                   />

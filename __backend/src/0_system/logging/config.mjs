@@ -112,10 +112,10 @@ export function hydrateProcessEnvFromConfigs(baseDir = null) {
   const systemConfig = safeReadYaml(path.join(configDir, 'system.yml'));
   const secretsConfig = safeReadYaml(path.join(configDir, 'config.secrets.yml'));
 
-  // Machine-specific config: DAYLIGHT_ENV > Docker > hostname > legacy fallback
+  // Machine-specific config: DAYSIDE_ENV > Docker > hostname > legacy fallback
   let localConfigFile = null;
-  if (process.env.DAYLIGHT_ENV) {
-    const envFile = `system-local.${process.env.DAYLIGHT_ENV}.yml`;
+  if (process.env.DAYSIDE_ENV) {
+    const envFile = `system-local.${process.env.DAYSIDE_ENV}.yml`;
     if (fileExists(path.join(configDir, envFile))) {
       localConfigFile = envFile;
     }

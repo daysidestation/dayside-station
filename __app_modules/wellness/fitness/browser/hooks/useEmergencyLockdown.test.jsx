@@ -3,8 +3,8 @@ import { renderHook, act, waitFor } from '@testing-library/react';
 
 // Mock the HTTP mechanism.
 vi.mock('@/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(),
-  DaylightMediaPath: (p) => p
+  DaysideAPI: vi.fn(),
+  DaysideMediaPath: (p) => p
 }));
 
 // Mock the websocket singleton. subscribe() returns an unsub fn and records the
@@ -22,7 +22,7 @@ vi.mock('@/services/WebSocketService.js', () => ({
   }
 }));
 
-import { DaylightAPI } from '@/lib/api.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
 import { wsService } from '@/services/WebSocketService.js';
 import { useEmergencyLockdown } from "./useEmergencyLockdown.js";
 
@@ -38,7 +38,7 @@ function setSearch(search) {
 
 describe('useEmergencyLockdown', () => {
   beforeEach(() => {
-    DaylightAPI.mockReset();
+    DaysideAPI.mockReset();
     wsService.subscribe.mockClear();
     wsCallbacks.length = 0;
     setSearch('');
@@ -49,15 +49,15 @@ describe('useEmergencyLockdown', () => {
   });
 
   it('mounts normal when server reports not locked', async () => {
-    DaylightAPI.mockResolvedValue({ locked: false });
+    DaysideAPI.mockResolvedValue({ locked: false });
     const { result } = renderHook(() => useEmergencyLockdown());
     expect(result.current.phase).toBe('normal');
-    await waitFor(() => expect(DaylightAPI).toHaveBeenCalledWith('api/v1/fitness/emergency'));
+    await waitFor(() => expect(DaysideAPI).toHaveBeenCalledWith('api/v1/fitness/emergency'));
     expect(result.current.phase).toBe('normal');
   });
 
   it('mount GET → locked sets phase locked with fields', async () => {
-    DaylightAPI.mockResolvedValue({ locked: true, lockedUntil: 9999999999, lockedBy: 'test-user' });
+    DaysideAPI.mockResolvedValue({ locked: true, lockedUntil: 9999999999, lockedBy: 'test-user' });
     const { result } = renderHook(() => useEmergencyLockdown());
     await waitFor(() => expect(result.current.phase).toBe('locked'));
     expect(result.current.lockedUntil).toBe(9999999999);
@@ -77,21 +77,21 @@ describe('useEmergencyLockdown', () => {
     // Fail-safe default: the ceremony is local-only frontend state (nothing is
     // committed server-side until commit()), so dismissing it must NOT hit the
     // server — an accidental trigger self-heals with a bare local transition.
-    DaylightAPI.mockResolvedValue({ locked: false });
+    DaysideAPI.mockResolvedValue({ locked: false });
     const { result } = renderHook(() => useEmergencyLockdown());
-    await waitFor(() => expect(DaylightAPI).toHaveBeenCalledTimes(1)); // mount GET
+    await waitFor(() => expect(DaysideAPI).toHaveBeenCalledTimes(1)); // mount GET
     act(() => { result.current.triggerCeremony(); });
     expect(result.current.phase).toBe('triggering');
 
-    DaylightAPI.mockClear();
+    DaysideAPI.mockClear();
     act(() => { result.current.dismissCeremony(); });
     expect(result.current.phase).toBe('normal');
-    expect(DaylightAPI).not.toHaveBeenCalled();
+    expect(DaysideAPI).not.toHaveBeenCalled();
   });
 
   it('dismissCeremony() is a no-op from the locked phase (only cancels a pending ceremony)', async () => {
     const future = Math.floor(Date.now() / 1000) + 1800;
-    DaylightAPI.mockResolvedValue({ locked: true, lockedUntil: future, lockedBy: 'test-user' });
+    DaysideAPI.mockResolvedValue({ locked: true, lockedUntil: future, lockedBy: 'test-user' });
     const { result } = renderHook(() => useEmergencyLockdown());
     await waitFor(() => expect(result.current.phase).toBe('locked'));
     act(() => { result.current.dismissCeremony(); });
@@ -99,7 +99,7 @@ describe('useEmergencyLockdown', () => {
   });
 
   it('a fitness.emergency.ceremony broadcast starts the ceremony (normal → triggering)', async () => {
-    DaylightAPI.mockResolvedValue({ locked: false });
+    DaysideAPI.mockResolvedValue({ locked: false });
     const { result } = renderHook(() => useEmergencyLockdown());
     await waitFor(() => expect(result.current.phase).toBe('normal'));
     act(() => { emit({ topic: 'fitness.emergency.ceremony', reason: 'abuse', count: 3, windowSec: 30 }); });
@@ -107,7 +107,7 @@ describe('useEmergencyLockdown', () => {
   });
 
   it('released ws → normal', async () => {
-    DaylightAPI.mockResolvedValue({ locked: true, lockedUntil: 9999999999, lockedBy: 'test-user' });
+    DaysideAPI.mockResolvedValue({ locked: true, lockedUntil: 9999999999, lockedBy: 'test-user' });
     const { result } = renderHook(() => useEmergencyLockdown());
     await waitFor(() => expect(result.current.phase).toBe('locked'));
 
@@ -119,7 +119,7 @@ describe('useEmergencyLockdown', () => {
   });
 
   it('locked ws → locked with fields (cross-device echo)', async () => {
-    DaylightAPI.mockResolvedValue({ locked: false });
+    DaysideAPI.mockResolvedValue({ locked: false });
     const { result } = renderHook(() => useEmergencyLockdown());
     await waitFor(() => expect(wsService.subscribe).toHaveBeenCalled());
 
@@ -132,10 +132,10 @@ describe('useEmergencyLockdown', () => {
 
   it('commit() POST → locked', async () => {
     // mount GET (normal), then commit POST (locked)
-    DaylightAPI.mockResolvedValueOnce({ locked: false })
+    DaysideAPI.mockResolvedValueOnce({ locked: false })
       .mockResolvedValueOnce({ locked: true, lockedUntil: 7777777777, lockedBy: 'test-user' });
     const { result } = renderHook(() => useEmergencyLockdown());
-    await waitFor(() => expect(DaylightAPI).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(DaysideAPI).toHaveBeenCalledTimes(1));
 
     let res;
     await act(async () => {
@@ -144,14 +144,14 @@ describe('useEmergencyLockdown', () => {
     expect(res).toEqual({ locked: true });
     expect(result.current.phase).toBe('locked');
     expect(result.current.lockedUntil).toBe(7777777777);
-    expect(DaylightAPI).toHaveBeenCalledWith('api/v1/fitness/emergency/commit', {}, 'POST');
+    expect(DaysideAPI).toHaveBeenCalledWith('api/v1/fitness/emergency/commit', {}, 'POST');
   });
 
   it('commit() 409 → returns to normal', async () => {
-    DaylightAPI.mockResolvedValueOnce({ locked: false })
+    DaysideAPI.mockResolvedValueOnce({ locked: false })
       .mockRejectedValueOnce(new Error('HTTP 409: no-pending-detection'));
     const { result } = renderHook(() => useEmergencyLockdown());
-    await waitFor(() => expect(DaylightAPI).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(DaysideAPI).toHaveBeenCalledTimes(1));
 
     act(() => { result.current.triggerCeremony(); });
     expect(result.current.phase).toBe('triggering');
@@ -168,7 +168,7 @@ describe('useEmergencyLockdown', () => {
     // expiry timer's delay clamp/overflow to ~0ms and fire immediately, stealing
     // the next mocked response (same hazard the release() test documents below).
     const future = Math.floor(Date.now() / 1000) + 1800;
-    DaylightAPI
+    DaysideAPI
       .mockRejectedValueOnce(new Error('HTTP 409: Conflict')) // commit POST
       .mockResolvedValueOnce({ locked: true, lockedUntil: future, lockedBy: 'abuse-protection' }); // reconcile GET
     const { result } = renderHook(() => useEmergencyLockdown());
@@ -181,7 +181,7 @@ describe('useEmergencyLockdown', () => {
 
   it('commit failure drops to normal when the server is NOT locked', async () => {
     setSearch('?emergency=triggering');
-    DaylightAPI
+    DaysideAPI
       .mockRejectedValueOnce(new Error('HTTP 409: Conflict')) // commit POST
       .mockResolvedValueOnce({ locked: false }); // reconcile GET
     const { result } = renderHook(() => useEmergencyLockdown());
@@ -190,10 +190,10 @@ describe('useEmergencyLockdown', () => {
   });
 
   it('abort() confirmed → normal', async () => {
-    DaylightAPI.mockResolvedValueOnce({ locked: false })
+    DaysideAPI.mockResolvedValueOnce({ locked: false })
       .mockResolvedValueOnce({ confirmed: true });
     const { result } = renderHook(() => useEmergencyLockdown());
-    await waitFor(() => expect(DaylightAPI).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(DaysideAPI).toHaveBeenCalledTimes(1));
 
     act(() => { result.current.triggerCeremony(); });
     expect(result.current.phase).toBe('triggering');
@@ -209,7 +209,7 @@ describe('useEmergencyLockdown', () => {
     // 32-bit range (a far-future epoch like 9999999999 overflows and fires
     // immediately, stealing the next mocked response).
     const future = Math.floor(Date.now() / 1000) + 1800;
-    DaylightAPI.mockResolvedValueOnce({ locked: true, lockedUntil: future, lockedBy: 'test-user' })
+    DaysideAPI.mockResolvedValueOnce({ locked: true, lockedUntil: future, lockedBy: 'test-user' })
       .mockResolvedValueOnce({ released: true });
     const { result } = renderHook(() => useEmergencyLockdown());
     await waitFor(() => expect(result.current.phase).toBe('locked'));
@@ -222,7 +222,7 @@ describe('useEmergencyLockdown', () => {
 
   it('dev URL seam: ?emergency=triggering forces triggering without a GET stomp', async () => {
     setSearch('?emergency=triggering');
-    DaylightAPI.mockResolvedValue({ locked: false });
+    DaysideAPI.mockResolvedValue({ locked: false });
     const { result } = renderHook(() => useEmergencyLockdown());
     expect(result.current.phase).toBe('triggering');
     // GET is skipped under the seam, so it must not flip us back to normal.
@@ -232,14 +232,14 @@ describe('useEmergencyLockdown', () => {
 
   it('dev URL seam: ?emergency=locked forces locked with synthetic window', () => {
     setSearch('?emergency=locked');
-    DaylightAPI.mockResolvedValue({ locked: false });
+    DaysideAPI.mockResolvedValue({ locked: false });
     const { result } = renderHook(() => useEmergencyLockdown());
     expect(result.current.phase).toBe('locked');
     expect(result.current.lockedUntil).toBeGreaterThan(Math.floor(Date.now() / 1000));
   });
 
   it('unsubscribes from ws on unmount', async () => {
-    DaylightAPI.mockResolvedValue({ locked: false });
+    DaysideAPI.mockResolvedValue({ locked: false });
     const { unmount } = renderHook(() => useEmergencyLockdown());
     await waitFor(() => expect(wsCallbacks.length).toBe(1));
     unmount();
@@ -248,17 +248,17 @@ describe('useEmergencyLockdown', () => {
 });
 
 it('a canonical parent stop cannot be cancelled locally or expire automatically', async () => {
-  DaylightAPI.mockResolvedValue({locked:false});
+  DaysideAPI.mockResolvedValue({locked:false});
   const {result}=renderHook(()=>useEmergencyLockdown());
   act(()=>result.current.adoptParentalStop({actorId:'parent',epoch:1}));
-  expect(JSON.parse(localStorage.getItem('daylight.parental-stop'))).toMatchObject({epoch:1});
+  expect(JSON.parse(localStorage.getItem('dayside.parental-stop'))).toMatchObject({epoch:1});
   act(()=>result.current.dismissCeremony());
   expect(result.current.phase).toBe('locked');expect(result.current.lockedUntil).toBeNull();
 });
 it('a failed expiry status check retains a lock', async()=>{
   vi.useFakeTimers();
   try{
-    DaylightAPI.mockResolvedValueOnce({locked:true,lockedUntil:Math.floor(Date.now()/1000)+1}).mockRejectedValue(new Error('offline'));
+    DaysideAPI.mockResolvedValueOnce({locked:true,lockedUntil:Math.floor(Date.now()/1000)+1}).mockRejectedValue(new Error('offline'));
     const {result}=renderHook(()=>useEmergencyLockdown());
     await act(async()=>{await Promise.resolve();});
     await act(async()=>{await vi.advanceTimersByTimeAsync(2000);});
@@ -266,19 +266,19 @@ it('a failed expiry status check retains a lock', async()=>{
   }finally{vi.useRealTimers();}
 });
 it('registers and clears an explicit unlock context before accepting its scan',async()=>{
-  DaylightAPI.mockImplementation(async path=>path==='api/v1/supervision/identity-context'?{contextId:'unlock-context'}:{locked:false,persistent:true});
+  DaysideAPI.mockImplementation(async path=>path==='api/v1/supervision/identity-context'?{contextId:'unlock-context'}:{locked:false,persistent:true});
   const {result}=renderHook(()=>useEmergencyLockdown());
   await waitFor(()=>expect(result.current.supervisionEnabled).toBe(true));
   await act(async()=>{await result.current.beginUnlockContext();});
-  expect(DaylightAPI).toHaveBeenCalledWith('api/v1/supervision/identity-context',{purpose:'unlock'},'POST');
+  expect(DaysideAPI).toHaveBeenCalledWith('api/v1/supervision/identity-context',{purpose:'unlock'},'POST');
   await act(async()=>{await result.current.clearUnlockContext();});
-  expect(DaylightAPI).toHaveBeenCalledWith('api/v1/supervision/identity-context/unlock-context',{},'DELETE');
+  expect(DaysideAPI).toHaveBeenCalledWith('api/v1/supervision/identity-context/unlock-context',{},'DELETE');
 });
 
 
 describe('useEmergencyLockdown read ordering', () => {
   beforeEach(() => {
-    DaylightAPI.mockReset();
+    DaysideAPI.mockReset();
     wsCallbacks.length = 0;
     setSearch('');
   });
@@ -286,9 +286,9 @@ describe('useEmergencyLockdown read ordering', () => {
 
   it('release arrives while the mount GET is in flight -> stays released', async () => {
     let resolveGet;
-    DaylightAPI.mockImplementation(() => new Promise((r) => { resolveGet = r; }));
+    DaysideAPI.mockImplementation(() => new Promise((r) => { resolveGet = r; }));
     const { result } = renderHook(() => useEmergencyLockdown());
-    await waitFor(() => expect(DaylightAPI).toHaveBeenCalled());
+    await waitFor(() => expect(DaysideAPI).toHaveBeenCalled());
     act(() => { emit({ topic: 'fitness.emergency.released', by: 'x', at: 1 }); });
     const future = Math.floor(Date.now() / 1000) + 1800;
     await act(async () => { resolveGet({ locked: true, lockedUntil: future, lockedBy: 'x' }); });
@@ -300,7 +300,7 @@ describe('useEmergencyLockdown read ordering', () => {
     setSearch('?emergency=triggering');
     vi.useFakeTimers();
     const future = Math.floor(Date.now() / 1000) + 1800;
-    DaylightAPI
+    DaysideAPI
       .mockRejectedValueOnce(new Error('network')) // commit POST
       .mockRejectedValueOnce(new Error('network')) // reconcile GET
       .mockRejectedValueOnce(new Error('network')) // retry 1
@@ -318,31 +318,31 @@ describe('useEmergencyLockdown read ordering', () => {
   it('stops retrying on unmount', async () => {
     setSearch('?emergency=triggering');
     vi.useFakeTimers();
-    DaylightAPI.mockRejectedValue(new Error('network'));
+    DaysideAPI.mockRejectedValue(new Error('network'));
     const { result, unmount } = renderHook(() => useEmergencyLockdown());
     await act(async () => { await result.current.commit(); });
-    const calls = DaylightAPI.mock.calls.length;
+    const calls = DaysideAPI.mock.calls.length;
     unmount();
     await act(async () => { await vi.advanceTimersByTimeAsync(20000); });
-    expect(DaylightAPI.mock.calls.length).toBe(calls);
+    expect(DaysideAPI.mock.calls.length).toBe(calls);
   });
 
   it('a rejecting retry after a broadcast settled the state does not reschedule', async () => {
     setSearch('?emergency=triggering');
     vi.useFakeTimers();
     let rejectRetry;
-    DaylightAPI
+    DaysideAPI
       .mockRejectedValueOnce(new Error('network')) // commit POST
       .mockRejectedValueOnce(new Error('network')) // reconcile GET
       .mockImplementationOnce(() => new Promise((_, rej) => { rejectRetry = rej; })); // retry in flight
     const { result } = renderHook(() => useEmergencyLockdown());
     await act(async () => { await result.current.commit(); });
     await act(async () => { await vi.advanceTimersByTimeAsync(3100); });
-    expect(DaylightAPI).toHaveBeenCalledTimes(3);
+    expect(DaysideAPI).toHaveBeenCalledTimes(3);
     act(() => { emit({ topic: 'fitness.emergency.released', by: 'x', at: 1 }); });
     await act(async () => { rejectRetry(new Error('late')); });
     await act(async () => { await vi.advanceTimersByTimeAsync(20000); });
-    expect(DaylightAPI).toHaveBeenCalledTimes(3);
+    expect(DaysideAPI).toHaveBeenCalledTimes(3);
     expect(result.current.phase).toBe('normal');
   });
 });

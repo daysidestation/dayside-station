@@ -15,7 +15,7 @@ CALLS="$HOME/ha_calls"
 STOPS="$HOME/stops"
 
 cat > "$CONFIG_FILE" <<EOF
-{"daylight_station":{"base_url":"http://ds.test"},
+{"dayside_station":{"base_url":"http://ds.test"},
  "devices":[
   {"slot":5,"color":"grey","mac":"AA:BB:CC:00:00:05","name":"speaker","class":"public",
    "ha_entity_id":"switch.test","cast_volume":30,"cast_max_min":90},

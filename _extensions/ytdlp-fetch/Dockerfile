@@ -1,4 +1,4 @@
-# yt-dlp sidecar for DaylightStation's share router: the ytdlp-fetch HTTP
+# yt-dlp sidecar for DaysideStation's share router: the ytdlp-fetch HTTP
 # service (server.mjs) in the VPN container's network namespace, beside the
 # PO-token provider (ytdlp-pot, reached by the bgutil plugin at 127.0.0.1:4416).
 # Node (real binary) for JS challenges; ffmpeg for muxing.

@@ -34,7 +34,7 @@
 // once and is not asked again; an unknown screen is skipped silently; a busy
 // screen or any other error lets a later look try again.
 import { useEffect } from 'react';
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import mediaLog from "../logging/mediaLog.js";
 
 export const PREPARE_DEBOUNCE_MS = 400;
@@ -68,7 +68,7 @@ export function usePrepareStart(item, targetIds) {
       if (unavailable || preparedRecently(key, Date.now())) return;
       prepared.set(key, Date.now());
       const started = Date.now();
-      DaylightAPI(`api/v1/device/${encodeURIComponent(ids[0])}/prepare`, { contentId }, 'POST')
+      DaysideAPI(`api/v1/device/${encodeURIComponent(ids[0])}/prepare`, { contentId }, 'POST')
         .then((res) => {
           // The screen was preparing something else: let a later look ask.
           if (res?.status === 'busy') prepared.delete(key);

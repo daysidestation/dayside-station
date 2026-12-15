@@ -10,7 +10,7 @@
 import { firstMatchingLink, firstYouTubeEmbedId, publishedDate } from '../domain/curatedPage.mjs';
 
 async function defaultFetchText(url) {
-  const response = await fetch(url, { headers: { 'user-agent': 'Mozilla/5.0 (DaylightStation fresh video)' } });
+  const response = await fetch(url, { headers: { 'user-agent': 'Mozilla/5.0 (DaysideStation fresh video)' } });
   if (!response.ok) throw new Error(`HTTP ${response.status} ${url}`);
   return response.text();
 }

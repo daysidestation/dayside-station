@@ -13,7 +13,7 @@ const { EinkPanelService } = await import("./application/eink/EinkPanelService.m
   const einkPanelService = new EinkPanelService({
     panelStore: new DataServiceEinkPanelStore({ dataService }),
     dataSourceGateway: new HttpEinkDataSourceGateway({
-      baseUrl: einkDevices.daylightHostInternal || einkDevices.daylightHost,
+      baseUrl: einkDevices.daysideHostInternal || einkDevices.daysideHost,
       decodeImage: decodeEinkImage,
     }),
     panelRenderer: createEinkPanelRenderer({ fontDir: configService.getPath('font') || `${mediaBasePath}/fonts` }),

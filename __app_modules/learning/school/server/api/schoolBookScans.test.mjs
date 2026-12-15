@@ -54,7 +54,7 @@ describe('book scan HTTP and composition boundary', () => {
   });
 });
 it('content-only kiosk Portal wakes through the broadcast preparation without a false power-control failure', async () => {
-  const configService = { getHouseholdAppConfig: () => ({}), getHouseholdDevices: () => ({ devices: { tablet: { screen_path: '/screen/portal', content_control: { provider: 'daylight-android' } } } }) };
+  const configService = { getHouseholdAppConfig: () => ({}), getHouseholdDevices: () => ({ devices: { tablet: { screen_path: '/screen/portal', content_control: { provider: 'dayside-android' } } } }) };
   const target = resolveBookScanTarget({ configService, getScreenConfig: () => ({ layout: { children: [{ widget: 'school' }] } }) });
   const device = { powerOn: vi.fn(async () => ({ ok: false, error: 'No device control configured' })), prepareForContent: vi.fn(async () => ({ ok: true })) };
   const wake = new WakeScreenForBroadcast({ devices: { get: () => device } });

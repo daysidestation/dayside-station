@@ -21,7 +21,7 @@ const ICON_TTL = 5 * 60 * 1000; // 5 minutes
 const MAX_ICON_CACHE = 200;
 const READABLE_TIMEOUT = 8000;
 const MAX_WORDS = 500;
-const USER_AGENT = 'Mozilla/5.0 (compatible; DaylightStation/1.0)';
+const USER_AGENT = 'Mozilla/5.0 (compatible; DaysideStation/1.0)';
 
 /**
  * Read a page's preview image from its `<head>` meta tags.

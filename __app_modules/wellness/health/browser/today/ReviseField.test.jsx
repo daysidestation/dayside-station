@@ -3,7 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 
 const apiMock = vi.fn();
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: (...args) => apiMock(...args) }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...args) => apiMock(...args) }));
 // The mic is exercised in VoiceCapture's own suite; here it stands in as a plain
 // button so this file tests the revise contract, not getUserMedia.
 vi.mock("../capture/VoiceCapture.jsx", () => ({

@@ -20,7 +20,7 @@ import { PeekContext } from '../../../../../__app_modules/media/media/browser/pe
 // Isolate only actual IO/rendering. Player/ledger, screen handler/registry,
 // ACK publisher/router, remote controller and tray dispatcher all stay real.
 vi.mock('../../../services/WebSocketService.js', () => ({ wsService: { send: vi.fn() } }));
-vi.mock('../../../lib/api.mjs', () => ({ DaylightAPI: vi.fn().mockResolvedValue({ items: [] }) }));
+vi.mock('../../../lib/api.mjs', () => ({ DaysideAPI: vi.fn().mockResolvedValue({ items: [] }) }));
 vi.mock('../../../../../__capabilities/playback/browser/player/components/SinglePlayer.jsx', () => ({ SinglePlayer: () => <div /> }));
 vi.mock('../../../../../__app_modules/media/media/browser/menu.mjs', () => ({ default: () => null }));
 vi.mock('../../../../../__app_modules/media/media/browser/net/ws.js', () => ({ subscribeTopicKind: () => () => {}, parseDeviceTopic: () => null }));

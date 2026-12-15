@@ -10,7 +10,7 @@ vi.mock('../../../../../frontend/src/lib/logging/singleton.js', () => {
   const child = { debug: log('debug'), info: log('info'), warn: log('warn'), error: log('error'), sampled: log('sampled') };
   return { getChildLogger: () => child, default: () => child };
 });
-vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ daylightApiResponse: vi.fn(async () => ({ ok: false, status: 404, json: async () => null })) }));
+vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ daysideApiResponse: vi.fn(async () => ({ ok: false, status: 404, json: async () => null })) }));
 
 // The state machine is tested on its own (shareFileHandoff.test.js); here each attempt is scripted.
 const attempts = [];

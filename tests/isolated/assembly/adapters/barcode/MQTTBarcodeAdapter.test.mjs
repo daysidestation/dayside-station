@@ -14,7 +14,7 @@ describe('MQTTBarcodeAdapter', () => {
   describe('constructor', () => {
     it('reports configured when host is provided', () => {
       const adapter = new MQTTBarcodeAdapter(
-        { host: 'mosquitto', port: 1883, topic: 'daylight/scanner/barcode' },
+        { host: 'mosquitto', port: 1883, topic: 'dayside/scanner/barcode' },
         { knownActions: KNOWN_ACTIONS, logger }
       );
       expect(adapter.isConfigured()).toBe(true);
@@ -22,7 +22,7 @@ describe('MQTTBarcodeAdapter', () => {
 
     it('reports not configured when host is missing', () => {
       const adapter = new MQTTBarcodeAdapter(
-        { host: '', topic: 'daylight/scanner/barcode' },
+        { host: '', topic: 'dayside/scanner/barcode' },
         { knownActions: KNOWN_ACTIONS, logger }
       );
       expect(adapter.isConfigured()).toBe(false);
@@ -33,7 +33,7 @@ describe('MQTTBarcodeAdapter', () => {
     let adapter;
     beforeEach(() => {
       adapter = new MQTTBarcodeAdapter(
-        { host: 'mosquitto', topic: 'daylight/scanner/barcode' },
+        { host: 'mosquitto', topic: 'dayside/scanner/barcode' },
         { knownActions: KNOWN_ACTIONS, logger }
       );
     });

@@ -2,7 +2,7 @@
  * Test Configuration Helper
  *
  * Provides ConfigService instances for tests without touching real config files.
- * Uses DAYLIGHT_DATA_PATH if available, otherwise uses mock config.
+ * Uses DAYSIDE_DATA_PATH if available, otherwise uses mock config.
  */
 
 import {
@@ -16,17 +16,17 @@ import { getDataPath } from '../../_lib/configHelper.mjs';
 
 /**
  * Initialize ConfigService for integration tests.
- * Uses DAYLIGHT_DATA_PATH env var to find real config.
+ * Uses DAYSIDE_DATA_PATH env var to find real config.
  *
  * @returns {Promise<ConfigService>}
- * @throws {Error} If DAYLIGHT_DATA_PATH not set
+ * @throws {Error} If DAYSIDE_DATA_PATH not set
  */
 export async function initTestConfigService() {
   const dataDir = getDataPath();
   if (!dataDir) {
     throw new Error(
       'Could not determine data path. Required for integration tests.\n' +
-      'Ensure .env exists with DAYLIGHT_BASE_PATH or use createMockConfigService() for unit tests.'
+      'Ensure .env exists with DAYSIDE_BASE_PATH or use createMockConfigService() for unit tests.'
     );
   }
 

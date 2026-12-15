@@ -20,7 +20,7 @@
 //
 // Usage:
 //   node tools/gen-config.mjs <path-to>/config/rf-blasters.yml [blaster-id]
-//   DAYLIGHT_RF_CONFIG=<path> node tools/gen-config.mjs [blaster-id]
+//   DAYSIDE_RF_CONFIG=<path> node tools/gen-config.mjs [blaster-id]
 //
 // blaster-id defaults to the first key under `blasters:`.
 // =============================================================================
@@ -66,9 +66,9 @@ const clampU16 = (v, dflt) => {
 };
 
 // ---- main -------------------------------------------------------------------
-const src = process.argv[2] || process.env.DAYLIGHT_RF_CONFIG;
+const src = process.argv[2] || process.env.DAYSIDE_RF_CONFIG;
 if (!src) {
-  console.error('ERROR: pass rf-blasters.yml path, or set DAYLIGHT_RF_CONFIG.');
+  console.error('ERROR: pass rf-blasters.yml path, or set DAYSIDE_RF_CONFIG.');
   process.exit(1);
 }
 

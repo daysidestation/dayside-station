@@ -8,22 +8,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('./components/SinglePlayer.jsx', () => ({
   SinglePlayer: ({ contentId }) => <div data-testid="single-player" data-content-id={contentId} />,
 }));
-vi.mock('../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: vi.fn() }));
+vi.mock('../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn() }));
 
 import Player from './Player.jsx';
-import { DaylightAPI } from '../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
 
-const settingsCalls = () => DaylightAPI.mock.calls.map(([p]) => p).filter((p) => String(p).startsWith('api/v1/playback-settings'));
+const settingsCalls = () => DaysideAPI.mock.calls.map(([p]) => p).filter((p) => String(p).startsWith('api/v1/playback-settings'));
 const answer = (value) => (path) => (String(path).startsWith('api/v1/playback-settings')
   ? Promise.resolve({ context: { collectionKey: 'plex:900' }, settings: { playbackRate: { value, source: 'personClass' } } })
   : Promise.resolve({ items: [] }));
 
 describe('Player: the settings layer sets the speed when nothing else did', () => {
-  beforeEach(() => DaylightAPI.mockReset());
+  beforeEach(() => DaysideAPI.mockReset());
   afterEach(() => cleanup());
 
   it('a Plex item with no rate plays at the resolved speed', async () => {
-    DaylightAPI.mockImplementation(answer(1.5));
+    DaysideAPI.mockImplementation(answer(1.5));
     const ref = createRef();
     render(<Player ref={ref} play={[{ contentId: 'plex:9001', mediaType: 'video', title: 'Lecture' }]} clear={() => {}} />);
     await waitFor(() => expect(ref.current.getPlaybackRate()).toBe(1.5));
@@ -31,7 +31,7 @@ describe('Player: the settings layer sets the speed when nothing else did', () =
   });
 
   it('a hand-off speed wins and the settings layer is not asked', async () => {
-    DaylightAPI.mockImplementation(answer(1.5));
+    DaysideAPI.mockImplementation(answer(1.5));
     const ref = createRef();
     render(<Player ref={ref} play={[{ contentId: 'plex:9002', mediaType: 'video', loadPlaybackRate: 2 }]} clear={() => {}} />);
     await waitFor(() => expect(ref.current.getPlaybackRate()).toBe(2));
@@ -41,7 +41,7 @@ describe('Player: the settings layer sets the speed when nothing else did', () =
   });
 
   it('an item with its own rate, and anything not Plex, are not asked about', async () => {
-    DaylightAPI.mockImplementation(answer(1.5));
+    DaysideAPI.mockImplementation(answer(1.5));
     render(<Player play={[{ contentId: 'plex:9003', mediaType: 'video', playbackRate: 1.25 }]} clear={() => {}} />);
     render(<Player play={[{ contentId: 'files:video/a.mp4', mediaType: 'video' }]} clear={() => {}} />);
     await new Promise((r) => setTimeout(r, 20));
@@ -49,7 +49,7 @@ describe('Player: the settings layer sets the speed when nothing else did', () =
   });
 
   it('no answer leaves the speed at 1', async () => {
-    DaylightAPI.mockImplementation((p) => (String(p).startsWith('api/v1/playback-settings') ? Promise.reject(new Error('offline')) : Promise.resolve({ items: [] })));
+    DaysideAPI.mockImplementation((p) => (String(p).startsWith('api/v1/playback-settings') ? Promise.reject(new Error('offline')) : Promise.resolve({ items: [] })));
     const ref = createRef();
     render(<Player ref={ref} play={[{ contentId: 'plex:9004', mediaType: 'video' }]} clear={() => {}} />);
     await waitFor(() => expect(settingsCalls()).toHaveLength(1));
@@ -59,7 +59,7 @@ describe('Player: the settings layer sets the speed when nothing else did', () =
 
   it('a rate set on the screen before the answer lands is kept', async () => {
     let land;
-    DaylightAPI.mockImplementation((p) => (String(p).startsWith('api/v1/playback-settings')
+    DaysideAPI.mockImplementation((p) => (String(p).startsWith('api/v1/playback-settings')
       ? new Promise((r) => { land = () => r({ settings: { playbackRate: { value: 1.5 } } }); })
       : Promise.resolve({ items: [] })));
     const ref = createRef();
@@ -71,7 +71,7 @@ describe('Player: the settings layer sets the speed when nothing else did', () =
   });
 
   it('after a hand-off speed, the next item of the same collection keeps it (no settings ask)', async () => {
-    DaylightAPI.mockImplementation(answer(1));
+    DaysideAPI.mockImplementation(answer(1));
     const ref = createRef();
     const lecture = (n, extra = {}) => ({ contentId: `plex:95${n}`, mediaType: 'video', grandparentTitle: 'A Course', parentTitle: 'Season 1', ...extra });
     render(<Player ref={ref} play={[lecture(1, { loadPlaybackRate: 2 }), lecture(2)]} clear={() => {}} />);

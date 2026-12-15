@@ -1,5 +1,5 @@
 // bridgeMidiOut.js — route immediate and scheduled MIDI OUT through the piano
-// page bridge of the DaylightStation Android app (`window.daylight.piano.send`)
+// page bridge of the DaysideStation Android app (`window.dayside.piano.send`)
 // instead of the browser's Web MIDI output handle.
 //
 // Why: the Web MIDI output handle is the ONE unverified segment of the MIDI
@@ -10,7 +10,7 @@
 // (no page bridge) every send falls back to Web MIDI.
 
 export function pagePiano() {
-  return typeof window !== 'undefined' ? window.daylight?.piano : null;
+  return typeof window !== 'undefined' ? window.dayside?.piano : null;
 }
 
 let pageVerified = null;

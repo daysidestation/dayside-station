@@ -16,7 +16,7 @@ def main():
         print("ERROR: empty OTA password on stdin", file=sys.stderr)
         return 2
 
-    spec = importlib.util.spec_from_file_location("daylight_espota", espota_path)
+    spec = importlib.util.spec_from_file_location("dayside_espota", espota_path)
     if spec is None or spec.loader is None:
         print(f"ERROR: cannot load {espota_path}", file=sys.stderr)
         return 2

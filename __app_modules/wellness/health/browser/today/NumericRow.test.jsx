@@ -4,7 +4,7 @@ import { MantineProvider } from '@mantine/core';
 import { EntryRow } from "./EntryRow.jsx";
 import { PortionContext, usePortionDraft } from "./usePortionDraft.js";
 const api = vi.fn();
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: (...args) => api(...args) }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...args) => api(...args) }));
 const date = '2026-09-06';
 const food = { uuid: 'a', name: 'Eggs', grams: 100, calories: 200, protein: 20, carbs: 15, fat: 5, version: 1, date };
 function Fixture() {

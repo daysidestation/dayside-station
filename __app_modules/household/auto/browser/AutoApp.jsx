@@ -5,7 +5,7 @@
 //
 // ## Mobile-first, and why this app in particular
 //
-// Every other DaylightStation app is a kiosk surface — a wall display, a TV, a
+// Every other DaysideStation app is a kiosk surface — a wall display, a TV, a
 // tablet bolted to a piano. This one gets used in a driveway, at a shop
 // counter, or in a parts aisle, one-handed, on a phone. So AppChrome's bottom
 // tab bar (thumb reach) IS the mobile layout, and the desktop rail is what it

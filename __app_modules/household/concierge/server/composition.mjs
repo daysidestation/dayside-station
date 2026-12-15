@@ -119,12 +119,12 @@ export async function createConciergeServices(config) {
   }
 
   if (contentQueryService && haGateway) {
-    const dsBaseUrl = devicesConfig?.daylightHostInternal || devicesConfig?.daylightHost;
+    const dsBaseUrl = devicesConfig?.daysideHostInternal || devicesConfig?.daysideHost;
     if (!dsBaseUrl) {
       logger.warn?.('concierge.media.bundle.skipped', {
-        reason: 'no_daylight_host',
-        message: 'devices.yml.daylightHostInternal (or daylightHost) is unset — '
-               + 'MediaBundle not registered. Set daylightHostInternal to the LAN-routable URL '
+        reason: 'no_dayside_host',
+        message: 'devices.yml.daysideHostInternal (or daysideHost) is unset — '
+               + 'MediaBundle not registered. Set daysideHostInternal to the LAN-routable URL '
                + 'where this server is reachable from HA and Voice PE devices.',
       });
     } else {
@@ -197,7 +197,7 @@ export async function createConciergeServices(config) {
       }));
       logger.info?.('concierge.media.bundle.url', {
         ds_base_url: dsBaseUrl,
-        source: devicesConfig?.daylightHostInternal ? 'daylightHostInternal' : 'daylightHost',
+        source: devicesConfig?.daysideHostInternal ? 'daysideHostInternal' : 'daysideHost',
         judge_model: judgeModel ?? null,
       });
     }
@@ -251,7 +251,7 @@ export async function createConciergeServices(config) {
 
   return {
     satelliteRegistry: conciergeSatelliteRegistry,
-    advertisedModels: conciergeConfig?.advertised_models ?? ['daylight-house', 'gpt-4o-mini'],
+    advertisedModels: conciergeConfig?.advertised_models ?? ['dayside-house', 'gpt-4o-mini'],
     carReplyHandler,
   };
 }

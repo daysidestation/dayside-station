@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('../api.mjs', () => ({ DaylightAPI: vi.fn() }));
+vi.mock('../api.mjs', () => ({ DaysideAPI: vi.fn() }));
 vi.mock('../logging/Logger.js', () => {
   const child = () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() });
   const getLogger = () => ({ child, debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() });
@@ -13,15 +13,15 @@ vi.mock('../logging/Logger.js', () => {
   };
 });
 
-import { DaylightAPI } from '../api.mjs';
+import { DaysideAPI } from '../api.mjs';
 import { getRecentEvents, getConfig } from '../logging/Logger.js';
 import { autoReport, resetAutoReportState, AUTO_REPORT_MAX_PER_SESSION } from './autoReport.js';
 
 const oneEvent = (i) => ({ ts: `2026-08-16T18:3${i % 10}:00.000Z`, level: 'warn', event: `e${i}`, data: {} });
 
 beforeEach(() => {
-  DaylightAPI.mockReset();
-  DaylightAPI.mockResolvedValue({ id: 'abc', app: 'piano' });
+  DaysideAPI.mockReset();
+  DaysideAPI.mockResolvedValue({ id: 'abc', app: 'piano' });
   getRecentEvents.mockReset();
   getRecentEvents.mockReturnValue([oneEvent(1), oneEvent(2)]);
   getConfig.mockReset();
@@ -33,8 +33,8 @@ describe('autoReport', () => {
   it('POSTs a feedback submission with no audio and the recent log ring', async () => {
     await autoReport({ app: 'piano', reason: 'stall-detector', detail: { position: 0 } });
 
-    expect(DaylightAPI).toHaveBeenCalledTimes(1);
-    const [path, body, method] = DaylightAPI.mock.calls[0];
+    expect(DaysideAPI).toHaveBeenCalledTimes(1);
+    const [path, body, method] = DaysideAPI.mock.calls[0];
     expect(path).toBe('api/v1/feedback');
     expect(method).toBe('POST');
     expect(body.app).toBe('piano');
@@ -47,7 +47,7 @@ describe('autoReport', () => {
   it('marks the report as machine-filed and carries the reason and detail', async () => {
     await autoReport({ app: 'piano', reason: 'stall-detector', detail: { deviceId: 'piano-tablet', position: 0 } });
 
-    const body = DaylightAPI.mock.calls[0][1];
+    const body = DaysideAPI.mock.calls[0][1];
     expect(body.context.auto).toBe(true);
     expect(body.context.reason).toBe('stall-detector');
     expect(body.context.deviceId).toBe('piano-tablet');
@@ -59,13 +59,13 @@ describe('autoReport', () => {
 
     await autoReport({ reason: 'error-boundary' });
 
-    expect(DaylightAPI.mock.calls[0][1].app).toBe('piano-kiosk');
+    expect(DaysideAPI.mock.calls[0][1].app).toBe('piano-kiosk');
   });
 
   it('files nothing when no app can be resolved', async () => {
     const result = await autoReport({ reason: 'error-boundary' });
 
-    expect(DaylightAPI).not.toHaveBeenCalled();
+    expect(DaysideAPI).not.toHaveBeenCalled();
     expect(result).toBeNull();
   });
 
@@ -77,14 +77,14 @@ describe('autoReport', () => {
       await autoReport({ app: 'piano', reason: 'stall-detector' });
     }
 
-    expect(DaylightAPI).toHaveBeenCalledTimes(1);
+    expect(DaysideAPI).toHaveBeenCalledTimes(1);
   });
 
   it('treats a different reason as a different incident', async () => {
     await autoReport({ app: 'piano', reason: 'stall-detector' });
     await autoReport({ app: 'piano', reason: 'error-boundary' });
 
-    expect(DaylightAPI).toHaveBeenCalledTimes(2);
+    expect(DaysideAPI).toHaveBeenCalledTimes(2);
   });
 
   it('separates incidents by an explicit key', async () => {
@@ -92,7 +92,7 @@ describe('autoReport', () => {
     await autoReport({ app: 'piano', reason: 'error-boundary', dedupeKey: 'VideoPlayer' });
     await autoReport({ app: 'piano', reason: 'error-boundary', dedupeKey: 'GameBoundary' });
 
-    expect(DaylightAPI).toHaveBeenCalledTimes(2);
+    expect(DaysideAPI).toHaveBeenCalledTimes(2);
   });
 
   it('re-files the same incident once its cooldown has elapsed', async () => {
@@ -100,11 +100,11 @@ describe('autoReport', () => {
     try {
       await autoReport({ app: 'piano', reason: 'stall-detector', cooldownMs: 1000 });
       await autoReport({ app: 'piano', reason: 'stall-detector', cooldownMs: 1000 });
-      expect(DaylightAPI).toHaveBeenCalledTimes(1);
+      expect(DaysideAPI).toHaveBeenCalledTimes(1);
 
       vi.advanceTimersByTime(1001);
       await autoReport({ app: 'piano', reason: 'stall-detector', cooldownMs: 1000 });
-      expect(DaylightAPI).toHaveBeenCalledTimes(2);
+      expect(DaysideAPI).toHaveBeenCalledTimes(2);
     } finally { vi.useRealTimers(); }
   });
 
@@ -114,24 +114,24 @@ describe('autoReport', () => {
       await autoReport({ app: 'piano', reason: `reason-${i}` });
     }
 
-    expect(DaylightAPI).toHaveBeenCalledTimes(AUTO_REPORT_MAX_PER_SESSION);
+    expect(DaysideAPI).toHaveBeenCalledTimes(AUTO_REPORT_MAX_PER_SESSION);
   });
 
   // ── Never break the caller ──────────────────────────────────────────────
 
   it('swallows a failed POST — telemetry must not break the surface reporting it', async () => {
-    DaylightAPI.mockRejectedValue(new Error('offline'));
+    DaysideAPI.mockRejectedValue(new Error('offline'));
 
     await expect(autoReport({ app: 'piano', reason: 'stall-detector' })).resolves.toBeNull();
   });
 
   it('does not burn the dedupe slot on a failed POST', async () => {
-    DaylightAPI.mockRejectedValueOnce(new Error('offline'));
+    DaysideAPI.mockRejectedValueOnce(new Error('offline'));
     await autoReport({ app: 'piano', reason: 'stall-detector' });
 
-    DaylightAPI.mockResolvedValue({ id: 'abc' });
+    DaysideAPI.mockResolvedValue({ id: 'abc' });
     await autoReport({ app: 'piano', reason: 'stall-detector' });
 
-    expect(DaylightAPI).toHaveBeenCalledTimes(2);
+    expect(DaysideAPI).toHaveBeenCalledTimes(2);
   });
 });

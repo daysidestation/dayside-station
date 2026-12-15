@@ -1,7 +1,7 @@
 // @vitest-environment node
 // The config's environment split (2026-11-29): JSX specs get the happy-dom
 // environment, every other spec runs in plain Node, and a Node spec opts into a
-// DOM by NAME (`daylight-dom`), which the alias resolves to the same file.
+// DOM by NAME (`dayside-dom`), which the alias resolves to the same file.
 import { test, expect } from 'vitest';
 import path from 'node:path';
 import config from '../../_infrastructure/config/vitest.config.mjs';
@@ -18,7 +18,7 @@ test('every other spec runs in plain Node', () => {
 });
 
 test('the opt-in name resolves to the same DOM environment the JSX project uses', () => {
-  expect(config.resolve.alias['vitest-environment-daylight-dom']).toBe(DOM_ENV);
+  expect(config.resolve.alias['vitest-environment-dayside-dom']).toBe(DOM_ENV);
 });
 
 test('this spec itself runs without a DOM', () => {

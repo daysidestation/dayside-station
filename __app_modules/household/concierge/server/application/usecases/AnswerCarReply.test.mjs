@@ -36,7 +36,7 @@ describe('AnswerCarReply', () => {
       title: 'Dayside Station', body: 'The garage door is closing now.',
       recipient: { username: 'kim', deviceId: 'phone' },
       car: { mode: 'speak', spoken: 'The garage door is closing now.' },
-      presentation: { tag: 'car:daylight' },
+      presentation: { tag: 'car:dayside' },
     });
   });
 

@@ -1,6 +1,6 @@
 import { useMemo, useState, useEffect, useRef } from 'react';
 import { getChildLogger } from '../../../../../frontend/src/lib/logging/singleton.js';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import PianoGameHost from '../game-platform/host/PianoGameHost.jsx';
 import { ActionStaff } from '../game-platform/families/bound-action/ActionStaff.jsx';
 import { useFlashcardGame } from './useFlashcardGame.js';
@@ -70,7 +70,7 @@ export function PianoFlashcards({ activeNotes, gameConfig, onDeactivate, onNoteO
   useEffect(() => {
     if (!isPersistentUser(currentUser) || prefAppliedRef.current) return undefined;
     let cancelled = false;
-    DaylightAPI(`api/v1/piano/users/${currentUser}/preferences`)
+    DaysideAPI(`api/v1/piano/users/${currentUser}/preferences`)
       .then((prefs) => {
         if (cancelled || prefAppliedRef.current) return;
         prefAppliedRef.current = true;
@@ -98,7 +98,7 @@ export function PianoFlashcards({ activeNotes, gameConfig, onDeactivate, onNoteO
     // the preference effect puts them on it. Without this the challenge would
     // land them back on the level they were trying to leave.
     if (isPersistentUser(currentUser) && levels[idx]?.name) {
-      DaylightAPI(
+      DaysideAPI(
         `api/v1/piano/users/${currentUser}/preferences`,
         { flashcardsLevel: levels[idx].name },
         'PUT',

@@ -29,7 +29,7 @@ import { asyncHandler } from '#system/http/middleware/index.mjs';
 import { streamMediaResourceWithRanges } from '#system/http/streamFile.mjs';
 import { quickInputRoute, quickInputPreflight, parseClientFeatures } from '../../../../../__capabilities/quick-input/server/api.mjs';
 
-/** A device id the site's own requests carry (`X-Daylight-Device`), as the screen's note may name it. */
+/** A device id the site's own requests carry (`X-Dayside-Device`), as the screen's note may name it. */
 const ORIGIN_DEVICE_ID = /^(fleet|browser|ephemeral):[A-Za-z0-9._-]{1,96}$/;
 
 /**
@@ -116,7 +116,7 @@ export function createShareRouter({ endpoints, policy, router: shareRouter, targ
     } catch { /* not a URL: maybe plain text below */ }
     if (!url && !plainText) return res.status(400).json({ error: 'bad url' });
     res.set('Cache-Control', 'no-store');
-    const features = parseClientFeatures(req.get('X-Daylight-Share-Features'));
+    const features = parseClientFeatures(req.get('X-Dayside-Share-Features'));
     const preview = url ? await shareRouter.preview(url, { features }) : null;
     if (preview) return res.json(preview);
     // Nothing casts it: what the share sheet offers instead (the default destination), never a refusal.

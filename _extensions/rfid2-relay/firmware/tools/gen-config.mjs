@@ -18,7 +18,7 @@ const otaPassword = String(config.ota?.password || '');
 if (!/^[a-z][a-z0-9-]{1,30}[a-z0-9]$/.test(id)) throw new Error('device.id must be a DNS-safe name');
 if (!ssid || !wifiPassword) throw new Error('provisioning.wifi_ssid and wifi_password are required');
 if (config.ota?.enabled !== true || !otaPassword) throw new Error('authenticated OTA must be enabled with a password');
-const output = process.env.DAYLIGHT_CONFIG_OUT || path.join(here, '..', 'include', 'config.h');
+const output = process.env.DAYSIDE_CONFIG_OUT || path.join(here, '..', 'include', 'config.h');
 const header = `// Generated from private configuration. Do not commit or share this file.\n#pragma once\n#define DEVICE_ID ${JSON.stringify(id)}\n#define WIFI_SSID ${JSON.stringify(ssid)}\n#define WIFI_PASSWORD ${JSON.stringify(wifiPassword)}\n#define OTA_ENABLED 1\n#define OTA_PASSWORD ${JSON.stringify(otaPassword)}\n`;
 writeFileSync(output, header, { mode: 0o600 });
 console.log(`[gen-config] ${id}: private header generated`);

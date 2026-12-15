@@ -475,7 +475,7 @@ def slot_status(device, bt_records=None, bt_ok=False):
     duration = None
     playlist_pos = None
     audio_device = None
-    # New fields (consumed by DaylightStation's SlotStatus value object):
+    # New fields (consumed by DaysideStation's SlotStatus value object):
     volume = None
     playlist_count = None
     paused = False
@@ -577,7 +577,7 @@ def slot_status(device, bt_records=None, bt_ok=False):
         "playlist_pos": playlist_pos,
         "audio_device": audio_device,
         "expected_audio_devices": expected_audio_devices(device.get("mac", "")),
-        # ── New keys (DaylightStation SlotStatus VO consumes them) ──
+        # ── New keys (DaysideStation SlotStatus VO consumes them) ──
         "color": color,
         "bt_connected": connected,
         "paused": paused,

@@ -120,8 +120,8 @@ class MemoryAttempts {
 // existed there. A tool for proving the lifecycle is worth nothing if it only
 // runs on one laptop.
 dotenv.config({ path: join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', '.env') });
-const DEFAULT_DATA = process.env.DAYLIGHT_BASE_PATH
-  ? join(process.env.DAYLIGHT_BASE_PATH, 'data')
+const DEFAULT_DATA = process.env.DAYSIDE_BASE_PATH
+  ? join(process.env.DAYSIDE_BASE_PATH, 'data')
   : null;
 let ARGV = process.argv.slice(2);
 const arg = (name, fallback) => {
@@ -132,7 +132,7 @@ export async function main(argv = process.argv.slice(2)) {
   ARGV = argv;
   const dataDirArg = arg('data-dir', DEFAULT_DATA);
   if (!dataDirArg) {
-    throw new Error('no data dir: pass --data-dir or set DAYLIGHT_BASE_PATH in .env');
+    throw new Error('no data dir: pass --data-dir or set DAYSIDE_BASE_PATH in .env');
   }
   const dataDir = path.resolve(dataDirArg);
 
@@ -150,7 +150,7 @@ export async function main(argv = process.argv.slice(2)) {
   const courseRoot = path.resolve(arg('course-root', path.join(
     dataDir, 'content/school', SUBJECT, COURSE,
   )));
-  const output = path.resolve(arg('out', path.join(os.tmpdir(), `daylight-school-sim-${COURSE}`)));
+  const output = path.resolve(arg('out', path.join(os.tmpdir(), `dayside-school-sim-${COURSE}`)));
   const outcomeMode = arg('outcome', 'pass');
   if (!['pass', 'fail'].includes(outcomeMode)) throw new Error('--outcome must be pass or fail');
   // Self-service is what mints the six-digit panel code beside each QR. Off by
@@ -227,7 +227,7 @@ export async function main(argv = process.argv.slice(2)) {
   }
 
   fs.mkdirSync(output, { recursive: true });
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'daylight-school-sim-state-'));
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'dayside-school-sim-state-'));
   try {
     const configService = {
       getDataDir: () => dataDir,

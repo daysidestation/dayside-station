@@ -1,7 +1,7 @@
 # E-ink Panel Subsystem
 
 The e-ink panel subsystem drives physical e-paper displays as **fully-local clients
-of DaylightStation**. A panel is a low-power, battery-capable ESP32-S3 device with
+of DaysideStation**. A panel is a low-power, battery-capable ESP32-S3 device with
 its radio off most of the time: it wakes on a timer or a button, asks the backend
 "what should I show, and has it changed?", and either draws a freshly rendered image
 or goes straight back to sleep. All layout, data, and scheduling live on the server,

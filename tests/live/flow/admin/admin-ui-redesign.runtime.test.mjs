@@ -49,7 +49,7 @@ test.describe('Admin UI Redesign Verification', () => {
     const brand = sharedPage.locator('.ds-nav-brand');
     await expect(brand).toBeVisible({ timeout: 5000 });
     const brandText = await brand.textContent();
-    expect(brandText).toContain('DAYLIGHT');
+    expect(brandText).toContain('DAYSIDE');
   });
 
   test('active nav item has accent styling', async () => {

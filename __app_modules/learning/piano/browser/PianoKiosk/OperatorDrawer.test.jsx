@@ -10,7 +10,7 @@ const midi = vi.hoisted(() => ({ sendNote: vi.fn(() => true), sendPanic: vi.fn((
 const screenOff = vi.hoisted(() => vi.fn(async () => ({ ok: true })));
 const launchAndroidTarget = vi.hoisted(() => vi.fn());
 const bluetoothState = vi.hoisted(() => ({ ok: true, adapter: { supported: true, enabled: true, discovering: false, name: 'Tablet' }, devices: [], pairing: null, lastError: null, capabilities: { scan: true, pair: true, unpair: true, audio: true, midi: true, pin: true, confirm: false } }));
-const daylightAPI = vi.hoisted(() => vi.fn(async () => ({ ok: true })));
+const daysideAPI = vi.hoisted(() => vi.fn(async () => ({ ok: true })));
 
 vi.mock('./usePianoConnection.js', () => ({ usePianoConnection: () => connection }));
 vi.mock('./PianoMidiContext.jsx', () => ({ usePianoMidi: () => midi }));
@@ -18,7 +18,7 @@ vi.mock('./PianoConfig.jsx', () => ({ usePianoKioskConfig: () => ({ pianoId: 'de
 vi.mock('./usePianoScreenOff.js', () => ({ usePianoScreenOff: () => screenOff }));
 vi.mock('./useScreenControl.js', () => ({ screenOffFailureMessage: () => 'Couldn’t turn off display.' }));
 vi.mock('../../../../../frontend/src/lib/kioskBridge.js', () => ({ launchAndroidTarget }));
-vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: daylightAPI }));
+vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: daysideAPI }));
 vi.mock('./PianoLinkPanel.jsx', () => ({ default: ({ onBack, deviceId }) => <section aria-label="Piano and speaker" data-device={deviceId}><button type="button" onClick={onBack}>Back to maintenance</button></section> }));
 vi.mock('./ClickCalibration.jsx', () => ({ default: ({ onBack }) => <div data-testid="click-calibration"><button type="button" onClick={onBack}>Back</button></div> }));
 vi.mock('./PianoMidiMonitor.jsx', () => ({ default: () => <div data-testid="midi-monitor">MIDI log</div> }));
@@ -31,7 +31,7 @@ const renderDrawer = (props = {}) => render(<><button type="button">opener</butt
 describe('Piano maintenance', () => {
   beforeEach(() => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => bluetoothState })));
-    vi.useFakeTimers(); repairConnection.mockClear(); screenOff.mockClear(); launchAndroidTarget.mockClear(); daylightAPI.mockClear(); midi.sendNote.mockReset().mockReturnValue(true); midi.sendPanic.mockReset().mockReturnValue(true);
+    vi.useFakeTimers(); repairConnection.mockClear(); screenOff.mockClear(); launchAndroidTarget.mockClear(); daysideAPI.mockClear(); midi.sendNote.mockReset().mockReturnValue(true); midi.sendPanic.mockReset().mockReturnValue(true);
     Object.assign(connection.health, { state: 'offline', copy: 'not connected', input: { state: 'down', name: null }, output: { state: 'down', name: null }, bridge: { state: 'unavailable', unavailable: true } });
     Object.assign(connection.repair, { state: 'idle', message: null });
     connection.doctor = null;
@@ -40,7 +40,7 @@ describe('Piano maintenance', () => {
 
   it("logs opening, presses and closing with the doctor, and shows the doctor's advice", async () => {
     const maintenance = vi.fn(() => true);
-    window.daylight = { piano: { maintenance } };
+    window.dayside = { piano: { maintenance } };
     connection.doctor = { verdict: 'piano-off-usb', incidentId: 'abc12345', advice: 'Turn the piano off and on again.' };
     try {
       const { rerender } = renderDrawer();
@@ -49,7 +49,7 @@ describe('Piano maintenance', () => {
       expect(screen.queryByRole('button', { name: 'Repair connection' })).toBeNull();
       rerender(<><button type="button">opener</button><OperatorDrawer open={false} onClose={vi.fn()} /></>);
       expect(maintenance).toHaveBeenCalledWith('closed', {});
-    } finally { delete window.daylight; }
+    } finally { delete window.dayside; }
   });
 
   it('uses a named dialog, one piano and speaker entry in place of Repair connection, and no raw MIDI controls', () => {
@@ -154,7 +154,7 @@ describe('Piano maintenance', () => {
 
   it('test note asks the doctor to re-check, so a working piano closes its incident at once', () => {
     const checkDoctor = vi.fn(() => true);
-    window.daylight = { piano: { maintenance: vi.fn(() => true), checkDoctor } };
+    window.dayside = { piano: { maintenance: vi.fn(() => true), checkDoctor } };
     try {
       connection.health.output = { state: 'up', name: 'Piano' };
       renderDrawer();
@@ -163,12 +163,12 @@ describe('Piano maintenance', () => {
       midi.sendNote.mockReturnValue(false);
       fireEvent.click(screen.getByRole('button', { name: 'Play test note' }));
       expect(checkDoctor).toHaveBeenCalledTimes(1);
-    } finally { delete window.daylight; }
+    } finally { delete window.dayside; }
   });
 
   it('logs Restart piano app to the tablet before the page reloads', () => {
     const maintenance = vi.fn(() => true);
-    window.daylight = { piano: { maintenance } };
+    window.dayside = { piano: { maintenance } };
     const realLocation = window.location;
     const reload = vi.fn();
     Object.defineProperty(window, 'location', { configurable: true, value: { ...realLocation, reload } });
@@ -182,7 +182,7 @@ describe('Piano maintenance', () => {
       expect(maintenance.mock.invocationCallOrder[logged]).toBeLessThan(reload.mock.invocationCallOrder[0]);
     } finally {
       Object.defineProperty(window, 'location', { configurable: true, value: realLocation });
-      delete window.daylight;
+      delete window.dayside;
     }
   });
 
@@ -237,7 +237,7 @@ describe('Piano maintenance', () => {
   });
 
   it('keeps restart and reboot in the danger strip, armed visibly, and surfaces reboot API failure', async () => {
-    daylightAPI.mockRejectedValueOnce(new Error('server offline'));
+    daysideAPI.mockRejectedValueOnce(new Error('server offline'));
     renderDrawer();
     const strip = screen.getByRole('group', { name: 'Recovery' });
     expect(within(strip).getByRole('button', { name: 'Restart piano app' })).toHaveClass('piano-tbtn--danger');
@@ -247,7 +247,7 @@ describe('Piano maintenance', () => {
     const armed = screen.getByRole('button', { name: 'Tap again to reboot tablet' });
     expect(armed).toHaveAttribute('aria-pressed', 'true');
     await act(async () => { fireEvent.click(armed); });
-    expect(daylightAPI).toHaveBeenCalledWith('api/v1/device/tablet-1/reboot', {}, 'POST');
+    expect(daysideAPI).toHaveBeenCalledWith('api/v1/device/tablet-1/reboot', {}, 'POST');
     expect(screen.getByRole('status')).toHaveTextContent('Couldn’t reboot tablet: server offline');
   });
 

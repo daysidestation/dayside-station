@@ -2,7 +2,7 @@ import React from 'react';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import FamilySelector from './FamilySelector.jsx';
-vi.mock('@/lib/api.mjs', () => ({ DaylightAPI: vi.fn(() => Promise.resolve({ users: [] })), DaylightMediaPath: x => x }));
+vi.mock('@/lib/api.mjs', () => ({ DaysideAPI: vi.fn(() => Promise.resolve({ users: [] })), DaysideMediaPath: x => x }));
 afterEach(() => vi.useRealTimers());
 it('uses supplied members and completes the authoritative winner once', () => {
   vi.useFakeTimers(); const done = vi.fn();
@@ -35,8 +35,8 @@ it('announces the result hook only after the wheel has stopped',()=>{
 
 it('keeps supplied members visible when an obsolete bootstrap read fails', async()=>{
  let rejectBootstrap;
- const { DaylightAPI } = await import('@/lib/api.mjs');
- DaylightAPI.mockImplementationOnce(() => new Promise((_, reject) => { rejectBootstrap = reject; }));
+ const { DaysideAPI } = await import('@/lib/api.mjs');
+ DaysideAPI.mockImplementationOnce(() => new Promise((_, reject) => { rejectBootstrap = reject; }));
  const { rerender } = render(<FamilySelector embedded members={undefined}/>);
  expect(screen.getByLabelText('Loading Household members')).toBeInTheDocument();
  rerender(<FamilySelector embedded members={[{id:'a',name:'Alice'},{id:'b',name:'Bob'}]}/>);
@@ -47,8 +47,8 @@ it('keeps supplied members visible when an obsolete bootstrap read fails', async
 });
 
 it('offers retry when the roster endpoint returns an empty successful response', async()=>{
- const { DaylightAPI } = await import('@/lib/api.mjs');
- DaylightAPI.mockImplementationOnce(() => Promise.resolve(null))
+ const { DaysideAPI } = await import('@/lib/api.mjs');
+ DaysideAPI.mockImplementationOnce(() => Promise.resolve(null))
   .mockImplementationOnce(() => Promise.resolve({ users: [{id:'a',name:'Alice'}] }));
  const { findByRole, queryByRole, container } = render(<FamilySelector embedded/>);
  const retry = await findByRole('button', { name:'Retry' });

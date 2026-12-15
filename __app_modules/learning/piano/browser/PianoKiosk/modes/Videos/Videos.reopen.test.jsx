@@ -6,7 +6,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route, useSearchParams } from 'react-router-dom';
 import { LecturePlayerRoute } from './Videos.jsx';
 const api = vi.hoisted(() => vi.fn(async () => ({})));
-vi.mock('../../../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: (...a) => api(...a) }));
+vi.mock('../../../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: (...a) => api(...a) }));
 vi.mock('./LessonDrill.jsx', () => ({ default: (props) => (
   <div data-testid="lesson-drill">
     <button type="button" onClick={() => props.onRepPassed?.(1)}>rep</button>

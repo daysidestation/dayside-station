@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import {it,expect,vi} from 'vitest';
 import {renderHook,act} from '@testing-library/react';
 import {useInputStall} from './useInputStall.js';

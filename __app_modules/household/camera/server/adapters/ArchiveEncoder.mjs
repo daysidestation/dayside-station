@@ -308,7 +308,7 @@ export async function writeSheetMetadata({ filePath, dateTaken, description, yam
     '-overwrite_original',
     `-DateTimeOriginal=${exifTimestamp(dateTaken)}`,
     `-CreateDate=${exifTimestamp(dateTaken)}`,
-    '-Software=DaylightStation camera-archive',
+    '-Software=DaysideStation camera-archive',
   ];
   if (description) args.push(`-ImageDescription=${description}`);
   if (yaml) args.push(`-UserComment=${yaml}`);

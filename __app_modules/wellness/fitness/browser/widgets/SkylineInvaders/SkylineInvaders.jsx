@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import getLogger from '@/lib/logging/Logger.js';
-import { DaylightImagePath, DaylightMediaPath } from '@/lib/api.mjs';
+import { DaysideImagePath, DaysideMediaPath } from '@/lib/api.mjs';
 import { useFitnessContext } from '../../context/FitnessContext.jsx';
 import { PoseProvider } from '../../context/PoseContext.jsx';
 import { useIdentity } from '../../identity/useIdentity.js';
@@ -85,7 +85,7 @@ const POSE_CONFIG = Object.freeze({
   ...(INVADERS_TUNABLES.poseBackend ? { backend: INVADERS_TUNABLES.poseBackend } : {}),
 });
 
-const mediaUrl = (path) => DaylightMediaPath(`/media/${path}`);
+const mediaUrl = (path) => DaysideMediaPath(`/media/${path}`);
 /** A method by name: its aim gesture's label. */
 const methodLabel = (method) => GESTURE_INFO[method]?.label || '';
 // The shell may use real randomness; the engine may not. The seed is saved
@@ -872,7 +872,7 @@ function SkylineInvadersGame({ onClose }) {
   const nextLevel = record?.run.status === 'completed'
     ? levels.slice(levels.findIndex((item) => item.id === record.run.level_id) + 1).find((item) => riderWorld?.levels?.find((entry) => entry.id === item.id)?.status !== 'locked') || null
     : null;
-  const avatarOf = (id) => DaylightImagePath(`users/${id}`);
+  const avatarOf = (id) => DaysideImagePath(`users/${id}`);
   const rosterPerson = people.length ? { ...people[((rosterIndex % people.length) + people.length) % people.length] } : null;
   if (rosterPerson) rosterPerson.avatarSrc = avatarOf(rosterPerson.id);
   const view = {

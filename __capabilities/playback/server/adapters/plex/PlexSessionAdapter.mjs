@@ -1,5 +1,5 @@
 /**
- * PlexSessionAdapter — makes a DaylightStation surface a real Plex client.
+ * PlexSessionAdapter — makes a DaysideStation surface a real Plex client.
  *
  * Anti-corruption layer: domain terms in (an identity, a session), Plex wire
  * format out. Nothing above this file knows that Plex spells a heartbeat

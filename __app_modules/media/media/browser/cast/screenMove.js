@@ -18,7 +18,7 @@
 // already stopped it (`transport stop`, intent "move"), so the intent sends
 // nothing more: its send is a no-op ack. A second stop would be a second
 // command and a second note ("Stopped by …" after "Moved by …").
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { createMoveRequest, executeMove } from "./movePlayback.js";
 import { createLocalMoveDestination } from './localMoveDestination.js';
 import { createRemoteMoveDestination } from "./remoteMoveDestination.js";
@@ -49,7 +49,7 @@ const ADOPT_OBSERVE_MS = 45_000;
  * the same item (fresh state) — positive evidence, never the HTTP result
  * alone.
  */
-export function createLoadAdoptDestination({ deviceId, fleetStore, http = DaylightAPI, observeMs = ADOPT_OBSERVE_MS }) {
+export function createLoadAdoptDestination({ deviceId, fleetStore, http = DaysideAPI, observeMs = ADOPT_OBSERVE_MS }) {
   return {
     async adopt(request) {
       const contentId = request.snapshot?.currentItem?.contentId;
@@ -101,7 +101,7 @@ export function createLoadAdoptDestination({ deviceId, fleetStore, http = Daylig
  * session's container from its current item, and is given the speaker's own
  * connect window to report playing.
  */
-export function createScreenMoveDestination({ deviceId, fleetStore, http = DaylightAPI }) {
+export function createScreenMoveDestination({ deviceId, fleetStore, http = DaysideAPI }) {
   const speaker = isHubSpeaker(deviceId);
   const handoff = createRemoteMoveDestination({ deviceId, http });
   const viaLoad = createLoadAdoptDestination({
@@ -163,7 +163,7 @@ export function showSourceStopping({ intentStore, sourceId, fleetStore }) {
  */
 export async function moveScreenPlayback({
   sourceId, destinationId, fleetStore, localController = null, origin = null,
-  http = DaylightAPI, operationId = uuid(), now = () => Date.now(),
+  http = DaysideAPI, operationId = uuid(), now = () => Date.now(),
   destination: destinationOverride = null, intentStore = null,
 }) {
   const entry = fleetStore?.getEntry?.(sourceId);

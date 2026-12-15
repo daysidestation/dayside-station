@@ -696,7 +696,7 @@ School→Piano gate is `piano.games` on `school.day-complete` with `interval` pe
 `school-day:YYYY-MM-DD` (`installedStateGatesPolicy.mjs`).
 
 ```yaml
-schema: daylight.state-gates-policy/v1
+schema: dayside.state-gates-policy/v1
 
 publishers:
   school:
@@ -1005,7 +1005,7 @@ Exact file splitting is an adapter decision, but the stored semantics are fixed:
 - ordered, bounded transition/publication records.
 
 The first FileIO implementation uses one `current.json` envelope (schema
-`daylight.state-gates-state/v2`; YAML v1 before 2026-09-25, migrated on first read) so
+`dayside.state-gates-state/v2`; YAML v1 before 2026-09-25, migrated on first read) so
 graph activation, projection replacement, and insertion of the corresponding
 transition/outbox batch are one atomic save. The two repository adapters receive the
 same internal state engine from composition and expose different application ports over
@@ -1163,7 +1163,7 @@ delivery and never the source of truth.
 Each publication envelope contains:
 
 ```text
-schema: daylight.state-gates-event/v1
+schema: dayside.state-gates-event/v1
 transitionId
 householdRevision
 occurredAt

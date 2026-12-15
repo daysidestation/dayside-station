@@ -9,7 +9,7 @@ let statusAnswer = null;
 let pollAnswer = () => ({ state: 'pending' });
 const baseStatus = () => ({ parents: ['parent_1'], configured: true, idleMs: 300_000, lockedOutUntil: null, lockedOutForMs: 0, phones: { parent_1: 'ready' }, unlock: null, asks: [] });
 vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(async (path, body, method) => {
+  DaysideAPI: vi.fn(async (path, body, method) => {
     calls.push({ path, body, method });
     if (path === 'api/v1/piano/users') return { users: [{ id: 'parent_1', name: 'Pat', schoolLearner: false }, { id: 'child_1', name: 'Kid', schoolLearner: true }] };
     if (path === 'api/v1/state-gates/parent-unlock' && method === 'POST') return codeAnswer(body);

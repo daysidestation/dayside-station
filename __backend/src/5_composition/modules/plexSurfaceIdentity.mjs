@@ -35,9 +35,9 @@
 import { PlexClientIdentity } from "../../../../__app_modules/media/media/server/domain/value-objects/PlexClientIdentity.mjs";
 
 /** Shared identity for callers that carry no stable per-browser token. */
-export const WEB_CLIENT_IDENTIFIER = 'daylight-web';
-export const WEB_DEVICE_NAME = 'DaylightStation Web';
-const WEB_PRODUCT = 'DaylightStation';
+export const WEB_CLIENT_IDENTIFIER = 'dayside-web';
+export const WEB_DEVICE_NAME = 'DaysideStation Web';
+const WEB_PRODUCT = 'DaysideStation';
 const WEB_VERSION = '1.0';
 const WEB_PLATFORM = 'Linux';
 

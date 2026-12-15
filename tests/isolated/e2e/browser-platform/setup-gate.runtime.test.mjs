@@ -218,7 +218,7 @@ test('Admin keeps malformed claim context out of the credential form', async ({ 
   await expect(signIn).toHaveCount(0);
   await expect(claim).toHaveCount(0);
   await retry.press('Enter');
-  await expect(page.getByRole('heading', { name: 'DaylightStation', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'DaysideStation', exact: true })).toBeVisible();
   await expect(signIn).toBeVisible();
   expect(reads).toBe(2);
 });

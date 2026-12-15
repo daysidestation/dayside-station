@@ -147,7 +147,7 @@ State is stored at:
 data/household[-{hid}]/state-gates/current.json
 ```
 
-The envelope schema is `daylight.state-gates-state/v2`: compact JSON with camelCase
+The envelope schema is `dayside.state-gates-state/v2`: compact JSON with camelCase
 keys, and the same contents list:
 
 - current projection;

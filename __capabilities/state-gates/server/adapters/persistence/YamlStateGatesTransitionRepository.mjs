@@ -5,7 +5,7 @@ export class YamlStateGatesTransitionRepository extends IStateGatesTransitionRep
   constructor({ engine }) { super(); this.#engine = engine; }
   async replayAfter(householdId, revision, limit) {
     const page = await this.#engine.replayAfter(householdId, revision, limit);
-    return { ...page, events: page.events.map(event => ({ schema: 'daylight.state-gates-event/v1', ...event })) };
+    return { ...page, events: page.events.map(event => ({ schema: 'dayside.state-gates-event/v1', ...event })) };
   }
   async oldestAvailableRevision(householdId) { return this.#engine.oldestAvailableRevision(householdId); }
   async pending(householdId) { return this.#engine.pending(householdId); }

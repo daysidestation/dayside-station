@@ -12,7 +12,7 @@
  *
  * `device` is the human-facing name — "Living Room TV" — and is what a viewer
  * sees as the player on the Plex dashboard. `product` is the application
- * ("DaylightStation"). Real Plex clients keep these distinct (name "Android" /
+ * ("DaysideStation"). Real Plex clients keep these distinct (name "Android" /
  * product "Plexamp"), and so do we.
  *
  * Deliberately knows NOTHING about HTTP. The `X-Plex-*` header spelling is Plex
@@ -50,7 +50,7 @@ export class PlexClientIdentity {
   /**
    * @param {object} props
    * @param {string} props.clientIdentifier - permanent, declared in devices.yml
-   * @param {string} props.product - the application name, e.g. "DaylightStation"
+   * @param {string} props.product - the application name, e.g. "DaysideStation"
    * @param {string} [props.version] - application version
    * @param {string} [props.platform] - drives which stock icon Plex renders
    * @param {string} [props.device] - human-facing name, e.g. "Living Room TV"

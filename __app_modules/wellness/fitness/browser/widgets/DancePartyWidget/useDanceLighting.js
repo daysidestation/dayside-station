@@ -1,5 +1,5 @@
 import { useEffect, useCallback, useState } from 'react';
-import { DaylightAPI } from '@/lib/api.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
 import getLogger from '@/lib/logging/Logger.js';
 
 let _logger;
@@ -9,7 +9,7 @@ function logger() {
 }
 
 const post = (action) =>
-  DaylightAPI(`api/v1/fitness/dance/${action}`, {}, 'POST')
+  DaysideAPI(`api/v1/fitness/dance/${action}`, {}, 'POST')
     .catch((err) => logger().warn('fitness.dance.lighting.post_failed', { action, message: err?.message ?? null }));
 
 /**

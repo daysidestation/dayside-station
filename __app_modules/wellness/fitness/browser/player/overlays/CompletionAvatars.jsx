@@ -1,8 +1,8 @@
 import React, { useMemo } from 'react';
 import PropTypes from 'prop-types';
-import { DaylightMediaPath } from '@/lib/api.mjs';
+import { DaysideMediaPath } from '@/lib/api.mjs';
 
-const FALLBACK_AVATAR = DaylightMediaPath('/static/img/users/user');
+const FALLBACK_AVATAR = DaysideMediaPath('/static/img/users/user');
 const DEFAULT_RING = 'rgba(34, 197, 94, 0.9)';
 
 const normalizeCount = (value) => (Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0);

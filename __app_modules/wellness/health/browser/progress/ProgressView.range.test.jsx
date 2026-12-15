@@ -5,7 +5,7 @@ import { MantineProvider } from '@mantine/core';
 // Stub the chart renderer so these tests can exercise the real Progress view
 // and its resource reads without requiring a browser layout engine.
 const apiMock = vi.fn();
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: (...a) => apiMock(...a) }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...a) => apiMock(...a) }));
 vi.mock('highcharts', () => ({ default: {} }));
 vi.mock('highcharts-react-official', () => ({ default: () => <div data-testid="hc" /> }));
 

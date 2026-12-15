@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/lib/ui/Button.jsx';
 import CoinIcon from '@/lib/icons/CoinIcon.jsx';
 import GemIcon from '@/lib/icons/GemIcon.jsx';
-import { DaylightMediaPath } from '@/lib/api.mjs';
+import { DaysideMediaPath } from '@/lib/api.mjs';
 
 /** A person's photo; initials only if the photo will not load. */
 export function Face({ id, name, size = 'md' }) {
@@ -18,7 +18,7 @@ export function Face({ id, name, size = 'md' }) {
   return (
     <span className={`bank-face bank-face--${size}`} data-person={id}>
       <span className="bank-face__initials" aria-label={broken || !id ? label : undefined} aria-hidden={broken || !id ? undefined : 'true'}>{initials}</span>
-      {!broken && id && <img src={DaylightMediaPath(`/static/img/users/${id}`)} alt={label} onError={() => setBroken(true)} />}
+      {!broken && id && <img src={DaysideMediaPath(`/static/img/users/${id}`)} alt={label} onError={() => setBroken(true)} />}
     </span>
   );
 }

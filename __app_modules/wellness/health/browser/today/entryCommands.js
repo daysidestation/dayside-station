@@ -1,10 +1,10 @@
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 
 export const entryId = row => row.uuid || row.id;
 export const entryVersions = row => Object.fromEntries([row, ...(row.kind === 'group' ? row.children || [] : [])]
   .map(item => [entryId(item), item.version ?? 1]));
 
-export function updateEntry(row, changes, operationId, api = DaylightAPI) {
+export function updateEntry(row, changes, operationId, api = DaysideAPI) {
   return api(`api/v1/health/nutrilist/${entryId(row)}`, {
     ...changes, operationId, expectedVersion: row.version ?? 1, expectedVersions: entryVersions(row),
   }, 'PUT');
@@ -52,7 +52,7 @@ export function deleteConfirmBody(row) {
  * sheet's Delete produce identical results — they used to be two call sites with
  * two different contracts for one action.
  */
-export async function deleteEntry(row, api = DaylightAPI) {
+export async function deleteEntry(row, api = DaysideAPI) {
   const id = entryId(row);
   const result = await api(`api/v1/health/nutrilist/${id}`, {}, 'DELETE');
   return { entryIds: result.affectedIds || [id], label: entryLabel(row) };

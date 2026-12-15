@@ -57,10 +57,10 @@ vi.mock("../logging/mediaLog.js", () => {
 });
 
 vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({
-  DaylightAPI: vi.fn(),
+  DaysideAPI: vi.fn(),
 }));
 
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import mediaLog from "../logging/mediaLog.js";
 import { DispatchTargetPicker } from "./DispatchTargetPicker.jsx";
 import { habitsStore } from "../habits/mediaHabits.js";
@@ -477,14 +477,14 @@ describe('DispatchTargetPicker — several screens (PLACE.4a)', () => {
 
     expect(screen.getByTestId('picker-drift-warning')).toHaveTextContent('neighbouring rooms (Den and Living Room)');
     expect(screen.getByTestId('picker-device-den-speaker')).toHaveAttribute('aria-pressed', 'true');
-    expect(DaylightAPI).not.toHaveBeenCalled();
+    expect(DaysideAPI).not.toHaveBeenCalled();
   });
 });
 
 describe('DispatchTargetPicker — only the screens that can take it, the usual one first', () => {
   beforeEach(() => {
     fleetDevices = [
-      { id: 'livingroom-tv', name: 'Living Room TV', type: 'shield-tv', content_control: { provider: 'daylight-android' } },
+      { id: 'livingroom-tv', name: 'Living Room TV', type: 'shield-tv', content_control: { provider: 'dayside-android' } },
       { id: 'speaker-red', name: 'Red Headset', type: 'speaker', fleet: true },
       { id: 'garage-tv', name: 'Garage Gym TV', type: 'linux-pc', fleet: true },
       { id: 'office-tv', name: 'Office Screen', type: 'linux-pc', content_control: { type: 'websocket' } },

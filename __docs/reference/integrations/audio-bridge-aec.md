@@ -316,7 +316,7 @@ adb shell dumpsys media.camera | grep -A 40 "availableStreamConfigurations"
 
 ### Verifying AEC is active
 
-In browser console, set `window.DAYLIGHT_LOG_LEVEL = 'debug'` and look for:
+In browser console, set `window.DAYSIDE_LOG_LEVEL = 'debug'` and look for:
 
 1. `bridge-aec-status` with `status: 'ready'` — WASM loaded on main thread, Speex initialized
 2. `bridge-connected` with `aec: 'ready'` — Bridge pipeline ready with AEC

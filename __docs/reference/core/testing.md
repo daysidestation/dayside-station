@@ -48,7 +48,7 @@ specs was the largest single cost of a sweep. A `.js`/`.mjs` spec that needs a D
 with
 
 ```js
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 ```
 
 which an alias in the config resolves to the same happy-dom environment (vitest

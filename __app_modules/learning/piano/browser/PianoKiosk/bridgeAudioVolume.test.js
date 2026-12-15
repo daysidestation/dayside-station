@@ -1,9 +1,9 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { checkBridgeMediaVolume } from './bridgeAudioVolume.js';
 
-const tool = (body) => { const checkVolume = vi.fn(() => body); window.daylight = { deviceId: 'piano', piano: { checkVolume } }; return checkVolume; };
-afterEach(() => { delete window.daylight; });
+const tool = (body) => { const checkVolume = vi.fn(() => body); window.dayside = { deviceId: 'piano', piano: { checkVolume } }; return checkVolume; };
+afterEach(() => { delete window.dayside; });
 
 describe('checkBridgeMediaVolume', () => {
   it('asks the app audio guard through the checkVolume page tool', async () => {

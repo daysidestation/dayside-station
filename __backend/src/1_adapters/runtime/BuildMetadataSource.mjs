@@ -43,7 +43,7 @@ export class BuildMetadataSource {
     } catch { /* development tree may not be a Git checkout */ }
     return {
       kind: 'text',
-      value: `Build Time: dev (not built)\nCommit: https://github.com/daylightstation/daylight-station/commit/${commit}\n`,
+      value: `Build Time: dev (not built)\nCommit: https://github.com/daysidestation/dayside-station/commit/${commit}\n`,
     };
   }
 }

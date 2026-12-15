@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-vi.mock("../../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: vi.fn().mockResolvedValue({}) }));
+vi.mock("../../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: vi.fn().mockResolvedValue({}) }));
 import { FitnessSession } from "./FitnessSession.js";
 
 describe('FitnessSession pressure mat during HR startup', () => {

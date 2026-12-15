@@ -23,9 +23,9 @@ function timestamp(date) {
 }
 
 function resolveDataDir() {
-  if (process.env.DAYLIGHT_DATA_PATH) return process.env.DAYLIGHT_DATA_PATH;
-  if (process.env.DAYLIGHT_BASE_PATH) return path.join(process.env.DAYLIGHT_BASE_PATH, 'data');
-  throw new Error('Set DAYLIGHT_BASE_PATH or DAYLIGHT_DATA_PATH');
+  if (process.env.DAYSIDE_DATA_PATH) return process.env.DAYSIDE_DATA_PATH;
+  if (process.env.DAYSIDE_BASE_PATH) return path.join(process.env.DAYSIDE_BASE_PATH, 'data');
+  throw new Error('Set DAYSIDE_BASE_PATH or DAYSIDE_DATA_PATH');
 }
 
 function readPlayedEntries(dataDir, sessionId) {

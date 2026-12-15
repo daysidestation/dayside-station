@@ -1,4 +1,4 @@
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import { useHealthOperations } from './HealthOperationsProvider.jsx';
 import { foodOperationScope } from './foodOperationScope.js';
 
@@ -28,7 +28,7 @@ export function useFoodMutation(rows = []) {
     const scope = scopeOf(path, body, method);
     if (!scope) {
       if (path === 'api/v1/health/nutrition/barcode-commit') throw new Error('Health must be ready before you can log a barcode.');
-      const result = await DaylightAPI(path, body, method);
+      const result = await DaysideAPI(path, body, method);
       await onResult?.(result, null);
       return result;
     }

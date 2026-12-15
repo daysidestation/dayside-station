@@ -906,7 +906,7 @@ Update to handle new user object format from backend:
 ```javascript
 // In Gratitude.jsx or wherever users are loaded
 const loadUsers = useCallback(async () => {
-  const data = await DaylightAPI('/api/gratitude/bootstrap');
+  const data = await DaysideAPI('/api/gratitude/bootstrap');
   // Users now have: { id, username, name }
   setUsers(data.users || []);
   // ...

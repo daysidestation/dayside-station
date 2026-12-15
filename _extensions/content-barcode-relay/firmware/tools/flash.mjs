@@ -4,7 +4,7 @@
 //
 // Usage:
 //   node tools/flash.mjs <path-to>/config/barcode-relay.yml [relay-id] [--port /dev/cu.xxx]
-//   DAYLIGHT_BARCODE_CONFIG=<path> node tools/flash.mjs [relay-id] [--port ...]
+//   DAYSIDE_BARCODE_CONFIG=<path> node tools/flash.mjs [relay-id] [--port ...]
 //
 // Port autodetects the first /dev/cu.usbserial-* if --port omitted.
 // =============================================================================
@@ -27,11 +27,11 @@ for (let i = 0; i < argv.length; i += 1) {
   }
   rest.push(argv[i]);
 }
-const src = rest[0] || process.env.DAYLIGHT_BARCODE_CONFIG;
+const src = rest[0] || process.env.DAYSIDE_BARCODE_CONFIG;
 const relayId = rest[1] || '';
 
 if (!src) {
-  console.error('ERROR: pass barcode-relay.yml path or set DAYLIGHT_BARCODE_CONFIG.');
+  console.error('ERROR: pass barcode-relay.yml path or set DAYSIDE_BARCODE_CONFIG.');
   process.exit(1);
 }
 

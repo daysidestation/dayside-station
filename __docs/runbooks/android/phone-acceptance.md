@@ -8,24 +8,24 @@ is from Android's documentation and from the backend's code as read. Mark each l
 "verified on the phone, <date>" or write down what happened instead. A line that
 was not run is "not run".
 
-See the [phone capabilities](../../reference/android/phone.md) and [build instructions](../../../_extensions/daylight-android/README.md).
+See the [phone capabilities](../../reference/android/phone.md) and [build instructions](../../../_extensions/dayside-android/README.md).
 
 Needs the owner's go-ahead before step A2. What installing does: the package
-`dev.daylightstation.daylight.phone` is added to the owner's phone (no permanent
+`dev.daysidestation.dayside.phone` is added to the owner's phone (no permanent
 notification: the shell service starts on demand), four quick-settings tiles the owner may add, two widgets
 (four buttons, and a one-action button), launcher shortcuts, and a list of actions
-in Android Auto. `adb uninstall dev.daylightstation.daylight.phone` removes all of it,
+in Android Auto. `adb uninstall dev.daysidestation.dayside.phone` removes all of it,
 including any quick input (a recording, typed text, a photo) not yet uploaded.
 
 There is no control API on the phone. Every check is by hand on the phone, or over
 adb:
 
 ```bash
-adb logcat --pid=$(adb shell pidof -s dev.daylightstation.daylight.phone)
-adb shell run-as dev.daylightstation.daylight.phone cat files/shell.log
-adb shell run-as dev.daylightstation.daylight.phone cat files/payloads/state/input-queue.json
-adb shell run-as dev.daylightstation.daylight.phone ls -l files/memos/inbox      # recordings
-adb shell run-as dev.daylightstation.daylight.phone ls -l files/inputs/inbox     # typed text and photos
+adb logcat --pid=$(adb shell pidof -s dev.daysidestation.dayside.phone)
+adb shell run-as dev.daysidestation.dayside.phone cat files/shell.log
+adb shell run-as dev.daysidestation.dayside.phone cat files/payloads/state/input-queue.json
+adb shell run-as dev.daysidestation.dayside.phone ls -l files/memos/inbox      # recordings
+adb shell run-as dev.daysidestation.dayside.phone ls -l files/inputs/inbox     # typed text and photos
 ```
 
 The queue file names every waiting input by its id, kind and destination. It never
@@ -39,8 +39,8 @@ build) into a shell variable and do not paste it anywhere. It goes in the link's
 fragment:
 
 ```bash
-K=$(adb shell run-as dev.daylightstation.daylight.phone cat files/payloads/state/link-key)
-adb shell am start -a android.intent.action.VIEW -d "'daylight://input/queue#k=$K'"
+K=$(adb shell run-as dev.daysidestation.dayside.phone cat files/payloads/state/link-key)
+adb shell am start -a android.intent.action.VIEW -d "'dayside://input/queue#k=$K'"
 ```
 
 ## First install, in one sitting
@@ -103,10 +103,10 @@ From the plan's list of what was unverified; each is answered only on the phone.
    `--bypass-low-target-sdk-block`.
 3. Open Dayside from the launcher. The site's start page loads. The launcher lists
    the app once, and the phone does not offer it as a home app.
-   `adb shell am start -n dev.daylightstation.daylight.phone/dev.daylightstation.daylight.shell.MainActivity`
+   `adb shell am start -n dev.daysidestation.dayside.phone/dev.daysidestation.dayside.shell.MainActivity`
    is refused: the setup activity is not exported.
 4. `files/shell.log` has a `CONTROL control.bind is none: no control server` line.
-   `adb shell run-as dev.daylightstation.daylight.phone sh -c 'cat /proc/net/tcp /proc/net/tcp6'`
+   `adb shell run-as dev.daysidestation.dayside.phone sh -c 'cat /proc/net/tcp /proc/net/tcp6'`
    (or `ss -ltn` where the phone has it) shows no listening socket of the app.
 5. In the phone's settings for the app, under "Open by default", turn on the
    household site's host. An https link to the site in another app then opens in
@@ -118,21 +118,21 @@ From the plan's list of what was unverified; each is answered only on the phone.
 
 ## B. Views, bookmarks, links
 
-1. `adb shell am start -a android.intent.action.VIEW -d 'daylight://bookmark/media'`:
+1. `adb shell am start -a android.intent.action.VIEW -d 'dayside://bookmark/media'`:
    the Media page opens in the app.
-2. `adb shell am start -a android.intent.action.VIEW -d 'daylight://open?path=//evil.example/'`:
+2. `adb shell am start -a android.intent.action.VIEW -d 'dayside://open?path=//evil.example/'`:
    a message, no navigation, and a `LINK refused` line in the shell log.
-3. `daylight://action/journal`, `daylight://memo/new`,
-   `daylight://input/voice?to=journal`, `daylight://input/text?to=journal-note`,
-   `daylight://input/photo?to=meal-photo` and `daylight://media/play?id=plex:1`
+3. `dayside://action/journal`, `dayside://memo/new`,
+   `dayside://input/voice?to=journal`, `dayside://input/text?to=journal-note`,
+   `dayside://input/photo?to=meal-photo` and `dayside://media/play?id=plex:1`
    with no key: each refused with a message. No recorder, text screen or camera
    opens.
-4. `daylight://open?path=/media` (a bookmarked page) opens; `daylight://open?path=/admin`
-   and `daylight://open?path=/media?tab=1` with no key are refused; the same two
+4. `dayside://open?path=/media` (a bookmarked page) opens; `dayside://open?path=/admin`
+   and `dayside://open?path=/media?tab=1` with no key are refused; the same two
    with `#k=$K` open.
-5. The key in the query is not a key: `daylight://action/journal?k=$K` and
-   `daylight://input/photo?to=meal-photo&k=$K` are refused.
-6. After each of the above, `adb logcat -d | grep 'dat=daylight'` shows no line
+5. The key in the query is not a key: `dayside://action/journal?k=$K` and
+   `dayside://input/photo?to=meal-photo&k=$K` are refused.
+6. After each of the above, `adb logcat -d | grep 'dat=dayside'` shows no line
    that holds the key.
 7. Force-stop the app, read the key again: it differs from `$K`. A link with the
    old key works within a minute of the start and is refused after it.
@@ -143,8 +143,8 @@ From the plan's list of what was unverified; each is answered only on the phone.
 1. Open the app, lock the phone, wake it: the lock screen shows, and the site is
    not visible until the phone is unlocked.
 2. From another app or adb, with the phone locked, send
-   `daylight://bookmark/call`: nothing of the site shows over the lock screen.
-3. Unlocked, send `daylight://bookmark/call` from adb: the call page opens and
+   `dayside://bookmark/call`: nothing of the site shows over the lock screen.
+3. Unlocked, send `dayside://bookmark/call` from adb: the call page opens and
    the microphone and camera are not in use (no indicator in the status bar);
    the shell log has "media request not granted".
 4. The app's permissions in the system settings list the microphone and
@@ -162,7 +162,7 @@ From the plan's list of what was unverified; each is answered only on the phone.
    "Log Intake (Voice)", "Log Intake (Photo)" and "Journal note".
 3. Add the "Dayside actions" widget. Four buttons (Journal, Log Intake (Voice),
    Log Intake (Photo), Media), each works. There is no Feed button anywhere.
-4. Cold: `adb shell am force-stop dev.daylightstation.daylight.phone`, then tap the widget's
+4. Cold: `adb shell am force-stop dev.daysidestation.dayside.phone`, then tap the widget's
    Media button. The page opens within the wait, or "Dayside is still starting"
    shows and the next tap works.
 
@@ -177,13 +177,13 @@ From the plan's list of what was unverified; each is answered only on the phone.
 8. Long-press a button: on Android 9 and later its menu offers to reconfigure
    it. Pick another action; the button changes.
 9. The chooser cannot be used from outside for anything but its list:
-   `adb shell am start -n dev.daylightstation.daylight.phone/dev.daylightstation.daylight.cap.widgets.shell.ButtonWidgetConfigActivity --ei appWidgetId 99999`
-   closes at once (`adb logcat -s Daylight-Widget` says the widget is not a
+   `adb shell am start -n dev.daysidestation.dayside.phone/dev.daysidestation.dayside.cap.widgets.shell.ButtonWidgetConfigActivity --ei appWidgetId 99999`
+   closes at once (`adb logcat -s Dayside-Widget` says the widget is not a
    Dayside button), and the same with no id.
 10. "On my way": add a one-action button and pick On my way. A tap shows "Location
     sharing is not built yet" and nothing else happens: no permission prompt, and
     Settings > Apps > Dayside > Permissions lists no location permission.
-11. Uninstalled-payload state: after `adb shell pm clear dev.daylightstation.daylight.phone`
+11. Uninstalled-payload state: after `adb shell pm clear dev.daysidestation.dayside.phone`
     add a button before opening the app. The chooser says it has no actions yet;
     after the app has been opened once, adding a button lists them.
 
@@ -191,7 +191,7 @@ From the plan's list of what was unverified; each is answered only on the phone.
 
 Pick the content id of a music track and of an album from the Media page.
 
-1. `adb shell am start -a android.intent.action.VIEW -d "'daylight://media/play?id=<track id>#k=$K'"`:
+1. `adb shell am start -a android.intent.action.VIEW -d "'dayside://media/play?id=<track id>#k=$K'"`:
    audio plays within eight seconds; a media notification appears; nothing visible
    stays on top of the screen afterwards.
 2. Lock-screen controls work. A headset button pauses and resumes. Unplugging
@@ -213,7 +213,7 @@ Pick the content id of a music track and of an album from the Media page.
 10. Swipe the app away while playing: playback goes on. Pause, swipe it away: the
     media notification goes.
 11. From another app's media browser, if one is at hand (a generic media controller
-    test app): it is refused. `adb logcat -s Daylight-Media` has
+    test app): it is refused. `adb logcat -s Dayside-Media` has
     "refused media controller <package>: no pin for this package".
 12. The lock-screen and notification-shade controls worked in step 2. If they did
     not, the same log names the system UI's package with a reason: record it. A
@@ -240,14 +240,14 @@ install.
 1. Put the action on a "Dayside button" widget. Tap it with the app in the
    background: audio starts, the app's window does not come to the front, a
    "Starting playback" notice shows briefly and the media notification stays.
-   `adb logcat -s Daylight-Media` has `play action <id>` and no content id.
-2. The same from a cold process (`adb shell am force-stop dev.daylightstation.daylight.phone`
+   `adb logcat -s Dayside-Media` has `play action <id>` and no content id.
+2. The same from a cold process (`adb shell am force-stop dev.daysidestation.dayside.phone`
    first). Record the time from the tap to sound, or "Could not start playback".
 3. The same with the phone locked, from a widget on the lock screen if the launcher
    has one; record what happens.
 4. Put the action on a tile and tap it. On Android 12 and later record whether it
    played with no window or went through the invisible play screen (`adb logcat -s
-   Daylight-Tile` has "slot <n> plays through the link" when Android refused the
+   Dayside-Tile` has "slot <n> plays through the link" when Android refused the
    start).
 5. A launcher shortcut of the same action goes through the invisible play screen,
    as before.
@@ -256,7 +256,7 @@ install.
    With the second line present, audio must still play, and the "Starting
    playback" notice stays until it stops.
 7. The play service cannot be reached from outside:
-   `adb shell am startservice -n dev.daylightstation.daylight.phone/dev.daylightstation.daylight.cap.mediaservice.shell.PlayActionService --es action radio`
+   `adb shell am startservice -n dev.daysidestation.dayside.phone/dev.daysidestation.dayside.cap.mediaservice.shell.PlayActionService --es action radio`
    is refused (not exported).
 
 ## D3. Pinning media from the site
@@ -264,9 +264,9 @@ install.
 Needs the web side's "Add to home screen" control in the Media page's full-screen
 view. Until it exists, the calls can be made from Chrome's remote inspector
 (`chrome://inspect`, the debug build's WebView) on the Media page:
-`daylight.canPinMedia()` and `daylight.pinMedia({contentId: "<a playlist's id>", label: "Test"})`.
+`dayside.canPinMedia()` and `dayside.pinMedia({contentId: "<a playlist's id>", label: "Test"})`.
 
-1. `daylight.canPinMedia()` is `true` on the Media page. Record the launcher.
+1. `dayside.canPinMedia()` is `true` on the Media page. Record the launcher.
 2. `pinMedia` with a playlist's content id: `{accepted: true}`, and Android's "Add
    to home screen" dialog shows. Add it. The shortcut shows the label; a tap plays
    the playlist (through the invisible play screen).
@@ -276,7 +276,7 @@ view. Until it exists, the calls can be made from Chrome's remote inspector
    (a pin is recorded only when the launcher confirms the owner added it). Then pin
    again and add it: the chooser lists it within a moment. If the chooser never lists
    a pin that was added, the launcher did not send the confirmation: record the
-   launcher and `adb logcat -s Daylight-Action`.
+   launcher and `adb logcat -s Dayside-Action`.
 5. Call `pinMedia` twice within five seconds: the second answers
    `rate_limited`, and only one dialog shows.
 6. `pinMedia({contentId: "https://evil.example/x", label: "x"})` answers
@@ -286,7 +286,7 @@ view. Until it exists, the calls can be made from Chrome's remote inspector
    `false` and `pinMedia` answers `not_top_frame`.
 8. Force-stop the app and tap the pinned shortcut a few minutes later: it still
    plays (it was rewritten under the new key).
-9. The answer never holds a link: `JSON.stringify(daylight.pinMedia(...))` has only
+9. The answer never holds a link: `JSON.stringify(dayside.pinMedia(...))` has only
    `accepted` and `reason`.
 10. Reload the page between calls and call `pinMedia` four times within a minute
     (waiting five seconds between them): the fourth answers `rate_limited`.
@@ -320,7 +320,7 @@ view. Until it exists, the calls can be made from Chrome's remote inspector
    the media apps but its tabs do not load. Read the refusal:
 
    ```bash
-   adb logcat -d -s Daylight-Media | grep 'refused media controller'
+   adb logcat -d -s Dayside-Media | grep 'refused media controller'
    ```
 
    The line names the package that tried and ends with the entry to add:
@@ -346,7 +346,7 @@ view. Until it exists, the calls can be made from Chrome's remote inspector
 9. Progress reports continue while playing through the head unit (as D6).
 10. Voice search: on the head unit, the search (magnifier) or the voice button,
     "search for <an album you know>": results appear, an album opens, a track
-    plays. `adb logcat -s Daylight-Media` has "search, <n> characters, <m> results"
+    plays. `adb logcat -s Dayside-Media` has "search, <n> characters, <m> results"
     and never the words.
 11. "Play <a track you know> on Dayside": it plays. Record what Android Auto said
     if it did not, and the logcat lines around "play from search".
@@ -356,7 +356,7 @@ view. Until it exists, the calls can be made from Chrome's remote inspector
 ### Playlist picker and Driving Radio
 
 Run this section on build 77 or later. Use disposable fixtures and restore the phone's preferences after the sitting.
-The [phone experience guide](../../../_extensions/daylight-android/PHONE-EXPERIENCE.md)
+The [phone experience guide](../../../_extensions/dayside-android/PHONE-EXPERIENCE.md)
 describes the current setup and playback surfaces.
 
 - Stage a mix of audio playlists, system lists, and a mixed video list. Confirm
@@ -392,7 +392,7 @@ category built on Car App Library 1.3.0-rc01. Record the result either way.
 1. With the head unit running (E, step 2), open the app list on the head unit. Record
    whether "Dayside" appears a second time as a non-media app. If it does not: check
    that the unknown-sources developer setting is on, look in the head unit's full
-   app list, and read `adb logcat -d | grep -i -E 'CarApp|Daylight-Car'`. Record what
+   app list, and read `adb logcat -d | grep -i -E 'CarApp|Dayside-Car'`. Record what
    was seen; the next step (a newer library, which the compileSdk 35 build accepts) is the owner's call.
 2. **The first connection is refused by design, and that is the pinning step.** Open
    the car list: Android Auto reports the app could not start (every call it makes is
@@ -403,7 +403,7 @@ category built on Car App Library 1.3.0-rc01. Record the result either way.
    the refusal:
 
    ```bash
-   adb logcat -d -s Daylight-Car | grep 'refused car host'
+   adb logcat -d -s Dayside-Car | grep 'refused car host'
    ```
 
    It must name `com.google.android.projection.gearhead` with "no pin for this
@@ -414,18 +414,18 @@ category built on Car App Library 1.3.0-rc01. Record the result either way.
 3. Reconnect. The list reads "Journal" and "On my way". Tap On my way: a car toast
    "Location sharing is not built yet", and nothing else (no permission prompt on
    the phone).
-4. Cold: quit the head unit, `adb shell am force-stop dev.daylightstation.daylight.phone`,
+4. Cold: quit the head unit, `adb shell am force-stop dev.daysidestation.dayside.phone`,
    start the head unit and open the car list. Expected: the list, or one row
    "Dayside is starting" that is replaced by the list within two minutes.
 5. Another app cannot drive the car screen. This needs a small test app that binds
-   `dev.daylightstation.daylight.phone/dev.daylightstation.daylight.cap.caractions.shell.CarHostGateService`
+   `dev.daysidestation.dayside.phone/dev.daysidestation.dayside.cap.caractions.shell.CarHostGateService`
    with the action `androidx.car.app.CarAppService` and calls `getManager("app", ...)`
    on what it gets; none is in this repository. If one is at hand, run it with the
-   head unit connected: every call fails, `adb logcat -s Daylight-Car` has one
+   head unit connected: every call fails, `adb logcat -s Dayside-Car` has one
    "refused car host <package>: the binding app is not Android Auto" line a minute,
    and the head unit's list keeps working. Otherwise record "not run".
 6. Opening, refreshing or reconnecting the list runs nothing: `adb shell run-as
-   dev.daylightstation.daylight.phone cat files/shell.log | grep CAR` shows a "run" line
+   dev.daysidestation.dayside.phone cat files/shell.log | grep CAR` shows a "run" line
    only after a tap.
 7. While driving (the head unit's "driving" state, if the version offers it), the
    list stays usable: rows only, no text field.
@@ -442,8 +442,8 @@ for an IOT app on this library, what the PCM is, the encoder's file).
    Record whether the clock moves every second or less often. The Desktop Head Unit
    takes its microphone from the workstation; record which one it used.
 3. Speak for about ten seconds, tap Stop. A car toast "Saved for Journal"; the list
-   is back. `adb shell run-as dev.daylightstation.daylight.phone ls -l files/memos/inbox`
-   shows the memo (or the queue already took it); `adb logcat -s Daylight-Car` has
+   is back. `adb shell run-as dev.daysidestation.dayside.phone ls -l files/memos/inbox`
+   shows the memo (or the queue already took it); `adb logcat -s Dayside-Car` has
    "car memo began, OGG_OPUS" (or MP4_SEGMENTS) and "ended after <n> s, kept", and
    no words. It arrives in the Journalist like a memo recorded on the phone.
 4. Lock the phone and record again from the head unit: it records and arrives.
@@ -496,7 +496,7 @@ The steps below use the Journal button. Step 18 repeats the first two for Meal.
 8. Record a memo with airplane mode on, restart the phone, airplane mode off: the
    memo uploads.
 9. **Cut-off recording.** Start a memo, speak for thirty seconds, and force-stop
-   the app (`adb shell am force-stop dev.daylightstation.daylight.phone`). The inbox holds
+   the app (`adb shell am force-stop dev.daysidestation.dayside.phone`). The inbox holds
    `<id>.journal.ogg.part`. Open the app again. Within a pass the file is `<id>.journal.ogg`,
    it uploads, and the transcript holds what was said before the stop, journaled
    at the time the recording started. Logcat and the shell log say "cut-off
@@ -514,8 +514,8 @@ The steps below use the Journal button. Step 18 repeats the first two for Meal.
     tile again. Record whether Android's own "active apps" list names Dayside
     while it records.
 14. From a page of the site, try to start a recording, the camera and the text
-    screen (links to `daylight://memo/new`, `daylight://input/voice?to=journal`,
-    `daylight://input/photo?to=meal-photo` and `daylight://input/text?to=journal-note`
+    screen (links to `dayside://memo/new`, `dayside://input/voice?to=journal`,
+    `dayside://input/photo?to=meal-photo` and `dayside://input/text?to=journal-note`
     in a page, and the same set by script as the page's location): nothing records,
     no camera opens, no text screen opens.
 15. **Off the VPN.** Turn the VPN off with Wi-Fi on, record a memo and leave the
@@ -575,12 +575,12 @@ The steps below use the Journal button. Step 18 repeats the first two for Meal.
 1. Tap "Meal photo". The system's camera app opens at once, with no permission
    dialog from Dayside. Record which camera app it is. If instead a message says
    "Could not open the camera" or "No camera app on this phone", record it with
-   the logcat lines tagged `Daylight-Input`.
+   the logcat lines tagged `Dayside-Input`.
 2. Take the photo and accept it in the camera app. The camera closes with
    "Sending to Meal photo" and nothing else is shown. Within a pass Nutribot
    answers in Telegram as it does for a Telegram photo.
 3. Before it uploads (airplane mode on), check the queued file:
-   `adb shell run-as dev.daylightstation.daylight.phone ls -l files/inputs/inbox` shows one
+   `adb shell run-as dev.daysidestation.dayside.phone ls -l files/inputs/inbox` shows one
    `<id>.meal-photo.jpg` and no `.part` file. Pull that one file and read its
    metadata on the workstation (`exiftool` or `identify -verbose`): **no GPS
    fields, no camera model, no capture time**; its long edge is at most 2048
@@ -595,12 +595,12 @@ The steps below use the Journal button. Step 18 repeats the first two for Meal.
 6. Open the camera, take a photo, and reject it in the camera's own review (the
    retake or cancel control): the same as 5.
 7. Open the camera with "Meal photo", and with the camera in front run
-   `adb shell am kill dev.daylightstation.daylight.phone` (or let a heavy camera app push
+   `adb shell am kill dev.daysidestation.dayside.phone` (or let a heavy camera app push
    the app out of memory). Take the photo: it is still prepared and queued.
 8. The app's permissions in the system settings still list no camera. `adb shell
-   dumpsys package dev.daylightstation.daylight.phone | grep -i camera` shows nothing.
+   dumpsys package dev.daysidestation.dayside.phone | grep -i camera` shows nothing.
 9. From another app, try to read the provider:
-   `adb shell content read --uri content://dev.daylightstation.daylight.phone.inputs/capture/x`
+   `adb shell content read --uri content://dev.daysidestation.dayside.phone.inputs/capture/x`
    is refused (the provider is not exported), and so is a query of it.
 10. With the phone locked, tap the Meal photo tile: the unlock is asked for first.
 11. A very large capture (the camera's highest resolution): it still arrives, and
@@ -641,7 +641,7 @@ not on"); local Talks played, the media notification opened Now playing, Next mo
 the next talk and Stop cleared the phone's queue. Android's media card showed the
 screen as **Other device**. Still to do on the real phone: the lock-screen card, and
 the hardware volume keys with the screen off. An emulator only takes a new payload
-under the same shell version after `adb shell pm clear dev.daylightstation.daylight.phone`.
+under the same shell version after `adb shell pm clear dev.daysidestation.dayside.phone`.
 
 1. Open Dayside, the **Play** tab, **Now playing**. The strip reads **This phone**, then
    the screens. With nothing playing on the phone it says "Nothing playing on this phone".
@@ -650,7 +650,7 @@ under the same shell version after `adb shell pm clear dev.daylightstation.dayli
    the share.
 3. Pause, play, back 10, forward 10 and drag the seek bar: each lands on the screen, and
    the screen's note reads "Paused by Phone" after the pause. `remote command transport
-   pause -> 200` is in `adb logcat -s Daylight-Media`.
+   pause -> 200` is in `adb logcat -s Dayside-Media`.
 4. Lock the phone. The lock screen shows the screen's card; play/pause there drives the
    screen. The volume keys change the screen's volume (Now playing shows the level).
 5. Turn the screen off (or unplug it). Within 15 s Now playing says "Office Screen is

@@ -30,8 +30,8 @@ import { gemAwards, gemSnapshot } from './gemCeremonyModel.js';
 
 // The per-rule snapshot has its own key, so it never meets a per-row one that
 // a bundle from before it left behind. That older key is removed on each write.
-const keyFor = (surface) => `daylight.gemCeremony.v2.${surface}`;
-const oldKeyFor = (surface) => `daylight.gemCeremony.${surface}`;
+const keyFor = (surface) => `dayside.gemCeremony.v2.${surface}`;
+const oldKeyFor = (surface) => `dayside.gemCeremony.${surface}`;
 
 function readSnapshot(surface) {
   try { return JSON.parse(localStorage.getItem(keyFor(surface)) || 'null'); } catch { return null; }

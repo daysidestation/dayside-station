@@ -241,7 +241,7 @@ describe('NewsReporterService', () => {
       configProjection: fakeConfig({
         rep: {
           ...CFG_BASE,
-          sinks: [{ type: 'printer', printer: 'upstairs', template: { footer: 'daylight · {{date}}' } }],
+          sinks: [{ type: 'printer', printer: 'upstairs', template: { footer: 'dayside · {{date}}' } }],
         },
       }),
       sinkRegistry: fakeSinkRegistry(() => ({ emit: async (s, c) => { sinkCfg = c; return { status: 'ok' }; } })),
@@ -251,7 +251,7 @@ describe('NewsReporterService', () => {
     const result = await svc.run('rep');
     expect(result.status).toBe('ok');
     // Default timezone (America/Denver): 2026-06-21T13:50Z → 07:50 on 06-21.
-    expect(sinkCfg.template.footer).toBe('daylight · 2026-06-21');
+    expect(sinkCfg.template.footer).toBe('dayside · 2026-06-21');
   });
 
   it('force bypasses the empty-SECTIONS check (non-empty sources, no sections) → ok, sink attempted', async () => {

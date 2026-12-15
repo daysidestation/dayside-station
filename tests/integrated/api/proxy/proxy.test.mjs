@@ -78,7 +78,7 @@ describe('Proxy Router — media tree revalidation', () => {
   let soundPath;
 
   beforeAll(() => {
-    mediaDir = fs.mkdtempSync(path.join(os.tmpdir(), 'daylight-media-tree-'));
+    mediaDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dayside-media-tree-'));
     fs.mkdirSync(path.join(mediaDir, 'fitness/ux'), { recursive: true });
     soundPath = path.join(mediaDir, 'fitness/ux/fireball.mp3');
     fs.writeFileSync(soundPath, 'old explosion');
@@ -144,7 +144,7 @@ describe('Proxy Router — compressed MusicXML', () => {
 
   beforeAll(async () => {
     const { default: AdmZip } = await import('adm-zip');
-    mediaDir = fs.mkdtempSync(path.join(os.tmpdir(), 'daylight-mxl-'));
+    mediaDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dayside-mxl-'));
     fs.mkdirSync(path.join(mediaDir, 'docs/sheet-music'), { recursive: true });
     const zip = new AdmZip();
     zip.addFile('META-INF/container.xml', Buffer.from(
@@ -190,7 +190,7 @@ describe('Proxy Router — SVG posters are sandboxed', () => {
 
   beforeAll(async () => {
     const { FileAdapter } = await import('#adapters/content/media/files/FileAdapter.mjs');
-    mediaDir = fs.mkdtempSync(path.join(os.tmpdir(), 'daylight-svg-poster-'));
+    mediaDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dayside-svg-poster-'));
     fs.mkdirSync(path.join(mediaDir, 'docs/sheet-music'), { recursive: true });
     fs.writeFileSync(path.join(mediaDir, 'docs/sheet-music/piece.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
     fs.writeFileSync(path.join(mediaDir, 'docs/sheet-music/scan.jpg'), 'jpeg bytes');

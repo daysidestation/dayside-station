@@ -24,7 +24,7 @@
  *   --force           never_ask: deny rather than queue an approval when busy
  *   --dry-run         resolve + validate, print the payload, dispatch nothing
  *   --json            machine-readable output
- *   --base-url <url>  app base URL (default: $DAYLIGHT_BASE_URL or http://localhost:3111)
+ *   --base-url <url>  app base URL (default: $DAYSIDE_BASE_URL or http://localhost:3111)
  *
  * Examples:
  *   node tools/cli/piano-play.cli.mjs play "green hill"
@@ -37,7 +37,7 @@
 const BASE = (() => {
   const i = process.argv.indexOf('--base-url');
   if (i > 0 && process.argv[i + 1]) return process.argv[i + 1].replace(/\/$/, '');
-  return (process.env.DAYLIGHT_BASE_URL || 'http://localhost:3111').replace(/\/$/, '');
+  return (process.env.DAYSIDE_BASE_URL || 'http://localhost:3111').replace(/\/$/, '');
 })();
 
 const MODES = ['listen', 'learn', 'polish', 'perform'];

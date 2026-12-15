@@ -36,7 +36,7 @@ Supply the installed server URL and a household host bearer token through the en
 
 ```sh
 node tools/cli/agenda.cli.mjs migration dry-run \
-  --server "$DAYLIGHT_AGENDA_SERVER" --output "$PRIVATE_REVIEW_FILE"
+  --server "$DAYSIDE_AGENDA_SERVER" --output "$PRIVATE_REVIEW_FILE"
 ```
 
 `agenda-migration-review/v1` contains documents, aliases, identity policy/changes/conflicts, source paths, SHA-256 hashes, exact bytes in base64, warnings, and a digest binding the entire review. Sources include the list, game defaults/content/manifest and referenced clue assets, named directory, Fitness configuration, household membership/timezone configuration, and profiles. Pre-install absence of Agenda configuration is represented explicitly.
@@ -47,11 +47,11 @@ After independent review and explicit live-window authorization:
 
 ```sh
 node tools/cli/agenda.cli.mjs migration apply \
-  --server "$DAYLIGHT_AGENDA_SERVER" --manifest "$PRIVATE_REVIEW_FILE" \
+  --server "$DAYSIDE_AGENDA_SERVER" --manifest "$PRIVATE_REVIEW_FILE" \
   --review-digest "$REVIEW_DIGEST"
 ```
 
-`DAYLIGHT_AGENDA_TOKEN` must identify an authenticated household host. Both CLI and server require the explicit reviewed digest. The server validates aggregates through the public embedded-list codec/repository and installed activity/target validation. Source hashes are checked under the transition gate immediately before writes and again immediately before ownership changes. A stale initial source returns `source_changed` before any backup, journal, or output write.
+`DAYSIDE_AGENDA_TOKEN` must identify an authenticated household host. Both CLI and server require the explicit reviewed digest. The server validates aggregates through the public embedded-list codec/repository and installed activity/target validation. Source hashes are checked under the transition gate immediately before writes and again immediately before ownership changes. A stale initial source returns `source_changed` before any backup, journal, or output write.
 
 ## Phases and recovery
 
@@ -79,7 +79,7 @@ Choose the plan explicitly and prepare a new read-only review. The original migr
 
 ```sh
 node tools/cli/agenda.cli.mjs migration backout-preview \
-  --server "$DAYLIGHT_AGENDA_SERVER" --manifest "$PRIVATE_REVIEW_FILE" \
+  --server "$DAYSIDE_AGENDA_SERVER" --manifest "$PRIVATE_REVIEW_FILE" \
   --review-digest "$REVIEW_DIGEST" --plan-id "$SELECTED_PLAN_ID" \
   --output "$PRIVATE_BACKOUT_REVIEW_FILE"
 ```
@@ -88,7 +88,7 @@ Independently review the private `agenda-backout-review/v1` preview. After expli
 
 ```sh
 node tools/cli/agenda.cli.mjs migration backout \
-  --server "$DAYLIGHT_AGENDA_SERVER" --manifest "$PRIVATE_REVIEW_FILE" \
+  --server "$DAYSIDE_AGENDA_SERVER" --manifest "$PRIVATE_REVIEW_FILE" \
   --review-digest "$REVIEW_DIGEST" --plan-id "$SELECTED_PLAN_ID" \
   --backout-review "$PRIVATE_BACKOUT_REVIEW_FILE" --backout-digest "$BACKOUT_DIGEST"
 ```

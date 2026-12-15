@@ -14,7 +14,7 @@ import { ValidationError } from '#domains/core/errors/index.mjs';
 
 const VALID = {
   clientIdentifier: '9f2c1e80-3b77-4f2e-9a41-6d2b8c5e1a03',
-  product: 'DaylightStation',
+  product: 'DaysideStation',
   version: '1.0',
   platform: 'Linux',
   device: 'Living Room TV',
@@ -24,7 +24,7 @@ describe('PlexClientIdentity', () => {
   it('keeps every declared field', () => {
     const id = new PlexClientIdentity(VALID);
     expect(id.clientIdentifier).toBe(VALID.clientIdentifier);
-    expect(id.product).toBe('DaylightStation');
+    expect(id.product).toBe('DaysideStation');
     expect(id.version).toBe('1.0');
     expect(id.platform).toBe('Linux');
     expect(id.device).toBe('Living Room TV');
@@ -35,7 +35,7 @@ describe('PlexClientIdentity', () => {
       .toThrow(ValidationError);
     expect(() => new PlexClientIdentity({ ...VALID, clientIdentifier: '   ' }))
       .toThrow(ValidationError);
-    expect(() => new PlexClientIdentity({ product: 'DaylightStation' }))
+    expect(() => new PlexClientIdentity({ product: 'DaysideStation' }))
       .toThrow(ValidationError);
   });
 
@@ -44,7 +44,7 @@ describe('PlexClientIdentity', () => {
   });
 
   it('treats absent optional fields as null, not empty string', () => {
-    const id = new PlexClientIdentity({ clientIdentifier: 'abc', product: 'DaylightStation' });
+    const id = new PlexClientIdentity({ clientIdentifier: 'abc', product: 'DaysideStation' });
     expect(id.version).toBeNull();
     expect(id.platform).toBeNull();
     expect(id.device).toBeNull();
@@ -52,8 +52,8 @@ describe('PlexClientIdentity', () => {
 
   it('shows the device name to people, falling back to the product', () => {
     expect(new PlexClientIdentity(VALID).displayName).toBe('Living Room TV');
-    expect(new PlexClientIdentity({ clientIdentifier: 'abc', product: 'DaylightStation' }).displayName)
-      .toBe('DaylightStation');
+    expect(new PlexClientIdentity({ clientIdentifier: 'abc', product: 'DaysideStation' }).displayName)
+      .toBe('DaysideStation');
   });
 
   it('is immutable', () => {

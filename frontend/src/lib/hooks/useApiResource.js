@@ -17,7 +17,7 @@
 // enabled SWR reader of that path. Each hook still owns its refresh waiter
 // and disposes it when the hook changes scope or its read is superseded.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { DaylightAPI } from '../api.mjs';
+import { DaysideAPI } from '../api.mjs';
 import { createAppLogger } from '../ui/createAppLogger.js';
 
 const defaultLogger = createAppLogger('ds');
@@ -241,7 +241,7 @@ function issueRequest(path, timeoutMs, deadline) {
   let interests = 0;
   let settled = false;
   let timeout;
-  const network = new Promise(resolve => resolve(DaylightAPI(path, {}, 'GET', { signal })));
+  const network = new Promise(resolve => resolve(DaysideAPI(path, {}, 'GET', { signal })));
   const response = expiresAt === undefined ? network : Promise.race([network, new Promise((_, reject) => {
     timeout = setTimeout(() => {
       reject(new Error('Resource GET timed out'));

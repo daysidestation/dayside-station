@@ -345,7 +345,7 @@ timeline:
 
 ### Strava / webhook enrichment
 
-Enrichment is session-level, not per-participant ([`webhook-enrichment.md`](./webhook-enrichment.md)). Guests don't change the activity title or description; the `strava:` block is written back under the **primary** participant who triggered the webhook. A guest never gets a Strava activity from DaylightStation.
+Enrichment is session-level, not per-participant ([`webhook-enrichment.md`](./webhook-enrichment.md)). Guests don't change the activity title or description; the `strava:` block is written back under the **primary** participant who triggered the webhook. A guest never gets a Strava activity from DaysideStation.
 
 ### Race session grouping
 

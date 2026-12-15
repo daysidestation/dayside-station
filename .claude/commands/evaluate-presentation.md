@@ -10,8 +10,8 @@ An implementing agent has declared the Presentation V2 rendering work complete. 
 
 Bundle under review: `$ARGUMENTS` (default `showcase-v2` if empty).
 
-QA root: `$DAYLIGHT_BASE_PATH/media/games/_common/previews/qa/<bundle>/`
-Catalog root: `$DAYLIGHT_BASE_PATH/media/games/_common/catalog/`
+QA root: `$DAYSIDE_BASE_PATH/media/games/_common/previews/qa/<bundle>/`
+Catalog root: `$DAYSIDE_BASE_PATH/media/games/_common/catalog/`
 Spec: `__docs/reference/gaming/presentation-framework-v2.md`
 
 ## Standing orders
@@ -68,7 +68,7 @@ This converts taste into a defect report. "The house reads too small" is an opin
 
 ### Step 5 — Regression diff
 
-`$DAYLIGHT_BASE_PATH/media/games/_common/previews/archive/qa-2026-08-12-pre-v2-regeneration/` holds the pre-V2 renders of the same scenes, plus a prior `showcase/SCENE_CRITIQUE.md`. For any defect you found, check whether V1 rendered it correctly. A V2 regression is strictly more serious than a longstanding gap and must be labeled as such. Also read the prior critique: **any defect it raised that is still visible is a repeat offense** — call it out by name, because it means the last round of feedback was absorbed without being fixed.
+`$DAYSIDE_BASE_PATH/media/games/_common/previews/archive/qa-2026-08-12-pre-v2-regeneration/` holds the pre-V2 renders of the same scenes, plus a prior `showcase/SCENE_CRITIQUE.md`. For any defect you found, check whether V1 rendered it correctly. A V2 regression is strictly more serious than a longstanding gap and must be labeled as such. Also read the prior critique: **any defect it raised that is still visible is a repeat offense** — call it out by name, because it means the last round of feedback was absorbed without being fixed.
 
 ### Step 6 — Root cause, last
 

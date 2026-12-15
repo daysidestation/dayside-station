@@ -11,12 +11,12 @@ const logger = () => {
   return { logs, debug: f('debug'), info: f('info'), warn: f('warn'), error: f('error') };
 };
 const TOKEN = 'k'.repeat(40);
-const androidControl = { provider: 'daylight-android', host: 'tablet.invalid', port: 8780, auth_ref: 'daylight-android' };
+const androidControl = { provider: 'dayside-android', host: 'tablet.invalid', port: 8780, auth_ref: 'dayside-android' };
 const configService = (piano, contentControl = androidControl) => ({
   getHouseholdAppConfig: () => piano,
   getHouseholdTimezone: () => 'America/Los_Angeles',
   getDeviceConfig: (id) => (id === 'yellow-room-tablet' ? { content_control: contentControl } : null),
-  getHouseholdAuth: (ref) => (ref === 'daylight-android' ? { 'yellow-room-tablet': { token: TOKEN } } : null),
+  getHouseholdAuth: (ref) => (ref === 'dayside-android' ? { 'yellow-room-tablet': { token: TOKEN } } : null),
 });
 const scheduler = { every: () => () => {} };
 
@@ -158,7 +158,7 @@ test('the log module name is exported, so app.mjs and the log-store queries cann
   assert.equal(mod.PIANO_BRIDGE_SUPERVISOR_LOG_MODULE, 'piano-bridge-supervisor');
 });
 
-// ── the DaylightStation Android control API ──
+// ── the DaysideStation Android control API ──
 
 function androidDeps({ contentControl, auth = { 'yellow-room-tablet': { token: TOKEN } }, piano = {} } = {}) {
   const made = { probe: null, speaker: null, restart: null, restarts: 0 };
@@ -173,7 +173,7 @@ function androidDeps({ contentControl, auth = { 'yellow-room-tablet': { token: T
       }),
       getHouseholdTimezone: () => 'America/Los_Angeles',
       getDeviceConfig: (id) => (id === 'yellow-room-tablet' ? { content_control: contentControl } : null),
-      getHouseholdAuth: (ref) => (ref === 'daylight-android' ? auth : null),
+      getHouseholdAuth: (ref) => (ref === 'dayside-android' ? auth : null),
     },
     haGateway: { getState: async () => ({ state: 'on' }), callService: async () => {} },
     logger: { debug: log('debug'), info: log('info'), warn: log('warn'), error: log('error') },
@@ -188,14 +188,14 @@ test('probe, speaker actions and relaunch go to the control API and lifeline wit
   const d = androidDeps({ contentControl: androidControl });
   const { pianoBridgeSupervisor } = createPianoBridgeSupervisor(d.args);
   assert.ok(pianoBridgeSupervisor);
-  assert.deepEqual(d.made.probe, { bridgeUrl: 'http://tablet.invalid:8780', headers: { 'X-Daylight-Token': TOKEN } });
-  assert.deepEqual(d.made.speaker, { bridgeUrl: 'http://tablet.invalid:8780', headers: { 'X-Daylight-Token': TOKEN } });
-  assert.deepEqual(d.made.restart, { lifelineBase: 'http://tablet.invalid:8781', headers: { 'X-Daylight-Token': TOKEN } });
+  assert.deepEqual(d.made.probe, { bridgeUrl: 'http://tablet.invalid:8780', headers: { 'X-Dayside-Token': TOKEN } });
+  assert.deepEqual(d.made.speaker, { bridgeUrl: 'http://tablet.invalid:8780', headers: { 'X-Dayside-Token': TOKEN } });
+  assert.deepEqual(d.made.restart, { lifelineBase: 'http://tablet.invalid:8781', headers: { 'X-Dayside-Token': TOKEN } });
   await pianoBridgeSupervisor.tick();
   await pianoBridgeSupervisor.tick();
   assert.equal(d.made.restarts, 1, 'an unreachable bridge is restarted through the lifeline');
   const created = d.logs.find((l) => l.event === 'piano-bridge.supervisor.created').data;
-  assert.equal(created.provider, 'daylight-android');
+  assert.equal(created.provider, 'dayside-android');
   assert.equal(created.bridgeUrl, 'http://tablet.invalid:8780');
   assert.ok(!JSON.stringify(d.logs).includes(TOKEN), 'the token is never logged');
 });
@@ -254,7 +254,7 @@ test('link_recovery: the adapter comes from devices.yml and the plug defaults to
   });
   assert.ok(pianoBridgeSupervisor);
   assert.equal(seen.device.host, '10.0.0.9');
-  assert.equal(seen.actions.headers['X-Daylight-Token'], TOKEN);
+  assert.equal(seen.actions.headers['X-Dayside-Token'], TOKEN);
   const configured = log.logs.find((l) => l.event === 'piano.link.recovery-configured');
   assert.equal(configured.data.plugEntity, 'switch.piano_plug');
   assert.deepEqual(configured.data.adapter, { kind: 'jamcorder', canReset: true });
@@ -281,7 +281,7 @@ test('the lease client talks to the control API with the token, and the running 
     leaseFactory: (opts) => { seen.opts = opts; return { take: async () => ({ ok: true }), release: async () => ({ ok: true }), read: async () => ({ supported: true, lease: null }) }; },
     logger: logger(), scheduler,
   });
-  assert.equal(seen.opts.headers['X-Daylight-Token'], TOKEN);
+  assert.equal(seen.opts.headers['X-Dayside-Token'], TOKEN);
   assert.match(seen.opts.bridgeUrl, /^http:\/\/tablet\.invalid:8780$/);
   assert.equal(getPianoBridgeSupervisor(), pianoBridgeSupervisor);
 });

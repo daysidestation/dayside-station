@@ -13,9 +13,9 @@ function native({ result = 1, echo = true } = {}) {
   let lastId = 0;
   const restore = vi.fn((path, id) => { lastId = echo ? id : id + 1; return result; });
   const Module = {
-    _daylight_checkpoint_contract_version: () => 1,
-    _daylight_enable_checkpoint_protection_v1: () => 1,
-    _daylight_restore_last_request_v1: () => lastId,
+    _dayside_checkpoint_contract_version: () => 1,
+    _dayside_enable_checkpoint_protection_v1: () => 1,
+    _dayside_restore_last_request_v1: () => lastId,
     cwrap: () => restore,
   };
   const instance = { pause: vi.fn(), getCore: () => 'gambatte',
@@ -38,7 +38,7 @@ describe('verified native completion', () => {
   });
   it('rejects stock wrappers and a different loaded core before accepting a fresh boot', async () => {
     const p = await provenance(), { instance } = native();
-    delete instance.gameManager.Module._daylight_checkpoint_contract_version;
+    delete instance.gameManager.Module._dayside_checkpoint_contract_version;
     expect(() => createNativeCheckpointBridge({ instance, provenance: p })).toThrow();
     const wrong = native().instance; wrong.getCore = () => 'mgba';
     expect(() => createNativeCheckpointBridge({ instance: wrong, provenance: p })).toThrow();

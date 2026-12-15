@@ -1,4 +1,4 @@
-import { DaylightMediaPath } from '@/lib/api.mjs';
+import { DaysideMediaPath } from '@/lib/api.mjs';
 import { getZoneColor } from "../../domain/index.js";
 import { lookupUserName } from "../../player/overlays/lookupUserName.js";
 import { hasFamilyContext } from '@/lib/userDisplayName.js';
@@ -193,7 +193,7 @@ export function createChartDataSource(session, { configuredUsers = [] } = {}) {
         displayLabel: displayName,
         isActive: true,
         zoneColor: getZoneColor(getLastZone(userId)),
-        avatarUrl: DaylightMediaPath(`/static/img/users/${avatarId}`),
+        avatarUrl: DaysideMediaPath(`/static/img/users/${avatarId}`),
         isPrimary: meta.is_primary || meta.isPrimary || false,
         isGuest,
         guestProfile,
@@ -211,7 +211,7 @@ export function createChartDataSource(session, { configuredUsers = [] } = {}) {
         displayLabel: entry.name || 'Unknown',
         isActive: true,
         zoneColor: getZoneColor(getLastZone(userId)),
-        avatarUrl: DaylightMediaPath(`/static/img/users/${userId}`),
+        avatarUrl: DaysideMediaPath(`/static/img/users/${userId}`),
         isPrimary: entry.isPrimary || false,
         isGuest: false,
         guestProfile: null,

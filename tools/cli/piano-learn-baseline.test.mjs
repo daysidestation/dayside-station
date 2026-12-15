@@ -127,8 +127,8 @@ describe('report and loading', () => {
   });
   it('resolves the data dir from the flag, env, then .env', () => {
     expect(resolveDataDir({ data: '/x/data', env: {} })).toBe('/x/data');
-    expect(resolveDataDir({ env: { DAYLIGHT_BASE_PATH: '/y' } })).toBe('/y/data');
-    expect(resolveDataDir({ env: {}, dotenv: 'A=1\nDAYLIGHT_BASE_PATH="/z"\n' })).toBe('/z/data');
+    expect(resolveDataDir({ env: { DAYSIDE_BASE_PATH: '/y' } })).toBe('/y/data');
+    expect(resolveDataDir({ env: {}, dotenv: 'A=1\nDAYSIDE_BASE_PATH="/z"\n' })).toBe('/z/data');
     expect(() => resolveDataDir({ env: {}, dotenv: '' })).toThrow(/--data/);
   });
 });

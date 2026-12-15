@@ -19,7 +19,7 @@
  * @param {number} [o.debounceMs=1000]
  */
 import { useRef, useCallback, useEffect } from 'react';
-import { DaylightAPI } from "../../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../../frontend/src/lib/api.mjs";
 
 export function useFitnessStateSync({
   endpoint,
@@ -46,7 +46,7 @@ export function useFitnessStateSync({
   buildEndPayloadRef.current = buildEndPayload;
 
   const post = useCallback((payload) => {
-    try { DaylightAPI(endpoint, payload, 'POST').catch(() => {}); } catch (_) { /* never interrupt a workout */ }
+    try { DaysideAPI(endpoint, payload, 'POST').catch(() => {}); } catch (_) { /* never interrupt a workout */ }
   }, [endpoint]);
 
   // Compute the change-detection signature each render; the scheduling effect is

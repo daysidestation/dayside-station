@@ -1,7 +1,7 @@
 // sheetMusicModel.js — content-id/collection resolution for SheetMusic.jsx,
 // split out so Fast Refresh can hot-reload the mode's routes on their own.
 import { useState, useEffect } from 'react';
-import { DaylightAPI } from '../../../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../../../frontend/src/lib/api.mjs';
 
 // Both .musicxml and .mxl open in the engraved player. .mxl is a ZIP container,
 // but the backend media/stream endpoint decompresses it on the fly (reads
@@ -68,7 +68,7 @@ export function useScoreImage(contentId) {
     setState({ loading: true, image: null, title: null });
     const { source, localId } = splitSourceId(contentId);
     (async () => {
-      const info = await Promise.resolve(DaylightAPI(`api/v1/info/${source}/${localId}`)).catch(() => null);
+      const info = await Promise.resolve(DaysideAPI(`api/v1/info/${source}/${localId}`)).catch(() => null);
       if (cancelled) return;
       setState({ loading: false, image: info?.image || info?.thumbnail || null, title: info?.title || null });
     })();

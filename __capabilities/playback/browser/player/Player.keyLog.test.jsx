@@ -27,7 +27,7 @@ vi.mock('./components/SinglePlayer.jsx', async () => {
 });
 
 vi.mock('../../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(() => Promise.reject(new Error('offline in test')))
+  DaysideAPI: vi.fn(() => Promise.reject(new Error('offline in test')))
 }));
 
 // The storm log is a neighbour of the event under test; recording playbackLog

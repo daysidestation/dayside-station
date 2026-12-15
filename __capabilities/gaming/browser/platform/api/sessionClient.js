@@ -1,14 +1,14 @@
-import { DaylightAPI } from '@/lib/api.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
 
 const commandId = () => `web:${crypto.randomUUID?.() || `${Date.now()}:${Math.random()}`}`;
 
 export function fetchSession(id, { signal } = {}) {
   const path = `api/v1/gaming/sessions/${id}`;
-  return signal ? DaylightAPI(path, {}, 'GET', { signal }) : DaylightAPI(path);
+  return signal ? DaysideAPI(path, {}, 'GET', { signal }) : DaysideAPI(path);
 }
 
 export function fetchExperienceContent(experienceId, contentId) {
-  return DaylightAPI(`api/v1/gaming/experiences/${experienceId}/content/${contentId}`);
+  return DaysideAPI(`api/v1/gaming/experiences/${experienceId}/content/${contentId}`);
 }
 
 export function ruleCommandEnvelope(sessionId, command, { actorId = 'host', expectedRevision, commandId: id = commandId(), logicalTime = performance.timeOrigin + performance.now() } = {}) {
@@ -17,7 +17,7 @@ export function ruleCommandEnvelope(sessionId, command, { actorId = 'host', expe
 }
 export function postRuleEnvelope(sessionId, envelope, { signal } = {}) {
   const path = `api/v1/gaming/sessions/${sessionId}/commands`;
-  return signal ? DaylightAPI(path, envelope, 'POST', { signal }) : DaylightAPI(path, envelope, 'POST');
+  return signal ? DaysideAPI(path, envelope, 'POST', { signal }) : DaysideAPI(path, envelope, 'POST');
 }
 export async function sendRuleCommand(sessionId, command, { actorId = 'host' } = {}) {
   const current = await fetchSession(sessionId);
@@ -25,17 +25,17 @@ export async function sendRuleCommand(sessionId, command, { actorId = 'host' } =
 }
 
 export function finishSession(id) {
-  return DaylightAPI(`api/v1/gaming/sessions/${id}/close`, { reason: 'experience_complete' }, 'POST');
+  return DaysideAPI(`api/v1/gaming/sessions/${id}/close`, { reason: 'experience_complete' }, 'POST');
 }
 
 export function fetchDrawingCheckpoint(id) {
-  return DaylightAPI(`api/v1/gaming/sessions/${id}/drawing-checkpoint`);
+  return DaysideAPI(`api/v1/gaming/sessions/${id}/drawing-checkpoint`);
 }
 
 export function saveDrawingCheckpoint(id, strokes) {
-  return DaylightAPI(`api/v1/gaming/sessions/${id}/drawing-checkpoint`, { strokes }, 'PUT');
+  return DaysideAPI(`api/v1/gaming/sessions/${id}/drawing-checkpoint`, { strokes }, 'PUT');
 }
 
 export function deleteDrawingCheckpoint(id) {
-  return DaylightAPI(`api/v1/gaming/sessions/${id}/drawing-checkpoint`, {}, 'DELETE');
+  return DaysideAPI(`api/v1/gaming/sessions/${id}/drawing-checkpoint`, {}, 'DELETE');
 }

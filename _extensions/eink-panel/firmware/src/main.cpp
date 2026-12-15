@@ -1,5 +1,5 @@
 // =============================================================================
-// DaylightStation e-paper panel firmware — Seeed reTerminal E1003 (IT8951 Gray16)
+// DaysideStation e-paper panel firmware — Seeed reTerminal E1003 (IT8951 Gray16)
 // =============================================================================
 // Fully local. The panel is a "remote control for your own server":
 //   wake (button or timer) -> WiFi -> [optional action GET] -> GET /config ->

@@ -627,7 +627,7 @@ export function createListRouter(config) {
 
       logger.debug?.('list.request', { source, localId, modifiers, ip: req.ip });
 
-      const participantLaunchVersion = req.get('X-Daylight-Participant-Launch-Version') === '1' ? 1 : null;
+      const participantLaunchVersion = req.get('X-Dayside-Participant-Launch-Version') === '1' ? 1 : null;
       const viewer = await viewerForRequest(req);
       let browseResult;
       try { browseResult=await listBrowse.browse({ source, localId, modifiers, page: parseListPage(req.query), viewer, participantLaunchVersion, sort: req.query.sort }); }
@@ -658,7 +658,7 @@ export function createListRouter(config) {
       const { response, privateResponse, page } = buildListAnswer({ browseResult, source, localId, modifiers, query: req.query, listBrowse, mediaDescriber, logger });
       if (privateResponse) {
         res.set('Cache-Control', 'private, no-store');
-        res.vary('X-Daylight-Participant-Launch-Version');
+        res.vary('X-Dayside-Participant-Launch-Version');
         res.vary('Authorization');
         res.vary('Cookie');
       }

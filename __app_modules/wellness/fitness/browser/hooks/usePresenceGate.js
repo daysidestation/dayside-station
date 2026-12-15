@@ -11,7 +11,7 @@
  * read one presence verdict, one poll and one unlock grant.
  */
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
-import { DaylightAPI } from '@/lib/api.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
 import { isKioskEnv } from '@/lib/kioskEnv.js';
 import getLogger from '@/lib/logging/Logger.js';
 import { useFitnessSelector } from '../context/FitnessContext.jsx';
@@ -72,7 +72,7 @@ export async function refreshPresence() {
   if (state.status === 'idle') emit({ status: 'loading' });
   inflight = (async () => {
     try {
-      const presence = await DaylightAPI(PRESENCE_URL);
+      const presence = await DaysideAPI(PRESENCE_URL);
       const prev = state.presence;
       emit({ presence, status: 'ready' });
       const changed = !prev || prev.home !== presence?.home || prev.state !== presence?.state;

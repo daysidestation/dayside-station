@@ -14,7 +14,7 @@ vi.mock('../../../../../frontend/src/lib/ui/createAppLogger.js', async importOri
   } });
   return { ...actual, createAppLogger: (...args) => watch(actual.createAppLogger(...args)) };
 });
-vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: (...args) => apiMock(...args) }));
+vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: (...args) => apiMock(...args) }));
 vi.mock('../capture/VoiceCapture.jsx', () => ({ VoiceCapture: ({ onCapture, labelPrefix, onError, className }) => <>
   <button type="button" className={className} onClick={() => onCapture('data:audio')}>{labelPrefix}</button>
   <button type="button" onClick={() => onError('Microphone unavailable.')}>Break the microphone</button>

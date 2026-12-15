@@ -8,7 +8,7 @@ import { featureLabel } from "./aiUsageFormat.js";
 import { resetApiResourceCache } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 
 const api = vi.fn();
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: (...args) => api(...args) }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...args) => api(...args) }));
 beforeEach(() => { resetApiResourceCache(); api.mockReset(); });
 
 const days = Array.from({ length: 30 }, (_, i) => {

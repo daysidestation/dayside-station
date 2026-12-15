@@ -11,7 +11,7 @@ const DEVICES = {
   'phone-emulator': {},
 };
 const point = (n) => ({ id: `p-install-${n}`, at: new Date(NOW - 60_000 * n).toISOString(), lat: 47.6, lng: -122.3 });
-const batch = { batchId: 'b-0001-abc', deviceId: 'daylight-phone', points: [point(1), point(2)] };
+const batch = { batchId: 'b-0001-abc', deviceId: 'dayside-phone', points: [point(1), point(2)] };
 
 function app({ unconfigured = false, signedIn = null, roles = [] } = {}) {
   const memory = createMemoryLocationStore();
@@ -40,7 +40,7 @@ function app({ unconfigured = false, signedIn = null, roles = [] } = {}) {
 
 const post = (server, { device = 'fleet:phone', token = TOKEN, user = 'member', body = batch } = {}) => {
   let req = request(server).post(`/location/points${user ? `?user=${user}` : ''}`);
-  if (device) req = req.set('X-Daylight-Device', device);
+  if (device) req = req.set('X-Dayside-Device', device);
   if (token) req = req.set('Authorization', `Bearer ${token}`);
   return req.send(body);
 };
@@ -98,7 +98,7 @@ describe('POST /location/points', () => {
 
 const phoneGet = (server, path, { device = 'fleet:phone', token = TOKEN } = {}) => {
   let req = request(server).get(path);
-  if (device) req = req.set('X-Daylight-Device', device);
+  if (device) req = req.set('X-Dayside-Device', device);
   if (token) req = req.set('Authorization', `Bearer ${token}`);
   return req;
 };

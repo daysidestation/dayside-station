@@ -69,7 +69,7 @@ import { usePlayDestination } from "../habits/usePlayDestination.js";
 import { isContainerInput } from "../session/containerExpansion.js";
 import { mediaPlayContext, containerLaunch } from "../lib/mediaPlayContext.js";
 import { compactCollection } from '@shared-contracts/media/item-action.mjs';
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 
 /**
  * A TV episode's show begun at it (`/api/v1/queue/<show>?start=<episode>`): the
@@ -77,7 +77,7 @@ import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
  * season), at most MAX_QUEUE_ITEMS. Empty when the show cannot be read or does
  * not list the episode.
  */
-export async function showQueueFrom(showId, episodeId, { api = DaylightAPI } = {}) {
+export async function showQueueFrom(showId, episodeId, { api = DaysideAPI } = {}) {
   try {
     const answer = await api(`api/v1/queue/${showId}?start=${encodeURIComponent(episodeId)}`);
     const items = Array.isArray(answer?.items) ? answer.items : [];

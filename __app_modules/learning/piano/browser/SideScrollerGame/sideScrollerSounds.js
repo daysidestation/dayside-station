@@ -12,7 +12,7 @@
  */
 import { useMemo, useEffect } from 'react';
 import { getChildLogger } from '../../../../../frontend/src/lib/logging/singleton.js';
-import { DaylightMediaPath } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideMediaPath } from '../../../../../frontend/src/lib/api.mjs';
 
 /**
  * A `/media/...` path is resolved through the media proxy, the way every other
@@ -20,7 +20,7 @@ import { DaylightMediaPath } from '../../../../../frontend/src/lib/api.mjs';
  * a full URL — is used exactly as configured.
  */
 export function resolveSoundSrc(path) {
-  return typeof path === 'string' && /^\/?media\//.test(path) ? DaylightMediaPath(path) : path;
+  return typeof path === 'string' && /^\/?media\//.test(path) ? DaysideMediaPath(path) : path;
 }
 
 function defaultCreateAudio(src) {

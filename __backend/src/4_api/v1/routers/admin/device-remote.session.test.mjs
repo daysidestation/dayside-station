@@ -79,19 +79,19 @@ describe('Admin device console router: sessions', () => {
 
   it('a device without the session player answers 501 with its reason', async () => {
     const error = Object.assign(new Error('private'), {
-      code: 'DAYLIGHT_ANDROID_UNSUPPORTED', reason: 'no session player on this build',
+      code: 'DAYSIDE_ANDROID_UNSUPPORTED', reason: 'no session player on this build',
     });
     const { app } = build({ getSession: vi.fn(async () => { throw error; }) });
     const response = await request(app).get(route()).expect(501);
     expect(response.body).toEqual({
       ok: false,
       error: 'This device cannot perform that action: no session player on this build.',
-      code: 'DAYLIGHT_ANDROID_UNSUPPORTED',
+      code: 'DAYSIDE_ANDROID_UNSUPPORTED',
     });
   });
 
   it('a device that is not on the Android app answers 422', async () => {
-    const error = Object.assign(new Error('Device is not configured for DaylightStation Android administration'), { code: 'NOT_DAYLIGHT_ANDROID' });
+    const error = Object.assign(new Error('Device is not configured for DaysideStation Android administration'), { code: 'NOT_DAYSIDE_ANDROID' });
     const { app } = build({ endSession: vi.fn(async () => { throw error; }) });
     await request(app).post(route('/end')).expect(422);
   });

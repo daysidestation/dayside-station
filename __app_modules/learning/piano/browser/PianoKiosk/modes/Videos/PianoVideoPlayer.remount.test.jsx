@@ -25,7 +25,7 @@ vi.mock('../../PianoBreadcrumbContext.jsx', () => ({ usePianoBreadcrumb: () => {
 vi.mock('../../PianoUserContext.jsx', () => ({ usePianoUser: () => ({ currentUser: 'user_1' }) }));
 
 const apiMock = vi.fn().mockResolvedValue({});
-vi.mock('../../../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: (...a) => apiMock(...a) }));
+vi.mock('../../../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: (...a) => apiMock(...a) }));
 
 // Player stub: records the `play` prop object identity on every render and
 // hands back whatever element the test currently declares as the media el.

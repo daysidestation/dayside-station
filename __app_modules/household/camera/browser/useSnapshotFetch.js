@@ -1,5 +1,5 @@
 // frontend/src/modules/CameraFeed/useSnapshotFetch.js
-import { daylightApiResponse } from '../../../../frontend/src/lib/api.mjs';
+import { daysideApiResponse } from '../../../../frontend/src/lib/api.mjs';
 import { useState, useEffect, useCallback } from 'react';
 
 const EMPTY_SIZE = { w: 0, h: 0 };
@@ -23,7 +23,7 @@ export default function useSnapshotFetch(cameraId, logger) {
     setSnapshot(null);
 
     const t0 = performance.now();
-    daylightApiResponse(`/api/v1/camera/${encodeURIComponent(cameraId)}/snap?t=${Date.now()}`, { signal: controller.signal })
+    daysideApiResponse(`/api/v1/camera/${encodeURIComponent(cameraId)}/snap?t=${Date.now()}`, { signal: controller.signal })
       .then(res => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.blob();

@@ -1,7 +1,7 @@
 {
   "name": "fitness-controller",
   "version": "1.0.0",
-  "description": "ANT+ fitness device scanner and TV controller for DaylightStation",
+  "description": "ANT+ fitness device scanner and TV controller for DaysideStation",
   "type": "module",
   "main": "src/server.mjs",
   "scripts": {
@@ -27,6 +27,6 @@
     "tv-control",
     "serial"
   ],
-  "author": "DaylightStation",
+  "author": "DaysideStation",
   "license": "MIT"
 }

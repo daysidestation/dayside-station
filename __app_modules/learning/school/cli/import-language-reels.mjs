@@ -73,8 +73,8 @@ async function writeYaml(destination, value) {
 }
 
 const apply = process.argv.includes('--apply');
-const base = process.env.DAYLIGHT_BASE_PATH;
-if (!base) throw new Error('DAYLIGHT_BASE_PATH is required');
+const base = process.env.DAYSIDE_BASE_PATH;
+if (!base) throw new Error('DAYSIDE_BASE_PATH is required');
 const mediaRoot = path.join(base, 'media', 'school', 'language', COURSE);
 const contentRoot = path.join(base, 'data', 'content', 'school', 'language', COURSE);
 const archiveRoot = path.join(SOURCE_ROOT, '..', '_ingested', `${COURSE}-${new Date().toISOString().replace(/[:.]/g, '-')}`);

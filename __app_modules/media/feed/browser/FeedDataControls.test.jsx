@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import FeedDataControls from "./FeedDataControls.jsx";
 
 const { apiMock } = vi.hoisted(() => ({ apiMock: vi.fn() }));
-vi.mock("../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: (...args) => apiMock(...args) }));
+vi.mock("../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...args) => apiMock(...args) }));
 
 describe('FeedDataControls', () => {
   beforeEach(() => apiMock.mockReset());
@@ -12,12 +12,12 @@ describe('FeedDataControls', () => {
     apiMock.mockResolvedValue({ imported: { items: 3, states: 2, annotations: 1 } });
     const onImported = vi.fn();
     render(<FeedDataControls onImported={onImported} />);
-    const file = new File([JSON.stringify({ format: 'daylight.feed-export/v1' })], 'feed.json', { type: 'application/json' });
+    const file = new File([JSON.stringify({ format: 'dayside.feed-export/v1' })], 'feed.json', { type: 'application/json' });
 
     fireEvent.change(document.querySelector('input[type="file"]'), { target: { files: [file] } });
 
     expect(await screen.findByText('Imported 3 items, 2 states, and 1 note.')).toBeInTheDocument();
-    expect(apiMock).toHaveBeenCalledWith('/api/v1/feed/data/import', { format: 'daylight.feed-export/v1' }, 'POST');
+    expect(apiMock).toHaveBeenCalledWith('/api/v1/feed/data/import', { format: 'dayside.feed-export/v1' }, 'POST');
     expect(onImported).toHaveBeenCalledOnce();
   });
 
@@ -26,11 +26,11 @@ describe('FeedDataControls', () => {
     apiMock.mockReturnValue(importRequest.promise);
     const onImported = vi.fn();
     const view = render(<FeedDataControls onImported={onImported} />);
-    const file = new File([JSON.stringify({ format: 'daylight.feed-export/v1' })], 'feed.json', { type: 'application/json' });
+    const file = new File([JSON.stringify({ format: 'dayside.feed-export/v1' })], 'feed.json', { type: 'application/json' });
 
     fireEvent.change(document.querySelector('input[type="file"]'), { target: { files: [file] } });
     await waitFor(() => expect(apiMock).toHaveBeenCalledWith(
-      '/api/v1/feed/data/import', { format: 'daylight.feed-export/v1' }, 'POST',
+      '/api/v1/feed/data/import', { format: 'dayside.feed-export/v1' }, 'POST',
     ));
     view.unmount();
     await act(async () => importRequest.resolve({ imported: { items: 1 } }));

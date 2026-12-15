@@ -82,12 +82,12 @@ export function readAcceptedSnapshot({ cwd = process.cwd(), exec = execFileSync,
 
 export function resolveAcceptanceBuildOutput({ requestedDist } = {}) {
   if (requestedDist) throw new Error('Build must not set MEDIA_ACCEPTANCE_DIST');
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'daylight-media-preview-'));
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'dayside-media-preview-'));
 }
 
 export function writeArtifactProvenance(dist, sourceSha = ACCEPTED_SOURCE_SHA) {
   const provenance = {
-    schema: 'daylight.media.acceptance-preview/v1', sourceSha, buildId: sourceSha.slice(0, 12),
+    schema: 'dayside.media.acceptance-preview/v1', sourceSha, buildId: sourceSha.slice(0, 12),
   };
   fs.writeFileSync(path.join(dist, PROVENANCE_FILE), `${JSON.stringify(provenance)}\n`, 'utf8');
   return provenance;
@@ -99,7 +99,7 @@ export function validateArtifactProvenance(dist, expectedSha = ACCEPTED_SOURCE_S
     provenance = JSON.parse(fs.readFileSync(path.join(dist, PROVENANCE_FILE), 'utf8'));
   } catch { throw new Error('Preview artifact lacks accepted provenance'); }
   const expectedBuildId = expectedSha.slice(0, 12);
-  if (provenance.schema !== 'daylight.media.acceptance-preview/v1'
+  if (provenance.schema !== 'dayside.media.acceptance-preview/v1'
     || provenance.sourceSha !== expectedSha) throw new Error('Preview artifact does not name the expected accepted SHA');
   if (provenance.buildId !== expectedBuildId) throw new Error('Preview artifact build ID does not match the expected accepted SHA');
   const index = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');

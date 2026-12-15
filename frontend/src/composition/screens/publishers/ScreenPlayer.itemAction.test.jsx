@@ -8,11 +8,11 @@ import {
 } from '../../../../../__capabilities/playback/browser/sessions/playerSessionRegistry.js';
 import { createRegistrySessionSource } from '../../../../../__capabilities/playback/browser/sessions/registrySessionSource.js';
 import { createScreenItemActions } from '../actions/screenItemActions.js';
-import { DaylightAPI } from '../../../lib/api.mjs';
+import { DaysideAPI } from '../../../lib/api.mjs';
 
 vi.mock('../../../lib/api.mjs', async importOriginal => ({
   ...await importOriginal(),
-  DaylightAPI: vi.fn(),
+  DaysideAPI: vi.fn(),
 }));
 
 describe('ScreenPlayer item-action playback', () => {
@@ -23,7 +23,7 @@ describe('ScreenPlayer item-action playback', () => {
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
     vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
     vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
-    DaylightAPI.mockImplementation(async path => {
+    DaysideAPI.mockImplementation(async path => {
       const request = String(path);
       if (request.includes('/play/log')) return {};
       if (request.includes('/play/')) {

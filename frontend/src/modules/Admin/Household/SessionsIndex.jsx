@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState } from 'react';
 import { Badge, Button, Group, Stack, Table, Text } from '@mantine/core';
-import { DaylightAPI } from '../../../lib/api.mjs';
+import { DaysideAPI } from '../../../lib/api.mjs';
 import { subscribeToken } from '../../../lib/auth.js';
 import { invalidateApiResources, useApiResource } from '../../../lib/hooks/useApiResource.js';
 import { LoadingState, ErrorState, EmptyState, SectionCard, StateMessage, createAppLogger, useRetryRegion } from '@/lib/ui';
@@ -33,7 +33,7 @@ export function SessionRevocationProvider({ children }) {
     pending.current = operation;
     setBusy(id);
 
-    return DaylightAPI(`${sessionsPath}/${encodeURIComponent(id)}`, {}, 'DELETE')
+    return DaysideAPI(`${sessionsPath}/${encodeURIComponent(id)}`, {}, 'DELETE')
       .then(() => {
         logger.info('session.revoked', { id });
         if (pending.current === operation) invalidateApiResources(path => path === sessionsPath);

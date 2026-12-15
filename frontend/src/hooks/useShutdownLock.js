@@ -1,7 +1,7 @@
 import { createElement, useEffect, useState } from 'react';
 import { wsService } from '../services/WebSocketService.js';
 
-const cacheKey = (target) => `daylight.shutdown.${target}`;
+const cacheKey = (target) => `dayside.shutdown.${target}`;
 const activeCached = (target) => {
   try { const v = JSON.parse(localStorage.getItem(cacheKey(target)) || 'null'); return v?.lockedUntil && Date.parse(v.lockedUntil) > Date.now() ? v : null; } catch { return null; }
 };

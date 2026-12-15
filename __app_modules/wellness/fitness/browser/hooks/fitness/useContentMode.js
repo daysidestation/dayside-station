@@ -1,6 +1,6 @@
 // frontend/src/hooks/fitness/useContentMode.js
 import { useEffect, useMemo, useState } from 'react';
-import { DaylightAPI } from '@/lib/api.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
 import getLogger from '@/lib/logging/Logger.js';
 import { resolveContentMode, hasResolvableLabels } from "./resolveContentMode.js";
 
@@ -79,7 +79,7 @@ async function fetchShowLabels(startId) {
 
      
     // each parent id is only known from the previous response.
-    const res = await DaylightAPI(`api/v1/fitness/show/${id}`);
+    const res = await DaysideAPI(`api/v1/fitness/show/${id}`);
     const info = res?.info;
     const labels = info?.labels;
     if (!Array.isArray(labels)) {

@@ -1,4 +1,4 @@
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 
@@ -18,7 +18,7 @@ export function useAdminAgents() {
 }
 
 export async function triggerAssignment(agentId, assignmentId, userId) {
-  const result = await DaylightAPI(
+  const result = await DaysideAPI(
     `${API_BASE}/${encodeURIComponent(agentId)}/assignments/${encodeURIComponent(assignmentId)}/run`,
     { userId }, 'POST',
   );

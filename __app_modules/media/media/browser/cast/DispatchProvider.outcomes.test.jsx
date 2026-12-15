@@ -3,9 +3,9 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 
-const DaylightAPI = vi.fn();
+const DaysideAPI = vi.fn();
 let homelineCallback = null;
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: (...a) => DaylightAPI(...a) }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...a) => DaysideAPI(...a) }));
 vi.mock("../net/ws.js", () => ({
   subscribeTopicKind: (_kind, callback) => { homelineCallback = callback; return () => {}; },
   parseDeviceTopic: (topic) => {
@@ -60,7 +60,7 @@ afterEach(() => vi.useRealTimers());
 
 describe('DispatchProvider outcomes', () => {
   it('retries the selected failed attempt, not the latest attempt', async () => {
-    DaylightAPI.mockResolvedValue({ ok: false, error: 'receiver rejected', failedStep: 'load' });
+    DaysideAPI.mockResolvedValue({ ok: false, error: 'receiver rejected', failedStep: 'load' });
     const { result } = harness();
     let first; let second;
     await act(async () => {
@@ -71,43 +71,43 @@ describe('DispatchProvider outcomes', () => {
     expect(result.current.outcomes.get(first)).toEqual(expect.objectContaining({ attemptId: first, targetId: 'office', phase: 'failed' }));
     expect(result.current.outcomes.get(second)).toEqual(expect.objectContaining({ attemptId: second, targetId: 'browser-screen' }));
 
-    DaylightAPI.mockClear();
-    DaylightAPI.mockReturnValue(new Promise(() => {}));
+    DaysideAPI.mockClear();
+    DaysideAPI.mockReturnValue(new Promise(() => {}));
     await act(async () => { await result.current.retry(first); });
-    expect(DaylightAPI).toHaveBeenCalledTimes(1);
-    const url = new URL(DaylightAPI.mock.calls[0][0], 'http://daylight.test');
+    expect(DaysideAPI).toHaveBeenCalledTimes(1);
+    const url = new URL(DaysideAPI.mock.calls[0][0], 'http://dayside.test');
     expect(url.pathname).toBe('/api/v1/device/office/load');
     expect(url.searchParams.get('play')).toBe(arrival.contentId);
     expect(mediaLog.outcomeRetried).toHaveBeenCalledWith(expect.objectContaining({ attemptId: first, targetId: 'office' }));
   });
 
   it('sends a failed attempt to another chosen screen with the same item, and only there', async () => {
-    DaylightAPI.mockResolvedValue({ ok: false, error: 'receiver rejected', failedStep: 'load' });
+    DaysideAPI.mockResolvedValue({ ok: false, error: 'receiver rejected', failedStep: 'load' });
     const { result } = harness();
     let failed;
     await act(async () => {
       [failed] = await result.current.dispatchToTarget({ targetIds: ['office'], play: arrival.contentId, mode: 'fork', title: arrival.title });
     });
     await settle();
-    DaylightAPI.mockClear();
-    DaylightAPI.mockReturnValue(new Promise(() => {}));
+    DaysideAPI.mockClear();
+    DaysideAPI.mockReturnValue(new Promise(() => {}));
     await act(async () => { await result.current.sendElsewhere(failed, 'den-tv'); });
-    expect(DaylightAPI).toHaveBeenCalledTimes(1);
-    const url = new URL(DaylightAPI.mock.calls[0][0], 'http://daylight.test');
+    expect(DaysideAPI).toHaveBeenCalledTimes(1);
+    const url = new URL(DaysideAPI.mock.calls[0][0], 'http://dayside.test');
     expect(url.pathname).toBe('/api/v1/device/den-tv/load');
     expect(url.searchParams.get('play')).toBe(arrival.contentId);
   });
 
   it('asks the backend never to retry a failed dispatch on its own', async () => {
-    DaylightAPI.mockReturnValue(new Promise(() => {}));
+    DaysideAPI.mockReturnValue(new Promise(() => {}));
     const { result } = harness();
     await act(async () => { await result.current.dispatchToTarget({ targetIds: ['office'], play: arrival.contentId, mode: 'fork' }); });
-    const url = new URL(DaylightAPI.mock.calls[0][0], 'http://daylight.test');
+    const url = new URL(DaysideAPI.mock.calls[0][0], 'http://dayside.test');
     expect(url.searchParams.get('deferredRetry')).toBe('0');
   });
 
   it('an undeliverable attempt reads Not sent and is never replayed later', async () => {
-    DaylightAPI.mockResolvedValue({ ok: false, error: 'Device offline', failedStep: 'prepare' });
+    DaysideAPI.mockResolvedValue({ ok: false, error: 'Device offline', failedStep: 'prepare' });
     const { result } = harness();
     let id;
     await act(async () => { [id] = await result.current.dispatchToTarget({ targetIds: ['office'], play: arrival.contentId, mode: 'fork' }); });
@@ -115,11 +115,11 @@ describe('DispatchProvider outcomes', () => {
     expect(result.current.outcomes.get(id).phase).toBe('not-sent');
     act(() => { vi.advanceTimersByTime(10 * 60_000); });
     await settle();
-    expect(DaylightAPI).toHaveBeenCalledTimes(1);
+    expect(DaysideAPI).toHaveBeenCalledTimes(1);
   });
 
   it('clears an unconfirmed start when that screen reports the item playing', async () => {
-    DaylightAPI.mockResolvedValue({ ok: true });
+    DaysideAPI.mockResolvedValue({ ok: true });
     const { result, store } = harness();
     let id;
     await act(async () => { [id] = await result.current.dispatchToTarget({ targetIds: ['office'], play: arrival.contentId, mode: 'fork', title: arrival.title }); });
@@ -132,7 +132,7 @@ describe('DispatchProvider outcomes', () => {
   });
 
   it('a homeline step for another screen never updates this attempt', async () => {
-    DaylightAPI.mockResolvedValue({ ok: true });
+    DaysideAPI.mockResolvedValue({ ok: true });
     const { result } = harness();
     let id;
     await act(async () => { [id] = await result.current.dispatchToTarget({ targetIds: ['office'], play: arrival.contentId, mode: 'fork' }); });
@@ -151,7 +151,7 @@ describe('DispatchProvider outcomes', () => {
 
   it('O1: Stop on an in-flight far start stops that screen only (queue kept), and is logged', async () => {
     controllers.clear();
-    DaylightAPI.mockReturnValue(new Promise(() => {}));
+    DaysideAPI.mockReturnValue(new Promise(() => {}));
     const { result } = harness();
     let id;
     await act(async () => { [id] = await result.current.dispatchToTarget({ targetIds: ['office-tv', 'den-tv'], play: arrival.contentId, mode: 'fork' }); });
@@ -164,7 +164,7 @@ describe('DispatchProvider outcomes', () => {
 
   it('Stop on a start still waking aborts the dispatch itself, not a screen that is offline', async () => {
     controllers.clear();
-    DaylightAPI.mockImplementation((path) => (String(path).includes('/item-action/') ? Promise.resolve({ ok: true, pending: true }) : new Promise(() => {})));
+    DaysideAPI.mockImplementation((path) => (String(path).includes('/item-action/') ? Promise.resolve({ ok: true, pending: true }) : new Promise(() => {})));
     const { result } = harness();
     let id;
     await act(async () => {
@@ -175,14 +175,14 @@ describe('DispatchProvider outcomes', () => {
     });
     let outcome;
     await act(async () => { outcome = await result.current.stopAttempt(id); });
-    expect(DaylightAPI).toHaveBeenCalledWith('api/v1/device/livingroom-tv/session/item-action/op-1/abort', {}, 'POST');
+    expect(DaysideAPI).toHaveBeenCalledWith('api/v1/device/livingroom-tv/session/item-action/op-1/abort', {}, 'POST');
     expect(outcome).toMatchObject({ ok: true });
     expect(controllers.get('livingroom-tv')?.transport.stop.mock.calls.length ?? 0).toBe(0);
   });
 
   it('Stop falls back to the screen once the owner has claimed the operation', async () => {
     controllers.clear();
-    DaylightAPI.mockImplementation((path) => (String(path).includes('/item-action/') ? Promise.resolve({ ok: true, pending: false }) : new Promise(() => {})));
+    DaysideAPI.mockImplementation((path) => (String(path).includes('/item-action/') ? Promise.resolve({ ok: true, pending: false }) : new Promise(() => {})));
     const { result } = harness();
     let id;
     await act(async () => {
@@ -196,24 +196,24 @@ describe('DispatchProvider outcomes', () => {
   });
 
   it('review (c): Retry retires the failed record it replays', async () => {
-    DaylightAPI.mockResolvedValue({ ok: false, error: 'receiver rejected', failedStep: 'load' });
+    DaysideAPI.mockResolvedValue({ ok: false, error: 'receiver rejected', failedStep: 'load' });
     const { result } = harness();
     let failed;
     await act(async () => { [failed] = await result.current.dispatchToTarget({ targetIds: ['office'], play: arrival.contentId, mode: 'fork' }); });
     await settle();
-    DaylightAPI.mockReturnValue(new Promise(() => {}));
+    DaysideAPI.mockReturnValue(new Promise(() => {}));
     let retried;
     await act(async () => { [retried] = await result.current.retry(failed); });
     expect(result.current.outcomes.has(failed)).toBe(false);
     expect(result.current.outcomes.get(retried)).toEqual(expect.objectContaining({ targetId: 'office', phase: 'running' }));
     // A second Retry on the retired id does nothing.
-    DaylightAPI.mockClear();
+    DaysideAPI.mockClear();
     await act(async () => { await result.current.retry(failed); });
-    expect(DaylightAPI).not.toHaveBeenCalled();
+    expect(DaysideAPI).not.toHaveBeenCalled();
   });
 
   it('review (d): a superseded attempt cannot be replayed afterwards', async () => {
-    DaylightAPI.mockResolvedValue({ ok: true });
+    DaysideAPI.mockResolvedValue({ ok: true });
     const { result } = harness();
     let first;
     await act(async () => { [first] = await result.current.dispatchToTarget({ targetIds: ['office'], play: arrival.contentId, mode: 'fork' }); });
@@ -222,14 +222,14 @@ describe('DispatchProvider outcomes', () => {
     await act(async () => { await result.current.dispatchToTarget({ targetIds: ['office'], play: disclosure.contentId, mode: 'fork' }); });
     await settle();
     expect(result.current.outcomes.has(first)).toBe(false);
-    DaylightAPI.mockClear();
+    DaysideAPI.mockClear();
     await act(async () => { await result.current.retry(first); });
-    expect(DaylightAPI).not.toHaveBeenCalled();
+    expect(DaysideAPI).not.toHaveBeenCalled();
   });
 
   it('Task 4: PLAY reads "Starting on <screen>" synchronously, before the start request answers', () => {
     let answer;
-    DaylightAPI.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    DaysideAPI.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
     const store = createFleetStore();
     const devices = [{ id: 'office-tv', name: 'Office Screen', type: 'linux-pc' }];
     const wrapper = ({ children }) => (

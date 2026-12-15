@@ -7,8 +7,8 @@ import { MantineProvider } from '@mantine/core';
 
 const apiMock = vi.fn();
 vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({
-  DaylightAPI: (...args) => apiMock(...args),
-  DaylightMediaPath: (path) => path,
+  DaysideAPI: (...args) => apiMock(...args),
+  DaysideMediaPath: (path) => path,
 }));
 const dispatch = vi.fn(); const dispatchLeafVerb = vi.fn();
 const playContainerAsQueue = vi.fn();

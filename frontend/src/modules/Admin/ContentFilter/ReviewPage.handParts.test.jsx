@@ -8,7 +8,7 @@ let payload;
 const calls = [];
 let reply = {};
 vi.mock('../../../lib/hooks/useApiResource.js', () => ({ useApiResource: () => ({ data: payload, loading: false, error: null, reload: () => {}, refresh: async () => {}, poll: async () => {} }) }));
-vi.mock('../../../lib/api.mjs', () => ({ DaylightAPI: async (path, body, method) => { calls.push({ path, body, method }); return reply; } }));
+vi.mock('../../../lib/api.mjs', () => ({ DaysideAPI: async (path, body, method) => { calls.push({ path, body, method }); return reply; } }));
 vi.mock('../../../../../__app_modules/media/media/browser/playback.mjs', () => ({ default: () => <div data-testid="player" /> }));
 const { ContentFilterReview } = await import('./ContentFilterAdmin.jsx');
 const { previewStore } = await import('../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs');

@@ -40,7 +40,7 @@ for (let i = 0; i < args.length; i++) {
 
 if (flags.help) {
     console.log(`
-Auth Validator CLI - Validate DaylightStation three-tier auth architecture
+Auth Validator CLI - Validate DaysideStation three-tier auth architecture
 
 Usage:
   node tools/cli/auth-validator.cli.mjs [options]
@@ -68,9 +68,9 @@ const projectRoot = path.resolve(__dirname, '../..');
 
 // Find data path
 const possibleDataPaths = [
-    process.env.DAYLIGHT_DATA_PATH,
+    process.env.DAYSIDE_DATA_PATH,
     process.env.DATA_PATH,
-    `${process.env.DAYLIGHT_BASE_PATH}/data`,
+    `${process.env.DAYSIDE_BASE_PATH}/data`,
     path.join(projectRoot, 'data')
 ].filter(Boolean);
 
@@ -129,8 +129,8 @@ const validateSystem = () => {
     // Check multiple possible locations for config.secrets.yml
     const possibleSecretsPaths = [
         path.join(projectRoot, 'config', 'config.secrets.yml'),
-        `${process.env.DAYLIGHT_BASE_PATH}/config/config.secrets.yml`,
-        `${process.env.DAYLIGHT_BASE_PATH}/config/config.secrets-local.yml`,
+        `${process.env.DAYSIDE_BASE_PATH}/config/config.secrets.yml`,
+        `${process.env.DAYSIDE_BASE_PATH}/config/config.secrets-local.yml`,
     ];
     
     let secretsPath = null;
@@ -253,7 +253,7 @@ const printResults = () => {
     };
 
     console.log('\n╔' + '═'.repeat(78) + '╗');
-    console.log(box('DaylightStation Auth Validator'));
+    console.log(box('DaysideStation Auth Validator'));
     console.log('╠' + '═'.repeat(78) + '╣');
     console.log(box(`Household: ${flags.hid}    User: ${flags.username}    Mode: ${flags.dryRun ? 'dry-run' : 'full'}`));
     console.log('╚' + '═'.repeat(78) + '╝');

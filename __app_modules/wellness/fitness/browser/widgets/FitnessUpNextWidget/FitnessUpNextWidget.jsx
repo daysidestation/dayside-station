@@ -1,6 +1,6 @@
 import React from 'react';
 import { Text, Title, Group, Stack, Badge, Paper } from '@mantine/core';
-import { DaylightMediaPath } from '@/lib/api.mjs';
+import { DaysideMediaPath } from '@/lib/api.mjs';
 import { useScreenData } from "../../../../../../__capabilities/screen-host/browser/data.mjs";
 import { useFitnessScreen } from "../../useFitnessScreen.js";
 import { DashboardCard } from "../_shared/DashboardCard.jsx";
@@ -90,8 +90,8 @@ export default function FitnessUpNextWidget() {
       contentSource: source,
       type: 'episode',
       title: contentItem.title,
-      videoUrl: DaylightMediaPath(`api/v1/play/${source}/${localId}`),
-      image: DaylightMediaPath(`api/v1/display/${source}/${localId}`),
+      videoUrl: DaysideMediaPath(`api/v1/play/${source}/${localId}`),
+      image: DaysideMediaPath(`api/v1/display/${source}/${localId}`),
       duration: contentItem.duration,
     });
   };

@@ -28,9 +28,9 @@ const MESSAGES = {
   cross_origin: 'This route does not take requests from other web origins',
   unavailable: 'This route is unavailable on this backend right now',
   user_required: 'The user parameter is required',
-  device_not_allowed: 'X-Daylight-Device must name a device that is allowed to send to Nutribot for this user',
+  device_not_allowed: 'X-Dayside-Device must name a device that is allowed to send to Nutribot for this user',
   unknown_user: 'This user has no conversation with Nutribot',
-  invalid_input_id: 'X-Daylight-Input-Id, when sent, is 1 to 64 characters of A-Z a-z 0-9 _ -',
+  invalid_input_id: 'X-Dayside-Input-Id, when sent, is 1 to 64 characters of A-Z a-z 0-9 _ -',
   too_large: 'The body is over the size limit',
   daily_limit: 'The daily Nutribot allowance for this user is used up',
 };
@@ -57,7 +57,7 @@ export function directInputGuard(access, { route, logger = console } = {}) {
     logger.info?.('nutribot.direct.rejected', {
       route, reason, status, method: req.method,
       username: req.directInput?.username ?? null,
-      deviceId: named(req.get('X-Daylight-Device')),
+      deviceId: named(req.get('X-Dayside-Device')),
     });
     return res.status(status).json({ ok: false, error: reason, message: MESSAGES[reason], ...extra });
   };
@@ -80,7 +80,7 @@ export function directInputGuard(access, { route, logger = console } = {}) {
     if (!access) return refuse(req, res, 403, 'device_not_allowed');
     if (!access.available()) return refuse(req, res, 503, 'unavailable');
 
-    const deviceHeader = req.get('X-Daylight-Device');
+    const deviceHeader = req.get('X-Dayside-Device');
     const decision = access.authorize({
       route,
       deviceId: named(deviceHeader),
@@ -95,7 +95,7 @@ export function directInputGuard(access, { route, logger = console } = {}) {
     const context = access.context(decision.username);
     if (!context) return refuse(req, res, 404, 'unknown_user');
 
-    const idHeader = req.get('X-Daylight-Input-Id');
+    const idHeader = req.get('X-Dayside-Input-Id');
     if (idHeader !== undefined && !INPUT_ID.test(idHeader)) return refuse(req, res, 400, 'invalid_input_id');
     const inputId = idHeader || null;
 

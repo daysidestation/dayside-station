@@ -1,0 +1,17 @@
+# Keeps the kiosk in front. App mode: HOME role, immersive, status-bar shield, foreground
+# watcher with recall. Owner mode adds lock task when this app is device owner; the mode
+# is picked at run time. The HOME filter is added to the kiosk Activity by the device
+# manifest of a build that lists this. Device ownership itself (the device-admin
+# receiver, its policies, the adb release, DeviceAdminAccess) is the `device-owner`
+# capability's; this one applies and releases the kiosk's owner policy. The accessibility
+# service belongs to the `accessibility` capability.
+entry: dev.daysidestation.dayside.cap.lockdown.LockdownCapability
+requires: [webview-host, accessibility, device-owner]
+permissions:
+  # The status-bar shield. Granted once: appops set <package> SYSTEM_ALERT_WINDOW allow
+  - android.permission.SYSTEM_ALERT_WINDOW
+  # At target 30 other packages are invisible to getActivityInfo and resolveActivity without it.
+  - android.permission.QUERY_ALL_PACKAGES
+  # POST /lockdown/owner/uninstall: from API 28 PackageInstaller.uninstall needs it; as
+  # device owner the removal then needs no confirmation.
+  - android.permission.REQUEST_DELETE_PACKAGES

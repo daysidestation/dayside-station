@@ -26,11 +26,11 @@ function getDataPath() {
   const envPath = path.join(PROJECT_ROOT, '.env');
   if (fs.existsSync(envPath)) {
     const envContent = fs.readFileSync(envPath, 'utf8');
-    const match = envContent.match(/DAYLIGHT_DATA_PATH=(.+)/);
+    const match = envContent.match(/DAYSIDE_DATA_PATH=(.+)/);
     if (match) return match[1].trim();
   }
   // Fallback
-  return `${process.env.DAYLIGHT_BASE_PATH}/data`;
+  return `${process.env.DAYSIDE_BASE_PATH}/data`;
 }
 
 /**

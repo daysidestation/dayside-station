@@ -17,7 +17,7 @@ it('two mounted Gratitude programs send their own surface device and preserve th
     <SchoolSurfaceProvider surfaceId="right" deviceId="device-right"><GratitudeProgram learnerId="kid" gratitudeGrant="grant-right" today="2026-11-16" /></SchoolSurfaceProvider>
   </>);
   await waitFor(() => expect(requests).toHaveLength(2));
-  expect(requests.map(request => [request.headers['X-Daylight-Device'], request.headers['X-School-Gratitude-Grant']])).toEqual([
+  expect(requests.map(request => [request.headers['X-Dayside-Device'], request.headers['X-School-Gratitude-Grant']])).toEqual([
     ['device-left', 'grant-left'], ['device-right', 'grant-right'],
   ]);
 });
@@ -28,7 +28,7 @@ it('the real parent roster read carries its mounted surface scope', async () => 
   const wrapper = ({ children }) => <SchoolSurfaceProvider surfaceId="teacher" deviceId="teacher-device">{children}</SchoolSurfaceProvider>;
   const { result } = renderHook(useRoster, { wrapper });
   await waitFor(() => expect(result.current.loading).toBe(false));
-  expect(requests[0].headers['X-Daylight-Device']).toBe('teacher-device');
+  expect(requests[0].headers['X-Dayside-Device']).toBe('teacher-device');
 });
 
 it('the installed practice browser reads through its own surface client', async () => {
@@ -37,5 +37,5 @@ it('the installed practice browser reads through its own surface client', async 
   vi.stubGlobal('fetch', async (_url, options) => { requests.push(options); return new Response('[]', { status: 200 }); });
   render(<SchoolSurfaceProvider surfaceId="practice" deviceId="practice-device"><BankBrowser /></SchoolSurfaceProvider>);
   await waitFor(() => expect(requests).toHaveLength(1));
-  expect(requests[0].headers['X-Daylight-Device']).toBe('practice-device');
+  expect(requests[0].headers['X-Dayside-Device']).toBe('practice-device');
 });

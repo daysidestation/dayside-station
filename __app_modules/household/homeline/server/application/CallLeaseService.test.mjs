@@ -267,7 +267,7 @@ describe('CallLeaseService', () => {
   it('restores a prior absolute URL and screen-off state without powering the device off', async () => {
     const dev = device({ getState: vi.fn(async () => ({
       power: { state: 'on' },
-      content: { currentUrl: 'http://daylight.local/screen/home?mode=quiet', screenOn: false },
+      content: { currentUrl: 'http://dayside.local/screen/home?mode=quiet', screenOn: false },
     })) });
     const { service } = make(dev);
     const { body } = await service.reserve({ deviceId: 'tv', attemptId: 'a1', phonePeerId: 'p1', callerId: 'u1' });

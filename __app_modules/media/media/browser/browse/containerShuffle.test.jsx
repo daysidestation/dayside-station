@@ -17,7 +17,7 @@ vi.mock("../logging/mediaLog.js", () => {
   const stub = new Proxy({}, { get: (t, k) => (t[k] ??= vi.fn()) });
   return { default: stub, mediaLog: stub };
 });
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: vi.fn(async () => ({ items: [] })) }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: vi.fn(async () => ({ items: [] })) }));
 
 import mediaLog from "../logging/mediaLog.js";
 import { CastTargetProvider } from "../cast/CastTargetProvider.jsx";

@@ -6,11 +6,11 @@ import { LocalSessionContext } from "./LocalSessionContext.js";
 import { createLocalSessionController } from "./LocalSessionController.js";
 import { createTrackPreferenceStore } from "../../../../../__capabilities/playback/browser/player/lib/trackPolicy.js";
 import { getLocalPlayerFeatures } from "./localPlayerFeatures.js";
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 
 vi.mock("../../../../../frontend/src/lib/api.mjs", async importOriginal => ({
   ...await importOriginal(),
-  DaylightAPI: vi.fn(),
+  DaysideAPI: vi.fn(),
 }));
 
 const hlsEngine = vi.hoisted(() => ({ instances: [] }));
@@ -66,7 +66,7 @@ describe('PlayerBridge decoder restoration', () => {
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
     vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
     vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
-    DaylightAPI.mockImplementation(async path => {
+    DaysideAPI.mockImplementation(async path => {
       const request = String(path);
       if (request.includes('/queue/')) {
         const encoded = request.split('/queue/')[1].split('?')[0];
@@ -181,7 +181,7 @@ describe('PlayerBridge decoder restoration', () => {
     expect(hlsEngine.instances.at(-1).loadSource).toHaveBeenCalledWith(expect.stringContaining('audioStreamID=8'));
     expect(hlsEngine.instances.at(-1).loadSource).toHaveBeenCalledWith(expect.stringContaining('subtitleStreamID=9'));
     expect(getLocalPlayerFeatures().getState().tracks.selected).toEqual({ audio: '8', subtitle: '9' });
-    expect(DaylightAPI).toHaveBeenCalledWith(
+    expect(DaysideAPI).toHaveBeenCalledWith(
       expect.stringMatching(/play\/plex:42.*maxResolution=720.*maxVideoBitrate=4000.*adaptive=false/),
       {}, 'GET', { signal: expect.any(AbortSignal) },
     );

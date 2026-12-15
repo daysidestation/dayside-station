@@ -366,4 +366,4 @@ reports **zoomed visual px**.
 resolution) and shares its guard, `isPreviewableResolution`, with
 `previewFrameVars` — so the picker can never offer a screen whose frame vars
 would come back `null`. The selected screen persists in `localStorage` under
-`daylight.adminPreview.screenId`.
+`dayside.adminPreview.screenId`.

@@ -23,7 +23,7 @@ export async function calibrateGratitude({judge,cases}){
 }
 export async function main(argv=process.argv.slice(2)){
   const {values}=parseArgs({args:argv,options:{base:{type:'string'},fixtures:{type:'string'},out:{type:'string'},model:{type:'string'}}});
-  const base=values.base??process.env.DAYLIGHT_BASE_PATH;
+  const base=values.base??process.env.DAYSIDE_BASE_PATH;
   if(!base||!values.out)throw new Error('Usage: gratitude-calibrate --base <content-base> --out <private-report.json> [--fixtures <file>] [--model <id>]');
   const apiKey=(await openSecrets({dataDir:path.join(base,'data')})).getSystemAuth('jev','api_key');
   const logger={warn:event=>process.stderr.write(JSON.stringify({event})+'\n'),info(){},error:event=>process.stderr.write(JSON.stringify({event})+'\n')};

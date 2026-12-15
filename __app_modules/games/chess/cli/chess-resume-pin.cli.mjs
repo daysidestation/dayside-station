@@ -28,7 +28,7 @@ const USAGE = `Pin an archived chess game as a player's resumable game.
 
   --user <id>     The player (a users/<id> profile)
   --game <id>     The archived game_id to resume (e.g. chess-1791514906380)
-  --data <dir>    The data directory (default: $DAYLIGHT_BASE_PATH/data, or /usr/src/app/data in the container)
+  --data <dir>    The data directory (default: $DAYSIDE_BASE_PATH/data, or /usr/src/app/data in the container)
   --write         Apply. Without it, report what would change and touch nothing.
   -h, --help      Show this help
 `;
@@ -48,7 +48,7 @@ export function parseArgs(argv) {
   }
   if (!options.data) {
     if (fs.existsSync('/.dockerenv')) options.data = '/usr/src/app/data';
-    else if (process.env.DAYLIGHT_BASE_PATH) options.data = path.join(process.env.DAYLIGHT_BASE_PATH, 'data');
+    else if (process.env.DAYSIDE_BASE_PATH) options.data = path.join(process.env.DAYSIDE_BASE_PATH, 'data');
   }
   return options;
 }

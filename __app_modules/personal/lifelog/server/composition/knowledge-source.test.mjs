@@ -56,7 +56,7 @@ it.runIf(process.platform==='linux').each([false, true])('resolves CLI-imported 
         enabled: true,
         write: true,
         importWrites: true,
-        writer_env: process.env.DAYLIGHT_ENV || 'docker',
+        writer_env: process.env.DAYSIDE_ENV || 'docker',
         writer_host: os.hostname(),
         operator_uid: process.getuid()
       },
@@ -124,10 +124,10 @@ it.runIf(process.platform==='linux').each([false, true])('resolves CLI-imported 
       configuration: {
         enabled: true,
         write: true,
-        writer_env: process.env.DAYLIGHT_ENV || 'docker',
+        writer_env: process.env.DAYSIDE_ENV || 'docker',
         writer_host: os.hostname()
       },
-      environment: process.env.DAYLIGHT_ENV || 'docker',
+      environment: process.env.DAYSIDE_ENV || 'docker',
       hostId: os.hostname(),
       platform: 'linux',
       configService,

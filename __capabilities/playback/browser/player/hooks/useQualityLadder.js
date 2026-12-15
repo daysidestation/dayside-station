@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createQualityLadderRunner } from '../lib/qualityLadderRunner.js';
 import { resolvePlaybackDisplayId } from '../lib/playbackDisplayId.js';
 import { playbackLog } from '../lib/playbackLogger.js';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 
 export { resolvePlaybackDisplayId };
 
@@ -14,7 +14,7 @@ export const HEALTHY_PLAY_MS = 10 * 60_000;
 
 /** POST /api/v1/playback/outcomes (risk memory; idempotent on incidentId). */
 export function postPlaybackOutcome(outcome) {
-  return DaylightAPI('api/v1/playback/outcomes', outcome, 'POST').catch((error) => {
+  return DaysideAPI('api/v1/playback/outcomes', outcome, 'POST').catch((error) => {
     playbackLog('quality.outcome-failed', { kind: outcome.kind, error: error?.message ?? String(error) }, { level: 'warn' });
   });
 }

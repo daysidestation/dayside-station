@@ -3,7 +3,7 @@
  * @module 3_applications/eink/EinkPanelService
  *
  * A hardware screen (physical e-ink, e.g. Seeed reTerminal E1003) is a dumb LAN
- * client of DaylightStation: it wakes, asks "what should I show?", and draws the
+ * client of DaysideStation: it wakes, asks "what should I show?", and draws the
  * PNG we return. This service owns that interaction:
  *   - loads the panel's semantic screen configuration
  *   - tracks per-panel view state (which view is showing)

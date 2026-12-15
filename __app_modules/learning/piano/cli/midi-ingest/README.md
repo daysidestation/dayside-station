@@ -63,7 +63,7 @@ node tools/cli/midi-ingest.mjs --src=PATH --out=PATH # override source / destina
 ```
 
 Dry-run is the default and writes nothing. `--src` defaults to
-`$DAYLIGHT_BASE_PATH/media/midi`; `--out` defaults to `<src>/loops`.
+`$DAYSIDE_BASE_PATH/media/midi`; `--out` defaults to `<src>/loops`.
 
 ## Modules
 

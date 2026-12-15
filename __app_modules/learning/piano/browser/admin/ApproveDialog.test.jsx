@@ -4,7 +4,7 @@ import { render, screen, fireEvent, waitFor, within, cleanup } from '@testing-li
 import { MantineProvider } from '@mantine/core';
 
 const api = vi.fn();
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: (...a) => api(...a) }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...a) => api(...a) }));
 
 import ApproveDialog, { KEEP_TEXT } from "./ApproveDialog.jsx";
 

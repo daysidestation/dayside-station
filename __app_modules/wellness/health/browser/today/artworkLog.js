@@ -1,5 +1,5 @@
 import { createAppLogger } from "../../../../../frontend/src/lib/ui/createAppLogger.js";
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 
 // Food artwork failures used to fall back to the bowl glyph without a trace:
 // a slug the icon route 404s, or a product photo that will not load, looked
@@ -26,7 +26,7 @@ export function reportArtworkFailure(kind, key, data = {}) {
   if (!queueKind) return;
   // Fire-and-forget: a render path must never wait on, or throw from, this.
   try {
-    Promise.resolve(DaylightAPI(artworkFailuresPath, { kind: queueKind, key: String(key).slice(0, 200),
+    Promise.resolve(DaysideAPI(artworkFailuresPath, { kind: queueKind, key: String(key).slice(0, 200),
       uuid: text(data.uuid), name: text(data.name), icon: text(data.icon) }, 'POST'))
       .catch(error => logger.warn('artwork.queue.report-failed', { kind: queueKind, key, error: error?.message }));
   } catch (error) {

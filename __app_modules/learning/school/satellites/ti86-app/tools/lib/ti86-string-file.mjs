@@ -2,7 +2,7 @@ const SIGNATURE = Buffer.from('**TI86**\x1A\x0A\x00', 'binary');
 const COMMENT_BYTES = 42;
 
 /** Package exact SchoolCalc record bytes as one TI-86 String transfer file. */
-export function createTi86StringFile({ name, record, comment = 'DaylightStation SchoolCalc' } = {}) {
+export function createTi86StringFile({ name, record, comment = 'DaysideStation SchoolCalc' } = {}) {
   const variableName = String(name ?? '').toUpperCase();
   if (!/^[A-Z][A-Z0-9]{0,7}$/.test(variableName)) throw new Error('invalid TI-86 String name');
   if (!Buffer.isBuffer(record) || record.length > 0xFFFD) throw new Error('invalid TI-86 String record');

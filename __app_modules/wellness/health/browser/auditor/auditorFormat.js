@@ -52,7 +52,7 @@ export const permissionDescription = kind => PERMISSION_DESCRIPTIONS[kind] || un
 export const gapLabel = minutes => (minutes ? `${minutes} min` : 'Off');
 
 /**
- * The server's own message from a DaylightAPI error ("HTTP 400: Bad Request -
+ * The server's own message from a DaysideAPI error ("HTTP 400: Bad Request -
  * {"error":"Invalid daily cap"}"), or the error message when there is none.
  */
 export function serverMessage(error) {

@@ -5,7 +5,7 @@
 // This firmware connects to it directly by MAC, bonds (LE Secure Connections /
 // Just Works), subscribes to its HID input-report notifications, decodes the
 // keystrokes into a barcode string (Enter-terminated), and relays each barcode
-// over WiFi to the DaylightStation event bus as
+// over WiFi to the DaysideStation event bus as
 //   {source:'barcode-relay', type:'scan', device:'ds2278', code, ts}
 //
 // Fill WiFi creds locally before flashing (committed with placeholders).
@@ -227,7 +227,7 @@ static void handleStatus(){
   w["ip"]        = WiFi.localIP().toString();
   w["rssi"]      = (int)WiFi.RSSI();
 
-  JsonObject s = d["ws"].to<JsonObject>();       // the DaylightStation event bus
+  JsonObject s = d["ws"].to<JsonObject>();       // the DaysideStation event bus
   s["connected"] = (bool)wsConnected;
   s["host"]      = WS_HOST;
   s["port"]      = WS_PORT;

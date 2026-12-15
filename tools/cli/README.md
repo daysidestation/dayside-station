@@ -89,7 +89,7 @@ The CLI satellite identity (`id: cli`) lives in `data/household/config/concierge
 
 | Variable | Purpose |
 |---|---|
-| `DAYLIGHT_BASE_PATH` | Path containing `data/` and `media/` (required for service-backed commands) |
+| `DAYSIDE_BASE_PATH` | Path containing `data/` and `media/` (required for service-backed commands) |
 | `DSCLI_BACKEND_URL` | Override backend base URL for `system health` etc. (default `http://localhost:3111`) |
 | `BUXFER_EMAIL` / `BUXFER_PASSWORD` | Used by `dscli finance --direct` when set (no docker exec needed) |
 
@@ -126,7 +126,7 @@ dscli concierge transcripts --days 3 --satellite office | jq '.transcripts[].id'
 dscli concierge transcript <id> | jq .
 ```
 
-The full `concierge ask` (streaming agent invocation from the shell) is intentionally deferred — it requires `DAYLIGHT_BRAIN_TOKEN_<ID>` env vars to be provisioned for each satellite identity. Once those are in place, the streaming command can be added with the same Bearer-auth path the voice satellites use.
+The full `concierge ask` (streaming agent invocation from the shell) is intentionally deferred — it requires `DAYSIDE_BRAIN_TOKEN_<ID>` env vars to be provisioned for each satellite identity. Once those are in place, the streaming command can be added with the same Bearer-auth path the voice satellites use.
 
 ## Adding a new command
 
@@ -142,8 +142,8 @@ The full `concierge ask` (streaming agent invocation from the shell) is intentio
 `gaming-artifacts.cli.mjs verify GAME_ID` is the read-only mounted-artifact
 gate. It validates the rules/content ownership split, invokes the declared rule
 module's definition validator, and prints stable rules, content, and composed
-definition hashes. It resolves the data root from `DAYLIGHT_DATA_PATH`, then
-`DAYLIGHT_BASE_PATH/data`, or accepts `--data-dir DIR`.
+definition hashes. It resolves the data root from `DAYSIDE_DATA_PATH`, then
+`DAYSIDE_BASE_PATH/data`, or accepts `--data-dir DIR`.
 
 ### Scripture
 
@@ -181,7 +181,7 @@ Set the data root once, then resolve the chapter by filename rather than
 assuming its leading verse id:
 
 ```bash
-SCRIPTURE_ROOT="$DAYLIGHT_BASE_PATH/data/content/readalong/scripture"
+SCRIPTURE_ROOT="$DAYSIDE_BASE_PATH/data/content/readalong/scripture"
 rg --files "$SCRIPTURE_ROOT/ot/nirv" | rg '/[0-9]+-isaiah-1\.yml$'
 sed -n '1,120p' "$SCRIPTURE_ROOT/ot/nirv/17656-isaiah-1.yml"
 ```
@@ -260,7 +260,7 @@ Available commands:
 node tools/cli/bible-lesson-pages.mjs "Isaiah 1:16-18 and Isaiah 2:2-4"
 
 # Verify the complete physical page index against the NIrV corpus
-NIRV_CORPUS="$DAYLIGHT_BASE_PATH/data/content/readalong/scripture" \
+NIRV_CORPUS="$DAYSIDE_BASE_PATH/data/content/readalong/scripture" \
   node tools/cli/bible-page-index-verify.mjs --verbose
 
 # Typeset a printable chapter-to-page index
@@ -303,7 +303,7 @@ adult review.
 Course lessons use the worksheet pipeline:
 
 ```bash
-DATA_DIR="$DAYLIGHT_BASE_PATH/data"
+DATA_DIR="$DAYSIDE_BASE_PATH/data"
 
 node tools/cli/school.mjs worksheet validate \
   scripture/come-follow-me-ot-2026/<lesson-slug> \
@@ -424,9 +424,9 @@ CLI against its routes (`GET /bluetooth`, `POST /bluetooth/{scan, scan/stop, pai
 unpair, connect, disconnect, pairing, power}`; see `__docs/reference/android/README.md`):
 
 ```bash
-node tools/cli/daylight-device.cli.mjs piano get /bluetooth
-node tools/cli/daylight-device.cli.mjs piano post /bluetooth/scan '{"durationMs":12000}'
-node tools/cli/daylight-device.cli.mjs piano post /bluetooth/connect '{"address":"AA:BB:CC:DD:EE:FF","profile":"midi"}'
+node tools/cli/dayside-device.cli.mjs piano get /bluetooth
+node tools/cli/dayside-device.cli.mjs piano post /bluetooth/scan '{"durationMs":12000}'
+node tools/cli/dayside-device.cli.mjs piano post /bluetooth/connect '{"address":"AA:BB:CC:DD:EE:FF","profile":"midi"}'
 ```
 
 An accepted request reports acceptance; read `GET /bluetooth` for the observed bonding

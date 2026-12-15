@@ -1,6 +1,6 @@
 import {publishLocalStop} from '../../../../household/supervision/browser/index.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { DaylightAPI } from '@/lib/api.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
 import { wsService } from '@/services/WebSocketService.js';
 import getLogger from '@/lib/logging/Logger.js';
 
@@ -158,7 +158,7 @@ export function useEmergencyLockdown() {
     const startSeq = eventSeqRef.current;
     (async () => {
       try {
-        const res = await DaylightAPI(EMERGENCY_PATH);
+        const res = await DaysideAPI(EMERGENCY_PATH);
         if (cancelled) return;
         if (eventSeqRef.current !== startSeq) {
           logger().info('emergency.stale_read_dropped', { source: 'mount', locked: !!res?.locked });
@@ -217,7 +217,7 @@ export function useEmergencyLockdown() {
     const t = setTimeout(async () => {
       const startSeq = eventSeqRef.current;
       try {
-        const res = await DaylightAPI(EMERGENCY_PATH);
+        const res = await DaysideAPI(EMERGENCY_PATH);
         if (eventSeqRef.current !== startSeq) {
           logger().info('emergency.stale_read_dropped', { source: 'expiry', locked: !!res?.locked });
           return;
@@ -249,7 +249,7 @@ export function useEmergencyLockdown() {
       if (unmountedRef.current) return;
       const startSeq = eventSeqRef.current;
       try {
-        const st = await DaylightAPI(EMERGENCY_PATH);
+        const st = await DaysideAPI(EMERGENCY_PATH);
         if (unmountedRef.current) return;
         if (eventSeqRef.current !== startSeq) {
           logger().info('emergency.stale_read_dropped', { source: 'reconcile', locked: !!st?.locked });
@@ -271,7 +271,7 @@ export function useEmergencyLockdown() {
 
   const commit = useCallback(async () => {
     try {
-      const res = await DaylightAPI(`${EMERGENCY_PATH}/commit`, {}, 'POST');
+      const res = await DaysideAPI(`${EMERGENCY_PATH}/commit`, {}, 'POST');
       if (res && res.locked) {
         markEvent('commit');
         enterLocked(res.lockedUntil ?? null, res.lockedBy ?? null);
@@ -286,7 +286,7 @@ export function useEmergencyLockdown() {
       logger().warn('emergency.commit_failed', { message: err?.message ?? null });
       const startSeq = eventSeqRef.current;
       try {
-        const st = await DaylightAPI(EMERGENCY_PATH);
+        const st = await DaysideAPI(EMERGENCY_PATH);
         if (eventSeqRef.current !== startSeq) return { locked: phaseRef.current === PHASE_LOCKED };
         if (st && st.locked) {
           enterLocked(st.lockedUntil ?? null, st.lockedBy ?? null);
@@ -307,7 +307,7 @@ export function useEmergencyLockdown() {
 
   const abort = useCallback(async () => {
     try {
-      const res = await DaylightAPI(`${EMERGENCY_PATH}/abort`, {}, 'POST');
+      const res = await DaysideAPI(`${EMERGENCY_PATH}/abort`, {}, 'POST');
       const confirmed = !!(res && res.confirmed);
       if (confirmed) {
         logger().info('emergency.cancelled', {});
@@ -325,7 +325,7 @@ export function useEmergencyLockdown() {
   const release = useCallback(async () => {
     logger().info('emergency.release_requested', {});
     try {
-      const res = await DaylightAPI(`${EMERGENCY_PATH}/release`, {}, 'POST');
+      const res = await DaysideAPI(`${EMERGENCY_PATH}/release`, {}, 'POST');
       const released = !!(res && res.released);
       if (released) {
         markEvent('release');
@@ -342,14 +342,14 @@ export function useEmergencyLockdown() {
   }, [enterNormal, markEvent]);
 
   const beginUnlockContext = useCallback(async () => {
-    const context = await DaylightAPI('api/v1/supervision/identity-context', {purpose:'unlock'}, 'POST');
+    const context = await DaysideAPI('api/v1/supervision/identity-context', {purpose:'unlock'}, 'POST');
     unlockContextRef.current = context.contextId;
     return context;
   }, []);
   const clearUnlockContext = useCallback(async () => {
     const id = unlockContextRef.current;
     unlockContextRef.current = null;
-    if (id) await DaylightAPI(`api/v1/supervision/identity-context/${encodeURIComponent(id)}`, {}, 'DELETE');
+    if (id) await DaysideAPI(`api/v1/supervision/identity-context/${encodeURIComponent(id)}`, {}, 'DELETE');
   }, []);
 
   return { beginUnlockContext, clearUnlockContext, phase, lockedUntil, lockedBy, supervisionEnabled, adoptParentalStop, commit, abort, release, triggerCeremony, dismissCeremony };

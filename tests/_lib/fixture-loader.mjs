@@ -5,7 +5,7 @@ import yaml from 'js-yaml';
 import { parseInput } from './endpoint-map.mjs';
 
 // Data path from environment or default
-const DATA_PATH = process.env.DAYLIGHT_DATA_PATH || path.resolve('data');
+const DATA_PATH = process.env.DAYSIDE_DATA_PATH || path.resolve('data');
 // Lists now in config/lists/ directory (individual YAML files)
 const LISTS_DIR = path.join(DATA_PATH, 'household/config/lists');
 

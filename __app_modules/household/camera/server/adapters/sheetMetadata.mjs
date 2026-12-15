@@ -43,7 +43,7 @@ export function buildSheetMetadata({ camera, entry, detections = [], provenance 
   const shown = overlapping.slice(0, MAX_DETECTIONS);
   const lines = [];
 
-  lines.push('# DaylightStation camera archive — contact sheet');
+  lines.push('# DaysideStation camera archive — contact sheet');
   lines.push('# Descriptive metadata, NOT tamper-evident. Authoritative record');
   lines.push('# is the append-only ledger JSONL.');
   lines.push(`camera: ${camera}`);

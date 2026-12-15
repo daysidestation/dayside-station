@@ -1,4 +1,4 @@
-import { pianoToolResponse, inDaylightShell } from './pianoPageTools.js';
+import { pianoToolResponse, inDaysideShell } from './pianoPageTools.js';
 // bridgeWifiProbe — the piano kiosk's answer to "what did the tablet's Wi-Fi
 // look like when the video stalled?".
 //
@@ -35,7 +35,7 @@ export async function fetchBridgeWifi({ timeoutMs = LINK_PROBE_TIMEOUT_MS - 200 
     const body = await res.json();
     const recent = Array.isArray(body?.recent) ? body.recent.slice(-RECENT_KEEP) : [];
     return {
-      source: 'daylight-android',
+      source: 'dayside-android',
       current: pick(body?.current),
       // Throughput trend just before the stall, oldest first.
       recentRxKbps: recent.map((s) => s?.rxKbps ?? null),
@@ -49,6 +49,6 @@ export async function fetchBridgeWifi({ timeoutMs = LINK_PROBE_TIMEOUT_MS - 200 
 
 /** Register the probe on the tablet (inside the Dayside Station app). Returns unregister. */
 export function installBridgeWifiProbe() {
-  if (!inDaylightShell()) return () => {};
+  if (!inDaysideShell()) return () => {};
   return registerPlaybackLinkProbe(() => fetchBridgeWifi());
 }

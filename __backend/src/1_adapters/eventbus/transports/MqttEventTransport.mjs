@@ -10,7 +10,7 @@ export class MqttEventTransport {
   constructor(options = {}) {
     this.name = 'mqtt';
     this.client = options.client || null;
-    this.topicPrefix = options.topicPrefix || 'daylight/';
+    this.topicPrefix = options.topicPrefix || 'dayside/';
     this.qos = options.qos || 0;
     this.retain = options.retain || false;
     this.logger = options.logger || console;

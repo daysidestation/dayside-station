@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import AskSession from '../ask/AskSession.jsx';
 import { openPianoCourseLesson } from './pianoContentOpen.js';
 import { todayPart, partLabel } from './modes/Videos/lessonSplit.js';
@@ -52,7 +52,7 @@ export default function TodaysLessonGate({
     }
     setCompletionError(null);
     try {
-      await DaylightAPI(
+      await DaysideAPI(
         `api/v1/piano/users/${encodeURIComponent(learnerId)}/school-piano-challenges/${encodeURIComponent(challenge.id)}/completion`,
         {
           assessmentId: result?.assessmentId,

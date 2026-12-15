@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 
 import { guid } from '../lib/helpers.js';
 import { playbackLog } from '../lib/playbackLogger.js';
@@ -312,7 +312,7 @@ export function useQueueController({ play, queue, clear, shuffle, onError, conte
         if (contentRef) {
           // startItem: a hand-off names the item it was on; the list starts there.
           const response = await withTimeout(
-            DaylightAPI(`api/v1/queue/${contentRef}${queueRequestQuery({ shuffle: isShuffle, startItem: sourceObj.startItem })}`),
+            DaysideAPI(`api/v1/queue/${contentRef}${queueRequestQuery({ shuffle: isShuffle, startItem: sourceObj.startItem })}`),
             queueFetchTimeoutMs,
             'fetch-timeout',
             { contentRef }
@@ -347,7 +347,7 @@ export function useQueueController({ play, queue, clear, shuffle, onError, conte
             const firstItem = newQueue[startAt];
             if (firstItem.contentId === prewarmContentId) {
               try {
-                const resp = await DaylightAPI(`api/v1/prewarm/${prewarmToken}`);
+                const resp = await DaysideAPI(`api/v1/prewarm/${prewarmToken}`);
                 if (resp?.url) {
                   firstItem.mediaUrl = resp.url;
                   const transportFormat = prewarmTransportFormat(resp.url, firstItem.format ?? firstItem.mediaType);
@@ -640,7 +640,7 @@ export function useQueueController({ play, queue, clear, shuffle, onError, conte
     if (firedMarkersRef.current.has(head.id)) return;
     firedMarkersRef.current.add(head.id);
 
-    DaylightAPI('api/v1/trigger/side-effect', {
+    DaysideAPI('api/v1/trigger/side-effect', {
       behavior: head.behavior,
       location: head.location,
       deviceId: head.deviceId,

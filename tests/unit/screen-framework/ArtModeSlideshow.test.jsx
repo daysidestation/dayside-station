@@ -11,8 +11,8 @@ vi.mock("../../../__app_modules/media/art/browser/music/useBackgroundMusic.js", 
 const resolvers = [];
 const apiCalls = [];
 vi.mock('../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn((u) => { apiCalls.push(String(u)); return new Promise((res) => resolvers.push(res)); }),
-  DaylightMediaPath: (p) => `/${p}`,
+  DaysideAPI: vi.fn((u) => { apiCalls.push(String(u)); return new Promise((res) => resolvers.push(res)); }),
+  DaysideMediaPath: (p) => `/${p}`,
 }));
 vi.mock('../../../frontend/src/lib/logging/singleton.js', () => ({
   getChildLogger: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() }),

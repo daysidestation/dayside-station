@@ -4,9 +4,9 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import { DispatchProvider } from './DispatchProvider.jsx';
 import { useDispatch } from './useDispatch.js';
 import { PlaybackQualityProvider, usePlaybackQuality } from '../quality/PlaybackQualityProvider.jsx';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 
-vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: vi.fn(async () => ({ ok: true })) }));
+vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn(async () => ({ ok: true })) }));
 vi.mock('../net/ws.js', () => ({ subscribeTopicKind: () => () => {}, parseDeviceTopic: () => null }));
 const wrapper = ({ children }) => <PlaybackQualityProvider><DispatchProvider>{children}</DispatchProvider></PlaybackQualityProvider>;
 beforeEach(() => { vi.clearAllMocks(); sessionStorage.clear(); });
@@ -21,10 +21,10 @@ describe('selected quality at the Cast dispatch boundary', () => {
     let ids;
     await act(async () => { ids = await result.current.dispatch.dispatchToTarget({ targetIds: ['screen'], mode: 'fork', play: 'plex:42',
       itemAction: { kind: 'playNow', item: { contentId: 'plex:42', title: 'Movie' } } }); });
-    expect(command(DaylightAPI.mock.calls[0][0]).item).toMatchObject({ maxResolution: '720', adaptive: false });
+    expect(command(DaysideAPI.mock.calls[0][0]).item).toMatchObject({ maxResolution: '720', adaptive: false });
     act(() => result.current.quality.openForItem({ contentId: 'plex:42' }));
     await act(async () => { await result.current.quality.apply({ maxResolution: '480' }); });
     await act(async () => { await result.current.dispatch.retry(ids[0]); });
-    expect(command(DaylightAPI.mock.calls[1][0]).item).toMatchObject({ maxResolution: '720', adaptive: false });
+    expect(command(DaysideAPI.mock.calls[1][0]).item).toMatchObject({ maxResolution: '720', adaptive: false });
   });
 });

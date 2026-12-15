@@ -4,7 +4,7 @@
  * Exercises the full FreshVideoJobHandler → FreshVideoService → YtDlpAdapter
  * chain against real data, without requiring a running server.
  *
- * Resolves paths from .env (DAYLIGHT_BASE_PATH) just like the app does.
+ * Resolves paths from .env (DAYSIDE_BASE_PATH) just like the app does.
  *
  * Usage:
  *   npx vitest run --config tests/_infrastructure/config/vitest.config.mjs tests/live/adapter/freshvideo-manual-run.test.mjs
@@ -19,11 +19,11 @@ import { YtDlpAdapter } from "../../../__app_modules/media/media/server/adapters
 import { FilesystemFreshVideoMediaStore } from "../../../__app_modules/media/media/server/adapters/persistence/FilesystemFreshVideoMediaStore.mjs";
 
 function getBasePath() {
-  if (process.env.DAYLIGHT_BASE_PATH) return process.env.DAYLIGHT_BASE_PATH;
+  if (process.env.DAYSIDE_BASE_PATH) return process.env.DAYSIDE_BASE_PATH;
 
   const envPath = path.join(process.cwd(), '.env');
   if (fs.existsSync(envPath)) {
-    const match = fs.readFileSync(envPath, 'utf8').match(/DAYLIGHT_BASE_PATH=(.+)/);
+    const match = fs.readFileSync(envPath, 'utf8').match(/DAYSIDE_BASE_PATH=(.+)/);
     if (match) return match[1].trim();
   }
   return null;
@@ -38,7 +38,7 @@ describe('FreshVideo manual run', () => {
 
   beforeAll(() => {
     const basePath = getBasePath();
-    if (!basePath) throw new Error('DAYLIGHT_BASE_PATH not set');
+    if (!basePath) throw new Error('DAYSIDE_BASE_PATH not set');
 
     // media lives at {basePath}/media, data at {basePath}/data
     mediaPath = path.join(basePath, 'media', 'video', 'news');

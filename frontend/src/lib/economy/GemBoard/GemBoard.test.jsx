@@ -413,7 +413,7 @@ describe('GemBoardOverlay', () => {
   });
 
   it('a later opening draws the kept outline at full size while the read is out: same lines and columns, no gems, no totals', async () => {
-    localStorage.setItem('daylight.gemBoard.shape.v1', JSON.stringify(boardShape(BOARD)));
+    localStorage.setItem('dayside.gemBoard.shape.v1', JSON.stringify(boardShape(BOARD)));
     let release;
     const slow = vi.fn(() => new Promise((resolve) => { release = () => resolve(BOARD); }));
     render(<GemBoardOverlay open load={slow} onClose={() => {}} surface="fitness" idleMs={0} />);
@@ -434,8 +434,8 @@ describe('GemBoardOverlay', () => {
   });
 
   it('with a kept fit, the panel opens at that size and keeps it when the board lands (no jolt)', async () => {
-    localStorage.setItem('daylight.gemBoard.shape.v1', JSON.stringify(boardShape(BOARD)));
-    localStorage.setItem('daylight.gemBoard.fit.v1', JSON.stringify({
+    localStorage.setItem('dayside.gemBoard.shape.v1', JSON.stringify(boardShape(BOARD)));
+    localStorage.setItem('dayside.gemBoard.fit.v1', JSON.stringify({
       signature: shapeSignature(BOARD), vw: window.innerWidth, vh: window.innerHeight, fontPx: 23.5, headEm: 3.4, leanEm: 0.3,
     }));
     let release;
@@ -454,7 +454,7 @@ describe('GemBoardOverlay', () => {
   it('opens on the last good board of THIS week while the read is out, then the fresh one replaces it in place', async () => {
     const monday = localMonday();
     const stale = { ...BOARD, week: monday, totals: { a: { week: 9, earned: 9 }, b: { week: 0, earned: 0 } } };
-    localStorage.setItem('daylight.cache.gemBoard.board:fitness', JSON.stringify({ v: 1, week: monday, at: Date.now(), data: stale }));
+    localStorage.setItem('dayside.cache.gemBoard.board:fitness', JSON.stringify({ v: 1, week: monday, at: Date.now(), data: stale }));
     let release;
     const slow = vi.fn(() => new Promise((resolve) => { release = () => resolve({ ...BOARD, week: monday }); }));
     render(<GemBoardOverlay open load={slow} onClose={() => {}} surface="fitness" idleMs={0} />);
@@ -465,21 +465,21 @@ describe('GemBoardOverlay', () => {
     await act(async () => { release(); });
     expect(screen.queryByLabelText('Ann: 9 this week')).toBeNull();
     expect(grid().style.gridTemplateColumns).toBe(columns);
-    expect(JSON.parse(localStorage.getItem('daylight.cache.gemBoard.board:fitness')).data.totals.a.week).not.toBe(9);
+    expect(JSON.parse(localStorage.getItem('dayside.cache.gemBoard.board:fitness')).data.totals.a.week).not.toBe(9);
   });
 
   it('never opens on a cached board from another week: the outline (no gems) instead', async () => {
-    localStorage.setItem('daylight.gemBoard.shape.v1', JSON.stringify(boardShape(BOARD)));
-    localStorage.setItem('daylight.cache.gemBoard.board:fitness', JSON.stringify({ v: 1, week: '2020-01-06', at: 0, data: { ...BOARD, week: '2020-01-06' } }));
+    localStorage.setItem('dayside.gemBoard.shape.v1', JSON.stringify(boardShape(BOARD)));
+    localStorage.setItem('dayside.cache.gemBoard.board:fitness', JSON.stringify({ v: 1, week: '2020-01-06', at: 0, data: { ...BOARD, week: '2020-01-06' } }));
     const slow = vi.fn(() => new Promise(() => {}));
     render(<GemBoardOverlay open load={slow} onClose={() => {}} surface="fitness" idleMs={0} />);
     expect(document.querySelector('.gem-board__grid').getAttribute('aria-busy')).toBe('true');
     expect(document.querySelector('.gem-board__grid .gem-glyph')).toBeNull();
-    expect(localStorage.getItem('daylight.cache.gemBoard.board:fitness')).toBeNull();
+    expect(localStorage.getItem('dayside.cache.gemBoard.board:fitness')).toBeNull();
   });
 
   it('the highlighted child’s bar sits on that child’s line inside the scrolling body: in the outline, on the board, and when the highlight moves', async () => {
-    localStorage.setItem('daylight.gemBoard.shape.v1', JSON.stringify(boardShape(BOARD)));
+    localStorage.setItem('dayside.gemBoard.shape.v1', JSON.stringify(boardShape(BOARD)));
     let release;
     const slow = vi.fn(() => new Promise((resolve) => { release = () => resolve(BOARD); }));
     const keyRef = { current: null };
@@ -509,9 +509,9 @@ describe('GemBoardOverlay', () => {
   });
 
   it('a kept outline that cannot be read, or a board that is off, is no outline', async () => {
-    localStorage.setItem('daylight.gemBoard.shape.v1', '{not json');
+    localStorage.setItem('dayside.gemBoard.shape.v1', '{not json');
     expect(readBoardShape()).toBeNull();
-    localStorage.setItem('daylight.gemBoard.shape.v1', JSON.stringify({ learners: [], groups: [], categories: [] }));
+    localStorage.setItem('dayside.gemBoard.shape.v1', JSON.stringify({ learners: [], groups: [], categories: [] }));
     expect(readBoardShape()).toBeNull();
     expect(boardShape({ mode: 'off', learners: [], categories: [] })).toBeNull();
     const load = vi.fn(() => Promise.resolve({ mode: 'off', week: null, learners: [], categories: [], cells: {}, totals: {} }));

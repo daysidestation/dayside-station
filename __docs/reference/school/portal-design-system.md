@@ -97,7 +97,7 @@ Send screenshots of changed views to Astra for critique. Recapture after a visua
 
 ### Reviewed flows and evidence
 
-The local review captures are under `/private/tmp/daylight-school-review`. The directory names below identify browser fixtures or PDF proofs from this pass. They are working files outside the repository. The routines, dimensions and checks in this section are the durable record. A fixture capture demonstrates the presented state with its recorded inputs. Device-specific behavior needs a separate run on the device.
+The local review captures are under `/private/tmp/dayside-school-review`. The directory names below identify browser fixtures or PDF proofs from this pass. They are working files outside the repository. The routines, dimensions and checks in this section are the durable record. A fixture capture demonstrates the presented state with its recorded inputs. Device-specific behavior needs a separate run on the device.
 
 | Flow | Design findings addressed | Local capture directories |
 | --- | --- | --- |

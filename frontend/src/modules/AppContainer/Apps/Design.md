@@ -294,7 +294,7 @@ Frontend will filter by `topic: "gratitude"` and handle multi-item payloads.
 ### 4.3 Telegram Bot Registration
 
 **New Bot Token Required:**
-- Bot name: `@DaylightHomeBot` or similar
+- Bot name: `@DaysideHomeBot` or similar
 - Webhook: `/homebot/webhook`
 - Config location: `config.secrets.yml` → `TELEGRAM_HOMEBOT_TOKEN`
 

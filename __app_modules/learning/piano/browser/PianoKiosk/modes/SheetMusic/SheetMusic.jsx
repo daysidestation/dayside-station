@@ -1,7 +1,7 @@
 import { useContext, useMemo, useState, useEffect, useRef } from 'react';
 import { Routes, Route, useNavigate, useParams } from 'react-router-dom';
 import getLogger from '../../../../../../../frontend/src/lib/logging/Logger.js';
-import { DaylightAPI, DaylightAPIText } from '../../../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI, DaysideAPIText } from '../../../../../../../frontend/src/lib/api.mjs';
 import { usePianoKioskConfig } from '../../PianoConfig.jsx';
 import PianoEmpty from '../../PianoEmpty.jsx';
 import { SkeletonStage } from '../../Skeleton.jsx';
@@ -110,14 +110,14 @@ const LEARN_RETRY_BACKOFF_MS = 750;
 async function fetchLearnFile(contentId, isCancelled) {
   const path = `api/v1/piano/sheet-music/learn?id=${encodeURIComponent(contentId)}`;
   try {
-    return await DaylightAPI(path);
+    return await DaysideAPI(path);
   } catch (err) {
     // A 404 stays a failure, never {}: a missing route must not drop approved
     // segments unnoticed, and frontend and backend ship in one image.
     if (isCancelled()) throw err; // a closed score makes no second request
     if (err?.transient) await new Promise((resolve) => setTimeout(resolve, LEARN_RETRY_BACKOFF_MS));
     if (isCancelled()) throw err;
-    return DaylightAPI(path); // one automatic retry; a second failure propagates
+    return DaysideAPI(path); // one automatic retry; a second failure propagates
   }
 }
 
@@ -149,7 +149,7 @@ export function NotationScore({ contentId }) {
       try {
         logger.info('piano.score-open', { id: localId, kind: 'notation' });
         const t0 = performance.now();
-        const text = await DaylightAPIText(`api/v1/proxy/media/stream/${encodeURIComponent(localId)}`);
+        const text = await DaysideAPIText(`api/v1/proxy/media/stream/${encodeURIComponent(localId)}`);
         fetchMsRef.current = performance.now() - t0;
         if (!cancelled) setXml(text);
       } catch (err) {

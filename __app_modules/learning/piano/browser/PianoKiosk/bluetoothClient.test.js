@@ -1,10 +1,10 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createBluetoothClient } from './bluetoothClient.js';
 
 const state = { ok: true, adapter: { supported: true, enabled: true, discovering: false }, devices: [], pairing: null, capabilities: {} };
-const installPiano = (tools) => { window.daylight = { deviceId: 'piano', piano: tools }; };
-afterEach(() => { vi.useRealTimers(); delete window.daylight; });
+const installPiano = (tools) => { window.dayside = { deviceId: 'piano', piano: tools }; };
+afterEach(() => { vi.useRealTimers(); delete window.dayside; });
 
 describe('Bluetooth client', () => {
   it('reads native state and sends role-specific commands through the piano page tools', async () => {

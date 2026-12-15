@@ -18,7 +18,7 @@ const SHOTS = process.env.DESK_SHOTS || path.join(os.tmpdir(), 'piano-desk-shots
 
 const stubs = [
   [/lib\/logging\/Logger\.js$/, `const L={}; for(const level of ['info','warn','error','debug','sampled']) L[level]=(event,data)=>{ (window.__logs??=[]).push({level,event,data}); }; L.child=()=>L; export default ()=>L; export const getLogger=()=>L;`],
-  [/lib\/api\.mjs$/, `export const DaylightAPI=async(url)=>window.__api(url);export const DaylightAPIText=async(url)=>window.__xml(url);`],
+  [/lib\/api\.mjs$/, `export const DaysideAPI=async(url)=>window.__api(url);export const DaysideAPIText=async(url)=>window.__xml(url);`],
   [/PianoKiosk\/PianoUserContext\.jsx$/, `export const usePianoUser=()=>({users:window.__users});`],
   [/PianoKiosk\/pianoListCache\.js$/, `export const idbGet=async()=>null;export const idbSet=async()=>{};export const idbClear=async()=>{};`],
 ];

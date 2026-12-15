@@ -5,8 +5,8 @@
  * The server decides whose saves a request may touch and whether it may run a
  * household effect from the request's identity (EmulatorAccessPolicy): a
  * signed-in person (Bearer token or the session cookie) or a declared fleet
- * screen (`X-Daylight-Device: fleet:<id>`). The save and effect clients use a
- * bare fetch, so this adds the same headers DaylightAPI sends, with the host's
+ * screen (`X-Dayside-Device: fleet:<id>`). The save and effect clients use a
+ * bare fetch, so this adds the same headers DaysideAPI sends, with the host's
  * fleet id in place of the page's own device id when the host names one.
  */
 
@@ -17,9 +17,9 @@ function token() {
   try { return getToken(); } catch { return null; }
 }
 
-/** Header overrides for DaylightAPI calls made for this host. */
+/** Header overrides for DaysideAPI calls made for this host. */
 export function requestDeviceHeaders(requestDevice) {
-  return requestDevice ? { 'X-Daylight-Device': requestDevice } : undefined;
+  return requestDevice ? { 'X-Dayside-Device': requestDevice } : undefined;
 }
 
 /**
@@ -31,7 +31,7 @@ export function requestDeviceHeaders(requestDevice) {
 export function createEmulatorFetch({ requestDevice = null, fetchImpl = (...a) => globalThis.fetch(...a) } = {}) {
   return (url, init = {}) => {
     const base = buildHeaders(token(), false);
-    if (requestDevice) base['X-Daylight-Device'] = requestDevice;
+    if (requestDevice) base['X-Dayside-Device'] = requestDevice;
     return fetchImpl(url, { ...init, headers: { ...base, ...(init.headers || {}) } });
   };
 }

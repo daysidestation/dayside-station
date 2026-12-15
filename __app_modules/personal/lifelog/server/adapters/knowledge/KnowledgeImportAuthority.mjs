@@ -26,7 +26,7 @@ export class KnowledgeImportAuthority {
     } catch {
       return false;
     }
-    return current && !this.#closed && c.enabled === true && c.write === true && c.importWrites === true && process.platform === 'linux' && c.writer_host === os.hostname() && c.writer_env === (process.env.DAYLIGHT_ENV || 'docker') && Number.isInteger(c.operator_uid) && c.operator_uid === process.getuid?.();
+    return current && !this.#closed && c.enabled === true && c.write === true && c.importWrites === true && process.platform === 'linux' && c.writer_host === os.hostname() && c.writer_env === (process.env.DAYSIDE_ENV || 'docker') && Number.isInteger(c.operator_uid) && c.operator_uid === process.getuid?.();
   }
   bindWriter(writer) {
     const authority = this,

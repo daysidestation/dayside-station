@@ -1,7 +1,7 @@
 /**
  * YamlHubConfigDatastore — IHubConfigRepository via YAML file I/O.
  *
- * Reads + writes the playback hub's `devices.yml`. Used by DaylightStation to
+ * Reads + writes the playback hub's `devices.yml`. Used by DaysideStation to
  * remotely edit the hub config; the hub then rsyncs the file within 60s.
  *
  * Design notes:
@@ -99,7 +99,7 @@ export function serializeHubConfig(config) {
       return entry;
     });
   }
-  if (config.daylightStation !== null) out.daylight_station = { ...config.daylightStation };
+  if (config.daysideStation !== null) out.dayside_station = { ...config.daysideStation };
   return out;
 }
 
@@ -321,17 +321,17 @@ export class YamlHubConfigDatastore extends IHubConfigRepository {
       }
     }
 
-    // Rule 11: daylight_station.base_url.
-    const ds = doc.daylight_station;
+    // Rule 11: dayside_station.base_url.
+    const ds = doc.dayside_station;
     if (ds !== undefined && ds !== null) {
       if (!isPlainObject(ds)) {
-        throw new ValidationError('config validation failed: daylight_station must be a mapping', {
+        throw new ValidationError('config validation failed: dayside_station must be a mapping', {
           code: 'DS_NOT_MAPPING'
         });
       }
       if (!ds.base_url) {
         throw new ValidationError(
-          'config validation failed: daylight_station.base_url is required when daylight_station block is present',
+          'config validation failed: dayside_station.base_url is required when dayside_station block is present',
           { code: 'DS_MISSING_BASE_URL' }
         );
       }
@@ -435,12 +435,12 @@ export class YamlHubConfigDatastore extends IHubConfigRepository {
         }))
       : [];
 
-    const daylightStation = isPlainObject(doc.daylight_station) ? { ...doc.daylight_station } : null;
+    const daysideStation = isPlainObject(doc.dayside_station) ? { ...doc.dayside_station } : null;
 
     return new HubConfig({
       devices,
       scheduledFires: fires,
-      daylightStation
+      daysideStation
     });
   }
 

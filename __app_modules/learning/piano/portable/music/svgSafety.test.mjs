@@ -9,7 +9,7 @@ const w = (inner, attrs = '') => `<svg ${NS} ${XL}${attrs}>${inner}</svg>`;
 const ESC = '\x1b';
 
 /** What the poster serializer emits from an OSMD engraving (VexFlow SVGContext output). */
-const OSMD_LIKE = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="240" viewBox="0 0 1000 300" data-daylight-poster="generated">
+const OSMD_LIKE = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="240" viewBox="0 0 1000 300" data-dayside-poster="generated">
   <rect x="0" y="0" width="1000" height="300" fill="#ffffff"/>
   <g>
     <g>

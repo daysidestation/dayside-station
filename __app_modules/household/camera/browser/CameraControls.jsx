@@ -5,7 +5,7 @@ import { createSettle } from '@shared-contracts/intent/settle.mjs';
 import { createSerializer } from '@shared-contracts/intent/serialize.mjs';
 import { deviceWords } from '@shared-contracts/intent/deviceWords.mjs';
 
-import { DaylightAPI } from '../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
 import { useApiResource } from '../../../../frontend/src/lib/hooks/useApiResource.js';
 import { ErrorState, LoadingState, useRetryRegion } from '@/lib/ui';
 import { useKeyedSubmission } from '@/lib/ui/useKeyedSubmission.js';
@@ -65,7 +65,7 @@ export default function CameraControls({ cameraId, logger }) {
     let stopped = false;
     const timerId = setInterval(async () => {
       try {
-        const result = await DaylightAPI(path);
+        const result = await DaysideAPI(path);
         if (!stopped && result?.controls) { setPolled(result.controls); feed(result.controls); }
       } catch (err) {
         logger.debug?.('controls.pollError', { error: err.message });
@@ -76,7 +76,7 @@ export default function CameraControls({ cameraId, logger }) {
   }, [anyOpen, path, feed, bump, logger]);
 
   const post = async (ctrl, action) => {
-    const result = await DaylightAPI(`${path}/${encodeURIComponent(ctrl.id)}`, { action }, 'POST');
+    const result = await DaysideAPI(`${path}/${encodeURIComponent(ctrl.id)}`, { action }, 'POST');
     if (result?.ok === false) throw new Error(result.error || 'Camera control failed');
     logger.info?.('controls.executed', { controlId: ctrl.id, action });
     return result;

@@ -11,7 +11,7 @@ import { canRestartApp, restartApp } from '../../../../../frontend/src/lib/kiosk
  * core and the page drops to a few fps (JS keeps running, frames stop
  * presenting). A page reload does NOT clear it; only a renderer-process restart
  * does. The kiosk bridge exposes `restartApp()` (lib/kioskBridge.js:
- * `daylight.restartApp()` on the Android kiosk app), which respawns the WebView
+ * `dayside.restartApp()` on the Android kiosk app), which respawns the WebView
  * cleanly — on-device, no network, survives reboots.
  *
  * This hook watches frame-presentation rate via requestAnimationFrame. When the

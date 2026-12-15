@@ -14,7 +14,7 @@ afterEach(()=>{vi.restoreAllMocks();vi.useRealTimers();});
 for(const mode of ['route','query']) for(const intent of ['Escape','hardware','stack','fullscreen','menu-event']) for(const outcome of ['success','failure']) {
  it(`${mode} ignores late ${outcome} after ${intent}`,async()=>{
   vi.useFakeTimers();let resolve,reject;const deferred=new Promise((yes,no)=>{resolve=yes;reject=no;});
-  vi.spyOn(api,'DaylightAPI').mockReturnValue(deferred);
+  vi.spyOn(api,'DaysideAPI').mockReturnValue(deferred);
   const emit=vi.spyOn(getActionBus(),'emit');
   window.history.replaceState({},'',mode==='route'?'/screens/test/meeting':'/screens/test?list=menu%3Ameeting');
   render(<MenuNavigationProvider><ScreenOverlayProvider><ScreenAutoplay routes={{meeting:{contentId:'menu:meeting',persistPath:true}}}/><Driver/></ScreenOverlayProvider></MenuNavigationProvider>);
@@ -34,7 +34,7 @@ for(const mode of ['route','query']) for(const intent of ['Escape','hardware','s
  });
 }
 it.each(['route','query'])('%s cancels a resolved ownership timer and an error Retry',async mode=>{
- vi.useFakeTimers();const apiSpy=vi.spyOn(api,'DaylightAPI').mockResolvedValue({alias:null});const emit=vi.spyOn(getActionBus(),'emit');
+ vi.useFakeTimers();const apiSpy=vi.spyOn(api,'DaysideAPI').mockResolvedValue({alias:null});const emit=vi.spyOn(getActionBus(),'emit');
  window.history.replaceState({},'',mode==='route'?'/screens/test/meeting':'/screens/test?list=menu%3Ameeting');
  const ui=render(<MenuNavigationProvider><ScreenOverlayProvider><ScreenAutoplay routes={{meeting:{contentId:'menu:meeting',persistPath:true}}}/><Driver/></ScreenOverlayProvider></MenuNavigationProvider>);
  await act(async()=>{await Promise.resolve();});fireEvent.popState(window);act(()=>vi.advanceTimersByTime(501));
@@ -49,7 +49,7 @@ it.each(['route','query'])('%s cancels a resolved ownership timer and an error R
 });
 
 it.each(['route','query'])('%s ignores Retry failure after semantic Back',async mode=>{
- vi.useFakeTimers();const lookup=vi.spyOn(api,'DaylightAPI').mockRejectedValueOnce(Error('offline'));
+ vi.useFakeTimers();const lookup=vi.spyOn(api,'DaysideAPI').mockRejectedValueOnce(Error('offline'));
  window.history.replaceState({},'',mode==='route'?'/screens/test/meeting':'/screens/test?list=menu%3Ameeting');
  render(<MenuNavigationProvider><ScreenOverlayProvider><ScreenAutoplay routes={{meeting:{contentId:'menu:meeting',persistPath:true}}}/><Driver/></ScreenOverlayProvider></MenuNavigationProvider>);
  await act(async()=>{await Promise.resolve();});expect(screen.getByRole('alert')).toBeTruthy();
@@ -62,7 +62,7 @@ it.each(['route','query'])('%s delivers autoplay once after real MenuWidget init
  const {default:MenuWidget}=await import('./widgets/MenuWidget.jsx');
  const {ScreenActionHandler}=await import('./actions/ScreenActionHandler.jsx');
  vi.useFakeTimers();
- vi.spyOn(api,'DaylightAPI').mockImplementation(async url=>url.includes('_ownership')?{alias:null}:{title:'Menu',items:[{label:url.includes('watchlist')?'Widget initial':'Autoplay item'}]});
+ vi.spyOn(api,'DaysideAPI').mockImplementation(async url=>url.includes('_ownership')?{alias:null}:{title:'Menu',items:[{label:url.includes('watchlist')?'Widget initial':'Autoplay item'}]});
  const emit=vi.spyOn(getActionBus(),'emit');
  window.history.replaceState({},'',mode==='route'?'/screens/test/meeting':'/screens/test?list=menu%3Ameeting');
  render(<MenuNavigationProvider><ScreenOverlayProvider><ScreenActionHandler/><MenuWidget source="neutral"/><ScreenAutoplay routes={{meeting:{contentId:'menu:meeting',persistPath:true}}}/><Driver/></ScreenOverlayProvider></MenuNavigationProvider>);
@@ -75,7 +75,7 @@ it.each(['route','query'])('%s delivers autoplay once after real MenuWidget init
 });
 
 it.each(['/screens/test/webcam','/screens/test?play=files%3Asong'])('preserves ordinary app/media autoplay at %s',async url=>{
- vi.useFakeTimers();vi.spyOn(api,'DaylightAPI').mockResolvedValue({alias:null});const emit=vi.spyOn(getActionBus(),'emit');
+ vi.useFakeTimers();vi.spyOn(api,'DaysideAPI').mockResolvedValue({alias:null});const emit=vi.spyOn(getActionBus(),'emit');
  window.history.replaceState({},'',url);
  render(<MenuNavigationProvider><ScreenOverlayProvider><ScreenAutoplay/><Driver/></ScreenOverlayProvider></MenuNavigationProvider>);
  await act(async()=>{await Promise.resolve();});act(()=>vi.advanceTimersByTime(501));
@@ -86,7 +86,7 @@ it.each(['route','query'])('%s cancels ownership as soon as a real widget starts
  const {default:MenuWidget}=await import('./widgets/MenuWidget.jsx');vi.useFakeTimers();
  let resolveAutoplay,resolveSelection;
  const autoplay=new Promise(resolve=>{resolveAutoplay=resolve;}),selection=new Promise(resolve=>{resolveSelection=resolve;});
- vi.spyOn(api,'DaylightAPI').mockImplementation(async url=>{
+ vi.spyOn(api,'DaysideAPI').mockImplementation(async url=>{
   if(url.includes('_ownership/menu/meeting'))return autoplay;
   if(url.includes('_ownership/menu/new'))return selection;
   return {title:'Widget',items:[{uid:'new',label:'New selection',list:{contentId:'menu:new'}}]};

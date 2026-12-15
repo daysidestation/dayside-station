@@ -7,7 +7,7 @@ const h = vi.hoisted(() => ({
   read: vi.fn(), handler: null,
   log: { info: vi.fn(), warn: vi.fn() },
 }));
-vi.mock('../../../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: (...args) => h.read(...args) }));
+vi.mock('../../../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: (...args) => h.read(...args) }));
 vi.mock('../../../../../../../frontend/src/hooks/useWebSocket.js', () => ({
   useWebSocketSubscription: (_topic, handler) => { h.handler = handler; },
 }));

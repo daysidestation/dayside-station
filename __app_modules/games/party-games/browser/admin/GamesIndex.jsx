@@ -1,4 +1,4 @@
-import { DaylightAPI, daylightApiResponse } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI, daysideApiResponse } from '../../../../../frontend/src/lib/api.mjs';
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, Card, Group, Text, Badge, Stack, Loader, Alert } from '@mantine/core';
@@ -8,10 +8,10 @@ import GameScheduleEditor from "./GameScheduleEditor.jsx";
 import { configPath } from "../../../../../frontend/src/modules/Admin/utils/adminConfigPaths.js";
 
 const readConsoles = async signal => {
-  const list = await DaylightAPI('/api/v1/list/retroarch', {}, 'GET', { signal });
+  const list = await DaysideAPI('/api/v1/list/retroarch', {}, 'GET', { signal });
   return Array.isArray(list) ? list : list?.items || [];
 };
-const readSyncStatus = signal => DaylightAPI('/api/v1/sync/retroarch/status', {}, 'GET', { signal });
+const readSyncStatus = signal => DaysideAPI('/api/v1/sync/retroarch/status', {}, 'GET', { signal });
 
 const GamesIndex = () => {
   const logger = useMemo(() => getLogger().child({ component: 'GamesIndex' }), []);
@@ -28,7 +28,7 @@ const GamesIndex = () => {
   const loadSchedule = useCallback(async (signal, lifetime = signal) => {
     setScheduleLoading(true);
     try {
-      const data = await DaylightAPI('/api/v1/content/schedule/retroarch', {}, 'GET', { signal });
+      const data = await DaysideAPI('/api/v1/content/schedule/retroarch', {}, 'GET', { signal });
       if (lifetime.aborted) return;
       setSchedule(data.schedule);
       setScheduleError(null);
@@ -69,7 +69,7 @@ const GamesIndex = () => {
     setSyncError(null);
     logger.info('admin.sync.triggered', { source: 'retroarch' });
     try {
-      const response = await daylightApiResponse('/api/v1/sync/retroarch', { method: 'POST' });
+      const response = await daysideApiResponse('/api/v1/sync/retroarch', { method: 'POST' });
       if (!response.ok) throw new Error(`Sync failed (HTTP ${response.status})`);
       if (signal.aborted) return;
       const results = await Promise.allSettled([
@@ -92,7 +92,7 @@ const GamesIndex = () => {
 
   const handleScheduleSave = async newSchedule => {
     const url = `/api/v1/admin/config/files/${configPath('games')}`;
-    const { parsed, revision } = await DaylightAPI(url);
+    const { parsed, revision } = await DaysideAPI(url);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       throw new Error('Could not read the current games configuration.');
     }
@@ -100,7 +100,7 @@ const GamesIndex = () => {
     if (JSON.stringify(parsed.schedule ?? {}) !== JSON.stringify(schedule ?? {})) {
       throw new Error('The game schedule changed elsewhere. Reload before saving.');
     }
-    const receipt = await DaylightAPI(url, { parsed: { ...parsed, schedule: newSchedule }, expectedRevision: revision }, 'PUT');
+    const receipt = await DaysideAPI(url, { parsed: { ...parsed, schedule: newSchedule }, expectedRevision: revision }, 'PUT');
     if (receipt?.ok !== true) throw new Error('The server did not confirm the schedule save.');
     setSchedule(newSchedule);
     logger.info('schedule.saved', { schedule: newSchedule });

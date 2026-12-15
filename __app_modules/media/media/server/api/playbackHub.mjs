@@ -345,7 +345,7 @@ function serializeHubConfig(config) {
   if (config.scheduledFires.length > 0) {
     out.scheduled = config.scheduledFires.map(serializeScheduledFire);
   }
-  if (config.daylightStation !== null) out.daylight_station = { ...config.daylightStation };
+  if (config.daysideStation !== null) out.dayside_station = { ...config.daysideStation };
   return out;
 }
 

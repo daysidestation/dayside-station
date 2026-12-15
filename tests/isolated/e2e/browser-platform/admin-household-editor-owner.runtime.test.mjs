@@ -164,7 +164,7 @@ test('Device console navigation confirms before leaving its dirty editor', async
     if (request.method() === 'PUT') writes.push(path);
     if (path === '/api/v1/admin/household/devices/fixture') {
       return route.fulfill({ json: { device: {
-        id: 'fixture', type: 'linux-pc', content_control: { provider: 'daylight-android' },
+        id: 'fixture', type: 'linux-pc', content_control: { provider: 'dayside-android' },
         os_control: { fixtureField: 'Original' },
       } } });
     }

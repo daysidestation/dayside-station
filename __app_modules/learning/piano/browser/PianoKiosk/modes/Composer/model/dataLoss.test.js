@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 // dataLoss.test.js — the canonical data-loss invariant (Unit 9, the P1 gate).
 //
 // The reason this whole design exists: load a song → edit ONE note → save →

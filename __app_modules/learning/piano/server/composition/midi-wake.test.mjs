@@ -25,17 +25,17 @@ function setup(piano, contentControl) {
   return { args, logs, opts: () => bridgeOpts };
 }
 const wake = { enabled: true, device_id: 'yellow-room-tablet' };
-const android = { provider: 'daylight-android', host: 'tablet.invalid', port: 8780, auth_ref: 'daylight-android' };
+const android = { provider: 'dayside-android', host: 'tablet.invalid', port: 8780, auth_ref: 'dayside-android' };
 
 test('the control port socket with the token header, relaying through the setting', () => {
   const s = setup({ midi_wake: wake }, android);
   assert.ok(createPianoMidiWake(s.args).pianoMidiWakeService);
   assert.equal(typeof s.opts().onRelayFailed, 'function');
   assert.deepEqual({ ...s.opts(), logger: undefined, onRelayFailed: undefined }, {
-    bridgeUrl: 'ws://tablet.invalid:8780/', headers: { 'X-Daylight-Token': TOKEN }, logger: undefined, onRelayFailed: undefined,
+    bridgeUrl: 'ws://tablet.invalid:8780/', headers: { 'X-Dayside-Token': TOKEN }, logger: undefined, onRelayFailed: undefined,
   });
   assert.ok(!JSON.stringify(s.logs).includes(TOKEN));
-  assert.equal(s.logs.find((l) => l.event === 'piano-midi-wake.created').data.provider, 'daylight-android');
+  assert.equal(s.logs.find((l) => l.event === 'piano-midi-wake.created').data.provider, 'dayside-android');
 });
 
 test('a tablet whose content control is not the Android app: an error, nothing starts', () => {
@@ -67,7 +67,7 @@ function holdHarness(adapterOptions) {
 }
 
 test('a manual hold sets power.wakeSuppressUntilSec, and waking on purpose clears it', async () => {
-  const h = holdHarness({ bridgeUrl: 'ws://tablet.invalid:8780/', headers: { 'X-Daylight-Token': TOKEN } });
+  const h = holdHarness({ bridgeUrl: 'ws://tablet.invalid:8780/', headers: { 'X-Dayside-Token': TOKEN } });
   h.service.suppressWakeUntil(h.NOW + 2 * 3_600_000);
   await h.service._relayDone();
   h.service.resumeWake();
@@ -82,7 +82,7 @@ test('a failed relay arms the shared wake-hold sync the supervisor reconciles', 
   const s = setup({ midi_wake: wake }, android);
   createPianoMidiWake(s.args);
   const armed = [];
-  const endpoint = { provider: 'daylight-android', httpBase: 'http://tablet.invalid:8780', headers: {} };
+  const endpoint = { provider: 'dayside-android', httpBase: 'http://tablet.invalid:8780', headers: {} };
   // The supervisor gets the same instance; give it a recorder before the relay fails.
   resetHoldSync();
   const sync = getPianoWakeHoldSync({ endpoint, deviceId: 'yellow-room-tablet', getScreenOverrideService: s.args.getScreenOverrideService, factory: () => ({ relayFailed: () => armed.push(1) }) });

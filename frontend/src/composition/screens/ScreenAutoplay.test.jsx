@@ -6,7 +6,7 @@ const hooks=vi.hoisted(()=>({push:vi.fn()}));
 vi.mock("../../../../__capabilities/screen-host/browser/menu-navigation.mjs",()=>({useMenuNavigationContext:()=>({push:hooks.push})}));
 vi.mock('./widgets/builtins.js',()=>({registerBuiltinWidgets:()=>{}}));
 vi.mock('../../lib/kioskBridge.js',async importOriginal=>({...await importOriginal(),bindBackButton:()=>{},enableGlobalKeyCapture:()=>{}}));
-beforeEach(async()=>{vi.spyOn(await import('../../lib/api.mjs'),'DaylightAPI').mockResolvedValue({alias:null});});
+beforeEach(async()=>{vi.spyOn(await import('../../lib/api.mjs'),'DaysideAPI').mockResolvedValue({alias:null});});
 afterEach(()=>{vi.restoreAllMocks();vi.useRealTimers();hooks.push.mockClear();});
 it('preserves the FHE entry and pushes its menu only once in StrictMode',async()=>{
  vi.useFakeTimers();window.history.replaceState({},'','/screens/living-room/fhe');
@@ -22,7 +22,7 @@ it('preserves a configured non-FHE menu path',async()=>{
 });
 
 it('opens a configured source-capable alias with saved item focus',async()=>{
- const api=vi.spyOn(await import('../../lib/api.mjs'),'DaylightAPI').mockResolvedValue({alias:{owner:'agenda',canonicalContentId:'agenda:fhe'}});
+ const api=vi.spyOn(await import('../../lib/api.mjs'),'DaysideAPI').mockResolvedValue({alias:{owner:'agenda',canonicalContentId:'agenda:fhe'}});
  const {getActionBus}=await import('../../../../__capabilities/screen-host/browser/input.mjs');
  const emit=vi.spyOn(getActionBus(),'emit');vi.useFakeTimers();window.history.replaceState({},'','/screens/living-room/fhe?focus_uid=uid1');
  render(<ScreenAutoplay routes={{fhe:{contentId:'menu:fhe',persistPath:true,participantSource:true}}}/>);
@@ -32,8 +32,8 @@ it('opens a configured source-capable alias with saved item focus',async()=>{
 });
 
 it('uses live ownership lookup for a TV legacy list and preserves focus',async()=>{
- const {DaylightAPI}=await import('../../lib/api.mjs');
- const api=vi.spyOn(await import('../../lib/api.mjs'),'DaylightAPI').mockResolvedValue({alias:{owner:'agenda',canonicalContentId:'agenda:fhe'}});
+ const {DaysideAPI}=await import('../../lib/api.mjs');
+ const api=vi.spyOn(await import('../../lib/api.mjs'),'DaysideAPI').mockResolvedValue({alias:{owner:'agenda',canonicalContentId:'agenda:fhe'}});
  const {getActionBus}=await import('../../../../__capabilities/screen-host/browser/input.mjs');const emit=vi.spyOn(getActionBus(),'emit');
  vi.useFakeTimers();window.history.replaceState({},'','/screens/living-room?list=menu%3Afhe&focus_uid=saved');
  render(<ScreenAutoplay routes={{}}/>);await act(async()=>{await Promise.resolve();await Promise.resolve();});act(()=>vi.advanceTimersByTime(501));
@@ -43,7 +43,7 @@ it('uses live ownership lookup for a TV legacy list and preserves focus',async()
 });
 
 it('offers retry without falling back when ownership lookup fails',async()=>{
- const api=vi.spyOn(await import('../../lib/api.mjs'),'DaylightAPI').mockRejectedValueOnce(Error('offline')).mockResolvedValueOnce({alias:null});
+ const api=vi.spyOn(await import('../../lib/api.mjs'),'DaysideAPI').mockRejectedValueOnce(Error('offline')).mockResolvedValueOnce({alias:null});
  vi.useFakeTimers();window.history.replaceState({},'','/screens/living-room?list=menu%3Afhe');
  const {getByRole}=render(<ScreenAutoplay routes={{}}/>);await act(async()=>{await Promise.resolve();await Promise.resolve();});
  expect(getByRole('alert').textContent).toMatch(/ownership/);expect(hooks.push).not.toHaveBeenCalled();
@@ -59,7 +59,7 @@ it('opens a configured canonical Agenda path in the registered source host',asyn
 });
 
 it('fails closed when ownership metadata contains unexpected fields',async()=>{
- vi.spyOn(await import('../../lib/api.mjs'),'DaylightAPI').mockResolvedValue({alias:{owner:'agenda',canonicalContentId:'agenda:fhe',unexpected:true}});
+ vi.spyOn(await import('../../lib/api.mjs'),'DaysideAPI').mockResolvedValue({alias:{owner:'agenda',canonicalContentId:'agenda:fhe',unexpected:true}});
  vi.useFakeTimers();window.history.replaceState({},'','/screens/living-room?list=menu%3Afhe');
  const {getByRole}=render(<ScreenAutoplay routes={{}}/>);await act(async()=>{await Promise.resolve();await Promise.resolve();});
  expect(getByRole('alert')).toBeTruthy();expect(hooks.push).not.toHaveBeenCalled();

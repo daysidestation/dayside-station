@@ -7,9 +7,9 @@ import yaml from 'js-yaml';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const out = path.join(here, '..', 'include', 'config.h');
-const src = process.argv[2] || process.env.DAYLIGHT_PRESSURE_MATS_CONFIG;
+const src = process.argv[2] || process.env.DAYSIDE_PRESSURE_MATS_CONFIG;
 if (!src) {
-  console.error('ERROR: pass pressure-mats.yml or set DAYLIGHT_PRESSURE_MATS_CONFIG.');
+  console.error('ERROR: pass pressure-mats.yml or set DAYSIDE_PRESSURE_MATS_CONFIG.');
   process.exit(1);
 }
 

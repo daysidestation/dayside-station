@@ -29,7 +29,7 @@ import EngagementGate from './EngagementGate.jsx';
 import PartBreak from './PartBreak.jsx';
 import { splitFor, goalPercent, partBreakDue, partMarks, partLabel, partAt, firstUncounted } from './lessonSplit.js';
 import LessonDrill from './LessonDrill.jsx';
-import { DaylightAPI } from '../../../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../../../frontend/src/lib/api.mjs';
 import { ladderConfig } from '../../../../portable/practice/presenceLadder.mjs';
 import { useEngagementGate } from './useEngagementGate.js';
 import { checkInRoots } from '../../../../portable/practice/lessonKey.mjs';
@@ -195,7 +195,7 @@ export default function PianoVideoPlayer({ lecture, source, course = null, onBac
   const judgeBurst = useCallback((req) => {
     if (!currentUser || currentUser === 'guest') return Promise.resolve({ legit: null, source: 'disabled' });
     practice.noteLegitCheck();
-    return DaylightAPI(`api/v1/piano/users/${encodeURIComponent(currentUser)}/lesson-legit`, {
+    return DaysideAPI(`api/v1/piano/users/${encodeURIComponent(currentUser)}/lesson-legit`, {
       ...req, sittingId: practice.sittingId, preschool: !!expectation?.preschool,
     });
   }, [currentUser, practice, expectation]);

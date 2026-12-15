@@ -63,7 +63,7 @@ const runResponse = vi.hoisted(() => ({
   ok: true, workout: { id: null, title: null }, steps: [], exercises: {}, missingSlugs: []
 }));
 vi.mock('@/lib/api.mjs', () => ({
-  DaylightAPI: (path) => (String(path).endsWith('/workouts/run') || String(path).includes('/workouts/school-ride/run')
+  DaysideAPI: (path) => (String(path).endsWith('/workouts/run') || String(path).includes('/workouts/school-ride/run')
     ? Promise.resolve({
         ...runResponse,
         workout: String(path).includes('/workouts/school-ride/run')
@@ -71,15 +71,15 @@ vi.mock('@/lib/api.mjs', () => ({
           : runResponse.workout,
       })
     : new Promise(() => {})),
-  DaylightAPIText: () => new Promise(() => {}),
-  DaylightMediaPath: (p) => `https://kiosk.test/${String(p).replace(/^\/|\/$/g, '')}`,
-  DaylightImagePath: (k) => `https://kiosk.test/api/v1/static/img/${k}`,
-  DaylightStatusCheck: async () => 200,
-  DaylightHostPath: () => 'https://kiosk.test',
+  DaysideAPIText: () => new Promise(() => {}),
+  DaysideMediaPath: (p) => `https://kiosk.test/${String(p).replace(/^\/|\/$/g, '')}`,
+  DaysideImagePath: (k) => `https://kiosk.test/api/v1/static/img/${k}`,
+  DaysideStatusCheck: async () => 200,
+  DaysideHostPath: () => 'https://kiosk.test',
   ContentDisplayUrl: () => '',
   normalizeImageUrl: (u) => u,
-  DaylightWebsocketSubscribe: () => () => {},
-  DaylightWebsocketUnsubscribe: () => () => {}
+  DaysideWebsocketSubscribe: () => () => {},
+  DaysideWebsocketUnsubscribe: () => () => {}
 }));
 
 // The fitness session the module attributes a run to. `null` is the honest default

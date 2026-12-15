@@ -12,7 +12,7 @@ vi.mock('../../../../../frontend/src/lib/kioskBridge.js', () => ({
   onResume: () => {}, launchIntent: () => false, scheduleDismissAfterLaunch: () => {},
 }));
 vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(async () => ({ ok: true })), DaylightMediaPath: p => p, ContentDisplayUrl: p => p,
+  DaysideAPI: vi.fn(async () => ({ ok: true })), DaysideMediaPath: p => p, ContentDisplayUrl: p => p,
 }));
 
 import { TVMenu } from './Menu.jsx';

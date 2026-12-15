@@ -89,7 +89,7 @@ Side-scroller (see gaming-assets/README.md, "Side-scroller skins"):
   skin-preview  --export-dir <directory> [--contract <contract.yml>] --out <preview.png>
 
 All source paths are relative to --root. The commands never alter raw source images.
-Set DAYLIGHT_BASE_PATH to omit --root; it defaults to $DAYLIGHT_BASE_PATH/media/games/_common.
+Set DAYSIDE_BASE_PATH to omit --root; it defaults to $DAYSIDE_BASE_PATH/media/games/_common.
 `;
 
 function parse(argv) {
@@ -109,8 +109,8 @@ function parse(argv) {
 }
 
 function rootFor(flags, env) {
-  const value = flags.root ?? (env.DAYLIGHT_BASE_PATH && path.join(env.DAYLIGHT_BASE_PATH, 'media', 'games', '_common'));
-  if (!value) throw new Error('--root is required when DAYLIGHT_BASE_PATH is not set');
+  const value = flags.root ?? (env.DAYSIDE_BASE_PATH && path.join(env.DAYSIDE_BASE_PATH, 'media', 'games', '_common'));
+  if (!value) throw new Error('--root is required when DAYSIDE_BASE_PATH is not set');
   return path.resolve(value);
 }
 

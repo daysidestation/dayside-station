@@ -37,7 +37,7 @@ import ProfileAvatar from "../../../../../frontend/src/lib/identity/ProfileAvata
 import { useScreenOverlay } from "../../../../../__capabilities/screen-host/browser/overlays.mjs";
 import { useSessionSourceContext, usePlayerSessionBinding, useDeviceAudience } from "../../../../../__capabilities/playback/browser/sessions.mjs";
 import { readingAudience } from "./readingAudience.js";
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { resolveAdoptablePlayback } from "./adoptForeignPlayback.js";
 import { playScanCeremonyTone } from "../selfService/scanCeremonySound.js";
 import { useReadingSession, DEFAULT_CONFIRM_MS } from "./useReadingSession.js";
@@ -687,7 +687,7 @@ export function ReadingSessionScreen({ location = 'livingroom', confirmMs = DEFA
   const resolveAdoption = useCallback((bookContentId) => resolveAdoptablePlayback({
     capture: sessionSource?.capture?.() ?? null,
     bookContentId,
-    fetchQueue: (cid) => DaylightAPI(`api/v1/queue/${encodeURIComponent(cid)}`),
+    fetchQueue: (cid) => DaysideAPI(`api/v1/queue/${encodeURIComponent(cid)}`),
   }), [sessionSource]);
 
   const session = useReadingSession({

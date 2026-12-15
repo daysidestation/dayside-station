@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import { invalidateApiResources, useApiResource } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 
@@ -19,13 +19,13 @@ export function useAgentMemory(agentId, userId) {
   }, [data, agentId, userId, logger]);
 
   async function deleteEntry(key) {
-    await DaylightAPI(`${path}/${encodeURIComponent(key)}`, {}, 'DELETE');
+    await DaysideAPI(`${path}/${encodeURIComponent(key)}`, {}, 'DELETE');
     logger.info('admin.agents.memory.entry.deleted', { agentId, userId, key });
     invalidateMemory();
   }
 
   async function clearAll() {
-    await DaylightAPI(path, {}, 'DELETE');
+    await DaysideAPI(path, {}, 'DELETE');
     logger.info('admin.agents.memory.cleared', { agentId, userId });
     setClearedSnapshot(latestSnapshot.current);
     invalidateMemory();

@@ -3,7 +3,7 @@
  *
  * A router wrapped with `withRequestContext` (0_system/http/middleware)
  * runs each request inside a small context: the caller's User-Agent and the
- * `X-Daylight-Device` header. Code further down the same async chain reads
+ * `X-Dayside-Device` header. Code further down the same async chain reads
  * `currentRequestContext()` — e.g. the media load recorder telling a Home
  * Assistant routine (`HomeAssistant/<ver>` User-Agent) from a person's send.
  *

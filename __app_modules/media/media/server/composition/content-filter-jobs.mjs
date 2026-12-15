@@ -98,7 +98,7 @@ export async function createFilterJobs({ householdDir, dataDir, mediaDir, logger
   const applyResults = applyRunResults({ repo: contentFilterRepository, logger, recordUsage });
   const jobs = new ContentFilterJobs({
     store: new YamlFilterJobStore({ householdDir }),
-    cli: new ChildProcessContentFilterCli({ cliPath: CLI_PATH, env: { DAYLIGHT_DATA_DIR: dataDir, DAYLIGHT_MEDIA_DIR: mediaDir } }),
+    cli: new ChildProcessContentFilterCli({ cliPath: CLI_PATH, env: { DAYSIDE_DATA_DIR: dataDir, DAYSIDE_MEDIA_DIR: mediaDir } }),
     executor,
     film: async (rk) => {
       const { edl, refined } = await refinedFor(rk);

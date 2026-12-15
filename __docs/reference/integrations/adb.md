@@ -1,11 +1,11 @@
 # ADB (Android Debug Bridge) Integration
 
-ADB provides low-level command-line control of Android devices over the network. The household kiosks run the DaylightStation Android app, which the backend controls through the app's own control API (the `daylight-android` provider below). ADB is the side channel: the host-side camera probe, the reboot fallback when the app cannot reboot the device, the excursion guard on a device without the app, the independent presence signal for play-session observation, and the default-HOME watchdog.
+ADB provides low-level command-line control of Android devices over the network. The household kiosks run the DaysideStation Android app, which the backend controls through the app's own control API (the `dayside-android` provider below). ADB is the side channel: the host-side camera probe, the reboot fallback when the app cannot reboot the device, the excursion guard on a device without the app, the independent presence signal for play-session observation, and the default-HOME watchdog.
 
 **Android docs:** [ADB overview](https://developer.android.com/tools/adb) | [Developer options](https://developer.android.com/studio/debug/dev-options#enable)
 
 For day-to-day operation of a kiosk use the fleet CLI,
-`node tools/cli/daylight-device.cli.mjs <device> <command>` (see
+`node tools/cli/dayside-device.cli.mjs <device> <command>` (see
 `__docs/reference/android/README.md`, "The fleet CLI"). Its `exec` and `logcat`
 commands run as the app; ADB is needed only for what the app's uid cannot do.
 
@@ -21,7 +21,7 @@ An ADB target is a `fallback` block under a device's `content_control`:
 devices:
   {device-id}:
     content_control:
-      provider: daylight-android
+      provider: dayside-android
       # host, port, auth_ref: see below
       fallback:
         provider: adb
@@ -37,10 +37,10 @@ devices:
 
 Without a `fallback` block the device has no ADB channel.
 
-### The `daylight-android` provider
+### The `dayside-android` provider
 
-A kiosk device runs the DaylightStation Android kiosk app, and
-`content_control.provider: daylight-android` says so (with `volume.provider` for
+A kiosk device runs the DaysideStation Android kiosk app, and
+`content_control.provider: dayside-android` says so (with `volume.provider` for
 its volume).
 
 ```yaml
@@ -48,21 +48,21 @@ devices:
   {device-id}:
     type: tablet
     content_control:
-      provider: daylight-android
+      provider: dayside-android
       host: {device-address}
       port: {control-port}           # the app's control API port
-      auth_ref: daylight-android     # household auth file, see below
+      auth_ref: dayside-android     # household auth file, see below
       fallback:                      # optional
         provider: adb
         host: {device-address}
         port: {adb-port}
     volume:
-      provider: daylight-android
+      provider: dayside-android
 ```
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `provider` | Yes | `daylight-android` |
+| `provider` | Yes | `dayside-android` |
 | `host` | Yes | Device address on the LAN |
 | `port` | No | Control API port; the client falls back to the app's default |
 | `auth_ref` | Yes | Name of the household auth file holding the token |
@@ -73,7 +73,7 @@ devices:
 device id, and the token is read from the entry that matches the device:
 
 ```yaml
-# household auth file "daylight-android"
+# household auth file "dayside-android"
 {device-id}:
   host: {device-address}
   token: {control-api-token}
@@ -84,33 +84,33 @@ devices.yml is ignored, and each consumer that meets one logs a warning naming
 the device (`deviceFactory.inlineTokenIgnored`,
 `arcade.kiosk.inline_token_ignored`, `device.excursion.inline_token_ignored`).
 
-The token is sent as the `X-Daylight-Token` request header. It is never put in
+The token is sent as the `X-Dayside-Token` request header. It is never put in
 a URL and never logged; request logs carry the route and the names of body and
 query fields, not their values. A device with no entry in the file is built
 with an empty token and logs `deviceFactory.noAuthToken`; every request to it
 then fails as `AUTH_REJECTED`.
 
 **What the factory builds.** `ConfigDeviceBlueprintFactory` creates a
-`DaylightAndroidContentAdapter`, and a `DaylightAndroidVolumeAdapter` when the
+`DaysideAndroidContentAdapter`, and a `DaysideAndroidVolumeAdapter` when the
 `volume:` block names the provider. The volume adapter reuses the content
-control address and token, so `volume.provider: daylight-android` is refused on
+control address and token, so `volume.provider: dayside-android` is refused on
 a device whose content control is another provider. An `adb` fallback is handed
 to the content adapter directly; the Android kiosk app restarts itself through
 its own control API, so ADB is not a recovery path for content.
 
 **What the adapter does.** Public methods: `load`, `loadStartUrl`,
 `getStatus`, `prepareForContent`, `screenOn`, `screenOff`, `reboot`,
-`healAudioBridge`, `getMetrics`; `getStatus().provider` is `daylight-android`.
+`healAudioBridge`, `getMetrics`; `getStatus().provider` is `dayside-android`.
 
 | Operation | Behaviour |
 |-----------|-----------|
-| `load` | `POST /kiosk/load` answers after the page's main frame has finished, so a plain load is `verified: true`. With `verifyAsync` the load is sent with `wait:false`, returns on the acknowledgement as `verified: 'async'`, and the outcome is read in the background from `lastLoad` in `GET /kiosk/status`, bounded to 30 s, stopped as soon as a newer load replaces it (`daylightandroid.load.async-superseded`, debug), matched on the `loadId` the acknowledgement returned (on the URL, with a `daylightandroid.load.async-verify-url-fallback` warning, when it returned none), and logged (`daylightandroid.load.async-verified` / `async-unverified` / `async-verify-failed`). Only an unreachable device is retried |
+| `load` | `POST /kiosk/load` answers after the page's main frame has finished, so a plain load is `verified: true`. With `verifyAsync` the load is sent with `wait:false`, returns on the acknowledgement as `verified: 'async'`, and the outcome is read in the background from `lastLoad` in `GET /kiosk/status`, bounded to 30 s, stopped as soon as a newer load replaces it (`daysideandroid.load.async-superseded`, debug), matched on the `loadId` the acknowledgement returned (on the URL, with a `daysideandroid.load.async-verify-url-fallback` warning, when it returned none), and logged (`daysideandroid.load.async-verified` / `async-unverified` / `async-verify-failed`). Only an unreachable device is retried |
 | `prepareForContent` | `POST /screen {on:true}`, `POST /kiosk/foreground`, then for the `full` profile on a device with the `mic-bridge` capability a mic check and bridge restart, then the ADB camera probe |
 | `healAudioBridge` | restart the in-app mic bridge when another process holds the mic, or when forced; `companions` is always empty |
 | `reboot` | `POST /device/reboot`; a drop or timeout after the request went out counts as the reboot. ADB when the app cannot reboot the device (it needs device owner) or the request never reached it |
 | Volume read | `GET /volume`, which also reports the hardware index and its maximum |
 
-**Result codes.** `DaylightAndroidRestClient` returns `{ ok: true, data }` or
+**Result codes.** `DaysideAndroidRestClient` returns `{ ok: true, data }` or
 `{ ok: false, code, error }`:
 
 | Condition | `code` |
@@ -134,10 +134,10 @@ through the same `content_control` block:
 
 | Consumer | Client |
 |----------|--------|
-| Arcade metering, enforcement and supervision ([Arcade game sessions](../gaming/arcade-game-sessions.md)) | `DaylightAndroidArcadeKioskClient`: `readForeground()` from `GET /lockdown`, `returnToKiosk()` with `POST /kiosk/foreground`, announcements with `speak(text)` (`POST /speak`), and the countdown film through `showWebOverlay(url, gravity)` / `clearOverlay()` (`POST /kiosk/overlay`, driven by `DaylightAndroidArcadeGameOverlay`) |
-| Excursion guard ([Android app launch](../content/android-app-launch.md#excursion-guard)) | `DaylightAndroidForegroundProbe`: package and activity from `GET /lockdown`, `POST /kiosk/foreground`; no ADB needed |
-| Admin console ([Device console](./device-console.md)) | `DaylightAndroidRemoteAdministrationAdapter` |
-| Parental stop input lock (`input-lock`, [Parental stop](../supervision/parental-stop.md)) | `DaylightAndroidInputLockAdapter`: `POST /lockdown/input` |
+| Arcade metering, enforcement and supervision ([Arcade game sessions](../gaming/arcade-game-sessions.md)) | `DaysideAndroidArcadeKioskClient`: `readForeground()` from `GET /lockdown`, `returnToKiosk()` with `POST /kiosk/foreground`, announcements with `speak(text)` (`POST /speak`), and the countdown film through `showWebOverlay(url, gravity)` / `clearOverlay()` (`POST /kiosk/overlay`, driven by `DaysideAndroidArcadeGameOverlay`) |
+| Excursion guard ([Android app launch](../content/android-app-launch.md#excursion-guard)) | `DaysideAndroidForegroundProbe`: package and activity from `GET /lockdown`, `POST /kiosk/foreground`; no ADB needed |
+| Admin console ([Device console](./device-console.md)) | `DaysideAndroidRemoteAdministrationAdapter` |
+| Parental stop input lock (`input-lock`, [Parental stop](../supervision/parental-stop.md)) | `DaysideAndroidInputLockAdapter`: `POST /lockdown/input` |
 | Piano screen authority (`piano.screen_power_sync`) | through `deviceService` → the content adapter |
 | Piano bridge supervisor and MIDI wake (`piano.bridge_supervisor`, `piano.midi_wake`) | the tablet's control port and lifeline (see below) |
 
@@ -186,10 +186,10 @@ failed, `/launch`, `/screen`, `/volume`, `/kiosk/overlay`); those come back as
 and not a refusal:
 
 - `prepareForContent` goes on and reports `kioskWindowUp: false`
-  (`daylightandroid.prepareForContent.kioskWindowNotUp`).
+  (`daysideandroid.prepareForContent.kioskWindowNotUp`).
 - `load` sends the URL again with `wait:false`. The device queues it and shows
   it when the window attaches. The load returns `verified: 'async', queued:
-  true` (`daylightandroid.load.queued`) and is verified by `loadId` in the
+  true` (`daysideandroid.load.queued`) and is verified by `loadId` in the
   background like any other asynchronous load.
 
 **Allowed origins.** The device loads pages only from the start URL's origin
@@ -197,11 +197,11 @@ and its `webview.allowedOrigins` setting. A load outside them is refused with
 HTTP 400 `origin_not_allowed`. That is configuration, so it is not retried:
 `load` returns `code: 'ORIGIN_NOT_ALLOWED'` with a message naming the origin
 (never the path or query), and logs one warning,
-`daylightandroid.load.originNotAllowed`. The fix is on the device.
+`daysideandroid.load.originNotAllowed`. The fix is on the device.
 
 **Page bridge availability.** `getStatus()` carries `bridge` (`available` or
 `unavailable`), `bridgeReason` and `rendererLosses` from the device. The app
-offers `window.daylight` only where the WebView can inject it at document
+offers `window.dayside` only where the WebView can inject it at document
 start; on a device where it cannot, `bridge` is `unavailable` and the page runs
 as it would in an ordinary browser. The page reaches the bridge through
 `frontend/src/lib/kioskBridge.js`; the bridge itself is described in
@@ -210,9 +210,9 @@ as it would in an ordinary browser. The page reaches the bridge through
 **Mic bridge restart.** `POST /mic/restart` answering 409 `not_ready` is
 retried once after a short pause; any other failure stands.
 
-Log events from these adapters are prefixed `daylightandroid.` (for example
-`daylightandroid.rest.response`, `daylightandroid.load.failed`,
-`daylightandroid.prepareForContent.micRestarted`).
+Log events from these adapters are prefixed `daysideandroid.` (for example
+`daysideandroid.rest.response`, `daysideandroid.load.failed`,
+`daysideandroid.prepareForContent.micRestarted`).
 
 The Admin console for these devices is described in
 [Device console](./device-console.md).
@@ -241,7 +241,7 @@ device gets no pushes (they go to Home Assistant). A device with no `owner:` is 
 
 No host or port: the app reaches the backend, never the other way round. Its polls,
 acks and keep reports carry the device's own token (`Authorization: Bearer`), checked
-against the household auth file `daylight-android` (`<deviceId>.token`, the same file the
+against the household auth file `dayside-android` (`<deviceId>.token`, the same file the
 build reads; re-read on a miss, so a rotation needs no restart), or the file
 `content_control.auth_ref` names. A wrong token is always refused; a request with no
 token is let in while `content_control.allow_unauthenticated` is not `false` (default:
@@ -257,9 +257,9 @@ keys of the phone's entry (`quick_input`, …) are unaffected.
 | `__backend/src/1_adapters/devices/AndroidForegroundProbe.mjs` | Foreground package and activity over ADB (excursion guard) |
 | `__backend/src/1_adapters/devices/AndroidHomeActivityProbe.mjs` | Default HOME read and repair over ADB (home watchdog) |
 | `__backend/src/3_applications/devices/services/DeviceFactory.mjs` | Builds devices from their blueprints |
-| `__backend/src/1_adapters/devices/DaylightAndroidRestClient.mjs` | Control API client for the Android kiosk app (token header, result codes) |
-| `__backend/src/1_adapters/devices/DaylightAndroidContentAdapter.mjs` | Content control via the Android kiosk app |
-| `__backend/src/1_adapters/devices/DaylightAndroidVolumeAdapter.mjs` | Stream volume via the Android kiosk app |
+| `__backend/src/1_adapters/devices/DaysideAndroidRestClient.mjs` | Control API client for the Android kiosk app (token header, result codes) |
+| `__backend/src/1_adapters/devices/DaysideAndroidContentAdapter.mjs` | Content control via the Android kiosk app |
+| `__backend/src/1_adapters/devices/DaysideAndroidVolumeAdapter.mjs` | Stream volume via the Android kiosk app |
 | `__backend/src/5_composition/modules/ConfigDeviceBlueprintFactory.mjs` | Selects the adapters for a device from its `provider` fields |
 
 ### AdbAdapter API
@@ -302,7 +302,7 @@ gameplay.
 
 ### Prerequisites
 
-- The **host running DaylightStation** (Docker container or dev machine) needs `adb` installed
+- The **host running DaysideStation** (Docker container or dev machine) needs `adb` installed
   - Alpine Docker: `apk add android-tools`
   - macOS: `brew install android-platform-tools`
   - Debian/Ubuntu: `apt install adb`
@@ -345,7 +345,7 @@ adb pair <device-ip>:<pairing-port>    # Enter the 6-digit code shown on device
 adb connect <device-ip>:<debug-port>
 ```
 
-### 3. Verify from the DaylightStation host
+### 3. Verify from the DaysideStation host
 
 ```bash
 # From the machine running the backend (or inside the Docker container)
@@ -406,9 +406,9 @@ Shield TV generally persists network debugging across reboots if the setting sta
 
 ## Use Cases
 
-### Kiosks on the DaylightStation Android app
+### Kiosks on the DaysideStation Android app
 
-The Shield, the Portal and the piano tablet run the DaylightStation Android app.
+The Shield, the Portal and the piano tablet run the DaysideStation Android app.
 Their `fallback` block gives the backend the host-side camera probe and a reboot
 path where the app cannot reboot the device (no device owner). The same ADB
 fallback keeps the Shield's default HOME app set when an app update clears it

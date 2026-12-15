@@ -12,9 +12,9 @@ vi.doMock('#frontend/lib/logging/Logger.js', () => ({
   })
 }));
 
-// Mock DaylightAPI (imported by PersistenceManager)
+// Mock DaysideAPI (imported by PersistenceManager)
 vi.doMock('#frontend/lib/api.mjs', () => ({
-  DaylightAPI: { post: vi.fn() }
+  DaysideAPI: { post: vi.fn() }
 }));
 
 // Mock SessionSerializerV3

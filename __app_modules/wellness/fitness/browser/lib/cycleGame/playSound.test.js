@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { playSound } from "./playSound.js";
 

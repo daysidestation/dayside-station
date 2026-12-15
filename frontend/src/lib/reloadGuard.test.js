@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { canReload, trackReload, getReloadCount, guardedReload, clearReloadGuard, MAX_RELOADS } from './reloadGuard.js';
 
@@ -92,7 +92,7 @@ describe('reloadGuard', () => {
       writable: true,
       configurable: true,
     });
-    store.set('daylight.reloadGuard.history', JSON.stringify([Date.now() - 60000]));
+    store.set('dayside.reloadGuard.history', JSON.stringify([Date.now() - 60000]));
     expect(getReloadCount()).toBe(0);
     expect(canReload()).toBe(true);
   });

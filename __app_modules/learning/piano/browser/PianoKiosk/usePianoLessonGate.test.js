@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -8,7 +8,7 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(async () => (h.response instanceof Promise ? h.response : h.response)),
+  DaysideAPI: vi.fn(async () => (h.response instanceof Promise ? h.response : h.response)),
 }));
 vi.mock('../../../../../frontend/src/lib/logging/Logger.js', () => ({
   default: () => ({ child: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn() }) }),
@@ -18,7 +18,7 @@ vi.mock('../../../../../frontend/src/hooks/useWebSocket.js', () => ({
   useWebSocketSubscription: (_topic, cb) => { h.handlers[0] = cb; },
 }));
 
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import usePianoLessonGate, { LOADING_CEILING_MS, REFRESH_MS } from './usePianoLessonGate.js';
 
 const OWED = {
@@ -43,8 +43,8 @@ beforeEach(() => {
   h.handlers = [];
   // Reset, not just clear: a test that installs a persistent rejection must
   // not leak it into the next one.
-  DaylightAPI.mockReset();
-  DaylightAPI.mockImplementation(async () => h.response);
+  DaysideAPI.mockReset();
+  DaysideAPI.mockImplementation(async () => h.response);
 });
 
 const httpError = (status) => Object.assign(new Error(`HTTP ${status}`), { status });
@@ -58,7 +58,7 @@ describe('usePianoLessonGate', () => {
     await waitFor(() => expect(result.current.gated).toBe(true));
     expect(result.current.lesson).toEqual({ id: 'plex:2', title: 'Lesson 5' });
     expect(result.current.course.title).toBe('Hoffman Academy');
-    expect(DaylightAPI).toHaveBeenCalledWith(
+    expect(DaysideAPI).toHaveBeenCalledWith(
       'api/v1/school/lifecycle/learners/kid-one/piano-lesson-gate',
     );
   });
@@ -80,7 +80,7 @@ describe('usePianoLessonGate', () => {
     const { result } = renderHook(() => usePianoLessonGate('guest'));
     await waitFor(() => expect(result.current.status).toBe('ready'));
     expect(result.current.gated).toBe(false);
-    expect(DaylightAPI).not.toHaveBeenCalled();
+    expect(DaysideAPI).not.toHaveBeenCalled();
   });
 
   // The gate hides the WHOLE menu, so a broken read must never lock a child
@@ -90,7 +90,7 @@ describe('usePianoLessonGate', () => {
   // landed — the same escape as the hang, with no pending window at all.
   it('fails open at the ceiling when every read fails', async () => {
     vi.useFakeTimers();
-    DaylightAPI.mockImplementation(async () => { throw httpError(500); });
+    DaysideAPI.mockImplementation(async () => { throw httpError(500); });
     const { result } = renderHook(() => usePianoLessonGate('kid-one'));
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     // Not open yet — the failure was instant, the menu is not.
@@ -103,7 +103,7 @@ describe('usePianoLessonGate', () => {
   it('holds the learner pending through a transient failure, and the poll recovers it', async () => {
     vi.useFakeTimers();
     h.response = OWED;
-    DaylightAPI.mockImplementationOnce(async () => { throw new Error('offline'); });
+    DaysideAPI.mockImplementationOnce(async () => { throw new Error('offline'); });
     const { result } = renderHook(() => usePianoLessonGate('kid-one'));
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(result.current).toMatchObject({ status: 'loading', pending: true, gated: false });
@@ -117,11 +117,11 @@ describe('usePianoLessonGate', () => {
   // fail-open rule exists to prevent, so a 4xx is a definite answer.
   it('opens at once on a 404 rather than waiting out the ceiling', async () => {
     vi.useFakeTimers();
-    DaylightAPI.mockImplementation(async () => { throw httpError(404); });
+    DaysideAPI.mockImplementation(async () => { throw httpError(404); });
     const { result } = renderHook(() => usePianoLessonGate('kid-one'));
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(result.current).toMatchObject({ status: 'error', pending: false, gated: false });
-    expect(DaylightAPI).toHaveBeenCalledTimes(1);
+    expect(DaysideAPI).toHaveBeenCalledTimes(1);
   });
 
   // One field, computed once, so no consumer has to re-derive the guest rule.
@@ -141,11 +141,11 @@ describe('usePianoLessonGate', () => {
   it('waits for the player without reading School, then opens at the ceiling', async () => {
     vi.useFakeTimers();
     try {
-      DaylightAPI.mockClear();
+      DaysideAPI.mockClear();
       const { result } = renderHook(() => usePianoLessonGate(null));
       await act(async () => { await vi.advanceTimersByTimeAsync(LOADING_CEILING_MS - 1); });
       expect(result.current.pending).toBe(true);
-      expect(DaylightAPI).not.toHaveBeenCalled();
+      expect(DaysideAPI).not.toHaveBeenCalled();
       await act(async () => { await vi.advanceTimersByTimeAsync(1); });
       expect(result.current).toMatchObject({ pending: false, status: 'timeout' });
     } finally { vi.useRealTimers(); }
@@ -156,7 +156,7 @@ describe('usePianoLessonGate', () => {
     const { result, rerender } = renderHook(({ id }) => usePianoLessonGate(id), { initialProps: { id: null } });
     rerender({ id: 'kid-one' });
     expect(result.current.pending).toBe(true);
-    expect(DaylightAPI).toHaveBeenCalled();
+    expect(DaysideAPI).toHaveBeenCalled();
   });
 
   it('stops being pending the moment a verdict lands', async () => {
@@ -223,20 +223,20 @@ describe('usePianoLessonGate', () => {
     h.response = OWED;
     const { result } = renderHook(() => usePianoLessonGate('kid-one'));
     await waitFor(() => expect(result.current.gated).toBe(true));
-    const callsBefore = DaylightAPI.mock.calls.length;
+    const callsBefore = DaysideAPI.mock.calls.length;
 
     await deliver({ event: 'piano-lesson-complete', learnerId: 'kid-two' });
-    expect(DaylightAPI.mock.calls.length).toBe(callsBefore);
+    expect(DaysideAPI.mock.calls.length).toBe(callsBefore);
   });
 
   it('ignores unrelated School events', async () => {
     h.response = OWED;
     const { result } = renderHook(() => usePianoLessonGate('kid-one'));
     await waitFor(() => expect(result.current.gated).toBe(true));
-    const callsBefore = DaylightAPI.mock.calls.length;
+    const callsBefore = DaysideAPI.mock.calls.length;
 
     await deliver({ event: 'scan-graded', learnerId: 'kid-one' });
-    expect(DaylightAPI.mock.calls.length).toBe(callsBefore);
+    expect(DaysideAPI.mock.calls.length).toBe(callsBefore);
   });
 
   // ── The pending ceiling ────────────────────────────────────────────────
@@ -254,7 +254,7 @@ describe('usePianoLessonGate', () => {
 
     // The 15s poll fires inside this window; it must NOT defer the ceiling.
     await act(async () => { await vi.advanceTimersByTimeAsync(LOADING_CEILING_MS + 10); });
-    expect(DaylightAPI.mock.calls.length).toBeGreaterThan(1);
+    expect(DaysideAPI.mock.calls.length).toBeGreaterThan(1);
     expect(result.current.status).toBe('timeout');
     expect(result.current.gated).toBe(false);
 

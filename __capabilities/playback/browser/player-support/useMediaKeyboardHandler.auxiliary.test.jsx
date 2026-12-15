@@ -1,12 +1,12 @@
 import React from 'react';
 import { act, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DaylightAPI } from '../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
 import { AuxiliaryPlayerContext } from '../player/lib/auxiliaryPlayerContext.js';
 import { useMediaKeyboardHandler } from './useMediaKeyboardHandler.js';
 import { __resetPlayerKeyboardOwnership } from './playerKeyboardOwnership.js';
 
-vi.mock('../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: vi.fn(() => Promise.resolve({})) }));
+vi.mock('../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn(() => Promise.resolve({})) }));
 
 function Harness({ config }) {
   useMediaKeyboardHandler(config);
@@ -20,10 +20,10 @@ const config = (onEnd) => ({
   onEnd,
 });
 const skip = () => act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true })));
-const playLogs = () => DaylightAPI.mock.calls.filter(([path]) => path === 'api/v1/play/log');
+const playLogs = () => DaysideAPI.mock.calls.filter(([path]) => path === 'api/v1/play/log');
 
 describe('a keyboard skip and the play ledger', () => {
-  beforeEach(() => { __resetPlayerKeyboardOwnership(); DaylightAPI.mockClear(); });
+  beforeEach(() => { __resetPlayerKeyboardOwnership(); DaysideAPI.mockClear(); });
   afterEach(() => vi.restoreAllMocks());
 
   it('an auxiliary Player skips without posting play/log', () => {

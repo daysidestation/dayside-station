@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Button, Group, Stack, Text } from '@mantine/core';
 import { SectionCard, Sheet, LoadingState, ErrorState, useRetryRegion } from "../../../../../frontend/src/lib/ui/index.js";
 import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { refreshHealthResources, unavailableError } from "../healthResources.js";
 import { useHealthSessionGuard } from '../operations/HealthOperationsProvider.jsx';
 import { cleanupPath, RepairPreview } from "../cleanup/CleanupQuestions.jsx";
@@ -25,7 +25,7 @@ export function CleanupHistory({ resource }) {
     if (busy) return;
     setBusy(true); setError(null);
     try {
-      await DaylightAPI(`${cleanupPath}/undo/${record.id}`, { operationId: crypto.randomUUID() }, 'POST');
+      await DaysideAPI(`${cleanupPath}/undo/${record.id}`, { operationId: crypto.randomUUID() }, 'POST');
       if (!isSessionActive()) return;
       refreshHealthResources();
       setSelected(null);

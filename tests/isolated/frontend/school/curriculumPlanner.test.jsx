@@ -111,7 +111,7 @@ describe('CurriculumPlanner — adults only', () => {
   });
 
   it('a remembered child id leaves the plan read-only', async () => {
-    localStorage.setItem('daylight.school.admin.gradedBy', 'learner-1');
+    localStorage.setItem('dayside.school.admin.gradedBy', 'learner-1');
     renderPlanner();
 
     await settled();

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState, useRef, useCallback } from 'react'
 import useFitnessModule from "../../player/useFitnessModule.js";
 import { useFitnessContext, useFitness } from "../../context/FitnessContext.jsx";
 import { Webcam as FitnessWebcam } from "../../components/FitnessWebcam.jsx";
-import { DaylightAPI } from '@/lib/api.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
 import getLogger from '@/lib/logging/Logger.js';
 import "./CameraViewApp.scss";
 
@@ -128,7 +128,7 @@ const CameraViewApp = ({ mode, onClose: _onClose, config: _config, onMount }) =>
         }
       };
 
-      const resp = await DaylightAPI.post('/api/v1/fitness/save_screenshot', payload);
+      const resp = await DaysideAPI.post('/api/v1/fitness/save_screenshot', payload);
       if (resp?.filename) {
         setSnapshotStatus({
           uploading: false,

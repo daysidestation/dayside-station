@@ -21,10 +21,10 @@ describe('YamlSatelliteRegistry', () => {
           allowed_skills: ['memory'],
           default_volume: 25,
           default_media_class: 'music',
-          token_ref: 'ENV:DAYLIGHT_BRAIN_TOKEN_KITCHEN',
+          token_ref: 'ENV:DAYSIDE_BRAIN_TOKEN_KITCHEN',
         }],
       },
-      { DAYLIGHT_BRAIN_TOKEN_KITCHEN: 'kitchentok123' },
+      { DAYSIDE_BRAIN_TOKEN_KITCHEN: 'kitchentok123' },
     );
     const registry = new YamlSatelliteRegistry({ configService: cfg, logger: console });
     await registry.load();

@@ -13,7 +13,7 @@ import { usePlaybackQuality } from "../quality/PlaybackQualityProvider.jsx";
 // explicit fork/keep dispatch remains available. Hand-off sends the full
 // SessionSnapshot with mode:"adopt" (§4.7).
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef } from 'react';
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { parseDeviceTopic, subscribeTopicKind } from "../net/ws.js";
 import { reduceDispatch, initialDispatchState, outcomePhase } from "./dispatchReducer.js";
 import { buildDispatchUrl } from "./dispatchUrl.js";
@@ -253,8 +253,8 @@ export function DispatchProvider({ children }) {
       mediaLog.outcomeRecorded({ attemptId: dispatchId, targetId: deviceId, kind: queue ? 'add' : (isAdopt ? 'move' : 'play'), phase: 'running', contentId });
 
       const httpPromise = isAdopt
-        ? DaylightAPI(`api/v1/device/${deviceId}/load`, { dispatchId, snapshot, mode: 'adopt' }, 'POST')
-        : DaylightAPI(buildDispatchUrl({ deviceId, play, queue, dispatchId, shader, volume, shuffle, itemAction, brief, title: brief ? contentTitle : null, manualRetryOnly: true, installId }));
+        ? DaysideAPI(`api/v1/device/${deviceId}/load`, { dispatchId, snapshot, mode: 'adopt' }, 'POST')
+        : DaysideAPI(buildDispatchUrl({ deviceId, play, queue, dispatchId, shader, volume, shuffle, itemAction, brief, title: brief ? contentTitle : null, manualRetryOnly: true, installId }));
       httpPromise
         .then((res) => {
           settle(dispatchId);
@@ -351,7 +351,7 @@ export function DispatchProvider({ children }) {
     const operationId = attemptsRef.current.get(attemptId)?.itemAction?.operationId ?? record?.undo?.operationId ?? null;
     if (operationId) {
       try {
-        const aborted = await DaylightAPI(`api/v1/device/${encodeURIComponent(targetId)}/session/item-action/${encodeURIComponent(operationId)}/abort`, {}, 'POST');
+        const aborted = await DaysideAPI(`api/v1/device/${encodeURIComponent(targetId)}/session/item-action/${encodeURIComponent(operationId)}/abort`, {}, 'POST');
         if (aborted?.ok && aborted.pending) {
           dispatch({ type: 'REMOVED', dispatchId: attemptId });
           return { ok: true, aborted: true };

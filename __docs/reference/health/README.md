@@ -771,7 +771,7 @@ stale-while-revalidate mode; see
 for how the primitive itself works.
 
 **Reopening Health paints from disk.** Every `api/v1/health/*` read is also kept in
-IndexedDB (`healthCache.js`, database `daylight-health-cache`). Before its first render
+IndexedDB (`healthCache.js`, database `dayside-health-cache`). Before its first render
 the app restores those entries into the in-memory cache. That takes tens of
 milliseconds, and it gives up after 400 ms, so a slow disk just means a normal network
 load. The context gate, the day, the budget headline, weight and the coach line

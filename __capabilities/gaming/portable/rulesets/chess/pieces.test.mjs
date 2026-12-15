@@ -9,8 +9,8 @@ import {
 
 // Set when the private media tree is mounted, so the suite can prove the
 // resolver's filenames match real artwork instead of only matching itself.
-const ART_DIR = process.env.DAYLIGHT_BASE_PATH
-  ? `${process.env.DAYLIGHT_BASE_PATH}/media/games/chess/svg`
+const ART_DIR = process.env.DAYSIDE_BASE_PATH
+  ? `${process.env.DAYSIDE_BASE_PATH}/media/games/chess/svg`
   : null;
 
 describe('chess piece assets', () => {

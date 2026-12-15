@@ -4,7 +4,7 @@
 // lifetime. A stable key keeps the accepted same-vehicle result on a tab revisit.
 
 import { invalidateApiResources, useApiResource } from '@/lib/hooks/useApiResource.js';
-import { DaylightAPI } from "../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../frontend/src/lib/api.mjs";
 import autoLog from "./autoLog.js";
 
 const vehiclesPath = 'api/v1/automotive/vehicles';
@@ -63,7 +63,7 @@ export function useDocuments(vehicleId, { enabled = true } = {}) {
 async function logRecord(vehicleId, collection, body) {
   const overview = vehiclePath(vehicleId);
   const record = `${overview}/${collection}`;
-  const saved = await DaylightAPI(record, body, 'POST');
+  const saved = await DaysideAPI(record, body, 'POST');
   invalidateApiResources(path => path === overview || path === record);
   return saved;
 }
@@ -72,7 +72,7 @@ export const autoApi = {
   logFuel: (vehicleId, body) => logRecord(vehicleId, 'fuel', body),
   logService: (vehicleId, body) => logRecord(vehicleId, 'service', body),
   async namePlace(body) {
-    const saved = await DaylightAPI('api/v1/automotive/places', body, 'POST');
+    const saved = await DaysideAPI('api/v1/automotive/places', body, 'POST');
     // A household place labels journey points and detected fuel stops for every car.
     invalidateApiResources(path => /^api\/v1\/automotive\/vehicles\/[^/]+\/(?:fuel|journeys)(?:\?|$)/.test(path));
     return saved;

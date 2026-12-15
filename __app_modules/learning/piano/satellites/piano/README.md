@@ -178,7 +178,7 @@ npm run demo
 npm run random
 
 # Custom Dayside Station host
-node simulation.mjs --host <daylight-host>
+node simulation.mjs --host <dayside-host>
 ```
 
 ### Interactive Commands
@@ -209,13 +209,13 @@ a Samsung SM-T590 on Android 10) running the Dayside Station Android app, pointe
 captures notes; this tablet shows the UI. The same app carries the piano's MIDI link,
 synth and Bluetooth roles (see `__docs/reference/android/README.md`).
 
-### Control: `tools/cli/daylight-device.cli.mjs`
+### Control: `tools/cli/dayside-device.cli.mjs`
 
 ```bash
-node tools/cli/daylight-device.cli.mjs piano status    # payload, capabilities
-node tools/cli/daylight-device.cli.mjs piano kiosk     # page, screen, battery, WiFi
-node tools/cli/daylight-device.cli.mjs piano reload    # pick up a new frontend bundle
-node tools/cli/daylight-device.cli.mjs piano fps       # frame-rate jank probe
+node tools/cli/dayside-device.cli.mjs piano status    # payload, capabilities
+node tools/cli/dayside-device.cli.mjs piano kiosk     # page, screen, battery, WiFi
+node tools/cli/dayside-device.cli.mjs piano reload    # pick up a new frontend bundle
+node tools/cli/dayside-device.cli.mjs piano fps       # frame-rate jank probe
 ```
 
 Host and token come from the private device file, never the repo (see the CLI's header).
@@ -223,7 +223,7 @@ Host and token come from the private device file, never the repo (see the CLI's 
 ### After a frontend deploy
 
 The tablet serves the cached bundle until reloaded:
-`node tools/cli/daylight-device.cli.mjs piano reload`.
+`node tools/cli/dayside-device.cli.mjs piano reload`.
 
 ---
 

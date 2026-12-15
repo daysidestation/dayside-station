@@ -1,5 +1,0 @@
-apply from: rootProject.file('gradle/payload-lib.gradle')
-
-android {
-    namespace 'dev.daylightstation.daylight.core'
-}

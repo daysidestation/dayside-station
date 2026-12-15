@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { createPortalInputLock } from '../../5_composition/modules/supervision.mjs';
 
-const fixture = new URL('../../../../_extensions/daylight-android/capabilities/lockdown/payload/src/test/resources/ordered-lockdown.json', import.meta.url);
+const fixture = new URL('../../../../_extensions/dayside-android/capabilities/lockdown/payload/src/test/resources/ordered-lockdown.json', import.meta.url);
 const commands = JSON.parse(readFileSync(fixture, 'utf8'));
 
 it('round trips ordered stop and release on the Dayside Station Android wire', async () => {
@@ -12,15 +12,15 @@ it('round trips ordered stop and release on the Dayside Station Android wire', a
     const row = commands[received.length];
     expect(method).toBe('POST');
     expect(new URL(url).pathname).toBe('/lockdown/input');
-    expect(headers['X-Daylight-Token']).toBe('fixture');
+    expect(headers['X-Dayside-Token']).toBe('fixture');
     received.push(JSON.parse(body));
     expect(received.at(-1)).toEqual(row.request);
-    return JSON.stringify(row.daylight);
+    return JSON.stringify(row.dayside);
   }
   const actuator = createPortalInputLock({
     deviceId: 'portal',
     configService: {
-      getDeviceConfig: () => ({ content_control: { provider: 'daylight-android', host: 'portal.invalid', auth_ref: 'android' } }),
+      getDeviceConfig: () => ({ content_control: { provider: 'dayside-android', host: 'portal.invalid', auth_ref: 'android' } }),
       getHouseholdAuth: ref => ref === 'android' ? { portal: { token: 'fixture' } } : null,
     },
     httpClient: axios.create({ adapter: async config => ({

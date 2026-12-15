@@ -15,7 +15,7 @@
 // single-item behavior — a tap must never be dead.
 
 /** Metadata types that mark a container in search/browse rows. */
-import { daylightApiResponse } from '../../../../../frontend/src/lib/api.mjs';
+import { daysideApiResponse } from '../../../../../frontend/src/lib/api.mjs';
 import { normalizePlaybackQuality } from '@shared-contracts/media/playbackQuality.mjs';
 
 export const CONTAINER_TYPES = new Set([
@@ -119,7 +119,7 @@ export async function expandContainerInput(input, {
   maxDepth = MAX_NESTED_DEPTH,
   withStart = false,
 } = {}) {
-  const doFetch = fetchImpl ?? daylightApiResponse;
+  const doFetch = fetchImpl ?? daysideApiResponse;
   const containerTitle = input?.title ?? null;
   const containerContentId = typeof input?.contentId === 'string' ? input.contentId : null;
   const inheritedFormat = input?.format ?? null;

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Anchor, Button, Group, Stack, Text, TextInput } from '@mantine/core';
 import { IconPlus } from '@tabler/icons-react';
-import { DaylightAPI } from '../../../lib/api.mjs';
+import { DaysideAPI } from '../../../lib/api.mjs';
 import { createAppLogger } from '../../../lib/ui/index.js';
 import { plainError } from './RowEditor.jsx';
 
@@ -35,7 +35,7 @@ export function StartFilter() {
     const n = ++asked.current;
     const timer = setTimeout(async () => {
       try {
-        const res = await DaylightAPI(`${API}/library/plex-movies?q=${encodeURIComponent(needle)}`);
+        const res = await DaysideAPI(`${API}/library/plex-movies?q=${encodeURIComponent(needle)}`);
         if (n === asked.current) setMovies(res?.movies || []);
       } catch (err) { if (n === asked.current) setNotice(plainError(err)); }
     }, SEARCH_MS);
@@ -46,7 +46,7 @@ export function StartFilter() {
   const start = async (m) => {
     setBusy(`${m.ratingKey}:empty`); setNotice(null); setRefused(null);
     try {
-      await DaylightAPI(`${API}/${encodeURIComponent(m.ratingKey)}/start`, {}, 'POST');
+      await DaysideAPI(`${API}/${encodeURIComponent(m.ratingKey)}/start`, {}, 'POST');
       logger.info('content_filter.library.film_started', { rk: m.ratingKey, title: m.title, year: m.year ?? null });
       navigate(filmPath(m));
     } catch (err) {
@@ -57,7 +57,7 @@ export function StartFilter() {
   const readSubtitles = async (m) => {
     setBusy(`${m.ratingKey}:subtitles`); setNotice(null); setRefused(null);
     try {
-      const res = await DaylightAPI(`${API}/${encodeURIComponent(m.ratingKey)}/start`, { from: 'subtitles' }, 'POST');
+      const res = await DaysideAPI(`${API}/${encodeURIComponent(m.ratingKey)}/start`, { from: 'subtitles' }, 'POST');
       logger.info('content_filter.library.subtitles_started', { rk: m.ratingKey, streams: res?.run?.subtitle?.streamIds ?? null });
       navigate(filmPath(m));
     } catch (err) {

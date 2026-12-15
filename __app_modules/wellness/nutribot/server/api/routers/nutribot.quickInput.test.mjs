@@ -147,9 +147,9 @@ const TYPES = { voice: 'audio/ogg', text: 'text/plain; charset=utf-8', photo: 'i
 const BODIES = { voice: Buffer.from('opus bytes'), text: NOTE, photo: JPEG };
 const send = (app, kind, { id = '1700000000000-0a1b2c3d', user = 'user_1', recordedAt = null, device = 'fleet:phone', type = TYPES[kind], body = BODIES[kind], receipt = false, dropReply = false } = {}) => request(app)
   .post(`/api/v1/nutribot/${kind}`).query({ user })
-  .set(device ? { 'X-Daylight-Device': device } : {})
-  .set('X-Daylight-Input-Id', id).set(receipt ? { 'X-Daylight-Capture-Receipt': '1' } : {})
-  .set(dropReply ? { 'X-Fixture-Drop-Reply': 'yes' } : {}).set(recordedAt ? { 'X-Daylight-Recorded-At': String(recordedAt) } : {})
+  .set(device ? { 'X-Dayside-Device': device } : {})
+  .set('X-Dayside-Input-Id', id).set(receipt ? { 'X-Dayside-Capture-Receipt': '1' } : {})
+  .set(dropReply ? { 'X-Fixture-Drop-Reply': 'yes' } : {}).set(recordedAt ? { 'X-Dayside-Recorded-At': String(recordedAt) } : {})
   .set('Content-Type', type).send(body);
 
 const only = (logs) => { expect(logs.size).toBe(1); return [...logs.values()][0]; };
@@ -202,8 +202,8 @@ describe('POST /api/v1/nutribot/text', () => {
     const bare = await request(app).post('/api/v1/nutribot/text').send({ text: 'an apple', user: 'user_1' });
     expect(bare.status).toBe(403);
     // A bound device may use it; the meal goes to the earlier handler, not the quick-input path.
-    const json = await request(app).post('/api/v1/nutribot/text').set('X-Daylight-Device', 'fleet:phone')
-      .set('X-Daylight-Input-Id', 'i1').send({ text: 'an apple', user: 'user_1' });
+    const json = await request(app).post('/api/v1/nutribot/text').set('X-Dayside-Device', 'fleet:phone')
+      .set('X-Dayside-Input-Id', 'i1').send({ text: 'an apple', user: 'user_1' });
     expect(json.status).toBe(200);
     expect(json.body.result).toEqual({ success: true });
     expect(legacy.text.map((c) => c.text)).toEqual(['an apple']);
@@ -213,7 +213,7 @@ describe('POST /api/v1/nutribot/text', () => {
   it('holds any other body that names a device to the quick-input rules', async () => {
     const { app, legacy } = build();
     const res = await request(app).post('/api/v1/nutribot/text').query({ user: 'user_1' })
-      .set('X-Daylight-Device', 'fleet:phone').set('X-Daylight-Input-Id', 'i1')
+      .set('X-Dayside-Device', 'fleet:phone').set('X-Dayside-Input-Id', 'i1')
       .set('Content-Type', 'audio/ogg').send(Buffer.from('opus'));
     expect(res.status).toBe(415);
     expect(legacy.text).toHaveLength(0);

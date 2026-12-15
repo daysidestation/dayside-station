@@ -3,7 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 
 const calls = [];
-vi.mock('../../../lib/api.mjs', () => ({ DaylightAPI: async (path, body, method) => { calls.push({ path, body, method }); return {}; } }));
+vi.mock('../../../lib/api.mjs', () => ({ DaysideAPI: async (path, body, method) => { calls.push({ path, body, method }); return {}; } }));
 const { RunLock } = await import('./RunLock.jsx');
 const { elapsedText } = await import('./runProgress.js');
 const { RowEditor } = await import('./RowEditor.jsx');

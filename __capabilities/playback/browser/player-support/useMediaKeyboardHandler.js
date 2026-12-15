@@ -1,5 +1,5 @@
 import { useMemo, useRef, useEffect, useCallback, useState } from 'react';
-import { DaylightAPI } from "../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../frontend/src/lib/api.mjs";
 import { usePlayerKeyboard } from "../../../../frontend/src/lib/keyboard/keyboardManager.js";
 import { acquirePlayerKeyboard } from "./playerKeyboardOwnership.js";
 import { createMediaTransportAdapter } from "./mediaTransportAdapter.js";
@@ -253,7 +253,7 @@ export function useMediaKeyboardHandler(config) {
         if (!isAuxiliaryRef.current) {
           recordPlaybackProgress({ title, type: logType, assetId, seconds: currentTime, percent: progressPercent, listId: meta?.listId || null, ...playContextFields(meta) });
         }
-        DaylightAPI('api/v1/harvest/watchlist').catch((error) => {
+        DaysideAPI('api/v1/harvest/watchlist').catch((error) => {
           playbackLog('watchlist.harvest.failed', { message: error?.message || 'unknown' }, { level: 'warn' });
         });
       }

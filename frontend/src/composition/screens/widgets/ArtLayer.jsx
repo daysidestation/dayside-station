@@ -7,7 +7,7 @@
 // a single→diptych change dissolves cleanly. The geometry/title math mirrors the
 // inline curtain-mode render in ArtMode.jsx (kept identical so both paths agree).
 import React, { useMemo, useRef } from 'react';
-import { DaylightMediaPath } from '../../../lib/api.mjs';
+import { DaysideMediaPath } from '../../../lib/api.mjs';
 import { artLayout } from './artLayout.js';
 import { objectFitWindows, cropFocus, cropBandFit } from './artModes.js';
 import { layoutTitle } from './titleLayout.js';
@@ -116,7 +116,7 @@ export default function ArtLayer({
             <div key={p.image} className="artmode__window" data-testid={testid('artmode-window', i)}
                  style={{ height: `${layout.panels[i].heightPct}%`, aspectRatio: String(layout.panels[i].boxAspect) }}>
               <img className="artmode__image" data-testid={testid('artmode-image', i)}
-                   src={DaylightMediaPath(p.image)} alt={p.meta?.title || 'Artwork'}
+                   src={DaysideMediaPath(p.image)} alt={p.meta?.title || 'Artwork'}
                    style={{ objectPosition: cropFocus(p.meta?.crop_anchor) || undefined }}
                    onLoad={handleLoaded} onError={handleError} />
               <span className="artmode__cut" aria-hidden="true" />
@@ -133,7 +133,7 @@ export default function ArtLayer({
                style={{ top: `${win.top}%`, left: `${win.left}%`, right: `${win.right}%`, bottom: `${win.bottom}%` }}>
             <img className={`artmode__fitimage artmode__fitimage--${band ? (band.axis === 'horizontal' ? 'bandh' : 'band') : mode.fit}`}
                  data-testid={testid('artmode-image', i)}
-                 src={DaylightMediaPath(p.image)} alt={p.meta?.title || 'Artwork'}
+                 src={DaysideMediaPath(p.image)} alt={p.meta?.title || 'Artwork'}
                  style={band
                    ? { transform: band.transform, transformOrigin: band.transformOrigin }
                    : { objectPosition: cropFocus(p.meta?.crop_anchor) || undefined }}

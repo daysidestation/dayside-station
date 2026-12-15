@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Avatar, Button, CloseButton, Group, Modal, NativeSelect, Select, Stack, Text, TextInput } from '@mantine/core';
-import { DaylightMediaPath } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideMediaPath } from '../../../../../frontend/src/lib/api.mjs';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import usePeopleDirectory from './usePeopleDirectory.js';
 
@@ -9,7 +9,7 @@ const UNKNOWN = 'Unknown person';
 const CLUE_OPTIONS = [{ value: 'text', label: 'Text' }, { value: 'reader', label: 'Reader' }, { value: 'image', label: 'Image' }];
 
 const isRecord = v => v !== null && typeof v === 'object' && !Array.isArray(v);
-const pictureFor = id => DaylightMediaPath(`/static/img/users/${encodeURIComponent(id)}`);
+const pictureFor = id => DaysideMediaPath(`/static/img/users/${encodeURIComponent(id)}`);
 const initialsOf = name => name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0].toUpperCase()).join('') || '?';
 const optionValue = entry => `${entry.person.kind}:${entry.person.id}`;
 

@@ -12,7 +12,7 @@
  * school.yml), and not for a grown-up's test sitting
  * (`mode: 'test'`).
  */
-export const DEVICE_HEADER = 'x-daylight-device';
+export const DEVICE_HEADER = 'x-dayside-device';
 
 // The shared frontend client names fleet screens `fleet:<name>`; the school
 // client sends the bare name. Both mean the same device.

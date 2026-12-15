@@ -5,7 +5,7 @@
  *   1. a host env var (`ATA_HOST=<ip>:<port>`) — an explicit address wins;
  *   2. a device id (`ATA_DEVICE=<id>`, or the CLI's own flag) looked up in the
  *      household device registry through the app API (`GET /api/v1/device/config`,
- *      base `$DAYLIGHT_BASE_URL`, default http://localhost:3111). The address is the
+ *      base `$DAYSIDE_BASE_URL`, default http://localhost:3111). The address is the
  *      device's `content_control.host`, else its top-level `host`.
  * With neither, the CLI stops with a message naming both.
  */
@@ -13,7 +13,7 @@
 const DEFAULT_BASE = 'http://localhost:3111';
 
 export function appBaseUrl(env = process.env) {
-  return String(env.DAYLIGHT_BASE_URL || DEFAULT_BASE).replace(/\/+$/, '');
+  return String(env.DAYSIDE_BASE_URL || DEFAULT_BASE).replace(/\/+$/, '');
 }
 
 /** The address a registry entry names, or null. */

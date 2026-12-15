@@ -72,6 +72,6 @@ describe('shared teacher transport', () => {
     const a = createTeacherWorkspaceApi({ deviceId: 'a', fetchImpl });
     const b = createTeacherWorkspaceApi({ deviceId: 'b', fetchImpl });
     await a.session('session'); await b.session('session'); await a.session('session');
-    expect(seen.map(headers => headers['X-Daylight-Device'])).toEqual(['a', 'b', 'a']);
+    expect(seen.map(headers => headers['X-Dayside-Device'])).toEqual(['a', 'b', 'a']);
   });
 });

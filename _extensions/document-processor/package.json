@@ -1,7 +1,7 @@
 {
   "name": "document-processor",
   "version": "1.0.0",
-  "description": "Vision LLM-powered scan batch processor for DaylightStation",
+  "description": "Vision LLM-powered scan batch processor for DaysideStation",
   "type": "module",
   "main": "src/watcher.mjs",
   "scripts": {

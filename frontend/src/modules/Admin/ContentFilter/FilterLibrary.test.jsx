@@ -38,7 +38,7 @@ vi.mock('../../../lib/hooks/useApiResource.js', async original => ({
   },
 }));
 vi.mock('../../../lib/api.mjs', () => ({
-  DaylightAPI: async (path, body, method) => {
+  DaysideAPI: async (path, body, method) => {
     calls.push({ path, body, method });
     if (failNext) { const e = new Error(failNext); failNext = null; throw e; }
     return { run: { id: 'r1' } };

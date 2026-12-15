@@ -11,7 +11,7 @@ let payload;
 vi.mock('../../../lib/logging/Logger.js', () => ({ default: () => log }));
 vi.mock('../../../lib/hooks/useApiResource.js', () => ({ useApiResource: () => ({ data: payload, loading: false, error: null, reload: () => {}, refresh: async () => {} }), invalidateApiResources: vi.fn() }));
 // The review clips (useReviewClips: GET clips, POST clips/want) are not writes these tests are about.
-vi.mock('../../../lib/api.mjs', () => ({ DaylightAPI: async (path, body, method) => { if (!/\/clips(\/|$|\?)/.test(path)) calls.push({ path, body, method }); return {}; } }));
+vi.mock('../../../lib/api.mjs', () => ({ DaysideAPI: async (path, body, method) => { if (!/\/clips(\/|$|\?)/.test(path)) calls.push({ path, body, method }); return {}; } }));
 vi.mock('../../../../../__app_modules/media/media/browser/playback.mjs', () => ({ default: () => <div /> }));
 vi.mock('./useReviewPlayback.js', () => ({ useReviewPlayback: () => ({ mode: 'transcode', reason: 'browser-cannot-play', startSeconds: null, fallBack: () => {} }) }));
 const { railStages, defaultStage } = await import('./railStages.js');

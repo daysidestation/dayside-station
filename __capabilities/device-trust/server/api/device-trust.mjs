@@ -2,7 +2,7 @@
  * Device trust HTTP API, mounted at /api/v1/device-trust. Receives wired use
  * cases from the capability's composition; imports none.
  *
- * A device's own calls carry `X-Daylight-Device: fleet:<id>` and its inbox token
+ * A device's own calls carry `X-Dayside-Device: fleet:<id>` and its inbox token
  * as the bearer (AuthorizeDeviceCaller); the permission gate passes them through
  * (`device_routes`). The owner's calls are a household admin's session.
  *
@@ -61,7 +61,7 @@ export function createDeviceTrustRouter({ authorizeCaller, issueChallenge, enrol
 
   const deviceCaller = (req, res) => {
     const verdict = authorizeCaller.execute({
-      deviceId: req.params.deviceId, deviceHeader: req.get?.('x-daylight-device') ?? null, token: bearerToken(req),
+      deviceId: req.params.deviceId, deviceHeader: req.get?.('x-dayside-device') ?? null, token: bearerToken(req),
     });
     if (verdict.ok) return true;
     res.status(401).json({ ok: false, code: verdict.code });

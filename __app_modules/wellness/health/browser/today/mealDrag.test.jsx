@@ -3,7 +3,7 @@ import { render, screen, fireEvent, act, waitFor, cleanup, renderHook } from '@t
 import { MantineProvider } from '@mantine/core';
 
 const apiMock = vi.fn();
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: (...a) => apiMock(...a) }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...a) => apiMock(...a) }));
 
 import { LogTable } from "./LogTable.jsx";
 import { isDragDeadZone, useMealMoves, MOVED_HIGHLIGHT_MS, dayEntries } from "./mealDrag.jsx";

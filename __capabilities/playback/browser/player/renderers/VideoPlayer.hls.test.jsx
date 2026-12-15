@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render } from '@testing-library/react';
 import { flushSync } from 'react-dom';
 import { VideoPlayer } from './VideoPlayer.jsx';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import { _setSharedLedgerForTests } from '../lib/recoveryLedger.js';
 
-vi.mock('../../../../../frontend/src/lib/api.mjs', async importOriginal => ({ ...await importOriginal(), DaylightAPI: vi.fn().mockResolvedValue({}) }));
+vi.mock('../../../../../frontend/src/lib/api.mjs', async importOriginal => ({ ...await importOriginal(), DaysideAPI: vi.fn().mockResolvedValue({}) }));
 
 const engine = vi.hoisted(() => ({ supported: true, instances: [] }));
 vi.mock('hls.js', () => ({ default: class Hls {
@@ -24,7 +24,7 @@ vi.mock('hls.js', () => ({ default: class Hls {
 
 beforeEach(() => {
   engine.supported = true; engine.instances = [];
-  DaylightAPI.mockClear();
+  DaysideAPI.mockClear();
   vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: true, status: 200 });
   vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('maybe');
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
@@ -303,7 +303,7 @@ describe('HLS renderer timestamp-reconciliation selection', () => {
       video.dispatchEvent(new Event('timeupdate'));
     });
     unmount();
-    expect(DaylightAPI).toHaveBeenCalledWith('api/v1/play/log', expect.objectContaining({
+    expect(DaysideAPI).toHaveBeenCalledWith('api/v1/play/log', expect.objectContaining({
       type: 'plex', assetId: 'plex:55854', seconds: 91,
     }));
   });

@@ -1,7 +1,7 @@
 // frontend/src/modules/Auth/LoginScreen.jsx
 import { useContext, useState } from 'react';
 import { Stack, TextInput, Button, Text, Title, Paper, Alert } from '@mantine/core';
-import { DaylightAPI } from '../../lib/api.mjs';
+import { DaysideAPI } from '../../lib/api.mjs';
 import { setToken } from '../../lib/auth.js';
 import { ErrorState, LoadingState, useRetryRegion } from '../../lib/ui/index.js';
 import { PublicAuthContext } from './PublicAuthContext.jsx';
@@ -61,7 +61,7 @@ function LoginForm({ context, onLogin }) {
     setLoading(true);
     let result;
     try {
-      result = await DaylightAPI(claiming ? '/api/v1/auth/claim' : '/api/v1/auth/token', { username, password }, 'POST');
+      result = await DaysideAPI(claiming ? '/api/v1/auth/claim' : '/api/v1/auth/token', { username, password }, 'POST');
     } catch {
       if (claiming) {
         setError('Username not found. Check and try again.');
@@ -88,12 +88,12 @@ function LoginForm({ context, onLogin }) {
   };
 
   const isSetup = step === 'setup-username' || step === 'setup-password';
-  const subtitle = isSetup ? 'First-Time Setup' : 'DaylightStation';
+  const subtitle = isSetup ? 'First-Time Setup' : 'DaysideStation';
 
   return (
     <form onSubmit={handleSubmit}>
       <Stack gap="md" align="center">
-        <Title order={3}>{context.householdName || 'DaylightStation'}</Title>
+        <Title order={3}>{context.householdName || 'DaysideStation'}</Title>
         <Text c="dimmed" size="sm">{subtitle}</Text>
 
         {step === 'setup-password' ? (

@@ -1,12 +1,12 @@
 // frontend/src/modules/LiveStream/ProgramStatus.jsx
 import React from 'react';
-import { DaylightAPI } from "../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../frontend/src/lib/api.mjs";
 
 const ProgramStatus = ({ channel, status, onUpdate }) => {
   if (!status.activeProgram) return null;
 
   const sendInput = async (choice) => {
-    await DaylightAPI(`/api/v1/livestream/${channel}/input/${choice}`, {}, 'POST');
+    await DaysideAPI(`/api/v1/livestream/${channel}/input/${choice}`, {}, 'POST');
     onUpdate?.();
   };
 

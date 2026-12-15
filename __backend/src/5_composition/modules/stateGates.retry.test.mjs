@@ -24,7 +24,7 @@ function config(directory, policy) {
 
 function emptyPolicy() {
   return {
-    schema: 'daylight.state-gates-policy/v1', policy_revision: 1,
+    schema: 'dayside.state-gates-policy/v1', policy_revision: 1,
     publishers: {}, subject_sets: {}, claim_types: {}, gates: {}, entitlements: {},
   };
 }
@@ -249,7 +249,7 @@ describe('State Gates lifecycle retries', () => {
     fs.mkdirSync(path.join(directory, 'state-gates'), { recursive: true });
     // A JSON file with an unsupported schema — the guard's cause code must
     // distinguish this from LEGACY_STATE_NEWER or a plain parse failure.
-    fs.writeFileSync(path.join(directory, 'state-gates/current.json'), JSON.stringify({ schema: 'daylight.state-gates-state/v0' }));
+    fs.writeFileSync(path.join(directory, 'state-gates/current.json'), JSON.stringify({ schema: 'dayside.state-gates-state/v0' }));
     const log = logger();
     const module = await createStateGatesModule({
       householdId: 'home', eventBus: { publish: vi.fn() }, configService: config(directory, emptyPolicy()),

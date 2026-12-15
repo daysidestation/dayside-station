@@ -259,7 +259,7 @@ describe('ReviewQueue — adults only', () => {
   });
 
   it('a remembered CHILD id cannot sign off — the choice is re-checked, not trusted', async () => {
-    localStorage.setItem('daylight.school.admin.gradedBy', 'learner-1');
+    localStorage.setItem('dayside.school.admin.gradedBy', 'learner-1');
     renderQueue();
 
     await screen.findByText('Test Learner');

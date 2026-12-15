@@ -59,7 +59,7 @@ shapes, behavior model).
 
 The opt-in `freematics-oneplus-b-ble` PlatformIO target adds a local BLE
 peripheral named **Dayside Station OBD Relay** (the GAP device name; boards flashed before
-2026-12-14 keep **Daylight OBD Relay** until they are flashed again). Advertising carries only
+2026-12-14 keep **Dayside OBD Relay** until they are flashed again). Advertising carries only
 a shortened name: the scan response also holds the 128-bit service UUID and tx power, so a
 scan shows the first 8 characters. Nothing matches on the name; the phone finds the relay by
 its service UUID. It uses the existing sampled vehicle
@@ -525,10 +525,10 @@ cd firmware
 node tools/fetch-libs.mjs          # vendor FreematicsPlus into firmware/lib/ (gitignored)
 
 # one shot: gen config from SSOT, build, upload (autodetects port)
-node tools/flash.mjs "$DAYLIGHT_BASE_PATH/data/household/config/vehicles.yml" family-car
+node tools/flash.mjs "$DAYSIDE_BASE_PATH/data/household/config/vehicles.yml" family-car
 
 # or step by step
-node tools/gen-config.mjs "$DAYLIGHT_BASE_PATH/data/household/config/vehicles.yml" family-car
+node tools/gen-config.mjs "$DAYSIDE_BASE_PATH/data/household/config/vehicles.yml" family-car
 pio run -e freematics-oneplus-b -t upload
 pio device monitor -b 115200       # watch [obd]/[gps]/[wifi]/[ws] logs
 ```

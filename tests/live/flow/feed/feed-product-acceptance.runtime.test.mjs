@@ -171,7 +171,7 @@ test.describe('Feed product acceptance', () => {
     await page.goto('/feed/scroll', { waitUntil: 'networkidle' });
     const offlineItem = { ...scrollItem(900), id: 'offline-story', stateKey: 'offline-story', title: 'Downloaded storm analysis' };
     await page.evaluate(({ item }) => new Promise((resolve, reject) => {
-      const request = indexedDB.open('daylight-feed-offline-v1', 1);
+      const request = indexedDB.open('dayside-feed-offline-v1', 1);
       request.onupgradeneeded = () => {
         const store = request.result.createObjectStore('editions', { keyPath: 'key' });
         store.createIndex('user', 'user', { unique: false });

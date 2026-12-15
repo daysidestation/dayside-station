@@ -1,6 +1,6 @@
 # RetroArch Integration
 
-RetroArch provides emulated game console support on Android devices. DaylightStation treats it as a content source that can be browsed, searched, and launched via ADB.
+RetroArch provides emulated game console support on Android devices. DaysideStation treats it as a content source that can be browsed, searched, and launched via ADB.
 
 ---
 
@@ -27,7 +27,7 @@ adb shell am start -n com.retroarch.aarch64/...RetroActivityFuture
 | Adapter | `RetroArchAdapter` | `IContentSource` — browse consoles/games, search |
 | Port | `IDeviceFileSource` | Read-only `list(path)` / `read(path)` of files on a device |
 | Adapter | `RetroArchSyncAdapter` | `ISyncSource` — read playlists, saves and thumbnails through `IDeviceFileSource` |
-| Adapter | `XploreFileSource`, `DaylightAndroidFileSource` | `IDeviceFileSource` providers, picked by `file_server.provider` |
+| Adapter | `XploreFileSource`, `DaysideAndroidFileSource` | `IDeviceFileSource` providers, picked by `file_server.provider` |
 | Adapter | `DeviceFileThumbnailSource` | Thumbnail proxy source over `IDeviceFileSource` |
 | Adapter | `AdbLauncher` | `IDeviceLauncher` — execute ADB am start |
 | Application | `LaunchService` | Orchestrates content resolution + device launch |
@@ -82,7 +82,7 @@ with a `file_server` block is used.
 
 | `provider` | Served by | Needs |
 |---|---|---|
-| `daylight-android` | the DaylightStation Android app's control API (`GET /files/list`, `GET /files/read`) | the device's `content_control` on `daylight-android`, or `host` / `port` / `auth_ref` in `file_server` |
+| `dayside-android` | the DaysideStation Android app's control API (`GET /files/list`, `GET /files/read`) | the device's `content_control` on `dayside-android`, or `host` / `port` / `auth_ref` in `file_server` |
 | `xplore` | the X-plore file manager's WiFi server (`?cmd=list`, `?cmd=file`) | `host`, `port` |
 
 On the Android app, `file_server` takes the control address, port and
@@ -92,20 +92,20 @@ On the Android app, `file_server` takes the control address, port and
 devices:
   {device-id}:
     content_control:
-      provider: daylight-android
+      provider: dayside-android
       host: {device-address}
       port: {control-port}
-      auth_ref: daylight-android   # token from the household auth file, entry {device-id}
+      auth_ref: dayside-android   # token from the household auth file, entry {device-id}
     file_server:
-      provider: daylight-android
+      provider: dayside-android
 ```
 
 `host`, `port` and `auth_ref` may also be set in `file_server` itself; each
 overrides the `content_control` value. The token is the `{device-id}` entry of
-household auth `auth_ref` (`getHouseholdAuth('daylight-android')`, loaded from
+household auth `auth_ref` (`getHouseholdAuth('dayside-android')`, loaded from
 Infisical; see `__docs/reference/core/configuration.md`), the same source as
-every other daylight-android capability, and it is sent only as the
-`X-Daylight-Token` header. A `token:` written in devices.yml is ignored with a
+every other dayside-android capability, and it is sent only as the
+`X-Dayside-Token` header. A `token:` written in devices.yml is ignored with a
 warning. The app answers `403 outside_roots` for a path outside the
 directories it shares, `404 not_found` and `413 too_large`; the RetroArch
 playlists, saves and thumbnails directories have to be inside its roots.
@@ -261,17 +261,17 @@ device without `bluetooth_bridge` returns an explicit 503. The route must be lis
 in the v1 `routeMap` (`__backend/src/4_api/v1/routers/api.mjs`) — registering it in
 `v1Routers` alone 404s. Existing garage BlueZ pairing stays separate.
 
-**On a device running the DaylightStation Android kiosk app**
-(`content_control.provider: daylight-android`) the same `/bluetooth` routes are
+**On a device running the DaysideStation Android kiosk app**
+(`content_control.provider: dayside-android`) the same `/bluetooth` routes are
 served by the kiosk app itself, on the device's control port and behind the
 control API token. There is no second port and no `url`:
 
 ```yaml
 content_control:
-  provider: daylight-android
+  provider: dayside-android
   host: {device-address}
   port: {control-port}
-  auth_ref: daylight-android     # token from the household auth file, per device id
+  auth_ref: dayside-android     # token from the household auth file, per device id
 bluetooth_bridge:                # still the opt-in; a `url` here is ignored
   pairing:
     steps:
@@ -281,7 +281,7 @@ bluetooth_bridge:                # still the opt-in; a `url` here is ignored
 The browser calls the same `/api/v1/arcade-bluetooth/:deviceId` paths, and the
 screen behaves the same. The backend picks the adapter per device:
 `AudioBridgeBluetoothAdapter` for a device that names a `bluetooth_bridge.url`,
-`DaylightAndroidBluetoothAdapter` for a `daylight-android` device. A house can
+`DaysideAndroidBluetoothAdapter` for a `dayside-android` device. A house can
 hold both. What differs on the Android kiosk app:
 
 | From the device | Answer to the browser |
@@ -291,9 +291,9 @@ hold both. What differs on the Android kiosk app:
 | HTTP 405 or 501 (the app does not have that action in gamepad mode) | 501 `unsupported` |
 | timeout / unreachable | 504 `timeout` / 502 `unreachable` |
 
-The token is sent only as the `X-Daylight-Token` header. Nothing the device
+The token is sent only as the `X-Dayside-Token` header. Nothing the device
 says in a refusal is returned or logged, since it can quote a pairing PIN. A
-`daylight-android` device with no `bluetooth_bridge` block, no control address
+`dayside-android` device with no `bluetooth_bridge` block, no control address
 or no token entry answers 503 (`arcade.bluetooth.unconfigured`). `power` is not
 an action this screen sends on either kind of device.
 

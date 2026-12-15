@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 
-const DaylightAPI = vi.fn();
+const DaysideAPI = vi.fn();
 const receiveClaim = vi.fn();
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: (...args) => DaylightAPI(...args) }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...args) => DaysideAPI(...args) }));
 vi.mock("../controller/useSessionController.js", () => ({
   useSessionController: () => ({ controller: null, portability: { receiveClaim } }),
 }));
@@ -19,7 +19,7 @@ describe('useTakeOver M0 destructive-transfer guard', () => {
     await act(async () => { outcome = await result.current('livingroom-tv'); });
 
     expect(outcome).toEqual({ ok: false, error: 'move-unsupported' });
-    expect(DaylightAPI).not.toHaveBeenCalled();
+    expect(DaysideAPI).not.toHaveBeenCalled();
     expect(receiveClaim).not.toHaveBeenCalled();
   });
 });

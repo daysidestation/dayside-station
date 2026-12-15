@@ -5,7 +5,7 @@ import { getDataPath } from '../../../../../tests/_lib/configHelper.mjs';
 
 function requireDataDir() {
   const dataDir = getDataPath();
-  expect(dataDir, 'no data path — set DAYLIGHT_BASE_PATH or DAYLIGHT_DATA_PATH').toBeTruthy();
+  expect(dataDir, 'no data path — set DAYSIDE_BASE_PATH or DAYSIDE_DATA_PATH').toBeTruthy();
   return dataDir;
 }
 

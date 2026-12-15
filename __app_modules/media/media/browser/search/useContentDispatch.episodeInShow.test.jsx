@@ -26,8 +26,8 @@ vi.mock("../logging/mediaLog.js", () => {
   return { default: stub, mediaLog: stub };
 });
 
-vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: vi.fn() }));
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn() }));
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import { createLocalSessionController } from "../session/LocalSessionController.js";
 import { useContentDispatch } from "./useContentDispatch.js";
 import { FleetContext } from "../fleet/FleetProvider.jsx";
@@ -44,7 +44,7 @@ beforeEach(() => {
   aim = { targetIds: [], mode: 'fork' };
   controller = createLocalSessionController({ clientId: 'show-client' });
   controller.setPlayerHandle({ play: vi.fn(), pause: vi.fn(), seek: vi.fn() });
-  DaylightAPI.mockResolvedValue(SHOW);
+  DaysideAPI.mockResolvedValue(SHOW);
 });
 
 async function play(id, item, opts) {
@@ -57,7 +57,7 @@ async function play(id, item, opts) {
 describe('an episode played in its show', () => {
   it('asks the show begun at the episode', async () => {
     await play('plex:2', { title: 'Episode 2', type: 'episode' }, { showId: 'plex:59493', targetIds: [] });
-    expect(DaylightAPI).toHaveBeenCalledWith('api/v1/queue/plex:59493?start=plex%3A2');
+    expect(DaysideAPI).toHaveBeenCalledWith('api/v1/queue/plex:59493?start=plex%3A2');
   });
 
   it('here: the episode plays first and the later episodes follow', async () => {
@@ -77,7 +77,7 @@ describe('an episode played in its show', () => {
 
   it('a film nobody chose a screen for still asks where, before reading the show', async () => {
     expect(await play('plex:2', { title: 'Episode 2', type: 'episode' }, { showId: 'plex:59493' })).toBe('ask');
-    expect(DaylightAPI).not.toHaveBeenCalled();
+    expect(DaysideAPI).not.toHaveBeenCalled();
   });
 
   it('Start over keeps its start on the episode', async () => {
@@ -88,7 +88,7 @@ describe('an episode played in its show', () => {
   });
 
   it('a show that cannot be read plays the episode alone', async () => {
-    DaylightAPI.mockRejectedValueOnce(new Error('HTTP 502'));
+    DaysideAPI.mockRejectedValueOnce(new Error('HTTP 502'));
     await play('plex:2', { title: 'Episode 2', type: 'episode' }, { showId: 'plex:59493', targetIds: [] });
     expect(controller.getSnapshot().queue.items.map((entry) => entry.contentId)).toEqual(['plex:2']);
   });

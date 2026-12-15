@@ -4,9 +4,9 @@
 # Recording settings
 silence_timeout: 30  # seconds of silence before ending a session
 
-# WebSocket broadcasting to DaylightStation
+# WebSocket broadcasting to DaysideStation
 websocket:
   enabled: true
-  host: localhost      # DaylightStation backend IP/hostname
-  port: 3112           # DaylightStation backend port
+  host: localhost      # DaysideStation backend IP/hostname
+  port: 3112           # DaysideStation backend port
   path: /ws            # WebSocket endpoint path

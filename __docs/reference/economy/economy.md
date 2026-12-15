@@ -759,7 +759,7 @@ failure: a gem not earned is a blank cell, never a cross. Each cell's
 row that also counts days reads "leading, and 2 of 4 days, on track").
 
 **Opening without a jump.** Each read of this week's board leaves its outline
-in the browser (`localStorage` `daylight.gemBoard.shape.v1`: the learners, the
+in the browser (`localStorage` `dayside.gemBoard.shape.v1`: the learners, the
 sections and the gem columns, no cells or totals; `boardShape`). The next
 opening on that screen draws the outline at once, at the board's full size,
 with every cell blank and empty totals (`aria-busy`, nothing to press), and the
@@ -769,7 +769,7 @@ had, the board grows to fit and the new outline is kept. An outline that
 cannot be read is ignored.
 
 Better than the outline: each read of this week's board is also kept whole
-(`kioskCache.js`, `localStorage` `daylight.cache.gemBoard.board:<surface>`,
+(`kioskCache.js`, `localStorage` `dayside.cache.gemBoard.board:<surface>`,
 schema version 1, keyed by the board's week, capped at 256 KB). An opening in
 the same week paints that last good board at once — real gems, real totals —
 and the fresh read replaces it in place when it lands (stale-while-revalidate;
@@ -784,7 +784,7 @@ for an opening per board shape (who, which columns, their names) and screen
 size: the first fit applied stays until the board closes, its shape changes or
 the screen is resized, so the outline, the cached board and the fresh board
 are one size, and late font loads or a slightly different measurement do not
-snap the panel. Each measurement is kept (`daylight.gemBoard.fit.v1`, by shape
+snap the panel. Each measurement is kept (`dayside.gemBoard.fit.v1`, by shape
 and screen size) and the next opening applies it before its first paint
 (`gem-board.fit-cached`; a measurement that differs from the held fit logs
 `gem-board.fit-held` and is used from the next opening). The detail box opens
@@ -853,9 +853,9 @@ Browser events: `gem-board.open`, `gem-board.close` (`reason`, `dwellMs`),
 `gemCeremonyModel.js` beside the board) follows rules, not rows: it reads each
 cell's `parts`, so two rules folded into one row celebrate separately. A
 surface keeps a snapshot in localStorage under
-`daylight.gemCeremony.v2.<surface>`, per week:
+`dayside.gemCeremony.v2.<surface>`, per week:
 `{week, v: 2, parts: {learnerId: {ruleId: [state, week]}}}`. Each write also
-removes the earlier key `daylight.gemCeremony.<surface>`. It celebrates each
+removes the earlier key `dayside.gemCeremony.<surface>`. It celebrates each
 part that now holds a gem it did not — `earned`, `won`, or a contest lead just
 taken (`leading`); a lead that becomes a win celebrates again, a lost lead
 never does. An award is

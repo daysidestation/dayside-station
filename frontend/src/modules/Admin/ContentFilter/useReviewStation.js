@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DaylightAPI } from '../../../lib/api.mjs';
+import { DaysideAPI } from '../../../lib/api.mjs';
 import { getToken } from '../../../lib/auth.js';
 import { invalidateApiResources } from '../../../lib/hooks/useApiResource.js';
 import { createAppLogger } from '../../../lib/ui/index.js';
@@ -36,7 +36,7 @@ function enqueueLevelWrite(path, owner, value) {
   const previous = levelWrites.get(key);
   const send = async () => {
     if (levelWriteOwner() !== owner) return false;
-    await DaylightAPI(path, { settings: { bleepLevel: value } }, 'PUT');
+    await DaysideAPI(path, { settings: { bleepLevel: value } }, 'PUT');
     return true;
   };
   const pending = previous ? previous.then(send, send) : Promise.resolve().then(send);
@@ -271,7 +271,7 @@ export function useReviewStation({ ratingKey, data, effectHolds = null, reload, 
   const record = async (r, verdict, { reason, change } = {}) => {
     const dwellMs = Date.now() - arrived.current.at;
     const replays = arrived.current.replays;
-    await queueWrite(rk, () => DaylightAPI(`${API}/${encodeURIComponent(rk)}/review/${encodeURIComponent(r.id)}`,
+    await queueWrite(rk, () => DaysideAPI(`${API}/${encodeURIComponent(rk)}/review/${encodeURIComponent(r.id)}`,
       { span: [r.in, r.out], verdict, ...(reason ? { reason } : {}), ...(change ? { change } : {}), dwellMs, replays }, 'PUT'));
     count('verdicts');
     logger.info('content_filter.review.verdict', { rk, rowId: r.id, kind: r.kind, category: r.group, effect: r.effect, verdict, ...(reason ? { reason } : {}), ...(change ? { change } : {}), dwellMs, replays });
@@ -343,7 +343,7 @@ export function useReviewStation({ ratingKey, data, effectHolds = null, reload, 
     queueWrite(rk, async () => {
       // A later click on this part replaced this one before it went out: only the last is sent.
       if (!current()) return false;
-      for (const [path, body, method] of calls) { await DaylightAPI(path, body, method); sentCalls += 1; }
+      for (const [path, body, method] of calls) { await DaysideAPI(path, body, method); sentCalls += 1; }
       return true;
     }).then(async (sent) => {
       if (!sent) { logger.info('content_filter.review.effect_superseded', { rk, rowId: row.id, to }); return; }
@@ -379,7 +379,7 @@ export function useReviewStation({ ratingKey, data, effectHolds = null, reload, 
     if (latest.current.running) { setMessage(RUN_BUSY_TEXT); refuse('content_filter.review.effect_refused', { rk, rowId: target.id, to: 'profile', reason: 'run' }); return; }
     if (latest.current.refining?.[target.id]) { setMessage('This part is being refined. Change its effect when the new timing lands.'); refuse('content_filter.review.effect_refused', { rk, rowId: target.id, to: 'profile', reason: 'refining' }); return; }
     guarded('settings', async () => {
-      await queueWrite(rk, async () => { for (const [path, body, method] of callsFor(target, { effect: 'profile', disabled: false })) await DaylightAPI(path, body, method); });
+      await queueWrite(rk, async () => { for (const [path, body, method] of callsFor(target, { effect: 'profile', disabled: false })) await DaysideAPI(path, body, method); });
       count('effects');
       logger.info('content_filter.review.effect', { rk, rowId: target.id, kind: target.kind, from: target.effect, to: 'profile' });
       if (!activeView.current) return;
@@ -401,7 +401,7 @@ export function useReviewStation({ ratingKey, data, effectHolds = null, reload, 
       const single = isSceneRow(row) || (row.members ?? [row.peekId]).length === 1;
       if (!single) { setMessage('Widen one part at a time.'); return; }
       const to = { in: round3(Math.max(0, row.in - WIDEN_STEP)), out: round3(row.out + WIDEN_STEP) };
-      await queueWrite(rk, async () => { for (const [path, body, method] of callsFor(row, { nudge: to })) await DaylightAPI(path, body, method); });
+      await queueWrite(rk, async () => { for (const [path, body, method] of callsFor(row, { nudge: to })) await DaysideAPI(path, body, method); });
       await record(row, 'approve', { change: { from: { in: row.in, out: row.out }, to } });
     });
   };
@@ -415,7 +415,7 @@ export function useReviewStation({ ratingKey, data, effectHolds = null, reload, 
     // A remove is terminal once the re-audit lands: the row is gone and so is its verdict.
     // Keep a live target on the stack until its DELETE succeeds so an offline/transient failure can retry it.
     if (!target) { setUndoStack((s) => s.slice(0, -1)); setMessage('That part is already gone; it cannot be undone.'); return; }
-    await queueWrite(rk, () => DaylightAPI(`${API}/${encodeURIComponent(rk)}/review/${encodeURIComponent(last.rowId)}`, {}, 'DELETE'));
+    await queueWrite(rk, () => DaysideAPI(`${API}/${encodeURIComponent(rk)}/review/${encodeURIComponent(last.rowId)}`, {}, 'DELETE'));
     logger.info('content_filter.review.undo', { rk, rowId: last.rowId, undid: last.verdict });
     if (!activeView.current) return;
     setUndoStack((s) => s.slice(0, -1));
@@ -436,7 +436,7 @@ export function useReviewStation({ ratingKey, data, effectHolds = null, reload, 
       const cues = [...new Set(flagged.flatMap((r) => (isSceneRow(r) || r.hand ? [] : (r.members ?? (String(r.id).startsWith('cue:') ? [r.peekId] : [])))))];
       const reasons = Object.fromEntries(flagged.filter((r) => r.verdict.reason).map((r) => [r.id, r.verdict.reason]));
       const body = cues.length ? { kind: 'send-back', cues, reasons } : { kind: 'stage', stage: 'scenes', reasons };
-      await DaylightAPI(`${API}/${encodeURIComponent(rk)}/jobs`, body, 'POST');
+      await DaysideAPI(`${API}/${encodeURIComponent(rk)}/jobs`, body, 'POST');
       logger.info('content_filter.review.rework', { rk, rows: flagged.length, cues: cues.length, kind: body.kind, reasons: Object.keys(reasons).length });
       if (!activeView.current) return;
       const sceneRows = flagged.filter((r) => isSceneRow(r)).length;
@@ -490,7 +490,7 @@ export function useReviewStation({ ratingKey, data, effectHolds = null, reload, 
   // One run per film: presses while a run is open collect here and go out once it finishes well;
   // they stay queued (and say so) if it stopped or failed, and leave the queue only once sent.
   const sendRefine = async (cues, what) => {
-    await DaylightAPI(`${API}/${encodeURIComponent(rk)}/jobs`, { kind: 'send-back', cues }, 'POST');
+    await DaysideAPI(`${API}/${encodeURIComponent(rk)}/jobs`, { kind: 'send-back', cues }, 'POST');
     logger.info('content_filter.review.refine', { rk, cues: cues.length, what });
     if (!activeView.current) return;
     setMessage(/filtered part/.test(what)
@@ -571,7 +571,7 @@ export function useReviewStation({ ratingKey, data, effectHolds = null, reload, 
       setMessage(`The run ${job?.status === 'cancelled' ? 'was stopped' : 'did not finish'}; ${cues.length} queued part${cues.length === 1 ? ' is' : 's are'} still waiting. Press R or Shift+R to send them.`);
       return;
     }
-    DaylightAPI(`${API}/${encodeURIComponent(rk)}/jobs`, { kind: 'send-back', cues }, 'POST')
+    DaysideAPI(`${API}/${encodeURIComponent(rk)}/jobs`, { kind: 'send-back', cues }, 'POST')
       .then(() => {
         logger.info('content_filter.review.refine', { rk, cues: cues.length, what: 'queued' });
         if (!activeView.current) return;

@@ -1,6 +1,6 @@
 // frontend/src/screen-framework/widgets/ArtMode.jsx
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DaylightAPI, DaylightMediaPath } from '../../../lib/api.mjs';
+import { DaysideAPI, DaysideMediaPath } from '../../../lib/api.mjs';
 import { getChildLogger } from '../../../lib/logging/singleton.js';
 import smartquotes from 'smartquotes';
 import { artLayout } from './artLayout.js';
@@ -182,7 +182,7 @@ function ArtMode({
   const [manualPaused, setManualPaused] = useState(false);
   const paused = music ? audioPaused : manualPaused;
   const sceneKind = (matchingProfile || music) ? 'active' : 'art';
-  const frameSrc = useMemo(() => DaylightMediaPath('media/img/ui/frame.png'), []);
+  const frameSrc = useMemo(() => DaysideMediaPath('media/img/ui/frame.png'), []);
   const mountedRef = useRef(true);
   useEffect(() => () => {
     mountedRef.current = false;
@@ -297,8 +297,8 @@ function ArtMode({
   // Read the track through the ref so changing recordings does not recreate the
   // loader and accidentally trigger both a mount load and a track-change load.
   const fetchArtwork = useCallback(() => matchingProfile
-    ? DaylightAPI(`api/v1/art/ambiance/${encodeURIComponent(matchingProfile)}/match`, { trackId: musicTrackRef.current?.id }, 'POST')
-    : DaylightAPI(featuredUrl), [matchingProfile, featuredUrl]);
+    ? DaysideAPI(`api/v1/art/ambiance/${encodeURIComponent(matchingProfile)}/match`, { trackId: musicTrackRef.current?.id }, 'POST')
+    : DaysideAPI(featuredUrl), [matchingProfile, featuredUrl]);
 
   // Reveal a freshly-painted plane, then prune everything beneath it a crossfade
   // later (by which point the dissolve has fully covered them).
@@ -733,7 +733,7 @@ function ArtMode({
                   <div key={p.image} className="artmode__window" data-testid={testid('artmode-window', i)}
                        style={{ height: `${layout.panels[i].heightPct}%`, aspectRatio: String(layout.panels[i].boxAspect) }}>
                     <img className="artmode__image" data-testid={testid('artmode-image', i)}
-                         src={DaylightMediaPath(p.image)} alt={p.meta?.title || 'Artwork'}
+                         src={DaysideMediaPath(p.image)} alt={p.meta?.title || 'Artwork'}
                          style={{ objectPosition: cropFocus(p.meta?.crop_anchor) || undefined }}
                          onLoad={onLoaded} onError={onImageError} />
                     <span className="artmode__cut" aria-hidden="true" />
@@ -750,7 +750,7 @@ function ArtMode({
                      style={{ top: `${win.top}%`, left: `${win.left}%`, right: `${win.right}%`, bottom: `${win.bottom}%` }}>
                   <img className={`artmode__fitimage artmode__fitimage--${band ? (band.axis === 'horizontal' ? 'bandh' : 'band') : mode.fit}`}
                        data-testid={testid('artmode-image', i)}
-                       src={DaylightMediaPath(p.image)} alt={p.meta?.title || 'Artwork'}
+                       src={DaysideMediaPath(p.image)} alt={p.meta?.title || 'Artwork'}
                        style={band
                          ? { transform: band.transform, transformOrigin: band.transformOrigin }
                          : { objectPosition: cropFocus(p.meta?.crop_anchor) || undefined }}

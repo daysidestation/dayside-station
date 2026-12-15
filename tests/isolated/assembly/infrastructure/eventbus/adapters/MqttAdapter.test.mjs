@@ -28,7 +28,7 @@ describe('MqttAdapter', () => {
     });
 
     test('uses default topic prefix', () => {
-      expect(adapter.topicPrefix).toBe('daylight/');
+      expect(adapter.topicPrefix).toBe('dayside/');
     });
 
     test('accepts custom topic prefix', () => {
@@ -71,7 +71,7 @@ describe('MqttAdapter', () => {
       adapter.broadcast('fitness', { revolutions: 100 });
 
       expect(mockClient.publish).toHaveBeenCalledWith(
-        'daylight/fitness',
+        'dayside/fitness',
         expect.any(String),
         expect.objectContaining({ qos: 0, retain: false }),
         expect.any(Function)
@@ -93,7 +93,7 @@ describe('MqttAdapter', () => {
       adapter.broadcast('test', { data: 'value' });
 
       expect(mockLogger.debug).toHaveBeenCalledWith('mqtt-adapter.published', expect.objectContaining({
-        topic: 'daylight/test'
+        topic: 'dayside/test'
       }));
     });
 
@@ -105,7 +105,7 @@ describe('MqttAdapter', () => {
       adapter.broadcast('test', { data: 'value' });
 
       expect(mockLogger.error).toHaveBeenCalledWith('mqtt-adapter.publish_error', expect.objectContaining({
-        topic: 'daylight/test',
+        topic: 'dayside/test',
         error: 'Connection failed'
       }));
     });
@@ -120,7 +120,7 @@ describe('MqttAdapter', () => {
       customAdapter.broadcast('important', { data: 'test' });
 
       expect(mockClient.publish).toHaveBeenCalledWith(
-        'daylight/important',
+        'dayside/important',
         expect.any(String),
         expect.objectContaining({ qos: 2, retain: true }),
         expect.any(Function)

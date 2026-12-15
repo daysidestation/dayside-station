@@ -45,7 +45,7 @@ export class DevRequestForwarder {
           'content-type': contentType || 'application/json',
           'x-telegram-bot-api-secret-token': secretToken || '',
           'x-forwarded-for': forwardedFor || '',
-          'x-proxy-source': 'daylight-ddd',
+          'x-proxy-source': 'dayside-ddd',
         },
       };
       if (method !== 'GET' && method !== 'HEAD' && body) options.body = JSON.stringify(body);

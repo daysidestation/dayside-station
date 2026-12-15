@@ -2,7 +2,7 @@ const DEFAULT_TIMEOUT_MS = 10_000;
 const SETTING = 'power.wakeSuppressUntilSec';
 
 /**
- * Keeps the DaylightStation Android app's note-wake hold (`power.wakeSuppressUntilSec`,
+ * Keeps the DaysideStation Android app's note-wake hold (`power.wakeSuppressUntilSec`,
  * epoch seconds, 0 = none) in step with the backend's screen override, when a relay
  * alone cannot:
  *

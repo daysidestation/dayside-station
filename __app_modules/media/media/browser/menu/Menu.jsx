@@ -6,7 +6,7 @@ import React, {
   useContext,
   useMemo,
 } from "react";
-import { DaylightAPI, DaylightMediaPath, ContentDisplayUrl } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI, DaysideMediaPath, ContentDisplayUrl } from "../../../../../frontend/src/lib/api.mjs";
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 import { useHotkey } from "@/lib/hooks/useHotkey.js";
 import { ANY_WINDOW_KEY } from "./remoteKeys.js";
@@ -39,7 +39,7 @@ const logMenuSelection = async (item) => {
       : null;
 
   if (selectedKey) {
-    await DaylightAPI("api/v1/list/menu-log", { assetId: selectedKey });
+    await DaysideAPI("api/v1/list/menu-log", { assetId: selectedKey });
   }
 };
 
@@ -321,7 +321,7 @@ function useFetchMenuData(listInput, refreshToken = 0) {
           items: [],
         };
       }
-      const data = await DaylightAPI(
+      const data = await DaysideAPI(
         `api/v1/list/watchlist/${target}${config ? `/${config}` : ""}`
       );
       if (canceled) return null;
@@ -343,7 +343,7 @@ function useFetchMenuData(listInput, refreshToken = 0) {
           items: [],
         };
       }
-      const data = await DaylightAPI(
+      const data = await DaysideAPI(
         `api/v1/list/${target}${config ? `/${config}` : ""}`
       );
       if (canceled) return null;
@@ -1021,7 +1021,7 @@ function MenuItems({
 
     let imageSrc = item.image;
     if (imageSrc && (imageSrc.startsWith('/media/img/') || imageSrc.startsWith('media/img/'))) {
-      imageSrc = DaylightMediaPath(imageSrc);
+      imageSrc = DaysideMediaPath(imageSrc);
     }
     if (!imageSrc && (itemContentId || plex)) {
       const displayId = itemContentId || plex;

@@ -33,7 +33,7 @@ const OTHER = 'other-user';
 // is host-independent. The scope service operates on path strings only; it
 // does not look at process.cwd or call fs.realpath. Tests pass these roots
 // into the constructor; the whitelist is anchored to them.
-const PROJECT_ROOT = '/srv/daylight';
+const PROJECT_ROOT = '/srv/dayside';
 const DATA_ROOT = path.join(PROJECT_ROOT, 'data');
 const MEDIA_ROOT = path.join(PROJECT_ROOT, 'media');
 
@@ -195,14 +195,14 @@ describe('HealthArchiveScope', () => {
     });
 
     it('does not match a sibling root that shares a string prefix with dataRoot', () => {
-      // Guard against `/srv/daylight-evil/data/users/...` slipping through
-      // a naive `startsWith` check on `/srv/daylight/data`.
+      // Guard against `/srv/dayside-evil/data/users/...` slipping through
+      // a naive `startsWith` check on `/srv/dayside/data`.
       const evilScope = new HealthArchiveScope({
-        dataRoot: '/srv/daylight/data',
-        mediaRoot: '/srv/daylight/media',
+        dataRoot: '/srv/dayside/data',
+        mediaRoot: '/srv/dayside/media',
       });
       expect(evilScope.isReadable(
-        `/srv/daylight-evil/data/users/${USER}/lifelog/archives/weight.yaml`,
+        `/srv/dayside-evil/data/users/${USER}/lifelog/archives/weight.yaml`,
         USER,
       )).toBe(false);
     });

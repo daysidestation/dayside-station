@@ -128,7 +128,7 @@ export class GitHubHarvester extends IHarvester {
 
       const headers = {
         'Accept': 'application/vnd.github.v3+json',
-        'User-Agent': 'DaylightStation-Harvester',
+        'User-Agent': 'DaysideStation-Harvester',
       };
 
       if (githubToken) {

@@ -32,7 +32,7 @@ function fail(res, status, error, message, extra = {}) {
 const PLACE_EDITOR_ROLES = new Set(['admin', 'parent', 'sysadmin']);
 const MAX_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
-const isPhoneRequest = (req) => Boolean(req.get?.('x-daylight-device')?.startsWith('fleet:') || bearerToken(req));
+const isPhoneRequest = (req) => Boolean(req.get?.('x-dayside-device')?.startsWith('fleet:') || bearerToken(req));
 const browserUser = (req) => (typeof req.user?.sub === 'string' && req.user.sub ? req.user.sub : null);
 const canEditPlaces = (req) => (req.roles ?? req.user?.roles ?? []).some((role) => PLACE_EDITOR_ROLES.has(role));
 
@@ -76,7 +76,7 @@ export function createLocationRouter({ authorizeDevice, ingestPoints, readTimeli
   /** A phone's device credential, checked before the body is looked at. */
   function phoneCaller(req, res) {
     const verdict = authorizeDevice.execute({
-      device: req.get?.('x-daylight-device') ?? null, token: bearerToken(req), user: queryUser(req),
+      device: req.get?.('x-dayside-device') ?? null, token: bearerToken(req), user: queryUser(req),
     });
     if (verdict.ok) return verdict;
     fail(res, verdict.status, verdict.error, DEVICE_MESSAGES[verdict.error] ?? 'Refused', { reason: verdict.reason });
@@ -122,7 +122,7 @@ export function createLocationRouter({ authorizeDevice, ingestPoints, readTimeli
   function ownerCaller(req, res, user) {
     if (isPhoneRequest(req)) {
       const verdict = authorizeDevice.execute({
-        device: req.get?.('x-daylight-device') ?? null, token: bearerToken(req), user,
+        device: req.get?.('x-dayside-device') ?? null, token: bearerToken(req), user,
       });
       if (verdict.ok) return verdict.user;
       fail(res, verdict.status, verdict.error, DEVICE_MESSAGES[verdict.error] ?? 'Refused', { reason: verdict.reason });

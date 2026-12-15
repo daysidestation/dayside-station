@@ -1,11 +1,11 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { ScreenVolumeContext } from "../../../../../frontend/src/lib/volume/ScreenVolumeContext.js";
 import { useBackgroundMusic } from "./useBackgroundMusic.js";
 
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: vi.fn() }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: vi.fn() }));
 
 // Minimal fake <audio>: records src/volume, tracks paused/currentTime/duration,
 // captures listeners, fire() dispatches.
@@ -28,10 +28,10 @@ function makeFakeEl() {
 }
 
 describe('useBackgroundMusic', () => {
-  beforeEach(() => { DaylightAPI.mockReset(); });
+  beforeEach(() => { DaysideAPI.mockReset(); });
 
   it('filters source drift to reviewed recording IDs before audio starts', async () => {
-    DaylightAPI.mockImplementation(async (url) => String(url).includes('/tracks')
+    DaysideAPI.mockImplementation(async (url) => String(url).includes('/tracks')
       ? { trackIds: ['plex:101'] }
       : { items: [
         { id: 'plex:999', title: 'Unreviewed seasonal anthem', mediaUrl: 'unsafe.mp3' },
@@ -48,7 +48,7 @@ describe('useBackgroundMusic', () => {
   });
 
   it('keeps audio silent when eligibility cannot be verified', async () => {
-    DaylightAPI.mockImplementation(async (url) => {
+    DaysideAPI.mockImplementation(async (url) => {
       if (String(url).includes('/tracks')) throw new Error('catalog unavailable');
       return { items: [{ id: 'plex:101', title: 'Unknown arrangement', mediaUrl: 'a.mp3' }] };
     });
@@ -59,7 +59,7 @@ describe('useBackgroundMusic', () => {
   });
 
   it('distinguishes recording changes even when the labels are identical', async () => {
-    DaylightAPI.mockResolvedValue({ items: [
+    DaysideAPI.mockResolvedValue({ items: [
       { id: 'plex:101', title: 'Same hymn', artist: 'Choir', mediaUrl: 'one.mp3' },
       { id: 'plex:102', title: 'Same hymn', artist: 'Choir', mediaUrl: 'two.mp3' },
     ] });
@@ -72,7 +72,7 @@ describe('useBackgroundMusic', () => {
   });
 
   it('loads the queue, sets volume, and exposes the first track', async () => {
-    DaylightAPI.mockResolvedValue({ items: [
+    DaysideAPI.mockResolvedValue({ items: [
       { mediaUrl: 'a.mp3', title: 'A', artist: 'X' },
       { mediaUrl: 'b.mp3', title: 'B', grandparentTitle: 'Y' },
     ] });
@@ -86,7 +86,7 @@ describe('useBackgroundMusic', () => {
   });
 
   it('scales the preset volume by the screen master, live', async () => {
-    DaylightAPI.mockResolvedValue({ items: [{ mediaUrl: 'a.mp3', title: 'A', artist: 'X' }] });
+    DaysideAPI.mockResolvedValue({ items: [{ mediaUrl: 'a.mp3', title: 'A', artist: 'X' }] });
     const el = makeFakeEl();
     const ref = { current: el };
     let master = 0.5;   // wrapper reads this on every (re)render
@@ -103,11 +103,11 @@ describe('useBackgroundMusic', () => {
     master = 0.2;
     act(() => rerender());
     expect(el.volume).toBeCloseTo(0.06, 5);   // 0.3 × 0.2
-    expect(DaylightAPI).toHaveBeenCalledTimes(1);
+    expect(DaysideAPI).toHaveBeenCalledTimes(1);
   });
 
   it('toggle pauses a playing track and resumes a paused one', async () => {
-    DaylightAPI.mockResolvedValue({ items: [{ mediaUrl: 'a.mp3', title: 'A', artist: 'X' }] });
+    DaysideAPI.mockResolvedValue({ items: [{ mediaUrl: 'a.mp3', title: 'A', artist: 'X' }] });
     const el = makeFakeEl();
     const { result } = renderHook(() => useBackgroundMusic({ current: el }, { queue: 'q' }));
     await waitFor(() => expect(el.paused).toBe(false));   // autoplayed
@@ -121,7 +121,7 @@ describe('useBackgroundMusic', () => {
   });
 
   it('seek scrubs within the current track and clamps to its bounds', async () => {
-    DaylightAPI.mockResolvedValue({ items: [{ mediaUrl: 'a.mp3', title: 'A', artist: 'X' }] });
+    DaysideAPI.mockResolvedValue({ items: [{ mediaUrl: 'a.mp3', title: 'A', artist: 'X' }] });
     const el = makeFakeEl();
     el.duration = 100;
     const { result } = renderHook(() => useBackgroundMusic({ current: el }, { queue: 'q' }));
@@ -136,7 +136,7 @@ describe('useBackgroundMusic', () => {
   });
 
   it('advances on ended and wraps to the start', async () => {
-    DaylightAPI.mockResolvedValue({ items: [
+    DaysideAPI.mockResolvedValue({ items: [
       { mediaUrl: 'a.mp3', title: 'A', artist: 'X' },
       { mediaUrl: 'b.mp3', title: 'B', artist: 'Y' },
     ] });
@@ -150,7 +150,7 @@ describe('useBackgroundMusic', () => {
   });
 
   it('skips to the next track on an error event', async () => {
-    DaylightAPI.mockResolvedValue({ items: [
+    DaysideAPI.mockResolvedValue({ items: [
       { mediaUrl: 'a.mp3', title: 'A', artist: 'X' },
       { mediaUrl: 'b.mp3', title: 'B', artist: 'Y' },
     ] });
@@ -162,10 +162,10 @@ describe('useBackgroundMusic', () => {
   });
 
   it('track is null when the queue is empty', async () => {
-    DaylightAPI.mockResolvedValue({ items: [] });
+    DaysideAPI.mockResolvedValue({ items: [] });
     const el = makeFakeEl();
     const { result } = renderHook(() => useBackgroundMusic({ current: el }, { queue: 'q' }));
-    await waitFor(() => expect(DaylightAPI).toHaveBeenCalled());
+    await waitFor(() => expect(DaysideAPI).toHaveBeenCalled());
     expect(result.current.track).toBeNull();
   });
 
@@ -173,14 +173,14 @@ describe('useBackgroundMusic', () => {
     const el = makeFakeEl();
     const { result } = renderHook(() => useBackgroundMusic({ current: el }, null));
     expect(result.current.track).toBeNull();
-    expect(DaylightAPI).not.toHaveBeenCalled();
+    expect(DaysideAPI).not.toHaveBeenCalled();
   });
 
   it('track is null when the queue fetch rejects', async () => {
-    DaylightAPI.mockRejectedValue(new Error('boom'));
+    DaysideAPI.mockRejectedValue(new Error('boom'));
     const el = makeFakeEl();
     const { result } = renderHook(() => useBackgroundMusic({ current: el }, { queue: 'q' }));
-    await waitFor(() => expect(DaylightAPI).toHaveBeenCalled());
+    await waitFor(() => expect(DaysideAPI).toHaveBeenCalled());
     expect(result.current.track).toBeNull();
   });
 });

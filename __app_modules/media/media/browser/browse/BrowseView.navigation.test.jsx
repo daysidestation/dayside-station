@@ -8,9 +8,9 @@ import { MantineProvider } from '@mantine/core';
 import { BrowseView } from "./BrowseView.jsx";
 import { NavProvider, useNav } from "../shell/NavProvider.jsx";
 import { CastTargetProvider } from "../cast/CastTargetProvider.jsx";
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: vi.fn() }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: vi.fn() }));
 vi.mock("../search/useContentDispatch.js", () => ({
   useContentDispatch: () => ({
     dispatchLeafVerb: vi.fn(), playContainerAsQueue: vi.fn(), addContainerToQueue: vi.fn(),
@@ -36,7 +36,7 @@ function NavigationSurface() {
 }
 
 beforeEach(() => {
-  DaylightAPI.mockClear();
+  DaysideAPI.mockClear();
   vi.stubGlobal('matchMedia', query => Object.assign(new EventTarget(), {
     matches: false, media: query, addListener() {}, removeListener() {},
   }));
@@ -45,7 +45,7 @@ beforeEach(() => {
     view: 'browse',
     params: { path: 'plex/season-2', label: 'Season 2', scrollTop: 21, focusedId: 'plex:e1' },
   }] }, '', '/media?view=browse&path=plex%2Fseason-2');
-  DaylightAPI.mockResolvedValue({ items: [
+  DaysideAPI.mockResolvedValue({ items: [
     { id: 'plex:e1', title: 'Episode 1', type: 'episode', itemType: 'item', index: 1 },
     { id: 'plex:e2', title: 'Episode 2', type: 'episode', itemType: 'item', index: 2 },
   ], total: 2 });
@@ -56,7 +56,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe('Browse Detail browser history', () => {
   it('reselects the original Browse root after repeated Detail visits so one browser Back reaches Home', async () => {
     window.history.replaceState(null, '', '/media');
-    DaylightAPI.mockImplementation(async (url) => {
+    DaysideAPI.mockImplementation(async (url) => {
       const items = url.startsWith('api/v1/list/?')
         ? [{ id: 'plex:', title: 'Plex', itemType: 'container' }]
         : url.startsWith('api/v1/list/plex?')
@@ -103,7 +103,7 @@ describe('Browse Detail browser history', () => {
     const rows = Array.from({ length: 120 }, (_, i) => (
       { id: `plex:m${i}`, title: `Movie ${String(i).padStart(3, '0')}`, type: 'movie', itemType: 'item' }
     ));
-    DaylightAPI.mockImplementation(async (url) => {
+    DaysideAPI.mockImplementation(async (url) => {
       const q = new URLSearchParams(url.split('?')[1]);
       const skip = Number(q.get('skip') ?? 0);
       const take = Number(q.get('take'));
@@ -119,7 +119,7 @@ describe('Browse Detail browser history', () => {
     </NavProvider></CastTargetProvider></MantineProvider>);
 
     await screen.findByTestId('browse-row-plex:m100');
-    expect(DaylightAPI).toHaveBeenCalledWith('api/v1/list/plex/movies/expand?take=150', {}, 'GET', { signal: expect.any(AbortSignal) });
+    expect(DaysideAPI).toHaveBeenCalledWith('api/v1/list/plex/movies/expand?take=150', {}, 'GET', { signal: expect.any(AbortSignal) });
     await waitFor(() => {
       expect(screen.getByTestId('scroll-host').scrollTop).toBe(137);
       expect(screen.getByTestId('browse-open-plex:m100')).toHaveFocus();
@@ -142,9 +142,9 @@ describe('Browse Detail browser history', () => {
     await screen.findByTestId('detail-route');
 
     let finishRead;
-    DaylightAPI.mockImplementationOnce(() => new Promise(resolve => { finishRead = resolve; }));
+    DaysideAPI.mockImplementationOnce(() => new Promise(resolve => { finishRead = resolve; }));
     act(() => window.history.back());
-    await waitFor(() => expect(DaylightAPI).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(DaysideAPI).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.queryByTestId('browse-row-plex:e2')).toBeNull());
     await act(async () => finishRead({ items: [{ id: 'plex:e1', title: 'Episode 1', itemType: 'item' }], total: 1 }));
 
@@ -161,9 +161,9 @@ describe('Browse Detail browser history', () => {
     await screen.findByTestId('detail-route');
 
     let finishRead;
-    DaylightAPI.mockImplementationOnce(() => new Promise(resolve => { finishRead = resolve; }));
+    DaysideAPI.mockImplementationOnce(() => new Promise(resolve => { finishRead = resolve; }));
     act(() => window.history.back());
-    await waitFor(() => expect(DaylightAPI).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(DaysideAPI).toHaveBeenCalledTimes(2));
     const home = await screen.findByTestId('browse-crumb-home');
     home.focus();
     await act(async () => finishRead({ items: [{ id: 'plex:e1', title: 'Episode 1', itemType: 'item' }], total: 1 }));

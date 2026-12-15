@@ -6,7 +6,7 @@
 //
 // Usage:
 //   node tools/gen-config.mjs <path-to>/config/barcode-relay.yml [relay-id]
-//   DAYLIGHT_BARCODE_CONFIG=<path> node tools/gen-config.mjs [relay-id]
+//   DAYSIDE_BARCODE_CONFIG=<path> node tools/gen-config.mjs [relay-id]
 // =============================================================================
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -16,9 +16,9 @@ import yaml from 'js-yaml';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(__dirname, '..', 'include', 'config.h');
 
-const src = process.argv[2] || process.env.DAYLIGHT_BARCODE_CONFIG;
+const src = process.argv[2] || process.env.DAYSIDE_BARCODE_CONFIG;
 if (!src) {
-  console.error('ERROR: pass the barcode-relay yaml path, or set DAYLIGHT_BARCODE_CONFIG.');
+  console.error('ERROR: pass the barcode-relay yaml path, or set DAYSIDE_BARCODE_CONFIG.');
   process.exit(1);
 }
 

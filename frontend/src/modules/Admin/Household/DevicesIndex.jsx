@@ -10,7 +10,7 @@ import {EnforcementStatus} from '../../../../../__app_modules/household/supervis
 import { useVisibleRefresh } from '../../../lib/hooks/useVisibleRefresh.js';
 import { useAdminRoster } from '../shared/useAdminRoster.js';
 import { useRefreshableRead } from '../../../lib/hooks/useRefreshableRead.js';
-import { DaylightAPI } from '../../../lib/api.mjs';
+import { DaysideAPI } from '../../../lib/api.mjs';
 
 import { EmptyState, ErrorState, LoadingState } from '../../../lib/ui/states.jsx';
 import { useRetryRegion } from '../../../lib/ui/useRetryRegion.js';
@@ -32,7 +32,7 @@ function DevicesIndex() {
   const readEnforcement = useCallback(async (isCurrent, signal) => {
     setEnforcementNow(Date.now());
     try {
-      const status = await DaylightAPI('/api/v1/admin/household/shutdown/status', {}, 'GET', { signal });
+      const status = await DaysideAPI('/api/v1/admin/household/shutdown/status', {}, 'GET', { signal });
       if (!isCurrent()) return;
       setShutdown(status);
       setEnforcementNow(Date.now());
@@ -78,7 +78,7 @@ function DevicesIndex() {
         id: createForm.id.trim(),
         type: createForm.type
       };
-      await DaylightAPI(DEVICES_PATH, payload, 'POST');
+      await DaysideAPI(DEVICES_PATH, payload, 'POST');
       setCreateModalOpen(false);
       setCreateForm({ id: '', type: 'shield-tv' });
       setCreateErrors({});

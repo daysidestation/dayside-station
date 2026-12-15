@@ -46,17 +46,17 @@ describe('missing vendor font (Noto Sans KR not installed)', () => {
 
 describe('vendorFontDirFromEnv (CLI runs have no composition)', () => {
   const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'vf-env-'));
-  it('uses DAYLIGHT_MEDIA_PATH, else DAYLIGHT_BASE_PATH/media, else null', () => {
+  it('uses DAYSIDE_MEDIA_PATH, else DAYSIDE_BASE_PATH/media, else null', () => {
     const cwd = tmp();
-    expect(vendorFontDirFromEnv({ env: { DAYLIGHT_MEDIA_PATH: '/m' }, cwd })).toBe('/m/vendor/fonts');
-    expect(vendorFontDirFromEnv({ env: { DAYLIGHT_BASE_PATH: '/b' }, cwd })).toBe('/b/media/vendor/fonts');
+    expect(vendorFontDirFromEnv({ env: { DAYSIDE_MEDIA_PATH: '/m' }, cwd })).toBe('/m/vendor/fonts');
+    expect(vendorFontDirFromEnv({ env: { DAYSIDE_BASE_PATH: '/b' }, cwd })).toBe('/b/media/vendor/fonts');
     expect(vendorFontDirFromEnv({ env: {}, cwd, envFiles: [] })).toBeNull();
   });
   it('reads a .env file when the shell env has nothing (dotenv has not run yet)', () => {
     const cwd = tmp();
-    fs.writeFileSync(path.join(cwd, '.env'), 'DAYLIGHT_BASE_PATH=/from/dotenv\n');
+    fs.writeFileSync(path.join(cwd, '.env'), 'DAYSIDE_BASE_PATH=/from/dotenv\n');
     expect(vendorFontDirFromEnv({ env: {}, cwd })).toBe('/from/dotenv/media/vendor/fonts');
-    expect(vendorFontDirFromEnv({ env: { DAYLIGHT_MEDIA_PATH: '/shell' }, cwd })).toBe('/shell/vendor/fonts');
+    expect(vendorFontDirFromEnv({ env: { DAYSIDE_MEDIA_PATH: '/shell' }, cwd })).toBe('/shell/vendor/fonts');
   });
   it('falls back to <cwd>/media when it holds vendor/fonts (in-container run)', () => {
     const cwd = tmp();
@@ -69,19 +69,19 @@ describe('vendorFontDirFromEnv (CLI runs have no composition)', () => {
     setDefaultVendorFontDir(null);
     const env = {};
     enableEnvVendorFontDir({ env, cwd, envFiles: [] });
-    env.DAYLIGHT_MEDIA_PATH = '/late'; // e.g. dotenv.config() ran after import
+    env.DAYSIDE_MEDIA_PATH = '/late'; // e.g. dotenv.config() ran after import
     expect(getDefaultVendorFontDir()).toBe('/late/vendor/fonts');
     setDefaultVendorFontDir(null);
   });
   it('an explicit setDefaultVendorFontDir wins over the lazy resolver', () => {
-    enableEnvVendorFontDir({ env: { DAYLIGHT_MEDIA_PATH: '/env' }, envFiles: [] });
+    enableEnvVendorFontDir({ env: { DAYSIDE_MEDIA_PATH: '/env' }, envFiles: [] });
     setDefaultVendorFontDir('/explicit');
     expect(getDefaultVendorFontDir()).toBe('/explicit');
     setDefaultVendorFontDir(null);
   });
   it('a real process with only a .env in cwd resolves the dir', () => {
     const cwd = tmp();
-    fs.writeFileSync(path.join(cwd, '.env'), 'DAYLIGHT_MEDIA_PATH=/only/dotenv\n');
+    fs.writeFileSync(path.join(cwd, '.env'), 'DAYSIDE_MEDIA_PATH=/only/dotenv\n');
     const mod = new URL('./vendorFonts.mjs', import.meta.url).href;
     const r = spawnSync(process.execPath, ['--input-type=module', '-e',
       `const m=await import(${JSON.stringify(mod)});m.enableEnvVendorFontDir();console.log(m.getDefaultVendorFontDir())`],

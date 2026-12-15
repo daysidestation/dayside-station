@@ -1,0 +1,29 @@
+apply from: rootProject.file('gradle/shell-lib.gradle')
+
+android {
+    namespace 'dev.daysidestation.dayside.cap.caractions.shell'
+}
+
+dependencies {
+    implementation project(':shell-kit')
+    // android-auto owns the car metadata (com.google.android.gms.car.application). This
+    // module's res/xml/automotive_app_desc.xml replaces that file's contents with one that
+    // also declares templates; a library's resource wins over its dependency's.
+    implementation project(':capabilities:android-auto:shell')
+    // 1.3.0-rc01 was chosen as the newest Car App Library whose AAR metadata accepted
+    // compileSdk 33 (minCompileSdk=33; 1.2.0 needs 31; 1.4.0 and later need 34; no stable
+    // 1.3.0 was published). The build now compiles against 35 (2026-11-28), so a newer
+    // one builds; raising it is a change to what runs in the car, not done with the build
+    // upgrade. Only a device that lists car-actions gets it: the shell
+    // adds a capability's shell half to that device's flavor alone.
+    implementation 'androidx.car.app:app:1.3.0-rc01'
+    // The projected (Android Auto) half of the library. CarAudioRecord.create loads
+    // androidx.car.app.media.ProjectedCarAudioRecord by name from here; without it the
+    // car's microphone cannot be opened on a phone.
+    implementation 'androidx.car.app:app-projected:1.3.0-rc01'
+    // A memo recorded in the car is the phone recorder's memo: the same state machine,
+    // file names, inbox and cut-off recovery (RecorderMachine, MemoFiles, MemoRecovery).
+    implementation project(':capabilities:quick-input:shell')
+    // Real org.json for JVM tests; android.jar ships stubs that return defaults.
+    testImplementation 'org.json:json:20231013'
+}

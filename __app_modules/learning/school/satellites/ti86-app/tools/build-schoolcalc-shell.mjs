@@ -86,7 +86,7 @@ try {
     throw new Error(`SCHLCALC overlaps Video RAM by ${TI86_ASM_EXEC_RAM + code.length - TI86_VIDEO_RAM} bytes`);
   }
   const file = createTi86AsmProgram({
-    name: 'SCHLCALC', code, comment: 'DaylightStation SchoolCalc shell 0.1',
+    name: 'SCHLCALC', code, comment: 'DaysideStation SchoolCalc shell 0.1',
   });
   mkdirSync(path.dirname(OUTPUT), { recursive: true });
   writeFileSync(OUTPUT, file);

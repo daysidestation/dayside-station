@@ -6,8 +6,8 @@ function logger() {
   return _logger;
 }
 
-const KEY = 'daylight.fitness.activeSession';
-const SCHOOL_ATTEMPT_KEY = 'daylight.fitness.activeSchoolAttempt';
+const KEY = 'dayside.fitness.activeSession';
+const SCHOOL_ATTEMPT_KEY = 'dayside.fitness.activeSchoolAttempt';
 
 /** Persist the active play queue. An empty/absent queue clears the entry. */
 export function saveActiveSession(queue) {

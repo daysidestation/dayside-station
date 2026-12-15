@@ -123,7 +123,7 @@ export class RedditHarvester extends IHarvester {
       });
       }
 
-      const headers = { 'User-Agent': 'DaylightStation-Harvester/1.0' };
+      const headers = { 'User-Agent': 'DaysideStation-Harvester/1.0' };
       const activities = [];
 
       // Fetch posts

@@ -2,21 +2,21 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 // The Android kiosk closes an idle window (webview.closeIdleSec). A move
 // silences the screen while the new item loads, so the move tells the app it is
-// in progress, daylight.activity('move', on), from the card to its end.
+// in progress, dayside.activity('move', on), from the card to its end.
 vi.mock('../../../lib/logging/Logger.js', () => ({
   default: () => ({ child: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }) }),
 }));
 
 let mp;
-const calls = () => global.daylight.activity.mock.calls;
+const calls = () => global.dayside.activity.mock.calls;
 
 beforeEach(async () => {
   vi.resetModules();
-  global.daylight = { activity: vi.fn(() => true) };
+  global.dayside = { activity: vi.fn(() => true) };
   mp = await import('./moveProgress.js');
-  global.daylight.activity.mockClear();
+  global.dayside.activity.mockClear();
 });
-afterEach(() => { delete global.daylight; });
+afterEach(() => { delete global.dayside; });
 
 const move = (id = 'mv-1', extra = {}) => ({ op: 'play-now', contentId: 'youtube:V-pMq-Grr0A', moveId: id, moveFrom: 'office-tv', ...extra });
 
@@ -36,7 +36,7 @@ describe('moveProgress tells the Android kiosk a move is in progress', () => {
     mp.beginReceiving(move(), { doc: null });
     mp.noteFirstFrameTimeout('mv-1', 20000);
     expect(calls()).toEqual([['move', true], ['move', false]]);
-    global.daylight.activity.mockClear();
+    global.dayside.activity.mockClear();
     mp.beginReceiving(move('mv-2'), { doc: null });
     mp.abandonMove('home');
     expect(calls()).toEqual([['move', true], ['move', false]]);
@@ -63,7 +63,7 @@ describe('moveProgress tells the Android kiosk a move is in progress', () => {
   });
 
   it('nothing throws, and the move still runs, without the bridge', () => {
-    delete global.daylight;
+    delete global.dayside;
     expect(() => {
       mp.beginReceiving(move(), { doc: null });
       mp.noteFirstFrame('mv-1');

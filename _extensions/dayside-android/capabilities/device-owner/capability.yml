@@ -1,0 +1,18 @@
+# Device ownership, apart from any kiosk. The shell half declares the device-admin receiver
+# (with its device_admin.xml policies), the owner service Android keeps bound for an owner
+# app, and an adb-only receiver that gives ownership up. The payload provides
+# DeviceAdminAccess (admin and owner facts, lockNow, reboot) and GET /device-owner.
+# Listing it changes nothing on a device by itself: the app becomes device owner only when
+# somebody runs `dpm set-device-owner` (or ownership is transferred to it), and owner mode
+# locks nothing. Lock task, HOME and the watcher are lockdown's, which requires this.
+# The admin receiver keeps the class name it had under lockdown: devices are owner with it.
+entry: dev.daysidestation.dayside.cap.deviceowner.DeviceOwnerCapability
+permissions: []
+# Components another app can reach. A device with control.bind none fails its build
+# when its APK exports anything no listed capability names here.
+exported:
+  # Only the system reaches these two: both are guarded by BIND_DEVICE_ADMIN.
+  - dev.daysidestation.dayside.cap.lockdown.shell.DaysideAdminReceiver
+  - dev.daysidestation.dayside.cap.deviceowner.shell.DaysideOwnerService
+  # Only adb (the shell user) and the system reach it: it is guarded by DUMP.
+  - dev.daysidestation.dayside.cap.deviceowner.shell.ReleaseOwnerReceiver

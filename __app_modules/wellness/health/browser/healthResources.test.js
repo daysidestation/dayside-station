@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock("../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: vi.fn() }));
+vi.mock("../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: vi.fn() }));
 
 import { primeApiResource, peekApiResource, resetApiResourceCache, isApiResourceFresh } from "../../../../frontend/src/lib/hooks/useApiResource.js";
 import { refreshHealthResources, showCommittedFoodRows, healthDayPath, unavailableError } from "./healthResources.js";

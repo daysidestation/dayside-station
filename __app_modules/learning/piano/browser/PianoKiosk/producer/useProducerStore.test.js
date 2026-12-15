@@ -1,8 +1,8 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 /**
  * useProducerStore — API client + cache tests (Task 8.2).
  *
- * fetch is exercised through a mocked DaylightAPI (the only network seam), so
+ * fetch is exercised through a mocked DaysideAPI (the only network seam), so
  * every assertion is about request SHAPE and cache behavior — not transport.
  * usePianoUser is mocked to control the author tag.
  */
@@ -11,7 +11,7 @@ import { renderHook, act, waitFor } from '@testing-library/react';
 
 // ── mocks ────────────────────────────────────────────────────────────────────
 const api = vi.fn();
-vi.mock('../../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: (...a) => api(...a) }));
+vi.mock('../../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: (...a) => api(...a) }));
 
 let currentUser = 'kc';
 vi.mock('../PianoUserContext.jsx', () => ({ usePianoUser: () => ({ currentUser }) }));

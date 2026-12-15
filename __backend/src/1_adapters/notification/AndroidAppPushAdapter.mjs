@@ -19,7 +19,7 @@ const approvalWire = a => ({
   denyMessage: a.denyMessage, expiresAt: a.expiresAt,
 });
 
-/** The notification as the DaylightStation Android app reads it (push-receiver capability). */
+/** The notification as the DaysideStation Android app reads it (push-receiver capability). */
 export function toAndroidWire(intent) {
   const p = intent.presentation || {};
   const approval = intent.category === 'approval' && intent.approval ? approvalWire(intent.approval) : null;
@@ -59,7 +59,7 @@ const mustReach = intent => intent.category === 'approval'
 const ackWord = (v) => (typeof v === 'string' && /^[a-z_-]{1,32}$/.test(v) ? v : null);
 
 /**
- * Push through the DaylightStation Android app over the WebSocket bus. Sends
+ * Push through the DaysideStation Android app over the WebSocket bus. Sends
  * `push.notification` to `intent.recipient.deviceId` when set, else to every fresh
  * device of the recipient, and counts it delivered when any of those connections
  * answers `push.ack` in time (4 s, or 10 s for a device in the background). When

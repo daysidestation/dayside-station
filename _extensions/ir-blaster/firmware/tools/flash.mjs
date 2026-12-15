@@ -5,7 +5,7 @@
 // Usage:
 //   node tools/flash.mjs <path-to>/ir-blasters.yml [blaster-id] [--port /dev/cu.xxx]
 //   node tools/flash.mjs <path-to>/ir-blasters.yml [blaster-id] --ota [--port <ip or host>]
-//   DAYLIGHT_IR_CONFIG=<path> node tools/flash.mjs [blaster-id] [...]
+//   DAYSIDE_IR_CONFIG=<path> node tools/flash.mjs [blaster-id] [...]
 //
 // USB: the port autodetects the first /dev/cu.usbserial-* if --port is omitted.
 // --ota: espota to the blaster's `device.ip`, else ir-<id>.local (or --port),
@@ -26,10 +26,10 @@ const ota = argv.includes('--ota');
 const portIdx = argv.indexOf('--port');
 let port = portIdx !== -1 ? argv[portIdx + 1] : null;
 const rest = argv.filter((a, i) => a !== '--port' && a !== '--ota' && (portIdx === -1 || i !== portIdx + 1));
-const src = rest[0] || process.env.DAYLIGHT_IR_CONFIG;
+const src = rest[0] || process.env.DAYSIDE_IR_CONFIG;
 let blasterId = rest[1] || '';
 
-if (!src) { console.error('ERROR: pass ir-blasters.yml path or set DAYLIGHT_IR_CONFIG.'); process.exit(1); }
+if (!src) { console.error('ERROR: pass ir-blasters.yml path or set DAYSIDE_IR_CONFIG.'); process.exit(1); }
 
 const run = (cmd, args, opts = {}) => {
   console.log(`\n$ ${cmd} ${args.join(' ')}`);

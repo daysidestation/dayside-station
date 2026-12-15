@@ -60,7 +60,7 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 const remoteMain = () => ok(origin, 'rev-parse', 'main');
 const head = () => ok(work, 'rev-parse', 'HEAD');
 const log = () => path.join(work, '.git/autopush.log');
-const optIn = () => ok(work, 'config', 'daylight.autoPush', 'true');
+const optIn = () => ok(work, 'config', 'dayside.autoPush', 'true');
 
 describe('autopush hook', { timeout: 20000 }, () => {
   it('does nothing without the opt-in', () => {

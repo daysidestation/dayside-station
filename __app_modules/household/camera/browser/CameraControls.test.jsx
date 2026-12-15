@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import CameraControls from './CameraControls.jsx';
 
-const api = vi.hoisted(() => ({ DaylightAPI: vi.fn() }));
+const api = vi.hoisted(() => ({ DaysideAPI: vi.fn() }));
 vi.mock('../../../../frontend/src/lib/api.mjs', () => api);
 
 const logger = { info: vi.fn(), warn: vi.fn(), debug: vi.fn() };
@@ -11,15 +11,15 @@ let ha; // what HA reports now: { state, lastChanged }
 beforeEach(() => {
   vi.useFakeTimers({ now: Date.parse('2026-12-02T10:00:00Z') });
   ha = { state: 'off', lastChanged: '2026-12-02T09:00:00Z' };
-  api.DaylightAPI.mockReset();
-  api.DaylightAPI.mockImplementation(async (path, body, method) => {
+  api.DaysideAPI.mockReset();
+  api.DaysideAPI.mockImplementation(async (path, body, method) => {
     if (method === 'POST') return { ok: true };
     return { controls: [{ id: 'floodlight', type: 'light', label: 'Floodlight', name: 'Garage light', ...ha }] };
   });
 });
 afterEach(() => vi.useRealTimers());
 
-const posts = () => api.DaylightAPI.mock.calls.filter(c => c[2] === 'POST');
+const posts = () => api.DaysideAPI.mock.calls.filter(c => c[2] === 'POST');
 const mount = async () => {
   render(<CameraControls cameraId="drive" logger={logger} />);
   await act(async () => { await vi.advanceTimersByTimeAsync(0); });
@@ -54,7 +54,7 @@ describe('camera light settles on a fresh reading', () => {
   });
 
   it('a refused command shows words naming the device, not the raw error', async () => {
-    api.DaylightAPI.mockImplementation(async (path, body, method) => {
+    api.DaysideAPI.mockImplementation(async (path, body, method) => {
       if (method === 'POST') throw new Error('HTTP 500');
       return { controls: [{ id: 'floodlight', type: 'light', label: 'Floodlight', name: 'Garage light', ...ha }] };
     });
@@ -83,7 +83,7 @@ describe('camera light settles on a fresh reading', () => {
 
   const holdPosts = () => {
     const releases = [];
-    api.DaylightAPI.mockImplementation(async (path, body, method) => {
+    api.DaysideAPI.mockImplementation(async (path, body, method) => {
       if (method === 'POST') { await new Promise(r => { releases.push(r); }); return { ok: true }; }
       return { controls: [{ id: 'floodlight', type: 'light', label: 'Floodlight', name: 'Garage light', ...ha }] };
     });
@@ -135,9 +135,9 @@ describe('camera light settles on a fresh reading', () => {
     ha = { state: 'on', lastChanged: new Date(Date.now()).toISOString() };
     await wait(1100);
     expect(screen.getByRole('button', { name: 'Floodlight' }).className).toContain('active');
-    const gets = api.DaylightAPI.mock.calls.filter(c => c[2] !== 'POST').length;
+    const gets = api.DaysideAPI.mock.calls.filter(c => c[2] !== 'POST').length;
     await wait(3000);
     expect(screen.getByRole('button', { name: 'Floodlight' }).className).toContain('active');
-    expect(api.DaylightAPI.mock.calls.filter(c => c[2] !== 'POST').length).toBe(gets); // no reload after the POST, poll stops once closed
+    expect(api.DaysideAPI.mock.calls.filter(c => c[2] !== 'POST').length).toBe(gets); // no reload after the POST, poll stops once closed
   });
 });

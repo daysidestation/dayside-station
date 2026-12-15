@@ -11,7 +11,7 @@ const LIST = [STARTED, OPENED, UNTOUCHED].map((id) => ({ id, type: 'notation', t
 vi.mock('../../usePianoList.js', () => ({ default: () => ({ data: LIST, error: null }) }));
 
 const api = vi.fn();
-vi.mock('../../../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: (...args) => api(...args), DaylightAPIText: () => Promise.resolve('') }));
+vi.mock('../../../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: (...args) => api(...args), DaysideAPIText: () => Promise.resolve('') }));
 
 import ScoreGrid from './ScoreGrid.jsx';
 import PianoUserContext from '../../PianoUserContext.jsx';

@@ -92,7 +92,7 @@ export async function startOn(request, id, contentId, { queue = [], asDevice = n
     await clearQueue(request, id);
   }
   const loaded = await call(request, 'GET', `/api/v1/device/${id}/load?play=${encodeURIComponent(contentId)}&dispatchId=${randomUUID()}`, null,
-    asDevice ? { 'X-Daylight-Device': asDevice } : undefined);
+    asDevice ? { 'X-Dayside-Device': asDevice } : undefined);
   expect(loaded.status).toBe(200);
   await expect.poll(async () => {
     const snap = await receiverState(request, id);

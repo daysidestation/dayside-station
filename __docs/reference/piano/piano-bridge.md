@@ -2,12 +2,12 @@
 
 The piano tablet's MIDI link, its native synth and its speaker guard used to be a
 separate APK, `net.kckern.pianobridge`, beside Fully Kiosk Browser. Since
-2026-12-08 they are capabilities of the DaylightStation Android app: `synth`
+2026-12-08 they are capabilities of the DaysideStation Android app: `synth`
 (sfizz through Oboe, `libpianobridge.so`), `midi-bridge` (the BLE-MIDI link and the
 piano doctor) and `audio-guard` (the A2DP speaker and the route guard). Their
 routes, WebSocket frames and settings are in
 [the Android reference](../android/README.md) under "Capabilities"; the page
-reaches them through `window.daylight.piano` only. The MIDI path end to end is
+reaches them through `window.dayside.piano` only. The MIDI path end to end is
 [MIDI architecture](midi-architecture.md), and the field procedures are
 [the piano kiosk MIDI runbook](../../runbooks/piano-kiosk-midi.md).
 
@@ -21,7 +21,7 @@ code.
 > First shipped 2026-07-09 in the old piano-bridge APK and verified on the live
 > SM-T590; the measurements below are from that hardware. `AudioGuardPolicy`,
 > `AudioRouteGuard` and `HeadsetGuard` moved into the `audio-guard` capability
-> unchanged (`_extensions/daylight-android/tools/port-map.tsv`).
+> unchanged (`_extensions/dayside-android/tools/port-map.tsv`).
 
 ### Invariant
 

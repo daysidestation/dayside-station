@@ -1,4 +1,0 @@
-<resources>
-    <!-- The launcher icon's ground: transparent, so the mark stands on its own. -->
-    <color name="daylight_launcher_background">#00000000</color>
-</resources>

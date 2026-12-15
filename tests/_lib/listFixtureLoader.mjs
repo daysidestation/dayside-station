@@ -7,9 +7,9 @@ import dotenv from 'dotenv';
 // Load environment variables
 dotenv.config();
 
-const BASE_PATH = process.env.DAYLIGHT_BASE_PATH;
+const BASE_PATH = process.env.DAYSIDE_BASE_PATH;
 if (!BASE_PATH) {
-  throw new Error('DAYLIGHT_BASE_PATH not set in environment');
+  throw new Error('DAYSIDE_BASE_PATH not set in environment');
 }
 
 const LISTS_PATH = path.join(BASE_PATH, 'data/household/config/lists');

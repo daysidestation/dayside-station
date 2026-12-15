@@ -5,7 +5,7 @@
  * The entire devices.yml file as a single aggregate. Members:
  *   - devices: HubDevice[]
  *   - scheduledFires: ScheduledFire[]
- *   - daylightStation: object|null  (raw user-config block)
+ *   - daysideStation: object|null  (raw user-config block)
  *
  * Aggregate-level invariants enforced at construction:
  *   1. Device color uniqueness
@@ -28,16 +28,16 @@ import { ScheduledFire } from "./ScheduledFire.mjs";
 export class HubConfig {
   /** @type {ReadonlyArray<HubDevice>} */ #devices;
   /** @type {ReadonlyArray<ScheduledFire>} */ #scheduledFires;
-  /** @type {object|null} */ #daylightStation;
+  /** @type {object|null} */ #daysideStation;
 
   /**
    * @param {{
    *   devices: HubDevice[],
    *   scheduledFires?: ScheduledFire[],
-   *   daylightStation?: object|null
+   *   daysideStation?: object|null
    * }} args
    */
-  constructor({ devices, scheduledFires = [], daylightStation = null } = {}) {
+  constructor({ devices, scheduledFires = [], daysideStation = null } = {}) {
     if (!Array.isArray(devices)) {
       throw new ValidationError('HubConfig.devices must be an array', {
         code: 'INVALID_HUB_CONFIG', field: 'devices', value: devices
@@ -62,9 +62,9 @@ export class HubConfig {
         });
       }
     }
-    if (daylightStation !== null && (typeof daylightStation !== 'object' || Array.isArray(daylightStation))) {
-      throw new ValidationError('HubConfig.daylightStation must be an object or null', {
-        code: 'INVALID_HUB_CONFIG', field: 'daylightStation', value: daylightStation
+    if (daysideStation !== null && (typeof daysideStation !== 'object' || Array.isArray(daysideStation))) {
+      throw new ValidationError('HubConfig.daysideStation must be an object or null', {
+        code: 'INVALID_HUB_CONFIG', field: 'daysideStation', value: daysideStation
       });
     }
 
@@ -111,9 +111,9 @@ export class HubConfig {
 
     this.#devices = Object.freeze([...devices]);
     this.#scheduledFires = Object.freeze([...scheduledFires]);
-    this.#daylightStation = daylightStation === null
+    this.#daysideStation = daysideStation === null
       ? null
-      : Object.freeze({ ...daylightStation });
+      : Object.freeze({ ...daysideStation });
     Object.freeze(this);
   }
 
@@ -122,7 +122,7 @@ export class HubConfig {
   /** @returns {ReadonlyArray<ScheduledFire>} */
   get scheduledFires() { return this.#scheduledFires; }
   /** @returns {object|null} */
-  get daylightStation() { return this.#daylightStation; }
+  get daysideStation() { return this.#daysideStation; }
 
   /**
    * Find device by color string.
@@ -166,7 +166,7 @@ export class HubConfig {
     return new HubConfig({
       devices: newDevices,
       scheduledFires: [...this.#scheduledFires],
-      daylightStation: this.#daylightStation
+      daysideStation: this.#daysideStation
     });
   }
 
@@ -192,7 +192,7 @@ export class HubConfig {
     return new HubConfig({
       devices: [...this.#devices],
       scheduledFires: newFires,
-      daylightStation: this.#daylightStation
+      daysideStation: this.#daysideStation
     });
   }
 
@@ -211,7 +211,7 @@ export class HubConfig {
     return new HubConfig({
       devices: [...this.#devices],
       scheduledFires: newFires,
-      daylightStation: this.#daylightStation
+      daysideStation: this.#daysideStation
     });
   }
 

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { useLifeUsername } from "./useLifeUser.js";
 
 export function useDrift(username) {
@@ -16,7 +16,7 @@ export function useDrift(username) {
     setLoading(true);
     setError(null);
     try {
-      const json = await DaylightAPI(`api/v1/life/now/drift${qs}`);
+      const json = await DaysideAPI(`api/v1/life/now/drift${qs}`);
       setData(json);
     } catch (err) {
       setError(err.message);
@@ -30,7 +30,7 @@ export function useDrift(username) {
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
-      const json = await DaylightAPI(`api/v1/life/now/drift/refresh${qs}`, {}, 'POST');
+      const json = await DaysideAPI(`api/v1/life/now/drift/refresh${qs}`, {}, 'POST');
       setData(json);
     } catch (err) {
       setError(err.message);

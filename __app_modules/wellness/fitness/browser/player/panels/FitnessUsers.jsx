@@ -4,7 +4,7 @@ import { useFitnessContext } from "../../context/FitnessContext.jsx";
 import getLogger from '@/lib/logging/Logger.js';
 import FlipMove from 'react-flip-move';
 import "../FitnessSidebar.scss";
-import { DaylightMediaPath } from '@/lib/api.mjs';
+import { DaysideMediaPath } from '@/lib/api.mjs';
 import RpmDeviceAvatar from "../../components/RpmDeviceAvatar.jsx";
 import { VibrationCard } from "./RealtimeCards/VibrationCard.jsx";
 import { StepMatCard } from "./RealtimeCards/StepMatCard.jsx";
@@ -723,7 +723,7 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
             const equipmentId = equipmentInfo?.id || String(rpmDevice.deviceId);
             const claimedRiderId = fitnessContext.fitnessSessionInstance?.getEquipmentRider?.(equipmentId) || null;
             const riderAvatarSrc = claimedRiderId
-              ? DaylightMediaPath(`/static/img/users/${claimedRiderId}`)
+              ? DaysideMediaPath(`/static/img/users/${claimedRiderId}`)
               : null;
             const rpmValue = Number.isFinite(rpmDevice.cadence)
               ? Math.max(0, Math.round(rpmDevice.cadence))
@@ -743,7 +743,7 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
               <RpmDeviceAvatar
                 rpm={rpmValue}
                 animationDuration={animationDuration}
-                avatarSrc={riderAvatarSrc || DaylightMediaPath(`/static/img/equipment/${equipmentId}`)}
+                avatarSrc={riderAvatarSrc || DaysideMediaPath(`/static/img/equipment/${equipmentId}`)}
                 avatarAlt={riderName || deviceName}
                 imageClassName="rpm-device-image"
                 spinnerStyle={{ borderColor }}
@@ -1042,7 +1042,7 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
                     <div className={`card-avatar ${zoneClass}`}>
                       {isHeartRate ? (
                         <img
-                          src={DaylightMediaPath(`/static/img/users/${avatarImageId}`)}
+                          src={DaysideMediaPath(`/static/img/users/${avatarImageId}`)}
                           alt={`${deviceName} profile`}
                           className="user-profile-img"
                           onError={(e) => {
@@ -1051,12 +1051,12 @@ const FitnessUsersList = ({ onRequestGuestAssignment }) => {
                               return;
                             }
                             e.currentTarget.dataset.fallback = '1';
-                            e.currentTarget.src = DaylightMediaPath('/static/img/users/user');
+                            e.currentTarget.src = DaysideMediaPath('/static/img/users/user');
                           }}
                         />
                       ) : (
                         <img
-                          src={DaylightMediaPath(`/static/img/equipment/${profileId}.png`)}
+                          src={DaysideMediaPath(`/static/img/equipment/${profileId}.png`)}
                           alt={`${deviceName} profile`}
                           onError={(e) => {
                             if (e.target.dataset.fallback) {

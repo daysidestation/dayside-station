@@ -6,7 +6,7 @@ import { PortionContext } from "./usePortionDraft.js";
 import { VoiceCapture } from "../capture/VoiceCapture.jsx";
 import { AppFrame } from '@/lib/ui';
 const apiMock=vi.hoisted(()=>vi.fn());
-vi.mock("../../../../../frontend/src/lib/api.mjs",()=>({DaylightAPI:(...args)=>apiMock(...args)}));
+vi.mock("../../../../../frontend/src/lib/api.mjs",()=>({DaysideAPI:(...args)=>apiMock(...args)}));
 vi.mock("../capture/VoiceCapture.jsx",()=>({VoiceCapture:({onCapture,bucket,mealLabel})=><button onClick={()=>onCapture('audio',bucket)}>Speak to {mealLabel}</button>}));
 const rows=[{uuid:'broth',name:'Beef broth',mealTime:'evening',calories:90,grams:300},{uuid:'tomato',name:'Tomatoes',mealTime:'evening',calories:20,grams:100}];
 const buckets=new Map([['evening',rows]]);

@@ -1,4 +1,4 @@
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { validateHandoffCommandAck } from '@shared-contracts/media/handoff.mjs';
 
 function command(operationId, op, params = {}) {
@@ -22,7 +22,7 @@ async function postHandoff(http, deviceId, envelope) {
   }, 'POST');
 }
 
-export function createRemoteMoveDestination({ deviceId, http = DaylightAPI } = {}) {
+export function createRemoteMoveDestination({ deviceId, http = DaysideAPI } = {}) {
   return {
     async adopt(request) {
       if (request.destinationId !== deviceId) {

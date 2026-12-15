@@ -112,7 +112,7 @@ references at all (no `<use>`, `href` or `clip-path`: a kilobyte of nested
 `<use>` can hang the kiosk's browser, and VexFlow never draws one). It refuses a score that
 has a scan (`has-scan`, it would never show) and never replaces an SVG it did not
 generate (`poster-exists`; a generated poster carries
-`data-daylight-poster="generated"` on its root element). The browser serializer
+`data-dayside-poster="generated"` on its root element). The browser serializer
 strips the engraving to the same allow-lists before uploading. Fonts are not
 inlined: the music glyphs are paths, but measure numbers and other text stay
 `<text>` and render in the viewing device's own fonts. The stream route serves
@@ -2161,7 +2161,7 @@ Learn path no longer calls it.
 
 **`score.playback.stall` is debug-level** — on a bad run it fires per tick, so
 the count you want is `stalls` in `score.playback.stats`. Raise the level with
-`window.DAYLIGHT_LOG_LEVEL='debug'` only while investigating a specific run.
+`window.DAYSIDE_LOG_LEVEL='debug'` only while investigating a specific run.
 Its `effectiveBpm` is the tempo the music is actually playing at (written bpm ×
 `tempoMult`), so it will NOT match the `bpm` on `score.transport.play`, which
 logs the written tempo and `tempoMult` as separate fields.

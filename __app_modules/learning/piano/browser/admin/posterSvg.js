@@ -19,7 +19,7 @@ import { attributeAllowed, checkSvg, elementAllowed, MAX_POSTER_BYTES } from '..
 
 export const POSTER_SYSTEMS = 2;
 /** Stamped on the root: the server replaces only a poster carrying it. */
-export const POSTER_MARKER_ATTR = 'data-daylight-poster';
+export const POSTER_MARKER_ATTR = 'data-dayside-poster';
 const POSTER_MARKER_VALUE = 'generated';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 // C0 controls other than tab/LF/CR, the noncharacters and lone surrogates svgSafety refuses.

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, Badge, Button, Group, List, Loader, Modal, Stack, Text } from '@mantine/core';
 import { IconAlertTriangle, IconArrowBackUp, IconCheck } from '@tabler/icons-react';
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { barsLabel } from "./MeasureStrip.jsx";
 
 export const ADMIN_PATH = 'api/v1/admin/sheet-music';
@@ -78,8 +78,8 @@ export default function ApproveDialog({
       try {
         const q = scoreQuery(scoreId);
         const res = mode === 'approve'
-          ? await DaylightAPI(`${ADMIN_PATH}/learn/draft-impact${q}`)
-          : await DaylightAPI(`${ADMIN_PATH}/impact${q}`, { segments: generated.map(({ id, start, end }) => ({ id, start, end })) }, 'POST');
+          ? await DaysideAPI(`${ADMIN_PATH}/learn/draft-impact${q}`)
+          : await DaysideAPI(`${ADMIN_PATH}/impact${q}`, { segments: generated.map(({ id, start, end }) => ({ id, start, end })) }, 'POST');
         if (cancelled) return;
         if (mode === 'approve' && expectedDraftRevision !== undefined && res?.draftRevision !== expectedDraftRevision) {
           onDraftChanged?.();
@@ -110,7 +110,7 @@ export default function ApproveDialog({
       const body = mode === 'approve'
         ? { action: 'approve', measureCount, expectedDraftRevision: revision }
         : { action: 'revert' };
-      const result = await DaylightAPI(`${ADMIN_PATH}/learn${q}`, body, 'PUT');
+      const result = await DaysideAPI(`${ADMIN_PATH}/learn${q}`, body, 'PUT');
       onDone?.(mode, result);
     } catch (err) {
       const code = errorCode(err);

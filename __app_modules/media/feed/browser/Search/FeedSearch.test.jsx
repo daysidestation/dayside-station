@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ api: vi.fn(), mutate: vi.fn(), applyPending: items => items, revision: 0 }));
 
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: mocks.api }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: mocks.api }));
 vi.mock("../FeedWorkspaceContext.jsx", () => ({
   useFeedWorkspace: () => ({
     mutateItems: mocks.mutate, applyPendingMutations: mocks.applyPending, itemSyncRevision: mocks.revision,

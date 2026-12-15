@@ -1,0 +1,171 @@
+package dev.daysidestation.dayside.cap.nfctap.shell;
+
+import android.app.Activity;
+import android.app.KeyguardManager;
+import android.content.Context;
+import android.content.Intent;
+import android.nfc.NfcAdapter;
+import android.nfc.Tag;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.PowerManager;
+import android.util.Log;
+import android.view.WindowManager;
+
+import dev.daysidestation.dayside.api.PayloadPort;
+import dev.daysidestation.dayside.shellkit.PayloadReady;
+import dev.daysidestation.dayside.shellkit.ShellStart;
+
+import org.json.JSONObject;
+
+/**
+ * A sticker tapped with the phone. Android's tag dispatch starts this activity (a household
+ * sticker's dayside://tap record, or the NfcA + MIFARE Ultralight tech filter). It reads
+ * the tag's id and nothing else, with whether the phone is locked and its screen on, and
+ * hands {uid, lockState, screen} to the payload through the port `nfc`, which applies the
+ * lock setting and talks to home. The payload answers with what is left to do here:
+ *
+ *   {"effect":"done"}                  nothing; the activity closes
+ *   {"effect":"unlock","tapId":"..."}  ask for the lock screen to be dismissed; when it is,
+ *                                      the same tap goes back as unlocked, else as cancelled
+ *
+ * No window of its own (translucent, and touches pass through it), over the lock screen so
+ * a prompt the payload starts (the fingerprint) can show there. Installed half: it shares
+ * no types with the payload, only JSON on the port.
+ */
+public final class TapActivity extends Activity {
+    static final String PORT = "nfc";
+    private static final String TAG = "DaysideNfc";
+    /** How long a call waits for the port's handler once the payload says it is ready. */
+    private static final long ATTACH_WAIT_MS = 1_000L;
+
+    @Override protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        if (Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(true);
+        } else {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED);
+        }
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
+        if (saved != null) {
+            // Recreated (a rotation): the first instance's thread already has the tap.
+            finish();
+            return;
+        }
+        take(getIntent());
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        take(intent);
+    }
+
+    private void take(Intent intent) {
+        String uid = uidOf(intent);
+        if (uid == null) {
+            Log.w(TAG, "a tag intent with no id");
+            finish();
+            return;
+        }
+        String lockState = locked() ? "locked" : "unlocked";
+        String screen = screenOn() ? "on" : "off";
+        Log.i(TAG, "tap lock=" + lockState + " screen=" + screen);
+        ShellStart.ensure(this);
+        JSONObject request = new JSONObject();
+        try {
+            request.put("op", "tap").put("uid", uid).put("lockState", lockState).put("screen", screen);
+        } catch (Exception impossible) {
+            finish();
+            return;
+        }
+        send(request);
+    }
+
+    /**
+     * Off the main thread: the payload may still be loading, and the call returns only when
+     * the tap is done (a fingerprint prompt and two trips home at most), so a prompt the
+     * payload starts has this activity under it.
+     */
+    private void send(JSONObject request) {
+        new Thread(() -> {
+            JSONObject answer = null;
+            try {
+                PayloadReady.Answer ready = PayloadReady.await(PORT);
+                if (ready.ready()) answer = new JSONObject(PayloadPort.named(PORT).call(request.toString(), ATTACH_WAIT_MS));
+                else Log.w(TAG, "the payload is not there: " + ready.state);
+            } catch (Throwable failed) {
+                // The payload is replaceable code; whatever it throws must not take this activity down.
+                Log.w(TAG, "the payload failed on a tap: " + failed.getClass().getSimpleName());
+            }
+            final JSONObject result = answer;
+            runOnUiThread(() -> after(result));
+        }, "Dayside-nfc-tap").start();
+    }
+
+    private void after(JSONObject answer) {
+        if (isFinishing() || isDestroyed()) return;
+        if (answer != null && "unlock".equals(answer.optString("effect"))) {
+            unlockThenResend(answer.optString("tapId", ""));
+            return;
+        }
+        finish();
+    }
+
+    private void unlockThenResend(String tapId) {
+        KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+        if (km == null || !km.isKeyguardLocked()) {
+            resend(tapId, true);
+            return;
+        }
+        km.requestDismissKeyguard(this, new KeyguardManager.KeyguardDismissCallback() {
+            @Override public void onDismissSucceeded() { resend(tapId, true); }
+
+            @Override public void onDismissCancelled() { resend(tapId, false); }
+
+            @Override public void onDismissError() { resend(tapId, false); }
+        });
+    }
+
+    /** The same tap again: unlocked now, or the unlock refused. The payload does the rest. */
+    private void resend(String tapId, boolean unlocked) {
+        JSONObject request = new JSONObject();
+        try {
+            request.put("op", unlocked ? "unlocked" : "unlock-cancelled").put("tapId", tapId);
+        } catch (Exception impossible) {
+            finish();
+            return;
+        }
+        send(request);
+    }
+
+    private boolean locked() {
+        KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+        return km != null && km.isKeyguardLocked();
+    }
+
+    private boolean screenOn() {
+        PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+        return pm != null && pm.isInteractive();
+    }
+
+    /**
+     * The tag's id as lower-case hex, or null. Only from a tag dispatch (the system's Tag
+     * object, which another app cannot make), never from an extra an app could set.
+     */
+    @SuppressWarnings("deprecation")
+    static String uidOf(Intent intent) {
+        if (intent == null) return null;
+        String action = intent.getAction();
+        if (!NfcAdapter.ACTION_NDEF_DISCOVERED.equals(action) && !NfcAdapter.ACTION_TECH_DISCOVERED.equals(action)
+                && !NfcAdapter.ACTION_TAG_DISCOVERED.equals(action)) return null;
+        Tag tag = intent.getParcelableExtra(NfcAdapter.EXTRA_TAG);
+        return tag == null ? null : hex(tag.getId());
+    }
+
+    static String hex(byte[] id) {
+        if (id == null || id.length == 0 || id.length > 16) return null;
+        StringBuilder out = new StringBuilder(id.length * 2);
+        for (byte b : id) out.append(String.format(java.util.Locale.ROOT, "%02x", b & 0xff));
+        return out.toString();
+    }
+}

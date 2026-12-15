@@ -54,10 +54,10 @@ GET /api/v1/play/app/webcam           # app-registry driver
 
 Today the frontend calls different endpoints per content type:
 - Plex/media → `fetchMediaInfo()` → `/api/v1/play/`
-- Hymns → `DaylightAPI('api/v1/local-content/hymn/...')`
-- Scripture → `DaylightAPI('api/v1/local-content/scripture/...')`
-- Talks → `DaylightAPI('api/v1/local-content/talk/...')`
-- Poems → `DaylightAPI('api/v1/local-content/poem/...')`
+- Hymns → `DaysideAPI('api/v1/local-content/hymn/...')`
+- Scripture → `DaysideAPI('api/v1/local-content/scripture/...')`
+- Talks → `DaysideAPI('api/v1/local-content/talk/...')`
+- Poems → `DaysideAPI('api/v1/local-content/poem/...')`
 
 All of these collapse into the unified Play API. The `local-content/*` endpoints become unnecessary.
 

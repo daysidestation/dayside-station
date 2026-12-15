@@ -140,7 +140,7 @@ describe('GET /api/v1/playback-hub/status', () => {
 describe('GET /api/v1/playback-hub/config', () => {
   it('200 — serializes the HubConfig to its legacy public shape', async () => {
     const yamlShape = { devices: [{ slot: 1, color: 'red', mac: 'aa:bb', class: 'private' }] };
-    const fakeConfig = { devices: [fakeHubDevice()], scheduledFires: [], daylightStation: null };
+    const fakeConfig = { devices: [fakeHubDevice()], scheduledFires: [], daysideStation: null };
     const container = makeFakeContainer({
       getHubConfig: vi.fn().mockResolvedValue(fakeConfig),
     });

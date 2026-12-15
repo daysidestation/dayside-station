@@ -125,7 +125,7 @@ WORD = "../logo-wordmark-dayside.svg"
 SHEET = "../logo-construction-sheet-D.svg"
 import base64
 MASK = "data:image/svg+xml;base64," + base64.b64encode(
-    open(os.path.join(HERE, "..", "android", "ic_stat_daylight.svg"), "rb").read()).decode()
+    open(os.path.join(HERE, "..", "android", "ic_stat_dayside.svg"), "rb").read()).decode()
 
 
 import base64 as _b64
@@ -375,7 +375,7 @@ pages.append(page(9, "Profile images", "Square profile images", f'''
 pages.append(page(10, "Small icons", "Notifications and Android Auto", f'''
 <div class="row"><div class="col"><p>Android discards colour from status bar and Android Auto small icons and keeps only the alpha channel. Many devices do not show partial opacity as a tone, so the icon is strictly two-tone: a solid shape on transparent, shown as pure white on black or pure black on white. No grey.</p>
 <p>The sun and the earth band are told apart by shape. The horizon gap is widened to 2.5u (the master mark uses 1.25u) so it stays a clean one-pixel gap at 24 px.</p>
-<p class="small">Files in <code>android/</code>: <code>ic_stat_daylight.svg</code> and PNGs for mdpi to xxxhdpi in <code>android/res/</code> (24 to 96 px). Not yet tested on a device.</p></div>
+<p class="small">Files in <code>android/</code>: <code>ic_stat_dayside.svg</code> and PNGs for mdpi to xxxhdpi in <code>android/res/</code> (24 to 96 px). Not yet tested on a device.</p></div>
 <div class="col"><div class="row" style="gap:18px">
 <div class="tile" style="width:200px;height:200px;background:#000"><img src="{MASK}" style="width:140px;height:140px;"></div>
 <div class="tile" style="width:200px;height:200px;background:#fff"><img src="{MASK}" style="width:140px;height:140px;filter:invert(1);"></div></div>
@@ -406,7 +406,7 @@ pages.append(page(12, "Assets", "Where the files are", '''
 <tr><td>Lockups, wordmark</td><td><code>logo-lockup-dayside.svg</code>, <code>logo-lockup-dayside-light.svg</code>, <code>logo-lockup-dayside-stacked.svg</code>, <code>logo-lockup-dayside-stacked-light.svg</code>, <code>logo-wordmark-dayside.svg</code></td></tr>
 <tr><td>Profile images</td><td><code>social/profile-light-1024.png</code>, <code>social/profile-dark-1024.png</code></td></tr>
 <tr><td>Motion</td><td><code>motion/lockup-hero-light.svg</code>, <code>motion/lockup-hero-dark.svg</code>, <code>motion/mark-idle.svg</code>, <code>motion/mark-blueprint.svg</code>, <code>motion/dayside-bumper.mp4</code></td></tr>
-<tr><td>Notification icons</td><td><code>android/ic_stat_daylight.svg</code>, <code>android/res/drawable-*/ic_stat_daylight.png</code></td></tr>
+<tr><td>Notification icons</td><td><code>android/ic_stat_dayside.svg</code>, <code>android/res/drawable-*/ic_stat_dayside.png</code></td></tr>
 <tr><td>Construction sheet</td><td><code>logo-construction-sheet-D.svg</code>, <code>logo-construction.html</code></td></tr>
 <tr><td>Generators</td><td><code>construction/build.py</code>, <code>wordmark.py</code>, <code>social.py</code>, <code>android.py</code>, <code>html.py</code>, <code>motion.py</code>, <code>bumper.py</code>, <code>brand-guide/guide.py</code></td></tr>
 </table>

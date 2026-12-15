@@ -8,17 +8,17 @@ describe('HttpEinkDataSourceGateway', () => {
       if (url.endsWith('/bad')) throw new Error('503 Service Unavailable');
       return { ok: true, json: async () => ({ value: 1 }) };
     });
-    const gateway = new HttpEinkDataSourceGateway({ baseUrl: 'http://daylight.test', fetchImpl });
+    const gateway = new HttpEinkDataSourceGateway({ baseUrl: 'http://dayside.test', fetchImpl });
     await expect(gateway.resolve({ good: { source: '/good' }, bad: { source: '/bad' } }, { logger }))
       .resolves.toEqual({ good: { value: 1 } });
-    expect(fetchImpl).toHaveBeenCalledWith('http://daylight.test/good');
+    expect(fetchImpl).toHaveBeenCalledWith('http://dayside.test/good');
     expect(logger.warn).toHaveBeenCalledWith('eink.data.source_rejected', expect.objectContaining({ key: 'bad' }));
   });
 
   it('keeps JSON when optional image loading fails', async () => {
     const json = { imageUrl: '/photo.jpg', caption: 'hello' };
     const gateway = new HttpEinkDataSourceGateway({
-      baseUrl: 'http://daylight.test',
+      baseUrl: 'http://dayside.test',
       fetchImpl: async (url) => url.endsWith('/photo')
         ? { ok: true, json: async () => json }
         : { ok: true, arrayBuffer: async () => new ArrayBuffer(0) },
@@ -31,8 +31,8 @@ describe('HttpEinkDataSourceGateway', () => {
 
   it('owns panel scoping in the resolved URL', async () => {
     const fetchImpl = vi.fn(async () => ({ ok: true, json: async () => ({}) }));
-    const gateway = new HttpEinkDataSourceGateway({ baseUrl: 'http://daylight.test', fetchImpl });
+    const gateway = new HttpEinkDataSourceGateway({ baseUrl: 'http://dayside.test', fetchImpl });
     await gateway.resolve({ photo: { source: '/photo?favorites=true' } }, { scopeKey: 'upstairs eink' });
-    expect(fetchImpl).toHaveBeenCalledWith('http://daylight.test/photo?favorites=true&hold_key=upstairs%20eink');
+    expect(fetchImpl).toHaveBeenCalledWith('http://dayside.test/photo?favorites=true&hold_key=upstairs%20eink');
   });
 });

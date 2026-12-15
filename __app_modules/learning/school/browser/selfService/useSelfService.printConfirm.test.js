@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 /**
  * "Did it print?" must not strand a child.
  *

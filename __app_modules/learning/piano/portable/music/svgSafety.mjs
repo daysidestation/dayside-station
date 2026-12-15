@@ -70,7 +70,7 @@ const ATTRIBUTES = new Set([
   'stroke-opacity', 'opacity', 'clip-rule', 'visibility', 'pointer-events',
   'font-family', 'font-size', 'font-weight', 'font-style', 'text-anchor', 'dominant-baseline',
   'viewBox', 'preserveAspectRatio', 'version', 'id',
-  'data-daylight-poster',
+  'data-dayside-poster',
 ]);
 
 const NAMED_ENTITIES = new Set(['amp', 'lt', 'gt', 'quot', 'apos']);

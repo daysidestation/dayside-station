@@ -6,8 +6,8 @@ import { PianoBridgeLifelineRestartAdapter } from './PianoBridgeLifelineRestartA
 test('POSTs /restart on the lifeline with the token header', async () => {
   const calls = [];
   const a = new PianoBridgeLifelineRestartAdapter({
-    lifelineBase: 'http://tablet:8781/', headers: { 'X-Daylight-Token': 'tok' },
-    fetchImpl: async (url, init) => { calls.push([url, init.method, init.headers['X-Daylight-Token']]); return { ok: true, status: 200 }; },
+    lifelineBase: 'http://tablet:8781/', headers: { 'X-Dayside-Token': 'tok' },
+    fetchImpl: async (url, init) => { calls.push([url, init.method, init.headers['X-Dayside-Token']]); return { ok: true, status: 200 }; },
   });
   assert.deepEqual(await a.restart(), { ok: true });
   assert.deepEqual(calls, [['http://tablet:8781/restart', 'POST', 'tok']]);

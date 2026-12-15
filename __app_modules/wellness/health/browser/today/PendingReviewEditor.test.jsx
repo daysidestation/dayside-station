@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 const api = vi.fn();
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: (...args) => api(...args) }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...args) => api(...args) }));
 import { PendingReviewEditor } from "./PendingReviewEditor.jsx";
 const entry = { id: 'shake', version: 'v1', date: '2026-09-04', mealTime: 'afternoon',
   items: [{ id: 'item', label: 'Shake', calories: 160, protein: 30, sodium: 200, grams: null }] };

@@ -2,7 +2,7 @@
   "name": "logging-consistency",
   "description": "Audit codebase for logging quality and consistency",
   "version": "1.0.0",
-  "author": "DaylightStation Team",
+  "author": "DaysideStation Team",
   "parameters": {
     "type": "object",
     "properties": {

@@ -22,7 +22,7 @@ let hydrated = false;
 export function hydrateHealthCache() {
   if (hydration) return hydration;
   const startedAt = performance.now();
-  registration = registerResourcePersistence({ store: createIdbResourceStore('daylight-health-cache', { maxEntries: 100 }), prefixes: HEALTH_CACHE_PREFIXES });
+  registration = registerResourcePersistence({ store: createIdbResourceStore('dayside-health-cache', { maxEntries: 100 }), prefixes: HEALTH_CACHE_PREFIXES });
   hydration = registration.ready
     .catch(() => 0)
     .then(restored => {

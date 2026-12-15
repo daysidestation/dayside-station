@@ -13,25 +13,25 @@ export class KioskSessionAuthority {
     const registered=this.#devices?.[deviceId];
     if(!registered || typeof credential!=='string' || !timingSafeEqual(digest(credential),digest(registered.credential)))throw new AccessDenied('KIOSK_AUTHENTICATION_REQUIRED');
     const now=Math.floor(this.#clock.now()/1000);
-    const token=signToken({sub:deviceId,hid:this.#household,kind:'kiosk',sid:sessionId,keyVersion:digest(registered.credential).toString('hex'),iat:now},this.#secret,{issuer:'daylight-supervision',audience:'daylight-kiosk',algorithm:'HS256',expiresIn:600});
+    const token=signToken({sub:deviceId,hid:this.#household,kind:'kiosk',sid:sessionId,keyVersion:digest(registered.credential).toString('hex'),iat:now},this.#secret,{issuer:'dayside-supervision',audience:'dayside-kiosk',algorithm:'HS256',expiresIn:600});
     return {token,sessionId,expiresAt:(now+600)*1000};
   }
   provision({deviceId}){
     const device=this.#devices[deviceId];if(!device)throw new AccessDenied('KIOSK_TARGET_NOT_AUTHORIZED');
     const now=Math.floor(this.#clock.now()/1000);
-    return signToken({sub:deviceId,hid:this.#household,kind:'kiosk-bootstrap',sid:this.#makeId(),keyVersion:digest(device.credential).toString('hex'),iat:now},this.#secret,{issuer:'daylight-supervision',audience:'daylight-kiosk-provisioning',algorithm:'HS256',expiresIn:2592000});
+    return signToken({sub:deviceId,hid:this.#household,kind:'kiosk-bootstrap',sid:this.#makeId(),keyVersion:digest(device.credential).toString('hex'),iat:now},this.#secret,{issuer:'dayside-supervision',audience:'dayside-kiosk-provisioning',algorithm:'HS256',expiresIn:2592000});
   }
   async renew(request){
-    const token=request.headers?.cookie?.split(';').map(value=>value.trim()).find(value=>value.startsWith('daylight_kiosk_bootstrap='))?.slice('daylight_kiosk_bootstrap='.length);
-    const claims=typeof token==='string'?verifyToken(token,this.#secret,{issuer:'daylight-supervision',audience:'daylight-kiosk-provisioning',algorithms:['HS256'],clockTimestamp:Math.floor(this.#clock.now()/1000)}):null;
+    const token=request.headers?.cookie?.split(';').map(value=>value.trim()).find(value=>value.startsWith('dayside_kiosk_bootstrap='))?.slice('dayside_kiosk_bootstrap='.length);
+    const claims=typeof token==='string'?verifyToken(token,this.#secret,{issuer:'dayside-supervision',audience:'dayside-kiosk-provisioning',algorithms:['HS256'],clockTimestamp:Math.floor(this.#clock.now()/1000)}):null;
     const device=claims && this.#devices[claims.sub];
     if(!device || claims.kind!=='kiosk-bootstrap' || claims.hid!==this.#household || claims.keyVersion!==digest(device.credential).toString('hex'))throw new AccessDenied('KIOSK_AUTHENTICATION_REQUIRED');
     return {...await this.issue({deviceId:claims.sub,credential:device.credential,sessionId:claims.sid}),deviceId:claims.sub};
   }
   async authenticate(request){
-    const cookie=request.headers?.cookie?.split(';').map(value=>value.trim()).find(value=>value.startsWith('daylight_kiosk='))?.slice('daylight_kiosk='.length);
+    const cookie=request.headers?.cookie?.split(';').map(value=>value.trim()).find(value=>value.startsWith('dayside_kiosk='))?.slice('dayside_kiosk='.length);
     const token=request.headers?.['x-kiosk-session']??cookie;
-    const claims=typeof token==='string'?verifyToken(token,this.#secret,{issuer:'daylight-supervision',audience:'daylight-kiosk',algorithms:['HS256'],clockTimestamp:Math.floor(this.#clock.now()/1000)}):null;
+    const claims=typeof token==='string'?verifyToken(token,this.#secret,{issuer:'dayside-supervision',audience:'dayside-kiosk',algorithms:['HS256'],clockTimestamp:Math.floor(this.#clock.now()/1000)}):null;
     const registered=claims && this.#devices?.[claims.sub];
     if(!registered || claims.hid!==this.#household || claims.kind!=='kiosk' || !claims.sid || claims.keyVersion!==digest(registered.credential).toString('hex'))throw new AccessDenied('KIOSK_AUTHENTICATION_REQUIRED');
     return {deviceId:claims.sub,sessionId:claims.sid};

@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, it, expect, beforeEach } from 'vitest';
 import { saveActiveSession, loadActiveSession, clearActiveSession } from "./fitnessSessionPersistence.js";
 
@@ -24,7 +24,7 @@ describe('fitnessSessionPersistence', () => {
   });
 
   it('returns null on corrupt JSON instead of throwing', () => {
-    window.sessionStorage.setItem('daylight.fitness.activeSession', '{not json');
+    window.sessionStorage.setItem('dayside.fitness.activeSession', '{not json');
     expect(loadActiveSession()).toBeNull();
   });
 });

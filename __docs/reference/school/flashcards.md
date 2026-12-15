@@ -60,7 +60,7 @@ every mounted flashcard-deck schema (lexicon decks are expanded first, exactly
 as at runtime), rejects duplicate deck IDs, and verifies all image, audio,
 video, and video-poster assets alongside normal catalog content. A 0-byte
 content asset is missing (error). A `media:` asset resolves under
-`--media-dir <path>/school` (default `$DAYLIGHT_BASE_PATH/media`): an absent
+`--media-dir <path>/school` (default `$DAYSIDE_BASE_PATH/media`): an absent
 file is an error, a 0-byte placeholder is a warning, and `--strict-media`
 turns placeholders into errors. Use `--flashcard-deck-directories <a,b>` with
 `school.mjs certify` when validating a nonstandard deck mount.

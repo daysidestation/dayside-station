@@ -3,8 +3,8 @@
  *
  * POST /api/v1/notifications/actions
  *   { notificationId, actionId, reply?, username?, deviceId?, decision?, proof? } — a press
- *   on a notification action from the DaylightStation Android app or relayed by Home
- *   Assistant. Any other key is a 400. The device is the X-Daylight-Device header's
+ *   on a notification action from the DaysideStation Android app or relayed by Home
+ *   Assistant. Any other key is a 400. The device is the X-Dayside-Device header's
  *   (`fleet:<id>`), else `deviceId`; a body id that disagrees with the header is a 400.
  *   `decision` is what an approval press signed, `{decision: approve|deny, terms?, message?}`
  *   (at most 2 KB as JSON). `proof` is the device-trust proof
@@ -42,7 +42,7 @@ function decisionOf(value) {
 
 /** The pressing device: the header's id, else the body's; both present must agree. */
 function deviceOf(req) {
-  const header = req.get?.('x-daylight-device') ?? null;
+  const header = req.get?.('x-dayside-device') ?? null;
   const body = req.body?.deviceId ?? null;
   if (body !== null && (typeof body !== 'string' || !ID.test(body))) return { ok: false };
   if (header === null) return { ok: true, id: body };

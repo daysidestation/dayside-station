@@ -361,11 +361,11 @@ Avatars are loaded from the media server:
 
 ```javascript
 <img
-  src={DaylightMediaPath(`/static/img/users/${option.profileId}`)}
+  src={DaysideMediaPath(`/static/img/users/${option.profileId}`)}
   alt={`${option.name} avatar`}
   onError={(e) => {
     // Fallback to generic user avatar
-    e.target.src = DaylightMediaPath('/static/img/users/user');
+    e.target.src = DaysideMediaPath('/static/img/users/user');
   }}
 />
 ```

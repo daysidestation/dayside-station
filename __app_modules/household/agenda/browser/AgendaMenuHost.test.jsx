@@ -8,7 +8,7 @@ it('fetches the dated menu with the participant protocol and established auth',a
  const fetcher=vi.fn().mockResolvedValue({ok:true,json:async()=>({id:'agenda:series/plans/p',title:'Dated plan',items:[]})});
  render(<AgendaMenuHost contentId="agenda:series/current" fetcher={fetcher}/>);
  expect(await screen.findByText('Dated plan')).toBeTruthy();
- await waitFor(()=>expect(fetcher).toHaveBeenCalledWith('/api/v1/list/agenda/series/current',expect.objectContaining({headers:expect.objectContaining({'X-Daylight-Participant-Launch-Version':'1',Authorization:'Bearer token'})})));
+ await waitFor(()=>expect(fetcher).toHaveBeenCalledWith('/api/v1/list/agenda/series/current',expect.objectContaining({headers:expect.objectContaining({'X-Dayside-Participant-Launch-Version':'1',Authorization:'Bearer token'})})));
  localStorage.removeItem('ds_token');
 });
 

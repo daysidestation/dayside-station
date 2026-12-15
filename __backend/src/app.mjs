@@ -256,7 +256,7 @@ import { ListConfigCodec } from "../../__capabilities/content-catalog/server/ada
 
 import { AdminImageFileStore } from '#adapters/admin/AdminImageFileStore.mjs';
 import { FetchAdminImageSource } from '#adapters/admin/FetchAdminImageSource.mjs';
-import { DaylightAndroidRemoteAdministrationAdapter } from '#adapters/devices/DaylightAndroidRemoteAdministrationAdapter.mjs';
+import { DaysideAndroidRemoteAdministrationAdapter } from '#adapters/devices/DaysideAndroidRemoteAdministrationAdapter.mjs';
 import { CameraEvents, LessonPositionReporter } from "#apps/events/RealtimePublications.mjs";
 
 import { createCameraRouter } from "../../__app_modules/household/camera/server/api/camera.mjs";
@@ -780,7 +780,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     dir: path.join(configService.getDataDir(), 'system', 'history', 'ai-usage'),
     // Per-writer files: the data tree is Dropbox-synced, and prod + a dev
     // machine appending to one file is the backend.log conflict loop again.
-    source: process.env.DAYLIGHT_ENV || 'docker',
+    source: process.env.DAYSIDE_ENV || 'docker',
     logger: rootLogger.child({ module: 'ai-usage-ledger' }),
   });
   // Agent (Mastra) turns price themselves and append to the same ledger; every
@@ -927,7 +927,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     serves: (deviceId) => configService.getDeviceConfig?.(deviceId)?.content_control?.provider === 'phone-inbox',
     publish: (message) => eventBus.publishAsClient?.(`phone-inbox:${message.deviceId}`, message),
     // A poll, ack or keep report speaks for the phone with its own token (the one its
-    // build holds: household auth `daylight-android`, or content_control.auth_ref). On a
+    // build holds: household auth `dayside-android`, or content_control.auth_ref). On a
     // miss (at most once a minute per device) the token is asked for again: an entry
     // served from Infisical is refreshed there (at most once per 30 s, in the
     // background, so a later request sees it: the phone waits 5 min after a 401, so up
@@ -1804,12 +1804,12 @@ export async function createApp({ server, logger, configPaths, configExists, ena
       approvals: approvalsStateGatesPrincipal,
     },
     // The parent code (six digits from the parent's authenticator) is the
-    // household tablet's: the same TOTP secret, kept in the daylight-android
+    // household tablet's: the same TOTP secret, kept in the dayside-android
     // household auth as placeholders.tablet_totp_secret (Infisical-backed). Read
     // on every check, never logged or returned. A parent is a profile with
     // type owner or a parent role (ProfileParentDirectory).
     parentCode: {
-      loadSecret: (id) => configService.getHouseholdAuth('daylight-android', id)?.placeholders?.tablet_totp_secret ?? null,
+      loadSecret: (id) => configService.getHouseholdAuth('dayside-android', id)?.placeholders?.tablet_totp_secret ?? null,
       listUserIds: (id) => (configService.getHouseholdUsers(id) ?? [])
         .map((u) => (typeof u === 'string' ? u : (u?.username ?? u?.userId ?? u?.id))).filter(Boolean),
       getProfile: (userId) => userService.getProfile(userId),
@@ -1878,9 +1878,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     if(!profile || (profile.household_id??householdId)!==householdId)throw new AccessDenied('PARENT_AUTHENTICATION_REQUIRED');
     return {id:userId,roles:[...(profile.roles??[]),...(profile.type==='owner'?['owner']:[]),...((profile.roles??[]).includes('parent')?['guardian']:[])],authenticatedBy:'household-auth'};
   };
-  // Which backend may write the supervision ledgers (LedgerWriterGate): DAYLIGHT_ENV
+  // Which backend may write the supervision ledgers (LedgerWriterGate): DAYSIDE_ENV
   // raw, so an unset value never passes for the prod container.
-  const ledgerWriterRuntime={environment:process.env.DAYLIGHT_ENV,hostId:hostname(),platform:process.platform,isDocker};
+  const ledgerWriterRuntime={environment:process.env.DAYSIDE_ENV,hostId:hostname(),platform:process.platform,isDocker};
   const parentalSupervision=await createSupervisionRuntime({...ledgerWriterRuntime,notificationService:notificationStack.notificationService,configService,householdId,stateGatesModule,principal:supervisionStateGatesPrincipal,modePrincipal:householdPresenceStateGatesPrincipal,httpClient:axios,
     clock:{now:()=>Date.now()},logger:rootLogger.child({module:'supervision'}),getHaGateway:()=>supervisionHaGateway,getIdentity:()=>supervisionIdentity,
     gamesCatalog:dataService.household.read('gaming/retroarch/catalog'),
@@ -2701,8 +2701,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const _qrDefaultScreen = Object.values(_qrDevices)
     .find(d => d.type === 'barcode-scanner')?.target_screen || null;
   const qrcodeLogger = rootLogger.child({ module: 'qrcode' });
-  const qrcodeInternalBaseUrl = _qrDeviceConfig.daylightHostInternal
-    || _qrDeviceConfig.daylightHost
+  const qrcodeInternalBaseUrl = _qrDeviceConfig.daysideHostInternal
+    || _qrDeviceConfig.daysideHost
     || `http://localhost:${process.env.PORT || 3111}`;
   const generateQRCode = createGenerateQRCode({
     renderer: qrcodeRenderer,
@@ -3002,9 +3002,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
 
   // Device registry domain
   const devicesConfig = configService.getHouseholdDevices(householdId);
-  // daylight_host is the callback URL for this app - derive from app port or device config
+  // dayside_host is the callback URL for this app - derive from app port or device config
   const appPort = configService.getAppPort();
-  const daylightHost = devicesConfig.daylightHost || `http://localhost:${appPort}`;
+  const daysideHost = devicesConfig.daysideHost || `http://localhost:${appPort}`;
   const deviceServices = await createDeviceServices({
     devicesConfig: devicesConfig.devices || {},
     screenAddressResolver,
@@ -3012,7 +3012,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     httpClient: axios,
     wsBus: eventBus,
     remoteExec: homeAutomationAdapters.remoteExecAdapter,
-    daylightHost,
+    daysideHost,
     configService,
     logger: rootLogger.child({ module: 'devices' })
   });
@@ -3043,7 +3043,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     configService,
     eventBus,
     httpClient: axios,
-    daylightHost,
+    daysideHost,
     haGateway: homeAutomationAdapters.haGateway,
     profileFor: (username) => userService.getProfile(username),
     // The household market prices arcade time (prepaid at the bank); sessions
@@ -3378,7 +3378,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     logger: rootLogger.child({ module: 'dispatch-idempotency' })
   });
 
-  // Loads run inside a request context (User-Agent, X-Daylight-Device) so the
+  // Loads run inside a request context (User-Agent, X-Dayside-Device) so the
   // media load recorder can tell a Home Assistant routine from a person, name
   // the routine, record its outcome and stamp the screen's next start.
   // See __docs/reference/media/media-app-technical.md §2.6.
@@ -4245,7 +4245,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   const workIdentityForUser=username=>({username,senderId:String(userIdentityService.resolvePlatformId('telegram',username)),conversationId:telegramIdentityAdapter.resolve('journalist',{username}).conversationIdString});
   const workEvidence=createAuthoredJournalEvidence({loadJournal:createJournalKnowledgeSource({userDirForUser:username=>configService.getUserDir(username)}),identityForUser:workIdentityForUser,timezoneForUser:workTimezone,logger:rootLogger.child({app:'work',module:'journal-evidence'})});
   workRuntime=createWorkRuntime({
-    configuration:workConfiguration,environment:process.env.DAYLIGHT_ENV||'docker',hostId:hostname(),isDocker,dataDir:configService.getDataDir(),
+    configuration:workConfiguration,environment:process.env.DAYSIDE_ENV||'docker',hostId:hostname(),isDocker,dataDir:configService.getDataDir(),
     rootForUser:username=>path.join(configService.getUserDir(username),'work'),activityRootForUser:username=>path.join(configService.getUserDir(username),'lifelog'),userTimezone:workTimezone,clock:Date.now,scheduler:new NodeApplicationScheduler(),
     readCurrent:(username,provider)=>dataService.user.read(`current/${provider}`,username),readHealth:(username,provider)=>dataService.user.read(`current/${provider}-health`,username),readHistory:(username,provider)=>dataService.user.read(`lifelog/${provider}`,username),
     identityForUser:workIdentityForUser,
@@ -4265,7 +4265,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   });
   knowledgeRuntime=createKnowledgeRuntime({
     configuration:configService.getHouseholdAppConfig(householdId,'lifelog')??{},
-    environment:process.env.DAYLIGHT_ENV||'docker',hostId:hostname(),
+    environment:process.env.DAYSIDE_ENV||'docker',hostId:hostname(),
     configService,dataService,userIdentityService,telegramIdentityAdapter,gateway:sharedAiGateway,
     webhookSecret:telegramSecretFor('journalist'),
     scheduler:new NodeApplicationScheduler(),clock:Date.now,send:knowledgeSend,
@@ -4404,7 +4404,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
       decisionGateway: scopedGateway(decisionGateway, { app: 'health' }),
       agentOrchestrator: agentsServices.agentOrchestrator, usageRecorder: agentUsageRecorder,
       logger: rootLogger.child({ module: 'nutrition-cleanup' }), server,
-      journalSource: process.env.DAYLIGHT_ENV || 'docker', usageLedger: aiUsageLedger,
+      journalSource: process.env.DAYSIDE_ENV || 'docker', usageLedger: aiUsageLedger,
       scheduled: enableScheduler && (process.env.NODE_ENV === 'production' || process.env.ENABLE_CRON === 'true') });
   } catch (error) {
     rootLogger.error('nutrition.cleanup.unavailable', { error: error.message });
@@ -5094,13 +5094,13 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     logger: adminApiLogger.child?.({ submodule: 'household' }) || adminApiLogger
   });
   const deviceRemoteAdministrationService = new DeviceRemoteAdministrationService({
-    // Every kiosk runs the DaylightStation Android app; its adapter refuses a
-    // device on any other provider as NOT_DAYLIGHT_ANDROID.
-    gateway: new DaylightAndroidRemoteAdministrationAdapter({
+    // Every kiosk runs the DaysideStation Android app; its adapter refuses a
+    // device on any other provider as NOT_DAYSIDE_ANDROID.
+    gateway: new DaysideAndroidRemoteAdministrationAdapter({
       readDevices: () => adminConfigStore.readDevices(),
       resolveAuth: authRef => configService.getHouseholdAuth(authRef),
       httpClient: axios,
-      logger: adminApiLogger.child?.({ submodule: 'daylight-android-transport' }) || adminApiLogger,
+      logger: adminApiLogger.child?.({ submodule: 'dayside-android-transport' }) || adminApiLogger,
     }),
     // A session is for a household member; the roster is read fresh on each start.
     readHouseholdMembers: () => {
@@ -5157,7 +5157,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   const integrationsQueryService = new IntegrationsQueryService({
     configStore: adminConfigStore,
     // Environment resolved at the composition root (was process.env in the router).
-    environment: process.env.DAYLIGHT_ENV || 'docker',
+    environment: process.env.DAYSIDE_ENV || 'docker',
     logger: adminApiLogger.child?.({ submodule: 'integrations' }) || adminApiLogger
   });
   const listManagementService = new ListManagementService({

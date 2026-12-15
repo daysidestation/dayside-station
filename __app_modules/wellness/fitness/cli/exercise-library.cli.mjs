@@ -29,7 +29,7 @@ import { saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
 
 const ENTRYPOINT = fileURLToPath(import.meta.url);
 
-// `_bootstrap.mjs` reads DAYLIGHT_BASE_PATH from the environment but never loads
+// `_bootstrap.mjs` reads DAYSIDE_BASE_PATH from the environment but never loads
 // the repo's .env, so without this an `npm run exercise:index` dies on "not set"
 // before it reads a single record. Resolved from import.meta.url rather than
 // cwd — the same reason __backend/index.js does it that way — so the npm script
@@ -90,7 +90,7 @@ function pathFlag(value, name) {
  *
  * ConfigService is consulted ONLY for the parts no flag supplied — a fully
  * flagged invocation (the test path, and any one-off run against a staging
- * copy) never initializes it, so it needs neither DAYLIGHT_BASE_PATH nor a
+ * copy) never initializes it, so it needs neither DAYSIDE_BASE_PATH nor a
  * mounted data volume.
  *
  * @param {{flags?: object, needManifest?: boolean}} args

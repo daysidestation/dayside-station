@@ -1,5 +1,5 @@
 // frontend/src/screen-framework/input/adapters/NumpadAdapter.js
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import { translateAction, translateSecondary } from '../actionMap.js';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 
@@ -13,7 +13,7 @@ export class NumpadAdapter {
   constructor(actionBus, { keyboardId, fetchFn } = {}) {
     this.actionBus = actionBus;
     this.keyboardId = keyboardId;
-    this.fetchFn = fetchFn || DaylightAPI;
+    this.fetchFn = fetchFn || DaysideAPI;
     this.keymap = null;
     this.handler = null;
   }

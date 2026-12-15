@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { DaylightAPI, daylightApiResponse } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI, daysideApiResponse } from "../../../../../frontend/src/lib/api.mjs";
 
 export const LIBRARY_PATH = 'api/v1/admin/sheet-music';
 const UPLOAD_PATH = `/${LIBRARY_PATH}/upload`;
@@ -18,7 +18,7 @@ export async function uploadScore({ file, folder, filename }) {
   if (filename) body.append('filename', filename);
   let response;
   try {
-    response = await daylightApiResponse(UPLOAD_PATH, {
+    response = await daysideApiResponse(UPLOAD_PATH, {
       method: 'POST',
       data: body,
     });
@@ -52,7 +52,7 @@ export function useSheetMusicLibrary(logger) {
     // The previous error stays up during a retry so its button can show progress.
     setLoading(true);
     try {
-      const res = await DaylightAPI(LIBRARY_PATH);
+      const res = await DaysideAPI(LIBRARY_PATH);
       if (!alive.current) return;
       setError(null);
       setScores(Array.isArray(res?.scores) ? res.scores : []);

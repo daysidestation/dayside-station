@@ -5,8 +5,8 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 const api = vi.fn();
 const apiText = vi.fn();
 vi.mock('../../../../../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: (...a) => api(...a),
-  DaylightAPIText: (...a) => apiText(...a),
+  DaysideAPI: (...a) => api(...a),
+  DaysideAPIText: (...a) => apiText(...a),
 }));
 
 // Stub the engraver so the notation path doesn't pull in VexFlow/MIDI here — we
@@ -229,7 +229,7 @@ describe('SheetMusic mode', () => {
     const SCORE_ID = 'files:docs/sheet-music/minuet.musicxml';
     const LEARN_PATH = `api/v1/piano/sheet-music/learn?id=${encodeURIComponent(SCORE_ID)}`;
     const deepLink = `/sheetmusic/view/${SCORE_ID}`;
-    // Route the api mock by URL: useScoreImage also calls DaylightAPI (info).
+    // Route the api mock by URL: useScoreImage also calls DaysideAPI (info).
     const routeApi = (learn) => api.mockImplementation((path) => {
       if (path === LEARN_PATH) return learn();
       return Promise.resolve({});

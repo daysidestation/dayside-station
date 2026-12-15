@@ -14,7 +14,7 @@ import { StateGatesEventBusPublisher } from "../../../../__capabilities/state-ga
 describe('State Gates adapters', () => {
   it('maps household YAML into a typed candidate with a semantic digest', async () => {
     const raw = {
-      schema: 'daylight.state-gates-policy/v1', policy_revision: 1,
+      schema: 'dayside.state-gates-policy/v1', policy_revision: 1,
       publishers: { school: {} }, subject_sets: {},
       claim_types: { 'school.done': { schema_version: 1, value: { type: 'boolean' }, subject_kinds: ['learner'], period_kinds: ['local_day'], accepted_publishers: ['school'], visibility: 'subscriber', validity: { max_age: 'P2D' } } },
       gates: { 'school.required': { schema_version: 1, subject_kinds: ['learner'], period_kinds: ['local_day'], expression: { claim: { type: 'school.done', publisher: 'school', subject: '$subject', period: '$period' } } } },
@@ -29,7 +29,7 @@ describe('State Gates adapters', () => {
 
   it('decodes every authored expression form and explicit progress paths', async () => {
     const raw = {
-      schema: 'daylight.state-gates-policy/v1', policy_revision: 1,
+      schema: 'dayside.state-gates-policy/v1', policy_revision: 1,
       publishers: { school: {} },
       subject_sets: { learners: { kind: 'learner', members: ['a', 'b'] } },
       claim_types: {
@@ -86,7 +86,7 @@ describe('State Gates adapters', () => {
     ['P1DT2H', 93_600_000],
   ])('accepts strict non-negative duration form %j', async (maxAge, expected) => {
     const raw = {
-      schema: 'daylight.state-gates-policy/v1', policy_revision: 1,
+      schema: 'dayside.state-gates-policy/v1', policy_revision: 1,
       publishers: {}, subject_sets: {}, gates: {}, entitlements: {},
       claim_types: {
         'school.done': {
@@ -104,7 +104,7 @@ describe('State Gates adapters', () => {
     'rejects invalid duration %j with its authored field path',
     async maxAge => {
       const raw = {
-        schema: 'daylight.state-gates-policy/v1', policy_revision: 1,
+        schema: 'dayside.state-gates-policy/v1', policy_revision: 1,
         publishers: {}, subject_sets: {}, gates: {}, entitlements: {},
         claim_types: {
           'school.done': {
@@ -129,7 +129,7 @@ describe('State Gates adapters', () => {
     const transitions = new YamlStateGatesTransitionRepository({ engine });
     expect(projections).toBeInstanceOf(IStateGatesProjectionRepository);
     expect(transitions).toBeInstanceOf(IStateGatesTransitionRepository);
-    const events = [0, 1].map(ordinal => ({ schema: 'daylight.state-gates-event/v1', transitionId: `t${ordinal}`, householdRevision: 1, ordinal, occurredAt: Date.now(), kind: 'StateObservation', payload: {} }));
+    const events = [0, 1].map(ordinal => ({ schema: 'dayside.state-gates-event/v1', transitionId: `t${ordinal}`, householdRevision: 1, ordinal, occurredAt: Date.now(), kind: 'StateObservation', payload: {} }));
     expect(await projections.commitRevision('home', 0, { householdRevision: 1, activePolicyCandidate: null, assertions: [], evaluations: [], decisions: [] }, events)).toMatchObject({ committed: true });
     expect((await transitions.pending('home'))).toHaveLength(2);
     await transitions.markPublished('home', ['t0', 't1']);
@@ -172,9 +172,9 @@ describe('State Gates adapters', () => {
     const identity = new HttpStateGatesIdentityAdapter();
     expect(identity.actorFromRequest({ user: { sub: 'parent-a', roles: ['parent'] }, roles: ['admin'] }))
       .toEqual({ id: 'parent-a', kind: 'user', roles: ['admin'], authenticatedBy: 'token' });
-    expect(identity.actorFromRequest({ isLocal: true, roles: ['parent'], headers: { 'x-daylight-device': 'forged' } }))
+    expect(identity.actorFromRequest({ isLocal: true, roles: ['parent'], headers: { 'x-dayside-device': 'forged' } }))
       .toEqual({ id: 'trusted-local-network', kind: 'network', roles: ['parent'], authenticatedBy: 'network_trust' });
-    expect(() => identity.actorFromRequest({ headers: { 'x-daylight-device': 'device-a' } }))
+    expect(() => identity.actorFromRequest({ headers: { 'x-dayside-device': 'device-a' } }))
       .toThrowError(expect.objectContaining({ code: 'UNAUTHENTICATED', status: 401 }));
   });
 
@@ -263,7 +263,7 @@ describe('State Gates adapters', () => {
     await publisher.publish([envelope]);
 
     expect(eventBus.publish).toHaveBeenCalledWith('state-gates', {
-      schema: 'daylight.state-gates-event/v1', ...envelope,
+      schema: 'dayside.state-gates-event/v1', ...envelope,
     });
     expect(eventBus.publish.mock.calls[0][1].payload).not.toHaveProperty('previous');
     expect(eventBus.publish.mock.calls[0][1].payload).not.toHaveProperty('assertion');
@@ -277,7 +277,7 @@ describe('State Gates adapters', () => {
       kind: 'StateObservation', payload: { observationKind: 'gate' },
     }]);
     expect(eventBus.broadcast).toHaveBeenCalledWith('state-gates', expect.objectContaining({
-      schema: 'daylight.state-gates-event/v1', transitionId: 't1',
+      schema: 'dayside.state-gates-event/v1', transitionId: 't1',
     }));
     expect(eventBus.publish).not.toHaveBeenCalled();
   });

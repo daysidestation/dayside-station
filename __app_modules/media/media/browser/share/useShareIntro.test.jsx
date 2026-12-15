@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const answers = [];
 vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({
-  daylightApiResponse: vi.fn(async () => {
+  daysideApiResponse: vi.fn(async () => {
     const next = answers.length > 1 ? answers.shift() : answers[0];
     if (next.throws) throw new Error('network down');
     return { ok: next.status === 200, status: next.status, headers: { get: (k) => (k.toLowerCase() === 'retry-after' ? (next.retryAfter ?? null) : null) }, json: async () => next.body };
@@ -198,11 +198,11 @@ describe('a quickstart share in the intro hook', () => {
   // then keeps failing only ends the slow wait for the file, never "gone".
   it('a status route failing after the stream started does not make a playing share gone', async () => {
     cleanup(); // earlier hooks would keep polling
-    const { daylightApiResponse } = await import('../../../../../frontend/src/lib/api.mjs');
+    const { daysideApiResponse } = await import('../../../../../frontend/src/lib/api.mjs');
     const streaming = { id: 's000000000003', state: 'streaming', quickstart: true, fileReady: false, backgroundFetch: 'running', progress: 0.02, provenance: { provider: 'example', logo: '/api/v1/provenance/logo/example', accent: null } };
     let polls = 0;
     // Its own answers: the first poll says streaming, every later one is a 503.
-    daylightApiResponse.mockImplementation(async (path) => {
+    daysideApiResponse.mockImplementation(async (path) => {
       if (!String(path).includes('s000000000003')) return { ok: false, status: 404, json: async () => null };
       polls += 1;
       return polls === 1 ? { ok: true, status: 200, json: async () => streaming } : { ok: false, status: 503, json: async () => null };
@@ -218,8 +218,8 @@ describe('a quickstart share in the intro hook', () => {
       expect(result.current.abandon).toBe(false);
     } finally {
       vi.useRealTimers(); vi.unstubAllGlobals();
-      daylightApiResponse.mockReset();
-      daylightApiResponse.mockImplementation(async () => {
+      daysideApiResponse.mockReset();
+      daysideApiResponse.mockImplementation(async () => {
         const next = answers.length > 1 ? answers.shift() : answers[0];
         if (next.throws) throw new Error('network down');
         return { ok: next.status === 200, status: next.status, json: async () => next.body };
@@ -312,13 +312,13 @@ describe('the intro and the swap, end to end in the hook', () => {
   });
 
   it('stops asking once the background fetch has failed or been cancelled', async () => {
-    const { daylightApiResponse } = await import('../../../../../frontend/src/lib/api.mjs');
-    daylightApiResponse.mockClear();
+    const { daysideApiResponse } = await import('../../../../../frontend/src/lib/api.mjs');
+    daysideApiResponse.mockClear();
     answers.push({ status: 200, body: body({ fileReady: false, backgroundFetch: 'failed' }) });
     const { result } = renderHook(() => useShareIntro({ media: { assetId: 'share:s000000000001' } }));
     await waitFor(() => expect(result.current.status).toBe('ready'));
     await new Promise((r) => setTimeout(r, 400));
-    expect(daylightApiResponse).toHaveBeenCalledTimes(1);
+    expect(daysideApiResponse).toHaveBeenCalledTimes(1);
   });
 
   it('a swap the host refuses is retried, a bounded number of times', async () => {
@@ -382,15 +382,15 @@ describe('an item of a shared playlist (a job created when the queue reaches it)
   afterEach(() => vi.unstubAllGlobals());
 
   it('asks the backend for the item\'s job, holds the request meanwhile, then follows that job like any share', async () => {
-    const { daylightApiResponse } = await import('../../../../../frontend/src/lib/api.mjs');
-    daylightApiResponse.mockClear();
+    const { daysideApiResponse } = await import('../../../../../frontend/src/lib/api.mjs');
+    daysideApiResponse.mockClear();
     answers.push({ status: 200, body: { jobId: 's000000000001', index: 1, count: 3 } }, job('downloading', 0.2), job('ready', 1));
     const { result } = renderHook(() => useShareIntro({ media: { assetId: 'share:pl-0a1b2c3d:1' } }));
     expect(result.current).toMatchObject({ holdRequest: true });          // held from the first render, before any job exists
-    await waitFor(() => expect(daylightApiResponse.mock.calls.length).toBeGreaterThanOrEqual(2));
-    expect(daylightApiResponse.mock.calls[0][0]).toBe('/api/v1/share/playlists/pl-0a1b2c3d/items/1/job');
-    expect(daylightApiResponse.mock.calls[0][1]).toMatchObject({ method: 'POST' });
-    expect(daylightApiResponse.mock.calls[1][0]).toBe('/api/v1/share/jobs/s000000000001');
+    await waitFor(() => expect(daysideApiResponse.mock.calls.length).toBeGreaterThanOrEqual(2));
+    expect(daysideApiResponse.mock.calls[0][0]).toBe('/api/v1/share/playlists/pl-0a1b2c3d/items/1/job');
+    expect(daysideApiResponse.mock.calls[0][1]).toMatchObject({ method: 'POST' });
+    expect(daysideApiResponse.mock.calls[1][0]).toBe('/api/v1/share/jobs/s000000000001');
     await waitFor(() => expect(result.current).toBeNull(), { timeout: 4000 });   // a later item of the share, ready: it plays at once (no ceremony, no intro)
   }, 8000);
 
@@ -406,8 +406,8 @@ describe('a playlist item whose job cannot be created', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('a 404 (the playlist is gone after a restart) shows ONE failed scene, then abandons the QUEUE (not item by item); later items do not ask again', async () => {
-    const { daylightApiResponse } = await import('../../../../../frontend/src/lib/api.mjs');
-    daylightApiResponse.mockClear();
+    const { daysideApiResponse } = await import('../../../../../frontend/src/lib/api.mjs');
+    daysideApiResponse.mockClear();
     answerSeq({ status: 404, body: { state: 'gone' } });
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
@@ -417,14 +417,14 @@ describe('a playlist item whose job cannot be created', () => {
       expect(first.result.current.abandon).toBe(false);                     // the scene is shown first
       await vi.advanceTimersByTimeAsync(SHARE_FAILED_SHOW_MS + 50);
       await waitFor(() => expect(first.result.current.abandon).toBe('queue'));
-      const asked = daylightApiResponse.mock.calls.length;
+      const asked = daysideApiResponse.mock.calls.length;
       // an item of the same queue that still mounts: no new ask, and it too says "the queue", after the scene, never at once
       const second = renderHook(() => useShareIntro({ media: { assetId: 'share:pl-0a1b2c3d:2' } }));
       await waitFor(() => expect(second.result.current.status).toBe('none'));
       expect(second.result.current.abandon).toBe(false);
       await vi.advanceTimersByTimeAsync(SHARE_FAILED_SHOW_MS + 50);
       await waitFor(() => expect(second.result.current.abandon).toBe('queue'));
-      expect(daylightApiResponse.mock.calls.length).toBe(asked);
+      expect(daysideApiResponse.mock.calls.length).toBe(asked);
     } finally { vi.useRealTimers(); }
   });
 
@@ -441,8 +441,8 @@ describe('a playlist item whose job cannot be created', () => {
   });
 
   it('a 429 waits as long as Retry-After says WITHOUT spending the give-up time', async () => {
-    const { daylightApiResponse } = await import('../../../../../frontend/src/lib/api.mjs');
-    daylightApiResponse.mockClear();
+    const { daysideApiResponse } = await import('../../../../../frontend/src/lib/api.mjs');
+    daysideApiResponse.mockClear();
     answerSeq({ status: 429, body: {}, retryAfter: '30' }, { status: 200, body: { jobId: 's000000000001', index: 1, count: 3 } }, job('ready', 1));
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
@@ -450,7 +450,7 @@ describe('a playlist item whose job cannot be created', () => {
       await vi.advanceTimersByTimeAsync(SHARE_FAILING_GIVE_UP_MS - 5_000);   // more than one 429 wait inside the give-up window
       expect(result.current.status).not.toBe('none');                        // not given up
       await vi.advanceTimersByTimeAsync(40_000);
-      await waitFor(() => expect(daylightApiResponse.mock.calls.length).toBeGreaterThanOrEqual(2));
+      await waitFor(() => expect(daysideApiResponse.mock.calls.length).toBeGreaterThanOrEqual(2));
       await waitFor(() => expect(result.current).toBeNull());   // a later item of the share, ready: it plays at once (no ceremony, no intro)
     } finally { vi.useRealTimers(); }
   });
@@ -506,12 +506,12 @@ describe('a share under the video\'s own id (the item\'s share metadata, not a s
   const video = (share) => ({ media: { assetId: 'example:abc', share } });
 
   it('keys on currentItem.share.jobId: holds and follows that job', async () => {
-    const { daylightApiResponse } = await import('../../../../../frontend/src/lib/api.mjs');
-    daylightApiResponse.mockClear();
+    const { daysideApiResponse } = await import('../../../../../frontend/src/lib/api.mjs');
+    daysideApiResponse.mockClear();
     answerSeq(job('downloading', 0.4), job('ready', 1));
     const { result } = renderHook(() => useShareIntro(video({ jobId: 's000000000001', playlist: null })));
     expect(result.current).toMatchObject({ holdRequest: true, hold: { kind: 'share', jobId: 's000000000001' } });
-    expect(daylightApiResponse.mock.calls[0][0]).toBe('/api/v1/share/jobs/s000000000001');
+    expect(daysideApiResponse.mock.calls[0][0]).toBe('/api/v1/share/jobs/s000000000001');
     await waitFor(() => expect(result.current.holdRequest).toBe(false), { timeout: 3000 });
   });
 
@@ -545,27 +545,27 @@ describe('a share under the video\'s own id (the item\'s share metadata, not a s
   });
 
   it('a playlist item asks its job just in time with the session\'s share (playlist id and index), then follows it', async () => {
-    const { daylightApiResponse } = await import('../../../../../frontend/src/lib/api.mjs');
-    daylightApiResponse.mockClear();
+    const { daysideApiResponse } = await import('../../../../../frontend/src/lib/api.mjs');
+    daysideApiResponse.mockClear();
     answerSeq({ status: 200, body: { jobId: 's000000000001', index: 2, count: 3 } }, job('ready', 1));
     const { result } = renderHook(() => useShareIntro({ media: { assetId: 'example:v3', share: { jobId: null, playlist: { id: 'pl-0a1b2c3d', index: 2 } } } }));
     expect(result.current).toMatchObject({ holdRequest: true });
-    await waitFor(() => expect(daylightApiResponse.mock.calls.length).toBeGreaterThanOrEqual(2));
-    expect(daylightApiResponse.mock.calls[0][0]).toBe('/api/v1/share/playlists/pl-0a1b2c3d/items/2/job?contentId=example%3Av3');   // found by its video, the index a hint
-    expect(daylightApiResponse.mock.calls[1][0]).toBe('/api/v1/share/jobs/s000000000001');
+    await waitFor(() => expect(daysideApiResponse.mock.calls.length).toBeGreaterThanOrEqual(2));
+    expect(daysideApiResponse.mock.calls[0][0]).toBe('/api/v1/share/playlists/pl-0a1b2c3d/items/2/job?contentId=example%3Av3');   // found by its video, the index a hint
+    expect(daysideApiResponse.mock.calls[1][0]).toBe('/api/v1/share/jobs/s000000000001');
     await waitFor(() => expect(result.current).toBeNull(), { timeout: 4000 });   // a later item of the share, ready: it plays at once (no ceremony, no intro)
   });
 
   it('a playlist the backend lost (a restart): the item and the rest of the queue play as themselves, no abandon', async () => {
-    const { daylightApiResponse } = await import('../../../../../frontend/src/lib/api.mjs');
-    daylightApiResponse.mockClear();
+    const { daysideApiResponse } = await import('../../../../../frontend/src/lib/api.mjs');
+    daysideApiResponse.mockClear();
     answerSeq({ status: 404, body: { state: 'gone' } });
     const first = renderHook(() => useShareIntro({ media: { assetId: 'example:v2', share: { jobId: null, playlist: { id: 'pl-0a1b2c3d', index: 1 } } } }));
     await waitFor(() => expect(first.result.current).toBeNull());
-    const asked = daylightApiResponse.mock.calls.length;
+    const asked = daysideApiResponse.mock.calls.length;
     const next = renderHook(() => useShareIntro({ media: { assetId: 'example:v3', share: { jobId: null, playlist: { id: 'pl-0a1b2c3d', index: 2 } } } }));
     expect(next.result.current).toBeNull();                       // no hold: Next plays the next item at once
-    expect(daylightApiResponse.mock.calls.length).toBe(asked);   // and does not ask again
+    expect(daysideApiResponse.mock.calls.length).toBe(asked);   // and does not ask again
   });
 
   it('the file swap asks with the job and the item\'s own id; the host matches it by currentItem.share', async () => {

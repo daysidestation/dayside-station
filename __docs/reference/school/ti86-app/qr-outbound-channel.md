@@ -8,7 +8,7 @@ program rendered a camera-readable Version 1/M QR code on the calculator's
 the permanent ESP relay exists.
 
 ```
-TI-86 quiz result → QR on LCD → phone/camera scan → DaylightStation import
+TI-86 quiz result → QR on LCD → phone/camera scan → DaysideStation import
 ```
 
 This establishes a durable transport option, not merely a visual test. It is the

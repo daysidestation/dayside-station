@@ -64,7 +64,7 @@ try {
     const wrapper = path.join(firmwareDir, 'tools', 'espota-stdin.py');
     chmodSync(image, 0o600);
     if (via) {
-      remoteDir = `/tmp/daylight-rfid2-ota-${randomBytes(8).toString('hex')}`;
+      remoteDir = `/tmp/dayside-rfid2-ota-${randomBytes(8).toString('hex')}`;
       run('ssh', [via, 'mkdir', '-m', '700', remoteDir]);
       remoteCreated = true;
       run('scp', [image, uploader, wrapper, `${via}:${remoteDir}/`]);

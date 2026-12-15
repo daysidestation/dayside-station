@@ -2,7 +2,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { AndroidExcursionGuard } from './AndroidExcursionGuard.mjs';
 
-const KIOSK = 'daylight-android';
+const KIOSK = 'dayside-android';
 const SETTINGS = 'com.android.tv.settings';
 const PAIRING = { package: SETTINGS, activity: '.accessories.AddAccessoryActivity' };
 const POLICIES = { [SETTINGS]: { allow: ['.accessories.'], maxMs: 60_000 } };

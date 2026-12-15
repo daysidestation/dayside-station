@@ -28,7 +28,7 @@ export function recordHouseholdRequests(page, pattern = /\/api\/v1\/media\/(hous
     if (!pattern.test(url.pathname)) return;
     let body = null;
     if (request.method() !== 'GET') { try { body = request.postDataJSON(); } catch { body = null; } }
-    requests.push({ method: request.method(), path: url.pathname, query: Object.fromEntries(url.searchParams), body, device: request.headers()['x-daylight-device'] ?? null });
+    requests.push({ method: request.method(), path: url.pathname, query: Object.fromEntries(url.searchParams), body, device: request.headers()['x-dayside-device'] ?? null });
   });
   return requests;
 }
@@ -38,7 +38,7 @@ export async function captureProgressLogs(page) {
   const logs = [];
   await page.route('**/api/v1/play/log', async (route) => {
     const request = route.request();
-    logs.push({ body: request.postDataJSON(), device: request.headers()['x-daylight-device'] ?? null });
+    logs.push({ body: request.postDataJSON(), device: request.headers()['x-dayside-device'] ?? null });
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true }) });
   });
   return logs;

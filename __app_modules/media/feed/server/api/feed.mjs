@@ -273,7 +273,7 @@ export function createFeedRouter(config) {
   router.get('/data/export', asyncHandler(async (req, res) => {
     if (!feedStateService) return res.status(503).json({ error: 'Feed export unavailable' });
     const date = new Date().toISOString().slice(0, 10);
-    res.setHeader('Content-Disposition', `attachment; filename="daylight-feed-${date}.json"`);
+    res.setHeader('Content-Disposition', `attachment; filename="dayside-feed-${date}.json"`);
     res.json(feedStateService.exportData(getUsername(req)));
   }));
 

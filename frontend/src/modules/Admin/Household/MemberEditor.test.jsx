@@ -6,7 +6,7 @@ import { UnsavedGuardProvider } from '../shared/UnsavedGuardContext.jsx';
 import { useUnsavedGuardRegistry } from '../shared/useUnsavedGuardRegistry.js';
 
 vi.mock('../../../lib/api.mjs', () => ({
-  DaylightAPI: vi.fn().mockResolvedValue({
+  DaysideAPI: vi.fn().mockResolvedValue({
     member: {
       username: 'test-user',
       display_name: 'Test User',

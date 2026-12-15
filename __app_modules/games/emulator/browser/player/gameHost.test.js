@@ -1,7 +1,7 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: vi.fn(), DaylightMediaPath: (p) => `/media${p}` }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: vi.fn(), DaysideMediaPath: (p) => `/media${p}` }));
 vi.mock("../../../../../frontend/src/lib/logging/Logger.js", () => ({ default: () => ({ child: () => ({ info(){}, debug(){}, warn(){}, error(){} }) }) }));
 
 import { standaloneGameHost, resolveGameHost, deviceIdFromLocation, defaultPersonCard, DEFAULT_SURFACE, fleetRequestDevice, createMeteredStandaloneGate } from "./gameHost.js";

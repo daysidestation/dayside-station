@@ -14,7 +14,7 @@ export const CAR_REPLY_ACTION = 'CAR_REPLY';
 export const CAR_SATELLITE_ID = 'car';
 const MAX_REPLY = 500;
 const MAX_SPOKEN = 240;
-const CAR_TAG = 'car:daylight';
+const CAR_TAG = 'car:dayside';
 
 // The car hears it: one or two plain sentences.
 const CAR_INSTRUCTION = 'You are answering by voice to someone driving. Answer in one or two short '
@@ -105,7 +105,7 @@ export class AnswerCarReply {
         category: 'household_alert',
         urgency: 'high',
         recipient: { username, deviceId },
-        presentation: { tag: CAR_TAG, importance: 'high', channel: 'Daylight' },
+        presentation: { tag: CAR_TAG, importance: 'high', channel: 'Dayside' },
         car: { mode: 'speak', spoken: text },
         dedupeKey: `car-answer:${deviceId}:${this.#clock.nowMs()}`,
         metadata: { username, deliveryRequired: 'push', source: 'car-reply' },

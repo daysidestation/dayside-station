@@ -10,7 +10,7 @@
  *   run   --config <file> [--day D]             sync, deck, then notes for one day
  *
  * Writes (archive files, teacher notes) need --apply; without it nothing is
- * written and the plan is printed. --base defaults to DAYLIGHT_BASE_PATH; the
+ * written and the plan is printed. --base defaults to DAYSIDE_BASE_PATH; the
  * config's paths are relative to it.
  */
 import fs from 'node:fs';
@@ -31,8 +31,8 @@ const dump = (value) => yaml.dump(value, { noRefs: true, lineWidth: -1 });
 
 const command = positionals[0];
 if (!['sync', 'deck', 'notes', 'run'].includes(command) || !values.config) fail('Usage: class-board sync|deck|notes|run --config <file> [--base <dir>] [--from D --to D | --day D] [--apply]');
-const base = values.base ?? process.env.DAYLIGHT_BASE_PATH;
-if (!base) fail('class-board: pass --base or set DAYLIGHT_BASE_PATH');
+const base = values.base ?? process.env.DAYSIDE_BASE_PATH;
+if (!base) fail('class-board: pass --base or set DAYSIDE_BASE_PATH');
 const config = yaml.load(fs.readFileSync(path.resolve(base, values.config), 'utf8'));
 if (config?.schema !== 'school.class-board/v1') fail(`class-board: ${values.config} is not a school.class-board/v1 config`);
 for (const key of ['learner', 'timezone', 'calendar', 'archive', 'source', 'parse', 'notes']) if (!config[key]) fail(`class-board config: ${key} is required`);

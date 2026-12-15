@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, renderHook, cleanup } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: vi.fn() }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: vi.fn() }));
 
 import { applyFrozenOrder, orderSnapshot, useFlipMoves, FLIP_CLASS } from "./sectionOrder.js";
 import { LogTable } from "./LogTable.jsx";

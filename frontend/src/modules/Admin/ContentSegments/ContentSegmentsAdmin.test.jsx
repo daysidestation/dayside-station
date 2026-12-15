@@ -17,7 +17,7 @@ const FOLDERS = { folders: [
   { folder: 'sibelius', recordings: [{ file: 'symphony-5.yml', title: 'Symphony No. 5', contentId: 'plex:1', segments: 3, confidence: { verified: 3, derived: 0, guessed: 0, other: 0 }, readOnly: 'work missing' }] },
 ] };
 vi.mock('../../../lib/api.mjs', () => ({
-  DaylightAPI: async (path, body, method = 'GET') => {
+  DaysideAPI: async (path, body, method = 'GET') => {
     calls.push({ path, body, method });
     if (path.includes('/folders')) return FOLDERS;
     if (path.includes('/peaks')) return { state: 'pending' };

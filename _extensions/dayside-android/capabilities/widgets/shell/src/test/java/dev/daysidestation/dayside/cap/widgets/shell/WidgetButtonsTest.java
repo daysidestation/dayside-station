@@ -1,0 +1,39 @@
+package dev.daysidestation.dayside.cap.widgets.shell;
+
+import static org.junit.Assert.*;
+
+import org.junit.Test;
+
+import java.util.List;
+
+public class WidgetButtonsTest {
+    @Test public void oneButtonPerAssignedSlotInOrder() {
+        List<WidgetButtons.Button> b = WidgetButtons.of(
+                new String[] { "New memo", "", "Feed", "" },
+                new String[] { "dayside://action/memo#k=a", "", "dayside://action/feed#k=a", "" });
+        assertEquals(2, b.size());
+        assertEquals(1, b.get(0).slot);
+        assertEquals("New memo", b.get(0).label);
+        assertEquals("dayside://action/memo#k=a", b.get(0).link);
+        assertEquals(3, b.get(1).slot);
+    }
+
+    @Test public void anEmptyCacheIsOneButtonThatOpensTheApp() {
+        List<WidgetButtons.Button> b = WidgetButtons.of(new String[] { "", "", "", "" }, new String[] { "", "", "", "" });
+        assertEquals(1, b.size());
+        assertEquals(1, b.get(0).slot);
+        assertEquals("Open", b.get(0).label);
+        assertEquals("no link: the provider opens the app's own launcher activity", "", b.get(0).link);
+    }
+
+    @Test public void aSlotWithALinkButNoLabelStillGetsAName() {
+        assertEquals("Action 1", WidgetButtons.of(new String[] { "", "", "", "" },
+                new String[] { "dayside://action/x", "", "", "" }).get(0).label);
+    }
+
+    @Test public void aLabelWithNoLinkIsNotAButton() {
+        List<WidgetButtons.Button> b = WidgetButtons.of(new String[] { "Stale", "", "", "" }, new String[] { "", "", "", "" });
+        assertEquals("Open", b.get(0).label);
+        assertEquals("", b.get(0).link);
+    }
+}

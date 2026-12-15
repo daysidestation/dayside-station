@@ -2,7 +2,7 @@
   "name": "audit",
   "description": "Scan codebase for coding standards and DDD violations",
   "version": "1.0.0",
-  "author": "DaylightStation Team",
+  "author": "DaysideStation Team",
   "parameters": {
     "type": "object",
     "properties": {

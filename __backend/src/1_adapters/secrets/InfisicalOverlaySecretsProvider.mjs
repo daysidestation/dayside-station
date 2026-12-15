@@ -12,7 +12,7 @@ import { ISecretsProvider } from '#system/secrets/ISecretsProvider.mjs';
  * YAML under household/auth/ stays the fallback.
  *
  * Mapping (system config `secrets.infisical.householdAuth`):
- *   daylight-android: { path: /home/daylight-android, secret: DAYLIGHT_ANDROID_PRIVATE, format: yaml }
+ *   dayside-android: { path: /home/dayside-android, secret: DAYSIDE_ANDROID_PRIVATE, format: yaml }
  *
  * Logs carry names, counts and top-level keys. Never a value, and never a
  * parser message (a js-yaml error quotes the offending source line).

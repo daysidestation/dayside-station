@@ -12,7 +12,7 @@ import { makeFakeEl } from '../../../../../__capabilities/playback/browser/playe
 import { applyCommandEnvelope } from '../externalControl/commandHandler.js';
 import mediaLog from "../logging/mediaLog.js";
 
-vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: vi.fn().mockResolvedValue({ state: 'unreadable', steps: [] }) }));
+vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn().mockResolvedValue({ state: 'unreadable', steps: [] }) }));
 
 vi.mock("../logging/mediaLog.js", () => {
   const stub = new Proxy({}, { get: (t, k) => (t[k] ??= vi.fn()) });

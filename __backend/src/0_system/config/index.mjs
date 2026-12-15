@@ -67,8 +67,8 @@ export async function createConfigService(dataDir, { secretsProviderFactory } = 
  * @param {ConfigService} svc - Initialized ConfigService instance
  */
 function setEnvPaths(svc) {
-  process.env.DAYLIGHT_DATA_PATH = svc.getDataDir();
-  process.env.DAYLIGHT_MEDIA_PATH = svc.getMediaDir();
+  process.env.DAYSIDE_DATA_PATH = svc.getDataDir();
+  process.env.DAYSIDE_MEDIA_PATH = svc.getMediaDir();
 }
 
 /**

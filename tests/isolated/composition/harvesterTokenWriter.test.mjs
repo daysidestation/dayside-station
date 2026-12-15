@@ -17,11 +17,11 @@ const logger = { debug() {}, info() {}, warn() {}, error() {}, child() { return 
 const baseIo = { userLoadFile: vi.fn(), userSaveFile: vi.fn(), userSaveFileDirect: vi.fn() };
 
 describe('createHarvesterServices token writer', () => {
-  const saved = process.env.DAYLIGHT_TOKEN_WRITER;
-  beforeEach(() => { process.env.DAYLIGHT_TOKEN_WRITER = 'true'; });
+  const saved = process.env.DAYSIDE_TOKEN_WRITER;
+  beforeEach(() => { process.env.DAYSIDE_TOKEN_WRITER = 'true'; });
   afterEach(() => {
-    if (saved === undefined) delete process.env.DAYLIGHT_TOKEN_WRITER;
-    else process.env.DAYLIGHT_TOKEN_WRITER = saved;
+    if (saved === undefined) delete process.env.DAYSIDE_TOKEN_WRITER;
+    else process.env.DAYSIDE_TOKEN_WRITER = saved;
   });
 
   it('allows refresh when the auth store can persist the rotated token', () => {
@@ -44,7 +44,7 @@ describe('createHarvesterServices token writer', () => {
   });
 
   it('refuses refresh outside the container without the opt-in', () => {
-    delete process.env.DAYLIGHT_TOKEN_WRITER;
+    delete process.env.DAYSIDE_TOKEN_WRITER;
     const services = createHarvesterServices({
       io: { ...baseIo, userLoadAuth: vi.fn(), userSaveAuth: vi.fn() }, configService, logger,
     });

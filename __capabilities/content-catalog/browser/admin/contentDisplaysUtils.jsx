@@ -41,7 +41,7 @@ const TYPE_ICONS = {
   photo: IconPhoto,
   playlist: IconPlaylist,
   book: IconBook,
-  // Custom types for DaylightStation
+  // Custom types for DaysideStation
   watchlist: IconList,
   program: IconList,
   menu: IconList,
@@ -128,7 +128,7 @@ export const TYPE_LABELS = {
   playlist: 'Playlist',
   book: 'Book',
   clip: 'Clip',
-  // Custom types for DaylightStation
+  // Custom types for DaysideStation
   watchlist: 'Watchlist',
   program: 'Program',
   menu: 'Menu',

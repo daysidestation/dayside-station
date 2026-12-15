@@ -10,7 +10,7 @@ import appConfigFn from '../../../frontend/vite.config.js';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '../../..');
 const PORT = Number(process.env.HARNESS_PORT || 5198);
-const MEDIA_IMG = process.env.MEDIA_IMG_DIR || (process.env.DAYLIGHT_BASE_PATH ? path.join(process.env.DAYLIGHT_BASE_PATH, 'media/img') : null);
+const MEDIA_IMG = process.env.MEDIA_IMG_DIR || (process.env.DAYSIDE_BASE_PATH ? path.join(process.env.DAYSIDE_BASE_PATH, 'media/img') : null);
 
 const piano = path.join(here, 'stubs/piano.jsx');
 const STUBBED = ['usePianoSoundBundle.js', 'usePianoPreset.js', 'PianoConfig.jsx', 'usePianoSound.js', 'usePianoMix.js', 'PianoMidiContext.jsx', 'usePianoConnection.js', 'usePianoScreenOff.js', 'useScreenControl.js', 'useBridgeMidiTap.js'];

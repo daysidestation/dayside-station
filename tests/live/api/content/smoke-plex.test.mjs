@@ -23,7 +23,7 @@ describe('Plex connectivity', () => {
   });
 
   it('has a Plex URL configured', () => {
-    expect(plexUrl, 'Plex URL missing: no services.yml entry for this DAYLIGHT_ENV, no household auth url, no PLEX_URL').toBeTruthy();
+    expect(plexUrl, 'Plex URL missing: no services.yml entry for this DAYSIDE_ENV, no household auth url, no PLEX_URL').toBeTruthy();
   });
 
   it('has a Plex token configured', () => {

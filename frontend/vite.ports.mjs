@@ -42,7 +42,7 @@ function defaultReadYaml(filePath) {
  *
  * @param {object} [opts]
  * @param {string} [opts.dataPath] - resolved data directory (system/config lives under it)
- * @param {string} [opts.envName] - DAYLIGHT_ENV
+ * @param {string} [opts.envName] - DAYSIDE_ENV
  * @param {(p: string) => boolean} [opts.exists] - injectable for tests
  * @param {(p: string) => object|null} [opts.readYaml] - injectable for tests
  * @returns {{ app: number, backend: number, usedDefault: boolean }}
@@ -88,8 +88,8 @@ export default resolvePorts;
  * Get the data path from environment
  */
 export function getDataPath() {
-  const basePath = process.env.DAYLIGHT_BASE_PATH;
-  const dataPath = process.env.DAYLIGHT_DATA_PATH;
+  const basePath = process.env.DAYSIDE_BASE_PATH;
+  const dataPath = process.env.DAYSIDE_DATA_PATH;
 
   if (dataPath) return dataPath;
   if (basePath) return path.join(basePath, 'data');
@@ -100,7 +100,7 @@ export function getDataPath() {
 
   if (fs.existsSync(envPath)) {
     const envContent = fs.readFileSync(envPath, 'utf8');
-    const match = envContent.match(/DAYLIGHT_BASE_PATH=(.+)/);
+    const match = envContent.match(/DAYSIDE_BASE_PATH=(.+)/);
     if (match) {
       return path.join(match[1].trim(), 'data');
     }
@@ -113,7 +113,7 @@ export function getDataPath() {
  * Get the environment name
  */
 function getEnvName() {
-  if (process.env.DAYLIGHT_ENV) return process.env.DAYLIGHT_ENV;
+  if (process.env.DAYSIDE_ENV) return process.env.DAYSIDE_ENV;
 
   // Fallback: try to find .env in project root
   const projectRoot = process.cwd();
@@ -121,7 +121,7 @@ function getEnvName() {
 
   if (fs.existsSync(envPath)) {
     const envContent = fs.readFileSync(envPath, 'utf8');
-    const match = envContent.match(/DAYLIGHT_ENV=(.+)/);
+    const match = envContent.match(/DAYSIDE_ENV=(.+)/);
     if (match) {
       return match[1].trim();
     }

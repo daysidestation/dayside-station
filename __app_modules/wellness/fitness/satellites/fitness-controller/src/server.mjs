@@ -44,7 +44,7 @@ const FINGERPRINT_SIM_ACTIVE = ['auto-match', 'auto-deny', 'interactive'].includ
 // subcommand). Both overridable via env for non-standard deployments.
 const FINGERPRINT_HELPER = process.env.FINGERPRINT_HELPER
   || fileURLToPath(new URL("./fingerprint_helper.py", import.meta.url));
-const FINGERPRINT_STORE = process.env.FINGERPRINT_STORE || '/var/lib/daylight-unlock';
+const FINGERPRINT_STORE = process.env.FINGERPRINT_STORE || '/var/lib/dayside-unlock';
 
 // Spawn the python helper with a subcommand and resolve its single stdout JSON
 // object. Progress/prompts arrive on stderr; pass `onStderr` to stream them
@@ -144,8 +144,8 @@ const continuousScan = createContinuousScanLoop({
   logger: console,
 });
 
-const DAYLIGHT_HOST = process.env.DAYLIGHT_HOST || 'localhost';
-const DAYLIGHT_PORT = process.env.DAYLIGHT_PORT || 3112;
+const DAYSIDE_HOST = process.env.DAYSIDE_HOST || 'localhost';
+const DAYSIDE_PORT = process.env.DAYSIDE_PORT || 3112;
 const SERIAL_DEVICE = process.env.SERIAL_DEVICE || '/dev/ttyUSB0';
 const TV_ON_COMMAND = process.env.TV_ON_COMMAND || '01 30 41 30 41 30 43 02 43 32 30 33 44 36 30 30 30 31 03 73 0D';
 const TV_OFF_COMMAND = process.env.TV_OFF_COMMAND || '01 30 41 30 41 30 43 02 43 32 30 33 44 36 30 30 30 34 03 76 0D';
@@ -449,7 +449,7 @@ async function handleWebSocketMessage(data) {
       }
 }
 
-const websocketUrl = `${DAYLIGHT_PORT == 443 ? 'wss' : 'ws'}://${DAYLIGHT_HOST}:${DAYLIGHT_PORT}/ws`;
+const websocketUrl = `${DAYSIDE_PORT == 443 ? 'wss' : 'ws'}://${DAYSIDE_HOST}:${DAYSIDE_PORT}/ws`;
 const websocketSupervisor = createWebSocketSupervisor({
   url: websocketUrl,
   createSocket: (url) => new WebSocket(url),
@@ -505,7 +505,7 @@ app.get('/status', (req, res) => {
     ble: bleManager.getStatus(),
     websocket: {
       ...websocketSupervisor.getStatus(),
-      url: `${DAYLIGHT_PORT == 443 ? 'wss' : 'ws'}://${DAYLIGHT_HOST}:${DAYLIGHT_PORT}/ws`
+      url: `${DAYSIDE_PORT == 443 ? 'wss' : 'ws'}://${DAYSIDE_HOST}:${DAYSIDE_PORT}/ws`
     },
     tv_control: {
       device: SERIAL_DEVICE,
@@ -679,7 +679,7 @@ process.on('SIGTERM', async () => {
 // Startup sequence
 async function startServer() {
   console.log('🚀 Starting Fitness Controller Server...');
-  console.log(`📡 DaylightStation WebSocket: ${DAYLIGHT_PORT == 443 ? 'wss' : 'ws'}://${DAYLIGHT_HOST}:${DAYLIGHT_PORT}/ws`);
+  console.log(`📡 DaysideStation WebSocket: ${DAYSIDE_PORT == 443 ? 'wss' : 'ws'}://${DAYSIDE_HOST}:${DAYSIDE_PORT}/ws`);
   console.log(`📺 TV Control Device: ${SERIAL_DEVICE}`);
   
   // Initialize ANT+ first
@@ -693,11 +693,11 @@ async function startServer() {
     // Continue without ANT+ - server can still handle other functions
   }
   
-  // Fetch the DaylightStation fitness config: BLE devices to monitor and BLE HR users
+  // Fetch the DaysideStation fitness config: BLE devices to monitor and BLE HR users
   let fitnessConfig = null;
   try {
-    const protocol = DAYLIGHT_PORT == 443 ? 'https' : 'http';
-    const configUrl = `${protocol}://${DAYLIGHT_HOST}:${DAYLIGHT_PORT}/api/v1/fitness`;
+    const protocol = DAYSIDE_PORT == 443 ? 'https' : 'http';
+    const configUrl = `${protocol}://${DAYSIDE_HOST}:${DAYSIDE_PORT}/api/v1/fitness`;
     const res = await fetch(configUrl, { signal: AbortSignal.timeout(10_000) });
     fitnessConfig = await res.json();
   } catch (error) {
@@ -729,7 +729,7 @@ async function startServer() {
     }
   }
 
-  // Connect to DaylightStation WebSocket
+  // Connect to DaysideStation WebSocket
   websocketSupervisor.start();
   dataPathTimer = setInterval(() => {
     // Diagnostic traffic never enters broadcastFitnessData or carries source:fitness.
@@ -754,7 +754,7 @@ async function startServer() {
   // specs fetched from the app.
   const gattReports = new BluezGattReportSource();
   remoteDecoders = startDecoderRefresh({
-    url: `${DAYLIGHT_PORT == 443 ? 'https' : 'http'}://${DAYLIGHT_HOST}:${DAYLIGHT_PORT}/api/v1/emulator/input/report-decoders`,
+    url: `${DAYSIDE_PORT == 443 ? 'https' : 'http'}://${DAYSIDE_HOST}:${DAYSIDE_PORT}/api/v1/emulator/input/report-decoders`,
     apply: (entries) => {
       const n = gattReports.setDecoders(entries);
       console.log(`🎛️ remote report decoders loaded: ${n}`);

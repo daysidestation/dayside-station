@@ -30,9 +30,9 @@ vi.mock('#frontend/lib/logging/Logger.js', () => ({
   })
 }));
 
-// Mock DaylightAPI to prevent network calls
+// Mock DaysideAPI to prevent network calls
 vi.mock('#frontend/lib/api.mjs', () => ({
-  DaylightAPI: {
+  DaysideAPI: {
     postFitnessSession: vi.fn().mockResolvedValue({ success: true }),
     postSessionSnapshot: vi.fn().mockResolvedValue({ success: true })
   }

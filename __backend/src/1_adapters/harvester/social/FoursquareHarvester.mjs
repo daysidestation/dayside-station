@@ -256,7 +256,7 @@ export class FoursquareHarvester extends IHarvester {
         {
           params,
           headers: {
-            'User-Agent': 'DaylightStation-Harvester/1.0',
+            'User-Agent': 'DaysideStation-Harvester/1.0',
             'Accept': 'application/json',
           },
         }

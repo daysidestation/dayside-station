@@ -268,7 +268,7 @@ describe('WebSocketEventBus routing — per-device topics', () => {
     // at the moment of publish, but the topic is still documented and known.
     bus._testSetClientPool(makePool({}));
 
-    bus.broadcast('state-gates', { schema: 'daylight.state-gates-event/v1' });
+    bus.broadcast('state-gates', { schema: 'dayside.state-gates-event/v1' });
     bus.broadcast('shutdown.state', { locked: true });
 
     expect(logger.warn).not.toHaveBeenCalledWith(

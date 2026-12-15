@@ -2,23 +2,23 @@
 // admin-screenshot.mjs — screenshots of admin pages as a signed-in person
 // sees them, for checking a change on the rendered screen.
 //
-//   DAYLIGHT_BASE_URL=<origin> DAYLIGHT_ADMIN_TOKEN_FILE=<0600 file holding a session token> \
-//   (or, with no token file: DAYLIGHT_AGENT_USERNAME=… DAYLIGHT_AGENT_PASSWORD=…, exported by the caller
+//   DAYSIDE_BASE_URL=<origin> DAYSIDE_ADMIN_TOKEN_FILE=<0600 file holding a session token> \
+//   (or, with no token file: DAYSIDE_AGENT_USERNAME=… DAYSIDE_AGENT_PASSWORD=…, exported by the caller
 //   from the secret store, never typed on the command line) \
 //     node tools/scripts/admin-screenshot.mjs --out <dir> --shot name=/admin/path[@WIDTHxHEIGHT] [--shot …]
 //       [--wait <selector>] [--element <selector>] [--scroll-x <px> [--track <selector>]]
 //
 // Read only: it logs in, loads pages and saves pictures. Any request the page
 // makes other than GET/HEAD is blocked, and it never clicks or types. It uses
-// the session token in DAYLIGHT_ADMIN_TOKEN_FILE when given, else logs in with
+// the session token in DAYSIDE_ADMIN_TOKEN_FILE when given, else logs in with
 // the agent account. Credentials and token are never printed, logged or written.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-export const ENV_VARS = ['DAYLIGHT_BASE_URL', 'DAYLIGHT_ADMIN_TOKEN_FILE'];
-const LOGIN_VARS = ['DAYLIGHT_AGENT_USERNAME', 'DAYLIGHT_AGENT_PASSWORD'];
+export const ENV_VARS = ['DAYSIDE_BASE_URL', 'DAYSIDE_ADMIN_TOKEN_FILE'];
+const LOGIN_VARS = ['DAYSIDE_AGENT_USERNAME', 'DAYSIDE_AGENT_PASSWORD'];
 export const EXIT_USAGE = 64;
 
 const DEFAULT_VIEWPORT = { width: 1440, height: 900 };
@@ -114,11 +114,11 @@ export function resolveOutDir(out, repoRoot = findRepoRoot()) {
  * base URL, and either a token file or both login variables.
  */
 export function missingEnv(env) {
-  const missing = env.DAYLIGHT_BASE_URL ? [] : ['DAYLIGHT_BASE_URL'];
-  if (env.DAYLIGHT_ADMIN_TOKEN_FILE) return missing;
+  const missing = env.DAYSIDE_BASE_URL ? [] : ['DAYSIDE_BASE_URL'];
+  if (env.DAYSIDE_ADMIN_TOKEN_FILE) return missing;
   const login = LOGIN_VARS.filter((name) => !env[name]);
   if (login.length === 0) return missing;
-  return [...missing, `DAYLIGHT_ADMIN_TOKEN_FILE (or ${login.join(' and ')})`];
+  return [...missing, `DAYSIDE_ADMIN_TOKEN_FILE (or ${login.join(' and ')})`];
 }
 
 /** Replaces every secret in a message with "***". */
@@ -248,12 +248,12 @@ async function run(argv, env) {
   options.outDir = resolveOutDir(options.out);
   fs.mkdirSync(options.outDir, { recursive: true });
 
-  const baseUrl = env.DAYLIGHT_BASE_URL;
-  const secrets = [env.DAYLIGHT_AGENT_PASSWORD];
+  const baseUrl = env.DAYSIDE_BASE_URL;
+  const secrets = [env.DAYSIDE_AGENT_PASSWORD];
   try {
-    const token = env.DAYLIGHT_ADMIN_TOKEN_FILE
-      ? readTokenFile(env.DAYLIGHT_ADMIN_TOKEN_FILE)
-      : await logIn(baseUrl, env.DAYLIGHT_AGENT_USERNAME, env.DAYLIGHT_AGENT_PASSWORD);
+    const token = env.DAYSIDE_ADMIN_TOKEN_FILE
+      ? readTokenFile(env.DAYSIDE_ADMIN_TOKEN_FILE)
+      : await logIn(baseUrl, env.DAYSIDE_AGENT_USERNAME, env.DAYSIDE_AGENT_PASSWORD);
     secrets.push(token);
     await checkToken(baseUrl, token);
     const { chromium } = await import('playwright');
@@ -278,7 +278,7 @@ async function run(argv, env) {
 }
 
 async function main() {
-  const secrets = [process.env.DAYLIGHT_AGENT_PASSWORD];
+  const secrets = [process.env.DAYSIDE_AGENT_PASSWORD];
   try {
     await run(process.argv.slice(2), process.env);
   } catch (error) {

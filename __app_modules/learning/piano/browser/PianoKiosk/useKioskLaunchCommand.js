@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import { wsService } from '../../../../../frontend/src/services/WebSocketService.js';
 import { useWebSocketSubscription } from '../../../../../frontend/src/hooks/useWebSocket.js';
 import { launchIntent } from '../../../../../frontend/src/lib/kioskBridge.js';
@@ -83,7 +83,7 @@ export function useKioskLaunchCommand({
   const resolveAllow = useCallback(async () => {
     if (Array.isArray(allow)) return allow;
     try {
-      const res = await DaylightAPI('api/v1/content/launch-targets/retroarch');
+      const res = await DaysideAPI('api/v1/content/launch-targets/retroarch');
       const mine = (res?.targets || []).find((t) => t.deviceId === deviceId);
       return mine ? mine.allow : null;
     } catch (err) {
@@ -173,7 +173,7 @@ export function useKioskLaunchCommand({
     let target;
     let params;
     try {
-      const intent = await DaylightAPI(`api/v1/launch/intent/${contentId}`);
+      const intent = await DaysideAPI(`api/v1/launch/intent/${contentId}`);
       target = intent?.target;
       params = intent?.params || {};
     } catch (err) {

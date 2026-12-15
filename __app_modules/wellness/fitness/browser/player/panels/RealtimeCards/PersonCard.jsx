@@ -7,7 +7,7 @@
 import React from 'react';
 import { Badge } from '@mantine/core';
 import { BaseRealtimeCard, StatsRow } from "./BaseRealtimeCard.jsx";
-import { DaylightMediaPath } from '@/lib/api.mjs';
+import { DaysideMediaPath } from '@/lib/api.mjs';
 import HeartIcon from "../../../shared/HeartIcon.jsx";
 
 /**
@@ -96,9 +96,9 @@ export function PersonCard({
       isInactive={isInactive}
       isCountdownActive={isCountdownActive}
       countdownWidth={countdownWidth}
-      imageSrc={DaylightMediaPath(`/static/img/users/${profileId}`)}
+      imageSrc={DaysideMediaPath(`/static/img/users/${profileId}`)}
       imageAlt={`${deviceName} profile`}
-      imageFallback={DaylightMediaPath('/static/img/users/user')}
+      imageFallback={DaysideMediaPath('/static/img/users/user')}
       onClick={onClick}
       isClickable={true}
       ariaLabel={`Reassign ${deviceName}`}

@@ -5,7 +5,7 @@ Live tests for external API harvesters. Uses the same code path as production cr
 ## Quick Start
 
 ```bash
-export DAYLIGHT_DATA_PATH=/path/to/data
+export DAYSIDE_DATA_PATH=/path/to/data
 
 # CLI: Run all harvesters (smoke test)
 node tests/live/adapter/harvest.mjs

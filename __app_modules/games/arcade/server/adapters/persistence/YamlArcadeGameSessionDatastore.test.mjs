@@ -20,7 +20,7 @@ function storeAt(root) {
 
 describe('YamlArcadeGameSessionDatastore reconciliation evidence', () => {
   it('remembers a reported device log across repository instances', async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'daylight-arcade-game-session-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dayside-arcade-game-session-'));
     roots.push(root);
     const evidence = {
       evidenceId: 'retroarch__2026_09_11__19_00_00.log',
@@ -37,7 +37,7 @@ describe('YamlArcadeGameSessionDatastore reconciliation evidence', () => {
 
 describe('YamlArcadeGameSessionDatastore open-session index', () => {
   it('lists every open device session and excludes ended current records', async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'daylight-arcade-game-session-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dayside-arcade-game-session-'));
     roots.push(root);
     const store = storeAt(root);
     const session = (id, deviceId, at) => {

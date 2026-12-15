@@ -3,13 +3,13 @@ import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AudioPlayer } from './AudioPlayer.jsx';
 import { useCommonMediaController } from '../hooks/useCommonMediaController.js';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 
-vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: vi.fn().mockResolvedValue({}) }));
+vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn().mockResolvedValue({}) }));
 
 beforeEach(() => {
   vi.useFakeTimers();
-  DaylightAPI.mockClear();
+  DaysideAPI.mockClear();
   useCommonMediaController.__appliedStartByKey = Object.create(null);
   useCommonMediaController.__lastPosByKey = Object.create(null);
   useCommonMediaController.__lastSeekByKey = Object.create(null);
@@ -43,7 +43,7 @@ const tick = (node, seconds) => act(() => {
   node.currentTime = seconds;
   node.dispatchEvent(new Event('timeupdate'));
 });
-const playLogs = () => DaylightAPI.mock.calls.filter(([path]) => path === 'api/v1/play/log').map(([, body]) => body);
+const playLogs = () => DaysideAPI.mock.calls.filter(([path]) => path === 'api/v1/play/log').map(([, body]) => body);
 
 describe('excluded audio clip through AudioPlayer and common controller', () => {
   it('publishes clip-relative 50 percent, logs native position 15, and completes once at clip end 20', () => {
@@ -62,7 +62,7 @@ describe('excluded audio clip through AudioPlayer and common controller', () => 
   it('saves an interrupted audio clip at its native position and full-file percentage', () => {
     const { node, unmount } = mountClip();
     tick(node, 15);
-    DaylightAPI.mockClear();
+    DaysideAPI.mockClear();
     unmount();
     expect(playLogs()).toEqual([expect.objectContaining({ seconds: 15, percent: '15.0' })]);
   });

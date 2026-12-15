@@ -36,7 +36,7 @@
  * Reference: __docs/reference/core/share.md
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { daylightApiResponse } from '../../../../../frontend/src/lib/api.mjs';
+import { daysideApiResponse } from '../../../../../frontend/src/lib/api.mjs';
 import { getChildLogger } from '../../../../../frontend/src/lib/logging/singleton.js';
 import { logoUrlFor } from '../provenance/useProvenance.js';
 import { imageNeedsPlate } from '../provenance/logoContrast.js';
@@ -121,7 +121,7 @@ export function useShareJob(jobId, { pollMs = SHARE_POLL_MS } = {}) {
       let job = null;
       let failure = null;
       try {
-        const r = await daylightApiResponse(`/api/v1/share/jobs/${jobId}`);
+        const r = await daysideApiResponse(`/api/v1/share/jobs/${jobId}`);
         if (r.status === 404) {
           failingSince = null;
           goneSince ??= Date.now();
@@ -412,7 +412,7 @@ export function usePlaylistItemJob(item) {
       if (cancelled) return;
       try {
         const query = item.contentId ? `?contentId=${encodeURIComponent(item.contentId)}` : '';
-        const r = await daylightApiResponse(`/api/v1/share/playlists/${item.playlistId}/items/${item.index}/job${query}`, { method: 'POST' });
+        const r = await daysideApiResponse(`/api/v1/share/playlists/${item.playlistId}/items/${item.index}/job${query}`, { method: 'POST' });
         if (r.status === 404) return give('not-found');
         if (r.status === 429) {
           const secs = Number(r.headers?.get?.('Retry-After'));
@@ -576,7 +576,7 @@ export function useShareIntro({ media }) {
     warmed.add(`${ceremonyKey}|${warmTarget}`);
     while (warmed.size > 200) warmed.delete(warmed.values().next().value);
     logger().debug('share-intro.warm-next', { playlist: ref.playlist?.playlistId ?? null, contentId: warmTarget });
-    daylightApiResponse(`/api/v1/play/${warmTarget}?resume=false`).catch(() => {});
+    daysideApiResponse(`/api/v1/play/${warmTarget}?resume=false`).catch(() => {});
   }, [warmTarget, ceremonyKey]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // A failed (or lost) share shows its scene (a later item: its quiet line), then the play is abandoned.

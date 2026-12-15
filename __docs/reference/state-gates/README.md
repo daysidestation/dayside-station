@@ -107,11 +107,11 @@ It does not own:
 | Bounded-context namespace | `state-gates` |
 | Policy source | Household `state-gates/config.yml`, or the installed School/Fitness policy when absent |
 | Durable state | `data/household[-{hid}]/state-gates/current.json` |
-| Policy schema | `daylight.state-gates-policy/v1` |
-| State schema | `daylight.state-gates-state/v2` (YAML v1 before 2026-09-25, migrated on first read) |
-| Query schema | `daylight.state-gates-query/v1` |
-| Replay schema | `daylight.state-gates-replay/v1` |
-| Event schema | `daylight.state-gates-event/v1` |
+| Policy schema | `dayside.state-gates-policy/v1` |
+| State schema | `dayside.state-gates-state/v2` (YAML v1 before 2026-09-25, migrated on first read) |
+| Query schema | `dayside.state-gates-query/v1` |
+| Replay schema | `dayside.state-gates-replay/v1` |
+| Event schema | `dayside.state-gates-event/v1` |
 | Event-bus topic | `state-gates` |
 | Subscriber API | `/api/v1/state-gates`, `/api/v1/entitlements` |
 | Administrative API | `/api/v1/admin/state-gates` |

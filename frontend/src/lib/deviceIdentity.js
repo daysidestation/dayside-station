@@ -9,19 +9,19 @@
  * in a backend line said which client it was about.
  *
  * This mints a stable per-browser id and `lib/api.mjs` sends it as
- * `X-Daylight-Device`. (The Media app later replaces the minted token with its
+ * `X-Dayside-Device`. (The Media app later replaces the minted token with its
  * own clientId through `adoptBrowserDeviceId`, so the registry, house view and
  * request header all name this browser the same way; a fleet screen is never
  * replaced.) There was no existing device id to reuse: the fleet name
  * (`wsConfig.guardrails.device`) only exists inside a rendered screen, and
- * `window.__DAYLIGHT_DEVICE_ID` is read in one place and set in none.
+ * `window.__DAYSIDE_DEVICE_ID` is read in one place and set in none.
  *
  * The value carries its own provenance as a prefix, because the three cases
  * mean different things to a reader:
  *
  *   fleet:<name>      a named device from the fleet config — the best case,
  *                     joinable to devices.yml. A rendered screen sets
- *                     window.__DAYLIGHT_DEVICE_ID from its served config
+ *                     window.__DAYSIDE_DEVICE_ID from its served config
  *                     (screen-framework/hooks/useFleetDeviceIdentity.js);
  *                     nothing else does.
  *   browser:<token>   a random token persisted in localStorage. Stable across
@@ -50,12 +50,12 @@ function mintToken() {
 }
 
 /**
- * The id this browser reports as `X-Daylight-Device`.
+ * The id this browser reports as `X-Dayside-Device`.
  *
  * @returns {string} always a non-empty `<provenance>:<value>` string
  */
 export function getDeviceId() {
-  const fleetName = typeof window !== 'undefined' ? window.__DAYLIGHT_DEVICE_ID : null;
+  const fleetName = typeof window !== 'undefined' ? window.__DAYSIDE_DEVICE_ID : null;
   if (typeof fleetName === 'string' && fleetName) return `fleet:${fleetName}`;
 
   if (inMemoryId) return inMemoryId;
@@ -94,7 +94,7 @@ export function getDeviceId() {
 export function adoptBrowserDeviceId(token) {
   if (typeof token !== 'string' || !token.trim()) return null;
   // A named fleet screen keeps its `fleet:` id; nothing to adopt.
-  if (typeof window !== 'undefined' && typeof window.__DAYLIGHT_DEVICE_ID === 'string' && window.__DAYLIGHT_DEVICE_ID) return null;
+  if (typeof window !== 'undefined' && typeof window.__DAYSIDE_DEVICE_ID === 'string' && window.__DAYSIDE_DEVICE_ID) return null;
   const value = token.trim();
   const previous = getDeviceId();
   inMemoryId = `browser:${value}`;

@@ -67,7 +67,7 @@ function setup(overrides = {}) {
   const sockets = [];
   const exits = [];
   const supervisor = createWebSocketSupervisor({
-    url: 'wss://daylight.test/ws',
+    url: 'wss://dayside.test/ws',
     createSocket: () => {
       const socket = new FakeSocket();
       sockets.push(socket);
@@ -120,7 +120,7 @@ test('a synchronous socket-construction failure enters the retry loop', () => {
   const clock = new FakeClock();
   let calls = 0;
   const supervisor = createWebSocketSupervisor({
-    url: 'wss://daylight.test/ws',
+    url: 'wss://dayside.test/ws',
     createSocket: () => {
       calls += 1;
       if (calls === 1) throw new Error('constructor failed');

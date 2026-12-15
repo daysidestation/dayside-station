@@ -69,5 +69,5 @@ font licenses live in `__docs/assets/branding/`. The local agent settings
 example is `__docs/ai-context/CLAUDE.local.example.md`. Root agent entry files, package manifests, Git ignore files, and `.nvmrc`
 remain at the root. The environment template lives in
 [`__docs/configuration/`](../../configuration/.env.example), the optional VS Code
-workspace is [under `__docs/`](../../DaylightStation.code-workspace), and the
+workspace is [under `__docs/`](../../DaysideStation.code-workspace), and the
 main Docker build uses [`Dockerfile.dockerignore`](../../../tools/docker/Dockerfile.dockerignore).

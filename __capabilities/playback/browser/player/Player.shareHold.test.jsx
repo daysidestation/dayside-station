@@ -11,7 +11,7 @@ vi.mock('./hooks/useMediaResilience.js', async original => ({ ...(await original
   state.args = args;
   return { overlayProps: state.overlay, cancelDeadline: () => {}, requestRecovery: state.requestRecovery };
 } }));
-vi.mock('../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: vi.fn().mockRejectedValue(new Error('offline')) }));
+vi.mock('../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn().mockRejectedValue(new Error('offline')) }));
 import Player from './Player.jsx';
 
 const share = { contentId: 'share:s000000000001', format: 'video', mediaType: 'video', duration: 1609, title: 'A shared video' };

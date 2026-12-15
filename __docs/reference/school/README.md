@@ -364,7 +364,7 @@ it) and PNG preview once, one read at a time with an event-loop turn between
 reads, so the first board refresh after a deploy reads kept answers instead of
 every learner's cold projection at once (5-9 s on 2026-11-30). A failed read is
 logged (`school.day-read.warm-failed`) and skipped; the run ends with
-`school.day-read.warmed`. `DAYLIGHT_SCHOOL_WARM_READS=off` turns it off.
+`school.day-read.warmed`. `DAYSIDE_SCHOOL_WARM_READS=off` turns it off.
 
 **Ready before the board asks.** The index tells listeners which answers an
 invalidation dropped and whether anyone had read each one
@@ -380,7 +380,7 @@ reader. Learners are prefetched one at a time; evidence that lands mid-round
 queues one more round (the running answer is not kept). A failed read logs
 `school.day-read.prefetch-failed` (warn); each round logs
 `school.day-read.prefetched` (debug, with `durationMs`).
-`DAYLIGHT_SCHOOL_DAY_READ_PREFETCH=off` turns it off. The index keys live in
+`DAYSIDE_SCHOOL_DAY_READ_PREFETCH=off` turns it off. The index keys live in
 one place (`dayReadKeys`), shared by the readers and the prefetcher.
 
 **The backstop is refreshed, not waited on** (2026-12-01). The 30-minute age
@@ -399,7 +399,7 @@ its backstop. A replacement nobody reads is not refreshed again, so an unwatched
 board stops after one refresh. Each refresh round logs
 `school.day-read.backstop-refreshed` (debug), each replacement
 `school.day-read.refreshed` (debug); `stats()` counts `refreshes`.
-`DAYLIGHT_SCHOOL_DAY_READ_REFRESH=off` turns the refresh off (the prefetch
+`DAYSIDE_SCHOOL_DAY_READ_REFRESH=off` turns the refresh off (the prefetch
 switch above turns off both).
 
 A computation that was running when its learner's evidence arrived reaches the
@@ -1877,7 +1877,7 @@ The first returns an abandoned launch card to the keypad. The second turns off
 the display only while the keypad is idle; activity resets it, and cards,
 runners, scans, and in-flight requests suppress it. The keypad always provides
 a two-tap **Turn off screen** control. Screen-off uses the kiosk app's page
-bridge (`screenOff()` in `frontend/src/lib/kioskBridge.js`, `daylight.screen(false)`).
+bridge (`screenOff()` in `frontend/src/lib/kioskBridge.js`, `dayside.screen(false)`).
 When that fails the panel stays on and shows a visible failure; standalone
 browser School never sends a physical-device command.
 

@@ -15,7 +15,7 @@ vi.mock("../../../../__app_modules/wellness/fitness/browser/context/FitnessConte
 }));
 
 vi.mock('@/lib/api.mjs', () => ({
-  DaylightMediaPath: (p) => p,
+  DaysideMediaPath: (p) => p,
 }));
 
 vi.mock(

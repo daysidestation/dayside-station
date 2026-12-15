@@ -11,7 +11,7 @@
 #define WIFI_SSID        "YOUR_SSID"
 #define WIFI_PASSWORD    "YOUR_WIFI_PASSWORD"
 
-#define WS_HOST          "daylightlocal.kckern.net"  // DaylightStation backend host (DuckDNS -> homeserver); NOT an IP
+#define WS_HOST          "dayside.example.net"  // Dayside Station backend host; NOT an IP
 #define WS_PORT          3111                          // backend port (env.ports.backend)
 #define WS_PATH          "/ws"                         // event-bus WebSocket path
 

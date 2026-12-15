@@ -19,7 +19,7 @@ This policy is valid with the foundation's built-in `manual-attestation` publish
 the default `parent` role:
 
 ```yaml
-schema: daylight.state-gates-policy/v1
+schema: dayside.state-gates-policy/v1
 policy_revision: 1
 
 publishers:
@@ -66,7 +66,7 @@ Policy IDs must be stable namespaced IDs such as `chores.daily.done`,
 
 | Field | Meaning |
 |---|---|
-| `schema` | Must be `daylight.state-gates-policy/v1`. |
+| `schema` | Must be `dayside.state-gates-policy/v1`. |
 | `policy_revision` | Positive integer. A changed graph must increase beyond the active revision. |
 | `publishers` | Declared publisher IDs. Every one must also exist in composition's authenticated publisher catalog. |
 | `subject_sets` | Named, homogeneous subject lists used by `count`. |

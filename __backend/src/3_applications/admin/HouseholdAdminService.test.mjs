@@ -39,7 +39,7 @@ beforeEach(() => {
   writeYaml('users/learner-a/profile.yml', { version: '1.0', username: 'learner-a', display_name: 'Learner A', type: 'adult' });
   writeYaml('users/learner-a/account/login.yml', { password_hash: '$2b$10$abc', invited_at: '2026-01-02', invited_by: 'learner-b', last_login: '2026-11-28T09:00:00Z' });
   writeYaml('household/hardware/devices.yml', {
-    daylightHost: 'http://daylight.test',
+    daysideHost: 'http://dayside.test',
     devices: {
       'office-tv': { type: 'linux-pc', content_control: { topic: 'office' } },
       'garage-display': { type: 'linux-pc' },
@@ -187,13 +187,13 @@ describe('devices', () => {
   });
 
   it('adds a device and keeps the rest of devices.yml, including its top-level settings', () => {
-    const created = service.createDevice({ id: 'portal', type: 'android-tablet', content_control: { provider: 'daylight-android' } });
-    expect(created).toEqual({ id: 'portal', type: 'android-tablet', content_control: { provider: 'daylight-android' } });
+    const created = service.createDevice({ id: 'portal', type: 'android-tablet', content_control: { provider: 'dayside-android' } });
+    expect(created).toEqual({ id: 'portal', type: 'android-tablet', content_control: { provider: 'dayside-android' } });
     const saved = readYaml('household/hardware/devices.yml');
-    expect(saved.daylightHost).toBe('http://daylight.test');
+    expect(saved.daysideHost).toBe('http://dayside.test');
     expect(Object.keys(saved.devices)).toEqual(['office-tv', 'garage-display', 'portal']);
     // The id is the map key, not a field inside the device.
-    expect(saved.devices.portal).toEqual({ type: 'android-tablet', content_control: { provider: 'daylight-android' } });
+    expect(saved.devices.portal).toEqual({ type: 'android-tablet', content_control: { provider: 'dayside-android' } });
   });
 
   it.each([
@@ -224,14 +224,14 @@ describe('devices', () => {
     const saved = readYaml('household/hardware/devices.yml');
     expect(saved.devices['office-tv']).toEqual({ type: 'linux-pc', content_control: { topic: 'office' }, location: 'office' });
     expect(saved.devices.renamed).toBeUndefined();
-    expect(saved.daylightHost).toBe('http://daylight.test');
+    expect(saved.daysideHost).toBe('http://dayside.test');
   });
 
   it('deletes a device and keeps the file top-level settings', () => {
     expect(service.deleteDevice('garage-display')).toEqual({ id: 'garage-display' });
     const saved = readYaml('household/hardware/devices.yml');
     expect(Object.keys(saved.devices)).toEqual(['office-tv']);
-    expect(saved.daylightHost).toBe('http://daylight.test');
+    expect(saved.daysideHost).toBe('http://dayside.test');
     expect(() => service.deleteDevice('garage-display')).toThrow(NotFoundError);
   });
 

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { Alert } from '@mantine/core';
-import { DaylightAPI, ContentDisplayUrl, normalizeImageUrl } from '@/lib/api.mjs';
+import { DaysideAPI, ContentDisplayUrl, normalizeImageUrl } from '@/lib/api.mjs';
 import "./FitnessShow.scss";
 import { useFitness } from "../context/FitnessContext.jsx";
 import moment from 'moment';
@@ -273,7 +273,7 @@ const FitnessShow = ({ showId: rawShowId, episodeId: preSelectEpisodeId, onBack:
     try {
       setLoading(true);
       // Fitness API assumes plex source - no need to specify it in URL
-      const response = await DaylightAPI(`/api/v1/fitness/show/${showId}/playable`);
+      const response = await DaysideAPI(`/api/v1/fitness/show/${showId}/playable`);
       // If this is a playlist, create virtual seasons for pagination and
       // sort episodes by rating DESC so the top-starred ones appear first.
       if (response.info?.type === 'playlist') {
@@ -1050,7 +1050,7 @@ const FitnessShow = ({ showId: rawShowId, episodeId: preSelectEpisodeId, onBack:
     if (!historyEpisodeIds) { setEpisodeHistory({}); return undefined; }
     let cancelled = false;
     const log = getLogger().child({ component: 'FitnessShow' });
-    DaylightAPI(`/api/v1/fitness/sessions/episode-history?episodes=${encodeURIComponent(historyEpisodeIds)}`)
+    DaysideAPI(`/api/v1/fitness/sessions/episode-history?episodes=${encodeURIComponent(historyEpisodeIds)}`)
       .then((response) => {
         if (cancelled) return;
         const episodes = response?.episodes && typeof response.episodes === 'object' ? response.episodes : {};

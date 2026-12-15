@@ -57,10 +57,10 @@ vi.mock("../logging/mediaLog.js", () => {
 });
 
 vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({
-  DaylightAPI: vi.fn(),
+  DaysideAPI: vi.fn(),
 }));
 
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import mediaLog from "../logging/mediaLog.js";
 import { DispatchTargetPicker } from "./DispatchTargetPicker.jsx";
 import { habitsStore } from "../habits/mediaHabits.js";
@@ -106,7 +106,7 @@ const src = (item) => ({ play: item.contentId, title: item.title, itemAction: { 
 describe('DispatchTargetPicker — Speakers and headphones', () => {
   beforeEach(() => {
     fleetDevices = [
-      { id: 'livingroom-tv', name: 'Living Room TV', type: 'shield-tv', content_control: { provider: 'daylight-android' } },
+      { id: 'livingroom-tv', name: 'Living Room TV', type: 'shield-tv', content_control: { provider: 'dayside-android' } },
       { id: 'office-tv', name: 'Office Screen', type: 'linux-pc', content_control: { type: 'websocket' } },
       { id: 'speaker-grey', name: 'Bedroom Bulb Speaker', type: 'speaker', fleet: true },
       { id: 'speaker-red', name: 'Red Headset', type: 'speaker', fleet: true },

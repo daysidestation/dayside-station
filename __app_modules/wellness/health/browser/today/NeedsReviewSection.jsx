@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Button } from '@mantine/core';
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { createAppLogger } from "../../../../../frontend/src/lib/ui/createAppLogger.js";
 import { PendingReviewEditor } from "./PendingReviewEditor.jsx";
 
@@ -34,7 +34,7 @@ function NeedsReviewRow({ entry, onChanged, onConfirmed }) {
     setBusy(true); setError(null);
     try {
       if (!discardOperation.current) discardOperation.current = crypto.randomUUID();
-      await DaylightAPI(`api/v1/health/nutrition/pending/${entry.id}/review`,
+      await DaysideAPI(`api/v1/health/nutrition/pending/${entry.id}/review`,
         { action: 'discard', expectedVersion: entry.version, operationId: discardOperation.current }, 'POST');
       logger.info('needs-review.action', { action: 'discard', id: entry.id, source: entry.source });
       onChanged();

@@ -5,7 +5,7 @@
 //
 // Usage:
 //   node tools/cli/midi-ingest/enrich-index.cli.mjs --dir=/path/to/midi/loops [--out=/tmp/index.yml] [--limit=N]
-//   node tools/cli/midi-ingest/enrich-index.cli.mjs --dir=$DAYLIGHT_BASE_PATH/media/midi/loops --dry
+//   node tools/cli/midi-ingest/enrich-index.cli.mjs --dir=$DAYSIDE_BASE_PATH/media/midi/loops --dry
 //
 // --out defaults to <dir>/index.yml (in place). --dry prints stats only.
 import path from 'path';
@@ -19,7 +19,7 @@ const args = process.argv.slice(2);
 const flag = (n) => args.includes(`--${n}`);
 const opt = (n, d) => { const h = args.find((a) => a.startsWith(`--${n}=`)); return h ? h.split('=').slice(1).join('=') : d; };
 
-const DIR = opt('dir', path.join(process.env.DAYLIGHT_BASE_PATH || '', 'media/midi/loops'));
+const DIR = opt('dir', path.join(process.env.DAYSIDE_BASE_PATH || '', 'media/midi/loops'));
 const INDEX = path.join(DIR, 'index.yml');
 const OUT = opt('out', INDEX);
 const LIMIT = opt('limit') ? Number(opt('limit')) : Infinity;

@@ -4,12 +4,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 let rosterResponses = [];
 vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(() => {
+  DaysideAPI: vi.fn(() => {
     const next = rosterResponses.length ? rosterResponses.shift() : { users: [] };
     return next instanceof Error ? Promise.reject(next) : Promise.resolve(next);
   }),
 }));
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import { PianoUserProvider, usePianoUser } from './PianoUserContext.jsx';
 
 const ROSTER = { users: [{ id: 'kc', name: 'KC' }, { id: 'alice', name: 'Alice' }] };
@@ -19,7 +19,7 @@ beforeEach(() => {
   window.history.replaceState({}, '', '/');
   localStorage.clear();
   rosterResponses = [ROSTER];
-  DaylightAPI.mockClear();
+  DaysideAPI.mockClear();
 });
 
 describe('PianoUserContext restore', () => {
@@ -66,7 +66,7 @@ describe('PianoUserContext roster retry (F6)', () => {
     expect(result.current.users).toEqual([]);
     await act(async () => { await vi.advanceTimersByTimeAsync(2000); });    // first backoff slot
     expect(result.current.users).toHaveLength(2);
-    expect(DaylightAPI).toHaveBeenCalledTimes(2);
+    expect(DaysideAPI).toHaveBeenCalledTimes(2);
   });
 
   it('gives up after the backoff schedule is exhausted', async () => {
@@ -75,9 +75,9 @@ describe('PianoUserContext roster retry (F6)', () => {
     const { result } = renderHook(() => usePianoUser(), { wrapper });
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     await act(async () => { await vi.advanceTimersByTimeAsync(2000 + 5000 + 15000 + 30000 + 1000); });
-    expect(DaylightAPI).toHaveBeenCalledTimes(5); // initial + 4 retries, then stop
+    expect(DaysideAPI).toHaveBeenCalledTimes(5); // initial + 4 retries, then stop
     expect(result.current.users).toEqual([]);
     await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
-    expect(DaylightAPI).toHaveBeenCalledTimes(5); // no further attempts
+    expect(DaysideAPI).toHaveBeenCalledTimes(5); // no further attempts
   });
 });

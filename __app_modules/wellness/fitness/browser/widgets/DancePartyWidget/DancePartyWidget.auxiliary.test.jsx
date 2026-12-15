@@ -11,7 +11,7 @@ const playerProps = vi.hoisted(() => []);
 vi.mock('../../../../../media/media/browser/playback.mjs', () => ({
   Player: (props) => { if (props) playerProps.push(props); return null; },
 }));
-vi.mock('@/lib/api.mjs', () => ({ ContentDisplayUrl: (id) => `/display/${id}`, DaylightAPI: vi.fn().mockResolvedValue({}), DaylightMediaPath: (p) => p }));
+vi.mock('@/lib/api.mjs', () => ({ ContentDisplayUrl: (id) => `/display/${id}`, DaysideAPI: vi.fn().mockResolvedValue({}), DaysideMediaPath: (p) => p }));
 vi.mock('../../context/FitnessContext.jsx', () => ({ useFitnessContext: () => ({}) }));
 vi.mock('./useDanceLighting.js', () => ({ useDanceLighting: () => ({ lightsOn: false, toggleLights: vi.fn(), accent: vi.fn() }) }));
 vi.mock('./useAmbienceLighting.js', () => ({ useAmbienceLighting: () => ({ lightsOn: false, toggleLights: vi.fn() }) }));

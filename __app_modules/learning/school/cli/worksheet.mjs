@@ -70,7 +70,7 @@ Options:
   --teacher           (render) append the answer key
   --lesson <id>       (compose) lesson id; repeat for multiple sections
   --sample <course:N> (compose) choose N lessons from a course; repeatable
-  --data-dir <path>   data root (default: $DAYLIGHT_BASE_PATH/data)
+  --data-dir <path>   data root (default: $DAYSIDE_BASE_PATH/data)
 
 Notes:
   Choice ORDER is shuffled by the domain, never authored. A bank that pins the
@@ -93,7 +93,7 @@ function repeatedFlagValues(argv, name) {
 
 function dataRoot(flag) {
   if (flag && flag !== true) return path.resolve(flag);
-  if (process.env.DAYLIGHT_BASE_PATH) return path.join(process.env.DAYLIGHT_BASE_PATH, 'data');
+  if (process.env.DAYSIDE_BASE_PATH) return path.join(process.env.DAYSIDE_BASE_PATH, 'data');
   return path.join(process.cwd(), 'data');
 }
 

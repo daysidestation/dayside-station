@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { DaylightAPI } from '@/lib/api.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
 import getLogger from '@/lib/logging/Logger.js';
 
 let _logger;
@@ -34,7 +34,7 @@ export function useBpmPublisher({ bpm, enabled = true, minIntervalMs = BPM_PUBLI
       lastSentValueRef.current = value;
       lastSentAtRef.current = Date.now();
       logger().info('fitness.dance.bpm.publish', { bpm: value });
-      DaylightAPI('api/v1/fitness/dance/bpm', { bpm: value }, 'POST')
+      DaysideAPI('api/v1/fitness/dance/bpm', { bpm: value }, 'POST')
         .catch((err) => {
           // Clear so the next change (or trailing tick) can retry this value.
           lastSentValueRef.current = null;

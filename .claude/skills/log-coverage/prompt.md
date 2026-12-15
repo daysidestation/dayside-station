@@ -1,6 +1,6 @@
 # Log Coverage Analysis
 
-You are analyzing the DaylightStation codebase to find missing logging statements in critical code paths.
+You are analyzing the DaysideStation codebase to find missing logging statements in critical code paths.
 
 ## Context
 

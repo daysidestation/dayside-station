@@ -2,7 +2,7 @@
 import { buildDayToDayBudgetOptions } from "../blocks/dayToDayChartOptions.js"
 import HighchartsReact from 'highcharts-react-official'
 import Highcharts from 'highcharts'
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs"
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs"
 import { useEffect, useState } from 'react'
 import moment from 'moment'
 import "./FinanceChart.scss"
@@ -72,7 +72,7 @@ export function FinanceChart()
   const [monthData, setMonthData] = useState({})
   useEffect(() => {
     const fetchData = () => {
-      DaylightAPI('/api/v1/finance/data/daytoday')
+      DaysideAPI('/api/v1/finance/data/daytoday')
         .then((data) => {
           setMonthData(data)
         })

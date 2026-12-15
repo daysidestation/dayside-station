@@ -5,7 +5,7 @@ import { DismissStackProvider } from '@/lib/ui';
 import { EntryEditor } from "./EntryEditor.jsx";
 
 const apiMock = vi.fn();
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: (...args) => apiMock(...args) }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...args) => apiMock(...args) }));
 const row = { uuid: 'r1', foodId: 'f1', name: 'Eggs', date: '2026-09-04', version: 3,
   calories: 140, protein: 12, carbs: 1, fat: 10, fiber: 5, sodium: 300, grams: 100, mealTime: 'morning' };
 const wrap = ui => <MantineProvider><DismissStackProvider>{ui}</DismissStackProvider></MantineProvider>;

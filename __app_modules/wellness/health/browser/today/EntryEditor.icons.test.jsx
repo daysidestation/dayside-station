@@ -6,8 +6,8 @@ import { refreshHealthResources } from '../healthResources.js';
 
 const { request } = vi.hoisted(() => ({ request: vi.fn() }));
 vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: request,
-  DaylightMediaPath: path => path,
+  DaysideAPI: request,
+  DaysideMediaPath: path => path,
 }));
 
 const row = { uuid: 'food', name: 'Tea', mealTime: 'morning', date: '2026-11-18', grams: 100 };

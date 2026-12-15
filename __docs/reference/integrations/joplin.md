@@ -1,6 +1,6 @@
 # Joplin
 
-Joplin Server syncs Joplin clients. The DaylightStation `JoplinAdapter`
+Joplin Server syncs Joplin clients. The DaysideStation `JoplinAdapter`
 under `__backend/src/1_adapters/joplin/` uses the
 [Joplin Data API](https://joplinapp.org/help/api/references/rest_api/)
 served by a Joplin client with its clipper service enabled.
@@ -22,7 +22,7 @@ Configure Notes in the household auth file `data/household/auth/joplin.yml`
 
 - `data_api_url` is the private URL reachable from the backend.
 - `data_api_token` is the clipper token for that Joplin profile.
-- `owner` is the DaylightStation sign-in username authorized to use
+- `owner` is the DaysideStation sign-in username authorized to use
   the profile. The Life household selector does not grant access.
 - `sync: { url, email, password }` is for setup only; the backend ignores it.
 
@@ -41,7 +41,7 @@ services; see `__docs/runbooks/joplin-headless-client.md`.
 ## Capture from Chrome
 
 Under Chrome’s Site Search settings, add **Notes** with the shortcut `note`
-and the URL template `https://<daylight-host>/notes?new=%s`. Type `note` in the
+and the URL template `https://<dayside-host>/notes?new=%s`. Type `note` in the
 address bar, press Tab, paste or type the text, and press Enter.
 
 Notes opens one Markdown draft with a suggested title from the first
@@ -55,7 +55,7 @@ may appear in host access logs.
 Enable the [Joplin Web Clipper](https://joplinapp.org/help/apps/clipper/) in
 the desktop Joplin application and install its Chrome extension. Choose a
 page-clipping mode that saves readable article content. Sync the desktop
-profile to the same Joplin account used by DaylightStation’s Data API
+profile to the same Joplin account used by DaysideStation’s Data API
 profile. After sync, search for a phrase from the clipped article in Notes.
 The reader displays the saved Markdown and a **Source** link when the clip
 has a web URL. Use the native Joplin app for clipped attachments.

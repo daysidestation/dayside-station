@@ -616,7 +616,7 @@ export class IssueDocument {
     try {
       printResult = await rendered.artifact.printWith(this.#printer, {
         jobName: `school-${state.unitId}-${artifactId}`,
-        user: state.learnerId ?? 'daylight',
+        user: state.learnerId ?? 'dayside',
       });
     } catch (err) {
       return this.#recordFailure({ sessionId, stage: 'print', reason: err.message, nowIso, state, cause: 'printer' });
@@ -722,7 +722,7 @@ export class IssueDocument {
       replayedPageCount = replay.pageCount ?? replayedPageCount;
       printResult = await this.#printer.printPdf(replay.bytes, {
         jobName: `school-${state.unitId}-${artifactId}`,
-        user: state.learnerId ?? 'daylight',
+        user: state.learnerId ?? 'dayside',
         duplex: replay.duplex ?? retained.manifest?.renderContext?.duplex ?? undefined,
       });
     } catch (err) {
@@ -1459,7 +1459,7 @@ export class IssueDocument {
     try {
       printResult = await this.#printer.printPdf(rendered.pdf, {
         jobName: `school-${state.unitId}-${artifactId}`,
-        user: state.learnerId ?? 'daylight',
+        user: state.learnerId ?? 'dayside',
         // A tracked quiz is NOT a `worksheet` archetype, so its punch gutter is
         // fixed to the left of every page — printing it double-sided would put
         // page 2's margin on the opposite physical edge of the same sheet, and

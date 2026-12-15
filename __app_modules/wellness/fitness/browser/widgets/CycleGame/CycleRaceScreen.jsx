@@ -8,7 +8,7 @@ import {
   SPEEDO_MIN_GAUGE_WIDE, SPEEDO_MAX_GAUGE_WIDE, raceLayoutMode
 } from "../../lib/cycleGame/layoutSizing.js";
 import { paceDelta } from "../../lib/cycleGame/paceDelta.js";
-import { DaylightMediaPath } from '@/lib/api.mjs';
+import { DaysideMediaPath } from '@/lib/api.mjs';
 import DistanceChart from "./panels/DistanceChart.jsx";
 import PovGrid from "./panels/PovGrid.jsx";
 import StandingsTower from "./panels/StandingsTower.jsx";
@@ -140,7 +140,7 @@ export default function CycleRaceScreen({
         <video
           className="cycle-race-screen__bg"
           data-testid="cycle-race-bg"
-          src={DaylightMediaPath(`api/v1/play/plex/${String(backgroundPlexId).replace(/^plex:/i, '')}`)}
+          src={DaysideMediaPath(`api/v1/play/plex/${String(backgroundPlexId).replace(/^plex:/i, '')}`)}
           autoPlay
           muted
           loop

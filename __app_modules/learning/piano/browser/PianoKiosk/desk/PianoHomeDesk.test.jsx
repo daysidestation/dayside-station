@@ -10,8 +10,8 @@ vi.mock('../../../../../../frontend/src/lib/logging/Logger.js', () => {
   return { default: () => ({ child: () => ({ info: log, warn: log, debug: log }) }) };
 });
 vi.mock('../../../../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(async (path) => (path.includes('desk') ? h.desk : h.recent)),
-  DaylightAPIText: vi.fn(async () => '<work-title>Jesu Joy</work-title>'),
+  DaysideAPI: vi.fn(async (path) => (path.includes('desk') ? h.desk : h.recent)),
+  DaysideAPIText: vi.fn(async () => '<work-title>Jesu Joy</work-title>'),
 }));
 vi.mock('../pianoListCache.js', () => ({ idbGet: async () => null, idbSet: async () => {}, idbClear: async () => {} }));
 

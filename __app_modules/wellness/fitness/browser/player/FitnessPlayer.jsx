@@ -8,7 +8,7 @@ import "./FitnessPlayer.scss";
 import { useFitness } from "../context/FitnessContext.jsx";
 import { Player as Player } from "../../../../media/media/browser/playback.mjs";
 import { usePlayerController as usePlayerController } from "../../../../../__capabilities/playback/browser/controller.mjs";
-import { DaylightMediaPath, DaylightAPI } from '@/lib/api.mjs';
+import { DaysideMediaPath, DaysideAPI } from '@/lib/api.mjs';
 import FitnessPlayerFooter from "./FitnessPlayerFooter.jsx";
 import FitnessPlayerOverlay from "./FitnessPlayerOverlay.jsx";
 import { playbackLog } from "../../../../../__capabilities/playback/browser/contracts.mjs";
@@ -79,12 +79,12 @@ const generateThumbnailUrl = (plexObj, timeInSeconds) => {
       // The raw index frame, not photo/:/transcode. Plex's frames are already
       // 320x180, and the transcoder 400s on some parts whose frames serve fine
       // raw (part 739161, Sonic & Sega All Stars Racing, 2026-09-25).
-      return DaylightMediaPath(`/api/v1/proxy/plex/library/parts/${numericThumbId}/indexes/sd/${timeInMillis}`);
+      return DaysideMediaPath(`/api/v1/proxy/plex/library/parts/${numericThumbId}/indexes/sd/${timeInMillis}`);
     }
 
     // Option 2: If we have plexId, use library/metadata pattern
     if (plexId) {
-      return DaylightMediaPath(`/api/v1/proxy/plex/photo/:/transcode?width=240&height=135&minSize=1&upscale=1&url=/library/metadata/${plexId}/thumb/${timeInMillis}`);
+      return DaysideMediaPath(`/api/v1/proxy/plex/photo/:/transcode?width=240&height=135&minSize=1&upscale=1&url=/library/metadata/${plexId}/thumb/${timeInMillis}`);
     }
     
     // Option 3: If we have an image URL that already has a timestamp, replace the timestamp
@@ -1313,7 +1313,7 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
     if (now - statusUpdateRef.current.lastSent < 500) return;
     statusUpdateRef.current.inflight = true;
     try {
-      await DaylightAPI('api/v1/play/log', {
+      await DaysideAPI('api/v1/play/log', {
         title: payload.title,
         type: payload.type,
         assetId: payload.assetId,

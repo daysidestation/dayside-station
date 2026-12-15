@@ -268,7 +268,7 @@ path produces a real `MediaStreamTrack` that MediaRecorder treats identically to
 track.
 
 (The Fully Kiosk Browser settings this note originally listed here no longer apply: since
-2026-12-08 the Shield runs the DaylightStation Android app, whose `mic-bridge` capability
+2026-12-08 the Shield runs the DaysideStation Android app, whose `mic-bridge` capability
 serves the microphone stream.)
 
 **AudioBridge is already running** on the Shield (verified April 4, 2026 — foreground

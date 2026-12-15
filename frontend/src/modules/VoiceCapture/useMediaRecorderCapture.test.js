@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 /**
  * useMediaRecorderCapture — neutral one-shot mic→Blob recorder.
  * MediaRecorder + getUserMedia are mocked (jsdom has neither).

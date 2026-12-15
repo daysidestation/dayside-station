@@ -20,7 +20,7 @@ const h = vi.hoisted(() => ({
   fetch: vi.fn(() => Promise.resolve({ ok: false })),
 }));
 vi.mock('../../usePianoMix.js', () => ({ usePianoMix: () => h.mix }));
-vi.mock('../../../../../../../frontend/src/lib/api.mjs', () => ({ DaylightMediaPath: (p) => `http://test${p}` }));
+vi.mock('../../../../../../../frontend/src/lib/api.mjs', () => ({ DaysideMediaPath: (p) => `http://test${p}` }));
 
 class FakeAudio {
   constructor(src) { this.src = src; this.currentTime = 99; this.play = vi.fn(() => Promise.resolve()); h.audios.push(this); }

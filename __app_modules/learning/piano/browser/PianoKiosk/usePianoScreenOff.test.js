@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { renderHook, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -7,7 +7,7 @@ const h = vi.hoisted(() => ({
   turnOffScreen: vi.fn(() => Promise.resolve({ ok: true })),
   beginScreenOffCooldown: vi.fn(),
   setCurrentUser: vi.fn(),
-  DaylightAPI: vi.fn(() => Promise.resolve({})),
+  DaysideAPI: vi.fn(() => Promise.resolve({})),
   config: { screensaver: { offCooldownMinutes: 20, deviceId: 'piano-tablet' } },
 }));
 
@@ -15,7 +15,7 @@ vi.mock('./PianoConfig.jsx', () => ({ usePianoKioskConfig: () => ({ config: h.co
 vi.mock('./useScreenControl.js', () => ({ useScreenControl: () => ({ turnOffScreen: h.turnOffScreen }) }));
 vi.mock('./usePianoScreensaverHooks.js', () => ({ useScreenOffCooldown: () => h.beginScreenOffCooldown }));
 vi.mock('./PianoUserContext.jsx', () => ({ usePianoUser: () => ({ setCurrentUser: h.setCurrentUser }), default: {} }));
-vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: h.DaylightAPI }));
+vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: h.DaysideAPI }));
 
 import { usePianoScreenOff } from './usePianoScreenOff.js';
 
@@ -24,7 +24,7 @@ describe('usePianoScreenOff', () => {
     h.turnOffScreen.mockClear();
     h.beginScreenOffCooldown.mockClear();
     h.setCurrentUser.mockClear();
-    h.DaylightAPI.mockClear();
+    h.DaysideAPI.mockClear();
     h.config = { screensaver: { offCooldownMinutes: 20, deviceId: 'piano-tablet' } };
   });
 
@@ -34,7 +34,7 @@ describe('usePianoScreenOff', () => {
 
     expect(h.turnOffScreen).toHaveBeenCalledTimes(1);
     expect(h.beginScreenOffCooldown).toHaveBeenCalledTimes(1);
-    expect(h.DaylightAPI).toHaveBeenCalledWith(
+    expect(h.DaysideAPI).toHaveBeenCalledWith(
       'api/v1/device/piano-tablet/screen/suppress-wake',
       { minutes: 20 },
       'POST',
@@ -49,7 +49,7 @@ describe('usePianoScreenOff', () => {
 
     expect(h.turnOffScreen).toHaveBeenCalledTimes(1);
     expect(h.beginScreenOffCooldown).toHaveBeenCalledTimes(1);
-    expect(h.DaylightAPI).not.toHaveBeenCalled();
+    expect(h.DaysideAPI).not.toHaveBeenCalled();
     expect(h.setCurrentUser).toHaveBeenCalledWith('guest');
   });
 
@@ -58,7 +58,7 @@ describe('usePianoScreenOff', () => {
     const { result } = renderHook(() => usePianoScreenOff());
     await act(async () => { await result.current(); });
 
-    expect(h.DaylightAPI).toHaveBeenCalledWith(
+    expect(h.DaysideAPI).toHaveBeenCalledWith(
       'api/v1/device/piano-tablet/screen/suppress-wake',
       { minutes: 30 },
       'POST',

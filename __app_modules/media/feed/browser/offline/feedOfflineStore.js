@@ -1,7 +1,7 @@
 import { getToken } from '../../../../../frontend/src/lib/auth.js';
 import { createIndexedDbOpener, requestResult, transactionDone } from '../../../../../frontend/src/lib/indexedDb.js';
 
-const DB_NAME = 'daylight-feed-offline-v1';
+const DB_NAME = 'dayside-feed-offline-v1';
 const STORE = 'editions';
 const MAX_EDITIONS = 100;
 const openDb = createIndexedDbOpener(DB_NAME, 1, db => {

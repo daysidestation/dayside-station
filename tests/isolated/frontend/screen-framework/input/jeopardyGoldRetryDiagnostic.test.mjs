@@ -1,15 +1,15 @@
 import {beforeEach, expect, it, vi} from 'vitest';
-import {DaylightAPI} from '@/lib/api.mjs';
+import {DaysideAPI} from '@/lib/api.mjs';
 import {sendJeopardyCommand} from '../../../../../__app_modules/games/party-games/browser/experiences/jeopardy/jeopardyClient.js';
 import {jeopardyRuleModule as rules} from '../../../../../__capabilities/gaming/portable/rulesets/jeopardy/index.mjs';
-vi.mock('@/lib/api.mjs',()=>({DaylightAPI:vi.fn()}));
-beforeEach(()=>DaylightAPI.mockReset());
+vi.mock('@/lib/api.mjs',()=>({DaysideAPI:vi.fn()}));
+beforeEach(()=>DaysideAPI.mockReset());
 const pack={open_book:true,rounds:[{name:'Round',mode:'hosted',categories:[{name:'C',clues:[{value:200,clue:'First',answer:'A'},{value:300,clue:'Second',answer:'B'}]}]}]};
 function fixture(changeClue){
  let state={...rules.createInitialState(pack,{seats:[{id:'blue'},{id:'gold'}],setup:{jeopardy_flow_version:2}}),phase:'board'};
  state=rules.handleCommand(state,{type:'jeopardy.select.at',cat:0,row:0},pack,{actorId:'host',revision:9}).state;
  let revision=10,posts=0;const targets=[];
- DaylightAPI.mockImplementation(async(_url,body,method)=>{
+ DaysideAPI.mockImplementation(async(_url,body,method)=>{
   if(method==='POST'){
    posts++;
    if(posts===1){

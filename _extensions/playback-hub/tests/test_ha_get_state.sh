@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ha_get_state: reads one HA entity's state through DaylightStation, and returns
+# ha_get_state: reads one HA entity's state through DaysideStation, and returns
 # empty (never "off") when the state cannot be read.
 set +e
 source "$(dirname "$0")/helpers.sh"
@@ -19,7 +19,7 @@ curl() {
     printf '%s' "$CURL_BODY"
 }
 
-echo '{"daylight_station":{"base_url":"http://ds.test"},"devices":[]}' > "$CONFIG_FILE"
+echo '{"dayside_station":{"base_url":"http://ds.test"},"devices":[]}' > "$CONFIG_FILE"
 
 CURL_BODY='{"ok":true,"entityId":"switch.1_bedroom_main_lights","state":"off"}'; CURL_RC=0
 out=$(ha_get_state switch.1_bedroom_main_lights); rc=$?
@@ -40,7 +40,7 @@ assert_eq "1" "$rc" "a failed request returns 1"
 CURL_BODY='{"ok":true,"entityId":"switch.x","state":null}'; CURL_RC=0
 assert_eq "" "$(ha_get_state switch.x)" "a null state reads as empty"
 
-echo '{"daylight_station":{"base_url":"http://ds.test","ha_state_path":"/custom/state"},"devices":[]}' > "$CONFIG_FILE"
+echo '{"dayside_station":{"base_url":"http://ds.test","ha_state_path":"/custom/state"},"devices":[]}' > "$CONFIG_FILE"
 CURL_BODY='{"state":"off"}'; CURL_RC=0
 ha_get_state switch.x >/dev/null
 args=$(cat "$CURL_ARGS")

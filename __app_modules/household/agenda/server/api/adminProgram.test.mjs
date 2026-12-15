@@ -105,7 +105,7 @@ describe('program routes', () => {
   });
 
   it('applies a command, shows it in the table, and treats a repeat as harmless', async () => {
-    const first = await request(app).post(`${base}/commands`).set('X-Daylight-Client', 'laptop')
+    const first = await request(app).post(`${base}/commands`).set('X-Dayside-Client', 'laptop')
       .send({ commands: [setCell('op-1', '2026-01-14', 'src:song/2')] });
     expect(first).toMatchObject({ status: 200, body: { revision: 1, applied: ['op-1'], rejected: [] } });
     const table = await request(app).get(`${base}/table?from=2026-01-07&count=2`);

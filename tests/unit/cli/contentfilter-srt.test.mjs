@@ -68,9 +68,9 @@ describe('contentfilter srt-mutes / srt-review (fixture tree)', () => {
     env = {
       PATH: process.env.PATH,
       HOME: process.env.HOME,
-      DAYLIGHT_BASE_PATH: root,
-      DAYLIGHT_DATA_DIR: path.join(root, 'data'),
-      DAYLIGHT_MEDIA_DIR: path.join(root, 'media'),
+      DAYSIDE_BASE_PATH: root,
+      DAYSIDE_DATA_DIR: path.join(root, 'data'),
+      DAYSIDE_MEDIA_DIR: path.join(root, 'media'),
     };
   });
 

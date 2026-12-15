@@ -29,7 +29,7 @@ import { clearSentNotes } from '../../midiEchoLedger.js';
  *    known-good `maryHadALittleLamb` fixture as well as this suite's). This is
  *    the same double `modes/SheetMusic/ScorePlayer.test.jsx` uses. The
  *    real-engraving assertion belongs to the Chromium scenario.
- *  - `DaylightAPIText`, because the score is a file on the media tree.
+ *  - `DaysideAPIText`, because the score is a file on the media tree.
  *
  * NOTHING about the grading is doubled: the expectation is compiled by the real
  * `compileScoreExpectation` and graded by the real attempt engine.
@@ -87,13 +87,13 @@ vi.mock('../../../components/PianoKeyboard.jsx', () => ({
     data-target={[...(targetNotes ?? new Map()).keys()].join(',')} />,
 }));
 // NO `pianoLearningApi` DOUBLE: this surface no longer reaches the bank for
-// anything. `DaylightAPIText` is still doubled, and that one has teeth — the
+// anything. `DaysideAPIText` is still doubled, and that one has teeth — the
 // media tree is where a score WOULD be fetched from, and `h.text` never being
 // called is the assertion that this run fetches nothing (`AskSession` did).
 vi.mock('../SheetMusic/useMetronomeClick.js', () => ({ useMetronomeClick: (args) => { h.click = args; } }));
 vi.mock('../../../../../../../frontend/src/lib/api.mjs', async (importOriginal) => ({
   ...(await importOriginal()),
-  DaylightAPIText: h.text,
+  DaysideAPIText: h.text,
 }));
 vi.mock("../../../../../../../__capabilities/music-notation/browser/renderers/MusicXmlRenderer.jsx", async () => {
   const { useEffect } = await import('react');

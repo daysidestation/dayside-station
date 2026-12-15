@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import { Button, Checkbox, NumberInput, SegmentedControl, Select, SimpleGrid, Stack, Switch, Text } from '@mantine/core';
 import { SectionCard, LoadingState, ErrorState, useRetryRegion } from "../../../../../frontend/src/lib/ui/index.js";
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { invalidateApiResources, patchApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 import { refreshHealthResources } from "../healthResources.js";
@@ -60,7 +60,7 @@ export function AuditorConfig({ resource, spend }) {
     if (busy) return;
     setBusy(field); setPending(change); setError(null);
     try {
-      const next = await DaylightAPI(`${cleanupPath}/settings`, { expectedSettingsVersion: settingsVersion ?? 0, ...change }, 'PATCH');
+      const next = await DaysideAPI(`${cleanupPath}/settings`, { expectedSettingsVersion: settingsVersion ?? 0, ...change }, 'PATCH');
       if (!isSessionActive()) return;
       // The PATCH answers with the new status: adopt it now, so the next edit carries the new settings version.
       if (!next || !patchApiResource(cleanupPath, () => next)) resource.reload();
@@ -85,7 +85,7 @@ export function AuditorConfig({ resource, spend }) {
     if (busy) return;
     setBusy('run'); setError(null);
     try {
-      await DaylightAPI(`${cleanupPath}/run`, {}, 'POST');
+      await DaysideAPI(`${cleanupPath}/run`, {}, 'POST');
       if (!isSessionActive()) return;
       logger.info('health-auditor.run-now', { dryRun: settings.dryRun });
     } catch (err) {

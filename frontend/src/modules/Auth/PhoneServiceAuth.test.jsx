@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { DaylightAPI } from '../../lib/api.mjs';
+import { DaysideAPI } from '../../lib/api.mjs';
 import { setToken } from '../../lib/auth.js';
 import PhoneServiceAuth from './PhoneServiceAuth.jsx';
 
@@ -14,14 +14,14 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
-  delete window.daylight;
+  delete window.dayside;
   localStorage.clear();
   window.history.replaceState({}, '', '/');
 });
 
 it('signs in at the expired phone destination, then reloads its data at the same URL', async () => {
   window.history.replaceState({}, '', '/health?capture=barcode');
-  window.daylight = { deviceId: 'phone' };
+  window.dayside = { deviceId: 'phone' };
   setToken('expired');
   const fetch = vi.fn(async (_url, options) => options.headers.Authorization === 'Bearer fresh'
     ? new Response('{"name":"Health"}') : new Response('', { status: 401 }));
@@ -29,7 +29,7 @@ it('signs in at the expired phone destination, then reloads its data at the same
 
   function Health() {
     const [name, setName] = useState('');
-    useEffect(() => { DaylightAPI('/api/v1/health/context').then(data => setName(data.name)).catch(() => {}); }, []);
+    useEffect(() => { DaysideAPI('/api/v1/health/context').then(data => setName(data.name)).catch(() => {}); }, []);
     return name;
   }
 

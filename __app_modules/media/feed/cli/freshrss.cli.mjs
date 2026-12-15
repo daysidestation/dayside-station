@@ -46,10 +46,10 @@ const projectRoot = path.join(__dirname, '../../../..');
 dotenv.config({ path: path.join(projectRoot, '.env') });
 
 const isDocker = existsSync('/.dockerenv');
-const baseDir = isDocker ? '/usr/src/app' : process.env.DAYLIGHT_BASE_PATH;
+const baseDir = isDocker ? '/usr/src/app' : process.env.DAYSIDE_BASE_PATH;
 
 if (!baseDir) {
-  console.error('Error: DAYLIGHT_BASE_PATH not set.');
+  console.error('Error: DAYSIDE_BASE_PATH not set.');
   process.exit(1);
 }
 

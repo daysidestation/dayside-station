@@ -45,8 +45,8 @@ function loadSystemConfig(dataDir) {
   const systemPath = path.join(dataDir, 'system', 'config', 'system.yml');
   const systemYml = readYaml(systemPath) ?? {};
 
-  // Load environment-specific overrides if DAYLIGHT_ENV is set
-  const envName = process.env.DAYLIGHT_ENV;
+  // Load environment-specific overrides if DAYSIDE_ENV is set
+  const envName = process.env.DAYSIDE_ENV;
   let localOverrides = {};
   if (envName) {
     const localPath = path.join(dataDir, 'system', 'config', `system-local.${envName}.yml`);

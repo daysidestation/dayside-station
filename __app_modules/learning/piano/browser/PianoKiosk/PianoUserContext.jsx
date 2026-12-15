@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import { resolveProfile, GUEST_PROFILE } from './pianoUser.js';
 
@@ -28,7 +28,7 @@ export function PianoUserProvider({ pianoId, children }) {
     let timer = null;
     let attempt = 0;
     const load = () => {
-      DaylightAPI('api/v1/piano/users')
+      DaysideAPI('api/v1/piano/users')
         .then((r) => { if (!cancelled) setUsers(Array.isArray(r?.users) ? r.users : []); })
         .catch(() => {
           if (cancelled || attempt >= RETRY_DELAYS_MS.length) return;

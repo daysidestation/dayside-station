@@ -38,7 +38,7 @@ const code = Buffer.from([
 ]);
 const asmProgram = Buffer.concat([code, frame]);
 const file = createTi86AsmProgram({
-  name: PROGRAM_NAME, code: asmProgram, comment: 'DaylightStation TI-86 QR demo',
+  name: PROGRAM_NAME, code: asmProgram, comment: 'DaysideStation TI-86 QR demo',
 });
 
 mkdirSync(path.dirname(out), { recursive: true });

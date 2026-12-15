@@ -16,7 +16,7 @@ How scanned barcodes flow from MQTT into the screen-framework to trigger media p
 USB Scanner (Symbol Technologies)
        │  evdev grab + keystroke assembly (scanner.py)
        ▼
-MQTT: daylight/scanner/barcode
+MQTT: dayside/scanner/barcode
        │  { barcode, timestamp, device }
        ▼
 MQTTBarcodeAdapter
@@ -108,7 +108,7 @@ This means `play` alone is a command (resume playback), but `play:plex:12345` fa
 
 | File | Purpose |
 |------|---------|
-| `__backend/src/1_adapters/hardware/mqtt-barcode/MQTTBarcodeAdapter.mjs` | MQTT subscription to `daylight/scanner/barcode`. Validates JSON, parses via `BarcodePayload`, calls `onScan` callback |
+| `__backend/src/1_adapters/hardware/mqtt-barcode/MQTTBarcodeAdapter.mjs` | MQTT subscription to `dayside/scanner/barcode`. Validates JSON, parses via `BarcodePayload`, calls `onScan` callback |
 
 ### Application Layer
 
@@ -131,7 +131,7 @@ This means `play` alone is a command (resume playback), but `play:plex:12345` fa
 Pipeline-level config at `data/household/config/barcode.yml`:
 
 ```yaml
-topic: daylight/scanner/barcode
+topic: dayside/scanner/barcode
 default_action: play
 
 actions:
@@ -231,19 +231,19 @@ npm run test:file -- tests/isolated/domain/barcode/ tests/isolated/assembly/adap
 
 ```bash
 # Content barcode — play Plex item on living room
-mosquitto_pub -h localhost -t "daylight/scanner/barcode" \
+mosquitto_pub -h localhost -t "dayside/scanner/barcode" \
   -m '{"barcode":"plex:12345","timestamp":"2026-03-30T12:00:00Z","device":"symbol-scanner"}'
 
 # Content barcode with screen override
-mosquitto_pub -h localhost -t "daylight/scanner/barcode" \
+mosquitto_pub -h localhost -t "dayside/scanner/barcode" \
   -m '{"barcode":"office;plex;12345","timestamp":"2026-03-30T12:00:00Z","device":"symbol-scanner"}'
 
 # Command barcode — pause playback
-mosquitto_pub -h localhost -t "daylight/scanner/barcode" \
+mosquitto_pub -h localhost -t "dayside/scanner/barcode" \
   -m '{"barcode":"pause","timestamp":"2026-03-30T12:00:00Z","device":"symbol-scanner"}'
 
 # Command barcode — set volume on office screen
-mosquitto_pub -h localhost -t "daylight/scanner/barcode" \
+mosquitto_pub -h localhost -t "dayside/scanner/barcode" \
   -m '{"barcode":"office;volume;30","timestamp":"2026-03-30T12:00:00Z","device":"symbol-scanner"}'
 ```
 

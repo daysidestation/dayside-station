@@ -1,7 +1,7 @@
 import { it, expect, vi, afterEach } from 'vitest';
 import { act, renderHook, waitFor, cleanup } from '@testing-library/react';
 const fixture=vi.hoisted(()=>({bodies:[]}));
-vi.mock('../../../../../frontend/src/lib/api.mjs',()=>({DaylightAPI:vi.fn(async (url,body)=>{
+vi.mock('../../../../../frontend/src/lib/api.mjs',()=>({DaysideAPI:vi.fn(async (url,body)=>{
  fixture.bodies.push(body);
  return {generation:1,supervised:body.participantIds.includes('parent')&&!(body.guestIds??[]).includes('parent'),serverNow:Date.now(),policies:[{id:'cap',remainingMs:0,expired:true,grant:null}]};
 })}));

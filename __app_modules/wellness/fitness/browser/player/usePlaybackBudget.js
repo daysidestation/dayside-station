@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useReducer } from 'react';
 import { resolveContentId } from '../../../../../__capabilities/playback/browser/contracts.mjs';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import { classifySupervision, isGovernedChildId } from '../../shared/supervision.mjs';
 import { PlaybackBudgetController } from './PlaybackBudgetController.js';
@@ -53,7 +53,7 @@ export function usePlaybackBudget({ deviceId, policies, supervisorIds, exemptIds
     if (!deviceId) { setState({ blocked: true, status: 'unavailable', remainingMs: 0 }); return undefined; }
     const meter = new PlaybackBudgetController({
       deviceId, streamId: crypto.randomUUID(), now: () => performance.now(),
-      observe: body => DaylightAPI('/api/v1/fitness/playback-budgets/observe', body, 'POST'),
+      observe: body => DaysideAPI('/api/v1/fitness/playback-budgets/observe', body, 'POST'),
       publish: next => setState(previous => {
         const rounded = { ...next, remainingMs: Math.ceil(next.remainingMs / 1000) * 1000 };
         return JSON.stringify(previous) === JSON.stringify(rounded) ? previous : rounded;

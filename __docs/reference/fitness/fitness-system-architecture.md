@@ -1,6 +1,6 @@
 # Fitness System Architecture
 
-A comprehensive reference for the DaylightStation fitness system — from physical heart rate sensors through session management, video playback, governance enforcement, and data persistence.
+A comprehensive reference for the DaysideStation fitness system — from physical heart rate sensors through session management, video playback, governance enforcement, and data persistence.
 
 For governance-specific details, see `governance-engine.md` and `governance-system-architecture.md`.
 For pose detection and exercise recognition, see `semantic-pose-pipeline.md`.
@@ -1121,7 +1121,7 @@ than showing skeletons on every return from the player.
 
 **Nothing moves after first paint.** The widget also keeps its own last good
 card for the current fitness week (`kioskCache.js`, `localStorage`
-`daylight.cache.fitnessMomentum.card:fitness`, schema version 1, keyed by the
+`dayside.cache.fitnessMomentum.card:fitness`, schema version 1, keyed by the
 week's Monday 04:00, capped at 256 KB): the computed weeks per member and the
 standings (silver, gems held). Before the reads land it paints that card —
 real last-known numbers and gems — and the fresh reads replace it in place; a

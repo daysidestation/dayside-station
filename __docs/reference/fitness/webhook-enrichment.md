@@ -1,6 +1,6 @@
 # Fitness Provider Webhook Enrichment
 
-Automatically enriches fitness provider activities with DaylightStation session data (media titles, voice memos, episode descriptions) when a workout ends.
+Automatically enriches fitness provider activities with DaysideStation session data (media titles, voice memos, episode descriptions) when a workout ends.
 
 The system is vendor-agnostic — the router dispatches to provider-specific adapters based on payload shape. **Strava** is the first (and currently only) provider implementation.
 
@@ -8,7 +8,7 @@ The system is vendor-agnostic — the router dispatches to provider-specific ada
 
 ## Overview
 
-When a fitness provider reports a new activity (e.g., workout ends, watch syncs), it sends a webhook event to DaylightStation. The enrichment pipeline matches the activity to a home fitness session and pushes a title + description back to the provider.
+When a fitness provider reports a new activity (e.g., workout ends, watch syncs), it sends a webhook event to DaysideStation. The enrichment pipeline matches the activity to a home fitness session and pushes a title + description back to the provider.
 
 ### Flow
 
@@ -162,7 +162,7 @@ Three layers prevent duplicate enrichment:
 
 ## Session Matching
 
-Two-pass approach to find the DaylightStation fitness session that corresponds to a provider activity:
+Two-pass approach to find the DaysideStation fitness session that corresponds to a provider activity:
 
 ### Pass 1: Fast path (activityId lookup)
 

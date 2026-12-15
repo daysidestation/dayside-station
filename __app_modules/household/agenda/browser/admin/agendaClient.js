@@ -1,4 +1,4 @@
-import { daylightApiResponse } from '../../../../../frontend/src/lib/api.mjs';
+import { daysideApiResponse } from '../../../../../frontend/src/lib/api.mjs';
 import { AgendaContentId } from '../../portable/AgendaContentId.mjs';
 
 const encode = (value) => encodeURIComponent(value);
@@ -8,7 +8,7 @@ export function createAgendaClient(fetcher) {
   async function request(path, { method = 'GET', body, etag, signal, keepalive = false } = {}) {
     // Injected fetch adapters historically receive the route relative to the origin.
     const send = fetcher && ((_url, init) => fetcher(path, init));
-    const response = await daylightApiResponse(path, {
+    const response = await daysideApiResponse(path, {
       method, data: body, ifMatch: etag, signal, keepalive, withContentType: body !== undefined,
     }, send);
     const document = await response.json();

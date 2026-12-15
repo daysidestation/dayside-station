@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 
 const firmware = fileURLToPath(new URL('../', import.meta.url));
-const temp = mkdtempSync(path.join(tmpdir(), 'daylight-mat-test-'));
+const temp = mkdtempSync(path.join(tmpdir(), 'dayside-mat-test-'));
 try {
   const binary = path.join(temp, 'detector-test');
   execFileSync(process.env.CXX || 'g++', [

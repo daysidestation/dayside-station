@@ -6,7 +6,7 @@ import { createRecoveryIdentity } from '../lib/recovery/recoveryIdentity.js';
 
 const engines = vi.hoisted(() => ({ supported: true, instances: [], logs: [] }));
 vi.mock('../../../../../frontend/src/lib/api.mjs', async importOriginal => ({
-  ...await importOriginal(), DaylightAPI: vi.fn().mockResolvedValue({}),
+  ...await importOriginal(), DaysideAPI: vi.fn().mockResolvedValue({}),
 }));
 vi.mock('../../../../../frontend/src/lib/logging/Logger.js', () => {
   const record = (event, data, options) => engines.logs.push({ event, data, options });

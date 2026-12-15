@@ -11,7 +11,7 @@ import { registerPlaybackLinkProbe } from '../lib/linkProbe.js';
 // timeupdate-driven logProgress calls can't hit the network (the old version of
 // this file leaked one as an unhandled rejection).
 vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(() => Promise.resolve({}))
+  DaysideAPI: vi.fn(() => Promise.resolve({}))
 }));
 
 // Stall-detection timing (mirrors the constants in useCommonMediaController.js).

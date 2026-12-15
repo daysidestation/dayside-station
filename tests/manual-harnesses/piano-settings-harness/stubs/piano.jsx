@@ -29,7 +29,7 @@ export function usePianoMidiNotes() { return { activeNotes: new Map() }; }
 export function usePianoConnection() { return { health: S().health, repair: S().repair || { state: 'idle', message: null }, repairConnection: noop }; }
 export function usePianoScreenOff() { return async () => ({ ok: true }); }
 export function screenOffFailureMessage() { return 'Couldn’t turn off display.'; }
-export async function DaylightAPI() { return { ok: true }; }
-export function DaylightMediaPath(path) {
+export async function DaysideAPI() { return { ok: true }; }
+export function DaysideMediaPath(path) {
   return `/${String(path).replace(/^\/|\/$/g, '').replace(/^static\/img\//, 'api/v1/static/img/')}`;
 }

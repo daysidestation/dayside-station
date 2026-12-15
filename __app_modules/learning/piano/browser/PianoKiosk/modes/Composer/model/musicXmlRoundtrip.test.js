@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, it, expect } from 'vitest';
 import { serializeMusicXml } from "../../../../../../../../__capabilities/music-notation/browser/serializeMusicXml.js";
 import { parseMusicXml } from "../../../../../../../../__capabilities/music-notation/browser/parseMusicXml.js";

@@ -8,7 +8,7 @@ vi.mock('../../../../../../../frontend/src/lib/logging/Logger.js', () => {
   return { default: () => logger, getLogger: () => logger };
 });
 const api = vi.hoisted(() => ({ call: vi.fn() }));
-vi.mock('../../../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: api.call }));
+vi.mock('../../../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: api.call }));
 
 import PassagePath from './PassagePath.jsx';
 import { LetterCoin } from './PassageCoin.jsx';

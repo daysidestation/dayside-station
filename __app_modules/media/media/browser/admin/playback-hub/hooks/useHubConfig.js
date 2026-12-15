@@ -1,4 +1,4 @@
-import { daylightApiResponse } from '../../../../../../../frontend/src/lib/api.mjs';
+import { daysideApiResponse } from '../../../../../../../frontend/src/lib/api.mjs';
 import { useRefreshableRead } from '../../../../../../../frontend/src/lib/hooks/useRefreshableRead.js';
 import { useEffect, useState, useCallback } from 'react';
 
@@ -29,7 +29,7 @@ export function useHubConfig() {
   const readConfig = useCallback(async (isCurrent, signal) => {
     setState((s) => ({ ...s, loading: true }));
     try {
-      const r = await daylightApiResponse('/api/v1/playback-hub/config', { signal });
+      const r = await daysideApiResponse('/api/v1/playback-hub/config', { signal });
       const body = await r.json();
       if (!isCurrent()) return;
       if (!r.ok || body?.ok === false) {

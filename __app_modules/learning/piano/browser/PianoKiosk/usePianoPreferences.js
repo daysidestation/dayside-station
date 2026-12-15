@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import { usePianoUser } from './PianoUserContext.jsx';
 import { isPersistentUser, GUEST_PROFILE } from './pianoUser.js';
@@ -33,7 +33,7 @@ export function usePianoPreferences() {
     }
     let cancelled = false;
     setLoaded(false);
-    DaylightAPI(`api/v1/piano/users/${currentUser}/preferences`)
+    DaysideAPI(`api/v1/piano/users/${currentUser}/preferences`)
       .then((r) => {
         if (!cancelled) {
           setPrefs(r && typeof r === 'object' ? r : {});
@@ -59,7 +59,7 @@ export function usePianoPreferences() {
     setPrefs((prev) => ({ ...prev, [key]: value })); // optimistic (session-only for guests)
     if (!isPersistentUser(user)) return; // guest: never PUT — the backend rejects it
     try {
-      await DaylightAPI(`api/v1/piano/users/${user}/preferences`, { [key]: value }, 'PUT');
+      await DaysideAPI(`api/v1/piano/users/${user}/preferences`, { [key]: value }, 'PUT');
       logger().info('preferences.save', { user, key });
     } catch (e) {
       logger().error('preferences.save.fail', { user, key, error: e?.message });

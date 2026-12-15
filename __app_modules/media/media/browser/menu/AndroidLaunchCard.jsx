@@ -2,7 +2,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 import { isKioskBridgeAvailable, launchApp, launchAndroidTarget, onResume } from "../../../../../frontend/src/lib/kioskBridge.js";
-import { DaylightAPI, DaylightMediaPath } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI, DaysideMediaPath } from "../../../../../frontend/src/lib/api.mjs";
 import { useHotkey } from '@/lib/hooks/useHotkey.js';
 import { ANY_WINDOW_KEY } from './remoteKeys.js';
 import "./AndroidLaunchCard.scss";
@@ -19,9 +19,9 @@ const EXCURSION_NOTICE_MS = 1500;
  * guard the trip (see backend AndroidExcursionGuard). Resolves either way.
  */
 function announceExcursion(android, logger) {
-  const deviceId = window.__DAYLIGHT_DEVICE_ID;
+  const deviceId = window.__DAYSIDE_DEVICE_ID;
   if (!deviceId) return Promise.resolve();
-  const notice = DaylightAPI(`api/v1/device/${encodeURIComponent(deviceId)}/excursion`,
+  const notice = DaysideAPI(`api/v1/device/${encodeURIComponent(deviceId)}/excursion`,
     { package: android.package, activity: android.activity || '' }, 'POST')
     .then((result) => logger.info('android-launch.excursion-announced', { package: android.package, guarded: !!result?.guarded, reason: result?.reason }))
     .catch((err) => logger.warn('android-launch.excursion-announce-failed', { package: android.package, error: err.message }));
@@ -122,7 +122,7 @@ const AndroidLaunchCard = ({ android, title, image, onClose }) => {
   }, ANY_WINDOW_KEY);
 
   const imgSrc = image && (image.startsWith('/media/') || image.startsWith('media/'))
-    ? DaylightMediaPath(image)
+    ? DaysideMediaPath(image)
     : image;
 
   const isFailed = status === 'failed';

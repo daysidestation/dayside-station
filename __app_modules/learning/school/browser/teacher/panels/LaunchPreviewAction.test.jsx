@@ -19,7 +19,7 @@ describe('LaunchPreviewAction', () => {
     fireEvent.click(screen.getByRole('button', { name: /preview launch card/i }));
     expect(open).toHaveBeenCalledWith(
       '/preview-start/user_4?subject=science',
-      'daylight-school-launch-preview',
+      'dayside-school-launch-preview',
       expect.stringContaining('popup'),
     );
     expect(popup.focus).toHaveBeenCalled();

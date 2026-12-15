@@ -108,7 +108,7 @@ The handlers are `journalVoiceHandler` and `journalTextHandler` in `application/
 
 ### When the entry is dated
 
-An input captured offline and uploaded later is journaled at the time it was captured: a believed `X-Daylight-Recorded-At` becomes the stored entry's timestamp, so the entry sorts and is found by date where it belongs. The Journalist's replies are stamped when they are sent.
+An input captured offline and uploaded later is journaled at the time it was captured: a believed `X-Dayside-Recorded-At` becomes the stored entry's timestamp, so the entry sorts and is found by date where it belongs. The Journalist's replies are stamped when they are sent.
 
 The entry time is an optional input to `ProcessVoiceEntry`, `ProcessTextEntry` and the journal repository's `saveMessage`. A Telegram message passes none and is stamped when it is processed, as before.
 
@@ -123,7 +123,7 @@ The entry time is an optional input to `ProcessVoiceEntry`, `ProcessTextEntry` a
 | Daily limit of inputs in the 429 body | `limit: "inputs"` | `limit: "memos"` |
 | Log events | `quick_input.*` with `bot`, `kind`, `inputId` | `journalist.memo.*` with `memoId` |
 
-Both accept `X-Daylight-Input-Id` and `X-Daylight-Memo-Id`.
+Both accept `X-Dayside-Input-Id` and `X-Dayside-Memo-Id`.
 
 ### Config
 

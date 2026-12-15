@@ -9,7 +9,7 @@
  *   GET  /requests/:id    {requestId, status, terms, message, decidedBy, expiresAt, validUntil, ...}   404 REQUEST_UNKNOWN
  *   GET  /grants?subject=&entitlement=   {grants: [{requestId, type, terms, validUntil}]}
  *
- * The requesting device is the X-Daylight-Device header's (`fleet:<id>`), else
+ * The requesting device is the X-Dayside-Device header's (`fleet:<id>`), else
  * the body's `deviceId`; both present must agree. Kiosk calls are trusted on the
  * house network: a forged request costs a notification, never a grant, and the
  * type's limits bound it. Approvers decide through the notification action door,
@@ -30,7 +30,7 @@ const RAISE_STATUS = {
 };
 
 function deviceOf(req) {
-  const header = req.get?.('x-daylight-device') ?? null;
+  const header = req.get?.('x-dayside-device') ?? null;
   const body = req.body?.deviceId ?? null;
   if (body !== null && (typeof body !== 'string' || !ID.test(body))) return null;
   if (header === null) return body;

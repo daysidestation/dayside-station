@@ -5,7 +5,7 @@
 // React hook and cannot hold a module-level promise shared by every card, and the static
 // media asset is not a JSON API call (the failure is cached as null so a dead asset costs
 // one request).
-import { DaylightMediaPath } from "../../../../../../frontend/src/lib/api.mjs";
+import { DaysideMediaPath } from "../../../../../../frontend/src/lib/api.mjs";
 
 const GEO_PATH = 'media/img/library/_maps/europe.geo.json';
 
@@ -31,7 +31,7 @@ export function getCachedGeo() {
 export function loadGeo(log) {
   if (!geoPromise) {
     geoPromise = Promise.resolve()
-      .then(() => fetch(DaylightMediaPath(GEO_PATH)))
+      .then(() => fetch(DaysideMediaPath(GEO_PATH)))
       .then((res) => {
         if (!res?.ok) throw new Error(`HTTP ${res?.status ?? 'error'}`);
         return res.json();

@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { DaylightAPI } from "../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../frontend/src/lib/api.mjs";
 import "./Weight.scss";
 import Highcharts from 'highcharts';
 import HighchartsReact from 'highcharts-react-official';
@@ -13,7 +13,7 @@ export default function Weight() {
     const [weightData, setWeightData] = useState([]);
     const [today, setToday] = useState({});
   const reloadData = () => {
-    DaylightAPI('/api/v1/lifelog/weight').then((response) => {
+    DaysideAPI('/api/v1/lifelog/weight').then((response) => {
         
         const list = response || [];
         const keys = Object.keys(list);

@@ -4,7 +4,7 @@
 // hot-reload the providers without a full remount.
 import { useContext, useCallback, useEffect, useRef } from 'react';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import { isWithinWindow } from './timeWindow.js';
 import { PianoWakeLockContext, PianoScreenControlContext } from './usePianoScreensaver.jsx';
 
@@ -179,7 +179,7 @@ export function usePianoScreensaver({ deviceId, activeNotes, noteHistory, timeou
         controller.abort();
       }, SCREEN_READ_TIMEOUT_MS);
     });
-    const read = DaylightAPI(`api/v1/device/${deviceId}`, {}, 'GET', { signal: controller.signal })
+    const read = DaysideAPI(`api/v1/device/${deviceId}`, {}, 'GET', { signal: controller.signal })
       .then((r) => {
         const actual = r?.content?.screenOn;
         return typeof actual === 'boolean'
@@ -206,7 +206,7 @@ export function usePianoScreensaver({ deviceId, activeNotes, noteHistory, timeou
       backoffUntilRef.current = Date.now() + delay;
       return delay;
     };
-    const send = () => DaylightAPI(`api/v1/device/${deviceId}/screen/${state}`)
+    const send = () => DaysideAPI(`api/v1/device/${deviceId}/screen/${state}`)
       .then((res) => {
         if (res?.ok === false) {
           const backoffMs = fail();
@@ -361,7 +361,7 @@ export function usePianoScreensaver({ deviceId, activeNotes, noteHistory, timeou
         logger().info('piano.screen-off-cooldown.cleared', { via: 'touch', hold: via });
         if (deviceId) {
           lastOverrideWriteRef.current = ++actionSeqRef.current;
-          DaylightAPI(`api/v1/device/${deviceId}/screen/override`, {}, 'DELETE')
+          DaysideAPI(`api/v1/device/${deviceId}/screen/override`, {}, 'DELETE')
             .catch((err) => logger().warn('piano.screen-off-cooldown.release-failed', { deviceId, error: err.message }));
         }
       }
@@ -385,7 +385,7 @@ export function usePianoScreensaver({ deviceId, activeNotes, noteHistory, timeou
       // MIDI-wake, an 'on' window holds the screen awake.
       if (deviceId) {
         const seq = ++actionSeqRef.current;
-        DaylightAPI(`api/v1/device/${deviceId}/screen/override`)
+        DaysideAPI(`api/v1/device/${deviceId}/screen/override`)
           .then((r) => {
             // A write (touch release) that started after this read did makes
             // its answer stale: applying it would re-arm the hold just released.

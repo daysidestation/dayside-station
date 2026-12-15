@@ -576,10 +576,10 @@ describe('protected engine boot', () => {
     const instance = makeFakeInstance({ getCore: () => 'gambatte' });
     Object.assign(instance.gameManager, { clearEJSResetTimer: vi.fn(), FS: { writeFile: vi.fn(), unlink: vi.fn() }, loadState: vi.fn(), restart: vi.fn() });
     Object.assign(instance.gameManager.Module, {
-      _daylight_checkpoint_contract_version: () => 1,
-      _daylight_memory_data_v1: () => 256, _daylight_memory_size_v1: () => 512, HEAPU8: new Uint8Array(4096),
-      _daylight_enable_checkpoint_protection_v1: () => 1,
-      _daylight_restore_last_request_v1: () => lastRequest,
+      _dayside_checkpoint_contract_version: () => 1,
+      _dayside_memory_data_v1: () => 256, _dayside_memory_size_v1: () => 512, HEAPU8: new Uint8Array(4096),
+      _dayside_enable_checkpoint_protection_v1: () => 1,
+      _dayside_restore_last_request_v1: () => lastRequest,
       cwrap: () => (path, id) => { lastRequest = id; return 1; },
     });
     const assets = { bootName: 'verified-game', romFile: { name: 'verified-game.rom' }, paths: { 'gambatte-wasm.data': 'blob:verified' }, provenance, dispose: vi.fn() };
@@ -620,7 +620,7 @@ it('rejects a returned instance that actually booted a different verified ROM', 
   const provenance = { romHash: hash, core: { name: 'gambatte', bundleHash: hash, format: 1, variant: 'wasm' } };
   const instance = makeFakeInstance({ getCore: () => 'gambatte', config: { gameUrl: 'a-different-game.rom', disableDatabases: true, filePaths: { 'gambatte-wasm.data': 'blob:verified' } } });
   Object.assign(instance.gameManager, { clearEJSResetTimer() {} });
-  Object.assign(instance.gameManager.Module, { _daylight_checkpoint_contract_version: () => 1, _daylight_enable_checkpoint_protection_v1: () => 1, cwrap: () => () => 1 });
+  Object.assign(instance.gameManager.Module, { _dayside_checkpoint_contract_version: () => 1, _dayside_enable_checkpoint_protection_v1: () => 1, cwrap: () => () => 1 });
   const assets = { bootName: 'expected-game', romFile: { name: 'expected-game.rom' }, paths: { 'gambatte-wasm.data': 'blob:verified' }, provenance, dispose: vi.fn() };
   const engine = createEmulatorEngine({ load: async () => instance, prepareAssets: async () => assets, win: makeFakeWin() });
   await expect(engine.boot({ mount: '#m', romUrl: '/rom', pathtodata: '/engine/', checkpointProvenance: provenance })).rejects.toThrow(/identity|different|match/i);

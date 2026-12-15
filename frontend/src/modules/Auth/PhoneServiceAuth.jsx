@@ -8,8 +8,8 @@ export default function PhoneServiceAuth({ children }) {
 
   useEffect(() => {
     function requireSignIn() { setNeedsSignIn(true); }
-    window.addEventListener('daylight:phone-sign-in-needed', requireSignIn);
-    return () => window.removeEventListener('daylight:phone-sign-in-needed', requireSignIn);
+    window.addEventListener('dayside:phone-sign-in-needed', requireSignIn);
+    return () => window.removeEventListener('dayside:phone-sign-in-needed', requireSignIn);
   }, []);
 
   return needsSignIn ? <LoginScreen onLogin={() => window.history.go(0)} /> : children;

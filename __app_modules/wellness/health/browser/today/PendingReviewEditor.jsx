@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Button, Checkbox, NumberInput, Select, TextInput, UnstyledButton } from '@mantine/core';
 import { Sheet } from '@/lib/ui';
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { createAppLogger } from '@/lib/ui';
 import { BUCKETS } from "./mealBuckets.js";
 
@@ -36,7 +36,7 @@ export function PendingReviewEditor({ entry, onClose, onChanged, onConfirmed }) 
     const signature = JSON.stringify(payload);
     if (operation.current?.signature !== signature) operation.current = { signature, id: crypto.randomUUID() };
     try {
-      await DaylightAPI(`api/v1/health/nutrition/pending/${entry.id}/review`,
+      await DaysideAPI(`api/v1/health/nutrition/pending/${entry.id}/review`,
         { ...payload, operationId: operation.current.id }, 'POST');
       logger.info('saved', { logId: entry.id, action });
       if (action === 'confirm') onConfirmed?.(entry, { date, mealTime });

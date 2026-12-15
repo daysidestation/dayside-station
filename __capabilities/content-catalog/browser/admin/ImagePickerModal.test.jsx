@@ -24,7 +24,7 @@ it('preserves multipart boundaries and imports a pasted URL as JSON once per ges
   expect(fileUrl).toBe(`${location.origin}/api/v1/admin/images/upload`);
   expect(fileOptions.method).toBe('POST');
   expect(fileOptions.headers['Content-Type']).toBeUndefined();
-  expect(fileOptions.headers['X-Daylight-Device']).toBeTruthy();
+  expect(fileOptions.headers['X-Dayside-Device']).toBeTruthy();
   const part = fileOptions.body.get('image');
   expect(part.type).toBe('image/png');
   expect(part.name).toMatch(/^paste-\d+\.png$/);

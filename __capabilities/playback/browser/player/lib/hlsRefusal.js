@@ -40,7 +40,7 @@ export function createHlsRefusalTracker({ now = () => Date.now() } = {}) {
   };
 }
 
-export const HLS_REFUSAL_EVENT = 'daylight:hls-refusal';
+export const HLS_REFUSAL_EVENT = 'dayside:hls-refusal';
 
 /**
  * Feed one hls.js ERROR to the tracker; when it amounts to a refusal, raise

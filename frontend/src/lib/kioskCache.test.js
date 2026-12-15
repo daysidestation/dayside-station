@@ -13,10 +13,10 @@ describe('kioskCache', () => {
   it('drops an entry from another week or another schema version', () => {
     writeCache('board:test', { a: 1 }, { version: 1, week: '2026-11-02' });
     expect(readCache('board:test', { version: 1, week: '2026-11-09' })).toBeNull();
-    expect(localStorage.getItem('daylight.cache.board:test')).toBeNull(); // removed, not left to rot
+    expect(localStorage.getItem('dayside.cache.board:test')).toBeNull(); // removed, not left to rot
     writeCache('board:test', { a: 1 }, { version: 1, week: '2026-11-09' });
     expect(readCache('board:test', { version: 2, week: '2026-11-09' })).toBeNull();
-    expect(localStorage.getItem('daylight.cache.board:test')).toBeNull();
+    expect(localStorage.getItem('dayside.cache.board:test')).toBeNull();
   });
 
   it('never writes an entry over the size cap', () => {
@@ -34,9 +34,9 @@ describe('kioskCache', () => {
   });
 
   it('an unreadable entry is a miss and is removed', () => {
-    localStorage.setItem('daylight.cache.k', '{not json');
+    localStorage.setItem('dayside.cache.k', '{not json');
     expect(readCache('k', { version: 1, week: 'w' })).toBeNull();
-    expect(localStorage.getItem('daylight.cache.k')).toBeNull();
+    expect(localStorage.getItem('dayside.cache.k')).toBeNull();
   });
 
   it('names the Monday of the local week', () => {

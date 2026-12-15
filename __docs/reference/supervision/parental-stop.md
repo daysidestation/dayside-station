@@ -46,12 +46,12 @@ either ledger at all, before any directory, lock or write, using the same
 # supervision config (ledger: supervision/current.json)
 # shutdown/config.yml (ledger: shutdown/enforcement-incidents.json)
 writer:
-  writer_env: docker      # DAYLIGHT_ENV of the one writer
+  writer_env: docker      # DAYSIDE_ENV of the one writer
   writer_host: <hostname> # optional; omit for the prod container
 ```
 
 With no `writer` block the writer is the prod container, and all three must
-hold: `DAYLIGHT_ENV` is exactly `docker` (`tools/docker/entrypoint.sh` exports it;
+hold: `DAYSIDE_ENV` is exactly `docker` (`tools/docker/entrypoint.sh` exports it;
 unset does not count, or any Linux backend started without a `.env` would
 qualify), the platform is Linux, and `/.dockerenv` exists (the marker `app.mjs`
 already uses for the prod container). Any hostname is accepted there, since a
@@ -87,7 +87,7 @@ runs makes two writers. In this order:
 
 1. Stop the prod backend (the `daylight-station` container).
 2. In the shared data tree, set the same `writer` block in the supervision
-   config and in `shutdown/config.yml`, naming the new writer's `DAYLIGHT_ENV`
+   config and in `shutdown/config.yml`, naming the new writer's `DAYSIDE_ENV`
    (and `writer_host` if more than one backend shares that env).
 3. Start the new writer and confirm its health reports no `writer: 'refused'`.
 4. If prod is started while the block names another writer, it boots refused as
@@ -107,15 +107,15 @@ changes, other content and idle secondary selections cannot borrow that grant.
 Portal input lock: both composition paths (legacy shutdown with no enabled
 supervision configuration or retained ledger, and configured supervision with
 `input-lock` in the device's `required_capabilities`) reach the Portal's
-DaylightStation Android app through `createPortalInputLock`
+DaysideStation Android app through `createPortalInputLock`
 (`__backend/src/5_composition/modules/supervision.mjs`). It reads the device's
-`content_control` in `devices.yml` (provider `daylight-android`, `host`, `port`,
+`content_control` in `devices.yml` (provider `dayside-android`, `host`, `port`,
 `auth_ref`) and the device token from household auth. A device on another
 provider, or with no token, gets an adapter that answers
 `CAPABILITY_UNAVAILABLE`. URL and auth wiring is composed at backend startup;
 policy reload alone does not replace this adapter.
 
-The adapter (`DaylightAndroidInputLockAdapter`) sends `POST /lockdown/input`
+The adapter (`DaysideAndroidInputLockAdapter`) sends `POST /lockdown/input`
 `{locked, lockedUntil, revision}`. Its `probe()` reads `GET /lockdown` and
 advertises `input-lock` only when `inputLock.inputReady` is true with a boolean
 `inputLocked` and a non-negative `revision`; otherwise it reports
@@ -126,7 +126,7 @@ command at revision 0). Release must acknowledge false at its own current
 revision. HTTP rejection is `NATIVE_LOCKDOWN_REJECTED`; malformed or mismatched
 acknowledgements are `NATIVE_ACK_MISMATCH`. Observe physical key suppression as
 well. Keep the configured runtime's 5,000 ms ACK freshness and 2,000 ms
-reconcile cadence. `node tools/cli/daylight-device.cli.mjs portal lockdown input
+reconcile cadence. `node tools/cli/dayside-device.cli.mjs portal lockdown input
 lock|release` drives the same route by hand.
 Legacy mode keeps its existing finite shutdown window and does not acquire
 persistent supervision Stop semantics from this wiring repair.

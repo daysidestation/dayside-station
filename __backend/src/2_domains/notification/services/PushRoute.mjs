@@ -1,5 +1,5 @@
 /**
- * Which transport carries a push: the DaylightStation Android app when one of the
+ * Which transport carries a push: the DaysideStation Android app when one of the
  * recipient's devices holds a connection and said hello recently, otherwise the
  * Home Assistant companion app. Pure; the caller supplies the clock.
  *

@@ -124,7 +124,7 @@ const ENTRYPOINT = fileURLToPath(import.meta.url);
 // `school.mjs catalog`, etc.), which all call `dotenv.config()` for
 // exactly this reason. Without it, `resolveScanSimPaths` below fell through
 // to the Docker-only default (`/usr/src/app/data`) on any host where
-// `DAYLIGHT_BASE_PATH` wasn't ALREADY exported in the calling shell — which a
+// `DAYSIDE_BASE_PATH` wasn't ALREADY exported in the calling shell — which a
 // plain `node tools/cli/barcode-scan-sim.cli.mjs card learner4` never does. The
 // nonexistent directory then fed every Yaml adapter down the line, each of
 // which treats a missing directory as "legitimately nothing here yet" (an
@@ -136,8 +136,8 @@ const ENTRYPOINT = fileURLToPath(import.meta.url);
 // wins over the file, and `--data-dir` still wins over both.
 dotenv.config({ path: path.join(path.dirname(ENTRYPOINT), '../..', '.env'), quiet: true });
 
-const DEFAULT_STATE_DIR = path.join(os.tmpdir(), 'daylight-barcode-scan-sim-state');
-const DEFAULT_OUT_DIR = path.join(os.tmpdir(), 'daylight-barcode-scan-sim-out');
+const DEFAULT_STATE_DIR = path.join(os.tmpdir(), 'dayside-barcode-scan-sim-state');
+const DEFAULT_OUT_DIR = path.join(os.tmpdir(), 'dayside-barcode-scan-sim-out');
 
 const HELP = `barcode-scan-sim — feed ANY scannable code in the house through the
 REAL ScanCode/ScanDispatcher dispatch path and see what claims it. School
@@ -196,7 +196,7 @@ Commands:
                                prints anything.
 
 Options:
-  --data-dir <path>           data root (default: $DAYLIGHT_BASE_PATH/data)
+  --data-dir <path>           data root (default: $DAYSIDE_BASE_PATH/data)
   --state-dir <path>          scratch root for sessions/tokens/worksheet-
                                instances/print-documents (default:
                                ${DEFAULT_STATE_DIR})
@@ -238,7 +238,7 @@ function valueFlag(value, name) {
 export function resolveScanSimPaths({ flags = {}, env = process.env } = {}) {
   const dataDir = path.resolve(
     valueFlag(flags['data-dir'], '--data-dir')
-      ?? (env.DAYLIGHT_BASE_PATH ? path.join(env.DAYLIGHT_BASE_PATH, 'data') : '/usr/src/app/data'),
+      ?? (env.DAYSIDE_BASE_PATH ? path.join(env.DAYSIDE_BASE_PATH, 'data') : '/usr/src/app/data'),
   );
   const stateDir = path.resolve(valueFlag(flags['state-dir'], '--state-dir') ?? DEFAULT_STATE_DIR);
   const outDir = path.resolve(valueFlag(flags.out, '--out') ?? DEFAULT_OUT_DIR);

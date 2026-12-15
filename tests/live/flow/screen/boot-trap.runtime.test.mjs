@@ -23,9 +23,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 const INDEX_HTML = resolve(here, '../../../../frontend/index.html');
 // The harness cases below serve the trap themselves, but the two mount cases
 // need a REAL app. `getAppPort()` is the SSOT and resolves to whatever this
-// host serves; DAYLIGHT_APP_PORT overrides it so the fix can be verified
+// host serves; DAYSIDE_APP_PORT overrides it so the fix can be verified
 // against a dev server before the change is built and deployed to that port.
-const APP = `http://localhost:${process.env.DAYLIGHT_APP_PORT || getAppPort()}/`;
+const APP = `http://localhost:${process.env.DAYSIDE_APP_PORT || getAppPort()}/`;
 
 /** The trap, verbatim from the file that ships it. */
 function trapScript() {
@@ -114,7 +114,7 @@ test('a dead boot restarts itself instead of stranding the screen', async ({ pag
       .toBeGreaterThanOrEqual(postsBefore + 2);
 
     const attempt = await page.evaluate(() => {
-      try { return Number(sessionStorage.getItem('daylight.boot.attempt')); } catch { return 0; }
+      try { return Number(sessionStorage.getItem('dayside.boot.attempt')); } catch { return 0; }
     });
     // Escalating, not hammering a failing server at a fixed interval.
     expect(attempt).toBeGreaterThanOrEqual(2);

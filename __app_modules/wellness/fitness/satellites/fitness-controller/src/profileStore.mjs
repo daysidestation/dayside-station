@@ -1,7 +1,7 @@
 // Pure helpers for reading/mutating a user profile's fingerprint list.
 //
 // A fingerprint entry is the durable uuid registry that links a libfprint
-// template (stored on the garage box as /var/lib/daylight-unlock/<uuid>.tpl) to a
+// template (stored on the garage box as /var/lib/dayside-unlock/<uuid>.tpl) to a
 // user. The backend resolves an unlock request's authorized users into a gallery
 // of { uuid, username } candidates from these entries; the garage container then
 // captures one finger and identifies it against the matching .tpl files.

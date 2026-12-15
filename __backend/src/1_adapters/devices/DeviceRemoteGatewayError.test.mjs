@@ -12,7 +12,7 @@ describe('DeviceRemoteGatewayError', () => {
   });
 
   it('carries the device reason when one is given', () => {
-    const error = new DeviceRemoteGatewayError('x', 'DAYLIGHT_ANDROID_UNSUPPORTED', { reason: 'device owner required' });
+    const error = new DeviceRemoteGatewayError('x', 'DAYSIDE_ANDROID_UNSUPPORTED', { reason: 'device owner required' });
     expect(error.reason).toBe('device owner required');
   });
 });

@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, it, expect, beforeEach } from 'vitest';
 import { checkOverlayPaint, paintsAbove } from './overlayPaintCheck.js';
 

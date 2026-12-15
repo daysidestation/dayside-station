@@ -12,8 +12,8 @@ export async function main(argv, { env = process.env, output = process.stdout, e
     if (positionals.length !== 1 || positionals[0] !== 'inventory' || !values.since || !values.until) {
       throw new Error('Usage: identity-access inventory --since <UTC-start> --until <UTC-end> [--log-store <url>] [--evidence <private.json>]');
     }
-    const logStoreUrl = values['log-store'] ?? env.DAYLIGHT_LOGSTORE;
-    if (!logStoreUrl) throw new Error('Set DAYLIGHT_LOGSTORE or supply --log-store');
+    const logStoreUrl = values['log-store'] ?? env.DAYSIDE_LOGSTORE;
+    if (!logStoreUrl) throw new Error('Set DAYSIDE_LOGSTORE or supply --log-store');
     const options = { logStoreUrl, evidencePath: values.evidence };
     const inventory = await (createInventory ?? loadInventory)(options);
     const report = await inventory.report({ since: values.since, until: values.until });

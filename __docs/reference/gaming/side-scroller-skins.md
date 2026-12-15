@@ -173,12 +173,12 @@ version adds each entity's box from the base zone:
 ```bash
 # build media/fitness/skyline-glider/<zone-id>/ (export + zone.yml)
 node __app_modules/wellness/fitness/cli/skyline-skin.cli.mjs build \
-  --skin $DAYLIGHT_BASE_PATH/media/games/_common/catalog/skins/skyline-glider/<skin>.yml \
+  --skin $DAYSIDE_BASE_PATH/media/games/_common/catalog/skins/skyline-glider/<skin>.yml \
   --zone-id <zone-id> --name "<Name>"
 
 # copy zone.yml into the household zones folder (read on every request: no restart)
 node __app_modules/wellness/fitness/cli/skyline-skin.cli.mjs install \
-  --zone-id <zone-id> --zones-dir $DAYLIGHT_BASE_PATH/data/household/fitness/skyline-glider/zones
+  --zone-id <zone-id> --zones-dir $DAYSIDE_BASE_PATH/data/household/fitness/skyline-glider/zones
 ```
 
 `install` refuses a private-only skin unless `--private-dev true`: installed zones
@@ -193,7 +193,7 @@ act and zone, with the server's own `resolveAct` and the game's own
 `loadZoneAssets`, and no backend:
 
 ```bash
-MEDIA_DIR=$DAYLIGHT_BASE_PATH/media node_modules/.bin/vite \
+MEDIA_DIR=$DAYSIDE_BASE_PATH/media node_modules/.bin/vite \
   --config tests/manual-harnesses/skyline-skin-harness/vite.harness.config.mjs      # 127.0.0.1:5198
 SHOTS='mountain-pass:alpine:12,mountain-pass:<zone-id>:12,cloud-ridge:<zone-id>:22:0.4:hurt=1&damage=target-01' \
   BROWSER=firefox node tests/manual-harnesses/shoot-skyline-skin.mjs                # → tests/manual-harnesses/out/skyline-skin/

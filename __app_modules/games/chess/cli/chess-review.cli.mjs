@@ -93,8 +93,8 @@ export function parseArgs(argv) {
 }
 
 function archiveRoot() {
-  const base = process.env.DAYLIGHT_BASE_PATH;
-  if (!base) throw new Error('DAYLIGHT_BASE_PATH is not set — pass --file instead');
+  const base = process.env.DAYSIDE_BASE_PATH;
+  if (!base) throw new Error('DAYSIDE_BASE_PATH is not set — pass --file instead');
   const root = path.join(base, 'data', 'household', ...CHESS_ARCHIVE_DIR.split('/'));
   // Loudly, not emptily. This directory moved once in a household
   // reorganisation and the CLIs went on reporting "no archived games" for a

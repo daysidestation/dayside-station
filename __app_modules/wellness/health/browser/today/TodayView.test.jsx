@@ -16,7 +16,7 @@ vi.mock("../../../../../frontend/src/lib/ui/createAppLogger.js", async (importOr
   } });
   return { ...actual, createAppLogger: (...args) => watch(actual.createAppLogger(...args)) };
 });
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: (...a) => apiMock(...a) }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...a) => apiMock(...a) }));
 
 // Bypass the real file-picker/FileReader and MediaRecorder plumbing — the
 // thing under test is TodayView's handling of the /nutrition/input response,

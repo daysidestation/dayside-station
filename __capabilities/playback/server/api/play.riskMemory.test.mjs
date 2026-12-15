@@ -67,7 +67,7 @@ async function setup({ enabled = true, entries = [remembered], scope = 'display'
   const app = express();
   // Stands in for the global deviceResolver: a header-sourced device id.
   app.use((req, _res, next) => {
-    const header = req.headers['x-daylight-device'];
+    const header = req.headers['x-dayside-device'];
     if (header) { req.deviceId = header; req.deviceIdSource = 'header'; }
     next();
   });
@@ -98,7 +98,7 @@ describe('risk memory sets the start rung of a play', () => {
 
   it('the display header stands in for the query param', async () => {
     const { app } = await setup();
-    const res = await request(app).get('/api/v1/play/plex:778763').set('X-Daylight-Device', 'garage').expect(200);
+    const res = await request(app).get('/api/v1/play/plex:778763').set('X-Dayside-Device', 'garage').expect(200);
     expect(res.body.qualitySource).toBe('risk-memory');
   });
 

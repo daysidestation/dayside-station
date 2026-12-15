@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 
 const api = vi.fn();
-vi.mock('@/lib/api.mjs', () => ({ DaylightAPI: (...a) => api(...a) }));
+vi.mock('@/lib/api.mjs', () => ({ DaysideAPI: (...a) => api(...a) }));
 let wsHandler = null;
 vi.mock('@/hooks/useWebSocket.js', () => ({ useWebSocketSubscription: (_f, cb) => { wsHandler = cb; } }));
 const logSpy = { info: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn() };

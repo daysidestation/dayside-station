@@ -120,7 +120,7 @@ describe('New Harvester', () => {
 ## Overview
 
 The Logging Code Auditor scans your codebase to verify:
-- ✅ Using DaylightLogger instead of console.log/console.error
+- ✅ Using DaysideLogger instead of console.log/console.error
 - ✅ Structured event-based logging (not message strings)
 - ✅ Required fields present (event, level, context)
 - ✅ Event naming conventions followed
@@ -568,7 +568,7 @@ class LoggingCodeAuditor {
     console.log('─────────────────────────────────────────────────────');
 
     if (this.stats.consoleLogCount > 0) {
-      console.log('1. Migrate all console.log calls to DaylightLogger');
+      console.log('1. Migrate all console.log calls to DaysideLogger');
       console.log('   - Replace: console.log() → getLogger().info()');
       console.log('   - Replace: console.error() → getLogger().error()');
       console.log('   - Add event names and structured data\n');
@@ -848,7 +848,7 @@ __backend/lib/auth.mjs:45
 
 💡 RECOMMENDATIONS
 ─────────────────────────────────────────────────────
-1. Migrate all console.log calls to DaylightLogger
+1. Migrate all console.log calls to DaysideLogger
 2. Add event names to all logger calls
 3. Fix event naming conventions
 5. 🚨 URGENT: Remove sensitive data from logs
@@ -881,7 +881,7 @@ The Logging Code Auditor:
 Run it regularly to maintain logging quality across your codebase!
 # Logging Auditor Agent Implementation Guide
 
-**Purpose:** Create a specialized agent to audit, analyze, and monitor DaylightStation logs
+**Purpose:** Create a specialized agent to audit, analyze, and monitor DaysideStation logs
 **Date:** 2026-01-03
 **Status:** Implementation Guide
 
@@ -958,9 +958,9 @@ mkdir -p .claude/skills/audit-logs
 ```json
 {
   "name": "audit-logs",
-  "description": "Audit and analyze DaylightStation logs for patterns, errors, and compliance",
+  "description": "Audit and analyze DaysideStation logs for patterns, errors, and compliance",
   "version": "1.0.0",
-  "author": "DaylightStation Team",
+  "author": "DaysideStation Team",
   "parameters": {
     "type": "object",
     "properties": {
@@ -1012,7 +1012,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 /**
  * Logging Auditor Agent
  *
- * Analyzes DaylightStation logs for patterns, errors, and compliance
+ * Analyzes DaysideStation logs for patterns, errors, and compliance
  */
 class LoggingAuditor {
   constructor(options = {}) {
@@ -1037,7 +1037,7 @@ class LoggingAuditor {
    * Run the audit
    */
   async run() {
-    console.log('🔍 DaylightStation Logging Auditor');
+    console.log('🔍 DaysideStation Logging Auditor');
     console.log(`📊 Mode: ${this.mode}`);
     console.log(`⏰ Time Range: ${this.timeRange}`);
     console.log(`📁 Log File: ${this.logFile}`);
@@ -1537,7 +1537,7 @@ class LoggingAuditor {
     }
 
     if (this.results.compliance.filter(i => i.type === 'unstructured_logging').length > 0) {
-      recommendations.push('📝 Unstructured logging detected - migrate to DaylightLogger');
+      recommendations.push('📝 Unstructured logging detected - migrate to DaysideLogger');
     }
 
     if (this.results.performance.length > 10) {
@@ -2074,10 +2074,10 @@ exportMarkdown() {
 
 ```bash
 # SSH and run auditor on production
-ssh user@prod-server 'cd /var/log/daylightstation && node /path/to/audit-logs/index.mjs --logFile=app.log --timeRange=1h'
+ssh user@prod-server 'cd /var/log/daysidestation && node /path/to/audit-logs/index.mjs --logFile=app.log --timeRange=1h'
 
 # Or copy logs locally and analyze
-scp user@prod-server:/var/log/daylightstation/app.log ./prod.log
+scp user@prod-server:/var/log/daysidestation/app.log ./prod.log
 npm run audit:logs -- --logFile=prod.log --timeRange=all
 ```
 
@@ -2088,7 +2088,7 @@ npm run audit:logs -- --logFile=prod.log --timeRange=all
 ssh user@prod-server
 
 # Install dependencies
-cd /opt/daylightstation
+cd /opt/daysidestation
 npm install tail node-cron
 
 # Start monitor with pm2

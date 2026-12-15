@@ -449,7 +449,7 @@ for (const fromDetail of [false, true]) {
 async function healthCacheValue(page, path) {
   return page.evaluate(async path => {
     const db = await new Promise((resolve, reject) => {
-      const request = indexedDB.open('daylight-health-cache');
+      const request = indexedDB.open('dayside-health-cache');
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });

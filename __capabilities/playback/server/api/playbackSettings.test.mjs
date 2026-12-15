@@ -54,7 +54,7 @@ function setup({ viewer = null, local = true } = {}) {
   app.use(express.json());
   // Stands in for the deviceResolver and networkTrustResolver middleware mounted on /api/v1.
   app.use((req, _res, next) => {
-    const header = req.headers['x-daylight-device'];
+    const header = req.headers['x-dayside-device'];
     req.deviceId = header ?? req.headers['user-agent'] ?? null;
     req.deviceIdSource = header ? 'header' : 'user-agent';
     req.isLocal = local;
@@ -69,11 +69,11 @@ function setup({ viewer = null, local = true } = {}) {
 
 const get = (app, query, device) => {
   const r = request(app).get(`/api/v1/playback-settings?${new URLSearchParams(query)}`);
-  return device ? r.set('X-Daylight-Device', device) : r;
+  return device ? r.set('X-Dayside-Device', device) : r;
 };
 const choose = (app, body, device) => {
   const r = request(app).post('/api/v1/playback-settings/choice');
-  return (device ? r.set('X-Daylight-Device', device) : r).send(body);
+  return (device ? r.set('X-Dayside-Device', device) : r).send(body);
 };
 
 describe('GET /api/v1/playback-settings', () => {
@@ -216,7 +216,7 @@ describe('POST /api/v1/playback-settings/step', () => {
   };
   const step = (app, body, device) => {
     const r = request(app).post('/api/v1/playback-settings/step');
-    return (device ? r.set('X-Daylight-Device', device) : r).send(body);
+    return (device ? r.set('X-Dayside-Device', device) : r).send(body);
   };
 
   it('a deficit at 2x steps down one rung, and no preference is read or written', async () => {

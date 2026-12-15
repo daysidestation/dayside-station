@@ -45,15 +45,15 @@ describe('householdResolver middleware', () => {
     test('resolves household from explicit mapping', () => {
       const domainConfig = {
         domain_mapping: {
-          'daylight.example.com': 'default',
-          'daylight-jones.example.com': 'jones',
+          'dayside.example.com': 'default',
+          'dayside-jones.example.com': 'jones',
           'localhost:3112': 'default',
         },
         patterns: [],
       };
 
       const middleware = householdResolver({ domainConfig, householdContext });
-      mockReq.headers.host = 'daylight-jones.example.com';
+      mockReq.headers.host = 'dayside-jones.example.com';
 
       middleware(mockReq, mockRes, mockNext);
 
@@ -77,32 +77,32 @@ describe('householdResolver middleware', () => {
   });
 
   describe('pattern matching', () => {
-    test('matches daylight-{household}.example.com pattern', () => {
+    test('matches dayside-{household}.example.com pattern', () => {
       const domainConfig = {
         domain_mapping: {},
         patterns: [
-          { regex: '^daylight-(?<household>\\w+)\\.' },
+          { regex: '^dayside-(?<household>\\w+)\\.' },
         ],
       };
 
       const middleware = householdResolver({ domainConfig, householdContext });
-      mockReq.headers.host = 'daylight-smith.example.com';
+      mockReq.headers.host = 'dayside-smith.example.com';
 
       middleware(mockReq, mockRes, mockNext);
 
       expect(mockReq.householdId).toBe('smith');
     });
 
-    test('matches {household}.daylight.example.com pattern', () => {
+    test('matches {household}.dayside.example.com pattern', () => {
       const domainConfig = {
         domain_mapping: {},
         patterns: [
-          { regex: '^(?<household>\\w+)\\.daylight\\.' },
+          { regex: '^(?<household>\\w+)\\.dayside\\.' },
         ],
       };
 
       const middleware = householdResolver({ domainConfig, householdContext });
-      mockReq.headers.host = 'jones.daylight.example.com';
+      mockReq.headers.host = 'jones.dayside.example.com';
 
       middleware(mockReq, mockRes, mockNext);
 
@@ -153,12 +153,12 @@ describe('householdResolver middleware', () => {
 describe('matchPatterns', () => {
   test('returns first matching household from patterns', () => {
     const patterns = [
-      { regex: '^daylight-(?<household>\\w+)\\.' },
-      { regex: '^(?<household>\\w+)\\.daylight\\.' },
+      { regex: '^dayside-(?<household>\\w+)\\.' },
+      { regex: '^(?<household>\\w+)\\.dayside\\.' },
     ];
 
-    expect(matchPatterns('daylight-jones.example.com', patterns)).toBe('jones');
-    expect(matchPatterns('smith.daylight.example.com', patterns)).toBe('smith');
+    expect(matchPatterns('dayside-jones.example.com', patterns)).toBe('jones');
+    expect(matchPatterns('smith.dayside.example.com', patterns)).toBe('smith');
     expect(matchPatterns('unknown.com', patterns)).toBeNull();
   });
 });

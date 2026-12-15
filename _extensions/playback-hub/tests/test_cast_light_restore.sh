@@ -14,7 +14,7 @@ CALLS="$HOME/ha_calls"
 
 write_config() { # ha_turn_off_on_stop for the public device
     cat > "$CONFIG_FILE" <<EOF
-{"daylight_station":{"base_url":"http://ds.test"},
+{"dayside_station":{"base_url":"http://ds.test"},
  "devices":[
   {"slot":5,"color":"grey","mac":"AA:BB:CC:00:00:05","name":"speaker","class":"public",
    "ha_entity_id":"switch.test","ha_turn_off_on_stop":$1},

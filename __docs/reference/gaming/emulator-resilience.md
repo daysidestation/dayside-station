@@ -8,8 +8,8 @@ shaped the way it is.
 The menu passes a compound content ID such as `retroarch:n64/mario-kart-64` to
 the launch API. `LaunchService` resolves that ID through the application-facing
 content catalog and reads the item's `launchIntent`; Android kiosk clients then
-execute that intent directly through the DaylightStation Android app's
-`window.daylight.launch` bridge (`frontend/src/lib/kioskBridge.js`). The composition root must
+execute that intent directly through the DaysideStation Android app's
+`window.dayside.launch` bridge (`frontend/src/lib/kioskBridge.js`). The composition root must
 inject `contentServices.contentCatalog`, not the underlying content registry.
 `LaunchService` validates this contract during construction so a wiring error
 fails at boot instead of leaving the arcade on a permanent Loading screen.
@@ -61,8 +61,8 @@ effect requests carry the host's `requestDevice`.
 
 **The server decides; the host only asks.** Every request the player makes
 for itself (library, save list, saves, checkpoints, effects) carries the
-host's `requestDevice` as `X-Daylight-Device` plus the sign-in
-(`player/emulatorFetch.js`, `DaylightAPI(..., { headers })`). The library
+host's `requestDevice` as `X-Dayside-Device` plus the sign-in
+(`player/emulatorFetch.js`, `DaysideAPI(..., { headers })`). The library
 answers with `viewer: { userId, screen, admitted }` (EmulatorAccessPolicy, see
 [Who may save](emulator-progress.md#who-may-save)). A page with
 `admitted: false` gets ROM paths that will not load, so GamePlayer refuses the
@@ -404,7 +404,7 @@ have a `presentation:` block in `handheld.yml`:
 
 The folder holds what RetroArch reads: per-core overrides and core options
 (`config/<Core>/<Core>.cfg|.glslp|.opt`, no viewport lines), shader presets and
-passes (`shaders_glsl/`, `shaders_daylight/`), the bezel overlays (which are also the
+passes (`shaders_glsl/`, `shaders_dayside/`), the bezel overlays (which are also the
 touch controls: each overlay's buttons sit on its bezel art) and controller maps
 (`autoconfig/`). Paths inside text files are written as `{root}`, the folder the
 device keeps them in. The runner's settings refer to it too (`rgui_config_directory:

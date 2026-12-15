@@ -11,8 +11,8 @@ vi.mock("../../../__app_modules/media/art/browser/music/useBackgroundMusic.js", 
 // Record art-fetch calls; never resolve (we only assert the call, not the render).
 const apiCalls = [];
 vi.mock('../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn((u) => { apiCalls.push(String(u)); return new Promise(() => {}); }),
-  DaylightMediaPath: (p) => `/${p}`,
+  DaysideAPI: vi.fn((u) => { apiCalls.push(String(u)); return new Promise(() => {}); }),
+  DaysideMediaPath: (p) => `/${p}`,
 }));
 vi.mock('../../../frontend/src/lib/logging/singleton.js', () => ({
   getChildLogger: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() }),

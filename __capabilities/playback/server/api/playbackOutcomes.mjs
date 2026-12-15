@@ -11,7 +11,7 @@ import { asyncHandler } from '#system/http/middleware/index.mjs';
  *   -> 200 { duplicate, change, entry }   (idempotent on incidentId)
  *   -> 400 on a malformed body
  *
- * `display` falls back to the X-Daylight-Device header when the client sent
+ * `display` falls back to the X-Dayside-Device header when the client sent
  * one (the deviceResolver's User-Agent fallback is not an identity).
  *
  * @param {object} deps

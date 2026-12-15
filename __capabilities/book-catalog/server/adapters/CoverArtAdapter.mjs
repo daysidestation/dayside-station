@@ -44,7 +44,7 @@ const SEARCH_URL = 'https://www.googleapis.com/customsearch/v1';
  * Amazon's image host is the measured case; a plain UA costs nothing elsewhere.
  */
 const FETCH_HEADERS = Object.freeze({
-  'User-Agent': 'Mozilla/5.0 (compatible; DaylightStation/1.0; household reading log)',
+  'User-Agent': 'Mozilla/5.0 (compatible; DaysideStation/1.0; household reading log)',
   Accept: 'image/avif,image/webp,image/png,image/jpeg,*/*;q=0.8',
 });
 

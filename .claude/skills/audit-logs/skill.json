@@ -1,8 +1,8 @@
 {
   "name": "audit-logs",
-  "description": "Audit and analyze DaylightStation logs for patterns, errors, and compliance",
+  "description": "Audit and analyze DaysideStation logs for patterns, errors, and compliance",
   "version": "1.0.0",
-  "author": "DaylightStation Team",
+  "author": "DaysideStation Team",
   "parameters": {
     "type": "object",
     "properties": {

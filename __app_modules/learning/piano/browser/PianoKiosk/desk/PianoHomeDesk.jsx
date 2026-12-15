@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import getLogger from '../../../../../../frontend/src/lib/logging/Logger.js';
-import { DaylightAPIText } from '../../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPIText } from '../../../../../../frontend/src/lib/api.mjs';
 import ProfileAvatar from '../../../../../../frontend/src/lib/identity/ProfileAvatar.jsx';
 import usePianoList from '../usePianoList.js';
 import { usePianoUser } from '../PianoUserContext.jsx';
@@ -25,7 +25,7 @@ function usePrintedTitle(scoreId) {
     let live = true;
     if (headings.has(scoreId)) { setTitle(headings.get(scoreId)); return undefined; }
     setTitle(null); // a new score: its file name stands in until the heading is read
-    DaylightAPIText(`api/v1/proxy/media/stream/${encodeURIComponent(scoreId.replace(/^[a-z]+:/i, ''))}`)
+    DaysideAPIText(`api/v1/proxy/media/stream/${encodeURIComponent(scoreId.replace(/^[a-z]+:/i, ''))}`)
       .then((xml) => { const value = scoreHeading(xml).title; headings.set(scoreId, value); if (live) setTitle(value); })
       .catch(() => { headings.set(scoreId, null); if (live) setTitle(null); });
     return () => { live = false; };

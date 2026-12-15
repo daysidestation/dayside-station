@@ -12,7 +12,7 @@ import {
   IconCopy, IconCheck
 } from '@tabler/icons-react';
 import { useApiResource } from '../../../lib/hooks/useApiResource.js';
-import { DaylightAPI } from '../../../lib/api.mjs';
+import { DaysideAPI } from '../../../lib/api.mjs';
 import { useAdminHousehold } from '../../../hooks/admin/useAdminHousehold';
 import SaveBar from '../shared/SaveBar.jsx';
 import EditorReadRegion from '../shared/EditorReadRegion.jsx';
@@ -123,7 +123,7 @@ function MemberDraft({ username, sessionKey, initialProfile, authStatus }) {
     setSaving(true);
     setError(null);
     try {
-      await DaylightAPI(`/api/v1/admin/household/members/${username}`, profile, 'PUT');
+      await DaysideAPI(`/api/v1/admin/household/members/${username}`, profile, 'PUT');
       setOriginal(JSON.parse(JSON.stringify(profile)));
     } catch (err) {
       setError(err.message || 'Failed to save profile');

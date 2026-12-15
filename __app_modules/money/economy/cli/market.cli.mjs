@@ -7,7 +7,7 @@
  *                                                   journal balance per currency and every difference
  *   node __app_modules/money/economy/cli/market.cli.mjs validate        resolve and validate the `market:` config block
  *
- * Reads $DAYLIGHT_DATA_PATH or $DAYLIGHT_BASE_PATH/data. Writes nothing: the
+ * Reads $DAYSIDE_DATA_PATH or $DAYSIDE_BASE_PATH/data. Writes nothing: the
  * plan folds the per-user ledgers into an in-memory journal. Apply the
  * migration through the running server (POST /api/v1/economy/market/parent/migration).
  */
@@ -21,8 +21,8 @@ import { MarketLedger } from '../server/application/market/MarketLedger.mjs';
 import { LegacyLedgerMigration } from '../server/application/market/LegacyLedgerMigration.mjs';
 import { resolveMarketConfig } from '../server/domain/market/config.mjs';
 
-const dataDir = process.env.DAYLIGHT_DATA_PATH || (process.env.DAYLIGHT_BASE_PATH && path.join(process.env.DAYLIGHT_BASE_PATH, 'data'));
-if (!dataDir) { process.stderr.write('Set DAYLIGHT_BASE_PATH or DAYLIGHT_DATA_PATH\n'); process.exit(2); }
+const dataDir = process.env.DAYSIDE_DATA_PATH || (process.env.DAYSIDE_BASE_PATH && path.join(process.env.DAYSIDE_BASE_PATH, 'data'));
+if (!dataDir) { process.stderr.write('Set DAYSIDE_BASE_PATH or DAYSIDE_DATA_PATH\n'); process.exit(2); }
 
 const readYaml = (f) => (fs.existsSync(f) ? yaml.load(fs.readFileSync(f, 'utf8')) : null);
 const economyConfig = readYaml(path.join(dataDir, 'household', 'economy', 'config.yml')) || {};

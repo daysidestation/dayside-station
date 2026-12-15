@@ -174,7 +174,7 @@ above thirty-six hours makes question selection fall back to the ordinary path.
 Timezone resolves from the user profile, then household configuration. `timezone`
 is an optional fallback for injected runtimes. Schedules use local calendar
 arithmetic through the application scheduler: the next 03:30 sweep and Monday
-05:00 private review remain local across daylight-saving transitions. Startup
+05:00 private review remain local across dayside-saving transitions. Startup
 recovers before exposing healthy ports, catches up one missed sweep and restores
 unfinished verified entry jobs. It initializes a live cursor, never a historical
 backfill. Repeated startup does not duplicate timers or acknowledged asks.
@@ -305,7 +305,7 @@ Preview creates no KB files, task updates, deliveries, activation or sweep state
 
 Apply uses a separate process-local operator receipt bound to the manifest,
 source hashes and exact artifact. It requires the configured actual Linux UID,
-hostname and deployment environment (`DAYLIGHT_ENV`, default `docker`), explicit
+hostname and deployment environment (`DAYSIDE_ENV`, default `docker`), explicit
 import-write configuration, and the existing KB writer lease. Serialized approval
 flags grant no authority. Source changes invalidate the job; a revision change
 requires reading and reducing against current KB state again.

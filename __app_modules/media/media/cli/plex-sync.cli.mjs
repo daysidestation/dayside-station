@@ -38,8 +38,8 @@ import { openSecrets } from '#composition/secrets/openSecrets.mjs';
 
 // Resolve data directory (same search order as backend)
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DATA_PATH = process.env.DAYLIGHT_DATA_PATH
-    || `${process.env.DAYLIGHT_BASE_PATH}/data`;
+const DATA_PATH = process.env.DAYSIDE_DATA_PATH
+    || `${process.env.DAYSIDE_BASE_PATH}/data`;
 
 // Docker-compose path for volume mapping (from settings.local.json or env)
 const PLEX_COMPOSE = process.env.PLEX_COMPOSE

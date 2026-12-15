@@ -87,12 +87,12 @@ Installs need only `compose.yaml`, attached to every release. Download it into
 the folder that holds `data` and `media`, then start it:
 
 ```sh
-curl -fLO https://github.com/daylightstation/daylight-station/releases/latest/download/compose.yaml
+curl -fLO https://github.com/daysidestation/dayside-station/releases/latest/download/compose.yaml
 docker compose up -d
 ```
 
 `releases/latest` resolves to the newest stable release. Set
-`DAYLIGHT_CHANNEL=beta` in a `.env` file beside it to follow the beta channel.
+`DAYSIDE_CHANNEL=beta` in a `.env` file beside it to follow the beta channel.
 
 ## First release only
 

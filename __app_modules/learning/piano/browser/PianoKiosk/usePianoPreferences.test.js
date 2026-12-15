@@ -1,11 +1,11 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { renderHook, waitFor, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const calls = [];
 let store = {}; // simulated server blob
 vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(async (path, data = {}, method = 'GET') => {
+  DaysideAPI: vi.fn(async (path, data = {}, method = 'GET') => {
     calls.push({ path, data, method });
     if (method === 'GET' && Object.keys(data).length === 0) return { ...store };
     // PUT: shallow-merge (mirrors the backend)

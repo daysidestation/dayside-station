@@ -232,7 +232,7 @@ export class ActivityReconciliationService {
    * value we last pushed (`session.strava.pushed`), i.e. the user has not
    * manually edited it on Strava. For sessions enriched before provenance
    * tracking existed, fall back to the legacy heuristic — an em-dash title is
-   * treated as ours (DaylightStation titles are always `Show—Episode`) and an
+   * treated as ours (DaysideStation titles are always `Show—Episode`) and an
    * empty description is treated as fillable. This lets already-stale sessions
    * self-heal on the first reconcile after this ships.
    *

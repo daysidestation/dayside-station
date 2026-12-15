@@ -1,4 +1,4 @@
-import { DaylightMediaPath } from '@/lib/api.mjs';
+import { DaysideMediaPath } from '@/lib/api.mjs';
 import getLogger from '@/lib/logging/Logger.js';
 
 let audio = null;
@@ -20,7 +20,7 @@ export function playRingCelebrationCue({ sound, volume = 0.8 } = {}) {
   const el = element();
   if (!el) return false;
   try {
-    el.src = DaylightMediaPath(`/media/${sound}`);
+    el.src = DaysideMediaPath(`/media/${sound}`);
     el.currentTime = 0;
     el.volume = Math.max(0, Math.min(1, Number.isFinite(Number(volume)) ? Number(volume) : 0.8));
     el.muted = false;

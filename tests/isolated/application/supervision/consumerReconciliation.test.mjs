@@ -2,7 +2,7 @@ import {describe,it,expect,vi} from 'vitest';
 import {HaStopActuator} from '../../../../__app_modules/household/supervision/server/adapters/HaStopActuator.mjs';
 import {SupervisionAccessGuard} from '../../../../__app_modules/household/supervision/server/application/SupervisionAccessGuard.mjs';
 import {StopReconciler} from '../../../../__app_modules/household/supervision/server/application/StopReconciler.mjs';
-import {DaylightAndroidInputLockAdapter} from '../../../../__backend/src/1_adapters/devices/DaylightAndroidInputLockAdapter.mjs';
+import {DaysideAndroidInputLockAdapter} from '../../../../__backend/src/1_adapters/devices/DaysideAndroidInputLockAdapter.mjs';
 import {KioskArcadeGameTerminator} from '../../../../__app_modules/games/arcade/server/adapters/devices/KioskArcadeGameTerminator.mjs';
 import {supervisionFixture,parent} from '../../../_fixtures/supervision/workflow.mjs';
 async function stopped(){const h=await supervisionFixture();await h.service.stop({actor:parent,scopeId:'child-public',idempotencyKey:'stop'});return h;}
@@ -36,9 +36,9 @@ describe('independent native stop reconciliation',()=>{
  });
  it('Portal acknowledgement requires actual durable revision and input lock state',async()=>{
   let body;
-  const portal=new DaylightAndroidInputLockAdapter({post:async(_route,value)=>{body=value;return {ok:true,data:{inputReady:true,inputLocked:true,revision:2}};}});
+  const portal=new DaysideAndroidInputLockAdapter({post:async(_route,value)=>{body=value;return {ok:true,data:{inputReady:true,inputLocked:true,revision:2}};}});
   expect(await portal.stop({deviceId:'portal',epoch:1,commandRevision:2})).toMatchObject({blocked:true});expect(body).toMatchObject({locked:true,lockedUntil:null,revision:2});
-  const stale=new DaylightAndroidInputLockAdapter({post:async()=>({ok:true,data:{inputReady:true,inputLocked:false,revision:0}})});
+  const stale=new DaysideAndroidInputLockAdapter({post:async()=>({ok:true,data:{inputReady:true,inputLocked:false,revision:0}})});
   await expect(stale.stop({epoch:1,commandRevision:2})).rejects.toMatchObject({code:'NATIVE_ACK_MISMATCH'});
  });
  it('does not claim native termination when the process is still running',async()=>{
@@ -111,10 +111,10 @@ it('records the first pending command before a hung consumer can finish',async()
 it('release does not restart content',async()=>{
  const h=await stopped(),contentLaunch=vi.fn(),powerOn=vi.fn();let latch='on',revision=2;
  const gateway={callService:async(_domain,service,data)=>{
-  if(service==='daylight_parental_stop'){latch=data.active?'on':'off';revision=data.command_revision;}
+  if(service==='dayside_parental_stop'){latch=data.active?'on':'off';revision=data.command_revision;}
   else if(service.includes('play') || service.includes('load'))contentLaunch();
   else powerOn();return {ok:true};
- },getState:async id=>({state:id==='input_boolean.daylight_parental_stop'?latch:`${revision}:${latch}`})};
+ },getState:async id=>({state:id==='input_boolean.dayside_parental_stop'?latch:`${revision}:${latch}`})};
  const actuator=new HaStopActuator({gateway,clock:h.clock,sleep:async()=>{},entities:['switch.fixture']});
  const reconciler=new StopReconciler({...h,consumers:[{deviceId:'garage',capability:'ha-stop',release:command=>actuator.release(command)}]});
  await h.service.release({actor:parent,scopeId:'child-public',idempotencyKey:'release-no-resume'});await reconciler.reconcile();

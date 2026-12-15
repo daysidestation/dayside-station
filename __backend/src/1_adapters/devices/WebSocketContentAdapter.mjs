@@ -27,7 +27,7 @@ export class WebSocketContentAdapter extends IContentControl {
   #topic;
   #deviceId;
   #wsBus;
-  #daylightHost;
+  #daysideHost;
   #logger;
   #metrics;
 
@@ -49,7 +49,7 @@ export class WebSocketContentAdapter extends IContentControl {
     this.#topic = config.topic;
     this.#deviceId = config.deviceId;
     this.#wsBus = deps.wsBus;
-    this.#daylightHost = config.daylightHost;
+    this.#daysideHost = config.daysideHost;
     this.#logger = deps.logger || console;
 
     this.#metrics = { startedAt: Date.now(), loads: 0, errors: 0 };

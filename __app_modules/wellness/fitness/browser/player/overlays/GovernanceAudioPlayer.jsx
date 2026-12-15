@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useMemo } from 'react';
 import PropTypes from 'prop-types';
-import { DaylightMediaPath } from '@/lib/api.mjs';
+import { DaysideMediaPath } from '@/lib/api.mjs';
 
 /**
  * Lightweight audio player for governance overlay sounds.
@@ -25,7 +25,7 @@ const GovernanceAudioPlayer = React.memo(function GovernanceAudioPlayer({
   // Memoize the audio source URL
   const audioSrc = useMemo(() => {
     if (!trackKey || !AUDIO_TRACKS[trackKey]) return null;
-    return DaylightMediaPath(`/media/${AUDIO_TRACKS[trackKey]}.mp3`);
+    return DaysideMediaPath(`/media/${AUDIO_TRACKS[trackKey]}.mp3`);
   }, [trackKey]);
 
   useEffect(() => {

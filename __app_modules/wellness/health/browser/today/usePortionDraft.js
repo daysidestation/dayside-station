@@ -82,8 +82,8 @@ export function usePortionDraft(day, date) {
         // This is an explicit user rebase, never an automatic retry against
         // unseen membership. Require a fresh snapshot before resubmitting.
         try {
-          const { DaylightAPI } = await import("../../../../../frontend/src/lib/api.mjs");
-          const fresh = await DaylightAPI(healthDayPath(state.date));
+          const { DaysideAPI } = await import("../../../../../frontend/src/lib/api.mjs");
+          const fresh = await DaysideAPI(healthDayPath(state.date));
           if (session && !session.isActive()) return;
           const row = fresh.items?.find(row => entryId(row) === entryId(state.row));
           if (!row) throw new Error('The entry is no longer on this day. Discard this draft and choose the correct entry.');

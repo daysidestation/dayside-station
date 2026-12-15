@@ -4,7 +4,7 @@
  * Guests are never named.
  */
 import React from 'react';
-import { DaylightMediaPath } from '@/lib/api.mjs';
+import { DaysideMediaPath } from '@/lib/api.mjs';
 
 const MAX = 4;
 const nameOf = (p) => (p.guest ? 'Guest' : (p.name || 'Someone'));
@@ -25,8 +25,8 @@ export default function AudienceRow({ audience, deviceId }) {
       <span className="fleet-card-audience__faces">
         {shown.map((p) => (
           <img key={p.id} alt="" title={nameOf(p)}
-            src={DaylightMediaPath(p.guest ? '/static/img/users/user' : `/static/img/users/${p.id}`)}
-            onError={(e) => { const img = e.currentTarget; if (img.dataset.fallback) return; img.dataset.fallback = '1'; img.src = DaylightMediaPath('/static/img/users/user'); }} />
+            src={DaysideMediaPath(p.guest ? '/static/img/users/user' : `/static/img/users/${p.id}`)}
+            onError={(e) => { const img = e.currentTarget; if (img.dataset.fallback) return; img.dataset.fallback = '1'; img.src = DaysideMediaPath('/static/img/users/user'); }} />
         ))}
       </span>
       <span className="fleet-card-audience__label">{audienceLabel(people)}</span>

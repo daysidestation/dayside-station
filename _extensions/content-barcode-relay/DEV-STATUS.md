@@ -4,7 +4,7 @@
 **State:** ✅ **End-to-end working.** A Zebra DS2278 in **HID Bluetooth Low Energy (Discoverable)**
 mode is read directly by an M5Stack ATOM Lite (ESP32) acting as a **BLE HID central**. The ESP
 bonds to the scanner, decodes its HID keyboard reports into the barcode string, and relays each
-scan over WiFi/WebSocket to the DaylightStation event bus as
+scan over WiFi/WebSocket to the DaysideStation event bus as
 `{source:'barcode-relay', type:'scan', device:'ds2278', code, ts}` → broadcast on the
 **`barcode-relay`** topic (handler: `__backend/src/3_applications/hardware/barcodeRelay.mjs`).
 

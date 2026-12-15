@@ -4,8 +4,8 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 
-const DaylightAPI = vi.fn();
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: (...a) => DaylightAPI(...a) }));
+const DaysideAPI = vi.fn();
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...a) => DaysideAPI(...a) }));
 vi.mock("../net/ws.js", () => ({ subscribeTopicKind: () => () => {}, parseDeviceTopic: () => null }));
 vi.mock("../logging/mediaLog.js", () => {
   const stub = new Proxy({}, { get: (t, k) => (t[k] ??= vi.fn()) });
@@ -52,7 +52,7 @@ describe('Start over', () => {
   });
 
   it('records startOver on a far play and restarts that screen', async () => {
-    DaylightAPI.mockResolvedValue({ ok: true });
+    DaysideAPI.mockResolvedValue({ ok: true });
     const { result } = harness();
     let id;
     await act(async () => {

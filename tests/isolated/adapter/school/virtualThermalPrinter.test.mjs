@@ -53,7 +53,7 @@ describe('surface parity with ThermalPrinterAdapter', () => {
 describe('print — capture', () => {
   const agenda = {
     items: [
-      { type: 'text', content: 'DAYLIGHT SCHOOL', align: 'center', size: { width: 2, height: 2 } },
+      { type: 'text', content: 'DAYSIDE SCHOOL', align: 'center', size: { width: 2, height: 2 } },
       { type: 'line', width: 8 },
       { type: 'text', content: 'Math: fractions worksheet' },
       { type: 'space', lines: 1 },
@@ -85,10 +85,10 @@ describe('print — capture', () => {
     await printer.print(agenda);
     const transcript = await readFile(path.join(captureDir, `${printer.listReceipts()[0].receiptId}.txt`), 'utf8');
     const lines = transcript.split('\n');
-    expect(lines).toContain('DAYLIGHT SCHOOL');
+    expect(lines).toContain('DAYSIDE SCHOOL');
     expect(lines).toContain('Math: fractions worksheet');
     expect(lines).toContain('Rescan when finished');
-    expect(lines.indexOf('DAYLIGHT SCHOOL')).toBeLessThan(lines.indexOf('Rescan when finished'));
+    expect(lines.indexOf('DAYSIDE SCHOOL')).toBeLessThan(lines.indexOf('Rescan when finished'));
   });
 
   it('renders a barcode as its code value on its own line', async () => {
@@ -107,7 +107,7 @@ describe('print — capture', () => {
     const flipped = new VirtualThermalPrinterAdapter({ captureDir, upsideDown: true }, { logger: silent });
     await flipped.print(agenda);
     const lines = flipped.lastTranscript().split('\n');
-    expect(lines.indexOf('DAYLIGHT SCHOOL')).toBeLessThan(lines.indexOf('Rescan when finished'));
+    expect(lines.indexOf('DAYSIDE SCHOOL')).toBeLessThan(lines.indexOf('Rescan when finished'));
   });
 
   it('renders line items as their repeated rule character', async () => {

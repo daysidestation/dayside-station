@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { projectCoach } from '../../../../../../../shared/music/learnCoach.mjs';
-import { DaylightAPI } from '../../../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../../../frontend/src/lib/api.mjs';
 import getLogger from '../../../../../../../frontend/src/lib/logging/Logger.js';
 import { usePianoUser } from '../../PianoUserContext.jsx';
 import { usePianoKioskConfigOptional } from '../../PianoConfig.jsx';
 import { practiceKeyOf } from './practiceKey.js';
 import { coachScopeKey, createLearnCoachClient, reviewedElsewhereOn } from './learnCoachClient.js';
 
-const request = (path, { method = 'GET', body } = {}) => DaylightAPI(path, body ?? {}, method);
+const request = (path, { method = 'GET', body } = {}) => DaysideAPI(path, body ?? {}, method);
 const freshId = () => `coach-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
 const safeStorage = () => { try { return globalThis.localStorage ?? null; } catch { return null; } };
 /** The household day (`YYYY-MM-DD`) in `timezone` now, or '' when the timezone is unknown. */

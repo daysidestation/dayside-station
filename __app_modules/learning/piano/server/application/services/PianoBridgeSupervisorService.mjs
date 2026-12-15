@@ -1,6 +1,6 @@
 /**
  * PianoBridgeSupervisorService — keeps the piano tablet's MIDI bridge (the
- * DaylightStation Android app's midi-bridge capability) alive from OUTSIDE the
+ * DaysideStation Android app's midi-bridge capability) alive from OUTSIDE the
  * tablet, and makes sure a person hears about it when it cannot.
  *
  * Why this exists (2026-09-30): the bridge process on the yellow-room tablet died

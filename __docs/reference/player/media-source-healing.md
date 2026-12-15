@@ -150,7 +150,7 @@ container mounts it. The backend SSHes to the host with a key that
 - The startup deadline, for Plex items: the Player checks first, and only an
   answer that says nothing about the file (`normal`) runs the ladder.
 - An **HLS refusal** (2026-10-07): hls.js network errors never become a
-  MediaError, so `VideoPlayer` raises `daylight:hls-refusal` (see "Refusal
+  MediaError, so `VideoPlayer` raises `dayside:hls-refusal` (see "Refusal
   recovery gaps closed"). It is a suspected refusal; a confirmed status
   (403/404/503) lets a screen keep waiting when the backend cannot judge.
 - A **suspected** refusal: a code 2 or 4 error with no status in the message.
@@ -357,7 +357,7 @@ which rungs are live.
    (what `docker exec … cat >` leaves) is unreadable to it, and the host rung
    fails with `ssh-failed`.
 3. Append the public half to that user's `~/.ssh/authorized_keys`:
-   `restrict,from="172.16.0.0/12",command="/home/<user>/bin/media-source-heal.sh" ssh-ed25519 AAAA… daylight-media-heal`
+   `restrict,from="172.16.0.0/12",command="/home/<user>/bin/media-source-heal.sh" ssh-ed25519 AAAA… dayside-media-heal`
 4. Verify as the backend's user:
    `docker exec daylight-station su node -s /bin/sh -c 'cd /usr/src/app && ssh -i <key> -o UserKnownHostsFile=<known_hosts> <user>@<gateway> <base64 path>'`
    prints one JSON line, and any other command prints `{"ok":false,…}`.
@@ -375,7 +375,7 @@ heal clears it in under a second. Recovery existed and never ran. Design:
 | **A. Wrong item asked.** The Player sent `meta.contentId || plexId`; `/play` carries `id`/`assetId`, and a Player's `plexId` is the queue ROOT, so the healer was asked about the show and said `unknown`. | `resolveSourceContentId(meta, plexId)`: `contentId`, then `assetId`, then `id`; `plexId` only as a last resort. The backend rejects a container (show/season/artist/album/collection/playlist, or an item with no `Media`) with `reason: 'not-a-leaf'` and logs `media.source.heal.not-a-leaf` — never a silent `unknown`. |
 | **B. Part not mappable.** | The part index above. |
 | **C. "Readable" skipped the host rung.** A per-user ghost refuses Plex's streamer while its stat passes. | A proxy-observed refusal (`origin: 'proxy'`, sent by the proxy trigger and by the Player for a confirmed 403/404/503) runs the host ctime refresh even when Plex says readable, then re-checks. Per-file cooldown `proxyRefreshCooldownMs` (60 s). Logged as `media.source.heal.proxy-refresh`. |
-| **D. HLS refusals invisible.** The manifest answers 200; the refusal is a transcode segment 404 and hls.js reports a `networkError` with no MediaError. | Proxy: a persistent transcode **segment** 404 becomes the same 503 `source-unreadable` (retried 3x first), so the backend trigger fires. Player: `lib/hlsRefusal.js` classifies hls.js errors (403/404/5xx on a manifest/level/fragment; the 2nd of a session, or any fatal one) and `VideoPlayer` raises `daylight:hls-refusal` on the element; `useSourceAvailability` asks the backend as a *suspected* refusal (readable -> the stall ladder, as before). Logged as `playback.refusal-hls {status, details, urlKind, decision}`. |
+| **D. HLS refusals invisible.** The manifest answers 200; the refusal is a transcode segment 404 and hls.js reports a `networkError` with no MediaError. | Proxy: a persistent transcode **segment** 404 becomes the same 503 `source-unreadable` (retried 3x first), so the backend trigger fires. Player: `lib/hlsRefusal.js` classifies hls.js errors (403/404/5xx on a manifest/level/fragment; the 2nd of a session, or any fatal one) and `VideoPlayer` raises `dayside:hls-refusal` on the element; `useSourceAvailability` asks the backend as a *suspected* refusal (readable -> the stall ladder, as before). Logged as `playback.refusal-hls {status, details, urlKind, decision}`. |
 
 **Source waiting and terminal holds.** Screen-framework owners opt in with
 `holdOnRefusal` (`ScreenPlayer`, `MenuStack`), retaining their existing confirmed

@@ -3,7 +3,7 @@ import { render, screen, fireEvent, act } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 
 const api = vi.fn(async () => ({}));
-vi.mock('../../../lib/api.mjs', () => ({ DaylightAPI: (...a) => api(...a) }));
+vi.mock('../../../lib/api.mjs', () => ({ DaysideAPI: (...a) => api(...a) }));
 const { FilmStatusCard } = await import('./FilmStatusCard.jsx');
 
 const show = (props) => render(<MantineProvider><FilmStatusCard ratingKey="699056" approval={{}} onChanged={() => {}} onReview={() => {}} {...props} /></MantineProvider>);

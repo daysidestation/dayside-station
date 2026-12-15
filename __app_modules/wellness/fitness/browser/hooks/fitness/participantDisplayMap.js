@@ -1,4 +1,4 @@
-import { DaylightMediaPath } from "../../../../../../frontend/src/lib/api.mjs";
+import { DaysideMediaPath } from "../../../../../../frontend/src/lib/api.mjs";
 import { displayZoneRecord } from "../../lib/displayZone.js";
 
 /**
@@ -33,7 +33,7 @@ export function buildParticipantDisplayMap(profiles, roster) {
     const resolvedProfileId = profile?.profileId || profile?.id || rosterEntry?.profileId || id;
     const rawAvatar = rosterEntry?.avatarUrl
       || (resolvedProfileId ? `/static/img/users/${resolvedProfileId}` : '/static/img/users/user');
-    const avatarSrc = DaylightMediaPath(rawAvatar);
+    const avatarSrc = DaysideMediaPath(rawAvatar);
 
     const heartRate = profile?.heartRate ?? rosterEntry?.heartRate ?? null;
     const committedZoneId = profile ? (profile.zoneTrusted === false ? null : profile.currentZoneId ?? null) : rosterEntry?.zoneId || null;

@@ -9,12 +9,12 @@ const FORMATTERS = {
     const lines = [
       'BEGIN:VCALENDAR',
       'VERSION:2.0',
-      'PRODID:-//DaylightStation//Life Schedule//EN',
+      'PRODID:-//DaysideStation//Life Schedule//EN',
       'CALSCALE:GREGORIAN',
     ];
 
     for (const c of ceremonies) {
-      const uid = `${c.type}@daylightstation`;
+      const uid = `${c.type}@daysidestation`;
       const summary = c.type.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
       lines.push('BEGIN:VEVENT');
       lines.push(`UID:${uid}`);
@@ -39,7 +39,7 @@ const FORMATTERS = {
 <rss version="2.0">
   <channel>
     <title>Life Ceremony Schedule</title>
-    <description>Ceremony schedule from DaylightStation</description>
+    <description>Ceremony schedule from DaysideStation</description>
     ${items}
   </channel>
 </rss>`;

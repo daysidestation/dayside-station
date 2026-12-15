@@ -21,7 +21,7 @@ import {
 } from "../../../../../__capabilities/screen-host/browser/session.mjs";
 import { parseAutoplayParams, AUTOPLAY_ACTIONS } from '../../../lib/parseAutoplayParams.js';
 import getLogger from '../../../lib/logging/Logger.js';
-import { DaylightAPI } from '../../../lib/api.mjs';
+import { DaysideAPI } from '../../../lib/api.mjs';
 import { ScreenPlayerFeaturesHost } from './ScreenPlayerFeaturesHost.jsx';
 import './ScreenSessionControls.css';
 
@@ -99,7 +99,7 @@ export function ScreenSessionControlsHost({ controls, source }) {
     controls.setPorts({
       powerOff: async (reason) => {
         try {
-          const result = await DaylightAPI(`api/v1/device/${encodeURIComponent(ownerId)}/off`);
+          const result = await DaysideAPI(`api/v1/device/${encodeURIComponent(ownerId)}/off`);
           return result?.ok === false ? { ok: false, error: result.error ?? null } : { ok: true };
         } catch (error) {
           logger().warn('power-off.failed', { ownerId, reason, error: error?.message });
@@ -110,7 +110,7 @@ export function ScreenSessionControlsHost({ controls, source }) {
     let cancelled = false;
     let timer = null;
     const check = (attempt) => {
-      DaylightAPI(`api/v1/device/${encodeURIComponent(ownerId)}`).then((device) => {
+      DaysideAPI(`api/v1/device/${encodeURIComponent(ownerId)}`).then((device) => {
         if (cancelled) return;
         const offered = device?.capabilities?.deviceControl === true;
         logger().info('power-off.capability', { ownerId, offered });

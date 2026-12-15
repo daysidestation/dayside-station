@@ -1,10 +1,10 @@
 # Logging Consistency Audit
 
-You are auditing the DaylightStation codebase for logging quality and consistency.
+You are auditing the DaysideStation codebase for logging quality and consistency.
 
 ## Context
 
-DaylightStation uses structured logging via Winston:
+DaysideStation uses structured logging via Winston:
 - Backend: `createLogger({ source: 'backend', app: '<module-name>' })` from `__backend/src/0_system/logging/logger.mjs`
 - Loggers should be created at module level (e.g., `const fitnessLogger = createLogger(...)`)
 - Log methods: `logger.info()`, `logger.warn()`, `logger.error()`, `logger.debug()`

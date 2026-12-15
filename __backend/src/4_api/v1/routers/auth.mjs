@@ -12,7 +12,7 @@ export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublic
   // the machine it was opened on. The cookie is the shorter of the two on
   // purpose; revoking before it lapses needs the server-side session record
   // that Admin's revoke list will add.
-  const SESSION_COOKIE = 'daylight_session';
+  const SESSION_COOKIE = 'dayside_session';
   const SESSION_MAX_AGE = 30 * 24 * 60 * 60;
 
   // Path=/ because ONE sign-in must cover every adult app — /admin, /finance,
@@ -117,7 +117,7 @@ export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublic
     // this cleared a cookie while leaving a ten-year token valid for anyone who
     // had copied it — which is signing out in appearance only.
     const revoked = req.user?.sid && sessionStore ? sessionStore.revoke(req.user.sid) : false;
-    res.set('Set-Cookie', 'daylight_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax');
+    res.set('Set-Cookie', 'dayside_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax');
     logger.info('auth.session.cleared', { revoked });
     res.json({ ok: true, revoked });
   });

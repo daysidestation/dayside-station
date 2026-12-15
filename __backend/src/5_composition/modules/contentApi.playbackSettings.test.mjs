@@ -54,7 +54,7 @@ beforeAll(() => {
   ({ routers } = createApiRouters({ registry, dataPath: data, mediaBasePath: media, configService, mediaProgressMemory: null, menuMemoryRepository: { load: () => ({}), save: () => {} }, viewerForRequest: () => null, logger: logger() }));
   app = express();
   app.use(express.json());
-  app.use((req, _res, next) => { req.deviceId = req.headers['x-daylight-device'] ?? null; req.deviceIdSource = req.deviceId ? 'header' : 'none'; req.isLocal = true; next(); });
+  app.use((req, _res, next) => { req.deviceId = req.headers['x-dayside-device'] ?? null; req.deviceIdSource = req.deviceId ? 'header' : 'none'; req.isLocal = true; next(); });
   app.use('/api/v1/playback-settings', routers.playbackSettings);
   app.use(errorHandlerMiddleware({ logger: logger() }));
 });
@@ -67,17 +67,17 @@ describe('/api/v1/playback-settings wiring', () => {
   });
 
   it('resolves, remembers for the device owner, and reads the memory back', async () => {
-    const first = await request(app).get('/api/v1/playback-settings?contentId=singalong:hymn/5').set('X-Daylight-Device', 'fleet:phone').expect(200);
+    const first = await request(app).get('/api/v1/playback-settings?contentId=singalong:hymn/5').set('X-Dayside-Device', 'fleet:phone').expect(200);
     expect(first.body.context).toMatchObject({ resolved: true });
     expect(first.body.context).not.toHaveProperty('personId');
     expect(first.body.settings.playbackRate.value).toBe(1);
 
-    const saved = await request(app).post('/api/v1/playback-settings/choice').set('X-Daylight-Device', 'fleet:phone')
+    const saved = await request(app).post('/api/v1/playback-settings/choice').set('X-Dayside-Device', 'fleet:phone')
       .send({ contentId: 'singalong:hymn/5', choice: { playbackRate: 1.5 } }).expect(200);
     expect(saved.body.saved).toBe(true);
     expect(fs.existsSync(path.join(household, 'playback/preferences/viewer-a.yml'))).toBe(true);
 
-    const again = await request(app).get('/api/v1/playback-settings?contentId=singalong:hymn/5').set('X-Daylight-Device', 'fleet:phone').expect(200);
+    const again = await request(app).get('/api/v1/playback-settings?contentId=singalong:hymn/5').set('X-Dayside-Device', 'fleet:phone').expect(200);
     expect(again.body.settings.playbackRate.value).toBe(1.5);
   });
 

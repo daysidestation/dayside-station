@@ -74,7 +74,7 @@ vi.mock('../PianoKiosk/modes/Exercises/pianoLearningApi.js', () => ({
 }));
 vi.mock('../../../../../frontend/src/lib/api.mjs', async (importOriginal) => ({
   ...(await importOriginal()),
-  DaylightAPIText: vi.fn(async () => {
+  DaysideAPIText: vi.fn(async () => {
     if (!h.scoreOk) throw new Error('HTTP 502: Bad Gateway');
     return h.scoreXml;
   }),

@@ -90,7 +90,7 @@
     -->
     <script>
       (function () {
-        var ATTEMPT_KEY = 'daylight.boot.attempt';
+        var ATTEMPT_KEY = 'dayside.boot.attempt';
         // Fast retries first, then a slow forever-cadence. The fast ones cover
         // a redeploy; the slow one means an unattended panel still heals hours
         // later without anybody walking to it.
@@ -298,8 +298,8 @@
           // the app works without it, and an unhandled rejection here is noise
           // in the one place (boot) where noise costs the most.
           .catch(function (error) {
-            if (window.DaylightLogger) {
-              window.DaylightLogger.warn('serviceworker.register-failed', { error: String(error) });
+            if (window.DaysideLogger) {
+              window.DaysideLogger.warn('serviceworker.register-failed', { error: String(error) });
             }
           });
       }

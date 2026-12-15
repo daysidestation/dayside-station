@@ -13,9 +13,9 @@ import { MantineProvider } from '@mantine/core';
 const apiMock = vi.fn();
 const startedByMock = vi.fn();
 vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({
-  DaylightAPI: (...args) => apiMock(...args),
-  DaylightMediaPath: (p) => p,
-  daylightApiResponse: async (path) => {
+  DaysideAPI: (...args) => apiMock(...args),
+  DaysideMediaPath: (p) => p,
+  daysideApiResponse: async (path) => {
     const body = startedByMock(path);
     return { ok: true, status: 200, json: async () => body };
   },

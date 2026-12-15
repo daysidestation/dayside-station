@@ -55,7 +55,7 @@ describe('media redesign bundled-preview middleware', () => {
   it('allocates a fresh temporary output and refuses a caller-selected build directory', () => {
     const output = resolveAcceptanceBuildOutput({});
     try {
-      expect(output.startsWith(path.join(os.tmpdir(), 'daylight-media-preview-'))).toBe(true);
+      expect(output.startsWith(path.join(os.tmpdir(), 'dayside-media-preview-'))).toBe(true);
       expect(fs.statSync(output).isDirectory()).toBe(true);
       expect(() => resolveAcceptanceBuildOutput({ requestedDist: '/tmp/not-a-preview-output' }))
         .toThrow('must not set MEDIA_ACCEPTANCE_DIST');
@@ -65,11 +65,11 @@ describe('media redesign bundled-preview middleware', () => {
   });
 
   it('refuses preview assets whose embedded build ID and recorded accepted SHA disagree', () => {
-    const output = fs.mkdtempSync(path.join(os.tmpdir(), 'daylight-media-preview-provenance-'));
+    const output = fs.mkdtempSync(path.join(os.tmpdir(), 'dayside-media-preview-provenance-'));
     try {
       fs.writeFileSync(path.join(output, 'index.html'), '<link href="/favicon.ico?v=0c0c37e77e66">');
       fs.writeFileSync(path.join(output, 'acceptance-preview-provenance.json'), JSON.stringify({
-        schema: 'daylight.media.acceptance-preview/v1', sourceSha: ACCEPTED_SOURCE_SHA,
+        schema: 'dayside.media.acceptance-preview/v1', sourceSha: ACCEPTED_SOURCE_SHA,
         buildId: 'wrong-build-id',
       }));
 

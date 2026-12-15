@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { execSync } from 'child_process';
 
-const LOCK_DIR = '/tmp/daylight-locks';
+const LOCK_DIR = '/tmp/dayside-locks';
 const PORTS = {
   dev: 3112,
   test: 3113,

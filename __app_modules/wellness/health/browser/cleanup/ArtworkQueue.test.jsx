@@ -5,7 +5,7 @@ import { ArtworkQueue, artworkQueuePath } from "./ArtworkQueue.jsx";
 import { resetApiResourceCache } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 
 const api = vi.fn();
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: (...args) => api(...args) }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...args) => api(...args) }));
 beforeEach(() => { resetApiResourceCache(); api.mockReset(); });
 const mount = () => render(<MantineProvider><ArtworkQueue /></MantineProvider>);
 

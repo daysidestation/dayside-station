@@ -6,7 +6,7 @@ import {ApprovalRequestShell} from './ApprovalRequestShell.jsx';
 import {SupervisionBoundary} from './SupervisionBoundary.jsx';
 import {ActivityScopeProvider} from './ActivityScope.jsx';
 import {ParentControls} from './ParentControls.jsx';
-import {DaylightAPI} from '@/lib/api.mjs';
+import {DaysideAPI} from '@/lib/api.mjs';
 import {suspendActivities} from './activityLifecycle.js';
 import {BootSurface} from '@/lib/ui/BootSurface.jsx';
 /** What the boot surface says while access is not open. A plain check says nothing: the surface alone. */
@@ -18,7 +18,7 @@ export function checkingStatus(reason){
 }
 /** Parent controls are drawn only once bootstrap says supervision is on: an unanswered or failed
  * bootstrap (every page load, a network fault) must not flash an adult control on a kiosk. */
-export function SupervisionHost({children,activityId='kiosk:menu',routePath=null,api=DaylightAPI,subscribe,onResume,homeHref='/',bootTone='app'}){
+export function SupervisionHost({children,activityId='kiosk:menu',routePath=null,api=DaysideAPI,subscribe,onResume,homeHref='/',bootTone='app'}){
   const [parentOpen,setParentOpen]=useState(false),[learnerId,setLearnerId]=useState(''),[catalog,setCatalog]=useState(null);
   const canonicalReady=!routePath || catalog?.path===routePath;
   const canonicalActivity=routePath?(canonicalReady?catalog.currentActivityId:null):activityId;

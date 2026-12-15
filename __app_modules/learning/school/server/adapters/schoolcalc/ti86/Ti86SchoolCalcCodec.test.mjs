@@ -934,11 +934,11 @@ describe('Ti86SchoolCalcCodec', () => {
       removals: [{ artifactId: 'sc:ti86:OLD234DEFG', variableName: 'DPOLD234', byteLength: 80 }],
       artifacts: [{
         artifactId: 'sc:ti86:ABC234DEFG', variableName: 'DPABC234', byteLength: 120,
-        byteDigest: digest, mediaType: 'application/vnd.daylight.schoolcalc.ti86',
+        byteDigest: digest, mediaType: 'application/vnd.dayside.schoolcalc.ti86',
       }],
       installedArtifacts: [{
         artifactId: 'sc:ti86:ABC234DEFG', variableName: 'DPABC234', byteLength: 120,
-        byteDigest: digest, mediaType: 'application/vnd.daylight.schoolcalc.ti86',
+        byteDigest: digest, mediaType: 'application/vnd.dayside.schoolcalc.ti86',
       }],
       acknowledgements: { sequences: [9, 3, 9] },
       deliveryAcknowledgements: { requestIds: [6, 4, 6] },

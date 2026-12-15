@@ -10,7 +10,7 @@ test('Card Game tactical hand and scale challenge fit the 1280x800 piano viewpor
       if (key?.startsWith('gaming:card-game:')) window.localStorage.removeItem(key);
     }
     // The tablet app's piano page bridge, so the game mounts without a piano.
-    window.daylight = { deviceId: 'piano', piano: { subscribe: () => () => {}, send: () => true } };
+    window.dayside = { deviceId: 'piano', piano: { subscribe: () => () => {}, send: () => true } };
   });
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/piano/games/card-game', { waitUntil: 'networkidle' });

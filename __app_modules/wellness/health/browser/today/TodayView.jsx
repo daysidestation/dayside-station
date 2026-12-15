@@ -9,7 +9,7 @@ import { isISODate } from "../../portable/contracts/health/isoDate.mjs";
 import { ActionIcon, Button, Menu } from '@mantine/core';
 import { ErrorState, LoadingState, useDismissLayer, useFocusAfterRemoval, useRetryRegion } from '@/lib/ui';
 import { useKeyedSubmission } from '@/lib/ui/useKeyedSubmission.js';
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { createAppLogger } from "../../../../../frontend/src/lib/ui/createAppLogger.js";
 import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import { useHealthDay } from "./useHealthDay.js";
@@ -180,7 +180,7 @@ export function TodayView({ active = true, sidebarTarget, followUpTarget = null,
     });
     dayCloseLogger.info('day-status.set.start', { date: submittedDate, status });
     try {
-      const result = await DaylightAPI('api/v1/health/nutrition/day-status', { date: submittedDate, status }, 'POST');
+      const result = await DaysideAPI('api/v1/health/nutrition/day-status', { date: submittedDate, status }, 'POST');
       if (!isHealthSessionActive()) return;
       showDayStatus(submittedDate, result);
       dayCloseLogger.info('day-status.set.success', { date: submittedDate, status: result?.status ?? null });
@@ -434,7 +434,7 @@ export function TodayView({ active = true, sidebarTarget, followUpTarget = null,
     const operation = prior || { id: crypto.randomUUID() };
     operation.pending = true; copyOperations.current.set(key, operation);
     try {
-      await DaylightAPI('api/v1/health/nutrition/copy', { entryIds, date: todayISO(), mealTime: bucketId, operationId: operation.id }, 'POST');
+      await DaysideAPI('api/v1/health/nutrition/copy', { entryIds, date: todayISO(), mealTime: bucketId, operationId: operation.id }, 'POST');
       logger.info('copy-to-today', { bucketId, count: rows.length });
       setCaptureNotice(`${label} copied to today.`);
       copyOperations.current.delete(key);
@@ -469,7 +469,7 @@ export function TodayView({ active = true, sidebarTarget, followUpTarget = null,
       color: r.color, icon: r.icon ?? null, grams: r.grams, unit: r.unit, amount: r.amount,
     }));
     try {
-      await DaylightAPI('api/v1/health/nutrition/templates', { name, components }, 'POST');
+      await DaysideAPI('api/v1/health/nutrition/templates', { name, components }, 'POST');
       logger.info('save-bucket-as-template', { name, count: components.length });
     } catch (err) {
       logger.error('save-bucket-as-template.failed', { name, error: err?.message });
@@ -533,7 +533,7 @@ export function TodayView({ active = true, sidebarTarget, followUpTarget = null,
     let items = movedDay.items;
     if (elsewhere) {
       try {
-        const landed = await DaylightAPI(healthDayPath(offer.date));
+        const landed = await DaysideAPI(healthDayPath(offer.date));
         items = landed?.items || landed?.data || [];
       } catch (err) {
         logger.warn(`${event}.load_failed`, { date: offer.date, error: err?.message });
@@ -927,7 +927,7 @@ export function TodayView({ active = true, sidebarTarget, followUpTarget = null,
         meals={BUCKETS.map(meal => ({ value: meal.id, label: meal.label }))} date={barcodeDate} today={todayISO()}
         undoBusy={undoBusy} onUndo={undoMealChange} onMove={moveScanned}
         onClose={() => {
-          if (barcodeShortcut.current) window.dispatchEvent(new Event('daylight:barcode-shortcut-done'));
+          if (barcodeShortcut.current) window.dispatchEvent(new Event('dayside:barcode-shortcut-done'));
           closeBarcode();
         }} onStatus={barcodeShortcut.current ? undefined : showHealthCaptureStatus}
         onDecode={(upc, _bucket, signal) => nutrition.lookupBarcode(upc, signal)}
@@ -937,7 +937,7 @@ export function TodayView({ active = true, sidebarTarget, followUpTarget = null,
         })}
         onUnknown={(upc, bucket) => { closeBarcode(); setBarcodeTargetBucket(bucket); setUnknownUpc(upc); }}
         onDone={() => {
-          if (barcodeShortcut.current) window.dispatchEvent(new Event('daylight:barcode-shortcut-done'));
+          if (barcodeShortcut.current) window.dispatchEvent(new Event('dayside:barcode-shortcut-done'));
           closeBarcode();
         }}
         onView={result => {

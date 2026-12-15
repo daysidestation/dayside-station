@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { DaylightAPI } from '../../lib/api.mjs';
+import { DaysideAPI } from '../../lib/api.mjs';
 import { createAppLogger } from '../../lib/ui/createAppLogger.js';
 import { useBarcodeScanner } from '../../lib/camera/useBarcodeScanner.js';
 import { wsService } from '../../services/WebSocketService.js';
@@ -12,7 +12,7 @@ const logger = createAppLogger('scan').child('phone-scan');
 export const PHONE_SCAN_FORMATS = Object.freeze([
   'qr_code', 'code_128', 'code_39', 'data_matrix', 'ean_13', 'ean_8', 'upc_a', 'upc_e',
 ]);
-export const ROUTE_STORAGE_KEY = 'daylight.scan.route';
+export const ROUTE_STORAGE_KEY = 'dayside.scan.route';
 export const OUTCOME_WAIT_MS = 3000;
 const MAX_SCANS = 10;
 const ROUTE_LABEL = { content: 'Content', nutribot: 'Kitchen' };
@@ -74,7 +74,7 @@ export default function PhoneScanPage() {
 
   useEffect(() => {
     live.current = true;
-    DaylightAPI('api/v1/scan/phone').then((answer) => {
+    DaysideAPI('api/v1/scan/phone').then((answer) => {
       if (!live.current) return;
       const routes = Array.isArray(answer?.routes) && answer.routes.length ? answer.routes : ['content'];
       setScanner({ device: answer?.device, routes });
@@ -124,7 +124,7 @@ export default function PhoneScanPage() {
     // The same scanId on a retry: the backend acts on it once.
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
-        await DaylightAPI('api/v1/scan/phone', body, 'POST');
+        await DaysideAPI('api/v1/scan/phone', body, 'POST');
         logger.info('scan.sent', { route: scanRoute });
         if (!live.current || waiting.current.get(scanId) !== entry) return; // answered already
         update(scanId, { state: 'waiting' });

@@ -1,4 +1,4 @@
-const STORAGE_KEY = 'daylight_client_id';
+const STORAGE_KEY = 'dayside_client_id';
 
 let _cached = null;
 

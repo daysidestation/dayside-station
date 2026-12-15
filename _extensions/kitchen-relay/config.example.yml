@@ -13,7 +13,7 @@ provisioning:
   wifi_password: "YOUR_WIFI_PASSWORD"
 
 backend:
-  host: "daylightlocal.kckern.net"   # DaylightStation backend (event-bus host)
+  host: "dayside.example.net"   # Dayside Station backend (event-bus host)
   port: 3111                         # event-bus WS port
   ws_path: /ws
 

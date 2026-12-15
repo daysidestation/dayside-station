@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: vi.fn(async () => ({ items: [] })) }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: vi.fn(async () => ({ items: [] })) }));
 vi.mock("../capture/PhotoCapture.jsx", () => ({
   PhotoCapture: ({ bucket, labelPrefix, mealLabel }) => <button>{`${labelPrefix} to ${mealLabel} (${bucket})`}</button>,
 }));

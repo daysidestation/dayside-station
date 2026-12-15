@@ -14,7 +14,7 @@ export async function createHealthCliAnalytics({ configService: cfg, dataService
     const healthService  = new AggregateHealthUseCase({ healthStore });
     const periodResolver = new PeriodResolver();
 
-    const dataDir    = cfg.getDataDir?.() || path.join(process.env.DAYLIGHT_BASE_PATH || '.', 'data');
+    const dataDir    = cfg.getDataDir?.() || path.join(process.env.DAYSIDE_BASE_PATH || '.', 'data');
     const archiveRoot = path.join(dataDir, 'users');
     // The loader reads playbooks through a store now, not a raw yaml reader —
     // the same YamlPersonalPlaybookStore the composition root uses (healthApi.mjs).

@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { api } = vi.hoisted(() => ({ api: vi.fn() }));
-vi.mock('../../../lib/api.mjs', () => ({ DaylightAPI: (...args) => api(...args) }));
+vi.mock('../../../lib/api.mjs', () => ({ DaysideAPI: (...args) => api(...args) }));
 import IntegrationsIndex from './IntegrationsIndex.jsx';
 
 const integrationsRead = ['/api/v1/admin/integrations', {}, 'GET', { signal: expect.any(AbortSignal) }];

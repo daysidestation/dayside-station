@@ -1,9 +1,9 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { DaylightAPI } from '../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
 import AutoApp from './AutoApp.jsx';
 
-vi.mock('../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: vi.fn() }));
+vi.mock('../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn() }));
 
 function expectMainFor(element) {
   const main = screen.getByRole('main');
@@ -16,7 +16,7 @@ function expectMainFor(element) {
 it('keeps loading, failure, and a successful empty garage inside one main', async () => {
   let rejectVehicles;
   let failed = false;
-  DaylightAPI.mockImplementation(path => {
+  DaysideAPI.mockImplementation(path => {
     if (!path.endsWith('/vehicles')) return Promise.resolve({});
     if (failed) return Promise.resolve({ vehicles: [] });
     return new Promise((_, reject) => { rejectVehicles = reject; });
@@ -34,7 +34,7 @@ it('keeps loading, failure, and a successful empty garage inside one main', asyn
 
 it('preserves one main when selecting a car and returning to the garage', async () => {
   const cars = [{ id: 'first', label: 'First car' }, { id: 'second', label: 'Second car' }];
-  DaylightAPI.mockImplementation(path => Promise.resolve(path.endsWith('/vehicles')
+  DaysideAPI.mockImplementation(path => Promise.resolve(path.endsWith('/vehicles')
     ? { vehicles: cars } : { odometer: { km: 120 }, fuel: { needsMoreData: true }, trip_count: 0, reminders: [] }));
   render(<AutoApp />);
   const car = await screen.findByRole('button', { name: 'First car' });
@@ -59,7 +59,7 @@ it.each([
   let resolveFuel;
   const fuel = new Promise(resolve => { resolveFuel = resolve; });
   const vehicles = 'api/v1/automotive/vehicles';
-  DaylightAPI.mockImplementation(path => {
+  DaysideAPI.mockImplementation(path => {
     if (path === vehicles) return Promise.resolve({ vehicles: [{ id: 'wagon', label: 'Family wagon' }] });
     if (path === `${vehicles}/wagon`) return Promise.resolve({
       odometer: { km: 320 }, fuel: { needsMoreData: true, fillCount: 0 }, trip_count: 0, reminders: [],
@@ -90,7 +90,7 @@ it.each([
 ])('checks every fuel stop and $description', async ({ logs, prompt }) => {
   window.localStorage.clear();
   const vehicles = 'api/v1/automotive/vehicles';
-  DaylightAPI.mockImplementation(path => {
+  DaysideAPI.mockImplementation(path => {
     if (path === vehicles) return Promise.resolve({ vehicles: [{ id: 'wagon', label: 'Wagon' }] });
     if (path === `${vehicles}/wagon`) return Promise.resolve({
       odometer: { km: 320 }, fuel: { needsMoreData: true }, trip_count: 0, reminders: [],
@@ -123,7 +123,7 @@ function mockGarage({ failingResource, holdWrite, writeError } = {}) {
   const reads = [];
   const writes = [];
   let failNext = Boolean(failingResource);
-  DaylightAPI.mockImplementation((path, body, method) => {
+  DaysideAPI.mockImplementation((path, body, method) => {
     if (method === 'POST') {
       writes.push(path);
       if (writeError && writes.length === 1) return Promise.reject(writeError);
@@ -253,7 +253,7 @@ it('requires a positive whole-month service interval when one is entered', async
   await act(async () => fireEvent.submit(form));
   await screen.findByText('No service records');
   expect(writes).toEqual([vehiclesPath + '/wagon%20%232/service']);
-  const post = DaylightAPI.mock.calls.filter(([path, , method]) => method === 'POST' && path.endsWith('/service')).at(-1);
+  const post = DaysideAPI.mock.calls.filter(([path, , method]) => method === 'POST' && path.endsWith('/service')).at(-1);
   expect(post[1]).toMatchObject({ intervalMonths: 6 });
 });
 
@@ -271,7 +271,7 @@ it('allows a blank monthly interval as a one-off service record', async () => {
   await act(async () => fireEvent.submit(screen.getByRole('form')));
   await screen.findByText('No service records');
 
-  const post = DaylightAPI.mock.calls.filter(([path, , method]) => method === 'POST' && path.endsWith('/service')).at(-1);
+  const post = DaysideAPI.mock.calls.filter(([path, , method]) => method === 'POST' && path.endsWith('/service')).at(-1);
   expect(post[1]).toMatchObject({ intervalMonths: null });
 });
 

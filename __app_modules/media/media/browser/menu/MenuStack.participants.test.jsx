@@ -5,7 +5,7 @@ import {MenuNavigationProvider} from '../../../../../__capabilities/screen-host/
 import {ScreenOverlayProvider,useScreenOverlay} from '../../../../../__capabilities/screen-host/browser/overlays/ScreenOverlayProvider.jsx';
 import {createParticipantBrowserRegistry} from '../../../../../frontend/src/composition/participants/participantBrowserRegistry.js';
 import MenuStack from './MenuStack.jsx';
-vi.mock('../../../../../frontend/src/lib/api.mjs', async original => ({...(await original()), DaylightAPI:vi.fn().mockResolvedValue({})}));
+vi.mock('../../../../../frontend/src/lib/api.mjs', async original => ({...(await original()), DaysideAPI:vi.fn().mockResolvedValue({})}));
 vi.mock('../../../../../frontend/src/modules/Displayer/Displayer.jsx',()=>({default:()=> <div>Ordinary display</div>}));
 vi.mock('./PlexMenuRouter.jsx',()=>({PlexMenuRouter:()=>null}));
 vi.mock('../surround-host.mjs',()=>({default:({children})=>children}));
@@ -51,14 +51,14 @@ it('shows a safe error instead of silently ignoring an invalid participant refer
  fireEvent.click(await screen.findByText('Activity'));expect(await screen.findByRole('alert',{name:'Activity unavailable'})).toHaveTextContent('Activity launch unavailable');expect(client.inspect).not.toHaveBeenCalled();fireEvent.click(screen.getByRole('button',{name:'Back'}));expect(await screen.findByText('Activity')).toBeTruthy();
 });
 it('hands a nested participant-aware source to its capable host instead of a generic recent-on-top request',async()=>{
- const {DaylightAPI}=await import('../../../../../frontend/src/lib/api.mjs');const {resolveMenuSource}=await import('../../../../../frontend/src/composition/screens/menuSourceHosts.js');
- DaylightAPI.mockClear();const fetcher=vi.fn().mockResolvedValue({ok:true,json:async()=>({id:'agenda:neutral/plans/p',title:'Week',notice:'Plan notice',navigationPolicy:'return-to-selected',items:[{label:'Aware action',disabled:true}]})});vi.stubGlobal('fetch',fetcher);
+ const {DaysideAPI}=await import('../../../../../frontend/src/lib/api.mjs');const {resolveMenuSource}=await import('../../../../../frontend/src/composition/screens/menuSourceHosts.js');
+ DaysideAPI.mockClear();const fetcher=vi.fn().mockResolvedValue({ok:true,json:async()=>({id:'agenda:neutral/plans/p',title:'Week',notice:'Plan notice',navigationPolicy:'return-to-selected',items:[{label:'Aware action',disabled:true}]})});vi.stubGlobal('fetch',fetcher);
  try {
   const root={title:'Root',items:[{label:'Open week',list:{contentId:'agenda:neutral/current'}}]};
   render(<MenuNavigationProvider><ScreenOverlayProvider><MenuStack rootMenu={root} resolveMenuSource={resolveMenuSource}/></ScreenOverlayProvider></MenuNavigationProvider>);
   fireEvent.click(await screen.findByText('Open week'));await screen.findByText('Aware action');expect(screen.getByText('Plan notice')).toBeTruthy();
-  expect(fetcher).toHaveBeenCalledWith('/api/v1/list/agenda/neutral/current',expect.objectContaining({headers:expect.objectContaining({'X-Daylight-Participant-Launch-Version':'1'})}));
-  expect(DaylightAPI).not.toHaveBeenCalledWith('api/v1/list/agenda/neutral/current/recent_on_top');
+  expect(fetcher).toHaveBeenCalledWith('/api/v1/list/agenda/neutral/current',expect.objectContaining({headers:expect.objectContaining({'X-Dayside-Participant-Launch-Version':'1'})}));
+  expect(DaysideAPI).not.toHaveBeenCalledWith('api/v1/list/agenda/neutral/current/recent_on_top');
  } finally {vi.unstubAllGlobals();}
 });
 it('opens a dated source frame, launches and returns there, then backs to the caller',async()=>{
@@ -135,14 +135,14 @@ it('does not let a late source refresh failure replace the caller after Back',as
  } finally {vi.unstubAllGlobals();}
 });
 it('opens a claimed nested alias through its registered source and returns to caller',async()=>{
- const {DaylightAPI}=await import('../../../../../frontend/src/lib/api.mjs');const {resolveMenuSource}=await import('../../../../../frontend/src/composition/screens/menuSourceHosts.js');
- DaylightAPI.mockImplementation(async url=>url.includes('_ownership/menu/') ? {alias:{owner:'agenda',canonicalContentId:'agenda:neutral'}} : {});
+ const {DaysideAPI}=await import('../../../../../frontend/src/lib/api.mjs');const {resolveMenuSource}=await import('../../../../../frontend/src/composition/screens/menuSourceHosts.js');
+ DaysideAPI.mockImplementation(async url=>url.includes('_ownership/menu/') ? {alias:{owner:'agenda',canonicalContentId:'agenda:neutral'}} : {});
  const fetcher=vi.fn().mockResolvedValue({ok:true,json:async()=>({id:'agenda:neutral/plans/p',title:'Dated',navigationPolicy:'return-to-selected',disableAutoCountdown:true,items:[{label:'Activity',disabled:true}]})});vi.stubGlobal('fetch',fetcher);
  try {
   render(<MenuNavigationProvider><ScreenOverlayProvider><MenuStack rootMenu={{title:'Caller',items:[{label:'Legacy',list:{contentId:'menu:neutral'}}]}} resolveMenuSource={resolveMenuSource}/></ScreenOverlayProvider></MenuNavigationProvider>);
-  fireEvent.click(await screen.findByText('Legacy'));await screen.findByText('Activity');expect(DaylightAPI).toHaveBeenCalledWith('/api/v1/list/_ownership/menu/neutral');expect(fetcher).toHaveBeenCalledWith('/api/v1/list/agenda/neutral',expect.objectContaining({headers:expect.objectContaining({'X-Daylight-Participant-Launch-Version':'1'})}));
+  fireEvent.click(await screen.findByText('Legacy'));await screen.findByText('Activity');expect(DaysideAPI).toHaveBeenCalledWith('/api/v1/list/_ownership/menu/neutral');expect(fetcher).toHaveBeenCalledWith('/api/v1/list/agenda/neutral',expect.objectContaining({headers:expect.objectContaining({'X-Dayside-Participant-Launch-Version':'1'})}));
   fireEvent.popState(window);expect(await screen.findByText('Legacy')).toBeTruthy();
- } finally {vi.unstubAllGlobals();DaylightAPI.mockReset().mockResolvedValue({});}
+ } finally {vi.unstubAllGlobals();DaysideAPI.mockReset().mockResolvedValue({});}
 });
 it.each([['show','show-view'],['season','season-view'],[undefined,'plex-menu']])('preserves ordinary Plex routing after a source miss for %s',async(type,expected)=>{
  const {useMenuNavigationContext}=await import('../../../../../__capabilities/screen-host/browser/menu-navigation.mjs');

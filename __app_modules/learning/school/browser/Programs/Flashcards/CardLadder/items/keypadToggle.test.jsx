@@ -25,7 +25,7 @@ const toggle = () => screen.queryByRole('button', { name: /^(show|hide) keypad$/
 const originalMatchMedia = window.matchMedia;
 beforeEach(() => {
   window.localStorage.clear();
-  delete window.__DAYLIGHT_DEVICE_ID;
+  delete window.__DAYSIDE_DEVICE_ID;
   window.matchMedia = vi.fn((query) => ({ matches: false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
 });
 afterEach(() => { vi.useRealTimers(); window.localStorage.clear(); window.matchMedia = originalMatchMedia; });

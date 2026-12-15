@@ -17,7 +17,7 @@
  * @see /__docs/design/fitness-data-flow.md
  */
 
-import { DaylightAPI } from "../../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../../frontend/src/lib/api.mjs";
 import getLogger from "../../../../../../frontend/src/lib/logging/Logger.js";
 import { SessionSerializerV3 } from "./SessionSerializerV3.js";
 import { buildSessionSummary } from "./buildSessionSummary.js";
@@ -670,7 +670,7 @@ const _consolidateEvents = (events, { sessionEndMs = null } = {}) => {
 
 /**
  * @typedef {Object} PersistenceManagerConfig
- * @property {Function} [persistApi] - Custom API function (defaults to DaylightAPI)
+ * @property {Function} [persistApi] - Custom API function (defaults to DaysideAPI)
  * @property {Function} [onLog] - Logging callback
  * @property {Function} [validateSeriesLengths] - Series length validator
  */
@@ -680,7 +680,7 @@ export class PersistenceManager {
    * @param {PersistenceManagerConfig} [config]
    */
   constructor(config = {}) {
-    this._persistApi = config.persistApi || DaylightAPI;
+    this._persistApi = config.persistApi || DaysideAPI;
     this._onLog = config.onLog || null;
     this._validateSeriesLengths = config.validateSeriesLengths || null;
     

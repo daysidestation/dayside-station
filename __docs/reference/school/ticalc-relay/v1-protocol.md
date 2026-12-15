@@ -303,7 +303,7 @@ The response contains operation outcomes plus `plan`. Important plan fields are:
     "artifacts": [{
       "artifactId": "sc:ti86:...",
       "variableName": "DP......",
-      "mediaType": "application/vnd.daylight.schoolcalc.ti86",
+      "mediaType": "application/vnd.dayside.schoolcalc.ti86",
       "byteLength": 1234,
       "byteDigest": "<64 lowercase SHA-256 hex>"
     }],

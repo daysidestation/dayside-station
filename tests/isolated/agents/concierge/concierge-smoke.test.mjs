@@ -80,7 +80,7 @@ async function buildApp({ agentRuntime, policy = PassThroughPolicy, satellite })
       satellite: req.satellite,
       conversationId: req.body?.conversation_id ?? req.body?.conversationId ?? null,
     }),
-    advertisedModels: ['daylight-house', 'gpt-4o-mini'],
+    advertisedModels: ['dayside-house', 'gpt-4o-mini'],
     logger: makeLogger(),
   });
 
@@ -109,7 +109,7 @@ describe('concierge smoke — non-stream path', () => {
     const res = await request(app)
       .post('/v1/chat/completions')
       .send({
-        model: 'daylight-house',
+        model: 'dayside-house',
         stream: false,
         messages: [{ role: 'user', content: 'Please remember that dogs are allowed.' }],
       });
@@ -130,7 +130,7 @@ describe('concierge smoke — non-stream path', () => {
 
     const res = await request(app)
       .post('/v1/chat/completions')
-      .send({ model: 'daylight-house', stream: false, messages: [{ role: 'user', content: 'hello' }] });
+      .send({ model: 'dayside-house', stream: false, messages: [{ role: 'user', content: 'hello' }] });
 
     expect(res.status).toBe(200);
     expect(runtimeExecute).toHaveBeenCalledOnce();
@@ -146,7 +146,7 @@ describe('concierge smoke — non-stream path', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.object).toBe('list');
-    expect(res.body.data.map((m) => m.id)).toContain('daylight-house');
+    expect(res.body.data.map((m) => m.id)).toContain('dayside-house');
   });
 });
 
@@ -171,7 +171,7 @@ describe('concierge smoke — policy deny path', () => {
 
     const res = await request(app)
       .post('/v1/chat/completions')
-      .send({ model: 'daylight-house', stream: false, messages: [{ role: 'user', content: 'do something' }] });
+      .send({ model: 'dayside-house', stream: false, messages: [{ role: 'user', content: 'do something' }] });
 
     // LLM must NOT have been called
     expect(runtimeExecute).not.toHaveBeenCalled();

@@ -7,19 +7,19 @@
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import { render, act } from '@testing-library/react';
 import ContentScroller from './ContentScroller.jsx';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import * as playbackLogs from '../lib/playbackLogger.js';
 
 vi.mock('../../../../../frontend/src/lib/api.mjs', async (importOriginal) => ({
   ...await importOriginal(),
-  DaylightAPI: vi.fn(() => Promise.resolve({}))
+  DaysideAPI: vi.fn(() => Promise.resolve({}))
 }));
 
 beforeAll(() => {
   Object.defineProperty(HTMLMediaElement.prototype, 'play', { configurable: true, writable: true, value: vi.fn(() => Promise.resolve()) });
   Object.defineProperty(HTMLMediaElement.prototype, 'pause', { configurable: true, writable: true, value: vi.fn() });
 });
-beforeEach(() => { DaylightAPI.mockClear(); });
+beforeEach(() => { DaysideAPI.mockClear(); });
 
 const renderPoem = (onAdvance = vi.fn(), extra = {}) => render(
   <ContentScroller
@@ -42,7 +42,7 @@ const endedAt = (audio, seconds) => {
   act(() => { audio.dispatchEvent(new Event('ended')); });
 };
 
-const playLogCalls = () => DaylightAPI.mock.calls.filter(([path]) => path === 'api/v1/play/log');
+const playLogCalls = () => DaysideAPI.mock.calls.filter(([path]) => path === 'api/v1/play/log');
 
 describe('ContentScroller completion log', () => {
   it('logs 100% at the full duration when the read-along ends, then advances', () => {
@@ -90,7 +90,7 @@ describe('ContentScroller completion log', () => {
         { title: 'your Task', type: 'readalong', assetId: 'readalong:poetry/remedy/60', seconds: 13, percent: 42, listId: 'office-program' },
       ]]);
 
-      DaylightAPI.mockRejectedValueOnce(new Error('Completion unavailable'));
+      DaysideAPI.mockRejectedValueOnce(new Error('Completion unavailable'));
       endedAt(audio, 30);
       expect(onAdvance).toHaveBeenCalledTimes(1);
       await act(async () => {});

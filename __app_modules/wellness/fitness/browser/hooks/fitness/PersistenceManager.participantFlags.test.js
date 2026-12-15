@@ -12,7 +12,7 @@ vi.mock("../../../../../../frontend/src/lib/logging/Logger.js", () => {
   const logger = { debug: vi.fn(), info: vi.fn(), warn: (...a) => warn(...a), error: vi.fn(), sampled: vi.fn(), child: () => logger };
   return { default: () => logger, getLogger: () => logger };
 });
-vi.mock("../../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: vi.fn().mockResolvedValue({ ok: true }) }));
+vi.mock("../../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: vi.fn().mockResolvedValue({ ok: true }) }));
 vi.mock("../../../../../../frontend/src/lib/clientId.js", () => ({ getClientId: () => 'test-client' }));
 
 const { PersistenceManager } = await import("./PersistenceManager.js");

@@ -9,14 +9,14 @@ can carry that weight.
 Code: `__capabilities/device-trust/server/` (domain, application, adapters, api,
 `composition.mjs`, `public.mjs`), the owner's CLI in `__capabilities/device-trust/cli/`
 (run as `tools/cli/device-keys.cli.mjs`), and on the phone the `biometric` capability
-(`_extensions/daylight-android/capabilities/biometric/`) with core's
+(`_extensions/dayside-android/capabilities/biometric/`) with core's
 `ProofStatement` and `spi/IdentityConfirmation`.
 
 ## The model
 
 | Thing | What it is |
 |---|---|
-| Device | A household device in `devices.yml` (`phone`, `tablet`). Its calls carry `X-Daylight-Device: fleet:<id>` and its inbox token as the bearer |
+| Device | A household device in `devices.yml` (`phone`, `tablet`). Its calls carry `X-Dayside-Device: fleet:<id>` and its inbox token as the bearer |
 | Key | An EC P-256 key made in the device's Android Keystore. The private half never leaves the Keystore; home keeps the public key (SPKI, base64url) and what its attestation said |
 | Purpose | `device`: signs without the person (hellos, taps). `biometric`: signs only inside a Class 3 biometric prompt, once per signature, and ends when a fingerprint is added |
 | Status | `pending` after enrollment, `active` once the owner confirms it, `revoked` after a revoke or when a newer key of the same purpose is confirmed (reason `replaced`) |
@@ -33,7 +33,7 @@ devices:
       device-20261208-101500-a1b2c3:
         purpose: device
         publicKeySpki: MFkwEwYH...        # public half only
-        attestation: { securityLevel: StrongBox, verifiedBoot: true, packageName: dev.daylightstation.daylight.phone, signerDigest: <hex>, userAuth: none }
+        attestation: { securityLevel: StrongBox, verifiedBoot: true, packageName: dev.daysidestation.dayside.phone, signerDigest: <hex>, userAuth: none }
         status: active
         enrolledAt: 2026-12-08T10:15:00.000-08:00
         confirmedAt: 2026-12-08T10:20:12.000-08:00
@@ -86,7 +86,7 @@ missing or empty, every enrollment is refused:
 ```yaml
 # Packages whose keys may enroll.
 allowed_packages:
-  - dev.daylightstation.daylight.phone
+  - dev.daysidestation.dayside.phone
 # SHA-256 of the APK signing certificate, hex (colons and case are ignored).
 # apksigner verify --print-certs <apk>  →  "Signer #1 certificate SHA-256 digest"
 allowed_signers:
@@ -98,7 +98,7 @@ allowed_signers:
 Eight UTF-8 lines joined by `\n`, no trailing newline:
 
 ```text
-daylight-proof/v1
+dayside-proof/v1
 <deviceId>
 <keyId>
 <context>          approval:decide | nfc:tap | push:hello | notification:press
@@ -153,7 +153,7 @@ All under `/api/v1/device-trust`.
 
 | Route | Who | Answers |
 |---|---|---|
-| `POST /devices/:id/challenges {context:"enroll"}` | The device (`X-Daylight-Device: fleet:<id>`, inbox token bearer) | `{id, nonce, expiresAt}` |
+| `POST /devices/:id/challenges {context:"enroll"}` | The device (`X-Dayside-Device: fleet:<id>`, inbox token bearer) | `{id, nonce, expiresAt}` |
 | `POST /devices/:id/keys` | The device | `202` pending, `400`, `409` |
 | `GET /devices/:id/keys` | The device, or the owner | `{keys: [{keyId, purpose, status, attestation summary, dates}]}`, no key material |
 | `GET /keys` | Owner | Every device's keys |

@@ -44,7 +44,7 @@ from bt_pair_match import (address_step, candidate_action, compile_targets, disc
 
 BUS_NAME = "org.bluez"
 ADAPTER = "/org/bluez/hci0"
-AGENT_PATH = "/net/daylight/btpair/agent"
+AGENT_PATH = "/net/dayside/btpair/agent"
 DEFAULT_PIN = "0000"
 HID_WAIT_S = 15
 

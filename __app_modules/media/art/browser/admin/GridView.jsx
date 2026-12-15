@@ -1,5 +1,5 @@
 import React from 'react';
-import { DaylightMediaPath } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideMediaPath } from "../../../../../frontend/src/lib/api.mjs";
 
 export default function GridView({ works, index, onPick }) {
   return (
@@ -14,7 +14,7 @@ export default function GridView({ works, index, onPick }) {
             onClick={() => onPick(i)}
             aria-selected={i === index}
           >
-            <img src={DaylightMediaPath(w.image)} alt={m.title || 'Artwork'} loading="lazy" />
+            <img src={DaysideMediaPath(w.image)} alt={m.title || 'Artwork'} loading="lazy" />
             {m.flagged ? <span className="art-grid__flag">⚑</span> : null}
             {(m.tags || []).length ? <span className="art-grid__tagdot" /> : null}
           </button>

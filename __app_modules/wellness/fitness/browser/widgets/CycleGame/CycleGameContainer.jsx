@@ -8,7 +8,7 @@ import { buildRaceRecord, raceOutcomeMeta } from "../../lib/cycleGame/raceRecord
 import { zoneMultiplierFor, zoneColorFor, computeDistanceDelta, resolveWheelCircumferenceM } from "../../lib/cycleGame/distanceModel.js";
 import { playSound } from "../../lib/cycleGame/playSound.js";
 import { saveRaceRecord } from "../../lib/cycleGame/saveRaceRecord.js";
-import { DaylightMediaPath } from '@/lib/api.mjs';
+import { DaysideMediaPath } from '@/lib/api.mjs';
 import { buildHighScores } from "../../lib/cycleGame/highScores.js";
 import { buildRecordRow } from "../../lib/cycleGame/recordRow.js";
 import { resolveParticipantIdentity } from "../../lib/cycleGame/participantIdentity.js";
@@ -802,7 +802,7 @@ export default function CycleGameContainer({ onMount } = {}) {
         id: bike.id,
         name: bike.name || bike.id,
         type: bike.type || null,
-        iconSrc: DaylightMediaPath(`/static/img/equipment/${bike.id}`),
+        iconSrc: DaysideMediaPath(`/static/img/equipment/${bike.id}`),
         rider: session?.getEquipmentRider?.(bike.id) || null,
         rpm,
         connected,

@@ -49,11 +49,11 @@
  * (overall, both corpora). Exit 2 for a crash, bad arguments or an empty corpus.
  *
  * Corpora:
- *   studio  ${DAYLIGHT_DATA_PATH}/users/<user>/apps/piano/studio/*.yml
+ *   studio  ${DAYSIDE_DATA_PATH}/users/<user>/apps/piano/studio/*.yml
  *           (YAML events [{t, type, note, velocity}]); takes under 20 onsets skipped.
  *   capture <media>/midi/piano/log/<user>/<YYYY-MM-DD>/<HH.MM.SS>.mid, the always-on
- *           capture history. Media root: --media, else DAYLIGHT_MEDIA_PATH, else
- *           dirname(DAYLIGHT_DATA_PATH)/media. `jamcorder` (raw device dumps) is
+ *           capture history. Media root: --media, else DAYSIDE_MEDIA_PATH, else
+ *           dirname(DAYSIDE_DATA_PATH)/media. `jamcorder` (raw device dumps) is
  *           skipped unless named in --users.
  * Both: same-type same-note events <= 10ms apart are dropped (one 2026-08-09 take has
  * every event doubled by two feeds); velocity-0 note-on is a note-off.
@@ -860,9 +860,9 @@ async function main() {
     console.log(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('*/')[0]);
     return;
   }
-  const dataDir = args.data || process.env.DAYLIGHT_DATA_PATH;
-  if (!dataDir) throw new Error('DAYLIGHT_DATA_PATH (or --data) is required');
-  const mediaDir = args.media || process.env.DAYLIGHT_MEDIA_PATH || path.join(path.dirname(dataDir), 'media');
+  const dataDir = args.data || process.env.DAYSIDE_DATA_PATH;
+  if (!dataDir) throw new Error('DAYSIDE_DATA_PATH (or --data) is required');
+  const mediaDir = args.media || process.env.DAYSIDE_MEDIA_PATH || path.join(path.dirname(dataDir), 'media');
 
   const sources = [
     ...listStudio(dataDir, args.users, args.since),

@@ -26,7 +26,7 @@ describe.each(fixtures)('%s facade', (_name, module, factoryName, options, call)
     const a = module[factoryName]({ ...options, deviceId: 'a' });
     const b = module[factoryName]({ ...options, deviceId: 'b' });
     await call(a); await call(b); await call(a);
-    expect(seen.map(headers => headers['X-Daylight-Device'])).toEqual(['a', 'b', 'a']);
+    expect(seen.map(headers => headers['X-Dayside-Device'])).toEqual(['a', 'b', 'a']);
   });
 
   it('fails closed on malformed JSON instead of allowing a success-shaped null', async () => {
@@ -41,5 +41,5 @@ it('keeps the school admin throwing contract with HTTP status and a scoped devic
   vi.stubGlobal('fetch', async (_url, init) => { seen.push(init.headers); return { ok: false, status: 409, text: async () => '{"message":"Record changed"}' }; });
   const api = schoolAdmin.createSchoolAdminApi({ deviceId: 'admin' });
   await expect(api.putAssignment('kid', { courses: [], units: [], assignedBy: 'teacher' })).rejects.toMatchObject({ status: 409, message: 'Record changed' });
-  expect(seen[0]['X-Daylight-Device']).toBe('admin');
+  expect(seen[0]['X-Dayside-Device']).toBe('admin');
 });

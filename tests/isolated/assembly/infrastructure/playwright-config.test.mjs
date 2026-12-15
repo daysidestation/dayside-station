@@ -33,13 +33,13 @@ describe('Playwright server ownership', () => {
 
 describe('browser test port configuration', () => {
   it('reads the project .env fallback when explicit data and environment paths are absent', () => {
-    const projectRoot = mkdtempSync(path.join(os.tmpdir(), 'daylight-project-'));
+    const projectRoot = mkdtempSync(path.join(os.tmpdir(), 'dayside-project-'));
     const dataPath = path.join(projectRoot, 'data');
     const configPath = path.join(dataPath, 'system', 'config');
     mkdirSync(configPath, { recursive: true });
     writeFileSync(path.join(projectRoot, '.env'), [
-      `DAYLIGHT_BASE_PATH=${projectRoot}`,
-      'DAYLIGHT_ENV=fixture-host',
+      `DAYSIDE_BASE_PATH=${projectRoot}`,
+      'DAYSIDE_ENV=fixture-host',
       '',
     ].join('\n'));
     writeFileSync(path.join(configPath, 'system.yml'), [
@@ -50,9 +50,9 @@ describe('browser test port configuration', () => {
     ].join('\n'));
 
     const env = { ...process.env };
-    delete env.DAYLIGHT_DATA_PATH;
-    delete env.DAYLIGHT_BASE_PATH;
-    delete env.DAYLIGHT_ENV;
+    delete env.DAYSIDE_DATA_PATH;
+    delete env.DAYSIDE_BASE_PATH;
+    delete env.DAYSIDE_ENV;
     const helperUrl = new URL('../../../_lib/configHelper.mjs', import.meta.url).href;
     try {
       const port = execFileSync(process.execPath, ['--input-type=module', '-e', `
@@ -67,7 +67,7 @@ describe('browser test port configuration', () => {
   });
 
   it('keeps the base app port when a host-local config only overrides logging', () => {
-    const dataPath = mkdtempSync(path.join(os.tmpdir(), 'daylight-config-'));
+    const dataPath = mkdtempSync(path.join(os.tmpdir(), 'dayside-config-'));
     const configPath = path.join(dataPath, 'system', 'config');
     mkdirSync(configPath, { recursive: true });
     writeFileSync(path.join(configPath, 'system.yml'), [
@@ -84,21 +84,21 @@ describe('browser test port configuration', () => {
       '',
     ].join('\n'));
 
-    const previousDataPath = process.env.DAYLIGHT_DATA_PATH;
-    const previousBasePath = process.env.DAYLIGHT_BASE_PATH;
-    const previousEnv = process.env.DAYLIGHT_ENV;
+    const previousDataPath = process.env.DAYSIDE_DATA_PATH;
+    const previousBasePath = process.env.DAYSIDE_BASE_PATH;
+    const previousEnv = process.env.DAYSIDE_ENV;
     try {
-      process.env.DAYLIGHT_DATA_PATH = dataPath;
-      delete process.env.DAYLIGHT_BASE_PATH;
-      process.env.DAYLIGHT_ENV = 'fixture-host';
+      process.env.DAYSIDE_DATA_PATH = dataPath;
+      delete process.env.DAYSIDE_BASE_PATH;
+      process.env.DAYSIDE_ENV = 'fixture-host';
       expect(getAppPort()).toBe(3122);
     } finally {
-      if (previousDataPath === undefined) delete process.env.DAYLIGHT_DATA_PATH;
-      else process.env.DAYLIGHT_DATA_PATH = previousDataPath;
-      if (previousBasePath === undefined) delete process.env.DAYLIGHT_BASE_PATH;
-      else process.env.DAYLIGHT_BASE_PATH = previousBasePath;
-      if (previousEnv === undefined) delete process.env.DAYLIGHT_ENV;
-      else process.env.DAYLIGHT_ENV = previousEnv;
+      if (previousDataPath === undefined) delete process.env.DAYSIDE_DATA_PATH;
+      else process.env.DAYSIDE_DATA_PATH = previousDataPath;
+      if (previousBasePath === undefined) delete process.env.DAYSIDE_BASE_PATH;
+      else process.env.DAYSIDE_BASE_PATH = previousBasePath;
+      if (previousEnv === undefined) delete process.env.DAYSIDE_ENV;
+      else process.env.DAYSIDE_ENV = previousEnv;
       rmSync(dataPath, { recursive: true, force: true });
     }
   });

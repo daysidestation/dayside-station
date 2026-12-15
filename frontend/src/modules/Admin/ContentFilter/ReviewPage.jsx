@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import { Anchor, Button, Group, Stack, Text } from '@mantine/core';
 import { useVisibleRefresh } from '../../../lib/hooks/useVisibleRefresh.js';
 import { useApiResource } from '../../../lib/hooks/useApiResource.js';
-import { DaylightAPI } from '../../../lib/api.mjs';
+import { DaysideAPI } from '../../../lib/api.mjs';
 import { previewStore, useFilterPreview } from '../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs';
 import { LoadingState, ErrorState, SectionCard, createAppLogger } from '../../../lib/ui/index.js';
 import { ReviewList, clock } from './ReviewList.jsx';
@@ -448,7 +448,7 @@ function PendingSubtitles({ ratingKey, data, reload }) {
     setBusy(how); setRefused(null);
     const body = how === 'subtitles' ? { from: 'subtitles' } : {};
     try {
-      await DaylightAPI(`${API}/${encodeURIComponent(ratingKey)}/start`, body, 'POST');
+      await DaysideAPI(`${API}/${encodeURIComponent(ratingKey)}/start`, body, 'POST');
       logger.info(how === 'subtitles' ? 'content_filter.review.subtitles_retried' : 'content_filter.review.subtitles_started_empty', { rk: ratingKey });
       reload();
     } catch (err) {

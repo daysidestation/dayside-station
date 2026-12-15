@@ -41,7 +41,7 @@ def setup(td, events=(), base_url="http://primary", raw_lines=()):
     base = Path(td)
     (base / "telemetry").mkdir(parents=True, exist_ok=True)
     if base_url is not None:
-        (base / ".devices.runtime.json").write_text(json.dumps({"daylight_station": {"base_url": base_url}}))
+        (base / ".devices.runtime.json").write_text(json.dumps({"dayside_station": {"base_url": base_url}}))
     with open(base / "telemetry" / "spool.jsonl", "w") as f:
         for e in events:
             f.write(json.dumps(e) + "\n")
@@ -233,7 +233,7 @@ try:
     check(captured["url"] == "http://h/api/v1/client-log" and captured["method"] == "POST", f"url {captured['url']}")
     check(captured["body"]["source"] == "playback-hub" and len(captured["body"]["events"]) == 1, "body shape")
     hdr = {k.lower(): v for k, v in captured["headers"].items()}
-    check(hdr.get("x-daylight-device") == "playback-hub", f"device header {hdr}")
+    check(hdr.get("x-dayside-device") == "playback-hub", f"device header {hdr}")
     check(captured["timeout"] == 5, "5 s timeout")
     captured["mode"] = "413"
     check(ts.http_send("http://h", [ev(1)]) == 413, "413 returned, not raised")

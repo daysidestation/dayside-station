@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { expect, it, vi } from 'vitest';
 import { createAgendaClient } from './agendaClient.js';
 it('uses a conditional write and returns the new document and ETag',async()=>{
@@ -20,10 +20,10 @@ it('uses the canonical agenda and guest administration mounts',async()=>{
 it('sends shared authentication, device, context and conditional headers from the default client',async()=>{
  const {agendaClient}=await import('./agendaClient.js');
  const {setRequestContextHeaders}=await import('../../../../../frontend/src/lib/requestContextHeaders.mjs');
- localStorage.setItem('ds_token','neutral-token');window.__DAYLIGHT_DEVICE_ID='sample-screen';setRequestContextHeaders('agenda-test',{'X-Sample-Context':'sample'});
+ localStorage.setItem('ds_token','neutral-token');window.__DAYSIDE_DEVICE_ID='sample-screen';setRequestContextHeaders('agenda-test',{'X-Sample-Context':'sample'});
  const fetcher=vi.fn(async()=>new Response('{}',{status:200,headers:{ETag:'"next"'}}));vi.stubGlobal('fetch',fetcher);
- try {await agendaClient.setSeriesImage('s',null,'"old"');expect(fetcher.mock.calls[0][1].headers).toMatchObject({Authorization:'Bearer neutral-token','X-Daylight-Device':'fleet:sample-screen','X-Sample-Context':'sample','If-Match':'"old"'});}
- finally {localStorage.removeItem('ds_token');delete window.__DAYLIGHT_DEVICE_ID;setRequestContextHeaders('agenda-test',null);vi.unstubAllGlobals();}
+ try {await agendaClient.setSeriesImage('s',null,'"old"');expect(fetcher.mock.calls[0][1].headers).toMatchObject({Authorization:'Bearer neutral-token','X-Dayside-Device':'fleet:sample-screen','X-Sample-Context':'sample','If-Match':'"old"'});}
+ finally {localStorage.removeItem('ds_token');delete window.__DAYSIDE_DEVICE_ID;setRequestContextHeaders('agenda-test',null);vi.unstubAllGlobals();}
 });
 
 it('reads the default same-origin series URL without a JSON content type and preserves its revision', async () => {
@@ -36,7 +36,7 @@ it('reads the default same-origin series URL without a JSON content type and pre
     expect(url).toBe(location.origin + '/api/v1/admin/content/agendas/family%2Fseries');
     expect(options.headers['Content-Type']).toBeUndefined();
     expect(options.headers['If-Match']).toBeUndefined();
-    expect(options.headers['X-Daylight-Device']).toBeTruthy();
+    expect(options.headers['X-Dayside-Device']).toBeTruthy();
   } finally {
     vi.unstubAllGlobals();
   }

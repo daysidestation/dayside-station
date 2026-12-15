@@ -116,7 +116,7 @@ describe('Logging Config', () => {
 
     beforeEach(() => {
       tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hydrate-config-test-'));
-      delete process.env.DAYLIGHT_ENV;
+      delete process.env.DAYSIDE_ENV;
     });
 
     afterEach(() => {
@@ -138,8 +138,8 @@ describe('Logging Config', () => {
       expect(merged.secret).toBe('s3cr3t');
     });
 
-    test('DAYLIGHT_ENV selects system-local.{env}.yml and it wins over secrets', () => {
-      process.env.DAYLIGHT_ENV = 'teststation';
+    test('DAYSIDE_ENV selects system-local.{env}.yml and it wins over secrets', () => {
+      process.env.DAYSIDE_ENV = 'teststation';
       fs.writeFileSync(path.join(tmpDir, 'system.yml'), 'shared: from-system\n');
       fs.writeFileSync(path.join(tmpDir, 'config.secrets.yml'), 'shared: from-secrets\n');
       fs.writeFileSync(path.join(tmpDir, 'system-local.teststation.yml'), 'shared: from-local\nlocalOnly: yes\n');
@@ -150,7 +150,7 @@ describe('Logging Config', () => {
       expect(merged.localOnly).toBe('yes');
     });
 
-    test('Docker environment selects system-local.docker.yml when DAYLIGHT_ENV is unset', () => {
+    test('Docker environment selects system-local.docker.yml when DAYSIDE_ENV is unset', () => {
       fs.writeFileSync(path.join(tmpDir, 'system-local.docker.yml'), 'pickedBy: docker\n');
       const realExistsSync = fs.existsSync.bind(fs);
       const spy = vi.spyOn(fs, 'existsSync').mockImplementation(
@@ -165,8 +165,8 @@ describe('Logging Config', () => {
       }
     });
 
-    test('falls through to hostname-specific file when DAYLIGHT_ENV file is missing', () => {
-      process.env.DAYLIGHT_ENV = 'nonexistent-env';
+    test('falls through to hostname-specific file when DAYSIDE_ENV file is missing', () => {
+      process.env.DAYSIDE_ENV = 'nonexistent-env';
       fs.writeFileSync(
         path.join(tmpDir, `system-local.${os.hostname()}.yml`),
         'pickedBy: hostname\n'

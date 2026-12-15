@@ -9,7 +9,7 @@ export function standardSchema(schema = { type: 'object', properties: {} }) {
   return {
     '~standard': {
       version: 1,
-      vendor: 'daylight',
+      vendor: 'dayside',
       jsonSchema: { input: () => structuredClone(json), output: () => structuredClone(json) },
       validate(value) {
         if (validate(value)) return { value };

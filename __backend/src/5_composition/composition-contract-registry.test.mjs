@@ -44,8 +44,8 @@ const contracts = [
       const log = logger();
       const { nutribotContainer } = await createNutribotServices({
         configService: {
-          getPath: () => '/tmp/daylight-composition-icons',
-          getUserDir: () => '/tmp/daylight-composition-user',
+          getPath: () => '/tmp/dayside-composition-icons',
+          getUserDir: () => '/tmp/dayside-composition-user',
         },
         dataService: {},
         telegramAdapter: {},
@@ -76,7 +76,7 @@ const contracts = [
     id: 'state-gates.atomic-foundation-wiring',
     async verify() {
       const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'state-gates-composition-'));
-      const policy = { schema: 'daylight.state-gates-policy/v1', policy_revision: 1, publishers: {}, subject_sets: {}, claim_types: {}, gates: {}, entitlements: {} };
+      const policy = { schema: 'dayside.state-gates-policy/v1', policy_revision: 1, publishers: {}, subject_sets: {}, claim_types: {}, gates: {}, entitlements: {} };
       const eventBus = { publish: vi.fn() };
       const module = await createStateGatesModule({
         householdId: 'home', eventBus, roleIds: ['admin', 'parent'],

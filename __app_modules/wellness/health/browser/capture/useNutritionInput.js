@@ -1,4 +1,4 @@
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import { useCallback, useRef, useState } from 'react';
 import { createAppLogger } from "../../../../../frontend/src/lib/ui/createAppLogger.js";
 import { useFoodMutation } from "../operations/useFoodMutation.js";
@@ -66,7 +66,7 @@ export function useNutritionInput() {
     signal?.addEventListener('abort', abort, { once: true });
     const timer = setTimeout(abort, 10000);
     try {
-      return await DaylightAPI(`api/v1/health/nutrition/barcode-lookup?upc=${encodeURIComponent(upc)}`, {}, 'GET', { signal: timeout.signal });
+      return await DaysideAPI(`api/v1/health/nutrition/barcode-lookup?upc=${encodeURIComponent(upc)}`, {}, 'GET', { signal: timeout.signal });
     } finally {
       clearTimeout(timer);
       signal?.removeEventListener('abort', abort);

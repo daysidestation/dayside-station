@@ -387,7 +387,7 @@ export function noteWho(note) {
 
 /**
  * This device's origin ids as a screen's notes can record them: the command
- * origin this browser sends, and the `X-Daylight-Device` header id
+ * origin this browser sends, and the `X-Dayside-Device` header id
  * (`getDeviceId`), which the backend puts in the note's origin ahead of the
  * body's (on a rendered fleet screen that is `fleet:<name>`). The intent
  * store's `selfIds`: this device's own notes never read "Changed by".

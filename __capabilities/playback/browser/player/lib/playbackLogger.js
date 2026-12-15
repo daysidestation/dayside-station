@@ -416,7 +416,7 @@ export const configurePlaybackLogger = (options = {}) => {
   if (typeof options.enabled === 'boolean') {
     loggerConfig.enabledOverride = options.enabled;
   }
-  // forwardToDaylight is now always true - UnifiedLogger handles all transport
+  // forwardToDayside is now always true - UnifiedLogger handles all transport
   if (typeof options.formatter === 'function') {
     loggerConfig.formatter = options.formatter;
   }

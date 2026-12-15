@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
-import { DaylightMediaPath } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideMediaPath } from "../../../../../frontend/src/lib/api.mjs";
 import { isKioskBridgeAvailable, launchIntent, scheduleDismissAfterLaunch } from "../../../../../frontend/src/lib/kioskBridge.js";
 import { Button } from '@/lib/ui/Button.jsx';
 import { useHotkey } from '@/lib/hooks/useHotkey.js';
@@ -40,7 +40,7 @@ const LaunchCard = ({ launch, title, thumbnail, metadata, onClose }) => {
     if (!launch?.contentId) return;
 
     const source = launch.contentId.split(':')[0] || 'retroarch';
-    const deviceId = launch.targetDeviceId || window.__DAYLIGHT_DEVICE_ID || undefined;
+    const deviceId = launch.targetDeviceId || window.__DAYSIDE_DEVICE_ID || undefined;
 
     logger.info('launch.initiated', {
       contentId: launch.contentId,
@@ -50,7 +50,7 @@ const LaunchCard = ({ launch, title, thumbnail, metadata, onClose }) => {
       retryCount,
     });
 
-    // Raw fetch chain kept, not useApiResource/DaylightAPI: the chain is one effect keyed on
+    // Raw fetch chain kept, not useApiResource/DaysideAPI: the chain is one effect keyed on
     // status/contentId/retryCount that is never aborted, treats a non-ok schedule or intent
     // response as "no data" (null) rather than an error, and reads the error body of a failed
     // POST (code OUTSIDE_SCHEDULE, details.nextWindow) to pick the blocked or error state.
@@ -168,7 +168,7 @@ const LaunchCard = ({ launch, title, thumbnail, metadata, onClose }) => {
     }
   }, ANY_WINDOW_KEY);
 
-  const sonicGif = DaylightMediaPath('media/img/ui/sonic-nonono.gif');
+  const sonicGif = DaysideMediaPath('media/img/ui/sonic-nonono.gif');
 
   
   return (

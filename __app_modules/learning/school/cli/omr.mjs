@@ -64,8 +64,8 @@ const RELAY_SOURCE = 'omr-relay';
 function resolveDataDir(argv) {
   const i = argv.indexOf('--data-dir');
   if (i !== -1) return path.resolve(argv[i + 1]);
-  return process.env.DAYLIGHT_BASE_PATH
-    ? join(process.env.DAYLIGHT_BASE_PATH, 'data')
+  return process.env.DAYSIDE_BASE_PATH
+    ? join(process.env.DAYSIDE_BASE_PATH, 'data')
     : null;
 }
 
@@ -95,7 +95,7 @@ const opt = (argv, name) => {
 async function rebuild(argv) {
   const dataDir = resolveDataDir(argv);
   if (!dataDir) {
-    console.error('ERROR: pass --data-dir or set DAYLIGHT_BASE_PATH in .env');
+    console.error('ERROR: pass --data-dir or set DAYSIDE_BASE_PATH in .env');
     return 1;
   }
   const config = loadReaderConfig(dataDir);
@@ -162,7 +162,7 @@ function findCardAllocations(dataDir, cardId) {
 async function replay(argv) {
   const dataDir = resolveDataDir(argv);
   if (!dataDir) {
-    console.error('ERROR: pass --data-dir or set DAYLIGHT_BASE_PATH in .env');
+    console.error('ERROR: pass --data-dir or set DAYSIDE_BASE_PATH in .env');
     return 1;
   }
   const config = loadReaderConfig(dataDir);

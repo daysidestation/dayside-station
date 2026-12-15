@@ -45,7 +45,7 @@ describe('production supervision composition',()=>{
 });
 it('parent pairing creates only device cookies and renewal never grants parent authority',async()=>{
  const h=await setup();const pair=await request(h.app).post('/api/v1/supervision/enroll').send({username:'parent',password:'verified',deviceId:'portal'}).expect(200);
- const cookies=pair.headers['set-cookie'];expect(cookies).toHaveLength(2);expect(cookies.every(cookie=>cookie.includes('HttpOnly') && cookie.includes('SameSite=Strict'))).toBe(true);expect(cookies.some(cookie=>cookie.startsWith('daylight_session='))).toBe(false);
+ const cookies=pair.headers['set-cookie'];expect(cookies).toHaveLength(2);expect(cookies.every(cookie=>cookie.includes('HttpOnly') && cookie.includes('SameSite=Strict'))).toBe(true);expect(cookies.some(cookie=>cookie.startsWith('dayside_session='))).toBe(false);
  const cookie=cookies.map(value=>value.split(';')[0]).join('; ');expect((await request(h.app).get('/api/v1/supervision/bootstrap').set('Cookie',cookie)).body).toMatchObject({enabled:true,deviceId:'portal'});h.runtime.dispose();
 });
 it('registers the real config-loader path rather than an inert flat config file',async()=>{
@@ -55,7 +55,7 @@ it('renews an expired short session through device provisioning without adult cr
  const h=await setup();const pair=await request(h.app).post('/api/v1/supervision/enroll').send({username:'parent',password:'verified',deviceId:'portal'}).expect(200);
  const cookies=pair.headers['set-cookie'].map(value=>value.split(';')[0]);h.setNow(701000);
  await request(h.app).get('/api/v1/supervision/access?activityId=school:workspace').set('Cookie',cookies[1]).expect(403);
- const bootstrap=await request(h.app).get('/api/v1/supervision/bootstrap').set('Cookie',cookies[0]).expect(200);expect(bootstrap.body.deviceId).toBe('portal');expect(bootstrap.headers['set-cookie'][0]).toContain('daylight_kiosk=');h.runtime.dispose();
+ const bootstrap=await request(h.app).get('/api/v1/supervision/bootstrap').set('Cookie',cookies[0]).expect(200);expect(bootstrap.body.deviceId).toBe('portal');expect(bootstrap.headers['set-cookie'][0]).toContain('dayside_kiosk=');h.runtime.dispose();
 });
 it('a failed parent verification cannot pair or accept a forged actor body',async()=>{
  const h=await setup({verifyParentCredentials:async()=>null});await request(h.app).post('/api/v1/supervision/enroll').send({username:'child',password:'bad',deviceId:'portal',actor:parent}).expect(403);h.runtime.dispose();
@@ -77,17 +77,17 @@ it('supervision and legacy shutdown reach the Dayside Station input lock through
   const authLookups=[];
   const configService={
    getHouseholdDevices:()=>({devices:{}}),getHouseholdPath:name=>name,
-   getDeviceConfig:id=>id==='portal'?{content_control:{provider:'daylight-android',host:'portal.test',auth_ref:'daylight-android'}}:null,
-   getHouseholdAuth:(ref,householdId)=>{authLookups.push([ref,householdId]);return ref==='daylight-android'?{portal:{token:secret}}:null;},
+   getDeviceConfig:id=>id==='portal'?{content_control:{provider:'dayside-android',host:'portal.test',auth_ref:'dayside-android'}}:null,
+   getHouseholdAuth:(ref,householdId)=>{authLookups.push([ref,householdId]);return ref==='dayside-android'?{portal:{token:secret}}:null;},
   };
   const configured={enabled:true,scopes:{'child-public':['portal']},devices:[{id:'portal',required_capabilities:['input-lock']}]};
   runtime=await createSupervisionRuntime({...h,configuration:configured,credentials,configService,householdId:'home',legacy:{},httpClient});
   await runtime.service.stop({actor:parent,scopeId:'child-public',idempotencyKey:'auth-ref'});
   await runtime.reconciler.reconcile();
   const nativeRequest=requests.find(value=>value.url==='http://portal.test:8780/lockdown/input' && value.body.locked);
-  expect(nativeRequest.headers['X-Daylight-Token']).toBe(secret);
+  expect(nativeRequest.headers['X-Dayside-Token']).toBe(secret);
   expect((await runtime.health()).consumers).toContainEqual(expect.objectContaining({deviceId:'portal',capability:'input-lock',acknowledged:true,blocked:true}));
-  expect(authLookups).toContainEqual(['daylight-android','home']);
+  expect(authLookups).toContainEqual(['dayside-android','home']);
 
   // app.mjs builds the same actuator for the legacy shutdown when supervision is disabled.
   requests.length=0;
@@ -108,7 +108,7 @@ it('supervision and legacy shutdown reach the Dayside Station input lock through
   expect(legacyRuntimeDelegatedToSupervision).toBe(false);
   expect(state.lockedUntil).toBe(new Date(until).toISOString());
   const legacyRequest=requests.find(value=>value.url==='http://portal.test:8780/lockdown/input');
-  expect(legacyRequest.headers['X-Daylight-Token']).toBe(secret);
+  expect(legacyRequest.headers['X-Dayside-Token']).toBe(secret);
   expect(legacyRequest.body).toEqual({locked:true,lockedUntil:until});
   await legacyRuntime.reconcile(until+1);
   expect(await legacyRuntime.status('school:portal',until+1)).toMatchObject({locked:false});

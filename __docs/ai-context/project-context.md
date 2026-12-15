@@ -1,4 +1,4 @@
-# DaylightStation - Claude Context
+# DaysideStation - Claude Context
 
 ## First Action
 
@@ -42,7 +42,7 @@ Dev ports for this environment are in `settings.local.json`:
 - **App port:** `env.ports.app` (3111 on the laptop)
 - **Backend port:** `env.ports.backend` (3112 on the laptop)
 
-Runtime port config comes from `data/system/config/system.yml` based on `DAYLIGHT_ENV`.
+Runtime port config comes from `data/system/config/system.yml` based on `DAYSIDE_ENV`.
 
 In dev mode, Vite runs on the app port and proxies `/api/*` to backend.
 
@@ -133,7 +133,7 @@ ssh {env.prod_host} 'echo "content" > /path/to/file'
 2. **Merge directly into main** - No pull requests; merge when work is complete and tested
 3. **Delete branches after merge** - Don't let merged branches linger
 
-- Checkouts with `git config daylight.autoPush true` (the server) push `main` after every commit or merge on it (`tools/scripts/git-hooks/lib/autopush.sh`). Don't hold merges back to batch them; if a push fails, the commit output says why and how to fix it.
+- Checkouts with `git config dayside.autoPush true` (the server) push `main` after every commit or merge on it (`tools/scripts/git-hooks/lib/autopush.sh`). Don't hold merges back to batch them; if a push fails, the commit output says why and how to fix it.
 
 ### Deleting Stale Branches
 
@@ -209,7 +209,7 @@ git rev-parse HEAD > {env.ops_docs}/docs-last-updated.txt
 4. **Archive when obsolete** - Move to `_archive/` in the ops docs when superseded or no longer relevant
 5. **Superpowers specs/plans default location** - `{env.ops_docs}/superpowers/specs/` and `{env.ops_docs}/superpowers/plans/`, not this repo
 6. **Keep reference docs current** - Update existing docs rather than creating new point-in-time snapshots
-7. **No instance-specific data** - Never include paths, hostnames, ports, or environment-specific values. Use placeholders like `{env.prod_host}` or reference `.claude/settings.local.json`. Identifiers specific to an installation are listed in `$DAYLIGHT_BASE_PATH/.claude/instance-patterns.txt`, which the secret guard and pre-push hook enforce alongside `.claude/secret-patterns.local.txt`.
+7. **No instance-specific data** - Never include paths, hostnames, ports, or environment-specific values. Use placeholders like `{env.prod_host}` or reference `.claude/settings.local.json`. Identifiers specific to an installation are listed in `$DAYSIDE_BASE_PATH/.claude/instance-patterns.txt`, which the secret guard and pre-push hook enforce alongside `.claude/secret-patterns.local.txt`.
 8. **Work tracking is private** - Task status, the work queue and the planning workflow live outside this repo, described in `{env.ops_docs}/runbooks/work-tracking.md`. Read it before starting planned work, and link each spec or plan to its task as it describes. Never add tracker names, IDs or tooling to this repo.
 
 ---
@@ -256,7 +256,7 @@ git rev-parse HEAD > {env.ops_docs}/docs-last-updated.txt
 | Arcade game sessions (metered arcade time: observation, budget, overlay) | `__docs/reference/gaming/arcade-game-sessions.md` |
 | Arcade save progress (who may save: signed-in self / fingerprint-verified at an `identityScreens` screen / anonymous none; battery vs state resume, launch card, autosave, Restart vs Erase, recovery, manual restore) | `__docs/reference/gaming/emulator-progress.md` |
 | Emulator game hooks (per-ROM memory-map sidecars `roms/<rom>.yml`, states + `hold`, `effect:` bindings, `effects.yml` Home Assistant registry with snapshot/restore, zone-LED hold, Zigbee rate limit; WRAM calibration scratch pages, ENOFRAMES retry; Super Mario Land underground lights) | `__docs/reference/gaming/emulator-game-hooks.md` |
-| Kiosk devices on the DaylightStation Android app (`content_control.provider: daylight-android`: devices.yml shape, per-device token, the adapters, arcade/excursion/admin consumers, `window.daylight` page bridge) | `__docs/reference/integrations/adb.md` (The `daylight-android` provider) |
+| Kiosk devices on the DaysideStation Android app (`content_control.provider: dayside-android`: devices.yml shape, per-device token, the adapters, arcade/excursion/admin consumers, `window.dayside` page bridge) | `__docs/reference/integrations/adb.md` (The `dayside-android` provider) |
 | Bluetooth screen (garage: paired devices with one status, device page with a live device face (keycaps from input.yml `buttons:`/`layout:`), two-press Forget, nearby search in first-seen order that never pairs, pair one picked address with passkey display, How to pair from input.yml, per-remote button mapping behind the admin fingerprint (`fitness/remote-buttons.yml`, `/api/v1/fitness/remote-buttons`, kiosk runtime), one navigation in fitness Settings / arcade / game menu, D-Bus helpers, reconnect, inventory replay; claiming a remote's presses; remotes as arcade game controllers via `emulator:` maps) | `__docs/reference/gaming/controller-pairing.md` |
 | Living-room Controllers screen (home-menu Bluetooth gamepad manager on the Shield: status, Fix, Re-pair from scratch, PIN, audio-bridge `/bluetooth` API) | `__docs/reference/integrations/retroarch.md` (Controllers screen) |
 | Shield RetroArch savestate auto-load (off by default; per-game `resume` in catalog overrides; launch-time override files) | `__docs/reference/gaming/retroarch-game-overrides.md` |
@@ -277,7 +277,7 @@ git rev-parse HEAD > {env.ops_docs}/docs-last-updated.txt
 | Lifelog knowledge (verified loops, private reviews, question queue, default-off runtime) | `__docs/reference/lifelog/knowledge.md` |
 | Life triage (Now → guided Gmail + todo triage: never-auto rules, dry run vs live, login-bound writes, applying/in-doubt cards, undo log, `triage/config.yml`) | `__docs/reference/life/triage.md` |
 | Journalist domain (journaling bot) | `__docs/reference/journalist/journalist-domain.md` |
-| Share router (Android share sheet → Daylight: one intake, URL routed to a handler; a shared video link fetched (ytdlp-fetch service over the VPN, then the app's own yt-dlp, then streamed) and played on a screen with the provenance scene following the real fetch; failover table, `share/config.yml` targets, `holdRequest`/`abandon` intro, `share:` content source, `_extensions/ytdlp-fetch`; direct sources with no fetch: a Libby audiobook link plays the household's loan, declines go to the Journal) | `__docs/reference/core/share.md` |
+| Share router (Android share sheet → Dayside: one intake, URL routed to a handler; a shared video link fetched (ytdlp-fetch service over the VPN, then the app's own yt-dlp, then streamed) and played on a screen with the provenance scene following the real fetch; failover table, `share/config.yml` targets, `holdRequest`/`abandon` intro, `share:` content source, `_extensions/ytdlp-fetch`; direct sources with no fetch: a Libby audiobook link plays the household's loan, declines go to the Journal) | `__docs/reference/core/share.md` |
 | Quick-input intake (phone uploads to the Journalist and Nutribot: voice, text, photo routes; device binding, daily allowance, once-only processing, adding an intake to a bot) | `__docs/reference/core/quick-input.md` |
 | School / Portal homeschool | `__docs/reference/school/README.md` |
 | School read performance (why the status board is fast: parse caches, shared in-flight projections, the day-read cache and its write hook, prefetch/warm-up, term grid live rows, board event paint; rules for new writes; limits; log events) | `__docs/reference/school/read-performance.md` |
@@ -305,9 +305,9 @@ git rev-parse HEAD > {env.ops_docs}/docs-last-updated.txt
 | Content filter TV rehearsal before family viewing (readiness CLI `tools/cli/content-filter-rehearsal-check.cli.mjs`, flag round-trip, what each FAIL means) | `__docs/runbooks/content-filter-tv-rehearsal.md` |
 | Participant launches (agenda activities on a screen: screens never sign in, identified from devices.yml; admin edits require sign-in; names and photos from the household directory; engaged-game resume rule; no launch UI on auto-start) | `__docs/reference/content/participant-launch.md` |
 | Webapp design system (tokens, primitives, packs) | `__docs/reference/frontend/design-system.md` |
-| DaylightStation Android (one codebase, per-device APKs: device YAML, capabilities, shell + payload, control API and error codes, every setting, helper capabilities, lifeline, fleet CLI `tools/cli/daylight-device.cli.mjs`) | `__docs/reference/android/README.md` |
-| DaylightStation Android kiosk (`webview-host` and the `window.daylight` page bridge, `lockdown` modes per device, `screen-power`, `volume`, `app-launcher`, `debug-tools` routes with error codes, coexistence switches, the disabled HOME alias, `lockdown.required`, owner release and transfer, one-time ADB grants; the backend default-HOME watchdog: `device_control.home` `{component, watch}`, 5-min ADB read + `set-home-activity` repair, repair cap, `device.home.*` logs) | `__docs/reference/android/kiosk.md` |
-| DaylightStation Android on the phone (`devices/phone.yml`: not a kiosk, no control API or lifeline (`control.bind: none`), debugging over adb, `daylight://` and https links through one link activity, the install key, `bookmarks`, `one-tap-actions` as launcher shortcuts / tiles / pinned shortcuts, `widgets`, native audio (`media-service`: Media3 library session, browse tree, backend media endpoints, progress reports, who may connect), `android-auto` and the Desktop Head Unit, `car-actions` (a templated household-actions list and a voice memo in Android Auto, behind a binder gate that admits only the Android Auto pinned in `car.hostPins`), pinning media from the site (`pinMedia`, recorded only on the owner's confirmation), the "On my way" placeholder, `quick-input` (voice, text and photo to configured destinations: the recorder, the text screen, the system camera with EXIF removed, one on-disk upload queue, the intake's answers, per-destination holds; was `voice-memo`), local notifications and the in-app permission prompt, what the phone does not have, the private values a phone build needs) | `__docs/reference/android/phone.md` |
+| DaysideStation Android (one codebase, per-device APKs: device YAML, capabilities, shell + payload, control API and error codes, every setting, helper capabilities, lifeline, fleet CLI `tools/cli/dayside-device.cli.mjs`) | `__docs/reference/android/README.md` |
+| DaysideStation Android kiosk (`webview-host` and the `window.dayside` page bridge, `lockdown` modes per device, `screen-power`, `volume`, `app-launcher`, `debug-tools` routes with error codes, coexistence switches, the disabled HOME alias, `lockdown.required`, owner release and transfer, one-time ADB grants; the backend default-HOME watchdog: `device_control.home` `{component, watch}`, 5-min ADB read + `set-home-activity` repair, repair cap, `device.home.*` logs) | `__docs/reference/android/kiosk.md` |
+| DaysideStation Android on the phone (`devices/phone.yml`: not a kiosk, no control API or lifeline (`control.bind: none`), debugging over adb, `dayside://` and https links through one link activity, the install key, `bookmarks`, `one-tap-actions` as launcher shortcuts / tiles / pinned shortcuts, `widgets`, native audio (`media-service`: Media3 library session, browse tree, backend media endpoints, progress reports, who may connect), `android-auto` and the Desktop Head Unit, `car-actions` (a templated household-actions list and a voice memo in Android Auto, behind a binder gate that admits only the Android Auto pinned in `car.hostPins`), pinning media from the site (`pinMedia`, recorded only on the owner's confirmation), the "On my way" placeholder, `quick-input` (voice, text and photo to configured destinations: the recorder, the text screen, the system camera with EXIF removed, one on-disk upload queue, the intake's answers, per-destination holds; was `voice-memo`), local notifications and the in-app permission prompt, what the phone does not have, the private values a phone build needs) | `__docs/reference/android/phone.md` |
 | Phone Now playing + screen remote (one player for this phone or a screen: `NowPlayingActivity`, `RemoteControlService` second Media3 session, `ScreenPlayer` `SimpleBasePlayer` over the device session API, `player:` action, `media.remoteName`) | `__docs/reference/android/phone.md` (`media-service` → Now playing and the screen remote) |
 | Phone readalong (scripture, conference talks, poems and hymns with their text: `textKind`, the text stage (following, tap/Undo, The reading is here anchors, Aa, `stage.text.<kind>`), a talk's picture stages + video-track rule, Read along library, Scripture / Hymns and poems search + reference row, kept text (`kept/text/`), car; home's `/api/v1/text/item\|anchors\|browse`, `catalog/text-collections`, anchor store, talk `?stream=audio`; config `play_on_demand.text_collections`, manifest `timing:`, canonical ids) | `__docs/reference/android/phone.md` (Read along), `__docs/reference/media/media-app-technical.md` (§2.12 Text routes), `__docs/reference/content/content-configuration.md` (Read along) |
 | Phone build on-device acceptance (nothing in it has been run: a first-install sequence for one sitting, the open questions V4 to V7, install and sideload check, links, one-tap surfaces warm and cold, native playback, pinning media from the site, Android Auto on the Desktop Head Unit, the car list and its host pinning, the car voice memo, voice, text and photo quick inputs, notifications) | `__docs/runbooks/android/phone-acceptance.md` |
@@ -350,16 +350,16 @@ git rev-parse HEAD > {env.ops_docs}/docs-last-updated.txt
 
 ### Debugging Checklist
 
-When debugging Shield TV issues (microphone, video calls, content loading), **always check these first**. `dd` is `node tools/cli/daylight-device.cli.mjs shield` (see `__docs/reference/android/README.md`, "The fleet CLI").
+When debugging Shield TV issues (microphone, video calls, content loading), **always check these first**. `dd` is `node tools/cli/dayside-device.cli.mjs shield` (see `__docs/reference/android/README.md`, "The fleet CLI").
 
-1. **Is the DaylightStation Android app answering?** `dd status`. If the control port does not answer, `dd lifeline status` says whether the shell is up and which payload is active; `dd lifeline restart` restarts the payload.
+1. **Is the DaysideStation Android app answering?** `dd status`. If the control port does not answer, `dd lifeline status` says whether the shell is up and which payload is active; `dd lifeline restart` restarts the payload.
 2. **Is the kiosk page up?** `dd kiosk` gives the page, the screen state and what is in front. `dd load-start` loads the start URL again.
 3. **Is the microphone bridge streaming?** `dd get /mic/status` (`running`, `streaming`, `clients`, `lastError`); `dd post /mic/restart` restarts it.
 4. **Is anything else holding the MIC?** `adb shell logcat -d | grep getInputForAttr` shows who is being denied.
 
 ### Android 11 Foreground Service Mic Restriction
 
-On Shield TV (API 30), **a foreground service whose start is requested from the background is denied the microphone** (`allowWhileInUsePermissionInFgs=false`, `AudioRecord init failed`). Android decides this when the start is requested, and a kiosk that owns the screen leaves no foreground activity to start it from. **Fix: an overlay anchor.** AudioBridge is a real foreground service (`startForeground()` with type `microphone|location`; the device shows `isForeground=true`). Before requesting the start, the caller (`BootReceiver`, `MainActivity`) shows `OverlayAnchor`, a 1x1 transparent overlay window, and the start follows 400 ms later, so it counts as a foreground start. This needs `SYSTEM_ALERT_WINDOW` (`appops set net.kckern.audiobridge SYSTEM_ALERT_WINDOW allow`), granted once. The DaylightStation Android Shield build's `mic-bridge` does the same with its own anchor (`MicAnchorProvider`, `SYSTEM_ALERT_WINDOW` granted once).
+On Shield TV (API 30), **a foreground service whose start is requested from the background is denied the microphone** (`allowWhileInUsePermissionInFgs=false`, `AudioRecord init failed`). Android decides this when the start is requested, and a kiosk that owns the screen leaves no foreground activity to start it from. **Fix: an overlay anchor.** AudioBridge is a real foreground service (`startForeground()` with type `microphone|location`; the device shows `isForeground=true`). Before requesting the start, the caller (`BootReceiver`, `MainActivity`) shows `OverlayAnchor`, a 1x1 transparent overlay window, and the start follows 400 ms later, so it counts as a foreground start. This needs `SYSTEM_ALERT_WINDOW` (`appops set net.kckern.audiobridge SYSTEM_ALERT_WINDOW allow`), granted once. The DaysideStation Android Shield build's `mic-bridge` does the same with its own anchor (`MicAnchorProvider`, `SYSTEM_ALERT_WINDOW` granted once).
 
 ### AudioBridge Design Doc
 
@@ -444,7 +444,7 @@ For modules with many related log calls across categories (e.g., feed scroll), c
 
 ### Enabling Debug Output
 
-In browser console: `window.DAYLIGHT_LOG_LEVEL = 'debug'` or call `configure({ level: 'debug' })`.
+In browser console: `window.DAYSIDE_LOG_LEVEL = 'debug'` or call `configure({ level: 'debug' })`.
 
 ---
 
@@ -523,7 +523,7 @@ it is `ops:docs/_wip/audits/2026-11-28-log-quality-audit.md`):
 | Plex metadata reads | `plex.request.phase-completed` is always lined when ≥1 s or failed; fast ones are sampled, with hot ratingKeys in `plex.request.phase-completed.aggregated`. The decision phase keeps its started/completed pair. |
 | Successful supervision polls / filter-worker claims | `http.response.poll.aggregated` (counts only). Failures are still `http.response` warns. |
 | Request paths | `http.response` `data.path` is the full path (`/api/v1/…`); `data.route` groups below the mount. |
-| Which screen wrote a frontend line | `context.deviceId` (fleet name) and `context.clientId` (exactly the `X-Daylight-Device` value, joinable to `http.response` `data.deviceId`). |
+| Which screen wrote a frontend line | `context.deviceId` (fleet name) and `context.clientId` (exactly the `X-Dayside-Device` value, joinable to `http.response` `data.deviceId`). |
 | Error lines that say nothing about why | `level:error AND data.causeMissing:true` — the dispatcher marks them; fix the call site. |
 | Real traffic only, without test harnesses (headless browsers) | add `NOT context.harness:true` (frontend lines) / `NOT data.harness:true` (`http.response`). |
 | A backend restart or deploy | `server.stopping {signal, uptimeSec}` then `server.started {bootMs}`. The gap between them is how long the house had no backend. A `server.started` with no `server.stopping` before it was a crash or a kill. |
@@ -571,7 +571,7 @@ Tests are organized in `tests/` with infrastructure in `tests/_infrastructure/`:
 
 - `npm run test:file -- <paths>` for what you are working on; `npm run test:unit` for the whole ratcheted gate; `npm run test:integrated` for the demo-household tier.
 - Jest and stray `node:test` files were retired on 2026-11-28; a new test imports from `vitest`.
-- `.jsx` specs get a DOM; every other spec runs in plain Node. A `.js`/`.mjs` spec that needs a DOM starts with `// @vitest-environment daylight-dom`.
+- `.jsx` specs get a DOM; every other spec runs in plain Node. A `.js`/`.mjs` spec that needs a DOM starts with `// @vitest-environment dayside-dom`.
 - The nightly gate posts `test.gate.verdict` to the log store; check it after a merge. Commands, baseline and coverage: `__docs/reference/core/testing.md`.
 
 ### Port Configuration (SSOT)

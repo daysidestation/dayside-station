@@ -178,9 +178,9 @@ describe('finance-jev-replay', () => {
 
     it('an unexpected runtime error exits 1', async () => {
       const { out, ...streams } = io();
-      const loadRuntime = vi.fn(async () => { throw new Error('DAYLIGHT_BASE_PATH not set'); });
+      const loadRuntime = vi.fn(async () => { throw new Error('DAYSIDE_BASE_PATH not set'); });
       expect(await main([], { ...streams, loadRuntime })).toBe(1);
-      expect(JSON.parse(out.stderr).error).toBe('DAYLIGHT_BASE_PATH not set');
+      expect(JSON.parse(out.stderr).error).toBe('DAYSIDE_BASE_PATH not set');
     });
 
     it('missing validTags exits 3', async () => {

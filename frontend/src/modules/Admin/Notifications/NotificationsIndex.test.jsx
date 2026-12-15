@@ -5,7 +5,7 @@ import { clearToken } from '../../../lib/auth.js';
 import { adminDraftOwnerKey, clearAdminDraft } from '../shared/useAdminDraftState.js';
 
 const api = vi.fn();
-vi.mock('../../../lib/api.mjs', () => ({ DaylightAPI: (...a) => api(...a) }));
+vi.mock('../../../lib/api.mjs', () => ({ DaysideAPI: (...a) => api(...a) }));
 import { NotificationsIndex } from './NotificationsIndex.jsx';
 
 const wrap = (ui) => render(<MantineProvider>{ui}</MantineProvider>);
@@ -80,7 +80,7 @@ describe('NotificationsIndex', () => {
     await screen.findByDisplayValue('21:00');
     fireEvent.change(screen.getByLabelText('Start'), { target: { value: '20:00' } });
     fireEvent.click(screen.getByRole('button', { name: /save/i }));
-    // Real DaylightAPI signature is (path, data, method) — see frontend/src/lib/api.mjs.
+    // Real DaysideAPI signature is (path, data, method) — see frontend/src/lib/api.mjs.
     await waitFor(() => expect(api).toHaveBeenCalledWith(
       '/api/v1/admin/notifications',
       expect.objectContaining({ quiet_hours: expect.any(Object), cooldowns: expect.any(Object) }),

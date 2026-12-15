@@ -5,13 +5,13 @@ import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 import ListsIndex from './ListsIndex.jsx';
 import ListsFolder from './ListsFolder.jsx';
-import { DaylightAPI } from '../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
 
-vi.mock('../../../../frontend/src/lib/api.mjs', async original => ({ ...await original(), DaylightAPI: vi.fn() }));
+vi.mock('../../../../frontend/src/lib/api.mjs', async original => ({ ...await original(), DaysideAPI: vi.fn() }));
 
 const menus = '/admin/content/lists/menus';
 const api = '/api/v1' + menus;
-beforeEach(() => { DaylightAPI.mockReset(); });
+beforeEach(() => { DaysideAPI.mockReset(); });
 
 it('warms the filtered row and its neighbors in the original list order', async () => {
   const makeItem = index => ({ label: `Folder item ${index}`, input: `plex:folder-${index}` });
@@ -19,7 +19,7 @@ it('warms the filtered row and its neighbors in the original list order', async 
     { title: 'First section', items: [0, 1, 2, 3, 4].map(makeItem) },
     { title: 'Second section', items: [5, 6, 7, 8].map(makeItem) },
   ];
-  DaylightAPI.mockImplementation(async path => {
+  DaysideAPI.mockImplementation(async path => {
     if (path === api + '/first') return { title: 'Folder', sections };
     if (path.startsWith('/api/v1/info/plex/')) return { title: path.split('/').at(-1) };
     return { items: [] };
@@ -29,7 +29,7 @@ it('warms the filtered row and its neighbors in the original list order', async 
   fireEvent.change(screen.getByPlaceholderText('Search items...'), { target: { value: 'Folder item 5' } });
   fireEvent.mouseEnter(await screen.findByTestId('item-row-1-0'));
 
-  const siblingReads = DaylightAPI.mock.calls.map(([path]) => path).filter(path => path.startsWith('/api/v1/siblings/'));
+  const siblingReads = DaysideAPI.mock.calls.map(([path]) => path).filter(path => path.startsWith('/api/v1/siblings/'));
   expect(siblingReads).toEqual([3, 4, 5, 6, 7].map(index => `/api/v1/siblings/plex/folder-${index}`));
 });
 
@@ -52,12 +52,12 @@ async function confirmDelete() {
   fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete Menu' }));
   const dialog = await screen.findByRole('dialog');
   fireEvent.click(within(dialog).getByRole('button', { name: 'Delete Menu' }));
-  await waitFor(() => expect(DaylightAPI).toHaveBeenCalledWith(api + '/first', {}, 'DELETE'));
+  await waitFor(() => expect(DaysideAPI).toHaveBeenCalledWith(api + '/first', {}, 'DELETE'));
 }
 
 it.each([false, true])('only navigates for a confirmed delete in the current folder (departed=%s)', async departed => {
   const deletion = Promise.withResolvers();
-  DaylightAPI.mockImplementation((path, body, method) => method === 'DELETE'
+  DaysideAPI.mockImplementation((path, body, method) => method === 'DELETE'
     ? deletion.promise : Promise.resolve({ title: path.split('/').pop(), sections: [] }));
   openFolder();
   await confirmDelete();
@@ -67,17 +67,17 @@ it.each([false, true])('only navigates for a confirmed delete in the current fol
   }
   await act(async () => deletion.resolve({}));
   expect(screen.getByText(departed ? 'Second' : 'Collection')).toBeInTheDocument();
-  expect(DaylightAPI.mock.calls.filter(([path]) => path === api)).toEqual([]);
+  expect(DaysideAPI.mock.calls.filter(([path]) => path === api)).toEqual([]);
 });
 
 it('ignores a moved alias response after another folder has opened', async () => {
   const alias = Promise.withResolvers();
-  DaylightAPI.mockImplementation(path => path.endsWith('/first') ? alias.promise : Promise.resolve({ title: 'second', sections: [] }));
+  DaysideAPI.mockImplementation(path => path.endsWith('/first') ? alias.promise : Promise.resolve({ title: 'second', sections: [] }));
   openFolder();
-  await waitFor(() => expect(DaylightAPI).toHaveBeenCalledWith(
+  await waitFor(() => expect(DaysideAPI).toHaveBeenCalledWith(
     api + '/first', {}, 'GET', { signal: expect.any(AbortSignal) },
   ));
-  const [, , , { signal }] = DaylightAPI.mock.calls.find(([path]) => path === api + '/first');
+  const [, , , { signal }] = DaysideAPI.mock.calls.find(([path]) => path === api + '/first');
   fireEvent.click(screen.getByText('Open another folder'));
   await screen.findByText('Second');
   expect(signal.aborted).toBe(true);
@@ -91,7 +91,7 @@ it.each(['menus', 'watchlists'])('refreshes only the deleted collection when %s 
   const deletion = Promise.withResolvers();
   const collection = '/api/v1/admin/content/lists/' + type;
   let committed = false;
-  DaylightAPI.mockImplementation((path, body, method) => {
+  DaysideAPI.mockImplementation((path, body, method) => {
     if (method === 'DELETE') return deletion.promise;
     if (path === collection) return Promise.resolve({ lists: [{ name: committed ? 'updated' : 'original' }] });
     return Promise.resolve({ title: 'first', sections: [] });
@@ -103,7 +103,7 @@ it.each(['menus', 'watchlists'])('refreshes only the deleted collection when %s 
   committed = true;
   await act(async () => deletion.resolve({}));
   expect(screen.getByTestId(type === 'menus' ? 'list-card-updated' : 'list-card-original')).toBeInTheDocument();
-  expect(DaylightAPI.mock.calls.filter(([path]) => path === collection)).toHaveLength(type === 'menus' ? 2 : 1);
+  expect(DaysideAPI.mock.calls.filter(([path]) => path === collection)).toHaveLength(type === 'menus' ? 2 : 1);
 });
 
 it('keeps the committed section and retries only its list read', async () => {
@@ -112,7 +112,7 @@ it('keeps the committed section and retries only its list read', async () => {
   const followup = Promise.withResolvers();
   const retry = Promise.withResolvers();
   const writes = [];
-  DaylightAPI.mockImplementation(async (path, body, method) => {
+  DaysideAPI.mockImplementation(async (path, body, method) => {
     if (method === 'POST' && path === api + '/first/sections') {
       writes.push(body);
       sections.push({ ...body, items: [] });
@@ -149,7 +149,7 @@ it('keeps the committed section and retries only its list read', async () => {
 });
 
 it('leaves a refused section add available for correction without refreshing the list', async () => {
-  DaylightAPI.mockImplementation(async (path, body, method) => {
+  DaysideAPI.mockImplementation(async (path, body, method) => {
     if (method === 'POST') throw new Error('Section title rejected');
     return { sections: [{ title: 'Existing', items: [] }] };
   });
@@ -161,12 +161,12 @@ it('leaves a refused section add available for correction without refreshing the
   expect(add).toBeEnabled();
   expect(screen.queryByText(/Change saved/)).toBeNull();
   expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
-  expect(DaylightAPI.mock.calls.map(([, , method]) => method)).toEqual(['GET', 'POST']);
+  expect(DaysideAPI.mock.calls.map(([, , method]) => method)).toEqual(['GET', 'POST']);
 });
 
 it('moves to the newly created section index before refreshing the compound change', async () => {
   const summary = [];
-  DaylightAPI.mockImplementation(async (path, body, method) => {
+  DaysideAPI.mockImplementation(async (path, body, method) => {
     if (path === api + '/first') {
       summary.push(method);
       return { sections: [{ title: 'Existing', items: [{ uid: 'a', label: 'First item' }] }] };
@@ -191,7 +191,7 @@ it('moves to the newly created section index before refreshing the compound chan
 });
 
 it('keeps a cross-section edit open without writing when the item has no stable UID', async () => {
-  DaylightAPI.mockImplementation(async path => {
+  DaysideAPI.mockImplementation(async path => {
     if (path === api + '/first') return { sections: [
       { title: 'Source', items: [{ label: 'Item A', input: 'plex:item-a', action: 'Play', shuffle: true }] },
       { title: 'Destination', items: [] },
@@ -207,5 +207,5 @@ it('keeps a cross-section edit open without writing when the item has no stable 
   fireEvent.click(within(dialog).getByRole('button', { name: 'Save Changes' }));
 
   await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Save Changes' })).toBeEnabled());
-  expect(DaylightAPI.mock.calls.filter(([, , method]) => method !== 'GET')).toEqual([]);
+  expect(DaysideAPI.mock.calls.filter(([, , method]) => method !== 'GET')).toEqual([]);
 });

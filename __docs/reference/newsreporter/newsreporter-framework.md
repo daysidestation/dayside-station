@@ -66,7 +66,7 @@ my-reporter:
       template:
         header: "⚽  WORLD CUP"        # large bold centered banner
         divider: true                 # horizontal rule under the header
-        footer: "daylight · {{date}}" # centered footer (placeholders resolved)
+        footer: "dayside · {{date}}" # centered footer (placeholders resolved)
         autoCut: true                 # cut paper after print (default true)
 
   on_empty: skip                      # skip (default). Documented; only `skip` implemented.
@@ -227,7 +227,7 @@ node tools/cli/newsreporter.cli.mjs <reporter-id> [options]
   --printer <name>      override printer sink target
   --dry-run             render to stdout, no paper
   --force               ignore on_empty:skip
-  --base-url <url>      default $DAYLIGHT_BASE_URL or http://localhost:<app-port>
+  --base-url <url>      default $DAYSIDE_BASE_URL or http://localhost:<app-port>
   -h, --help
 
 # preview without printing:

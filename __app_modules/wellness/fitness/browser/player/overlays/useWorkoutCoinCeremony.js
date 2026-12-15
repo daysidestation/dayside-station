@@ -26,7 +26,7 @@
  * Two learners paid in one look share one ceremony, a card each.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DaylightAPI } from '@/lib/api.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
 import { useWebSocketSubscription } from '@/hooks/useWebSocket.js';
 import getLogger from '@/lib/logging/Logger.js';
 
@@ -169,12 +169,12 @@ export function useWorkoutCoinCeremony({ hold = false } = {}) {
       try {
         let ids = sessionIds;
         if (!ids) {
-          const list = await DaylightAPI(`/api/v1/fitness/sessions?since=${since}&limit=${limit}`);
+          const list = await DaysideAPI(`/api/v1/fitness/sessions?since=${since}&limit=${limit}`);
           ids = expandSessionIds(list?.sessions);
         }
         const bodies = [];
         for (const id of ids) {
-          try { bodies.push(await DaylightAPI(`/api/v1/earnings/workout/${id}/paid`)); }
+          try { bodies.push(await DaysideAPI(`/api/v1/earnings/workout/${id}/paid`)); }
           catch (err) {
             // First failure per page life is worth an info line; the rest are noise.
             const level = skippedLogged ? 'debug' : 'info';

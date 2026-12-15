@@ -1,6 +1,6 @@
 import {CallHomeAssistantService} from '../../../../__capabilities/home-control/server/application/CallHomeAssistantService.mjs';
-import {DaylightAndroidRestClient} from '#adapters/devices/DaylightAndroidRestClient.mjs';
-import {DaylightAndroidInputLockAdapter} from '#adapters/devices/DaylightAndroidInputLockAdapter.mjs';
+import {DaysideAndroidRestClient} from '#adapters/devices/DaysideAndroidRestClient.mjs';
+import {DaysideAndroidInputLockAdapter} from '#adapters/devices/DaysideAndroidInputLockAdapter.mjs';
 import {createArcadeSupervisionConsumers} from '../../../../__app_modules/games/arcade/server/supervision-runtime.mjs';
 import {createTrustedParentalScanner} from '../../../../__app_modules/wellness/fitness/server/supervision-runtime.mjs';
 import {randomUUID} from 'node:crypto';
@@ -8,12 +8,12 @@ import {createLedgerWriterGate,createRefusedSupervisionRuntime,EnforcementIncide
 /** The device's input lock, from the same device entry as kiosk control (Dayside Station Android only). */
 export function createPortalInputLock({configService, householdId, deviceId, httpClient, logger}) {
   const control = configService.getDeviceConfig?.(deviceId, householdId)?.content_control;
-  if (control?.provider !== 'daylight-android') return new DaylightAndroidInputLockAdapter(null);
+  if (control?.provider !== 'dayside-android') return new DaysideAndroidInputLockAdapter(null);
   const token = control.auth_ref && configService.getHouseholdAuth?.(control.auth_ref, householdId)?.[deviceId]?.token;
   const client = token && control.host && httpClient
-    ? new DaylightAndroidRestClient({host:control.host, port:control.port, token}, {httpClient, logger})
+    ? new DaysideAndroidRestClient({host:control.host, port:control.port, token}, {httpClient, logger})
     : null;
-  return new DaylightAndroidInputLockAdapter(client);
+  return new DaysideAndroidInputLockAdapter(client);
 }
 
 /** Explicit configured registry; persisted authority survives config removal. */
@@ -111,7 +111,7 @@ export async function createSupervisionRuntime(options){
     getBootstrap:async req=>{
       let identity;
       try{identity=await authenticateKiosk(req);}catch{
-        try{const renewed=await kiosk?.renew(req);if(renewed){req.res.append('Set-Cookie',cookie(req,'daylight_kiosk',renewed.token,600));identity={deviceId:renewed.deviceId,sessionId:renewed.sessionId};}}catch{}
+        try{const renewed=await kiosk?.renew(req);if(renewed){req.res.append('Set-Cookie',cookie(req,'dayside_kiosk',renewed.token,600));identity={deviceId:renewed.deviceId,sessionId:renewed.sessionId};}}catch{}
       }
       if(!identity)return {enabled:true,pairingRequired:true,devices:devices.map(device=>device.id)};
       await runtime.enforcement.refresh();const status=await runtime.service.status(identity);return {enabled:true,...identity,active:status.active,epoch:status.epoch,commandRevision:(await runtime.enforcement.revisions())[identity.deviceId]};
@@ -119,8 +119,8 @@ export async function createSupervisionRuntime(options){
     enrollKiosk:async(req,res)=>{
       if(!kiosk)throw new AccessDenied('KIOSK_CONFIGURATION_REQUIRED');
       const deviceId=req.body.deviceId;const bootstrap=kiosk.provision({deviceId});
-      res.append('Set-Cookie',cookie(req,'daylight_kiosk_bootstrap',bootstrap,2592000));
-      const renewed=await kiosk.renew({headers:{cookie:`daylight_kiosk_bootstrap=${bootstrap}`}});res.append('Set-Cookie',cookie(req,'daylight_kiosk',renewed.token,600));
+      res.append('Set-Cookie',cookie(req,'dayside_kiosk_bootstrap',bootstrap,2592000));
+      const renewed=await kiosk.renew({headers:{cookie:`dayside_kiosk_bootstrap=${bootstrap}`}});res.append('Set-Cookie',cookie(req,'dayside_kiosk',renewed.token,600));
       logger?.info?.('supervision.kiosk.enrolled',{deviceId});
     },
     ackConsumer:async(identity,input)=>{

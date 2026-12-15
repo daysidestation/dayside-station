@@ -5,7 +5,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 
 const apiMock = vi.fn();
 const camera = vi.hoisted(() => ({ current: null, stop: () => {} }));
-vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: (...args) => apiMock(...args) }));
+vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: (...args) => apiMock(...args) }));
 vi.mock('../capture/PhotoCapture.jsx', () => ({ PhotoCapture: () => null }));
 vi.mock('../capture/VoiceCapture.jsx', () => ({ VoiceCapture: ({ bucket, onCapture }) => (bucket === 'morning' ? <button onClick={() => onCapture('data:audio/webm;base64,zzz', bucket)}>Record breakfast</button> : null) }));
 vi.mock('../../../../../frontend/src/lib/camera/useBarcodeScanner.js', () => ({
@@ -374,7 +374,7 @@ describe('TodayView barcode review', () => {
   });
   it('logs a physical shortcut scan, keeps scanning, and returns to the host on Done', async () => {
     const finish = vi.fn();
-    window.addEventListener('daylight:barcode-shortcut-done', finish);
+    window.addEventListener('dayside:barcode-shortcut-done', finish);
     try {
       await open({ session: true, path: '/health?capture=barcode' });
       await act(async () => { camera.current.onDecode(upc); });
@@ -386,7 +386,7 @@ describe('TodayView barcode review', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Done' }));
       await waitFor(() => expect(finish).toHaveBeenCalledTimes(1));
     } finally {
-      window.removeEventListener('daylight:barcode-shortcut-done', finish);
+      window.removeEventListener('dayside:barcode-shortcut-done', finish);
     }
   });
   it('keeps the page capture card out of the way while the quick scanner is open, and shows it after', async () => {
@@ -463,7 +463,7 @@ describe('TodayView barcode review', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(calls(postPath)).toHaveLength(1);
     const body = calls(postPath)[0][1];
-    const record = JSON.parse(localStorage.getItem(`daylight.health.barcode-operations:u:${body.operationId}`));
+    const record = JSON.parse(localStorage.getItem(`dayside.health.barcode-operations:u:${body.operationId}`));
     expect(record).toMatchObject({ kind: 'barcode-commit', phase: 'pending', request: { body } });
     await act(async () => finish({ committed: true, undoToken: 'meal-scan', entryIds: ['granola'], items: [food('granola')] }));
     expect(screen.queryByText('Logged')).toBeNull();
@@ -497,7 +497,7 @@ describe('opening saved captures', () => {
   it('closes Health capture status while taking an older barcode receipt to its date', async () => {
     const date = addDaysISO(today, -3);
     items = [food('Granola', { date })];
-    localStorage.setItem('daylight.health.barcode-receipts:u:receipt', JSON.stringify({
+    localStorage.setItem('dayside.health.barcode-receipts:u:receipt', JSON.stringify({
       id: 'receipt', userId: 'u', kind: 'barcode-commit', date, bucket: 'morning', startedAt: 1,
       receipt: { entryId: 'Granola', undoToken: 'token' },
     }));

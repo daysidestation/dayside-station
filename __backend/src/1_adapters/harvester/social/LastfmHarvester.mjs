@@ -272,7 +272,7 @@ export class LastfmHarvester extends IHarvester {
           `https://ws.audioscrobbler.com/2.0/?${new URLSearchParams(params).toString()}`,
           {
             headers: {
-              'User-Agent': 'DaylightStation-Harvester/1.0',
+              'User-Agent': 'DaysideStation-Harvester/1.0',
               'Accept': 'application/json',
             },
             timeout: 10000,

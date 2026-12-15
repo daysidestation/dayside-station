@@ -17,13 +17,13 @@ describe('schoolcalc-catalog CLI', () => {
         'content-root': 'published/calc',
         'catalog-directories': 'packs/one,/external/two',
       },
-      env: { DAYLIGHT_BASE_PATH: '/srv/daylight' },
+      env: { DAYSIDE_BASE_PATH: '/srv/dayside' },
     })).toEqual({
-      dataDir: '/srv/daylight/data',
-      contentRoot: '/srv/daylight/data/published/calc',
-      catalogDirectories: ['/srv/daylight/data/packs/one', '/external/two'],
-      documentDirectories: ['/srv/daylight/data/published/calc/documents'],
-      bankDirectories: ['/srv/daylight/data/published/calc/question-banks'],
+      dataDir: '/srv/dayside/data',
+      contentRoot: '/srv/dayside/data/published/calc',
+      catalogDirectories: ['/srv/dayside/data/packs/one', '/external/two'],
+      documentDirectories: ['/srv/dayside/data/published/calc/documents'],
+      bankDirectories: ['/srv/dayside/data/published/calc/question-banks'],
     });
   });
 

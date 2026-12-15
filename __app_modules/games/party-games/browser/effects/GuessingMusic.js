@@ -1,9 +1,9 @@
-import { DaylightAPI } from '@/lib/api.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
 import getLogger from '@/lib/logging/Logger.js';
 import { getEffectiveMaster, subscribeMaster } from '@/lib/volume/ScreenVolumeContext.js';
 import { toTracks } from "../../../../../__capabilities/playback/browser/playlist.js";
 
-const STORAGE_PREFIX = 'daylight.gaming.guessing-music';
+const STORAGE_PREFIX = 'dayside.gaming.guessing-music';
 
 function browserSessionStorage() {
   try { return globalThis.sessionStorage || null; }
@@ -14,7 +14,7 @@ function browserSessionStorage() {
 // cleanup: a late response from an earlier turn cannot restart playback.
 export class GuessingMusic {
   constructor({
-    resolveQueue = (source, signal) => DaylightAPI(`api/v1/queue/${encodeURIComponent(source)}`, {}, 'GET', { signal }),
+    resolveQueue = (source, signal) => DaysideAPI(`api/v1/queue/${encodeURIComponent(source)}`, {}, 'GET', { signal }),
     audioFactory = () => new Audio(),
     random = Math.random,
     storage = undefined,

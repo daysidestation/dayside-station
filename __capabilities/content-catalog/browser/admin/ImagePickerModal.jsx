@@ -6,7 +6,7 @@ import { Tabs, Image, Button, TextInput, Group, Stack, Text, Box, Loader } from 
 import { Dropzone, IMAGE_MIME_TYPE } from '@mantine/dropzone';
 import { notifications } from '@mantine/notifications';
 import { IconUpload, IconPhoto, IconLink, IconX, IconTrash } from '@tabler/icons-react';
-import { DaylightMediaPath, daylightApiResponse } from "../../../../frontend/src/lib/api.mjs";
+import { DaysideMediaPath, daysideApiResponse } from "../../../../frontend/src/lib/api.mjs";
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
 
@@ -50,7 +50,7 @@ function ImagePickerModal({ opened, onClose, currentImage, inheritedImage, onSav
       const data = fromUrl ? { url: input } : new FormData();
       if (!fromUrl) data.append('image', input, filename || input.name);
       const endpoint = fromUrl ? '/api/v1/admin/images/upload-url' : '/api/v1/admin/images/upload';
-      const response = await daylightApiResponse(endpoint, { method: 'POST', data });
+      const response = await daysideApiResponse(endpoint, { method: 'POST', data });
       if (!response.ok) {
         const detail = await response.json().catch(() => ({}));
         throw new Error(detail.error || (fromUrl ? 'URL upload failed' : 'Upload failed'));
@@ -105,7 +105,7 @@ function ImagePickerModal({ opened, onClose, currentImage, inheritedImage, onSav
   // Resolve display URL for preview
   const previewSrc = currentImage
     ? (currentImage.startsWith('/media/') || currentImage.startsWith('media/')
-        ? DaylightMediaPath(currentImage)
+        ? DaysideMediaPath(currentImage)
         : currentImage)
     : inheritedImage || null;
 
@@ -256,7 +256,7 @@ function ImageInventory({ currentImage, inUseImages, onSelect }) {
   return (
     <div className="image-picker-grid">
       {images.map(img => {
-        const imgSrc = DaylightMediaPath(img.path);
+        const imgSrc = DaysideMediaPath(img.path);
         const isInUse = inUseImages.has(img.path);
         const isSelected = currentImage === img.path;
         const cls = ['image-picker-thumb'];

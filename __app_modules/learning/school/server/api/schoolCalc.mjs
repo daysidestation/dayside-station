@@ -18,7 +18,7 @@ import {
 } from "./handlers/schoolcalc/index.mjs";
 
 const binaryBody = raw({
-  type: ['application/octet-stream', 'application/vnd.daylight.schoolcalc.*'],
+  type: ['application/octet-stream', 'application/vnd.dayside.schoolcalc.*'],
   limit: '128kb',
 });
 
@@ -45,7 +45,7 @@ export function createSchoolCalcRouter({
   router.post('/devices/:deviceId/requests', binaryBody, asyncHandler(schoolCalcDeliveryRequestsHandler({ operations })));
   router.get('/artifacts/:artifactId', asyncHandler(schoolCalcArtifactHandler({ operations })));
   router.post('/results/import',
-    raw({ type: ['application/octet-stream', 'application/vnd.daylight.schoolcalc.result'], limit: '64kb' }),
+    raw({ type: ['application/octet-stream', 'application/vnd.dayside.schoolcalc.result'], limit: '64kb' }),
     text({ type: 'text/plain', limit: '64kb' }),
     asyncHandler(schoolCalcResultImportHandler({ operations })));
   router.post('/devices/:deviceId/sync', json({ limit: '256kb' }), asyncHandler(schoolCalcSyncHandler({ operations, relayIdFromRequest })));

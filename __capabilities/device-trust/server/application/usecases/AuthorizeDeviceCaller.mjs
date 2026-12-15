@@ -1,6 +1,6 @@
 /**
  * AuthorizeDeviceCaller: is this HTTP caller the device it names? It must name
- * the device in X-Daylight-Device (`fleet:<id>`, the same id as the route's) and
+ * the device in X-Dayside-Device (`fleet:<id>`, the same id as the route's) and
  * carry that device's inbox token as its bearer. The token only identifies the
  * device; it never approves anything (spec 9).
  *

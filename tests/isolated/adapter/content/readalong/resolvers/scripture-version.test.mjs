@@ -6,11 +6,11 @@ describe('ScriptureResolver — deriveTextFromAudio', () => {
       "../../../../../../__capabilities/content-catalog/server/adapters/providers/readalong/resolvers/scripture.mjs"
     );
 
-    const dataPath = process.env.DAYLIGHT_DATA_PATH
-      ? `${process.env.DAYLIGHT_DATA_PATH}/content/readalong/scripture`
+    const dataPath = process.env.DAYSIDE_DATA_PATH
+      ? `${process.env.DAYSIDE_DATA_PATH}/content/readalong/scripture`
       : null;
-    const mediaPath = process.env.DAYLIGHT_MEDIA_PATH
-      ? `${process.env.DAYLIGHT_MEDIA_PATH}/audio/readalong/scripture`
+    const mediaPath = process.env.DAYSIDE_MEDIA_PATH
+      ? `${process.env.DAYSIDE_MEDIA_PATH}/audio/readalong/scripture`
       : null;
 
     if (!dataPath || !mediaPath) {
@@ -38,11 +38,11 @@ describe('ScriptureResolver — deriveTextFromAudio', () => {
       "../../../../../../__capabilities/content-catalog/server/adapters/providers/readalong/resolvers/scripture.mjs"
     );
 
-    const dataPath = process.env.DAYLIGHT_DATA_PATH
-      ? `${process.env.DAYLIGHT_DATA_PATH}/content/readalong/scripture`
+    const dataPath = process.env.DAYSIDE_DATA_PATH
+      ? `${process.env.DAYSIDE_DATA_PATH}/content/readalong/scripture`
       : null;
-    const mediaPath = process.env.DAYLIGHT_MEDIA_PATH
-      ? `${process.env.DAYLIGHT_MEDIA_PATH}/audio/readalong/scripture`
+    const mediaPath = process.env.DAYSIDE_MEDIA_PATH
+      ? `${process.env.DAYSIDE_MEDIA_PATH}/audio/readalong/scripture`
       : null;
 
     if (!dataPath || !mediaPath) return;

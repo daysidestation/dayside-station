@@ -17,7 +17,7 @@ export class JournalistApiService {
 
   /**
    * Whether the device a request names may send memos for `username`.
-   * `deviceId` is the `X-Daylight-Device` value. Only a registered household
+   * `deviceId` is the `X-Dayside-Device` value. Only a registered household
    * device (`fleet:<key>`) that lists the user qualifies; a browser id, an
    * unknown key or a device with no list does not.
    */

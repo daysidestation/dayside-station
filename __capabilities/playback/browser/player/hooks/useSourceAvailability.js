@@ -1,6 +1,6 @@
 import { sameRecoveryTarget } from '../lib/recovery/recoveryIdentity.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import { playbackLog } from '../lib/playbackLogger.js';
 import {
   decideSourceCheck,
@@ -115,7 +115,7 @@ export function useSourceAvailability({
       let checkFailed = false;
       let res = null;
       try {
-        res = await DaylightAPI(
+        res = await DaysideAPI(
           'api/v1/media-source/check',
           { contentId: id, ...(confirmed ? { origin: 'proxy' } : {}) },
           'POST',

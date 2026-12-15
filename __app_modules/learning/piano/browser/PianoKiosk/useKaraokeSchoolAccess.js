@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useWebSocketSubscription } from '../../../../../frontend/src/hooks/useWebSocket.js';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 
 const CAPABILITY = 'piano.karaoke';
@@ -37,7 +37,7 @@ export default function useKaraokeSchoolAccess() {
   const refresh = useCallback(async () => {
     const request = ++generation.current;
     try {
-      const payload = await DaylightAPI(QUERY);
+      const payload = await DaysideAPI(QUERY);
       if (request !== generation.current) return;
       setSnapshot(readAccess(payload, Date.now()));
     } catch (error) {

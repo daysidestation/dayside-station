@@ -2,7 +2,7 @@
  * Unit tests for buildStravaDescription
  *
  * Pure function that builds Strava activity name and description from a
- * DaylightStation fitness session. Tests are written TDD-first: the source
+ * DaysideStation fitness session. Tests are written TDD-first: the source
  * module currently has a syntax error, so the import will fail until that
  * is fixed in the next task.
  */

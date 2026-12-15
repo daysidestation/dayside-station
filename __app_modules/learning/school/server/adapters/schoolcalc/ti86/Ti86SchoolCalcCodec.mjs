@@ -1319,7 +1319,7 @@ export class Ti86SchoolCalcCodec extends ISchoolCalcCodec {
       platformId: PLATFORM_ID,
       codecVersion: ARTIFACT_CODEC_VERSION,
       variableName,
-      mediaType: 'application/vnd.daylight.schoolcalc.ti86',
+      mediaType: 'application/vnd.dayside.schoolcalc.ti86',
       bytes,
       byteLength: bytes.length,
       byteDigest: sha256Hex(bytes),

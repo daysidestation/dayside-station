@@ -16,7 +16,7 @@ export function createBluetoothClient({ deviceId, fetchImpl = (...args) => fetch
     try {
       const response = await fetchImpl(`/api/v1/arcade-bluetooth/${encodeURIComponent(deviceId)}${action ? `/${action}` : ''}`, {
         method: body === undefined ? 'GET' : 'POST', signal: abort.signal, cache: 'no-store',
-        headers: { 'X-Daylight-Device': getDeviceId(), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+        headers: { 'X-Dayside-Device': getDeviceId(), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
       const result = await response.json();

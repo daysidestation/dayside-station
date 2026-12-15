@@ -6,14 +6,14 @@ import { Avatar } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { IconCalendar } from '@tabler/icons-react';
 import { ImagePickerModal } from '../../../../../__capabilities/content-catalog/browser/admin-cards.mjs';
-import { DaylightMediaPath } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideMediaPath } from '../../../../../frontend/src/lib/api.mjs';
 
 /** A media path is served through the media route; a web address as it is. */
 export function pictureSource(image) {
   if (!image) {
     return null;
   }
-  return image.startsWith('/media/') ? DaylightMediaPath(image) : image;
+  return image.startsWith('/media/') ? DaysideMediaPath(image) : image;
 }
 
 /** The picture, or the calendar glyph for a series without one. */

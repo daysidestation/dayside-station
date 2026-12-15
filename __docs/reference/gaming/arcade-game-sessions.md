@@ -271,8 +271,8 @@ contact it visibly degrades instead of continuing to tick: a frozen clock that
 still looks authoritative would tell a child they have time they may not.
 
 The film is a web page the kiosk draws over other apps. A device whose
-`content_control.provider` is `daylight-android` gets
-`DaylightAndroidArcadeGameOverlay`, which arms it with
+`content_control.provider` is `dayside-android` gets
+`DaysideAndroidArcadeGameOverlay`, which arms it with
 `POST /kiosk/overlay {url, gravity}` and disarms it with
 `POST /kiosk/overlay {url: ""}`. It checks that the page resolves before arming
 and refuses to arm when it does not. On the Android kiosk app the web overlay and the text message are

@@ -1,5 +1,5 @@
 import { useState, useCallback, useMemo } from 'react';
-import { DaylightAPI } from '../../lib/api.mjs';
+import { DaysideAPI } from '../../lib/api.mjs';
 import getLogger from '../../lib/logging/Logger.js';
 
 const API_BASE = '/api/v1/admin/integrations';
@@ -17,7 +17,7 @@ export function useAdminIntegrations() {
 
   const testConnection = useCallback(async (provider) => {
     try {
-      const result = await DaylightAPI(`${API_BASE}/${provider}/test`, {}, 'POST');
+      const result = await DaysideAPI(`${API_BASE}/${provider}/test`, {}, 'POST');
       logger.info('admin.integrations.tested', { provider });
       return result;
     } catch (err) {

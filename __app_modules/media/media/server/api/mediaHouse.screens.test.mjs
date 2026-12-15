@@ -26,10 +26,10 @@ function makeApp({ routines = [] } = {}) {
 }
 
 describe('screens API', () => {
-  it('announce registers a browser (id from the X-Daylight-Device header); GET lists it beside the configured screens', async () => {
+  it('announce registers a browser (id from the X-Dayside-Device header); GET lists it beside the configured screens', async () => {
     const app = makeApp();
     const announced = await request(app).post('/api/v1/media/screens/announce')
-      .set('X-Daylight-Device', 'browser:aaaa1111-2222').send({ name: 'Kitchen tablet', room: 'Kitchen' });
+      .set('X-Dayside-Device', 'browser:aaaa1111-2222').send({ name: 'Kitchen tablet', room: 'Kitchen' });
     expect(announced.status).toBe(200);
     expect(announced.body.screen).toMatchObject({ id: 'browser:aaaa1111-2222', name: 'Kitchen tablet', room: 'Kitchen', kind: 'browser' });
     const list = await request(app).get('/api/v1/media/screens');

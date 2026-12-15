@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 
-const daylightAPI = vi.fn();
-vi.mock('../../../lib/api.mjs', () => ({ DaylightAPI: (...args) => daylightAPI(...args) }));
+const daysideAPI = vi.fn();
+vi.mock('../../../lib/api.mjs', () => ({ DaysideAPI: (...args) => daysideAPI(...args) }));
 
 // Spies, not no-ops: the handlers log before they touch state, so a log call is
 // the observable proof that a handler ran past its `cancelled` guard. React
@@ -19,7 +19,7 @@ import { usePreviewScreens, FALLBACK_SCREEN } from './usePreviewScreens.js';
 
 describe('usePreviewScreens', () => {
   beforeEach(() => {
-    daylightAPI.mockReset();
+    daysideAPI.mockReset();
     Object.values(logSpy).forEach((fn) => fn.mockClear());
   });
 
@@ -27,7 +27,7 @@ describe('usePreviewScreens', () => {
   const flush = () => new Promise((r) => setTimeout(r, 0));
 
   it('returns only screens that declare a usable resolution', async () => {
-    daylightAPI.mockResolvedValue({ screens: [
+    daysideAPI.mockResolvedValue({ screens: [
       { id: 'living-room', name: 'Living Room', resolution: { width: 960, height: 540 } },
       { id: 'kitchen-eink', name: 'Kitchen', resolution: null },
       { id: 'office', name: 'Office', resolution: { width: 1280, height: 720 } },
@@ -40,7 +40,7 @@ describe('usePreviewScreens', () => {
   });
 
   it('rejects a degenerate resolution the frame builder could not scale', async () => {
-    daylightAPI.mockResolvedValue({ screens: [
+    daysideAPI.mockResolvedValue({ screens: [
       { id: 'zero-width', name: 'Zero', resolution: { width: 0, height: 540 } },
       { id: 'negative', name: 'Negative', resolution: { width: -1280, height: -720 } },
       { id: 'office', name: 'Office', resolution: { width: 1280, height: 720 } },
@@ -53,7 +53,7 @@ describe('usePreviewScreens', () => {
   });
 
   it('falls back to a generic screen when the API returns nothing sized', async () => {
-    daylightAPI.mockResolvedValue({ screens: [{ id: 'kitchen-eink', name: 'Kitchen', resolution: null }] });
+    daysideAPI.mockResolvedValue({ screens: [{ id: 'kitchen-eink', name: 'Kitchen', resolution: null }] });
 
     const { result } = renderHook(() => usePreviewScreens());
 
@@ -63,7 +63,7 @@ describe('usePreviewScreens', () => {
   });
 
   it('falls back rather than throwing when the request fails', async () => {
-    daylightAPI.mockRejectedValue(new Error('boom'));
+    daysideAPI.mockRejectedValue(new Error('boom'));
 
     const { result } = renderHook(() => usePreviewScreens());
 
@@ -74,7 +74,7 @@ describe('usePreviewScreens', () => {
 
   it('does not write state after unmount when the request resolves', async () => {
     let resolve;
-    daylightAPI.mockReturnValue(new Promise((r) => { resolve = r; }));
+    daysideAPI.mockReturnValue(new Promise((r) => { resolve = r; }));
 
     const { result, unmount } = renderHook(() => usePreviewScreens());
     unmount();
@@ -88,7 +88,7 @@ describe('usePreviewScreens', () => {
 
   it('does not write state after unmount when the request rejects', async () => {
     let reject;
-    daylightAPI.mockReturnValue(new Promise((_, r) => { reject = r; }));
+    daysideAPI.mockReturnValue(new Promise((_, r) => { reject = r; }));
 
     const { result, unmount } = renderHook(() => usePreviewScreens());
     unmount();

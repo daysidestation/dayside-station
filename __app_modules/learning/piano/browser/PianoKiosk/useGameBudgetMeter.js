@@ -36,7 +36,7 @@
  * the warn-level log stream with a "failure" that never happened.
  */
 import { useEffect, useRef, useState } from 'react';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import { activitySignal } from './activitySignal.js';
 import { clientStudyDate } from './clientStudyDate.js';
@@ -66,7 +66,7 @@ const DEFAULT_IDLE_AFTER_SECONDS = 90;
 const SETTLE_TIMEOUT_MS = 15_000;
 
 /**
- * Default API adapter: a thin wrapper over DaylightAPI, mirroring
+ * Default API adapter: a thin wrapper over DaysideAPI, mirroring
  * `createDefaultCoinApi`'s shape and injectability. Tests never touch the
  * network — they pass a fake `api` instead. The four Task-4 routes:
  *   GET  /users/:userId/game-budget                          -> balance()
@@ -76,7 +76,7 @@ const SETTLE_TIMEOUT_MS = 15_000;
  *
  * settle/close bodies MUST be a numeric JSON `{ cumulativeSeconds }` — the
  * route hard-rejects anything else with a 400 (see piano.mjs's
- * `parseCumulativeSeconds`). DaylightAPI always sends `Content-Type:
+ * `parseCumulativeSeconds`). DaysideAPI always sends `Content-Type:
  * application/json` and JSON.stringifies the body for a non-GET call, which
  * is exactly what the route needs — do NOT reach for `navigator.sendBeacon`
  * on unmount close: a bare beacon defaults to `text/plain`, the route 400s,
@@ -85,13 +85,13 @@ const SETTLE_TIMEOUT_MS = 15_000;
 export function createDefaultGameBudgetApi() {
   return {
     open: ({ learnerId, deviceId }) =>
-      DaylightAPI(`api/v1/piano/users/${learnerId}/game-budget/session`, { deviceId }),
+      DaysideAPI(`api/v1/piano/users/${learnerId}/game-budget/session`, { deviceId }),
     settle: ({ learnerId, sessionId, cumulativeSeconds }) =>
-      DaylightAPI(`api/v1/piano/users/${learnerId}/game-budget/session/${sessionId}/settle`, { cumulativeSeconds }),
+      DaysideAPI(`api/v1/piano/users/${learnerId}/game-budget/session/${sessionId}/settle`, { cumulativeSeconds }),
     close: ({ learnerId, sessionId, cumulativeSeconds }) =>
-      DaylightAPI(`api/v1/piano/users/${learnerId}/game-budget/session/${sessionId}/close`, { cumulativeSeconds }),
+      DaysideAPI(`api/v1/piano/users/${learnerId}/game-budget/session/${sessionId}/close`, { cumulativeSeconds }),
     balance: ({ learnerId }) =>
-      DaylightAPI(`api/v1/piano/users/${learnerId}/game-budget`),
+      DaysideAPI(`api/v1/piano/users/${learnerId}/game-budget`),
   };
 }
 
@@ -257,7 +257,7 @@ export default function useGameBudgetMeter({ learnerId, deviceId, active, api = 
     // Idempotent: close the session once, with the final cumulative total.
     // This is how the meter closes on unmount (contract #6) — the effect's
     // cleanup function below calls this synchronously; the fetch it fires
-    // is not aborted by the unmount because DaylightAPI issues a plain
+    // is not aborted by the unmount because DaysideAPI issues a plain
     // `fetch()` with no AbortController tied to the component lifecycle.
     async function closeSession() {
       clearTick();

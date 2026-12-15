@@ -7,7 +7,7 @@ import { resetApiResourceCache } from "../../../../../frontend/src/lib/hooks/use
 
 const api = vi.fn();
 vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({
-  DaylightAPI: (...args) => api(...args),
+  DaysideAPI: (...args) => api(...args),
   ContentDisplayUrl: id => `/api/v1/display/${id}`,
 }));
 const workout = { id: 'activity', title: 'Circuit', homeSessionId: 'segment-1', calories: 347.4, minutes: 44.3, avgHeartrate: 121.1, startTime: '01:20 pm' };

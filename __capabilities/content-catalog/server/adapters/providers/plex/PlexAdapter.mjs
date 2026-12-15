@@ -178,7 +178,7 @@ export function sanitizePlexSessionId(raw) {
  *
  * Verified 2026-12-10 from the server's own log (no transcode started for it):
  * - `X-Plex-Session-Identifier` does NOT name the transcode. DS starts sent
- *   `X-Plex-Session-Identifier=daylight-phone-<id>` and no `session=`; Plex logged
+ *   `X-Plex-Session-Identifier=dayside-phone-<id>` and no `session=`; Plex logged
  *   "Using session GUID <its own uuid> for new transcode session", the segments
  *   came from `/video/:/transcode/universal/session/<that uuid>/base/<n>.ts`, and
  *   `universal/stop?session=<that uuid>` answered 200 ("Stopping transcode session").
@@ -2538,7 +2538,7 @@ export class PlexAdapter {
    *   (ours). Plex's own apps, which do not send it, got no per-segment delay.
    * - It never measured more than 0 kbps for our sessions: the stream runs
    *   under the phone's client identity, while the playback timelines reach
-   *   Plex as another client (`daylight-web`).
+   *   Plex as another client (`dayside-web`).
    * - The reported playhead does not gate it. An unplayed session fetched
    *   49 s past its reported playhead without a delay; a played one was
    *   delayed 10 s past it.

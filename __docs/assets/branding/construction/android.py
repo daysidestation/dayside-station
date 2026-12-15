@@ -8,8 +8,8 @@ and the earth band are told apart by shape (the horizon gap and the open centers
 not by opacity.
 
 Outputs go in ../android/:
-  ic_stat_daylight.svg           the icon, white on transparent
-  res/drawable-*/ic_stat_daylight.png   24 dp at mdpi to xxxhdpi
+  ic_stat_dayside.svg           the icon, white on transparent
+  res/drawable-*/ic_stat_dayside.png   24 dp at mdpi to xxxhdpi
 """
 import os, subprocess, sys
 
@@ -45,12 +45,12 @@ def icon_svg():
             f'{DEFS}<g transform="translate(256,256) scale({b.f(PXU)})">{sun}{band}</g></svg>\n')
 
 
-path = os.path.join(OUT, "ic_stat_daylight.svg")
+path = os.path.join(OUT, "ic_stat_dayside.svg")
 open(path, "w").write(icon_svg())
 
 for bucket, px in (("mdpi", 24), ("hdpi", 36), ("xhdpi", 48), ("xxhdpi", 72), ("xxxhdpi", 96)):
     d = os.path.join(OUT, "res", f"drawable-{bucket}")
     os.makedirs(d, exist_ok=True)
     subprocess.run(["rsvg-convert", "-w", str(px), "-h", str(px), path, "-o",
-                    os.path.join(d, "ic_stat_daylight.png")], check=True)
+                    os.path.join(d, "ic_stat_dayside.png")], check=True)
 print("ok", path, "gap", ICON_GAP)

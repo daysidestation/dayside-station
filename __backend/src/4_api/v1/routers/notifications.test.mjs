@@ -64,7 +64,7 @@ describe('POST /actions device and proof', () => {
 
   it('passes the header device and the proof to the use case', async () => {
     const { a, respond } = app();
-    const res = await request(a).post('/actions').set('X-Daylight-Device', 'fleet:phone').send({ ...body, proof });
+    const res = await request(a).post('/actions').set('X-Dayside-Device', 'fleet:phone').send({ ...body, proof });
     expect(res.status).toBe(200);
     expect(respond.execute).toHaveBeenCalledWith({ ...body, reply: null, deviceId: 'phone', proof });
   });
@@ -75,12 +75,12 @@ describe('POST /actions device and proof', () => {
   });
   it('400 when the body device disagrees with the header', async () => {
     const { a, respond } = app();
-    const res = await request(a).post('/actions').set('X-Daylight-Device', 'fleet:phone').send({ ...body, deviceId: 'gametab', proof });
+    const res = await request(a).post('/actions').set('X-Dayside-Device', 'fleet:phone').send({ ...body, deviceId: 'gametab', proof });
     expect(res.status).toBe(400);
     expect(respond.execute).not.toHaveBeenCalled();
   });
   it('400 for a header that is not a fleet id, and for a proof that is not an object', async () => {
-    expect((await request(app().a).post('/actions').set('X-Daylight-Device', 'phone').send(body)).status).toBe(400);
+    expect((await request(app().a).post('/actions').set('X-Dayside-Device', 'phone').send(body)).status).toBe(400);
     expect((await request(app().a).post('/actions').send({ ...body, proof: 'sig' })).status).toBe(400);
     expect((await request(app().a).post('/actions').send({ ...body, proof: [proof] })).status).toBe(400);
   });

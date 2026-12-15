@@ -44,7 +44,7 @@ const ZXING_FORMAT = Object.freeze({
   qr_code: 'QR_CODE', code_128: 'CODE_128', code_39: 'CODE_39', data_matrix: 'DATA_MATRIX',
 });
 
-const LENS_KEY = 'daylight.barcode.lens';
+const LENS_KEY = 'dayside.barcode.lens';
 const STRUGGLING_MS = 7000;
 const VIDEO = Object.freeze({ width: { ideal: 1920 }, height: { ideal: 1080 } });
 

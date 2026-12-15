@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 
 const api = vi.hoisted(() => ({ fn: vi.fn() }));
-vi.mock('../../../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: api.fn }));
+vi.mock('../../../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: api.fn }));
 vi.mock('../../../../../../../frontend/src/lib/logging/Logger.js', () => {
   const logger = { info() {}, warn() {}, error() {}, debug() {} };
   logger.child = () => logger;

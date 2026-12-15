@@ -12,7 +12,7 @@ const haGateway = { getState: async () => ({ state: 'off' }), callService: async
 function configService(block) {
   return {
     getHouseholdAppConfig: () => block,
-    getDeviceConfig: () => ({ content_control: { provider: 'daylight-android', host: 'tablet.invalid', port: 8780, auth_ref: 'daylight-android' } }),
+    getDeviceConfig: () => ({ content_control: { provider: 'dayside-android', host: 'tablet.invalid', port: 8780, auth_ref: 'dayside-android' } }),
     getHouseholdAuth: () => ({ 'yellow-room-tablet': { token: 't'.repeat(40) } }),
   };
 }

@@ -1,5 +1,5 @@
 import React, { useRef, useEffect, useMemo, useState } from 'react';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import PropTypes from 'prop-types';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import './SlideshowMetadataOverlay.scss';
@@ -96,7 +96,7 @@ export function SlideshowMetadataOverlay({
     const { signal } = controller;
     const fetchMeta = async () => {
       try {
-        const data = await DaylightAPI(`/api/v1/info/${encodeURIComponent(mediaId)}`, {}, 'GET', { signal });
+        const data = await DaysideAPI(`/api/v1/info/${encodeURIComponent(mediaId)}`, {}, 'GET', { signal });
         if (signal.aborted) return;
         const meta = data.metadata || {};
         setFetched({

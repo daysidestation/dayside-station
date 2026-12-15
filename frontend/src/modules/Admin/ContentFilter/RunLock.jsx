@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Button, Progress, Text } from '@mantine/core';
 import { IconLock } from '@tabler/icons-react';
-import { DaylightAPI } from '../../../lib/api.mjs';
+import { DaysideAPI } from '../../../lib/api.mjs';
 import { createAppLogger } from '../../../lib/ui/index.js';
 import { elapsedText, formatEta, measureEta, runPhases } from './runProgress.js';
 
@@ -43,7 +43,7 @@ export function RunLock({ ratingKey, job, onChanged = () => {} }) {
   const stop = async () => {
     setPending(true); setNotice(null);
     logger.info('content_filter.review.run_lock_stop', { rk: ratingKey, runId: job.id });
-    try { await DaylightAPI(`${API}/${encodeURIComponent(ratingKey)}/jobs/${encodeURIComponent(job.id)}/cancel`, {}, 'POST'); onChanged(); } catch (err) {
+    try { await DaysideAPI(`${API}/${encodeURIComponent(ratingKey)}/jobs/${encodeURIComponent(job.id)}/cancel`, {}, 'POST'); onChanged(); } catch (err) {
       logger.warn('content_filter.review.run_lock_stop_failed', { rk: ratingKey, runId: job.id, error: err.message });
       setNotice(err.message || 'The run did not stop.');
     } finally { setPending(false); setConfirm(false); }

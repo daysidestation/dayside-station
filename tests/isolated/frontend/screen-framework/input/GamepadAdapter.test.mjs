@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 import { GamepadAdapter } from '../../../../../__capabilities/screen-host/browser/input/adapters/GamepadAdapter.js';
 

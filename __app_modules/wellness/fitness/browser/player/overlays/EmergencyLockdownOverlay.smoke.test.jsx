@@ -2,9 +2,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, cleanup } from '@testing-library/react';
 
 vi.mock('@/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn().mockResolvedValue({ locked: false }),
-  DaylightMediaPath: (p) => p,
-  DaylightImagePath: (p) => p
+  DaysideAPI: vi.fn().mockResolvedValue({ locked: false }),
+  DaysideMediaPath: (p) => p,
+  DaysideImagePath: (p) => p
 }));
 vi.mock('@/services/WebSocketService.js', () => ({
   wsService: { subscribe: vi.fn(() => () => {}) }

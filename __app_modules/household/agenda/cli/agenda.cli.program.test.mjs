@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { runAgendaCli } from './agenda.cli.mjs';
 
-const env = { DAYLIGHT_AGENDA_TOKEN: 'token-1' };
+const env = { DAYSIDE_AGENDA_TOKEN: 'token-1' };
 const server = 'http://agenda.invalid';
 let dir;
 let calls;

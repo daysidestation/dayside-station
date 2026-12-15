@@ -10,7 +10,7 @@
 //                                    [--from-overlay --source-project <id>]
 //        (needs INFISICAL_* for an identity that can write; create-only unless --overwrite)
 //
-// Data folder: /usr/src/app/data in the container, else $DAYLIGHT_BASE_PATH/data.
+// Data folder: /usr/src/app/data in the container, else $DAYSIDE_BASE_PATH/data.
 
 import path from 'node:path';
 import { existsSync } from 'node:fs';
@@ -28,8 +28,8 @@ import { lookupSecret } from './secrets/getCommand.mjs';
 
 function dataDir() {
   if (existsSync('/.dockerenv')) return '/usr/src/app/data';
-  if (!process.env.DAYLIGHT_BASE_PATH) throw new Error('Set DAYLIGHT_BASE_PATH to the directory holding data/');
-  return path.join(process.env.DAYLIGHT_BASE_PATH, 'data');
+  if (!process.env.DAYSIDE_BASE_PATH) throw new Error('Set DAYSIDE_BASE_PATH to the directory holding data/');
+  return path.join(process.env.DAYSIDE_BASE_PATH, 'data');
 }
 
 function systemConfig(dir) {

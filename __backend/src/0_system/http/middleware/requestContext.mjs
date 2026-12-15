@@ -1,6 +1,6 @@
 /**
  * withRequestContext — run a router (or any handler) inside a request
- * context holding the caller's User-Agent and `X-Daylight-Device` header
+ * context holding the caller's User-Agent and `X-Dayside-Device` header
  * (see #system/runtime/requestContext.mjs).
  *
  * Wraps rather than `app.use`s so only the routers that need it pay for it.
@@ -20,7 +20,7 @@ const header = (req, name) => {
 export function withRequestContext(handler) {
   return function requestContextHandler(req, res, next) {
     return runWithRequestContext(
-      { userAgent: header(req, 'User-Agent'), device: header(req, 'X-Daylight-Device') },
+      { userAgent: header(req, 'User-Agent'), device: header(req, 'X-Dayside-Device') },
       () => handler(req, res, next),
     );
   };

@@ -6,7 +6,7 @@ import Paper from './Paper.jsx';
 import { deliverOutcome } from './paperModel.js';
 
 const { apiMock } = vi.hoisted(() => ({ apiMock: vi.fn() }));
-vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: (...args) => apiMock(...args) }));
+vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: (...args) => apiMock(...args) }));
 vi.mock('../feedToasts.jsx', () => ({ showFeedToast: vi.fn() }));
 
 const BASE = '/api/v1/newsreporter/office-paper';

@@ -7,7 +7,7 @@ vi.mock("../logging/Logger.js", () => {
   const child = () => ({ debug: log('debug'), info: log('info'), warn: log('warn'), error: log('error') });
   return { default: () => ({ child }) };
 });
-import { DaylightMediaPath } from "../api.mjs";
+import { DaysideMediaPath } from "../api.mjs";
 import { playCoinCue, installCoinCueUnlock, __resetCoinCueForTest } from './coinCeremonyAudio.js';
 
 class FakeAudio {
@@ -22,7 +22,7 @@ afterEach(() => { vi.unstubAllGlobals(); });
 describe('playCoinCue', () => {
   it('plays the configured file from the media mount, scaled by the screen master', () => {
     expect(playCoinCue({ sound: 'school/_ux/coin.mp3', volume: 0.8 })).toBe(true);
-    expect(FakeAudio.last.src).toBe(DaylightMediaPath('/media/school/_ux/coin.mp3'));
+    expect(FakeAudio.last.src).toBe(DaysideMediaPath('/media/school/_ux/coin.mp3'));
     expect(FakeAudio.last.src).toContain('/api/v1/proxy/media/school/_ux/coin.mp3');
     expect(FakeAudio.last.volume).toBeCloseTo(0.4);
     expect(FakeAudio.last.plays).toBe(1);
@@ -59,7 +59,7 @@ describe('installCoinCueUnlock', () => {
     installCoinCueUnlock(target, { sound: 'school/_ux/coin.mp3' });
     target.dispatchEvent(new Event('click'));
     expect(order.slice(-2)).toEqual(['src', 'play']);
-    expect(FakeAudio.last.src).toBe(DaylightMediaPath('/media/school/_ux/coin.mp3'));
+    expect(FakeAudio.last.src).toBe(DaysideMediaPath('/media/school/_ux/coin.mp3'));
   });
   it('repeated installs share one listener set', () => {
     const target = new EventTarget();

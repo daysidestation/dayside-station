@@ -3,7 +3,7 @@ import { MantineProvider } from "@mantine/core";
 import React, { useState, useCallback, useEffect, useRef } from "react";
 import { useWebSocketSubscription } from "../../../../frontend/src/hooks/useWebSocket.js";
 import { getChildLogger } from '@/lib/logging/singleton.js';
-import { DaylightAPI, DaylightMediaPath } from '@/lib/api.mjs';
+import { DaysideAPI, DaysideMediaPath } from '@/lib/api.mjs';
 import { useApiResource } from '../../../../frontend/src/lib/hooks/useApiResource.js';
 import { ErrorState, LoadingState } from '@/lib/ui/index.js';
 import { isToday, format } from 'date-fns';
@@ -22,11 +22,11 @@ const logger = getChildLogger('gratitude');
  * Get avatar URL for a user
  */
 const getAvatarSrc = (userId) => {
-  return DaylightMediaPath(`/static/img/users/${userId || 'user'}`);
+  return DaysideMediaPath(`/static/img/users/${userId || 'user'}`);
 };
 
 const getFallbackAvatarSrc = () => {
-  return DaylightMediaPath('/static/img/users/user');
+  return DaysideMediaPath('/static/img/users/user');
 };
 
 /**
@@ -395,7 +395,7 @@ function GratitudeApp({
     }));
   }, []);
   const persistProvisionalSelection = useCallback(async (itemCategory, provisionalId, userId, option) => {
-    const response = await DaylightAPI(`/api/v1/gratitude/selections/${itemCategory}`, {
+    const response = await DaysideAPI(`/api/v1/gratitude/selections/${itemCategory}`, {
       userId,
       item: { id: option.id, text: option.text },
     }, 'POST');
@@ -460,7 +460,7 @@ function GratitudeApp({
       const controller = new AbortController();
       legacySelectionControllers.current.add(controller);
       try {
-        const response = await DaylightAPI(
+        const response = await DaysideAPI(
           `/api/v1/gratitude/selections/${itemCategory}`,
           undefined,
           'GET',
@@ -639,7 +639,7 @@ function GratitudeApp({
         
         // Persist to backend (only for first-time discards)
         try {
-          await DaylightAPI(`/api/v1/gratitude/discarded/${category}`, { item }, 'POST');
+          await DaysideAPI(`/api/v1/gratitude/discarded/${category}`, { item }, 'POST');
         } catch (err) {
           logger.error('gratitude.dismiss.failed', { error: err.message });
         }
@@ -697,7 +697,7 @@ function GratitudeApp({
       
       // Persist removal to backend
       try {
-        await DaylightAPI(`/api/v1/gratitude/selections/${category}/${selection.id}`, {}, 'DELETE');
+        await DaysideAPI(`/api/v1/gratitude/selections/${category}/${selection.id}`, {}, 'DELETE');
       } catch (err) {
         logger.error('gratitude.remove.failed', { error: err.message });
       }

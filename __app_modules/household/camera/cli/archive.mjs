@@ -70,17 +70,17 @@ const loadConfig = async (p) => yaml.load(await readFile(p ?? path.join(HERE, 'c
 
 /**
  * `data/` is a bind mount, not part of the repo — on this host the real tree
- * lives at DAYLIGHT_BASE_PATH. Resolving against the repo root finds nothing.
+ * lives at DAYSIDE_BASE_PATH. Resolving against the repo root finds nothing.
  */
 function resolveDataPath(relative) {
-  if (!process.env.DAYLIGHT_BASE_PATH && typeof process.loadEnvFile === 'function') {
+  if (!process.env.DAYSIDE_BASE_PATH && typeof process.loadEnvFile === 'function') {
     try {
       process.loadEnvFile(path.join(REPO_ROOT, '.env'));
     } catch {
       /* no .env — fall back to repo-relative */
     }
   }
-  const base = process.env.DAYLIGHT_BASE_PATH;
+  const base = process.env.DAYSIDE_BASE_PATH;
   return base ? path.resolve(base, relative) : path.resolve(REPO_ROOT, relative);
 }
 
@@ -91,7 +91,7 @@ async function loadAuth(config) {
     raw = await readFile(file, 'utf8');
   } catch (err) {
     if (err.code === 'ENOENT') {
-      throw new Error(`Reolink credentials not found at ${file}. Set DAYLIGHT_BASE_PATH (see .env).`);
+      throw new Error(`Reolink credentials not found at ${file}. Set DAYSIDE_BASE_PATH (see .env).`);
     }
     if (err.code === 'EACCES') {
       throw new Error(`Cannot read ${file} — run as a user with access to the data volume.`);
@@ -150,7 +150,7 @@ function resolveDays(opts, config) {
  * Resolve a storage path.
  *
  * Relative paths resolve against the DATA VOLUME, not the repo — `media/` is a
- * bind mount that lives at DAYLIGHT_BASE_PATH on this host. Resolving against
+ * bind mount that lives at DAYSIDE_BASE_PATH on this host. Resolving against
  * the repo root would quietly write tens of GB of archive into the working
  * tree, which is both wrong and easy not to notice until git status explodes.
  */

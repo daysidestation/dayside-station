@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import { DEFAULT_QUALITY_LADDER, normalizeQualityLadder } from '../../../../../shared/contracts/media/qualityLadder.mjs';
 
 const DEFAULT = { preempt_seconds: 15, displace_to_queue: false };
@@ -10,7 +10,7 @@ let request;
 // A player can unmount while another one is starting. The request and its
 // fallback belong to the page so both players use the same answer.
 function readPlayerConfig() {
-  request ??= DaylightAPI('api/v1/config/player').then(data => {
+  request ??= DaysideAPI('api/v1/config/player').then(data => {
     cached = {
       onDeck: data?.on_deck || DEFAULT,
       // The automatic quality ladder; off unless the household turned it on.

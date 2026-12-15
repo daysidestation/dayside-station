@@ -5,7 +5,7 @@
  * trace formatter can stay pure and be tested against clean fixtures.
  */
 
-export const DEFAULT_LOGSTORE = process.env.DAYLIGHT_LOGSTORE || 'http://localhost:9428';
+export const DEFAULT_LOGSTORE = process.env.DAYSIDE_LOGSTORE || 'http://localhost:9428';
 export const LOG_QUERY_LIMIT = 5000;
 
 /** UTC today as YYYY-MM-DD — a trace window's default day. */

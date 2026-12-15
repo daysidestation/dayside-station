@@ -404,18 +404,18 @@ describe('schoolApi device header', () => {
   afterEach(() => setSchoolDeviceId(null));
   const headersOf = (call) => call[1].headers;
 
-  it('carries X-Daylight-Device on a POST and a GET when a device is set', async () => {
+  it('carries X-Dayside-Device on a POST and a GET when a device is set', async () => {
     global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({}) }));
     setSchoolDeviceId('portal');
     await schoolApi.banks();
     await schoolApi.selfServiceResolve('1', 'portal');
     expect(global.fetch.mock.calls).toHaveLength(2);
-    for (const c of global.fetch.mock.calls) expect(headersOf(c)['X-Daylight-Device']).toBe('portal');
+    for (const c of global.fetch.mock.calls) expect(headersOf(c)['X-Dayside-Device']).toBe('portal');
   });
 
   it('sends no header without a device', async () => {
     global.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({}) }));
     await schoolApi.banks();
-    expect(headersOf(global.fetch.mock.calls[0])['X-Daylight-Device']).toBeUndefined();
+    expect(headersOf(global.fetch.mock.calls[0])['X-Dayside-Device']).toBeUndefined();
   });
 });

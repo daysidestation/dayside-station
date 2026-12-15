@@ -1,7 +1,7 @@
 /**
  * Map a "crossed into the Fire zone" event to a FitnessToast payload. Pure —
  * the fireball URL is injected by the caller (FitnessContext resolves it through
- * DaylightMediaPath, exactly as the ring celebration resolves its icon).
+ * DaysideMediaPath, exactly as the ring celebration resolves its icon).
  *
  * This toast is deliberately FRAMELESS: no card, no border, no shadow. It is the
  * one moment that belongs to a single person mid-workout, and it reads as the

@@ -132,7 +132,7 @@ it.runIf(process.platform==='linux')('previews without data writes, then uses ac
       write: true,
       importWrites: true,
       operator_uid: process.getuid(),
-      writer_env: process.env.DAYLIGHT_ENV || 'docker',
+      writer_env: process.env.DAYSIDE_ENV || 'docker',
       writer_host: os.hostname()
     },
     rootForUser,

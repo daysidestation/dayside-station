@@ -9,7 +9,7 @@ describe('WebSocketContentAdapter', () => {
   beforeEach(() => {
     wsBus = { broadcast: vi.fn().mockResolvedValue(undefined), getSubscribers: vi.fn().mockReturnValue([]) };
     adapter = new WebSocketContentAdapter(
-      { topic: 'office', deviceId: 'office-tv', daylightHost: 'http://localhost:3111' },
+      { topic: 'office', deviceId: 'office-tv', daysideHost: 'http://localhost:3111' },
       { wsBus, logger: { info: vi.fn(), error: vi.fn() } }
     );
   });

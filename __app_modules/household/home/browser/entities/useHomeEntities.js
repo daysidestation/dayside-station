@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useVisibleRefresh } from '@/lib/hooks/useVisibleRefresh.js';
 import { invalidateApiResources, useApiResource } from '@/lib/hooks/useApiResource.js';
-import { DaylightAPI } from '@/lib/api.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
 import { createSettle } from '@shared-contracts/intent/settle.mjs';
 import { createSerializer } from '@shared-contracts/intent/serialize.mjs';
 import { deviceWords } from '@shared-contracts/intent/deviceWords.mjs';
@@ -106,7 +106,7 @@ export function useHomeEntities({ active = true, refreshMs = REFRESH_MS } = {}) 
     let sentAt;
     const result = await serializerFor(id).send(() => {
       sentAt = Date.now();
-      return DaylightAPI('api/v1/home-dashboard/toggle', { entityId: id, desiredState: target }, 'POST');
+      return DaysideAPI('api/v1/home-dashboard/toggle', { entityId: id, desiredState: target }, 'POST');
     }, { entityId: id, target });
     try {
       if (result.outcome === 'sent') { settle.accepted(token, sentAt); return true; }

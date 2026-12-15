@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useSyncExternalStore } from 'react';
-import { DaylightAPI } from '../../../lib/api.mjs';
+import { DaysideAPI } from '../../../lib/api.mjs';
 import { getToken, subscribeToken } from '../../../lib/auth.js';
 import { apiResourceReadToken, invalidateApiResources, nextApiResourceEvent } from '../../../lib/hooks/useApiResource.js';
 import { createAppLogger } from '../../../lib/ui/index.js';
@@ -61,7 +61,7 @@ export function useFilmApproval({ ratingKey, owner, data, error, reload, activeV
     publish(entry, { action, phase: 'writing' });
     try {
       const method = action === 'approve' ? 'POST' : 'DELETE';
-      await DaylightAPI(`${path}/signoff`, {}, method);
+      await DaysideAPI(`${path}/signoff`, {}, method);
       logger.info('signoff.action', { ratingKey, action });
     } catch (failure) {
       logger.warn('signoff.action_failed', { ratingKey, action, error: failure.message });

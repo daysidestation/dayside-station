@@ -1,12 +1,12 @@
 /**
  * Feed scroll diagnostic logger.
  *
- * Uses the DaylightStation logging framework with a child logger
+ * Uses the DaysideStation logging framework with a child logger
  * scoped to the feed-scroll component. Events are emitted at debug
  * level with structured data and routed through all configured
  * transports (console, WebSocket).
  *
- * Enable debug output:  window.DAYLIGHT_LOG_LEVEL = 'debug'
+ * Enable debug output:  window.DAYSIDE_LOG_LEVEL = 'debug'
  *                    or configure({ level: 'debug' })
  *
  * Categories: scroll, image, player, dismiss, detail, nav, assembly,

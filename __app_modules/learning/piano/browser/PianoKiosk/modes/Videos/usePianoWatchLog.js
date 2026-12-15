@@ -1,6 +1,6 @@
 // usePianoWatchLog.js
 import { useCallback, useEffect, useRef } from 'react';
-import { DaylightAPI } from '../../../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../../../frontend/src/lib/api.mjs';
 import getLogger from '../../../../../../../frontend/src/lib/logging/Logger.js';
 import { buildWatchLogPayload } from './watchLog.js';
 import { isAtTail } from './lectureMeta.js';
@@ -80,7 +80,7 @@ export default function usePianoWatchLog({ mediaEl, contentId, title, resumeSeco
       course: extrasRef.current.course,
       collection: extrasRef.current.collection,
     });
-    return DaylightAPI('api/v1/play/log', payload)
+    return DaysideAPI('api/v1/play/log', payload)
       .then((res) => {
         logger.current.debug('piano.video.log-ok', { reason, seconds: payload.seconds });
         const credit = res?.userProgress?.credit ?? null;

@@ -96,7 +96,7 @@ export function useScoreTelemetry({ id, tickMs = 100 }) {
       stalls.current += 1;
       // debug, not warn: on a genuinely bad run this fires per tick. The count
       // lives in score.playback.stats; turn these on with
-      // window.DAYLIGHT_LOG_LEVEL='debug' when investigating.
+      // window.DAYSIDE_LOG_LEVEL='debug' when investigating.
       logger.debug('score.playback.stall', {
         step: ev.step ?? ev.index,
         driftMs: Math.round(driftMs), gapMs: Math.round(gapMs),

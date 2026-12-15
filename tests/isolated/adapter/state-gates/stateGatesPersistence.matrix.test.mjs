@@ -23,7 +23,7 @@ function memoryEngine(options = {}) {
 // undefined keys and turns NaN into null, where YAML used to throw.
 async function expectDiskMatchesMemory(engine, files, householdId = 'home') {
   const disk = JSON.parse(files.get(`/virtual/${householdId}/current.json`));
-  expect(disk.schema).toBe('daylight.state-gates-state/v2');
+  expect(disk.schema).toBe('dayside.state-gates-state/v2');
   expect(disk.projection).toStrictEqual(await engine.loadProjection(householdId));
 }
 
@@ -77,7 +77,7 @@ describe('State Gates durable-state verification matrix', () => {
     });
     expect(page.events).toHaveLength(4);
     expect(new Set(page.events.map(item => item.householdRevision))).toEqual(new Set([1, 2]));
-    expect(page.events.every(item => item.schema === 'daylight.state-gates-event/v1')).toBe(true);
+    expect(page.events.every(item => item.schema === 'dayside.state-gates-event/v1')).toBe(true);
   });
 
   it('compacts only complete published batches and expires older cursors', async () => {

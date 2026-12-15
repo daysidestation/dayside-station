@@ -3,7 +3,7 @@ import { choosePushTransport } from '#domains/notification/services/PushRoute.mj
 import { NotificationAction } from '#domains/notification/value-objects/NotificationAction.mjs';
 
 /**
- * The `push` channel: the DaylightStation Android app when one of the
+ * The `push` channel: the DaysideStation Android app when one of the
  * recipient's devices is connected and fresh (by its own hello interval) and
  * acknowledges, otherwise the Home Assistant companion app. Exactly one
  * transport shows a notification: the Android adapter cancels on its devices

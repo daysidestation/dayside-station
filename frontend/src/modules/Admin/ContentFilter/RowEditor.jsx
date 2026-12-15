@@ -1,7 +1,7 @@
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { Button, Menu, Popover, SegmentedControl, Select, Text, TextInput, UnstyledButton } from '@mantine/core';
 import { IconChevronDown } from '@tabler/icons-react';
-import { DaylightAPI } from '../../../lib/api.mjs';
+import { DaysideAPI } from '../../../lib/api.mjs';
 import { createAppLogger } from '../../../lib/ui/index.js';
 import { queueWrite } from './effectHolds.js';
 import { effectChip, previewStore } from '../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs';
@@ -165,7 +165,7 @@ export function RowEditor({ ratingKey, row, onChanged = () => {}, busyText = nul
   const act = async (key, calls, done, onRefused) => {
     setPending(key); setNotice(null);
     try {
-      await queueWrite(ratingKey, async () => { for (const [path, body, method] of calls) await DaylightAPI(path, body, method); });
+      await queueWrite(ratingKey, async () => { for (const [path, body, method] of calls) await DaysideAPI(path, body, method); });
       logger.info('review.action', { ratingKey, row: row.id, key });
       if (done) setNotice(done);
       onChanged();
@@ -199,7 +199,7 @@ export function RowEditor({ ratingKey, row, onChanged = () => {}, busyText = nul
     levelWrites.current += 1;
     levelChain.current = levelChain.current.then(async () => {
       try {
-        await DaylightAPI(`${base}/cues/${encodeURIComponent(id)}`, { bleepLevel: value }, 'PUT');
+        await DaysideAPI(`${base}/cues/${encodeURIComponent(id)}`, { bleepLevel: value }, 'PUT');
         cueLevelSaved.current = value;
         logger.info('content_filter.review.cue_bleep_level', { rk: ratingKey, rowId: row.id, value });
       } catch (err) {

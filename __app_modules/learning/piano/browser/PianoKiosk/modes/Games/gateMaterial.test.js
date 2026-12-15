@@ -13,7 +13,7 @@ vi.mock('../Exercises/pianoLearningApi.js', () => ({
 // the same file, and the two would drift.
 vi.mock('../../../../../../../frontend/src/lib/api.mjs', async (importOriginal) => ({
   ...(await importOriginal()),
-  DaylightAPIText: h.text,
+  DaysideAPIText: h.text,
 }));
 
 const {

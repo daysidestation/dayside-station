@@ -1,7 +1,7 @@
 import React, {
   createContext, useCallback, useEffect, useMemo, useRef, useState,
 } from 'react';
-import { DaylightMediaPath } from '@/lib/api.mjs';
+import { DaysideMediaPath } from '@/lib/api.mjs';
 import getLogger from '@/lib/logging/Logger.js';
 import { useFitnessSelector, shallowEqualSelection } from "../context/FitnessContext.jsx";
 import { wsService } from '@/services/WebSocketService.js';
@@ -125,7 +125,7 @@ export function IdentityProvider({ children }) {
       return userId && keys.includes(String(userId).toLowerCase());
     });
     const name = match?.displayName || match?.name || match?.title || userId || null;
-    const avatarSrc = userId ? DaylightMediaPath(`/static/img/users/${userId}`) : null;
+    const avatarSrc = userId ? DaysideMediaPath(`/static/img/users/${userId}`) : null;
     return { userId: userId || null, name, avatarSrc };
   }, []);
 

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Alert, Text } from '@mantine/core';
 import MenuGridSkeleton, { MenuGridSkeletonCards } from './MenuGridSkeleton.jsx';
-import { DaylightAPI, normalizeImageUrl } from '@/lib/api.mjs';
+import { DaysideAPI, normalizeImageUrl } from '@/lib/api.mjs';
 import FitnessModuleMenu from "./FitnessModuleMenu.jsx";
 import "./FitnessMenu.scss";
 
@@ -145,7 +145,7 @@ const FitnessMenu = ({ activeCollection, onContentSelect, setFitnessPlayQueue })
   // fetch start (debug removed)
         
         // First get the fitness config to get the collections
-        const configResponse = await DaylightAPI('/api/v1/fitness');
+        const configResponse = await DaysideAPI('/api/v1/fitness');
   // config response (debug removed)
         setFitnessConfig(configResponse.fitness || configResponse);
         // Defer show loading to the effect below
@@ -202,7 +202,7 @@ const FitnessMenu = ({ activeCollection, onContentSelect, setFitnessPlayQueue })
 
         const listResponses = await Promise.all(idsToFetch.map(async (collectionId) => {
           try {
-            const response = await DaylightAPI(`/api/v1/list/plex/${collectionId}`);
+            const response = await DaysideAPI(`/api/v1/list/plex/${collectionId}`);
             return Array.isArray(response?.items) ? response.items : [];
           } catch (apiErr) {
             console.error(`🎬 ERROR: Error loading shows for collection ${collectionId}:`, apiErr);

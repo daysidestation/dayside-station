@@ -13,7 +13,7 @@ vi.mock("../../../../../../../frontend/src/modules/VoiceCapture/useMediaRecorder
   useMediaRecorderCapture: () => recorder, default: () => recorder,
 }));
 const api = vi.fn();
-vi.mock("../../../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: (...a) => api(...a) }));
+vi.mock("../../../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...a) => api(...a) }));
 
 import { TriageSessionView } from "./TriageSessionView.jsx";
 

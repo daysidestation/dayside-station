@@ -16,7 +16,7 @@ const noLog = () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.f
 
 /** The household policy the approvals docs give, cut to what piano.games reads. */
 const policy = () => ({
-  schema: 'daylight.state-gates-policy/v1', policy_revision: 9,
+  schema: 'dayside.state-gates-policy/v1', policy_revision: 9,
   publishers: { school: { description: 'School' }, approvals: { description: 'Parent approvals' } },
   subject_sets: {},
   claim_types: {

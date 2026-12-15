@@ -17,8 +17,8 @@ const coerceBoolean = (value) => {
 
 const readWindow = (key, fallback = undefined) => (typeof window !== 'undefined' && key in window ? window[key] : fallback);
 
-const defaultLevel = () => readWindow('DAYLIGHT_LOG_LEVEL', 'info');
-const defaultTopic = () => readWindow('DAYLIGHT_LOG_TOPIC', 'logging');
+const defaultLevel = () => readWindow('DAYSIDE_LOG_LEVEL', 'info');
+const defaultTopic = () => readWindow('DAYSIDE_LOG_TOPIC', 'logging');
 
 const buildTransports = (opts = {}) => {
   const transports = [];
@@ -54,7 +54,7 @@ const noopLogger = () => ({
 const resolveOptions = (overrides = {}) => ({
   name: 'frontend',
   level: overrides.level || cachedOptions.level || defaultLevel(),
-  context: { app: 'daylight-frontend', ...(cachedOptions.context || {}), ...(overrides.context || {}) },
+  context: { app: 'dayside-frontend', ...(cachedOptions.context || {}), ...(overrides.context || {}) },
   sampling: overrides.sampling || cachedOptions.sampling,
   transports: overrides.transports || cachedOptions.transports,
   formatter: overrides.formatter || cachedOptions.formatter,
@@ -65,15 +65,15 @@ const resolveOptions = (overrides = {}) => ({
   wsMaxQueue: overrides.wsMaxQueue || overrides.websocketMaxQueue || cachedOptions.wsMaxQueue || cachedOptions.websocketMaxQueue
 });
 
-const isDisabled = (opts = {}) => coerceBoolean(opts.disabled ?? cachedOptions.disabled ?? readWindow('DAYLIGHT_LOGGER_DISABLED')) === true;
+const isDisabled = (opts = {}) => coerceBoolean(opts.disabled ?? cachedOptions.disabled ?? readWindow('DAYSIDE_LOGGER_DISABLED')) === true;
 
-export const configureDaylightLogger = (options = {}) => {
+export const configureDaysideLogger = (options = {}) => {
   cachedOptions = { ...cachedOptions, ...options };
   singleton = null;
-  return getDaylightLogger();
+  return getDaysideLogger();
 };
 
-export const getDaylightLogger = (overrides = {}) => {
+export const getDaysideLogger = (overrides = {}) => {
   if (singleton && !Object.keys(overrides || {}).length) {
     return singleton;
   }
@@ -94,6 +94,6 @@ export const getDaylightLogger = (overrides = {}) => {
   return singleton;
 };
 
-export const getChildLogger = (context = {}) => getDaylightLogger().child(context);
+export const getChildLogger = (context = {}) => getDaysideLogger().child(context);
 
-export default getDaylightLogger;
+export default getDaysideLogger;

@@ -13,7 +13,7 @@ import { usePerfMonitor } from "./hooks/usePerfMonitor.js";
 import { useMasonryVirtualWindow, useVirtualFeedWindow } from "./hooks/useVirtualFeedWindow.js";
 import { applySessionBudget, buildScrollFilterSearch, getScrollSourceOptions } from "./scrollProductControls.js";
 import FeedAssemblyOverlay from "./FeedAssemblyOverlay.jsx";
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { feedLog } from "./feedLog.js";
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 import { useFeedWorkspace } from "../FeedWorkspaceContext.jsx";
@@ -320,24 +320,24 @@ export default function Scroll() {
       let result;
       if (append) {
         if (!requestedSession) throw new Error('Scroll session is unavailable');
-        result = await DaylightAPI(`${scrollSessionPath(requestedSession)}?${params}`, {}, 'GET', { signal: controller.signal });
+        result = await DaysideAPI(`${scrollSessionPath(requestedSession)}?${params}`, {}, 'GET', { signal: controller.signal });
       } else if (requestedSession) {
         const resumeParams = new URLSearchParams(params);
         resumeParams.set('resume', '1');
         try {
-          result = await DaylightAPI(`${scrollSessionPath(requestedSession)}?${resumeParams}`, {}, 'GET', { signal: controller.signal });
+          result = await DaysideAPI(`${scrollSessionPath(requestedSession)}?${resumeParams}`, {}, 'GET', { signal: controller.signal });
         } catch (resumeError) {
           if (controller.signal.aborted) throw resumeError;
           if (!String(resumeError.message).startsWith('HTTP 404:')) throw resumeError;
           storedSessionId.clear();
-          result = await DaylightAPI(scrollSessions, {
+          result = await DaysideAPI(scrollSessions, {
             focus: focusSource || null,
             filter: filterParam || null,
             limit: effectiveBudget > 0 ? Math.min(15, effectiveBudget) : undefined,
           }, 'POST', { signal: controller.signal });
         }
       } else {
-        result = await DaylightAPI(scrollSessions, {
+        result = await DaysideAPI(scrollSessions, {
           focus: focusSource || null,
           filter: filterParam || null,
           limit: effectiveBudget > 0 ? Math.min(15, effectiveBudget) : undefined,
@@ -421,7 +421,7 @@ export default function Scroll() {
     if (focusSource) params.set('focus', focusSource);
     try {
       // Resume reads the session's existing rows without advancing its cursor.
-      const result = await DaylightAPI(`${scrollSessionPath(sessionId)}?${params}`, {}, 'GET', { signal });
+      const result = await DaysideAPI(`${scrollSessionPath(sessionId)}?${params}`, {}, 'GET', { signal });
       if (!isCurrent()) return;
       const byId = new Map((result.items || []).map(item => [item.id, item.state]));
       setItems(current => applyPendingMutations(current.map(item => {
@@ -658,7 +658,7 @@ export default function Scroll() {
       }
 
       const detailStart = performance.now();
-      return DaylightAPI(`/api/v1/feed/detail/${encodeURIComponent(item.id)}?${params}`, {}, 'GET', { signal })
+      return DaysideAPI(`/api/v1/feed/detail/${encodeURIComponent(item.id)}?${params}`, {}, 'GET', { signal })
         .then(result => {
           if (!isCurrent()) return;
           feedLog.timing('detail-sections', { durationMs: Math.round(performance.now() - detailStart), id: fullId, sectionCount: result.sections?.length || 0 });
@@ -683,7 +683,7 @@ export default function Scroll() {
       feedLog.detail('open (deep link)', { slug: urlSlug, fullId });
 
       const detailStart = performance.now();
-      return DaylightAPI(`/api/v1/feed/items/${urlSlug}`, {}, 'GET', { signal })
+      return DaysideAPI(`/api/v1/feed/items/${urlSlug}`, {}, 'GET', { signal })
         .then(result => {
           if (!isCurrent()) return;
           feedLog.timing('deeplink-fetch', { durationMs: Math.round(performance.now() - detailStart), slug: urlSlug, hasItem: !!result.item, sectionCount: result.sections?.length || 0 });

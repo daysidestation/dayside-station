@@ -5,7 +5,7 @@ const cue = vi.fn();
 vi.mock('./ringCelebrationAudio.js', () => ({ playRingCelebrationCue: (...a) => cue(...a) }));
 const logSpy = { info: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn() };
 vi.mock('@/lib/logging/Logger.js', () => ({ default: () => ({ child: () => logSpy }) }));
-vi.mock('@/lib/api.mjs', () => ({ DaylightMediaPath: (p) => p }));
+vi.mock('@/lib/api.mjs', () => ({ DaysideMediaPath: (p) => p }));
 
 import WorkoutCoinCeremony, { ceremonyDurationMs } from './WorkoutCoinCeremony.jsx';
 

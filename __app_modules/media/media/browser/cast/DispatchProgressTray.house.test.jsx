@@ -9,7 +9,7 @@ const { push, retry, removeDispatch, sendElsewhere, stopAttempt, skipLocal } = v
 }));
 const outcomes = new Map();
 const DEVICES = [
-  { id: 'livingroom-tv', name: 'Living Room TV', type: 'shield-tv', content_control: { provider: 'daylight-android' } },
+  { id: 'livingroom-tv', name: 'Living Room TV', type: 'shield-tv', content_control: { provider: 'dayside-android' } },
   { id: 'kitchen-speaker', name: 'Kitchen Speaker', type: 'speaker', content_control: { type: 'hub' } },
   { id: 'office-tv', name: 'Office TV', type: 'linux-pc', content_control: { type: 'websocket' } },
   { id: 'browser:phone', name: 'Phone', type: 'browser' },

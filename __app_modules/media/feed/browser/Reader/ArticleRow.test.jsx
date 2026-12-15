@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, test, vi } from 'vitest';
 import ArticleRow from "./ArticleRow.jsx";
 
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: vi.fn().mockResolvedValue({ annotations: [] }) }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: vi.fn().mockResolvedValue({ annotations: [] }) }));
 
 describe('ArticleRow', () => {
   test('exposes expansion and reversible state actions as semantic controls', () => {

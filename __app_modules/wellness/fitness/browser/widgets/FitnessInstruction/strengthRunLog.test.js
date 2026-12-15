@@ -1,11 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
 
-// The module reads DaylightAPI as a DEFAULT for its `api` seam, and every test
+// The module reads DaysideAPI as a DEFAULT for its `api` seam, and every test
 // below injects its own. The mock exists so importing the module does not drag in
 // the real fetch client (and so a test that forgets to inject fails loudly with
 // "no api injected" rather than quietly hitting the network).
 vi.mock('@/lib/api.mjs', () => ({
-  DaylightAPI: () => { throw new Error('no api injected'); }
+  DaysideAPI: () => { throw new Error('no api injected'); }
 }));
 
 import {
@@ -21,7 +21,7 @@ import {
   strengthPath
 } from "./strengthRunLog.js";
 
-/** A DaylightAPI-shaped throw: status line + the JSON body on the end. */
+/** A DaysideAPI-shaped throw: status line + the JSON body on the end. */
 const httpError = (status, statusText, body) =>
   new Error(`HTTP ${status}: ${statusText} - ${JSON.stringify(body)}`);
 

@@ -506,7 +506,7 @@ function buildSchoolApi(transport, legacy = false) {
   // (__backend/src/4_api/v1/routers/mediaLesson.mjs, mounted at .../school/lesson)
   //
   // These four back a HARD gate, which is why they live here on the
-  // status-aware client rather than on DaylightAPI. `410 Gone` is the status
+  // status-aware client rather than on DaysideAPI. `410 Gone` is the status
   // that matters: it means the server no longer has that session, so the child
   // is not paused waiting for a question — the lesson is over. It is passed
   // THROUGH untouched, exactly like every other status. Normalizing it here

@@ -1,5 +1,5 @@
 import React from 'react';
-import { DaylightMediaPath } from '@/lib/api.mjs';
+import { DaysideMediaPath } from '@/lib/api.mjs';
 
 // Per-rider episode history: the avatar used across the show screen and the
 // stack on a grid tile's "done" chip. Data shaping (who is credited) lives in
@@ -10,14 +10,14 @@ const FALLBACK_AVATAR = '/static/img/users/user';
 export const RiderAvatar = ({ rider, className = '' }) => (
   <img
     className={`episode-rider-avatar ${className}`.trim()}
-    src={DaylightMediaPath(`/static/img/users/${rider.id}`)}
+    src={DaysideMediaPath(`/static/img/users/${rider.id}`)}
     alt=""
     title={rider.displayName || rider.id}
     onError={(event) => {
       const img = event.currentTarget;
       if (img.dataset.fallback) return;
       img.dataset.fallback = '1';
-      img.src = DaylightMediaPath(FALLBACK_AVATAR);
+      img.src = DaysideMediaPath(FALLBACK_AVATAR);
     }}
   />
 );

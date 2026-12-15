@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DaylightAPI } from '../../../lib/api.mjs';
+import { DaysideAPI } from '../../../lib/api.mjs';
 import { isDirty, leavesOf, setSpan, setFields } from './segmentTree.js';
 
 export const SEGMENTS_API = 'api/v1/admin/content/segments';
@@ -88,7 +88,7 @@ const LOCAL_UNDO_MAX = 100;
  * which a later `redo()` puts back. Local steps are dropped at each save, because a save renumbers
  * the segments and an older tree's positions would no longer match the file.
  */
-export function useSegmentRecording(folder, file, { api = DaylightAPI, autosave = false, canSave = null } = {}) {
+export function useSegmentRecording(folder, file, { api = DaysideAPI, autosave = false, canSave = null } = {}) {
   const EMPTY = { status: 'loading', error: null, data: null, saved: null, root: null };
   const [state, setState] = useState(EMPTY);
   const [saving, setSaving] = useState(false);

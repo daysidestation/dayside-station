@@ -5,7 +5,7 @@ import { SystemClock } from '../../adapters/SystemClock.mjs';
 
 const NOW = Date.parse('2026-12-08T18:00:00.000Z');
 const point = (n) => ({ id: `p-install-${n}`, at: new Date(NOW - (600 - n) * 1000).toISOString(), lat: 47.6, lng: -122.3, accuracyM: 10 });
-const body = (over = {}) => ({ batchId: 'b-0001-abc', deviceId: 'daylight-phone', points: [point(1), point(2)], ...over });
+const body = (over = {}) => ({ batchId: 'b-0001-abc', deviceId: 'dayside-phone', points: [point(1), point(2)], ...over });
 
 function memoryLedger() {
   const users = {};

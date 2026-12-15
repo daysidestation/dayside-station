@@ -279,7 +279,7 @@ tel_spool() {
 # dispatch_alert <severity> <event> <message>
 # Always logs via `logger -t playback-hub-alert`. If alerts.on_<event> in
 # the config is "notify", also calls the configured HA notify service
-# (via DaylightStation's /ha/call) so the user gets a phone push.
+# (via DaysideStation's /ha/call) so the user gets a phone push.
 dispatch_alert() {
     local severity="$1" event="$2" message="$3"
     logger -t playback-hub-alert "[$severity] $event: $message" 2>/dev/null || true
@@ -303,8 +303,8 @@ dispatch_alert() {
     # the bare service name as the second arg, not "notify.kc_phone".
     local svc_name="${service#notify.}"
     local base_url ha_path
-    base_url=$(jq -r '.daylight_station.base_url // empty' "$CONFIG_FILE" 2>/dev/null)
-    ha_path=$(jq -r '.daylight_station.ha_call_path // "/api/v1/home-automation/ha/call"' "$CONFIG_FILE" 2>/dev/null)
+    base_url=$(jq -r '.dayside_station.base_url // empty' "$CONFIG_FILE" 2>/dev/null)
+    ha_path=$(jq -r '.dayside_station.ha_call_path // "/api/v1/home-automation/ha/call"' "$CONFIG_FILE" 2>/dev/null)
     [[ -z "$base_url" ]] && return 0
 
     local payload
@@ -320,7 +320,7 @@ dispatch_alert() {
 # HA gateway + scheduled-fire support
 # =====================================================================
 
-# Call DaylightStation's /ha/call endpoint to invoke a Home Assistant
+# Call DaysideStation's /ha/call endpoint to invoke a Home Assistant
 # service. Retries with 2/4/8s exponential backoff on failure. Returns 0
 # on success, non-zero on total failure.
 #
@@ -328,10 +328,10 @@ dispatch_alert() {
 ha_call_service() {
     local domain="$1" service="$2" entity_id="$3" attempts="${4:-3}"
     local base_url ha_path timeout
-    base_url=$(jq -r '.daylight_station.base_url // empty' "$CONFIG_FILE" 2>/dev/null)
-    ha_path=$(jq -r '.daylight_station.ha_call_path // "/api/v1/home-automation/ha/call"' "$CONFIG_FILE" 2>/dev/null)
-    timeout=$(jq -r '.daylight_station.request_timeout_sec // 10' "$CONFIG_FILE" 2>/dev/null)
-    [[ -z "$base_url" ]] && { log "ha_call" "no daylight_station.base_url configured"; return 1; }
+    base_url=$(jq -r '.dayside_station.base_url // empty' "$CONFIG_FILE" 2>/dev/null)
+    ha_path=$(jq -r '.dayside_station.ha_call_path // "/api/v1/home-automation/ha/call"' "$CONFIG_FILE" 2>/dev/null)
+    timeout=$(jq -r '.dayside_station.request_timeout_sec // 10' "$CONFIG_FILE" 2>/dev/null)
+    [[ -z "$base_url" ]] && { log "ha_call" "no dayside_station.base_url configured"; return 1; }
 
     local payload="{\"domain\":\"$domain\",\"service\":\"$service\",\"data\":{\"entity_id\":\"$entity_id\"}}"
     local attempt sleeps=(2 4 8)
@@ -351,16 +351,16 @@ ha_call_service() {
     return 1
 }
 
-# State of one HA entity through DaylightStation ("on", "off", …), or empty when it
+# State of one HA entity through DaysideStation ("on", "off", …), or empty when it
 # cannot be read. Empty is never taken to mean "off": the caller then does not claim
 # the light, so the end of the cast leaves it alone.
 #
 # Usage: ha_get_state <entity_id>
 ha_get_state() {
     local entity_id="$1" base_url state_path timeout body
-    base_url=$(jq -r '.daylight_station.base_url // empty' "$CONFIG_FILE" 2>/dev/null)
-    state_path=$(jq -r '.daylight_station.ha_state_path // "/api/v1/home-automation/ha/state"' "$CONFIG_FILE" 2>/dev/null)
-    timeout=$(jq -r '.daylight_station.request_timeout_sec // 10' "$CONFIG_FILE" 2>/dev/null)
+    base_url=$(jq -r '.dayside_station.base_url // empty' "$CONFIG_FILE" 2>/dev/null)
+    state_path=$(jq -r '.dayside_station.ha_state_path // "/api/v1/home-automation/ha/state"' "$CONFIG_FILE" 2>/dev/null)
+    timeout=$(jq -r '.dayside_station.request_timeout_sec // 10' "$CONFIG_FILE" 2>/dev/null)
     [[ -z "$base_url" ]] && { echo ""; return 1; }
     body=$(curl -sf --connect-timeout 5 --max-time "$timeout" "${base_url}${state_path}/${entity_id}") || { echo ""; return 1; }
     jq -r '.state // empty' <<< "$body" 2>/dev/null || { echo ""; return 1; }

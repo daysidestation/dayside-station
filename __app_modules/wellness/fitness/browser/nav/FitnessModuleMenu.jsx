@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { DaylightAPI } from '@/lib/api.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
 import { getModuleManifest } from "../index.js";
 import useModuleStorage from "../player/useModuleStorage.js";
 import { useFitnessSelector } from "../context/FitnessContext.jsx";
@@ -95,7 +95,7 @@ const FitnessModuleMenu = ({ activeModuleMenuId, onModuleSelect, onBack: _onBack
   useEffect(() => {
     const loadMenu = async () => {
       try {
-        const config = await DaylightAPI('/api/v1/fitness');
+        const config = await DaysideAPI('/api/v1/fitness');
         const fitnessConfig = config?.fitness || config;
         const menus = fitnessConfig?.plex?.app_menus || [];
         const menu = menus.find(m => String(m.id) === String(activeModuleMenuId));

@@ -24,7 +24,7 @@ BLE HR Device (Apple Watch, etc.)
                │  WebSocket broadcast
                │  (type: 'ant', profile: 'HR')
                ▼
-        DaylightStation backend → frontend
+        DaysideStation backend → frontend
         (same path as ANT+ HR data)
 ```
 
@@ -165,7 +165,7 @@ The simulator sends data directly via WebSocket, bypassing the BLE scan layer. U
 
 1. Ensure the fitness extension container has Bluetooth access (privileged mode, host network, dbus mounts)
 2. The BLE HR user must have an active Workout session on their device (Apple Watch only broadcasts HR during workouts)
-3. Check logs: `docker logs daylight-fitness --tail=50 -f`
+3. Check logs: `docker logs dayside-fitness --tail=50 -f`
 4. Look for: `Found BLE HR device`, `Matched HR device`, `BLE HR (userId): N bpm`
 
 ## Limitations

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 
-vi.mock('@/lib/api.mjs', () => ({ DaylightMediaPath: (p) => p }));
+vi.mock('@/lib/api.mjs', () => ({ DaysideMediaPath: (p) => p }));
 const warn = vi.fn();
 const info = vi.fn();
 vi.mock('@/lib/logging/Logger.js', () => {

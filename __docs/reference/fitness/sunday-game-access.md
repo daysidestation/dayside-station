@@ -2,7 +2,7 @@
 
 On Sundays, Fitness games require an admin fingerprint unlock before game code mounts. This applies to Cycle Race, Skyline Glider, Skyline Invaders (Defender), the other registered games-category modules, and the Fitness emulator. Adults, empty learner groups, deep links and localhost use the same rule. Hardware/debug tools are separate modules.
 
-State Gates evaluates `fitness.games-unsupervised` for the household and current `local_day`. Its `fitness.games-outside-sunday` gate permits Monday–Saturday, 00:00–24:00, in the configured household timezone. It denies throughout Sunday, including daylight-saving transitions. The browser uses the canonical decision and validity boundaries; it does not decide weekday in the kiosk timezone.
+State Gates evaluates `fitness.games-unsupervised` for the household and current `local_day`. Its `fitness.games-outside-sunday` gate permits Monday–Saturday, 00:00–24:00, in the configured household timezone. It denies throughout Sunday, including dayside-saving transitions. The browser uses the canonical decision and validity boundaries; it does not decide weekday in the kiosk timezone.
 
 A successful existing `registerAdmin(moduleId)` response opens only this mounted game, household and local day. It is cleared when leaving/re-entering, changing game/household or crossing the day boundary. A cancelled or late fingerprint cannot open a later game. A game already running on Saturday unmounts at Sunday midnight and requires admin approval before re-entry.
 

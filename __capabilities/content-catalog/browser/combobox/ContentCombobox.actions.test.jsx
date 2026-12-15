@@ -19,7 +19,7 @@ vi.mock("../../../../frontend/src/lib/logging/singleton.js", () => {
     debug: () => {}, info: () => {}, warn: () => {}, error: () => {},
     sampled: () => {}, child: () => logger,
   };
-  return { getChildLogger: () => logger, getDaylightLogger: () => logger, default: () => logger };
+  return { getChildLogger: () => logger, getDaysideLogger: () => logger, default: () => logger };
 });
 
 vi.mock("../../../../__app_modules/media/media/browser/logging/mediaLog.js", () => ({
@@ -37,7 +37,7 @@ const fleetDevices = [
     location: 'Playroom',
     icon: '📱',
     fleet: true,
-    content_control: { provider: 'daylight-android' },
+    content_control: { provider: 'dayside-android' },
   },
   {
     id: 'livingroom-tv',
@@ -46,7 +46,7 @@ const fleetDevices = [
     location: 'Living Room',
     icon: '📺',
     fleet: true,
-    content_control: { provider: 'daylight-android' },
+    content_control: { provider: 'dayside-android' },
   },
 ];
 

@@ -9,7 +9,7 @@
 // differently. They are here so there is one of each.
 
 import getLogger from "../../../../frontend/src/lib/logging/Logger.js";
-import { DaylightMediaPath } from "../../../../frontend/src/lib/api.mjs";
+import { DaysideMediaPath } from "../../../../frontend/src/lib/api.mjs";
 
 /**
  * Lazily-built module loggers, one per component name.
@@ -58,5 +58,5 @@ export function assetUrl(assetBase, ref) {
   if (!assetBase || !ref) return null;
   const base = String(assetBase).replace(/^\/|\/$/g, '');
   const path = String(ref).replace(/^\//, '');
-  return DaylightMediaPath(`media/img/${base}/${path}`);
+  return DaysideMediaPath(`media/img/${base}/${path}`);
 }

@@ -2,7 +2,7 @@
 
 ## Overview
 
-DaylightStation uses hostname-based configuration to run dev servers alongside Docker production on the same machine without port conflicts.
+DaysideStation uses hostname-based configuration to run dev servers alongside Docker production on the same machine without port conflicts.
 
 ## Port Assignments
 
@@ -16,7 +16,7 @@ DaylightStation uses hostname-based configuration to run dev servers alongside D
 
 The system auto-detects which config to load:
 
-1. **DAYLIGHT_ENV** - Explicit override via environment variable
+1. **DAYSIDE_ENV** - Explicit override via environment variable
 2. **Docker** - Detects `/.dockerenv` file, uses `system-local.docker.yml`
 3. **Hostname** - Uses `system-local.{hostname}.yml`
 4. **Legacy fallback** - Uses `system-local.yml` if no match

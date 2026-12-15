@@ -11,7 +11,7 @@ export function createAgendaMenuController(contentId, {fetcher=defaultFetch}={})
     getLogger().info('agenda-menu.request',{contentId:id});
     try {
       const headers=buildHeaders(localStorage.getItem('ds_token'),false);
-      headers['X-Daylight-Participant-Launch-Version']='1';
+      headers['X-Dayside-Participant-Launch-Version']='1';
       const response=await fetcher(`/api/v1/list/${id.replace(':','/')}`,{headers});
       const data=await response.json();
       if (!response.ok || !Array.isArray(data.items)) throw new Error(data.message || 'Unable to load menu');

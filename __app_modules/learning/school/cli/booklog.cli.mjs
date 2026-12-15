@@ -236,7 +236,7 @@ export function main(argv = process.argv.slice(2)) {
     return 2;
   }
 
-  const dataDir = dataDirFlag ?? path.join(process.env.DAYLIGHT_BASE_PATH ?? process.cwd(), 'data');
+  const dataDir = dataDirFlag ?? path.join(process.env.DAYSIDE_BASE_PATH ?? process.cwd(), 'data');
   let result;
   try {
     result = runMigration({ dataDir, learnerId, apply, ...(timezone ? { timezone } : {}) });

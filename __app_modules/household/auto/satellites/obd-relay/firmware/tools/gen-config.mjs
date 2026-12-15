@@ -6,7 +6,7 @@
 //
 // Usage:
 //   node tools/gen-config.mjs <path-to>/config/vehicles.yml [vehicle-id]
-//   DAYLIGHT_VEHICLES_CONFIG=<path> node tools/gen-config.mjs [vehicle-id]
+//   DAYSIDE_VEHICLES_CONFIG=<path> node tools/gen-config.mjs [vehicle-id]
 //
 // vehicle-id defaults to the first key under `vehicles:`.
 // =============================================================================
@@ -18,9 +18,9 @@ import yaml from 'js-yaml';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(__dirname, '..', 'include', 'config.h');
 
-const src = process.argv[2] || process.env.DAYLIGHT_VEHICLES_CONFIG;
+const src = process.argv[2] || process.env.DAYSIDE_VEHICLES_CONFIG;
 if (!src) {
-  console.error('ERROR: pass vehicles.yml path, or set DAYLIGHT_VEHICLES_CONFIG.');
+  console.error('ERROR: pass vehicles.yml path, or set DAYSIDE_VEHICLES_CONFIG.');
   process.exit(1);
 }
 

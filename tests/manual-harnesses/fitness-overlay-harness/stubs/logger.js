@@ -8,10 +8,10 @@ const make = () => ({
 });
 const singleton = make();
 export function getLogger() { return singleton; }
-export const getDaylightLogger = getLogger;
+export const getDaysideLogger = getLogger;
 export const getChildLogger = () => singleton;
 export const configure = noop;
-export const configureDaylightLogger = noop;
+export const configureDaysideLogger = noop;
 export const resetSamplingState = noop;
 export const getRecentEvents = () => [];
 export const flushLogs = async () => {};

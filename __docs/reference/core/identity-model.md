@@ -6,12 +6,12 @@
 
 ## Overview
 
-DaylightStation uses a three-tier identity hierarchy. Each tier has distinct responsibilities for licensing, social presence, and content sharing.
+DaysideStation uses a three-tier identity hierarchy. Each tier has distinct responsibilities for licensing, social presence, and content sharing.
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │  SYSTEM (Deployment)                                        │
-│  • One per DaylightStation installation                     │
+│  • One per DaysideStation installation                     │
 │  • Owns the license                                         │
 │  • Has a primary owner (head of household)                  │
 │  • Instance ID is the root identity anchor                  │
@@ -79,7 +79,7 @@ Within a household, people are represented as either **profiles** or **users**.
 ## Screens
 
 Screens (TVs, kiosks) never sign in. A screen is identified by its declared device in
-`devices.yml` (`content_control` or `fleet: true`) through the `X-Daylight-Device:
+`devices.yml` (`content_control` or `fleet: true`) through the `X-Dayside-Device:
 fleet:<name>` header on the house network, and acts as the participant id
 `screen:<name>`. That identity is not a sign-in: it can show an agenda and start its
 activities, never edit. See `__docs/reference/content/participant-launch.md`
@@ -167,7 +167,7 @@ All social links within a system inherit the system's license tier. One payment 
 ### The Trust Chain
 
 ```
-DaylightStation Server (signing authority)
+DaysideStation Server (signing authority)
   • Holds private signing key
   • Public key published in repo + Nostr profile
         │
@@ -240,7 +240,7 @@ Visibility controls who can see a post. Each level has different reach and trans
 
 ## Circles & Connections
 
-Social links can connect to other social links across DaylightStation instances. Circles group connections for targeted sharing.
+Social links can connect to other social links across DaysideStation instances. Circles group connections for targeted sharing.
 
 ### Connections
 
@@ -304,9 +304,9 @@ Every post on the network carries two signatures: one proving authorship, one pr
 │  └─────────────────────────────────────────────────────┘   │
 │                                                             │
 │  ┌─────────────────────────────────────────────────────┐   │
-│  │  BADGE (DaylightStation server's signature)         │   │
+│  │  BADGE (DaysideStation server's signature)         │   │
 │  │  Proves: "Kevin's system is licensed at Patron"     │   │
-│  │  Signed by: DaylightStation signing key             │   │
+│  │  Signed by: DaysideStation signing key             │   │
 │  └─────────────────────────────────────────────────────┘   │
 │                                                             │
 └─────────────────────────────────────────────────────────────┘
@@ -317,7 +317,7 @@ Every post on the network carries two signatures: one proving authorship, one pr
 | Signature | Signer | Proves | Can be forged? |
 |-----------|--------|--------|----------------|
 | Author | User/Household private key | "I wrote this" | Only if key compromised |
-| Badge | DaylightStation server | "Author is licensed" | Never (key is secret) |
+| Badge | DaysideStation server | "Author is licensed" | Never (key is secret) |
 
 ### Verification by Recipients
 
@@ -333,7 +333,7 @@ Every post on the network carries two signatures: one proving authorship, one pr
 | Nostr | Schnorr (secp256k1) | nsec/npub |
 | Polycentric | Ed25519 | Private/public key pair |
 
-The badge signature is always the same (DaylightStation server key), regardless of protocol.
+The badge signature is always the same (DaysideStation server key), regardless of protocol.
 
 ---
 

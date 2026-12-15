@@ -82,9 +82,9 @@ const share = (app, path, text, { id = 'in_1', device = 'fleet:phone', recordedA
   const req = request(app)
     .post(`${path}?user=user_1`)
     .set('Content-Type', 'text/plain; charset=utf-8')
-    .set('X-Daylight-Device', device)
-    .set('X-Daylight-Input-Id', id);
-  if (recordedAt != null) req.set('X-Daylight-Recorded-At', String(recordedAt));
+    .set('X-Dayside-Device', device)
+    .set('X-Dayside-Input-Id', id);
+  if (recordedAt != null) req.set('X-Dayside-Recorded-At', String(recordedAt));
   return req.send(text);
 };
 
@@ -578,7 +578,7 @@ describe('share routes', () => {
 
     it('the client\'s advertised features reach the handler (a phone that supports playlists says so)', async () => {
       const { app, handler } = build({ journal: null });
-      await share(app, '/api/v1/share/to/phone/text', 'https://video.example/v/1').set('X-Daylight-Share-Features', 'Playlist, other');
+      await share(app, '/api/v1/share/to/phone/text', 'https://video.example/v/1').set('X-Dayside-Share-Features', 'Playlist, other');
       expect(handler.accept).toHaveBeenCalledWith(expect.objectContaining({ features: ['playlist', 'other'] }));
     });
 

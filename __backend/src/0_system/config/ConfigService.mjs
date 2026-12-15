@@ -707,7 +707,7 @@ export class ConfigService {
   }
 
   getEnv() {
-    return this.#config.system?.env ?? process.env.DAYLIGHT_ENV ?? 'default';
+    return this.#config.system?.env ?? process.env.DAYSIDE_ENV ?? 'default';
   }
 
   getTimezone() {

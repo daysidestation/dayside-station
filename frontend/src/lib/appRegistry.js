@@ -1,5 +1,5 @@
 import { SCREEN_APP_IDS } from '../../../__capabilities/screen-host/portable/appIds.mjs';
-import { DaylightAPI, DaylightMediaPath } from './api.mjs';
+import { DaysideAPI, DaysideMediaPath } from './api.mjs';
 
 // App icon SVGs (Vite resolves these to hashed URLs)
 import webcamIcon from '../assets/app-icons/webcam.svg';
@@ -88,11 +88,11 @@ export function resolveAppDisplay(input) {
 
 const OPTION_RESOLVERS = {
   household: async ({ signal } = {}) => {
-    const data = await DaylightAPI('/api/v1/gratitude/bootstrap', {}, 'GET', { signal });
+    const data = await DaysideAPI('/api/v1/gratitude/bootstrap', {}, 'GET', { signal });
     return (data.users || []).map(u => ({
       value: u.id,
       label: u.group_label || u.name || u.id,
-      thumbnail: DaylightMediaPath(`/static/img/users/${u.id}`),
+      thumbnail: DaysideMediaPath(`/static/img/users/${u.id}`),
     }));
   },
 };

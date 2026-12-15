@@ -21,7 +21,7 @@
  *   --out <file.png>      write the edition image: the dry run's PNG, or the
  *                         stored one after a real compose
  *
- *   --base-url <url>      app base URL (default: $DAYLIGHT_BASE_URL or http://localhost:3111)
+ *   --base-url <url>      app base URL (default: $DAYSIDE_BASE_URL or http://localhost:3111)
  *   -h, --help            show this help
  *
  * Examples:
@@ -37,7 +37,7 @@
  */
 import { writeBinary } from '#system/utils/FileIO.mjs';
 
-const DEFAULT_BASE = process.env.DAYLIGHT_BASE_URL || 'http://localhost:3111';
+const DEFAULT_BASE = process.env.DAYSIDE_BASE_URL || 'http://localhost:3111';
 
 export function parse(argv) {
   let id = null;

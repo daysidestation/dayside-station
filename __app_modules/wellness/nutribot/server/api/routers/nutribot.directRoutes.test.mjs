@@ -61,7 +61,7 @@ function build({ unbound = {}, limits, logger = nullLogger, sessionUser = null, 
   return { app, calls, ledger };
 }
 
-const DEVICE = { 'X-Daylight-Device': 'fleet:kitchen-tablet' };
+const DEVICE = { 'X-Dayside-Device': 'fleet:kitchen-tablet' };
 
 describe('GET /upc as the barcode app sends it (runbooks/binary-eye-nutribot-upc-scanning.md)', () => {
   // The app appends the scan to the configured URL as a bare query key and sends no header of its own.
@@ -163,7 +163,7 @@ describe('a signed-in user of the web app', () => {
     const { app, calls } = build({ sessionUser: 'user_1' });
     const res = await request(app).post(`${BASE}/text`)
       .set('Host', 'station.example').set('Origin', 'https://station.example')
-      .set('Cookie', 'daylight_session=x').set('X-Daylight-Device', 'browser:abc123')
+      .set('Cookie', 'dayside_session=x').set('X-Dayside-Device', 'browser:abc123')
       .send({ text: 'an apple' });
     expect(res.status).toBe(200);
     expect(calls.text[0]).toMatchObject({ userId: 'user_1', text: 'an apple' });
@@ -171,11 +171,11 @@ describe('a signed-in user of the web app', () => {
 
   it('may not act for someone else, or with the cookie alone', async () => {
     const { app, calls } = build({ sessionUser: 'user_1' });
-    const forOther = await request(app).post(`${BASE}/text`).set('Cookie', 'daylight_session=x')
-      .set('X-Daylight-Device', 'browser:abc123').send({ text: 'an apple', user: 'user_2' });
+    const forOther = await request(app).post(`${BASE}/text`).set('Cookie', 'dayside_session=x')
+      .set('X-Dayside-Device', 'browser:abc123').send({ text: 'an apple', user: 'user_2' });
     expect(forOther.status).toBe(403);
     // A link on another site: the cookie rides along, the header cannot.
-    const navigation = await request(app).get(`${BASE}/text?text=an%20apple`).set('Cookie', 'daylight_session=x');
+    const navigation = await request(app).get(`${BASE}/text?text=an%20apple`).set('Cookie', 'dayside_session=x');
     expect(navigation.status).toBe(403);
     expect(calls.text).toHaveLength(0);
   });
@@ -192,7 +192,7 @@ describe('every direct-input route refuses a stranger', () => {
     it(`${route}: no device, an unbound device, a device bound for another bot, a browser id`, async () => {
       const { app, calls } = build();
       for (const device of [null, 'fleet:unknown', 'fleet:hall-tv', 'browser:abc123']) {
-        const res = await (device ? send(app).set('X-Daylight-Device', device) : send(app));
+        const res = await (device ? send(app).set('X-Dayside-Device', device) : send(app));
         expect(res.status, String(device)).toBe(403);
         expect(res.body).toMatchObject({ ok: false, error: 'device_not_allowed' });
       }
@@ -256,7 +256,7 @@ describe('the daily allowance and once-only processing', () => {
 
   it('a caller that sends an input id is processed once for it; one that sends none is not deduplicated', async () => {
     const { app, calls } = build();
-    const scan = () => request(app).post(`${BASE}/upc`).set(DEVICE).set('X-Daylight-Input-Id', 'scan-1').send({ upc: '749826002019', user: 'user_1' });
+    const scan = () => request(app).post(`${BASE}/upc`).set(DEVICE).set('X-Dayside-Input-Id', 'scan-1').send({ upc: '749826002019', user: 'user_1' });
     expect((await scan()).body).toMatchObject({ ok: true, result: { success: true } });
     expect((await scan()).body).toEqual({ ok: true, duplicate: true });
     expect(calls.upc).toHaveLength(1);
@@ -264,7 +264,7 @@ describe('the daily allowance and once-only processing', () => {
     await plain();
     await plain();
     expect(calls.upc).toHaveLength(3);
-    const bad = await request(app).post(`${BASE}/upc`).set(DEVICE).set('X-Daylight-Input-Id', 'bad id').send({ upc: '749826002019', user: 'user_1' });
+    const bad = await request(app).post(`${BASE}/upc`).set(DEVICE).set('X-Dayside-Input-Id', 'bad id').send({ upc: '749826002019', user: 'user_1' });
     expect(bad.status).toBe(400);
     expect(bad.body.error).toBe('invalid_input_id');
   });

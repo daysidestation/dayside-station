@@ -1,7 +1,7 @@
 #!/bin/sh
 # Push main to origin as soon as it moves, on checkouts that opt in:
 #
-#   git config daylight.autoPush true
+#   git config dayside.autoPush true
 #
 # Called by post-commit and post-merge. A machine that develops and merges
 # locally (the server checkout) otherwise piles up unpushed merges; on
@@ -10,7 +10,7 @@
 # never merges, never fails the commit: on failure it says why, logs to
 # <git-common-dir>/autopush.log, and the next commit on main retries.
 
-[ "$(git config --bool --get daylight.autoPush 2>/dev/null)" = "true" ] || exit 0
+[ "$(git config --bool --get dayside.autoPush 2>/dev/null)" = "true" ] || exit 0
 [ "$(git symbolic-ref --quiet --short HEAD 2>/dev/null)" = "main" ] || exit 0
 git rev-parse --verify -q refs/remotes/origin/main >/dev/null || exit 0
 [ -n "$(git rev-list -1 refs/remotes/origin/main..main 2>/dev/null)" ] || exit 0

@@ -1,5 +1,5 @@
-export const LOCAL_STOP_EVENT='daylight-parental-stop';
-const KEY='daylight.parental-stop';
+export const LOCAL_STOP_EVENT='dayside-parental-stop';
+const KEY='dayside.parental-stop';
 let volatileStop=null;
 export function readLocalStop(){
   let raw;try{raw=localStorage.getItem(KEY);}catch{return volatileStop;}

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { DaylightAPI, DaylightMediaPath } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI, DaysideMediaPath } from "../../../../../frontend/src/lib/api.mjs";
 import { isLocalDevHost } from '@/lib/kioskEnv.js';
 import { wsService } from "../../../../../frontend/src/services/WebSocketService.js";
 import { EmulatorConsole } from "../EmulatorConsole.jsx";
@@ -124,7 +124,7 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
   const adminGate = settings.adminGate !== false;
 
   // --- Load the library (once, then again while browsing; see LIBRARY_REFRESH_MS) ---
-  const readLibrary = useCallback(() => DaylightAPI('api/v1/emulator/library', {}, 'GET', apiOptions).then((lib) => ({
+  const readLibrary = useCallback(() => DaysideAPI('api/v1/emulator/library', {}, 'GET', apiOptions).then((lib) => ({
     games: lib?.games || [],
     consoles: lib?.consoles || [],
     systems: lib?.systems || {},
@@ -205,7 +205,7 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
     if (!meterDeviceId) return undefined;
     const reporter = createArcadeGameSessionReporter({
       deviceId: meterDeviceId,
-      post: (body) => DaylightAPI('api/v1/arcade-game-sessions/observations', body),
+      post: (body) => DaysideAPI('api/v1/arcade-game-sessions/observations', body),
       getControllers: () => {
         try {
           return typeof navigator !== 'undefined' && typeof navigator.getGamepads === 'function'
@@ -322,7 +322,7 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
   const loadSavers = useCallback((game) => {
     if (!supportsSave(game.saveMode) || !identity.canVerify()) return;
     const request = ++saversRequestRef.current;
-    DaylightAPI(`api/v1/emulator/saves/${game.system}/${game.id}`, {}, 'GET', apiOptions).then((r) => {
+    DaysideAPI(`api/v1/emulator/saves/${game.system}/${game.id}`, {}, 'GET', apiOptions).then((r) => {
       if (request !== saversRequestRef.current) return;
       if (!Array.isArray(r?.users)) throw new Error('Unreadable save list');
       const users = r.users;
@@ -710,7 +710,7 @@ export default function GamePlayer({ host: hostProp, directLaunch = null, onMoun
             systemLabel={arcadeGameBudget.systemLabel}
             sessionTimer={sessionTimer}
             sessionOverlayConfig={arcadeGameBudget.overlayConfig}
-            resolveMediaUrl={(p) => DaylightMediaPath(p)}
+            resolveMediaUrl={(p) => DaysideMediaPath(p)}
             showInputActivity={settings.inputActivityLed !== false}
             onArcadeGameSessionStateChange={handleArcadeGameSessionStateChange}
             onExit={handleExitGame}

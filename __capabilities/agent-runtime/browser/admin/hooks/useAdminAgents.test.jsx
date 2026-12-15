@@ -2,7 +2,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { api } = vi.hoisted(() => ({ api: vi.fn() }));
-vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: (...args) => api(...args) }));
+vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: (...args) => api(...args) }));
 
 import { useAdminAgents } from './useAdminAgents.js';
 

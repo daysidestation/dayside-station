@@ -1,6 +1,6 @@
 import React, { useCallback } from 'react';
 import PropTypes from 'prop-types';
-import { DaylightMediaPath } from '@/lib/api.mjs';
+import { DaysideMediaPath } from '@/lib/api.mjs';
 import { groupKind, GROUP_LABELS } from "./groupKindModel.js";
 import "./GroupEditor.scss";
 
@@ -222,7 +222,7 @@ export default function GroupEditor({
                   <img
                     className="group-editor__gif"
                     data-testid={`${mid}-image`}
-                    src={DaylightMediaPath(member.image)}
+                    src={DaysideMediaPath(member.image)}
                     alt=""
                     draggable={false}
                   />

@@ -1,5 +1,5 @@
 import React, { useCallback } from 'react';
-import { DaylightMediaPath } from "../../../../../../frontend/src/lib/api.mjs";
+import { DaysideMediaPath } from "../../../../../../frontend/src/lib/api.mjs";
 import { ArcadeShell } from "../../../../../games/emulator/browser/ui/ArcadeShell.jsx";
 import GamePlayer from "../../../../../games/emulator/browser/player/GamePlayer.jsx";
 import { useBluetoothScreenBluetooth } from "../../lib/remoteButtons/remoteButtonsContext.js";
@@ -22,7 +22,7 @@ function ArcadeShellWithBluetooth(props) {
   return <ArcadeShell {...props} bluetooth={bluetooth} />;
 }
 
-const resolveMediaUrl = (p) => DaylightMediaPath(p);
+const resolveMediaUrl = (p) => DaysideMediaPath(p);
 
 export default function EmulatorGameWidget({ fitnessContext, deviceId = null, onClose, config, onMount, registerCloseGuard }) {
   const host = useFitnessGameHost({ fitnessContext, deviceId, config, onClose });

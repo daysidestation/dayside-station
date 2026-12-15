@@ -165,7 +165,7 @@ export function foldOccupantSeries(decoded, fromId, toId, { cumulativeStrategy =
 /**
  * Resolve the on-disk path for a session YAML.
  * Honors an explicit `baseDir` override (used by tests) before falling back
- * to DAYLIGHT_BASE_PATH / cwd, same convention as the `merge` command.
+ * to DAYSIDE_BASE_PATH / cwd, same convention as the `merge` command.
  *
  * @param {string} date - YYYY-MM-DD
  * @param {string} sessionId - 14-digit session id
@@ -173,7 +173,7 @@ export function foldOccupantSeries(decoded, fromId, toId, { cumulativeStrategy =
  * @returns {string}
  */
 export function resolveSessionPath(date, sessionId, baseDir) {
-  const resolvedBaseDir = baseDir || process.env.DAYLIGHT_BASE_PATH || process.cwd();
+  const resolvedBaseDir = baseDir || process.env.DAYSIDE_BASE_PATH || process.cwd();
   return path.join(fitnessHistoryDir(path.join(resolvedBaseDir, 'data')), date, `${sessionId}.yml`);
 }
 
@@ -202,7 +202,7 @@ export function isValidSessionId(id) {
  * @returns {string}
  */
 export function historyRoot(baseDir) {
-  const resolvedBaseDir = baseDir || process.env.DAYLIGHT_BASE_PATH || process.cwd();
+  const resolvedBaseDir = baseDir || process.env.DAYSIDE_BASE_PATH || process.cwd();
   return path.join(fitnessHistoryDir(path.join(resolvedBaseDir, 'data')));
 }
 
@@ -355,7 +355,7 @@ const ZONE_NAMES = { r: 'rest', c: 'cool', a: 'active', w: 'warm', h: 'hot', f: 
  * @returns {Promise<{ primaryIds: Set<string>, familyIds: Set<string>, names: Object<string,string> }|null>}
  */
 export async function loadParticipantDirectory(baseDir) {
-  const resolvedBaseDir = baseDir || process.env.DAYLIGHT_BASE_PATH || process.cwd();
+  const resolvedBaseDir = baseDir || process.env.DAYSIDE_BASE_PATH || process.cwd();
   const dataDir = path.join(resolvedBaseDir, 'data');
   let cfg = null;
   for (const file of [

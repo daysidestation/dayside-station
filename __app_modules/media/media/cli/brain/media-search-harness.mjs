@@ -11,7 +11,7 @@
  *   node tools/cli/brain/media-search-harness.mjs                     # default scenarios + endpoint
  *   node tools/cli/brain/media-search-harness.mjs --scenarios <path>  # custom YAML
  *   node tools/cli/brain/media-search-harness.mjs --endpoint <url>    # default http://localhost:3111
- *   node tools/cli/brain/media-search-harness.mjs --token <bearer>    # default $DAYLIGHT_BRAIN_TOKEN_DEV
+ *   node tools/cli/brain/media-search-harness.mjs --token <bearer>    # default $DAYSIDE_BRAIN_TOKEN_DEV
  *
  * Output:
  *   media/logs/brain-eval/<ISO>.json   (machine-readable report)
@@ -23,15 +23,15 @@ import { dirname, join, resolve } from 'node:path';
 import yaml from 'js-yaml';
 
 const args = parseArgs(process.argv.slice(2));
-const ENDPOINT = args.endpoint || process.env.DAYLIGHT_BRAIN_ENDPOINT || 'http://localhost:3111';
-const TOKEN    = args.token    || process.env.DAYLIGHT_BRAIN_TOKEN_DEV;
+const ENDPOINT = args.endpoint || process.env.DAYSIDE_BRAIN_ENDPOINT || 'http://localhost:3111';
+const TOKEN    = args.token    || process.env.DAYSIDE_BRAIN_TOKEN_DEV;
 const SCENARIO_PATH = args.scenarios || resolveScenarioPath();
 const REPORT_DIR = args.reportDir
-  || process.env.DAYLIGHT_BRAIN_EVAL_DIR
+  || process.env.DAYSIDE_BRAIN_EVAL_DIR
   || resolveReportDir();
 
 if (!TOKEN) {
-  console.error('error: bearer token not set. Provide --token or set DAYLIGHT_BRAIN_TOKEN_DEV.');
+  console.error('error: bearer token not set. Provide --token or set DAYSIDE_BRAIN_TOKEN_DEV.');
   process.exit(1);
 }
 if (!existsSync(SCENARIO_PATH)) {
@@ -107,7 +107,7 @@ function parseArgs(argv) {
 function resolveScenarioPath() {
   // Prefer a user-curated file in the data volume; fall back to the example shipped in repo.
   const candidates = [
-    process.env.DAYLIGHT_BASE_PATH && join(process.env.DAYLIGHT_BASE_PATH, 'data/household/eval/media-scenarios.yml'),
+    process.env.DAYSIDE_BASE_PATH && join(process.env.DAYSIDE_BASE_PATH, 'data/household/eval/media-scenarios.yml'),
     '/usr/src/app/data/household/eval/media-scenarios.yml',
     join(process.cwd(), 'data/household/eval/media-scenarios.yml'),
     join(process.cwd(), '__app_modules/media/media/cli/brain/media-scenarios.example.yml'),
@@ -117,8 +117,8 @@ function resolveScenarioPath() {
 }
 
 function resolveReportDir() {
-  if (process.env.DAYLIGHT_BASE_PATH) {
-    return join(process.env.DAYLIGHT_BASE_PATH, 'media/logs/brain-eval');
+  if (process.env.DAYSIDE_BASE_PATH) {
+    return join(process.env.DAYSIDE_BASE_PATH, 'media/logs/brain-eval');
   }
   return join(process.cwd(), 'media/logs/brain-eval');
 }
@@ -148,7 +148,7 @@ async function callBrain(userMessage, { endpoint, token }) {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        model: 'daylight-house',
+        model: 'dayside-house',
         stream: false,
         messages: [{ role: 'user', content: userMessage }],
       }),

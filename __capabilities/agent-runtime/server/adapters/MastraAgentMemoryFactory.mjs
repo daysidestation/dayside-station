@@ -13,7 +13,7 @@ export function buildMastraMemory({ dbPath, lastMessages = 20, workingMemory = n
     try { ensureDir(dirname(resolvedPath)); } catch { /* connection reports an unusable location */ }
   }
   const url = dbPath === ':memory:' ? ':memory:' : (dbPath.startsWith('file:') ? dbPath : `file:${dbPath}`);
-  const storage = new LibSQLStore({ id: 'daylight-agent-memory', url });
+  const storage = new LibSQLStore({ id: 'dayside-agent-memory', url });
   const options = { lastMessages };
   if (workingMemory) options.workingMemory = workingMemory;
   return new Memory({ storage, options });

@@ -8,7 +8,7 @@ import React, {
   } from "react";
   import moment from "moment";
   import "../styles/ContentScroller.scss";
-import { DaylightMediaPath } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideMediaPath } from "../../../../../frontend/src/lib/api.mjs";
 import { useMediaKeyboardHandler } from "../../player-support/useMediaKeyboardHandler.js";
 import { useDynamicDimensions } from "../../player-support/useDynamicDimensions.js";
 import { useMediaReporter } from '../hooks/useMediaReporter.js';
@@ -571,7 +571,7 @@ import { playContextFields } from '../lib/playContextFields.js';
 
     return (
       <div className={`content-scroller ${type} ${className} ${shader}${isSeeking ? ' seeking' : ''}`} style={{
-        backgroundImage: `url("${DaylightMediaPath("/static/img/player/paper.jpg")}")`,
+        backgroundImage: `url("${DaysideMediaPath("/static/img/player/paper.jpg")}")`,
         backgroundPosition: `0px ${-yOffset}px`
       }}>
         {title && (

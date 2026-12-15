@@ -11,7 +11,7 @@ import { ScreenVolumeContext } from '../../../../../frontend/src/lib/volume/Scre
 import { _setSharedLedgerForTests, createRecoveryLedger } from '../lib/recoveryLedger.js';
 
 vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(() => Promise.resolve({}))
+  DaysideAPI: vi.fn(() => Promise.resolve({}))
 }));
 
 function makeFakeVideo({ currentTime = 100, duration = 1000 } = {}) {

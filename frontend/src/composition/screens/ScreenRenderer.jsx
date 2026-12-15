@@ -4,7 +4,7 @@ import {useActivityStop} from '../../../../__app_modules/household/supervision/b
 import React, { useState, useEffect, useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 import useDocumentTitle from '../../hooks/useDocumentTitle.js';
-import { DaylightAPI } from '../../lib/api.mjs';
+import { DaysideAPI } from '../../lib/api.mjs';
 import { PanelRenderer } from "../../../../__capabilities/screen-host/browser/public.mjs";
 import { ScreenDataProvider } from "../../../../__capabilities/screen-host/browser/data.mjs";
 import { ScreenProvider } from "../../../../__capabilities/screen-host/browser/providers.mjs";
@@ -252,7 +252,7 @@ function useScreenKeyLabels(input) {
   useEffect(() => {
     if (!keyboardId) { setKeys(null); return undefined; }
     let live = true;
-    DaylightAPI(`api/v1/home/keyboard/${encodeURIComponent(keyboardId)}`)
+    DaysideAPI(`api/v1/home/keyboard/${encodeURIComponent(keyboardId)}`)
       .then((keymap) => { if (live) setKeys(keyLabelsFromKeymap(keymap)); })
       .catch(() => { if (live) setKeys(null); });
     return () => { live = false; };
@@ -292,7 +292,7 @@ export function ScreenRenderer({ screenId: propScreenId }) {
   const inputHealthyRef = React.useRef(false);
   const screenRootRef = React.useRef(null);
 
-  // Sign this screen's requests with its fleet name (X-Daylight-Device:
+  // Sign this screen's requests with its fleet name (X-Dayside-Device:
   // fleet:<name>) as soon as the served config says which device it is. The
   // Home Line join depends on it; every backend log line benefits.
   // An ad-hoc screen is this browser, not a fleet device: it keeps its browser: id.
@@ -308,7 +308,7 @@ export function ScreenRenderer({ screenId: propScreenId }) {
     getLogger().child({ component: 'ScreenRenderer', screenId }).info('screen.adhoc.announce', { name });
     return startScreenAnnounce({
       id, name,
-      post: (body) => DaylightAPI('api/v1/media/screens/announce', body, 'POST'),
+      post: (body) => DaysideAPI('api/v1/media/screens/announce', body, 'POST'),
     });
   }, [browserScreen, config, screenId]);
 

@@ -152,7 +152,7 @@ VideoCall fetches device-specific config on mount, then derives bridge enablemen
 // Fetch device config
 const [inputConfig, setInputConfig] = useState(null);
 useEffect(() => {
-  DaylightAPI('api/v1/device/config').then(config => {
+  DaysideAPI('api/v1/device/config').then(config => {
     const devices = config?.devices || config || {};
     const dev = devices[deviceId];
     if (dev?.input) setInputConfig(dev.input);
@@ -352,7 +352,7 @@ Android's audio recording concurrency policy (API 29+) allows only one app to ac
 
 **Confirmed triggers:**
 - WebView `getUserMedia` for camera (CAMCORDER source) — intermittent conflict during session setup
-- Any other app holding the microphone. Before the DaylightStation Android app replaced
+- Any other app holding the microphone. Before the DaysideStation Android app replaced
   it, Fully Kiosk Browser's motion detection and acoustic screen-on did this, and had to
   be switched off on the Shield.
 

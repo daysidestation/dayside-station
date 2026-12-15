@@ -6,7 +6,7 @@ set -e
 
 cd "$(dirname "$0")/../.."
 COMPOSE_FILE="tools/docker/docker-compose.test.yml"
-CONTAINER_NAME="daylight-test"
+CONTAINER_NAME="dayside-test"
 
 case "$1" in
   start)

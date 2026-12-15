@@ -18,7 +18,7 @@ const sampled = [];
 const playbackLogCalls = [];
 const plexIdentityCalls = [];
 
-vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: vi.fn() }));
+vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn() }));
 
 vi.mock('./playbackLogger.js', () => ({
   __esModule: true,
@@ -50,12 +50,12 @@ const named = (event) => playbackLogCalls.filter((c) => c.event === event);
 /** Fresh module state per test: requestSeq is module-monotonic by design. */
 const loadApi = async () => {
   vi.resetModules();
-  const { DaylightAPI } = await import('../../../../../frontend/src/lib/api.mjs');
+  const { DaysideAPI } = await import('../../../../../frontend/src/lib/api.mjs');
   // resetModules gives api.js fresh module state, but the mock instance itself
   // is shared across the file and would otherwise carry the previous test's calls.
-  DaylightAPI.mockReset();
+  DaysideAPI.mockReset();
   const mod = await import('./api.js');
-  return { fetchMediaInfo: mod.fetchMediaInfo, DaylightAPI };
+  return { fetchMediaInfo: mod.fetchMediaInfo, DaysideAPI };
 };
 
 beforeEach(() => {
@@ -70,8 +70,8 @@ afterEach(() => { vi.useRealTimers(); });
 
 describe('fetchMediaInfo — stream-URL request counting', () => {
   it('logs a line per successful mint, with the fields the backend can be joined on', async () => {
-    const { fetchMediaInfo, DaylightAPI } = await loadApi();
-    DaylightAPI.mockResolvedValue({ id: 'a1', mediaUrl: '/proxy/x.mpd' });
+    const { fetchMediaInfo, DaysideAPI } = await loadApi();
+    DaysideAPI.mockResolvedValue({ id: 'a1', mediaUrl: '/proxy/x.mpd' });
 
     await fetchMediaInfo({ contentId: 'plex:694719', session: 'IIni70e01E' });
 
@@ -88,8 +88,8 @@ describe('fetchMediaInfo — stream-URL request counting', () => {
   });
 
   it('numbers requests monotonically and times the gap between them', async () => {
-    const { fetchMediaInfo, DaylightAPI } = await loadApi();
-    DaylightAPI.mockResolvedValue({ id: 'a1' });
+    const { fetchMediaInfo, DaysideAPI } = await loadApi();
+    DaysideAPI.mockResolvedValue({ id: 'a1' });
 
     await fetchMediaInfo({ contentId: 'plex:694719' });
     // null, not 0: there was no previous request, which is a different fact
@@ -103,8 +103,8 @@ describe('fetchMediaInfo — stream-URL request counting', () => {
   });
 
   it('says which absence a missing session is', async () => {
-    const { fetchMediaInfo, DaylightAPI } = await loadApi();
-    DaylightAPI.mockResolvedValue({ id: 'a1' });
+    const { fetchMediaInfo, DaysideAPI } = await loadApi();
+    DaysideAPI.mockResolvedValue({ id: 'a1' });
 
     await fetchMediaInfo({ contentId: 'plex:694719' });
     // The caller minted no client session, so the backend mints a random one per
@@ -113,8 +113,8 @@ describe('fetchMediaInfo — stream-URL request counting', () => {
   });
 
   it('records the resume mode as a state, never as a bare default', async () => {
-    const { fetchMediaInfo, DaylightAPI } = await loadApi();
-    DaylightAPI.mockResolvedValue({ id: 'a1' });
+    const { fetchMediaInfo, DaysideAPI } = await loadApi();
+    DaysideAPI.mockResolvedValue({ id: 'a1' });
 
     await fetchMediaInfo({ contentId: 'plex:694719' });
     expect(successes()[0].data.resume).toBe('server-default');
@@ -124,8 +124,8 @@ describe('fetchMediaInfo — stream-URL request counting', () => {
   });
 
   it('counts a shuffle mint too', async () => {
-    const { fetchMediaInfo, DaylightAPI } = await loadApi();
-    DaylightAPI.mockResolvedValue({ id: 'a1' });
+    const { fetchMediaInfo, DaysideAPI } = await loadApi();
+    DaysideAPI.mockResolvedValue({ id: 'a1' });
 
     await fetchMediaInfo({ contentId: 'plex:694719', shuffle: true });
     expect(successes()).toHaveLength(1);
@@ -133,19 +133,19 @@ describe('fetchMediaInfo — stream-URL request counting', () => {
   });
 
   it('is rate limited on the same budget as the backend mint counter', async () => {
-    const { fetchMediaInfo, DaylightAPI } = await loadApi();
-    DaylightAPI.mockResolvedValue({ id: 'a1' });
+    const { fetchMediaInfo, DaysideAPI } = await loadApi();
+    DaysideAPI.mockResolvedValue({ id: 'a1' });
 
     await fetchMediaInfo({ contentId: 'plex:694719' });
     expect(successes()[0].options).toMatchObject({ maxPerMinute: 20, aggregate: true });
   });
 
   it('gives a failure the same sequence number a success would have had', async () => {
-    const { fetchMediaInfo, DaylightAPI } = await loadApi();
-    DaylightAPI.mockResolvedValue({ id: 'a1' });
+    const { fetchMediaInfo, DaysideAPI } = await loadApi();
+    DaysideAPI.mockResolvedValue({ id: 'a1' });
     await fetchMediaInfo({ contentId: 'plex:694719' });
 
-    DaylightAPI.mockRejectedValueOnce(new Error('HTTP 404 Not Found'));
+    DaysideAPI.mockRejectedValueOnce(new Error('HTTP 404 Not Found'));
     vi.setSystemTime(BASE_TIME + 40);
     const { signal } = new AbortController();
     await expect(fetchMediaInfo({ contentId: 'plex:694719', session: 's1', signal })).rejects.toThrow('HTTP 404 Not Found');
@@ -161,11 +161,11 @@ describe('fetchMediaInfo — stream-URL request counting', () => {
   });
 
   it('forwards cancellation to the transport and suppresses the expected failure log', async () => {
-    const { fetchMediaInfo, DaylightAPI } = await loadApi();
+    const { fetchMediaInfo, DaysideAPI } = await loadApi();
     const controller = new AbortController();
     const { signal } = controller;
     const transport = Promise.withResolvers();
-    DaylightAPI.mockReturnValueOnce(transport.promise);
+    DaysideAPI.mockReturnValueOnce(transport.promise);
 
     const result = fetchMediaInfo({ contentId: 'plex:694719', session: 's1', signal });
     const rejected = expect(result).rejects.toMatchObject({ name: 'AbortError' });
@@ -174,14 +174,14 @@ describe('fetchMediaInfo — stream-URL request counting', () => {
 
     await rejected;
     expect(named('fetch-media-failed')).toHaveLength(0);
-    expect(DaylightAPI).toHaveBeenCalledWith('api/v1/play/plex:694719?session=s1', {}, 'GET', { signal });
+    expect(DaysideAPI).toHaveBeenCalledWith('api/v1/play/plex:694719?session=s1', {}, 'GET', { signal });
   });
 
   it.each([false, true])('counts a late mint without adopting its retired identity (shuffle: %s)', async (shuffle) => {
-    const { fetchMediaInfo, DaylightAPI } = await loadApi();
+    const { fetchMediaInfo, DaysideAPI } = await loadApi();
     const controller = new AbortController();
     const transport = Promise.withResolvers();
-    DaylightAPI
+    DaysideAPI
       .mockReturnValueOnce(transport.promise)
       .mockResolvedValueOnce({ id: 'current', plexClientIdentifier: 'current-plex' });
 
@@ -195,27 +195,27 @@ describe('fetchMediaInfo — stream-URL request counting', () => {
     expect(plexIdentityCalls).toEqual(['current-plex']);
     expect(successes().map(({ data }) => data.contentId)).toEqual(['plex:2', 'plex:1']);
     expect(named('fetch-media-failed')).toHaveLength(0);
-    expect(DaylightAPI).toHaveBeenNthCalledWith(1, `api/v1/play/plex:1${shuffle ? '/shuffle' : ''}`, {}, 'GET', { signal: controller.signal });
-    expect(DaylightAPI).toHaveBeenNthCalledWith(2, 'api/v1/play/plex:2');
+    expect(DaysideAPI).toHaveBeenNthCalledWith(1, `api/v1/play/plex:1${shuffle ? '/shuffle' : ''}`, {}, 'GET', { signal: controller.signal });
+    expect(DaysideAPI).toHaveBeenNthCalledWith(2, 'api/v1/play/plex:2');
   });
 
   it('does not issue a request if its owner has already canceled', async () => {
-    const { fetchMediaInfo, DaylightAPI } = await loadApi();
+    const { fetchMediaInfo, DaysideAPI } = await loadApi();
     const controller = new AbortController();
     controller.abort();
 
     await expect(fetchMediaInfo({ contentId: 'plex:1', signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError' });
-    expect(DaylightAPI).not.toHaveBeenCalled();
+    expect(DaysideAPI).not.toHaveBeenCalled();
     expect(named('fetch-media-failed')).toHaveLength(0);
   });
 
   it('says so when it never asked at all', async () => {
-    const { fetchMediaInfo, DaylightAPI } = await loadApi();
+    const { fetchMediaInfo, DaysideAPI } = await loadApi();
 
     const result = await fetchMediaInfo({ contentId: null });
 
     expect(result).toBeNull();
-    expect(DaylightAPI).not.toHaveBeenCalled();
+    expect(DaysideAPI).not.toHaveBeenCalled();
     expect(named('fetch-media-skipped')).toHaveLength(1);
     expect(named('fetch-media-skipped')[0].payload).toMatchObject({ reason: 'no-content-id' });
     expect(successes()).toHaveLength(0);

@@ -52,7 +52,7 @@ vi.mock('./components/SinglePlayer.jsx', () => ({
   },
 }));
 vi.mock('../../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(async () => ({ items: [], audio: null })),
+  DaysideAPI: vi.fn(async () => ({ items: [], audio: null })),
 }));
 
 import Player from './Player.jsx';

@@ -1,5 +1,5 @@
 import React, { useMemo, useEffect, useRef, useCallback, useState } from 'react';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import { useFilterData } from './useFilterData.js';
 import { useContentFilter, baseId } from './useContentFilter.js';
 import { FilterOverlay } from './FilterOverlay.jsx';
@@ -131,7 +131,7 @@ export function useMediaVideoPresentation({ media, isPlex, getMediaEl: getStream
     if (!filterContentId || !filterEnabled || !hasEdl) return undefined;
     const rk = String(filterContentId).replace(/^plex:/, '');
     const controller = new AbortController();
-    DaylightAPI(`/api/v1/content-filter/${encodeURIComponent(rk)}/art`, {}, 'GET', { signal: controller.signal })
+    DaysideAPI(`/api/v1/content-filter/${encodeURIComponent(rk)}/art`, {}, 'GET', { signal: controller.signal })
       .then((a) => { if (!controller.signal.aborted && a && 'source' in a) setFetchedCardArt({ contentId: filterContentId, art: { poster: a.poster, background: a.background, logo: a.logo } }); })
       .catch((error) => { if (!controller.signal.aborted) logger().warn('content-filter.art.fetch-failed', { rk, error: error?.message }); });
     return () => controller.abort();

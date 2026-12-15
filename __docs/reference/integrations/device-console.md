@@ -1,8 +1,8 @@
 # Device Console
 
 The Admin app provides a server-proxied control surface for every registered
-device whose `content_control.provider` is `daylight-android` (the
-DaylightStation Android app):
+device whose `content_control.provider` is `dayside-android` (the
+DaysideStation Android app):
 
 ```text
 /admin/household/devices/{deviceId}/console
@@ -47,7 +47,7 @@ store (`__app_modules/learning/piano/server/composition/kiosk-idle-check.mjs`): 
 and is refused. Refusals: `409 DRILL_REFUSED_GAME_ON_SCREEN`,
 `409 DRILL_REFUSED_CHILD_ACTIVE`, `409 DRILL_NO_IDLE_RULE`, and
 `503 DRILL_IDLE_UNKNOWN` when the rule cannot be read (it fails closed). The device
-then applies its own checks (`409 DAYLIGHT_ANDROID_CONFLICT` with its word).
+then applies its own checks (`409 DAYSIDE_ANDROID_CONFLICT` with its word).
 
 ### Native-home devices
 
@@ -106,7 +106,7 @@ All endpoints are beneath:
 The browser submits only a registered device ID and semantic operation. The
 backend resolves the device address, control port and `auth_ref` from current
 household configuration for every request, and sends the call to
-`DaylightAndroidRemoteAdministrationAdapter`.
+`DaysideAndroidRemoteAdministrationAdapter`.
 
 ## Behavior
 
@@ -141,16 +141,16 @@ household configuration for every request, and sends the call to
   carries the device's reason (for example "device owner required").
 - **When the kiosk cannot act.** A device that is in the wrong state for a
   command answers 409, and the console shows why in plain words
-  (`DAYLIGHT_ANDROID_CONFLICT`: "the kiosk window is not open", "the kiosk is
+  (`DAYSIDE_ANDROID_CONFLICT`: "the kiosk window is not open", "the kiosk is
   not in front", "a game (RetroArch) is in front", "no Dayside Station screen is in
   front", "an update is already running"). A device that answered and
-  then failed on a page or download gives `DAYLIGHT_ANDROID_DEPENDENCY_FAILED`
-  (502) or `DAYLIGHT_ANDROID_DEVICE_TIMEOUT` (504), which are different from
+  then failed on a page or download gives `DAYSIDE_ANDROID_DEPENDENCY_FAILED`
+  (502) or `DAYSIDE_ANDROID_DEVICE_TIMEOUT` (504), which are different from
   the device itself not answering.
 - **Home alias.** Turning the app's HOME alias on or off
   (`POST /lockdown/home`) is not offered here. It changes which app the
   device's home button opens, and is done from the device's command line tool.
-- **Errors.** Gateway failures carry `DAYLIGHT_ANDROID_*` codes
+- **Errors.** Gateway failures carry `DAYSIDE_ANDROID_*` codes
   (`_TIMEOUT` 504, `_UNREACHABLE` / `_AUTH_REJECTED` / `_COMMAND_REJECTED` /
   `_INVALID_RESPONSE` 502, `_CONFIGURATION_ERROR` 503, `_UNSUPPORTED` 501).
 
@@ -166,7 +166,7 @@ plays on the tablet's web screen like on any kiosk.
 
 The **Session** panel sits above the screenshot. It reads `GET /session` when
 the console opens and every 15 s while the page is visible. A device whose app
-has no session player answers `DAYLIGHT_ANDROID_UNSUPPORTED` (501) and the panel
+has no session player answers `DAYSIDE_ANDROID_UNSUPPORTED` (501) and the panel
 is left out, so it shows only for builds that have one.
 
 The panel is about sessions only; the tablet's lock is the console's Lock tile.
@@ -206,8 +206,8 @@ milliseconds, always above the last one the backend gave out. The backend logs
 ### Device contract
 
 This is the single source of truth for the session routes on the Dayside Station
-Android app's LAN control API (token-checked with `X-Daylight-Token`, like
-every other route). `DaylightAndroidRemoteAdministrationAdapter` calls them.
+Android app's LAN control API (token-checked with `X-Dayside-Token`, like
+every other route). `DaysideAndroidRemoteAdministrationAdapter` calls them.
 
 | Method | Route | Body | Answer |
 | --- | --- | --- | --- |
@@ -225,8 +225,8 @@ remainingMs, startedAt, reason }`.
   id; for `video`, a content id (`plex:266151`).
 - The device times the session and ends it itself when the time runs out.
 - A build without these routes answers 404 `unknown_route`; the adapter reports
-  that as `DAYLIGHT_ANDROID_UNSUPPORTED` with the reason "no session player on
-  this build". A refusal (4xx, `ok: false`) is `DAYLIGHT_ANDROID_COMMAND_REJECTED`.
+  that as `DAYSIDE_ANDROID_UNSUPPORTED` with the reason "no session player on
+  this build". A refusal (4xx, `ok: false`) is `DAYSIDE_ANDROID_COMMAND_REJECTED`.
 
 ## Safety boundaries
 
@@ -243,7 +243,7 @@ remainingMs, startedAt, reason }`.
   device require an operator to use the console.
 
 Device configuration is described in
-[ADB integration](./adb.md#the-daylight-android-provider). The in-page
-JavaScript bridge (`window.daylight`, wrapped by `frontend/src/lib/kioskBridge.js`)
+[ADB integration](./adb.md#the-dayside-android-provider). The in-page
+JavaScript bridge (`window.dayside`, wrapped by `frontend/src/lib/kioskBridge.js`)
 is separate; the console uses the app's LAN control API and does not depend on
 the bridge being present in the loaded page.

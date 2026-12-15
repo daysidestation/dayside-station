@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Webcam as FitnessWebcam } from "../components/FitnessWebcam.jsx";
-import { DaylightAPI } from '@/lib/api.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
 import getLogger from '@/lib/logging/Logger.js';
 
 /**
@@ -69,7 +69,7 @@ export default function SessionCameraCapture({ sessionId, intervalMs = 1000, ena
       inFlightRef.current = true;
       const imageBase64 = await blobToDataUrl(blob);
       const timestamp = meta?.takenAt || Date.now();
-      await DaylightAPI('api/v1/fitness/save_screenshot', {
+      await DaysideAPI('api/v1/fitness/save_screenshot', {
         sessionId,
         imageBase64,
         mimeType: 'image/jpeg',

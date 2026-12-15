@@ -8,7 +8,7 @@
  *   dscli concierge transcript <id>            — dump one transcript JSON
  *
  * NOTE: `concierge ask` (streaming agent invocation) is deferred — needs a
- * provisioned DAYLIGHT_BRAIN_TOKEN_<ID> in env or the secrets store. Once that's
+ * provisioned DAYSIDE_BRAIN_TOKEN_<ID> in env or the secrets store. Once that's
  * in place, the ask action can be added via the same backend Bearer-auth path
  * the voice satellites use.
  */

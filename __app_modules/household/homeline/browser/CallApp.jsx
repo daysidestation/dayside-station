@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DaylightAPI } from "../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../frontend/src/lib/api.mjs";
 import useDocumentTitle from "../../../../frontend/src/hooks/useDocumentTitle.js";
 import getLogger, { configure as configureLogger } from "../../../../frontend/src/lib/logging/Logger.js";
 import { useWebRTCPeer } from "../../../../frontend/src/modules/Input/hooks/useWebRTCPeer.js";
@@ -202,18 +202,18 @@ export default function CallApp() {
     const hide = () => leaveCall('left_call');
     const visibility = () => { if (document.hidden) hide(); };
     window.addEventListener('pagehide', hide);
-    window.addEventListener('daylight:hidden', hide);
+    window.addEventListener('dayside:hidden', hide);
     document.addEventListener('visibilitychange', visibility);
     return () => {
       window.removeEventListener('pagehide', hide);
-      window.removeEventListener('daylight:hidden', hide);
+      window.removeEventListener('dayside:hidden', hide);
       document.removeEventListener('visibilitychange', visibility);
     };
   }, [leaveCall]);
 
   function exit() {
     leaveCall('left_call');
-    const phoneShortcut = window.DaylightPhoneShortcut;
+    const phoneShortcut = window.DaysidePhoneShortcut;
     if (typeof phoneShortcut?.postMessage === 'function') {
       phoneShortcut.postMessage('call-exit');
     } else if (window.history.length > 1) {
@@ -225,7 +225,7 @@ export default function CallApp() {
 
   const loadDevices = useCallback(() => {
     setDevices({ status: 'loading', items: [], error: null });
-    DaylightAPI('/api/v1/device').then(data => {
+    DaysideAPI('/api/v1/device').then(data => {
       // `videoCall`, not `contentControl`. Content control is what every kiosk
       // panel in the house has; it listed the office PC and two cameraless
       // tablets alongside the one TV that can actually take a call. A device

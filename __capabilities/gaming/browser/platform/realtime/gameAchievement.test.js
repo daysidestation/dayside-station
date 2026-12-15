@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, it, expect } from 'vitest';
 import { GAME_ACHIEVEMENT_RECORDED_EVENT, announceGameAchievement } from './gameAchievement.js';
 

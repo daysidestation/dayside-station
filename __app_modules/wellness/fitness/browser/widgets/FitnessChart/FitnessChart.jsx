@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useEffect, useRef, useLayoutEffect, useCallback } from 'react';
 import useFitnessModule from "../../player/useFitnessModule.js";
-import { DaylightMediaPath } from '@/lib/api.mjs';
+import { DaysideMediaPath } from '@/lib/api.mjs';
 import { useRenderProfiler } from "../../hooks/fitness/useRenderProfiler.js";
 import getLogger from '@/lib/logging/Logger.js';
 import "./FitnessChart.scss";
@@ -41,7 +41,7 @@ const DEFAULT_CHART_HEIGHT = 390;
 // Last-resort avatar when a participant's asset 404s (the backend answers a JSON
 // 404, which an <img> renders as a broken icon). Mirrors the fallbackSrc other
 // avatar surfaces already use.
-const FALLBACK_AVATAR_SRC = DaylightMediaPath('/static/img/users/user');
+const FALLBACK_AVATAR_SRC = DaysideMediaPath('/static/img/users/user');
 const handleAvatarError = (event) => {
 	if (event.currentTarget.src.endsWith('/users/user')) return; // already fallen back
 	event.currentTarget.src = FALLBACK_AVATAR_SRC;
@@ -165,7 +165,7 @@ const useRaceChartData = (roster, getSeries, timebase, options = {}) => {
 				}
 			}
 			
-			const resolvedAvatar = entry.avatarUrl || DaylightMediaPath(`/static/img/users/${profileId || 'user'}`);
+			const resolvedAvatar = entry.avatarUrl || DaysideMediaPath(`/static/img/users/${profileId || 'user'}`);
 			
 			// SINGLE SOURCE OF TRUTH: Use roster's isActive field directly from DeviceManager
 			// This is set in ParticipantRoster._buildRosterEntry() from device.inactiveSince

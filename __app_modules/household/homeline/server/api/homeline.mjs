@@ -22,7 +22,7 @@ const required = value => typeof value === 'string' && value.length > 0;
 /**
  * Which fleet device a request says it is.
  *
- * `X-Daylight-Device` (minted by frontend/src/lib/deviceIdentity.js) always
+ * `X-Dayside-Device` (minted by frontend/src/lib/deviceIdentity.js) always
  * carries its provenance as a prefix. Only `fleet:<name>` — the name a rendered
  * screen took from its own served config — can name a device; `browser:` and
  * `ephemeral:` tokens are anonymous and so can never match anything. Until
@@ -91,7 +91,7 @@ export function createHomelineRouter({ leaseService, canCall = () => true, logge
   }));
 
   router.post('/devices/:deviceId/join-active', (req, res) => {
-    const declared = req.get('X-Daylight-Device');
+    const declared = req.get('X-Dayside-Device');
     const result = leaseService.joinActive({
       deviceId: req.params.deviceId,
       declaredDeviceId: declaredFleetDevice(declared),

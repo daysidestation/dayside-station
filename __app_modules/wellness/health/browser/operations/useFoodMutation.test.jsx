@@ -81,8 +81,8 @@ it('reserves only the rows a food move carries',async()=>{
 
 it('restores barcode Undo scope so the original food stays locked during Undo', async () => {
  const date = '2026-10-25';
- const receiptKey = 'daylight.health.barcode-receipts:u:barcode-receipt';
- const reversedReceiptKey = 'daylight.health.barcode-receipts:u:reversed-receipt';
+ const receiptKey = 'dayside.health.barcode-receipts:u:barcode-receipt';
+ const reversedReceiptKey = 'dayside.health.barcode-receipts:u:reversed-receipt';
  const receipt = {
   id: 'barcode-receipt', userId: 'u', kind: 'barcode-commit', date, bucket: 'evening', startedAt: 1,
   receipt: { entryId: 'egg', undoToken: 'undo-token' },

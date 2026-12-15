@@ -1,0 +1,49 @@
+# Template for a device file: a wall or instrument tablet running the kiosk.
+#
+# Real device files describe one household, so they are not kept in this repo. They live in
+# $DAYSIDE_BASE_PATH/data/household/android/<id>.yml (or $DAYSIDE_ANDROID_DEVICES), which
+# the Gradle build, verify-build and the device CLI all read (tools/devices-dir.mjs).
+# Copy this file there as <id>.yml; the file name must equal `id`. Files starting with "_"
+# are not built.
+id: example
+package: dev.daysidestation.dayside.example   # Android application id, unique per device
+android: { minSdk: 29, targetSdk: 29 }          # minSdk 26 is the lowest supported
+abis: [armeabi-v7a, arm64-v8a]                  # only when a capability ships native code
+control: { port: 8780, lifelinePort: 8781 }
+cutover: before                                 # `before` beside an old kiosk app, `done` after
+shell: { versionCode: 1, versionName: "0.1" }   # bump versionCode on every shell install
+foregroundServiceTypes: [mediaPlayback]         # empty for none
+# Permissions no capability owns. Declare them up front: a payload update cannot add one.
+permissions:
+  - android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK
+  - android.permission.SYSTEM_ALERT_WINDOW
+capabilities:                                   # directory names under capabilities/
+  - webview-host
+  - debug-tools
+  - accessibility
+  - lockdown
+  - screen-power
+  - volume
+  - app-launcher
+  # An instrument tablet adds: synth (before midi-bridge), midi-bridge, bluetooth-controls, audio-guard
+# What each button does, read at build time (see "The keys: block" in the Android README).
+# Optional; a file with it may not also set webview.backButton, homeButton, interceptKeys
+# or keyActions in defaults.
+keys:
+  Back: reload            # page | reload | ignore | history | history-stay
+  Home: reload            # reload | page | ignore
+  MediaRewind: start      # any other button: pass | page | start
+
+defaults:                                       # setting key: string, boolean or integer
+  # A value that must stay out of the build inputs is a {placeholder}, resolved at build
+  # time from `placeholders:` in the private tokens file.
+  webview.startUrl: "{example_start_url}"       # https: mic and camera need a secure context
+  webview.showWhenLocked: true
+  webview.immersive: true                       # bars hidden; a swipe shows them translucent
+  webview.orientation: landscape                # any | landscape | portrait
+  lockdown.enabled: false                       # on once the app is the home app
+  debug.execEnabled: false
+  heartbeat.enabled: true
+  heartbeat.logStoreUrl: "{log_store_insert_url}"
+  accessibility.selfEnable: true
+  update.autoConfirm: true                      # over-the-air updates confirm themselves

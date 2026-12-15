@@ -11,7 +11,7 @@ vi.mock('./components/SinglePlayer.jsx', () => ({
 }));
 
 vi.mock('../../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(async (path) => {
+  DaysideAPI: vi.fn(async (path) => {
     if (path === 'api/v1/queue/libby:loan/1/2') {
       return { items: ['1', '2', '3'].map((n) => ({ id: `libby:part/${n}`, contentId: `libby:part/${n}`, mediaType: 'audio' })), startIndex: 1 };
     }
@@ -24,15 +24,15 @@ vi.mock('../../../../frontend/src/lib/api.mjs', () => ({
 }));
 
 import Player from './Player.jsx';
-import { DaylightAPI } from '../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
 
-const defaultApi = DaylightAPI.getMockImplementation();
+const defaultApi = DaysideAPI.getMockImplementation();
 const shown = () => screen.getByTestId('single-player');
 
 describe('a share\'s queue op on a running Player', () => {
   beforeEach(() => {
     __resetPlayerQueueOpRegistryForTests();
-    DaylightAPI.mockClear().mockImplementation(defaultApi);
+    DaysideAPI.mockClear().mockImplementation(defaultApi);
   });
   afterEach(() => cleanup());
 
@@ -40,7 +40,7 @@ describe('a share\'s queue op on a running Player', () => {
     const playerRef = createRef();
     render(<Player ref={playerRef} play={[{ contentId: 'plex:before' }]} />);
     await waitFor(() => expect(shown().dataset.contentId).toBe('plex:before'));
-    DaylightAPI.mockClear();
+    DaysideAPI.mockClear();
     return playerRef;
   }
 
@@ -53,7 +53,7 @@ describe('a share\'s queue op on a running Player', () => {
     await waitFor(() => expect(shown().dataset.contentId).toBe('youtube:qr0f6t2UbOo'));
     expect(JSON.parse(shown().dataset.share)).toEqual({ jobId: 's000000000001', playlist: null, origin: { kind: 'share', device: 'phone' } });
     expect(shown().dataset.resume).toBe('false');   // a share plays from its start, never from a playhead
-    expect(DaylightAPI.mock.calls.map(([p]) => p).filter((p) => /qr0f6t2UbOo/.test(p))).toEqual([]);   // no /play, no /queue
+    expect(DaysideAPI.mock.calls.map(([p]) => p).filter((p) => /qr0f6t2UbOo/.test(p))).toEqual([]);   // no /play, no /queue
     const current = playerRef.current.getQueueSnapshot();
     expect(current.items[current.currentIndex].share).toMatchObject({ jobId: 's000000000001' });
   });
@@ -77,7 +77,7 @@ describe('a share\'s queue op on a running Player', () => {
     await waitFor(() => expect(shown().dataset.contentId).toBe('youtube:qr0f6t2UbOo'));
     expect(shown().dataset.share).toBe('');
     expect(shown().dataset.resume).not.toBe('false');
-    expect(DaylightAPI.mock.calls.map(([p]) => p)).toContain('api/v1/play/youtube:qr0f6t2UbOo');
+    expect(DaysideAPI.mock.calls.map(([p]) => p)).toContain('api/v1/play/youtube:qr0f6t2UbOo');
   });
 
   it('a shared book (clearRest, shareResume) queues every part with the share and keeps each part\'s own resume', async () => {

@@ -6,7 +6,7 @@
 //
 // Usage:
 //   node tools/gen-config.mjs <path-to>/config/scales.yml [scale-id]
-//   DAYLIGHT_SCALES_CONFIG=<path> node tools/gen-config.mjs [scale-id]
+//   DAYSIDE_SCALES_CONFIG=<path> node tools/gen-config.mjs [scale-id]
 //
 // scale-id defaults to the first key under `scales:`.
 // =============================================================================
@@ -20,12 +20,12 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // reuse this generator while keeping its own generated config.h; it stays
 // because a second scale (another ATOM, another key under `scales:`) needs the
 // same escape hatch.
-const OUT = process.env.DAYLIGHT_CONFIG_OUT
+const OUT = process.env.DAYSIDE_CONFIG_OUT
   || path.join(__dirname, '..', 'include', 'config.h');
 
-const src = process.argv[2] || process.env.DAYLIGHT_SCALES_CONFIG;
+const src = process.argv[2] || process.env.DAYSIDE_SCALES_CONFIG;
 if (!src) {
-  console.error('ERROR: pass scales.yml path, or set DAYLIGHT_SCALES_CONFIG.');
+  console.error('ERROR: pass scales.yml path, or set DAYSIDE_SCALES_CONFIG.');
   process.exit(1);
 }
 

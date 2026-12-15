@@ -30,7 +30,7 @@ Bot tokens and `secret_token` values are both in `system/auth/telegram.yml`, key
 ### Nutribot
 ```bash
 curl "https://api.telegram.org/bot$(cat system/auth/telegram.yml | grep nutribot | awk '{print $2}')/setWebhook" \
-  -d "url=https://daylightstation.{env.domain}/api/v1/nutribot/webhook" \
+  -d "url=https://daysidestation.{env.domain}/api/v1/nutribot/webhook" \
   -d "secret_token=$(grep -A2 'nutribot:' system/auth/telegram.yml | grep secret_token | awk '{print $2}')"
 ```
 

@@ -5,7 +5,7 @@
 set -e
 
 PORT=${1:-3112}
-LOCK_FILE="/tmp/daylight-locks/port-${PORT}.lock"
+LOCK_FILE="/tmp/dayside-locks/port-${PORT}.lock"
 
 # Cleanup function
 cleanup() {
@@ -26,7 +26,7 @@ if lsof -i :$PORT -t >/dev/null 2>&1; then
 fi
 
 # Acquire lock
-mkdir -p /tmp/daylight-locks
+mkdir -p /tmp/dayside-locks
 echo "{\"pid\": $$, \"purpose\": \"dev-server\", \"timestamp\": \"$(date -Iseconds)\", \"port\": $PORT}" > "$LOCK_FILE"
 
 echo "Starting dev server on port $PORT (PID $$)"

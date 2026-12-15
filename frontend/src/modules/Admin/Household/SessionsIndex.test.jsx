@@ -5,7 +5,7 @@ import { clearToken, setToken } from '../../../lib/auth.js';
 import SessionsIndex, { SessionRevocationProvider } from './SessionsIndex.jsx';
 
 const { api } = vi.hoisted(() => ({ api: vi.fn() }));
-vi.mock('../../../lib/api.mjs', () => ({ DaylightAPI: (...args) => api(...args) }));
+vi.mock('../../../lib/api.mjs', () => ({ DaysideAPI: (...args) => api(...args) }));
 
 const renderSessions = () => render(
   <MantineProvider><SessionRevocationProvider><SessionsIndex /></SessionRevocationProvider></MantineProvider>,

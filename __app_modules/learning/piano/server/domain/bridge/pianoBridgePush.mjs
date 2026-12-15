@@ -40,7 +40,7 @@ export function composePianoBridgePush({
       message: [
         at ? `The piano bridge app stopped at ${at}.` : 'The piano bridge app stopped.',
         'Automatic restarts have not brought it back.',
-        'Open DaylightStation on the tablet, or power-cycle the tablet.',
+        'Open DaysideStation on the tablet, or power-cycle the tablet.',
       ].join(' '),
       data: alarm,
     };

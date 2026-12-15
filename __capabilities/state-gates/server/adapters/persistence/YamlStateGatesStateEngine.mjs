@@ -1,7 +1,7 @@
 import { fileExists, fileMtimeMs, readTextFromPath, readYamlFromPath, writeFileAtomic } from '#system/utils/FileIO.mjs';
 
-export const STATE_SCHEMA_V1 = 'daylight.state-gates-state/v1';
-export const STATE_SCHEMA_V2 = 'daylight.state-gates-state/v2';
+export const STATE_SCHEMA_V1 = 'dayside.state-gates-state/v1';
+export const STATE_SCHEMA_V2 = 'dayside.state-gates-state/v2';
 
 // Default JSON loader: null when the file is absent; a parse error throws
 // and becomes STATE_GATES_STATE_UNAVAILABLE. It never falls back to YAML.
@@ -316,7 +316,7 @@ export class YamlStateGatesStateEngine {
     const hasMore = revisions.length > included.length;
     const nextRevision = hasMore ? (included.at(-1) ?? afterRevision) : currentRevision;
     return {
-      schema: 'daylight.state-gates-replay/v1',
+      schema: 'dayside.state-gates-replay/v1',
       afterRevision,
       nextRevision,
       currentRevision,

@@ -33,7 +33,7 @@ vi.mock('../../PianoUserContext.jsx', () => ({
 }));
 
 const apiMock = vi.fn().mockResolvedValue({});
-vi.mock('../../../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: (...a) => apiMock(...a) }));
+vi.mock('../../../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: (...a) => apiMock(...a) }));
 
 // Stand in for the shared Player: exposes only what PianoVideoPlayer's wiring
 // needs (getMediaElement backed by a real <video>), and surfaces the `play`

@@ -25,12 +25,12 @@ function renderBridge({ step = vi.fn(), stepSize = 0.1 } = {}) {
 function installPortal(deviceId = 'portal') {
   const volume = new Set(), keyboard = new Set();
   const subscribe = (set) => (cb) => { set.add(cb); return () => set.delete(cb); };
-  window.daylight = { deviceId, portal: { subscribeVolume: subscribe(volume), subscribeKeyboard: subscribe(keyboard) } };
+  window.dayside = { deviceId, portal: { subscribeVolume: subscribe(volume), subscribeKeyboard: subscribe(keyboard) } };
   return { volume, keyboard };
 }
 
 describe('PortalInputBridge', () => {
-  afterEach(() => { delete window.daylight; document.body.innerHTML = ''; });
+  afterEach(() => { delete window.dayside; document.body.innerHTML = ''; });
 
   it('steps the volume once per press and edits focused text, with no callbacks after unmount', () => {
     const { volume, keyboard } = installPortal();

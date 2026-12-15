@@ -4,8 +4,8 @@ import { join } from 'path';
 import { extractSemanticPosition, createSemanticExtractor } from "../../../../__app_modules/wellness/fitness/browser/lib/pose/poseSemantics.js";
 
 // Real pose log from the workspace; the suite skips when it is not available.
-const BASE = process.env.DAYLIGHT_BASE_PATH;
-const MEDIA = process.env.DAYLIGHT_MEDIA_PATH || (BASE && join(BASE, 'media'));
+const BASE = process.env.DAYSIDE_BASE_PATH;
+const MEDIA = process.env.DAYSIDE_MEDIA_PATH || (BASE && join(BASE, 'media'));
 const POSE_LOG_DIR = MEDIA && join(MEDIA, 'logs/poses/2026-03-04');
 const POSE_LOG_FILE = '2026-03-04T06-13-30.jsonl';
 const run = POSE_LOG_DIR && existsSync(join(POSE_LOG_DIR, POSE_LOG_FILE)) ? describe : describe.skip;

@@ -60,7 +60,7 @@ export function createDeviceTokenCheck({ tokenFor, now = () => Date.now(), logge
  */
 export function createHouseholdTokenLookup({ configService, readFresh, authRefFor }) {
   return (deviceId, { fresh = false } = {}) => {
-    const ref = authRefFor(deviceId) || 'daylight-android';
+    const ref = authRefFor(deviceId) || 'dayside-android';
     if (fresh) {
       const refresh = configService.refreshHouseholdAuth?.(ref);
       refresh?.catch?.(() => {});

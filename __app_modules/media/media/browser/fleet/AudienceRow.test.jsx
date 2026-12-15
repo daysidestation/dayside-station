@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render } from '@testing-library/react';
-vi.mock('@/lib/api.mjs', () => ({ DaylightMediaPath: (p) => p }));
+vi.mock('@/lib/api.mjs', () => ({ DaysideMediaPath: (p) => p }));
 import AudienceRow, { audienceLabel } from './AudienceRow.jsx';
 
 const P = (id, extra = {}) => ({ id, name: id.replace('rider-', 'Rider ').toUpperCase(), role: 'rider', guest: false, ...extra });

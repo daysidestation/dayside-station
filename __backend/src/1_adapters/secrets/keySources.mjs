@@ -7,9 +7,9 @@ import { readSecretFile } from './secretFiles.mjs';
 /**
  * Where the encrypted provider's one 32-byte key comes from:
  *
- *   { source: env,     var: DAYLIGHT_SECRETS_KEY }
- *   { source: file,    path: /etc/daylight/secrets.key }        (never inside the data folder)
- *   { source: command, command: [op, read, "op://Vault/daylight/key"] }   (no shell, 10 s)
+ *   { source: env,     var: DAYSIDE_SECRETS_KEY }
+ *   { source: file,    path: /etc/dayside/secrets.key }        (never inside the data folder)
+ *   { source: command, command: [op, read, "op://Vault/dayside/key"] }   (no shell, 10 s)
  *
  * The key is base64 or hex. Errors name the source type, never the key.
  */

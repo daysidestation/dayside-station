@@ -17,7 +17,7 @@
 
 import { browserPreference } from '../browserPreference.js';
 
-export const LOG_DEVICE_STORAGE_KEY = 'daylight.log.deviceId';
+export const LOG_DEVICE_STORAGE_KEY = 'dayside.log.deviceId';
 const LEGACY_KEYS = ['fitness.fleetDeviceId', 'piano.kioskDeviceId'];
 
 /**

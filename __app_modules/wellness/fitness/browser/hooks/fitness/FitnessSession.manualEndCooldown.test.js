@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock("../../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: vi.fn().mockResolvedValue({}) }));
+vi.mock("../../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: vi.fn().mockResolvedValue({}) }));
 
 const { FitnessSession } = await import("./FitnessSession.js");
 
@@ -14,7 +14,7 @@ const hrSample = (deviceId, hr) => ({
 // session. Content is seeded so the resume check runs immediately instead of
 // deferring (the content-race deferral is covered separately in
 // FitnessSession.resumeContentRace.test.js); we flush the async resume check
-// (DaylightAPI mocked → not resumable → fresh start).
+// (DaysideAPI mocked → not resumable → fresh start).
 // Starting is asynchronous and the chain has grown — the resume check and the
 // live-session claim are each an awaited round trip. Counting microtask flushes
 // meant the count silently went stale every time a hop was added, so wait on the

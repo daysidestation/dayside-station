@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Not exported and no filter of its own: HOME reaches it through the disabled
+             alias the device manifest declares, which only the payload switches on.
+             singleTask: Home returns to this one instance. Never split screen or
+             picture-in-picture, never in Recents. lockTaskMode if_whitelisted: it is the
+             root of the lock task when the package is allowlisted. -->
+        <activity
+            android:name="dev.daysidestation.dayside.cap.nativehome.shell.HomeActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:resizeableActivity="false"
+            android:supportsPictureInPicture="false"
+            android:excludeFromRecents="true"
+            android:lockTaskMode="if_whitelisted"
+            android:stateNotNeeded="true"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode|density"
+            android:theme="@style/Theme.Dayside" />
+    </application>
+</manifest>

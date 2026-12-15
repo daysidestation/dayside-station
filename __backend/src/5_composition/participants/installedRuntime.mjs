@@ -13,7 +13,7 @@ import {NodeApplicationScheduler} from '../../1_adapters/scheduling/NodeApplicat
 
 export function installParticipantRuntime({
  enabled, configService, peopleDirectory, contentRegistry, contentServices, gaming, logger, clock, ownership,
- // 'shadow' only when serverMain read a marked DAYLIGHT_DATA_PATH tree; the live tests require it.
+ // 'shadow' only when serverMain read a marked DAYSIDE_DATA_PATH tree; the live tests require it.
  dataRoot = 'household',
  resourceAliases = ownership?.aliases ?? new AgendaResourceAliases(),
  scheduler = new NodeApplicationScheduler(),

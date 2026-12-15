@@ -24,7 +24,7 @@
  * list the gate host can log with the learner/device/session context that makes
  * those decisions queryable. Nothing here throws on a bad config.
  */
-import { DaylightAPIText } from '../../../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPIText } from '../../../../../../../frontend/src/lib/api.mjs';
 import getLogger from '../../../../../../../frontend/src/lib/logging/Logger.js';
 import { pianoLearningApi } from '../Exercises/pianoLearningApi.js';
 import { pickMaterial } from './gateRepertoire.js';
@@ -227,7 +227,7 @@ async function loadScore(material) {
   const source = typeof material?.source === 'string' ? material.source.trim() : '';
   if (!source) return { ok: false, error: 'score-unavailable' };
   try {
-    const musicXml = await DaylightAPIText(scoreStreamPath(source));
+    const musicXml = await DaysideAPIText(scoreStreamPath(source));
     if (typeof musicXml !== 'string' || !musicXml.trim()) return { ok: false, error: 'score-unavailable' };
     return { ok: true, kind: 'score', score: { id: source, musicXml, measures: passageMeasures(material.measures) } };
   } catch {

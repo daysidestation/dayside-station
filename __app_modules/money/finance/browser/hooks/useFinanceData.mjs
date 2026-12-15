@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 
 /**
  * Single source of truth for the Finance dashboard's data lifecycle.
@@ -14,7 +14,7 @@ export function useFinanceData() {
   const load = useCallback(async () => {
     setError(null);
     try {
-      const { budgets, mortgage } = await DaylightAPI('api/v1/finance/data');
+      const { budgets, mortgage } = await DaysideAPI('api/v1/finance/data');
       setData({ budgets, mortgage });
     } catch (err) {
       setError({ source: 'load', error: err });
@@ -26,7 +26,7 @@ export function useFinanceData() {
   const refresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      await DaylightAPI('api/v1/finance/refresh', {}, 'POST');
+      await DaysideAPI('api/v1/finance/refresh', {}, 'POST');
       await load();
     } catch (err) {
       setError({ source: 'refresh', error: err });

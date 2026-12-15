@@ -37,7 +37,7 @@ const stubs = [
  [/PianoKiosk\/usePianoPlayback\.js$/, `export const usePianoPlayback=()=>({setPlaying:()=>{}});`],
  [/PianoKiosk\/useReloadGuard\.js$/, `export default ()=>{};`],
  [/SheetMusic\/useMetronomeClick\.js$/, `export const useMetronomeClick=()=>{}; export default useMetronomeClick;`],
- [/lib\/api\.mjs$/, `export const DaylightAPI=(url,body={},method='GET')=>window.__request({url,body,method});export const DaylightAPIText=async()=>window.__xml;export const DaylightMediaPath=p=>p;export const DaylightImagePath=p=>p;export const ContentDisplayUrl=p=>p;export const DaylightHostPath=()=>'';export const DaylightStatusCheck=async()=>({});export const DaylightWebsocketSubscribe=()=>{};export const DaylightWebsocketUnsubscribe=()=>{};export const normalizeImageUrl=u=>u;`],
+ [/lib\/api\.mjs$/, `export const DaysideAPI=(url,body={},method='GET')=>window.__request({url,body,method});export const DaysideAPIText=async()=>window.__xml;export const DaysideMediaPath=p=>p;export const DaysideImagePath=p=>p;export const ContentDisplayUrl=p=>p;export const DaysideHostPath=()=>'';export const DaysideStatusCheck=async()=>({});export const DaysideWebsocketSubscribe=()=>{};export const DaysideWebsocketUnsubscribe=()=>{};export const normalizeImageUrl=u=>u;`],
 ];
 let browser, js, css;
 beforeAll(async () => {

@@ -86,13 +86,13 @@ export function createNativeCheckpointBridge({ instance, provenance, cryptoImpl 
   const gm = instance?.gameManager, module = gm?.Module;
   if (!validProvenance(provenance) || provenance.core.format !== 1
     || instance?.getCore?.() !== provenance.core.name
-    || module?._daylight_checkpoint_contract_version?.() !== 1) throw fail('This emulator cannot verify saved progress');
+    || module?._dayside_checkpoint_contract_version?.() !== 1) throw fail('This emulator cannot verify saved progress');
   instance.pause();
   gm.clearEJSResetTimer();
-  if (module._daylight_enable_checkpoint_protection_v1() !== 1) throw fail('A previous load is still pending');
+  if (module._dayside_enable_checkpoint_protection_v1() !== 1) throw fail('A previous load is still pending');
   let nextRequest = 0;
-  const state = module.cwrap('daylight_restore_state_v1', 'number', ['string', 'number']);
-  const battery = module.cwrap('daylight_restore_battery_v1', 'number', ['string', 'number']);
+  const state = module.cwrap('dayside_restore_state_v1', 'number', ['string', 'number']);
+  const battery = module.cwrap('dayside_restore_battery_v1', 'number', ['string', 'number']);
   return {
     async restore(resume) {
       let path;
@@ -104,10 +104,10 @@ export function createNativeCheckpointBridge({ instance, provenance, cryptoImpl 
         const artifactHash = await checkpointDigest(bytes, cryptoImpl);
         const requestId = ++nextRequest;
         if (requestId > 0xffffffff) throw fail('Restore request limit reached');
-        path = resume.kind === 'state' ? '/daylight-checkpoint-restore.state' : gm.getSaveFilePath();
+        path = resume.kind === 'state' ? '/dayside-checkpoint-restore.state' : gm.getSaveFilePath();
         gm.FS.writeFile(path, bytes);
         const result = (resume.kind === 'state' ? state : battery)(path, requestId);
-        if (result !== 1 || module._daylight_restore_last_request_v1() !== requestId) throw fail('Saved progress was not restored; existing saves are protected');
+        if (result !== 1 || module._dayside_restore_last_request_v1() !== requestId) throw fail('Saved progress was not restored; existing saves are protected');
         return { status: 'ok', verified: true, provenance, artifactHash, requestId };
       } catch (error) {
         return { status: 'error', code: error.code || 'ECHECKPOINTRESTORE', error: error.message };

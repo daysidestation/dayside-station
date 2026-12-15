@@ -22,8 +22,8 @@ import { PlexClientIdentity } from "../../../../__app_modules/media/media/server
 const T0 = 1_789_577_175_000;
 
 const IDENTITY = new PlexClientIdentity({
-  clientIdentifier: 'daylight-livingroom-tv',
-  product: 'DaylightStation',
+  clientIdentifier: 'dayside-livingroom-tv',
+  product: 'DaysideStation',
   device: 'Living Room TV',
 });
 

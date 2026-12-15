@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { isApiResourceFresh, peekApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import { useRefreshableRead } from '@/lib/hooks/useRefreshableRead.js';
 import { mediaLog } from "../logging/mediaLog.js";
@@ -51,7 +51,7 @@ export function useListBrowse(path, { modifiers = {}, take = 50, initialTake = 0
     setResult(null);
     setAppend(null);
     try {
-      const res = await DaylightAPI(initialUrl, {}, 'GET', { signal });
+      const res = await DaysideAPI(initialUrl, {}, 'GET', { signal });
       if (!isCurrent()) return;
       const items = Array.isArray(res?.items) ? res.items : EMPTY_ITEMS;
       const total = typeof res?.total === 'number' ? res.total : 0;
@@ -72,7 +72,7 @@ export function useListBrowse(path, { modifiers = {}, take = 50, initialTake = 0
       error: current?.page === page && current.url === nextUrl ? current.error : null,
     }));
     try {
-      const res = await DaylightAPI(nextUrl, {}, 'GET', { signal });
+      const res = await DaysideAPI(nextUrl, {}, 'GET', { signal });
       if (!isCurrent()) return;
       const added = Array.isArray(res?.items) ? res.items : EMPTY_ITEMS;
       onPageAppended?.(added);

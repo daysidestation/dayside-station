@@ -15,7 +15,7 @@
  * move.old-cleared, move.fetch-done, move.first-frame, move.source-paused,
  * move.source-released. Contract: shared/contracts/media/move.mjs.
  *
- * The Android kiosk is told a move is in progress (`daylight.activity('move', …)`)
+ * The Android kiosk is told a move is in progress (`dayside.activity('move', …)`)
  * from the card's first state until its first frame, timeout, release or
  * abandonment, so its idle close (webview.closeIdleSec) cannot shut the window
  * while the screen is silent between the old item and the new one.

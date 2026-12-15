@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, it, expect } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import { useNotesHeldAtMount } from './heldAtMount.js';

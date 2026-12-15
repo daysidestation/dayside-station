@@ -1,8 +1,8 @@
 import { useMemo } from 'react';
-import { DaylightMediaPath } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideMediaPath } from "../../../../../frontend/src/lib/api.mjs";
 import { calculateZoneProgressTowardsTarget } from "./fitness/types.js";
 
-const FALLBACK_AVATAR = DaylightMediaPath('/static/img/users/user');
+const FALLBACK_AVATAR = DaysideMediaPath('/static/img/users/user');
 const normalize = (v) => (typeof v === 'string' ? v.trim().toLowerCase() : '');
 
 // A floor suspension backgrounds a challenge. A playback pause only freezes

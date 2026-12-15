@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import * as kioskBridge from '../../../../../frontend/src/lib/kioskBridge.js';
 import { usePianoKioskConfig } from './PianoConfig.jsx';
 
@@ -27,7 +27,7 @@ export function screenOffFailureMessage(res) {
  * useScreenControl — single source of truth for the manual "turn off the screen"
  * burn-in kill switch, shared by the connect gate and the settings sheet.
  *
- * `turnOffScreen()` prefers the kiosk bridge (`daylight.screen(false)`) because
+ * `turnOffScreen()` prefers the kiosk bridge (`dayside.screen(false)`) because
  * it is instant and needs neither the network nor a configured `deviceId`. When
  * the bridge is absent (returns false), it falls back to the backend screen
  * override (`POST /api/v1/device/:deviceId/screen/override {state:'off'}`) — a
@@ -53,7 +53,7 @@ export function useScreenControl() {
     if (deviceId) {
       logger().info('piano.screen-control.fallback', { lever: 'api', deviceId });
       try {
-        const res = await DaylightAPI(`api/v1/device/${deviceId}/screen/override`, { state: 'off' }, 'POST');
+        const res = await DaysideAPI(`api/v1/device/${deviceId}/screen/override`, { state: 'off' }, 'POST');
         if (res?.ok === false) {
           logger().warn('piano.screen-control.rejected', { deviceId, error: res.error });
           return { ok: false, lever: 'api', error: res.error || 'rejected' };

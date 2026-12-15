@@ -43,7 +43,7 @@ Gates application is narrower:
 | Read raw assertions/policy diagnostics | `sysadmin`, `admin` |
 
 The actor is derived from a verified token (`req.user.sub`) or the existing trusted
-local-network boundary. `X-Daylight-Device` is an observability hint, not a credential.
+local-network boundary. `X-Dayside-Device` is an observability hint, not a credential.
 Body-supplied `actor`, `roles`, and `publisher` values do not create authority.
 
 ## Query filters
@@ -75,7 +75,7 @@ Returns declared gate definitions plus materialized evaluations matching the fil
 
 ```json
 {
-  "schema": "daylight.state-gates-query/v1",
+  "schema": "dayside.state-gates-query/v1",
   "currentRevision": 12,
   "definitions": [
     {
@@ -125,7 +125,7 @@ Returns declared entitlement definitions plus current binary decisions:
 
 ```json
 {
-  "schema": "daylight.entitlements-query/v1",
+  "schema": "dayside.entitlements-query/v1",
   "currentRevision": 12,
   "definitions": [
     {
@@ -282,7 +282,7 @@ Response:
 
 ```json
 {
-  "schema": "daylight.state-gates-replay/v1",
+  "schema": "dayside.state-gates-replay/v1",
   "afterRevision": 10,
   "nextRevision": 12,
   "currentRevision": 12,
@@ -300,11 +300,11 @@ compacted it, the route returns HTTP 410 `CURSOR_EXPIRED` with
 ## Event-bus publication
 
 Events publish on topic `state-gates` with schema
-`daylight.state-gates-event/v1`:
+`dayside.state-gates-event/v1`:
 
 ```json
 {
-  "schema": "daylight.state-gates-event/v1",
+  "schema": "dayside.state-gates-event/v1",
   "transitionId": "state-gates:home:12:00001:GateStateChanged:...",
   "householdRevision": 12,
   "ordinal": 1,

@@ -43,7 +43,7 @@ function parse(argv) {
   return { command, flags };
 }
 
-const mediaDir = (flags, env) => path.resolve(flags.media ?? path.join(env.DAYLIGHT_BASE_PATH ?? '', 'media'));
+const mediaDir = (flags, env) => path.resolve(flags.media ?? path.join(env.DAYSIDE_BASE_PATH ?? '', 'media'));
 const zoneDir = (media, id) => path.join(media, 'fitness', 'skyline-glider', id);
 const SOUND_SETS = 'fitness/skyline-glider/_sounds';
 

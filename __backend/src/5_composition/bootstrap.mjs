@@ -192,8 +192,8 @@ import { DeviceFactory } from '#apps/devices/services/DeviceFactory.mjs';
 
 import { ConfigDeviceBlueprintFactory } from '#composition/modules/ConfigDeviceBlueprintFactory.mjs';
 import { HomeAssistantDeviceAdapter } from '#adapters/devices/HomeAssistantDeviceAdapter.mjs';
-import { DaylightAndroidContentAdapter } from '#adapters/devices/DaylightAndroidContentAdapter.mjs';
-import { DaylightAndroidVolumeAdapter } from '#adapters/devices/DaylightAndroidVolumeAdapter.mjs';
+import { DaysideAndroidContentAdapter } from '#adapters/devices/DaysideAndroidContentAdapter.mjs';
+import { DaysideAndroidVolumeAdapter } from '#adapters/devices/DaysideAndroidVolumeAdapter.mjs';
 import { HomeAssistantVolumeAdapter } from '#adapters/devices/HomeAssistantVolumeAdapter.mjs';
 import { WebSocketContentAdapter } from '#adapters/devices/WebSocketContentAdapter.mjs';
 import { PhoneInboxContentAdapter } from '#adapters/devices/PhoneInboxContentAdapter.mjs';
@@ -1014,7 +1014,7 @@ export function createCameraServices(config) { return owned_createCameraServices
  * @param {Object} [config.httpClient] - HTTP client for the Android kiosk app API
  * @param {Object} [config.wsBus] - WebSocket broadcast service
  * @param {Object} [config.remoteExec] - Remote execution service (for SSH)
- * @param {string} [config.daylightHost] - Base URL for content loading
+ * @param {string} [config.daysideHost] - Base URL for content loading
  * @param {Object} [config.configService] - ConfigService for auth lookups
  * @param {ScreenAddressResolver} [config.screenAddressResolver] - Resolves a missing screen_path (fuzzy match, then default)
  * @param {Object} [config.logger] - Logger instance
@@ -1027,7 +1027,7 @@ export async function createDeviceServices(config) {
     httpClient,
     wsBus,
     remoteExec,
-    daylightHost,
+    daysideHost,
     configService,
     screenAddressResolver = new ScreenAddressResolver(),
     logger = console
@@ -1038,15 +1038,15 @@ export async function createDeviceServices(config) {
     httpClient,
     wsBus,
     remoteExec,
-    daylightHost,
+    daysideHost,
     configService,
     screenAddressResolver,
     factories: {
       deviceControl: (adapterConfig, deps) => new HomeAssistantDeviceAdapter(adapterConfig, deps),
       sshOs: (adapterConfig, deps) => new SshOsAdapter(adapterConfig, deps),
       adb: (adapterConfig, deps) => new AdbAdapter(adapterConfig, deps),
-      daylightAndroid: (adapterConfig, deps) => new DaylightAndroidContentAdapter(adapterConfig, deps),
-      daylightAndroidVolume: (adapterConfig, deps) => new DaylightAndroidVolumeAdapter(adapterConfig, deps),
+      daysideAndroid: (adapterConfig, deps) => new DaysideAndroidContentAdapter(adapterConfig, deps),
+      daysideAndroidVolume: (adapterConfig, deps) => new DaysideAndroidVolumeAdapter(adapterConfig, deps),
       homeAssistantVolume: (adapterConfig, deps) => new HomeAssistantVolumeAdapter(adapterConfig, deps),
       websocket: (adapterConfig, deps) => new WebSocketContentAdapter(adapterConfig, deps),
       phoneInbox: (adapterConfig, deps) => new PhoneInboxContentAdapter(adapterConfig, { ...deps, inbox: getPhoneInboxService({ logger }) }),
@@ -1635,7 +1635,7 @@ export async function createAgentsServices(config) {
  *   - MediaJudge subagent backed by a dedicated MastraAdapter pinned to a
  *     cheap model (separate concern — different model + maxToolCalls:1 — audit Q10)
  *   - ToolBundles: MemoryBundle, HomeAutomationBundle (when haGateway), MediaBundle
- *     (when contentQuery + haGateway + daylightHostInternal/daylightHost)
+ *     (when contentQuery + haGateway + daysideHostInternal/daysideHost)
  *   - ConciergeAgent registered through agentOrchestrator
  *   - SatelliteRegistry built and returned for app.mjs to pass to satelliteBearerAuth
  *
@@ -1647,7 +1647,7 @@ export async function createAgentsServices(config) {
  * @param {Object} [config.contentQueryService] - ContentQueryService for MediaBundle
  * @param {Object} [config.contentRegistry]     - Optional — used to look up Plex labels for media policy
  * @param {Object} [config.haGateway]           - IHomeAutomationGateway for HA + Media bundles
- * @param {Object} [config.devicesConfig]       - Household devices config (provides daylightHost*)
+ * @param {Object} [config.devicesConfig]       - Household devices config (provides daysideHost*)
  * @param {string} config.mediaLogsDir          - Directory for per-request transcript files
  * @param {Object} [config.logger]              - Logger
  * @returns {Promise<{satelliteRegistry, advertisedModels}>}

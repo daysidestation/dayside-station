@@ -248,7 +248,7 @@ describe('watchGemBoardEvidence', () => {
     const { svc, preview } = build();
     watchGemBoardEvidence({ eventBus: bus, gemBoard: svc, preview: { invalidateAchievements() {} } });
     await svc.board();
-    handlers.get('state-gates')({ schema: 'daylight.state-gates-event/v1', gateId: 'fitness.weekly-rings' });
+    handlers.get('state-gates')({ schema: 'dayside.state-gates-event/v1', gateId: 'fitness.weekly-rings' });
     await svc.board();
     expect(preview.roster).toHaveBeenCalledTimes(2);
   });

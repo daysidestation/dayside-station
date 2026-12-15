@@ -3,13 +3,13 @@
 
 Run build.py D, wordmark.py, social.py and android.py first. This script then writes:
 
-DaylightStation (this repo)
+DaysideStation (this repo)
   frontend/public/icon.svg, icon-192.png, icon-512.png, apple-touch-icon.png, favicon.ico
-  _extensions/daylight-android/shell/.../drawable/ic_daylight_mark.xml, ic_daylight_mark_monochrome.xml
-  _extensions/daylight-android/shell-kit/.../drawable/ic_daylight_small.xml
-  __docs/assets/household-floorplan.svg   (the small embedded Daylight mark)
+  _extensions/dayside-android/shell/.../drawable/ic_dayside_mark.xml, ic_dayside_mark_monochrome.xml
+  _extensions/dayside-android/shell-kit/.../drawable/ic_dayside_small.xml
+  __docs/assets/household-floorplan.svg   (the small embedded Dayside mark)
 
-daylight-site (sibling repo, the marketing site)
+dayside-site (sibling repo, the marketing site)
   assets/logo.svg, logo-lockup.svg, logo-lockup-light.svg
   assets/email/logo-128.png, logo-192.png, lockup-600.png, wordmark-560.png
   assets/household-floorplan.svg, assets/social/og.png (through the site's own tools/build-og.py)
@@ -24,9 +24,9 @@ import build as b  # noqa: E402
 
 BRAND = b.OUT
 REPO = os.path.abspath(os.path.join(BRAND, "..", "..", ".."))
-SITE = os.path.abspath(os.path.join(REPO, "..", "daylight-site"))
+SITE = os.path.abspath(os.path.join(REPO, "..", "dayside-site"))
 PUBLIC = os.path.join(REPO, "frontend", "public")
-ANDROID = os.path.join(REPO, "_extensions", "daylight-android")
+ANDROID = os.path.join(REPO, "_extensions", "dayside-android")
 FAVICON_GAP = 2.5          # u. The master gap (1.25u) is under a pixel at 16 px.
 
 
@@ -124,30 +124,30 @@ def android_files():
                  f"        <!-- The sun above the horizon. -->\n{sun_xml('#FFFFFFFF', '#FFFFFFFF', 8)}")
     mono = vector(108, 108, attrs,
                   "The monochrome layer of the launcher icon: the mark in one colour, which a themed-icon launcher\n"
-                  "     tints. Same placement as ic_daylight_mark.xml. The earth is the band only, with a wider horizon gap,\n"
+                  "     tints. Same placement as ic_dayside_mark.xml. The earth is the band only, with a wider horizon gap,\n"
                   "     so the shape holds up in a single tone. Regenerate with construction/export_icons.py.",
                   mono_body)
     s = 0.44                           # 50 units across 22 dp
     small_attrs = f'android:translateX="12" android:translateY="{fmt(12 + 2.5 * s)}" android:scaleX="{s}" android:scaleY="{s}"'
     small = vector(24, 24, small_attrs,
                    "The mark as a status-bar and notification icon: one colour, which the system tints. The same shape\n"
-                   "     as ic_daylight_mark_monochrome.xml, scaled to 22 dp. Keep the two in step.",
+                   "     as ic_dayside_mark_monochrome.xml, scaled to 22 dp. Keep the two in step.",
                    mono_body)
     return full, mono, small
 
 
-# ---- floorplan: swap the small embedded Daylight PNG -------------------------------------------
-def embedded_daylight_png(path):
-    """Base64 of the small Daylight mark that follows the attribution comment in the floorplan."""
+# ---- floorplan: swap the small embedded Dayside PNG -------------------------------------------
+def embedded_dayside_png(path):
+    """Base64 of the small Dayside mark that follows the attribution comment in the floorplan."""
     s = read(path)
-    i = s.index("Daylight Station mark from") if "Daylight Station mark from" in s else s.index("Dayside Station mark from")
+    i = s.index("Dayside Station mark from") if "Dayside Station mark from" in s else s.index("Dayside Station mark from")
     return re.search(r'<image x="\d+" y="\d+" width="\d+" height="\d+" xlink:href="data:image/png;base64,([^"]+)"', s[i:]).group(1)
 
 
 def swap_floorplan(path, old_b64, new_b64):
     s = read(path)
     s = s.replace(old_b64, new_b64)
-    s = s.replace("Daylight Station mark from __docs/assets/branding/logo.svg",
+    s = s.replace("Dayside Station mark from __docs/assets/branding/logo.svg",
                   "Dayside Station mark from __docs/assets/branding/logo-sun-earth-constructed-D.svg")
     write(path, s)
 
@@ -179,16 +179,16 @@ def main():
 
     # --- android
     full, mono, small = android_files()
-    write(os.path.join(ANDROID, "shell", "src", "main", "res", "drawable", "ic_daylight_mark.xml"), full)
-    write(os.path.join(ANDROID, "shell", "src", "main", "res", "drawable", "ic_daylight_mark_monochrome.xml"), mono)
-    write(os.path.join(ANDROID, "shell-kit", "src", "main", "res", "drawable", "ic_daylight_small.xml"), small)
+    write(os.path.join(ANDROID, "shell", "src", "main", "res", "drawable", "ic_dayside_mark.xml"), full)
+    write(os.path.join(ANDROID, "shell", "src", "main", "res", "drawable", "ic_dayside_mark_monochrome.xml"), mono)
+    write(os.path.join(ANDROID, "shell-kit", "src", "main", "res", "drawable", "ic_dayside_small.xml"), small)
 
     # --- floorplan (both repos)
     p64 = os.path.join(tmp, "m64.png")
     svg_to_png(mark, p64, 64)
     b64 = base64.b64encode(open(p64, "rb").read()).decode()
     plan = os.path.join(REPO, "__docs", "assets", "household-floorplan.svg")
-    old_b64 = embedded_daylight_png(plan)
+    old_b64 = embedded_dayside_png(plan)
     swap_floorplan(plan, old_b64, b64)
 
     # --- marketing site
@@ -205,7 +205,7 @@ def main():
         swap_floorplan(os.path.join(A, "household-floorplan.svg"), old_b64, b64)
         subprocess.run([sys.executable, os.path.join("tools", "build-og.py")], cwd=SITE, check=True)
     else:
-        print("daylight-site not found next to this repo, skipped")
+        print("dayside-site not found next to this repo, skipped")
     shutil.rmtree(tmp, ignore_errors=True)
     print("done")
 

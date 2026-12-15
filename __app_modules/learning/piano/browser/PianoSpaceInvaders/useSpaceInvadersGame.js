@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { getChildLogger } from '../../../../../frontend/src/lib/logging/singleton.js';
-import { DaylightMediaPath } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideMediaPath } from '../../../../../frontend/src/lib/api.mjs';
 import { getEffectiveMaster } from '../../../../../frontend/src/lib/volume/ScreenVolumeContext.js';
 import {
   createInitialState,
@@ -25,7 +25,7 @@ const COUNTDOWN_STEPS = [3, 2, 1, 0]; // 0 = "GO"
 const COUNTDOWN_STEP_MS = 800;
 const BANNER_DISPLAY_MS = 3000;
 const WRONG_NOTE_GLOW_MS = 400; // How long wrong-press red glow lasts
-const ERROR_SFX_PATH = '/media/audio/sfx/error.mp3'; // Resolved via DaylightMediaPath
+const ERROR_SFX_PATH = '/media/audio/sfx/error.mp3'; // Resolved via DaysideMediaPath
 
 /**
  * Space Invaders game hook — manages state machine, note spawning, hit detection, scoring.
@@ -48,7 +48,7 @@ export function useSpaceInvadersGame(activeNotes, noteHistory, gameConfig) {
 
   // Preload error buzzer via media proxy
   useEffect(() => {
-    const audio = new Audio(DaylightMediaPath(ERROR_SFX_PATH));
+    const audio = new Audio(DaysideMediaPath(ERROR_SFX_PATH));
     audio.volume = 0.4;
     audio.preload = 'auto';
     errorAudioRef.current = audio;

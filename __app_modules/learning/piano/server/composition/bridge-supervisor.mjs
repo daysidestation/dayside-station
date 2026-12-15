@@ -1,7 +1,7 @@
 /**
  * PianoBridgeSupervisorService factory — reads the piano app config's
  * `bridge_supervisor` block and, when enabled, starts the off-tablet watcher
- * that restarts the tablet's MIDI bridge (the DaylightStation Android app's
+ * that restarts the tablet's MIDI bridge (the DaysideStation Android app's
  * payload, through its lifeline) and pushes when it cannot.
  *
  * Config (`household/piano/config.yml`):
@@ -10,7 +10,7 @@
  *     enabled: true
  *     device_id: yellow-room-tablet          # defaults to midi_wake.device_id; its
  *                                            # devices.yml content_control (provider
- *                                            # daylight-android) gives address, port and token
+ *                                            # dayside-android) gives address, port and token
  *     location: Yellow Room                  # room name used in the push text
  *     notify_service: mobile_app_...         # HA notify target; unset = log error only
  *     piano_power_entity: binary_sensor...   # defaults to screen_power_sync's

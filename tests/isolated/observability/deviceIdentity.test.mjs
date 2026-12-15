@@ -36,7 +36,7 @@ function loggedApp({ withResolver = true } = {}) {
 
 describe('deviceResolver', () => {
   it('takes the declared device id when the client sends one', async () => {
-    const res = await request(resolverApp()).get('/x').set('X-Daylight-Device', 'fleet:piano-tablet');
+    const res = await request(resolverApp()).get('/x').set('X-Dayside-Device', 'fleet:piano-tablet');
 
     expect(res.body).toEqual({ deviceId: 'fleet:piano-tablet', deviceIdSource: 'header' });
   });
@@ -69,7 +69,7 @@ describe('deviceResolver', () => {
   it('prefers the declared id over the User-Agent', async () => {
     const res = await request(resolverApp())
       .get('/x')
-      .set('X-Daylight-Device', 'browser:abc123')
+      .set('X-Dayside-Device', 'browser:abc123')
       .set('User-Agent', SHIELD_UA);
 
     expect(res.body.deviceIdSource).toBe('header');
@@ -87,20 +87,20 @@ describe('deviceResolver', () => {
   }
 
   it('strips control characters — the header is untrusted input on its way into a log', () => {
-    const req = resolve({ 'x-daylight-device': 'piano\n{"forged":"line"}' });
+    const req = resolve({ 'x-dayside-device': 'piano\n{"forged":"line"}' });
 
     expect(req.deviceId).toBe('piano{"forged":"line"}');
     expect(req.deviceId).not.toMatch(/[\u0000-\u001f\u007f]/);
   });
 
   it('caps length so one header cannot flood a log', () => {
-    const req = resolve({ 'x-daylight-device': 'z'.repeat(400) });
+    const req = resolve({ 'x-dayside-device': 'z'.repeat(400) });
 
     expect(req.deviceId).toHaveLength(128);
   });
 
   it('treats a whitespace-only header as absent, not as an id', () => {
-    const req = resolve({ 'x-daylight-device': '   ', 'user-agent': SHIELD_UA });
+    const req = resolve({ 'x-dayside-device': '   ', 'user-agent': SHIELD_UA });
 
     expect(req.deviceIdSource).toBe('user-agent');
   });
@@ -110,7 +110,7 @@ describe('http.response carries the device', () => {
   it('names the declared device on the log line', async () => {
     const { app, line } = loggedApp();
 
-    await request(app).get('/x').set('X-Daylight-Device', 'fleet:piano-tablet');
+    await request(app).get('/x').set('X-Dayside-Device', 'fleet:piano-tablet');
 
     expect(line()).toMatchObject({ deviceId: 'fleet:piano-tablet', deviceIdSource: 'header' });
   });
@@ -128,7 +128,7 @@ describe('http.response carries the device', () => {
     // carried nothing, and the two must not share a value.
     const { app, line } = loggedApp({ withResolver: false });
 
-    await request(app).get('/x').set('X-Daylight-Device', 'fleet:piano-tablet');
+    await request(app).get('/x').set('X-Dayside-Device', 'fleet:piano-tablet');
 
     expect(line()).toMatchObject({ deviceId: null, deviceIdSource: 'unresolved' });
   });

@@ -5,7 +5,7 @@ import { renderHook, act } from '@testing-library/react';
 // owner, and its maximum is an owner option (`monitor.sourceUnavailableMaxMs`)
 // so Media can give up after 60 s while Fitness/kiosks keep the 30-minute wait.
 
-const api = vi.hoisted(() => ({ DaylightAPI: vi.fn() }));
+const api = vi.hoisted(() => ({ DaysideAPI: vi.fn() }));
 vi.mock('../../../../../frontend/src/lib/api.mjs', () => api);
 
 import { useMediaResilience } from './useMediaResilience.js';
@@ -39,7 +39,7 @@ const refuse = async (el) => {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  api.DaylightAPI.mockReset();
+  api.DaysideAPI.mockReset();
   fakeNow = 1_000_000;
   vi.setSystemTime(fakeNow);
   _setSharedLedgerForTests(createRecoveryLedger({ now: () => fakeNow }));
@@ -55,7 +55,7 @@ describe('source wait — owner option and reporting', () => {
   });
 
   it('gives up at the owner maximum (60 s), not at the next 15 s poll after it', async () => {
-    api.DaylightAPI.mockResolvedValue(answer('unreadable'));
+    api.DaysideAPI.mockResolvedValue(answer('unreadable'));
     const el = makeFakeEl({ paused: true });
     const args = baseArgs(el, { configOverrides: { monitor: { sourceUnavailableMaxMs: 60_000 } } });
     renderHook(() => useMediaResilience(args));
@@ -67,19 +67,19 @@ describe('source wait — owner option and reporting', () => {
   });
 
   it('reports the wait to the owner when it opens and when it ends', async () => {
-    api.DaylightAPI.mockResolvedValue(answer('unreadable'));
+    api.DaysideAPI.mockResolvedValue(answer('unreadable'));
     const el = makeFakeEl({ paused: true });
     const args = baseArgs(el);
     renderHook(() => useMediaResilience(args));
     await refuse(el);
     expect(args.onSourceWait).toHaveBeenCalledWith(expect.objectContaining({ waiting: true, since: expect.any(Number) }));
-    api.DaylightAPI.mockResolvedValue(answer('readable'));
+    api.DaysideAPI.mockResolvedValue(answer('readable'));
     await advance(4_000);
     expect(args.onSourceWait).toHaveBeenLastCalledWith(expect.objectContaining({ waiting: false }));
   });
 
   it('keeps the 30-minute default when no owner option is given', async () => {
-    api.DaylightAPI.mockResolvedValue(answer('unreadable'));
+    api.DaysideAPI.mockResolvedValue(answer('unreadable'));
     const el = makeFakeEl({ paused: true });
     const args = baseArgs(el);
     renderHook(() => useMediaResilience(args));

@@ -17,7 +17,7 @@ function fake(routes) {
   };
   const slept = [];
   const a = new PianoBridgeLinkActionsAdapter({
-    bridgeUrl: 'http://tab:8780', headers: { 'x-daylight-token': 'tok' }, fetchImpl, sleep: async (ms) => { slept.push(ms); },
+    bridgeUrl: 'http://tab:8780', headers: { 'x-dayside-token': 'tok' }, fetchImpl, sleep: async (ms) => { slept.push(ms); },
   });
   return { a, calls, slept };
 }
@@ -30,7 +30,7 @@ test('link cycle: radio off, settle, radio on, settle, MIDI connect, all with th
   assert.deepEqual(await a.linkCycle(4000), { ok: true, error: null });
   assert.deepEqual(calls.map((c) => c.key), ['POST /bluetooth/power', 'POST /bluetooth/power', 'POST /connect']);
   assert.deepEqual(calls.map((c) => c.body?.enabled), [false, true, undefined]);
-  assert.equal(calls[0].headers['x-daylight-token'], 'tok');
+  assert.equal(calls[0].headers['x-dayside-token'], 'tok');
   assert.deepEqual(slept, [4000, 8000]);
 });
 

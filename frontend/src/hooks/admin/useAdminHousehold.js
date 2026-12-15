@@ -1,5 +1,5 @@
 import { useState, useCallback, useMemo } from 'react';
-import { DaylightAPI } from '../../lib/api.mjs';
+import { DaysideAPI } from '../../lib/api.mjs';
 import getLogger from '../../lib/logging/Logger.js';
 
 export const ADMIN_HOUSEHOLD_PATH = '/api/v1/admin/household';
@@ -19,7 +19,7 @@ export function useAdminHousehold() {
 
   const createMember = useCallback(async (memberData) => {
     try {
-      const result = await DaylightAPI(`${ADMIN_HOUSEHOLD_PATH}/members`, memberData, 'POST');
+      const result = await DaysideAPI(`${ADMIN_HOUSEHOLD_PATH}/members`, memberData, 'POST');
       logger.info('admin.household.member.created', { username: memberData.username });
       return result;
     } catch (err) {
@@ -30,7 +30,7 @@ export function useAdminHousehold() {
 
   const removeMember = useCallback(async (username) => {
     try {
-      const result = await DaylightAPI(`${ADMIN_HOUSEHOLD_PATH}/members/${username}`, {}, 'DELETE');
+      const result = await DaysideAPI(`${ADMIN_HOUSEHOLD_PATH}/members/${username}`, {}, 'DELETE');
       logger.info('admin.household.member.removed', { username });
       return result;
     } catch (err) {
@@ -41,7 +41,7 @@ export function useAdminHousehold() {
 
   const generateInvite = useCallback(async (username) => {
     try {
-      const result = await DaylightAPI('/api/v1/auth/invite', { username }, 'POST');
+      const result = await DaysideAPI('/api/v1/auth/invite', { username }, 'POST');
       logger.info('admin.household.invite.generated', { username });
       return result;
     } catch (err) {

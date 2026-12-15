@@ -7,7 +7,7 @@ const h = vi.hoisted(() => ({ user: 'learner4', states: new Map(), calls: [], de
 vi.mock('../../PianoUserContext.jsx', () => ({ usePianoUser: () => ({ currentUser: h.user }) }));
 vi.mock('../../PianoConfig.jsx', () => ({ usePianoKioskConfigOptional: () => ({ config: { timezone: 'America/Los_Angeles' } }) }));
 vi.mock('../../../../../../../frontend/src/lib/logging/Logger.js', () => ({ default: () => ({ child: () => ({ info() {}, warn() {}, error() {}, sampled: (...args) => h.logs.push(args) }) }) }));
-vi.mock('../../../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: async (path, body, method) => {
+vi.mock('../../../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: async (path, body, method) => {
   h.calls.push({ path, body, method });
   const user = path.split('/users/')[1].split('/')[0];
   if (path.endsWith('/attempts')) { if (h.defer) await h.defer;return body; }

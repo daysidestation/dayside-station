@@ -80,7 +80,7 @@ export const SUPPORTED_SCHEMA_VERSION = 1;
  * The manifest stores paths relative to the corpus root (`assets/<uuid>.gif`,
  * `exercises/<slug>_1.png`, `hevy_videos/<name>.mp4`). The corpus root is
  * `<mediaDir>/library/exercise`, and `/media/**` is what the frontend's
- * `DaylightMediaPath()` rewrites to `/api/v1/proxy/media/**` — the route that streams
+ * `DaysideMediaPath()` rewrites to `/api/v1/proxy/media/**` — the route that streams
  * any file under the media root. So the default prefix produces exactly what the
  * frontend already knows how to fetch, with no host or port baked in. A composition
  * root that wants absolute API paths can pass `mediaBase: '/api/v1/proxy/media/library/exercise'`

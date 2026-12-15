@@ -9,7 +9,7 @@ import {YamlStateGatesPolicySource} from '../../__capabilities/state-gates/serve
 import {PolicyGraph} from '../../__capabilities/state-gates/server/domain/aggregates/PolicyGraph.mjs';
 /** Add only the Sunday definitions. Authored policy remains the household's authority. */
 export function addSundayFitnessPolicy(input){
-  if(input?.schema!=='daylight.state-gates-policy/v1' || !Number.isSafeInteger(input.policy_revision) || input.policy_revision<1)throw new TypeError('Valid State Gates policy required');
+  if(input?.schema!=='dayside.state-gates-policy/v1' || !Number.isSafeInteger(input.policy_revision) || input.policy_revision<1)throw new TypeError('Valid State Gates policy required');
   const output=structuredClone(input);let changed=false;
   for(const [section,id] of [['gates','fitness.games-outside-sunday'],['entitlements','fitness.games-unsupervised']]){
     const wanted=INSTALLED_STATE_GATES_POLICY[section][id];output[section]??={};

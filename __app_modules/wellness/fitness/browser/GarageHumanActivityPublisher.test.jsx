@@ -11,7 +11,7 @@ vi.mock("./context/FitnessContext.jsx", () => ({
   useFitnessContext: () => mocks.context,
   useFitnessSelector: (select) => select(mocks.context),
 }));
-vi.mock("../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: mocks.api }));
+vi.mock("../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: mocks.api }));
 vi.mock("../../../../frontend/src/lib/logging/Logger.js", () => ({ default: () => ({ child: () => ({ info() {}, warn() {} }) }) }));
 
 describe('GarageHumanActivityPublisher', () => {

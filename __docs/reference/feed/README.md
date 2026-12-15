@@ -22,7 +22,7 @@ Start with [Feed System Architecture](./feed-system-architecture.md) for the cro
 - Headlines provides a ranked briefing, outlet comparison matrix, multi-source provenance, and a chronological coverage timeline. Timeline labels are deterministic title classification, not an editorial guarantee that a publisher issued a formal correction.
 - Reader and Scroll support notes and quoted highlights. Text-quote locators retain prefix/suffix context so a saved highlight can be found after reopening the article.
 - Up to 100 explicit article editions can be downloaded to user-scoped IndexedDB on one device. The shell and built assets use the service-worker shell cache; API responses are never placed in the shared cache.
-- Account data can be exported/imported in `daylight.feed-export/v1`, including preferences, source tuning, checkpoints, canonical state, annotations, and normalized history metadata.
+- Account data can be exported/imported in `dayside.feed-export/v1`, including preferences, source tuning, checkpoints, canonical state, annotations, and normalized history metadata.
 - Keyboard-accessible state actions and non-gesture alternatives are required for every primary workflow.
 
 ## Paper newsstand

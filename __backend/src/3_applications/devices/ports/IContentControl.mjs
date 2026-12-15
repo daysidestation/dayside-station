@@ -2,7 +2,7 @@
  * IContentControl Port - Display content loading
  *
  * Abstraction for loading content on device displays.
- * Implemented by DaylightAndroidContentAdapter, WebSocketContentAdapter and
+ * Implemented by DaysideAndroidContentAdapter, WebSocketContentAdapter and
  * PhoneInboxContentAdapter.
  *
  * @module applications/devices/ports

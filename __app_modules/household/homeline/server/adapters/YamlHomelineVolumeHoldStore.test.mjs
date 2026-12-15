@@ -13,7 +13,7 @@ function storeAt(root) {
 
 describe('YamlHomelineVolumeHoldStore', () => {
   it('keeps held records across instances and removes one only for its own call', () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'daylight-homeline-hold-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dayside-homeline-hold-'));
     roots.push(root);
     expect(storeAt(root).list()).toEqual([]);
     storeAt(root).put({ deviceId: 'tv', preCallVolume: 12, callId: 'c1', heldAt: 1000 });

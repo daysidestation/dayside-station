@@ -430,7 +430,7 @@ test('Feed keeps an invalid link error after the previous item’s offline looku
   await page.addInitScript(() => {
     const open = indexedDB.open.bind(indexedDB);
     IDBFactory.prototype.open = (name, ...args) => {
-      if (name !== 'daylight-feed-offline-v1') return open(name, ...args);
+      if (name !== 'dayside-feed-offline-v1') return open(name, ...args);
       const request = { error: new Error('Storage denied by fixture') };
       window.rejectDepartedEdition = () => request.onerror();
       return request;
@@ -472,7 +472,7 @@ test('Feed prunes a downloaded edition only within the account that started the 
   await page.route(url => url.pathname === historyPath(article.id), route => route.fulfill({ json: { item: article, sections } }));
   await page.goto(scrollPath(article.id));
   await page.evaluate(({ alice, bob }) => new Promise((resolve, reject) => {
-    const request = indexedDB.open('daylight-feed-offline-v1', 1);
+    const request = indexedDB.open('dayside-feed-offline-v1', 1);
     request.onerror = () => reject(request.error);
     request.onupgradeneeded = () => {
       const store = request.result.createObjectStore('editions', { keyPath: 'key' });
@@ -500,7 +500,7 @@ test('Feed prunes a downloaded edition only within the account that started the 
   const currentOwner = await page.evaluate(() => JSON.parse(atob(localStorage.getItem('ds_token').split('.')[1])).sub);
   expect(currentOwner).toBe(bob);
   const records = await page.evaluate(() => new Promise((resolve, reject) => {
-    const request = indexedDB.open('daylight-feed-offline-v1', 1);
+    const request = indexedDB.open('dayside-feed-offline-v1', 1);
     request.onerror = () => reject(request.error);
     request.onsuccess = () => {
       const db = request.result;

@@ -8,16 +8,16 @@ import { groupKind, groupLabel, GROUP_LABELS } from "./groupKindModel.js";
 import { groupKind as domainGroupKind } from "../../../server/domain/workout/workout.mjs";
 
 vi.mock('@/lib/api.mjs', () => ({
-  DaylightMediaPath: (p) => `https://kiosk.test/${String(p).replace(/^\/|\/$/g, '')}`,
-  DaylightAPI: async () => ({}),
-  DaylightAPIText: async () => '',
-  DaylightImagePath: (k) => `https://kiosk.test/api/v1/static/img/${k}`,
-  DaylightStatusCheck: async () => 200,
-  DaylightHostPath: () => 'https://kiosk.test',
+  DaysideMediaPath: (p) => `https://kiosk.test/${String(p).replace(/^\/|\/$/g, '')}`,
+  DaysideAPI: async () => ({}),
+  DaysideAPIText: async () => '',
+  DaysideImagePath: (k) => `https://kiosk.test/api/v1/static/img/${k}`,
+  DaysideStatusCheck: async () => 200,
+  DaysideHostPath: () => 'https://kiosk.test',
   ContentDisplayUrl: () => '',
   normalizeImageUrl: (u) => u,
-  DaylightWebsocketSubscribe: () => () => {},
-  DaylightWebsocketUnsubscribe: () => () => {}
+  DaysideWebsocketSubscribe: () => () => {},
+  DaysideWebsocketUnsubscribe: () => () => {}
 }));
 
 /**
@@ -142,7 +142,7 @@ describe('GroupEditor — rows', () => {
     expect(view.getByTestId('workout-group-0-ex-2-name').textContent).toContain('Barbell Squat');
   });
 
-  it('runs the image through DaylightMediaPath, and falls back when there is none', () => {
+  it('runs the image through DaysideMediaPath, and falls back when there is none', () => {
     const view = mount({ group: pair });
     expect(view.getByTestId('workout-group-0-ex-0-image').getAttribute('src'))
       .toBe('https://kiosk.test/media/library/exercise/assets/pushup.gif');

@@ -20,7 +20,7 @@ function hookExit() {
 export class ChildProcessContentFilterCli extends IContentFilterCli {
   #cliPath; #nodeBin; #nice; #env;
 
-  /** @param {{ cliPath: string, nodeBin?: string, nice?: boolean, env?: object }} o - env: DAYLIGHT_DATA_DIR etc. */
+  /** @param {{ cliPath: string, nodeBin?: string, nice?: boolean, env?: object }} o - env: DAYSIDE_DATA_DIR etc. */
   constructor({ cliPath, nodeBin = process.execPath, nice = true, env = {} }) {
     super();
     if (!cliPath) throw new Error('ChildProcessContentFilterCli requires cliPath');

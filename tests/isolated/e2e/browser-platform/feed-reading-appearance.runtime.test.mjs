@@ -92,7 +92,7 @@ test('Feed Reading appearance owns Escape ahead of Scroll detail and closes on a
 
   const download = page.waitForEvent('download');
   await heldExport.fulfill({ json: { fixture: true } });
-  expect((await download).suggestedFilename()).toMatch(/^daylight-feed-.*\.json$/);
+  expect((await download).suggestedFilename()).toMatch(/^dayside-feed-.*\.json$/);
   await summary.press('Enter');
   await expect(page.getByText('Export prepared for download.')).toBeVisible();
   const afterMode = await playbackTime();

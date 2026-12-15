@@ -23,7 +23,7 @@ import { ActionChipSelect } from "./ActionChipSelect.jsx";
 import ListInputCell from "./ListInputCell.jsx";
 import { DateColumnCells } from "./DateCells.jsx";
 import { ActionMenu } from "../../../../frontend/src/lib/ui/ActionMenu.jsx";
-import { DaylightMediaPath } from "../../../../frontend/src/lib/api.mjs";
+import { DaysideMediaPath } from "../../../../frontend/src/lib/api.mjs";
 import ImagePickerModal from "./ImagePickerModal.jsx";
 import AdminPreviewPlayer from "../../../../frontend/src/modules/Admin/Preview/AdminPreviewPlayer.jsx";
 import Displayer from "../../../../frontend/src/modules/Displayer/Displayer.jsx";
@@ -103,10 +103,10 @@ function ListsItemRow({
   // Resolve thumbnail for icon column: override image > UID image > input thumbnail
   const contentInfo = useCatalogContentInfo(item.input, contentInfoMap.get(item.input));
   const inheritedImage = contentInfo?.thumbnail || null;
-  const uidImage = item.uid ? DaylightMediaPath(`/media/img/lists/${item.uid}.jpg`) : null;
+  const uidImage = item.uid ? DaysideMediaPath(`/media/img/lists/${item.uid}.jpg`) : null;
   const explicitImage = item.image
     ? (item.image.startsWith('/media/') || item.image.startsWith('media/')
-        ? DaylightMediaPath(item.image)
+        ? DaysideMediaPath(item.image)
         : item.image)
     : null;
   const rowThumbnail = explicitImage || uidImage || inheritedImage;

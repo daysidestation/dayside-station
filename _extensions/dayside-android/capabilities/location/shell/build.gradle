@@ -1,0 +1,15 @@
+apply from: rootProject.file('gradle/shell-lib.gradle')
+
+android {
+    namespace 'dev.daysidestation.dayside.cap.location.shell'
+}
+
+dependencies {
+    implementation project(':shell-kit')
+    // Fused location, geofences and activity transitions. The framework LocationManager has
+    // no activity recognition and no batching worth the name. This module only: no other
+    // capability, and no payload, compiles against Play services.
+    implementation 'com.google.android.gms:play-services-location:21.3.0'
+    // Real org.json for JVM tests; android.jar ships stubs that return defaults.
+    testImplementation 'org.json:json:20231013'
+}

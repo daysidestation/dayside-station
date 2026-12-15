@@ -1,5 +1,5 @@
 import React, { useRef, useEffect, useMemo, useState } from 'react';
-import { DaylightAPI } from "../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../frontend/src/lib/api.mjs";
 import { useDeviceConfig } from "../../../../frontend/src/lib/hooks/useDeviceConfig.js";
 import { useMediaDevices } from "../../../../frontend/src/modules/Input/hooks/useMediaDevices.js";
 import { useWebcamStream } from "../../../../frontend/src/modules/Input/hooks/useWebcamStream.js";
@@ -147,7 +147,7 @@ function DeviceVideoCall({ deviceId, clear, inputConfig, configError }) {
     let timer = null;
     const join = async () => {
       try {
-        const active = await DaylightAPI(`api/v1/homeline/devices/${deviceId}/join-active`, {}, 'POST');
+        const active = await DaysideAPI(`api/v1/homeline/devices/${deviceId}/join-active`, {}, 'POST');
         if (cancelled) return;
         setJoinError(null);
         if (active) {

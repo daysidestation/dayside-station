@@ -1,6 +1,6 @@
 import { useMemo, useState, useEffect } from 'react';
 import getLogger from '../../../../../../../frontend/src/lib/logging/Logger.js';
-import { DaylightAPI } from '../../../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../../../frontend/src/lib/api.mjs';
 import usePianoList from '../../usePianoList.js';
 import PianoEmpty from '../../PianoEmpty.jsx';
 import { SkeletonGrid } from '../../Skeleton.jsx';
@@ -44,7 +44,7 @@ export default function AlbumGrid({ music, onSelect }) {
     let cancelled = false;
     Promise.all(
       playlists.map((pl) =>
-        DaylightAPI(`api/v1/list/plex/${idOf(pl)}`)
+        DaysideAPI(`api/v1/list/plex/${idOf(pl)}`)
           .then((r) => (r?.items?.[0] ? { ...r.items[0], isPlaylist: true } : null))
           .catch(() => null)
       )

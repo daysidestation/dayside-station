@@ -226,7 +226,7 @@ describe('ScorePlayer — stall budget follows the EFFECTIVE tempo', () => {
   // playing at 180bpm and the beat is half as long. Handing recordFire the
   // written bpm would size the stall budget to a beat that isn't happening.
   it('hands recordFire bpm x tempoMult, not the written bpm', async () => {
-    window.localStorage.setItem('daylight.piano.sm.files:t.musicxml', JSON.stringify({ v: 1, mode: 'polish', tempoMult: 2 }));
+    window.localStorage.setItem('dayside.piano.sm.files:t.musicxml', JSON.stringify({ v: 1, mode: 'polish', tempoMult: 2 }));
     renderPlayer();
     await act(async () => {});
     screen.getByRole('button', { name: 'Play' }).click();
@@ -241,7 +241,7 @@ describe('ScorePlayer — stall budget follows the EFFECTIVE tempo', () => {
   });
 
   it('hands recordFire the written bpm when tempoMult is 1', async () => {
-    window.localStorage.setItem('daylight.piano.sm.files:t.musicxml', JSON.stringify({ v: 1, mode: 'polish', tempoMult: 1 }));
+    window.localStorage.setItem('dayside.piano.sm.files:t.musicxml', JSON.stringify({ v: 1, mode: 'polish', tempoMult: 1 }));
     renderPlayer();
     await act(async () => {});
     screen.getByRole('button', { name: 'Play' }).click();

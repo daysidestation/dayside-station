@@ -122,8 +122,8 @@ describe('State Gates HTTP translation', () => {
 
   it('returns declared resources even before an occurrence is materialized', async () => {
     const operations = {
-      getCurrentGates: vi.fn(async () => ({ schema: 'daylight.state-gates-query/v1', currentRevision: 4, definitions: [{ id: 'chores.required' }], items: [] })),
-      getCurrentEntitlements: vi.fn(async () => ({ schema: 'daylight.entitlements-query/v1', currentRevision: 4, definitions: [], items: [] })),
+      getCurrentGates: vi.fn(async () => ({ schema: 'dayside.state-gates-query/v1', currentRevision: 4, definitions: [{ id: 'chores.required' }], items: [] })),
+      getCurrentEntitlements: vi.fn(async () => ({ schema: 'dayside.entitlements-query/v1', currentRevision: 4, definitions: [], items: [] })),
       replayTransitions: vi.fn(), observeManualAttestation: vi.fn(), retractManualAttestation: vi.fn(),
     };
     const response = await request(appWith(operations)).get('/api/v1/state-gates/chores.required').expect(200);

@@ -100,8 +100,8 @@ node tools/cli/school.mjs card-ladder trace --learner <learner-id> --sitting <pk
 # A grown-up's /test run
 node tools/cli/school.mjs card-ladder trace --learner <learner-id> --mode test
 
-# Point it at the log store explicitly (default: $DAYLIGHT_LOGSTORE)
-DAYLIGHT_LOGSTORE={env.log_store_url} \
+# Point it at the log store explicitly (default: $DAYSIDE_LOGSTORE)
+DAYSIDE_LOGSTORE={env.log_store_url} \
   node tools/cli/school.mjs card-ladder trace --learner <learner-id> --day YYYY-MM-DD
 ```
 
@@ -172,7 +172,7 @@ sittings for a day from the log store, one block per sentence and rung:
 ```bash
 node tools/cli/school.mjs sentence-ladder trace --learner <learner-id> --day YYYY-MM-DD
 node tools/cli/school.mjs sentence-ladder trace --learner <learner-id> --day YYYY-MM-DD --corpus <corpus-id>
-DAYLIGHT_LOGSTORE={env.log_store_url} node tools/cli/school.mjs sentence-ladder trace --learner <learner-id>
+DAYSIDE_LOGSTORE={env.log_store_url} node tools/cli/school.mjs sentence-ladder trace --learner <learner-id>
 ```
 
 A sentence said in pieces reads like this (trimmed; a sitting from before 2026-09-23):

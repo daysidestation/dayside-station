@@ -255,7 +255,7 @@ The Fitness Controller is a separate service that bridges ANT+ hardware (heart r
 
 ```
 ┌─────────────────┐     ┌─────────────────┐     ┌─────────────────┐     ┌─────────────────┐
-│  ANT+ Sensors   │     │  Fitness        │     │  DaylightStation│     │  Frontend       │
+│  ANT+ Sensors   │     │  Fitness        │     │  DaysideStation│     │  Frontend       │
 │  (HR monitors,  │────►│  Controller     │────►│  Backend        │────►│  Apps           │
 │  cadence, etc.) │ RF  │  (Raspberry Pi) │ WS  │  (Node.js)      │ WS  │  (FitnessApp)   │
 └─────────────────┘     └─────────────────┘     └─────────────────┘     └─────────────────┘
@@ -266,8 +266,8 @@ The Fitness Controller is a separate service that bridges ANT+ hardware (heart r
 1. **Hardware Detection**: On startup, the controller scans for ANT+ USB dongles (up to 4 devices)
 2. **Sensor Scanning**: Each dongle listens for ANT+ broadcasts from nearby sensors
 3. **Data Capture**: When a sensor transmits (heart rate, cadence, power), the controller receives it
-4. **WebSocket Forward**: Data is packaged as JSON and sent to DaylightStation's `/ws` endpoint
-5. **Backend Broadcast**: DaylightStation adds `topic: 'fitness'` and broadcasts to subscribed clients
+4. **WebSocket Forward**: Data is packaged as JSON and sent to DaysideStation's `/ws` endpoint
+5. **Backend Broadcast**: DaysideStation adds `topic: 'fitness'` and broadcasts to subscribed clients
 6. **Frontend Display**: FitnessApp receives the data and updates the UI in real-time
 
 ### Message Flow
@@ -339,8 +339,8 @@ The controller is configured via environment variables:
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `PORT` | 3000 | HTTP API port for status/health checks |
-| `DAYLIGHT_HOST` | localhost | DaylightStation server hostname |
-| `DAYLIGHT_PORT` | 3112 | DaylightStation server port |
+| `DAYSIDE_HOST` | localhost | DaysideStation server hostname |
+| `DAYSIDE_PORT` | 3112 | DaysideStation server port |
 | `SERIAL_DEVICE` | /dev/ttyUSB0 | Serial port for TV control |
 
 ### TV Control
@@ -356,7 +356,7 @@ GET /health  → Health check
 
 ### Reconnection
 
-If the connection to DaylightStation drops:
+If the connection to DaysideStation drops:
 - The controller logs a warning (once)
 - Schedules reconnection attempts every 30 seconds
 - Silently retries until successful
@@ -487,7 +487,7 @@ These messages are routed to the logging ingestion service rather than broadcast
 3. **Automatic Reconnection**: Resilient to network interruptions
 4. **Message Queuing**: No lost messages during brief disconnects
 5. **Centralized Management**: One place to manage all real-time communication
-# PRD: Bulletproof Message Bus for DaylightStation
+# PRD: Bulletproof Message Bus for DaysideStation
 
 ## 1. Problem Statement
 The current WebSocket implementation uses a "broadcast-to-all" approach. Every message from the backend (including high-frequency sensor data from the fitness extension) is sent to every connected client. Frontend applications must then implement complex filtering logic to ignore irrelevant messages. This leads to:

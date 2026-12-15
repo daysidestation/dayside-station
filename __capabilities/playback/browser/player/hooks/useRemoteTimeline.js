@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useWebSocketSubscription } from '../../../../../frontend/src/hooks/useWebSocket.js';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import { getLogger } from '../../../../../frontend/src/lib/logging/Logger.js';
 import {
   applyRemoteCommand,
@@ -49,7 +49,7 @@ export function useRemoteTimeline(media) {
   useEffect(() => () => { aliveRef.current = false; }, []);
   const readSession = useCallback((why) => {
     if (!sourceId) return Promise.resolve(null);
-    return DaylightAPI(`api/v1/intake/${encodeURIComponent(sourceId)}`)
+    return DaysideAPI(`api/v1/intake/${encodeURIComponent(sourceId)}`)
       .then((body) => {
         if (!aliveRef.current || seededForRef.current !== sourceId || !body?.session) return;
         setState((prev) => applyRemoteSnapshot(prev, body.session, Date.now()));
@@ -84,7 +84,7 @@ export function useRemoteTimeline(media) {
     logger().info('remote-timeline.command', { sourceId, command });
     clearTimeout(reconcileTimerRef.current);
     reconcileTimerRef.current = setTimeout(() => { readSession('reconcile'); }, REMOTE_RECONCILE_MS);
-    return DaylightAPI(`api/v1/intake/${encodeURIComponent(sourceId)}/command`, { command }, 'POST')
+    return DaysideAPI(`api/v1/intake/${encodeURIComponent(sourceId)}/command`, { command }, 'POST')
       .then((body) => {
         logger().info('remote-timeline.command-acked', { sourceId, command, ms: Date.now() - startedAt });
         return body;

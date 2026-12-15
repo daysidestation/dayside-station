@@ -15,7 +15,7 @@ import { Alert, Anchor, Avatar, Button, Group, Stack, Table, Text } from '@manti
 import { notifications } from '@mantine/notifications';
 import CoinIcon from '@/lib/icons/CoinIcon.jsx';
 import GemIcon from '@/lib/icons/GemIcon.jsx';
-import { DaylightMediaPath } from '@/lib/api.mjs';
+import { DaysideMediaPath } from '@/lib/api.mjs';
 import getLogger from '@/lib/logging/Logger.js';
 import { economyAdminApi } from './economyAdminApi.js';
 
@@ -114,7 +114,7 @@ export function PersonBadge({ id, name, size = 28 }) {
   const initials = label.split(/[\s-]+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
   return (
     <Group gap={8} wrap="nowrap" data-person={id}>
-      <Avatar size={size} radius="xl" src={id ? DaylightMediaPath(`/static/img/users/${id}`) : null} alt={label}>{initials}</Avatar>
+      <Avatar size={size} radius="xl" src={id ? DaysideMediaPath(`/static/img/users/${id}`) : null} alt={label}>{initials}</Avatar>
       <Text size="sm">{label}</Text>
     </Group>
   );

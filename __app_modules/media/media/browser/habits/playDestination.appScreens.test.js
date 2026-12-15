@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { resolvePlayDestination } from "./playDestination.js";
 
 const office = { id: 'office-tv', name: 'Office Screen', type: 'linux-pc', content_control: { provider: 'ws' } };
-const piano = { id: 'piano-tablet', name: 'Piano Tablet', type: 'android-tablet', content_control: { provider: 'daylight-android' }, appScreen: 'piano' };
+const piano = { id: 'piano-tablet', name: 'Piano Tablet', type: 'android-tablet', content_control: { provider: 'dayside-android' }, appScreen: 'piano' };
 
 describe('resolvePlayDestination: another app\'s screen is never a habit', () => {
   it('a learned app screen is not followed: a film asks, music plays here', () => {

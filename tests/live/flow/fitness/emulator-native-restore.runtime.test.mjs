@@ -22,7 +22,7 @@ test.describe('native checkpoint restore completion', () => {
     test(`${definition.family} ${legacy ? 'legacy' : 'normal'} verifies restore while paused`, async ({ page, request }) => {
       // Asked as the garage screen: an unidentified caller gets ROM paths that do
       // not load (EmulatorAccessPolicy).
-      const libraryResponse = await request.get(`${FRONTEND_URL}/api/v1/emulator/library`, { headers: { 'X-Daylight-Device': 'fleet:garage-tv' } });
+      const libraryResponse = await request.get(`${FRONTEND_URL}/api/v1/emulator/library`, { headers: { 'X-Dayside-Device': 'fleet:garage-tv' } });
       expect(libraryResponse.ok()).toBe(true);
       const library = await libraryResponse.json();
       const game = library.games.find(item => item.system === definition.system);
@@ -72,17 +72,17 @@ test.describe('native checkpoint restore completion', () => {
       });
       await page.goto(origin);
       await page.waitForFunction(() => window.started && window.EJS_emulator?.started, null, { timeout: 60000 });
-      const contract = await page.evaluate(() => typeof EJS_emulator.gameManager.Module._daylight_checkpoint_contract_version);
+      const contract = await page.evaluate(() => typeof EJS_emulator.gameManager.Module._dayside_checkpoint_contract_version);
       expect(contract, 'The stock load_state return is not a restore acknowledgment').toBe('function');
       const result = await page.evaluate(async () => {
         window.assertBoot(EJS_emulator, window.bootAssets);
         const emulator = EJS_emulator, gm = emulator.gameManager, module = gm.Module;
         emulator.pause(); gm.clearEJSResetTimer();
-        const version = module._daylight_checkpoint_contract_version();
-        const enable = module._daylight_enable_checkpoint_protection_v1();
-        const restore = module.cwrap('daylight_restore_state_v1', 'number', ['string', 'number']);
-        const batteryRestore = module.cwrap('daylight_restore_battery_v1', 'number', ['string', 'number']);
-        const ptr = module._daylight_memory_data_v1(2), size = module._daylight_memory_size_v1(2);
+        const version = module._dayside_checkpoint_contract_version();
+        const enable = module._dayside_enable_checkpoint_protection_v1();
+        const restore = module.cwrap('dayside_restore_state_v1', 'number', ['string', 'number']);
+        const batteryRestore = module.cwrap('dayside_restore_battery_v1', 'number', ['string', 'number']);
+        const ptr = module._dayside_memory_data_v1(2), size = module._dayside_memory_size_v1(2);
         if (!ptr || !size) throw new Error('A real system RAM region is required');
         const expected = module.HEAPU8.slice(ptr, ptr + size);
         const snapshot = gm.getState(); gm.FS.writeFile('/checkpoint-native.state', snapshot);
@@ -91,13 +91,13 @@ test.describe('native checkpoint restore completion', () => {
         const modified = module.HEAPU8[index];
         // Unmanaged legacy restore must not sneak through when the queue later runs.
         gm.functions.loadState('/checkpoint-native.state', 0);
-        const unmanagedPending = module._daylight_restore_pending_v1();
+        const unmanagedPending = module._dayside_restore_pending_v1();
         const missing = restore('/missing-checkpoint-native.state', 101);
-        const missingId = module._daylight_restore_last_request_v1();
+        const missingId = module._dayside_restore_last_request_v1();
         const stillModified = module.HEAPU8[index];
         gm.FS.writeFile('/corrupt-checkpoint-native.state', new Uint8Array([1, 2, 3]));
         const corrupt = restore('/corrupt-checkpoint-native.state', 102);
-        const corruptId = module._daylight_restore_last_request_v1();
+        const corruptId = module._dayside_restore_last_request_v1();
         const incompatibleState = new Uint8Array(snapshot); incompatibleState[7] = 255;
         gm.FS.writeFile('/incompatible-native.state', incompatibleState);
         const incompatible = restore('/incompatible-native.state', 106);
@@ -105,7 +105,7 @@ test.describe('native checkpoint restore completion', () => {
         gm.FS.writeFile('/malformed-native.state', malformedState);
         const malformed = restore('/malformed-native.state', 107);
         const valid = restore('/checkpoint-native.state', 103);
-        const validId = module._daylight_restore_last_request_v1();
+        const validId = module._dayside_restore_last_request_v1();
         const restoredRam = module.HEAPU8.slice(ptr, ptr + size);
         const same = expected.length === restoredRam.length && expected.every((value, i) => value === restoredRam[i]);
         gm.functions.restart();
@@ -113,7 +113,7 @@ test.describe('native checkpoint restore completion', () => {
         const bridge = window.makeBridge({ instance: emulator, provenance: window.provenance });
         const bridgeProof = await bridge.restore({ kind: 'state', data: snapshot });
         const afterFrames = gm.functions.getFrameNum();
-        const savePtr = module._daylight_memory_data_v1(0), saveSize = module._daylight_memory_size_v1(0);
+        const savePtr = module._dayside_memory_data_v1(0), saveSize = module._dayside_memory_size_v1(0);
         const savePath = gm.getSaveFilePath();
         let battery = 0, batteryMatches = false, refreshBlocked = null;
         if (savePtr && saveSize) {

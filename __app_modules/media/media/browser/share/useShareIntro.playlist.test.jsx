@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const answers = new Map();   // url prefix -> answer
 vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({
-  daylightApiResponse: vi.fn(async (url) => {
+  daysideApiResponse: vi.fn(async (url) => {
     const key = [...answers.keys()].find((k) => url.startsWith(k));
     const a = key ? answers.get(key) : { status: 404, body: { state: 'gone' } };
     return { ok: a.status === 200, status: a.status, headers: { get: () => null }, json: async () => a.body };
@@ -17,17 +17,17 @@ class FakeImage { set src(v) { this._src = v; setTimeout(() => this.onload?.(), 
 
 const { useShareIntro, resetPlaylistJobsForTests, resetShareCeremoniesForTests, SHARE_PLAYLIST_FAILED_SHOW_MS } = await import('./useShareIntro.jsx');
 const { resetFileSwapsForTests } = await import('./shareFileSwap.js');
-const { daylightApiResponse } = await import('../../../../../frontend/src/lib/api.mjs');
+const { daysideApiResponse } = await import('../../../../../frontend/src/lib/api.mjs');
 
 const PL = 'pl-0a1b2c3d';
 const provenance = { provider: 'example', logo: '/api/v1/provenance/logo/example', accent: null };
 const job = (id, state, extra = {}) => ({ status: 200, body: { id, state, progress: state === 'downloading' ? 0.3 : 1, title: `Title ${id}`, thumbnail: 'https://i.example/x.jpg', provenance, ...extra } });
 const itemJob = (index, jobId, extra = {}) => ({ status: 200, body: { jobId, index, count: 5, unavailable: [], ...extra } });
 const item = (index, pl = PL) => ({ media: { assetId: `example:v${index}`, share: { jobId: null, playlist: { id: pl, index } } } });
-const asked = () => daylightApiResponse.mock.calls.map(([u]) => u);
+const asked = () => daysideApiResponse.mock.calls.map(([u]) => u);
 
 beforeEach(() => {
-  answers.clear(); daylightApiResponse.mockClear();
+  answers.clear(); daysideApiResponse.mockClear();
   resetPlaylistJobsForTests(); resetShareCeremoniesForTests(); resetFileSwapsForTests();
   vi.stubGlobal('Image', FakeImage);
 });

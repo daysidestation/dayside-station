@@ -1,6 +1,6 @@
 // frontend/src/modules/Fitness/widgets/FingerprintManager/useFingerprintManager.js
 import { useCallback, useState } from 'react';
-import { DaylightAPI } from '@/lib/api.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
 import getLogger from '@/lib/logging/Logger.js';
 
 let _logger;
@@ -21,7 +21,7 @@ export function useFingerprintManager() {
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
-      const list = await DaylightAPI(LIST_PATH);
+      const list = await DaysideAPI(LIST_PATH);
       setUsers(Array.isArray(list) ? list : []);
       logger().debug('manager.listed', { count: Array.isArray(list) ? list.length : 0 });
     } catch (err) {
@@ -35,7 +35,7 @@ export function useFingerprintManager() {
   const enroll = useCallback(async ({ username, finger, clientToken }) => {
     logger().info('manager.enroll.start', { username, finger });
     try {
-      const res = await DaylightAPI(ENROLL_PATH, { username, finger, clientToken }, 'POST');
+      const res = await DaysideAPI(ENROLL_PATH, { username, finger, clientToken }, 'POST');
       logger().info('manager.enroll.done', { username, success: !!res?.success });
       return res || { success: false };
     } catch (err) {
@@ -47,7 +47,7 @@ export function useFingerprintManager() {
   const remove = useCallback(async ({ username, finger }) => {
     logger().info('manager.delete.start', { username, finger });
     try {
-      const res = await DaylightAPI(LIST_PATH, { username, finger }, 'DELETE');
+      const res = await DaysideAPI(LIST_PATH, { username, finger }, 'DELETE');
       logger().info('manager.delete.done', { username, success: !!res?.success });
       return res || { success: false };
     } catch (err) {

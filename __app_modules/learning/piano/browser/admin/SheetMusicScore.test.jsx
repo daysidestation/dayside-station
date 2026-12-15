@@ -7,8 +7,8 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 const api = vi.fn();
 const apiText = vi.fn();
 vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({
-  DaylightAPI: (...a) => api(...a),
-  DaylightAPIText: (...a) => apiText(...a),
+  DaysideAPI: (...a) => api(...a),
+  DaysideAPIText: (...a) => apiText(...a),
 }));
 const logged = [];
 vi.mock("../../../../../frontend/src/lib/logging/Logger.js", () => {
@@ -671,7 +671,7 @@ describe('SheetMusicScore', () => {
       await waitFor(() => expect(uploadPoster).toHaveBeenCalledTimes(1));
       const [id, text] = uploadPoster.mock.calls[0];
       expect(id).toBe(ID);
-      expect(text).toContain('data-daylight-poster="generated"');
+      expect(text).toContain('data-dayside-poster="generated"');
       expect((text.match(/<path/g) || []).length).toBe(2);
       // system 1 bottom 100+20=120, system 2 top 200 → cut at 160 px = 200 units
       expect(text).toContain('viewBox="0 0 500 200"');

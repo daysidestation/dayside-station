@@ -2,7 +2,7 @@
   "name": "integration-test",
   "description": "Run dev server with concurrent log monitoring and API testing via curl",
   "version": "1.0.0",
-  "author": "DaylightStation Team",
+  "author": "DaysideStation Team",
   "parameters": {
     "type": "object",
     "properties": {

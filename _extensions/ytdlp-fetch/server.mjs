@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * ytdlp-fetch — a small HTTP service that fetches one video with yt-dlp and
- * serves the file, for DaylightStation's share router.
+ * serves the file, for DaysideStation's share router.
  *
  * It runs in the yt-dlp sidecar, which shares the VPN container's network
  * namespace (all egress through the VPN) and has the PO-token plugin and its

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import IsolatedMemoryRouter from './IsolatedMemoryRouter.jsx';
 import getLogger from '../../../../../../../../frontend/src/lib/logging/Logger.js';
-import { DaylightAPI } from '../../../../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../../../../frontend/src/lib/api.mjs';
 import { ActivePianoProvider } from '../../../PianoConfig.jsx';
 import PianoUserContext from '../../../PianoUserContext.jsx';
 import { PianoPlaybackProvider } from '../../../PianoPlaybackContext.jsx';
@@ -83,7 +83,7 @@ export default function OfficeSheetMusic({
     if (!currentUser || askPlayer) return undefined;
     let live = true;
     setPieces(null);
-    DaylightAPI(`api/v1/piano/activity/desk/${encodeURIComponent(currentUser)}`)
+    DaysideAPI(`api/v1/piano/activity/desk/${encodeURIComponent(currentUser)}`)
       .then((res) => {
         if (!live) return;
         const list = Array.isArray(res?.pieces) ? res.pieces : [];
@@ -119,7 +119,7 @@ export default function OfficeSheetMusic({
     for (const shelf of wanted) {
       if (requested.current.has(shelf.listPath)) continue;
       requested.current.add(shelf.listPath);
-      DaylightAPI(shelf.listPath)
+      DaysideAPI(shelf.listPath)
         .then((res) => {
           // Only engraved scores open here (keyboard-only Learn); page-image scores stay on the tablet.
           const items = (Array.isArray(res?.items) ? res.items : [])

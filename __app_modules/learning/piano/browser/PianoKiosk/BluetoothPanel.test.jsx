@@ -24,12 +24,12 @@ beforeEach(() => {
     requests.push({ path: url, ...options, body: options.body && JSON.parse(options.body) });
     return { ok: true, json: async () => options.method === 'GET' ? structuredClone(current) : { ok: true, accepted: true } };
   });
-  window.daylight = { deviceId: 'piano', piano: {
+  window.dayside = { deviceId: 'piano', piano: {
     bluetoothState: async () => (await transport('/bluetooth', { method: 'GET' })).json(),
     bluetoothCommand: async (action, body) => (await transport(`/bluetooth/${action}`, { method: 'POST', body: JSON.stringify(body) })).json(),
   } };
 });
-afterEach(() => { cleanup(); vi.clearAllTimers(); vi.useRealTimers(); delete window.daylight; });
+afterEach(() => { cleanup(); vi.clearAllTimers(); vi.useRealTimers(); delete window.dayside; });
 const mount = async () => { const result = render(<BluetoothPanel onBack={vi.fn()} />); await flush(); return result; };
 const sent = (path) => requests.filter((request) => request.path === `/bluetooth/${path}` && request.method === 'POST');
 

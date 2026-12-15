@@ -358,7 +358,7 @@ export class DeviceRemoteAdministrationService {
     } catch (error) {
       // The end goes out anyway; when the device cannot be read, the end
       // below fails with the same cause.
-      if (error?.code === 'DAYLIGHT_ANDROID_UNSUPPORTED') throw error;
+      if (error?.code === 'DAYSIDE_ANDROID_UNSUPPORTED') throw error;
     }
     const rev = this.#nextRev();
     try {

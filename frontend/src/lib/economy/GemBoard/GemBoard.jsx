@@ -58,7 +58,7 @@ export async function fetchGemBoard(week = null, { fresh = true } = {}) {
   return res.json();
 }
 
-const SHAPE_KEY = 'daylight.gemBoard.shape.v1';
+const SHAPE_KEY = 'dayside.gemBoard.shape.v1';
 
 /**
  * The board's outline (who is on it and which gem columns, in which sections)

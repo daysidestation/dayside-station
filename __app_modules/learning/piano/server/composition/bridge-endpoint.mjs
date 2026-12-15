@@ -1,19 +1,19 @@
 /**
- * Where the piano backend reaches the tablet's MIDI bridge: the DaylightStation
+ * Where the piano backend reaches the tablet's MIDI bridge: the DaysideStation
  * Android app's control API.
  *
  * It reads the tablet's `content_control` block in devices.yml (provider
- * `daylight-android`): its host and control port, the lifeline port
+ * `dayside-android`): its host and control port, the lifeline port
  * (`lifeline_port`, default control port + 1) and the token from the household
  * auth file named by `auth_ref`, keyed by the device id. The token goes in the
- * `X-Daylight-Token` header only; it is never part of a URL or a log line.
+ * `X-Dayside-Token` header only; it is never part of a URL or a log line.
  *
  * @module piano/composition/bridge-endpoint
  */
 
-export const DAYLIGHT_ANDROID = 'daylight-android';
+export const DAYSIDE_ANDROID = 'dayside-android';
 const DEFAULT_CONTROL_PORT = 8780;
-const TOKEN_HEADER = 'X-Daylight-Token';
+const TOKEN_HEADER = 'X-Dayside-Token';
 
 /**
  * @param {Object} opts
@@ -28,7 +28,7 @@ export function resolvePianoBridgeEndpoint({ deviceId, configService = null, log
   const control = configService?.getDeviceConfig?.(deviceId)?.content_control;
   // The bridge and the kiosk are one app; a tablet whose content control names
   // another provider has no control API to reach.
-  if (control?.provider !== DAYLIGHT_ANDROID || !control.host) {
+  if (control?.provider !== DAYSIDE_ANDROID || !control.host) {
     logger.error?.(`${event}.provider-mismatch`, {
       deviceId, contentProvider: control?.provider ?? null, hasHost: !!control?.host,
     });
@@ -43,7 +43,7 @@ export function resolvePianoBridgeEndpoint({ deviceId, configService = null, log
   const port = Number(control.port) || DEFAULT_CONTROL_PORT;
   const lifelinePort = Number(control.lifeline_port) || port + 1;
   return {
-    provider: DAYLIGHT_ANDROID,
+    provider: DAYSIDE_ANDROID,
     httpBase: `http://${control.host}:${port}`,
     wsUrl: `ws://${control.host}:${port}/`,
     headers: { [TOKEN_HEADER]: token },

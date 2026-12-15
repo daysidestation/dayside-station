@@ -53,15 +53,15 @@ function getAppPort() {
   const envName = hostname();
   const sources = [];
 
-  // Try DAYLIGHT_BASE_PATH env var
-  if (process.env.DAYLIGHT_BASE_PATH) {
-    sources.push(join(process.env.DAYLIGHT_BASE_PATH, 'data', 'system', 'config', 'system.yml'));
+  // Try DAYSIDE_BASE_PATH env var
+  if (process.env.DAYSIDE_BASE_PATH) {
+    sources.push(join(process.env.DAYSIDE_BASE_PATH, 'data', 'system', 'config', 'system.yml'));
   }
 
   // Try .env file
   try {
     const envFile = readFileSync(join(process.cwd(), '.env'), 'utf-8');
-    const match = envFile.match(/DAYLIGHT_BASE_PATH=(.+)/);
+    const match = envFile.match(/DAYSIDE_BASE_PATH=(.+)/);
     if (match) sources.push(join(match[1].trim(), 'data', 'system', 'config', 'system.yml'));
   } catch { /* ignore */ }
 

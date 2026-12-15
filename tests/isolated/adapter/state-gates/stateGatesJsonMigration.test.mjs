@@ -8,7 +8,7 @@ const YML_PATH = id => `/virtual/${id}/current.yml`;
 // dynamic maps, one published and one unpublished revision batch.
 function legacyV1({ revision = 2 } = {}) {
   return {
-    schema: 'daylight.state-gates-state/v1',
+    schema: 'dayside.state-gates-state/v1',
     projection: {
       schema_version: 1, household_revision: revision, active_policy_candidate: {
         claim_types: { 'school.dailyDone': { schema_version: 1 } },
@@ -61,7 +61,7 @@ describe('State Gates JSON migration', () => {
 
     await engine.commit('home', 2, { ...before, householdRevision: 3 }, []);
     const disk = JSON.parse(files.get(JSON_PATH('home')));
-    expect(disk.schema).toBe('daylight.state-gates-state/v2');
+    expect(disk.schema).toBe('dayside.state-gates-state/v2');
     expect(disk.projection.assertions).toEqual([{ id: 'a1', observedAt: 1790371529737 }]);
     expect(disk.journal.map(e => [e.transitionId, e.published])).toEqual([['t1', true], ['t2', false]]);
     expect(legacy.get(YML_PATH('home'))).toEqual(original); // never touched
@@ -77,13 +77,13 @@ describe('State Gates JSON migration', () => {
   });
 
   it('when both files exist and the JSON file is newer, JSON wins', async () => {
-    const json = JSON.stringify({ schema: 'daylight.state-gates-state/v2', projection: { householdRevision: 9 }, journal: [], compactedThrough: 0, deliveryCheckpoint: 0 });
+    const json = JSON.stringify({ schema: 'dayside.state-gates-state/v2', projection: { householdRevision: 9 }, journal: [], compactedThrough: 0, deliveryCheckpoint: 0 });
     const { engine } = engineWith({ json, yml: legacyV1(), jsonAt: 2000, ymlAt: 1000 });
     expect((await engine.loadProjection('home')).householdRevision).toBe(9);
   });
 
   it('refuses to start when the legacy YAML is newer than the JSON (an older build ran)', async () => {
-    const json = JSON.stringify({ schema: 'daylight.state-gates-state/v2', projection: { householdRevision: 9 }, journal: [], compactedThrough: 0, deliveryCheckpoint: 0 });
+    const json = JSON.stringify({ schema: 'dayside.state-gates-state/v2', projection: { householdRevision: 9 }, journal: [], compactedThrough: 0, deliveryCheckpoint: 0 });
     const { engine } = engineWith({ json, yml: legacyV1({ revision: 10 }), jsonAt: 1000, ymlAt: 2000 });
     await expect(engine.loadProjection('home')).rejects.toMatchObject({
       code: 'STATE_GATES_STATE_UNAVAILABLE', status: 503,
@@ -92,7 +92,7 @@ describe('State Gates JSON migration', () => {
   });
 
   it('a newer-mtime yml with the same or a lower revision serves the JSON and logs legacy-touched', async () => {
-    const json = JSON.stringify({ schema: 'daylight.state-gates-state/v2', projection: { householdRevision: 9 }, journal: [], compactedThrough: 0, deliveryCheckpoint: 0 });
+    const json = JSON.stringify({ schema: 'dayside.state-gates-state/v2', projection: { householdRevision: 9 }, journal: [], compactedThrough: 0, deliveryCheckpoint: 0 });
     const { engine, logger } = engineWith({ json, yml: legacyV1({ revision: 9 }), jsonAt: 1000, ymlAt: 2000 });
     expect((await engine.loadProjection('home')).householdRevision).toBe(9);
     expect(logger.warn).toHaveBeenCalledWith('state-gates.state.legacy-touched', {
@@ -101,7 +101,7 @@ describe('State Gates JSON migration', () => {
   });
 
   it('a newer-mtime yml that fails to load serves the JSON and logs legacy-touched with an error', async () => {
-    const json = JSON.stringify({ schema: 'daylight.state-gates-state/v2', projection: { householdRevision: 9 }, journal: [], compactedThrough: 0, deliveryCheckpoint: 0 });
+    const json = JSON.stringify({ schema: 'dayside.state-gates-state/v2', projection: { householdRevision: 9 }, journal: [], compactedThrough: 0, deliveryCheckpoint: 0 });
     const logger = { info: vi.fn(), warn: vi.fn(), sampled: vi.fn() };
     const engine = new YamlStateGatesStateEngine({
       resolveFilePath: JSON_PATH,
@@ -119,12 +119,12 @@ describe('State Gates JSON migration', () => {
   });
 
   it('corrupt JSON is a read failure and never falls back to the YAML', async () => {
-    const { engine } = engineWith({ json: '{"schema": "daylight.state-', yml: legacyV1(), jsonAt: 2000, ymlAt: 1000 });
+    const { engine } = engineWith({ json: '{"schema": "dayside.state-', yml: legacyV1(), jsonAt: 2000, ymlAt: 1000 });
     await expect(engine.loadProjection('home')).rejects.toMatchObject({ code: 'STATE_GATES_STATE_UNAVAILABLE' });
   });
 
   it('an unknown schema in either file is UNSUPPORTED_STATE_SCHEMA', async () => {
-    const odd = engineWith({ yml: { ...legacyV1(), schema: 'daylight.state-gates-state/v0' } });
+    const odd = engineWith({ yml: { ...legacyV1(), schema: 'dayside.state-gates-state/v0' } });
     await expect(odd.engine.loadProjection('home')).rejects.toMatchObject({ cause: { code: 'UNSUPPORTED_STATE_SCHEMA' } });
     const oddJson = engineWith({ json: JSON.stringify({ schema: 'something-else' }) });
     await expect(oddJson.engine.loadProjection('home')).rejects.toMatchObject({ cause: { code: 'UNSUPPORTED_STATE_SCHEMA' } });
@@ -145,7 +145,7 @@ describe('State Gates JSON migration', () => {
     const jsonState = JSON.parse(first.files.get(JSON_PATH('home')));
 
     const back = toLegacyV1(jsonState);
-    expect(back.schema).toBe('daylight.state-gates-state/v1');
+    expect(back.schema).toBe('dayside.state-gates-state/v1');
     expect(back.projection.household_revision).toBe(3);
     expect(back.projection.active_policy_candidate.claim_types['school.dailyDone']).toEqual({ schema_version: 1 });
 

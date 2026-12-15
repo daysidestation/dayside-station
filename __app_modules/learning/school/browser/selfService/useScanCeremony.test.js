@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { renderHook, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
@@ -551,7 +551,7 @@ describe('useScanCeremony', () => {
 
 describe('useScanCeremony — the school day is done', () => {
   const dayDone = (over = {}) => ({
-    schema: 'daylight.state-gates-event/v1', kind: 'GateStateChanged', key: 'k',
+    schema: 'dayside.state-gates-event/v1', kind: 'GateStateChanged', key: 'k',
     payload: { gateId: 'school.day-complete', subject: { kind: 'learner', id: 'user_5' }, period: { kind: 'day', id: 'school-day:2026-11-13' }, from: 'unsatisfied', to: 'satisfied', ...over },
   });
 

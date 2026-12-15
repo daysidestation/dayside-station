@@ -139,7 +139,7 @@ export function seedAllowlist(extraItemIds = []) {
  */
 export function createMediaHouseholdFixture({ catalog, livenessService = null, seedDir = DEFAULT_SEED_DIR, nowMs = () => Date.now(), logger = quiet }) {
   if (!catalog) throw new TypeError('createMediaHouseholdFixture requires catalog');
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'daylight-media-household-'));
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dayside-media-household-'));
   const configService = { getHouseholdPath: (sub) => path.join(dataDir, 'household', sub) };
   const originHints = new LoadOriginHints();
   const progress = new YamlMediaProgressMemory({ basePath: path.join(dataDir, 'household', 'history', 'media_memory') });

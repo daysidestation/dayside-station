@@ -8,7 +8,7 @@ Home Assistant, kiosks or bus, so it is safe to run beside anything.
 page's identify locks). Gate policies that need state gates are dropped here.
 
 ```
-DAYLIGHT_BASE_PATH=… node tests/manual-harnesses/bank-harness/server.mjs      # market API on 5302
+DAYSIDE_BASE_PATH=… node tests/manual-harnesses/bank-harness/server.mjs      # market API on 5302
 node_modules/.bin/vite --config tests/manual-harnesses/bank-harness/vite.harness.config.mjs   # 127.0.0.1:5301
 node tests/manual-harnesses/shoot-bank.mjs                                     # drives door → buy → week → cash out → grown-up
 ```

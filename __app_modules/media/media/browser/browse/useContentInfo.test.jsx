@@ -3,7 +3,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 
 const apiMock = vi.fn();
 vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({
-  DaylightAPI: (...args) => apiMock(...args),
+  DaysideAPI: (...args) => apiMock(...args),
 }));
 
 import { useContentInfo } from "./useContentInfo.js";

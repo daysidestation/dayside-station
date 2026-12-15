@@ -114,7 +114,7 @@ POST /api/v1/scan/phone   { code, scanId, route?, format? }
   that it did anything.
 - **Routes.** `routes` lists the reader routes the phone may pick (`content`, `nutribot`); the
   first is the default. The page shows a Content / Kitchen toggle only when there are two, and
-  keeps the choice in `localStorage` (`daylight.scan.route`).
+  keeps the choice in `localStorage` (`dayside.scan.route`).
 - **Feedback.** The page lists the last ten scans. Each waits up to 3 s for its `scan-outcome`
   (matched on `eventId`) and otherwise says "Sent".
 - **Inside the phone app** the WebView grants the camera only to Call and Health's barcode

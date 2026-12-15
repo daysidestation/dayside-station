@@ -7,10 +7,10 @@ export class HaStopActuator {
   }
   async #latch(active,commandRevision){
     if(!Number.isSafeInteger(commandRevision) || commandRevision<1)throw new TypeError('Ordered command revision required');
-    const response=await this.#gateway.callService('script','daylight_parental_stop',{active,command_revision:commandRevision});
+    const response=await this.#gateway.callService('script','dayside_parental_stop',{active,command_revision:commandRevision});
     if(response?.ok!==true)return false;
-    const latch=await this.#gateway.getState('input_boolean.daylight_parental_stop');
-    const command=await this.#gateway.getState('input_text.daylight_parental_stop_command');
+    const latch=await this.#gateway.getState('input_boolean.dayside_parental_stop');
+    const command=await this.#gateway.getState('input_text.dayside_parental_stop_command');
     return latch?.state===(active?'on':'off') && command?.state===`${commandRevision}:${active?'on':'off'}`;
   }
   async release({commandRevision}){

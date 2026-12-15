@@ -18,10 +18,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getChildLogger } from "../../../../../frontend/src/lib/logging/singleton.js";
 
-import { daylightApiResponse } from '../../../../../frontend/src/lib/api.mjs';
+import { daysideApiResponse } from '../../../../../frontend/src/lib/api.mjs';
 
 async function readFilter(url, signal) {
-  const response = await daylightApiResponse(url, { signal });
+  const response = await daysideApiResponse(url, { signal });
   if (response.status === 404) return { data: null, status: 'none' };
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return { data: await response.json(), status: 'ready' };

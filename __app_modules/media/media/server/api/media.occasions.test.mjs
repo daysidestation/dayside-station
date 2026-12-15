@@ -19,7 +19,7 @@ describe('GET /occasions', () => {
   it('answers the service list for the asking screen (query, else header) and the screen it plays to', async () => {
     const occasions = { list: vi.fn(async () => ({ builtAt: '2026-12-01T03:20:00.000Z', occasions: [{ id: 'agenda:evening' }] })) };
     const app = makeApp(occasions);
-    const res = await request(app).get('/api/v1/media/occasions?target=fleet:living-tv').set('X-Daylight-Device', 'browser:abc');
+    const res = await request(app).get('/api/v1/media/occasions?target=fleet:living-tv').set('X-Dayside-Device', 'browser:abc');
     expect(res.status).toBe(200);
     expect(res.body.occasions).toEqual([{ id: 'agenda:evening' }]);
     expect(occasions.list).toHaveBeenCalledWith({ householdId: undefined, deviceId: 'browser:abc', target: 'fleet:living-tv' });

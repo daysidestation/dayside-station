@@ -7,7 +7,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-vi.mock("../../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: vi.fn().mockResolvedValue({ ok: true }) }));
+vi.mock("../../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: vi.fn().mockResolvedValue({ ok: true }) }));
 
 const { FitnessSession } = await import("./FitnessSession.js");
 const { DeviceAssignmentLedger } = await import("./DeviceAssignmentLedger.js");

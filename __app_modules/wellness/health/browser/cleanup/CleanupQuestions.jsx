@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { Button, Group, Stack, Text, Textarea } from '@mantine/core';
 import { SectionCard } from "../../../../../frontend/src/lib/ui/index.js";
 import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { refreshHealthResources } from "../healthResources.js";
 import { useHealthSessionGuard } from '../operations/HealthOperationsProvider.jsx';
 
@@ -40,7 +40,7 @@ export function useQuestionAnswer({ question, onChanged = () => {}, onFeedback =
     const signature = JSON.stringify(payload);
     if (operation.current?.signature !== signature) operation.current = { signature, id: crypto.randomUUID() };
     try {
-      const result = await DaylightAPI(`${cleanupPath}/questions/${question.id}/answer`, {
+      const result = await DaysideAPI(`${cleanupPath}/questions/${question.id}/answer`, {
         ...payload, expectedVersion: question.version, operationId: operation.current.id,
       }, 'POST');
       if (!isSessionActive()) return false;

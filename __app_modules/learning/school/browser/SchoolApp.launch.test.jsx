@@ -1019,7 +1019,7 @@ describe('SchoolApp — the code-free door', () => {
 
 // Everything the ladder logs per sentence is at `debug`, and `debug` never
 // leaves the browser. The switch everybody writes down — set
-// `window.DAYLIGHT_LOG_LEVEL` in the console — does nothing on this surface,
+// `window.DAYSIDE_LOG_LEVEL` in the console — does nothing on this surface,
 // because `Logger.js` reads its level only from `configure()`. So the events
 // were unreachable in production, silently, which is worse than not having
 // them: the runbook said to turn them on and turning them on did nothing.

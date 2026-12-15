@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRefreshableRead } from '@/lib/hooks/useRefreshableRead.js';
 import { getPreferredScrollBehavior } from '@/lib/ui/browserMotion.js';
 import { MAX_ANNOTATION_LOCATOR_LENGTH } from '../../shared/annotationLocator.mjs';
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 import {
   annotationOwner,
@@ -40,7 +40,7 @@ function acknowledge(owner, itemId, update) {
 
 function replay(owner) {
   if (navigator.onLine === false || annotationOwner() !== owner) return;
-  return flushAnnotationMutations(DaylightAPI, (operations, change) => {
+  return flushAnnotationMutations(DaysideAPI, (operations, change) => {
     for (const reader of mountedReaders) {
       if (reader.owner !== owner) continue;
       reader.setQueued(operations);
@@ -202,7 +202,7 @@ function ItemNotes({ item, owner }) {
     if (!itemId || annotationOwner() !== owner) return;
     setError(null);
     try {
-      const result = await DaylightAPI(`${annotationPath()}?itemId=${encodeURIComponent(itemId)}`, {}, 'GET', { signal });
+      const result = await DaysideAPI(`${annotationPath()}?itemId=${encodeURIComponent(itemId)}`, {}, 'GET', { signal });
       if (!isCurrent() || annotationOwner() !== owner) return;
       const next = result.annotations || [];
       setAnnotations(next);
@@ -299,7 +299,7 @@ function ItemNotes({ item, owner }) {
     window.addEventListener('online', onOnline, { once: true });
     try {
       const path = annotationPath(method === 'POST' ? null : id);
-      const result = await DaylightAPI(path, values, method);
+      const result = await DaysideAPI(path, values, method);
       const update = method === 'DELETE'
         ? current => current.filter(note => note.id !== id)
         : current => upsertAnnotation(current, result.annotation);

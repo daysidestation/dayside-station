@@ -388,7 +388,7 @@ export class Device {
   /**
    * Prepare device for content loading
    * @param {Object} [options] - Forwarded to the underlying IContentControl impl.
-   *   See DaylightAndroidContentAdapter.prepareForContent for supported keys (e.g.
+   *   See DaysideAndroidContentAdapter.prepareForContent for supported keys (e.g.
    *   `skipCameraCheck`).
    * @returns {Promise<Object>}
    */

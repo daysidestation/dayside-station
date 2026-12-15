@@ -3,7 +3,7 @@ import { Select } from '@/lib/ui/Select.jsx';
 import { EmptyState, ErrorState, StateMessage } from '@/lib/ui/states.jsx';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { useRefreshableRead } from '@/lib/hooks/useRefreshableRead.js';
 import { useRetryRegion } from '@/lib/ui/useRetryRegion.js';
 import { useVisibleRefresh } from "@/lib/hooks/useVisibleRefresh.js";
@@ -133,7 +133,7 @@ export default function FeedSearch() {
     }
     api.set('limit', '30');
     if (cursor) api.set('cursor', cursor); else api.delete('cursor');
-    return DaylightAPI(`/api/v1/feed/search?${api}`, {}, 'GET', { signal });
+    return DaysideAPI(`/api/v1/feed/search?${api}`, {}, 'GET', { signal });
   }, [requestKey]);
 
   const readSettledItems = useCallback(async (isCurrent, signal) => {

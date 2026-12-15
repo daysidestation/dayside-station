@@ -83,7 +83,7 @@ function certificate({ subject, issuer, subjectKey, issuerKey, serial, extension
  */
 export function keyDescription({
   challenge, securityLevel = 1, purposes = [2, 3], noAuthRequired = true, userAuthType = null,
-  authTimeout = null, bootState = 0, packageName = 'dev.daylightstation.daylight.phone', signerDigest,
+  authTimeout = null, bootState = 0, packageName = 'dev.daysidestation.dayside.phone', signerDigest,
   attestationVersion = 300,
 } = {}) {
   const hardware = [explicit(1, set(...purposes.map(int))), explicit(2, int(3)), explicit(3, int(256))];

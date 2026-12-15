@@ -2,7 +2,7 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('@/lib/api.mjs', () => ({ DaylightImagePath: (path) => path, DaylightMediaPath: (path) => path, DaylightAPI: vi.fn() }));
+vi.mock('@/lib/api.mjs', () => ({ DaysideImagePath: (path) => path, DaysideMediaPath: (path) => path, DaysideAPI: vi.fn() }));
 
 import InvadersMenus, { InvadersTouchKeys } from './InvadersMenus.jsx';
 import { invadersControls } from '../../lib/skylineInvaders/invadersPanel.js';

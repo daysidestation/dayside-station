@@ -7,7 +7,7 @@ import { previewStore } from '../../../../../__app_modules/media/media/browser/c
 const calls = [];
 let reply = null;
 vi.mock('../../../lib/api.mjs', () => ({
-  DaylightAPI: async (path, body, method) => { calls.push({ path, body, method }); if (reply instanceof Error) throw reply; return reply; },
+  DaysideAPI: async (path, body, method) => { calls.push({ path, body, method }); if (reply instanceof Error) throw reply; return reply; },
 }));
 const { PartDraft } = await import('./PartDraft.jsx');
 const { draftAt } = await import('./handPart.js');

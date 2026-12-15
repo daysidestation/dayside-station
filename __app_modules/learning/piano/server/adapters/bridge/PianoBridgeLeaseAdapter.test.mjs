@@ -14,7 +14,7 @@ function fake(routes) {
     if (v instanceof Error) throw v;
     return { ok: (v.status ?? 200) === 200, status: v.status ?? 200, json: async () => v.body ?? {} };
   };
-  return { a: new PianoBridgeLeaseAdapter({ bridgeUrl: 'ws://tab:8780', headers: { 'x-daylight-token': 'tok' }, fetchImpl }), calls };
+  return { a: new PianoBridgeLeaseAdapter({ bridgeUrl: 'ws://tab:8780', headers: { 'x-dayside-token': 'tok' }, fetchImpl }), calls };
 }
 
 test('take: owner, ttl and rung go in the query, with the token', async () => {
@@ -22,7 +22,7 @@ test('take: owner, ttl and rung go in the query, with the token', async () => {
   const r = await a.take('backend-link', 69_000, 'linkCycle');
   assert.deepEqual(r, { ok: true, lease: { owner: 'backend-link' }, ttlMs: 69_000 });
   assert.deepEqual(calls[0].query, { owner: 'backend-link', ttlMs: '69000', rung: 'linkCycle' });
-  assert.equal(calls[0].headers['x-daylight-token'], 'tok');
+  assert.equal(calls[0].headers['x-dayside-token'], 'tok');
 });
 
 test('take: the ttl is held to the tablet\'s 1 s to 10 min range', async () => {

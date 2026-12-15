@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- View tags UiTelemetry reads: a control's telemetry name, when a screen was shown, and a secret part (no touch on it is recorded). -->
+<resources>
+    <item name="dayside_telemetry" type="id" />
+    <item name="dayside_telemetry_shown" type="id" />
+    <item name="dayside_telemetry_secret" type="id" />
+</resources>

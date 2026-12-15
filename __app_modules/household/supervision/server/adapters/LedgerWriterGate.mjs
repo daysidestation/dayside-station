@@ -10,10 +10,10 @@ import {fileExists} from '#system/utils/FileIO.mjs';
  * configured writer may open these ledgers at all, checked before any lock or
  * write, the same shape the lifelog and work writer authorities use:
  *
- *   writer: { writer_env: <DAYLIGHT_ENV>, writer_host: <hostname, optional> }
+ *   writer: { writer_env: <DAYSIDE_ENV>, writer_host: <hostname, optional> }
  *
  * Unconfigured, the writer is the prod container, and all three must hold:
- * DAYLIGHT_ENV is exactly `docker` (tools/docker/entrypoint.sh exports it; unset does
+ * DAYSIDE_ENV is exactly `docker` (tools/docker/entrypoint.sh exports it; unset does
  * NOT count, or any Linux backend started without a .env would qualify), the
  * platform is Linux, and /.dockerenv exists (the marker app.mjs already uses to
  * tell the prod container apart). Any hostname is accepted there because a
@@ -24,12 +24,12 @@ export const DEFAULT_WRITER_ENV='docker';
 
 const nonEmpty=value=>typeof value==='string' && value.length>0;
 
-// Read raw: an explicit `undefined` means "DAYLIGHT_ENV is unset", never a default.
+// Read raw: an explicit `undefined` means "DAYSIDE_ENV is unset", never a default.
 const option=(options,key,fallback)=>(key in options?options[key]:fallback());
 
 export function createLedgerWriterGate(options={}){
   const ledger=options.ledger??'The supervision ledger',writer=options.writer;
-  const environment=option(options,'environment',()=>process.env.DAYLIGHT_ENV);
+  const environment=option(options,'environment',()=>process.env.DAYSIDE_ENV);
   const hostId=option(options,'hostId',()=>hostname());
   const platform=option(options,'platform',()=>process.platform);
   const isDocker=option(options,'isDocker',()=>fileExists('/.dockerenv'));

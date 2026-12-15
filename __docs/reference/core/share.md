@@ -66,7 +66,7 @@ fetch passes them.
 | Nothing to stream either | The job fails: failed scene, the play is abandoned, the sharer is notified |
 | The screen does not wake or load | The job fails, the fetch is cancelled, the sharer is notified |
 | The app restarts mid-share | The screen plays `youtube:<id>`, which means the video whatever the backend remembers. A file already fetched is found again through the file index (`/play` names its media route, and the route **adopts** the job from the source that holds it, `stored(name)`), so a seek after the restart still works. A fetch the app itself was running is lost: the intro sees `404 gone` for 6 s and lets go, and the video plays from its stream. Only a legacy `share:<job>` id shows the failed scene and abandons |
-| The phone queued the share offline and sends it later | Refused if it was made more than 10 min ago (`SHARE_MAX_AGE_MS`, from the phone's `X-Daylight-Recorded-At`): `422`, the phone parks it. A video does not start on a screen hours after it was shared |
+| The phone queued the share offline and sends it later | Refused if it was made more than 10 min ago (`SHARE_MAX_AGE_MS`, from the phone's `X-Dayside-Recorded-At`): `422`, the phone parks it. A video does not start on a screen hours after it was shared |
 | The phone retries the same input | `duplicate: true`, nothing starts twice |
 
 ## The fetch service
@@ -91,7 +91,7 @@ or `YTDLP_FETCH_URL`. With neither, only the app's own yt-dlp is used.
 
 **Never under the media mount.** The app's `media` folder is inside Dropbox, so
 anything fetched there would be uploaded. The app's own fetcher writes to
-`/tmp/daylight-share` in the container. That is not a mount, and it is lost when
+`/tmp/dayside-share` in the container. That is not a mount, and it is lost when
 the container is recreated.
 
 ## Config
@@ -175,7 +175,7 @@ Names differ by shape, on purpose: the job keeps `duration`, `status()` says
 | a Mix or radio (`list=RD…`), uploads/auto lists (`UL…`, `UU…`), liked or watch-later (`LL`, `WL`) | only the video (a REAL playlist id starts `PL` or `OLAK5uy_`) |
 | a playlist that is private, removed or unreadable | the video when the link has one, else `{ kind: 'playlist', failure: 'playlist-unavailable' }` (no 422: a plain 200 with the failure) |
 
-**Phone compatibility.** A phone build that does not understand `kind: 'playlist'` is not sent one. The phone advertises support with the request header `X-Daylight-Share-Features: playlist` (on the send AND on the preview; comma-separated; one shared parser reads it, keeping lower-case slugs of at most 24 characters, 8 at most). Without it: a video in a playlist is the single video for the `phone` target (and previews without `playlist`), a bare playlist link sent to `phone` answers `{ kind: 'playlist', failure: 'playlist-unsupported' }`, and its preview is the bare `{ kind: 'video' }` with nothing to show (neither the phone nor the household site's link search shows a preview for it). Screens get playlists whatever the phone advertises.
+**Phone compatibility.** A phone build that does not understand `kind: 'playlist'` is not sent one. The phone advertises support with the request header `X-Dayside-Share-Features: playlist` (on the send AND on the preview; comma-separated; one shared parser reads it, keeping lower-case slugs of at most 24 characters, 8 at most). Without it: a video in a playlist is the single video for the `phone` target (and previews without `playlist`), a bare playlist link sent to `phone` answers `{ kind: 'playlist', failure: 'playlist-unsupported' }`, and its preview is the bare `{ kind: 'video' }` with nothing to show (neither the phone nor the household site's link search shows a preview for it). Screens get playlists whatever the phone advertises.
 
 **Preview** (`GET /preview?url=`, header above for the playlist shapes): a playlist link answers `{ kind: 'playlist', provider: 'youtube', title, channel, thumbnail, count, capped, note? }` (or `failure: 'playlist-unavailable'`, `message`). A video in a real playlist answers the video's preview plus `playlist`.
 
@@ -244,7 +244,7 @@ Where the index lives, so it survives a deploy (a deploy recreates the container
 | What | Kept |
 |---|---|
 | A file the fetch service holds (`durable: true` on the fetch result: its storage outlives the app's container) | In memory and in `household/share/file-index.yml` in the data tree (`configService.getHouseholdPath('share/file-index.yml')`, beside `share/config.yml`), written atomically (`saveYamlToPathAtomic`) |
-| A file only the app's own yt-dlp fetched, into the container's `/tmp/daylight-share` (`durable: false`) | In memory only: a deploy wipes that folder, so it is never written; it still serves a second share or a process-lifetime replay |
+| A file only the app's own yt-dlp fetched, into the container's `/tmp/dayside-share` (`durable: false`) | In memory only: a deploy wipes that folder, so it is never written; it still serves a second share or a process-lifetime replay |
 
 The file is `{ entries: { '<provider>:<sourceId>': { name: 's<12 hex>', height, title, duration, at } } }`. It is read once, lazily; nothing is checked at boot. Each entry is verified when it is looked up (the media route adopts the job through the sources' `stored(name)`, the fetch service's `GET /fetch/<name>`), and one whose file is gone is dropped from memory and the file. At most 200 entries (`SHARE_FILE_INDEX_MAX`), oldest out; the hourly sweep drops entries older than the files' own age (6 h, the fetch service's sweep too). With no household path (a test wiring) the index is memory only.
 
@@ -291,7 +291,7 @@ A link a handler casts (a video) goes to a screen. Everything else (a Plex link,
 
 The Journalist destination hands the shared text to the Journalist's existing text quick-input intake as the user's own conversation: that intake's ledger, daily allowance and reply. The same share retried is one entry (the input id is prefixed `sh_`, hashed when it would not fit; the phone's capture time is the entry's recorded time; the text is cut at 16 KiB in bytes, on a character boundary). The text is delivered as shared except that tracking parameters (`utm_*`, `si`, `fbclid`, `gclid`, `igshid`) are removed from its links, which stay usable. A share to a destination has no age limit (a note is as good late as early); only a screen refuses a share older than 10 minutes. A destination's intake has its own ledger kind, so an input id a screen refused (`not-castable`) can still be sent to the journal, in either order. Logged: `share.journal.saved` (`bytes`, `duplicate`), `share.journal.failed` (`reason`); never the text. The device must be bound for shares (`quick_input.share`) AND, for the journal, for the Journalist (`quick_input.journalist`); the destination's `allows(deviceKey, username)` answers the second.
 
-**A declined link is saved to the Journal.** A link a handler recognises but will not play (a direct source's `{ declined }`: a book not on loan, not an audiobook, or a loan that can never play here) sent from the phone, to a screen or to the phone itself, goes to the default destination (`fallback`) exactly as a send to it would: tracking parameters shed, the same `sh_` input id, the same bindings (`allows` is asked with the phone's device key from `X-Daylight-Device`). The phone gets `200 { ok: true, inputId, duplicate, share: { kind: 'journal', ok: true, declined: '<reason>' } }`, which it shows as "Saved to Journal". A source that could not answer (declined `unavailable`: it threw or took more than 8 s) is not a verdict: nothing is saved, and the phone gets `503` and sends the input again. No fallback configured, a phone the Journal does not admit: the plain `422 not-castable`; a Journal that cannot tell yet (early boot) or is not available: `503`; its allowance used: `429`. The plain `422 not-castable` does not carry the decline's reason; the log does: `share.declined` (`kind`, `provider`, `reason`, `fallback`, `outcome`: `saved | refused | retry`; never the URL). A link played from the site (`POST /link`) names nobody to save it for, so a decline there is `422 { error: 'declined', reason }` (`503` when the reason is `unavailable`).
+**A declined link is saved to the Journal.** A link a handler recognises but will not play (a direct source's `{ declined }`: a book not on loan, not an audiobook, or a loan that can never play here) sent from the phone, to a screen or to the phone itself, goes to the default destination (`fallback`) exactly as a send to it would: tracking parameters shed, the same `sh_` input id, the same bindings (`allows` is asked with the phone's device key from `X-Dayside-Device`). The phone gets `200 { ok: true, inputId, duplicate, share: { kind: 'journal', ok: true, declined: '<reason>' } }`, which it shows as "Saved to Journal". A source that could not answer (declined `unavailable`: it threw or took more than 8 s) is not a verdict: nothing is saved, and the phone gets `503` and sends the input again. No fallback configured, a phone the Journal does not admit: the plain `422 not-castable`; a Journal that cannot tell yet (early boot) or is not available: `503`; its allowance used: `429`. The plain `422 not-castable` does not carry the decline's reason; the log does: `share.declined` (`kind`, `provider`, `reason`, `fallback`, `outcome`: `saved | refused | retry`; never the URL). A link played from the site (`POST /link`) names nobody to save it for, so a decline there is `422 { error: 'declined', reason }` (`503` when the reason is `unavailable`).
 
 ### Adding a share destination
 
@@ -474,7 +474,7 @@ offers a screen only when a target names it and Media's fleet lists it, and post
 that target's id; an older server (no `device`) offers nothing rather than guess.
 
 **Who started it.** The screen's note names the device that asked, not a phone:
-the load carries `origin: { kind: 'device', id: <the X-Daylight-Device id>, name?:
+the load carries `origin: { kind: 'device', id: <the X-Dayside-Device id>, name?:
 <the browser's chosen name, from 'from'> }` (`PlaySharedMedia.accept({ origin })`, kept
 on the job, so a retarget carries it too). A request naming no device is a routine
 named by `from` (or "Media app").
@@ -607,7 +607,7 @@ media's and go to the Journal as any other link. Playback itself is
 | Adapter | `__backend/src/1_adapters/content/media/youtube/YouTubeSharedVideoSource.mjs` | YouTube links (`watch?v=`, `youtu.be/`, `/shorts/`, `/live/`, `/embed/`) → video id; fetch through the chain from the watch URL rebuilt from the id; stream fallback `youtube:<id>` |
 | Adapter | `__backend/src/1_adapters/content/media/libby/LibbySharedMediaSource.mjs` | Direct. Libby links (`https://share.libbyapp.com/title/<titleId>`, `https://libbyapp.com/open/loan/<cardId>/<titleId>`) → the household's audiobook loan `libby:loan/<cardId>/<titleId>`, read from one `client.sync()` (kept 30 s, read again before a title is declined); `imageHosts` `od-cdn.com`. Registered by `createMediaShare` only when boot passes the Libby runtime's client (`libbyClient`); with Libby not configured a Libby link is not media's and goes to the Journal |
 | Adapter | `__backend/src/1_adapters/video/YtDlpFetchServiceAdapter.mjs` | Client of the fetch service; media streamed from it |
-| Adapter | `__backend/src/1_adapters/video/LocalVideoFetcher.mjs` | The app's own yt-dlp (`YtDlpAdapter.downloadOne`) into `/tmp/daylight-share`; hourly sweep |
+| Adapter | `__backend/src/1_adapters/video/LocalVideoFetcher.mjs` | The app's own yt-dlp (`YtDlpAdapter.downloadOne`) into `/tmp/dayside-share`; hourly sweep |
 | Adapter | `__backend/src/1_adapters/video/FailoverVideoFetcher.mjs` | Fetchers in order; too large or cancelled is final |
 | Adapter | `media/media/server/adapters/YtDlpAdapter.mjs` `downloadOne` | One video to an exact `.mp4`, progress template, 90 s stall, length and size limits; argv array, never a shell |
 | Adapter | `__backend/src/1_adapters/content/media/share/ShareContentSource.mjs` | The legacy `share:<job>` (and `share:pl-<id>[:<i>]`) ids, kept for screens and phones that still hold them: queueable from the moment of the share; the job's media route, or the stream's item when streaming; `metadata.ephemeral`. A direct job is not wrapped: its stream item as it is, or a container's own resumable parts, with progress kept under the parts' own source (`getStoragePath`; see "`share:<job>` of a direct job"). A failed or forgotten job is no item (a clean 404) |

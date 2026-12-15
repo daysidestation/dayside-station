@@ -14,7 +14,7 @@ vi.doMock('#frontend/lib/logging/Logger.js', () => ({
 
 // The final save and the live-session lease release are network calls.
 vi.doMock('#frontend/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(() => Promise.resolve({})),
+  DaysideAPI: vi.fn(() => Promise.resolve({})),
   default: vi.fn(() => Promise.resolve({})),
 }));
 

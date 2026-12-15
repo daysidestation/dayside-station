@@ -6,7 +6,7 @@ import { useFocusAfterRemoval, useRetryRegion } from '@/lib/ui/useRetryRegion.js
 import { keepTabInPanel } from '@/lib/ui/dismiss/useDialogFocus.js';
 import { useDismissLayer } from '@/lib/ui/dismiss/useDismissLayer.js';
 import { useSearchParams } from 'react-router-dom';
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 import { useFeedWorkspace } from "../FeedWorkspaceContext.jsx";
 import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
@@ -311,14 +311,14 @@ export default function Reader() {
     if (HISTORY_VIEWS.has(activeView)) {
       const params = new URLSearchParams({ state: activeView, mode: 'reader', limit: '100' });
       if (cursor) params.set('cursor', cursor);
-      const data = await DaylightAPI(`/api/v1/feed/search?${params}`, {}, 'GET', { signal });
+      const data = await DaysideAPI(`/api/v1/feed/search?${params}`, {}, 'GET', { signal });
       return { items: (data.items || []).map(historyItemToArticle), next: data.nextCursor || null, exhausted: !data.nextCursor };
     }
     const params = activeFeeds.size
       ? new URLSearchParams({ count: '50', feeds: [...activeFeeds].join(',') })
       : new URLSearchParams({ days: '3', count: '100' });
     if (cursor) params.set('continuation', cursor);
-    const data = await DaylightAPI(`/api/v1/feed/reader/stream?${params}`, {}, 'GET', { signal });
+    const data = await DaysideAPI(`/api/v1/feed/reader/stream?${params}`, {}, 'GET', { signal });
     return { items: data.items || [], next: data.continuation || null, exhausted: !!data.exhausted };
   }, [activeFeeds, activeView]);
 

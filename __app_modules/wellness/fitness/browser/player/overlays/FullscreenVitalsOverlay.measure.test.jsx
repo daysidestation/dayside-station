@@ -27,7 +27,7 @@ beforeAll(async () => {
       b.onResolve({ filter: /lib\/api\.mjs$/ }, () => ({ path: 'api', namespace: 'mock' }));
       b.onLoad({ filter: /.*/, namespace: 'mock' }, ({ path: name }) => ({ contents: name === 'context'
         ? 'export const useFitnessContext=()=>window.fixture;'
-        : 'export const DaylightMediaPath=()=>"data:image/svg+xml,<svg xmlns=\\"http://www.w3.org/2000/svg\\"/>";' }));
+        : 'export const DaysideMediaPath=()=>"data:image/svg+xml,<svg xmlns=\\"http://www.w3.org/2000/svg\\"/>";' }));
       b.onLoad({ filter: /\.(scss|css)$/ }, ({ path: file }) => { sheets.add(file); return { contents: '' }; });
     } }],
   });

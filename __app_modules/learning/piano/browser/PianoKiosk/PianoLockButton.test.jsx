@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 import ParentUnlockContext from './ParentUnlockContext.jsx';
 import PianoLockButton from './PianoLockButton.jsx';
 
-vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: vi.fn() }));
+vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn() }));
 
 const withUser = (value, node) => render(<ParentUnlockContext.Provider value={value}>{node}</ParentUnlockContext.Provider>);
 

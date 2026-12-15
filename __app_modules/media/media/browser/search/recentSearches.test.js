@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
   RECENT_SEARCHES_KEY, RECENT_SEARCHES_CAP, recentSearches, rememberSearch, forgetSearch, clearSearches,

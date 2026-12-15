@@ -1,4 +1,4 @@
-# DaylightStation Android: the kiosk
+# DaysideStation Android: the kiosk
 
 The six kiosk capabilities of a device: the kiosk
 window and its page bridge (`webview-host`), `lockdown`, `screen-power`, `volume`,
@@ -13,7 +13,7 @@ capabilities, the lifeline, the fleet CLI) is in
 `__docs/reference/android/README.md`, which also says what to do when a kiosk
 is dark or unreachable.
 
-All routes are on the control port and need the `X-Daylight-Token` header. The
+All routes are on the control port and need the `X-Dayside-Token` header. The
 error shapes and the codes every route shares (`401`, `400`, `404`, `405`, `501`)
 are in the main reference under "Control API".
 
@@ -86,9 +86,9 @@ device is built; a build test fails a start URL that is not https.
 | `webview.startUrl` | empty | Start page, https |
 | `webview.bridgeOrigins` | empty | Comma-separated origins given the bridge, the microphone and the camera. Empty means the origin of the start URL |
 | `webview.allowedOrigins` | empty | Comma-separated origins the main frame may navigate to beyond the start URL's own. Empty (every device's default) means the start origin only |
-| `webview.backButton` | `reload` | `reload`, `page` (the page gets `daylight:back`), `ignore`, `history` (step back through the page history, then put the app behind the previous one; the phone's value), or `history-stay` (step back through the page history and stop at its start; the Shield's value, whose menus are page history). A device file usually sets it in its `keys:` block (see the Android README) |
-| `webview.homeButton` | `ignore` | What a Home press does once lockdown has made the kiosk the home app (see "The home app" under `lockdown`): `reload` (load the start URL), `page` (the page gets `daylight:home`), or `ignore` (the page comes forward unchanged). Read at each press. Presses within 2 s count as one. `devices/shield.yml` sets `reload`; every other device keeps `ignore` |
-| `webview.interceptKeys` | empty | Key names sent to the page as `daylight:key` and kept from the system, for example `VolumeUp,VolumeDown` |
+| `webview.backButton` | `reload` | `reload`, `page` (the page gets `dayside:back`), `ignore`, `history` (step back through the page history, then put the app behind the previous one; the phone's value), or `history-stay` (step back through the page history and stop at its start; the Shield's value, whose menus are page history). A device file usually sets it in its `keys:` block (see the Android README) |
+| `webview.homeButton` | `ignore` | What a Home press does once lockdown has made the kiosk the home app (see "The home app" under `lockdown`): `reload` (load the start URL), `page` (the page gets `dayside:home`), or `ignore` (the page comes forward unchanged). Read at each press. Presses within 2 s count as one. `devices/shield.yml` sets `reload`; every other device keeps `ignore` |
+| `webview.interceptKeys` | empty | Key names sent to the page as `dayside:key` and kept from the system, for example `VolumeUp,VolumeDown` |
 | `webview.keyActions` | empty | Keys the kiosk acts on itself, as comma-separated `Name=action` pairs. The one action is `start`: load the start URL, as a Home press in `reload` mode does. The key acts on its first press; its repeats and its release are kept from the page and the system, and it wins over `webview.interceptKeys`. Like a Home press, a key acts once within 2 s: the Shield's remote sends two Rewind keydowns about 180 ms apart for one press. A name may be `Key` and a key code; a code that has a name is that key (`Key89` is `MediaRewind`, `Key4` is `Back`). `Back` is refused (`webview.backButton` decides it); a list that does not parse is refused when set. Each press logs `kiosk.key-action` `{key, action}`, `action` `start`, `debounced`, `no-window` or `failed`. `devices/shield.yml` sets `MediaRewind=start`, the mapping Fully had (see "Differences from Fully Kiosk Browser") |
 | `webview.loadTimeoutSec` | 20 | A load not finished by then is stopped and counted as failed |
 | `webview.allowMic`, `webview.allowCamera` | false | Grant a page request from an allowed origin, when the app holds the Android permission and the page was not opened by a link without the install key (the phone's rule; a kiosk has no link activity). The three kiosk device files set both to true |
@@ -246,12 +246,12 @@ page is doing). Each heartbeat carries `kioskActivity`, `kioskInForeground` and
 `kioskWindow` (`present`, `missing`, `unknown`); callers read that, not the
 readiness `reason`. Its foreground request waits 20 s for the answer.
 
-**The page bridge.** `window.daylight` is given only to frames of an allowed
+**The page bridge.** `window.dayside` is given only to frames of an allowed
 origin (`webview.bridgeOrigins`, or the start URL's origin when that is empty). The
 shim that defines it is injected at document start, into frames of those origins
 only. **Without that WebView feature there is no bridge at all**:
 `GET /kiosk/status` reads `bridge: "unavailable"` with the reason, the shell log
-has one line saying so, and the page finds no `window.daylight`. There is no
+has one line saying so, and the page finds no `window.dayside`. There is no
 fallback, because the only other way to place the shim runs it in the document
 that is being left, whatever its origin. Updating Android System WebView is the
 remedy.
@@ -266,34 +266,34 @@ document it was issued to has been replaced. Because the navigation callback and
 new document's first call can arrive in either order, a token is honored in the
 generation it was issued in and the one after, and never later. A call is also
 refused unless the main frame is on an allowed origin at that moment. A page on
-another origin has no `window.daylight`. The bridge is rebuilt with the WebView, so
+another origin has no `window.dayside`. The bridge is rebuilt with the WebView, so
 `POST /kiosk/renderer/reset` applies a changed origin list.
 
 | Member | Answer |
 |---|---|
-| `daylight.version`, `daylight.deviceId` | The payload version and the device id, as strings |
-| `daylight.capabilities()` | A JSON array string of this build's capability names |
-| `daylight.launch(json)` | `true` when accepted. `json` is `{package, activity?, action?, extras?}` or `{intent}`; the same checks as `POST /launch` |
-| `daylight.screen(on)` | `true` when accepted; `false` on a device with no way to do it |
-| `daylight.restartApp()` | Restarts the payload in place |
-| `daylight.reboot()` | `false` unless this app is device owner |
-| `daylight.setBackMode(mode)` | `"page"`, `"reload"` or `"ignore"`; anything else is ignored |
-| `daylight.volume(stream)` | A JSON string `{level, index, maxIndex}`, or `{}` in a build with no `volume` |
-| `daylight.activity(kind, on)` | `true` when taken. Something happened in the page, so an idle window (`webview.closeIdleSec`) stays: `"command"` (a screen command came in), `"move"` with `on` true when a move begins and false when it ends (held at most 2 min), `"media"`. Any other kind is `false` |
-| `daylight.canPinMedia()`, `daylight.pinMedia(json)` | Only in a build that lists `media-service` (the phone); a kiosk's page has neither. See "Page bridge on the phone: pinning media" in `phone.md` |
+| `dayside.version`, `dayside.deviceId` | The payload version and the device id, as strings |
+| `dayside.capabilities()` | A JSON array string of this build's capability names |
+| `dayside.launch(json)` | `true` when accepted. `json` is `{package, activity?, action?, extras?}` or `{intent}`; the same checks as `POST /launch` |
+| `dayside.screen(on)` | `true` when accepted; `false` on a device with no way to do it |
+| `dayside.restartApp()` | Restarts the payload in place |
+| `dayside.reboot()` | `false` unless this app is device owner |
+| `dayside.setBackMode(mode)` | `"page"`, `"reload"` or `"ignore"`; anything else is ignored |
+| `dayside.volume(stream)` | A JSON string `{level, index, maxIndex}`, or `{}` in a build with no `volume` |
+| `dayside.activity(kind, on)` | `true` when taken. Something happened in the page, so an idle window (`webview.closeIdleSec`) stays: `"command"` (a screen command came in), `"move"` with `on` true when a move begins and false when it ends (held at most 2 min), `"media"`. Any other kind is `false` |
+| `dayside.canPinMedia()`, `dayside.pinMedia(json)` | Only in a build that lists `media-service` (the phone); a kiosk's page has neither. See "Page bridge on the phone: pinning media" in `phone.md` |
 
 Calls return at once; what they start happens afterwards. Events are DOM
 `CustomEvent`s on `window`:
 
 | Event | `detail` | When |
 |---|---|---|
-| `daylight:resume` | `{awayMs, from}` | The kiosk Activity came back to the front; `from` is the package that was there, or null |
-| `daylight:pause` | `{to}` | Another app took the front |
-| `daylight:back` | `{}` | Back was pressed, in back mode `page` only |
-| `daylight:home` | `{}` | Home was pressed, in home mode `page` only, and not within 2 s of the last press acted on |
-| `daylight:screen` | `{on}` | The display turned on or off |
-| `daylight:key` | `{code, action}` | A key in `webview.interceptKeys` |
-| `daylight:network` | `{connected}` | The network came or went |
+| `dayside:resume` | `{awayMs, from}` | The kiosk Activity came back to the front; `from` is the package that was there, or null |
+| `dayside:pause` | `{to}` | Another app took the front |
+| `dayside:back` | `{}` | Back was pressed, in back mode `page` only |
+| `dayside:home` | `{}` | Home was pressed, in home mode `page` only, and not within 2 s of the last press acted on |
+| `dayside:screen` | `{on}` | The display turned on or off |
+| `dayside:key` | `{code, action}` | A key in `webview.interceptKeys` |
+| `dayside:network` | `{connected}` | The network came or went |
 
 Remote and keyboard keys that Android delivers to the WebView are not
 intercepted; the page receives them as ordinary `keydown` events.
@@ -404,7 +404,7 @@ mode leaves lock task and gives the status bar back without a payload restart.
 
 **The home app.** Installing a build that lists `lockdown` adds no home candidate.
 The HOME filter is on an activity-alias of the kiosk Activity
-(`<package>/dev.daylightstation.daylight.cap.lockdown.shell.KioskHome`) that is declared
+(`<package>/dev.daysidestation.dayside.cap.lockdown.shell.KioskHome`) that is declared
 disabled, and a disabled component is not offered as a home app. A HOME filter
 live at install would give the device a second candidate; on Android 9 that can
 clear the current default and put a chooser in front of an unattended kiosk at
@@ -436,7 +436,7 @@ the page forward. Now the payload looks at the intent:
   announcement back (`syntheticHomeCancelled()`), so a person's Home in those 3 s
   still counts.
 - `webview.homeButton` decides the rest: `reload` loads the start URL (not the
-  current page, as Back's `reload` does), `page` sends `daylight:home`, `ignore` does
+  current page, as Back's `reload` does), `page` sends `dayside:home`, `ignore` does
   nothing. Presses within 2 s of the last one acted on are dropped, so a held or
   repeated Home reloads once. A link that was waiting for the window and was opened
   by the same intent stands, and nothing is reloaded over it.
@@ -544,7 +544,7 @@ Neither the PIN nor what was typed is in it.
 stop and release the Portal's old helper used to take on `PUT /lockdown`: while the input
 lock is active the volume keys do nothing. A release must carry a higher revision
 than the stop it clears; a malformed command releases nothing. The backend's
-`input-lock` supervision capability calls it (`DaylightAndroidInputLockAdapter`;
+`input-lock` supervision capability calls it (`DaysideAndroidInputLockAdapter`;
 see `__docs/reference/supervision/parental-stop.md`).
 
 **Exemptions.** Three things may be in front of a locked kiosk without being on
@@ -602,16 +602,16 @@ None has been run. The complete list per device is under "One-time grants" below
 
 ```bash
 # Screen off through a device admin (piano tablet, Portal). Not possible on the Shield.
-adb shell dpm set-active-admin <package>/dev.daylightstation.daylight.cap.lockdown.shell.DaylightAdminReceiver
+adb shell dpm set-active-admin <package>/dev.daysidestation.dayside.cap.lockdown.shell.DaysideAdminReceiver
 # The accessibility service: the watcher, and the Shield's screen off. Append to the existing value.
 adb shell settings get secure enabled_accessibility_services
-adb shell settings put secure enabled_accessibility_services <existing>:<package>/dev.daylightstation.daylight.cap.accessibility.shell.DaylightAccessibilityService
+adb shell settings put secure enabled_accessibility_services <existing>:<package>/dev.daysidestation.dayside.cap.accessibility.shell.DaysideAccessibilityService
 adb shell settings put secure accessibility_enabled 1
 adb shell pm grant <package> android.permission.WRITE_SECURE_SETTINGS
 # The status-bar shield and the overlay layers
 adb shell appops set <package> SYSTEM_ALERT_WINDOW allow
 # Home app, when a device is switched (not before). First POST /lockdown/home {"enabled":true}.
-adb shell cmd package set-home-activity <package>/dev.daylightstation.daylight.cap.lockdown.shell.KioskHome
+adb shell cmd package set-home-activity <package>/dev.daysidestation.dayside.cap.lockdown.shell.KioskHome
 ```
 
 The receiver is the `device-owner` capability's; its class name has not changed
@@ -641,7 +641,7 @@ How the display is turned off is chosen at each request:
 The display is turned on with a wake lock. Its state is read from
 `Display.getState()`. `PowerManager.isInteractive()` is wrong on the Portal and is
 not used. Each change is published once as `screen` `{on}`, which the page
-receives as `daylight:screen`. While the payload runs the capability holds a
+receives as `dayside:screen`. While the payload runs the capability holds a
 partial wake lock and a Wi-Fi lock (settings below) so the control API still
 answers with the display off, and it takes the wake lock for a screen-off even
 when the setting is off. Reboot needs device owner: never on the Shield, and on
@@ -692,7 +692,7 @@ first, and that activity is what is checked and what is started, so an action-on
 request or an `intent:` URI cannot reach an app that is not listed. An `intent:`
 URI with a selector, or carrying a `file:` or `content:` URI, is refused as
 malformed, and no flag from the request reaches the start. `extras` are strings
-only. The page's `daylight.launch()` goes through the same two steps as the route.
+only. The page's `dayside.launch()` goes through the same two steps as the route.
 
 A launched package may stay in front until it has been seen there and leaves; it
 does not need to be in `lockdown.allowedApps`. When the launch was allowed only by
@@ -721,7 +721,7 @@ only way in: nothing here is offered to the page bridge or the WebSocket.
 | GET | `/debug/html` | | `{html}` of the current document |
 | GET | `/debug/fps` | `?ms=1000` | `{fps, frames, ms, visible}` sampled in the live page |
 | POST | `/debug/exec` | `{cmd, timeoutMs?}` | `{exitCode, stdout, stderr, stdoutTruncated, stderrTruncated, timedOut, ms}` |
-| GET | `/debug/logcat` | `?lines=500&filter=` | `text/plain`, with the header `X-Daylight-Log-Scope` |
+| GET | `/debug/logcat` | `?lines=500&filter=` | `text/plain`, with the header `X-Dayside-Log-Scope` |
 | POST | `/speak` | `{text, locale?}` | `{queued:true}` |
 | POST | `/sound` | `{url, loop?, stream?}` or `{stop:true}` | `{playing}` |
 
@@ -776,7 +776,7 @@ to 256 KiB and then cut, ending in a line that says so
 **Logcat.** `logcat -d -v time -t <lines>` run as an argument list with no shell;
 `filter` is a plain, case-insensitive substring applied in the app and never
 reaches a command. Other apps' lines need `READ_LOGS`, granted once over ADB.
-The header `X-Daylight-Log-Scope` reads `all` with the grant and `own` without
+The header `X-Dayside-Log-Scope` reads `all` with the grant and `own` without
 it, when the text holds this app's lines only.
 
 **Speak.** Android's text-to-speech engine, created at the first request.
@@ -827,7 +827,7 @@ Every device:
 # The accessibility service: the lockdown watcher, recall, key filtering, the update tap.
 # APPEND to the existing value; do not replace another service.
 adb -s <serial> shell settings get secure enabled_accessibility_services
-adb -s <serial> shell settings put secure enabled_accessibility_services <existing>:<package>/dev.daylightstation.daylight.cap.accessibility.shell.DaylightAccessibilityService
+adb -s <serial> shell settings put secure enabled_accessibility_services <existing>:<package>/dev.daysidestation.dayside.cap.accessibility.shell.DaysideAccessibilityService
 adb -s <serial> shell settings put secure accessibility_enabled 1
 # Lets the app put its own service back when Android unbinds it.
 adb -s <serial> shell pm grant <package> android.permission.WRITE_SECURE_SETTINGS
@@ -849,15 +849,15 @@ adb -s <serial> shell dumpsys deviceidle whitelist +<package>
 
 | Device | Also |
 |---|---|
-| Piano tablet | `dpm set-active-admin <package>/dev.daylightstation.daylight.cap.lockdown.shell.DaylightAdminReceiver` (screen off); `pm grant <package> android.permission.ACCESS_FINE_LOCATION` (Bluetooth scans); `pm grant <package> android.permission.READ_EXTERNAL_STORAGE` |
+| Piano tablet | `dpm set-active-admin <package>/dev.daysidestation.dayside.cap.lockdown.shell.DaysideAdminReceiver` (screen off); `pm grant <package> android.permission.ACCESS_FINE_LOCATION` (Bluetooth scans); `pm grant <package> android.permission.READ_EXTERNAL_STORAGE` |
 | Portal | `pm grant <package> android.permission.ACCESS_COARSE_LOCATION` (Bluetooth keyboard diagnostics). This app is device owner; no command here sets it |
 | Shield | `pm grant <package> android.permission.ACCESS_FINE_LOCATION` (controller pairing scans). No device admin and no device owner are possible |
 
 When a device is switched, and not before. The alias is enabled first, with
-`POST /lockdown/home {"enabled":true}` (`daylight-device <device> lockdown home on`):
+`POST /lockdown/home {"enabled":true}` (`dayside-device <device> lockdown home on`):
 
 ```bash
-adb -s <serial> shell cmd package set-home-activity <package>/dev.daylightstation.daylight.cap.lockdown.shell.KioskHome
+adb -s <serial> shell cmd package set-home-activity <package>/dev.daysidestation.dayside.cap.lockdown.shell.KioskHome
 ```
 
 `GET /status` (`a11yBound`, `batteryOptExempt`, `switches`, `settingsProblem`) and
@@ -896,8 +896,8 @@ inferred: no block, or `watch` other than `true`, and the device is not read.
 ```
 
 On a device running this app the component is
-`<package>/dev.daylightstation.daylight.cap.lockdown.shell.KioskHome` (on the Shield,
-`dev.daylightstation.daylight.shield/dev.daylightstation.daylight.cap.lockdown.shell.KioskHome`).
+`<package>/dev.daysidestation.dayside.cap.lockdown.shell.KioskHome` (on the Shield,
+`dev.daysidestation.dayside.shield/dev.daysidestation.dayside.cap.lockdown.shell.KioskHome`).
 A device that declares `watch: true` with no `content_control.fallback` of
 `provider: adb`, or a `component` that is not `package/class`, is skipped with
 `device.home.not_watched {deviceId, reason}` at startup.
@@ -1000,9 +1000,9 @@ it will notice.
 
 | Area | Fully | This app |
 |---|---|---|
-| Authentication | A password in every URL | A token in the `X-Daylight-Token` header; never in a URL or a log line |
-| Back button | Whatever an injected script made of it (a reload, on these kiosks) | `webview.backButton`: `reload` by default, `page` hands it to the page as `daylight:back`, `ignore` drops it. No script is injected |
-| Home button | Went to whatever the home app was (Projectivy on the Shield) | `webview.homeButton`: `reload` on the Shield, `ignore` (the page comes forward unchanged) elsewhere, `page` hands it to the page as `daylight:home`. Acts only once lockdown has made the app the home app |
+| Authentication | A password in every URL | A token in the `X-Dayside-Token` header; never in a URL or a log line |
+| Back button | Whatever an injected script made of it (a reload, on these kiosks) | `webview.backButton`: `reload` by default, `page` hands it to the page as `dayside:back`, `ignore` drops it. No script is injected |
+| Home button | Went to whatever the home app was (Projectivy on the Shield) | `webview.homeButton`: `reload` on the Shield, `ignore` (the page comes forward unchanged) elsewhere, `page` hands it to the page as `dayside:home`. Acts only once lockdown has made the app the home app |
 | Rewind key | Mapped to the start page on the Shield: Fully's `keyMappings` was `89=fully://action/loadStartUrl` (read from the live device 2026-12-01), and 30 days of logs show no `MediaRewind` reaching the page | `webview.keyActions`: `MediaRewind=start` on the Shield loads the start URL, once per 2 s; no other device maps a key. The page never sees Rewind, as under Fully. So ArtMode's Rewind cycle (`ArtMode.jsx`, `cycleKeys: [Tab, MediaRewind]` in the living-room screen config) stays shadowed on the Shield as it was under Fully; `Tab` still cycles. See `ops:docs/_wip/bugs/2026-06-19-artmode-mediarewind-double-fire.md` |
 | Reload when the network returns | Every page was reloaded (`reloadOnWifiOn`, `reloadOnInternet`) | Only a page in a failed state. A healthy page keeps running and its own sockets reconnect |
 | A page that failed to load | Chrome's error page until a timed reload | A local error page naming the URL and the error, retried with doubling backoff |
@@ -1025,7 +1025,7 @@ it will notice.
 | A bad update | Reinstall over ADB | A payload that fails to start is rolled back by the shell; the lifeline port stays up |
 
 
-The focused Portal screen uses `daylight.portal.subscribeVolume` and
+The focused Portal screen uses `dayside.portal.subscribeVolume` and
 `subscribeKeyboard`. Each returns a cleanup callback. Input requires the
 configured capability and switch, the current top-level document on the start
 origin and an unlocked input revision. The piano page under `/piano` has

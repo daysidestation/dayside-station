@@ -5,7 +5,7 @@
 
 Writes ds2278-quick-reference.{pdf,svg} into OUT_DIR. The sheet is derived from
 Zebra's guide, so it is not tracked in the repo: OUT_DIR defaults to
-$DAYLIGHT_MEDIA_PATH/vendor/kitchen-relay (where `npm run install:assets`
+$DAYSIDE_MEDIA_PATH/vendor/kitchen-relay (where `npm run install:assets`
 expects it) and the script refuses to guess when neither is given.
 
 WHY THIS EXISTS
@@ -45,12 +45,12 @@ OUT_PDF = OUT_SVG = None  # set by resolve_out_dir()
 
 
 def resolve_out_dir(arg):
-    """OUT_DIR argument, else $DAYLIGHT_MEDIA_PATH/vendor/kitchen-relay; never a repo path."""
+    """OUT_DIR argument, else $DAYSIDE_MEDIA_PATH/vendor/kitchen-relay; never a repo path."""
     global OUT_PDF, OUT_SVG
-    media = os.environ.get("DAYLIGHT_MEDIA_PATH")
+    media = os.environ.get("DAYSIDE_MEDIA_PATH")
     out_dir = arg or (os.path.join(media, "vendor", "kitchen-relay") if media else None)
     if not out_dir:
-        sys.exit("ds2278: pass OUT_DIR or set DAYLIGHT_MEDIA_PATH (output is not written into the repo)")
+        sys.exit("ds2278: pass OUT_DIR or set DAYSIDE_MEDIA_PATH (output is not written into the repo)")
     os.makedirs(out_dir, exist_ok=True)
     OUT_PDF = os.path.join(out_dir, OUT_NAME + ".pdf")
     OUT_SVG = os.path.join(out_dir, OUT_NAME + ".svg")

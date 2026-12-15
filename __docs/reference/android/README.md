@@ -2,15 +2,15 @@
 
 One Android codebase builds a separate app for each household device from a device
 file, `<id>.yml`. Device files describe one household, so they are kept with its data,
-in `$DAYLIGHT_BASE_PATH/data/household/android/` (or `$DAYLIGHT_ANDROID_DEVICES`), not in
-the repo; the repo holds the template, `_extensions/daylight-android/devices/_example.yml`.
+in `$DAYSIDE_BASE_PATH/data/household/android/` (or `$DAYSIDE_ANDROID_DEVICES`), not in
+the repo; the repo holds the template, `_extensions/dayside-android/devices/_example.yml`.
 The build, `tools/verify-build.mjs` and the device CLI read that folder
 (`tools/devices-dir.mjs`). In these pages `devices/<id>.yml` means that file. This page describes how a
 built app behaves and how to operate it. The kiosk capabilities have their own page, `__docs/reference/android/kiosk.md`. The native
 screens' tokens and components (window classes, navigation rail, grids, shelves, sheets)
 are in [the design system](design-system.md), and the bar a screen must clear before it ships (style rules, exit criteria, common mistakes) is the [UX standard](ux-standard.md). Building,
 adding a device and adding a capability are covered in
-`_extensions/daylight-android/README.md`.
+`_extensions/dayside-android/README.md`.
 
 ## Status
 
@@ -18,7 +18,7 @@ Since 2026-12-08 every Android kiosk in the household runs this app: the piano
 tablet, the Portal and the living-room Shield. Fully Kiosk Browser and the old
 helper apps (the piano bridge and portal-keys) are retired, and the backend has
 no adapter for them. The
-[build README](../../../_extensions/daylight-android/README.md#build-and-commissioning-status)
+[build README](../../../_extensions/dayside-android/README.md#build-and-commissioning-status)
 identifies the build. The phone build is covered by
 [phone acceptance](../../runbooks/android/phone-acceptance.md) and
 [the phone reference](phone.md).
@@ -36,7 +36,7 @@ Each kiosk is the home app with lockdown on and required (`lockdown.enabled` and
 except the Shield's `lease.enabled`, which stays off until the lease is
 provisioned. Both are described in `kiosk.md`.
 
-Trusted kiosk pages use the scoped native methods on `window.daylight` for piano
+Trusted kiosk pages use the scoped native methods on `window.dayside` for piano
 tools and Portal input. The control port requires a token.
 
 ## Shell and payload
@@ -116,7 +116,7 @@ the app does not know is treated as `none`. See `__docs/reference/android/phone.
 ## Authentication
 
 Every request to either port must carry the device's token in the
-`X-Daylight-Token` header. A missing or wrong token gets `401` with
+`X-Dayside-Token` header. A missing or wrong token gets `401` with
 `{"ok":false,"error":"unauthorized"}`. The token is checked before anything else:
 before the route is looked up and before any of the request body is read. A
 WebSocket upgrade on the control port needs the token too, in the header or as a
@@ -127,24 +127,24 @@ shell at build time from `{private-tokens-file}`, which lives outside the repo.
 Rotating a token means installing a new shell.
 
 **Where the private file comes from.** Infisical is the source: the secret
-`DAYLIGHT_ANDROID_PRIVATE` in env `prod`, folder `/home/daylight-android`, holds
+`DAYSIDE_ANDROID_PRIVATE` in env `prod`, folder `/home/dayside-android`, holds
 the whole file (per-device `{host, token}` entries, the `placeholders:` map, and
 `livingroom-tv`, the backend's id for the Shield, as a copy of `shield`). Beside it,
 `ANDROID_DEBUG_KEYSTORE_B64` holds the debug keystore that signs every installed
 build; an update installs only when it is signed with that same key.
 
-- The backend reads `DAYLIGHT_ANDROID_PRIVATE` at boot and serves it as
-  `getHouseholdAuth('daylight-android')`; see "Secrets from Infisical" in
+- The backend reads `DAYSIDE_ANDROID_PRIVATE` at boot and serves it as
+  `getHouseholdAuth('dayside-android')`; see "Secrets from Infisical" in
   `__docs/reference/core/configuration.md`.
 - A build or CLI run on a laptop goes through
-  `_extensions/daylight-android/tools/private-from-infisical.sh <command>`, which
+  `_extensions/dayside-android/tools/private-from-infisical.sh <command>`, which
   uses the developer's `infisical login`, writes the file to a 0600 temp file for
-  that one command, exports `$DAYLIGHT_ANDROID_TOKENS`, restores
+  that one command, exports `$DAYSIDE_ANDROID_TOKENS`, restores
   `~/.android/debug.keystore` when it is missing or different (backing up the old
   one under `~/.android/_backups/`), and deletes the temp file afterwards.
-- `data/household/auth/daylight-android.yml` in the data tree is the legacy copy.
+- `data/household/auth/dayside-android.yml` in the data tree is the legacy copy.
   The backend falls back to it when Infisical is not configured or fails, and the
-  CLI uses it when `$DAYLIGHT_ANDROID_TOKENS` is unset. It stays until it is
+  CLI uses it when `$DAYSIDE_ANDROID_TOKENS` is unset. It stays until it is
   removed; edit Infisical, not it.
 
 ## Control API
@@ -290,7 +290,7 @@ each capability).
 ### WebSocket on the control port
 
 A WebSocket upgrade on any path of `control.port` joins the device's one socket
-hub. The upgrade needs the token, in the `X-Daylight-Token` header or as a `token`
+hub. The upgrade needs the token, in the `X-Dayside-Token` header or as a `token`
 query parameter, and is refused with 401 before the connection is upgraded.
 Messages are JSON text frames keyed by `type`; one capability owns each inbound
 type, and a type registered twice stops the payload from starting.
@@ -367,9 +367,9 @@ missing provider is a normal state.
 | `KioskSurface` | `webview-host` | `lockdown`, `screen-power`, `app-launcher` and `debug-tools`: the kiosk window, its page, evaluate and capture. It extends `FrontSurface` |
 | `LockdownControl` | `lockdown` | `webview-host` (what is in front, recall), `app-launcher` (a launched app may stay in front) |
 | `DeviceAdminAccess` | `device-owner` | `lockdown` (the admin and owner facts its owner mode reads), `webview-host` (reboot support), `screen-power` (screen off, reboot) |
-| `ScreenControl` | `screen-power` | `webview-host` for `daylight.screen()`; without it the bridge call answers `false` |
-| `VolumeControl` | `volume` | `webview-host` for `daylight.volume()`; without it the answer is `{}` |
-| `AppLaunch` | `app-launcher` | `webview-host` for `daylight.launch()`; without it the answer is `false` |
+| `ScreenControl` | `screen-power` | `webview-host` for `dayside.screen()`; without it the bridge call answers `false` |
+| `VolumeControl` | `volume` | `webview-host` for `dayside.volume()`; without it the answer is `{}` |
+| `AppLaunch` | `app-launcher` | `webview-host` for `dayside.launch()`; without it the answer is `false` |
 
 Notifications that are not instrument notes go over the core event bus
 (`core.events()`), by topic: `screen` `{on}` (from `screen-power`, read from the
@@ -377,7 +377,7 @@ display's own state), `network` `{connected}`, `key` `{code, action}` (from
 `webview-host` for the keys it intercepts, and from `volume-keys` for the volume
 keys), `kiosk-focus` `{focused}`, `foreground` (what `lockdown` saw take the
 front, and each recall) and `lockdown` (`lockdown.pin.lockout`). `webview-host`
-forwards `screen`, `network` and `key` to the page as `daylight:` events, and
+forwards `screen`, `network` and `key` to the page as `dayside:` events, and
 nothing else.
 
 `screen-power` also listens on the note bus: a note played on the instrument wakes
@@ -422,7 +422,7 @@ keys:
 
 For any button other than Back and Home, `pass` lets the page have it as an
 ordinary key press (an unlisted button does the same), `page` keeps it from the
-system and sends it to the page as `daylight:key`, and `start` loads the start
+system and sends it to the page as `dayside:key`, and `start` loads the start
 page. A button is one `KeyRouter` names (`VolumeUp`, `Menu`, `MediaRewind`...) or
 `Key` and an Android key code. D-pad and Select always go to the page. A runtime
 override of one of the four settings still wins until it is removed.
@@ -438,7 +438,7 @@ breaks a rule fails the build's tests. Settings with a rule today:
 | `webview.backButton` | `page`, `reload`, `ignore`, `history`, `history-stay` or `close` (closes the kiosk window, for a window opened over the native home) |
 | `webview.closeIdleSec` | 0 to 86400 |
 | `webview.homeButton` | `reload`, `page` or `ignore` |
-| `webview.keyActions` | comma-separated `Name=action`; a key name from `daylight:key` or `Key<code>` (a code with a name is that key: `Key89` is `MediaRewind`), not `Back`; the action `start`. One action per key per 2 s |
+| `webview.keyActions` | comma-separated `Name=action`; a key name from `dayside:key` or `Key<code>` (a code with a name is that key: `Key89` is `MediaRewind`), not `Back`; the action `start`. One action per key per 2 s |
 | `webview.loadTimeoutSec` | 1 to 600 |
 | `recovery.reloadOnPageFailureSec`, `recovery.rendererUnresponsiveSec` | 0 to 3600 |
 | `recovery.maxRetrySec` | 0 to 86400 |
@@ -497,7 +497,7 @@ Settings the core declares on every device:
 | `heartbeat.deviceId` | string | empty | The device name in shipped lines; empty means the device id |
 | `heartbeat.logStoreUrl` | string | empty | The log store's insert URL; empty ships nothing |
 | `heartbeat.backendUrl` | string | empty | A second place the heartbeat is posted; empty for none |
-| `logstore.app` | string | empty | `context.app` of every shipped line; empty means `daylight-<device id>` |
+| `logstore.app` | string | empty | `context.app` of every shipped line; empty means `dayside-<device id>` |
 | `wifi.telemetryEnabled` | boolean | true | Sample the Wi-Fi link |
 | `wifi.sampleIntervalMs` | integer | 10000 | Its period; 2 seconds is the minimum |
 | `wifi.degradedRssiDbm`, `wifi.degradedLinkMbps` | integer | -75, 20 | When a sample counts as degraded |
@@ -529,7 +529,7 @@ declare none.
 | `webview-host` | `webview.bridgeOrigins` | STRING | empty |  |
 | `webview-host` | `webview.allowedOrigins` | STRING | empty | origins the main frame may navigate to beyond the start URL's |
 | `webview-host` | `webview.backButton` | STRING | `reload` | `page`, `reload`, `ignore`, `history` (the phone), `history-stay`, `close` (the tablet) |
-| `webview-host` | `webview.closeIdleSec` | INTEGER | 0 | 0 to 86400. Seconds with no touch, key, page load, sound, page activity (`daylight.activity`: a screen command, a move in progress) or page media playing, loading or seeking (asked of the page before it closes; never closed while media is starting) before the kiosk window closes itself; 0 never. The tablet's window opens over the native home only for a cast |
+| `webview-host` | `webview.closeIdleSec` | INTEGER | 0 | 0 to 86400. Seconds with no touch, key, page load, sound, page activity (`dayside.activity`: a screen command, a move in progress) or page media playing, loading or seeking (asked of the page before it closes; never closed while media is starting) before the kiosk window closes itself; 0 never. The tablet's window opens over the native home only for a cast |
 | `webview-host` | `webview.homeButton` | STRING | `ignore` | `reload`, `page`, `ignore`; `reload` on the Shield. Acts only once the kiosk is the home app (kiosk.md, "The home app") |
 | `webview-host` | `webview.interceptKeys` | STRING | empty |  |
 | `webview-host` | `webview.keyActions` | STRING | empty | `Name=action` pairs; the one action is `start` (load the start URL). `MediaRewind=start` on the Shield |
@@ -620,7 +620,7 @@ build of that device and names the placeholder, never a value.
 | Capability | Devices | What it does | Settings |
 |---|---|---|---|
 | `debug-tools` | all | Remote diagnostics: screenshot, run a script in the page, the page's HTML, frame rate, a shell command (off by default), the device log, speech, a sound | `debug.*` |
-| `webview-host` | all | The kiosk: a fullscreen WebView, the `window.daylight` page bridge, page-load recovery, the overlay layers | `webview.*`, `recovery.*` |
+| `webview-host` | all | The kiosk: a fullscreen WebView, the `window.dayside` page bridge, page-load recovery, the overlay layers | `webview.*`, `recovery.*` |
 | `accessibility` | all | The app's one accessibility service, shared through the core | `accessibility.selfEnable` (core) |
 | `device-owner` | piano, portal, shield, tablet | Device ownership with no kiosk: the device-admin receiver, the owner service, an adb-only release, `DeviceAdminAccess`, the owner hold with the release and resume of every capability's owner policy, the fallback Wi-Fi network. Changes nothing until the app is made owner | none |
 | `native-home` | tablet | The native home: a plain Activity (no WebView) that is HOME, showing the time, the date and one status line. As device owner it makes itself the persistent preferred HOME, applies the lock and runs the sessions home starts. Requires `device-owner` | `home.claim`, `home.statusLine`, `home.lock`, `home.confirmWindowSec`, `home.panels`, `home.keyEdge`, `home.parentTotp`, `home.parentSleepGraceSec`, `home.screenOffSec`, `home.kidMinutes`, `home.kidStepMinutes`, `home.kidMusic`, `home.kidStories` |
@@ -653,7 +653,7 @@ The phone's capabilities are described in `__docs/reference/android/phone.md`.
 A capability that needs a grant given in Settings (notifications, full-screen alerts,
 the battery exemption, location all the time, NFC on) declares it under
 `specialPermissions:` in its `capability.yml` (keys in
-`_extensions/daylight-android/README.md`). There is one checker, shell-kit
+`_extensions/dayside-android/README.md`). There is one checker, shell-kit
 `SpecialPermissionChecks`; the notifications capability turns each missing grant into
 one notice whose tap opens its Settings screen.
 
@@ -670,9 +670,9 @@ The shell half declares three components:
 
 | Component | Guard | What it is |
 |---|---|---|
-| `dev.daylightstation.daylight.cap.lockdown.shell.DaylightAdminReceiver` | `BIND_DEVICE_ADMIN` (the system only) | The device-admin receiver, with `res/xml/daylight_device_admin.xml` (`force-lock`, `support-transfer-ownership`). The device-owner component. Its class name is the one it had under `lockdown`, kept byte for byte: Android stores the owner as package/class, and the Portal has been owner with this name since 2026-12-08 |
-| `dev.daylightstation.daylight.cap.deviceowner.shell.DaylightOwnerService` | `BIND_DEVICE_ADMIN` | The `DEVICE_ADMIN_SERVICE` Android keeps bound for an owner app; it starts the shell service |
-| `dev.daylightstation.daylight.cap.deviceowner.shell.ReleaseOwnerReceiver` | `android.permission.DUMP` (adb's shell user and the system only) | Gives ownership up with `clearDeviceOwnerApp`, from adb, with the payload broken or no control API at all |
+| `dev.daysidestation.dayside.cap.lockdown.shell.DaysideAdminReceiver` | `BIND_DEVICE_ADMIN` (the system only) | The device-admin receiver, with `res/xml/dayside_device_admin.xml` (`force-lock`, `support-transfer-ownership`). The device-owner component. Its class name is the one it had under `lockdown`, kept byte for byte: Android stores the owner as package/class, and the Portal has been owner with this name since 2026-12-08 |
+| `dev.daysidestation.dayside.cap.deviceowner.shell.DaysideOwnerService` | `BIND_DEVICE_ADMIN` | The `DEVICE_ADMIN_SERVICE` Android keeps bound for an owner app; it starts the shell service |
+| `dev.daysidestation.dayside.cap.deviceowner.shell.ReleaseOwnerReceiver` | `android.permission.DUMP` (adb's shell user and the system only) | Gives ownership up with `clearDeviceOwnerApp`, from adb, with the payload broken or no control API at all |
 
 The payload provides `DeviceAdminAccess` (admin active, device owner, the
 `device_admin` feature, `lockNow`, `reboot`), `OwnerPolicyControl` (the owner hold and
@@ -702,15 +702,15 @@ read the state over adb instead.
 
 ```bash
 # Make the app device owner. Needs no account on the device and one user.
-adb shell dpm set-device-owner <package>/dev.daylightstation.daylight.cap.lockdown.shell.DaylightAdminReceiver
+adb shell dpm set-device-owner <package>/dev.daysidestation.dayside.cap.lockdown.shell.DaysideAdminReceiver
 # Is it owner? "Device Owner:" names the package and the component.
 adb shell dumpsys device_policy | grep -A3 "Device Owner"
 # Give ownership up. result=-1 released, 1 not device owner, 2 failed; data says why.
-adb shell am broadcast -a dev.daylightstation.daylight.action.RELEASE_DEVICE_OWNER \
-  -n <package>/dev.daylightstation.daylight.cap.deviceowner.shell.ReleaseOwnerReceiver
+adb shell am broadcast -a dev.daysidestation.dayside.action.RELEASE_DEVICE_OWNER \
+  -n <package>/dev.daysidestation.dayside.cap.deviceowner.shell.ReleaseOwnerReceiver
 ```
 
-The release is logged under the logcat tag `Daylight-Owner`. Clearing ownership also
+The release is logged under the logcat tag `Dayside-Owner`. Clearing ownership also
 removes the app as an active admin, and Android drops what the owner set through
 its own policies (user restrictions, lock-task packages, the persistent preferred
 home). Packages a kiosk owner hid stay hidden: on a kiosk, `POST
@@ -723,7 +723,7 @@ code that sets owner policy is `lockdown`'s owner mode and `native-home`'s HOME 
 ### `native-home`
 
 The tablet's HOME is a native Activity, with no WebView. The shell half declares
-`dev.daylightstation.daylight.cap.nativehome.shell.HomeActivity` (not exported,
+`dev.daysidestation.dayside.cap.nativehome.shell.HomeActivity` (not exported,
 `singleTask`, not resizable, no picture-in-picture, not in Recents, `lockTaskMode
 if_whitelisted`, immersive, keeps the screen on, shows over the keyguard should one be up,
 Back does nothing, and the hardware volume keys do nothing while it is in front: no change
@@ -733,13 +733,13 @@ throws (it retries with the kiosk window's back-off). It publishes itself as the
 component `home-activity` (`HomeHost`); the payload attaches a `HomeController`.
 
 The device manifest declares the disabled HOME alias
-(`dev.daylightstation.daylight.cap.lockdown.shell.KioskHome`, the name lockdown has
+(`dev.daysidestation.dayside.cap.lockdown.shell.KioskHome`, the name lockdown has
 always switched) targeting `HomeActivity` in a build that lists `native-home`, with or
 without `webview-host`. Installing therefore adds no home candidate. The kiosk window
 stays the app's launcher entry and opens over the home for a cast.
 
 The payload shows the locked home: the time, the date, and `home.statusLine` when it is
-set, in the design system's tokens (`DaylightTheme`, `Space`). Nothing on it can be
+set, in the design system's tokens (`DaysideTheme`, `Space`). Nothing on it can be
 tapped. As device owner, with no owner hold and `home.claim` on (the default), it
 enables the alias and makes it the persistent preferred HOME
 (`addPersistentPreferredActivity`), so Home and boot land here whatever other launcher is
@@ -966,7 +966,7 @@ minute (`state/sessions.json`): a reboot neither extends a session nor loses it.
 
 The shell half is the USB dispatch: `UsbKeyActivity` (exported, translucent, touches pass
 through, out of Recents, `lockTaskMode if_whitelisted`) is started by Android when a device
-matching `res/xml/daylight_usb_key.xml` is plugged in: a Yubico key (vendor 0x1050) or a
+matching `res/xml/dayside_usb_key.xml` is plugged in: a Yubico key (vendor 0x1050) or a
 device with a mass-storage interface (class 8). A game controller matches neither. It reads
 the device's ids, classes and names (no serial, no data) and whether the app may talk to it,
 hands `{op:"attached", device}` to the payload on port `usb-key`, and closes. Being started
@@ -1000,7 +1000,7 @@ policy again once the cause is fixed.
 
 `webview-host`, `lockdown`, `screen-power`, `volume`, `app-launcher` and
 `debug-tools` are described in `__docs/reference/android/kiosk.md`: their routes
-with every error code, their settings, the `window.daylight` page bridge, the
+with every error code, their settings, the `window.dayside` page bridge, the
 lockdown modes per device, what reloads a page, and the one-time ADB grants per
 device.
 
@@ -1163,7 +1163,7 @@ Log lines (log store, the device's `context.app`):
 | `piano.doctor.incident.closed` | the verdict is `ok` again | `incidentId`, `verdict`, `lastVerdict`, `resolvedBy` (a rung, `manual: piano power`, or `self`), `durationMs`, `fixAttempts`, `presses` |
 | `piano.maintenance.opened`, `.closed`, `.action` | the page's maintenance panel | `incidentId`, `verdict`, `action`, `state`, `tool`; `presses` counts the actions |
 
-The piano page reaches the doctor through `window.daylight.piano` (see `kiosk.md`).
+The piano page reaches the doctor through `window.dayside.piano` (see `kiosk.md`).
 
 ### `bluetooth-controls`
 
@@ -1224,7 +1224,7 @@ With `keys.screenToggleEnabled` on, any volume key wakes a dark panel and two
 volume-down presses within `keys.doublePressMs` sleep it, through `screen-power`;
 on a build without it the attempt is logged as `screen-toggle-unavailable`.
 
-The focused Portal page subscribes with `window.daylight.portal.subscribeVolume`
+The focused Portal page subscribes with `window.dayside.portal.subscribeVolume`
 to receive `VolumeUp` and `VolumeDown` when the panel is lit (a held key repeats on the WebSocket only). Leave the volume keys out
 of `webview.interceptKeys` on a device with this capability, or the page would hear
 a key twice when `keys.consumeVolume` is off. While `lockdown`'s input lock is
@@ -1274,7 +1274,7 @@ guard still runs and the tablet's own speaker stays clamped.
 
 Needs `accessibility`. A USB keyboard on the allowlist is read directly at its USB
 endpoint. The focused, trusted Portal page subscribes with
-`window.daylight.portal.subscribeKeyboard`. A decoded report has this shape
+`window.dayside.portal.subscribeKeyboard`. A decoded report has this shape
 
 ```json
 {"type":"keyboard","action":"down","key":"a","code":"KeyA","location":0,"ctrlKey":false,"shiftKey":false,"altKey":false,"metaKey":false,"repeat":false,"ts":1800000000123}
@@ -1381,7 +1381,7 @@ Behavior that changed in the port, for whoever switches a device over.
 
 | Area | Old | New |
 |---|---|---|
-| Every route | No token (piano, audio-bridge) or `X-Portal-Token` (portal ops port); `Access-Control-Allow-Origin: *` | `X-Daylight-Token` on every request; no CORS headers |
+| Every route | No token (piano, audio-bridge) or `X-Portal-Token` (portal ops port); `Access-Control-Allow-Origin: *` | `X-Dayside-Token` on every request; no CORS headers |
 | Ports | One port per helper | One control port per device, plus the lifeline |
 | Methods | Most routes answered any method | Each route has its methods; another method is `405` |
 | `GET /update` | Started an install (piano-bridge) | Reports the install's state; `POST /update` starts one |
@@ -1434,9 +1434,9 @@ which is the Portal's device default.
 service and are not used on the Portal; touch exploration is requested by nothing.
 
 The backend's arcade Bluetooth service reaches a device whose
-`content_control.provider` is `daylight-android` on its control port, through the
+`content_control.provider` is `dayside-android` on its control port, through the
 same REST client as the other kiosk calls, and sends the device token as
-`X-Daylight-Token` (`DaylightAndroidBluetoothAdapter`, chosen in
+`X-Dayside-Token` (`DaysideAndroidBluetoothAdapter`, chosen in
 `__app_modules/games/arcade/server/composition/arcadeBluetooth.mjs`). The device
 still opts in with a `bluetooth_bridge` block; a `url` in it is ignored. A device on another provider that names a
 `bluetooth_bridge.url` is reached at that URL (audio-bridge's own port, no token).
@@ -1533,7 +1533,7 @@ Try these in order. `dd` is the fleet CLI for the device (next section).
      Portal drops off the network with its display off unless this app holds its
      locks; a dark Portal that does not answer may only need its screen touched.
    - ADB, where it is still up (`adb connect {device-address}:5555`):
-     `adb -s <serial> shell am broadcast -n <package>/dev.daylightstation.daylight.shell.BootReceiver -a dev.daylightstation.daylight.KEEPALIVE`
+     `adb -s <serial> shell am broadcast -n <package>/dev.daysidestation.dayside.shell.BootReceiver -a dev.daysidestation.dayside.KEEPALIVE`
      starts the shell service without starting an Activity. Then go to 1.
    - ADB over WiFi does **not** survive a reboot on the Portal. After a reboot
      there the lifeline and the app's own `POST /update` are the only remote ways
@@ -1542,15 +1542,15 @@ Try these in order. `dd` is the fleet CLI for the device (next section).
 
 ## The fleet CLI
 
-`tools/cli/daylight-device.cli.mjs` talks to any device by name. It reads the device's
-address and token from `{private-tokens-file}` (`$DAYLIGHT_ANDROID_TOKENS`, or
-the legacy `$DAYLIGHT_BASE_PATH/data/household/auth/daylight-android.yml`) and the
+`tools/cli/dayside-device.cli.mjs` talks to any device by name. It reads the device's
+address and token from `{private-tokens-file}` (`$DAYSIDE_ANDROID_TOKENS`, or
+the legacy `$DAYSIDE_BASE_PATH/data/household/auth/dayside-android.yml`) and the
 ports from the device file. To read it from Infisical, run it through the wrapper:
-`_extensions/daylight-android/tools/private-from-infisical.sh node tools/cli/daylight-device.cli.mjs <device> ...`
-(with `DAYLIGHT_SKIP_KEYSTORE=1` when no build follows).
+`_extensions/dayside-android/tools/private-from-infisical.sh node tools/cli/dayside-device.cli.mjs <device> ...`
+(with `DAYSIDE_SKIP_KEYSTORE=1` when no build follows).
 
-`node tools/cli/daylight-device.cli.mjs help` prints every command. `dd` below stands
-for `node tools/cli/daylight-device.cli.mjs <device>`.
+`node tools/cli/dayside-device.cli.mjs help` prints every command. `dd` below stands
+for `node tools/cli/dayside-device.cli.mjs <device>`.
 
 | Command | Route |
 |---|---|
@@ -1609,7 +1609,7 @@ What the CLI cannot do: OS-level globals that only ADB's shell user may change
 
 ### The acceptance runner
 
-`node tools/cli/daylight-acceptance.cli.mjs <device> [options]` runs the roadmap's
+`node tools/cli/dayside-acceptance.cli.mjs <device> [options]` runs the roadmap's
 per-device acceptance list over the control API and prints one line per check:
 `PASS` or `FAIL` with what it saw, `MANUAL` with what a person has to do and what
 to look for, `SKIP` with the option the check needs. It exits 1 when any line is
@@ -1660,11 +1660,11 @@ lists `synth`, NDK 26.1.10909125, CMake 3.22.1 and the vendored sfizz tree. The 
 the Android Gradle Plugin 8.7.3 on Gradle 8.9, compileSdk 35, Java 11 bytecode. Each device's
 `minSdk` and `targetSdk` stay in its device file. Kotlin and Jetpack Compose are only in
 the modules that have a Compose screen, so the kiosk APKs carry neither. Commands and
-versions are in the [build README](../../../_extensions/daylight-android/README.md#build).
+versions are in the [build README](../../../_extensions/dayside-android/README.md#build).
 
 ## Checking a build
 
-`node _extensions/daylight-android/tools/verify-build.mjs <device>` compares a built
+`node _extensions/dayside-android/tools/verify-build.mjs <device>` compares a built
 APK with its device file: package, SDK levels, version code, the exact permission
 set (a permission declared as `uses-permission-sdk-23` or with a `maxSdkVersion`
 must be stated that way in the capability's file), the declared activities,
@@ -1697,7 +1697,7 @@ but on a disabled alias declared after its target.
 
 With `--legacy` it also compares the APK's permissions with what the old helper
 app for that device declared, using
-`_extensions/daylight-android/tools/legacy-permissions.yml`: every addition and
+`_extensions/dayside-android/tools/legacy-permissions.yml`: every addition and
 removal must be recorded there with its reason. That file is the permission
 ledger: per device, the old app's list, `added` (permission and reason) and
 `dropped`. The check is new = old + added - dropped, and it passes for all three

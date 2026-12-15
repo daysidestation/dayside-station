@@ -20,7 +20,7 @@ vi.mock("../logging/mediaLog.js", () => {
 });
 
 const office = { id: 'office-tv', type: 'linux-pc', name: 'Office Screen', content_control: { provider: 'ws' } };
-const livingRoom = { id: 'livingroom-tv', type: 'shield-tv', name: 'Living Room TV', content_control: { provider: 'daylight-android' } };
+const livingRoom = { id: 'livingroom-tv', type: 'shield-tv', name: 'Living Room TV', content_control: { provider: 'dayside-android' } };
 const DEVICES = [livingRoom, office];
 
 function fleetValue({ devices = DEVICES, loading = false, error = null } = {}) {

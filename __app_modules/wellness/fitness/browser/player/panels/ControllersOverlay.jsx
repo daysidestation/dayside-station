@@ -6,7 +6,7 @@
 // (useBluetoothScreenBluetooth).
 import React, { useEffect, useId, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { DaylightAPI } from '@/lib/api.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
 import getLogger from '@/lib/logging/Logger.js';
 import { useBluetoothScreenBluetooth } from '../../lib/remoteButtons/remoteButtonsContext.js';
 import { BluetoothScreen } from '../../../../../games/emulator/browser/input/BluetoothScreen.jsx';
@@ -28,7 +28,7 @@ export default function ControllersOverlay({ open, onClose }) {
     setInput(null);
     setLoadFailed(false);
     logger().info('controllers-overlay.open', {});
-    DaylightAPI('api/v1/emulator/library').then((lib) => {
+    DaysideAPI('api/v1/emulator/library').then((lib) => {
       if (cancelled) return;
       const controllers = Array.isArray(lib?.input?.controllers) ? lib.input.controllers : NO_CONTROLLERS;
       setInput({ controllers, keyboard: lib?.input?.keyboard || null });

@@ -89,7 +89,7 @@ const TeacherConsoleRoute = () => (
   <React.Suspense fallback={<div />}> <TeacherConsole /> </React.Suspense>
 );
 import { configurePlaybackLogger } from "../../__capabilities/playback/browser/contracts.mjs";
-import { configureDaylightLogger, getDaylightLogger } from './lib/logging/singleton.js';
+import { configureDaysideLogger, getDaysideLogger } from './lib/logging/singleton.js';
 import { setupGlobalErrorHandlers } from './lib/logging/errorHandlers.js';
 import { interceptConsole } from './lib/logging/consoleInterceptor.js';
 import { installChunkReloadHandler } from './lib/chunkReload.js';
@@ -104,17 +104,17 @@ const getWebSocketUrl = () => {
 // lib/theme/installRootTokens.js).
 installRootTokens();
 
-// Bootstrap DaylightLogger and expose a shared frontend logger
-configureDaylightLogger({
+// Bootstrap DaysideLogger and expose a shared frontend logger
+configureDaysideLogger({
   websocket: true,
   wsUrl: getWebSocketUrl(),
   context: {
     app: 'frontend'
   }
 });
-const frontendLogger = getDaylightLogger();
+const frontendLogger = getDaysideLogger();
 if (typeof window !== 'undefined') {
-  window.DaylightLogger = frontendLogger;
+  window.DaysideLogger = frontendLogger;
 }
 frontendLogger.info('frontend-start', { path: window.location?.pathname });
 
@@ -143,7 +143,7 @@ configurePlaybackLogger({
     // Force playback logger to the same backend websocket endpoint used by the Dayside Station logger
     url: getWebSocketUrl()
   },
-  forwardToDaylight: true,
+  forwardToDayside: true,
   level: 'debug'
 });
 

@@ -7,7 +7,7 @@ import { LibbyStreamLeaseService } from '#adapters/content/media/libby/LibbyStre
 import { LibraryMediaStreamService } from "../application/proxy/LibraryMediaStreamService.mjs";
 import { LibraryMediaCoverService } from "../application/proxy/LibraryMediaCoverService.mjs";
 import { LibraryMediaBootstrapService } from "../application/proxy/LibraryMediaBootstrapService.mjs";
-import { DaylightBrowserLibbyGateway } from '#adapters/content/media/libby/DaylightBrowserLibbyGateway.mjs';
+import { DaysideBrowserLibbyGateway } from '#adapters/content/media/libby/DaysideBrowserLibbyGateway.mjs';
 import { LibbyStreamGateway } from '#adapters/content/media/libby/LibbyStreamGateway.mjs';
 
 const PROVIDER_HOSTS = [
@@ -24,7 +24,7 @@ function validCredentialOwner(value) {
 
 /** Compose one process-local Libby runtime shared by content and proxy adapters. */
 export function createLibbyRuntime({ dataPath, username, fetch = globalThis.fetch, logger = console,
-  browserBaseUrl = process.env.DAYLIGHT_BROWSER_URL || 'http://daylight-browser:3000', browserTimeoutMs = 75_000,
+  browserBaseUrl = process.env.DAYSIDE_BROWSER_URL || 'http://dayside-browser:3000', browserTimeoutMs = 75_000,
   renewalEnabled = Scheduler.shouldEnable(), startRenewal = startIdentityRenewal } = {}) {
   if (!dataPath) throw new Error('Libby runtime requires dataPath');
   if (!validCredentialOwner(username)) throw new Error('Libby runtime requires a valid username');
@@ -32,7 +32,7 @@ export function createLibbyRuntime({ dataPath, username, fetch = globalThis.fetc
   const credentials = new LibbyCredentialProvider({ filePath: credentialPath, logger });
   // The caller deadline must outlive the sidecar's 70s HTTP budget so a
   // categorical 504 wins the race over a transport-level abort.
-  const bootstrapGateway = new DaylightBrowserLibbyGateway({ baseUrl: browserBaseUrl, fetch, timeoutMs: browserTimeoutMs });
+  const bootstrapGateway = new DaysideBrowserLibbyGateway({ baseUrl: browserBaseUrl, fetch, timeoutMs: browserTimeoutMs });
   const bootstrapService = new LibraryMediaBootstrapService({ bootstrapGateway });
   const client = new LibbyClient({ fetch, credentials, allowedHosts: PROVIDER_HOSTS, coverAllowedHosts: COVER_HOSTS, bootstrapService });
   const leases = new LibbyStreamLeaseService();

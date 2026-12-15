@@ -141,7 +141,7 @@ The provider open request derives `website_id` from the matched active loan's
 missing provider website identity fails closed before opening the audiobook.
 When the response supplies `openbook`, the client uses that legacy path and
 rejects malformed values. When `openbook` is absent, the backend sends exactly
-`{ webUrl, message, operationId }` to DaylightBrowser's private
+`{ webUrl, message, operationId }` to DaysideBrowser's private
 `POST /v1/operations/libby.bootstrap-loan` operation. The web URL and message
 come from the authenticated open response; no account token or credential path
 crosses this boundary. A missing/invalid web capability fails closed.
@@ -202,14 +202,14 @@ and later-part continuation are not guaranteed, and no
 uncaptured capability is synthesized or inferred.
 
 Composition wires the application-owned bootstrap port to
-`DaylightBrowserLibbyGateway`. Its base URL is supplied by `browserBaseUrl`, then
-`DAYLIGHT_BROWSER_URL`, defaulting to `http://daylight-browser:3000`. Only HTTP
+`DaysideBrowserLibbyGateway`. Its base URL is supplied by `browserBaseUrl`, then
+`DAYSIDE_BROWSER_URL`, defaulting to `http://dayside-browser:3000`. Only HTTP
 root URLs using the fixed service name, localhost, or private/loopback IP
 literals are accepted. The gateway bounds requests to 64 KiB, streamed replies
 to 1 MiB, and the full operation to 75 seconds. Replies reject unknown fields,
 nonempty media headers, and parts outside the exact approved audio CDN origin.
 Sidecar outages, policy changes, timeout, or unsupported DRM fail closed. See the
-[DaylightBrowser runbook](../../runbooks/daylight-browser.md) for deployment
+[DaysideBrowser runbook](../../runbooks/dayside-browser.md) for deployment
 and the sanitized live probe.
 
 Remote playback uses the standard Media screen: dispatch the book container via
@@ -574,7 +574,7 @@ handler is retained for backward compatibility and emits a
 which the session route does not offer (the phone remote's Vol + / Vol −). How
 it steps depends on the device's `volume:` block provider:
 
-- `daylight-android` (a kiosk panel): the step starts from the level the device
+- `dayside-android` (a kiosk panel): the step starts from the level the device
   reports (`getVolume`), moves one hardware notch when the device reports its
   index and range (else 5), and is held under the everyday cap like any level.
 - `homeassistant` (a TV's `media_player` entity): the step is HA's own
@@ -594,8 +594,8 @@ have `volume: true` in the screen list.
 
 | Key | Providers | Meaning |
 |---|---|---|
-| `provider` | all | `daylight-android` (the kiosk app's `/volume`) or `homeassistant` (a `media_player` entity) |
-| `stream` | `daylight-android` | Android `AudioManager.STREAM_*` (default 3, music); host and token come from `content_control` |
+| `provider` | all | `dayside-android` (the kiosk app's `/volume`) or `homeassistant` (a `media_player` entity) |
+| `stream` | `dayside-android` | Android `AudioManager.STREAM_*` (default 3, music); host and token come from `content_control` |
 | `entity` | `homeassistant` | The `media_player.*` entity. A level (0-100) is `media_player.volume_set` with `volume_level` = level/100; `+`/`-` is `volume_up`/`volume_down`; the read is the entity's `volume_level` × 100 |
 | `cap` | all | The everyday ceiling (0-100); a step or level never goes past it |
 | `boost_max` | all | The highest a time-boxed boost may reach; enforced in `Device` for every caller |
@@ -655,8 +655,8 @@ under the video's own id (`youtube:<id>`), which is recorded like any play of th
 | What is on a screen now | `device-state:<id>` broadcasts | in memory (`DeviceLivenessService`) |
 
 **Screen identity.** `play/log` keys a spot by an explicit body `deviceId`,
-else the `X-Daylight-Device` header when the client sent it (every
-`DaylightAPI` call does: `fleet:<devices.yml key>` on a rendered screen,
+else the `X-Dayside-Device` header when the client sent it (every
+`DaysideAPI` call does: `fleet:<devices.yml key>` on a rendered screen,
 `browser:<token>` elsewhere). The prefix is required (no bare names), and a
 `fleet:` id must be declared in the household's `devices.yml`.
 `ephemeral:` ids and the User-Agent fallback never key a spot. No device →
@@ -999,7 +999,7 @@ audio (the web's Continue). Rules in `domain/continueListening.mjs`.
   list only when it is folded into a Continue row; otherwise it stays there.
 - **Where it was left** (2026-12-11, `domain/continuePlace.mjs` `withPlace`): a row whose
   current part last played (`lastDevice` of its newest unfinished part) on another device
-  than the asking one (`X-Daylight-Device`, with its merged duplicates) carries
+  than the asking one (`X-Dayside-Device`, with its merged duplicates) carries
   `device: {id, name, shortName, preposition}`: the screen's id, its name, its devices.yml
   `short_name` (else the name less a trailing Screen / TV / Display) and its `preposition`
   (`"in"` | `"on"`; unset is `"on"`). With live state known (the now-playing readers),
@@ -1080,7 +1080,7 @@ A bad decision, a missing id, or `all` with `keep` answers 400. Log events:
   under 5 min, barely started, in the credits or stale; scored on recency, time
   put in, momentum, fit and this screen; one entry per series; then cut to
   `limit`. Each kept entry carries `score`. The asking screen is `deviceId`
-  (a screen id, else 400 `INVALID_SCREEN_ID`), else the `X-Daylight-Device`
+  (a screen id, else 400 `INVALID_SCREEN_ID`), else the `X-Dayside-Device`
   header when it is a screen id (the web start page sends it; an `ephemeral:`
   tab ranks for no screen); its spots and its merged duplicates'
   (`ScreenRegistryService.aliasesOf`) rank higher. Rules and weights:
@@ -1377,12 +1377,12 @@ has its configured name (an app rename drops it). `preposition`: the devices.yml
 present only when set, and kept through a rename. A YAML 1.1 parser reads a bare `on`
 as `true`, which is `"on"` (`ConfigMediaScreenCatalog.prepositionOf`); write it quoted. `kind`: `screen` (fleet) | `browser` | `added`. `wakeable`: devices.yml has
 `device_control`, or a `content_control` that turns its own screen on
-(`daylight-android`) (a routine can turn it on). `power`: what a remote's
+(`dayside-android`) (a routine can turn it on). `power`: what a remote's
 power button toggles: `"device"` (`device_control`, `GET
-/api/v1/device/:id/toggle`), `"screen"` (the Daylight app's own display,
+/api/v1/device/:id/toggle`), `"screen"` (the Dayside app's own display,
 `GET /api/v1/device/:id/screen/toggle`), or `null`. `volume`: home can step
 its hardware level (`GET /api/v1/device/:id/volume/+` and `/-`): a `volume:`
-block (`daylight-android` or `homeassistant`). A speaker's volume is the playback hub's
+block (`dayside-android` or `homeassistant`). A speaker's volume is the playback hub's
 and is not in this list. `online`: from fleet liveness,
 null when unknown (browsers, or no heartbeat since the backend started).
 `aliases`: duplicates merged into it.
@@ -1391,7 +1391,7 @@ null when unknown (browsers, or no heartbeat since the backend started).
 |---|---|---|
 | `GET /screens` | — | `{ screens: [Screen], notSeenLately: [Screen], retired: [Screen], unnamed: [Screen], roomAdjacency }` — by name; `unnamed` = placeholder-named browsers that never played (opened the app only), kept out of `screens`; each Screen has `aliasNames` (`{alias: name it had}`) and `lastPlayed`; `notSeenLately` = silent > **30 days** *(default)* and not online |
 | `POST /screens` | `{ name, room? }` | **201** `{ screen }` (`screen:<slug>`) |
-| `POST /screens/announce` | `{ id?, name?, room?, playing?, previousId? }` — `id` defaults to `X-Daylight-Device`. A browser nobody named that has not played is **not registered** (`screen: null`); a made-up "Browser 1a2b3c4d" name is ignored. `playing: true` registers it (the playback relay sets it). `previousId` (the browser's old header token) is folded into `id` like a confirmed merge, spots included; a repeat is a no-op, and an id another *named* screen holds is never folded | `{ screen }` |
+| `POST /screens/announce` | `{ id?, name?, room?, playing?, previousId? }` — `id` defaults to `X-Dayside-Device`. A browser nobody named that has not played is **not registered** (`screen: null`); a made-up "Browser 1a2b3c4d" name is ignored. `playing: true` registers it (the playback relay sets it). `previousId` (the browser's old header token) is folded into `id` like a confirmed merge, spots included; a repeat is a no-op, and an id another *named* screen holds is never folded | `{ screen }` |
 | `GET /screens/rooms/adjacency` | — | `{ roomAdjacency: { "<room>": ["<neighbouring room>", …] } }` |
 | `PUT /screens/rooms/adjacency` | `{ room, neighbours: [room] }` — replaces that room's neighbours (`[]` clears them); the link is mutual. **400** `INVALID_ROOM` | `{ roomAdjacency }` |
 | `GET /screens/:id` | — | `{ screen, routines }` (**404** unknown) |
@@ -1426,13 +1426,13 @@ Log events: `media.screens.registered|renamed|room_set|added|merged|unmerged|ret
 
 **Client.** `frontend/src/modules/Media/house/houseApi.js` calls every route
 above (the whole 409 body — `heldBy`, `suggestion`, `routines` — stays on the
-error; `DaylightAPI` truncates bodies). `house/useScreenRegistry.js` holds the
+error; `DaysideAPI` truncates bodies). `house/useScreenRegistry.js` holds the
 list (read on mount, on tab focus, every 2 min, after every change made here,
 and when a browser's live heartbeat name differs from it) inside
 `FleetProvider`, whose rows take the registry `name`, `room` and `wasName`.
 `ClientIdentityProvider` announces `browser:<clientId>` on start and adopts the
 answer; `adoptBrowserDeviceId` (`lib/deviceIdentity.js`) makes that same id the
-`X-Daylight-Device` header of every request, so the server's announce default,
+`X-Dayside-Device` header of every request, so the server's announce default,
 load origin and suggestions all name the screen the registry knows. Renames
 send `PATCH` and hand `NAME_TAKEN` / `ROUTINES_TARGET` back to the dialog
 (resend with the suggestion, or `confirm: true`). Screen admin
@@ -1470,7 +1470,7 @@ source, targets: [{ deviceId: "fleet:livingroom-tv", screenId, query }], via: ["
 A loading `rest_command` that nothing calls is listed as `kind: "command"`.
 
 **Who asked for a load.** The device router's wake-and-load runs inside a
-request context (`withRequestContext`: User-Agent, `X-Daylight-Device`). For
+request context (`withRequestContext`: User-Agent, `X-Dayside-Device`). For
 each `GET|POST /device/:id/load`:
 
 1. `routine=<name>` (optional `routineId=`) in the query → a routine that
@@ -1480,7 +1480,7 @@ each `GET|POST /device/:id/load`:
    the **last catalog read** (`peekMatch`: a cache hit only — nothing is read
    before the TV is woken; a missing or stale catalog is refreshed in the
    background, and it is warmed at startup), else `"Home Assistant"`.
-3. `X-Daylight-Device` (`fleet:`/`browser:`, not the target itself) → a person
+3. `X-Dayside-Device` (`fleet:`/`browser:`, not the target itself) → a person
    sending from that screen (`{kind: "device", id}`).
 
 A routine origin is handed to wake-and-load as `options.origin`
@@ -1655,7 +1655,7 @@ the ledger title and a null picture. Merged duplicates are included
 answered questions the household does not ask; see media-app.md, "Jobs to be
 done"); being new is now one reason a pick is offered (§2.9a).
 
-`GET /suggestions?deviceId=` (`deviceId` defaults to `X-Daylight-Device`;
+`GET /suggestions?deviceId=` (`deviceId` defaults to `X-Dayside-Device`;
 anything but a screen id `^(fleet|browser|screen):[A-Za-z0-9._-]{1,96}$` is
 **400** `INVALID_SCREEN_ID`) →
 
@@ -1854,7 +1854,7 @@ occasions:
 ```
 
 `GET /media/occasions?deviceId=&target=` (`?household=` as elsewhere; the
-asking screen is `deviceId`, else the `X-Daylight-Device` header; `target` is
+asking screen is `deviceId`, else the `X-Dayside-Device` header; `target` is
 the screen this browser plays to; a value that is not a screen id is **400**
 `INVALID_SCREEN_ID`; **501** when not wired) reads the file only, never the
 gateway, and answers
@@ -1949,7 +1949,7 @@ How the Media frontend consumes §2.4–2.9 (`frontend/src/modules/Media/househo
   That evidence includes the rendered position for seekable media. `movePlayback.executeMove` checks
   the destination again and compares the source owner's last published revision before sending Stop.
   The outcome becomes confirmed after the source acknowledges.
-- **Progress**: every `play/log` carries `X-Daylight-Device`. When the session's `meta.origin` for
+- **Progress**: every `play/log` carries `X-Dayside-Device`. When the session's `meta.origin` for
   the current item is a routine or another device, PlayerBridge puts it on the Player's play prop
   and `play/log` sends it as `origin` (`session/playOrigin.js`); this device's own default origin is
   never sent.
@@ -2635,7 +2635,7 @@ offers no subtitles.
 
 **Origin on every session route.** `transport`, `queue/:op`, the config PUTs,
 `claim` and the routes above accept `origin`. A fleet device naming itself in
-the `X-Daylight-Device` header (`fleet:<id>`) IS the origin — a body cannot
+the `X-Dayside-Device` header (`fleet:<id>`) IS the origin — a body cannot
 claim another device, only supply its display `name`. Otherwise an explicit
 body origin is used, else any header device. A malformed origin (or a `name`
 over 80 characters) is a 400. `claim`'s stop is sent with `intent: "move"`
@@ -2708,7 +2708,7 @@ send is unchanged (`GET /api/v1/device/:id/load`, WakeAndLoad, the dispatch tray
   connected": the row reads not delivered, never sent.
 - **Who may poll.** The poll, the ack and the keep report speak for the phone with
   `Authorization: Bearer <device token>`: the token its build holds for its device id,
-  from the household auth file `daylight-android` (or `content_control.auth_ref`). A
+  from the household auth file `dayside-android` (or `content_control.auth_ref`). A
   token that is present and wrong is always 401 `{code: UNAUTHORIZED, details:[reason]}`
   (reasons `wrong_token`, `no_token_configured`, never the token). A request with **no**
   token is let in while `content_control.allow_unauthenticated` is not `false` (the
@@ -3389,7 +3389,7 @@ house-view row.
 **Power cut (RQ-RELY-08).** The backend's last snapshot
 (`DeviceLivenessService`) is in server memory only and dies with the house
 power, so **the screen persists its own session** in browser storage
-(`daylight.screen-session.v2:<deviceId>`, `session/sessionPersistence.js`):
+(`dayside.screen-session.v2:<deviceId>`, `session/sessionPersistence.js`):
 - kept only while somebody is in a session — playing, paused, buffering,
   loading or stalled. Stop (`ready`), Move here (which stops this screen),
   the natural end of the queue and idle CLEAR the record;
@@ -3439,7 +3439,7 @@ own (`lib/engineTracks.js`: native `textTracks`/`audioTracks`, hls.js
 `audioTracks`/`subtitleTracks`, dash.js `getTracksFor`/`setCurrentTrack`/
 `setTextTrack`). A choice is remembered per device under the show
 (`show:<grandparentId>`; `item:<contentId>` otherwise) in browser storage
-(`daylight.track-preferences.v1:<namespace>`, 200 entries) and matched on the
+(`dayside.track-preferences.v1:<namespace>`, 200 entries) and matched on the
 next episode by language, name and kind (text/image; a choice without a kind
 prefers text), and two subtitles with one name are labelled by Plex's extended
 title ("English (PGS)" / "English (SRT External)"). A choice made on the

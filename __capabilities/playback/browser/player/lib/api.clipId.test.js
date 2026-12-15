@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fetchMediaInfo, playContentId } from './api.js';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 
-vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: vi.fn() }));
+vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn() }));
 
 // A clip id (`<contentId>#<n>`, or a videoRules `#seg<n>`) names a window of a
 // recording. In a URL path its `#` starts a fragment, which would drop the
@@ -10,7 +10,7 @@ vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: vi.fn()
 describe('clip ids on the /play path', () => {
   it('asks /play for the recording a clip was cut from, keeping the query string', async () => {
     let requested;
-    DaylightAPI.mockImplementation(async (url) => { requested = url; return { id: 'plex:1001', mediaUrl: '/v' }; });
+    DaysideAPI.mockImplementation(async (url) => { requested = url; return { id: 'plex:1001', mediaUrl: '/v' }; });
     await fetchMediaInfo({ contentId: 'plex:1001#1', session: 'abc', maxResolution: '720p' });
     expect(requested.startsWith('api/v1/play/plex:1001?')).toBe(true);
     expect(requested).not.toContain('#');

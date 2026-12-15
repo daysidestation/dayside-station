@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, act, waitFor, within } from '@testing-library/react';
 
-vi.mock('../../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: vi.fn() }));
-import { DaylightAPI } from '../../../../../../frontend/src/lib/api.mjs';
+vi.mock('../../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn() }));
+import { DaysideAPI } from '../../../../../../frontend/src/lib/api.mjs';
 import SettingsPanel from './SettingsPanel.jsx';
 import { previewStore } from './previewStore.js';
 
@@ -23,7 +23,7 @@ describe('SettingsPanel', () => {
   beforeEach(() => {
     act(() => previewStore.reset());
     vi.restoreAllMocks();
-    DaylightAPI.mockReset();
+    DaysideAPI.mockReset();
     refresh = vi.spyOn(previewStore, 'refresh').mockResolvedValue(undefined);
     act(() => previewStore.publish({ ratingKey: '77', profile: PROFILE, override: {} }));
   });
@@ -39,35 +39,35 @@ describe('SettingsPanel', () => {
   });
 
   it('a choice PUTs the film route with only the change, then refreshes', async () => {
-    DaylightAPI.mockResolvedValue({});
+    DaysideAPI.mockResolvedValue({});
     render(<SettingsPanel />);
     fireEvent.click(within(screen.getByRole('group', { name: 'Violence' })).getByRole('button', { name: 'Skip' }));
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
-    expect(DaylightAPI).toHaveBeenCalledWith('/api/v1/content-filter/77/settings', { settings: { violence: 'skip' } }, 'PUT');
+    expect(DaysideAPI).toHaveBeenCalledWith('/api/v1/content-filter/77/settings', { settings: { violence: 'skip' } }, 'PUT');
   });
 
   it('Everywhere PUTs the profile route', async () => {
-    DaylightAPI.mockResolvedValue({});
+    DaysideAPI.mockResolvedValue({});
     render(<SettingsPanel />);
     fireEvent.click(screen.getByRole('button', { name: 'Everywhere' }));
     fireEvent.click(within(screen.getByRole('group', { name: 'Profanity' })).getByRole('button', { name: 'Bleep' }));
     await waitFor(() => expect(refresh).toHaveBeenCalled());
-    expect(DaylightAPI).toHaveBeenCalledWith('/api/v1/content-filter/profiles/family/settings', { settings: { language: { profanity: 'bleep' } } }, 'PUT');
+    expect(DaysideAPI).toHaveBeenCalledWith('/api/v1/content-filter/profiles/family/settings', { settings: { language: { profanity: 'bleep' } } }, 'PUT');
   });
 
   it('Reset this film DELETEs and refreshes; disabled with no film settings', async () => {
-    DaylightAPI.mockResolvedValue({});
+    DaysideAPI.mockResolvedValue({});
     const { rerender } = render(<SettingsPanel />);
     expect(screen.getByRole('button', { name: 'Reset this film' }).disabled).toBe(true);
     act(() => previewStore.publish({ override: { profilePatch: { categories: {} } } }));
     rerender(<SettingsPanel />);
     fireEvent.click(screen.getByRole('button', { name: 'Reset this film' }));
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
-    expect(DaylightAPI).toHaveBeenCalledWith('/api/v1/content-filter/77/settings', {}, 'DELETE');
+    expect(DaysideAPI).toHaveBeenCalledWith('/api/v1/content-filter/77/settings', {}, 'DELETE');
   });
 
   it('a failed write shows the error and does not refresh', async () => {
-    DaylightAPI.mockRejectedValue(new Error('boom'));
+    DaysideAPI.mockRejectedValue(new Error('boom'));
     render(<SettingsPanel />);
     fireEvent.click(within(screen.getByRole('group', { name: 'Nudity' })).getByRole('button', { name: 'Off' }));
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('boom'));
@@ -75,7 +75,7 @@ describe('SettingsPanel', () => {
   });
 
   it('after a save the refetched profile and override drive the checked and Reset states', async () => {
-    DaylightAPI.mockResolvedValue({});
+    DaysideAPI.mockResolvedValue({});
     refresh.mockImplementation(async () => previewStore.publish({
       profile: { ...PROFILE, scenes: { ...PROFILE.scenes, violence_blood_gore: { skip: { picture: 2 } } } },
       override: { profilePatch: { categories: {} } },
@@ -93,18 +93,18 @@ describe('SettingsPanel', () => {
 describe('SettingsPanel bleep volume', () => {
   beforeEach(() => {
     act(() => previewStore.reset());
-    DaylightAPI.mockReset();
+    DaysideAPI.mockReset();
     vi.spyOn(previewStore, 'refresh').mockResolvedValue(undefined);
     act(() => previewStore.publish({ ratingKey: '77', profile: { ...PROFILE, bleepLevel: 0.3 }, override: {} }));
   });
   it('shows the effective level and steps it for this film or everywhere', async () => {
-    DaylightAPI.mockResolvedValue({});
+    DaysideAPI.mockResolvedValue({});
     render(<SettingsPanel />);
     expect(screen.getByTestId('bleep-level').textContent).toBe('30%');
     fireEvent.click(screen.getByRole('button', { name: 'Louder bleep' }));
-    await waitFor(() => expect(DaylightAPI).toHaveBeenCalledWith('/api/v1/content-filter/77/settings', { settings: { bleepLevel: 0.35 } }, 'PUT'));
+    await waitFor(() => expect(DaysideAPI).toHaveBeenCalledWith('/api/v1/content-filter/77/settings', { settings: { bleepLevel: 0.35 } }, 'PUT'));
     fireEvent.click(screen.getByRole('button', { name: 'Everywhere' }));
     fireEvent.click(screen.getByRole('button', { name: 'Quieter bleep' }));
-    await waitFor(() => expect(DaylightAPI).toHaveBeenCalledWith('/api/v1/content-filter/profiles/family/settings', { settings: { bleepLevel: 0.25 } }, 'PUT'));
+    await waitFor(() => expect(DaysideAPI).toHaveBeenCalledWith('/api/v1/content-filter/profiles/family/settings', { settings: { bleepLevel: 0.25 } }, 'PUT'));
   });
 });

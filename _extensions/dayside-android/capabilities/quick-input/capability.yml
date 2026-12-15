@@ -1,0 +1,46 @@
+# Quick inputs: a recording, typed text or a photo, captured on the phone and sent to a
+# configured destination (a settings line: id, label, kind, and a route under /api/v1/
+# on the backend). The shell half captures: a recorder (a microphone foreground service),
+# a text screen, and a photo screen that opens the system's camera app and hands it one
+# file through a closed provider. Each is started only by a tap on this phone, through a
+# keyed link; none of those is exported. ShareActivity is: Dayside in Android's share
+# sheet, which turns a share from another app into a text input for a "share" destination.
+# This payload queues every input on disk and uploads it when the network is up, and
+# keeps it until the backend has answered 200 for it.
+# Owns the link kinds dayside://input/<voice|text|photo|queue|discard> and, as the
+# earlier name of a voice input for the journal, dayside://memo/<new|queue|discard>.
+entry: dev.daysidestation.dayside.cap.quickinput.QuickInputCapability
+exported:
+  # The share sheet: plain text from another app; nothing is sent until the owner taps a target.
+  - dev.daysidestation.dayside.cap.quickinput.shell.ShareActivity
+# No CAMERA: a photo is taken by the system's camera app (ACTION_IMAGE_CAPTURE), which
+# an app may use without the permission as long as it does not declare it.
+permissions:
+  - android.permission.RECORD_AUDIO
+  - android.permission.CAMERA
+  - android.permission.FOREGROUND_SERVICE_MICROPHONE
+  # To try the queue only when a network is up, and again when one returns.
+  - android.permission.ACCESS_NETWORK_STATE
+# Disclosed on This device. Android asks for each the first time it is used (onUse), so no
+# "Allow" notice is posted for them; the Call page (webview-host) uses the same two grants.
+specialPermissions:
+  - id: microphone
+    check: microphone
+    label: "Microphone"
+    why: "Record voice memos and talk on Call pages. Android asks the first time."
+    uses: "Records the voice memos you start, on this phone and in the car, and your voice on Call pages."
+    sendsTo: "Your home server, which has OpenAI write memos out. Calls find a route through a Google server."
+    onUse: true
+  - id: camera
+    check: camera
+    label: "Camera"
+    why: "Take meal photos and show your picture on Call pages. Android asks the first time."
+    uses: "Takes the meal photos you start, and your picture on Call pages."
+    sendsTo: "Your home server: the photos you send. Call video goes to the other person on the call."
+    onUse: true
+# An input link is keyed and arrives through the link activity.
+requires:
+  - notifications
+# The queue's notices go through the notifications capability.
+startsAfter:
+  - notifications

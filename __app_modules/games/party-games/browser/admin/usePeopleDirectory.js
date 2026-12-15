@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { daylightApiResponse } from '../../../../../frontend/src/lib/api.mjs';
+import { daysideApiResponse } from '../../../../../frontend/src/lib/api.mjs';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 
 let _logger;
@@ -11,7 +11,7 @@ function logger() {
 const PEOPLE = '/api/v1/admin/people';
 
 async function request(path, { method = 'GET', body, etag, signal } = {}) {
-  const response = await daylightApiResponse(path, {
+  const response = await daysideApiResponse(path, {
     method, data: body, ifMatch: etag, signal, withContentType: body !== undefined,
   });
   const document = await response.json();

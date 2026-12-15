@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Debug builds only (R4): a real subscribed browser for adb-driven checks. Exported so
+             `am start` can open it; it is not in a release build. -->
+        <activity
+            android:name="dev.daysidestation.dayside.cap.mediaservice.shell.SubscriberProbeActivity"
+            android:exported="true"
+            android:taskAffinity="dev.daysidestation.dayside.probe"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+    </application>
+</manifest>

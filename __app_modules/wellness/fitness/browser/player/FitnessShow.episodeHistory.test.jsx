@@ -19,9 +19,9 @@ const mockCtx = {
 };
 vi.mock('../context/FitnessContext.jsx', () => ({ useFitness: () => mockCtx, useFitnessSelector: (select) => select(mockCtx) }));
 vi.mock('@/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(),
-  DaylightMediaPath: (p) => p,
-  DaylightImagePath: (p) => `/api/v1/static/img/${p}`,
+  DaysideAPI: vi.fn(),
+  DaysideMediaPath: (p) => p,
+  DaysideImagePath: (p) => `/api/v1/static/img/${p}`,
   ContentDisplayUrl: (id) => `display:${id}`,
   normalizeImageUrl: (u) => u || '',
 }));
@@ -31,7 +31,7 @@ vi.mock('../identity/useIdentity.js', () => ({
   useIdentity: () => ({ registerUnlock: vi.fn(), clearUnlock: vi.fn(), unlockState: 'idle', unlockedUser: null, activeLock: null }),
 }));
 
-import { DaylightAPI } from '@/lib/api.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
 import FitnessShow from './FitnessShow.jsx';
 
 const SHOW = {
@@ -61,7 +61,7 @@ const HISTORY = {
 };
 
 function mockApi({ history = HISTORY, historyFails = false } = {}) {
-  DaylightAPI.mockImplementation(async (url) => {
+  DaysideAPI.mockImplementation(async (url) => {
     if (String(url).includes('/sessions/episode-history')) {
       if (historyFails) throw new Error('boom');
       return history;
@@ -74,14 +74,14 @@ const renderShow = () => render(<FitnessShow showId="plex:9000" setFitnessPlayQu
 const card = (container, plexId) => container.querySelector(`[data-plex-id="${plexId}"]`)?.closest('.episode-card');
 
 describe('FitnessShow episode history', () => {
-  beforeEach(() => { DaylightAPI.mockReset(); logSpy.warn.mockClear(); });
+  beforeEach(() => { DaysideAPI.mockReset(); logSpy.warn.mockClear(); });
 
   it('asks for this show\'s episodes and puts credited household riders on the chip', async () => {
     mockApi();
     const { container } = renderShow();
     await waitFor(() => expect(card(container, '401')?.querySelector('[data-testid="episode-rider-badge"]')).toBeTruthy());
 
-    const historyCall = DaylightAPI.mock.calls.find(([url]) => url.includes('/sessions/episode-history'));
+    const historyCall = DaysideAPI.mock.calls.find(([url]) => url.includes('/sessions/episode-history'));
     expect(decodeURIComponent(historyCall[0])).toContain('episodes=plex:401,plex:402');
 
     const badge = card(container, '401').querySelector('[data-testid="episode-rider-badge"]');
@@ -112,14 +112,14 @@ describe('FitnessShow episode history', () => {
   it('refetches the history when the show refreshes after a workout', async () => {
     mockApi({ history: { episodes: {} } });
     const { container } = renderShow();
-    await waitFor(() => expect(DaylightAPI.mock.calls.some(([url]) => url.includes('/sessions/episode-history'))).toBe(true));
+    await waitFor(() => expect(DaysideAPI.mock.calls.some(([url]) => url.includes('/sessions/episode-history'))).toBe(true));
     expect(container.querySelector('[data-testid="episode-rider-badge"]')).toBeNull();
 
     // The ride just ended: the session log now has it.
     mockApi();
     await act(async () => { window.dispatchEvent(new CustomEvent('fitness-show-refresh', { detail: { showId: 'plex:9000' } })); });
     await waitFor(() => expect(card(container, '401')?.querySelector('[data-testid="episode-rider-badge"]')).toBeTruthy());
-    const historyCalls = DaylightAPI.mock.calls.filter(([url]) => url.includes('/sessions/episode-history'));
+    const historyCalls = DaysideAPI.mock.calls.filter(([url]) => url.includes('/sessions/episode-history'));
     expect(historyCalls).toHaveLength(2);
   });
 });

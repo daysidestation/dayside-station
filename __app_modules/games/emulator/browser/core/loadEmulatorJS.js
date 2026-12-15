@@ -86,7 +86,7 @@ export function buildEjsGlobals({ player, core = 'gb', romUrl, pathtodata, onRea
   };
   // A game with a memory map and no save (anonymous play) boots the patched core
   // without enabling its save protection: it plays like the stock core and
-  // exports system RAM read-only (daylight_memory_data_v1), so states need no
+  // exports system RAM read-only (dayside_memory_data_v1), so states need no
   // calibration write. Asset databases are off so EJS's cached stock core of the
   // same name can't stand in for it.
   if (memoryCore && !protectedAssets) {

@@ -25,7 +25,7 @@ export function schoolCalcProgressHandler({ operations }) {
     res.set({
       ETag: etag,
       'Cache-Control': 'private, no-cache',
-      'Content-Type': 'application/vnd.daylight.schoolcalc.progress',
+      'Content-Type': 'application/vnd.dayside.schoolcalc.progress',
       'X-SchoolCalc-Progress-Generation': progress.generation,
     });
     if (etagMatches(req.headers['if-none-match'], etag)) return res.status(304).end();
@@ -77,7 +77,7 @@ export function schoolCalcCatalogHandler({ operations }) {
     res.set({
       ETag: etag,
       'Cache-Control': 'private, no-cache',
-      'Content-Type': 'application/vnd.daylight.schoolcalc.catalog',
+      'Content-Type': 'application/vnd.dayside.schoolcalc.catalog',
       'X-SchoolCalc-Catalog-Generation': catalog.generation,
     });
     if (etagMatches(req.headers['if-none-match'], etag)) return res.status(304).end();

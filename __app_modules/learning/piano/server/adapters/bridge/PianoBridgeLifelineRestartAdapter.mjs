@@ -1,7 +1,7 @@
 const DEFAULT_TIMEOUT_MS = 10_000;
 
 /**
- * Restarts the piano bridge when it lives inside the DaylightStation Android app:
+ * Restarts the piano bridge when it lives inside the DaysideStation Android app:
  * `POST /restart` on the app shell's lifeline port, which restarts the payload
  * (the MIDI link, the synth, the kiosk page) and answers even while the control
  * port is down. Never throws: the supervisor treats a failed relaunch as one step

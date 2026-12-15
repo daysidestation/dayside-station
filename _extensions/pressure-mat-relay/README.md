@@ -95,7 +95,7 @@ Create the private SSOT from `config.example.yml`, then:
 ```bash
 cd _extensions/pressure-mat-relay/firmware
 node tools/flash.mjs \
-  "$DAYLIGHT_BASE_PATH/data/household/hardware/pressure-mats/config.yml" \
+  "$DAYSIDE_BASE_PATH/data/household/hardware/pressure-mats/config.yml" \
   garage-step-mat \
   --port /dev/cu.usbmodem11201
 ```
@@ -119,7 +119,7 @@ Or generate and store a private per-mat credential without printing it:
 
 ```bash
 node tools/enable-ota.mjs \
-  "$DAYLIGHT_BASE_PATH/data/household/hardware/pressure-mats/config.yml" \
+  "$DAYSIDE_BASE_PATH/data/household/hardware/pressure-mats/config.yml" \
   garage-step-mat
 ```
 
@@ -128,7 +128,7 @@ Then subsequent updates do not require USB:
 ```bash
 cd _extensions/pressure-mat-relay/firmware
 node tools/ota.mjs \
-  "$DAYLIGHT_BASE_PATH/data/household/hardware/pressure-mats/config.yml" \
+  "$DAYSIDE_BASE_PATH/data/household/hardware/pressure-mats/config.yml" \
   garage-step-mat \
   --via garage
 ```
@@ -137,7 +137,7 @@ Rotate the private OTA credential without returning to USB:
 
 ```bash
 node tools/ota.mjs \
-  "$DAYLIGHT_BASE_PATH/data/household/hardware/pressure-mats/config.yml" \
+  "$DAYSIDE_BASE_PATH/data/household/hardware/pressure-mats/config.yml" \
   garage-step-mat --via garage --rotate-credential
 ```
 
@@ -236,8 +236,8 @@ start/resume check; idle handling and expired candidates are discarded. Device
 counter baselines survive that boundary so repeated packets cannot count twice.
 First use still needs an active/starting HR workout, not an assignment click.
 
-The original pre-Daylight app partition was backed up before flashing to
-`/tmp/daylight-step-esp32c3-original-app0.bin` with SHA-256
+The original pre-Dayside app partition was backed up before flashing to
+`/tmp/dayside-step-esp32c3-original-app0.bin` with SHA-256
 `38157130d1c2ec6b6d4c530104add85520f77d060e31d55faf53020dd38afeb9`.
 
 ## References

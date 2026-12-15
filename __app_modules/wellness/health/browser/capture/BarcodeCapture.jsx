@@ -61,7 +61,7 @@ function BarcodeSession({ onClose, onDecode, onConfirm, onDone, onView, onUnknow
     document.addEventListener('visibilitychange', onVisibility);
     document.addEventListener('freeze', pause);
     window.addEventListener('pagehide', pause);
-    window.addEventListener('daylight:hidden', pause);
+    window.addEventListener('dayside:hidden', pause);
     onVisibility();
     return () => {
       live.current = false;
@@ -72,7 +72,7 @@ function BarcodeSession({ onClose, onDecode, onConfirm, onDone, onView, onUnknow
       document.removeEventListener('visibilitychange', onVisibility);
       document.removeEventListener('freeze', pause);
       window.removeEventListener('pagehide', pause);
-      window.removeEventListener('daylight:hidden', pause);
+      window.removeEventListener('dayside:hidden', pause);
     };
   }, [stop]);
 

@@ -1,6 +1,6 @@
 // usePracticeRecord.js — follows usePianoPreferences' load/gate/optimistic-PUT idiom.
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
-import { DaylightAPI } from '../../../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../../../frontend/src/lib/api.mjs';
 import { usePianoUser } from '../../PianoUserContext.jsx';
 import { isPersistentUser } from '../../pianoUser.js';
 import { practiceKeyOf } from './practiceKey.js';
@@ -60,7 +60,7 @@ export default function usePracticeRecord({ scoreId, fingerprint }) {
       return undefined;
     }
     let cancelled = false;
-    DaylightAPI(`api/v1/piano/users/${currentUser}/practice/${key}`)
+    DaysideAPI(`api/v1/piano/users/${currentUser}/practice/${key}`)
       .then((res) => {
         if (cancelled) return;
         const { polishAwards: awards = null, ...saved } = res || {};
@@ -77,7 +77,7 @@ export default function usePracticeRecord({ scoreId, fingerprint }) {
 
   const put = useCallback((patch) => {
     if (!isPersistentUser(currentUser)) return;
-    DaylightAPI(`api/v1/piano/users/${currentUser}/practice/${key}`, patch, 'PUT').catch(() => {});
+    DaysideAPI(`api/v1/piano/users/${currentUser}/practice/${key}`, patch, 'PUT').catch(() => {});
   }, [currentUser, key]);
 
   /** One completed, non-voided gate cycle: attempts for every measure in the
@@ -120,7 +120,7 @@ export default function usePracticeRecord({ scoreId, fingerprint }) {
   const recordPolishRun = useCallback(async (run) => {
     if (!isPersistentUser(currentUser)) return null;
     try {
-      const res = await DaylightAPI(`api/v1/piano/users/${currentUser}/practice/${key}`, { fingerprint: fpRef.current, polishRun: run }, 'PUT');
+      const res = await DaysideAPI(`api/v1/piano/users/${currentUser}/practice/${key}`, { fingerprint: fpRef.current, polishRun: run }, 'PUT');
       const reward = res?.polishReward ?? null;
       // The reward answers what the piece now holds, so the board shows a new gem at once.
       if (reward && (reward.gem === true || reward.diamond === true)) {

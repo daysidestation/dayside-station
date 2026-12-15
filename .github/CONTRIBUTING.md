@@ -1,4 +1,4 @@
-# Contributing to DaylightStation
+# Contributing to DaysideStation
 
 ## Development Setup
 
@@ -12,7 +12,7 @@
 
 ```bash
 git clone https://github.com/daysidestation/dayside-station.git
-cd DaylightStation
+cd DaysideStation
 npm ci --legacy-peer-deps
 cd frontend && npm ci --legacy-peer-deps && cd ..
 cd __backend && npm ci --legacy-peer-deps && cd ..
@@ -25,15 +25,15 @@ Git hooks are installed by the root npm installation. In an existing checkout, r
 
 ```bash
 cp __docs/configuration/.env.example .env
-# Set DAYLIGHT_DATA_PATH to your own configuration/data directory.
-# Set DAYLIGHT_ENV to the environment you configure there.
+# Set DAYSIDE_DATA_PATH to your own configuration/data directory.
+# Set DAYSIDE_ENV to the environment you configure there.
 ```
 
 Use the [configuration reference](../__docs/reference/core/configuration.md) for
 the system, household, and integration configuration layout. Credentials and
 personal data belong in that external directory.
 
-For the shared VS Code settings, open the [Dayside Station workspace](../__docs/DaylightStation.code-workspace).
+For the shared VS Code settings, open the [Dayside Station workspace](../__docs/DaysideStation.code-workspace).
 
 ### 3. Start development servers
 
@@ -49,7 +49,7 @@ This starts both frontend and backend with hot reload. Logs are written to `dev.
 ## Project Structure
 
 ```
-DaylightStation/
+DaysideStation/
 ├── __app_modules/     # Application features: server, browser, CLI, satellites
 ├── __capabilities/    # Shared features
 ├── __backend/         # Server infrastructure and application composition
@@ -97,7 +97,7 @@ fixture loader without changing records or checksums.
 
 - ES modules (`.mjs` for backend, `.jsx` for React components)
 - Functional components with hooks
-- Structured logging via DaylightLogger
+- Structured logging via DaysideLogger
 
 ## Submitting Changes
 

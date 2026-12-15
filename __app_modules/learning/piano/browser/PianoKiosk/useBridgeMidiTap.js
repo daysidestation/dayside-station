@@ -1,4 +1,4 @@
-import { pianoToolResponse, inDaylightShell } from './pianoPageTools.js';
+import { pianoToolResponse, inDaysideShell } from './pianoPageTools.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import { chunkBytes, splitMessages, newChunks, voiceChanges, dedupeChanges } from './bridgeMidiTap.js';
@@ -20,9 +20,9 @@ export function useBridgeMidiTap({ enabled, intervalMs = 400 } = {}) {
 
   useEffect(() => {
     if (!enabled) { setState('off'); return undefined; }
-    if (!inDaylightShell()) {
+    if (!inDaysideShell()) {
       setState('unavailable');
-      logger.info('piano.midi-tap.unavailable', { reason: 'not-in-daylight-app' });
+      logger.info('piano.midi-tap.unavailable', { reason: 'not-in-dayside-app' });
       return undefined;
     }
     memo.current = { total: null, status: { status: 0 }, banks: {}, last: null };

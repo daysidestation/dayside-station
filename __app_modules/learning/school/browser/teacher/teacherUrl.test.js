@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, expect, it } from 'vitest';
 import { consoleLinkTarget, parseTeacherPath, teacherDayPath, teacherLearnerOpsPath, teacherLearnerPath, teacherReadingPath, teacherSessionPath } from "./teacherUrl.js";
 

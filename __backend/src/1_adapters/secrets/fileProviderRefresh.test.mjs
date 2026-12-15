@@ -37,7 +37,7 @@ const serviceOver = (provider) => new ConfigService(
 describe('a token rotated in a household file', () => {
   it('YamlSecretsProvider: readFresh and the lookup see it without a restart', async () => {
     let clock = 1_000_000;
-    writeYaml('household/auth/daylight-android.yml', { phone: { token: 'old' } });
+    writeYaml('household/auth/dayside-android.yml', { phone: { token: 'old' } });
     const provider = new YamlSecretsProvider(dataDir, { now: () => clock });
     await provider.initialize();
     const configService = serviceOver(provider);
@@ -45,31 +45,31 @@ describe('a token rotated in a household file', () => {
     const lookup = createHouseholdTokenLookup({ configService, readFresh: (ref) => reader.read(ref), authRefFor: () => null });
 
     expect(lookup('phone')).toBe('old');
-    writeYaml('household/auth/daylight-android.yml', { phone: { token: 'new' } });
+    writeYaml('household/auth/dayside-android.yml', { phone: { token: 'new' } });
     expect(lookup('phone')).toBe('old');                       // cached until a miss asks again
     expect(lookup('phone', { fresh: true })).toBe('new');      // the miss re-reads the file
     expect(lookup('phone')).toBe('new');
 
-    writeYaml('household/auth/daylight-android.yml', { phone: { token: 'newer' } });
-    expect(reader.read('daylight-android')).toEqual({ phone: { token: 'new' } }); // rate limited: 30 s per file
+    writeYaml('household/auth/dayside-android.yml', { phone: { token: 'newer' } });
+    expect(reader.read('dayside-android')).toEqual({ phone: { token: 'new' } }); // rate limited: 30 s per file
     clock += 31_000;
-    expect(reader.read('daylight-android')).toEqual({ phone: { token: 'newer' } });
+    expect(reader.read('dayside-android')).toEqual({ phone: { token: 'newer' } });
   });
 
   it('EncryptedYamlSecretsProvider decrypts the rotated file', async () => {
     let clock = 1;
     const key = crypto.randomBytes(32);
     const enc = (token) => {
-      const rel = 'household/auth/daylight-android.yml';
+      const rel = 'household/auth/dayside-android.yml';
       writeYaml(rel, { _encryption: { version: 1, key_id: keyId(key) }, token: encryptValue(token, key, `${rel}#token`) });
     };
     enc('old');
     const provider = new EncryptedYamlSecretsProvider(dataDir, { keyConfig: { source: 'env', var: 'K' }, env: { K: key.toString('base64') }, now: () => clock });
     await provider.initialize();
-    expect(provider.getHouseholdAuth('default', 'daylight-android')).toEqual({ token: 'old' });
+    expect(provider.getHouseholdAuth('default', 'dayside-android')).toEqual({ token: 'old' });
     enc('new');
-    await expect(provider.refreshHouseholdAuth('default', 'daylight-android')).resolves.toEqual({ refreshed: true });
-    expect(provider.getHouseholdAuth('default', 'daylight-android')).toEqual({ token: 'new' });
+    await expect(provider.refreshHouseholdAuth('default', 'dayside-android')).resolves.toEqual({ refreshed: true });
+    expect(provider.getHouseholdAuth('default', 'dayside-android')).toEqual({ token: 'new' });
   });
 });
 

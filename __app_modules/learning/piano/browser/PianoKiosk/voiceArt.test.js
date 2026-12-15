@@ -13,12 +13,12 @@ import { ALL_VOICES } from './devices/suzukiMdg400.js';
 // neither, the existence check is skipped visibly rather than passing on nothing.
 const REPO_ROOT = fileURLToPath(new URL('../../../../..', import.meta.url));
 function resolveBasePath() {
-  if (process.env.DAYLIGHT_BASE_PATH) return process.env.DAYLIGHT_BASE_PATH;
+  if (process.env.DAYSIDE_BASE_PATH) return process.env.DAYSIDE_BASE_PATH;
   let dir = REPO_ROOT;
   for (let hop = 0; hop < 3; hop += 1) {
     const envPath = path.join(dir, '.env');
     if (existsSync(envPath)) {
-      const match = readFileSync(envPath, 'utf8').match(/^DAYLIGHT_BASE_PATH=(.+)$/m);
+      const match = readFileSync(envPath, 'utf8').match(/^DAYSIDE_BASE_PATH=(.+)$/m);
       return match ? match[1].trim().replace(/^["']|["']$/g, '') : null;
     }
     dir = path.dirname(dir);
@@ -95,7 +95,7 @@ describe('voiceArt', () => {
   });
 
   it('every basename the module can return exists as an SVG in the illustration pack', (ctx) => {
-    if (!ART_DIR || !existsSync(ART_DIR)) ctx.skip(`illustration pack not found (${ART_DIR || 'no DAYLIGHT_BASE_PATH in env or .env'})`);
+    if (!ART_DIR || !existsSync(ART_DIR)) ctx.skip(`illustration pack not found (${ART_DIR || 'no DAYSIDE_BASE_PATH in env or .env'})`);
     const files = new Set(readdirSync(ART_DIR).filter((f) => f.endsWith('.svg')).map((f) => f.slice(0, -4)));
     const stale = [...ART_NAMES].filter((name) => !files.has(name));
     expect(stale).toEqual([]);

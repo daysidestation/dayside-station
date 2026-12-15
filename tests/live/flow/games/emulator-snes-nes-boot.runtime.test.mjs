@@ -18,7 +18,7 @@ const shots = process.env.EMULATOR_SHOT_DIR;
 // One test per game, so a slow boot is that game's own timeout and a failure names it.
 // The server admits ROM reads for a declared screen (EmulatorAccessPolicy); the test asks as
 // the garage screen, like the other live emulator suites.
-const SCREEN = { 'X-Daylight-Device': `fleet:${process.env.EMULATOR_TEST_SCREEN || 'garage-tv'}` };
+const SCREEN = { 'X-Dayside-Device': `fleet:${process.env.EMULATOR_TEST_SCREEN || 'garage-tv'}` };
 const library = await (await fetch(`${FRONTEND_URL}/api/v1/emulator/library`, { headers: SCREEN })).json();
 const games = library.games.filter(g => g.system === 'snes' || g.system === 'nes');
 

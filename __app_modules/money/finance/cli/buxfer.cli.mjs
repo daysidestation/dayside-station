@@ -102,7 +102,7 @@ async function getCredentials() {
     _credentials = await readBuxferCredsDirect();
   } catch (err) {
     console.error(`Error: Cannot read Buxfer credentials. ${err.message}`);
-    console.error('Set BUXFER_EMAIL + BUXFER_PASSWORD env vars, or DAYLIGHT_BASE_PATH to the data tree.');
+    console.error('Set BUXFER_EMAIL + BUXFER_PASSWORD env vars, or DAYSIDE_BASE_PATH to the data tree.');
     process.exit(1);
   }
   return _credentials;

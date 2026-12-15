@@ -1,8 +1,8 @@
 import { createArcadeBluetoothRouter } from '../api/arcadeBluetooth.mjs';
 import { AudioBridgeBluetoothAdapter } from '../adapters/devices/AudioBridgeBluetoothAdapter.mjs';
-import { DaylightAndroidBluetoothAdapter } from '../adapters/devices/DaylightAndroidBluetoothAdapter.mjs';
+import { DaysideAndroidBluetoothAdapter } from '../adapters/devices/DaysideAndroidBluetoothAdapter.mjs';
 import { ArcadeBluetoothService } from '../application/services/ArcadeBluetoothService.mjs';
-import { createDaylightAndroidRestClient, DAYLIGHT_ANDROID_PROVIDER } from './kioskClients.mjs';
+import { createDaysideAndroidRestClient, DAYSIDE_ANDROID_PROVIDER } from './kioskClients.mjs';
 
 /**
  * Controller pairing reaches a device one of two ways.
@@ -10,7 +10,7 @@ import { createDaylightAndroidRestClient, DAYLIGHT_ANDROID_PROVIDER } from './ki
  * A device that names a `bluetooth_bridge.url` is reached there: the
  * audio-bridge app on its own port, with no token. That path is unchanged.
  *
- * A device whose `content_control.provider` is `daylight-android` serves the
+ * A device whose `content_control.provider` is `dayside-android` serves the
  * same routes from the kiosk app itself, on its control port and behind the
  * control API token. It still opts in with a `bluetooth_bridge` block (which
  * also carries the pairing guide); a `url` in that block is ignored.
@@ -26,16 +26,16 @@ export function createArcadeBluetoothService({ devicesConfig = {}, fetchImpl, ti
     const bridge = device.bluetooth_bridge;
     if (!bridge || typeof bridge !== 'object') return null;
     if (bridge.url) logger?.warn?.('arcade.bluetooth.bridge_url_ignored', { deviceId });
-    const restClient = createDaylightAndroidRestClient({
+    const restClient = createDaysideAndroidRestClient({
       deviceId, control: device.content_control, configService, httpClient, logger,
       // A refused pairing can quote the PIN; none of the device's words are logged.
       clientOptions: { logDeviceText: false },
     });
     if (!restClient) {
-      logger?.warn?.('arcade.bluetooth.unconfigured', { deviceId, provider: DAYLIGHT_ANDROID_PROVIDER });
+      logger?.warn?.('arcade.bluetooth.unconfigured', { deviceId, provider: DAYSIDE_ANDROID_PROVIDER });
       return null;
     }
-    return new DaylightAndroidBluetoothAdapter({ restClient, ...(timeoutMs ? { timeoutMs } : {}) });
+    return new DaysideAndroidBluetoothAdapter({ restClient, ...(timeoutMs ? { timeoutMs } : {}) });
   };
 
   return new ArcadeBluetoothService({
@@ -45,7 +45,7 @@ export function createArcadeBluetoothService({ devicesConfig = {}, fetchImpl, ti
       return adapters.get(baseUrl);
     },
     adapterForDevice: (deviceId, device) => {
-      if (device?.content_control?.provider !== DAYLIGHT_ANDROID_PROVIDER) return null;
+      if (device?.content_control?.provider !== DAYSIDE_ANDROID_PROVIDER) return null;
       if (!controlPortAdapters.has(deviceId)) controlPortAdapters.set(deviceId, controlPortAdapter(deviceId, device));
       const adapter = controlPortAdapters.get(deviceId);
       return adapter ? { adapter } : { unavailable: true };

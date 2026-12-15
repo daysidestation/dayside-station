@@ -10,7 +10,7 @@
  * Regions per system. `ram` is the core's SYSTEM_RAM buffer (offset 0 at `base`).
  * `sram` is the cartridge save RAM buffer (libretro memory type 0). `mapped`
  * regions are found per address through the core's published memory map
- * (daylight_memory_region_*), so they need no buffer layout assumptions.
+ * (dayside_memory_region_*), so they need no buffer layout assumptions.
  */
 const REGIONS = {
   gb: [

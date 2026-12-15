@@ -5,10 +5,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 
-const daylightAPI = vi.fn();
+const daysideAPI = vi.fn();
 vi.mock('../../../lib/api.mjs', () => ({
-  DaylightAPI: (...args) => daylightAPI(...args),
-  DaylightMediaPath: (p) => p,
+  DaysideAPI: (...args) => daysideAPI(...args),
+  DaysideMediaPath: (p) => p,
 }));
 vi.mock('../../../lib/logging/Logger.js', () => {
   const logger = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {}, child: () => logger };
@@ -46,8 +46,8 @@ function renderQueuePreview() {
 
 describe('AdminPreviewPlayer frame', () => {
   beforeEach(() => {
-    daylightAPI.mockReset();
-    daylightAPI.mockResolvedValue(SCREENS);
+    daysideAPI.mockReset();
+    daysideAPI.mockResolvedValue(SCREENS);
     window.localStorage.clear();
   });
 
@@ -103,7 +103,7 @@ describe('AdminPreviewPlayer frame', () => {
     // so it must recover on its own. An implementation that seeds `useState`
     // from `screens[0].id` strands a dead id here.
     let resolve;
-    daylightAPI.mockReturnValue(new Promise((r) => { resolve = r; }));
+    daysideAPI.mockReturnValue(new Promise((r) => { resolve = r; }));
     const { container } = renderPreview();
 
     await waitFor(() => {
@@ -127,7 +127,7 @@ describe('AdminPreviewPlayer frame', () => {
     const first = renderPreview();
     await waitFor(() => expect(screen.getByLabelText('Preview at screen')).toBeTruthy());
     fireEvent.change(screen.getByLabelText('Preview at screen'), { target: { value: 'portal' } });
-    await waitFor(() => expect(window.localStorage.getItem('daylight.adminPreview.screenId')).toBe('portal'));
+    await waitFor(() => expect(window.localStorage.getItem('dayside.adminPreview.screenId')).toBe('portal'));
     first.unmount();
 
     const { container } = renderPreview();
@@ -149,7 +149,7 @@ describe('AdminPreviewPlayer frame', () => {
   // suite green — and since a wrong-but-plausible frame size is invisible by
   // construction, an untested branch is where a regression goes unnoticed.
   it('applies the frame to the Queue render path too', async () => {
-    daylightAPI.mockImplementation((path) => (
+    daysideAPI.mockImplementation((path) => (
       String(path).startsWith('api/v1/queue')
         ? Promise.resolve(QUEUE_ITEMS)
         : Promise.resolve(SCREENS)
@@ -177,7 +177,7 @@ describe('AdminPreviewPlayer frame', () => {
         ? { get matches() { return reducedMotion; } }
         : originalMatchMedia(query)
     ));
-    daylightAPI.mockImplementation(async path => path.startsWith('api/v1/queue') ? QUEUE_ITEMS : SCREENS);
+    daysideAPI.mockImplementation(async path => path.startsWith('api/v1/queue') ? QUEUE_ITEMS : SCREENS);
 
     try {
       renderQueuePreview();
@@ -201,7 +201,7 @@ describe('AdminPreviewPlayer frame', () => {
 
   it('retries a failed preview queue without refetching the screens', async () => {
     let reads = 0;
-    daylightAPI.mockImplementation(path => {
+    daysideAPI.mockImplementation(path => {
       if (path !== 'api/v1/queue/list:hymns') return Promise.resolve(SCREENS);
       return ++reads === 1 ? Promise.reject(new Error('Queue unavailable')) : Promise.resolve(QUEUE_ITEMS);
     });
@@ -210,7 +210,7 @@ describe('AdminPreviewPlayer frame', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Queue unavailable');
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('Playing 1 of 2')).toBeVisible();
-    expect(daylightAPI.mock.calls.map(([path]) => path).sort()).toEqual([
+    expect(daysideAPI.mock.calls.map(([path]) => path).sort()).toEqual([
       'api/v1/queue/list:hymns', 'api/v1/queue/list:hymns', 'api/v1/screens',
     ]);
   });

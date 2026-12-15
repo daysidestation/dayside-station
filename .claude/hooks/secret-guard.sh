@@ -19,7 +19,7 @@
 #      (plus its URL-encoded form, since docs embed it in curl URLs)
 #   2. Extra ERE patterns (one per line, # comments allowed) from the gitignored
 #      .claude/secret-patterns.local.txt
-#   3. Setup identifiers (same format) from $DAYLIGHT_BASE_PATH/.claude/instance-patterns.txt
+#   3. Setup identifiers (same format) from $DAYSIDE_BASE_PATH/.claude/instance-patterns.txt
 #
 # Emits a PreToolUse deny decision on match; silent exit 0 otherwise.
 
@@ -129,8 +129,8 @@ deny() {
 }
 
 # --- 1) FKB password (read at runtime; never printed) ---
-BASE_PATH=$(grep -E '^DAYLIGHT_BASE_PATH=' "$REPO_ROOT/.env" 2>/dev/null | cut -d= -f2- | tr -d '"')
-[ -n "$BASE_PATH" ] || BASE_PATH=$(grep -E '^DAYLIGHT_BASE_PATH=' "${CLAUDE_PROJECT_DIR:-$REPO_ROOT}/.env" 2>/dev/null | cut -d= -f2- | tr -d '"')
+BASE_PATH=$(grep -E '^DAYSIDE_BASE_PATH=' "$REPO_ROOT/.env" 2>/dev/null | cut -d= -f2- | tr -d '"')
+[ -n "$BASE_PATH" ] || BASE_PATH=$(grep -E '^DAYSIDE_BASE_PATH=' "${CLAUDE_PROJECT_DIR:-$REPO_ROOT}/.env" 2>/dev/null | cut -d= -f2- | tr -d '"')
 # Asked of the secrets provider first (the credential may be encrypted or live in
 # Infisical). A checkout or build without the `get` command falls back to reading
 # the plain file; if neither yields a password the scan is skipped, loudly.
@@ -138,7 +138,7 @@ HOOK_ROOT=$(cd "$(dirname "$(readlink -f "$0")")/../.." 2>/dev/null && pwd)
 if [ -n "${SECRET_GUARD_FKB_PASSWORD_CMD:-}" ]; then
   PW=$(sh -c "$SECRET_GUARD_FKB_PASSWORD_CMD" 2>/dev/null | head -n 1)
 else
-  PW=$(DAYLIGHT_BASE_PATH="$BASE_PATH" node "$HOOK_ROOT/tools/cli/secrets.cli.mjs" get household fullykiosk password 2>/dev/null | head -n 1)
+  PW=$(DAYSIDE_BASE_PATH="$BASE_PATH" node "$HOOK_ROOT/tools/cli/secrets.cli.mjs" get household fullykiosk password 2>/dev/null | head -n 1)
   if [ -z "$PW" ] && [ -n "$BASE_PATH" ] && [ -f "$BASE_PATH/data/household/auth/fullykiosk.yml" ]; then
     PW=$(grep -E '^password:' "$BASE_PATH/data/household/auth/fullykiosk.yml" | sed 's/^password:[[:space:]]*//; s/^"//; s/"$//; s/^'"'"'//; s/'"'"'$//')
   fi
@@ -180,14 +180,14 @@ scan_patterns() {
       N=$(grep -icwE -- "$pat" "$CONTENT" 2>/dev/null)
       deny "BLOCKED: $N line(s) about to be committed/pushed match household PII/instance pattern '$pat' ($1).
 $HITS
-This repo is public — scrub real names/device IDs/instance paths (use placeholders such as 'test-learner' or \$DAYLIGHT_BASE_PATH) before committing. Setup-specific notes and data belong in the content workspace at \$DAYLIGHT_BASE_PATH. The scan covers staged, unstaged AND untracked content, so staging later will not clear it."
+This repo is public — scrub real names/device IDs/instance paths (use placeholders such as 'test-learner' or \$DAYSIDE_BASE_PATH) before committing. Setup-specific notes and data belong in the content workspace at \$DAYSIDE_BASE_PATH. The scan covers staged, unstaged AND untracked content, so staging later will not clear it."
     fi
   done < "$1"
 }
 
 scan_patterns "$PAT_FILE"
 
-# --- 3) Instance patterns kept in the content workspace ($DAYLIGHT_BASE_PATH) ---
+# --- 3) Instance patterns kept in the content workspace ($DAYSIDE_BASE_PATH) ---
 # The list of setup identifiers lives with the setup, not in this checkout.
 [ -n "$BASE_PATH" ] && scan_patterns "$BASE_PATH/.claude/instance-patterns.txt"
 

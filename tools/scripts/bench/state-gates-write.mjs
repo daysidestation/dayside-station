@@ -6,7 +6,7 @@ import yaml from 'js-yaml';
 
 const now = Date.now();
 const state = {
-  schema: 'daylight.state-gates-state/v2',
+  schema: 'dayside.state-gates-state/v2',
   projection: {
     schemaVersion: 1, householdRevision: 6174,
     assertions: Array.from({ length: 131 }, (_, i) => ({ id: `fitness:weekly-rings:user${i}`, observedAt: now, sourceRevision: now, value: { rings: i % 5, minutes: i * 3, detail: 'x'.repeat(300) } })),

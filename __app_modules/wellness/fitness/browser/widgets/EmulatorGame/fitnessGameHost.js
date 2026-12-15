@@ -8,7 +8,7 @@
 // games/emulator/browser/player/gameHost.js for the contract.
 
 import React, { useCallback, useMemo, useRef } from 'react';
-import { DaylightMediaPath } from "../../../../../../frontend/src/lib/api.mjs";
+import { DaysideMediaPath } from "../../../../../../frontend/src/lib/api.mjs";
 import getLogger from "../../../../../../frontend/src/lib/logging/Logger.js";
 import { isKioskEnv } from '@/lib/kioskEnv.js';
 import { createEffectClient } from "../../../../../games/emulator/browser/core/effectClient.js";
@@ -56,7 +56,7 @@ export function useFitnessGameHost({ fitnessContext, deviceId = null, config, on
     return {
       userId,
       name: match?.displayName || match?.name || match?.title || userId,
-      avatarSrc: DaylightMediaPath(`/static/img/users/${userId}`),
+      avatarSrc: DaysideMediaPath(`/static/img/users/${userId}`),
     };
   }, [fitnessContext]);
 

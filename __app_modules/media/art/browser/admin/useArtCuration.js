@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { useRefreshableRead } from "../../../../../frontend/src/lib/hooks/useRefreshableRead.js";
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 
@@ -40,7 +40,7 @@ export function useArtCuration(filters = {}) {
     try {
       // Load the whole filtered pool so the grid is a real gallery, not the first
       // page. The backend caps pageSize, so this requests "all" up to that cap.
-      const res = await DaylightAPI(path, {}, 'GET', { signal });
+      const res = await DaysideAPI(path, {}, 'GET', { signal });
       if (!isCurrent()) return;
       applyWorks(res.works || []);
       setIndex(0);
@@ -81,7 +81,7 @@ export function useArtCuration(filters = {}) {
     try {
       // Encode each path segment but keep the slashes (sectioned-scope work ids).
       const encId = String(id).split('/').map(encodeURIComponent).join('/');
-      const res = await DaylightAPI(`${WORKS_PATH}/${encId}`, patch, 'PATCH');
+      const res = await DaysideAPI(`${WORKS_PATH}/${encId}`, patch, 'PATCH');
       // Only update from server response if it returns a meta object; otherwise
       // keep the optimistic state (avoids overwriting it with a stale snapshot).
       if (res && res.meta) {

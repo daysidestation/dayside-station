@@ -5,7 +5,7 @@
 // mounts long after load (an approval wait) fetches a fresh config.
 //
 // Kept tiny and free of React: main.jsx imports it on every page.
-import { DaylightAPI } from '../../lib/api.mjs';
+import { DaysideAPI } from '../../lib/api.mjs';
 
 export const PREFETCH_TTL_MS = 30_000;
 const SCREEN_PATH = /^\/screens?(?:\/([^/?#]+))?\/?(?:[/?#]|$)/;
@@ -26,7 +26,7 @@ export function screenConfigPath(screenId) {
 }
 
 /** Begin fetching the config for the screen at `pathname`; a no-op on other routes. */
-export function prefetchScreenConfig(pathname, { api = DaylightAPI, now = () => Date.now() } = {}) {
+export function prefetchScreenConfig(pathname, { api = DaysideAPI, now = () => Date.now() } = {}) {
   const screenId = screenIdFromPath(pathname);
   if (!screenId) return null;
   const promise = api(screenConfigPath(screenId));

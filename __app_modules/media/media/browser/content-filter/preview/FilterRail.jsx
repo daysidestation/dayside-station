@@ -22,7 +22,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useFilterPreview, previewStore, PREVIEW_LEAD_SEC } from './previewStore.js';
 import { getChildLogger } from '../../../../../../frontend/src/lib/logging/singleton.js';
-import { DaylightAPI } from '../../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../../frontend/src/lib/api.mjs';
 import { useFilterWrite, errText } from './useFilterWrite.js';
 import { baseId } from '../useContentFilter.js';
 import WorkshopPanel from './WorkshopPanel.jsx';
@@ -373,7 +373,7 @@ function ScenesView({ scenes, snap, position, rowProps, logger, onSettings }) {
   const urlOf = (m) => `/api/v1/content-filter/${encodeURIComponent(rk)}/${m.kind === 'scene' ? 'scenes' : 'cues'}/${encodeURIComponent(m.id)}`;
 
   const approve = (m, text) => write(
-    () => DaylightAPI(urlOf(m), { card: { approve: true, text } }, 'PUT'),
+    () => DaysideAPI(urlOf(m), { card: { approve: true, text } }, 'PUT'),
     m.kind === 'scene' ? 'content-filter.card.approved' : 'content-filter.cue-card.approved',
     { ratingKey: rk, [m.kind === 'scene' ? 'scene' : 'cue']: m.id, from: 'rail-list' },
   );
@@ -381,7 +381,7 @@ function ScenesView({ scenes, snap, position, rowProps, logger, onSettings }) {
     setBusy(true); setError('');
     logger.info('content-filter.card.requested', { ratingKey: rk, id: m.id, kind: m.kind, from: 'rail-list' });
     try {
-      await DaylightAPI(`${urlOf(m)}/card`, {}, 'POST');
+      await DaysideAPI(`${urlOf(m)}/card`, {}, 'POST');
       logger.info('content-filter.card.drafted', { ratingKey: rk, id: m.id, kind: m.kind, from: 'rail-list' });
       await previewStore.refresh();
     } catch (e) {

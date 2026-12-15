@@ -1,9 +1,9 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 
 const post = vi.fn().mockResolvedValue({ ok: true });
-vi.mock('@/lib/api.mjs', () => ({ DaylightAPI: (...args) => post(...args) }));
+vi.mock('@/lib/api.mjs', () => ({ DaysideAPI: (...args) => post(...args) }));
 
 import { useBpmPublisher } from "./useBpmPublisher.js";
 

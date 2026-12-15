@@ -107,9 +107,9 @@ describe('install-assets', () => {
 
   it('fails with a usage error when no media dir can be determined', async () => {
     const manifest = writeManifest([]);
-    const saved = process.env.DAYLIGHT_MEDIA_PATH; delete process.env.DAYLIGHT_MEDIA_PATH;
-    const savedBase = process.env.DAYLIGHT_BASE_PATH; delete process.env.DAYLIGHT_BASE_PATH;
+    const saved = process.env.DAYSIDE_MEDIA_PATH; delete process.env.DAYSIDE_MEDIA_PATH;
+    const savedBase = process.env.DAYSIDE_BASE_PATH; delete process.env.DAYSIDE_BASE_PATH;
     try { expect(await runInstaller(['--manifest', manifest, '--no-dotenv'], io)).toBe(2); }
-    finally { if (saved) process.env.DAYLIGHT_MEDIA_PATH = saved; if (savedBase) process.env.DAYLIGHT_BASE_PATH = savedBase; }
+    finally { if (saved) process.env.DAYSIDE_MEDIA_PATH = saved; if (savedBase) process.env.DAYSIDE_BASE_PATH = savedBase; }
   });
 });

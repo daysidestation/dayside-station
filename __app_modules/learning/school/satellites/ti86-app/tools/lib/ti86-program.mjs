@@ -5,7 +5,7 @@ export const TI86_ASM_EXEC_RAM = 0xD748;
 export const TI86_VIDEO_RAM = 0xFC00;
 
 /** Package executable Z80 bytes as one TI-86 assembly program variable. */
-export function createTi86AsmProgram({ name, code, comment = 'DaylightStation SchoolCalc' } = {}) {
+export function createTi86AsmProgram({ name, code, comment = 'DaysideStation SchoolCalc' } = {}) {
   const programName = String(name ?? '').toUpperCase();
   if (!/^[A-Z][A-Z0-9]{0,7}$/.test(programName)) {
     throw new Error('TI-86 program name must be 1–8 uppercase letters/digits, starting with a letter');
@@ -34,7 +34,7 @@ export function createTi86AsmProgram({ name, code, comment = 'DaylightStation Sc
 }
 
 /** Package tokenized TI-BASIC source as an editable TI-86 Program variable. */
-export function createTi86BasicProgram({ name, tokens, comment = 'DaylightStation SchoolCalc launcher' } = {}) {
+export function createTi86BasicProgram({ name, tokens, comment = 'DaysideStation SchoolCalc launcher' } = {}) {
   const programName = String(name ?? '').toUpperCase();
   if (!/^[A-Z][A-Z0-9]{0,7}$/.test(programName)) {
     throw new Error('TI-86 program name must be 1–8 uppercase letters/digits, starting with a letter');
@@ -67,7 +67,7 @@ export function createTi86BasicProgram({ name, tokens, comment = 'DaylightStatio
 }
 
 /** Package several already-verified programs as one TI-86 group transfer. */
-export function createTi86ProgramGroup({ programFiles, comment = 'DaylightStation SchoolCalc client' } = {}) {
+export function createTi86ProgramGroup({ programFiles, comment = 'DaysideStation SchoolCalc client' } = {}) {
   if (!Array.isArray(programFiles) || programFiles.length === 0) {
     throw new Error('TI-86 program group requires at least one program');
   }

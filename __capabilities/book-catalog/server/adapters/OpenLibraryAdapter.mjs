@@ -185,7 +185,7 @@ export class OpenLibraryAdapter extends IBookMetadataGateway {
     const res = await this.#httpClient.requestRaw('GET', `${this.#baseUrl}${path}`, {
       // OpenLibrary asks callers to identify themselves; an anonymous client is
       // the first thing rate-limited.
-      headers: { 'User-Agent': 'DaylightStation/1.0 (household reading log)' },
+      headers: { 'User-Agent': 'DaysideStation/1.0 (household reading log)' },
       responseType: 'json',
       timeout: this.#timeoutMs,
     });

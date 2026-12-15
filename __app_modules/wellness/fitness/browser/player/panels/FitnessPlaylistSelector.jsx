@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { DaylightMediaPath } from '@/lib/api.mjs';
+import { DaysideMediaPath } from '@/lib/api.mjs';
 import { AppModal } from "../../shared/composites/index.js";
 import getLogger from '@/lib/logging/Logger.js';
 import "./FitnessPlaylistSelector.scss";
@@ -28,7 +28,7 @@ export function formatPlaylistMeta({ trackCount, durationSeconds } = {}) {
 const PlaylistCover = ({ item }) => {
   const [failed, setFailed] = useState(false);
   if (item.thumb && !failed) {
-    return <img src={DaylightMediaPath(item.thumb)} alt="" onError={() => setFailed(true)} />;
+    return <img src={DaysideMediaPath(item.thumb)} alt="" onError={() => setFailed(true)} />;
   }
   return <span className="playlist-picker__placeholder" aria-hidden="true">{item.isNoMusic ? '🔇' : '🎵'}</span>;
 };

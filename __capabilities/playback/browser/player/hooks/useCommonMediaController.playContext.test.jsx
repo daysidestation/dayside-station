@@ -10,10 +10,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import React, { useEffect } from 'react';
 import { render, act } from '@testing-library/react';
 import { useCommonMediaController } from './useCommonMediaController.js';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 
 vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(() => Promise.resolve({})),
+  DaysideAPI: vi.fn(() => Promise.resolve({})),
 }));
 
 function makeFakeVideo({ currentTime, duration }) {
@@ -50,10 +50,10 @@ function Harness({ video, meta }) {
   return null;
 }
 
-const logCalls = () => DaylightAPI.mock.calls.filter(([path]) => path === 'api/v1/play/log');
+const logCalls = () => DaysideAPI.mock.calls.filter(([path]) => path === 'api/v1/play/log');
 const playContext = { surface: 'fitness', initiation: 'app', audience: ['rider-a'] };
 
-beforeEach(() => { DaylightAPI.mockClear(); });
+beforeEach(() => { DaysideAPI.mockClear(); });
 
 describe('useCommonMediaController — play context on progress reports', () => {
   it('carries meta.playContext on the timeupdate report and the unmount save', () => {

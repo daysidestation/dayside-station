@@ -3,13 +3,13 @@
  *
  * The fixture asks GET /api/v1/admin/content/agendas/_environment first and
  * throws unless the server answers {dataRoot: 'shadow'}. A server answers
- * that only when, at boot, DAYLIGHT_DATA_PATH was set, DAYLIGHT_BASE_PATH was
+ * that only when, at boot, DAYSIDE_DATA_PATH was set, DAYSIDE_BASE_PATH was
  * unset or empty, and the data directory holds the marker file
  * system/config/shadow.yml. So these tests never create series, guests or
  * menus in the household's own tree, which has no marker.
  *
  * The docker test compose (tools/docker/docker-compose.test.yml) sets
- * DAYLIGHT_DATA_PATH, but a container always reads its own /usr/src/app/data
+ * DAYSIDE_DATA_PATH, but a container always reads its own /usr/src/app/data
  * and ignores it, so a container reports 'household' and these tests refuse it.
  *
  * How to run:
@@ -25,9 +25,9 @@
  *   3. Mark it: create <shadow data dir>/system/config/shadow.yml (any content,
  *      e.g. `shadow: true`). Never put that file in the household's tree.
  *   4. Start ONE backend from this branch on it. The backend also loads the
- *      repo-root .env, which may set DAYLIGHT_BASE_PATH; set it empty in the
+ *      repo-root .env, which may set DAYSIDE_BASE_PATH; set it empty in the
  *      shell so that file cannot fill it:
- *        DAYLIGHT_BASE_PATH= DAYLIGHT_DATA_PATH=/path/to/shadow/data node __backend/index.js
+ *        DAYSIDE_BASE_PATH= DAYSIDE_DATA_PATH=/path/to/shadow/data node __backend/index.js
  *      Its boot line reads "dataRoot: shadow".
  *   5. Run the suite against it (Chromium: the kill-mid-edit test crashes the
  *      renderer through CDP):

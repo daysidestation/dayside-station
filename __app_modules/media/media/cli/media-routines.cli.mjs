@@ -13,7 +13,7 @@
 //   node tools/cli/media-routines.cli.mjs push  --dir <HA _includes dir> [--url http://localhost:3111]
 //   node tools/cli/media-routines.cli.mjs show  [--url http://localhost:3111]     # what the app has now
 //
-// --dir defaults to $HA_INCLUDES_DIR; --url to $DAYLIGHT_URL, then http://localhost:3111.
+// --dir defaults to $HA_INCLUDES_DIR; --url to $DAYSIDE_URL, then http://localhost:3111.
 // Exit code 1 when nothing could be read or the app refused the import.
 
 import { HomeAssistantRoutineFileSource } from '../../../../__capabilities/home-control/server/adapters/HomeAssistantRoutineFileSource.mjs';
@@ -26,7 +26,7 @@ function arg(name, fallback = null) {
 
 const command = process.argv[2] || 'list';
 const dir = arg('dir', process.env.HA_INCLUDES_DIR || null);
-const url = (arg('url', process.env.DAYLIGHT_URL || 'http://localhost:3111')).replace(/\/$/, '');
+const url = (arg('url', process.env.DAYSIDE_URL || 'http://localhost:3111')).replace(/\/$/, '');
 const quiet = { warn: (event, data) => process.stderr.write(`${event} ${JSON.stringify(data)}\n`), debug() {} };
 
 function print(routines) {

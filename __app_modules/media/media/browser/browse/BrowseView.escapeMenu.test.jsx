@@ -10,9 +10,9 @@ import { BrowseView } from "./BrowseView.jsx";
 import { NavProvider } from "../shell/NavProvider.jsx";
 import { CastTargetProvider } from "../cast/CastTargetProvider.jsx";
 import { DismissStackProvider } from "@/lib/ui/dismiss/DismissStackProvider.jsx";
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: vi.fn() }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: vi.fn() }));
 vi.mock("../search/useContentDispatch.js", () => ({
   useContentDispatch: () => ({ dispatchLeafVerb: vi.fn(), playContainerAsQueue: vi.fn(), addContainerToQueue: vi.fn() }),
 }));
@@ -27,7 +27,7 @@ beforeEach(() => {
   localStorage.clear();
   window.history.replaceState({ mediaNavStack: [{ view: 'browse', params: { path: 'plex/season-2', label: 'Season 2' } }] },
     '', '/media?view=browse&path=plex%2Fseason-2');
-  DaylightAPI.mockResolvedValue({ items: [
+  DaysideAPI.mockResolvedValue({ items: [
     { id: 'plex:e1', title: 'Episode 1', type: 'episode', itemType: 'item', index: 1 },
   ], total: 1 });
 });

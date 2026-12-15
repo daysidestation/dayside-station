@@ -10,7 +10,7 @@
  *     'browser:c74fee96a6134c13': { ... }
  *   lastDevice: 'browser:c74fee96a6134c13'
  *
- * Device ids are the `X-Daylight-Device` values minted by
+ * Device ids are the `X-Dayside-Device` values minted by
  * `frontend/src/lib/deviceIdentity.js`: `fleet:<devices.yml key>` for a
  * rendered screen, `browser:<token>` for any other browser. The prefix is
  * required. `ephemeral:` ids die with the page, so a spot keyed by one could

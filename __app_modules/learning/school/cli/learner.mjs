@@ -133,7 +133,7 @@ export function main(argv = process.argv.slice(2)) {
     process.stderr.write('Usage: school learner rekey <oldId> <newId> [--data-dir <path>] [--apply]\n');
     return 2;
   }
-  const dataDir = dataDirFlag ?? path.join(process.env.DAYLIGHT_BASE_PATH ?? process.cwd(), 'data');
+  const dataDir = dataDirFlag ?? path.join(process.env.DAYSIDE_BASE_PATH ?? process.cwd(), 'data');
   const [oldId, newId] = positional;
   const result = runRekey({ dataDir, oldId, newId, apply });
   for (const w of result.warnings) process.stdout.write(`WARN  ${w}\n`);

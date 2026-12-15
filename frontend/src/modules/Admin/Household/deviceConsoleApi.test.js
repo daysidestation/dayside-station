@@ -1,12 +1,12 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  daylightApi: vi.fn(),
+  daysideApi: vi.fn(),
   getDeviceId: vi.fn(() => 'admin-browser'),
 }));
 
-vi.mock('../../../lib/api.mjs', async importOriginal => ({ ...await importOriginal(), DaylightAPI: mocks.daylightApi }));
+vi.mock('../../../lib/api.mjs', async importOriginal => ({ ...await importOriginal(), DaysideAPI: mocks.daysideApi }));
 vi.mock('../../../lib/deviceIdentity.js', () => ({ getDeviceId: mocks.getDeviceId }));
 
 import deviceConsoleApi from './deviceConsoleApi.js';
@@ -14,7 +14,7 @@ import deviceConsoleApi from './deviceConsoleApi.js';
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
-  mocks.daylightApi.mockResolvedValue({ ok: true });
+  mocks.daysideApi.mockResolvedValue({ ok: true });
 });
 
 afterEach(() => {
@@ -25,26 +25,26 @@ describe('deviceConsoleApi', () => {
   it('uses the registered device route for JSON reads and semantic mutations', async () => {
     const { signal } = new AbortController();
     await deviceConsoleApi.status('kitchen/tablet', { signal });
-    expect(mocks.daylightApi).toHaveBeenLastCalledWith(
+    expect(mocks.daysideApi).toHaveBeenLastCalledWith(
       '/api/v1/admin/household/devices/kitchen%2Ftablet/console/status',
       {}, 'GET', { signal },
     );
 
     await deviceConsoleApi.settings('tablet', { signal });
-    expect(mocks.daylightApi).toHaveBeenLastCalledWith(
+    expect(mocks.daysideApi).toHaveBeenLastCalledWith(
       '/api/v1/admin/household/devices/tablet/console/settings',
       {}, 'GET', { signal },
     );
 
     await deviceConsoleApi.action('tablet', 'load/url', { url: 'https://example.test/' });
-    expect(mocks.daylightApi).toHaveBeenLastCalledWith(
+    expect(mocks.daysideApi).toHaveBeenLastCalledWith(
       '/api/v1/admin/household/devices/tablet/console/actions/load%2Furl',
       { url: 'https://example.test/' },
       'POST',
     );
 
     await deviceConsoleApi.updateSetting('tablet', 'setting/name', false);
-    expect(mocks.daylightApi).toHaveBeenLastCalledWith(
+    expect(mocks.daysideApi).toHaveBeenLastCalledWith(
       '/api/v1/admin/household/devices/tablet/console/settings/setting%2Fname',
       { value: false },
       'PUT',
@@ -54,43 +54,43 @@ describe('deviceConsoleApi', () => {
   it('reads, starts and ends a session on the console routes', async () => {
     const { signal } = new AbortController();
     await deviceConsoleApi.session('tablet', { signal });
-    expect(mocks.daylightApi).toHaveBeenLastCalledWith(
+    expect(mocks.daysideApi).toHaveBeenLastCalledWith(
       '/api/v1/admin/household/devices/tablet/console/session', {}, 'GET', { signal },
     );
     const start = { for: 'kid-a', experience: { kind: 'game', ref: 'game-one', title: 'Game One' }, durationMs: 900_000 };
     await deviceConsoleApi.startSession('tablet', start);
-    expect(mocks.daylightApi).toHaveBeenLastCalledWith(
+    expect(mocks.daysideApi).toHaveBeenLastCalledWith(
       '/api/v1/admin/household/devices/tablet/console/session', start, 'POST',
     );
     await deviceConsoleApi.endSession('tablet');
-    expect(mocks.daylightApi).toHaveBeenLastCalledWith(
+    expect(mocks.daysideApi).toHaveBeenLastCalledWith(
       '/api/v1/admin/household/devices/tablet/console/session/end', {}, 'POST',
     );
     await deviceConsoleApi.playback('tablet', { signal });
-    expect(mocks.daylightApi).toHaveBeenLastCalledWith('/api/v1/device/tablet/session', {}, 'GET', { signal });
+    expect(mocks.daysideApi).toHaveBeenLastCalledWith('/api/v1/device/tablet/session', {}, 'GET', { signal });
   });
 
   it('carries the unsupported code of a device without the session player', async () => {
-    mocks.daylightApi.mockRejectedValueOnce(Object.assign(
-      new Error('HTTP 501 - {"ok":false,"error":"This device cannot perform that action.","code":"DAYLIGHT_ANDROID_UNSUPPORTED"}'),
+    mocks.daysideApi.mockRejectedValueOnce(Object.assign(
+      new Error('HTTP 501 - {"ok":false,"error":"This device cannot perform that action.","code":"DAYSIDE_ANDROID_UNSUPPORTED"}'),
       { status: 501 },
     ));
-    await expect(deviceConsoleApi.session('tablet')).rejects.toMatchObject({ code: 'DAYLIGHT_ANDROID_UNSUPPORTED', status: 501 });
+    await expect(deviceConsoleApi.session('tablet')).rejects.toMatchObject({ code: 'DAYSIDE_ANDROID_UNSUPPORTED', status: 501 });
   });
 
   it('returns the household members, or none', async () => {
-    mocks.daylightApi.mockResolvedValueOnce({ members: [{ username: 'kid-a', type: 'family_member' }] });
+    mocks.daysideApi.mockResolvedValueOnce({ members: [{ username: 'kid-a', type: 'family_member' }] });
     await expect(deviceConsoleApi.householdMembers()).resolves.toEqual([{ username: 'kid-a', type: 'family_member' }]);
-    mocks.daylightApi.mockResolvedValueOnce({});
+    mocks.daysideApi.mockResolvedValueOnce({});
     await expect(deviceConsoleApi.householdMembers()).resolves.toEqual([]);
   });
 
-  it('extracts the safe structured backend error from DaylightAPI failures', async () => {
+  it('extracts the safe structured backend error from DaysideAPI failures', async () => {
     const upstream = Object.assign(
       new Error('Request failed - {"ok":false,"error":"Device is offline","code":"DEVICE_UNREACHABLE"}'),
       { status: 502 },
     );
-    mocks.daylightApi.mockRejectedValueOnce(upstream);
+    mocks.daysideApi.mockRejectedValueOnce(upstream);
 
     await expect(deviceConsoleApi.status('tablet')).rejects.toMatchObject({
       message: 'Device is offline',
@@ -99,9 +99,9 @@ describe('deviceConsoleApi', () => {
     });
   });
 
-  it('preserves ordinary DaylightAPI errors when no structured body is present', async () => {
+  it('preserves ordinary DaysideAPI errors when no structured body is present', async () => {
     const upstream = Object.assign(new Error('Network unavailable'), { status: 0 });
-    mocks.daylightApi.mockRejectedValueOnce(upstream);
+    mocks.daysideApi.mockRejectedValueOnce(upstream);
     await expect(deviceConsoleApi.status('tablet')).rejects.toBe(upstream);
   });
 
@@ -128,7 +128,7 @@ describe('deviceConsoleApi', () => {
         headers: {
           'Content-Type': 'application/json',
           Authorization: 'Bearer admin-token',
-          'X-Daylight-Device': 'admin-browser',
+          'X-Dayside-Device': 'admin-browser',
         },
       },
     );
@@ -146,7 +146,7 @@ describe('deviceConsoleApi', () => {
 
     const result = await deviceConsoleApi.screenshot('tablet');
     expect(result.capturedAt).toEqual(expect.any(String));
-    expect(fetch.mock.calls[0][1].headers).toMatchObject({ 'X-Daylight-Device': 'admin-browser' });
+    expect(fetch.mock.calls[0][1].headers).toMatchObject({ 'X-Dayside-Device': 'admin-browser' });
     expect(fetch.mock.calls[0][1].headers.Authorization).toBeUndefined();
   });
 

@@ -56,14 +56,14 @@ it('restores unresolved barcode commands per user without overwriting a concurre
     restored.transition('first', { phase: 'succeeded' });
     expect([...createHealthOperations(options).getSnapshot().operations.keys()]).toEqual(['second']);
   } finally {
-    localStorage.removeItem('daylight.health.barcode-operations:barcode-test:first');
-    localStorage.removeItem('daylight.health.barcode-operations:barcode-test:second');
+    localStorage.removeItem('dayside.health.barcode-operations:barcode-test:first');
+    localStorage.removeItem('dayside.health.barcode-operations:barcode-test:second');
   }
 });
 
 it('restores valid barcode commands on both sides of malformed storage', () => {
   const userId = 'barcode-corrupt';
-  const prefix = `daylight.health.barcode-operations:${userId}:`;
+  const prefix = `dayside.health.barcode-operations:${userId}:`;
   const options = { userId, durableStorage: localStorage };
   const store = createHealthOperations(options);
   const prepare = id => ({ ...intent(id, []), kind: 'barcode-commit',
@@ -80,7 +80,7 @@ it('restores valid barcode commands on both sides of malformed storage', () => {
 
 it('normalizes missing reservation IDs on restored barcode commands and preserves their retry request', () => {
   const userId = 'barcode-missing-targets';
-  const prefix = `daylight.health.barcode-operations:${userId}:`;
+  const prefix = `dayside.health.barcode-operations:${userId}:`;
   const operation = {
     id: 'recoverable',
     userId,

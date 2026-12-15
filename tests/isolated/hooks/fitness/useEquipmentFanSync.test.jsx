@@ -3,7 +3,7 @@ import { renderHook } from '@testing-library/react';
 
 const postMock = vi.fn().mockResolvedValue({ ok: true });
 vi.mock('@/lib/api.mjs', () => ({
-  DaylightAPI: (...args) => postMock(...args),
+  DaysideAPI: (...args) => postMock(...args),
 }));
 
 import { useEquipmentFanSync } from "../../../../__app_modules/wellness/fitness/browser/hooks/fitness/useEquipmentFanSync.js";

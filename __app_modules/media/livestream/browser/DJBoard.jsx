@@ -1,6 +1,6 @@
 // frontend/src/modules/LiveStream/DJBoard.jsx
 import React, { useState, useEffect, useCallback } from 'react';
-import { DaylightAPI } from "../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../frontend/src/lib/api.mjs";
 import ProgramStatus from "./ProgramStatus.jsx";
 
 const DJBoard = ({ channel, onBack }) => {
@@ -8,7 +8,7 @@ const DJBoard = ({ channel, onBack }) => {
 
   const refresh = useCallback(async () => {
     try {
-      const data = await DaylightAPI(`/api/v1/livestream/${channel}`);
+      const data = await DaysideAPI(`/api/v1/livestream/${channel}`);
       setStatus(data);
     } catch (err) {
       console.error('DJBoard refresh error:', err.message);
@@ -40,28 +40,28 @@ const DJBoard = ({ channel, onBack }) => {
   const queueFile = async () => {
     const file = prompt('File path:');
     if (file) {
-      await DaylightAPI(`/api/v1/livestream/${channel}/queue`, { files: [file] }, 'POST');
+      await DaysideAPI(`/api/v1/livestream/${channel}/queue`, { files: [file] }, 'POST');
       refresh();
     }
   };
 
   const forcePlay = async (file) => {
-    await DaylightAPI(`/api/v1/livestream/${channel}/force`, { file }, 'POST');
+    await DaysideAPI(`/api/v1/livestream/${channel}/force`, { file }, 'POST');
     refresh();
   };
 
   const skip = async () => {
-    await DaylightAPI(`/api/v1/livestream/${channel}/skip`, {}, 'POST');
+    await DaysideAPI(`/api/v1/livestream/${channel}/skip`, {}, 'POST');
     refresh();
   };
 
   const stop = async () => {
-    await DaylightAPI(`/api/v1/livestream/${channel}/stop`, {}, 'POST');
+    await DaysideAPI(`/api/v1/livestream/${channel}/stop`, {}, 'POST');
     refresh();
   };
 
   const removeFromQueue = async (index) => {
-    await DaylightAPI(`/api/v1/livestream/${channel}/queue/${index}`, {}, 'DELETE');
+    await DaysideAPI(`/api/v1/livestream/${channel}/queue/${index}`, {}, 'DELETE');
     refresh();
   };
 

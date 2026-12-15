@@ -1,4 +1,4 @@
-# DaylightStation Three-Tier Architecture
+# DaysideStation Three-Tier Architecture
 
 **Version:** 2.0 (Consolidated)  
 **Date:** December 30, 2025  
@@ -10,7 +10,7 @@
 
 ## Executive Summary
 
-DaylightStation requires a consistent three-tier data architecture to support:
+DaysideStation requires a consistent three-tier data architecture to support:
 - **Multi-household deployment** - Multiple families using the same codebase
 - **Multi-user support** - Each family member with their own accounts/credentials
 - **Clean separation of concerns** - System infrastructure vs. household services vs. personal data
@@ -28,7 +28,7 @@ DaylightStation requires a consistent three-tier data architecture to support:
 ## Directory Structure
 
 ```
-DaylightStation/
+DaysideStation/
 │
 ├── config/                                    # SYSTEM LEVEL
 │   ├── config.app.yml                         # App configuration
@@ -403,7 +403,7 @@ node tools/cli/auth-validator.cli.mjs --json
 
 ```
 ╔══════════════════════════════════════════════════════════════════════════════╗
-║                    DaylightStation Auth Validator                            ║
+║                    DaysideStation Auth Validator                            ║
 ╠══════════════════════════════════════════════════════════════════════════════╣
 ║ Household: default    User: {username}    Mode: full                         ║
 ╚══════════════════════════════════════════════════════════════════════════════╝

@@ -14,7 +14,7 @@
  * the now-superfluous source files.
  *
  * Must run where the data volume is readable — inside the daylight-station
- * container, or on a host with DAYLIGHT_BASE_PATH pointing at the data tree.
+ * container, or on a host with DAYSIDE_BASE_PATH pointing at the data tree.
  *
  * @module cli/lib/fitness/merge
  */
@@ -153,7 +153,7 @@ function applyOffsets(series, offsets) {
  * @returns {Promise<{outFile: string, out: Object, sessions: Array, deleted: string[]}>}
  */
 export async function mergeSessions(date, sessionIds, { baseDir, dryRun = false } = {}) {
-  const resolvedBase = baseDir || process.env.DAYLIGHT_BASE_PATH || process.cwd();
+  const resolvedBase = baseDir || process.env.DAYSIDE_BASE_PATH || process.cwd();
   const dir = path.join(fitnessHistoryDir(path.join(resolvedBase, 'data')), date);
 
   const loadSession = async (id) => {

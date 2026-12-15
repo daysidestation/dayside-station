@@ -5,7 +5,7 @@ import {installSeriesCommandRoutes} from './seriesCommands.mjs';
 
 /**
  * The installed household is injected by composition, never supplied by the client.
- * `dataRoot` is 'shadow' only when the server was started on a marked DAYLIGHT_DATA_PATH
+ * `dataRoot` is 'shadow' only when the server was started on a marked DAYSIDE_DATA_PATH
  * tree (decided at boot); anything else reads as the household's own data.
  */
 export function createAdminAgendasRouter({householdId,planning,program,programMigration,logger,dataRoot='household',seriesCommands=null}={}) {
@@ -166,7 +166,7 @@ function installProgramRoutes({ router, householdId, program, programMigration, 
 
   router.post('/:seriesId/commands', route(async ({ req, res, service, viewer, scope }) => {
     const commands = commandList(req.body);
-    const device = req.get('X-Daylight-Client') || null;
+    const device = req.get('X-Dayside-Client') || null;
     const result = await service.applyCommands({ ...scope, commands, actor: viewer.participant_id, device });
     res.json(result);
   }));
@@ -181,7 +181,7 @@ function installProgramRoutes({ router, householdId, program, programMigration, 
       const details = [{ field: 'op_id', message: 'Invalid value' }];
       throw httpError('invalid_request', 'The undo needs its own op id', details);
     }
-    const device = req.get('X-Daylight-Client') || null;
+    const device = req.get('X-Dayside-Client') || null;
     const actor = viewer.participant_id;
     const result = await service.undo({ ...scope, opId: req.params.opId, undoOpId, actor, device });
     res.json(result);

@@ -1,0 +1,71 @@
+package dev.daysidestation.dayside.core;
+
+import android.content.Context;
+
+/**
+ * The parts of core that need a real Android context: crash log, heartbeat,
+ * wifi telemetry, updater. Not constructed in JVM tests, where the context is null.
+ */
+final class CoreServices {
+    final Context ctx;
+    final Heartbeat heartbeat;
+    final WifiLink wifiLink;
+    final OwnUpdateConfirmation updateConfirmation;
+    private final CoreConfig cfg;
+    private final CoreContext core;
+
+    CoreServices(CoreRuntime core, CoreConfig cfg) {
+        this.core = core;
+        this.ctx = (Context) core.shell().context();
+        this.heartbeat = new Heartbeat(core, cfg);
+        this.wifiLink = new WifiLink(ctx, cfg);
+        this.cfg = cfg;
+        this.updateConfirmation = new OwnUpdateConfirmation(ctx, core.accessibility(), core.log(), appLabel(ctx));
+    }
+
+    void start() {
+        // First, so an unclean previous death is on record before anything else runs.
+        CrashLog.install(ctx);
+        // The piano bridge enabled its own accessibility service on every start
+        // (WRITE_SECURE_SETTINGS, granted once over ADB). Same here, when the device asks for it.
+        if (cfg.accessibilitySelfEnable()) {
+            Diag.log("Dayside-Core", "enableAccessibilityService -> " + AccessibilityHub.enableOwnService(ctx, core));
+        }
+        heartbeat.start();
+        wifiLink.start();
+    }
+
+    /**
+     * The Android side of POST /update: the shell's installer, with this payload's
+     * confirmation. Null when the shell has no installer to offer (a shell older than it).
+     */
+    UpdateFlow.Device updateDevice() {
+        final dev.daysidestation.dayside.api.ApkUpdate.Installer shellInstaller = core.shell().apkInstaller();
+        if (shellInstaller == null) return null;
+        return new UpdateFlow.Device() {
+            @Override public dev.daysidestation.dayside.api.ApkUpdate.ApkInfo inspect(java.io.File apk) { return shellInstaller.inspect(apk); }
+            @Override public String ownPackage() { return shellInstaller.ownPackage(); }
+            @Override public long installedVersionCode() { return shellInstaller.installedVersionCode(); }
+            @Override public int commit(java.io.File apk) throws Exception { return shellInstaller.commit(apk); }
+            @Override public boolean installsSilently() { return shellInstaller.installsSilently(); }
+            @Override public boolean autoConfirmSetting() { return cfg.updateAutoConfirm(); }
+            @Override public void confirm(int sessionId) { updateConfirmation.begin(sessionId); }
+        };
+    }
+
+    void stop() {
+        updateConfirmation.finish();
+        wifiLink.stop();
+        heartbeat.stop();
+        CrashLog.markCleanShutdown();
+    }
+
+    /** The name the system's installer dialog shows for this app. */
+    private static String appLabel(Context ctx) {
+        try {
+            return String.valueOf(ctx.getApplicationInfo().loadLabel(ctx.getPackageManager()));
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+}

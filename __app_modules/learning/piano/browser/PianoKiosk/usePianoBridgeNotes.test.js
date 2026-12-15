@@ -1,11 +1,11 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { usePianoBridgeNotes } from './usePianoBridgeNotes.js';
 
 function installPagePiano() {
   const listeners = new Set();
-  window.daylight = { piano: { send: vi.fn(() => true), subscribe(fn) {
+  window.dayside = { piano: { send: vi.fn(() => true), subscribe(fn) {
     listeners.add(fn);
     return () => listeners.delete(fn);
   } } };
@@ -14,13 +14,13 @@ function installPagePiano() {
 }
 
 describe('usePianoBridgeNotes', () => {
-  afterEach(() => { delete window.daylight; });
+  afterEach(() => { delete window.dayside; });
 
   it('routes a recreated lesson through the document bridge ', async () => {
     const { bridgeSendMidiAt, bridgeOutVerified } = await import('./bridgeMidiOut.js');
     const listeners = new Set();
     const send = vi.fn(() => true);
-    window.daylight = { piano: { send, subscribe(fn) {
+    window.dayside = { piano: { send, subscribe(fn) {
       listeners.add(fn);
       return () => listeners.delete(fn);
     } } };
@@ -48,7 +48,7 @@ describe('usePianoBridgeNotes', () => {
       expect(onNote).toHaveBeenLastCalledWith('reset');
       expect(bridgeOutVerified()).toBe(true);
       next.unmount();
-    } finally { delete window.daylight; }
+    } finally { delete window.dayside; }
   });
 
   it('is unavailable off the tablet, so the provider reads notes over Web MIDI', () => {
@@ -93,6 +93,6 @@ describe('usePianoBridgeNotes', () => {
     installPagePiano();
     const { result } = renderHook(() => usePianoBridgeNotes({ onNote: vi.fn() }));
     expect(result.current.sendSysex([240, 65, 247], 2)).toBe(true);
-    expect(window.daylight.piano.send.mock.calls).toEqual([[[240, 65, 247], 0], [[240, 65, 247], 30]]);
+    expect(window.dayside.piano.send.mock.calls).toEqual([[[240, 65, 247], 0], [[240, 65, 247], 30]]);
   });
 });

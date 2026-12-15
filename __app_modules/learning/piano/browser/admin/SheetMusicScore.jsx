@@ -5,7 +5,7 @@ import {
   IconAlertTriangle, IconArrowBackUp, IconCheck, IconChevronLeft, IconDeviceFloppy, IconPencil, IconPhoto, IconRefresh, IconSparkles, IconX,
 } from '@tabler/icons-react';
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
-import { DaylightAPI, DaylightAPIText } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI, DaysideAPIText } from "../../../../../frontend/src/lib/api.mjs";
 import { osmdRender, buildMeasures, extractMeasureBounds, extractMeasureMap, extractPerStaffGeometry } from "../../../../../__capabilities/music-notation/browser/renderers/osmdRender.js";
 import { parseMusicXml } from "../../../../../__capabilities/music-notation/browser/parseMusicXml.js";
 import { errors as editorErrors, idForIndex, initSegmentEditor, segmentEditorReducer, uncoveredBars } from "./segmentEditor.js";
@@ -207,7 +207,7 @@ export default function SheetMusicScore() {
 
   const loadLearn = useCallback(async () => {
     try {
-      const file = await DaylightAPI(`${ADMIN_PATH}/learn${scoreQuery(id)}`);
+      const file = await DaysideAPI(`${ADMIN_PATH}/learn${scoreQuery(id)}`);
       if (!alive.current) return;
       setLearnError(null);
       setLearn(file && typeof file === 'object' ? file : {});
@@ -225,7 +225,7 @@ export default function SheetMusicScore() {
     setPosterSaved(null);
     (async () => {
       try {
-        const text = await DaylightAPIText(`api/v1/proxy/media/stream/${encodeURIComponent(localId)}`);
+        const text = await DaysideAPIText(`api/v1/proxy/media/stream/${encodeURIComponent(localId)}`);
         if (!cancelled) setXml(text);
       } catch (err) {
         if (cancelled) return;
@@ -236,7 +236,7 @@ export default function SheetMusicScore() {
     loadLearn();
     (async () => {
       try {
-        const res = await DaylightAPI(PIANO_CONFIG_PATH);
+        const res = await DaysideAPI(PIANO_CONFIG_PATH);
         if (!cancelled) setPianoConfig(res?.parsed ?? null);
       } catch (err) {
         if (cancelled) return;
@@ -529,7 +529,7 @@ export default function SheetMusicScore() {
     setServerErrors(null);
     setNotice(null);
     try {
-      const res = await DaylightAPI(`${ADMIN_PATH}/learn${scoreQuery(id)}`, {
+      const res = await DaysideAPI(`${ADMIN_PATH}/learn${scoreQuery(id)}`, {
         action: 'draft', segments: parts.segments, proposal, measureCount,
         expectedDraftRevision: learn?.draftRevision ?? null,
       }, 'PUT');

@@ -3,14 +3,14 @@
  * fitness ring celebration (`wellness/fitness/browser/player/overlays/
  * ringCelebrationAudio.js`). The file lives on the MEDIA MOUNT, never in the
  * repo: `sound` is a media-relative path (default `school/_ux/coin.mp3`, see
- * `coinCeremonyModel.js`), resolved through `DaylightMediaPath`.
+ * `coinCeremonyModel.js`), resolved through `DaysideMediaPath`.
  *
  * Rides the screen's software master volume (`getEffectiveMaster()`), as the
  * scan ceremony does (`selfService/scanCeremonySound.js`), so the cue follows
  * the Portal's volume curve and a muted panel stays silent. Never throws: the
  * pop-up must not depend on the sound.
  */
-import { DaylightMediaPath } from "../api.mjs";
+import { DaysideMediaPath } from "../api.mjs";
 import getLogger from "../logging/Logger.js";
 import { getEffectiveMaster } from "../volume/ScreenVolumeContext.js";
 // The default cue (same file as COIN_CEREMONY_DEFAULTS.sound in School's model;
@@ -37,7 +37,7 @@ export function playCoinCue({ sound, volume = 0.8 } = {}) {
   const el = element();
   if (!el) return false;
   try {
-    el.src = DaylightMediaPath(`/media/${sound}`);
+    el.src = DaysideMediaPath(`/media/${sound}`);
     el.currentTime = 0;
     const base = Number.isFinite(Number(volume)) ? Number(volume) : 0.8;
     el.volume = Math.max(0, Math.min(1, base * master));
@@ -82,7 +82,7 @@ export function installCoinCueUnlock(
     // would reset its source and cut it off.
     if (el.paused === false) { unlocked = true; release(); return; }
     try {
-      el.src = DaylightMediaPath(`/media/${sound}`);
+      el.src = DaysideMediaPath(`/media/${sound}`);
       el.muted = true;
       const result = el.play();
       el.pause();

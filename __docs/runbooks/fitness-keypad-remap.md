@@ -57,9 +57,9 @@ The other 18 keys are unbound and unstickered, and pass through untouched.
 
 | Path | Purpose |
 |------|---------|
-| `/opt/daylight-keypad/keypad.py` | The daemon |
-| `/etc/daylight-keypad/keymap.yml` | Live mapping — edit this to change bindings |
-| `/etc/systemd/system/daylight-keypad.service` | Unit, enabled at boot |
+| `/opt/dayside-keypad/keypad.py` | The daemon |
+| `/etc/dayside-keypad/keymap.yml` | Live mapping — edit this to change bindings |
+| `/etc/systemd/system/dayside-keypad.service` | Unit, enabled at boot |
 | `/usr/local/bin/restart-browser-kiosk.sh` | Key 5 — kiosk restart wrapper |
 | `/usr/local/bin/kiosk-screenshot.sh` | Key 6 — capture + upload |
 | `/var/tmp/kiosk-screenshots/` | Key 6 local copies, pruned after 14 days |
@@ -81,7 +81,7 @@ The serial is the only stable handle — `/dev/input/eventN` numbers drift acros
 replugs and reboots, so never hardcode a node path.
 
 ```bash
-ssh {garage_host} '/opt/daylight-keypad/keypad.py --list'
+ssh {garage_host} '/opt/dayside-keypad/keypad.py --list'
 ```
 
 Look for `SayoDevice 6x4M`. It publishes **four** nodes under one serial: two
@@ -91,10 +91,10 @@ vendor config node. Only the keyboards carry key presses.
 ### 3. The daemon
 
 ```bash
-ssh {garage_host} 'mkdir -p /opt/daylight-keypad /etc/daylight-keypad'
+ssh {garage_host} 'mkdir -p /opt/dayside-keypad /etc/dayside-keypad'
 ```
 
-Write `/opt/daylight-keypad/keypad.py`:
+Write `/opt/dayside-keypad/keypad.py`:
 
 ```python
 #!/usr/bin/env python3
@@ -118,7 +118,7 @@ import time
 import yaml
 from evdev import InputDevice, UInput, ecodes as e, list_devices
 
-CONFIG = "/etc/daylight-keypad/keymap.yml"
+CONFIG = "/etc/dayside-keypad/keymap.yml"
 
 MODIFIERS = {
     "ctrl": e.KEY_LEFTCTRL, "control": e.KEY_LEFTCTRL,
@@ -245,7 +245,7 @@ def run(cfg):
             for dev in devices:
                 dev.grab()
                 log("grabbed %s (%s)" % (dev.path, dev.name))
-            ui = UInput({e.EV_KEY: sorted(keys)}, name="daylight-keypad")
+            ui = UInput({e.EV_KEY: sorted(keys)}, name="dayside-keypad")
 
             sel = selectors.DefaultSelector()
             for dev in devices:
@@ -335,11 +335,11 @@ if __name__ == "__main__":
     main()
 ```
 
-Then `chmod +x /opt/daylight-keypad/keypad.py`.
+Then `chmod +x /opt/dayside-keypad/keypad.py`.
 
 ### 4. The mapping
 
-Write `/etc/daylight-keypad/keymap.yml`:
+Write `/etc/dayside-keypad/keymap.yml`:
 
 ```yaml
 # Break-glass keypad -- SayoDevice 6x4M
@@ -352,7 +352,7 @@ Write `/etc/daylight-keypad/keymap.yml`:
 # repo only records the device facts (data/system/config/fitness.yml) and the
 # rebuild procedure (__docs/runbooks/fitness-keypad-remap.md).
 #
-# Edit, then: sudo systemctl restart daylight-keypad
+# Edit, then: sudo systemctl restart dayside-keypad
 
 device:
   # Matches evdev `uniq`, so the remap touches this pad and nothing else.
@@ -535,18 +535,18 @@ find "$LOCAL_DIR" -name '*.jpg' -mtime +"$KEEP_DAYS" -delete
 
 `{app_host}` is the kiosk's own app hostname — the one in
 `start-browser-kiosk.sh`. The script's output goes to the keypad journal
-(`journalctl -u daylight-keypad`), so a failed upload is visible there, and the
+(`journalctl -u dayside-keypad`), so a failed upload is visible there, and the
 local copy survives it. Pull local copies with
 `scp {garage_host}:/var/tmp/kiosk-screenshots/*.jpg .`.
 
 ### 6. The unit
 
-Write `/etc/systemd/system/daylight-keypad.service`:
+Write `/etc/systemd/system/dayside-keypad.service`:
 
 ```ini
 [Unit]
 Description=Break-glass keypad remapper (garage fitness kiosk)
-Documentation=https://github.com/daylightstation/daylight-station/blob/main/__docs/runbooks/fitness-keypad-remap.md
+Documentation=https://github.com/daysidestation/dayside-station/blob/main/__docs/runbooks/fitness-keypad-remap.md
 # Deliberately not ordered after graphical.target: chords are synthesised
 # through uinput, so the service is useful before anyone logs in and survives
 # X restarting underneath it.
@@ -554,7 +554,7 @@ After=multi-user.target
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/python3 /opt/daylight-keypad/keypad.py
+ExecStart=/usr/bin/python3 /opt/dayside-keypad/keypad.py
 # The pad is wireless and lives on a shelf; it is absent far more often than
 # present. The daemon polls for it, so a non-zero exit is genuinely unexpected.
 Restart=always
@@ -567,13 +567,13 @@ WantedBy=multi-user.target
 ```
 
 ```bash
-ssh {garage_host} 'systemctl daemon-reload && systemctl enable --now daylight-keypad'
+ssh {garage_host} 'systemctl daemon-reload && systemctl enable --now dayside-keypad'
 ```
 
 ### 7. Verify
 
 ```bash
-ssh {garage_host} 'systemctl is-active daylight-keypad; journalctl -u daylight-keypad -n 10 --no-pager -o cat'
+ssh {garage_host} 'systemctl is-active dayside-keypad; journalctl -u dayside-keypad -n 10 --no-pager -o cat'
 ```
 
 Healthy output names both keyboard nodes:
@@ -592,7 +592,7 @@ hard-reloads. The journal logs each mapped press.
 Edit the config on the box and restart — no redeploy, no rebuild:
 
 ```bash
-ssh {garage_host} 'nano /etc/daylight-keypad/keymap.yml && systemctl restart daylight-keypad'
+ssh {garage_host} 'nano /etc/dayside-keypad/keymap.yml && systemctl restart dayside-keypad'
 ```
 
 Key names accept `KEY_1`, `1`, `f5`, `esc`. Modifiers are `ctrl`, `shift`, `alt`,
@@ -617,7 +617,7 @@ stopping the daemon never takes the spawned process down with it.
 Requires stopping the service, because it holds an exclusive grab:
 
 ```bash
-ssh {garage_host} 'systemctl stop daylight-keypad; timeout 60 /opt/daylight-keypad/keypad.py --dump; systemctl start daylight-keypad'
+ssh {garage_host} 'systemctl stop dayside-keypad; timeout 60 /opt/dayside-keypad/keypad.py --dump; systemctl start dayside-keypad'
 ```
 
 Press keys during the window. `--dump` does not grab, so presses still reach the
@@ -638,7 +638,7 @@ Raise `debounce_ms`.
 
 **The whole pad is dead after an edit.** The daemon holds an exclusive grab; if it
 crashed mid-run the grab is released automatically by the kernel, so this should
-self-heal on restart. Worst case, SSH in and `systemctl stop daylight-keypad` —
+self-heal on restart. Worst case, SSH in and `systemctl stop dayside-keypad` —
 the pad reverts to emitting plain `1234`.
 
 **Everything is broken and the pad cannot help.** SSH is the real escape hatch.
@@ -647,8 +647,8 @@ Behind that, the retired Dell keyboard is in storage and can be plugged back in.
 ## Removal
 
 ```bash
-ssh {garage_host} 'systemctl disable --now daylight-keypad'
-ssh {garage_host} 'rm -rf /opt/daylight-keypad /etc/daylight-keypad /etc/systemd/system/daylight-keypad.service'
+ssh {garage_host} 'systemctl disable --now dayside-keypad'
+ssh {garage_host} 'rm -rf /opt/dayside-keypad /etc/dayside-keypad /etc/systemd/system/dayside-keypad.service'
 ssh {garage_host} 'systemctl daemon-reload'
 ```
 

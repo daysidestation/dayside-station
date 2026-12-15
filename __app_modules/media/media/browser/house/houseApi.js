@@ -1,5 +1,5 @@
 // Registry refusals carry the full list of routines affected by a rename or retirement.
-import { daylightApiResponse } from '../../../../../frontend/src/lib/api.mjs';
+import { daysideApiResponse } from '../../../../../frontend/src/lib/api.mjs';
 
 export class HouseApiError extends Error {
   constructor(message, { status = null, code = null, details = {}, transient = false } = {}) {
@@ -28,7 +28,7 @@ export function deviceIdForScreen(screenId) {
 async function call(path, { method = 'GET', body, signal } = {}) {
   let response;
   try {
-    response = await daylightApiResponse(path, { method, data: body, signal });
+    response = await daysideApiResponse(path, { method, data: body, signal });
   } catch (error) {
     if (error?.name === 'AbortError') throw error;
     throw new HouseApiError(`Network error: ${error?.message ?? 'request failed'}`, { transient: true });

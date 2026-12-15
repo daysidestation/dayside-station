@@ -10,7 +10,7 @@
  * Output: standard MIDI files, one track on CHANNEL 9 (GM percussion), header
  * tempo + time signature set, and the tempo repeated in the filename as
  * `_<bpm>BPM.mid` — the ingest's filename convention (loopMeta.extractBpm).
- * Files land in the RAW source tree (default `$DAYLIGHT_BASE_PATH/media/midi/
+ * Files land in the RAW source tree (default `$DAYSIDE_BASE_PATH/media/midi/
  * Starter_Grooves/`), i.e. upstream of `tools/cli/midi-ingest.mjs`, which detects
  * them as type 'groove' via shared/music/percussion.isDrumTrack and routes
  * them under percussion/ in the canonical tree.
@@ -54,7 +54,7 @@ const opt = (name, def) => {
   return hit ? hit.split('=').slice(1).join('=') : def;
 };
 const OUT = path.resolve(
-  opt('out', path.join(process.env.DAYLIGHT_BASE_PATH || '', 'media/midi/Starter_Grooves')),
+  opt('out', path.join(process.env.DAYSIDE_BASE_PATH || '', 'media/midi/Starter_Grooves')),
 );
 
 const PPQ = 480; // @tonejs/midi default; keep explicit for the tick math below

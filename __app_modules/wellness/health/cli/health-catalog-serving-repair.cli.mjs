@@ -19,8 +19,8 @@
 //   node tools/cli/health-catalog-serving-repair.cli.mjs (--nutrition-dir DIR | --user ID) [--manifest ICON_MANIFEST.yml] [--json]
 //   node tools/cli/health-catalog-serving-repair.cli.mjs ... --apply --backup NEW_DIR --offline
 //
-// --user resolves $DAYLIGHT_BASE_PATH/data/users/ID/lifelog/nutrition; the
-// manifest defaults to $DAYLIGHT_BASE_PATH/data/household/apps/health/icon-manifest.yml.
+// --user resolves $DAYSIDE_BASE_PATH/data/users/ID/lifelog/nutrition; the
+// manifest defaults to $DAYSIDE_BASE_PATH/data/household/apps/health/icon-manifest.yml.
 
 import { readTextFromPath, readBinaryFromPath, fileExists, readDirectory, resolveRealPathStrict, makeDirStrict, copyFileExclusive, writeFileExclusive, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
 import path from 'node:path';
@@ -152,9 +152,9 @@ export async function main(args, { env = process.env, out = process.stdout } = {
     else if (['--nutrition-dir', '--user', '--manifest', '--backup'].includes(flag)) options[flag.slice(2)] = args[++i];
     else throw new Error('Usage: (--nutrition-dir DIR | --user ID) [--manifest PATH] [--json] [--apply --backup NEW_DIR --offline]');
   }
-  const base = env.DAYLIGHT_BASE_PATH ? path.join(env.DAYLIGHT_BASE_PATH, 'data') : null;
+  const base = env.DAYSIDE_BASE_PATH ? path.join(env.DAYSIDE_BASE_PATH, 'data') : null;
   const directory = options['nutrition-dir'] || (options.user && base ? path.join(base, 'users', options.user, 'lifelog/nutrition') : null);
-  if (!directory) throw new Error('--nutrition-dir, or --user with DAYLIGHT_BASE_PATH set, is required');
+  if (!directory) throw new Error('--nutrition-dir, or --user with DAYSIDE_BASE_PATH set, is required');
   const defaultManifest = base ? path.join(base, 'household/apps/health/icon-manifest.yml') : null;
   const manifestPath = options.manifest || (defaultManifest && fileExists(defaultManifest) ? defaultManifest : null);
   if (options.apply) {

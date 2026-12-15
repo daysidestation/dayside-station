@@ -6,7 +6,7 @@ import React, {
   useContext,
   useMemo,
 } from "react";
-import { DaylightMediaPath, ContentDisplayUrl } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideMediaPath, ContentDisplayUrl } from "../../../../../frontend/src/lib/api.mjs";
 import MenuNavigationContext from "../../../../../__capabilities/screen-host/browser/menu-context.mjs";
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 import { packLayout } from "./arcadePacker.js";
@@ -100,7 +100,7 @@ export function ArcadeSelector({
     let image = item.image;
 
     if (image && (image.startsWith("/media/img/") || image.startsWith("media/img/"))) {
-      image = DaylightMediaPath(image);
+      image = DaysideMediaPath(image);
     }
 
     if (!image && (itemContentId || plex)) {

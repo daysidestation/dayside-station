@@ -5,7 +5,7 @@ signal. Its smart plug reports **on**, but the plug's power sensor drops to
 0 W. Usually the speaker restarts by itself within 5 to 15 s. Sometimes it gets
 stuck in a loop of failed restarts, and only cutting its power clears that.
 Home Assistant now detects this and power-cycles the plug. Each step is
-reported to DaylightStation so the episode shows up in the log store.
+reported to DaysideStation so the episode shows up in the log store.
 
 ## Who owns what
 
@@ -13,7 +13,7 @@ reported to DaylightStation so the episode shows up in the log store.
 |---|---|---|
 | Detection + power cycle | HA `automation.garage_speaker_plug_enforcement` (`_includes/automations/garage_speaker_plug_enforcement.yaml`) | The **only** writer for `switch.garage_speaker_plug`. Its usual job is to keep the plug matched to TV power. The recovery is one more branch inside it. Do not add a second automation that writes to this plug: a burst of commands made the plug drop out on 2026-08-18. |
 | Cycle ledger | HA `input_datetime.garage_speaker_cycle_last` / `_prev` | The times of the last two power cycles. They enforce the cap and survive an HA restart. |
-| Report relay | HA `rest_command.daylight_station_garage_speaker_event` | POSTs `{ report }` to DaylightStation. Every call site sets `continue_on_error`, so a failed report never stops a recovery. |
+| Report relay | HA `rest_command.dayside_station_garage_speaker_event` | POSTs `{ report }` to DaysideStation. Every call site sets `continue_on_error`, so a failed report never stops a recovery. |
 | Event endpoint | `POST /api/v1/fitness/garage-speaker/events` (`__app_modules/wellness/fitness/server/api/fitness.mjs`) | Validates the report. Returns 202, or 400 for an unknown event or reason. |
 | Vocabulary | `server/domain/services/garageSpeakerHealth.mjs` | A closed set of events with their log levels. Normalizes HA's string numbers, and turns `unavailable` into `null`. |
 | Logging + push | `server/application/services/GarageSpeakerHealthService.mjs` | Logs `fitness.garage_speaker.<event>` and attaches the live fitness `sessionId` if there is one. On `gave_up` it pushes the head of household. |

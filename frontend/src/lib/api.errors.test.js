@@ -1,9 +1,9 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 // What a failed call throws. A proxy that answers 502 while the backend
 // restarts sends an HTML page; that page used to become the error message
 // every ErrorState printed.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { DaylightAPI, daylightApiResponse } from './api.mjs';
+import { DaysideAPI, daysideApiResponse } from './api.mjs';
 
 const response = ({ status = 200, statusText = 'OK', body = '', json } = {}) => ({
   ok: status >= 200 && status < 300,
@@ -16,11 +16,11 @@ const response = ({ status = 200, statusText = 'OK', body = '', json } = {}) => 
 
 const NGINX_502 = '<html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body>\r\n<center><h1>502 Bad Gateway</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>';
 
-describe('DaylightAPI failures', () => {
+describe('DaysideAPI failures', () => {
   let fetchMock;
   beforeEach(() => { fetchMock = vi.fn(); vi.stubGlobal('fetch', fetchMock); });
   afterEach(() => { vi.unstubAllGlobals(); });
-  const failure = async () => DaylightAPI('api/v1/health/day?date=2026-09-25').then(() => null, err => err);
+  const failure = async () => DaysideAPI('api/v1/health/day?date=2026-09-25').then(() => null, err => err);
 
   it('a proxy 502 page is transient and never lands in the message', async () => {
     fetchMock.mockResolvedValue(response({ status: 502, statusText: 'Bad Gateway', body: NGINX_502 }));
@@ -69,10 +69,10 @@ describe('DaylightAPI failures', () => {
 
   it('refuses invalid request bodies before fetch without claiming a transient failure', async () => {
     const data = { value: 1n };
-    const error = await DaylightAPI('api/v1/example', data, 'POST').catch(err => err);
+    const error = await DaysideAPI('api/v1/example', data, 'POST').catch(err => err);
     expect(error).toBeInstanceOf(TypeError);
     expect(error.transient).toBeUndefined();
-    await expect(daylightApiResponse('api/v1/example', { method: 'POST', data })).rejects.toThrow();
+    await expect(daysideApiResponse('api/v1/example', { method: 'POST', data })).rejects.toThrow();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -80,10 +80,10 @@ describe('DaylightAPI failures', () => {
     vi.stubGlobal('localStorage', { getItem() { throw new DOMException('Denied', 'SecurityError'); } });
     const reply = response({ status: 409 });
     fetchMock.mockResolvedValue(reply);
-    expect(await daylightApiResponse('/api/v1/example')).toBe(reply);
+    expect(await daysideApiResponse('/api/v1/example')).toBe(reply);
     const { headers } = fetchMock.mock.calls[0][1];
     expect(headers.Authorization).toBeUndefined();
-    expect(headers['X-Daylight-Device']).toBeTruthy();
+    expect(headers['X-Dayside-Device']).toBeTruthy();
   });
 
   it('a dropped connection is transient', async () => {
@@ -112,7 +112,7 @@ describe('DaylightAPI failures', () => {
     const reply = new Response(body, { status });
     fetchMock.mockResolvedValue(reply);
 
-    const request = DaylightAPI('api/v1/example', {}, 'GET', { signal });
+    const request = DaysideAPI('api/v1/example', {}, 'GET', { signal });
     const canceled = expect(request).rejects.toBe(abort);
     await expect.poll(() => reply.bodyUsed).toBe(true);
     controller.abort(abort);

@@ -1,0 +1,54 @@
+# Household pushes on the phone, without Firebase: one WebSocket to the backend's bus
+# (/ws), kept open by a foreground service while push.background is on. The phone says
+# push.hello with its inbox token every push.helloSec seconds in the foreground and every
+# push.helloBackgroundSec seconds in the background; the backend sends push.notification,
+# push.cancel and push.dismiss on the same socket, and counts a notification delivered
+# only when the phone answers push.ack after showing it. With the link down, Home
+# Assistant shows the push instead. Nothing here can approve anything: the inbox token
+# only says which phone is asking.
+#
+# Each push asks for an attention level (passive, heads-up, wake, full-screen) and may name
+# a vibration from a closed catalog. AttentionRenderer lowers it to push.attentionMax, to
+# heads-up without the full-screen grant or under Do Not Disturb (critical excepted), and
+# the ack says what was shown and why. A full-screen push opens the shell's
+# AttentionActivity over the lock screen.
+#
+# Battery: BatteryWatch holds the link to push.budget.* (wake-ups an hour, wake-lock and
+# CPU minutes a day, from SystemHealthManager and the app's own counts). Over budget two
+# samples running turns economy on: the background hello every 15 min with economy: true,
+# and wake or full-screen shown as heads-up (ack reason economy) unless critical or an
+# approval. The home's Battery row reads it from the port push-battery.
+entry: dev.daysidestation.dayside.cap.pushreceiver.PushReceiverCapability
+permissions:
+  - android.permission.VIBRATE
+  # The link's foreground service, and its start after a reboot or an update.
+  - android.permission.FOREGROUND_SERVICE
+  - android.permission.RECEIVE_BOOT_COMPLETED
+# Grants given in Settings. The notifications capability's PermissionDoctor checks each at
+# start and when the app comes to the front, and posts "Allow <label>" for a missing one.
+specialPermissions:
+  - id: notifications
+    check: postNotifications
+    label: "Notifications"
+    why: "Show household notifications on this phone. Without it they arrive through Home Assistant only."
+    uses: "Shows the household's notifications and approval requests on this phone."
+    sendsTo: "Your home server: that each one was shown, and whether Do Not Disturb or notifications are off."
+  - id: full-screen
+    permission: android.permission.USE_FULL_SCREEN_INTENT
+    check: fullScreenIntent
+    label: "Full-screen alerts"
+    why: "Show approval requests and alarms over the lock screen, like an incoming call."
+    uses: "Shows approval requests and alarms over the lock screen, like an incoming call."
+    sendsTo: "Stays on this phone."
+  - id: battery
+    check: batteryUnrestricted
+    label: "Unrestricted battery"
+    why: "Keep the link to home open while the screen is off, so notifications arrive in time."
+    uses: "Keeps the link to your home server open while the screen is off, so notifications arrive on time."
+    sendsTo: "Stays on this phone."
+# Pushes are shown beside the app's own notices, and the doctor that asks for the grants
+# they need is the notifications capability's.
+requires:
+  - notifications
+startsAfter:
+  - notifications

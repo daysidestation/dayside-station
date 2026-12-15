@@ -25,9 +25,9 @@ scanner.py (systemd service)
        ▼
 Mosquitto (mqtt://localhost:1883)
        │
-       │  topic: daylight/scanner/barcode
+       │  topic: dayside/scanner/barcode
        ▼
-DaylightStation backend
+DaysideStation backend
        │  MQTTSensorAdapter / EventBus subscriber
        ▼
 Action handler (content playback, UPC lookup, etc.)
@@ -45,14 +45,14 @@ Action handler (content playback, UPC lookup, etc.)
 | `SCANNER_DEVICE_NAME` | `Symbol` | Substring to match against device names when auto-detecting. |
 | `MQTT_HOST` | `localhost` | MQTT broker hostname. |
 | `MQTT_PORT` | `1883` | MQTT broker port. |
-| `MQTT_TOPIC` | `daylight/scanner/barcode` | Topic to publish scans to. |
+| `MQTT_TOPIC` | `dayside/scanner/barcode` | Topic to publish scans to. |
 | `LOG_LEVEL` | `INFO` | Python log level (`DEBUG`, `INFO`, `WARNING`, `ERROR`). |
 
 ---
 
 ## MQTT Message Format
 
-**Topic:** `daylight/scanner/barcode`
+**Topic:** `dayside/scanner/barcode`
 
 ```json
 {
@@ -110,7 +110,7 @@ ls -la /dev/input/by-id/ | grep -i symbol
 
 ```bash
 # Subscribe to scanner topic (in another terminal)
-mosquitto_sub -h localhost -t 'daylight/scanner/barcode'
+mosquitto_sub -h localhost -t 'dayside/scanner/barcode'
 
 # Scan a barcode — should appear as JSON
 ```

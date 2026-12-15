@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Anchor, Badge, Button, Group, Menu, Popover, Text, Tooltip } from '@mantine/core';
-import { DaylightAPI } from '../../../lib/api.mjs';
+import { DaysideAPI } from '../../../lib/api.mjs';
 import { createAppLogger } from '../../../lib/ui/index.js';
 import { BleepLevelPanel, playTestBleep } from './BleepLevelPanel.jsx';
 import { BLEEP_LEVEL_DEFAULT } from '../../../../../shared/contracts/content-filter/filterSettings.mjs';
@@ -89,7 +89,7 @@ export function ReviewHeader({ ratingKey, data, stage = 'review', roughFiltered,
     setPending(true);
     logger.info('review.header.action', { ratingKey, action });
     setError(null);
-    try { await DaylightAPI(path, body, 'POST'); onChanged(); } catch (err) {
+    try { await DaysideAPI(path, body, 'POST'); onChanged(); } catch (err) {
       logger.warn('review.header.action_failed', { ratingKey, action, error: err.message });
       setError(err.message || `${action === 'stop' ? 'Stop' : 'That'} did not work.`);
     } finally { setPending(false); setConfirmStop(false); setConfirmWhole(false); }

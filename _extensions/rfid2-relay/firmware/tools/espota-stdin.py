@@ -13,7 +13,7 @@ def main():
     if not password:
         print('empty OTA password', file=sys.stderr)
         return 2
-    spec = importlib.util.spec_from_file_location('daylight_espota', uploader)
+    spec = importlib.util.spec_from_file_location('dayside_espota', uploader)
     if spec is None or spec.loader is None:
         print('espota uploader unavailable', file=sys.stderr)
         return 2

@@ -25,8 +25,8 @@ vi.mock('../../../../../frontend/src/lib/logging/singleton.js', () => ({
   getChildLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
 }));
 vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(async () => ({})),
-  DaylightAPIText: vi.fn(async () => ''),
+  DaysideAPI: vi.fn(async () => ({})),
+  DaysideAPIText: vi.fn(async () => ''),
 }));
 vi.mock('./useFlashcardGame.js', () => ({
   useFlashcardGame: () => ({

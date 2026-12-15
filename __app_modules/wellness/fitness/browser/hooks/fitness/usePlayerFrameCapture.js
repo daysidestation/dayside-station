@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { DaylightAPI } from '@/lib/api.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
 import getLogger from '@/lib/logging/Logger.js';
 
 let _logger;
@@ -64,7 +64,7 @@ export default function usePlayerFrameCapture({ sessionId, intervalMs = 1000, en
           canvas.toBlob((b) => (b ? res(b) : rej(new Error('toBlob-failed'))), 'image/jpeg', 0.85));
         const imageBase64 = await blobToDataUrl(blob);
         const timestamp = Date.now();
-        await DaylightAPI('api/v1/fitness/save_screenshot', {
+        await DaysideAPI('api/v1/fitness/save_screenshot', {
           sessionId,
           imageBase64,
           mimeType: 'image/jpeg',

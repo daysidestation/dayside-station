@@ -12,11 +12,11 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-// The live-session claim on the start path calls DaylightAPI. Unmocked it
+// The live-session claim on the start path calls DaysideAPI. Unmocked it
 // reaches for the fictional test-page origin, and the rejection adds an
 // unpredictable number of async turns before the session id appears. `{}` is
 // the "no authority answer" shape, which falls through to a normal fresh start.
-vi.mock("../../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: vi.fn().mockResolvedValue({}) }));
+vi.mock("../../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: vi.fn().mockResolvedValue({}) }));
 
 import { FitnessSession } from "./FitnessSession.js";
 

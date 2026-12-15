@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 import { callReducer, initialCallState, isAttemptActive } from "./callMachine.js";
 import { useCallSignaling } from "./useCallSignaling.js";
@@ -74,7 +74,7 @@ export function useCallController({ peer, mediaStatus, retryLocalMedia, remoteVi
   }, [clearWork]);
 
   const releaseLease = useCallback((callId, reason) => {
-    const pending = DaylightAPI(`api/v1/homeline/calls/${callId}/end`, { reason }, 'POST', {
+    const pending = DaysideAPI(`api/v1/homeline/calls/${callId}/end`, { reason }, 'POST', {
       keepalive: true, signal: AbortSignal.timeout(FINISH_TIMEOUT_MS),
     })
       .catch(error => loggerRef.current.warn('call.end.failed', { callId, reason: error.message }))
@@ -94,8 +94,8 @@ export function useCallController({ peer, mediaStatus, retryLocalMedia, remoteVi
         if (pendingReleaseRef.current) await pendingReleaseRef.current;
         if (reservation.cancelled) return;
         let response;
-        if (state.callId) response = await DaylightAPI(`api/v1/homeline/calls/${state.callId}/resume`, {}, 'POST');
-        else response = await DaylightAPI('api/v1/homeline/calls', {
+        if (state.callId) response = await DaysideAPI(`api/v1/homeline/calls/${state.callId}/resume`, {}, 'POST');
+        else response = await DaysideAPI('api/v1/homeline/calls', {
           deviceId: state.target.id, attemptId, phonePeerId: randomId('phone'),
         }, 'POST');
         if (reservation.cancelled || !isAttemptActive(stateRef.current, attemptId)) {
@@ -174,8 +174,8 @@ export function useCallController({ peer, mediaStatus, retryLocalMedia, remoteVi
       try {
         const recovery = state.reason === 'soft_recovery' ? 'soft' : state.reason === 'hard_recovery' ? 'hard' : null;
         const result = recovery
-          ? await DaylightAPI(`api/v1/homeline/calls/${state.callId}/recover`, { level: recovery }, 'POST', { signal: controller.signal })
-          : await DaylightAPI(`api/v1/homeline/calls/${state.callId}/wake`, {}, 'POST', { signal: controller.signal });
+          ? await DaysideAPI(`api/v1/homeline/calls/${state.callId}/recover`, { level: recovery }, 'POST', { signal: controller.signal })
+          : await DaysideAPI(`api/v1/homeline/calls/${state.callId}/wake`, {}, 'POST', { signal: controller.signal });
         if (isAttemptActive(stateRef.current, attemptId)) dispatch({ type: 'WAKE_OK', attemptId, coldWake: result.coldWake });
       } catch (error) {
         if (!controller.signal.aborted && isAttemptActive(stateRef.current, attemptId)) {

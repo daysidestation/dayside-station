@@ -1,5 +1,5 @@
 /**
- * The features a client advertises in `X-Daylight-Share-Features` (a comma list). One parser for every route that
+ * The features a client advertises in `X-Dayside-Share-Features` (a comma list). One parser for every route that
  * reads them: lower-cased, each a short slug, at most 8; anything else is dropped.
  */
 export function parseClientFeatures(header) {

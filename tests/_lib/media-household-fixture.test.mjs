@@ -53,7 +53,7 @@ describe('seed tokens', () => {
 describe('seeded household (real services over a temp data dir)', () => {
   it('cleans its temporary directory up and never uses the household data volume', () => {
     const f = make();
-    expect(f.dataDir).toMatch(/daylight-media-household-/);
+    expect(f.dataDir).toMatch(/dayside-media-household-/);
     expect(fs.existsSync(f.dataDir)).toBe(true);
     f.cleanup();
     expect(fs.existsSync(f.dataDir)).toBe(false);

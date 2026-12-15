@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import getLogger from '../../../lib/logging/Logger.js';
-import { DaylightAPI } from '../../../lib/api.mjs';
+import { DaysideAPI } from '../../../lib/api.mjs';
 import { previewStore } from '../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs';
 import { chooseReviewPlayback } from './reviewPlayback.js';
 
@@ -23,7 +23,7 @@ const PENDING = { mode: 'pending', reason: null, startSeconds: null };
  * direct file or uncapped remux fails.
  * @returns {{mode:'pending'|'direct'|'stream'|'transcode', reason:string|null, startSeconds:number|null, fallBack:(failure:object)=>void}}
  */
-export function useReviewPlayback(ratingKey, { api = DaylightAPI, probe = defaultProbe, timeoutMs = 3000 } = {}) {
+export function useReviewPlayback(ratingKey, { api = DaysideAPI, probe = defaultProbe, timeoutMs = 3000 } = {}) {
   const rk = String(ratingKey ?? '').replace(/\D/g, '');
   const [state, setState] = useState(PENDING);
   const stateRef = useRef(state);

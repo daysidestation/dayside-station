@@ -75,7 +75,7 @@ const VERDICTS = {
 /** The kiosk's MIDI input is the tablet app's page bridge; without it the board never mounts. */
 async function stubPianoBridge(page) {
   await page.addInitScript(() => {
-    window.daylight = { deviceId: 'piano', piano: { subscribe: () => () => {}, send: () => true } };
+    window.dayside = { deviceId: 'piano', piano: { subscribe: () => () => {}, send: () => true } };
   });
 }
 

@@ -1,7 +1,7 @@
 import React, { useRef, useState, useCallback, useMemo, useEffect } from 'react';
 import { useFitnessSelector } from "../../context/FitnessContext.jsx";
 import { Webcam as FitnessWebcam } from "../../components/FitnessWebcam.jsx";
-import { getDaylightLogger } from '@/lib/logging/singleton.js';
+import { getDaysideLogger } from '@/lib/logging/singleton.js';
 import { heapSnapshotFields, reportMemoryMonitoringAvailability } from '@/lib/perf/memoryProbe.js';
 import "../FitnessSidebar.scss";
 
@@ -20,7 +20,7 @@ const FitnessVideo = ({ minimal = false }) => {
 
   // TELEMETRY: Mount and lifecycle tracking
   useEffect(() => {
-    const logger = getDaylightLogger();
+    const logger = getDaysideLogger();
     const componentId = componentIdRef.current;
     
     logger.info('fitness.video.mounted', { 
@@ -95,7 +95,7 @@ const FitnessVideo = ({ minimal = false }) => {
   const videoConstraints = useMemo(() => ({ width: { ideal: 1280 }, height: { ideal: 720 } }), []);
 
   const handleStreamReady = useCallback(() => {
-    const logger = getDaylightLogger();
+    const logger = getDaysideLogger();
     streamStartTimeRef.current = Date.now();
     const timeSinceMount = Date.now() - mountTimeRef.current;
     
@@ -113,7 +113,7 @@ const FitnessVideo = ({ minimal = false }) => {
   }, []);
 
   const handleError = useCallback((err) => {
-    const logger = getDaylightLogger();
+    const logger = getDaysideLogger();
     errorCountRef.current++;
     const timeSinceMount = Date.now() - mountTimeRef.current;
     const timeSinceStream = streamStartTimeRef.current ? Date.now() - streamStartTimeRef.current : null;

@@ -355,7 +355,7 @@ Under each header, one line per fact. Use • for bullets. Keep each bullet SHOR
 - Times inline: "• 5:33a P90X3 Dynamix, 31min ❤️84avg"
 - Locations: "• 8:22a 📍 King Street Station"
 - Music: "• 🎵 Dashboard Confessional, Jimmy Eat World" (just artists, not every track)
-- Code: ONE bullet under 📌 Other, no time: "• 💻 Projects moved: DaylightStation (school panel, chord staff), BookofMormonOnline (ops rollback)". Never give code a time or a time range, and never place it in a time-of-day section.
+- Code: ONE bullet under 📌 Other, no time: "• 💻 Projects moved: DaysideStation (school panel, chord staff), BookofMormonOnline (ops rollback)". Never give code a time or a time range, and never place it in a time-of-day section.
 - Email sent: summarize what YOU said, not the subject line. "• 2:15p ✉️ Emailed Darwin — chapel cleaning Saturday" not "Sent 1 email to Darwin Powell: 'Re: Reminder...'"
 - Email received: only mention if notable/personal/actionable. Skip newsletters/spam/receipts.
 - Weight: "• ⚖️ 169.8 lbs (+0.5 7d)"

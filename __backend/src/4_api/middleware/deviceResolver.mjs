@@ -17,7 +17,7 @@
  *
  *   req.deviceId        the value, or null
  *   req.deviceIdSource  where it came from —
- *     'header'      the client sent X-Daylight-Device; `deviceId` is that value
+ *     'header'      the client sent X-Dayside-Device; `deviceId` is that value
  *     'user-agent'  it did not; `deviceId` is the User-Agent string, which
  *                   already separates Shield WebView from tablet Chromium from
  *                   garage Firefox at zero cost. Coarser than a device id: two
@@ -52,7 +52,7 @@ function normalize(raw) {
  */
 export function deviceResolver() {
   return (req, _res, next) => {
-    const declared = normalize(req.headers?.['x-daylight-device']);
+    const declared = normalize(req.headers?.['x-dayside-device']);
     if (declared) {
       req.deviceId = declared;
       req.deviceIdSource = 'header';

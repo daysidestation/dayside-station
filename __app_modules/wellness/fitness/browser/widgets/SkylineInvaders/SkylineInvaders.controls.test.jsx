@@ -13,7 +13,7 @@ const h = vi.hoisted(() => ({
 vi.mock('../../context/FitnessContext.jsx', () => ({ useFitnessContext: () => h.ctx }));
 vi.mock('@/lib/logging/Logger.js', () => ({ default: () => ({ child: () => h.log }) }));
 vi.mock('@/lib/kioskEnv.js', () => ({ isLocalDevHost: () => true, isKioskEnv: () => false }));
-vi.mock('@/lib/api.mjs', () => ({ DaylightAPI: vi.fn(async () => ({ items: [] })), DaylightMediaPath: (path) => path, DaylightImagePath: (path) => path }));
+vi.mock('@/lib/api.mjs', () => ({ DaysideAPI: vi.fn(async () => ({ items: [] })), DaysideMediaPath: (path) => path, DaysideImagePath: (path) => path }));
 vi.mock('../../identity/useIdentity.js', () => ({
   useIdentity: () => ({ registerAdmin: vi.fn(async () => ({ matched: false })), clearUnlock: vi.fn(), unlockState: 'idle', unlockedUser: null }),
 }));

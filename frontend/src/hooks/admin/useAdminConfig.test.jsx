@@ -7,7 +7,7 @@ import AdminSessionBoundary from '../../modules/Admin/shared/AdminSessionBoundar
 
 const { apiState } = vi.hoisted(() => ({ apiState: { calls: [], respond: null } }));
 vi.mock('../../lib/api.mjs', () => ({
-  DaylightAPI: (...args) => {
+  DaysideAPI: (...args) => {
     apiState.calls.push(args);
     return apiState.respond(...args);
   },

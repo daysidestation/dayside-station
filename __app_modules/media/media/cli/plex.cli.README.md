@@ -252,11 +252,11 @@ The CLI is self-contained (no app server bootstrap):
 1. **Token:** `PLEX_TOKEN`, else `token:` from `household/auth/plex.yml` in the
    data tree.
 2. **Host:** `PLEX_HOST` (a base URL), else the `plex:` map in
-   `system/config/services.yml`, keyed by `DAYLIGHT_ENV`, then the machine's
+   `system/config/services.yml`, keyed by `DAYSIDE_ENV`, then the machine's
    hostname, then the fallback entries.
 
-The data tree is `DAYLIGHT_DATA_PATH`, else `$DAYLIGHT_BASE_PATH/data`
-(`DAYLIGHT_BASE_PATH` may come from the repo `.env`). If neither file is found
+The data tree is `DAYSIDE_DATA_PATH`, else `$DAYSIDE_BASE_PATH/data`
+(`DAYSIDE_BASE_PATH` may come from the repo `.env`). If neither file is found
 locally, the CLI tries reading it from the app container with `docker exec`.
 Setting both `PLEX_TOKEN` and `PLEX_HOST` skips all file lookups.
 

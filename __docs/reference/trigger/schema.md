@@ -257,7 +257,7 @@ A final answer is kept for two minutes per `tapId`: the phone retries once with 
 1. Tap the new sticker with the phone. Its UID is not in any binding, so home writes a placeholder to `bindings/nfc/unsorted.yml` (`scanned_at:`), the phone shows "New sticker noted", and `notify_unknown` pushes "New tag tapped" with an **Add note** reply.
 2. Name it with the reply (it writes `note:` on the placeholder), or read the UID from `unsorted.yml` or from the `trigger.fired` log line (`location: phone`, `error: trigger-not-registered`, `value`).
 3. Move the entry into `bindings/nfc/stickers.yml` with its fields. The next tap re-reads the files and fires it; the stub in `unsorted.yml` is swept.
-4. Write the sticker's two NDEF records (any NFC writer app): a URI record `daylight://tap` and an Android Application Record for the phone's package. Android then opens the app instead of "New tag collected". The UID stays the binding key; the records only route the tap. A blank sticker is read through the NfcA + MIFARE Ultralight tech filter.
+4. Write the sticker's two NDEF records (any NFC writer app): a URI record `dayside://tap` and an Android Application Record for the phone's package. Android then opens the app instead of "New tag collected". The UID stays the binding key; the records only route the tap. A blank sticker is read through the NfcA + MIFARE Ultralight tech filter.
 
 ---
 

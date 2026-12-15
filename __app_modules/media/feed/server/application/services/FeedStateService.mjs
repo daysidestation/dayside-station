@@ -445,7 +445,7 @@ export class FeedStateService {
       if (MODES.has(mode)) checkpoints[mode] = normalizeCheckpoint(checkpoint, { preserveVisitedAt: true, nowIso: this.#nowIso() });
     }
     return {
-      format: 'daylight.feed-export/v1',
+      format: 'dayside.feed-export/v1',
       exportedAt: this.#nowIso(),
       preferences: normalizePreferences(data.preferences),
       sourcePreferences: normalizeSourcePreferences(data.sourcePreferences),
@@ -457,7 +457,7 @@ export class FeedStateService {
   }
 
   async importData(username, payload) {
-    if (payload?.format !== 'daylight.feed-export/v1') throw new Error('Unsupported feed export format');
+    if (payload?.format !== 'dayside.feed-export/v1') throw new Error('Unsupported feed export format');
     validateImportLimits(payload);
     const states = Array.isArray(payload.states) ? payload.states : [];
     const annotations = Array.isArray(payload.annotations) ? payload.annotations : [];

@@ -43,7 +43,7 @@
         "signedAt": "2026-12-08T10:15:30-08:00"
       },
       "digest": "RBNvo1WzZ4oRRq0W9-hknpT7T8If536DEMBg9hyq_4o",
-      "statement": "daylight-proof/v1\nphone\ndevice-20261208-a1\npush:hello\nc-Q2hhbGxlbmdlMQ\nRBNvo1WzZ4oRRq0W9-hknpT7T8If536DEMBg9hyq_4o\nn9Xq2Lr8vT0aYbC3dE4fG5hI6jK7lM8nO9pQ0rS1tU2\n2026-12-08T10:15:30-08:00"
+      "statement": "dayside-proof/v1\nphone\ndevice-20261208-a1\npush:hello\nc-Q2hhbGxlbmdlMQ\nRBNvo1WzZ4oRRq0W9-hknpT7T8If536DEMBg9hyq_4o\nn9Xq2Lr8vT0aYbC3dE4fG5hI6jK7lM8nO9pQ0rS1tU2\n2026-12-08T10:15:30-08:00"
     },
     {
       "name": "nfc tap",
@@ -57,7 +57,7 @@
         "signedAt": "2026-12-08T18:30:01Z"
       },
       "digest": "RBNvo1WzZ4oRRq0W9-hknpT7T8If536DEMBg9hyq_4o",
-      "statement": "daylight-proof/v1\nphone\nbiometric-20261208-b2\nnfc:tap\n3f2c1a9e-5b7d-4e2f-8a1c-0d9e8f7a6b5c\nRBNvo1WzZ4oRRq0W9-hknpT7T8If536DEMBg9hyq_4o\nAAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\n2026-12-08T18:30:01Z"
+      "statement": "dayside-proof/v1\nphone\nbiometric-20261208-b2\nnfc:tap\n3f2c1a9e-5b7d-4e2f-8a1c-0d9e8f7a6b5c\nRBNvo1WzZ4oRRq0W9-hknpT7T8If536DEMBg9hyq_4o\nAAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\n2026-12-08T18:30:01Z"
     },
     {
       "name": "approval with terms and an escaped message",
@@ -83,7 +83,7 @@
         "signedAt": "2026-12-08T10:15:30.123-08:00"
       },
       "digest": "bT-wuyYz-7C15UBljAk11wQ8ZSWM3zljl30j19tAFE8",
-      "statement": "daylight-proof/v1\nphone\nbiometric-20261208-b2\napproval:decide\nreq-42\nbT-wuyYz-7C15UBljAk11wQ8ZSWM3zljl30j19tAFE8\n_-_-AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-_-\n2026-12-08T10:15:30.123-08:00"
+      "statement": "dayside-proof/v1\nphone\nbiometric-20261208-b2\napproval:decide\nreq-42\nbT-wuyYz-7C15UBljAk11wQ8ZSWM3zljl30j19tAFE8\n_-_-AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-_-\n2026-12-08T10:15:30.123-08:00"
     },
     {
       "name": "notification press without terms",
@@ -100,13 +100,13 @@
         "signedAt": "2026-12-08T23:59:59+05:30"
       },
       "digest": "ArhubCHqtsa3J0uA9g4t9xscI1yo87tZJZJ8WEizEFE",
-      "statement": "daylight-proof/v1\ngametab\ndevice-20261208-c3\nnotification:press\nn-7d3e\nArhubCHqtsa3J0uA9g4t9xscI1yo87tZJZJ8WEizEFE\nzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\n2026-12-08T23:59:59+05:30"
+      "statement": "dayside-proof/v1\ngametab\ndevice-20261208-c3\nnotification:press\nn-7d3e\nArhubCHqtsa3J0uA9g4t9xscI1yo87tZJZJ8WEizEFE\nzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\n2026-12-08T23:59:59+05:30"
     }
   ],
   "signature": {
     "about": "A test-only key made for this fixture: the public key and one signature over cases[0].statement. Both sides verify it.",
-    "publicKeySpki": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEn2CI5bq2nQjWy-AdjAX9j5Wdi34QPj0xs1kNTPakug0VaGiAfp-vrhc_gxmt-Osrw3cXpBnbclq7ahGrgEOa_w",
+    "publicKeySpki": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEGM8b4HlFgi_moyHfQ0t05kOymvIFdnNh3Hq8l_bXlEVKqSWLk1OXQloeOg6lS2J-9jdPpON05pY17iVBtSAH7g",
     "statementOf": 0,
-    "signature": "MEQCIGtgn44Ip3r1VlobCO61SD0GvHVEf1ftVjFvAKirQLFXAiBw76eJGDh9Twy4TrTSbq3uDS_lscItLvNn2hh6VbUgdA"
+    "signature": "MEQCIBR5ugCUYvLEortX-LNn294CWLPZ-RpyaaPQssNtjlU5AiAGKwcuEVzQwZUTBU5f-JTkvXBBp0hc4mQgpFzcozymmA"
   }
 }

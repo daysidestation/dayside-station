@@ -38,7 +38,7 @@ describe('POST /api/v1/client-log', () => {
     const router = createClientLogRouter({ ingest: (payload, meta) => calls.push({ payload, meta }), logger: quiet });
     await serve(router, async (post) => {
       const res = await post({ source: 'android', events: [tap(), null, { event: 7 }, 'x', tap('np.next')] },
-        { 'X-Daylight-Device': 'fleet:phone', 'User-Agent': 'daylight-test' });
+        { 'X-Dayside-Device': 'fleet:phone', 'User-Agent': 'dayside-test' });
       expect(res.status).toBe(202);
       expect(await res.json()).toEqual({ accepted: 2, dropped: 3 });
     });
@@ -46,7 +46,7 @@ describe('POST /api/v1/client-log', () => {
     const [first] = calls[0].payload.events;
     expect(first.context).toMatchObject({ source: 'android', app: 'phone', component: 'now-playing', deviceId: 'phone', device: 'fleet:phone' });
     expect(first.data.control).toBe('np.play');
-    expect(calls[0].meta.userAgent).toBe('daylight-test');
+    expect(calls[0].meta.userAgent).toBe('dayside-test');
   });
 
   it('defaults the source to android and refuses a source that is not a slug', async () => {
@@ -89,7 +89,7 @@ describe('client-log through the real ingestion', () => {
   it('lands in the dispatcher as source android with the client fields intact', async () => {
     const router = createClientLogRouter({ ingest: ingestFrontendLogs, logger: quiet });
     await serve(router, async (post) => {
-      const res = await post({ source: 'android', events: [tap('np.lyrics')] }, { 'X-Daylight-Device': 'fleet:phone' });
+      const res = await post({ source: 'android', events: [tap('np.lyrics')] }, { 'X-Dayside-Device': 'fleet:phone' });
       expect(res.status).toBe(202);
     });
     const stored = sent.find((e) => e.event === 'ui.tap');
@@ -104,14 +104,14 @@ describe('client-log through the real ingestion', () => {
       const res = await post({ source: 'macos', events: [{
         event: 'capture.accepted', level: 'info', ts: '2026-12-03T18:30:00.123Z',
         data: { kind: 'meal', input_id: 'test-input' },
-        context: { app: 'daylight-desktop', component: 'capture', sessionLog: true },
+        context: { app: 'dayside-desktop', component: 'capture', sessionLog: true },
       }] });
       expect(res.status).toBe(202);
       expect(await res.json()).toEqual({ accepted: 1, dropped: 0 });
     });
     const stored = sent.find((event) => event.event === 'capture.accepted');
     expect(stored.context).toMatchObject({
-      source: 'macos', app: 'daylight-desktop', component: 'capture', sessionLog: true,
+      source: 'macos', app: 'dayside-desktop', component: 'capture', sessionLog: true,
     });
     expect(stored.data).toMatchObject({ kind: 'meal', input_id: 'test-input' });
   });

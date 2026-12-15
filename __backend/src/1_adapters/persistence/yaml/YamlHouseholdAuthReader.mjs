@@ -23,7 +23,7 @@ export class YamlHouseholdAuthReader {
     this.#configService = configService;
   }
 
-  /** @param {string} ref credential name (e.g. "daylight-android") */
+  /** @param {string} ref credential name (e.g. "dayside-android") */
   read(ref) {
     if (!SAFE_REF.test(String(ref))) return null;
     try {

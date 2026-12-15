@@ -25,9 +25,9 @@ the LAN.
 
 | Unit | Does |
 |------|------|
-| `daylight-joplin.service` | `joplin --profile ~/.config/joplin-headless server start` (Data API), `Restart=always` |
-| `daylight-joplin-forward.service` | the forwarder (`LISTEN_HOST`, `LISTEN_PORT`, `TARGET_PORT` env), `Restart=always` |
-| `daylight-joplin-sync.timer` → `daylight-joplin-sync.service` | `joplin --profile … sync` every 5 minutes (oneshot) |
+| `dayside-joplin.service` | `joplin --profile ~/.config/joplin-headless server start` (Data API), `Restart=always` |
+| `dayside-joplin-forward.service` | the forwarder (`LISTEN_HOST`, `LISTEN_PORT`, `TARGET_PORT` env), `Restart=always` |
+| `dayside-joplin-sync.timer` → `dayside-joplin-sync.service` | `joplin --profile … sync` every 5 minutes (oneshot) |
 
 `server start` does not sync on its own: in command mode the CLI never
 starts Joplin's recurrent sync, so the timer handles syncing. A sync and the
@@ -42,10 +42,10 @@ start at the account's first login.
 ## Everyday commands
 
 ```bash
-systemctl --user status daylight-joplin daylight-joplin-forward daylight-joplin-sync.timer
-systemctl --user restart daylight-joplin daylight-joplin-forward
-systemctl --user start daylight-joplin-sync.service      # sync now
-journalctl --user -u daylight-joplin-sync --since -1h
+systemctl --user status dayside-joplin dayside-joplin-forward dayside-joplin-sync.timer
+systemctl --user restart dayside-joplin dayside-joplin-forward
+systemctl --user start dayside-joplin-sync.service      # sync now
+journalctl --user -u dayside-joplin-sync --since -1h
 
 # From inside the backend container: should print "JoplinClipperServer"
 sudo docker exec daylight-station sh -c \
@@ -63,7 +63,7 @@ sudo docker exec daylight-station sh -c \
    the profile, so keep the directory at mode 700.
 3. `joplin --profile … config api.port {joplin_api_port}`.
 4. Write the units above, then `systemctl --user daemon-reload && systemctl --user
-   enable --now daylight-joplin daylight-joplin-forward daylight-joplin-sync.timer`.
+   enable --now dayside-joplin dayside-joplin-forward dayside-joplin-sync.timer`.
 5. Write `data_api_url` and `data_api_token` into the auth file (see below)
    and restart or redeploy the backend. It reads the file at startup and logs
    `notes.config.loaded`.
@@ -72,10 +72,10 @@ sudo docker exec daylight-station sh -c \
 
 The token is `api.token` in `~/.config/joplin-headless/settings.json`.
 
-1. `systemctl --user stop daylight-joplin`
+1. `systemctl --user stop dayside-joplin`
 2. Set a new random value (any long hex string):
    `joplin --profile ~/.config/joplin-headless config api.token "$(openssl rand -hex 64)"`
-3. `systemctl --user start daylight-joplin`
+3. `systemctl --user start dayside-joplin`
 4. Write the new value into `data_api_token` in
    `data/household/auth/joplin.yml`. The file is root-owned on the data volume,
    so write it through the container with a small Node read-modify-write.

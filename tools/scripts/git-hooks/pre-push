@@ -13,7 +13,7 @@
 #      fullykiosk password`, or $SECRET_GUARD_FKB_PASSWORD_CMD) (plus its URL-encoded form, since docs embed it in curl URLs).
 #   2. Extra ERE patterns, one per line (# comments allowed), from the gitignored
 #      .claude/secret-patterns.local.txt
-#   3. Setup identifiers (same format) from $DAYLIGHT_BASE_PATH/.claude/instance-patterns.txt
+#   3. Setup identifiers (same format) from $DAYSIDE_BASE_PATH/.claude/instance-patterns.txt
 #
 # Scans only ADDED lines (^+) across the commits actually being pushed, so
 # context lines around pre-existing identifiers do not false-positive.
@@ -88,14 +88,14 @@ deny() {
 }
 
 # ------------------------------------------------------- 1) FKB password ----
-BASE=$(grep -E '^DAYLIGHT_BASE_PATH=' "$(local_file .env)" 2>/dev/null | cut -d= -f2- | tr -d '"')
+BASE=$(grep -E '^DAYSIDE_BASE_PATH=' "$(local_file .env)" 2>/dev/null | cut -d= -f2- | tr -d '"')
 # Asked of the secrets provider first (the credential may be encrypted or live in
 # Infisical). A checkout or build without the `get` command falls back to reading
 # the plain file; if neither yields a password the scan is skipped, loudly.
 if [ -n "${SECRET_GUARD_FKB_PASSWORD_CMD:-}" ]; then
   PW=$(sh -c "$SECRET_GUARD_FKB_PASSWORD_CMD" 2>/dev/null | head -n 1)
 else
-  PW=$(DAYLIGHT_BASE_PATH="$BASE" node "$HOOK_ROOT/tools/cli/secrets.cli.mjs" get household fullykiosk password 2>/dev/null | head -n 1)
+  PW=$(DAYSIDE_BASE_PATH="$BASE" node "$HOOK_ROOT/tools/cli/secrets.cli.mjs" get household fullykiosk password 2>/dev/null | head -n 1)
   if [ -z "$PW" ] && [ -n "$BASE" ] && [ -f "$BASE/data/household/auth/fullykiosk.yml" ]; then
     PW=$(grep -E '^password:' "$BASE/data/household/auth/fullykiosk.yml" | sed 's/^password:[[:space:]]*//; s/^"//; s/"$//; s/^'"'"'//; s/'"'"'$//')
   fi
@@ -150,7 +150,7 @@ while IFS= read -r pat; do
   [ -z "$pat" ] && continue
   case "$pat" in \#*) continue ;; esac
   if printf '%s' "$FILTERED" | grep -qiwE -- "$pat"; then
-    deny "added lines match household PII/instance pattern '$pat' (.claude/secret-patterns.local.txt or \$DAYLIGHT_BASE_PATH/.claude/instance-patterns.txt)."
+    deny "added lines match household PII/instance pattern '$pat' (.claude/secret-patterns.local.txt or \$DAYSIDE_BASE_PATH/.claude/instance-patterns.txt)."
   fi
 done <<EOF
 $(cat "$PAT_FILE" "$INST_FILE")

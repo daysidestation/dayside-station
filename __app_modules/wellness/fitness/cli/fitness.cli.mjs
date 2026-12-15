@@ -13,8 +13,8 @@
  *   node tools/cli/fitness.cli.mjs <command> [args]        (when unambiguous)
  *
  * Environment:
- *   DAYLIGHT_BASE_PATH   Override the data root (default: container path, else repo)
- *   DAYLIGHT_USER        Default Strava user (default: "user_1")
+ *   DAYSIDE_BASE_PATH   Override the data root (default: container path, else repo)
+ *   DAYSIDE_USER        Default Strava user (default: "user_1")
  *   DEBUG                Print stack traces on error
  *
  * @module cli/fitness
@@ -144,7 +144,7 @@ function resolve(argv) {
 
 function rootHelp() {
   const lines = [
-    'Fitness CLI — DaylightStation',
+    'Fitness CLI — DaysideStation',
     '',
     'USAGE',
     '  node tools/cli/fitness.cli.mjs <group> <command> [args]',
@@ -166,8 +166,8 @@ function rootHelp() {
     '  node tools/cli/fitness.cli.mjs <group> <command> --help   Full usage for one command',
     '',
     'ENVIRONMENT',
-    '  DAYLIGHT_BASE_PATH   Override the data root (default: container path, else repo)',
-    '  DAYLIGHT_USER        Default Strava user (default: "user_1")',
+    '  DAYSIDE_BASE_PATH   Override the data root (default: container path, else repo)',
+    '  DAYSIDE_USER        Default Strava user (default: "user_1")',
     '  DEBUG                Print stack traces on error',
   );
 

@@ -1,14 +1,14 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
-import { DaylightAPI } from '../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
 import LifeApp from './LifeApp.jsx';
 
 vi.mock('../../../../frontend/src/lib/api.mjs', async importOriginal => ({
-  ...await importOriginal(), DaylightAPI: vi.fn(),
+  ...await importOriginal(), DaysideAPI: vi.fn(),
 }));
 vi.mock('./hooks/useAppNotifications.js', () => ({ useAppNotifications: () => {} }));
-afterEach(() => { localStorage.clear(); DaylightAPI.mockReset(); });
+afterEach(() => { localStorage.clear(); DaysideAPI.mockReset(); });
 
 it.each([['beliefs', 'beliefs'], ['ceremonies', 'cadence']])(
   'holds the %s screen until the selected member resolves and retries a failed identity',
@@ -18,7 +18,7 @@ it.each([['beliefs', 'beliefs'], ['ceremonies', 'cadence']])(
     let rejectIdentity;
     let attempts = 0;
     const reads = [];
-    DaylightAPI.mockImplementation(async path => {
+    DaysideAPI.mockImplementation(async path => {
       if (path === 'api/v1/life/users') return { users: [member] };
       if (path === 'api/v1/life/user?username=bob') {
         if (++attempts === 1) return new Promise((_, reject) => { rejectIdentity = reject; });
@@ -51,7 +51,7 @@ it('keeps the saved member and their screen available when the optional switcher
   let rosterReads = 0;
   let identityReads = 0;
   let contentReads = 0;
-  DaylightAPI.mockImplementation(async path => {
+  DaysideAPI.mockImplementation(async path => {
     if (path === 'api/v1/life/users') {
       rosterReads += 1;
       if (rosterReads === 1) throw new Error('Roster unavailable');

@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { beforeEach, describe, expect, it } from 'vitest';
 import { addressingPolicyFor } from '../game-platform/addressing/addressingPolicy.js';
 import { readingLevelFor } from '../game-platform/addressing/readingLevel.js';

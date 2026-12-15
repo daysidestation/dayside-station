@@ -1,8 +1,8 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const { api } = vi.hoisted(() => ({ api: vi.fn() }));
-vi.mock('../../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: (...args) => api(...args) }));
+vi.mock('../../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: (...args) => api(...args) }));
 
 const { createPianoGameClient } = await import('./createPianoGameClient.js');
 

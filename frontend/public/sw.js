@@ -6,7 +6,7 @@
 // reading the body, so clone() threw and the put never ran. The only entries
 // the cache ever held were the two seeded at install, which is also why the
 // offline fallback served a shell frozen at whenever this file last changed.
-const SHELL_CACHE = 'daylight-shell-v2';
+const SHELL_CACHE = 'dayside-shell-v2';
 const SHELL_URLS = ['/', '/manifest.json'];
 
 // Vite emits content-hashed bundles into /assets (CardGame-BDscaYCL.js). The
@@ -50,7 +50,7 @@ self.addEventListener('install', event => {
 
 self.addEventListener('activate', event => {
   event.waitUntil(caches.keys().then(keys => Promise.all(keys
-    .filter(key => key.startsWith('daylight-shell-') && key !== SHELL_CACHE)
+    .filter(key => key.startsWith('dayside-shell-') && key !== SHELL_CACHE)
     .map(key => caches.delete(key)))));
   self.clients.claim();
 });

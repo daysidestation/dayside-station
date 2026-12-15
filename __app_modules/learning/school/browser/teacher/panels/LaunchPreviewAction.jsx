@@ -3,7 +3,7 @@ import { SchoolButton } from '../../portal/SchoolButton.jsx';
 import { useEffect, useRef, useState } from 'react';
 
 
-const POPUP_NAME = 'daylight-school-launch-preview';
+const POPUP_NAME = 'dayside-school-launch-preview';
 const POPUP_FEATURES = 'popup,width=1180,height=820,resizable=yes,scrollbars=yes';
 
 /** Open the real learner launch-card renderer with every action disabled. */

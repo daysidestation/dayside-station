@@ -5,15 +5,15 @@
  * by the /vendor route), so it lives in the live tier, not the unit gate.
  * Fails — never skips — when anything is missing, naming the fix.
  *
- * Usage: DAYLIGHT_MEDIA_PATH=<media> npx vitest run --config tests/_infrastructure/config/vitest.config.mjs tests/live/adapter/webaudiofont-installed.test.mjs
+ * Usage: DAYSIDE_MEDIA_PATH=<media> npx vitest run --config tests/_infrastructure/config/vitest.config.mjs tests/live/adapter/webaudiofont-installed.test.mjs
  */
 import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runEsm, repoUrl } from './nativeEsm.mjs';
 
-const media = process.env.DAYLIGHT_MEDIA_PATH
-  || (process.env.DAYLIGHT_BASE_PATH ? join(process.env.DAYLIGHT_BASE_PATH, 'media') : null);
+const media = process.env.DAYSIDE_MEDIA_PATH
+  || (process.env.DAYSIDE_BASE_PATH ? join(process.env.DAYSIDE_BASE_PATH, 'media') : null);
 const dir = media && join(media, 'vendor', 'webaudiofont');
 
 // presetManifest.js is browser ESM (.js) and webaudiofont is a browser global script, so the
@@ -31,16 +31,16 @@ console.log(JSON.stringify([
   ...GM_PROGRAMS.map((p) => ({ label: 'program ' + p, ...file(loader.instrumentInfo(loader.findInstrument(p))) })),
   ...DRUM_NOTES.map((n) => ({ label: 'drum ' + n, ...file(loader.drumInfo(loader.findDrum(n))) })),
 ]));`).trim().split('\n').pop());
-const fix = 'run `npm run install:assets` (set DAYLIGHT_MEDIA_PATH)';
+const fix = 'run `npm run install:assets` (set DAYSIDE_MEDIA_PATH)';
 
 describe('webaudiofont presets installed under media/vendor', () => {
   it('the vendor/webaudiofont dir exists', () => {
-    if (!dir) throw new Error(`DAYLIGHT_MEDIA_PATH is not set — ${fix}`);
+    if (!dir) throw new Error(`DAYSIDE_MEDIA_PATH is not set — ${fix}`);
     if (!existsSync(dir)) throw new Error(`${dir} is absent — ${fix}`);
   });
 
   it.each(targets.map((t) => [t.label, t]))('%s preset file present and defines its variable', (_l, t) => {
-    if (!dir) throw new Error(`DAYLIGHT_MEDIA_PATH is not set — ${fix}`);
+    if (!dir) throw new Error(`DAYSIDE_MEDIA_PATH is not set — ${fix}`);
     const full = join(dir, t.file);
     if (!existsSync(full)) throw new Error(`missing ${t.file} — ${fix}`);
     expect(readFileSync(full, 'utf8')).toContain(t.variable);

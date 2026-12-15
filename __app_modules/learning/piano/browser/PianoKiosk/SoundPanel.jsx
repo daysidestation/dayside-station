@@ -11,7 +11,7 @@ import { buildFunnel } from './voiceFunnel.js';
 import { FAMILIES, familyOf, partitionVoices } from './voiceFamilies.js';
 import { instrumentIcon } from './instrumentIcon.js';
 import { familyArt, voiceArt } from './voiceArt.js';
-import { DaylightMediaPath } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideMediaPath } from '../../../../../frontend/src/lib/api.mjs';
 import TransportSheet from './transport/TransportSheet.jsx';
 import TransportButton from './transport/TransportButton.jsx';
 import StepGrid from './transport/StepGrid.jsx';
@@ -36,7 +36,7 @@ const LEVEL_STEPS = Object.freeze([
 const TYPE_LABELS = Object.freeze({ 'Large Room': 'Big room', 'Large Hall': 'Big hall', 'Chorus 1': 'One', 'Chorus 2': 'Two', 'Chorus 3': 'Three', 'FB Chorus': 'Deep', Flanger: 'Flange' });
 
 // Illustration URL for a pack basename, or undefined so the tile keeps its icon.
-const artUrl = (name) => (name ? DaylightMediaPath(`/static/img/music/instruments/${name}.svg`) : undefined);
+const artUrl = (name) => (name ? DaysideMediaPath(`/static/img/music/instruments/${name}.svg`) : undefined);
 
 // The voice grid sizes its tiles to the family instead of stacking 4-across from
 // the top: a short family gets big tiles that fill the column, a 24-voice family

@@ -3,7 +3,7 @@ import { IPianoBridgeHealthProbe } from "../../application/bridge/ports/IPianoBr
 const DEFAULT_TIMEOUT_MS = 5000;
 
 /**
- * HTTP probe of the DaylightStation Android app's control API on the tablet: `GET /status` for
+ * HTTP probe of the DaysideStation Android app's control API on the tablet: `GET /status` for
  * liveness, BLE state and the A2DP speaker, `GET /loopback` for the piano's echo verdict.
  * See __docs/runbooks/piano-kiosk-midi.md §0 for why the echo is the only proof
  * that MIDI OUT works.
@@ -16,7 +16,7 @@ export class PianoBridgeHealthProbeAdapter extends IPianoBridgeHealthProbe {
    * @param {string} opts.bridgeUrl - http(s):// or ws(s):// base of the bridge
    * @param {Function} [opts.fetchImpl]
    * @param {number} [opts.timeoutMs]
-   * @param {Object} [opts.headers] - sent on every request; the DaylightStation
+   * @param {Object} [opts.headers] - sent on every request; the DaysideStation
    *   Android app's control API needs its token header (see composition/bridge-endpoint.mjs)
    */
   constructor({ bridgeUrl, fetchImpl = globalThis.fetch, timeoutMs = DEFAULT_TIMEOUT_MS, headers = {} } = {}) {

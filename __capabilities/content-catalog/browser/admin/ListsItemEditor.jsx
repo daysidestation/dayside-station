@@ -17,7 +17,7 @@ import { IconSettings, IconSettingsAutomation, IconPhoto } from '@tabler/icons-r
 import EditorCategories from "./EditorCategories.jsx";
 import ContentCombobox from "../combobox/ContentCombobox.jsx";
 import ImagePickerModal from "./ImagePickerModal.jsx";
-import { DaylightMediaPath } from "../../../../frontend/src/lib/api.mjs";
+import { DaysideMediaPath } from "../../../../frontend/src/lib/api.mjs";
 import { ACTION_OPTIONS, KNOWN_ITEM_FIELDS, ITEM_DEFAULTS } from "./listConstants.js";
 
 /**
@@ -104,7 +104,7 @@ function SimpleMode({ formData, onChange, errors, sections, hideSection }) {
   const [imagePickerOpen, setImagePickerOpen] = useState(false);
   const imageSrc = formData.image
     ? (formData.image.startsWith('/media/') || formData.image.startsWith('media/')
-        ? DaylightMediaPath(formData.image)
+        ? DaysideMediaPath(formData.image)
         : formData.image)
     : null;
 

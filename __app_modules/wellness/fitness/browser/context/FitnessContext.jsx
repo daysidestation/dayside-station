@@ -40,7 +40,7 @@ import { buildFireToast } from "../player/overlays/buildFireToast.js";
 import { planFireToasts } from "../player/overlays/fireToastQueue.js";
 import { evaluateFireCeremony } from "../player/overlays/fireCeremonyEligibility.js";
 import { createRingCelebrationTracker, normalizeRingCelebrationsConfig, ringCelebrationsForAward, seedRingCelebrationTracker } from "../player/overlays/ringCelebrations.js";
-import { DaylightMediaPath } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideMediaPath } from "../../../../../frontend/src/lib/api.mjs";
 import { playRingCelebrationCue } from "../player/overlays/ringCelebrationAudio.js";
 import { normalizePressureMatMessage, pressureMatFitnessEvent } from "./fitnessPressureMat.js";
 
@@ -110,7 +110,7 @@ const getItemIdentifier = (item) => {
 
 // The fire toast's sound, relative to /media exactly like the ring cue's
 // `fitness/ux/ring.mp3` default — `playRingCelebrationCue` resolves it through
-// DaylightMediaPath, so this must NOT carry a leading slash or a /media prefix.
+// DaysideMediaPath, so this must NOT carry a leading slash or a /media prefix.
 // The volume matches the ring so neither celebration shouts over the other.
 const FIRE_TOAST_SFX = 'fitness/ux/fireball.mp3';
 const FIRE_TOAST_SFX_VOLUME = 0.8;
@@ -2336,7 +2336,7 @@ export const FitnessProvider = ({ children, fitnessConfiguration, fitnessPlayQue
     const toastOptions = {
       resolveUserName: (uid) => lookupUserName(configuredUsers, uid, { preferGroupLabels }),
       iconUrl: ringCelebrationsConfig.icon
-        ? DaylightMediaPath(`/media/${ringCelebrationsConfig.icon}`)
+        ? DaysideMediaPath(`/media/${ringCelebrationsConfig.icon}`)
         : null,
       durationMs: ringCelebrationsConfig.durationMs,
       maxVisibleContributors: ringCelebrationsConfig.maxVisibleContributors,
@@ -2564,7 +2564,7 @@ export const FitnessProvider = ({ children, fitnessConfiguration, fitnessPlayQue
           userId: show.userId,
           name: lookupUserName(configuredUsers, show.userId, { preferGroupLabels }) || show.name,
         },
-        { fireballUrl: DaylightMediaPath('/media/fitness/ux/fireball.gif') }
+        { fireballUrl: DaysideMediaPath('/media/fitness/ux/fireball.gif') }
       ));
       getLogger().info('fitness.fire_toast.shown', {
         userId: show.userId,

@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 
 const api = vi.fn();
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: (...a) => api(...a), DaylightMediaPath: (p) => p }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...a) => api(...a), DaysideMediaPath: (p) => p }));
 vi.mock("../../../../../frontend/src/lib/logging/Logger.js", () => ({ default: () => ({ child: () => ({ info(){}, debug(){}, warn(){}, error(){} }) }) }));
 vi.mock("../../../../../frontend/src/services/WebSocketService.js", () => ({ wsService: { subscribe: vi.fn(() => () => {}) } }));
 const devHost = { value: false };
@@ -144,7 +144,7 @@ describe('GamePlayer calls through the host', () => {
     render(<GamePlayer host={host} renderShell={shell} />);
     fireEvent.click(await screen.findByText('Example Quest'));
     const c = await screen.findByTestId('console');
-    expect(api).toHaveBeenCalledWith('api/v1/emulator/library', {}, 'GET', { headers: { 'X-Daylight-Device': 'fleet:garage-tv' } });
+    expect(api).toHaveBeenCalledWith('api/v1/emulator/library', {}, 'GET', { headers: { 'X-Dayside-Device': 'fleet:garage-tv' } });
     expect(current).toHaveBeenCalledWith({ viewer: { userId: 'user_5', screen: null, admitted: true } });
     expect(c.dataset.user).toBe('user_5');
   });

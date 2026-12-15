@@ -1,4 +1,4 @@
-// DaylightLogger - Frontend core
+// DaysideLogger - Frontend core
 // Minimal structured logger with pluggable transports
 
 const LEVELS = ['debug', 'info', 'warn', 'error'];
@@ -31,7 +31,7 @@ const devOutput = (level, ...args) => {
     return;
   }
   if (typeof window !== 'undefined' && typeof window.postMessage === 'function') {
-    window.postMessage({ type: 'daylight-log', level, message }, '*');
+    window.postMessage({ type: 'dayside-log', level, message }, '*');
   }
 };
 
@@ -220,7 +220,7 @@ function createRedelivery({ transportName, wrapMarker }) {
       ws.send(wrapMarker(marker));
       for (const payload of payloads) ws.send(mark(payload));
     } catch (err) {
-      devOutput('warn', '[DaylightLogger] redelivery failed', err);
+      devOutput('warn', '[DaysideLogger] redelivery failed', err);
     }
   };
 
@@ -248,7 +248,7 @@ function consoleTransport() {
   return {
     name: 'console',
     send: (evt) => {
-      devOutput(evt.level, '[DaylightLogger]', JSON.stringify(evt));
+      devOutput(evt.level, '[DaysideLogger]', JSON.stringify(evt));
     }
   };
 }
@@ -278,7 +278,7 @@ function createWebSocketTransport(options = {}) {
       }
       return wsServiceInstance;
     } catch (err) {
-      devOutput('error', '[DaylightLogger] Failed to load WebSocketService', err);
+      devOutput('error', '[DaysideLogger] Failed to load WebSocketService', err);
       return null;
     }
   };
@@ -294,7 +294,7 @@ function createWebSocketTransport(options = {}) {
         try {
           redelivery.record(payload, ws.send(payload));
         } catch (err) {
-          devOutput('warn', '[DaylightLogger] WS send failed', err);
+          devOutput('warn', '[DaysideLogger] WS send failed', err);
           return;
         }
       }
@@ -341,7 +341,7 @@ function createBufferingWebSocketTransport(options = {}) {
       }
       return wsServiceInstance;
     } catch (err) {
-      devOutput('error', '[DaylightLogger] Failed to load WebSocketService', err);
+      devOutput('error', '[DaysideLogger] Failed to load WebSocketService', err);
       return null;
     }
   };
@@ -355,7 +355,7 @@ function createBufferingWebSocketTransport(options = {}) {
       const payload = { topic, events: batch };
       redelivery.record(payload, ws.send(payload));
     } catch (err) {
-      devOutput('warn', '[DaylightLogger] WS batch send failed', err);
+      devOutput('warn', '[DaysideLogger] WS batch send failed', err);
     }
   };
 
@@ -423,7 +423,7 @@ function createLogger({ name = 'frontend', context = {}, level = 'info', transpo
       try {
         t.send(formatted);
       } catch (err) {
-        devOutput('warn', '[DaylightLogger] transport failure', t.name, err);
+        devOutput('warn', '[DaysideLogger] transport failure', t.name, err);
       }
     });
   };

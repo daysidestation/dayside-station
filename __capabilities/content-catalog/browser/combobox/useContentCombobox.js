@@ -8,7 +8,7 @@
 //   S5 — doBatchSearch lists `searchParams` in its deps, so a prop change
 //        reaches the batch fallback URL (the standalone had a stale closure).
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { DaylightAPI } from '../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
 import { useRefreshableRead } from '../../../../frontend/src/lib/hooks/useRefreshableRead.js';
 import { useDebouncedCallback } from '@mantine/hooks';
 import { useStreamingSearch } from "../../../../frontend/src/hooks/useStreamingSearch.js";
@@ -23,7 +23,7 @@ import { loadKnownSources, isKnownSource } from "../lib/knownSources.js";
 import { rememberTitle, useContentTitle } from "../lib/useContentTitle.js";
 
 function expandContainer(source, localId, signal) {
-  return DaylightAPI(
+  return DaysideAPI(
     `/api/v1/list/${encodeURIComponent(source)}/${encodeURIComponent(localId)}/expand`,
     {}, 'GET', { signal },
   );
@@ -172,7 +172,7 @@ export function useContentCombobox({
   const readPage = useCallback(async (isCurrent, signal, { owner, direction, offset, limit, log }) => {
     log.info('load_more_siblings', { direction, offset, limit, contentId: owner.contentId, path: owner.path });
     try {
-      const data = await DaylightAPI(
+      const data = await DaysideAPI(
         `${owner.path}?offset=${offset}&limit=${limit}`,
         {}, 'GET', { signal },
       );
@@ -225,7 +225,7 @@ export function useContentCombobox({
     log.info('batch_search.start', { text, params: effectiveParams || null });
     setBatchLoading(true);
     try {
-      const data = await DaylightAPI(
+      const data = await DaysideAPI(
         `${SEARCH_BATCH_ENDPOINT}?text=${encodeURIComponent(text)}&take=${BATCH_TAKE}${effectiveParams ? '&' + effectiveParams : ''}`,
         {}, 'GET', { signal },
       );

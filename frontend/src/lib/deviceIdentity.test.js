@@ -1,9 +1,9 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 // Tier 2, Task 2.2 — the frontend half.
 //
 // Backend logs could not name a client: all frontend traffic arrives from the
 // docker network, so every request shares one source IP. This module mints the
-// id `lib/api.mjs` sends as X-Daylight-Device.
+// id `lib/api.mjs` sends as X-Dayside-Device.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { getDeviceId, _resetDeviceIdForTests } from './deviceIdentity.js';
 
@@ -11,12 +11,12 @@ describe('getDeviceId', () => {
   beforeEach(() => {
     _resetDeviceIdForTests();
     window.localStorage.clear();
-    delete window.__DAYLIGHT_DEVICE_ID;
+    delete window.__DAYSIDE_DEVICE_ID;
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
-    delete window.__DAYLIGHT_DEVICE_ID;
+    delete window.__DAYSIDE_DEVICE_ID;
   });
 
   it('is stable across calls', () => {
@@ -42,7 +42,7 @@ describe('getDeviceId', () => {
   });
 
   it('prefers the fleet name when one is published', () => {
-    window.__DAYLIGHT_DEVICE_ID = 'piano-tablet';
+    window.__DAYSIDE_DEVICE_ID = 'piano-tablet';
 
     // Joinable to devices.yml, which a random token is not.
     expect(getDeviceId()).toBe('fleet:piano-tablet');

@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, it, expect } from 'vitest';
 import maryXml from "./__fixtures__/maryHadALittleLamb.musicxml?raw";
 import { parseMusicXml, pitchToMidi } from "./parseMusicXml.js";

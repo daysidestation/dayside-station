@@ -4,7 +4,7 @@
  * writes are validated against disposable real YAML stores before activation.
  * A live-model turn is billed, so it is recorded in the real AI usage ledger
  * (writer `cli`) as health/reconciliation-preview, origin
- * cli:health-reconciliation-preview; that needs DAYLIGHT_BASE_PATH. */
+ * cli:health-reconciliation-preview; that needs DAYSIDE_BASE_PATH. */
 import { makeTempDirSync } from '#system/utils/FileIO.mjs';
 import os from 'node:os';
 import path from 'node:path';

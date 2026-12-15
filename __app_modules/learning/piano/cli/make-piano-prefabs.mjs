@@ -49,8 +49,8 @@ const opt = (name, def) => {
   const hit = args.find((a) => a.startsWith(`--${name}=`));
   return hit ? hit.split('=').slice(1).join('=') : def;
 };
-const MEDIA = path.resolve(opt('out', path.join(process.env.DAYLIGHT_BASE_PATH || '', 'media/midi/prefabs')));
-const LOOPS_DIR = path.resolve(opt('loops', path.join(process.env.DAYLIGHT_BASE_PATH || '', 'media/midi/loops')));
+const MEDIA = path.resolve(opt('out', path.join(process.env.DAYSIDE_BASE_PATH || '', 'media/midi/prefabs')));
+const LOOPS_DIR = path.resolve(opt('loops', path.join(process.env.DAYSIDE_BASE_PATH || '', 'media/midi/loops')));
 
 // ── content (verified real slugs/paths; see the module header) ───────────────
 

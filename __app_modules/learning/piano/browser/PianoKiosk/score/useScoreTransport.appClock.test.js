@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, cleanup } from '@testing-library/react';
 import { useScoreTransport, SEQ_PREROLL_MS, timelineToRows } from './useScoreTransport.js';
@@ -7,7 +7,7 @@ import { dispatchTransportFrame } from '../pianoTransport.js';
 let calls;
 function installSequencer({ refuse = [] } = {}) {
   calls = [];
-  window.daylight = {
+  window.dayside = {
     piano: {
       seq: (method, arg) => {
         calls.push({ method, arg: JSON.parse(JSON.stringify(arg || {})) });
@@ -27,7 +27,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
-  delete window.daylight;
+  delete window.dayside;
   vi.useRealTimers();
   vi.restoreAllMocks();
 });

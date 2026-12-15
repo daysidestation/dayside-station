@@ -10,7 +10,7 @@ import { resetApiResourceCache } from "../../../../../frontend/src/lib/hooks/use
 import { DismissStackProvider } from "../../../../../frontend/src/lib/ui/index.js";
 
 const api = vi.fn();
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: (...args) => api(...args) }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...args) => api(...args) }));
 
 const run = {
   runId: 'run-a', at: '2026-09-25T15:42:00.000Z', completedAt: '2026-09-25T15:43:00.000Z', status: 'completed',

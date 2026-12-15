@@ -803,7 +803,7 @@ describe('SheetMusicAdminService.uploadFolders', () => {
 });
 
 describe('SheetMusicAdminService.savePoster', () => {
-  const SVG = '<svg xmlns="http://www.w3.org/2000/svg" data-daylight-poster="generated"><path d="M0 0L1 1"/></svg>';
+  const SVG = '<svg xmlns="http://www.w3.org/2000/svg" data-dayside-poster="generated"><path d="M0 0L1 1"/></svg>';
   const scores = { [ID_A]: { xml: xmlOf({ work: 'Für Elise' }), sha: 'sha-now' } };
   const stream = (local) => `/api/v1/proxy/media/stream/${encodeURIComponent(local)}`;
   const codeOf = (promise) => promise.then(() => null, (e) => e?.code);

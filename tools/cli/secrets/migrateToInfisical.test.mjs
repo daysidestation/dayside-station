@@ -127,13 +127,13 @@ describe('re-running the migration (I3)', () => {
 describe('--from-overlay (I6)', () => {
   const OVERLAY_SECRET = 'overlay-secret-value-777';
   const mappings = {
-    'daylight-android': { path: '/home/daylight-android', secret: 'DAYLIGHT_ANDROID_PRIVATE', format: 'yaml' },
+    'dayside-android': { path: '/home/dayside-android', secret: 'DAYSIDE_ANDROID_PRIVATE', format: 'yaml' },
     phone: { path: '/home', secret: 'PHONE', format: 'json' },
     broken: { path: '/home', secret: 'BROKEN' },
   };
   const client = {
     getSecretValue: async ({ path, name }) => {
-      if (name === 'DAYLIGHT_ANDROID_PRIVATE' && path === '/home/daylight-android') return `token: ${OVERLAY_SECRET}\nsigning: { key: k }\n`;
+      if (name === 'DAYSIDE_ANDROID_PRIVATE' && path === '/home/dayside-android') return `token: ${OVERLAY_SECRET}\nsigning: { key: k }\n`;
       if (name === 'PHONE') return JSON.stringify({ token: 'p' });
       if (name === 'BROKEN') return `- not\n- a mapping ${OVERLAY_SECRET}`;
       throw new Error('missing');
@@ -145,10 +145,10 @@ describe('--from-overlay (I6)', () => {
     expect(errors).toEqual(['broken: secret is not a mapping']);
     const { rows, values } = planMigration(tree, { '/household': { phone__token: 'already' } });
     const by = rowsBy(rows);
-    expect(by['/household daylight-android__token']).toBe('create');
-    expect(by['/household daylight-android__signing']).toBe('create');
+    expect(by['/household dayside-android__token']).toBe('create');
+    expect(by['/household dayside-android__signing']).toBe('create');
     expect(by['/household phone__token']).toBe('skip:differs');
-    expect(values.get('/household daylight-android__signing')).toBe('json:{"key":"k"}');
+    expect(values.get('/household dayside-android__signing')).toBe('json:{"key":"k"}');
     expect(JSON.stringify({ rows, errors })).not.toContain(OVERLAY_SECRET);
   });
 

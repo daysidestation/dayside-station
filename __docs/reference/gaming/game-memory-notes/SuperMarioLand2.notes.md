@@ -47,7 +47,7 @@ So under today's reader (WRAM + Genesis only, `browser/core/addressMap.js`) **no
 commented out, ready to enable.
 
 What would unlock it: the patched core (`_extensions/emulator-checkpoint`) already exports the
-libretro SYSTEM_RAM pointer as `daylight_memory_data_v1`. Exporting `RETRO_MEMORY_SAVE_RAM`
+libretro SYSTEM_RAM pointer as `dayside_memory_data_v1`. Exporting `RETRO_MEMORY_SAVE_RAM`
 the same way would do it. In gambatte that pointer is the live cart-RAM array, which for SML2
 *is* the running game state, not a save snapshot. Then add `$A000-$BFFF -> save_ram[addr-0xA000]`
 in `addressMap.js`. SML2 has one 8 KiB RAM bank, so no bank switching is involved; the recomp

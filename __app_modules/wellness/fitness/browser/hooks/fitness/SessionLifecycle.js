@@ -13,7 +13,7 @@
  */
 
 import { formatSessionId } from "./types.js";
-import { DaylightAPI } from "../../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../../frontend/src/lib/api.mjs";
 
 /**
  * @typedef {Object} SessionLifecycleConfig
@@ -258,10 +258,10 @@ export class SessionLifecycle {
     }
 
     try {
-      // DaylightAPI is a function, not an object with .post(); the backend's
+      // DaysideAPI is a function, not an object with .post(); the backend's
       // save route is POST /api/v1/fitness/save_session with { sessionData }
       // (the same call PersistenceManager makes).
-      const response = await DaylightAPI('api/v1/fitness/save_session', { sessionData: payload }, 'POST');
+      const response = await DaysideAPI('api/v1/fitness/save_session', { sessionData: payload }, 'POST');
       this._saveTriggered = true;
       this._log('persist', { success: true });
       return response;

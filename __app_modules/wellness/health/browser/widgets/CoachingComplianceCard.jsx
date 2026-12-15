@@ -12,7 +12,7 @@ import {
   Loader,
 } from '@mantine/core';
 import { DashboardCard } from "../../../fitness/browser/dashboard-card.mjs";
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 import "./CoachingComplianceCard.scss";
 
@@ -221,7 +221,7 @@ export default function CoachingComplianceCard({ username, onSaved }) {
       ? `/api/v1/health/coaching/schema?username=${encodeURIComponent(username)}`
       : `/api/v1/health/coaching/schema`;
     logger.info('schema-fetch-start', { hasUsername: !!username });
-    DaylightAPI(path)
+    DaysideAPI(path)
       .then((res) => {
         if (cancelled) return;
         const dims = Array.isArray(res?.coaching_dimensions) ? res.coaching_dimensions : [];
@@ -253,7 +253,7 @@ export default function CoachingComplianceCard({ username, onSaved }) {
       const path = username
         ? `/api/v1/health/coaching/${date}?username=${encodeURIComponent(username)}`
         : `/api/v1/health/coaching/${date}`;
-      const res = await DaylightAPI(path, coaching, 'POST');
+      const res = await DaysideAPI(path, coaching, 'POST');
       logger.info('save-success', { date, response: res });
       setStatus('saved');
       onSaved?.({ date, coaching });

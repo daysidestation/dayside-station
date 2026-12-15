@@ -63,8 +63,8 @@ test('the configured headers go on every request (the Android app needs its toke
   const seen = [];
   const probe = new PianoBridgeHealthProbeAdapter({
     bridgeUrl: 'http://tablet:8780',
-    headers: { 'X-Daylight-Token': 'tok' },
-    fetchImpl: async (url, init) => { seen.push([url, init.headers?.['X-Daylight-Token']]); return ok({ ok: true, ble: { state: 'CONNECTED' }, outVerified: true, speaker: { connected: true } }); },
+    headers: { 'X-Dayside-Token': 'tok' },
+    fetchImpl: async (url, init) => { seen.push([url, init.headers?.['X-Dayside-Token']]); return ok({ ok: true, ble: { state: 'CONNECTED' }, outVerified: true, speaker: { connected: true } }); },
   });
   const health = await probe.readHealth();
   assert.deepEqual(seen, [['http://tablet:8780/status', 'tok']]);

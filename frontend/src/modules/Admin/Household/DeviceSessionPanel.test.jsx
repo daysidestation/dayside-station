@@ -74,7 +74,7 @@ afterEach(() => {
 
 describe('DeviceSessionPanel', () => {
   it('is left out for a device without the session player', async () => {
-    api.session.mockRejectedValue(Object.assign(new Error('This device cannot perform that action'), { code: 'DAYLIGHT_ANDROID_UNSUPPORTED', status: 501 }));
+    api.session.mockRejectedValue(Object.assign(new Error('This device cannot perform that action'), { code: 'DAYSIDE_ANDROID_UNSUPPORTED', status: 501 }));
     renderPanel();
     await waitFor(() => expect(api.session).toHaveBeenCalled());
     await waitFor(() => expect(screen.queryByTestId('device-session-panel')).toBeNull());
@@ -164,7 +164,7 @@ describe('DeviceSessionPanel', () => {
   });
 
   it('says when the session cannot be read', async () => {
-    api.session.mockRejectedValue(Object.assign(new Error('The kiosk app is unreachable.'), { code: 'DAYLIGHT_ANDROID_UNREACHABLE', status: 502 }));
+    api.session.mockRejectedValue(Object.assign(new Error('The kiosk app is unreachable.'), { code: 'DAYSIDE_ANDROID_UNREACHABLE', status: 502 }));
     renderPanel();
     expect(await screen.findByText('The kiosk app is unreachable.')).toBeTruthy();
   });

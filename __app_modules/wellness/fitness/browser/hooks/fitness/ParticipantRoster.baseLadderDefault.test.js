@@ -9,7 +9,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock("../../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: vi.fn().mockResolvedValue({ ok: true }) }));
+vi.mock("../../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: vi.fn().mockResolvedValue({ ok: true }) }));
 vi.mock("../../../../../../frontend/src/lib/clientId.js", () => ({ getClientId: () => 'test-client' }));
 
 const { ParticipantRoster } = await import('./ParticipantRoster.js');

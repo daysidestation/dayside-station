@@ -146,7 +146,7 @@ export function createWorkRuntime(options = {}) {
     configuration = {},
     clock = Date.now,
     logger,
-    environment = process.env.DAYLIGHT_ENV || 'docker',
+    environment = process.env.DAYSIDE_ENV || 'docker',
     hostId = os.hostname(),
     isDocker = false
   } = options;

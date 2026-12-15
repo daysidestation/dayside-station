@@ -16,7 +16,7 @@ const { mockLog } = vi.hoisted(() => {
 });
 
 vi.mock("../../../../frontend/src/lib/logging/singleton.js", () => (
-  { getChildLogger: () => mockLog, getDaylightLogger: () => mockLog, default: () => mockLog }
+  { getChildLogger: () => mockLog, getDaysideLogger: () => mockLog, default: () => mockLog }
 ));
 vi.mock("./notify.js", () => ({ notifyWarning: vi.fn() }));
 

@@ -55,7 +55,7 @@ async function brandedPoster(background, title, subject) {
   ctx.fillStyle = gradient; ctx.fillRect(0, 0, WIDTH, 650);
   ctx.fillStyle = '#fff8e7'; ctx.font = '700 88px sans-serif'; ctx.textAlign = 'center';
   const lines = wrap(ctx, title, 1030); lines.forEach((line, index) => ctx.fillText(line, WIDTH / 2, 150 + index * 100));
-  ctx.font = '600 30px sans-serif'; ctx.letterSpacing = '5px'; ctx.fillText(`${subject.toUpperCase()} · DAYLIGHT SCHOOL`, WIDTH / 2, 1650);
+  ctx.font = '600 30px sans-serif'; ctx.letterSpacing = '5px'; ctx.fillText(`${subject.toUpperCase()} · DAYSIDE SCHOOL`, WIDTH / 2, 1650);
   return canvas.toBuffer('image/jpeg', { quality: 0.94, progressive: false, chromaSubsampling: false });
 }
 

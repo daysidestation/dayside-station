@@ -10,7 +10,7 @@ const leaseQuery = (lease, lead) => (lease ? `${lead}lease=${encodeURIComponent(
 export class PianoBridgeSpeakerActionsAdapter {
   #baseUrl; #fetchImpl; #timeoutMs; #headers;
 
-  /** `headers` go on every request: the DaylightStation Android app's control API needs its token header. */
+  /** `headers` go on every request: the DaysideStation Android app's control API needs its token header. */
   constructor({ bridgeUrl, fetchImpl = globalThis.fetch, timeoutMs = DEFAULT_TIMEOUT_MS, headers = {} } = {}) {
     if (!bridgeUrl) throw new Error('PianoBridgeSpeakerActionsAdapter requires bridgeUrl');
     this.#baseUrl = bridgeUrl.replace(/^ws(s?):\/\//i, 'http$1://').replace(/\/+$/, '');
@@ -28,7 +28,7 @@ export class PianoBridgeSpeakerActionsAdapter {
 
   /**
    * Readiness check: does the bridge carry the repair endpoints? A GET answers
-   * "POST only" when they exist and 404 on an older payload. The DaylightStation
+   * "POST only" when they exist and 404 on an older payload. The DaysideStation
    * Android app answers such a GET with 405 `method_not_allowed`, which also
    * means the route exists.
    * @returns {Promise<{present: boolean|null}>} null when the bridge could not be asked

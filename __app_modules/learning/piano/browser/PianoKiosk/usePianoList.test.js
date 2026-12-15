@@ -1,10 +1,10 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { renderHook, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const calls = [];
 vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(async (path) => { calls.push(path); return { items: [{ id: 'a' }] }; }),
+  DaysideAPI: vi.fn(async (path) => { calls.push(path); return { items: [{ id: 'a' }] }; }),
 }));
 import { usePianoList, __clearPianoListCache } from './usePianoList.js';
 

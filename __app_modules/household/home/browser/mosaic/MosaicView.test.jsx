@@ -4,7 +4,7 @@ import { MantineProvider } from '@mantine/core';
 import { AppFrame, DismissStackProvider } from '@/lib/ui';
 
 const apiMock = vi.fn();
-vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: (...a) => apiMock(...a) }));
+vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: (...a) => apiMock(...a) }));
 
 import { MosaicView } from './MosaicView.jsx';
 import { resetApiResourceCache } from '../../../../../frontend/src/lib/hooks/useApiResource.js';

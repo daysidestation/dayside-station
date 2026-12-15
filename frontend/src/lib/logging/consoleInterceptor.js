@@ -2,7 +2,7 @@
  * Console Interceptor
  *
  * Intercepts native console methods (log, warn, error, info, debug) and forwards
- * them to DaylightLogger while preserving the original console output.
+ * them to DaysideLogger while preserving the original console output.
  *
  * Features:
  * - Rate limiting to prevent log spam
@@ -11,7 +11,7 @@
  * - Handles circular references
  */
 
-import { getDaylightLogger } from './singleton.js';
+import { getDaysideLogger } from './singleton.js';
 import { isEmittingToConsole } from './consoleEmitGuard.js';
 
 /**
@@ -109,7 +109,7 @@ function serializeArg(arg) {
 }
 
 /**
- * Intercept console methods and forward to DaylightLogger
+ * Intercept console methods and forward to DaysideLogger
  * @param {Object} options - Configuration options
  * @param {boolean} options.interceptLog - Intercept console.log (default: true)
  * @param {boolean} options.interceptInfo - Intercept console.info (default: true)
@@ -127,7 +127,7 @@ export function interceptConsole(options = {}) {
     interceptDebug = false // Off by default (too noisy)
   } = options;
 
-  const logger = getDaylightLogger();
+  const logger = getDaysideLogger();
 
   // Save original console methods
   const originalConsole = {

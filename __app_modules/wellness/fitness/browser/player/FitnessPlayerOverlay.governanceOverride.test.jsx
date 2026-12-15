@@ -16,9 +16,9 @@ vi.mock('./FitnessModuleContainer.jsx', () => ({ default: () => null }));
 vi.mock("../hooks/fitness/useRenderProfiler.js", () => ({ __esModule: true, useRenderProfiler: () => {} }));
 vi.mock('@/lib/api.mjs', () => ({
   __esModule: true,
-  DaylightMediaPath: (p) => p,
-  DaylightImagePath: (p) => `/api/v1/static/img/${p}`,
-  DaylightAPI: vi.fn().mockResolvedValue({})
+  DaysideMediaPath: (p) => p,
+  DaysideImagePath: (p) => `/api/v1/static/img/${p}`,
+  DaysideAPI: vi.fn().mockResolvedValue({})
 }));
 // Logger init touches a shared WebSocket transport; stub it so a mount-time
 // logger call can never surface as a confusing transport error instead of the

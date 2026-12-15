@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Button, Group, NumberInput, Stack, Text, TextInput, SegmentedControl } from '@mantine/core';
 import { SubmitButton, useSheetSubmission } from '@/lib/ui';
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { scaleFoodPortion, NUTRIENT_KEYS } from "../../portable/contracts/health/foodQuantity.mjs";
 import { isValidTemplateComponent } from "../../portable/contracts/health/mealTemplate.mjs";
 import { createAppLogger } from "../../../../../frontend/src/lib/ui/createAppLogger.js";
@@ -26,7 +26,7 @@ export function TemplateEditor({ template, onCommitted, onClose, onCancel }) {
     update(index, { ...changes, grams });
   };
   const save = () => run(async () => {
-    await DaylightAPI(`api/v1/health/nutrition/templates/${template.id}`, { name: draft.name, components: draft.components }, 'PUT');
+    await DaysideAPI(`api/v1/health/nutrition/templates/${template.id}`, { name: draft.name, components: draft.components }, 'PUT');
     logger.info('template.saved', { id: template.id });
     onCommitted();
   }, { valid });

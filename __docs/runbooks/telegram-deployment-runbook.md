@@ -1,7 +1,7 @@
 # Telegram Bot Deployment & Management Runbook
 
 **Last Updated:** December 15, 2025  
-**Author:** DaylightStation Team
+**Author:** DaysideStation Team
 
 ---
 
@@ -20,7 +20,7 @@
 
 ## Overview
 
-This runbook covers the deployment and management of Telegram bots in the DaylightStation system:
+This runbook covers the deployment and management of Telegram bots in the DaysideStation system:
 
 | Bot | Bot ID | Purpose |
 |-----|--------|---------|
@@ -39,7 +39,7 @@ This runbook covers the deployment and management of Telegram bots in the Daylig
 │                    Our API Servers                           │
 │  ┌─────────────────────┐    ┌─────────────────────┐        │
 │  │  Production         │    │  Development        │        │
-│  │  daylightstation-   │    │  api-dev.mydomain.net │        │
+│  │  daysidestation-   │    │  api-dev.mydomain.net │        │
 │  │  api.mydomain.net     │    │                     │        │
 │  └─────────────────────┘    └─────────────────────┘        │
 └─────────────────────────────────────────────────────────────┘
@@ -113,7 +113,7 @@ node __backend/chatbots/cli/telegram-admin.mjs commands:set nutribot
    # If > 100, consider dropping pending updates
    ```
 
-2. **Build and deploy:** Build the image with `tools/scripts/build-daylight.sh`, then use the [production deployment procedure](docker-compose-production.md).
+2. **Build and deploy:** Build the image with `tools/scripts/build-dayside.sh`, then use the [production deployment procedure](docker-compose-production.md).
 
 3. **Post-deployment verification:**
    ```bash
@@ -159,7 +159,7 @@ node __backend/chatbots/cli/telegram-admin.mjs commands:set nutribot
          telegram_bot_id: 123456789
          webhooks:
            dev: https://api-dev.mydomain.net/newbot
-           prod: https://daylightstation-api.mydomain.net/newbot
+           prod: https://daysidestation-api.mydomain.net/newbot
    ```
 
 4. **Set webhook:**
@@ -181,9 +181,9 @@ node __backend/chatbots/cli/telegram-admin.mjs commands:set nutribot
 
 | Bot | Environment | URL |
 |-----|-------------|-----|
-| NutriBot | Production | `https://daylightstation-api.mydomain.net/foodlog` |
+| NutriBot | Production | `https://daysidestation-api.mydomain.net/foodlog` |
 | NutriBot | Development | `https://api-dev.mydomain.net/foodlog` |
-| Journalist | Production | `https://daylightstation-api.mydomain.net/journalist` |
+| Journalist | Production | `https://daysidestation-api.mydomain.net/journalist` |
 | Journalist | Development | `https://api-dev.mydomain.net/journalist` |
 
 ### Set Webhook
@@ -193,8 +193,8 @@ node __backend/chatbots/cli/telegram-admin.mjs commands:set nutribot
 node __backend/chatbots/cli/telegram-admin.mjs webhook:set <bot> <env>
 
 # Via API (legacy)
-curl https://daylightstation-api.mydomain.net/api/prod  # Set to prod
-curl https://daylightstation-api.mydomain.net/api/dev   # Set to dev
+curl https://daysidestation-api.mydomain.net/api/prod  # Set to prod
+curl https://daysidestation-api.mydomain.net/api/dev   # Set to dev
 ```
 
 ### View Webhook Info
@@ -207,7 +207,7 @@ Output:
 ```
 🔗 Webhook Info for nutribot
 
-  URL:                    https://daylightstation-api.mydomain.net/foodlog
+  URL:                    https://daysidestation-api.mydomain.net/foodlog
   Custom Certificate:     false
   Pending Update Count:   0
   Max Connections:        default
@@ -369,7 +369,7 @@ If you see "Unauthorized" errors:
 node __backend/chatbots/cli/telegram-admin.mjs webhook:delete nutribot
 
 # Investigate logs
-tail -f /var/log/daylightstation/api.log
+tail -f /var/log/daysidestation/api.log
 
 # Fix issue, then re-enable
 node __backend/chatbots/cli/telegram-admin.mjs webhook:set nutribot prod
@@ -401,7 +401,7 @@ If bot is compromised:
 1. **Switch to known-good version:**
    ```bash
    git checkout <last-known-good-tag>
-   tools/scripts/build-daylight.sh
+   tools/scripts/build-dayside.sh
    ```
    Deploy the rebuilt image using the [production procedure](docker-compose-production.md).
 

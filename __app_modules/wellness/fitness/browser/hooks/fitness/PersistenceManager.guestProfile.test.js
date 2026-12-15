@@ -18,7 +18,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock("../../../../../../frontend/src/lib/api.mjs", () => ({
-  DaylightAPI: vi.fn().mockResolvedValue({ ok: true })
+  DaysideAPI: vi.fn().mockResolvedValue({ ok: true })
 }));
 
 vi.mock("../../../../../../frontend/src/lib/clientId.js", () => ({

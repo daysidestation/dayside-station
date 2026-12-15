@@ -5,18 +5,18 @@
  * `npm run install:assets`), so this needs the REAL media mount and lives in the
  * live tier. Fails — never skips — when it is absent, naming the fix.
  *
- * Usage: DAYLIGHT_MEDIA_PATH=<media> npx vitest run --config tests/_infrastructure/config/vitest.config.mjs tests/live/adapter/korean-font-installed.test.mjs
+ * Usage: DAYSIDE_MEDIA_PATH=<media> npx vitest run --config tests/_infrastructure/config/vitest.config.mjs tests/live/adapter/korean-font-installed.test.mjs
  */
 import { describe, it, expect } from 'vitest';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { runEsm, repoUrl } from './nativeEsm.mjs';
 
-const media = process.env.DAYLIGHT_MEDIA_PATH
-  || (process.env.DAYLIGHT_BASE_PATH ? join(process.env.DAYLIGHT_BASE_PATH, 'media') : null);
+const media = process.env.DAYSIDE_MEDIA_PATH
+  || (process.env.DAYSIDE_BASE_PATH ? join(process.env.DAYSIDE_BASE_PATH, 'media') : null);
 const vendorFontDir = media && join(media, 'vendor', 'fonts');
 const fontPath = vendorFontDir && join(vendorFontDir, 'noto-sans-kr/NotoSansKR-Regular.otf');
-const fix = 'run `npm run install:assets` (set DAYLIGHT_MEDIA_PATH)';
+const fix = 'run `npm run install:assets` (set DAYSIDE_MEDIA_PATH)';
 const LEXICON_CHARS = '안녕하세요히계선생님친구들이름뭐예가위풀책지우개바인더종색연필간식한국학교비둘기';
 const docs = '__app_modules/learning/school/server/rendering/documents';
 

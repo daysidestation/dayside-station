@@ -2,7 +2,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render } from '@testing-library/react';
 
-vi.mock('../../../../lib/api.mjs', () => ({ DaylightAPI: async () => ({}) }));
+vi.mock('../../../../lib/api.mjs', () => ({ DaysideAPI: async () => ({}) }));
 const contentFilterPeaks = vi.hoisted(() => vi.fn(() => []));
 vi.mock('../../ContentFilter/reviewPeaks.js', async (orig) => ({ ...(await orig()), usePeaks: contentFilterPeaks }));
 const { RangeEditor } = await import('./RangeEditor.jsx');

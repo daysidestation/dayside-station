@@ -86,7 +86,7 @@ const positional = (argv) => {
 function dataDir(argv) {
   const i = argv.indexOf('--data-dir');
   if (i !== -1) return path.resolve(argv[i + 1]);
-  return process.env.DAYLIGHT_BASE_PATH ? join(process.env.DAYLIGHT_BASE_PATH, 'data') : null;
+  return process.env.DAYSIDE_BASE_PATH ? join(process.env.DAYSIDE_BASE_PATH, 'data') : null;
 }
 
 // Mirrors YamlIssuedArtifactStore: one flat directory, the id percent-encoded
@@ -117,7 +117,7 @@ function listAgendaArtifacts(dir, learner = null) {
 function requireDataDir(argv) {
   const dir = dataDir(argv);
   if (!dir) {
-    process.stderr.write('ERROR: pass --data-dir or set DAYLIGHT_BASE_PATH in .env\n');
+    process.stderr.write('ERROR: pass --data-dir or set DAYSIDE_BASE_PATH in .env\n');
     return null;
   }
   return dir;

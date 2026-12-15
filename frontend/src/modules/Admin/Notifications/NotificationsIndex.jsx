@@ -3,7 +3,7 @@ import { Stack, Paper, Title, Group, Switch, TextInput, Table, Button, Badge, Nu
 import { useApiResource } from '../../../lib/hooks/useApiResource.js';
 import { ErrorState } from '../../../lib/ui/states.jsx';
 import { useRetryRegion } from '../../../lib/ui/useRetryRegion.js';
-import { DaylightAPI } from '../../../lib/api.mjs';
+import { DaysideAPI } from '../../../lib/api.mjs';
 import SaveBar from '../shared/SaveBar.jsx';
 import { useUnsavedGuard } from '../shared/useUnsavedGuard.js';
 import {
@@ -29,7 +29,7 @@ const editsSince = (draft, submitted) => Object.fromEntries(
  * (GET /api/v1/admin/notifications/ledger). Save PUTs the FULL config
  * object back (backend does a full replace, not a patch).
  *
- * NOTE: DaylightAPI's real signature is (path, data = {}, method = 'GET')
+ * NOTE: DaysideAPI's real signature is (path, data = {}, method = 'GET')
  * — see frontend/src/lib/api.mjs — not (path, method, data).
  */
 export function NotificationsIndex() {
@@ -71,7 +71,7 @@ function NotificationSettings({ initial }) {
     const submittedOriginal = original;
     const submittedConfig = config;
     try {
-      const saved = editableConfig(await DaylightAPI(settingsPath, config, 'PUT'));
+      const saved = editableConfig(await DaysideAPI(settingsPath, config, 'PUT'));
       acknowledgeAdminDraft(ownerKey, submittedOriginal, submittedConfig, saved);
       setOriginal(saved);
       // Adopt confirmed values and carry forward only edits made during the PUT.

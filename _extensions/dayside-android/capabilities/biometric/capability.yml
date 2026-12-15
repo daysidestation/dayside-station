@@ -1,0 +1,25 @@
+# Device trust on the phone: two Android Keystore keys (EC P-256, StrongBox when present),
+# each enrolled with the backend's device trust (POST /api/v1/device-trust/...) with its
+# attestation chain and confirmed there by the owner (device-keys confirm). The device key
+# signs without the person (the push link's hello); the biometric key signs only inside a
+# Class 3 biometric prompt, once per signature, and ends when a fingerprint is added, after
+# which a new one is enrolled and waits for the owner again. Other capabilities ask through
+# core's IdentityConfirmation; the shell's ConfirmActivity runs the prompt.
+entry: dev.daysidestation.dayside.cap.biometric.BiometricCapability
+permissions:
+  - android.permission.USE_BIOMETRIC
+# A grant given in Settings: a strong biometric enrolled. The notifications capability's
+# PermissionDoctor checks it at start and when the app comes to the front.
+specialPermissions:
+  - id: biometric
+    check: biometricEnrolled
+    label: "Fingerprint"
+    why: "Confirm approvals and protected stickers with your fingerprint. Add one in Settings."
+    uses: "Confirms approvals and protected stickers with your fingerprint, so only you can say yes from this phone."
+    sendsTo: "Never leaves this phone. Home gets a public key once at setup, then only a signed yes or no."
+    switch: true
+# The doctor that asks for the grant is the notifications capability's.
+requires:
+  - notifications
+startsAfter:
+  - notifications

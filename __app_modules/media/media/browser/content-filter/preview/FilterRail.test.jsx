@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, act, waitFor, within } from '@testing-library/react';
 
-vi.mock('../../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: vi.fn() }));
-import { DaylightAPI } from '../../../../../../frontend/src/lib/api.mjs';
+vi.mock('../../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn() }));
+import { DaysideAPI } from '../../../../../../frontend/src/lib/api.mjs';
 import FilterRail from './FilterRail.jsx';
 import { previewStore } from './previewStore.js';
 
@@ -31,7 +31,7 @@ describe('FilterRail', () => {
   beforeEach(() => {
     act(() => previewStore.reset());
     vi.restoreAllMocks();
-    DaylightAPI.mockReset();
+    DaysideAPI.mockReset();
     refresh = vi.spyOn(previewStore, 'refresh').mockResolvedValue(undefined);
   });
 
@@ -126,12 +126,12 @@ describe('FilterRail', () => {
   });
 
   it('Approve card in the scenes list PUTs the drafted text and refreshes', async () => {
-    DaylightAPI.mockResolvedValue({ ruling: {} });
+    DaysideAPI.mockResolvedValue({ ruling: {} });
     setup();
     fireEvent.click(kind('scenes'));
     fireEvent.click(screen.getByRole('button', { name: 'Approve card' }));
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
-    expect(DaylightAPI).toHaveBeenCalledWith('/api/v1/content-filter/77/scenes/sc-a', { card: { approve: true, text: 'Biff gets what he deserves.' } }, 'PUT');
+    expect(DaysideAPI).toHaveBeenCalledWith('/api/v1/content-filter/77/scenes/sc-a', { card: { approve: true, text: 'Biff gets what he deserves.' } }, 'PUT');
   });
 
   it('an approved card reads as approved, with no Approve button', () => {
@@ -142,12 +142,12 @@ describe('FilterRail', () => {
   });
 
   it('a scene with no card offers Draft card', async () => {
-    DaylightAPI.mockResolvedValue({ card: { text: 'x' } });
+    DaysideAPI.mockResolvedValue({ card: { text: 'x' } });
     setup({ scenes: [{ ...SCENES[0], card: undefined }, SCENES[1]] });
     fireEvent.click(kind('scenes'));
     fireEvent.click(screen.getByRole('button', { name: 'Draft card' }));
     await waitFor(() => expect(refresh).toHaveBeenCalled());
-    expect(DaylightAPI).toHaveBeenCalledWith('/api/v1/content-filter/77/scenes/sc-a/card', {}, 'POST');
+    expect(DaysideAPI).toHaveBeenCalledWith('/api/v1/content-filter/77/scenes/sc-a/card', {}, 'POST');
   });
 
   it('choosing a scene that plays selects it so it can be cut', () => {

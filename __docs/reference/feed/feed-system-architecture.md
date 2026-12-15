@@ -1,6 +1,6 @@
 # Feed System Architecture
 
-A comprehensive reference for the DaylightStation feed system — from RSS harvesting and source adapters through scroll assembly, detail views, and the frontend card/detail rendering pipeline.
+A comprehensive reference for the DaysideStation feed system — from RSS harvesting and source adapters through scroll assembly, detail views, and the frontend card/detail rendering pipeline.
 
 ---
 
@@ -388,14 +388,14 @@ edition is empty.
 | `POST` | `/api/v1/feed/annotations` | Create a note or quoted highlight |
 | `PATCH` | `/api/v1/feed/annotations/:id` | Update note, quote, color, or locator |
 | `DELETE` | `/api/v1/feed/annotations/:id` | Delete an annotation |
-| `GET` | `/api/v1/feed/data/export` | Download `daylight.feed-export/v1` workspace data |
+| `GET` | `/api/v1/feed/data/export` | Download `dayside.feed-export/v1` workspace data |
 | `POST` | `/api/v1/feed/data/import` | Safely merge a Feed export into the account |
 
 Search accepts `q`, `state`, `mode`, `source`, `from`, `to`, `limit`, and opaque `cursor` parameters. It can browse recent history without a text query and returns `{ items, total, nextCursor, coverage }`.
 
 ### Portable data and device-local editions
 
-`daylight.feed-export/v1` contains normalized preferences, source preferences, checkpoints, canonical state, annotations, and bounded normalized history records. Import is a merge: valid fields are normalized, invalid entries are ignored, imported synchronization state is reset to `synced`, and current unrelated account data is retained. It is not OPML and intentionally does not export a complete copy of publisher article bodies.
+`dayside.feed-export/v1` contains normalized preferences, source preferences, checkpoints, canonical state, annotations, and bounded normalized history records. Import is a merge: valid fields are normalized, invalid entries are ignored, imported synchronization state is reset to `synced`, and current unrelated account data is retained. It is not OPML and intentionally does not export a complete copy of publisher article bodies.
 Imports accept at most 20,000 states, 20,000 annotations, and 50,000 history
 items. An oversized collection rejects the entire import before any account data
 is written, and the UI reports the collection, supplied count, and limit.
@@ -403,7 +403,7 @@ After a successful import, a failed workspace readback keeps the confirmed impor
 counts visible and offers **Refresh view**; retrying that action does not submit
 the import again.
 
-Offline editions are a separate device concern. `feedOfflineStore.js` stores up to 100 `{ item, detail }` snapshots per account in the `daylight-feed-offline-v1` IndexedDB database. The `editions` store keeps keys in `user:itemId` format. A download captures its account before opening the database and saves the new edition and prunes older editions for that account in one transaction. The offline reading list uses the current account at the time of each read.
+Offline editions are a separate device concern. `feedOfflineStore.js` stores up to 100 `{ item, detail }` snapshots per account in the `dayside-feed-offline-v1` IndexedDB database. The `editions` store keeps keys in `user:itemId` format. A download captures its account before opening the database and saves the new edition and prunes older editions for that account in one transaction. The offline reading list uses the current account at the time of each read.
 
 `annotationOfflineStore.js` keeps a bounded annotation cache and ordered mutation queue under the same scope; client-generated annotation IDs make create→edit→delete replay deterministic. The service worker caches the application shell and same-origin build assets but excludes `/api/` and `/media/`, preventing account responses from entering a shared cache. Freshness is decided by whether a URL carries a content hash: Vite's hashed bundles under `/assets/` are immutable and served cache-first, while stably-named assets (icons, fonts, `manifest.json`) are fetched network-first and fall back to cache only when offline. Navigations are always network-first. Anything that does not clearly look hashed takes the revalidating path, so a misclassification costs a round trip rather than serving a stale asset forever. A downloaded detail may still reference third-party media that requires a network connection.
 

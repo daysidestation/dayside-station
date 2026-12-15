@@ -38,7 +38,7 @@ const SYSTEM_CONFIG = {
   secrets: {
     infisical: {
       householdAuth: {
-        'daylight-android': { path: '/home/daylight-android', secret: 'DAYLIGHT_ANDROID_PRIVATE', format: 'yaml' },
+        'dayside-android': { path: '/home/dayside-android', secret: 'DAYSIDE_ANDROID_PRIVATE', format: 'yaml' },
       },
     },
   },
@@ -79,11 +79,11 @@ function fakeFetch({ value = INFISICAL_YAML, loginStatus = 200, readStatus = 200
       if (v3Missing) return jsonResponse(404, { message: 'Not found' });
       const st = statusNow(readStatus);
       return st === 200
-        ? jsonResponse(200, { secret: { secretKey: 'DAYLIGHT_ANDROID_PRIVATE', secretValue: valueNow() } })
+        ? jsonResponse(200, { secret: { secretKey: 'DAYSIDE_ANDROID_PRIVATE', secretValue: valueNow() } })
         : jsonResponse(st, { message: readMessage });
     }
     if (url.includes('/api/v4/secrets/')) {
-      return jsonResponse(200, { secret: { secretKey: 'DAYLIGHT_ANDROID_PRIVATE', secretValue: valueNow() } });
+      return jsonResponse(200, { secret: { secretKey: 'DAYSIDE_ANDROID_PRIVATE', secretValue: valueNow() } });
     }
     return jsonResponse(404, { message: 'no route' });
   });
@@ -97,7 +97,7 @@ beforeEach(() => {
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'infisical-overlay-'));
   const authDir = path.join(dataDir, 'household', 'auth');
   fs.mkdirSync(authDir, { recursive: true });
-  fs.writeFileSync(path.join(authDir, 'daylight-android.yml'),
+  fs.writeFileSync(path.join(authDir, 'dayside-android.yml'),
     `shield: { host: yaml-shield.test, token: ${YAML_TOKEN} }\nlivingroom-tv: { host: yaml-shield.test, token: ${YAML_TOKEN} }\n`);
   fs.writeFileSync(path.join(authDir, 'plex.yml'), 'token: fake-plex\n');
 });
@@ -129,7 +129,7 @@ function expectNoSecretInLogs(calls) {
 describe('createSecretsProvider with Infisical', () => {
   it('env absent: reads the YAML exactly as before and logs not_configured once', async () => {
     const { config, calls, fetch } = await build({ env: {} });
-    expect(config.getHouseholdAuth('daylight-android').shield.token).toBe(YAML_TOKEN);
+    expect(config.getHouseholdAuth('dayside-android').shield.token).toBe(YAML_TOKEN);
     expect(fetch).not.toHaveBeenCalled();
     const notConfigured = calls.filter((c) => c.event === 'secrets.infisical.not_configured');
     expect(notConfigured).toHaveLength(1);
@@ -141,14 +141,14 @@ describe('createSecretsProvider with Infisical', () => {
     const { logger, calls } = makeLogger();
     const provider = createSecretsProvider(dataDir, SYSTEM_CONFIG, { logger });
     await provider.initialize();
-    expect(provider.getHouseholdAuth('default', 'daylight-android').shield.token).toBe(YAML_TOKEN);
+    expect(provider.getHouseholdAuth('default', 'dayside-android').shield.token).toBe(YAML_TOKEN);
     expect(calls.filter((c) => c.event.startsWith('secrets.infisical'))).toHaveLength(0);
     expect(calls.map((c) => c.event)).toEqual(['secrets.plaintext']);
   });
 
   it('success: Infisical overrides the YAML and logs names and keys only', async () => {
     const { config, calls, fetch, timers } = await build();
-    const auth = config.getHouseholdAuth('daylight-android');
+    const auth = config.getHouseholdAuth('dayside-android');
     expect(auth.shield.token).toBe(INF_TOKEN);
     expect(Object.keys(auth)).toEqual(['portal', 'piano', 'shield', 'phone', 'gametab', 'livingroom-tv', 'placeholders']);
     // Unmapped names still come from the YAML.
@@ -156,46 +156,46 @@ describe('createSecretsProvider with Infisical', () => {
 
     const loaded = calls.find((c) => c.event === 'secrets.infisical.loaded');
     expect(loaded.level).toBe('info');
-    expect(loaded.data).toMatchObject({ name: 'daylight-android', secret: 'DAYLIGHT_ANDROID_PRIVATE', path: '/home/daylight-android' });
+    expect(loaded.data).toMatchObject({ name: 'dayside-android', secret: 'DAYSIDE_ANDROID_PRIVATE', path: '/home/dayside-android' });
     expect(loaded.data.keys).toContain('livingroom-tv');
     expect(timers).toHaveLength(0);
 
     const read = fetch.requests.find((r) => r.url.includes('/api/v3/secrets/raw/'));
     expect(read.url).toContain('workspaceId=fake-project');
     expect(read.url).toContain('environment=prod');
-    expect(read.url).toContain('secretPath=%2Fhome%2Fdaylight-android');
+    expect(read.url).toContain('secretPath=%2Fhome%2Fdayside-android');
     expect(read.headers.Authorization).toBe(`Bearer ${ACCESS_TOKEN}`);
     expectNoSecretInLogs(calls);
   });
 
   it('livingroom-tv alias resolves through ConfigService', async () => {
     const { config } = await build();
-    expect(config.getHouseholdAuth('daylight-android')['livingroom-tv'].token).toBe(INF_TOKEN);
+    expect(config.getHouseholdAuth('dayside-android')['livingroom-tv'].token).toBe(INF_TOKEN);
   });
 
   it('falls back to the v4 route when v3 answers 404', async () => {
     const fetch = fakeFetch({ v3Missing: true });
     const { config } = await build({ fetch });
-    expect(config.getHouseholdAuth('daylight-android').shield.token).toBe(INF_TOKEN);
+    expect(config.getHouseholdAuth('dayside-android').shield.token).toBe(INF_TOKEN);
     const v4 = fetch.requests.find((r) => r.url.includes('/api/v4/secrets/'));
     expect(v4.url).toContain('projectId=fake-project');
   });
 
   it('failure: keeps the YAML, logs load_failed with a cause, schedules one retry', async () => {
     const { config, calls, timers } = await build({ fetch: fakeFetch({ loginStatus: 401 }) });
-    expect(config.getHouseholdAuth('daylight-android').shield.token).toBe(YAML_TOKEN);
+    expect(config.getHouseholdAuth('dayside-android').shield.token).toBe(YAML_TOKEN);
     const failed = calls.find((c) => c.event === 'secrets.infisical.load_failed');
     expect(failed.level).toBe('error');
-    expect(failed.data).toMatchObject({ name: 'daylight-android', fallback: 'yaml', attempt: 'boot', willRetry: true });
+    expect(failed.data).toMatchObject({ name: 'dayside-android', fallback: 'yaml', attempt: 'boot', willRetry: true });
     expect(failed.data.cause).toMatch(/login failed: HTTP 401/);
     expect(timers).toHaveLength(1);
     expectNoSecretInLogs(calls);
   });
 
   it('failure with no YAML file: empty, not a crash', async () => {
-    fs.rmSync(path.join(dataDir, 'household', 'auth', 'daylight-android.yml'));
+    fs.rmSync(path.join(dataDir, 'household', 'auth', 'dayside-android.yml'));
     const { config, calls } = await build({ fetch: fakeFetch({ readStatus: 403 }) });
-    expect(config.getHouseholdAuth('daylight-android')).toBeNull();
+    expect(config.getHouseholdAuth('dayside-android')).toBeNull();
     expect(calls.find((c) => c.event === 'secrets.infisical.load_failed').data.fallback).toBe('empty');
   });
 
@@ -204,13 +204,13 @@ describe('createSecretsProvider with Infisical', () => {
     const inner = fakeFetch();
     const fetch = vi.fn(async (url, init) => (fail ? Promise.reject(Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } })) : inner(url, init)));
     const { config, calls, timers } = await build({ fetch });
-    expect(config.getHouseholdAuth('daylight-android').shield.token).toBe(YAML_TOKEN);
+    expect(config.getHouseholdAuth('dayside-android').shield.token).toBe(YAML_TOKEN);
     expect(calls.find((c) => c.event === 'secrets.infisical.load_failed').data.cause).toBe('TypeError ECONNREFUSED');
 
     fail = false;
     await timers[0].fn();
     await new Promise((r) => setTimeout(r, 0));
-    expect(config.getHouseholdAuth('daylight-android').shield.token).toBe(INF_TOKEN);
+    expect(config.getHouseholdAuth('dayside-android').shield.token).toBe(INF_TOKEN);
     expect(calls.find((c) => c.event === 'secrets.infisical.loaded').data.attempt).toBe('retry');
     expect(timers).toHaveLength(1); // retried once, no further timer
     expectNoSecretInLogs(calls);
@@ -220,14 +220,14 @@ describe('createSecretsProvider with Infisical', () => {
     const started = Date.now();
     const { config, calls } = await build({ fetch: fakeFetch({ hang: true }), bootTimeoutMs: 50 });
     expect(Date.now() - started).toBeLessThan(2000);
-    expect(config.getHouseholdAuth('daylight-android').shield.token).toBe(YAML_TOKEN);
+    expect(config.getHouseholdAuth('dayside-android').shield.token).toBe(YAML_TOKEN);
     expect(calls.find((c) => c.event === 'secrets.infisical.load_failed').data.cause).toBe('timeout');
   });
 
   it('malformed YAML: logs an error without the source text, keeps the YAML file, no crash', async () => {
     const bad = `shield: { host: x, token: ${INF_TOKEN}\n  broken: [unclosed\n`;
     const { config, calls } = await build({ fetch: fakeFetch({ value: bad }) });
-    expect(config.getHouseholdAuth('daylight-android').shield.token).toBe(YAML_TOKEN);
+    expect(config.getHouseholdAuth('dayside-android').shield.token).toBe(YAML_TOKEN);
     const failed = calls.find((c) => c.event === 'secrets.infisical.load_failed');
     expect(failed.level).toBe('error');
     expect(failed.data.cause).toMatch(/^yaml parse error/);
@@ -236,14 +236,14 @@ describe('createSecretsProvider with Infisical', () => {
 
   it('a value that parses to a scalar is rejected', async () => {
     const { config, calls } = await build({ fetch: fakeFetch({ value: INF_TOKEN }) });
-    expect(config.getHouseholdAuth('daylight-android').shield.token).toBe(YAML_TOKEN);
+    expect(config.getHouseholdAuth('dayside-android').shield.token).toBe(YAML_TOKEN);
     expect(calls.find((c) => c.event === 'secrets.infisical.load_failed').data.cause).toBe('secret is not a mapping');
     expectNoSecretInLogs(calls);
   });
 
   it('configured env but no mapping in system config: warns and reads YAML', async () => {
     const { config, calls, fetch } = await build({ systemConfig: { defaultHouseholdId: 'default' } });
-    expect(config.getHouseholdAuth('daylight-android').shield.token).toBe(YAML_TOKEN);
+    expect(config.getHouseholdAuth('dayside-android').shield.token).toBe(YAML_TOKEN);
     expect(fetch).not.toHaveBeenCalled();
     expect(calls.find((c) => c.event === 'secrets.infisical.no_mappings').level).toBe('warn');
   });
@@ -294,7 +294,7 @@ describe('phone-inbox token check over the Infisical overlay', () => {
   const valueWith = (token) => `phone: { host: phone.test, token: ${token} }\nplaceholders: {}\n`;
 
   beforeEach(() => {
-    fs.writeFileSync(path.join(dataDir, 'household', 'auth', 'daylight-android.yml'),
+    fs.writeFileSync(path.join(dataDir, 'household', 'auth', 'dayside-android.yml'),
       `phone: { host: yaml-phone.test, token: ${YAML_PHONE} }\n`);
   });
 
@@ -319,7 +319,7 @@ describe('phone-inbox token check over the Infisical overlay', () => {
     current = NEW_PHONE; // rotated in Infisical
     clock += 31_000;
     expect(check('phone', NEW_PHONE)).toBe('wrong_token'); // the miss starts the refresh
-    await config.refreshHouseholdAuth('daylight-android'); // single-flight: the same refresh
+    await config.refreshHouseholdAuth('dayside-android'); // single-flight: the same refresh
     expect(check('phone', NEW_PHONE)).toBe(true);
     expect(check('phone', OLD_PHONE)).toBe('wrong_token');
     // The YAML is never consulted for a name served from Infisical.
@@ -333,9 +333,9 @@ describe('phone-inbox token check over the Infisical overlay', () => {
     const { check } = inboxCheck(config, readFresh);
     expect(check('phone', YAML_PHONE)).toBe(true);
     expect(check('phone', NEW_PHONE)).toBe(true);
-    expect(readFresh).toHaveBeenCalledWith('daylight-android');
+    expect(readFresh).toHaveBeenCalledWith('dayside-android');
     // the file provider answers a refresh itself (it re-reads that one file)
-    expect(typeof (await config.refreshHouseholdAuth('daylight-android'))?.refreshed).toBe('boolean');
+    expect(typeof (await config.refreshHouseholdAuth('dayside-android'))?.refreshed).toBe('boolean');
   });
 
   it('refresh is single-flight and at most once per 30 s per name', async () => {
@@ -346,18 +346,18 @@ describe('phone-inbox token check over the Infisical overlay', () => {
     expect(reads()).toBe(1);
 
     clock += 30_000;
-    const a = config.refreshHouseholdAuth('daylight-android');
-    const b = config.refreshHouseholdAuth('daylight-android');
+    const a = config.refreshHouseholdAuth('dayside-android');
+    const b = config.refreshHouseholdAuth('dayside-android');
     expect(a).toBe(b);
     expect(await a).toEqual({ refreshed: true });
     expect(reads()).toBe(2);
 
     clock += 10_000;
-    expect(await config.refreshHouseholdAuth('daylight-android')).toEqual({ refreshed: false, reason: 'rate_limited' });
+    expect(await config.refreshHouseholdAuth('dayside-android')).toEqual({ refreshed: false, reason: 'rate_limited' });
     expect(reads()).toBe(2);
 
     clock += 20_000;
-    expect(await config.refreshHouseholdAuth('daylight-android')).toEqual({ refreshed: true });
+    expect(await config.refreshHouseholdAuth('dayside-android')).toEqual({ refreshed: true });
     expect(reads()).toBe(3);
   });
 
@@ -367,12 +367,12 @@ describe('phone-inbox token check over the Infisical overlay', () => {
     const { config, calls } = await build({ fetch: fakeFetch({ value: valueWith(OLD_PHONE), readStatus: () => status }), now: () => clock });
     status = 503;
     clock += 31_000;
-    expect(await config.refreshHouseholdAuth('daylight-android')).toEqual({ refreshed: false, reason: 'failed' });
-    expect(config.getHouseholdAuth('daylight-android').phone.token).toBe(OLD_PHONE);
-    expect(config.householdAuthSource('daylight-android')).toBe('infisical');
+    expect(await config.refreshHouseholdAuth('dayside-android')).toEqual({ refreshed: false, reason: 'failed' });
+    expect(config.getHouseholdAuth('dayside-android').phone.token).toBe(OLD_PHONE);
+    expect(config.householdAuthSource('dayside-android')).toBe('infisical');
     const warn = calls.find((c) => c.event === 'secrets.infisical.refresh_failed');
     expect(warn.level).toBe('warn');
-    expect(warn.data).toMatchObject({ name: 'daylight-android', keeping: 'infisical' });
+    expect(warn.data).toMatchObject({ name: 'dayside-android', keeping: 'infisical' });
     expectNoSecretInLogs(calls);
   });
 
@@ -444,7 +444,7 @@ describe('guards', () => {
     const fetch = fakeFetch();
     const { config, calls } = await build({ env: { ...ENV, INFISICAL_DOMAIN: 'http://secrets.test' }, fetch });
     expect(fetch).not.toHaveBeenCalled();
-    expect(config.getHouseholdAuth('daylight-android').shield.token).toBe(YAML_TOKEN);
+    expect(config.getHouseholdAuth('dayside-android').shield.token).toBe(YAML_TOKEN);
     expect(calls.find((c) => c.event === 'secrets.infisical.config_invalid').level).toBe('error');
     expect(resolveInfisicalSettings({ ...ENV, INFISICAL_DOMAIN: 'http://localhost:8080' }).configured).toBe(true);
     expect(() => new InfisicalClient({ domain: 'http://secrets.test', clientId: 'a', clientSecret: 'b', projectId: 'c' })).toThrow(/https/);
@@ -470,10 +470,10 @@ describe('guards', () => {
 
   it('returns a copy: mutating what a caller got changes nothing', async () => {
     const { config } = await build();
-    const first = config.getHouseholdAuth('daylight-android');
+    const first = config.getHouseholdAuth('dayside-android');
     first.shield.token = 'mutated';
     delete first.portal;
-    const again = config.getHouseholdAuth('daylight-android');
+    const again = config.getHouseholdAuth('dayside-android');
     expect(again.shield.token).toBe(INF_TOKEN);
     expect(again.portal).toBeDefined();
   });

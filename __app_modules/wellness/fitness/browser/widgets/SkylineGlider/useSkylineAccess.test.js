@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
   components: [],
 }));
 vi.mock('@/hooks/useWebSocket.js', () => ({ useWebSocketSubscription: (_topic, handler) => { mocks.stateGates = handler; } }));
-vi.mock('@/lib/api.mjs', () => ({ DaylightAPI: (...args) => mocks.api(...args) }));
+vi.mock('@/lib/api.mjs', () => ({ DaysideAPI: (...args) => mocks.api(...args) }));
 vi.mock('@/lib/kioskEnv.js', () => ({ isLocalDevHost: () => mocks.localDev }));
 vi.mock('@/lib/logging/Logger.js', () => ({ default: () => ({ child: (context) => { mocks.components.push(context.component); return mocks.log; } }) }));
 

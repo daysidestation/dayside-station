@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { DaylightAPI } from '../../../lib/api.mjs';
+import { DaysideAPI } from '../../../lib/api.mjs';
 import getLogger from '../../../lib/logging/Logger.js';
 import { reviewPeaks } from './reviewPeaks.js';
 import { previewStore } from '../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs';
@@ -17,7 +17,7 @@ const logger = () => (_logger ||= getLogger().child({ component: 'content-filter
  * which plays a clip instead of the live transcode while the playhead is in its window.
  * Nothing waits on them: with none, the film streams as before.
  */
-export function useReviewClips(ratingKey, { api = DaylightAPI, pendingMs = CLIPS_PENDING_POLL_MS, idleMs = CLIPS_IDLE_POLL_MS } = {}) {
+export function useReviewClips(ratingKey, { api = DaysideAPI, pendingMs = CLIPS_PENDING_POLL_MS, idleMs = CLIPS_IDLE_POLL_MS } = {}) {
   useEffect(() => {
     const rk = String(ratingKey ?? '').replace(/[^0-9]/g, '');
     if (!rk) return undefined;

@@ -6,7 +6,7 @@
 // it is the next episode, rolling into the next season after a finale. Each
 // later episode comes with its own saved place. An episode the show does not
 // list (or no showId) has no next episode.
-import { DaylightAPI } from '../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
 import getLogger from '../../../../frontend/src/lib/logging/Logger.js';
 
 let _logger;
@@ -18,7 +18,7 @@ function logger() {
 /** How many episodes one extension adds; the next is asked when the last of them starts. */
 export const NEXT_EPISODE_BATCH = 5;
 
-export function createNextEpisodeResolver({ api = DaylightAPI, batch = NEXT_EPISODE_BATCH } = {}) {
+export function createNextEpisodeResolver({ api = DaysideAPI, batch = NEXT_EPISODE_BATCH } = {}) {
   return async function resolveNextEpisodes({ current, exclude = [] } = {}) {
     const showId = current?.showId;
     const contentId = current?.contentId;

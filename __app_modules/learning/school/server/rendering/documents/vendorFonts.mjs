@@ -58,8 +58,8 @@ const REPO_ROOT = fileURLToPath(new URL('../../../../../../', import.meta.url));
 /**
  * Vendor font dir for a CLI run (no composition, no ConfigService, and possibly
  * no dotenv yet or no env at all inside the container). Same media dir
- * install:assets and the backend use. Order: DAYLIGHT_MEDIA_PATH, then
- * DAYLIGHT_BASE_PATH/media (shell env, then a `.env` in cwd or the repo root),
+ * install:assets and the backend use. Order: DAYSIDE_MEDIA_PATH, then
+ * DAYSIDE_BASE_PATH/media (shell env, then a `.env` in cwd or the repo root),
  * then `<cwd>/media` when it holds vendor/fonts (the container's /usr/src/app).
  */
 export function vendorFontDirFromEnv({
@@ -70,7 +70,7 @@ export function vendorFontDirFromEnv({
     try { if (fileExists(file)) Object.assign(fromFiles, dotenv.parse(readTextFromPath(file))); } catch { /* unreadable .env: ignore */ }
   }
   const get = (key) => env[key] || fromFiles[key] || null;
-  const media = get('DAYLIGHT_MEDIA_PATH') || (get('DAYLIGHT_BASE_PATH') ? join(get('DAYLIGHT_BASE_PATH'), 'media') : null);
+  const media = get('DAYSIDE_MEDIA_PATH') || (get('DAYSIDE_BASE_PATH') ? join(get('DAYSIDE_BASE_PATH'), 'media') : null);
   if (media) return vendorFontDirFor(media);
   const local = vendorFontDirFor(join(cwd, 'media'));
   return dirExists(local) ? local : null;

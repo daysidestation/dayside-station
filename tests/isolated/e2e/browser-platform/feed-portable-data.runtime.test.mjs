@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 test.use({ serviceWorkers: 'block' });
 
 const token = owner => 'header.' + Buffer.from(JSON.stringify({ sub: owner })).toString('base64url') + '.signature';
-const format = 'daylight.feed-export/v1';
+const format = 'dayside.feed-export/v1';
 
 async function installPortableDataFixture(page, context) {
   const exports = [];
@@ -87,7 +87,7 @@ test('Feed retires an old account export and still downloads the current account
   for await (const chunk of stream) content.push(chunk);
   expect(JSON.parse(Buffer.concat(content).toString())).toEqual({ format, owner: 'bob' });
   expect(downloads).toEqual([current]);
-  expect(current.suggestedFilename()).toMatch(/^daylight-feed-\d{4}-\d{2}-\d{2}\.json$/);
+  expect(current.suggestedFilename()).toMatch(/^dayside-feed-\d{4}-\d{2}-\d{2}\.json$/);
   expect(failed).toContain(old.request());
   expect(fixture.exports).toEqual(['amy', 'bob']);
 });

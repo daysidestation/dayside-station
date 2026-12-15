@@ -1,4 +1,4 @@
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 
 /**
  * The backend's speaker repair (PianoBridgeSupervisorService): Fix opens an episode now, and the
@@ -14,7 +14,7 @@ const refusal = (error) => (error?.status === 404 ? { ok: false, code: 'unavaila
 /** Start a speaker repair for the tablet. A running episode answers `{ ok: false, code: 'busy' }`. */
 export async function startSpeakerRepair(deviceId) {
   try {
-    const body = await DaylightAPI(PATH, { deviceId }, 'POST');
+    const body = await DaysideAPI(PATH, { deviceId }, 'POST');
     return body?.ok === false ? { ok: false, code: body.code || 'request_failed' } : { ok: true, episode: body?.episode ?? null };
   } catch (error) { return refusal(error); }
 }
@@ -22,7 +22,7 @@ export async function startSpeakerRepair(deviceId) {
 /** `{ ok: true, phase, rung, action, steps, lastResult }`, or `{ ok: false, code }`. */
 export async function readSpeakerRepair(deviceId) {
   try {
-    const body = await DaylightAPI(`${PATH}?deviceId=${encodeURIComponent(deviceId)}`);
+    const body = await DaysideAPI(`${PATH}?deviceId=${encodeURIComponent(deviceId)}`);
     return body?.ok === true ? body : { ok: false, code: body?.code || 'request_failed' };
   } catch (error) { return refusal(error); }
 }

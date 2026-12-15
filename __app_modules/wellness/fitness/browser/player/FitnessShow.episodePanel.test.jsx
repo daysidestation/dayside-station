@@ -30,9 +30,9 @@ const mockCtx = {
 };
 vi.mock('../context/FitnessContext.jsx', () => ({ useFitness: () => mockCtx, useFitnessSelector: (select) => select(mockCtx) }));
 vi.mock('@/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(),
-  DaylightMediaPath: (p) => p,
-  DaylightImagePath: (p) => `/api/v1/static/img/${p}`,
+  DaysideAPI: vi.fn(),
+  DaysideMediaPath: (p) => p,
+  DaysideImagePath: (p) => `/api/v1/static/img/${p}`,
   ContentDisplayUrl: (id) => `display:${id}`,
   normalizeImageUrl: (u) => u || '',
 }));
@@ -42,7 +42,7 @@ vi.mock('../identity/useIdentity.js', () => ({
   useIdentity: () => ({ registerUnlock: vi.fn(), clearUnlock: vi.fn(), unlockState: 'idle', unlockedUser: null, activeLock: null }),
 }));
 
-import { DaylightAPI } from '@/lib/api.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
 import FitnessShow from './FitnessShow.jsx';
 import { resetEpisodeStillsCache } from './useEpisodeStills.js';
 
@@ -77,7 +77,7 @@ const HISTORY = {
 const METADATA = { MediaContainer: { Metadata: [{ duration: 1800000, Media: [{ Part: [{ id: 777, indexes: 'sd', duration: 1800000 }] }] }] } };
 
 function mockApi(data) {
-  DaylightAPI.mockImplementation(async (url) => (String(url).includes('/sessions/episode-history') ? HISTORY : data));
+  DaysideAPI.mockImplementation(async (url) => (String(url).includes('/sessions/episode-history') ? HISTORY : data));
 }
 let fetchMock;
 beforeEach(() => {
@@ -114,7 +114,7 @@ const still = (offsetMs) => `/api/v1/proxy/plex/library/parts/777/indexes/sd/${o
 const offsetOf = (cell, frame) => Math.round(1800000 * (0.05 + (0.9 * (cell * 9 + frame + 0.5)) / 81));
 
 describe('FitnessShow episode panel', () => {
-  beforeEach(() => { DaylightAPI.mockReset(); });
+  beforeEach(() => { DaysideAPI.mockReset(); });
 
   it('reads Show › Episode above the rail, then the blurb, Play, and history', async () => {
     mockApi(show());
@@ -445,7 +445,7 @@ describe('FitnessShow episode panel — kiosk display standard (FitnessShow.scss
 });
 
 describe('FitnessShow episode panel — season selected', () => {
-  beforeEach(() => { DaylightAPI.mockReset(); });
+  beforeEach(() => { DaysideAPI.mockReset(); });
 
   it('Enter plays nothing while a season, not an episode, is on the panel', async () => {
     const data = show();
@@ -466,7 +466,7 @@ describe('FitnessShow episode panel — season selected', () => {
 });
 
 describe('FitnessShow episode panel — sequential lock', () => {
-  beforeEach(() => { DaylightAPI.mockReset(); mockCtx.plexConfig = { sequential_labels: ['sequential'] }; });
+  beforeEach(() => { DaysideAPI.mockReset(); mockCtx.plexConfig = { sequential_labels: ['sequential'] }; });
   afterEach(() => { mockCtx.plexConfig = { resumable_labels: ['resumable'] }; });
 
   it('never offers Play for a locked episode reached with the pad', async () => {

@@ -2,7 +2,7 @@ import React from 'react';
 import {afterEach,it,expect,vi} from 'vitest';
 import {render,screen,act,fireEvent} from '@testing-library/react';
 const h=vi.hoisted(()=>({api:vi.fn(),admin:vi.fn(),clear:vi.fn()}));
-vi.mock('@/lib/api.mjs',async importOriginal=>({...await importOriginal(),DaylightAPI:(...args)=>h.api(...args)}));
+vi.mock('@/lib/api.mjs',async importOriginal=>({...await importOriginal(),DaysideAPI:(...args)=>h.api(...args)}));
 vi.mock('@/hooks/useWebSocket.js',()=>({useWebSocketSubscription:()=>{}}));
 vi.mock('../context/FitnessContext.jsx',()=>({useFitnessContext:()=>({fitnessConfiguration:{_household:'home'}})}));
 vi.mock('../identity/useIdentity.js',()=>({useIdentity:()=>({registerAdmin:h.admin,clearUnlock:h.clear,unlockState:'idle'})}));

@@ -13,7 +13,7 @@ import { PeekContext } from "../peek/PeekContext.js";
 import { createIntentStore } from "../peek/intent.js";
 
 const api = vi.fn(async () => ({ ok: true }));
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: (...args) => api(...args) }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...args) => api(...args) }));
 vi.mock("../logging/mediaLog.js", () => {
   const stub = new Proxy({}, { get: (t, k) => (t[k] ??= vi.fn()) });
   return { default: stub, mediaLog: stub };

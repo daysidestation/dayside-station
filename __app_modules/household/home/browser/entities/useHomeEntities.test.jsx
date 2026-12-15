@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useHomeEntities } from './useHomeEntities.js';
 
 const mocks = vi.hoisted(() => ({ api: vi.fn(), data: null, listeners: new Set(), poll: vi.fn() }));
-vi.mock('@/lib/api.mjs', () => ({ DaylightAPI: mocks.api }));
+vi.mock('@/lib/api.mjs', () => ({ DaysideAPI: mocks.api }));
 vi.mock('@/lib/hooks/useVisibleRefresh.js', () => ({ useVisibleRefresh: () => {} }));
 vi.mock('@/lib/hooks/useApiResource.js', async () => {
   const React = await import('react');

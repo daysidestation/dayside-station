@@ -17,7 +17,7 @@ describe('FitnessConfigService session write policy', () => {
   });
 
   it('allows only user agents containing a configured pattern', () => {
-    expect(service(['Firefox', 'Daylight']).mayWriteSession('h1', 'Mozilla Firefox/151')).toBe(true);
-    expect(service(['Firefox', 'Daylight']).mayWriteSession('h1', 'curl/8')).toBe(false);
+    expect(service(['Firefox', 'Dayside']).mayWriteSession('h1', 'Mozilla Firefox/151')).toBe(true);
+    expect(service(['Firefox', 'Dayside']).mayWriteSession('h1', 'curl/8')).toBe(false);
   });
 });

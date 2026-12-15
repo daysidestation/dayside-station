@@ -8,7 +8,7 @@
 // already been decided — Plex requests serialize, so an unconditional fetch here
 // would put a round trip in front of every lecture open for no reason.
 import { useEffect, useMemo, useState } from 'react';
-import { DaylightAPI } from '../../../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../../../frontend/src/lib/api.mjs';
 import {
   resolveTabPolicies,
   tabsCarryingPolicy,
@@ -38,7 +38,7 @@ export function useCourseTabPolicy(videos, courseId, userPolicy) {
     let cancelled = false;
     Promise.all(
       pendingKey.split(',').map((c) =>
-        DaylightAPI(`api/v1/list/plex/${ratingKeyOf(c)}`)
+        DaysideAPI(`api/v1/list/plex/${ratingKeyOf(c)}`)
           .then((r) => [c, (r?.items ?? []).map((it) => it?.id).filter(Boolean)])
           // A failed lookup resolves to "no members", i.e. not a member, i.e.
           // no speed control. Failing closed beats failing open here.

@@ -105,7 +105,7 @@ export function requireDataPath(getDataPath) {
   if (!dataPath) {
     throw new Error(
       `[PRECONDITION FAILED] Data path not configured. ` +
-      `Set DAYLIGHT_DATA_PATH environment variable.`
+      `Set DAYSIDE_DATA_PATH environment variable.`
     );
   }
   return dataPath;

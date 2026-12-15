@@ -4,7 +4,7 @@ import { MantineProvider } from '@mantine/core';
 import { MemoryRouter } from 'react-router-dom';
 
 const apiMock = vi.fn();
-vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: (...args) => apiMock(...args) }));
+vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: (...args) => apiMock(...args) }));
 vi.mock('../capture/PhotoCapture.jsx', () => ({ PhotoCapture: () => null }));
 vi.mock('../capture/VoiceCapture.jsx', () => ({ VoiceCapture: () => null }));
 vi.mock('../capture/BarcodeCapture.jsx', () => ({ BarcodeCapture: () => null }));

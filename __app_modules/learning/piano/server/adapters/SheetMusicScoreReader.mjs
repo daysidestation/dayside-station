@@ -42,10 +42,10 @@ export const MAX_MXL_ARCHIVE_BYTES = 16 * 1024 * 1024;
 const BOM = '\uFEFF';
 
 /** The root attribute the admin's poster serializer stamps on every generated poster. */
-export const POSTER_MARKER = 'data-daylight-poster="generated"';
+export const POSTER_MARKER = 'data-dayside-poster="generated"';
 /** How much of an existing svg is read to look for the marker on its root element. */
 const MARKER_SCAN_BYTES = 4096;
-const MARKER_ATTR_RE = /\sdata-daylight-poster\s*=\s*"generated"/;
+const MARKER_ATTR_RE = /\sdata-dayside-poster\s*=\s*"generated"/;
 
 /** True when the text starts with an <svg> root whose start tag carries the marker. */
 export function rootHasPosterMarker(prefix) {

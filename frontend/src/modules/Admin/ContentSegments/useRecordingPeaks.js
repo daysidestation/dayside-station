@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
-import { DaylightAPI } from '../../../lib/api.mjs';
+import { DaysideAPI } from '../../../lib/api.mjs';
 import { decodePeaks, overlaps } from '../shared/media/peaks.js';
 
 /**
@@ -77,7 +77,7 @@ function createStore(contentId, api) {
 }
 
 /** One stable peaks hook per contentId (the PeaksContext value). */
-export function makeRecordingPeaksHook(contentId, { api = DaylightAPI } = {}) {
+export function makeRecordingPeaksHook(contentId, { api = DaysideAPI } = {}) {
   const key = String(contentId ?? '');
   if (hooks.has(key)) return hooks.get(key);
   const store = createStore(key, api);

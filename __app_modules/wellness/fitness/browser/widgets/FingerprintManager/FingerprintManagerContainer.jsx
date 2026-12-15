@@ -6,14 +6,14 @@ import { fingerLabel } from "./fingerLabel.js";
 import CircularUserAvatar from "../../components/CircularUserAvatar.jsx";
 import { useIdentity } from "../../identity/useIdentity.js";
 import UnlockPrompt from "../../player/overlays/UnlockPrompt.jsx";
-import { DaylightMediaPath } from '@/lib/api.mjs';
+import { DaysideMediaPath } from '@/lib/api.mjs';
 import getLogger from '@/lib/logging/Logger.js';
 import "./FingerprintManager.scss";
 
 let _logger;
 const logger = () => (_logger ??= getLogger().child({ component: 'fingerprint-manager' }));
 
-const FALLBACK_AVATAR = DaylightMediaPath('static/img/users/user');
+const FALLBACK_AVATAR = DaysideMediaPath('static/img/users/user');
 
 // This surface edits everyone's biometrics, so it's gated behind an admin scan.
 // The garage stays dumb; the backend grants this lock only to fitness.yml admins,
@@ -63,7 +63,7 @@ export default function FingerprintManagerContainer({ onClose }) {
     setEnrolling({
       username: user.username,
       displayName: user.displayName,
-      avatarSrc: DaylightMediaPath(`static/img/users/${user.username}`),
+      avatarSrc: DaysideMediaPath(`static/img/users/${user.username}`),
       enrolled: user.fingerprints.map((f) => f.finger),
       preselect,
       clientToken: makeToken(),
@@ -133,7 +133,7 @@ export default function FingerprintManagerContainer({ onClose }) {
         {users.map((u) => {
           const enrolled = u.fingerprints.map((f) => f.finger);
           const count = enrolled.length;
-          const avatarSrc = DaylightMediaPath(`static/img/users/${u.username}`);
+          const avatarSrc = DaysideMediaPath(`static/img/users/${u.username}`);
           const quality = Object.fromEntries(u.fingerprints.filter((f) => f.quality).map((f) => [f.finger, f.quality]));
           const clash = u.fingerprints.find((f) => f.quality?.resembles);
           const weak = u.fingerprints.filter((f) => f.quality?.grade === 'weak').length;

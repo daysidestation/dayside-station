@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import getLogger from '../../../../../../../frontend/src/lib/logging/Logger.js';
-import { DaylightAPI } from '../../../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../../../frontend/src/lib/api.mjs';
 import { pieceStarted } from '../../desk/deskModel.js';
 
 /**
@@ -16,7 +16,7 @@ export default function usePlayerPieces(userId) {
     setPieces(new Map());
     if (!userId) return undefined;
     let live = true;
-    DaylightAPI(`api/v1/piano/activity/desk/${encodeURIComponent(userId)}`)
+    DaysideAPI(`api/v1/piano/activity/desk/${encodeURIComponent(userId)}`)
       .then((res) => {
         if (!live) return;
         const started = (Array.isArray(res?.pieces) ? res.pieces : []).filter(pieceStarted);

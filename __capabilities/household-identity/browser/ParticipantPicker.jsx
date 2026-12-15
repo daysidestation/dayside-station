@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert, Avatar, Button, CloseButton, Group, Stack, Text, TextInput } from '@mantine/core';
 import { IconPlus } from '@tabler/icons-react';
-import { DaylightMediaPath } from '../../../frontend/src/lib/api.mjs';
+import { DaysideMediaPath } from '../../../frontend/src/lib/api.mjs';
 
 /** Controlled roster editor. allocateEntryId is supplied by the owning draft. */
 export default function ParticipantPicker({ value = [], people = [], onChange, onCreateGuest, allocateEntryId, allocateGuestId, readOnly = false, scopeKey }) {
@@ -43,7 +43,7 @@ export default function ParticipantPicker({ value = [], people = [], onChange, o
   };
   let anonymousIndex = 0;
   const chip = {display:'inline-flex',alignItems:'center',gap:6,padding:'2px 4px 2px 2px',borderRadius:999,background:'var(--mantine-color-dark-6)',border:'1px solid var(--mantine-color-dark-4)'};
-  const avatarSrc = avatar => avatar?.kind === 'user-avatar' ? DaylightMediaPath(`/static/img/users/${encodeURIComponent(avatar.userId)}`) : null;
+  const avatarSrc = avatar => avatar?.kind === 'user-avatar' ? DaysideMediaPath(`/static/img/users/${encodeURIComponent(avatar.userId)}`) : null;
   return <Stack gap={8}>
     <Group gap={6}>{value.map(entry => {
       const anonymousLabel = entry.anonymous ? `Guest ${++anonymousIndex}` : null;

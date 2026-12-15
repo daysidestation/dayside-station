@@ -1,19 +1,19 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import { LifeUserContext } from './useLifeUser.js';
 import { resetApiResourceCache } from '@/lib/hooks/useApiResource.js';
 import { useAlignment } from './useAlignment.js';
 import { useLifelog } from './useLifelog.js';
 import { useGoalDetail, useGoals, useLifePlan } from './useLifePlan.js';
 
-vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: vi.fn() }));
+vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn() }));
 
-beforeEach(() => { DaylightAPI.mockReset(); resetApiResourceCache(); });
+beforeEach(() => { DaysideAPI.mockReset(); resetApiResourceCache(); });
 
 it('switches alignment and log reads by query and discards superseded answers', async () => {
   const pending = new Map();
-  DaylightAPI.mockImplementation(path => new Promise(resolve => pending.set(path, resolve)));
+  DaysideAPI.mockImplementation(path => new Promise(resolve => pending.set(path, resolve)));
   const reads = renderHook(({ user, mode, scope }) => ({
     alignment: useAlignment(mode, user),
     log: useLifelog({ username: user, scope, at: '2026-01' }),
@@ -35,7 +35,7 @@ it('reconciles only the transitioned goal and owner and keeps the list command a
   const detail = path + '/goal?username=alice';
   let state = 'ready';
   let releaseList;
-  DaylightAPI.mockImplementation(async (url, _data, method) => {
+  DaysideAPI.mockImplementation(async (url, _data, method) => {
     if (method === 'POST') {
       state = 'committed';
       return { state };
@@ -62,24 +62,24 @@ it('reconciles only the transitioned goal and owner and keeps the list command a
     });
   });
   await waitFor(() => expect(current.result.current.goal.state).toBe('committed'));
-  expect(DaylightAPI).toHaveBeenCalledWith(path + '/goal/transition?username=alice', { state: 'committed', reason: 'Manual transition' }, 'POST');
-  expect(DaylightAPI.mock.calls.filter(([url]) => url === path + '/another?username=alice')).toHaveLength(1);
-  expect(DaylightAPI.mock.calls.filter(([url]) => url === path + '/goal?username=bob')).toHaveLength(1);
+  expect(DaysideAPI).toHaveBeenCalledWith(path + '/goal/transition?username=alice', { state: 'committed', reason: 'Manual transition' }, 'POST');
+  expect(DaysideAPI.mock.calls.filter(([url]) => url === path + '/another?username=alice')).toHaveLength(1);
+  expect(DaysideAPI.mock.calls.filter(([url]) => url === path + '/goal?username=bob')).toHaveLength(1);
   expect(sibling.result.current.goal.state).toBe('other');
   expect(otherOwner.result.current.goal.state).toBe('other');
   expect(completed).toBe(false);
   await act(async () => { releaseList(); expect(await command).toEqual({ state: 'committed' }); });
 
-  DaylightAPI.mockRejectedValueOnce(new Error('Transition refused'));
+  DaysideAPI.mockRejectedValueOnce(new Error('Transition refused'));
   await expect(list.result.current.transitionGoal('goal', 'failed', 'Manual transition')).rejects.toThrow('Transition refused');
-  expect(DaylightAPI.mock.calls.filter(([url]) => url === detail)).toHaveLength(2);
+  expect(DaysideAPI.mock.calls.filter(([url]) => url === detail)).toHaveLength(2);
 });
 
 it('keeps a values write pending when another plan write supersedes its canonical readback', async () => {
   let valuesCommitted = false;
   let canonicalReady = false;
   const readbacks = [];
-  DaylightAPI.mockImplementation((path, _data, method) => {
+  DaysideAPI.mockImplementation((path, _data, method) => {
     if (method === 'PATCH') { valuesCommitted = true; return Promise.resolve({}); }
     if (method === 'POST') return Promise.resolve({ statement: 'Practice' });
     if (valuesCommitted) {
@@ -121,7 +121,7 @@ it('follows a replacement read when a superseded values read was retrying a tran
   let failedReadback = false;
   let canonicalReady = false;
   const replacementReads = [];
-  DaylightAPI.mockImplementation((_path, _data, method) => {
+  DaysideAPI.mockImplementation((_path, _data, method) => {
     if (method === 'PATCH') { valuesCommitted = true; return Promise.resolve({}); }
     if (method === 'POST') return Promise.resolve({ statement: 'Practice' });
     if (!valuesCommitted) return Promise.resolve({ values: [{ id: 'care', name: 'Care', rank: 1 }] });
@@ -168,7 +168,7 @@ it('uses an accepted replacement snapshot after the superseded retry timer witho
   let canonicalReady = false;
   let getCount = 0;
   const replacementReads = [];
-  DaylightAPI.mockImplementation((_path, _data, method) => {
+  DaysideAPI.mockImplementation((_path, _data, method) => {
     if (method === 'PATCH') { valuesCommitted = true; return Promise.resolve({}); }
     if (method === 'POST') return Promise.resolve({ statement: 'Practice' });
     getCount += 1;
@@ -210,11 +210,11 @@ it('uses an accepted replacement snapshot after the superseded retry timer witho
 it('shares the selected plan with explicit readers and serves it on remount', async () => {
   const plan = { purpose: { statement: 'Build things' } };
   let finish;
-  DaylightAPI.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+  DaysideAPI.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
   const wrapper = ({ children }) => <LifeUserContext.Provider value={{ username: 'amy & co' }}>{children}</LifeUserContext.Provider>;
   const first = renderHook(() => useLifePlan(), { wrapper });
   const second = renderHook(() => useLifePlan('amy & co'));
-  expect(DaylightAPI.mock.calls.map(([path]) => path)).toEqual(['/api/v1/life/plan/?username=amy%20%26%20co']);
+  expect(DaysideAPI.mock.calls.map(([path]) => path)).toEqual(['/api/v1/life/plan/?username=amy%20%26%20co']);
   await act(async () => finish(plan));
   expect(first.result.current.plan).toEqual(plan);
   expect(second.result.current.plan).toEqual(plan);
@@ -227,7 +227,7 @@ it('shares the selected plan with explicit readers and serves it on remount', as
 
 it('keeps a late filtered goal list out of the current member and filter', async () => {
   const pending = new Map();
-  DaylightAPI.mockImplementation(path => new Promise(resolve => pending.set(path, resolve)));
+  DaysideAPI.mockImplementation(path => new Promise(resolve => pending.set(path, resolve)));
   const reader = renderHook(({ user, state }) => useGoals(user, state), { initialProps: { user: 'amy', state: 'dream' } });
   reader.rerender({ user: 'bob & co', state: 'ready' });
   await act(async () => pending.get('/api/v1/life/plan/goals?username=bob+%26+co&state=ready')({ goals: [{ id: 'ready-bob' }] }));
@@ -237,7 +237,7 @@ it('keeps a late filtered goal list out of the current member and filter', async
 
 it('finishes a committed purpose save after switching members without dispatching another read', async () => {
   let finishSave;
-  DaylightAPI.mockImplementation((path, data, method) => method === 'POST'
+  DaysideAPI.mockImplementation((path, data, method) => method === 'POST'
     ? new Promise(resolve => { finishSave = resolve; })
     : Promise.resolve({ purpose: { statement: path } }));
   const reader = renderHook(({ user }) => useLifePlan(user), { initialProps: { user: 'amy' } });
@@ -250,11 +250,11 @@ it('finishes a committed purpose save after switching members without dispatchin
     expect(await saved).toEqual({ statement: 'Practice' });
   });
   expect(reader.result.current.plan.purpose.statement).toBe('/api/v1/life/plan/?username=bob');
-  expect(DaylightAPI.mock.calls.map(([url]) => url)).toEqual([
+  expect(DaysideAPI.mock.calls.map(([url]) => url)).toEqual([
     '/api/v1/life/plan/?username=amy', '/api/v1/life/plan/purpose?username=amy', '/api/v1/life/plan/?username=bob',
   ]);
   let finishPlan;
-  DaylightAPI.mockImplementationOnce(() => new Promise(resolve => { finishPlan = resolve; }));
+  DaysideAPI.mockImplementationOnce(() => new Promise(resolve => { finishPlan = resolve; }));
   reader.rerender({ user: 'amy' });
   expect(reader.result.current.loading).toBe(true);
   expect(reader.result.current.plan).toBeNull();
@@ -264,7 +264,7 @@ it('finishes a committed purpose save after switching members without dispatchin
 
 it('preserves the current member’s section failure when a previous member’s save finishes', async () => {
   let finishSave;
-  DaylightAPI.mockImplementation((path, _data, method) => {
+  DaysideAPI.mockImplementation((path, _data, method) => {
     if (method === 'POST') return new Promise(resolve => { finishSave = resolve; });
     if (method === 'PATCH') return Promise.reject(new Error('Cannot reorder'));
     return Promise.resolve({});
@@ -287,7 +287,7 @@ it('drops a warm empty plan after authoring the member’s first goal', async ()
   const created = { id: 'practice', state: 'dream' };
   let committed = false;
   let finishPlan;
-  DaylightAPI.mockImplementation(async (path, _data, method) => {
+  DaysideAPI.mockImplementation(async (path, _data, method) => {
     if (method === 'POST') { committed = true; return created; }
     if (path === aggregate) {
       if (!committed) return {};

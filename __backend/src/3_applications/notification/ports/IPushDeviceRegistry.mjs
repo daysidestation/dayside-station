@@ -1,5 +1,5 @@
 /**
- * Port: which devices running the DaylightStation Android app can take a push for
+ * Port: which devices running the DaysideStation Android app can take a push for
  * a user right now, and when each last said hello. Keyed by device: one user may
  * hold the phone and the game tablet at once.
  *

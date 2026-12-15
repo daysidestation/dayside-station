@@ -45,13 +45,13 @@ describe('the makeup gain rule', () => {
 });
 
 describe('which elements can be leveled (Web Audio mutes a cross-origin source)', () => {
-  const page = 'https://daylight.example/screen/office';
+  const page = 'https://dayside.example/screen/office';
   const el = (src) => ({ currentSrc: src, src, crossOrigin: null });
 
   it('a same-origin URL, a relative proxy path, or an MSE blob of this page', () => {
-    expect(canLevelElement(el('https://daylight.example/api/v1/stream/plex:1'), page)).toEqual({ ok: true });
+    expect(canLevelElement(el('https://dayside.example/api/v1/stream/plex:1'), page)).toEqual({ ok: true });
     expect(canLevelElement(el('/api/v1/share/jobs/s1/media'), page)).toEqual({ ok: true });
-    expect(canLevelElement(el('blob:https://daylight.example/1b2c'), page)).toEqual({ ok: true });
+    expect(canLevelElement(el('blob:https://dayside.example/1b2c'), page)).toEqual({ ok: true });
   });
 
   it('skips another origin (it would play silent), and an element with no source yet', () => {
@@ -116,8 +116,8 @@ function fakeAudio({ state = 'running', sample = 0.05 } = {}) {
   return { Ctx, made, audio };
 }
 
-const page = 'https://daylight.example/screen/office';
-const media = (src = 'https://daylight.example/api/v1/stream/plex:1') => {
+const page = 'https://dayside.example/screen/office';
+const media = (src = 'https://dayside.example/api/v1/stream/plex:1') => {
   const handlers = {};
   return { currentSrc: src, src, crossOrigin: null, paused: false, muted: false, volume: 1,
     addEventListener: vi.fn((k, fn) => { (handlers[k] ||= []).push(fn); }),
@@ -168,7 +168,7 @@ describe('the leveling graph', () => {
     const a = fakeAudio();
     const { l } = leveler(a);
     const programme = media();
-    const brief = media('https://daylight.example/api/v1/stream/plex:2');
+    const brief = media('https://dayside.example/api/v1/stream/plex:2');
     await l.attach(programme, { contentId: 'plex:1' });
     await l.attach(brief, { contentId: 'plex:2' });
     const pSource = sourceOf(a.made, programme);

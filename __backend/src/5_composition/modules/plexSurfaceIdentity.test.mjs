@@ -24,7 +24,7 @@ const DEVICES = {
     name: 'Living Room TV',
     plex: {
       client_identifier: '9f2c1e80-3b77-4f2e-9a41-6d2b8c5e1a03',
-      product: 'DaylightStation',
+      product: 'DaysideStation',
       version: '1.0',
       platform: 'Linux',
       device: 'Living Room TV',
@@ -118,6 +118,6 @@ describe('identifiers stay bounded', () => {
   it('sanitises and caps a derived token', () => {
     const id = build().resolve(`browser:${'x'.repeat(200)}/../nasty chars`);
     expect(id.clientIdentifier.length).toBeLessThanOrEqual(WEB_CLIENT_IDENTIFIER.length + 1 + 64);
-    expect(id.clientIdentifier).toMatch(/^daylight-web-[A-Za-z0-9_-]+$/);
+    expect(id.clientIdentifier).toMatch(/^dayside-web-[A-Za-z0-9_-]+$/);
   });
 });

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Restart the harness Vite server (frontend only, no backend) and shoot every scene.
 # Run from the repo root: bash tests/manual-harnesses/piano-settings-harness/run.sh
-# Instrument art comes from $DAYLIGHT_BASE_PATH/media/img when set.
+# Instrument art comes from $DAYSIDE_BASE_PATH/media/img when set.
 set -u
 PORT="${HARNESS_PORT:-5198}"
 pkill -f "piano-settings-harness/vite.harness.config.mjs" 2>/dev/null

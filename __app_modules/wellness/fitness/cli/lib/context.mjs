@@ -26,7 +26,7 @@ let cached = null;
  *
  * Path resolution order, matching the pre-consolidation scripts:
  *   1. `/usr/src/app` when running inside the daylight-station container
- *   2. `DAYLIGHT_BASE_PATH` from the environment or `.env`
+ *   2. `DAYSIDE_BASE_PATH` from the environment or `.env`
  *   3. the repo root
  *
  * @returns {{
@@ -64,7 +64,7 @@ export function getContext() {
   const isDocker = existsSync('/.dockerenv');
   const baseDir = isDocker
     ? '/usr/src/app'
-    : (process.env.DAYLIGHT_BASE_PATH || projectRoot);
+    : (process.env.DAYSIDE_BASE_PATH || projectRoot);
   const dataDir = path.join(baseDir, 'data');
   const mediaDir = path.join(baseDir, 'media');
 
@@ -74,7 +74,7 @@ export function getContext() {
     dataDir,
     mediaDir,
     isDocker,
-    username: process.env.DAYLIGHT_USER || 'user_1',
+    username: process.env.DAYSIDE_USER || 'user_1',
     fitnessHistoryDir: fitnessHistoryDir(dataDir),
     loadYamlSafe,
     saveYaml,

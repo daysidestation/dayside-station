@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useWebSocketSubscription } from '../../../../../frontend/src/hooks/useWebSocket.js';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import { readBank, passFromBank, offersFromBank } from './earlyPass.js';
 
@@ -176,7 +176,7 @@ export default function useSchoolGameAccess(learnerId, { schoolLearner, pauseBan
     }
 
     try {
-      const result = await DaylightAPI(
+      const result = await DaysideAPI(
         `api/v1/entitlements?${new URLSearchParams({
           capabilityId: 'piano.games', subjectKind: 'learner',
           subjectId: learnerId, periodKind: 'interval',

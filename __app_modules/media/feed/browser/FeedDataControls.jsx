@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { DaylightAPI } from "../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../frontend/src/lib/api.mjs";
 import { localDateKey } from "../../../../frontend/src/lib/calendarDay.js";
 import getLogger from "../../../../frontend/src/lib/logging/Logger.js";
 import { useRetryRegion } from "../../../../frontend/src/lib/ui/useRetryRegion.js";
@@ -51,13 +51,13 @@ export default function FeedDataControls({ onImported }) {
     setStatus('');
     setRefreshFailed(false);
     try {
-      const data = await DaylightAPI('/api/v1/feed/data/export', {}, 'GET', { signal: scope.controller.signal });
+      const data = await DaysideAPI('/api/v1/feed/data/export', {}, 'GET', { signal: scope.controller.signal });
       if (!isCurrent(scope)) return;
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `daylight-feed-${localDateKey()}.json`;
+      link.download = `dayside-feed-${localDateKey()}.json`;
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 0);
       setStatus('Export prepared for download.');
@@ -88,7 +88,7 @@ export default function FeedDataControls({ onImported }) {
       if (!isCurrent(scope)) return;
       const payload = JSON.parse(text);
       // A submitted import can commit after leaving. Its request keeps the original credentials.
-      const result = await DaylightAPI('/api/v1/feed/data/import', payload, 'POST');
+      const result = await DaysideAPI('/api/v1/feed/data/import', payload, 'POST');
       if (!isCurrent(scope)) return;
       const counts = result.imported || {};
       const itemCount = counts.items || 0;

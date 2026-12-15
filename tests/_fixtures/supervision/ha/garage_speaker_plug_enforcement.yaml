@@ -42,8 +42,8 @@ description: |
   25 s, or the plug on 60 s with no load) runs the speaker recovery branch:
   power-cycle (off, 10 s, on), require > 3 W held 10 s, at most 2 cycles per
   rolling hour (input_datetime.garage_speaker_cycle_last/_prev), then give up
-  loudly. Every step is reported to DaylightStation
-  (rest_command.daylight_station_garage_speaker_event), which logs
+  loudly. Every step is reported to DaysideStation
+  (rest_command.dayside_station_garage_speaker_event), which logs
   fitness.garage_speaker.* and pushes the phone on gave_up. Bug report:
   ops:docs/_wip/bugs/2026-10-23-fitness-garage-speaker-recovery-ineffective.md
 
@@ -54,7 +54,7 @@ description: |
   here.
 triggers:
   - platform: state
-    entity_id: input_boolean.daylight_parental_stop
+    entity_id: input_boolean.dayside_parental_stop
     to: "on"
     id: parental_stop
   - platform: time_pattern
@@ -116,7 +116,7 @@ actions:
       # when the TV is off; it never forces one on.
       # Keep this on ONE line: a folded block scalar leaks newlines/spaces into
       # the result, which silently breaks both is_state() and switch.turn_{{ }}.
-      desired: "{% if not is_state('input_boolean.daylight_parental_stop', 'off') %}off{% elif is_state('input_boolean.garage_tv_power', 'on') %}on{% elif is_state('switch.garage_speaker_plug', 'on') and is_state('binary_sensor.garage_active', 'on') %}on{% else %}off{% endif %}"
+      desired: "{% if not is_state('input_boolean.dayside_parental_stop', 'off') %}off{% elif is_state('input_boolean.garage_tv_power', 'on') %}on{% elif is_state('switch.garage_speaker_plug', 'on') and is_state('binary_sensor.garage_active', 'on') %}on{% else %}off{% endif %}"
       # False when the entity is absent from the state machine entirely, not
       # merely unavailable. Z2M withdraws its MQTT discovery config when the
       # device fails to interview, which deletes the entity outright.
@@ -168,7 +168,7 @@ actions:
                 dropout: {{ states('sensor.garage_speaker_plug_power') }} W for
                 {{ (now().timestamp() - dark_since) | round(0) }} s with the plug on
                 ({{ cycles_last_hour }} power cycles in the last hour)
-          - service: rest_command.daylight_station_garage_speaker_event
+          - service: rest_command.dayside_station_garage_speaker_event
             continue_on_error: true
             data:
               report:
@@ -197,7 +197,7 @@ actions:
                     so it was left alone. Press the speaker plug's button, or check
                     the speaker's power brick.
                   notification_id: garage_speaker_recovery
-              - service: rest_command.daylight_station_garage_speaker_event
+              - service: rest_command.dayside_station_garage_speaker_event
                 continue_on_error: true
                 data:
                   report:
@@ -228,7 +228,7 @@ actions:
                     name: Garage speaker
                     entity_id: switch.garage_speaker_plug
                     message: "power cycle {{ repeat.index }} (speaker dark {{ (now().timestamp() - dark_since) | round(0) }} s)"
-                - service: rest_command.daylight_station_garage_speaker_event
+                - service: rest_command.dayside_station_garage_speaker_event
                   continue_on_error: true
                   data:
                     report:
@@ -244,7 +244,7 @@ actions:
                 - delay:
                     seconds: 10
                 - condition: state
-                  entity_id: input_boolean.daylight_parental_stop
+                  entity_id: input_boolean.dayside_parental_stop
                   state: "off"
                 - service: switch.turn_on
                   target:
@@ -286,7 +286,7 @@ actions:
               - service: persistent_notification.dismiss
                 data:
                   notification_id: garage_speaker_recovery
-              - service: rest_command.daylight_station_garage_speaker_event
+              - service: rest_command.dayside_station_garage_speaker_event
                 continue_on_error: true
                 data:
                   report:
@@ -314,7 +314,7 @@ actions:
                     {{ states('switch.garage_speaker_plug') }}). Press the speaker plug's
                     button, or check the speaker's power brick.
                   notification_id: garage_speaker_recovery
-              - service: rest_command.daylight_station_garage_speaker_event
+              - service: rest_command.dayside_station_garage_speaker_event
                 continue_on_error: true
                 data:
                   report:
@@ -350,7 +350,7 @@ actions:
       - repeat:
           sequence:
             - condition: template
-              value_template: "{{ desired == 'off' or is_state('input_boolean.daylight_parental_stop', 'off') }}"
+              value_template: "{{ desired == 'off' or is_state('input_boolean.dayside_parental_stop', 'off') }}"
             - service: "switch.turn_{{ desired }}"
               target:
                 entity_id: switch.garage_speaker_plug

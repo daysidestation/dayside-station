@@ -12,7 +12,7 @@
 // 'default' piano reads.
 
 import { parseDocument } from 'yaml';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 
 const CONFIG_PATH = 'api/v1/admin/apps/piano/config';
 
@@ -38,7 +38,7 @@ export function setPianoConfigValue(raw, pianoId, keyPath, value) {
  * never become an empty file.
  * @returns {Promise<{ path:string, parsed:object }>}
  */
-export async function writePianoConfigValue({ pianoId, keyPath, value, api = DaylightAPI }) {
+export async function writePianoConfigValue({ pianoId, keyPath, value, api = DaysideAPI }) {
   const current = await api(CONFIG_PATH);
   if (typeof current?.raw !== 'string' || typeof current?.revision !== 'string') {
     throw new Error('could not read the current piano config revision');

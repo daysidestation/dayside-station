@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // `media:playback`) must reach the remote controller and POST a command, with
 // the real AudioPlayer registering its node and controller as it does on a screen.
 const socket = vi.hoisted(() => ({ listeners: new Set() }));
-const api = vi.hoisted(() => ({ DaylightAPI: vi.fn() }));
+const api = vi.hoisted(() => ({ DaysideAPI: vi.fn() }));
 const intake = vi.hoisted(() => ({
   id: 'intake:phone-1', contentId: 'intake:phone-1', assetId: 'intake:phone-1',
   mediaUrl: '/api/v1/intake/phone-1/stream', mediaType: 'audio', format: 'audio', title: 'Test Book',
@@ -45,13 +45,13 @@ vi.mock('./components/SinglePlayer.jsx', async () => {
 import Player from './Player.jsx';
 import { getPlayerQueueOpRegistry } from './lib/queueOpRegistry.js';
 
-const commands = () => api.DaylightAPI.mock.calls.filter(([p]) => p.endsWith('/command')).map(([, b]) => b.command);
+const commands = () => api.DaysideAPI.mock.calls.filter(([p]) => p.endsWith('/command')).map(([, b]) => b.command);
 
 let pauseSpy;
 beforeEach(() => {
   socket.listeners.clear();
-  api.DaylightAPI.mockReset();
-  api.DaylightAPI.mockImplementation((path) => (path.endsWith('/command')
+  api.DaysideAPI.mockReset();
+  api.DaysideAPI.mockImplementation((path) => (path.endsWith('/command')
     ? Promise.resolve({ ok: true })
     : Promise.reject(new Error('HTTP 404'))));
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();

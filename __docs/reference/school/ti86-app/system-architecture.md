@@ -8,7 +8,7 @@
 
 ## Purpose and name
 
-**SchoolCalc** is the calculator-native learning product inside DaylightStation
+**SchoolCalc** is the calculator-native learning product inside DaysideStation
 School. It is not tied to one subject or one calculator. The first client is the
 TI-86 shell in this extension; a TI-89 client can later implement the same
 application ports with a different adapter.

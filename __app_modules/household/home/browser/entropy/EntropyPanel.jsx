@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import "./EntropyPanel.scss";
 
 const EntropyPanel = () => {
@@ -8,7 +8,7 @@ const EntropyPanel = () => {
 
   const fetchEntropy = async () => {
     try {
-      const data = await DaylightAPI('/api/v1/home/entropy');
+      const data = await DaysideAPI('/api/v1/home/entropy');
       setReport(data);
       setLoading(false);
     } catch (error) {

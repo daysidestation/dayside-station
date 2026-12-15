@@ -1872,7 +1872,7 @@ describe('AgendaStatusBoard gold', () => {
   const wallet = (gold, silver = 40) => ({ ok: true, status: 200, data: { balance: silver, balances: { silver, gold, gems: 0 }, session: null } });
 
   it('a v1 board cache (gold that was really silver) never paints as gold', async () => {
-    localStorage.setItem('daylight.school.status-board.v1', JSON.stringify({
+    localStorage.setItem('dayside.school.status-board.v1', JSON.stringify({
       studyDay: DAY, learners: {}, rings: {}, earnings: {}, gold: { learner1: 40, learner2: 40 },
     }));
     schoolApi.wallet.mockResolvedValue({ ok: false, status: 503, data: null });

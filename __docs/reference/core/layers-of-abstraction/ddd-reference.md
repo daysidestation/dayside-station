@@ -835,7 +835,7 @@ describe('CompleteSession', () => {
 ### Decision Tree
 
 ```
-Is this logic specific to DaylightStation?
+Is this logic specific to DaysideStation?
 ├── No → 2_domains (universal truth)
 └── Yes → 3_applications (application-specific)
 

@@ -1,9 +1,9 @@
 #!/bin/sh
 
-# Configure DaylightStation environment
+# Configure DaysideStation environment
 # PWD is set by Dockerfile WORKDIR directive (/usr/src/app)
-export DAYLIGHT_BASE_PATH="${PWD}"
-export DAYLIGHT_ENV="docker"
+export DAYSIDE_BASE_PATH="${PWD}"
+export DAYSIDE_ENV="docker"
 
 # Set the time zone from system.yml unless TZ is already set in the environment
 SYSTEM_YML="/usr/src/app/data/system/config/system.yml"

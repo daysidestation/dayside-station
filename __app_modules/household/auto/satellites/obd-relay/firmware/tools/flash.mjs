@@ -4,7 +4,7 @@
 //
 // Usage:
 //   node tools/flash.mjs <path-to>/config/vehicles.yml [vehicle-id] [--port /dev/cu.xxx] [--env bench-esp32]
-//   DAYLIGHT_VEHICLES_CONFIG=<path> node tools/flash.mjs [vehicle-id] [--port ...]
+//   DAYSIDE_VEHICLES_CONFIG=<path> node tools/flash.mjs [vehicle-id] [--port ...]
 //
 // Default env is the hardware target (freematics-oneplus-b). Port autodetects
 // the first /dev/cu.usbserial-* if --port omitted (the Freematics' microUSB
@@ -28,10 +28,10 @@ const take = (flag) => {
 };
 let port = take('--port');
 const env = take('--env') || 'freematics-oneplus-b';
-const src = argv[0] || process.env.DAYLIGHT_VEHICLES_CONFIG;
+const src = argv[0] || process.env.DAYSIDE_VEHICLES_CONFIG;
 const vehicleId = argv[1] || '';
 
-if (!src) { console.error('ERROR: pass vehicles.yml path or set DAYLIGHT_VEHICLES_CONFIG.'); process.exit(1); }
+if (!src) { console.error('ERROR: pass vehicles.yml path or set DAYSIDE_VEHICLES_CONFIG.'); process.exit(1); }
 
 if (!port) {
   const dev = readdirSync('/dev').filter((f) => /^cu\.(usbserial|usbmodem|SLAB|wchusbserial)/.test(f));

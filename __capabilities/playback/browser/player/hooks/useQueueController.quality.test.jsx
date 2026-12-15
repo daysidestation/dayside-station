@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { useQueueController } from './useQueueController.js';
 
 vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(async () => ({ items: [{ id: 'plex:42', contentId: 'plex:42', mediaType: 'video' }] })),
+  DaysideAPI: vi.fn(async () => ({ items: [{ id: 'plex:42', contentId: 'plex:42', mediaType: 'video' }] })),
 }));
 
 describe('quality intent on expanded screen queues', () => {

@@ -31,7 +31,7 @@ there is the first place to look after a merge.
 
 **Environments:** `*.test.jsx` gets a DOM (happy-dom); every other spec runs in
 plain Node. A `.js`/`.mjs` spec that needs `document`, `window` or `renderHook`
-starts with `// @vitest-environment daylight-dom`; `document is not defined` means
+starts with `// @vitest-environment dayside-dom`; `document is not defined` means
 that line is missing.
 
 **Output:** passing tests' console output is dropped, failing tests' is printed
@@ -50,7 +50,7 @@ fail for want of a prebuild. Never commit them.
 | Live | `npm run test:live` | Live APIs and real backend (`tests/live/`) |
 | Runtime | `npm run test:browser --` | Real backend |
 
-Live harvester tests for providers that rotate refresh tokens (Withings, Strava; any FitnessSyncer live test should use the same guard) are skipped outside the container unless `DAYLIGHT_TOKEN_WRITER=true`. Set it only when no other copy (the server) is refreshing the same account: each refresh invalidates the previous token. Wrap such suites in `describeIfTokenWriter` from `tests/live/adapter/harvesters/_test-helper.mjs`. A test that refreshes one of these tokens must save the new token, never discard it.
+Live harvester tests for providers that rotate refresh tokens (Withings, Strava; any FitnessSyncer live test should use the same guard) are skipped outside the container unless `DAYSIDE_TOKEN_WRITER=true`. Set it only when no other copy (the server) is refreshing the same account: each refresh invalidates the previous token. Wrap such suites in `describeIfTokenWriter` from `tests/live/adapter/harvesters/_test-helper.mjs`. A test that refreshes one of these tokens must save the new token, never discard it.
 
 ## Directory Structure
 

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Badge, Button, Group, Stack, Text } from '@mantine/core';
 import { Sheet, LoadingState, ErrorState, useRetryRegion } from "../../../../../frontend/src/lib/ui/index.js";
 import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 import { refreshHealthResources } from "../healthResources.js";
 import { useHealthSessionGuard } from '../operations/HealthOperationsProvider.jsx';
@@ -84,7 +84,7 @@ function useUndo({ runId, logger }) {
     if (busy) return;
     setBusy(repairId); setErrors(current => ({ ...current, [repairId]: null }));
     try {
-      await DaylightAPI(`${cleanupPath}/undo/${repairId}`, { operationId: crypto.randomUUID() }, 'POST');
+      await DaysideAPI(`${cleanupPath}/undo/${repairId}`, { operationId: crypto.randomUUID() }, 'POST');
       if (!isSessionActive()) return;
       setDone(current => ({ ...current, [repairId]: true }));
       logger.info('health-auditor.undo.success', { runId, repairId });

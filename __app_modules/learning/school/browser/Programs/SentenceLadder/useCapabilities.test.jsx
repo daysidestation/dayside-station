@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 
 const apiMock = vi.fn();
-vi.mock("../../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: (...a) => apiMock(...a) }));
+vi.mock("../../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...a) => apiMock(...a) }));
 vi.mock("./languageLog.js", () => ({
   languageLog: { capability: vi.fn() },
 }));
@@ -20,8 +20,8 @@ function asTouchPanel({ fleetName = null } = {}) {
     addEventListener() {}, removeEventListener() {},
   });
   navigator.mediaDevices = { enumerateDevices: async () => [{ kind: 'audioinput' }] };
-  if (fleetName) window.__DAYLIGHT_DEVICE_ID = fleetName;
-  else delete window.__DAYLIGHT_DEVICE_ID;
+  if (fleetName) window.__DAYSIDE_DEVICE_ID = fleetName;
+  else delete window.__DAYSIDE_DEVICE_ID;
 }
 
 async function mount() {

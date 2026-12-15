@@ -5,7 +5,7 @@ import WorkoutRunner from "./WorkoutRunner.jsx";
 import ExerciseBrowser from "./ExerciseBrowser.jsx";
 import WorkoutBuilder from "./WorkoutBuilder.jsx";
 import { logStrengthRun } from "./strengthRunLog.js";
-import { DaylightAPI } from '@/lib/api.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
 import "./FitnessInstructionContainer.scss";
 
 /**
@@ -102,7 +102,7 @@ export default function FitnessInstructionContainer({ onMount, logRun = logStren
     const workoutId = config?.initialWorkoutId;
     if (!workoutId) return undefined;
     let active = true;
-    DaylightAPI(`api/v1/fitness/workouts/${workoutId}/run`)
+    DaysideAPI(`api/v1/fitness/workouts/${workoutId}/run`)
       .then((result) => {
         if (!active) return;
         const plan = {

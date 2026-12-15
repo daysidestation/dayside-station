@@ -6,7 +6,7 @@
 //
 // Usage:
 //   node tools/gen-config.mjs <dataDir>/household/hardware/omr/readers.yml [reader-id]
-//   DAYLIGHT_OMR_CONFIG=<path> node tools/gen-config.mjs [reader-id]
+//   DAYSIDE_OMR_CONFIG=<path> node tools/gen-config.mjs [reader-id]
 //
 // reader-id defaults to the first key under `scanners:`.
 // =============================================================================
@@ -18,9 +18,9 @@ import yaml from 'js-yaml';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(__dirname, '..', 'include', 'config.h');
 
-const src = process.argv[2] || process.env.DAYLIGHT_OMR_CONFIG;
+const src = process.argv[2] || process.env.DAYSIDE_OMR_CONFIG;
 if (!src) {
-  console.error('ERROR: pass omr-readers.yml path, or set DAYLIGHT_OMR_CONFIG.');
+  console.error('ERROR: pass omr-readers.yml path, or set DAYSIDE_OMR_CONFIG.');
   process.exit(1);
 }
 

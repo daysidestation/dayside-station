@@ -182,7 +182,7 @@ Commands:
                          order/content — no manual flags needed.
 
 Options:
-  --data-dir <path>      data root (default: $DAYLIGHT_BASE_PATH/data)
+  --data-dir <path>      data root (default: $DAYSIDE_BASE_PATH/data)
   --content-root <path>  ARTIFACT root, absolute or data-relative — where
                          published/, derived-banks/ and allocations/ live
                          (default: household/school/artifacts/print)
@@ -242,7 +242,7 @@ function resolveFrom(dataDir, value) {
 }
 
 /**
- * Same `--data-dir`/`$DAYLIGHT_BASE_PATH` pattern as `school.mjs calc`,
+ * Same `--data-dir`/`$DAYSIDE_BASE_PATH` pattern as `school.mjs calc`,
  * over the two roots this CLI now spans:
  *
  * - `contentRoot` (`--content-root`) — the ARTIFACT root. `publish` writes
@@ -254,7 +254,7 @@ function resolveFrom(dataDir, value) {
 export function resolveSchoolDocsContentPaths({ flags = {}, env = process.env } = {}) {
   const dataDir = resolveRequiredPath(
     flags['data-dir'],
-    env.DAYLIGHT_BASE_PATH ? path.join(env.DAYLIGHT_BASE_PATH, 'data') : '/usr/src/app/data',
+    env.DAYSIDE_BASE_PATH ? path.join(env.DAYSIDE_BASE_PATH, 'data') : '/usr/src/app/data',
     '--data-dir',
   );
   const contentRoot = resolveFrom(
@@ -573,9 +573,9 @@ export async function runRender({
   const document = applyRenderOverrides(base, flags);
   const extraWarnings = proofingFlagWarnings(raw, flags);
   // F5 (review finding): rooted at THIS command's own resolved `dataDir` (the
-  // same `--data-dir`/`$DAYLIGHT_BASE_PATH` value `paths` already carries) —
+  // same `--data-dir`/`$DAYSIDE_BASE_PATH` value `paths` already carries) —
   // without this, `RenderPrintDocument`'s constructor default silently
-  // re-resolves `$DAYLIGHT_BASE_PATH` itself, so a bank-select document
+  // re-resolves `$DAYSIDE_BASE_PATH` itself, so a bank-select document
   // rendered with `--data-dir <custom>` would resolve its bank against the
   // WRONG root (or find nothing) whenever that env var differs from the flag.
   const banks = createYamlBankReader({ dataDir: paths.dataDir });

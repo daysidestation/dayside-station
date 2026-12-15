@@ -448,9 +448,9 @@ weekly plans.
 | `GET /:seriesId` | The series document and its `ETag`. |
 | `PUT /:seriesId/image` | `{image}` (a media path or web address) or `{image: null}`, with `If-Match` the series ETag. Program series only (409 `series_not_migrated`). Logs `agenda.series.image`. |
 | `GET /:seriesId/plans`, `GET /:seriesId/plans/:planId` | Reads of the lists kept in `plans/`, either schema. |
-| `GET /_environment` | `{dataRoot: 'shadow' \| 'household'}`: `shadow` only when the server was started with `DAYLIGHT_DATA_PATH` set, `DAYLIGHT_BASE_PATH` unset or empty, and the marker file `system/config/shadow.yml` in that data directory (decided at boot, in `serverMain`). A container always answers `household`. The marker disarms nothing: a shadow copy's config must have Home Assistant, MQTT and device integrations removed. Read-only; registered before the `/:seriesId` routes. The live tests in `tests/live/flow/agenda/` refuse to run unless it answers `shadow`. |
+| `GET /_environment` | `{dataRoot: 'shadow' \| 'household'}`: `shadow` only when the server was started with `DAYSIDE_DATA_PATH` set, `DAYSIDE_BASE_PATH` unset or empty, and the marker file `system/config/shadow.yml` in that data directory (decided at boot, in `serverMain`). A container always answers `household`. The marker disarms nothing: a shadow copy's config must have Home Assistant, MQTT and device integrations removed. Read-only; registered before the `/:seriesId` routes. The live tests in `tests/live/flow/agenda/` refuse to run unless it answers `shadow`. |
 | `GET /:seriesId/table?from=&count=` | Columns for `count` (1 to 60) meeting dates. A pure read: it writes nothing and never waits on the write lane; a passed meeting not yet held is a held column with `pendingHold: true`. |
-| `POST /:seriesId/commands` | Apply up to 200 commands. `X-Daylight-Client` names the device in the journal. |
+| `POST /:seriesId/commands` | Apply up to 200 commands. `X-Dayside-Client` names the device in the journal. |
 | `POST /:seriesId/commands/:opId/undo` | Undo one op, as a new op named by `{op_id}`. |
 | `GET /:seriesId/journal?date=` | The newest 100 journal entries, optionally for one date. |
 | `PUT /:seriesId/calendar` | `{meeting_day}` with `If-Match` the series ETag (the table's `series.etag`). Moves the series to another meeting day; see "Changing the meeting day". Answers `{series, revision, shift, dates}` and the new `ETag`. |
@@ -589,7 +589,7 @@ the same for every series.
   program series unless forced.
 
 The CLI calls these routes on the installed server; it never writes files itself. It needs
-`DAYLIGHT_AGENDA_TOKEN` and `--server` (or `DAYLIGHT_AGENDA_SERVER`):
+`DAYSIDE_AGENDA_TOKEN` and `--server` (or `DAYSIDE_AGENDA_SERVER`):
 
 ```
 node __app_modules/household/agenda/cli/agenda.cli.mjs program dry-run \

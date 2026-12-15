@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { DaylightAPI } from '@/lib/api.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
 import { useRefreshableRead } from '@/lib/hooks/useRefreshableRead.js';
 import homeLogger from '../homeLogger.js';
 
@@ -37,7 +37,7 @@ export function useRingClips(camera, days) {
         error: null,
       };
     });
-    const results = await Promise.allSettled(list.map(day => DaylightAPI(clipsPath(camera, day), {}, 'GET', { signal })));
+    const results = await Promise.allSettled(list.map(day => DaysideAPI(clipsPath(camera, day), {}, 'GET', { signal })));
     if (!isCurrent()) return;
     const failed = results.flatMap((result, index) => result.status === 'rejected' ? [list[index]] : []);
     const fetchedClips = results.flatMap(result => result.status === 'fulfilled' ? result.value?.clips || [] : []);

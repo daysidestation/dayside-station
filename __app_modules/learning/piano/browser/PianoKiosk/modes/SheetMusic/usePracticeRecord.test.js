@@ -1,11 +1,11 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { renderHook, waitFor, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const calls = [];
 let store = {}; // simulated per-user practice record on the server
 vi.mock('../../../../../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(async (path, data = {}, method = 'GET') => {
+  DaysideAPI: vi.fn(async (path, data = {}, method = 'GET') => {
     calls.push({ path, data, method });
     if (method === 'GET' && Object.keys(data).length === 0) return { ...store };
     // PUT: shallow-merge measures/polish (mirrors the backend's per-key merge)
@@ -225,10 +225,10 @@ describe('usePracticeRecord', () => {
 
   it('recordPolishRun logs a failed report and answers no reward', async () => {
     store = { fingerprint: FP };
-    const { DaylightAPI } = await import('../../../../../../../frontend/src/lib/api.mjs');
+    const { DaysideAPI } = await import('../../../../../../../frontend/src/lib/api.mjs');
     const { result } = renderHook(() => usePracticeRecord({ scoreId: 'files:x.musicxml', fingerprint: FP }));
     await waitFor(() => expect(result.current.loaded).toBe(true));
-    DaylightAPI.mockRejectedValueOnce(Object.assign(new Error('HTTP 502: Bad Gateway'), { status: 502 }));
+    DaysideAPI.mockRejectedValueOnce(Object.assign(new Error('HTTP 502: Bad Gateway'), { status: 502 }));
     let reward = 'unset';
     await act(async () => { reward = await result.current.recordPolishRun({ scoreId: 'files:x.musicxml', tempoMult: 1, metronome: true }); });
     expect(reward).toBeNull();

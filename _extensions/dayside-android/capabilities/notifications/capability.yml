@@ -1,0 +1,20 @@
+# Deep links: the dayside:// scheme and https links of the household site, received by
+# one link activity in shell/ and decided here. Household pushes arrive through
+# push-receiver (or the Home Assistant relay); this capability carries no push transport. It also posts
+# the app's own local notifications for the other capabilities (LocalNotices); the
+# permission to show them is asked for in the app, on Android 13 and later.
+entry: dev.daysidestation.dayside.cap.notifications.NotificationsCapability
+permissions: []
+exported:
+  # Links from other apps and web pages; every one is checked by the payload.
+  - dev.daysidestation.dayside.cap.notifications.shell.LinkActivity
+# The app's own usage log (UiTelemetry): no Android grant (appOnly), only its switch here.
+# Off, the payload's telemetry relay drops every batch instead of sending it.
+specialPermissions:
+  - id: usage-log
+    check: appOnly
+    label: "Usage log"
+    why: "Helps find what is slow or broken in the app."
+    uses: "Records which screens you open, what you tap and for how long, and the app's errors."
+    sendsTo: "Your home server only, as app logs. Off: nothing is sent."
+    switch: true

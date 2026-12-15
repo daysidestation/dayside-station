@@ -12,7 +12,7 @@ import { renderHook, act } from '@testing-library/react';
 // ledger while the file is unreadable, and reloads once when it comes back.
 // ---------------------------------------------------------------------------
 
-const api = vi.hoisted(() => ({ DaylightAPI: vi.fn() }));
+const api = vi.hoisted(() => ({ DaysideAPI: vi.fn() }));
 vi.mock('../../../../../frontend/src/lib/api.mjs', () => api);
 
 import { useMediaResilience } from './useMediaResilience.js';
@@ -71,11 +71,11 @@ const refuse = async (el, message = '404: Not Found') => {
   await flush();
 };
 
-const checkCalls = () => api.DaylightAPI.mock.calls.filter(([path]) => path === 'api/v1/media-source/check');
+const checkCalls = () => api.DaysideAPI.mock.calls.filter(([path]) => path === 'api/v1/media-source/check');
 
 beforeEach(() => {
   vi.useFakeTimers();
-  api.DaylightAPI.mockReset();
+  api.DaysideAPI.mockReset();
   installLedger();
 });
 afterEach(() => {
@@ -85,7 +85,7 @@ afterEach(() => {
 
 describe('useMediaResilience — refused source', () => {
   it('waits without reloading while the file is unreadable, then resumes once', async () => {
-    api.DaylightAPI.mockResolvedValue(answer('unreadable'));
+    api.DaysideAPI.mockResolvedValue(answer('unreadable'));
     const el = makeFakeEl({ paused: true });
     const args = baseArgs(el);
     const { result } = renderHook(() => useMediaResilience(args));
@@ -105,7 +105,7 @@ describe('useMediaResilience — refused source', () => {
     expect(checkCalls().length).toBeLessThanOrEqual(14);
     expect(result.current.overlayProps.sourceNotice).toMatch(/· 2:0\d$/);
 
-    api.DaylightAPI.mockResolvedValue(answer('readable'));
+    api.DaysideAPI.mockResolvedValue(answer('readable'));
     await advance(15_000);
 
     expect(args.onReload).toHaveBeenCalledTimes(1);
@@ -119,7 +119,7 @@ describe('useMediaResilience — refused source', () => {
   });
 
   it('reloads straight away when the refusal has already cleared', async () => {
-    api.DaylightAPI.mockResolvedValue(answer('readable'));
+    api.DaysideAPI.mockResolvedValue(answer('readable'));
     const el = makeFakeEl({ paused: true });
     const args = baseArgs(el);
     const { result } = renderHook(() => useMediaResilience(args));
@@ -132,7 +132,7 @@ describe('useMediaResilience — refused source', () => {
   });
 
   it('leaves a genuinely missing file to the ordinary ladder', async () => {
-    api.DaylightAPI.mockResolvedValue(answer('missing'));
+    api.DaysideAPI.mockResolvedValue(answer('missing'));
     const el = makeFakeEl({ paused: true });
     const args = baseArgs(el);
     const { result } = renderHook(() => useMediaResilience(args));
@@ -143,7 +143,7 @@ describe('useMediaResilience — refused source', () => {
   });
 
   it('asks once about an unlabelled media error, but starts no wait when the file is readable', async () => {
-    api.DaylightAPI.mockResolvedValue(answer('readable'));
+    api.DaysideAPI.mockResolvedValue(answer('readable'));
     const el = makeFakeEl({ paused: true });
     const args = baseArgs(el);
     const { result } = renderHook(() => useMediaResilience(args));
@@ -156,7 +156,7 @@ describe('useMediaResilience — refused source', () => {
   });
 
   it('asks before recovering when the startup deadline fires, and holds on unreadable', async () => {
-    api.DaylightAPI.mockResolvedValue(answer('unreadable'));
+    api.DaysideAPI.mockResolvedValue(answer('unreadable'));
     const el = makeFakeEl({ paused: true });
     const args = baseArgs(el);
     const { result } = renderHook(() => useMediaResilience(args));
@@ -170,7 +170,7 @@ describe('useMediaResilience — refused source', () => {
   });
 
   it('falls back to the ordinary exhausted state after the maximum wait', async () => {
-    api.DaylightAPI.mockResolvedValue(answer('unreadable'));
+    api.DaysideAPI.mockResolvedValue(answer('unreadable'));
     const el = makeFakeEl({ paused: true });
     const args = baseArgs(el);
     const { result } = renderHook(() => useMediaResilience(args));
@@ -201,7 +201,7 @@ describe('useMediaResilience — refused source', () => {
     };
 
     it('waits (no rungs, no skip) when the check says the file is refused, then resumes at the position', async () => {
-      api.DaylightAPI.mockResolvedValue(answer('unreadable'));
+      api.DaysideAPI.mockResolvedValue(answer('unreadable'));
       const el = makeFakeEl();
       playing(el);
       const args = baseArgs(el, { seconds: 376.9 });
@@ -214,7 +214,7 @@ describe('useMediaResilience — refused source', () => {
       expect(args.onReload).not.toHaveBeenCalled();
       expect(args.onExhausted).not.toHaveBeenCalled();
 
-      api.DaylightAPI.mockResolvedValue(answer('readable'));
+      api.DaysideAPI.mockResolvedValue(answer('readable'));
       await advance(15_000);
       expect(args.onReload).toHaveBeenCalledTimes(1);
       expect(args.onReload.mock.calls[0][0]).toMatchObject({ reason: 'source-restored', forceRemount: true, resumePlayback: true });
@@ -222,7 +222,7 @@ describe('useMediaResilience — refused source', () => {
     });
 
     it('keeps a viewer\'s pause: a file refused while paused is restored paused', async () => {
-      api.DaylightAPI.mockResolvedValue(answer('unreadable'));
+      api.DaysideAPI.mockResolvedValue(answer('unreadable'));
       const el = makeFakeEl();
       playing(el);
       let args = baseArgs(el, { seconds: 376.9 });
@@ -246,7 +246,7 @@ describe('useMediaResilience — refused source', () => {
       });
       await flush();
 
-      api.DaylightAPI.mockResolvedValue(answer('readable'));
+      api.DaysideAPI.mockResolvedValue(answer('readable'));
       await advance(15_000);
       expect(args.onReload).toHaveBeenCalledTimes(1);
       expect(args.onReload.mock.calls[0][0]).toMatchObject({ reason: 'source-restored' });
@@ -256,8 +256,8 @@ describe('useMediaResilience — refused source', () => {
     it('checks before skipping when the ladder runs out, and waits instead if the file is refused', async () => {
       // The error itself looked like a readable file's failure; only by the time
       // the ladder is spent has Plex started refusing.
-      api.DaylightAPI.mockResolvedValueOnce(answer('readable'));
-      api.DaylightAPI.mockResolvedValue(answer('unreadable'));
+      api.DaysideAPI.mockResolvedValueOnce(answer('readable'));
+      api.DaysideAPI.mockResolvedValue(answer('unreadable'));
       const el = makeFakeEl();
       playing(el);
       const args = baseArgs(el, { seconds: 376.9 });
@@ -272,7 +272,7 @@ describe('useMediaResilience — refused source', () => {
     });
 
     it('still skips when the ladder runs out and the file is readable (a broken stream, not a refusal)', async () => {
-      api.DaylightAPI.mockResolvedValue(answer('readable'));
+      api.DaysideAPI.mockResolvedValue(answer('readable'));
       const el = makeFakeEl();
       playing(el);
       const args = baseArgs(el, { seconds: 376.9 });
@@ -307,7 +307,7 @@ describe('useMediaResilience — refused source', () => {
     };
 
     it('waits for it instead of declaring the film exhausted', async () => {
-      api.DaylightAPI.mockResolvedValue(answer('readable'));
+      api.DaysideAPI.mockResolvedValue(answer('readable'));
       const el = makeFakeEl();
       playing(el);
       const args = baseArgs(el, { seconds: 132 });
@@ -318,7 +318,7 @@ describe('useMediaResilience — refused source', () => {
     });
 
     it('still gives up when the remount loads nothing for over 30 s', async () => {
-      api.DaylightAPI.mockResolvedValue(answer('readable'));
+      api.DaysideAPI.mockResolvedValue(answer('readable'));
       const el = makeFakeEl();
       playing(el);
       const args = baseArgs(el, { seconds: 132 });
@@ -330,8 +330,8 @@ describe('useMediaResilience — refused source', () => {
   });
 
   it('keeps waiting when the check itself fails mid-outage (backend restarting)', async () => {
-    api.DaylightAPI.mockResolvedValueOnce(answer('unreadable'));
-    api.DaylightAPI.mockRejectedValue(new Error('Network error: request failed'));
+    api.DaysideAPI.mockResolvedValueOnce(answer('unreadable'));
+    api.DaysideAPI.mockRejectedValue(new Error('Network error: request failed'));
     const el = makeFakeEl({ paused: true });
     const args = baseArgs(el);
     const { result } = renderHook(() => useMediaResilience(args));
@@ -349,7 +349,7 @@ describe('useMediaResilience — refused source', () => {
   it('a slow reload after a cleared refusal is not judged unplayable from the latched error', async () => {
     const el = makeFakeEl({ paused: true });
     const args = baseArgs(el);
-    api.DaylightAPI.mockResolvedValue(answer('readable'));
+    api.DaysideAPI.mockResolvedValue(answer('readable'));
     renderHook(() => useMediaResilience(args));
     await refuse(el);
     expect(args.onReload).toHaveBeenCalledWith(expect.objectContaining({ reason: 'source-refusal-cleared' }));

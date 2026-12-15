@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import "./Upcoming.scss";
 import moment from "moment";
 
@@ -36,7 +36,7 @@ export default function Upcoming() {
   const [listItems, setListItems] = useState([]);
   const [isMoving, setIsMoving] = useState(false);
   const reloadData = useCallback(() => {
-    DaylightAPI("/api/v1/home/events").then(events => {
+    DaysideAPI("/api/v1/home/events").then(events => {
       // Rotate events
       events = [...events.slice(-1), ...events.slice(0, -1)];
 

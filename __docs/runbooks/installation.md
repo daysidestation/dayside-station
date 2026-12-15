@@ -56,12 +56,12 @@ From that output, note:
 **Option A: a folder of its own** (simplest).
 
 ```bash
-mkdir -p ~/daylight && cd ~/daylight
+mkdir -p ~/dayside && cd ~/dayside
 mkdir -p data media
-curl -fLO https://raw.githubusercontent.com/daylightstation/daylight-station/main/tools/docker/compose.yaml
+curl -fLO https://raw.githubusercontent.com/daysidestation/daylight-station/main/tools/docker/compose.yaml
 ```
 
-After the first stable release, the same file is attached to every release as `https://github.com/daylightstation/daylight-station/releases/latest/download/compose.yaml`.
+After the first stable release, the same file is attached to every release as `https://github.com/daysidestation/dayside-station/releases/latest/download/compose.yaml`.
 
 **Option B: add it to an existing stack.** Copy the `daylight-station` service block from [`tools/docker/compose.yaml`](../../tools/docker/compose.yaml) into their Compose file. The volume paths `./data` and `./media` are relative to that Compose file, so either create `data/` and `media/` beside it or change the paths to a folder of your choice. Keep `container_name: daylight-station`; the commands in this guide use it.
 
@@ -72,11 +72,11 @@ The rest of this guide calls the folder holding the Compose file the *project fo
 Create `.env` in the project folder:
 
 ```bash
-DAYLIGHT_CHANNEL=beta
-DAYLIGHT_PORT=3111
+DAYSIDE_CHANNEL=beta
+DAYSIDE_PORT=3111
 ```
 
-`DAYLIGHT_CHANNEL=beta` is required for now. The Compose file defaults to the `stable` image tag, which does not exist until the first stable release. The `beta` tag is published nightly from `main` (see [Releasing](releasing.md#versions-and-channels)), but the image may not be public yet. If `docker compose pull` in step 5 is denied, build the image from a checkout instead, as described under [Troubleshooting](#pull-denied). In Option B, put these values in the existing stack's `.env`, or write the image tag and port into the service block directly.
+`DAYSIDE_CHANNEL=beta` is required for now. The Compose file defaults to the `stable` image tag, which does not exist until the first stable release. The `beta` tag is published nightly from `main` (see [Releasing](releasing.md#versions-and-channels)), but the image may not be public yet. If `docker compose pull` in step 5 is denied, build the image from a checkout instead, as described under [Troubleshooting](#pull-denied). In Option B, put these values in the existing stack's `.env`, or write the image tag and port into the service block directly.
 
 **Join the services' Docker network.** Dayside Station reaches services by container name, which only works on a shared network. Add a `compose.override.yaml` as described in the integration checklist, [Before you start: one Docker network](install-integrations.md#before-you-start-one-docker-network). In Option B, add the network to the service block instead.
 
@@ -90,7 +90,7 @@ By default Dayside Station is reachable on the LAN at `http://<host>:3111`. Keep
 >
 > Docker-published ports bypass host firewalls such as ufw, and a connection that goes through Docker's userland proxy (IPv6, or a hairpin connection) arrives from the bridge gateway, a 172.x address, so it is trusted too. Do not assume the port is private: **confirm** it cannot be reached from the internet over IPv4 or IPv6. On a host with a public address, publish the port on the LAN address only (`"<lan-ip>:3111:3111"` in the Compose file).
 >
-> If the human wants access from outside the LAN, put an authentication layer in front that stops unauthenticated requests before they reach Daylight: a VPN such as Tailscale or WireGuard, Cloudflare Access, Authelia, or Authentik. Anyone who passes that layer is a full system administrator, so its allow-list must hold only the household's admins. Tell the human this before setting anything up, and let them choose.
+> If the human wants access from outside the LAN, put an authentication layer in front that stops unauthenticated requests before they reach Dayside: a VPN such as Tailscale or WireGuard, Cloudflare Access, Authelia, or Authentik. Anyone who passes that layer is a full system administrator, so its allow-list must hold only the household's admins. Tell the human this before setting anything up, and let them choose.
 
 ## 4. Add the starter configuration
 
@@ -191,13 +191,13 @@ docker compose pull
 docker compose up -d
 ```
 
-Then wait for `healthy` as in step 5. When a stable release exists, the human can switch to it by setting `DAYLIGHT_CHANNEL=stable` in `.env`.
+Then wait for `healthy` as in step 5. When a stable release exists, the human can switch to it by setting `DAYSIDE_CHANNEL=stable` in `.env`.
 
 ## Room displays
 
 Any browser on the LAN can show a Dayside Station screen at a room route such as `http://<host>:3111/office`, `/tv` or `/fitness`. This is optional and not part of the install.
 
-- **Android tablet or TV.** Build the DaylightStation Android app for the device with its start URL and install it ([Android builds](../../_extensions/daylight-android/README.md), sections Build and Add a device). Then add the device to `devices.yml` with `content_control.provider: daylight-android` (see [The `daylight-android` provider](../reference/integrations/adb.md#the-daylight-android-provider)).
+- **Android tablet or TV.** Build the DaysideStation Android app for the device with its start URL and install it ([Android builds](../../_extensions/dayside-android/README.md), sections Build and Add a device). Then add the device to `devices.yml` with `content_control.provider: dayside-android` (see [The `dayside-android` provider](../reference/integrations/adb.md#the-dayside-android-provider)).
 - **Mini PC.** Chromium or Firefox in kiosk mode pointed at the room route.
 
 ## Troubleshooting
@@ -209,15 +209,15 @@ Any browser on the LAN can show a Dayside Station screen at a room route such as
 - <a id="pull-denied"></a>**`docker compose pull` fails with "denied" or "manifest unknown".** The image is not available to pull: the package may still be private, no nightly may have run yet, the channel may be `stable` (no stable release yet), or the host is ARM. Build the image from a checkout under the same name, then run `docker compose up -d` without pulling:
 
   ```bash
-  git clone https://github.com/daylightstation/daylight-station.git
+  git clone https://github.com/daysidestation/dayside-station.git
   cd daylight-station
   docker build -f tools/docker/Dockerfile -t ghcr.io/daysidestation/daylight-station:beta .
   ```
 
-- **Port already in use.** Set another `DAYLIGHT_PORT` in `.env` and run `docker compose up -d` again.
-- **A service shows in the integration list but does not work.** See the checks in the [integration checklist](install-integrations.md#confirming-daylight-sees-a-service); `hasAuth` only means the credential file exists.
+- **Port already in use.** Set another `DAYSIDE_PORT` in `.env` and run `docker compose up -d` again.
+- **A service shows in the integration list but does not work.** See the checks in the [integration checklist](install-integrations.md#confirming-dayside-sees-a-service); `hasAuth` only means the credential file exists.
 
 ## Help
 
-- Issues: <https://github.com/daylightstation/daylight-station/issues>
+- Issues: <https://github.com/daysidestation/dayside-station/issues>
 - [Configuration reference](../reference/core/configuration.md)

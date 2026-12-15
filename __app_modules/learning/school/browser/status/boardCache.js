@@ -22,8 +22,8 @@
 
 // v2 (34d4d57f5f): v1 snapshots stored the wallet's SILVER `balance` as
 // gold, so they are never read; the first v2 write removes the old key.
-const KEY = 'daylight.school.status-board.v2';
-const RETIRED_KEYS = ['daylight.school.status-board.v1'];
+const KEY = 'dayside.school.status-board.v2';
+const RETIRED_KEYS = ['dayside.school.status-board.v1'];
 
 /** @returns {{studyDay: string|null, learners: Object<string, {summary?: object|null, term?: object|null}>, rings: object, earnings: object, gold: object}|null} */
 export function readBoardCache(storage = safeStorage()) {

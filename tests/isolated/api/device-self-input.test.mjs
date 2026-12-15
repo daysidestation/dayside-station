@@ -44,14 +44,14 @@ function app() {
 describe('GET /device/self/input', () => {
   test('a fleet device with a declared keyboard reports one', async () => {
     const res = await request(app()).get('/device/self/input')
-      .set('X-Daylight-Device', 'fleet:portal');
+      .set('X-Dayside-Device', 'fleet:portal');
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ ok: true, device: 'portal', keyboard: true });
   });
 
   test('a fleet device with no declared keyboard reports none', async () => {
     const res = await request(app()).get('/device/self/input')
-      .set('X-Daylight-Device', 'fleet:living-room-tv');
+      .set('X-Dayside-Device', 'fleet:living-room-tv');
     expect(res.body).toMatchObject({ ok: true, device: 'living-room-tv', keyboard: false });
   });
 
@@ -59,13 +59,13 @@ describe('GET /device/self/input', () => {
   // another device's row. `browser:<token>` and a bare User-Agent both land here.
   test('an unidentified browser is answered "unknown", never guessed', async () => {
     const res = await request(app()).get('/device/self/input')
-      .set('X-Daylight-Device', 'browser:abc123');
+      .set('X-Dayside-Device', 'browser:abc123');
     expect(res.body).toMatchObject({ ok: true, device: null, keyboard: false });
   });
 
   test('a device name that is not in the registry does not throw', async () => {
     const res = await request(app()).get('/device/self/input')
-      .set('X-Daylight-Device', 'fleet:nonesuch');
+      .set('X-Dayside-Device', 'fleet:nonesuch');
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ ok: true, device: null, keyboard: false });
   });

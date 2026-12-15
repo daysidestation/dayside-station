@@ -7,8 +7,8 @@
  *   node tools/cli/device-keys.cli.mjs revoke <deviceId> <keyId> [--reason <text>] [--by <name>]
  *
  * Works on the household key file directly (`household/device-trust/keys.yml` in
- * the data directory: /usr/src/app/data in the container, $DAYLIGHT_DATA_PATH or
- * $DAYLIGHT_BASE_PATH/data elsewhere; --keys <path without .yml> overrides). The
+ * the data directory: /usr/src/app/data in the container, $DAYSIDE_DATA_PATH or
+ * $DAYSIDE_BASE_PATH/data elsewhere; --keys <path without .yml> overrides). The
  * backend reads that file on every proof, so a confirmed key counts at once. It
  * starts nothing else: no backend, no device. Prints no key material.
  *
@@ -42,8 +42,8 @@ function parse(argv) {
 
 function dataDir(env) {
   if (fileExists('/.dockerenv')) return '/usr/src/app/data';
-  if (env.DAYLIGHT_DATA_PATH) return env.DAYLIGHT_DATA_PATH;
-  if (env.DAYLIGHT_BASE_PATH) return path.join(env.DAYLIGHT_BASE_PATH, 'data');
+  if (env.DAYSIDE_DATA_PATH) return env.DAYSIDE_DATA_PATH;
+  if (env.DAYSIDE_BASE_PATH) return path.join(env.DAYSIDE_BASE_PATH, 'data');
   return null;
 }
 
@@ -64,7 +64,7 @@ export async function run(argv, { env = process.env, out = process.stdout, err =
   if (!trust) {
     const base = options.keys ?? (dataDir(env) ? path.join(dataDir(env), 'household', 'device-trust', 'keys') : null);
     if (!base) {
-      err.write('device-keys: no data directory (set DAYLIGHT_BASE_PATH or DAYLIGHT_DATA_PATH, or pass --keys)\n');
+      err.write('device-keys: no data directory (set DAYSIDE_BASE_PATH or DAYSIDE_DATA_PATH, or pass --keys)\n');
       return 2;
     }
     trust = createDeviceTrustModule({

@@ -28,12 +28,12 @@ import { IconManifestStore, ICON_SLUG_PATTERN } from './IconManifestStore.mjs';
 // couple of levels up for a worktree under .claude/worktrees/.
 const REPO_ROOT = fileURLToPath(new URL('../../../../../', import.meta.url));
 function resolveBasePath() {
-  if (process.env.DAYLIGHT_BASE_PATH) return process.env.DAYLIGHT_BASE_PATH;
+  if (process.env.DAYSIDE_BASE_PATH) return process.env.DAYSIDE_BASE_PATH;
   let dir = REPO_ROOT;
   for (let hop = 0; hop < 5; hop += 1) {
     const envPath = path.join(dir, '.env');
     if (existsSync(envPath)) {
-      const match = readFileSync(envPath, 'utf8').match(/^DAYLIGHT_BASE_PATH=(.+)$/m);
+      const match = readFileSync(envPath, 'utf8').match(/^DAYSIDE_BASE_PATH=(.+)$/m);
       return match ? match[1].trim().replace(/^["']|["']$/g, '') : null;
     }
     dir = path.dirname(dir);
@@ -59,7 +59,7 @@ function loadInstalled() {
 }
 
 function skipUnlessInstalled(ctx) {
-  if (!BASE) ctx.skip('no DAYLIGHT_BASE_PATH in env or .env');
+  if (!BASE) ctx.skip('no DAYSIDE_BASE_PATH in env or .env');
   else if (!existsSync(MEDIA_ROOT)) ctx.skip(`media root not mounted (${MEDIA_ROOT})`);
   else if (!existsSync(MANIFEST_FILE)) ctx.skip(`icon manifest not installed (${MANIFEST_FILE})`);
 }

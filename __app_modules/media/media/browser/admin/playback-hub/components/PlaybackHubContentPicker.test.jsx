@@ -11,7 +11,7 @@ vi.mock("../../../../../../../frontend/src/lib/logging/singleton.js", () => {
     debug: () => {}, info: () => {}, warn: () => {}, error: () => {},
     sampled: () => {}, child: () => logger,
   };
-  return { getChildLogger: () => logger, getDaylightLogger: () => logger, default: () => logger };
+  return { getChildLogger: () => logger, getDaysideLogger: () => logger, default: () => logger };
 });
 
 import { clearTitleCache, rememberTitle } from "../../../../../../../__capabilities/content-catalog/browser/lib/useContentTitle.js";

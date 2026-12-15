@@ -37,7 +37,7 @@ the selected profile.
 - **The code** is the household's one parent code, the same TOTP the household tablet's padlock
   takes (RFC 6238, SHA-1, 30 s, 6 digits, one step of drift either side). It proves "a parent is
   here", not which one: the claim carries evidence `parent-code:totp` and no actor. The secret is
-  the daylight-android household auth's `placeholders.tablet_totp_secret`, read on each check and
+  the dayside-android household auth's `placeholders.tablet_totp_secret`, read on each check and
   never returned or logged, nor the code. A used step never counts again. Three wrong codes in a
   row are free, then every code (every kiosk) is refused for 30 s, 1, 2, 4 minutes, at most an
   hour. Attempts run one at a time. A restart forgets the lockout run and the open unlocks.

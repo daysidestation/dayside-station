@@ -8,7 +8,7 @@
  * move a piece. This CLI is that missing check: it stands in for the player.
  *
  * It drives the DEPLOYED page through the same door the kiosk uses — a fake
- * piano page bridge (`window.daylight.piano`, which the DaylightStation Android
+ * piano page bridge (`window.dayside.piano`, which the DaysideStation Android
  * app injects on the tablet; `usePianoBridgeNotes` subscribes to it), so this
  * both satisfies the connect gate and delivers notes. It reads the
  * live chord map off the board's own rim (the map is seeded per game and can
@@ -210,7 +210,7 @@ function installFakePagePiano() {
   const listeners = new Set();
   window.__fakePianoFrames = (frames) => { for (const f of frames) for (const fn of listeners) fn(f); };
   window.__fakePianoSubscribers = () => listeners.size;
-  window.daylight = {
+  window.dayside = {
     deviceId: 'piano',
     piano: {
       subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },

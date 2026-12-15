@@ -4,11 +4,11 @@
  */
 
 export { HomeAssistantDeviceAdapter } from './HomeAssistantDeviceAdapter.mjs';
-export { DaylightAndroidContentAdapter } from './DaylightAndroidContentAdapter.mjs';
-export { DaylightAndroidVolumeAdapter } from './DaylightAndroidVolumeAdapter.mjs';
+export { DaysideAndroidContentAdapter } from './DaysideAndroidContentAdapter.mjs';
+export { DaysideAndroidVolumeAdapter } from './DaysideAndroidVolumeAdapter.mjs';
 export { HomeAssistantVolumeAdapter } from './HomeAssistantVolumeAdapter.mjs';
-export { DaylightAndroidRestClient } from './DaylightAndroidRestClient.mjs';
-export { DaylightAndroidRemoteAdministrationAdapter } from './DaylightAndroidRemoteAdministrationAdapter.mjs';
+export { DaysideAndroidRestClient } from './DaysideAndroidRestClient.mjs';
+export { DaysideAndroidRemoteAdministrationAdapter } from './DaysideAndroidRemoteAdministrationAdapter.mjs';
 export { WebSocketContentAdapter } from './WebSocketContentAdapter.mjs';
 export { SshOsAdapter } from './SshOsAdapter.mjs';
 export { AdbAdapter } from './AdbAdapter.mjs';

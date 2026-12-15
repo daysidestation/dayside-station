@@ -40,7 +40,7 @@ export async function sealCheckpointCapture(input, { cryptoImpl = globalThis.cry
 
 /** Durable per-capture IndexedDB journal. Storage failure must never look like success. */
 export function createCheckpointJournal({ indexedDB: databaseApi = globalThis.indexedDB,
-  name = 'daylight-emulator-progress-v1', cryptoImpl = globalThis.crypto } = {}) {
+  name = 'dayside-emulator-progress-v1', cryptoImpl = globalThis.crypto } = {}) {
   let opening = null;
   function open() {
     if (opening) return opening;

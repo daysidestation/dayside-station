@@ -34,7 +34,7 @@ import { PlaySharedMedia, SHARE_QUICKSTART_MIN_SEC, SHARE_PREFETCH_AHEAD } from 
 import { provenancePolicy } from './provenance.mjs';
 
 /** Container-local: not a mount, so not synced, and gone with the container. */
-export const SHARE_LOCAL_DIR = '/tmp/daylight-share';
+export const SHARE_LOCAL_DIR = '/tmp/dayside-share';
 /** A locally fetched file lives this long. */
 export const SHARE_TEMP_MAX_AGE_MS = 6 * 3600_000;
 const SWEEP_EVERY_MS = 3600_000;

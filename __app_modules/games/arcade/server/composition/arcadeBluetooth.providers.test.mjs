@@ -17,7 +17,7 @@ async function audioBridge(calls) {
   return listen(async (req, res) => {
     let body = '';
     for await (const chunk of req) body += chunk;
-    calls.push({ url: req.url, method: req.method, body, token: req.headers['x-daylight-token'] ?? null, contentType: req.headers['content-type'] ?? null });
+    calls.push({ url: req.url, method: req.method, body, token: req.headers['x-dayside-token'] ?? null, contentType: req.headers['content-type'] ?? null });
     res.setHeader('content-type', 'application/json');
     res.end(JSON.stringify(req.method === 'GET' ? state : { ok: true, accepted: true }));
   });
@@ -28,16 +28,16 @@ function controlApi(respond = (method) => ({ status: 200, data: method === 'GET'
   const calls = [];
   const handler = method => async (url, a, b) => {
     const config = method === 'POST' ? b : a;
-    calls.push({ method, url, body: method === 'POST' ? a : undefined, token: config.headers['X-Daylight-Token'], timeout: config.timeout });
+    calls.push({ method, url, body: method === 'POST' ? a : undefined, token: config.headers['X-Dayside-Token'], timeout: config.timeout });
     return respond(method, url);
   };
   return { httpClient: { get: vi.fn(handler('GET')), post: vi.fn(handler('POST')), delete: vi.fn() }, calls };
 }
 
-const configService = { getHouseholdAuth: vi.fn(ref => (ref === 'daylight-android' ? { 'den-tv': { token: TOKEN } } : null)) };
+const configService = { getHouseholdAuth: vi.fn(ref => (ref === 'dayside-android' ? { 'den-tv': { token: TOKEN } } : null)) };
 const logger = () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() });
-const daylightDevice = (extra = {}) => ({
-  content_control: { provider: 'daylight-android', host: 'kiosk.test', port: 8780, auth_ref: 'daylight-android' },
+const daysideDevice = (extra = {}) => ({
+  content_control: { provider: 'dayside-android', host: 'kiosk.test', port: 8780, auth_ref: 'dayside-android' },
   bluetooth_bridge: { pairing: { steps: ['Hold PAIR'] } },
   ...extra,
 });
@@ -51,7 +51,7 @@ describe('controller pairing with one device of each kind', () => {
     const service = createArcadeBluetoothService({
       devicesConfig: { devices: {
         'livingroom-tv': { bluetooth_bridge: { url: bridge.url } },
-        'den-tv': daylightDevice(),
+        'den-tv': daysideDevice(),
       } },
       configService, httpClient: control.httpClient, logger: log,
     });
@@ -83,21 +83,21 @@ describe('controller pairing with one device of each kind', () => {
     }
   });
 
-  it('a daylight-android device opts in with a bluetooth_bridge block, as every device does', async () => {
+  it('a dayside-android device opts in with a bluetooth_bridge block, as every device does', async () => {
     const control = controlApi();
     const service = createArcadeBluetoothService({
-      devicesConfig: { 'den-tv': daylightDevice({ bluetooth_bridge: undefined }) },
+      devicesConfig: { 'den-tv': daysideDevice({ bluetooth_bridge: undefined }) },
       configService, httpClient: control.httpClient, logger: logger(),
     });
     await expect(service.state('den-tv')).rejects.toMatchObject({ status: 503 });
     expect(control.calls).toEqual([]);
   });
 
-  it('ignores a bridge url on a daylight-android device and says so', async () => {
+  it('ignores a bridge url on a dayside-android device and says so', async () => {
     const control = controlApi();
     const log = logger();
     const service = createArcadeBluetoothService({
-      devicesConfig: { 'den-tv': daylightDevice({ bluetooth_bridge: { url: 'http://old-bridge.test:1' } }) },
+      devicesConfig: { 'den-tv': daysideDevice({ bluetooth_bridge: { url: 'http://old-bridge.test:1' } }) },
       configService, httpClient: control.httpClient, logger: log,
     });
     await service.state('den-tv');
@@ -105,13 +105,13 @@ describe('controller pairing with one device of each kind', () => {
     expect(log.warn).toHaveBeenCalledWith('arcade.bluetooth.bridge_url_ignored', { deviceId: 'den-tv' });
   });
 
-  it('answers 503 for a daylight-android device with no control address or no http client', async () => {
+  it('answers 503 for a dayside-android device with no control address or no http client', async () => {
     const noHost = createArcadeBluetoothService({
-      devicesConfig: { 'den-tv': daylightDevice({ content_control: { provider: 'daylight-android', auth_ref: 'daylight-android' } }) },
+      devicesConfig: { 'den-tv': daysideDevice({ content_control: { provider: 'dayside-android', auth_ref: 'dayside-android' } }) },
       configService, httpClient: controlApi().httpClient, logger: logger(),
     });
     await expect(noHost.state('den-tv')).rejects.toMatchObject({ status: 503 });
-    const noClient = createArcadeBluetoothService({ devicesConfig: { 'den-tv': daylightDevice() }, configService, logger: logger() });
+    const noClient = createArcadeBluetoothService({ devicesConfig: { 'den-tv': daysideDevice() }, configService, logger: logger() });
     await expect(noClient.state('den-tv')).rejects.toMatchObject({ status: 503 });
   });
 
@@ -125,7 +125,7 @@ describe('controller pairing with one device of each kind', () => {
   ])('maps %s from the control API', async (_label, response, expected) => {
     const control = controlApi(() => response);
     const log = logger();
-    const service = createArcadeBluetoothService({ devicesConfig: { 'den-tv': daylightDevice() }, configService, httpClient: control.httpClient, logger: log });
+    const service = createArcadeBluetoothService({ devicesConfig: { 'den-tv': daysideDevice() }, configService, httpClient: control.httpClient, logger: log });
     const error = await service.command('den-tv', 'connect', { address: 'AA:BB:CC:DD:EE:FF', profile: 'input' }).catch(e => e);
     expect(error).toMatchObject(expected);
     // What the device said is neither returned nor logged: it can hold pairing secrets.
@@ -135,17 +135,17 @@ describe('controller pairing with one device of each kind', () => {
 
   it('refuses power before networking on either kind of device', async () => {
     const control = controlApi();
-    const service = createArcadeBluetoothService({ devicesConfig: { 'den-tv': daylightDevice() }, configService, httpClient: control.httpClient, logger: logger() });
+    const service = createArcadeBluetoothService({ devicesConfig: { 'den-tv': daysideDevice() }, configService, httpClient: control.httpClient, logger: logger() });
     await expect(service.command('den-tv', 'power', {})).rejects.toMatchObject({ status: 400 });
     expect(control.calls).toEqual([]);
   });
 
   it('builds one adapter per device and reuses it', async () => {
     const control = controlApi();
-    const service = createArcadeBluetoothService({ devicesConfig: { 'den-tv': daylightDevice() }, configService, httpClient: control.httpClient, logger: logger() });
+    const service = createArcadeBluetoothService({ devicesConfig: { 'den-tv': daysideDevice() }, configService, httpClient: control.httpClient, logger: logger() });
     await service.state('den-tv');
     await service.state('den-tv');
-    expect(configService.getHouseholdAuth.mock.calls.filter(([ref]) => ref === 'daylight-android').length).toBeGreaterThan(0);
+    expect(configService.getHouseholdAuth.mock.calls.filter(([ref]) => ref === 'dayside-android').length).toBeGreaterThan(0);
     expect(service.adapter('den-tv')).toBe(service.adapter('den-tv'));
   });
 });

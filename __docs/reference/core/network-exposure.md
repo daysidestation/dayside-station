@@ -1,6 +1,6 @@
 # Network Exposure Guidelines
 
-How to configure DNS, firewalls, and access control for DaylightStation.
+How to configure DNS, firewalls, and access control for DaysideStation.
 
 **Related code:** `__backend/src/4_api/v1/routers/`, `__backend/src/0_system/http/middleware/`
 
@@ -167,7 +167,7 @@ Internet → Reverse Proxy (port 443) → Docker Container (port 3111)
 #### Example: nginx Configuration
 
 ```nginx
-# /etc/nginx/sites-available/daylight
+# /etc/nginx/sites-available/dayside
 server {
     listen 443 ssl http2;
     server_name app.example.com;
@@ -557,7 +557,7 @@ logger.info('public.request', {
 
 ### Local Access Pattern
 
-Access DaylightStation on your LAN with valid SSL, even when internet is down.
+Access DaysideStation on your LAN with valid SSL, even when internet is down.
 
 #### Setup
 

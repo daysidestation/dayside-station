@@ -1,5 +1,5 @@
 import React, { useRef, useEffect, useMemo, useState, useCallback } from 'react';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import PropTypes from 'prop-types';
 import './ImageFrame.scss';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
@@ -163,7 +163,7 @@ export function ImageFrame({
     const { signal } = controller;
     const fetchMetadata = async () => {
       try {
-        const data = await DaylightAPI(`/api/v1/info/${encodeURIComponent(imageId)}`, {}, 'GET', { signal });
+        const data = await DaysideAPI(`/api/v1/info/${encodeURIComponent(imageId)}`, {}, 'GET', { signal });
         if (signal.aborted) return;
         const meta = data.metadata || {};
         logger.debug('image-frame-jit-metadata', {
@@ -337,7 +337,7 @@ export function ImageFrame({
     // Preload metadata for next slide
     const fetchNextMeta = async () => {
       try {
-        const data = await DaylightAPI(`/api/v1/info/${encodeURIComponent(nextId)}`, {}, 'GET', { signal });
+        const data = await DaysideAPI(`/api/v1/info/${encodeURIComponent(nextId)}`, {}, 'GET', { signal });
         if (signal.aborted) return;
         const meta = data.metadata || {};
         preloadedEnrichmentRef.current = {

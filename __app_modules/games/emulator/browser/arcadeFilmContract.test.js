@@ -17,7 +17,7 @@ function mountFilm() {
     close() {}
   }
   const dom = new JSDOM(FILM, {
-    url: 'https://daylight.test/arcade-film.html?device=livingroom-tv',
+    url: 'https://dayside.test/arcade-film.html?device=livingroom-tv',
     runScripts: 'dangerously',
     beforeParse(window) {
       window.WebSocket = FakeSocket;

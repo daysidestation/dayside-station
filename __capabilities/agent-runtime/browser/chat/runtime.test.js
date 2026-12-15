@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createAgentRuntime } from "./runtime.js";
 import { getOrCreateThreadId } from "./runtime.js";
@@ -35,7 +35,7 @@ describe('createAgentRuntime("health-coach").run', () => {
     const result = await runtime.run({ messages, userId: 'kc', attachments });
 
     expect(captured.url).toBe(`${location.origin}/api/v1/agents/health-coach/run`);
-    expect(captured.headers['X-Daylight-Device']).toBeTruthy();
+    expect(captured.headers['X-Dayside-Device']).toBeTruthy();
     expect(captured.body.input).toBe('How are you?');
     expect(captured.body.context.userId).toBe('kc');
     expect(captured.body.context.attachments).toEqual(attachments);

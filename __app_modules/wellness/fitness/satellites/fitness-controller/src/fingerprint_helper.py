@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """In-container libfprint enroll/identify helper for the fitness unlock flow.
 
-Runs inside the daylight-fitness container (which carries libfprint +
+Runs inside the dayside-fitness container (which carries libfprint +
 gir1.2-fprint-2.0 + python3-gi and gets the U.are.U reader via /dev passthrough).
 The host keeps NO fingerprint stack — host `fprintd` must be stopped/masked so
 this process is the sole libfprint claimant of the device.
@@ -34,7 +34,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fingerprint_quality as quality  # noqa: E402
 import fingerprint_templates as templates  # noqa: E402
 
-DEFAULT_STORE = '/var/lib/daylight-unlock'
+DEFAULT_STORE = '/var/lib/dayside-unlock'
 
 # Map our hyphenated finger names to FpFinger enum members.
 FINGER_MAP = {

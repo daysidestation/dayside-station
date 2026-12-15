@@ -65,7 +65,7 @@ export class MQTTBarcodeAdapter {
 
     this.#host = host;
     this.#port = port;
-    this.#topic = config.topic || 'daylight/scanner/barcode';
+    this.#topic = config.topic || 'dayside/scanner/barcode';
     this.#client = null;
     this.#knownActions = options.knownActions || [];
     this.#knownCommands = options.knownCommands || [];

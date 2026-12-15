@@ -454,7 +454,7 @@ of a line each; absence of an `http.response` line is not absence of a request.
 | `school.rollover.run-failed` / `run-timeout` | A 04:00 run threw, or was still going after 10 minutes (the next boundary is armed anyway) |
 | `system.event-loop.lag` | Whether the server itself stalled |
 
-Rollover CPU profile (opt-in, `DAYLIGHT_SCHOOL_ROLLOVER_PROFILE=on`, needs a
+Rollover CPU profile (opt-in, `DAYSIDE_SCHOOL_ROLLOVER_PROFILE=on`, needs a
 restart): recording starts 10 s before the 04:00 study-day boundary and is
 written 60 s after it to `<media>/logs/school/profiles/rollover-<weekday>.cpuprofile`
 (`school.rollover.profile-written` / `profile-failed`). Seven file names,
@@ -464,6 +464,6 @@ with one `JSON.stringify`, which blocks the event loop once a night (a stall
 the profile cannot see, as it has already stopped), and the file is rewritten
 on the synced media volume each time.
 
-Switches (environment, default on): `DAYLIGHT_SCHOOL_WARM_READS=off`,
-`DAYLIGHT_SCHOOL_DAY_READ_PREFETCH=off` (prefetch and backstop refresh),
-`DAYLIGHT_SCHOOL_DAY_READ_REFRESH=off` (backstop refresh only).
+Switches (environment, default on): `DAYSIDE_SCHOOL_WARM_READS=off`,
+`DAYSIDE_SCHOOL_DAY_READ_PREFETCH=off` (prefetch and backstop refresh),
+`DAYSIDE_SCHOOL_DAY_READ_REFRESH=off` (backstop refresh only).

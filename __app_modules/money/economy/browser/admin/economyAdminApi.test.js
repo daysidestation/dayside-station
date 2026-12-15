@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const api = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/api.mjs', () => ({ DaylightAPI: (...a) => api(...a) }));
+vi.mock('@/lib/api.mjs', () => ({ DaysideAPI: (...a) => api(...a) }));
 vi.mock('@/lib/logging/Logger.js', () => ({ default: () => ({ child: () => ({ info() {}, warn() {}, debug() {}, error() {} }) }) }));
 
 import { economyAdminApi } from './economyAdminApi.js';

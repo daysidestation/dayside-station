@@ -1,6 +1,6 @@
 import React from 'react';
 import { useFitnessContext } from "../../context/FitnessContext.jsx";
-import { DaylightMediaPath } from '@/lib/api.mjs';
+import { DaysideMediaPath } from '@/lib/api.mjs';
 import { TouchVolumeButtons } from "../../../../../../__capabilities/playback/browser/volume/TouchVolumeButtons.jsx";
 import { snapToTouchLevel, linearVolumeFromLevel, linearLevelFromVolume } from "../../../../../../__capabilities/playback/browser/volume/touchVolumeModel.js";
 import { buildGuestOptions, nextGenericGuestName, zonesMapToArray } from "../../lib/guestOptionsBuilder.js";
@@ -458,7 +458,7 @@ const FitnessSidebarMenu = ({
         >
           <div className={avatarClass.join(' ')}>
             <img
-              src={DaylightMediaPath(`/static/img/users/${
+              src={DaysideMediaPath(`/static/img/users/${
                 option.isGeneric ? genericGuestImageId(option.ageClass) : (option.profileId || option.id)
               }`)}
               alt={`${option.name} avatar`}
@@ -477,7 +477,7 @@ const FitnessSidebarMenu = ({
                 e.target.dataset.fallback = '1';
                 const parent = e.target.closest('.guest-option-avatar');
                 if (parent) parent.classList.add('placeholder');
-                e.target.src = DaylightMediaPath('/static/img/users/user');
+                e.target.src = DaysideMediaPath('/static/img/users/user');
               }}
             />
           </div>

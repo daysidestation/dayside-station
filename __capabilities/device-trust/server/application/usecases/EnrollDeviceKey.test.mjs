@@ -10,7 +10,7 @@ import { MemoryKeyStore, directory, fakeClock, quietLogger } from './fixtures/te
 
 const START = Date.parse('2026-12-08T18:00:00.000Z');
 const SIGNER = Buffer.alloc(32, 0x5a);
-const PACKAGE = 'dev.daylightstation.daylight.phone';
+const PACKAGE = 'dev.daysidestation.dayside.phone';
 
 let authority;
 beforeAll(() => { authority = makeAuthority(); });

@@ -50,11 +50,11 @@ served through the private, no-store same-origin cover proxy. Remote playback
 uses the standard Media screen's queue dispatch and browser AudioPlayer, with
 no Playback Hub dependency. The provider's `website_id` is derived from the
 synchronized active loan rather than supplied by the caller. Modern fulfillment
-uses the independently deployed DaylightBrowser extension to execute the official
+uses the independently deployed DaysideBrowser extension to execute the official
 web bootstrap in an ephemeral Chromium context; explicit legacy OpenBook
 fulfillment retains its existing path. Modern browser fulfillment currently
 returns the validated contiguous window exposed by official initial buffering
 at the player's saved position; it enables immediate playback but does not
-guarantee earlier parts or continuation through later book parts. See the [DaylightBrowser runbook](../../runbooks/daylight-browser.md)
+guarantee earlier parts or continuation through later book parts. See the [DaysideBrowser runbook](../../runbooks/dayside-browser.md)
 for private networking, configuration, updates, and opt-in live verification, and the proxy contract in
 [`media-app-technical.md` §2.1](./media-app-technical.md#21-content-resolution).

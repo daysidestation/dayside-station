@@ -1,11 +1,11 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, act, waitFor } from '@testing-library/react';
 import useVoiceMemoRecorder from "./useVoiceMemoRecorder.js";
 
 vi.mock('@/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(() => Promise.resolve({ ok: true, memo: { memoId: 'test-memo' } }))
+  DaysideAPI: vi.fn(() => Promise.resolve({ ok: true, memo: { memoId: 'test-memo' } }))
 }));
 
 vi.mock("../../../context/FitnessContext.jsx", () => ({
@@ -72,8 +72,8 @@ describe('useVoiceMemoRecorder cancel flow (race with overlay unmount)', () => {
   });
 
   it('does NOT upload audio when user cancels and overlay unmounts before onstop fires', async () => {
-    const { DaylightAPI } = await import('@/lib/api.mjs');
-    DaylightAPI.mockClear();
+    const { DaysideAPI } = await import('@/lib/api.mjs');
+    DaysideAPI.mockClear();
 
     const apiRef = { current: null };
     const { unmount } = render(React.createElement(Host, { apiRef }));
@@ -99,11 +99,11 @@ describe('useVoiceMemoRecorder cancel flow (race with overlay unmount)', () => {
     });
 
     // 5. The upload must NOT have happened. The cancelledRef must survive the unmount cleanup.
-    expect(DaylightAPI).not.toHaveBeenCalled();
+    expect(DaysideAPI).not.toHaveBeenCalled();
   });
   it('records again after closing a failed upload without inheriting cancellation', async () => {
-    const { DaylightAPI } = await import('@/lib/api.mjs');
-    DaylightAPI.mockReset().mockRejectedValueOnce(new Error('HTTP 429')).mockResolvedValue({ ok: true, memo: { memoId: 'recovered' } });
+    const { DaysideAPI } = await import('@/lib/api.mjs');
+    DaysideAPI.mockReset().mockRejectedValueOnce(new Error('HTTP 429')).mockResolvedValue({ ok: true, memo: { memoId: 'recovered' } });
     const apiRef = { current: null };
     render(React.createElement(Host, { apiRef }));
     await act(async () => { await apiRef.current.startRecording(); });
@@ -114,12 +114,12 @@ describe('useVoiceMemoRecorder cancel flow (race with overlay unmount)', () => {
     await act(async () => { await apiRef.current.startRecording(); });
     act(() => apiRef.current.stopRecording());
     await act(async () => MockMediaRecorder.instances[1].fireStop());
-    await waitFor(() => expect(DaylightAPI).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(DaysideAPI).toHaveBeenCalledTimes(2));
   });
 
   it('ignores an old cancelled recorder when its stop arrives during a new recording', async () => {
-    const { DaylightAPI } = await import('@/lib/api.mjs');
-    DaylightAPI.mockReset().mockResolvedValue({ ok: true, memo: { memoId: 'fresh' } });
+    const { DaysideAPI } = await import('@/lib/api.mjs');
+    DaysideAPI.mockReset().mockResolvedValue({ ok: true, memo: { memoId: 'fresh' } });
     const apiRef = { current: null };
     render(React.createElement(Host, { apiRef }));
     await act(async () => { await apiRef.current.startRecording(); });
@@ -127,25 +127,25 @@ describe('useVoiceMemoRecorder cancel flow (race with overlay unmount)', () => {
     act(() => { apiRef.current.cancelUpload(); apiRef.current.stopRecording(); });
     await act(async () => { await apiRef.current.startRecording(); });
     await act(async () => old.fireStop());
-    expect(DaylightAPI).not.toHaveBeenCalled();
+    expect(DaysideAPI).not.toHaveBeenCalled();
     act(() => apiRef.current.stopRecording());
     await act(async () => MockMediaRecorder.instances[1].fireStop());
-    await waitFor(() => expect(DaylightAPI).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(DaysideAPI).toHaveBeenCalledTimes(1));
   });
 
   // The backend stores the capture before it calls the provider, so a 502 from
   // the voice-memo route means "transcription failed", not "your memo is gone".
   // The hook has to carry that distinction to the UI, and the only place the
-  // artifact lives is the error body DaylightAPI folds into its message.
+  // artifact lives is the error body DaysideAPI folds into its message.
   it('surfaces the durable artifact behind a failed transcription', async () => {
-    const { DaylightAPI } = await import('@/lib/api.mjs');
+    const { DaysideAPI } = await import('@/lib/api.mjs');
     const body = JSON.stringify({
       ok: false,
       error: 'Transcription failed; the recording is saved and will be retried',
       artifact: { ref: 'vm_abcdefghijklmnop', state: 'retryable', audioAvailable: true },
     });
     const failure = Object.assign(new Error(`HTTP 502: Bad Gateway - ${body}`), { status: 502 });
-    DaylightAPI.mockReset().mockRejectedValue(failure);
+    DaysideAPI.mockReset().mockRejectedValue(failure);
 
     const apiRef = { current: null };
     render(React.createElement(Host, { apiRef }));
@@ -162,9 +162,9 @@ describe('useVoiceMemoRecorder cancel flow (race with overlay unmount)', () => {
   });
 
   it('forgets a previous artifact when a new recording starts', async () => {
-    const { DaylightAPI } = await import('@/lib/api.mjs');
+    const { DaysideAPI } = await import('@/lib/api.mjs');
     const body = JSON.stringify({ ok: false, artifact: { ref: 'vm_abcdefghijklmnop', state: 'retryable' } });
-    DaylightAPI.mockReset().mockRejectedValue(Object.assign(new Error(`HTTP 502: Bad Gateway - ${body}`), { status: 502 }));
+    DaysideAPI.mockReset().mockRejectedValue(Object.assign(new Error(`HTTP 502: Bad Gateway - ${body}`), { status: 502 }));
 
     const apiRef = { current: null };
     render(React.createElement(Host, { apiRef }));
@@ -178,8 +178,8 @@ describe('useVoiceMemoRecorder cancel flow (race with overlay unmount)', () => {
   });
 
   it('reports a plain network failure without inventing a saved recording', async () => {
-    const { DaylightAPI } = await import('@/lib/api.mjs');
-    DaylightAPI.mockReset().mockRejectedValue(new Error('Failed to fetch'));
+    const { DaysideAPI } = await import('@/lib/api.mjs');
+    DaysideAPI.mockReset().mockRejectedValue(new Error('Failed to fetch'));
 
     const apiRef = { current: null };
     render(React.createElement(Host, { apiRef }));
@@ -193,8 +193,8 @@ describe('useVoiceMemoRecorder cancel flow (race with overlay unmount)', () => {
   });
 
   it('ignores cancelled recorder events while the next microphone request is pending', async () => {
-    const { DaylightAPI } = await import('@/lib/api.mjs');
-    DaylightAPI.mockReset().mockResolvedValue({ ok: true, memo: { memoId: 'fresh' } });
+    const { DaysideAPI } = await import('@/lib/api.mjs');
+    DaysideAPI.mockReset().mockResolvedValue({ ok: true, memo: { memoId: 'fresh' } });
     const apiRef = { current: null };
     render(React.createElement(Host, { apiRef }));
     await act(async () => { await apiRef.current.startRecording(); });
@@ -205,28 +205,28 @@ describe('useVoiceMemoRecorder cancel flow (race with overlay unmount)', () => {
     let nextStart;
     act(() => { nextStart = apiRef.current.startRecording(); });
     await act(async () => old.fireStop());
-    expect(DaylightAPI).not.toHaveBeenCalled();
+    expect(DaysideAPI).not.toHaveBeenCalled();
     await act(async () => { resolveMicrophone({ getTracks: () => [{ stop: vi.fn() }] }); await nextStart; });
     act(() => apiRef.current.stopRecording());
     await act(async () => MockMediaRecorder.instances[1].fireStop());
-    await waitFor(() => expect(DaylightAPI).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(DaysideAPI).toHaveBeenCalledTimes(1));
   });
 
   // 2026-12-02: the stashed payload outlived a successful upload, so "retry"
   // re-sent a capture that already had its transcript, minting duplicate memos.
   it('drops the captured audio once it has been transcribed, so it cannot be sent twice', async () => {
-    const { DaylightAPI } = await import('@/lib/api.mjs');
-    DaylightAPI.mockReset().mockResolvedValue({ ok: true, memo: { memoId: 'done' } });
+    const { DaysideAPI } = await import('@/lib/api.mjs');
+    DaysideAPI.mockReset().mockResolvedValue({ ok: true, memo: { memoId: 'done' } });
     const apiRef = { current: null };
     render(React.createElement(Host, { apiRef }));
     await act(async () => { await apiRef.current.startRecording(); });
     act(() => apiRef.current.stopRecording());
     await act(async () => MockMediaRecorder.instances[0].fireStop());
     await waitFor(() => expect(apiRef.current.uploading).toBe(false));
-    await waitFor(() => expect(DaylightAPI).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(DaysideAPI).toHaveBeenCalledTimes(1));
     expect(apiRef.current.hasAudioBlob).toBe(false);
     await expect(apiRef.current.retryTranscription()).rejects.toThrow(/No audio/);
-    expect(DaylightAPI).toHaveBeenCalledTimes(1);
+    expect(DaysideAPI).toHaveBeenCalledTimes(1);
   });
 
 });

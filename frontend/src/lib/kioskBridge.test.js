@@ -6,9 +6,9 @@ const ACT = 'com.retroarch.browser.retroactivity.RetroActivityFuture';
 const HEAD = `intent:#Intent;component=${PKG}/${ACT};`;
 
 /**
- * Install a fake `window.daylight` and return spies that read back what the
+ * Install a fake `window.dayside` and return spies that read back what the
  * module sent: `startIntent` gets each intent URI, `startApplication` each bare
- * package, both decoded from the JSON `daylight.launch` receives.
+ * package, both decoded from the JSON `dayside.launch` receives.
  */
 function mockBridge() {
   const startIntent = vi.fn();
@@ -19,13 +19,13 @@ function mockBridge() {
     else startApplication(...(request.activity ? [request.package, request.activity] : [request.package]));
     return true;
   });
-  global.daylight = { launch };
+  global.dayside = { launch };
   return { startIntent, startApplication, launch };
 }
 
 describe('kioskBridge launchIntent', () => {
   afterEach(() => {
-    delete global.daylight;
+    delete global.dayside;
     vi.restoreAllMocks();
   });
 
@@ -154,13 +154,13 @@ describe('kioskBridge launchIntent', () => {
   });
 
   it('returns false without throwing when the bridge is absent', () => {
-    expect(typeof global.daylight).toBe('undefined');
+    expect(typeof global.dayside).toBe('undefined');
     expect(() => launchIntent(PKG, ACT, { ROM: '/a.gb' })).not.toThrow();
     expect(launchIntent(PKG, ACT, { ROM: '/a.gb' })).toBe(false);
   });
 
   it('returns false when the bridge lacks launch', () => {
-    global.daylight = { screen: vi.fn() };
+    global.dayside = { screen: vi.fn() };
     expect(launchIntent(PKG, ACT, { ROM: '/a.gb' })).toBe(false);
   });
 
@@ -173,7 +173,7 @@ describe('kioskBridge launchIntent', () => {
 
 describe('kioskBridge launchAndroidTarget', () => {
   afterEach(() => {
-    delete global.daylight;
+    delete global.dayside;
     vi.restoreAllMocks();
   });
 
@@ -228,7 +228,7 @@ describe('kioskBridge launchAndroidTarget', () => {
   it('returns false for an empty target and when the bridge is absent', () => {
     mockBridge();
     expect(launchAndroidTarget({})).toBe(false);
-    delete global.daylight;
+    delete global.dayside;
     expect(launchAndroidTarget({ action: 'x' })).toBe(false);
   });
 });

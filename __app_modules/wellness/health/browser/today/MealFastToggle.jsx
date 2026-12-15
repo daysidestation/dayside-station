@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ActionIcon, Tooltip } from '@mantine/core';
 import { IconCircleOff } from '@tabler/icons-react';
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { createAppLogger } from "../../../../../frontend/src/lib/ui/createAppLogger.js";
 import { showDayStatus } from "../healthResources.js";
 import { useHealthSessionGuard } from '../operations/HealthOperationsProvider.jsx';
@@ -25,7 +25,7 @@ export function MealFastToggle({ date, bucket, label, fasted = false, onChanged 
     setBusy(true); setError(null);
     logger.info('meal-fast.set.start', { date, meal: bucket, fasted: next });
     try {
-      const result = await DaylightAPI('api/v1/health/nutrition/meal-fast', { date, meal: bucket, fasted: next }, 'POST');
+      const result = await DaysideAPI('api/v1/health/nutrition/meal-fast', { date, meal: bucket, fasted: next }, 'POST');
       if (!isSessionActive()) return;
       showDayStatus(date, result);
       logger.info('meal-fast.set.success', { date, meal: bucket, fasted: next });

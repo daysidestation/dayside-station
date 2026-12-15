@@ -38,7 +38,7 @@ import {
 import { EXIT_OK, EXIT_FAIL, EXIT_USAGE, EXIT_CONFIG } from '../../../../tools/cli/_output.mjs';
 
 const USAGE = 'Usage: node tools/cli/piano-segment-calibrate.cli.mjs [--dir <learn dir>] [--household <id>] [--target 4] [--min 4] [--json]\n'
-  + '  --dir        folder of Learn files (default: $DAYLIGHT_BASE_PATH/data/household[-<id>]/piano/sheetmusic)\n'
+  + '  --dir        folder of Learn files (default: $DAYSIDE_BASE_PATH/data/household[-<id>]/piano/sheetmusic)\n'
   + '  --household  household id (default: the default household)\n'
   + '  --target     targetLen for the partition (default 4, the household passages default)\n'
   + '  --min        hand-segmented pieces needed (default 4)\n'
@@ -162,7 +162,7 @@ export function parseArgs(argv) {
 }
 
 function defaultDir(household) {
-  const base = fs.existsSync('/.dockerenv') ? '/usr/src/app' : process.env.DAYLIGHT_BASE_PATH;
+  const base = fs.existsSync('/.dockerenv') ? '/usr/src/app' : process.env.DAYSIDE_BASE_PATH;
   if (!base) return null;
   return path.join(base, 'data', household ? `household-${household}` : 'household', 'piano', 'sheetmusic');
 }
@@ -200,7 +200,7 @@ export async function main(argv, { stdout = process.stdout, stderr = process.std
   try { args = parseArgs(argv); } catch (error) { stderr.write(`${error.message}\n${USAGE}`); return EXIT_USAGE; }
   if (args.help) { stdout.write(USAGE); return EXIT_OK; }
   const dir = args.dir || defaultDir(args.household);
-  if (!dir) { stderr.write(`No --dir and no DAYLIGHT_BASE_PATH.\n${USAGE}`); return EXIT_USAGE; }
+  if (!dir) { stderr.write(`No --dir and no DAYSIDE_BASE_PATH.\n${USAGE}`); return EXIT_USAGE; }
   let files;
   try {
     files = readFiles(dir);

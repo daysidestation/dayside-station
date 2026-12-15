@@ -21,7 +21,7 @@ const clip = (n, start, end) => ({
 });
 
 vi.mock('../../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(async (path) => {
+  DaysideAPI: vi.fn(async (path) => {
     const [bare, qs = ''] = String(path).split('?');
     if (bare === 'api/v1/queue/query:tabernacle-songs') {
       return { items: [clip(7, 1452.7, 1685), clip(3, 300, 500)], shuffled: qs.includes('shuffle=true') };
@@ -49,15 +49,15 @@ vi.mock('../../../../frontend/src/lib/api.mjs', () => ({
 }));
 
 import Player from './Player.jsx';
-import { DaylightAPI } from '../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
 
-const defaultApi = DaylightAPI.getMockImplementation();
+const defaultApi = DaysideAPI.getMockImplementation();
 const shown = () => screen.getByTestId('single-player');
 
 describe('a device load of a container on a running Player', () => {
   beforeEach(() => {
     __resetPlayerQueueOpRegistryForTests();
-    DaylightAPI.mockClear().mockImplementation(defaultApi);
+    DaysideAPI.mockClear().mockImplementation(defaultApi);
   });
   afterEach(() => cleanup());
 
@@ -65,7 +65,7 @@ describe('a device load of a container on a running Player', () => {
     const playerRef = createRef();
     render(<Player ref={playerRef} play={[{ contentId: 'plex:before' }]} />);
     await waitFor(() => expect(shown().dataset.contentId).toBe('plex:before'));
-    DaylightAPI.mockClear();
+    DaysideAPI.mockClear();
     return playerRef;
   }
 
@@ -83,7 +83,7 @@ describe('a device load of a container on a running Player', () => {
     }
     await waitFor(() => expect(shown().dataset.contentId).toBe('plex:619001'));
     // The cold path's /queue asks for the shuffle the load asked for.
-    expect(DaylightAPI.mock.calls.map(([p]) => p)).toContain('api/v1/queue/query:tabernacle-songs?shuffle=true');
+    expect(DaysideAPI.mock.calls.map(([p]) => p)).toContain('api/v1/queue/query:tabernacle-songs?shuffle=true');
   });
 
   it('a leaf play-now with no clearRest still replaces only the current item', async () => {
@@ -93,7 +93,7 @@ describe('a device load of a container on a running Player', () => {
       await Promise.resolve();
     });
     await waitFor(() => expect(shown().dataset.contentId).toBe('plex:leaf'));
-    expect(DaylightAPI.mock.calls.map(([p]) => p)).toContain('api/v1/play/plex:leaf');
+    expect(DaysideAPI.mock.calls.map(([p]) => p)).toContain('api/v1/play/plex:leaf');
     expect(playerRef.current.getQueueSnapshot().items.map((i) => i.contentId)).toContain('plex:leaf');
   });
 
@@ -104,7 +104,7 @@ describe('a device load of a container on a running Player', () => {
       await Promise.resolve();
     });
     await waitFor(() => expect(shown().dataset.contentId).toBe('query:tabernacle-songs'));
-    expect(DaylightAPI.mock.calls.map(([p]) => p).some((p) => p.startsWith('api/v1/queue/'))).toBe(false);
+    expect(DaysideAPI.mock.calls.map(([p]) => p).some((p) => p.startsWith('api/v1/queue/'))).toBe(false);
   });
 
   it('a show begun at an episode (startItem) plays from it, with its place, and the later episodes after it', async () => {
@@ -114,7 +114,7 @@ describe('a device load of a container on a running Player', () => {
       await Promise.resolve();
     });
     await waitFor(() => expect(shown().dataset.contentId).toBe('plex:2'));
-    expect(DaylightAPI.mock.calls.map(([p]) => p)).toContain('api/v1/queue/plex:59493?start=plex%3A2');
+    expect(DaysideAPI.mock.calls.map(([p]) => p)).toContain('api/v1/queue/plex:59493?start=plex%3A2');
     const snap = playerRef.current.getQueueSnapshot();
     expect(snap.items.map((i) => i.contentId)).toEqual(['plex:1', 'plex:2', 'plex:3']);
     expect(snap.items[snap.currentIndex]).toMatchObject({ contentId: 'plex:2', resumePosition: 200 });
@@ -155,7 +155,7 @@ describe('a device load of a container on a running Player', () => {
   it('a moved leaf swaps in the same tick: no /queue probe and no /play pre-resolve', async () => {
     const playerRef = await running();
     // Any pre-resolve would hang: the swap must not wait for one.
-    DaylightAPI.mockImplementation(() => new Promise(() => {}));
+    DaysideAPI.mockImplementation(() => new Promise(() => {}));
     act(() => {
       getPlayerQueueOpRegistry().dispatch({
         op: 'play-now', contentId: 'youtube:V-pMq-Grr0A', startSeconds: '1426.3', playbackRate: '2',
@@ -163,7 +163,7 @@ describe('a device load of a container on a running Player', () => {
       });
     });
     expect(shown().dataset.contentId).toBe('youtube:V-pMq-Grr0A');
-    expect(DaylightAPI).not.toHaveBeenCalled();
+    expect(DaysideAPI).not.toHaveBeenCalled();
     const snap = playerRef.current.getQueueSnapshot();
     expect(snap.items[snap.currentIndex]).toMatchObject({
       contentId: 'youtube:V-pMq-Grr0A', seconds: 1426.3, resume: false, title: 'Christmas Devotional', thumbnail: '/thumb.jpg',
@@ -174,6 +174,6 @@ describe('a device load of a container on a running Player', () => {
     await running();
     act(() => { getPlayerQueueOpRegistry().dispatch({ op: 'play-now', contentId: 'plex:moved', moveId: 'mv-2' }); });
     expect(shown().dataset.contentId).toBe('plex:moved');
-    expect(DaylightAPI.mock.calls.map(([p]) => p).some((p) => p.startsWith('api/v1/queue/') || p.startsWith('api/v1/play/'))).toBe(false);
+    expect(DaysideAPI.mock.calls.map(([p]) => p).some((p) => p.startsWith('api/v1/queue/') || p.startsWith('api/v1/play/'))).toBe(false);
   });
 });

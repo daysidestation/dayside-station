@@ -49,7 +49,7 @@
  * panel.
  */
 
-import { DaylightAPI } from '@/lib/api.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
 import { formatSessionId } from "../../hooks/fitness/types.js";
 
 /** Where a finished run is filed. `fs_20260811…` sanitises to 14 digits server-side. */
@@ -74,7 +74,7 @@ export function completedWorkSteps(steps = []) {
 }
 
 /**
- * Pull the server's own words out of whatever `DaylightAPI` threw.
+ * Pull the server's own words out of whatever `DaysideAPI` threw.
  *
  * It throws `HTTP 404: Not Found - {"ok":false,"error":"…","reason":"unknown_workout"}`
  * — the JSON stringified onto the end of a message. `reason` is the field that
@@ -148,7 +148,7 @@ export function failureNotice({ reason, message }) {
  * than losing the run. Returns the existing id untouched when there is one, so a
  * saved workout is never duplicated.
  */
-export async function ensureWorkoutOnShelf(workout, { api = DaylightAPI } = {}) {
+export async function ensureWorkoutOnShelf(workout, { api = DaysideAPI } = {}) {
   const existing = typeof workout?.id === 'string' && workout.id.trim() ? workout.id.trim() : null;
   if (existing) return { ok: true, workoutId: existing, saved: false };
 
@@ -207,7 +207,7 @@ export async function postStrengthRun({
   completedAt = null,
   startedAt = null,
   openSession = false,
-  api = DaylightAPI,
+  api = DaysideAPI,
   attempts = 3,
   backoffMs = [800, 2500],
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -253,7 +253,7 @@ export async function logStrengthRun({
   completedSteps,
   session,
   startedAt = null,
-  api = DaylightAPI,
+  api = DaysideAPI,
   now = () => new Date(),
   ...postOptions
 } = {}) {

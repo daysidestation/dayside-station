@@ -16,8 +16,8 @@ function loadEnvironments() {
   }
   return {
     dev: { url: 'http://localhost:3112', data: 'household-demo' },
-    test: { url: 'http://localhost:3113', data: 'household-demo', docker: 'daylight-test' },
-    prod: { url: 'http://daylight.local:3111', data: 'real', readonly: true },
+    test: { url: 'http://localhost:3113', data: 'household-demo', docker: 'dayside-test' },
+    prod: { url: 'http://dayside.local:3111', data: 'real', readonly: true },
   };
 }
 

@@ -4,7 +4,7 @@ import { useFoodMutation } from "../operations/useFoodMutation.js";
 import { useEffect, useRef, useState } from 'react';
 import { Button, Group, NumberInput, SegmentedControl, Stack, Text, TextInput, UnstyledButton } from '@mantine/core';
 import { Sheet, ErrorState, LoadingState } from '@/lib/ui';
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { createAppLogger } from "../../../../../frontend/src/lib/ui/createAppLogger.js";
 import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import { unavailableError } from "../healthResources.js";
@@ -130,10 +130,10 @@ function Editor({ row, onClose, onChanged, onRequestDelete, onCoach, observation
           {onCoach ? <Button size="compact-xs" variant="light" onClick={onCoach} disabled={busy}>Ask coach about this entry</Button> : null}
           <TextInput label="Date" type="date" value={date} disabled={busy} onChange={event => setDate(event.target.value)} />
           {!isGroup ? <Group gap="xs">
-            <Button size="compact-xs" variant="light" disabled={busy} onClick={() => run(() => DaylightAPI('api/v1/health/nutrition/catalog/icon', {
+            <Button size="compact-xs" variant="light" disabled={busy} onClick={() => run(() => DaysideAPI('api/v1/health/nutrition/catalog/icon', {
               ...(row.foodId ? { id: row.foodId } : { name: nameOf(row) }), icon,
             }, 'PUT'))}>Use icon for this food</Button>
-            <Button size="compact-xs" variant="light" disabled={busy} onClick={() => run(() => DaylightAPI('api/v1/health/nutrition/templates', {
+            <Button size="compact-xs" variant="light" disabled={busy} onClick={() => run(() => DaysideAPI('api/v1/health/nutrition/templates', {
               name: name.trim(), components: [{ ...row, ...nutrients, name: name.trim(), icon, role: 'core' }],
             }, 'POST'))}>Save as meal</Button>
           </Group> : null}
@@ -144,7 +144,7 @@ function Editor({ row, onClose, onChanged, onRequestDelete, onCoach, observation
             observation={observation} attached={observation.pairedEntryUuid === identity(row)}
             blocked={observation.pairedEntryUuid && observation.pairedEntryUuid !== identity(row) ? 'Attached to another entry' : null}
             onPair={() => run(async () => {
-              await DaylightAPI(`api/v1/health/nutrition/observations/${observation.id}/pair`, { entryUuid: identity(row) }, 'POST');
+              await DaysideAPI(`api/v1/health/nutrition/observations/${observation.id}/pair`, { entryUuid: identity(row) }, 'POST');
               onPaired?.();
             }, { close: true })} />) : null}
         </Stack>
@@ -153,7 +153,7 @@ function Editor({ row, onClose, onChanged, onRequestDelete, onCoach, observation
       <Group justify="space-between" gap="xs">
         {!isGroup ? <Button size="compact-xs" variant="subtle" disabled={busy || catalog.loading || Boolean(unavailableError(catalog))} aria-label="favorite" aria-pressed={favorite}
           onClick={() => run(async () => {
-            await DaylightAPI('api/v1/health/nutrition/catalog/favorite', { ...(row.foodId ? { id: row.foodId } : { name: nameOf(row) }), favorite: !favorite }, 'PUT');
+            await DaysideAPI('api/v1/health/nutrition/catalog/favorite', { ...(row.foodId ? { id: row.foodId } : { name: nameOf(row) }), favorite: !favorite }, 'PUT');
             setFavorite(value => !value);
           })}>{favorite ? '★ Favorited' : '☆ Favorite'}</Button> : <span />}
         {/* Deleting used to happen right here, instantly, with an Undo banner

@@ -44,15 +44,15 @@ import { openSecrets } from '#composition/secrets/openSecrets.mjs';
 axios.defaults.timeout = 30000;
 
 // ============================================================================
-// Config: read auth + host from the local data tree ($DAYLIGHT_BASE_PATH/data,
+// Config: read auth + host from the local data tree ($DAYSIDE_BASE_PATH/data,
 // falling back to the repo's .env); the credential goes through the secrets provider
 // ============================================================================
 
 const CONTAINER = 'daylight-station';
 
 function localDataDir() {
-    if (process.env.DAYLIGHT_DATA_PATH) return process.env.DAYLIGHT_DATA_PATH;
-    const base = process.env.DAYLIGHT_BASE_PATH || readDotEnv('DAYLIGHT_BASE_PATH');
+    if (process.env.DAYSIDE_DATA_PATH) return process.env.DAYSIDE_DATA_PATH;
+    const base = process.env.DAYSIDE_BASE_PATH || readDotEnv('DAYSIDE_BASE_PATH');
     return base ? path.join(base, 'data') : null;
 }
 
@@ -83,7 +83,7 @@ async function readPlexToken() {
     const dataDir = localDataDir();
     if (!dataDir) {
         console.error('Error: cannot find the data directory to read the Plex credential.');
-        console.error('Set DAYLIGHT_BASE_PATH (or put it in .env), or set PLEX_TOKEN (and PLEX_HOST).');
+        console.error('Set DAYSIDE_BASE_PATH (or put it in .env), or set PLEX_TOKEN (and PLEX_HOST).');
         process.exit(1);
     }
     const secrets = await openSecrets({ dataDir });
@@ -117,13 +117,13 @@ async function loadConfig() {
             process.exit(1);
         }
         const plexHosts = (yaml.load(servicesRaw) || {}).plex || {};
-        const env = process.env.DAYLIGHT_ENV || readDotEnv('DAYLIGHT_ENV');
+        const env = process.env.DAYSIDE_ENV || readDotEnv('DAYSIDE_ENV');
         const inDocker = existsSync('/.dockerenv');
         host = (env && plexHosts[env]) || plexHosts[hostname()] || (inDocker ? plexHosts.docker : undefined);
         if (!host) {
             console.error('Error: no plex host found in services.yml for the current host.');
-            console.error(`Tried DAYLIGHT_ENV=${env}, hostname=${hostname()}, docker (only inside a container).`);
-            console.error('Set DAYLIGHT_ENV in .env to a services.yml plex key, or set PLEX_HOST.');
+            console.error(`Tried DAYSIDE_ENV=${env}, hostname=${hostname()}, docker (only inside a container).`);
+            console.error('Set DAYSIDE_ENV in .env to a services.yml plex key, or set PLEX_HOST.');
             process.exit(1);
         }
     }

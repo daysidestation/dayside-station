@@ -489,10 +489,10 @@ Prereqs: PlatformIO (`pio`), Node, the ATOM on USB (`/dev/cu.usbserial-*`).
 ```bash
 cd firmware
 # one shot: gen config from SSOT, build, upload (autodetects port)
-node tools/flash.mjs "$DAYLIGHT_BASE_PATH/data/household/hardware/omr/readers.yml" study-omr
+node tools/flash.mjs "$DAYSIDE_BASE_PATH/data/household/hardware/omr/readers.yml" study-omr
 
 # or step by step
-node tools/gen-config.mjs "$DAYLIGHT_BASE_PATH/data/household/hardware/omr/readers.yml" study-omr
+node tools/gen-config.mjs "$DAYSIDE_BASE_PATH/data/household/hardware/omr/readers.yml" study-omr
 pio run -e m5-atom -t upload --upload-port /dev/cu.usbserial-XXXX
 pio device monitor -b 115200        # watch bytes; first goal is a `raw` capture
 ```
@@ -857,7 +857,7 @@ serial + decode params. Current reader: **`study-omr`**, topic `omr`,
 
 ```bash
 node firmware/tools/gen-config.mjs \
-  "$DAYLIGHT_BASE_PATH/data/household/hardware/omr/readers.yml" study-omr
+  "$DAYSIDE_BASE_PATH/data/household/hardware/omr/readers.yml" study-omr
 # -> firmware/include/config.h  backend=<host>:<port>/ws  9600/7E1 sniff=1
 ```
 

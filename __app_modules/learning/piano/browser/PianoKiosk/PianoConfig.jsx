@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import { derivePianos, resolvePianoConfig } from './pianoConfigModel.js';
 
 // Two contexts: the household-wide roster (raw config + list of pianos) and the
@@ -24,7 +24,7 @@ export function PianoConfigProvider({ children }) {
   useEffect(() => {
     let cancelled = false;
     const logger = getLogger().child({ component: 'piano-config' });
-    DaylightAPI('api/v1/admin/apps/piano/config')
+    DaysideAPI('api/v1/admin/apps/piano/config')
       .then((res) => {
         if (cancelled) return;
         setTimezone(typeof res?.householdTimezone === 'string' ? res.householdTimezone : null);

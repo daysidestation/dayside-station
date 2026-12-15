@@ -33,12 +33,12 @@ describe('getClientId', () => {
     const { getClientId } = await import('#frontend/lib/clientId.js');
     getClientId();
 
-    expect(localStorage.setItem).toHaveBeenCalledWith('daylight_client_id', 'test-uuid-1234');
+    expect(localStorage.setItem).toHaveBeenCalledWith('dayside_client_id', 'test-uuid-1234');
   });
 
   // -- Returns stored ID from localStorage on subsequent calls --
   it('returns stored ID from localStorage on subsequent calls', async () => {
-    mockStorage['daylight_client_id'] = 'existing-id-5678';
+    mockStorage['dayside_client_id'] = 'existing-id-5678';
 
     const { getClientId } = await import('#frontend/lib/clientId.js');
     const id = getClientId();

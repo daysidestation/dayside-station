@@ -1,11 +1,11 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { DaylightAPI } from '../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
 import ArticleRow from './Reader/ArticleRow.jsx';
 import { FeedPlayerProvider, useFeedPlayer } from './players/FeedPlayerContext.jsx';
 import FeedCard from './Scroll/cards/FeedCard.jsx';
 
-vi.mock('../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: vi.fn() }));
+vi.mock('../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn() }));
 
 const readerVideo = {
   id: 'reader:1',
@@ -23,7 +23,7 @@ const secondVideo = {
 const firstStream = 'https://video.example/first.mp4';
 const secondStream = 'https://video.example/second.mp4';
 const playerResult = url => ({ sections: [{ type: 'player', data: { provider: 'youtube', url, mimeType: 'video/mp4' } }] });
-const detailRequests = () => DaylightAPI.mock.calls.map(([path]) => path).filter(path => path.startsWith('/api/v1/feed/detail/'));
+const detailRequests = () => DaysideAPI.mock.calls.map(([path]) => path).filter(path => path.startsWith('/api/v1/feed/detail/'));
 
 function ActiveMedia() {
   const { activeMedia, pausedMedia } = useFeedPlayer();
@@ -50,7 +50,7 @@ describe('Feed inline YouTube playback', () => {
   });
 
   test('Reader keeps the same stream and playback ownership when display metadata changes', async () => {
-    DaylightAPI.mockImplementation(async path => path.startsWith('/api/v1/feed/detail/')
+    DaysideAPI.mockImplementation(async path => path.startsWith('/api/v1/feed/detail/')
       ? playerResult(firstStream)
       : { annotations: [] });
     const view = article => (
@@ -86,7 +86,7 @@ describe('Feed inline YouTube playback', () => {
   test('Reader and Scroll share a pending stream read, and reopening asks for a fresh stream', async () => {
     const first = Promise.withResolvers();
     const second = Promise.withResolvers();
-    DaylightAPI.mockImplementation(path => {
+    DaysideAPI.mockImplementation(path => {
       if (!path.startsWith('/api/v1/feed/detail/')) return Promise.resolve({ annotations: [] });
       return detailRequests().length === 1 ? first.promise : second.promise;
     });
@@ -119,7 +119,7 @@ describe('Feed inline YouTube playback', () => {
   test('Scroll never applies an older video result to a replacement on the same card route', async () => {
     const first = Promise.withResolvers();
     const second = Promise.withResolvers();
-    DaylightAPI.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    DaysideAPI.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
     const view = item => <FeedPlayerProvider><FeedCard item={item} /><ActiveMedia /></FeedPlayerProvider>;
     const { container, rerender } = render(view(cardVideo));
     fireEvent.click(screen.getByRole('button', { name: 'Play First video' }));
@@ -139,7 +139,7 @@ describe('Feed inline YouTube playback', () => {
   });
 
   test('Scroll uses autoplay on fallback and allows the replacement to play natively', async () => {
-    DaylightAPI.mockResolvedValueOnce(playerResult(firstStream)).mockResolvedValueOnce(playerResult(secondStream));
+    DaysideAPI.mockResolvedValueOnce(playerResult(firstStream)).mockResolvedValueOnce(playerResult(secondStream));
     const view = item => <FeedPlayerProvider><FeedCard item={item} /></FeedPlayerProvider>;
     const { container, rerender } = render(view(cardVideo));
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Play First video' })));
@@ -152,11 +152,11 @@ describe('Feed inline YouTube playback', () => {
   });
 
   test('Scroll falls back immediately after a 503 from the detail endpoint', async () => {
-    const { DaylightAPI: realDaylightAPI } = await vi.importActual('../../../../frontend/src/lib/api.mjs');
+    const { DaysideAPI: realDaysideAPI } = await vi.importActual('../../../../frontend/src/lib/api.mjs');
     vi.useFakeTimers();
     const fetchDetail = vi.fn(async () => new Response(null, { status: 503, statusText: 'Service Unavailable' }));
     vi.stubGlobal('fetch', fetchDetail);
-    DaylightAPI.mockImplementation(realDaylightAPI);
+    DaysideAPI.mockImplementation(realDaysideAPI);
     render(<FeedPlayerProvider><FeedCard item={cardVideo} /></FeedPlayerProvider>);
 
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Play First video' })));

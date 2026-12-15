@@ -1,4 +1,4 @@
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import { resolvePlaybackDisplayId } from './playbackDisplayId.js';
 import { playbackLog, setPlexSessionIdentity } from './playbackLogger.js';
 import { getLogger } from '../../../../../frontend/src/lib/logging/Logger.js';
@@ -191,8 +191,8 @@ export async function fetchMediaInfo({ contentId, plex, media, shuffle, maxVideo
     const path = `api/v1/play/${effectiveContentId}${shuffle ? '/shuffle' : ''}`;
     const url = buildUrl(path, queryCommon);
     const playResponse = withDashTransport(signal
-      ? await DaylightAPI(url, {}, 'GET', { signal })
-      : await DaylightAPI(url));
+      ? await DaysideAPI(url, {}, 'GET', { signal })
+      : await DaysideAPI(url));
     logSuccess(playResponse);
     signal?.throwIfAborted();
     if (shuffle) {

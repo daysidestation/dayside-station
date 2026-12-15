@@ -9,7 +9,7 @@ import { buildProofStatement, decisionDigest } from '../domain/ProofStatement.mj
 
 const TOKEN = 'phone-inbox-token';
 const SIGNER = Buffer.alloc(32, 0x5a);
-const PACKAGE = 'dev.daylightstation.daylight.phone';
+const PACKAGE = 'dev.daysidestation.dayside.phone';
 const NOW = Date.parse('2026-12-08T18:00:00.000Z');
 const quiet = { info() {}, warn() {}, error() {}, debug() {} };
 
@@ -33,7 +33,7 @@ function app({ user = null, roles = [] } = {}) {
 }
 
 const asPhone = (req, { token = TOKEN, device = 'fleet:phone' } = {}) => {
-  let r = req.set('X-Daylight-Device', device);
+  let r = req.set('X-Dayside-Device', device);
   if (token) r = r.set('Authorization', `Bearer ${token}`);
   return r;
 };

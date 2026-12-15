@@ -1,6 +1,6 @@
 /**
  * RequestType and the approvals config (`state-gates/approvals.yml`,
- * schema `daylight.approvals/v1`): what can be asked, by which device, for whom,
+ * schema `dayside.approvals/v1`): what can be asked, by which device, for whom,
  * of whom, and on what terms.
  *
  * `parseApprovalConfig` checks the whole document and answers every error with
@@ -13,7 +13,7 @@ import { QuorumRule } from './QuorumRule.mjs';
 import { TERM_FIELDS, normalizeTerms } from './ApprovalTerms.mjs';
 import { ApprovalError } from './ApprovalError.mjs';
 
-export const APPROVALS_SCHEMA = 'daylight.approvals/v1';
+export const APPROVALS_SCHEMA = 'dayside.approvals/v1';
 export const TIERS = Object.freeze(['low', 'high']);
 export const EXPIRY_OUTCOMES = Object.freeze(['deny', 'approve']);
 export const DENY_MESSAGE_MODES = Object.freeze(['off', 'optional', 'required']);

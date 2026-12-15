@@ -3,7 +3,7 @@ import { renderHook, waitFor, act } from '@testing-library/react';
 
 const apiMock = vi.fn();
 vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({
-  DaylightAPI: (...args) => apiMock(...args),
+  DaysideAPI: (...args) => apiMock(...args),
 }));
 
 import { useDevices } from "./useDevices.js";
@@ -14,7 +14,7 @@ describe('useDevices', () => {
   it('fetches /api/v1/device/config on mount', async () => {
     apiMock.mockResolvedValueOnce({
       devices: {
-        'livingroom-tv': { type: 'shield-tv', content_control: { provider: 'daylight-android' } },
+        'livingroom-tv': { type: 'shield-tv', content_control: { provider: 'dayside-android' } },
         'office-tv': { type: 'linux-pc', content_control: { provider: 'x' } },
       },
     });

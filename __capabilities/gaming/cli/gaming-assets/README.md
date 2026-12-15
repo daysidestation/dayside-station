@@ -2,7 +2,7 @@
 
 `tools/cli/gaming-assets.cli.mjs` is the authoring and verification tool for the private game-art library. It preserves `sprites/` as the raw vendor source and can create a separately named canonical `assets/` copy only from an explicit, collision-free plan.
 
-The default root is `$DAYLIGHT_BASE_PATH/media/games/_common`. Pass `--root` explicitly for fixtures, another media mount, or a temporary working copy.
+The default root is `$DAYSIDE_BASE_PATH/media/games/_common`. Pass `--root` explicitly for fixtures, another media mount, or a temporary working copy.
 
 Production catalogs, scenes, recipes, and QA manifests belong under that mounted root's `catalog/` directory. They are data, not repository fixtures; Git contains the compiler, validators, renderers, and mount-aware tests only.
 
@@ -12,8 +12,8 @@ Production catalogs, scenes, recipes, and QA manifests belong under that mounted
 # Generate a source-of-facts inventory (explicit output; no source writes).
 npm run gaming:assets -- inventory \
   --source assets \
-  --out "$DAYLIGHT_BASE_PATH/media/games/_common/catalog/generated/inventory.yml" \
-  --reports-dir "$DAYLIGHT_BASE_PATH/media/games/_common/catalog/generated"
+  --out "$DAYSIDE_BASE_PATH/media/games/_common/catalog/generated/inventory.yml" \
+  --reports-dir "$DAYSIDE_BASE_PATH/media/games/_common/catalog/generated"
 
 # Browse source art as a deterministic PNG contact sheet.
 npm run gaming:assets -- sheet \
@@ -22,41 +22,41 @@ npm run gaming:assets -- sheet \
 
 # Validate a curated manifest against source files, hashes, geometry, and clips.
 npm run gaming:assets -- validate \
-  --manifest "$DAYLIGHT_BASE_PATH/media/games/_common/catalog/default.yml"
+  --manifest "$DAYSIDE_BASE_PATH/media/games/_common/catalog/default.yml"
 
 # Re-run the fail-closed terrain/topology capability sweep.
 npm run gaming:assets -- terrain-sweep \
-  --manifest "$DAYLIGHT_BASE_PATH/media/games/_common/catalog/terrain-metadata-sweep.yml"
+  --manifest "$DAYSIDE_BASE_PATH/media/games/_common/catalog/terrain-metadata-sweep.yml"
 
 # Prove every canonical PNG has current measured facts and an explicit
 # runtime-reviewed, derivation-provenance, or deferred disposition.
 npm run gaming:assets -- metadata-coverage \
-  --root "$DAYLIGHT_BASE_PATH/media/games/_common" \
-  --inventory "$DAYLIGHT_BASE_PATH/media/games/_common/catalog/generated/assets-inventory.yml" \
-  --catalog "$DAYLIGHT_BASE_PATH/media/games/_common/catalog/showcase-v2/catalog.yml" \
-  --out "$DAYLIGHT_BASE_PATH/media/games/_common/catalog/generated/asset-metadata-coverage.yml"
+  --root "$DAYSIDE_BASE_PATH/media/games/_common" \
+  --inventory "$DAYSIDE_BASE_PATH/media/games/_common/catalog/generated/assets-inventory.yml" \
+  --catalog "$DAYSIDE_BASE_PATH/media/games/_common/catalog/showcase-v2/catalog.yml" \
+  --out "$DAYSIDE_BASE_PATH/media/games/_common/catalog/generated/asset-metadata-coverage.yml"
 
 # Enumerate actor/NPC/item/object/effect animation readiness separately from
 # mere PNG measurement or static scene usability.
 npm run gaming:assets -- animation-coverage \
-  --root "$DAYLIGHT_BASE_PATH/media/games/_common" \
-  --catalog "$DAYLIGHT_BASE_PATH/media/games/_common/catalog/showcase-v2/catalog.yml" \
-  --dispositions "$DAYLIGHT_BASE_PATH/media/games/_common/catalog/animation-source-dispositions.yml" \
-  --out "$DAYLIGHT_BASE_PATH/media/games/_common/catalog/generated/animation-metadata-coverage.yml"
+  --root "$DAYSIDE_BASE_PATH/media/games/_common" \
+  --catalog "$DAYSIDE_BASE_PATH/media/games/_common/catalog/showcase-v2/catalog.yml" \
+  --dispositions "$DAYSIDE_BASE_PATH/media/games/_common/catalog/animation-source-dispositions.yml" \
+  --out "$DAYSIDE_BASE_PATH/media/games/_common/catalog/generated/animation-metadata-coverage.yml"
 
 # Decode and render every reachable clip at a fixed catalog anchor, plus a
 # semantic input simulation for each controlled actor.
 npm run gaming:assets -- animation-qa-set \
-  --root "$DAYLIGHT_BASE_PATH/media/games/_common" \
-  --catalog "$DAYLIGHT_BASE_PATH/media/games/_common/catalog/showcase-v2/catalog.yml" \
-  --out-dir "$DAYLIGHT_BASE_PATH/media/games/_common/previews/qa/animation-v2" \
+  --root "$DAYSIDE_BASE_PATH/media/games/_common" \
+  --catalog "$DAYSIDE_BASE_PATH/media/games/_common/catalog/showcase-v2/catalog.yml" \
+  --out-dir "$DAYSIDE_BASE_PATH/media/games/_common/previews/qa/animation-v2" \
   --scale 4
 
 # During metadata authoring, render one asset or id prefix without weakening
 # whole-catalog validation. For example, this selects every chicken variant.
 npm run gaming:assets -- animation-qa-set \
-  --root "$DAYLIGHT_BASE_PATH/media/games/_common" \
-  --catalog "$DAYLIGHT_BASE_PATH/media/games/_common/catalog/showcase-v2/catalog.yml" \
+  --root "$DAYSIDE_BASE_PATH/media/games/_common" \
+  --catalog "$DAYSIDE_BASE_PATH/media/games/_common/catalog/showcase-v2/catalog.yml" \
   --out-dir /tmp/chicken-animation-qa \
   --asset animal.chicken \
   --scale 4
@@ -204,10 +204,10 @@ The independently reviewed adventure-scene fixture is reproducible without a fro
 
 ```bash
 npm run gaming:assets -- scene \
-  --catalog "$DAYLIGHT_BASE_PATH/media/games/_common/catalog/default.yml" \
-  --manifest "$DAYLIGHT_BASE_PATH/media/games/_common/catalog/scenes/adventure-hill-scene.yml" \
-  --root "$DAYLIGHT_BASE_PATH/media/games/_common" \
-  --out "$DAYLIGHT_BASE_PATH/media/games/_common/previews/adventure-hill-scene.png"
+  --catalog "$DAYSIDE_BASE_PATH/media/games/_common/catalog/default.yml" \
+  --manifest "$DAYSIDE_BASE_PATH/media/games/_common/catalog/scenes/adventure-hill-scene.yml" \
+  --root "$DAYSIDE_BASE_PATH/media/games/_common" \
+  --out "$DAYSIDE_BASE_PATH/media/games/_common/previews/adventure-hill-scene.png"
 ```
 
 That scene uses one `world_scale`, content-aware custom ground anchors, a tiled `ground`, viewport-edge `continues` declarations, deterministic terrain variants, y-depth ordering, explicit contact shadows, and visible-alpha clipping enforcement. A render is rejected when visible pixels leave the viewport unless the scene deliberately sets `fail_on_clipping: false`.

@@ -6,21 +6,21 @@ const controls = {};
 vi.mock('../../../__capabilities/screen-host/browser/input.mjs', () => ({
   useScreenAction: (name, callback) => { controls[name] = callback; },
 }));
-vi.mock('../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: vi.fn(), DaylightMediaPath: (value) => value }));
+vi.mock('../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn(), DaysideMediaPath: (value) => value }));
 vi.mock('../../../frontend/src/lib/logging/singleton.js', () => ({ getChildLogger: () => ({ info() {}, warn() {}, debug() {}, error() {} }) }));
 vi.mock('../../../frontend/src/hooks/useWebSocket.js', () => ({ useWebSocketSubscription() {} }));
-import { DaylightAPI } from '../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../frontend/src/lib/api.mjs';
 import ArtMode from '../../../frontend/src/composition/screens/widgets/ArtMode.jsx';
 
 const approved = (id) => ({ contentId: id, title: 'Same hymn', artist: 'Same artist', mediaUrl: `${id}.wav` });
 const scene = () => <ArtMode matching={{ profile: 'quiet' }} music={{ queue: 'fixture-queue', shuffle: false }}
   placard={false} advance="timer" intervalSec={0.01} curtainCloseMs={0} curtainMinMs={0} curtainMaxMs={50} measureText={() => 50} />;
-const matchCalls = () => DaylightAPI.mock.calls.filter(([url]) => url.endsWith('/match'));
+const matchCalls = () => DaysideAPI.mock.calls.filter(([url]) => url.endsWith('/match'));
 const shown = (title) => waitFor(() => expect(screen.getByAltText(title)).toBeInTheDocument());
 
 describe('ArtMode with the real background-music hook', () => {
   beforeEach(() => {
-    DaylightAPI.mockReset();
+    DaysideAPI.mockReset();
     const paused = new WeakMap();
     vi.spyOn(HTMLMediaElement.prototype, 'paused', 'get').mockImplementation(function () { return paused.get(this) ?? true; });
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function () { paused.set(this, false); return Promise.resolve(); });
@@ -30,7 +30,7 @@ describe('ArtMode with the real background-music hook', () => {
 
   function respond(items) {
     let selection = 0;
-    DaylightAPI.mockImplementation(async (url, data) => {
+    DaysideAPI.mockImplementation(async (url, data) => {
       if (url.includes('/queue/')) return { items };
       if (url.endsWith('/tracks')) return { trackIds: ['plex:101', 'plex:102'] };
       if (url.endsWith('/match')) return { mode: 'single', panels: [{ image: `${data.trackId}-${++selection}.jpg`, meta: {

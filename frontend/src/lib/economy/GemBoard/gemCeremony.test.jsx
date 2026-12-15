@@ -213,7 +213,7 @@ describe('useGemCeremony', () => {
   });
 
   it('without learnOnMount, a remount shows what landed while it was away — once', async () => {
-    localStorage.setItem('daylight.gemCeremony.v2.t2', JSON.stringify(gemSnapshot(board(NONE))));
+    localStorage.setItem('dayside.gemCeremony.v2.t2', JSON.stringify(gemSnapshot(board(NONE))));
     const load = async () => board({ ...NONE, 'perfect-sheet': { a: cell('none'), b: cell('earned', 1) } });
     const first = render(<Probe surface="t2" load={load} />);
     await flush();
@@ -225,13 +225,13 @@ describe('useGemCeremony', () => {
   });
 
   it('handed a stored snapshot in the old per-row shape, learns the week without celebrating, then celebrates what is new', async () => {
-    localStorage.setItem('daylight.gemCeremony.v2.t3', JSON.stringify({ week: '2026-11-02', cells: { a: { 'reader-week': ['earned', 1] }, b: {} } }));
+    localStorage.setItem('dayside.gemCeremony.v2.t3', JSON.stringify({ week: '2026-11-02', cells: { a: { 'reader-week': ['earned', 1] }, b: {} } }));
     let current = merged(rows({ reading: reading(1, 1), racing: racing('leading') }));
     const load = async () => current;
     render(<Probe surface="t3" events={['book-logged']} load={load} settleMs={10} />);
     await flush();
     expect(screen.getByTestId('probe').dataset.n).toBe('0');
-    expect(JSON.parse(localStorage.getItem('daylight.gemCeremony.v2.t3'))).toEqual(gemSnapshot(current));
+    expect(JSON.parse(localStorage.getItem('dayside.gemCeremony.v2.t3'))).toEqual(gemSnapshot(current));
     current = merged(rows({ reading: reading(1, 2), racing: racing('leading') }));
     act(() => { window.dispatchEvent(new CustomEvent('book-logged')); vi.advanceTimersByTime(11); });
     await flush();
@@ -239,11 +239,11 @@ describe('useGemCeremony', () => {
   });
 
   it('learnOnMount over an old-shape snapshot writes the per-rule one, so the next look replays nothing', async () => {
-    localStorage.setItem('daylight.gemCeremony.v2.t4', JSON.stringify({ week: '2026-11-02', cells: { a: { racing: ['earned', 1] } } }));
+    localStorage.setItem('dayside.gemCeremony.v2.t4', JSON.stringify({ week: '2026-11-02', cells: { a: { racing: ['earned', 1] } } }));
     const held = merged(rows({ racing: racing('leading', 1) }));
     render(<Probe surface="t4" events={['race-saved']} learnOnMount load={async () => held} settleMs={10} />);
     await flush();
-    expect(JSON.parse(localStorage.getItem('daylight.gemCeremony.v2.t4'))).toEqual(gemSnapshot(held));
+    expect(JSON.parse(localStorage.getItem('dayside.gemCeremony.v2.t4'))).toEqual(gemSnapshot(held));
     act(() => { window.dispatchEvent(new CustomEvent('race-saved')); vi.advanceTimersByTime(11); });
     await flush();
     expect(screen.getByTestId('probe').dataset.n).toBe('0');
@@ -251,21 +251,21 @@ describe('useGemCeremony', () => {
 
   it('learnOnMount through an unreadable board keeps what the last look knew; every write clears the key the older bundle used', async () => {
     const earned = merged(rows({ reading: reading(1, 2) }));
-    localStorage.setItem('daylight.gemCeremony.v2.t5', JSON.stringify(gemSnapshot(earned)));
-    localStorage.setItem('daylight.gemCeremony.t5', JSON.stringify({ week: '2026-11-02', cells: {} }));
-    localStorage.setItem('daylight.gemCeremony.other', 'kept');
+    localStorage.setItem('dayside.gemCeremony.v2.t5', JSON.stringify(gemSnapshot(earned)));
+    localStorage.setItem('dayside.gemCeremony.t5', JSON.stringify({ week: '2026-11-02', cells: {} }));
+    localStorage.setItem('dayside.gemCeremony.other', 'kept');
     let current = merged(rows({ reading: { state: 'earned', week: 1, parts: [part('reader-week', 'Story time 4 days', 'weekly', 'earned', 1), part('book-finished', 'Book finished', 'milestone', 'unknown', 0)] } }));
     render(<Probe surface="t5" events={['book-logged']} learnOnMount load={async () => current} settleMs={10} />);
     await flush();
-    expect(localStorage.getItem('daylight.gemCeremony.t5')).toBeNull();
-    expect(localStorage.getItem('daylight.gemCeremony.other')).toBe('kept');
-    expect(JSON.parse(localStorage.getItem('daylight.gemCeremony.v2.t5'))).toEqual(gemSnapshot(earned));
+    expect(localStorage.getItem('dayside.gemCeremony.t5')).toBeNull();
+    expect(localStorage.getItem('dayside.gemCeremony.other')).toBe('kept');
+    expect(JSON.parse(localStorage.getItem('dayside.gemCeremony.v2.t5'))).toEqual(gemSnapshot(earned));
     current = earned;
-    localStorage.setItem('daylight.gemCeremony.t5', 'back again');
+    localStorage.setItem('dayside.gemCeremony.t5', 'back again');
     act(() => { window.dispatchEvent(new CustomEvent('book-logged')); vi.advanceTimersByTime(11); });
     await flush();
     expect(screen.getByTestId('probe').dataset.n).toBe('0');
-    expect(localStorage.getItem('daylight.gemCeremony.t5')).toBeNull();
+    expect(localStorage.getItem('dayside.gemCeremony.t5')).toBeNull();
   });
 });
 

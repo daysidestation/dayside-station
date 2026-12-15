@@ -35,7 +35,7 @@ vi.mock('./components/SinglePlayer.jsx', async () => {
 });
 
 vi.mock('../../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(() => Promise.reject(new Error('offline in test')))
+  DaysideAPI: vi.fn(() => Promise.reject(new Error('offline in test')))
 }));
 
 // Record events instead of emitting them: the storm log is an assertion target,

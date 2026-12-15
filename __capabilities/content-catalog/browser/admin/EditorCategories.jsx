@@ -30,7 +30,7 @@ import {
 } from '@tabler/icons-react';
 import { ACTION_OPTIONS, DAYS_PRESETS, ITEM_DEFAULTS } from "./listConstants.js";
 import ImagePickerModal from "./ImagePickerModal.jsx";
-import { DaylightMediaPath } from "../../../../frontend/src/lib/api.mjs";
+import { DaysideMediaPath } from "../../../../frontend/src/lib/api.mjs";
 
 // Shader options available in the system
 const SHADER_OPTIONS = [
@@ -55,7 +55,7 @@ function IdentityCategory({ item, onChange, existingGroups = [] }) {
 
   const imageSrc = item.image
     ? (item.image.startsWith('/media/') || item.image.startsWith('media/')
-        ? DaylightMediaPath(item.image)
+        ? DaysideMediaPath(item.image)
         : item.image)
     : null;
 

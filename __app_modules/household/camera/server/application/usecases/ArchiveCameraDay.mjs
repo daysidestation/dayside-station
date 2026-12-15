@@ -7,7 +7,7 @@
  *     sheets for the hours that had none)
  *   - full clips for the sessions that win a hard budget cap
  *   - day/night timelapses covering the WHOLE day
- *   - daylight-gated audio sidecars
+ *   - dayside-gated audio sidecars
  *
  * Fetching the whole day rather than only the selected sessions is deliberate.
  * An earlier version downloaded just the budget winners, which meant the
@@ -154,7 +154,7 @@ export class ArchiveCameraDay {
       outputs.sessions.push(session.output);
     }
 
-    // --- audio sidecars, daylight-gated -------------------------------------
+    // --- audio sidecars, dayside-gated -------------------------------------
     const active = policy.activeAudioHours;
     for (const seg of local) {
       const h = seg.start.getHours();

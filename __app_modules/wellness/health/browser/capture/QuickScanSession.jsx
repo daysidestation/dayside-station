@@ -97,7 +97,7 @@ export function QuickScanSession({ onClose, onDecode, onConfirm, onDone, onUnkno
     document.addEventListener('visibilitychange', onVisibility);
     document.addEventListener('freeze', pause);
     window.addEventListener('pagehide', pause);
-    window.addEventListener('daylight:hidden', pause);
+    window.addEventListener('dayside:hidden', pause);
     logger.info('opened', { bucket });
     return () => {
       live.current = false;
@@ -106,7 +106,7 @@ export function QuickScanSession({ onClose, onDecode, onConfirm, onDone, onUnkno
       document.removeEventListener('visibilitychange', onVisibility);
       document.removeEventListener('freeze', pause);
       window.removeEventListener('pagehide', pause);
-      window.removeEventListener('daylight:hidden', pause);
+      window.removeEventListener('dayside:hidden', pause);
     };
   }, []);
 
@@ -126,7 +126,7 @@ export function QuickScanSession({ onClose, onDecode, onConfirm, onDone, onUnkno
   };
 
   const beep = () => {
-    const bridge = window.DaylightPhoneShortcut;
+    const bridge = window.DaysidePhoneShortcut;
     if (typeof bridge?.postMessage === 'function') bridge.postMessage('barcode-beep');
   };
 

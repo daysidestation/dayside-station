@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+
+    <application>
+        <!-- Not exported: only this app's payload starts it. The platform BiometricPrompt over
+             the lock screen for one confirmation; it shows nothing of its own. Its own task,
+             out of Recents, so it never surfaces the app behind it. -->
+        <activity
+            android:name="dev.daysidestation.dayside.cap.biometric.shell.ConfirmActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:noHistory="true" />
+    </application>
+</manifest>

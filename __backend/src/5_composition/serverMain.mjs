@@ -1,6 +1,6 @@
 // __backend/src/5_composition/serverMain.mjs
 /**
- * DaylightStation Backend Entry Point
+ * DaysideStation Backend Entry Point
  *
  * Routes all requests to the DDD backend (in src/).
  */
@@ -30,10 +30,10 @@ import { createDeferredLogger } from '#system/logging/deferredLogger.mjs';
 const { envFile, repoRoot } = backendModulePaths(import.meta.url);
 // Load repo-root .env deterministically (nodemon/working-dir can vary)
 dotenv.config({ path: envFile });
-// Read once, here at boot: config init later sets DAYLIGHT_DATA_PATH itself.
+// Read once, here at boot: config init later sets DAYSIDE_DATA_PATH itself.
 const runtimePaths = resolveRuntimeDataPaths({
-  basePath: process.env.DAYLIGHT_BASE_PATH,
-  dataPath: process.env.DAYLIGHT_DATA_PATH,
+  basePath: process.env.DAYSIDE_BASE_PATH,
+  dataPath: process.env.DAYSIDE_DATA_PATH,
 });
 const { isDocker } = runtimePaths;
 
@@ -42,13 +42,13 @@ export async function main() {
   // Configuration
   // ==========================================================================
 
-  console.log(`[Bootstrap] Env: DAYLIGHT_ENV=${process.env.DAYLIGHT_ENV ?? 'unset'}`);
+  console.log(`[Bootstrap] Env: DAYSIDE_ENV=${process.env.DAYSIDE_ENV ?? 'unset'}`);
 
   // Detect base directory from environment
   const { baseDir } = runtimePaths;
 
   if (!baseDir) {
-    console.error('[Bootstrap] Neither DAYLIGHT_BASE_PATH nor DAYLIGHT_DATA_PATH is set. Cannot start.');
+    console.error('[Bootstrap] Neither DAYSIDE_BASE_PATH nor DAYSIDE_DATA_PATH is set. Cannot start.');
     process.exit(1);
   }
 

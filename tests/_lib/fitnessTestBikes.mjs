@@ -25,7 +25,7 @@ function cycleSelectionEquipment(node, out = []) {
 
 export function loadFitnessConfig() {
   const dataPath = getDataPath();
-  if (!dataPath) throw new Error('fitnessTestBikes: no data path (set DAYLIGHT_DATA_PATH or DAYLIGHT_BASE_PATH)');
+  if (!dataPath) throw new Error('fitnessTestBikes: no data path (set DAYSIDE_DATA_PATH or DAYSIDE_BASE_PATH)');
   const file = path.join(dataPath, 'household', 'fitness', 'config.yml');
   return yaml.load(fs.readFileSync(file, 'utf8')) || {};
 }

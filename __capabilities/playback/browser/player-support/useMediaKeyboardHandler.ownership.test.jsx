@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, render } from '@testing-library/react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { DaylightAPI } from '../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
 import * as playbackLogs from '../player/lib/playbackLogger.js';
 import { useMediaKeyboardHandler } from "./useMediaKeyboardHandler.js";
 import {
@@ -14,12 +14,12 @@ function Harness({ config }) {
   return null;
 }
 
-vi.mock('../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: vi.fn() }));
+vi.mock('../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn() }));
 
 describe('useMediaKeyboardHandler — player keyboard ownership', () => {
   beforeEach(() => {
     __resetPlayerKeyboardOwnership();
-    DaylightAPI.mockReset();
+    DaysideAPI.mockReset();
   });
   afterEach(() => vi.restoreAllMocks());
 
@@ -44,7 +44,7 @@ describe('useMediaKeyboardHandler — player keyboard ownership', () => {
   it('advances immediately and handles refused progress and watchlist requests independently', async () => {
     const progress = Promise.withResolvers();
     const harvest = Promise.withResolvers();
-    DaylightAPI.mockImplementation(path => path === 'api/v1/play/log' ? progress.promise : harvest.promise);
+    DaysideAPI.mockImplementation(path => path === 'api/v1/play/log' ? progress.promise : harvest.promise);
     const log = vi.spyOn(playbackLogs, 'playbackLog');
     const onEnd = vi.fn();
     render(<Harness config={{
@@ -56,12 +56,12 @@ describe('useMediaKeyboardHandler — player keyboard ownership', () => {
     }} />);
 
     act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true })));
-    expect(DaylightAPI.mock.calls).toEqual([
+    expect(DaysideAPI.mock.calls).toEqual([
       ['api/v1/play/log', { title: 'Fixture track', type: 'plex', assetId: 'plex:42', seconds: 12, percent: 40, listId: 'library' }],
       ['api/v1/harvest/watchlist'],
     ]);
     expect(onEnd).toHaveBeenCalledExactlyOnceWith(1);
-    expect(onEnd.mock.invocationCallOrder[0]).toBeGreaterThan(DaylightAPI.mock.invocationCallOrder[1]);
+    expect(onEnd.mock.invocationCallOrder[0]).toBeGreaterThan(DaysideAPI.mock.invocationCallOrder[1]);
 
     await act(async () => {
       progress.reject(new Error('Progress unavailable'));
@@ -69,6 +69,6 @@ describe('useMediaKeyboardHandler — player keyboard ownership', () => {
     });
     expect(log).toHaveBeenCalledWith('play.log.failed', expect.objectContaining({ message: 'Progress unavailable' }), { level: 'warn' });
     expect(log).toHaveBeenCalledWith('watchlist.harvest.failed', { message: 'Watchlist unavailable' }, { level: 'warn' });
-    expect(DaylightAPI).toHaveBeenCalledTimes(2);
+    expect(DaysideAPI).toHaveBeenCalledTimes(2);
   });
 });

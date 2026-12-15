@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import getLogger from '../../../../../../../frontend/src/lib/logging/Logger.js';
-import { DaylightAPI } from '../../../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../../../frontend/src/lib/api.mjs';
 import { NoteWaterfall } from '../../../components/NoteWaterfall.jsx';
 import { StudioTopPane } from '../../../components/StudioTopPane.jsx';
 import { TheoryPanel } from '../../../components/TheoryPanel.jsx';
@@ -138,7 +138,7 @@ export default function StudioPlayback() {
     let cancelled = false;
     (async () => {
       try {
-        const data = await DaylightAPI(`api/v1/piano/users/${currentUser}/studio/${id}`);
+        const data = await DaysideAPI(`api/v1/piano/users/${currentUser}/studio/${id}`);
         if (!cancelled) setTake(data || null);
       } catch (err) {
         if (!cancelled) setTake(null);

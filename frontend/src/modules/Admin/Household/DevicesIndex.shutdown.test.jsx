@@ -8,7 +8,7 @@ import request from 'supertest';
 import {createAdminHouseholdRouter} from '../../../../../__backend/src/4_api/v1/routers/admin/household.mjs';
 import {ShutdownService} from '../../../../../__backend/src/3_applications/shutdown/ShutdownService.mjs';
 const api=vi.hoisted(()=>vi.fn());
-vi.mock('../../../lib/api.mjs',()=>({DaylightAPI:api}));
+vi.mock('../../../lib/api.mjs',()=>({DaysideAPI:api}));
 import DevicesIndex from './DevicesIndex.jsx';
 afterEach(()=>{cleanup();api.mockReset();});
 it('renders actual legacy admin diagnostics with consumer evidence and top-level incident failure',async()=>{

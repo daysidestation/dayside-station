@@ -20,7 +20,7 @@ import * as Logger from '../../../../../frontend/src/lib/logging/Logger.js';
 import { createRecoveryLedger, _setSharedLedgerForTests } from '../lib/recoveryLedger.js';
 
 vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(() => Promise.resolve({}))
+  DaysideAPI: vi.fn(() => Promise.resolve({}))
 }));
 
 // Mirrors the constants in useCommonMediaController.js.

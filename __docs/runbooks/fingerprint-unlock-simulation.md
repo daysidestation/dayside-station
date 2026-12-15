@@ -1,7 +1,7 @@
 # Runbook: Fingerprint Unlock — Hardware-Free Simulation
 
 Exercise the **entire** fingerprint action-unlock chain — kiosk tap → backend
-`POST /api/v1/fitness/unlock` → eventbus → garage `daylight-fitness` container → result →
+`POST /api/v1/fitness/unlock` → eventbus → garage `dayside-fitness` container → result →
 UI unlock — **without** the physical DigitalPersona reader. Only the on-box *identify* step
 is simulated; everything else is the real wiring.
 
@@ -10,7 +10,7 @@ is simulated; everything else is the real wiring.
 
 ## Prerequisites
 
-1. The feature is deployed (backend + frontend built; `daylight-fitness` container updated).
+1. The feature is deployed (backend + frontend built; `dayside-fitness` container updated).
 2. The fitness config has the `locks` map (e.g. `dance_party: [<user>]`) — see
    `data/household/config/fitness.yml`.
 3. At least one authorized user has an enrolled (or simulated) fingerprint in
@@ -21,7 +21,7 @@ is simulated; everything else is the real wiring.
 
 ## 1. Put the garage container into simulation mode
 
-Set `FINGERPRINT_SIM` on the `daylight-fitness` container (see the env in the extension's
+Set `FINGERPRINT_SIM` on the `dayside-fitness` container (see the env in the extension's
 `docker-compose.yaml` on the garage box) to one of:
 
 | Value | Behavior |
@@ -34,7 +34,7 @@ Set `FINGERPRINT_SIM` on the `daylight-fitness` container (see the env in the ex
 On the garage box, set the env and restart the container, e.g.:
 
 ```bash
-ssh {env.prod_host_garage}   # the garage box that runs daylight-fitness
+ssh {env.prod_host_garage}   # the garage box that runs dayside-fitness
 # edit /opt/fitness-controller/docker-compose.yaml → environment: FINGERPRINT_SIM=interactive
 cd /opt/fitness-controller && docker compose up -d
 ```

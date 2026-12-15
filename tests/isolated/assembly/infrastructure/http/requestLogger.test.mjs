@@ -67,12 +67,12 @@ describe('requestLoggerMiddleware', () => {
   });
 
   test('carries duration and user agent', async () => {
-    await request(h.app).get('/json').set('User-Agent', 'DaylightKiosk/1.0');
+    await request(h.app).get('/json').set('User-Agent', 'DaysideKiosk/1.0');
 
     const [line] = responses(h.logger);
     expect(typeof line.durationMs).toBe('number');
     expect(line.durationMs).toBeGreaterThanOrEqual(0);
-    expect(line.userAgent).toBe('DaylightKiosk/1.0');
+    expect(line.userAgent).toBe('DaysideKiosk/1.0');
   });
 
   test('says which absence a missing user agent is', async () => {

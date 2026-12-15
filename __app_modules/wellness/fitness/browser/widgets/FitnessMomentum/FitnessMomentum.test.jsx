@@ -250,7 +250,7 @@ describe('FitnessMomentum — nothing moves when the reads land', () => {
   });
 
   it('never paints a card kept from another week: the placeholder instead', () => {
-    localStorage.setItem('daylight.cache.fitnessMomentum.card:fitness', JSON.stringify({ v: 1, week: 1, at: 0, data: { data: null, standings: STANDINGS } }));
+    localStorage.setItem('dayside.cache.fitnessMomentum.card:fitness', JSON.stringify({ v: 1, week: 1, at: 0, data: { data: null, standings: STANDINGS } }));
     sessionsPayload = null;
     standings = null;
     const { container } = render(<FitnessMomentum />);

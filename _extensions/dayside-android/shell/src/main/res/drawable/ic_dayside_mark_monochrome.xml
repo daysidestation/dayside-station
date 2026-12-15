@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The monochrome layer of the launcher icon: the mark in one colour, which a themed-icon launcher
+     tints. Same placement as ic_dayside_mark.xml. The earth is the band only, with a wider horizon gap,
+     so the shape holds up in a single tone. Regenerate with construction/export_icons.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="54" android:translateY="54" android:scaleX="1.332" android:scaleY="1.332">
+        <!-- The earth band below the horizon. -->
+        <path android:pathData="M-19.843,2.5 A20,20 0 0 0 19.843,2.5 L9.682,2.5 A10,10 0 0 1 -9.682,2.5 Z" android:fillColor="#FFFFFFFF" />
+        <!-- The sun above the horizon. -->
+        <group>
+            <clip-path android:pathData="M-30,-30 H30 V0 H-30 Z" />
+            <group android:rotation="36.87">
+                <path android:pathData="M5,0 L15,0 L15,20 L10,20 A5,5 0 0 1 5,15 Z" android:fillColor="#FFFFFFFF" />
+            </group>
+            <group android:rotation="81.87">
+                <path android:pathData="M5,0 L15,0 L15,20 L10,20 A5,5 0 0 1 5,15 Z" android:fillColor="#FFFFFFFF" />
+            </group>
+            <group android:rotation="126.87">
+                <path android:pathData="M5,0 L15,0 L15,20 L10,20 A5,5 0 0 1 5,15 Z" android:fillColor="#FFFFFFFF" />
+            </group>
+            <group android:rotation="171.87">
+                <path android:pathData="M5,0 L15,0 L15,20 L10,20 A5,5 0 0 1 5,15 Z" android:fillColor="#FFFFFFFF" />
+            </group>
+            <group android:rotation="216.87">
+                <path android:pathData="M5,0 L15,0 L15,20 L10,20 A5,5 0 0 1 5,15 Z" android:fillColor="#FFFFFFFF" />
+            </group>
+            <group android:rotation="261.87">
+                <path android:pathData="M5,0 L15,0 L15,20 L10,20 A5,5 0 0 1 5,15 Z" android:fillColor="#FFFFFFFF" />
+            </group>
+            <group android:rotation="306.87">
+                <path android:pathData="M5,0 L15,0 L15,20 L10,20 A5,5 0 0 1 5,15 Z" android:fillColor="#FFFFFFFF" />
+            </group>
+            <group android:rotation="351.87">
+                <path android:pathData="M5,0 L15,0 L15,20 L10,20 A5,5 0 0 1 5,15 Z" android:fillColor="#FFFFFFFF" />
+            </group>
+            <path android:fillType="evenOdd" android:pathData="M-15,0 a15,15 0 1 0 30,0 a15,15 0 1 0 -30,0 Z M-5,0 a5,5 0 1 0 10,0 a5,5 0 1 0 -10,0 Z" android:fillColor="#FFFFFFFF" />
+        </group>
+    </group>
+</vector>

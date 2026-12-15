@@ -15,7 +15,7 @@ import {
 import { IconClockPlay, IconClockStop, IconPlayerPlay, IconPlayerStop } from '@tabler/icons-react';
 import { ConfirmModal } from '@/lib/ui/ConfirmModal.jsx';
 import ContentCombobox from '../../../../../__capabilities/content-catalog/browser/picker.mjs';
-import { DaylightMediaPath } from '../../../lib/api.mjs';
+import { DaysideMediaPath } from '../../../lib/api.mjs';
 import { useRefreshableRead } from '../../../lib/hooks/useRefreshableRead.js';
 import { useVisibleRefresh } from '../../../lib/hooks/useVisibleRefresh.js';
 import { notifyFailure, notifySuccess } from '../shared/feedback.js';
@@ -23,7 +23,7 @@ import deviceConsoleApi from './deviceConsoleApi.js';
 
 const DURATIONS = [15, 30, 60, 120];
 /** Codes that mean this device has no session player: the panel is left out. */
-const NO_SESSION_PLAYER = new Set(['DAYLIGHT_ANDROID_UNSUPPORTED', 'NOT_DAYLIGHT_ANDROID']);
+const NO_SESSION_PLAYER = new Set(['DAYSIDE_ANDROID_UNSUPPORTED', 'NOT_DAYSIDE_ANDROID']);
 /** Snapshot states in which a cast is on the screen. */
 const CAST_STATES = new Set(['playing', 'paused', 'buffering', 'loading', 'stalled']);
 
@@ -44,7 +44,7 @@ function memberName(member) {
 function MemberAvatar({ id, name, size = 26 }) {
   const initials = (name || id || '?').split(/[\s-]+/).map(word => word[0]).join('').slice(0, 2).toUpperCase();
   return (
-    <Avatar size={size} radius="xl" src={id ? DaylightMediaPath(`/static/img/users/${encodeURIComponent(id)}`) : null} alt={name || id}>
+    <Avatar size={size} radius="xl" src={id ? DaysideMediaPath(`/static/img/users/${encodeURIComponent(id)}`) : null} alt={name || id}>
       {initials}
     </Avatar>
   );

@@ -561,7 +561,7 @@ screen, so a Move carries it to the next one.
 **Android kiosk idle close.** A kiosk window with `webview.closeIdleSec` closed
 itself mid-move on 2026-12-11: the receiving tablet was silent while the new item
 loaded, so nothing counted as activity. The page now tells the app through
-`daylight.activity(kind, on)` (`reportActivity`, `frontend/src/lib/kioskBridge.js`;
+`dayside.activity(kind, on)` (`reportActivity`, `frontend/src/lib/kioskBridge.js`;
 only the Android WebView has it, elsewhere it does nothing): `command` for every
 screen command this screen takes (`useScreenCommands`), `move` on from the card
 (or "Playing on") until the first frame, the timeout, the release or the end of

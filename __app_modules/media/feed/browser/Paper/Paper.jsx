@@ -9,7 +9,7 @@ import { Select } from '@/lib/ui/Select.jsx';
 import { EmptyState, ErrorState, LoadingState } from '@/lib/ui/states.jsx';
 import { localDateKey } from '@/lib/calendarDay.js';
 import { useApiResource } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import {
   REPORTERS_PATH, dateLabel, deliverOutcome, editionReporters, editionSummaries, formatCost,
@@ -142,7 +142,7 @@ function PaperDesk({ reporter, reporters, routeDate, onPickReporter }) {
     setBusy(action);
     logger().info('paper.action.start', { action, reporterId: reporter.id, date: viewingDate, ...request.log });
     try {
-      const result = await DaylightAPI(request.path, request.body, 'POST');
+      const result = await DaysideAPI(request.path, request.body, 'POST');
       logger().info('paper.action.complete', {
         action, reporterId: reporter.id, date: viewingDate, status: result?.status ?? null, ms: Date.now() - started,
       });

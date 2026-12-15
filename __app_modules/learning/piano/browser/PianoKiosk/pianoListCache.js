@@ -4,7 +4,7 @@
 // to null/no-op so a missing/blocked IDB (e.g. jsdom in tests) degrades to a
 // plain network fetch.
 
-const DB_NAME = 'daylight-piano';
+const DB_NAME = 'dayside-piano';
 const STORE = 'lists';
 const DB_VERSION = 1;
 

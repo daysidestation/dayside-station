@@ -18,9 +18,9 @@ What each bot does with an input is in its own reference: [Journalist](../journa
 ```
 POST {app_host}<route>?user=<username>
 Content-Type: <see kinds>
-X-Daylight-Device: fleet:<device key>
-X-Daylight-Input-Id: <id>            (X-Daylight-Memo-Id is accepted as an alias)
-X-Daylight-Recorded-At: <epoch ms>   (optional)
+X-Dayside-Device: fleet:<device key>
+X-Dayside-Input-Id: <id>            (X-Dayside-Memo-Id is accepted as an alias)
+X-Dayside-Recorded-At: <epoch ms>   (optional)
 
 <raw body>
 ```
@@ -28,9 +28,9 @@ X-Daylight-Recorded-At: <epoch ms>   (optional)
 | Part | Rule |
 |---|---|
 | `user` | Required. A household username that has a conversation with the bot. There is no fallback to another user. |
-| `X-Daylight-Device` | Required. `fleet:<key>` (`^fleet:[A-Za-z0-9._-]{1,96}$`), where `<key>` is a device in the household devices file that is bound to `user` for this route's bot. |
-| `X-Daylight-Input-Id` | Required. `^[A-Za-z0-9_-]{1,64}$`. The client's id for the input; the same id from the same user on the same route is one input. |
-| `X-Daylight-Recorded-At` | Optional. Epoch milliseconds when the input was captured. Believed when it is no more than 5 minutes ahead of the backend clock and no more than 30 days old; otherwise ignored, with `recordedAtIgnored` logged (`not_a_time`, `in_the_future`, `too_old`). |
+| `X-Dayside-Device` | Required. `fleet:<key>` (`^fleet:[A-Za-z0-9._-]{1,96}$`), where `<key>` is a device in the household devices file that is bound to `user` for this route's bot. |
+| `X-Dayside-Input-Id` | Required. `^[A-Za-z0-9_-]{1,64}$`. The client's id for the input; the same id from the same user on the same route is one input. |
+| `X-Dayside-Recorded-At` | Optional. Epoch milliseconds when the input was captured. Believed when it is no more than 5 minutes ahead of the backend clock and no more than 30 days old; otherwise ignored, with `recordedAtIgnored` logged (`not_a_time`, `in_the_future`, `too_old`). |
 | `Origin` | Absent (a native client sends none), or its host equals the request's `Host`. |
 
 **A signed-in session instead of a device (Journalist `/text` only).** A route
@@ -40,7 +40,7 @@ sees any `Authorization` header it takes this path and never falls back to the
 device check: the header must be `Bearer`, and `tokenResolver` must have verified
 the token and found its `sid` in the live session list. Otherwise the answer is
 `401 authentication_required`. The input is written as the session's own user
-(`sub`); `user` and `X-Daylight-Device` are ignored. Tokens without a `sid` (CLI
+(`sub`); `user` and `X-Dayside-Device` are ignored. Tokens without a `sid` (CLI
 and agent bearers) are refused here.
 
 | Kind | Content-Type (case-insensitive, parameters ignored) | Size limit |

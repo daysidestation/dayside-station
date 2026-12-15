@@ -2,7 +2,7 @@
 # Secrets belong in household auth/supervision.yml, never in this document.
 enabled: false
 # Which backend may write the ledger (see reference/supervision/parental-stop.md).
-# Omit for the prod container (DAYLIGHT_ENV exactly docker, Linux, /.dockerenv).
+# Omit for the prod container (DAYSIDE_ENV exactly docker, Linux, /.dockerenv).
 # Moving it means stopping prod first; see the doc.
 # writer:
 #   writer_env: docker
@@ -26,7 +26,7 @@ devices:
     ha_stop:
       observation_entities: [switch.garage_speaker_plug, binary_sensor.garage_tv_state]
   - id: portal
-    # input-lock: the Portal's DaylightStation Android app (POST /lockdown/input),
+    # input-lock: the Portal's DaysideStation Android app (POST /lockdown/input),
     # reached through the device's devices.yml content_control and its token.
     required_capabilities: [browser, input-lock]
   - id: yellow-room-tablet

@@ -9,11 +9,11 @@ const fake = path.join(dir, 'fake.mjs');
 writeFileSync(fake, `const [cmd, ...a] = process.argv.slice(2);
 if (cmd === 'sleep') setTimeout(() => {}, 10000);
 else if (cmd === 'lines') { process.stderr.write('a\\nb'); setTimeout(() => { process.stderr.write('c\\n  [1/2] va1 visual refined 1–2\\ntail'); }, 20); }
-else { console.log(JSON.stringify({ cmd, a, data: process.env.DAYLIGHT_DATA_DIR })); console.error('err line'); process.exit(cmd === 'fail' ? 3 : 0); }`);
+else { console.log(JSON.stringify({ cmd, a, data: process.env.DAYSIDE_DATA_DIR })); console.error('err line'); process.exit(cmd === 'fail' ? 3 : 0); }`);
 
 describe('ChildProcessContentFilterCli', () => {
   it('runs niced with the env, returns stdout and logs', async () => {
-    const cli = new ChildProcessContentFilterCli({ cliPath: fake, env: { DAYLIGHT_DATA_DIR: '/d' } });
+    const cli = new ChildProcessContentFilterCli({ cliPath: fake, env: { DAYSIDE_DATA_DIR: '/d' } });
     const logPath = path.join(dir, 'logs', 'r.log');
     const r = await cli.run('audit', ['42', '--json'], { logPath });
     expect(r.code).toBe(0);

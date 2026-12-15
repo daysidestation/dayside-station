@@ -1,5 +1,5 @@
 import { IDeviceBlueprintFactory } from '#apps/devices/ports/IDeviceBlueprintFactory.mjs';
-import { resolveDaylightAndroidToken } from './daylightAndroidAuth.mjs';
+import { resolveDaysideAndroidToken } from './daysideAndroidAuth.mjs';
 
 /**
  * Composition-owned device graph builder. It translates deployment topology,
@@ -7,7 +7,7 @@ import { resolveDaylightAndroidToken } from './daylightAndroidAuth.mjs';
  * semantic Device blueprint.
  */
 export class ConfigDeviceBlueprintFactory extends IDeviceBlueprintFactory {
-  #haGateway; #httpClient; #wsBus; #remoteExec; #daylightHost; #configService; #logger; #factories;
+  #haGateway; #httpClient; #wsBus; #remoteExec; #daysideHost; #configService; #logger; #factories;
   #screenAddressResolver;
 
   constructor({
@@ -15,7 +15,7 @@ export class ConfigDeviceBlueprintFactory extends IDeviceBlueprintFactory {
     httpClient = null,
     wsBus = null,
     remoteExec = null,
-    daylightHost = null,
+    daysideHost = null,
     configService = null,
     factories = {},
     screenAddressResolver = null,
@@ -26,7 +26,7 @@ export class ConfigDeviceBlueprintFactory extends IDeviceBlueprintFactory {
     this.#httpClient = httpClient;
     this.#wsBus = wsBus;
     this.#remoteExec = remoteExec;
-    this.#daylightHost = daylightHost;
+    this.#daysideHost = daysideHost;
     this.#configService = configService;
     this.#factories = factories;
     this.#screenAddressResolver = screenAddressResolver;
@@ -168,8 +168,8 @@ export class ConfigDeviceBlueprintFactory extends IDeviceBlueprintFactory {
    */
   #createVolumeControl(deviceId, source) {
     const config = source.volume;
-    if (config.provider === 'daylight-android') {
-      return this.#createDaylightAndroidVolumeControl(deviceId, source);
+    if (config.provider === 'dayside-android') {
+      return this.#createDaysideAndroidVolumeControl(deviceId, source);
     }
     if (config.provider === 'homeassistant') {
       return this.#createHomeAssistantVolumeControl(config);
@@ -192,30 +192,30 @@ export class ConfigDeviceBlueprintFactory extends IDeviceBlueprintFactory {
     }) ?? null;
   }
 
-  /** The Android kiosk app's token for one device; see resolveDaylightAndroidToken. */
-  #daylightAndroidToken(deviceId, config, block = 'content_control') {
-    return resolveDaylightAndroidToken({
+  /** The Android kiosk app's token for one device; see resolveDaysideAndroidToken. */
+  #daysideAndroidToken(deviceId, config, block = 'content_control') {
+    return resolveDaysideAndroidToken({
       configService: this.#configService, deviceId, config, block, logger: this.#logger,
     });
   }
 
-  #createDaylightAndroidVolumeControl(deviceId, source) {
+  #createDaysideAndroidVolumeControl(deviceId, source) {
     const config = source.volume;
     if (!this.#httpClient) {
       this.#logger.warn?.('deviceFactory.noHttpClient');
       return null;
     }
     const content = source.content_control;
-    if (content?.provider !== 'daylight-android') {
-      this.#logger.warn?.('deviceFactory.volumeWithoutDaylightAndroidContent', {
+    if (content?.provider !== 'dayside-android') {
+      this.#logger.warn?.('deviceFactory.volumeWithoutDaysideAndroidContent', {
         contentProvider: content?.provider ?? null,
       });
       return null;
     }
-    return this.#factories.daylightAndroidVolume?.({
+    return this.#factories.daysideAndroidVolume?.({
       host: config.host || content.host,
       port: config.port || content.port,
-      token: this.#daylightAndroidToken(deviceId, {
+      token: this.#daysideAndroidToken(deviceId, {
         token: config.token,
         auth_ref: config.auth_ref || content.auth_ref,
       }, 'volume'),
@@ -224,7 +224,7 @@ export class ConfigDeviceBlueprintFactory extends IDeviceBlueprintFactory {
   }
 
   #createContentControl(deviceId, config) {
-    if (config.provider === 'daylight-android') {
+    if (config.provider === 'dayside-android') {
       if (!this.#httpClient) {
         this.#logger.warn?.('deviceFactory.noHttpClient');
         return null;
@@ -237,11 +237,11 @@ export class ConfigDeviceBlueprintFactory extends IDeviceBlueprintFactory {
           port: config.fallback.port,
         }, { logger: this.#logger }) ?? null
         : null;
-      return this.#factories.daylightAndroid?.({
+      return this.#factories.daysideAndroid?.({
         host: config.host,
         port: config.port,
-        token: this.#daylightAndroidToken(deviceId, config),
-        daylightHost: this.#daylightHost,
+        token: this.#daysideAndroidToken(deviceId, config),
+        daysideHost: this.#daysideHost,
       }, { httpClient: this.#httpClient, logger: this.#logger, adbAdapter }) ?? null;
     }
 
@@ -253,7 +253,7 @@ export class ConfigDeviceBlueprintFactory extends IDeviceBlueprintFactory {
       return this.#factories.websocket?.({
         topic: config.topic,
         deviceId,
-        daylightHost: this.#daylightHost,
+        daysideHost: this.#daysideHost,
       }, { wsBus: this.#wsBus, logger: this.#logger }) ?? null;
     }
 

@@ -41,7 +41,7 @@ service in `data/household/harvester-health.yml` (`status`, `failures`,
   With no Home Assistant adapter or no notify service, the push is skipped and
   `harvester.health.no_push_target` is logged.
 - The monitor records and pushes only in the copy that owns the data: the
-  container, or a process with `DAYLIGHT_TOKEN_WRITER=true`. Elsewhere it logs
+  container, or a process with `DAYSIDE_TOKEN_WRITER=true`. Elsewhere it logs
   `harvester.health.disabled_non_production` once, and `GET /api/v1/harvest` still reads the state.
 - Strava is skipped: `StravaSyncHealth` already watches it
   (`__docs/reference/fitness/webhook-enrichment.md`).
@@ -92,7 +92,7 @@ token is not saved breaks the other. So:
 
 - Only a process that is allowed to rotate tokens **and** has a writable auth
   store refreshes. "Allowed" means it runs in the container (`/.dockerenv`
-  exists) or sets `DAYLIGHT_TOKEN_WRITER=true`.
+  exists) or sets `DAYSIDE_TOKEN_WRITER=true`.
 - Anywhere else (a dev checkout, a CLI on a laptop) these harvests return
   `skipped` with `reason: 'token_refresh_disabled'`.
 - The fitness app's Strava activity-access gateway saves the rotated token too,
@@ -100,7 +100,7 @@ token is not saved breaks the other. So:
 - Live harvester tests for these providers are skipped outside the container
   (`__docs/ai-context/testing.md`).
 
-Set `DAYLIGHT_TOKEN_WRITER=true` only when no other copy (the server) is
+Set `DAYSIDE_TOKEN_WRITER=true` only when no other copy (the server) is
 refreshing the same account.
 
 ## Reconnect Withings

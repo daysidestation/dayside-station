@@ -5,7 +5,7 @@ import { usePortionDraft } from "./usePortionDraft.js";
 import { foodPortion } from "../../portable/contracts/health/foodQuantity.mjs";
 
 const api = vi.fn();
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: (...args) => api(...args) }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...args) => api(...args) }));
 const date = '2026-09-05';
 const chia = { uuid: 'chia', version: 1, date, kind: 'food', mealTime: 'afternoon', grams: 14, calories: 70, protein: 3, carbs: 4.5, fat: 4, settled: false };
 const yogurt = { uuid: 'yogurt', version: 2, date, kind: 'food', mealTime: 'afternoon', grams: null, amount: 170, unit: 'ml', calories: 160, protein: 25, carbs: 6, fat: 3.5, originalQuantity: { amount: 1, unit: 'g' } };

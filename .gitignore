@@ -107,7 +107,7 @@ config.app-local.yml
 !tools/scripts/audit-owner-boundaries.mjs
 !tools/scripts/owner-entry-policy.mjs
 !tools/scripts/audit-baseline.vitest.txt
-!tools/scripts/build-daylight.sh
+!tools/scripts/build-dayside.sh
 !tools/scripts/school-smoke.mjs
 !tools/scripts/check-parse.mjs
 !tools/scripts/check-scss-build.mjs

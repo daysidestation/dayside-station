@@ -210,7 +210,7 @@ export class YamlAdminConfigStore extends IAdminConfigStore {
   }
   readDevices() { return this.#readYaml('household/hardware/devices.yml', {}).devices || {}; }
   // Replaces the `devices:` map only. devices.yml carries other top-level
-  // settings (`daylightHost`, read by app.mjs), and writing `{ devices }` alone
+  // settings (`daysideHost`, read by app.mjs), and writing `{ devices }` alone
   // deleted them on every admin device create, update or delete.
   writeDevices(devices) {
     const current = this.#readYaml('household/hardware/devices.yml', {});

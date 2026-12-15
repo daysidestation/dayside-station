@@ -13,7 +13,7 @@ export class StateGatesEventBusPublisher extends IStateGatesEventPublisher {
     // simple in-memory/test buses may expose publish only.
     const deliver = this.#eventBus.broadcast ?? this.#eventBus.publish;
     for (const envelope of envelopes) {
-      await deliver.call(this.#eventBus, 'state-gates', { schema: 'daylight.state-gates-event/v1', ...envelope });
+      await deliver.call(this.#eventBus, 'state-gates', { schema: 'dayside.state-gates-event/v1', ...envelope });
     }
   }
 }

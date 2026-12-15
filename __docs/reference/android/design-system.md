@@ -1,6 +1,6 @@
 # Android design system
 
-The native screens of the DaylightStation Android app (the phone, the tablet) share one
+The native screens of the DaysideStation Android app (the phone, the tablet) share one
 set of tokens and components in `shell-kit`, aligned with Material 3 token for token. A
 screen asks for its window class, takes margins, gutters and column counts from it, and
 builds from the components below, so the same code lays out a phone in portrait and a
@@ -49,11 +49,11 @@ redraws with the new class.
 
 - **Space** (`Space`): the 4 dp grid. `XS` 4, `S` 8, `M` 12, `L` 16, `XL` 24, `XXL` 32.
   Every padding and gap is one of these.
-- **Type** (`DaylightTheme.Type`): unchanged. NUMERAL 44, DISPLAY 28, HEADLINE 22, TITLE 18,
+- **Type** (`DaysideTheme.Type`): unchanged. NUMERAL 44, DISPLAY 28, HEADLINE 22, TITLE 18,
   BODY 16, LABEL 14, CAPTION 12 (sp). Roboto Condensed.
-- **Shape** (`DaylightTheme.Radius`): unchanged. SMALL 10 dp (rows, boxes), MEDIUM 16 dp
+- **Shape** (`DaysideTheme.Radius`): unchanged. SMALL 10 dp (rows, boxes), MEDIUM 16 dp
   (cards, tiles), LARGE 28 dp (sheets, dialogs).
-- **Color** (`DaylightTheme`, `ThemeColors`): the seven seeds and everything derived from
+- **Color** (`DaysideTheme`, `ThemeColors`): the seven seeds and everything derived from
   them are unchanged. Two M3 roles were added: `surfaceContainer` (the navigation bar and
   rail, one step from the page toward the ink) and `surfaceContainerHigh` (two steps, for a
   raised surface).
@@ -245,7 +245,7 @@ screens' `CaptureUi.primary/textButton/link` are these.
 
 ### Activities shown as a sheet (`AdaptiveSheet.presentActivity`)
 
-A screen that is its own floating activity (Theme.Daylight.Dialog: the recorder, the text
+A screen that is its own floating activity (Theme.Dayside.Dialog: the recorder, the text
 input, the photo review, the widget's playlist chooser) calls
 `AdaptiveSheet.presentActivity(activity, fill, fullHeight)` after `setContentView`. Its
 window takes the same three forms as `AdaptiveSheet`: a full-width bottom sheet at COMPACT,
@@ -285,7 +285,7 @@ off the screen and the bar never pops in.
   instant.
 - **How it is built.** NowPlaying and home are separate activities, so this is a container transform in
   Now playing's own window rather than an Activity shared-element transition. The window is translucent
-  from its first frame (`Theme.Daylight.NowPlaying`) and turns opaque once open (`Activity.setTranslucent`),
+  from its first frame (`Theme.Dayside.NowPlaying`) and turns opaque once open (`Activity.setTranslucent`),
   so the page below shows through during the morph. `MorphLayer` draws it: the page's background as one
   rounded rect behind the page, and copies of the cover and the title above it, moved by translation and
   scale only (no layout per frame) to keep 60 fps. `MiniMorph` holds the geometry as a pure function of
@@ -452,16 +452,16 @@ cleared' toast with Undo that covers important buttons oftentimes, and then I ca
 - **One at a time.** A new one replaces the one showing, in any screen of the app.
 - **Logged.** `notice.show` {text}, `notice.dismiss` {how: swipe, timeout, undo, replaced, tap, nav}.
 
-### Dialogs (`DaylightTheme.alert()`)
+### Dialogs (`DaysideTheme.alert()`)
 
 A confirmation that needs an answer (remove a download, discard a draft) is an
-`AlertDialog` built with `new AlertDialog.Builder(context, DaylightTheme.alert())`.
-The theme (`Theme.Daylight.Alert` in shell-kit `res/values*/daylight_theme_styles.xml`)
+`AlertDialog` built with `new AlertDialog.Builder(context, DaysideTheme.alert())`.
+The theme (`Theme.Dayside.Alert` in shell-kit `res/values*/dayside_theme_styles.xml`)
 gives it the Material 3 dialog: a 28 dp rounded container on the surface colour, inset
 24 dp from the window, and text buttons in sentence case (`Cancel`, `Remove`) in the
 primary colour. A choice among actions, rather than a yes or no, is a sheet
 (`AdaptiveSheet` / `BottomSheet`), which becomes a centred dialog on wide windows
-anyway. A dialog built without `DaylightTheme.alert()` falls back to the platform look
+anyway. A dialog built without `DaysideTheme.alert()` falls back to the platform look
 with capitalised buttons: always pass the theme.
 
 ## Compose
@@ -472,7 +472,7 @@ buttons. It is optional. Only a capability shell half that has a Compose screen 
 3, activity-compose) and depends on `:shell-kit-compose`. No shell release build is minified, so
 a device whose capabilities have no Compose screen gets no Kotlin runtime and no Compose in its
 APK. Today that is the kiosks (piano, Portal, Shield). The phone and the tablet carry
-Compose through `notifications`. Versions are in the [build README](../../../_extensions/daylight-android/README.md#build).
+Compose through `notifications`. Versions are in the [build README](../../../_extensions/dayside-android/README.md#build).
 
 The cost, measured on 2026-11-28: the phone's debug APK went from 5.6 to 13.1 MB. The game
 tablet's went from 9.8 to 31.2 MB, because at minSdk 29 its dex is stored uncompressed: about
@@ -481,24 +481,24 @@ changed by under 0.5 %. No shell build is minified (R8 off), so nothing unused i
 stripped. Minifying the shell would need keep rules for everything a payload links against
 at run time, and is its own change.
 
-### `DaylightComposeTheme`
+### `DaysideComposeTheme`
 
-Wrap a screen's content in `DaylightComposeTheme { ... }`. It builds `MaterialTheme` from
+Wrap a screen's content in `DaysideComposeTheme { ... }`. It builds `MaterialTheme` from
 the same values the Views read. Nothing is copied, so a changed seed, a device file's `theme:`
-block or `theme.mode` (through `DaylightTheme.wrap` in `attachBaseContext`) reaches both
-kinds of screen. With no argument it uses `DaylightTheme.of(context)` and reads it again when
+block or `theme.mode` (through `DaysideTheme.wrap` in `attachBaseContext`) reaches both
+kinds of screen. With no argument it uses `DaysideTheme.of(context)` and reads it again when
 the configuration changes (dark mode, rotation). A screen about one piece of media passes
-`DaylightTheme.of(context).withAccent(cover)`.
+`DaysideTheme.of(context).withAccent(cover)`.
 
 | Views | Compose |
 |---|---|
-| `ThemeColors` roles | `MaterialTheme.colorScheme`, every role given (below); all of them by their View names in `Daylight.colors` |
-| `DaylightTheme.Type` (seven roles) | `Daylight.type.numeral` … `caption` (`Daylight.type.bold(style)` for bold); M3's fifteen slots filled from them |
-| `DaylightTheme.Radius` SMALL, MEDIUM, LARGE | `MaterialTheme.shapes`: extraSmall and small = SMALL, medium and large = MEDIUM, extraLarge = LARGE |
-| `Space.XS` … `XXL` | `DaylightSpace.XS` … `XXL` (Dp), `DaylightSpace.grid(n)` |
-| `Motion` curves and durations | `DaylightMotion.EmphasizedDecelerate`, `EmphasizedAccelerate`, `Standard`; `enter()`, `exit()`, `standard()`, `short()` tween specs |
-| `WindowClass.of(context)` | `Daylight.windowClass`, with `.margin` and `.gutter` in Dp |
-| `Buttons.filled`, `text`, `quiet` | `DaylightFilledButton`, `DaylightTextButton`, `DaylightQuietButton` |
+| `ThemeColors` roles | `MaterialTheme.colorScheme`, every role given (below); all of them by their View names in `Dayside.colors` |
+| `DaysideTheme.Type` (seven roles) | `Dayside.type.numeral` … `caption` (`Dayside.type.bold(style)` for bold); M3's fifteen slots filled from them |
+| `DaysideTheme.Radius` SMALL, MEDIUM, LARGE | `MaterialTheme.shapes`: extraSmall and small = SMALL, medium and large = MEDIUM, extraLarge = LARGE |
+| `Space.XS` … `XXL` | `DaysideSpace.XS` … `XXL` (Dp), `DaysideSpace.grid(n)` |
+| `Motion` curves and durations | `DaysideMotion.EmphasizedDecelerate`, `EmphasizedAccelerate`, `Standard`; `enter()`, `exit()`, `standard()`, `short()` tween specs |
+| `WindowClass.of(context)` | `Dayside.windowClass`, with `.margin` and `.gutter` in Dp |
+| `Buttons.filled`, `text`, `quiet` | `DaysideFilledButton`, `DaysideTextButton`, `DaysideQuietButton` |
 
 Colour roles. primary, onPrimary, secondary, onSecondary, background, surface, surfaceVariant,
 outline, scrim, surfaceContainer and surfaceContainerHigh are the View colour of the same name.
@@ -509,7 +509,7 @@ tertiaryContainer attention and its container, surfaceContainerLow and surfaceDi
 surfaceContainerLowest and surfaceBright the surface. surfaceTint is the surface, so tonal
 elevation never tints a surface the Views draw flat. Use shadow elevation.
 
-Type. The household font (`daylight_font_family`) at the `daylight_type_*` sizes, with a
+Type. The household font (`dayside_font_family`) at the `dayside_type_*` sizes, with a
 TextView's metrics: the font's own line height, font padding included, no letter spacing. The
 M3 slots: display from NUMERAL and DISPLAY, headline from DISPLAY and HEADLINE, titleLarge
 TITLE, titleMedium and titleSmall BODY and LABEL in bold, body from BODY, LABEL and CAPTION,
@@ -521,7 +521,7 @@ have Buttons' heights (52 dp filled, 48 dp text and quiet), paddings, type and t
 (bounded to the button, as the View's ripple is), the 38 % disabled look, and
 read as a button to TalkBack.
 
-The mappings are pure and JVM-tested in `shell-kit-compose` (`DaylightTokensTest`): every
+The mappings are pure and JVM-tested in `shell-kit-compose` (`DaysideTokensTest`): every
 View role is the same colour in the scheme, the containers run from the page toward the ink,
 the shapes are the three radii, and Space, Motion and the window-class margins match.
 
@@ -532,7 +532,7 @@ the shapes are the three radii, and Space, Motion and the window-class margins m
 - The activity is an `androidx.activity.ComponentActivity` (it has `setContent` and the
   lifecycle owners Compose needs). Its manifest entry and window theme do not change.
 - An activity can stay Java. The screen is a Kotlin file whose non-composable entry point
-  (`fun show(activity, …)` under `@file:JvmName`) calls `setContent { DaylightComposeTheme { … } }`.
+  (`fun show(activity, …)` under `@file:JvmName`) calls `setContent { DaysideComposeTheme { … } }`.
   Java cannot call a composable directly.
 - Don't add `ui-tooling` (previews) as a dependency of a shipped variant. It adds an exported
   activity, and the verifier refuses components it does not list.
@@ -551,7 +551,7 @@ the shapes are the three radii, and Space, Motion and the window-class margins m
   orientation. With a rail the top bar shows the section's name alone (the rail shows its
   icon beside it).
 - **Page**: side margins by class, the content capped at 1440 dp and centred.
-- **Ripples are bounded** (owner, phone 392). `DaylightTheme.pressable(fill)` always gives the
+- **Ripples are bounded** (owner, phone 392). `DaysideTheme.pressable(fill)` always gives the
   ripple a mask: the fill's own shape in white (its corners), or the view's rectangle for a null
   fill or a plain colour. A press or a long press is a calm tint of the whole row (the theme's
   `ripple`, the accent at 12 %), never a circle growing past the row over its neighbours. No

@@ -93,9 +93,9 @@ describe('FleetProvider browser session feed', () => {
 });
 
 describe('browser identity matches the fleet store key', () => {
-  it('the id a browser sends as X-Daylight-Device (so Now on lists it) is the key its snapshot is stored under', () => {
+  it('the id a browser sends as X-Dayside-Device (so Now on lists it) is the key its snapshot is stored under', () => {
     localStorage.clear();
-    delete window.__DAYLIGHT_DEVICE_ID;
+    delete window.__DAYSIDE_DEVICE_ID;
     _resetDeviceIdForTests();
     adoptBrowserDeviceId('sender-browser');
     const nowOnId = getDeviceId();

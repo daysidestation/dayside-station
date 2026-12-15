@@ -8,7 +8,7 @@ vi.mock('../../PianoMidiContext.jsx', () => ({ usePianoMidi: () => midi }));
 const log = { info: vi.fn(), sampled: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn() };
 vi.mock('../../../../../../../frontend/src/lib/logging/Logger.js', () => ({ default: () => ({ child: () => log }) }));
 const api = vi.fn(async () => ({ legit: true, probability: 0.9, source: 'model' }));
-vi.mock('../../../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: (...a) => api(...a) }));
+vi.mock('../../../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: (...a) => api(...a) }));
 
 import { useLessonPractice } from './useLessonPractice.js';
 import { createHumanNoteClassifier as makeClassifier } from '../../humanNoteClassifier.js';

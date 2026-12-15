@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { DaylightAPI } from '@/lib/api.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
 import { playbackLog } from "../../../../../../../__capabilities/playback/browser/contracts.mjs";
 import { useFitness } from "../../../context/FitnessContext.jsx";
 
@@ -46,7 +46,7 @@ export const resolvePlaybackState = (api) => {
 /**
  * THE SENTENCE A PERSON IS ALLOWED TO SEE.
  *
- * `DaylightAPI` throws `HTTP <status>: <statusText> - <body>`, and when the
+ * `DaysideAPI` throws `HTTP <status>: <statusText> - <body>`, and when the
  * failure came from a PROXY rather than from us, that body is an entire HTML
  * error page. It was taken as the message verbatim and rendered — which is how
  * a spent OpenAI balance ended up painting a wall of stylesheet text over
@@ -111,7 +111,7 @@ const normalizeRecorderError = (err, fallbackMessage = 'Recorder error', code = 
 };
 
 /**
- * DaylightAPI throws `HTTP <status>: <statusText> - <body>` for a non-2xx, so
+ * DaysideAPI throws `HTTP <status>: <statusText> - <body>` for a non-2xx, so
  * the structured body a failed voice-memo upload returns (the artifact ref and
  * its lifecycle state) is only reachable by parsing it back out. Parsed here,
  * in the one consumer that needs it, rather than by changing the shared client.
@@ -454,7 +454,7 @@ const useVoiceMemoRecorder = ({
       lastAudioPayloadRef.current = payload;
 
       const resp = await Promise.race([
-        DaylightAPI('api/v1/fitness/voice_memo', payload, 'POST'),
+        DaysideAPI('api/v1/fitness/voice_memo', payload, 'POST'),
         timeoutPromise
       ]);
 
@@ -692,7 +692,7 @@ const useVoiceMemoRecorder = ({
       emitState('processing');
 
       const resp = await Promise.race([
-        DaylightAPI('api/v1/fitness/voice_memo', payload, 'POST'),
+        DaysideAPI('api/v1/fitness/voice_memo', payload, 'POST'),
         new Promise((_, reject) => setTimeout(() => reject(new Error('Processing timed out')), UPLOAD_TIMEOUT_MS))
       ]);
 

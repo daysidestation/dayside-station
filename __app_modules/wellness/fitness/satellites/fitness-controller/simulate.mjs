@@ -3,7 +3,7 @@
  * Fingerprint unlock SIMULATION CLI — fire from the garage box (or via SSH).
  *
  * Resolves the most-recent pending fingerprint-unlock request held by the
- * daylight-fitness container when it runs with FINGERPRINT_SIM=interactive,
+ * dayside-fitness container when it runs with FINGERPRINT_SIM=interactive,
  * letting you test the entire unlock chain (kiosk tap -> backend -> eventbus ->
  * container -> result -> unlock) WITHOUT the physical reader.
  *

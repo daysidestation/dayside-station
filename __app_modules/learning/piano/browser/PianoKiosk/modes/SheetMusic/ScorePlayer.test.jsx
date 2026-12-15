@@ -169,7 +169,7 @@ vi.mock('../../useReloadGuard.js', () => ({ default: () => {} }));
 // Spyable click scheduler: useMetronomeClick creates one per enable, so hand it
 // the shared holder object and assert on start/stop/setBpm.
 vi.mock('./clickScheduler.js', () => ({ createClickScheduler: () => h.clickSched }));
-// Observe recordCycle calls without touching usePianoUser/DaylightAPI — see the
+// Observe recordCycle calls without touching usePianoUser/DaysideAPI — see the
 // rationale on h.recordCycle above.
 vi.mock('./usePracticeRecord.js', () => ({
   compatibleLearnPassages: (learn, plan) => (
@@ -470,7 +470,7 @@ describe('ScorePlayer — guided Learn composition', () => {
   expect(h.learnLabProps.coachingTask.skill).toBe('right');
  });
  it('opens a score on its passages when the roadmap is on, unless the household names a mode', () => {
-  const leftInListen = () => window.localStorage.setItem('daylight.piano.sm.files:mary.musicxml', JSON.stringify({ v: 1, mode: 'listen' }));
+  const leftInListen = () => window.localStorage.setItem('dayside.piano.sm.files:mary.musicxml', JSON.stringify({ v: 1, mode: 'listen' }));
   setup(); leftInListen();
   const first = renderPlayer();
   expect(screen.getByRole('navigation', { name: 'Passages in this piece' })).toBeInTheDocument();
@@ -4030,7 +4030,7 @@ describe('ScorePlayer — Learn hand preference (Task 15)', () => {
   it('a score with persisted activeParts ignores the hand preference entirely', async () => {
     const score = { id: 'files:hp-persisted.musicxml', title: 'Persisted', musicXml: '<score/>' };
     window.localStorage.setItem(
-      'daylight.piano.sm.files:hp-persisted.musicxml',
+      'dayside.piano.sm.files:hp-persisted.musicxml',
       JSON.stringify({ v: 1, activeParts: { 0: true, 1: true } }),
     );
     h.prefs.learnHands = 'lh'; // would seed LH-only on a FRESH score — must be ignored here

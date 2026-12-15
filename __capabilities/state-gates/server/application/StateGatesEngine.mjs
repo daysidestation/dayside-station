@@ -412,7 +412,7 @@ export class StateGatesEngine {
     const definitions = [...graph.gates.values()]
       .filter(definition => !filters.gateId || definition.id === filters.gateId)
       .map(publicDefinition);
-    return { schema: 'daylight.state-gates-query/v1', currentRevision: snapshot.householdRevision, definitions, items: evaluations.map(evaluation => ({ definition: publicDefinition(graph.gates.get(evaluation.gateId)), evaluation })) };
+    return { schema: 'dayside.state-gates-query/v1', currentRevision: snapshot.householdRevision, definitions, items: evaluations.map(evaluation => ({ definition: publicDefinition(graph.gates.get(evaluation.gateId)), evaluation })) };
   }
 
   async getCurrentEntitlements(householdId, filters = {}) {
@@ -422,7 +422,7 @@ export class StateGatesEngine {
     const definitions = [...graph.entitlements.values()]
       .filter(definition => !filters.capabilityId || definition.capabilityId === filters.capabilityId)
       .map(definition => ({ capabilityId: definition.capabilityId, gateId: definition.gateId, failurePosture: definition.failurePosture }));
-    return { schema: 'daylight.entitlements-query/v1', currentRevision: snapshot.householdRevision, definitions, items: filterItems(snapshot.decisions, filters) };
+    return { schema: 'dayside.entitlements-query/v1', currentRevision: snapshot.householdRevision, definitions, items: filterItems(snapshot.decisions, filters) };
   }
 
   async getDiagnostics(householdId, actor) {

@@ -7,11 +7,11 @@
  * kiosk's HTTP seam to it and the few pure reads the lock screen and the menu
  * tile share, so the two never disagree about whether a pass is for sale.
  *
- * Every call goes through `DaylightAPI`, which throws on a non-2xx with
+ * Every call goes through `DaysideAPI`, which throws on a non-2xx with
  * `error.status` set and, when the body is JSON, `error.body`; `errorBody`
  * reads it (falling back to the copy after " - " in the message).
  */
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 
 /** The privilege the piano's pass opens. `pass` and `offers` are keyed by it. */
 export const EARLY_PASS_PRIVILEGE = 'piano.games';
@@ -28,7 +28,7 @@ export const REFUND_WITHIN_MS = 60_000;
 const economyUser = (learnerId) => `api/v1/economy/users/${encodeURIComponent(learnerId)}`;
 const passPath = (learnerId, passId) => `${economyUser(learnerId)}/passes/${encodeURIComponent(passId)}`;
 
-/** The JSON body of a failed `DaylightAPI` call, or null when it had none. */
+/** The JSON body of a failed `DaysideAPI` call, or null when it had none. */
 export function errorBody(error) {
   if (error?.body && typeof error.body === 'object') return error.body;
   const message = String(error?.message ?? '');
@@ -92,29 +92,29 @@ export function canEnterLock(access) {
   return Boolean(pass) && pass.state !== 'unknown' && pass.state !== 'active' && pass.capUsed === false;
 }
 
-export const readBank = (learnerId) => DaylightAPI(`${economyUser(learnerId)}/bank`);
+export const readBank = (learnerId) => DaysideAPI(`${economyUser(learnerId)}/bank`);
 
-export const buyPass = (learnerId, coin) => DaylightAPI(
+export const buyPass = (learnerId, coin) => DaysideAPI(
   `${economyUser(learnerId)}/passes`, { privilege: EARLY_PASS_PRIVILEGE, coin }, 'POST',
 );
 
-export const consumePass = (learnerId, passId, playedMs) => DaylightAPI(
+export const consumePass = (learnerId, passId, playedMs) => DaysideAPI(
   `${passPath(learnerId, passId)}/consume`, { playedMs }, 'POST',
 );
 
-export const refundPass = (learnerId, passId, playedMs, reason) => DaylightAPI(
+export const refundPass = (learnerId, passId, playedMs, reason) => DaysideAPI(
   `${passPath(learnerId, passId)}/refund`, { playedMs, reason }, 'POST',
 );
 
-export const readCompletion = (learnerId) => DaylightAPI(
+export const readCompletion = (learnerId) => DaysideAPI(
   `api/v1/school/lifecycle/learners/${encodeURIComponent(learnerId)}/completion`,
 );
 
 const selfService = (learnerId) => `api/v1/school/self-service/learners/${encodeURIComponent(learnerId)}`;
 
-export const readNextSheet = (learnerId) => DaylightAPI(`${selfService(learnerId)}/next`);
+export const readNextSheet = (learnerId) => DaysideAPI(`${selfService(learnerId)}/next`);
 
-export const printNextSheet = (learnerId, deviceId = null) => DaylightAPI(
+export const printNextSheet = (learnerId, deviceId = null) => DaysideAPI(
   `${selfService(learnerId)}/print-next`, deviceId ? { deviceId } : {}, 'POST',
 );
 

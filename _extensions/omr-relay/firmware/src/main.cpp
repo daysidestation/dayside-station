@@ -2,7 +2,7 @@
 //
 // Taps the RS-232 port of a Chatsworth Data OMR-1100 (via an M5 ATOMIC RS232
 // base / MAX3232) and forwards decoded bubble-sheet reads over WebSocket to the
-// DaylightStation event bus (/ws). The backend re-broadcasts the `omr`
+// DaysideStation event bus (/ws). The backend re-broadcasts the `omr`
 // topic.
 //
 // PROTOCOL (verified against the real unit 2026-07-21; firmware "OMR-1100 -

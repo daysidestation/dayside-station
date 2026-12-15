@@ -4,7 +4,7 @@ import { SubmitButton, SectionCard, StatCard, Sheet, LoadingState, ErrorState, E
 import { useKeyedSubmission } from '@/lib/ui/useKeyedSubmission.js';
 import { invalidateApiResources, useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import { unavailableError } from "../healthResources.js";
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { createAppLogger } from "../../../../../frontend/src/lib/ui/createAppLogger.js";
 import { localTodayISO } from "../today/mealBuckets.js";
 import { MEDICAL_METRICS } from "../../portable/contracts/health/medicalMetrics.mjs";
@@ -46,7 +46,7 @@ export function MedicalView() {
     setRemoveError(null);
     return runRemoval(id, async () => {
       try {
-        await DaylightAPI(`${medicalPath}/${id}`, {}, 'DELETE');
+        await DaysideAPI(`${medicalPath}/${id}`, {}, 'DELETE');
         logger.info('reading.removed', { id, metric });
         invalidateApiResources(path => path === medicalPath);
       } catch (err) {
@@ -127,7 +127,7 @@ function MedicalReadingSheet({ onClose }) {
       date: form.date,
       note: form.note,
     };
-    await DaylightAPI(medicalPath, body, 'POST');
+    await DaysideAPI(medicalPath, body, 'POST');
     logger.info('reading.added', { metric });
     invalidateApiResources(path => path === medicalPath);
   };

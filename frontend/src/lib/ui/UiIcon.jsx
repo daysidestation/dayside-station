@@ -6,7 +6,7 @@ import {
   IconPlus, IconSearch, IconShield, IconTarget,
   IconTimeline, IconTool, IconVideo, IconX, IconDashboard,
 } from '@tabler/icons-react';
-import { DaylightImagePath } from '../api.mjs';
+import { DaysideImagePath } from '../api.mjs';
 
 const icons = {
   back: IconChevronLeft,
@@ -62,7 +62,7 @@ export function UiIcon({ name, size = 16, stroke = 1.75, assetName, ...props }) 
   const Icon = icons[name];
   if (assetName) {
     const filename = /\.svg$/i.test(assetName) ? assetName : `${assetName}.svg`;
-    const imageSrc = DaylightImagePath(`icons/${filename}`);
+    const imageSrc = DaysideImagePath(`icons/${filename}`);
     return <ImageIcon key={imageSrc} src={imageSrc} size={size} stroke={stroke} fallback={Icon} {...props} />;
   }
   return <Icon {...props} size={size} stroke={stroke} aria-hidden="true" focusable="false" />;

@@ -3,7 +3,7 @@
 // element (autoplay → advance on ended → loop, skip on error), and exposes the
 // current track for the on-frame music plaque plus next()/prev() skip controls.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { getChildLogger } from "../../../../../frontend/src/lib/logging/singleton.js";
 import { useEffectiveVolume } from "../../../../../frontend/src/lib/volume/ScreenVolumeContext.js";
 import { toTracks, advanceIndex, shuffleOrder, shuffleOrderAvoiding } from "../../../../../__capabilities/playback/browser/playlist.js";
@@ -140,12 +140,12 @@ export function useBackgroundMusic(audioRef, music) {
         const queueUrl = `api/v1/queue/${encodeURIComponent(queue)}${shuffle ? '?shuffle=1' : ''}`;
         if (eligibilityProfile) {
           const [items, eligibility] = await Promise.all([
-            DaylightAPI(queueUrl),
-            DaylightAPI(`api/v1/art/ambiance/${encodeURIComponent(eligibilityProfile)}/tracks`),
+            DaysideAPI(queueUrl),
+            DaysideAPI(`api/v1/art/ambiance/${encodeURIComponent(eligibilityProfile)}/tracks`),
           ]);
           resp = items;
           allowedIds = new Set(Array.isArray(eligibility?.trackIds) ? eligibility.trackIds : []);
-        } else resp = await DaylightAPI(queueUrl);
+        } else resp = await DaysideAPI(queueUrl);
       } catch (err) {
         if (!cancelled) { logger().warn?.('artmode.music.error', { error: err?.message }); setTrack(null); }
         return;

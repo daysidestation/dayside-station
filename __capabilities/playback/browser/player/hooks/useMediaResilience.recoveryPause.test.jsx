@@ -9,7 +9,7 @@ import { renderHook, act } from '@testing-library/react';
 // exhaustion, so an owner never got to skip it. A pause while the Player
 // itself is recovering is the failed load's, not a person's.
 
-const api = vi.hoisted(() => ({ DaylightAPI: vi.fn() }));
+const api = vi.hoisted(() => ({ DaysideAPI: vi.fn() }));
 vi.mock('../../../../../frontend/src/lib/api.mjs', () => api);
 
 import { useMediaResilience } from './useMediaResilience.js';
@@ -31,7 +31,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   fakeNow = 1_000_000;
   _setSharedLedgerForTests(createRecoveryLedger({ now: () => fakeNow }));
-  api.DaylightAPI.mockResolvedValue({ state: 'readable', contentId: 'plex:55854', steps: [] });
+  api.DaysideAPI.mockResolvedValue({ state: 'readable', contentId: 'plex:55854', steps: [] });
 });
 afterEach(() => { vi.useRealTimers(); _setSharedLedgerForTests(null); });
 
@@ -127,14 +127,14 @@ describe('a pause caused by a failed recovery load', () => {
       current._fire('error');
     });
     await flush();
-    api.DaylightAPI.mockClear();
+    api.DaysideAPI.mockClear();
     base.onReload.mockClear();
     // The queue moves on: new content, new session; the old element is still
     // the one the accessor returns for this first render.
     rerender({ ...base, meta: { contentId: 'plex:697368', mediaType: 'video', title: 'Disclosure Day' }, waitKey: 'plex:697368:0', playbackSessionKey: 'session-b', isPaused: false });
     await flush();
     await advance(2000);
-    const checksForNext = api.DaylightAPI.mock.calls.filter(([url, body]) => url === 'api/v1/media-source/check' && body?.contentId === 'plex:697368');
+    const checksForNext = api.DaysideAPI.mock.calls.filter(([url, body]) => url === 'api/v1/media-source/check' && body?.contentId === 'plex:697368');
     expect(checksForNext).toEqual([]);
     expect(base.onReload.mock.calls.some(([opts]) => opts?.reason === 'media-error-unplayable')).toBe(false);
   });

@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 /**
  * useLoopCapture — pass/take overdub recording engine (Task 6.1).
  *

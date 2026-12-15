@@ -7,7 +7,7 @@ const schoolAccess = vi.hoisted(() => ({
   unlocked: true, via: null, pass: null, offers: [], refreshes: 0, onRefresh: null, real: false, answer: null,
 }));
 const gameBudget = vi.hoisted(() => ({ state: 'off', secondsLeft: 0, warn: false }));
-const daylightApi = vi.hoisted(() => vi.fn(() => Promise.resolve({ parsed: { games: {} } })));
+const daysideApi = vi.hoisted(() => vi.fn(() => Promise.resolve({ parsed: { games: {} } })));
 // vi.fn() (not a plain closure) so tests can assert what GameHost actually
 // PASSES the hook — active/learnerId — not just what it renders in response
 // to the hook's return value. A closure-only mock discards the call args
@@ -51,7 +51,7 @@ vi.mock('../../../../../../../frontend/src/lib/economy/coinCeremonyAudio.js', ()
 
 // Keep the games-config fetch hermetic (no real network).
 vi.mock('../../../../../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: daylightApi,
+  DaysideAPI: daysideApi,
 }));
 vi.mock('../../../gameRegistry.js', async (importOriginal) => {
   const actual = await importOriginal();
@@ -206,7 +206,7 @@ function renderGames(...args) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  daylightApi.mockImplementation(() => Promise.resolve({ parsed: { games: {} } }));
+  daysideApi.mockImplementation(() => Promise.resolve({ parsed: { games: {} } }));
   schoolAccess.unlocked = true;
   schoolAccess.via = null;
   schoolAccess.pass = null;
@@ -397,14 +397,14 @@ describe('Games mode — gem ceremony', () => {
   });
 
   it('picker shows the gem ceremony for a gem earned since the last look', async () => {
-    localStorage.setItem('daylight.gemCeremony.v2.piano', JSON.stringify({ week: 7, v: 2, parts: { learner1: { piano: ['none', 0] } } }));
+    localStorage.setItem('dayside.gemCeremony.v2.piano', JSON.stringify({ week: 7, v: 2, parts: { learner1: { piano: ['none', 0] } } }));
     gemBoard.board = boardWith('earned', 1);
     renderGames();
     expect(await screen.findByTestId('gem-ceremony')).toBeTruthy();
   });
 
   it('a game route renders no ceremony and never looks at the board', async () => {
-    localStorage.setItem('daylight.gemCeremony.v2.piano', JSON.stringify({ week: 7, v: 2, parts: { learner1: { piano: ['none', 0] } } }));
+    localStorage.setItem('dayside.gemCeremony.v2.piano', JSON.stringify({ week: 7, v: 2, parts: { learner1: { piano: ['none', 0] } } }));
     gemBoard.board = boardWith('earned', 1);
     renderGames('/games/probe-game');
     await waitFor(() => expect(screen.getByTestId('probe-game')).toBeTruthy());
@@ -413,7 +413,7 @@ describe('Games mode — gem ceremony', () => {
   });
 
   it('a ceremony interrupted by opening a game shows again on return to the picker', async () => {
-    localStorage.setItem('daylight.gemCeremony.v2.piano', JSON.stringify({ week: 7, v: 2, parts: { learner1: { piano: ['none', 0] } } }));
+    localStorage.setItem('dayside.gemCeremony.v2.piano', JSON.stringify({ week: 7, v: 2, parts: { learner1: { piano: ['none', 0] } } }));
     gemBoard.board = boardWith('earned', 1);
     renderGames('/games', 'guest', testConfig, ['/games/probe-game', '/games']);
     const first = await screen.findByTestId('gem-ceremony');
@@ -432,7 +432,7 @@ describe('Games mode — gem ceremony', () => {
   });
 
   it('a dismissed ceremony does not repeat when the picker remounts', async () => {
-    localStorage.setItem('daylight.gemCeremony.v2.piano', JSON.stringify({ week: 7, v: 2, parts: { learner1: { piano: ['none', 0] } } }));
+    localStorage.setItem('dayside.gemCeremony.v2.piano', JSON.stringify({ week: 7, v: 2, parts: { learner1: { piano: ['none', 0] } } }));
     gemBoard.board = boardWith('earned', 1);
     const first = renderGames();
     fireEvent.pointerDown(await screen.findByTestId('gem-ceremony'));
@@ -686,7 +686,7 @@ describe('Games mode — match gate (gate 2)', () => {
       gameLimit: { enabled: true, source: 'earned' },
     });
     fireEvent.click(screen.getByText('gate-pass'));
-    expect(daylightApi).toHaveBeenCalledWith(
+    expect(daysideApi).toHaveBeenCalledWith(
       'api/v1/piano/users/learner1/game-budget/credits',
       { assessmentId: 'attempt-42', score: 0.8, status: 'completed', passed: true },
       'POST',
@@ -710,7 +710,7 @@ describe('Games mode — early pass', () => {
   let refundError;
   let consumeError;
 
-  const posts = (suffix) => daylightApi.mock.calls.filter(([path, , method]) => method === 'POST' && String(path).endsWith(suffix));
+  const posts = (suffix) => daysideApi.mock.calls.filter(([path, , method]) => method === 'POST' && String(path).endsWith(suffix));
   const terminalCalls = () => [...posts('/consume'), ...posts('/refund')];
   const activePass = () => ({ passId: PASS_ID, state: 'active', capUsed: true, coin: 'silver', paid: 3 });
   const locked = (pass = { passId: null, state: 'none', capUsed: false }, offers = [SILVER, GOLD_SHORT]) => {
@@ -733,7 +733,7 @@ describe('Games mode — early pass', () => {
     // A host unmounted by the previous test's cleanup settles its pass one
     // tick later (the StrictMode-safe defer). Let that land before counting.
     await new Promise((resolve) => { setTimeout(resolve, 5); });
-    daylightApi.mockClear();
+    daysideApi.mockClear();
     log.lines.length = 0;
     schoolAccess.refreshes = 0;
     now = 1_000_000;
@@ -741,7 +741,7 @@ describe('Games mode — early pass', () => {
     buyError = null;
     refundError = null;
     consumeError = null;
-    daylightApi.mockImplementation(async (path) => {
+    daysideApi.mockImplementation(async (path) => {
       const p = String(path);
       if (p.endsWith('/completion')) {
         return { state: 'incomplete', sections: [{ subject: 'english', state: 'served' }, { subject: 'math', state: 'obligated' }, { subject: 'civilization', state: 'obligated' }, { subject: 'science', state: 'excused' }] };
@@ -1011,7 +1011,7 @@ describe('Games mode — early pass', () => {
       await waitFor(() => expect(posts('/refund')).toHaveLength(1));
       view.unmount();
       localStorage.clear();
-      daylightApi.mockClear();
+      daysideApi.mockClear();
       withWindow(30_000);
       renderGames('/games/probe-game', 'learner1');
       now += 28_000;
@@ -1042,7 +1042,7 @@ describe('Games mode — early pass', () => {
       expect(Object.keys(JSON.parse(localStorage.getItem(KEY)))).toEqual([PASS_ID]);
 
       // The kiosk reloads; the server still says the pass is active.
-      daylightApi.mockClear();
+      daysideApi.mockClear();
       probe.mounts = 0;
       withActivePass();
       renderGames('/games/probe-game', 'learner1');
@@ -1157,7 +1157,7 @@ describe('Games mode — early pass', () => {
         decision: granted ? 'granted' : 'denied', basisState: granted ? 'satisfied' : 'unsatisfied', degraded: false,
       }],
     });
-    daylightApi.mockImplementation(async (path, body, method) => {
+    daysideApi.mockImplementation(async (path, body, method) => {
       const p = String(path);
       if (p.startsWith('api/v1/entitlements')) return entitlementFor(p.includes('subjectId=kid-b'));
       if (p.endsWith('/kid-a/bank')) {
@@ -1275,7 +1275,7 @@ describe('Games mode — early pass', () => {
     expect(screen.getByText('Games are off')).toBeTruthy();
     expect(screen.queryByText(/Spend \d+/)).toBeNull();
     expect(screen.queryByText(/Print my next sheet/)).toBeNull();
-    expect(daylightApi.mock.calls.some(([path]) => /completion|economy|self-service/.test(String(path)))).toBe(false);
+    expect(daysideApi.mock.calls.some(([path]) => /completion|economy|self-service/.test(String(path)))).toBe(false);
   });
 
   it('a school-unlocked game is untouched by any of it', async () => {

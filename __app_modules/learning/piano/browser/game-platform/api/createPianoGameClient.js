@@ -1,4 +1,4 @@
-import { DaylightAPI } from '../../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../../frontend/src/lib/api.mjs';
 
 const withUser = (path, userId) => userId ? `${path}?user=${encodeURIComponent(userId)}` : path;
 
@@ -12,12 +12,12 @@ export function createPianoGameClient(gameId, { logger = null, moveTimeoutMs = 4
     }
   }
   return {
-    readConfig: (userId) => safe('config-read', DaylightAPI(withUser(`${base}/config`, userId))),
-    writeConfig: (userId, config) => safe('config-write', DaylightAPI(withUser(`${base}/config`, userId), config, 'PUT')),
-    readLadder: (userId) => safe('ladder-read', DaylightAPI(withUser(`${base}/ladder`, userId))),
+    readConfig: (userId) => safe('config-read', DaysideAPI(withUser(`${base}/config`, userId))),
+    writeConfig: (userId, config) => safe('config-write', DaysideAPI(withUser(`${base}/config`, userId), config, 'PUT')),
+    readLadder: (userId) => safe('ladder-read', DaysideAPI(withUser(`${base}/ladder`, userId))),
     async requestMove({ transcript, level, gameSessionId, userId }) {
       let timer;
-      const request = safe('move', DaylightAPI(
+      const request = safe('move', DaysideAPI(
         withUser(`${base}/move`, userId), { transcript, level, gameId: gameSessionId }, 'POST',
       ));
       const deadline = new Promise((resolve) => {
@@ -30,16 +30,16 @@ export function createPianoGameClient(gameId, { logger = null, moveTimeoutMs = 4
     },
     requestDialogue: ({ sessionId, ply, level, playerSide, transcript, dialogue = [], userId }) => safe(
       'dialogue',
-      DaylightAPI(withUser(`${base}/dialogue`, userId), {
+      DaysideAPI(withUser(`${base}/dialogue`, userId), {
         sessionId, ply, level, playerSide, transcript, dialogue,
       }, 'POST'),
     ),
-    saveGame: (userId, record) => safe('record', DaylightAPI(withUser(`${base}/games`, userId), record, 'POST')),
-    archiveGame: (record) => safe('archive', DaylightAPI(`${base}/history`, record, 'POST')),
+    saveGame: (userId, record) => safe('record', DaysideAPI(withUser(`${base}/games`, userId), record, 'POST')),
+    archiveGame: (record) => safe('archive', DaysideAPI(`${base}/history`, record, 'POST')),
     // The chess resume contract, for a game the server keeps unfinished boards
     // of: refresh the server's copy, the same on the way out of the page, and
     // read back the one game this player resumes.
-    saveProgress: (record) => safe('progress', DaylightAPI(`${base}/progress`, record, 'POST')),
+    saveProgress: (record) => safe('progress', DaysideAPI(`${base}/progress`, record, 'POST')),
     beaconProgress(record) {
       try {
         if (typeof navigator === 'undefined' || typeof navigator.sendBeacon !== 'function') return false;
@@ -55,7 +55,7 @@ export function createPianoGameClient(gameId, { logger = null, moveTimeoutMs = 4
      * "none" and "could not ask" are different answers (see chooseResumeSource).
      */
     async fetchResumable(userId) {
-      const body = await safe('resumable', DaylightAPI(`${base}/users/${encodeURIComponent(userId)}/resumable`));
+      const body = await safe('resumable', DaysideAPI(`${base}/users/${encodeURIComponent(userId)}/resumable`));
       return body && typeof body === 'object' && 'game' in body ? body : null;
     },
   };

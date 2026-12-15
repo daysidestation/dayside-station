@@ -36,7 +36,7 @@ function fixture({
   const published = [];
   let commits = 0;
   const replayAfter = vi.fn(async (_householdId, afterRevision, limit) => ({
-    schema: 'daylight.state-gates-replay/v1', afterRevision, nextRevision: snapshot?.householdRevision ?? 0,
+    schema: 'dayside.state-gates-replay/v1', afterRevision, nextRevision: snapshot?.householdRevision ?? 0,
     currentRevision: snapshot?.householdRevision ?? 0, oldestAvailableRevision: 1, hasMore: false,
     events: journal.filter(event => event.householdRevision > afterRevision).slice(0, limit),
   }));

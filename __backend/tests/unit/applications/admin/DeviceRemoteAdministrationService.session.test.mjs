@@ -126,11 +126,11 @@ describe('DeviceRemoteAdministrationService sessions', () => {
   });
 
   it('logs and rethrows a failed start', async () => {
-    const error = Object.assign(new Error('nope'), { code: 'DAYLIGHT_ANDROID_UNREACHABLE' });
+    const error = Object.assign(new Error('nope'), { code: 'DAYSIDE_ANDROID_UNREACHABLE' });
     const { service, logger } = build({ gateway: { startSession: vi.fn(async () => { throw error; }) } });
     await expect(service.startSession('tablet', validStart())).rejects.toBe(error);
     expect(logger.warn).toHaveBeenCalledWith('device.session.start.failed', expect.objectContaining({
-      deviceId: 'tablet', for: 'kid-a', code: 'DAYLIGHT_ANDROID_UNREACHABLE',
+      deviceId: 'tablet', for: 'kid-a', code: 'DAYSIDE_ANDROID_UNREACHABLE',
     }));
   });
 
@@ -149,7 +149,7 @@ describe('DeviceRemoteAdministrationService sessions', () => {
 
   it('endSession still ends when the session cannot be read first', async () => {
     const { service, gateway, logger } = build({
-      gateway: { readSession: vi.fn(async () => { throw Object.assign(new Error('x'), { code: 'DAYLIGHT_ANDROID_TIMEOUT' }); }) },
+      gateway: { readSession: vi.fn(async () => { throw Object.assign(new Error('x'), { code: 'DAYSIDE_ANDROID_TIMEOUT' }); }) },
     });
     await service.endSession('tablet');
     expect(gateway.endSession).toHaveBeenCalled();
@@ -157,7 +157,7 @@ describe('DeviceRemoteAdministrationService sessions', () => {
   });
 
   it('endSession on a device without the session player is unsupported and sends nothing', async () => {
-    const unsupported = Object.assign(new Error('x'), { code: 'DAYLIGHT_ANDROID_UNSUPPORTED' });
+    const unsupported = Object.assign(new Error('x'), { code: 'DAYSIDE_ANDROID_UNSUPPORTED' });
     const { service, gateway } = build({ gateway: { readSession: vi.fn(async () => { throw unsupported; }) } });
     await expect(service.endSession('tablet')).rejects.toBe(unsupported);
     expect(gateway.endSession).not.toHaveBeenCalled();

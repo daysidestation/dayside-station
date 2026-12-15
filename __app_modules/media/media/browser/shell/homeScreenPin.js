@@ -15,7 +15,7 @@ const REMOVED = /[\p{Cf}\p{Co}\p{Cs}\p{Cn}]/gu;
 
 const URL_SCHEMES = new Set([
   'http', 'https', 'javascript', 'intent', 'data', 'file', 'blob', 'about',
-  'content', 'ftp', 'mailto', 'vbscript', 'ws', 'wss', 'daylight',
+  'content', 'ftp', 'mailto', 'vbscript', 'ws', 'wss', 'dayside',
 ]);
 const MODIFIER_SEGMENTS = new Set(['shuffle', 'playable', 'launchable', 'recent_on_top', 'expand']);
 

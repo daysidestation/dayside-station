@@ -51,7 +51,7 @@ export function isDeviceRoute(method, routePath, deviceRoutes = []) {
 
 /** A request that names a fleet device and carries a bearer credential. */
 function carriesDeviceCredential(req) {
-  const device = req.get?.('x-daylight-device') ?? req.headers?.['x-daylight-device'];
+  const device = req.get?.('x-dayside-device') ?? req.headers?.['x-dayside-device'];
   const authorization = req.get?.('authorization') ?? req.headers?.authorization;
   return typeof device === 'string' && FLEET_DEVICE.test(device.trim())
     && typeof authorization === 'string' && BEARER.test(authorization.trim());

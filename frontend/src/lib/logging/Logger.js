@@ -37,17 +37,17 @@ const DEVICE_ID = typeof window !== 'undefined'
   : null;
 /**
  * The device context, read per event because a rendered screen learns its
- * fleet name (window.__DAYLIGHT_DEVICE_ID) only once its config loads.
+ * fleet name (window.__DAYSIDE_DEVICE_ID) only once its config loads.
  *
  *   deviceId  the screen's name: `?device=`, else the served fleet name. Until
  *             2026-11-28 only the first, so 45% of frontend events (office,
  *             Portal, Shield) carried no deviceId though the backend knew them.
- *   clientId  exactly what `X-Daylight-Device` sends (`fleet:…`, `browser:…`),
+ *   clientId  exactly what `X-Dayside-Device` sends (`fleet:…`, `browser:…`),
  *             so a frontend line joins the backend's `http.response` deviceId.
  */
 function deviceContext() {
-  const fleetName = typeof window !== 'undefined' && typeof window.__DAYLIGHT_DEVICE_ID === 'string'
-    ? window.__DAYLIGHT_DEVICE_ID : null;
+  const fleetName = typeof window !== 'undefined' && typeof window.__DAYSIDE_DEVICE_ID === 'string'
+    ? window.__DAYSIDE_DEVICE_ID : null;
   const deviceId = DEVICE_ID || fleetName || null;
   let clientId = null;
   try { clientId = typeof window !== 'undefined' ? getRequestDeviceId() : null; } catch { clientId = null; }
@@ -146,7 +146,7 @@ export const getRecentEvents = (n = 150) => recentEvents.slice(-Math.max(0, n));
 
 /** Which screen this is (`?device=` on the kiosk URL, persisted), or null. */
 export const getLogDeviceId = () => DEVICE_ID
-  || (typeof window !== 'undefined' && typeof window.__DAYLIGHT_DEVICE_ID === 'string' ? window.__DAYLIGHT_DEVICE_ID : null);
+  || (typeof window !== 'undefined' && typeof window.__DAYSIDE_DEVICE_ID === 'string' ? window.__DAYSIDE_DEVICE_ID : null);
 
 /**
  * Emit a log event

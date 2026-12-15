@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { TextInput, UnstyledButton, Loader, Button } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import { createAppLogger } from "../../../../../frontend/src/lib/ui/createAppLogger.js";
 import { useAppMainRef } from '@/lib/ui/AppFrame.jsx';
@@ -206,7 +206,7 @@ export function AddCombobox({ bucketId, date = null, onDone, onFoodAdded = null,
         response = await operations.execute(request.operationId, result => { onFoodAdded?.(result, targetDate, { added: true }); });
         if (!operations.isActive()) return;
       } else {
-        response = await DaylightAPI('api/v1/health/nutrition/catalog/quickadd', request, 'POST');
+        response = await DaysideAPI('api/v1/health/nutrition/catalog/quickadd', request, 'POST');
         onFoodAdded?.(response, targetDate, { added: true });
       }
       logger.info('quickadd.done', { entry: entry.name, bucket: bucketId, surface, saveMs: Math.round(performance.now() - submittedAt) });
@@ -245,7 +245,7 @@ export function AddCombobox({ bucketId, date = null, onDone, onFoodAdded = null,
       // and never had anything to cascade. Deleting it also closes a real hole:
       // when the PUT failed, the row was left in the CLOCK's bucket and
       // unsettled, with the combobox already closed.
-      const response = await DaylightAPI(
+      const response = await DaysideAPI(
         'api/v1/health/nutrition/catalog/quickadd',
         // The row lands on the day being VIEWED, in the meal row it was
       // launched from. Both keys are omitted when absent — absent still means
@@ -292,7 +292,7 @@ export function AddCombobox({ bucketId, date = null, onDone, onFoodAdded = null,
       // POST /nutrition/input now commits immediately ({ committed: true, ... }) —
       // no review phase. The rows are already logged (unsettled); the day
       // reload picks them up and shows the unsettled cue in place.
-      const result = await DaylightAPI(
+      const result = await DaysideAPI(
       'api/v1/health/nutrition/input',
       // The sentence is parsed against the VIEWED day ("this morning" means
       // that day's morning), and it lands in the meal row it was typed into —

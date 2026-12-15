@@ -33,7 +33,7 @@ it('retains a refused chunk and acknowledges it only after a successful retry', 
   for (const [url, options] of fetch.mock.calls) {
     expect(url).toBe(location.origin + '/api/v1/weekly-review/recording/chunk');
     expect(options.method).toBe('POST');
-    expect(options.headers['X-Daylight-Device']).toBeTruthy();
+    expect(options.headers['X-Dayside-Device']).toBeTruthy();
     expect(JSON.parse(options.body)).toEqual({ sessionId: 'fixture', seq: 0, week: '2026-W44', chunkBase64: 'AQID' });
   }
 });

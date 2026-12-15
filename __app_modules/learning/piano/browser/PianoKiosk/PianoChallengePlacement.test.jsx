@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 const askProps = vi.hoisted(() => ({ current: null }));
 const api = vi.hoisted(() => vi.fn());
 
-vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: api }));
+vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: api }));
 vi.mock('../ask/AskSession.jsx', () => ({
   default: (props) => {
     askProps.current = props;

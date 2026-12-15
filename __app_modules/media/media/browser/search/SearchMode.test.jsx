@@ -104,7 +104,7 @@ let scopeConfig = [
   { key: 'ambient', label: 'Ambient', params: 'source=plex&plex.libraryId=9' },
 ];
 vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({
-  DaylightAPI: vi.fn(async (path) => (path === 'api/v1/media/config' ? { searchScopes: scopeConfig } : {})),
+  DaysideAPI: vi.fn(async (path) => (path === 'api/v1/media/config' ? { searchScopes: scopeConfig } : {})),
 }));
 
 // ── A pasted link's card (link/useLinkResult.js has its own suite) ──
@@ -388,7 +388,7 @@ describe('SearchMode', () => {
   it('Alt+↓ in the input opens the destination list; a pick sets the destination and focus returns to the box', async () => {
     const devices = [
       { id: 'office-tv', type: 'linux-pc', name: 'Office Screen', content_control: { provider: 'ws' } },
-      { id: 'livingroom-tv', type: 'shield-tv', name: 'Living Room TV', content_control: { provider: 'daylight-android' } },
+      { id: 'livingroom-tv', type: 'shield-tv', name: 'Living Room TV', content_control: { provider: 'dayside-android' } },
     ];
     seedHabits().recordScreen('video', ['office-tv']);
     render(
@@ -410,7 +410,7 @@ describe('SearchMode', () => {
   it('Tab in the input is not captured; a tap on the control opens the list and changes nothing', async () => {
     const devices = [
       { id: 'office-tv', type: 'linux-pc', name: 'Office Screen', content_control: { provider: 'ws' } },
-      { id: 'livingroom-tv', type: 'shield-tv', name: 'Living Room TV', content_control: { provider: 'daylight-android' } },
+      { id: 'livingroom-tv', type: 'shield-tv', name: 'Living Room TV', content_control: { provider: 'dayside-android' } },
     ];
     render(
       <FleetContext.Provider value={{ devices, loading: false, error: null, identity: { deviceId: 'browser:me' } }}>

@@ -20,7 +20,7 @@ vi.mock("../../../../frontend/src/services/WebSocketService.js", () => ({
   default: { send: vi.fn(), subscribe: vi.fn(() => () => {}), onStatusChange: vi.fn(() => () => {}) },
 }));
 vi.mock("../../../../frontend/src/lib/api.mjs", () => ({
-  DaylightAPI: vi.fn(async (path) => {
+  DaysideAPI: vi.fn(async (path) => {
     if (path === 'api/v1/media/config') {
       return { browse: [], searchScopes: [{ label: 'All', key: 'all', params: 'take=50' }] };
     }

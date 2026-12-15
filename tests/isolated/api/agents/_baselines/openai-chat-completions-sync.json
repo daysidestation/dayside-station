@@ -2,7 +2,7 @@
   "id": "chatcmpl-{UUID}",
   "object": "chat.completion",
   "created": "{TS}",
-  "model": "daylight-house",
+  "model": "dayside-house",
   "choices": [
     {
       "index": 0,

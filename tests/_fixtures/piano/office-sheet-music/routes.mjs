@@ -179,7 +179,7 @@ export async function installOfficeRoutes(page, { pieces = deskPieces(), gamesOf
       const today = `${shifted.getFullYear()}-${pad(shifted.getMonth() + 1)}-${pad(shifted.getDate())}`;
       if (!window.sessionStorage.getItem('office-fixture-seeded')) {
         window.sessionStorage.setItem('office-fixture-seeded', '1');
-        window.localStorage.setItem('daylight.piano.launcher.user', JSON.stringify({ id, studyDate: date === 'today' ? today : date }));
+        window.localStorage.setItem('dayside.piano.launcher.user', JSON.stringify({ id, studyDate: date === 'today' ? today : date }));
       }
     }, ['learner4', studyDate]);
   }

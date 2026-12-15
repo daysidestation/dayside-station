@@ -40,7 +40,7 @@ Usage:
   school.mjs calc validate [options]
 
 Options:
-  --data-dir <path>                  data root (default: $DAYLIGHT_BASE_PATH/data)
+  --data-dir <path>                  data root (default: $DAYSIDE_BASE_PATH/data)
   --content-root <path>              content root, absolute or data-relative
                                      (default: content/school/learning-catalog)
   --catalog-directories <a,b>        override Catalog mount directories
@@ -74,7 +74,7 @@ export async function runSchoolCalcPublicationValidation({
 export function resolveSchoolCalcContentPaths({ flags = {}, env = process.env } = {}) {
   const dataDir = resolveRequiredPath(
     flags['data-dir'],
-    env.DAYLIGHT_BASE_PATH ? path.join(env.DAYLIGHT_BASE_PATH, 'data') : '/usr/src/app/data',
+    env.DAYSIDE_BASE_PATH ? path.join(env.DAYSIDE_BASE_PATH, 'data') : '/usr/src/app/data',
     '--data-dir',
   );
   const contentRoot = resolveFrom(

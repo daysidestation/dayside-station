@@ -9,7 +9,7 @@ vi.mock('./components/SinglePlayer.jsx', async () => {
   const { useIsAuxiliaryPlayer } = await import('./lib/auxiliaryPlayerContext.js');
   return { SinglePlayer: () => { seen.push(useIsAuxiliaryPlayer()); return <div />; } };
 });
-vi.mock('../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: vi.fn(() => Promise.reject(new Error('offline'))) }));
+vi.mock('../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn(() => Promise.reject(new Error('offline'))) }));
 import Player from './Player.jsx';
 
 afterEach(() => { cleanup(); seen.length = 0; });

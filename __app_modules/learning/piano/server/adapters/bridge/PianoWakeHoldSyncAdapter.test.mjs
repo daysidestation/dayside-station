@@ -10,7 +10,7 @@ const noLog = { debug() {}, info() {}, warn() {}, error() {} };
 function device(value, { failPost = false, failGet = false } = {}) {
   const state = { value, calls: [] };
   const fetchImpl = async (url, init = {}) => {
-    state.calls.push({ method: init.method, url, body: init.body ? JSON.parse(init.body) : null, token: init.headers?.['X-Daylight-Token'], signal: !!init.signal });
+    state.calls.push({ method: init.method, url, body: init.body ? JSON.parse(init.body) : null, token: init.headers?.['X-Dayside-Token'], signal: !!init.signal });
     if (init.method === 'GET') {
       if (failGet) throw new Error('ECONNREFUSED');
       return { ok: true, status: 200, json: async () => ({ ok: true, settings: [{ key: 'power.wakeSuppressUntilSec', value: state.value }] }) };
@@ -22,7 +22,7 @@ function device(value, { failPost = false, failGet = false } = {}) {
   return { state, fetchImpl };
 }
 const make = (dev, override) => new PianoWakeHoldSyncAdapter({
-  baseUrl: 'http://tablet.invalid:8780', headers: { 'X-Daylight-Token': 'tok' }, deviceId: 'yellow-room-tablet',
+  baseUrl: 'http://tablet.invalid:8780', headers: { 'X-Dayside-Token': 'tok' }, deviceId: 'yellow-room-tablet',
   overrides: { get: () => override, hasDecision: () => true }, now: () => NOW, fetchImpl: dev.fetchImpl, logger: noLog,
 });
 

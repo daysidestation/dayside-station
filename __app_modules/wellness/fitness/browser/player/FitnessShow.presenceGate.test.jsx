@@ -13,9 +13,9 @@ vi.mock('@mantine/core', () => ({ LoadingOverlay: () => null, Alert: ({ children
 let mockCtx;
 vi.mock('../context/FitnessContext.jsx', () => ({ useFitness: () => mockCtx, useFitnessSelector: (select) => select(mockCtx) }));
 vi.mock('@/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(),
-  DaylightMediaPath: (p) => p,
-  DaylightImagePath: (p) => `/api/v1/static/img/${p}`,
+  DaysideAPI: vi.fn(),
+  DaysideMediaPath: (p) => p,
+  DaysideImagePath: (p) => `/api/v1/static/img/${p}`,
   ContentDisplayUrl: (id) => `display:${id}`,
   normalizeImageUrl: (u) => u || '',
 }));
@@ -23,7 +23,7 @@ vi.mock('@/lib/kioskEnv.js', () => ({ isKioskEnv: () => true }));
 const identity = vi.hoisted(() => ({}));
 vi.mock('../identity/useIdentity.js', () => ({ __esModule: true, useIdentity: () => identity }));
 
-import { DaylightAPI } from '@/lib/api.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
 import FitnessShow from './FitnessShow.jsx';
 import { __resetPresenceGateStore } from '../hooks/usePresenceGate.js';
 
@@ -41,7 +41,7 @@ const ctx = (fitnessConfiguration) => ({
   fitnessConfiguration, governedLabels: [], governedTypes: [], plexConfig: {},
 });
 let presence;
-const presenceCalls = () => DaylightAPI.mock.calls.filter(([u]) => String(u).includes('/fitness/presence'));
+const presenceCalls = () => DaysideAPI.mock.calls.filter(([u]) => String(u).includes('/fitness/presence'));
 
 function renderShow(config, onBack = vi.fn()) {
   mockCtx = ctx(config);
@@ -58,7 +58,7 @@ beforeEach(() => {
     clearUnlock: vi.fn(), unlockState: 'scanning', unlockedUser: null, activeLock: null,
   });
   presence = { enabled: true, home: true, state: 'on', reason: null };
-  DaylightAPI.mockImplementation(async (url) => (String(url).includes('/fitness/presence') ? presence : SHOW));
+  DaysideAPI.mockImplementation(async (url) => (String(url).includes('/fitness/presence') ? presence : SHOW));
 });
 afterEach(() => { cleanup(); __resetPresenceGateStore(); });
 

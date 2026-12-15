@@ -84,7 +84,7 @@ describe('notes', () => {
     expect(fill('{a}-{b}', { a: 1 })).toBe('1-');
     expect(() => fill(undefined, {})).toThrow(/template is missing/);
   });
-  it('pins a wall-clock time to the zone offset, across daylight saving', () => {
+  it('pins a wall-clock time to the zone offset, across dayside saving', () => {
     expect(localInstant('2030-01-07', '07:00', 'America/Los_Angeles')).toBe('2030-01-07T07:00:00-08:00');
     expect(localInstant('2030-07-08', '07:00', 'America/Los_Angeles')).toBe('2030-07-08T07:00:00-07:00');
   });

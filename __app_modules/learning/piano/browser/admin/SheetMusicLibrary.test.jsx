@@ -7,9 +7,9 @@ import { MemoryRouter, Routes, Route, useParams, useNavigate } from 'react-route
 const api = vi.fn();
 const apiText = vi.fn();
 vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({
-  DaylightAPI: (...a) => api(...a),
-  DaylightAPIText: (...a) => apiText(...a),
-  daylightApiResponse: (path, init) => fetch(path, {
+  DaysideAPI: (...a) => api(...a),
+  DaysideAPIText: (...a) => apiText(...a),
+  daysideApiResponse: (path, init) => fetch(path, {
     method: init.method,
     headers: {
       'X-Test': 'headers',
@@ -395,7 +395,7 @@ describe('scorePath', () => {
       expect(maxActive).toBe(1);
       const ids = posterCalls().map(([url]) => decodeURIComponent(String(url).split('?id=')[1]));
       expect(ids).toEqual(['files:docs/sheet-music/classical/minuet-in-g.mxl', ...MISSING.map((m) => m.id)]);
-      expect(posterCalls()[0][1].body).toContain('data-daylight-poster="generated"');
+      expect(posterCalls()[0][1].body).toContain('data-dayside-poster="generated"');
       expect(apiText).toHaveBeenCalledWith(`api/v1/proxy/media/stream/${encodeURIComponent('docs/sheet-music/classical/minuet-in-g.mxl')}`);
       await waitFor(() => expect(api).toHaveBeenCalledTimes(2)); // reloaded
       expect(logged.find((l) => l.event === 'admin.sheetmusic.posters-done')?.data).toMatchObject({ total: 4, saved: 4, failed: 0 });

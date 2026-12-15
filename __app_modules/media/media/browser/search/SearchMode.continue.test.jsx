@@ -4,7 +4,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen, fireEvent } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { resetApiResourceCache } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 
 const dispatchLeafVerbMock = vi.fn();
@@ -34,7 +34,7 @@ vi.mock("../../../../../frontend/src/lib/logging/Logger.js", () => {
   const getLogger = () => ({ child: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn() }) });
   return { default: getLogger, getLogger };
 });
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: vi.fn() }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: vi.fn() }));
 
 import { SearchProvider } from "./SearchProvider.jsx";
 import { CastTargetProvider } from "../cast/CastTargetProvider.jsx";
@@ -52,7 +52,7 @@ const configPath = 'api/v1/media/config';
 const favouritesPath = 'api/v1/media/household/favourites';
 
 async function mount(items) {
-  DaylightAPI.mockImplementation(async path => {
+  DaysideAPI.mockImplementation(async path => {
     if (path === configPath) return { searchScopes: [] };
     if (path === favouritesPath) return { items: [] };
     if (path === carryOnPath) return { items };
@@ -64,7 +64,7 @@ async function mount(items) {
       <MantineProvider><CastTargetProvider><SearchProvider><SearchMode onClose={() => {}} /></SearchProvider></CastTargetProvider></MantineProvider>
     );
   });
-  expect(DaylightAPI.mock.calls.filter(([path]) => path !== configPath && path !== favouritesPath)).toEqual([[carryOnPath, {}, 'GET', { signal: expect.any(AbortSignal) }]]);
+  expect(DaysideAPI.mock.calls.filter(([path]) => path !== configPath && path !== favouritesPath)).toEqual([[carryOnPath, {}, 'GET', { signal: expect.any(AbortSignal) }]]);
 }
 
 beforeEach(() => {

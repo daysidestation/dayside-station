@@ -10,7 +10,7 @@ import { swapContentPayloads } from './listConstants.js';
 
 const fixture = vi.hoisted(() => ({ appOpen: [], appPreview: [] }));
 vi.mock('../../../../frontend/src/lib/api.mjs', async original => ({
-  ...await original(), DaylightAPI: vi.fn(async () => ({})),
+  ...await original(), DaysideAPI: vi.fn(async () => ({})),
 }));
 vi.mock('../../../../frontend/src/modules/AppContainer/AppContainer.jsx', () => ({
   default: ({ open, preview }) => {

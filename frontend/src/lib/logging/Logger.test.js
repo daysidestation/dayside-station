@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, it, expect } from 'vitest';
 import getLogger, { getRecentEvents } from './Logger.js';
 
@@ -45,7 +45,7 @@ describe('Logger — device identity in context', () => {
     fresh.default().child({ component: 'device-test' }).info(name, {});
     const evt = fresh.getRecentEvents(50).find((e) => e.event === name);
     expect(evt.context.deviceId).toBe('garage-tv');
-    window.localStorage.removeItem('daylight.log.deviceId');
+    window.localStorage.removeItem('dayside.log.deviceId');
   });
 });
 
@@ -53,15 +53,15 @@ describe('Logger — fleet name and request identity', () => {
   it('stamps the served fleet name as deviceId and the request header id as clientId', async () => {
     const { vi } = await import('vitest');
     window.history.replaceState(null, '', '/screen/office');
-    window.sessionStorage.removeItem('daylight.log.deviceId');
+    window.sessionStorage.removeItem('dayside.log.deviceId');
     vi.resetModules();
     const fresh = await import('./Logger.js');
-    window.__DAYLIGHT_DEVICE_ID = 'office-tv'; // set once the screen config loads
+    window.__DAYSIDE_DEVICE_ID = 'office-tv'; // set once the screen config loads
     const name = `fleet-ctx-${Date.now()}`;
     fresh.default().info(name, {});
     const evt = fresh.getRecentEvents(50).find((e) => e.event === name);
     expect(evt.context).toMatchObject({ deviceId: 'office-tv', clientId: 'fleet:office-tv' });
-    delete window.__DAYLIGHT_DEVICE_ID;
+    delete window.__DAYSIDE_DEVICE_ID;
   });
 });
 

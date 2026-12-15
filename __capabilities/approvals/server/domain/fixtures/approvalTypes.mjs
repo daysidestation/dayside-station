@@ -8,7 +8,7 @@ export const HOUSEHOLD = Object.freeze({
 
 export function configDocument(overrides = {}) {
   return {
-    schema: 'daylight.approvals/v1',
+    schema: 'dayside.approvals/v1',
     approver_groups: { parents: ['user_1', 'user_2'] },
     request_types: {
       'piano.extra-game-time': {

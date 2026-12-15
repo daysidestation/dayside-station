@@ -43,8 +43,8 @@ import { configService, initConfigService, userDataService } from "../../../../.
 import yaml from 'js-yaml';
 
 // Configuration
-const DAYLIGHT_HOST = process.env.DAYLIGHT_HOST || 'localhost';
-const DAYLIGHT_PORT = process.env.DAYLIGHT_PORT || 3111;
+const DAYSIDE_HOST = process.env.DAYSIDE_HOST || 'localhost';
+const DAYSIDE_PORT = process.env.DAYSIDE_PORT || 3111;
 const UPDATE_INTERVAL = 2000; // Send data every 2 seconds
 
 // Parse --duration=SECONDS argument (default: 120 seconds / 2 minutes)
@@ -57,7 +57,7 @@ const SIMULATION_DURATION = durationArg
 const isDocker = fs.existsSync('/.dockerenv');
 
 // Get base directory and derive data directory
-const baseDir = process.env.DAYLIGHT_BASE_PATH || rootDir;
+const baseDir = process.env.DAYSIDE_BASE_PATH || rootDir;
 const dataDir = path.join(baseDir, 'data');
 
 console.log(`📁 Base dir: ${baseDir}`);
@@ -264,16 +264,16 @@ class FitnessSimulator {
   }
 
   async connect() {
-    const protocol = DAYLIGHT_PORT == 443 ? 'wss' : 'ws';
-    const wsUrl = `${protocol}://${DAYLIGHT_HOST}:${DAYLIGHT_PORT}/ws`;
+    const protocol = DAYSIDE_PORT == 443 ? 'wss' : 'ws';
+    const wsUrl = `${protocol}://${DAYSIDE_HOST}:${DAYSIDE_PORT}/ws`;
     
-    console.log(`🔗 Connecting to DaylightStation WebSocket: ${wsUrl}`);
+    console.log(`🔗 Connecting to DaysideStation WebSocket: ${wsUrl}`);
     
     return new Promise((resolve, reject) => {
       this.ws = new WebSocket(wsUrl);
       
       this.ws.on('open', () => {
-        console.log('✅ Connected to DaylightStation WebSocket');
+        console.log('✅ Connected to DaysideStation WebSocket');
         this.connected = true;
         resolve();
       });

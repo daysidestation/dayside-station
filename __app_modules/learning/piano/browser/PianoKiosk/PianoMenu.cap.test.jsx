@@ -19,7 +19,7 @@ vi.mock('./PianoMidiContext.jsx', () => ({
   usePianoMidi: () => ({ pressNote: vi.fn(), releaseNote: vi.fn() }),
 }));
 vi.mock('./LiveKeyboard.jsx', () => ({ default: () => <div data-testid="live-keyboard" /> }));
-vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: vi.fn(async () => ({ items: [] })) }));
+vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn(async () => ({ items: [] })) }));
 vi.mock('./PianoUserContext.jsx', () => ({
   usePianoUser: () => ({ users: [{ id: 'learner-one', name: 'Learner One' }], currentUser: 'learner-one', setCurrentUser: vi.fn() }),
 }));

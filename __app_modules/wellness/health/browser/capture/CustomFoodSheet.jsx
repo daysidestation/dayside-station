@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Button, NumberInput, Stack, Text, TextInput } from '@mantine/core';
 import { Sheet } from '@/lib/ui';
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { createAppLogger } from "../../../../../frontend/src/lib/ui/createAppLogger.js";
 import { operationRequest } from "./operationRequest.js";
 import { useHealthSessionGuard } from "../operations/HealthOperationsProvider.jsx";
@@ -30,7 +30,7 @@ function CustomFoodForm({ upc, onClose, onCreated, bucketId, date }) {
     try {
       let intent = createdIntent;
       if (!intent) {
-        const { entry } = await DaylightAPI('api/v1/health/nutrition/catalog',
+        const { entry } = await DaysideAPI('api/v1/health/nutrition/catalog',
           operationRequest(createRequest, { ...form, barcodeUpc: upc }), 'POST');
         // The scan that reached this sheet was launched from a specific meal on
         // a specific day; both were previously dropped on this branch, so a
@@ -43,7 +43,7 @@ function CustomFoodForm({ upc, onClose, onCreated, bucketId, date }) {
         setCreatedIntent(intent);
       }
       if (!isSessionActive()) return;
-      const logged = await DaylightAPI('api/v1/health/nutrition/catalog/quickadd', operationRequest(logRequest, intent), 'POST');
+      const logged = await DaysideAPI('api/v1/health/nutrition/catalog/quickadd', operationRequest(logRequest, intent), 'POST');
       if (!isSessionActive()) return;
       logger.info('custom.created', { name: form.name, upc, bucket: bucketId || undefined, date: date || undefined });
       onCreated(logged);

@@ -7,13 +7,13 @@ import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 vi.mock('../../../../frontend/src/lib/api.mjs', () => ({
   // Passthrough, not omitted: SoundPanel resolves instrument illustration
   // URLs through this at render time, and a mock missing it throws
-  // "No 'DaylightMediaPath' export is defined" DURING render — which
+  // "No 'DaysideMediaPath' export is defined" DURING render — which
   // surfaces as an empty <div /> and a testing-library "unable to find
   // text" failure pointing at the query, not at the mock.
-  DaylightMediaPath: (path) => path,
-  DaylightAPI: vi.fn(() => Promise.resolve({ takes: [], items: [], parsed: {} })),
+  DaysideMediaPath: (path) => path,
+  DaysideAPI: vi.fn(() => Promise.resolve({ takes: [], items: [], parsed: {} })),
 }));
-import { DaylightAPI } from '../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
 import PianoApp from './PianoApp.jsx';
 
 // Surfaces the current location so a test can assert the URL never grew a
@@ -36,9 +36,9 @@ function renderApp(path) {
 
 beforeEach(() => {
   lastPath = null;
-  DaylightAPI.mockReset();
+  DaysideAPI.mockReset();
   // No `pianos` map → single synthesized default piano.
-  DaylightAPI.mockResolvedValue({ takes: [], items: [], parsed: {} });
+  DaysideAPI.mockResolvedValue({ takes: [], items: [], parsed: {} });
 });
 
 describe('PianoApp single-piano routing', () => {
@@ -77,7 +77,7 @@ describe('PianoApp single-piano routing', () => {
 
 describe('PianoApp multi-piano routing (unchanged)', () => {
   it('shows the picker at /piano and routes to /piano/:pianoId', async () => {
-    DaylightAPI.mockResolvedValue({
+    DaysideAPI.mockResolvedValue({
       parsed: { pianos: { 'living-room': { label: 'Living Room' }, studio: { label: 'Studio Upright' } } },
     });
     renderApp('/piano');

@@ -345,9 +345,9 @@ async function main() {
   const args = parseArgs(process.argv);
 
   // Get data path from environment
-  const dataPath = process.env.DAYLIGHT_DATA_PATH;
+  const dataPath = process.env.DAYSIDE_DATA_PATH;
   if (!dataPath) {
-    console.error('Error: DAYLIGHT_DATA_PATH environment variable required');
+    console.error('Error: DAYSIDE_DATA_PATH environment variable required');
     process.exit(1);
   }
 

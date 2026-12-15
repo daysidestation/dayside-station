@@ -5,11 +5,11 @@ const SIGNER = 'ab'.repeat(32);
 const goodFacts = (over = {}) => ({
   leafPublicKeySpki: 'PUB', challenge: 'NONCE', attestationSecurityLevel: 'TrustedEnvironment',
   purposes: [2, 3], noAuthRequired: true, userAuthType: null, authTimeout: null,
-  verifiedBootState: 'Verified', packageNames: ['dev.daylightstation.daylight.phone'], signerDigests: [SIGNER], ...over,
+  verifiedBootState: 'Verified', packageNames: ['dev.daysidestation.dayside.phone'], signerDigests: [SIGNER], ...over,
 });
 const expected = (over = {}) => ({
   publicKeySpki: 'PUB', nonce: 'NONCE', purpose: 'device',
-  allowedPackages: ['dev.daylightstation.daylight.phone'], allowedSigners: [SIGNER.toUpperCase().match(/../g).join(':')], ...over,
+  allowedPackages: ['dev.daysidestation.dayside.phone'], allowedSigners: [SIGNER.toUpperCase().match(/../g).join(':')], ...over,
 });
 const biometricFacts = (over = {}) => goodFacts({ noAuthRequired: false, userAuthType: 2, ...over });
 

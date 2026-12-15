@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import { usePianoKioskConfig } from './PianoConfig.jsx';
 import { useScreenControl } from './useScreenControl.js';
 import { useScreenOffCooldown } from './usePianoScreensaverHooks.js';
@@ -34,7 +34,7 @@ export function usePianoScreenOff() {
     let wakeSuppression = deviceId ? 'working' : 'not-configured';
     if (deviceId) {
       try {
-        await DaylightAPI(`api/v1/device/${deviceId}/screen/suppress-wake`, { minutes }, 'POST');
+        await DaysideAPI(`api/v1/device/${deviceId}/screen/suppress-wake`, { minutes }, 'POST');
         wakeSuppression = 'success';
       } catch (error) {
         wakeSuppression = 'failed';

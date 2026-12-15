@@ -141,7 +141,7 @@ describe('CastTargetProvider', () => {
 
   it('until the app-screen list answers, a restored aim is unconfirmed and ▶ asks instead of sending', () => {
     localStorage.setItem(CAST_TARGET_KEY, JSON.stringify({ mode: 'transfer', targetIds: ['piano-tablet'] }));
-    const piano = { id: 'piano-tablet', name: 'Piano Tablet', type: 'android-tablet', content_control: { provider: 'daylight-android' } };
+    const piano = { id: 'piano-tablet', name: 'Piano Tablet', type: 'android-tablet', content_control: { provider: 'dayside-android' } };
     const FILM = { id: 'plex:1', type: 'movie' };
     function Where() {
       const { unconfirmed } = useCastTarget();
@@ -159,7 +159,7 @@ describe('CastTargetProvider', () => {
 
   it('when the app-screen list cannot be read, a restored aim is kept (the config is unknowable)', () => {
     localStorage.setItem(CAST_TARGET_KEY, JSON.stringify({ mode: 'transfer', targetIds: ['piano-tablet'] }));
-    const piano = { id: 'piano-tablet', name: 'Piano Tablet', type: 'android-tablet', content_control: { provider: 'daylight-android' } };
+    const piano = { id: 'piano-tablet', name: 'Piano Tablet', type: 'android-tablet', content_control: { provider: 'dayside-android' } };
     function Where() {
       const { destinationFor } = usePlayDestination();
       return <span data-testid="where">{destinationFor({ id: 'plex:1', type: 'movie' }).source}</span>;

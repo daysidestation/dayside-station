@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Pull headset-hub/devices.yml from the DaylightStation server once.
+# Pull headset-hub/devices.yml from the DaysideStation server once.
 # The server hosts the canonical Dropbox-synced copy; this script
 # mirrors any change made on the Mac (via Dropbox -> homeserver)
 # onto the hub's working file. headset-hub.sh's refresh_loop picks

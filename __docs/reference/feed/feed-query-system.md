@@ -21,7 +21,7 @@ data/users/{username}/config/
 └── queries/       ← User-scoped feed source configs (personal)
 ```
 
-Only `queries/` directories are consumed by the feed system. The sibling directories serve other DaylightStation subsystems (content domain's `ListAdapter`).
+Only `queries/` directories are consumed by the feed system. The sibling directories serve other DaysideStation subsystems (content domain's `ListAdapter`).
 
 ### Household vs User Queries
 

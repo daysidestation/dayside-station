@@ -33,9 +33,9 @@ vi.mock("../context/FitnessContext.jsx", () => ({
 
 // Image/URL helpers — return the input so <img src> stays simple.
 vi.mock('@/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(),
-  DaylightMediaPath: (p) => p,
-  DaylightImagePath: (p) => `/api/v1/static/img/${p}`,
+  DaysideAPI: vi.fn(),
+  DaysideMediaPath: (p) => p,
+  DaysideImagePath: (p) => `/api/v1/static/img/${p}`,
   ContentDisplayUrl: (id) => `display:${id}`,
   normalizeImageUrl: (u) => u || ''
 }));
@@ -52,7 +52,7 @@ vi.mock("../identity/useIdentity.js", () => ({
   useIdentity: () => ({ registerUnlock, clearUnlock, unlockState, unlockedUser: null, activeLock: null }),
 }));
 
-import { DaylightAPI } from '@/lib/api.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
 import FitnessShow from "./FitnessShow.jsx";
 
 // ── fixtures ──────────────────────────────────────────────────────────────
@@ -139,7 +139,7 @@ let onPlay;
 
 async function renderShow(response, ctx) {
   mockCtx = ctx;
-  DaylightAPI.mockResolvedValue(response);
+  DaysideAPI.mockResolvedValue(response);
   const utils = render(
     <FitnessShow
       showId="plex:9000"
@@ -201,7 +201,7 @@ describe('FitnessShow — governed-show unlock affordance', () => {
 
     // Navigate to a DIFFERENT governed show on the same (keyless) instance.
     const SHOW_B = { ...GOVERNED_SHOW, info: { ...GOVERNED_SHOW.info, title: 'Other Governed Show' } };
-    DaylightAPI.mockResolvedValue(SHOW_B);
+    DaysideAPI.mockResolvedValue(SHOW_B);
     await act(async () => {
       utils.rerender(
         <FitnessShow showId="plex:9001" setFitnessPlayQueue={setFitnessPlayQueue} onPlay={onPlay} onBack={() => {}} />
@@ -300,7 +300,7 @@ describe('FitnessShow — season selection authority', () => {
 
     // Simulate refreshed progress where Beta completes and Gamma becomes the
     // automatic next target. Explicit Alpha must still remain selected.
-    DaylightAPI.mockResolvedValue(MULTI_SEASON_REFRESH);
+    DaysideAPI.mockResolvedValue(MULTI_SEASON_REFRESH);
     mockCtx = MULTI_SEASON_CTX(1);
     await act(async () => {
       rerender(
@@ -313,7 +313,7 @@ describe('FitnessShow — season selection authority', () => {
       );
     });
     // Count show-data fetches only — the episode-history lookup is a separate call.
-    const playableCalls = () => DaylightAPI.mock.calls.filter(([url]) => String(url).includes('/playable'));
+    const playableCalls = () => DaysideAPI.mock.calls.filter(([url]) => String(url).includes('/playable'));
     await waitFor(() => expect(playableCalls()).toHaveLength(2));
     await waitFor(() => expect(seasonButton('Alpha')?.className).toContain('active'));
     expect(seasonButton('Gamma')?.className).not.toContain('active');

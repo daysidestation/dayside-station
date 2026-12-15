@@ -101,16 +101,16 @@ const apiHandler = vi.fn((path) => {
 });
 
 vi.mock('@/lib/api.mjs', () => ({
-  DaylightAPI: (path) => apiHandler(path),
-  DaylightAPIText: async () => '',
-  DaylightMediaPath: (p) => `https://kiosk.test/${String(p).replace(/^\/|\/$/g, '')}`,
-  DaylightImagePath: (k) => `https://kiosk.test/api/v1/static/img/${k}`,
-  DaylightStatusCheck: async () => 200,
-  DaylightHostPath: () => 'https://kiosk.test',
+  DaysideAPI: (path) => apiHandler(path),
+  DaysideAPIText: async () => '',
+  DaysideMediaPath: (p) => `https://kiosk.test/${String(p).replace(/^\/|\/$/g, '')}`,
+  DaysideImagePath: (k) => `https://kiosk.test/api/v1/static/img/${k}`,
+  DaysideStatusCheck: async () => 200,
+  DaysideHostPath: () => 'https://kiosk.test',
   ContentDisplayUrl: () => '',
   normalizeImageUrl: (u) => u,
-  DaylightWebsocketSubscribe: () => () => {},
-  DaylightWebsocketUnsubscribe: () => () => {}
+  DaysideWebsocketSubscribe: () => () => {},
+  DaysideWebsocketUnsubscribe: () => () => {}
 }));
 
 const logsFor = (bucket, event) =>
@@ -212,7 +212,7 @@ describe('ExerciseDetail — instructions', () => {
 });
 
 describe('ExerciseDetail — media', () => {
-  it('shows the GIF through DaylightMediaPath, with no video toggle when there is no MP4', async () => {
+  it('shows the GIF through DaysideMediaPath, with no video toggle when there is no MP4', async () => {
     const view = await open('archer-push-up');
     expect(view.getByTestId('exercise-detail-gif').getAttribute('src'))
       .toBe('https://kiosk.test/media/library/exercise/assets/archer.gif');

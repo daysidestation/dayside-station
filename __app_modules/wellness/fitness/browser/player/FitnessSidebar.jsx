@@ -9,7 +9,7 @@ import SidebarMenuScrim from "./SidebarMenuScrim.jsx";
 import FitnessVoiceMemo from "./panels/FitnessVoiceMemo.jsx";
 import FitnessMusicPlayer from "./panels/FitnessMusicPlayer.jsx";
 import FitnessGovernance from "./panels/FitnessGovernance.jsx";
-import { DaylightAPI } from '@/lib/api.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
 import { buildEndSessionRequest } from "./endSessionRequest.js";
 import { buildGuestCandidates } from "../lib/guestOptionsBuilder.js";
 import "./FitnessSidebar.scss";
@@ -65,7 +65,7 @@ const FitnessSidebar = forwardRef(({ playerRef, videoVolume, onReloadVideo, relo
     // below is a finalize backstop that also triggers the time-lapse recap.
     try { requestEndSession?.(); } catch (_) { /* live-end best effort */ }
     try {
-      await DaylightAPI(req.path, req.body, req.method);
+      await DaysideAPI(req.path, req.body, req.method);
     } catch (err) {
       setEndSessionError(err?.message || 'Failed to end session');
     } finally {

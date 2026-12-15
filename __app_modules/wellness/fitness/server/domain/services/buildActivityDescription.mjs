@@ -2,7 +2,7 @@
  * buildActivityDescription
  *
  * Pure domain policy that builds an activity name and description from a
- * DaylightStation fitness session. Provider-agnostic in shape: the caller
+ * DaysideStation fitness session. Provider-agnostic in shape: the caller
  * passes the current activity (`{ name, description }`) so the same logic
  * serves any fitness activity provider; Strava is merely the current consumer.
  *
@@ -73,7 +73,7 @@ export function buildActivityDescription(session, currentActivity = {}, warmupCo
     }
   }
 
-  // Skip title if already enriched with a DaylightStation-style name
+  // Skip title if already enriched with a DaysideStation-style name
   if (name && currentActivity.name && currentActivity.name.includes('\u2014')) {
     name = null;
   }

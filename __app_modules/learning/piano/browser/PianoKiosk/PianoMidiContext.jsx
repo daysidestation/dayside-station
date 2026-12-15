@@ -9,7 +9,7 @@ const PianoMidiContext = createContext(null);
  * studio and chrome all share one note-in stream + output sender.
  *
  * Note-IN is ADAPTIVE, bridge-first with a Web-MIDI fallback:
- *  - KIOSK (piano tablet): the DaylightStation Android app's midi-bridge is the
+ *  - KIOSK (piano tablet): the DaysideStation Android app's midi-bridge is the
  *    sole BLE-MIDI reader, and notes reach the page through its piano page
  *    bridge. Web MIDI input stays OFF (acquireInput:false) — a second Web MIDI
  *    input subscription would fight the app for the one BLE connection, causing

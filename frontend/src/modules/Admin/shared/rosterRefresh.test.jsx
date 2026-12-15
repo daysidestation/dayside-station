@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => vi.fn());
-vi.mock('../../../lib/api.mjs', () => ({ DaylightAPI: api }));
+vi.mock('../../../lib/api.mjs', () => ({ DaysideAPI: api }));
 
 import MembersIndex from '../Household/MembersIndex.jsx';
 import SchedulerIndex from '../Scheduler/SchedulerIndex.jsx';

@@ -102,7 +102,7 @@ export function createEmulatorRuntime({configService,rootLogger,eventBus,haGatew
       secret = randomBytes(32);
     } else {
       // Derived, so the auth secret itself never signs anything but sessions.
-      secret = createHash('sha256').update(`daylight-emulator-rom-tickets:${secret}`).digest();
+      secret = createHash('sha256').update(`dayside-emulator-rom-tickets:${secret}`).digest();
     }
     const romTickets = createRomTickets({ sign: (text) => createHmac('sha256', secret).update(text).digest('base64url') });
 

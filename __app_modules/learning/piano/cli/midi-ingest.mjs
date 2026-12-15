@@ -71,7 +71,7 @@ const opt = (name, def) => {
 };
 const WRITE = flag('write');
 const LIMIT = Number(opt('limit', 0)) || 0;
-const SRC = path.resolve(opt('src', path.join(process.env.DAYLIGHT_BASE_PATH || '', 'media/midi')));
+const SRC = path.resolve(opt('src', path.join(process.env.DAYSIDE_BASE_PATH || '', 'media/midi')));
 const OUT = path.resolve(opt('out', path.join(SRC, 'loops')));
 
 // ---- helpers ----
@@ -126,7 +126,7 @@ function canonicalBytes(member) {
 
 // ---- walk source ----
 if (!SRC || !existsSync(SRC)) {
-  console.error(`Source MIDI dir not found: ${SRC}\nSet DAYLIGHT_BASE_PATH or pass --src=PATH`);
+  console.error(`Source MIDI dir not found: ${SRC}\nSet DAYSIDE_BASE_PATH or pass --src=PATH`);
   process.exit(1);
 }
 console.log(`Source: ${SRC}`);

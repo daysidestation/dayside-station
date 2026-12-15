@@ -12,7 +12,7 @@ describe('opaque local-file Express delivery', () => {
   let app;
 
   beforeAll(() => {
-    directory = fs.mkdtempSync(path.join(os.tmpdir(), 'daylight-send-file-'));
+    directory = fs.mkdtempSync(path.join(os.tmpdir(), 'dayside-send-file-'));
     const filePath = path.join(directory, 'sample.txt');
     fs.writeFileSync(filePath, '0123456789');
     resource = createLocalFileResource(filePath, { mimeType: 'text/plain' });

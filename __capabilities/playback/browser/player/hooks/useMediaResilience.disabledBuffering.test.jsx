@@ -7,13 +7,13 @@ import { renderHook, act } from '@testing-library/react';
 // overlay must not show a buffering spinner nor report
 // playback.stall_threshold_exceeded (office-tv 2026-12-09 08:01:36).
 
-const api = vi.hoisted(() => ({ DaylightAPI: vi.fn() }));
+const api = vi.hoisted(() => ({ DaysideAPI: vi.fn() }));
 vi.mock('../../../../../frontend/src/lib/api.mjs', () => api);
 
 import { useMediaResilience } from './useMediaResilience.js';
 import { makeFakeEl } from './__testHelpers/fakeMediaEl.js';
 
-beforeEach(() => { vi.useFakeTimers(); api.DaylightAPI.mockResolvedValue({}); });
+beforeEach(() => { vi.useFakeTimers(); api.DaysideAPI.mockResolvedValue({}); });
 afterEach(() => { vi.useRealTimers(); });
 
 const args = (el, disabled) => ({

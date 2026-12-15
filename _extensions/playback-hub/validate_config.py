@@ -154,13 +154,13 @@ def main(yml_path):
         else:
             fail(f"scheduled[{i}] days must be string or list")
 
-    # daylight_station block validation (optional but if present must have base_url)
-    ds = doc.get("daylight_station")
+    # dayside_station block validation (optional but if present must have base_url)
+    ds = doc.get("dayside_station")
     if ds is not None:
         if not isinstance(ds, dict):
-            fail("daylight_station must be a mapping")
+            fail("dayside_station must be a mapping")
         if not ds.get("base_url"):
-            fail("daylight_station.base_url is required when daylight_station block is present")
+            fail("dayside_station.base_url is required when dayside_station block is present")
 
     json.dump(doc, sys.stdout)
 

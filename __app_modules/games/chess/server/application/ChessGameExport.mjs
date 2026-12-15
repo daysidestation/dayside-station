@@ -33,7 +33,7 @@ export function toPgn(record, review) {
 
   const headers = [
     tag('Event', 'Piano Chess'),
-    tag('Site', 'DaylightStation'),
+    tag('Site', 'DaysideStation'),
     tag('Date', String(record.played_on || '????.??.??').replace(/-/g, '.')),
     tag('Round', '-'),
     tag('White', playerIsWhite ? record.user_id : opponent.name),

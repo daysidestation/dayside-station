@@ -20,7 +20,7 @@ export class HttpEinkDataSourceGateway extends IEinkDataSourceGateway {
     });
     const results = await Promise.allSettled(entries.map(async ([key, config]) => {
       const absolute = config.source.startsWith('http');
-      if (!absolute && !this.#baseUrl) throw new Error(`relative data source "${config.source}" needs a baseUrl (unset household daylightHost)`);
+      if (!absolute && !this.#baseUrl) throw new Error(`relative data source "${config.source}" needs a baseUrl (unset household daysideHost)`);
       const url = absolute ? config.source : `${this.#baseUrl}${config.source}`;
       if (typeof this.#fetch !== 'function') throw new Error('EInk data source gateway requires fetch');
       const response = await this.#fetch(url);

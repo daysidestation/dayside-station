@@ -37,7 +37,7 @@ const noLog = { debug() {}, info() {}, warn() {}, error() {} };
 const pair = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
 
 const policy = () => ({
-  schema: 'daylight.state-gates-policy/v1', policy_revision: 9,
+  schema: 'dayside.state-gates-policy/v1', policy_revision: 9,
   publishers: { school: { description: 'School' }, approvals: { description: 'Parent approvals' } },
   subject_sets: {},
   claim_types: {
@@ -150,7 +150,7 @@ const piano = async () => {
   const { items } = await gates.administrationOperations.getCurrentEntitlements(HOME, { capabilityId: 'piano.games' });
   return items.find((item) => item.subject?.id === 'user_3' && item.period?.id === SCHOOL_DAY.id);
 };
-const ask = () => request(http).post('/approvals/requests').set('X-Daylight-Device', 'fleet:piano')
+const ask = () => request(http).post('/approvals/requests').set('X-Dayside-Device', 'fleet:piano')
   .send({ type: 'piano.extra-game-time', subjectId: 'user_3', item: { contentId: 'piano-game:skyline', label: 'Skyline' } });
 const APPROVE_15 = { decision: 'approve', terms: { minutes: 15 }, message: null };
 
@@ -212,10 +212,10 @@ describe('approvals end to end', () => {
   it('answers the kiosk with codes it can show', async () => {
     expect((await ask()).status).toBe(201);
     expect((await ask()).body).toEqual({ ok: false, code: 'ALREADY_OPEN' });
-    const stranger = await request(http).post('/approvals/requests').set('X-Daylight-Device', 'fleet:phone2')
+    const stranger = await request(http).post('/approvals/requests').set('X-Dayside-Device', 'fleet:phone2')
       .send({ type: 'piano.extra-game-time', subjectId: 'user_3' });
     expect(stranger.status).toBe(403);
-    expect((await request(http).post('/approvals/requests').set('X-Daylight-Device', 'fleet:piano').send({ type: 'nope', subjectId: 'user_3' })).status).toBe(404);
+    expect((await request(http).post('/approvals/requests').set('X-Dayside-Device', 'fleet:piano').send({ type: 'nope', subjectId: 'user_3' })).status).toBe(404);
     expect((await request(http).post('/approvals/requests').send({ type: 'piano.extra-game-time', subjectId: 'user_3' })).status).toBe(400);
     expect((await request(http).get('/approvals/requests/apr-ffffffffffffffff')).status).toBe(404);
   });

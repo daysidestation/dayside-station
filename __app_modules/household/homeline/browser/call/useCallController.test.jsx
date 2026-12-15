@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   signaling: { send: vi.fn(() => true), restartIce: vi.fn(), rebuild: vi.fn() },
   health: { audio: false, video: false, verified: false },
 }));
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: mocks.api }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: mocks.api }));
 vi.mock("../../../../../frontend/src/lib/logging/Logger.js", () => ({ default: () => ({
   child: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
 }) }));

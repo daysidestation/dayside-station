@@ -5,7 +5,7 @@ import { FollowUpTray } from "./FollowUpTray.jsx";
 import { resetApiResourceCache } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 
 const api = vi.fn();
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: (...args) => api(...args) }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...args) => api(...args) }));
 
 const question = { id: 'q1', version: 1, status: 'open', question: 'Which fish?', entryNames: {},
   choices: [{ id: '0', label: 'Cod', repair: { updates: [], createGroups: [] } }] };

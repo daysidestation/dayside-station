@@ -22,7 +22,7 @@ session instead of a fingerprint.
   `node __app_modules/money/economy/cli/market.cli.mjs validate` → `"valid": true`.
 - The migration plan has no differences:
   `node __app_modules/money/economy/cli/market.cli.mjs plan` → every child `ok`
-  (exit 0). It reads `$DAYLIGHT_BASE_PATH/data` and writes nothing.
+  (exit 0). It reads `$DAYSIDE_BASE_PATH/data` and writes nothing.
 
 ## 1. Apply the migration (on the running server)
 

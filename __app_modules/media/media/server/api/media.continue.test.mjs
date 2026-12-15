@@ -115,11 +115,11 @@ describe('GET /media/household/continue', () => {
     const at = (device) => [heard[0], P('plex:902', { playhead: 900, lastPlayed: '2026-11-26 09:00:00', listenedSec: 880, lastDevice: device })];
     const { app } = makeApp({ records: at('fleet:office-tv'), screenPlaces: async () => places,
       nowPlaying: [{ deviceId: 'fleet:office-tv', contentId: 'plex:902', state: 'paused' }] });
-    const res = await request(app).get('/api/v1/media/household/continue').set('X-Daylight-Device', 'fleet:phone').expect(200);
+    const res = await request(app).get('/api/v1/media/household/continue').set('X-Dayside-Device', 'fleet:phone').expect(200);
     expect(res.body.items[0].device).toEqual({ id: 'fleet:office-tv', name: 'Office Screen', shortName: 'Office', preposition: 'in' });
     expect(res.body.items[0].deviceState).toBe('paused');
     const mine = await request(makeApp({ records: at('fleet:phone'), screenPlaces: async () => places }).app)
-      .get('/api/v1/media/household/continue').set('X-Daylight-Device', 'fleet:phone').expect(200);
+      .get('/api/v1/media/household/continue').set('X-Dayside-Device', 'fleet:phone').expect(200);
     expect(mine.body.items[0]).not.toHaveProperty('device');
   });
   it('one row per book, showing the current part, with the answer\'s fields', async () => {

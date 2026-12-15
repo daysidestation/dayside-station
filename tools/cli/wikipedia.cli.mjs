@@ -3,7 +3,7 @@
 /**
  * Wikipedia CLI - query the self-hosted Wikipedia service via the app API
  *
- * Talks to DaylightStation's /api/v1/wikipedia proxy — the server resolves
+ * Talks to DaysideStation's /api/v1/wikipedia proxy — the server resolves
  * where the wikipedia container actually lives (services.yml), so no host,
  * port, or data-path knowledge is needed here.
  *
@@ -20,7 +20,7 @@
  *   --json                  Output as JSON
  *   --limit <n>             Max search results (default: 10)
  *   --chars <n>             Truncate article text to n characters (default: 4000; 0 = full)
- *   --base-url <url>        App base URL (default: $DAYLIGHT_BASE_URL or http://localhost:3111)
+ *   --base-url <url>        App base URL (default: $DAYSIDE_BASE_URL or http://localhost:3111)
  *
  * Examples:
  *   node tools/cli/wikipedia.cli.mjs search "Isaac Newton"
@@ -56,7 +56,7 @@ for (let i = 0; i < args.length; i++) {
 const command = positional[0];
 const commandArgs = positional.slice(1);
 
-const BASE = (flags.baseUrl || process.env.DAYLIGHT_BASE_URL || 'http://localhost:3111').replace(/\/$/, '');
+const BASE = (flags.baseUrl || process.env.DAYSIDE_BASE_URL || 'http://localhost:3111').replace(/\/$/, '');
 const API = `${BASE}/api/v1/wikipedia`;
 
 function usage() {
@@ -72,7 +72,7 @@ Options:
   --json             Output as JSON
   --limit <n>        Max search results (default: 10)
   --chars <n>        Truncate article text (default: 4000; 0 = full)
-  --base-url <url>   App base URL (default: $DAYLIGHT_BASE_URL or http://localhost:3111)`);
+  --base-url <url>   App base URL (default: $DAYSIDE_BASE_URL or http://localhost:3111)`);
 }
 
 // ============================================================================

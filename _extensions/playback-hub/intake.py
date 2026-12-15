@@ -51,7 +51,7 @@ def read_entries(doc):
             "name": str(raw.get("name") or iid),
             "mac": mac,
             "controller": ctrl,
-            "sink": "daylight-intake." + iid,
+            "sink": "dayside-intake." + iid,
             "device_path": "/org/bluez/%s/dev_%s" % (ctrl, mac.replace(":", "_")),
         })
     return out
@@ -169,7 +169,7 @@ def ensure_sink(entry, run=_run, spawn=subprocess.Popen):
     if rc != 0 or (entry["sink"] + ":playback_FL") in out:
         return None
     return spawn(["pw-loopback", "-m", "[FL FR]",
-           "--capture-props=media.class=Audio/Sink node.name=%s node.description=Daylight-Intake-%s audio.position=[FL,FR]"
+           "--capture-props=media.class=Audio/Sink node.name=%s node.description=Dayside-Intake-%s audio.position=[FL,FR]"
            % (entry["sink"], entry["id"]),
            "--playback-props=node.name=%s-out node.autoconnect=false node.passive=true" % entry["sink"]],
           env={**os.environ, **PW_ENV}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

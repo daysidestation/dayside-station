@@ -13,7 +13,7 @@ import { Loggly } from 'winston-loggly-bulk';
  * @param {Object} options
  * @param {string} options.token - Loggly customer token (required)
  * @param {string} options.subdomain - Loggly subdomain (required)
- * @param {string[]} options.tags - Tags to apply to all events (default: ['daylight'])
+ * @param {string[]} options.tags - Tags to apply to all events (default: ['dayside'])
  * @param {number} options.bufferSize - Events to buffer before sending (default: 50)
  * @returns {Object} Transport object
  */
@@ -21,7 +21,7 @@ export function createLogglyTransport(options = {}) {
   const {
     token,
     subdomain,
-    tags = ['daylight'],
+    tags = ['dayside'],
     bufferSize = 50,
     acceptEvent = () => true,
   } = options;

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { getChildLogger } from '../../../../frontend/src/lib/logging/singleton.js';
-import { DaylightAPI } from '../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
 
 const ON_OPEN_DEBOUNCE_MS = 5 * 60 * 1000; // 5 minutes
 const CONFIG_RETRY_DELAYS = [2000, 5000, 10000]; // retry after 2s, 5s, 10s
@@ -35,7 +35,7 @@ export function usePianoConfig() {
 
     const fetchGamesConfig = async (attempt = 0) => {
       try {
-        const pianoAppConfig = await DaylightAPI('api/v1/admin/apps/piano/config');
+        const pianoAppConfig = await DaysideAPI('api/v1/admin/apps/piano/config');
         const gamesC = pianoAppConfig?.parsed?.games ?? null;
         if (!cancelled) {
           setGamesConfig(gamesC); setAppConfig(pianoAppConfig?.parsed ?? null);
@@ -55,7 +55,7 @@ export function usePianoConfig() {
 
     const initPiano = async () => {
       try {
-        const devicesConfig = await DaylightAPI('api/v1/device/config');
+        const devicesConfig = await DaysideAPI('api/v1/device/config');
         const pianoConfig = devicesConfig?.devices?.['office-tv']?.modules?.['piano-visualizer'] ?? {};
         pianoConfigRef.current = pianoConfig;
         if (!cancelled) setDeviceConfig(pianoConfig);
@@ -71,7 +71,7 @@ export function usePianoConfig() {
             });
           } else {
             lastOnOpenTime = now;
-            DaylightAPI(`/api/v1/home/ha/script/${pianoConfig.on_open}`, {}, 'POST')
+            DaysideAPI(`/api/v1/home/ha/script/${pianoConfig.on_open}`, {}, 'POST')
               .then(() => logger.debug('ha.on-open-executed', { scriptId: pianoConfig.on_open }))
               .catch(err => logger.warn('ha.on-open-failed', { error: err.message }));
           }
@@ -88,7 +88,7 @@ export function usePianoConfig() {
       cancelled = true;
       const config = pianoConfigRef.current;
       if (config?.on_close) {
-        DaylightAPI(`/api/v1/home/ha/script/${config.on_close}`, {}, 'POST')
+        DaysideAPI(`/api/v1/home/ha/script/${config.on_close}`, {}, 'POST')
           .catch(err => logger.warn('ha.on-close-failed', { error: err.message }));
       }
     };

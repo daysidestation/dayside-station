@@ -30,7 +30,7 @@ vi.mock('../../../lib/hooks/useApiResource.js', () => ({
 vi.mock('./useReviewClips.js', () => ({ useReviewClips: () => {} }));
 // The review's playback decision asks Plex for metadata on its own; these tests count the page's own requests.
 vi.mock('./useReviewPlayback.js', () => ({ useReviewPlayback: () => ({ mode: 'transcode', reason: 'browser-cannot-play', startSeconds: null, fallBack: () => {} }) }));
-vi.mock('../../../lib/api.mjs', () => ({ DaylightAPI: async (path, body, method) => {
+vi.mock('../../../lib/api.mjs', () => ({ DaysideAPI: async (path, body, method) => {
   calls.push({ path, body, method });
   const fail = failNext && failNext(path, method);
   if (fail) throw (fail instanceof Error ? fail : new Error('nope'));

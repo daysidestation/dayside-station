@@ -12,7 +12,7 @@ vi.mock("./medical/MedicalView.jsx", () => ({ MedicalView: () => <div>MedicalStu
 vi.mock("./auditor/AuditorPage.jsx", () => ({ AuditorPage: () => <div>AuditorStub</div> }));
 vi.mock("./CoachChat/index.jsx", () => ({ default: () => <div>CoachStub</div> }));
 vi.mock("./ChatOverlay/index.jsx", () => ({ ChatOverlay: () => null }));
-vi.mock("../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: vi.fn(async () => ({ userId: 'health-fixture' })) }));
+vi.mock("../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: vi.fn(async () => ({ userId: 'health-fixture' })) }));
 
 import HealthApp from "./HealthApp.jsx";
 

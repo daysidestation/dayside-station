@@ -12,9 +12,9 @@
  */
 
 import { useState, useCallback, useRef, useMemo, useEffect } from 'react';
-import { getDaylightLogger } from '@/lib/logging/singleton.js';
+import { getDaysideLogger } from '@/lib/logging/singleton.js';
 
-const logger = getDaylightLogger({ context: { component: 'useZoomState' } });
+const logger = getDaysideLogger({ context: { component: 'useZoomState' } });
 
 /**
  * Build array of 10 evenly-spaced positions within a range

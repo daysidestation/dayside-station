@@ -8,7 +8,7 @@ import {
 import { IconDeviceFloppy, IconAlertCircle } from '@tabler/icons-react';
 import { useApiResource } from "../../../../../../frontend/src/lib/hooks/useApiResource.js";
 import { ErrorState } from '../../../../../../frontend/src/lib/ui/states.jsx';
-import { DaylightAPI } from "../../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../../frontend/src/lib/api.mjs";
 
 const DEFAULT_GOALS = { weight: {}, nutrition: {} };
 const DEFAULT_PROGRAM = { program: null };
@@ -49,7 +49,7 @@ function DocumentDraft({ path, initial, Form }) {
     setSaving(true);
     setError(null);
     try {
-      await DaylightAPI(path, { parsed: next }, 'PUT');
+      await DaysideAPI(path, { parsed: next }, 'PUT');
       setSaved(next);
       // A clear proposes a different document. Only replace the live draft
       // if the operator has made no further edits since sending it.

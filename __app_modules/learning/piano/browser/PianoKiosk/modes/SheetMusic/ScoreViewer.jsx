@@ -1,6 +1,6 @@
 import { useMemo, useState, useEffect, useCallback } from 'react';
 import getLogger from '../../../../../../../frontend/src/lib/logging/Logger.js';
-import { DaylightAPI } from '../../../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../../../frontend/src/lib/api.mjs';
 import { usePianoBreadcrumb } from '../../PianoBreadcrumbContext.jsx';
 import PianoEmpty from '../../PianoEmpty.jsx';
 import { SkeletonStage } from '../../Skeleton.jsx';
@@ -37,8 +37,8 @@ export default function ScoreViewer({ score }) {
         // Info (title + cover) and pages resolve in parallel; a missing info is not
         // fatal (the list may still have pages), so info failures degrade to null.
         const [info, list] = await Promise.all([
-          DaylightAPI(`api/v1/info/plex/${id}`).catch(() => null),
-          DaylightAPI(`api/v1/list/plex/${id}`).catch(() => null),
+          DaysideAPI(`api/v1/info/plex/${id}`).catch(() => null),
+          DaysideAPI(`api/v1/list/plex/${id}`).catch(() => null),
         ]);
         if (cancelled) return;
         if (!info && !list) throw new Error('both info and list failed');

@@ -1,7 +1,7 @@
 // __backend/src/4_api/middleware/tokenResolver.mjs
 import { verifyToken } from '#system/auth/jwt.mjs';
 
-export const SESSION_COOKIE = 'daylight_session';
+export const SESSION_COOKIE = 'dayside_session';
 
 /**
  * One cookie, read without a parser. `cookie-parser` is a dependency but is

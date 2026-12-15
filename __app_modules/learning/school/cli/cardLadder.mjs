@@ -57,7 +57,7 @@ enroll-plan reads GET <base-url>/lifecycle/assignments/<learner> and writes a
 plan for 'school ops assign' with the card-ladder program appended (or
 replacing that learner's existing card-ladder program). The tile title
 defaults to the lexicon's program.title.
-trace reads $DAYLIGHT_LOGSTORE (default ${DEFAULT_LOGSTORE}) for that
+trace reads $DAYSIDE_LOGSTORE (default ${DEFAULT_LOGSTORE}) for that
 learner's school.card-ladder.* events and prints a timeline: one header line
 per sitting trace, one line per item (time, kind, word, task/layout,
 response, correct/score, ms), transitions and stalls called out, and the
@@ -89,7 +89,7 @@ function option(argv, name) {
 }
 
 function roots(argv, env = process.env) {
-  const base = env.DAYLIGHT_BASE_PATH || '/usr/src/app';
+  const base = env.DAYSIDE_BASE_PATH || '/usr/src/app';
   const dataDir = path.resolve(option(argv, '--data-dir') ?? path.join(base, 'data'));
   const mediaDir = path.resolve(option(argv, '--media-dir') ?? path.join(base, 'media'));
   const sourceRoot = path.resolve(dataDir, option(argv, '--source-root') ?? 'content/school/learning-catalog/documents');

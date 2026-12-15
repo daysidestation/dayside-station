@@ -19,8 +19,8 @@ const args = Object.fromEntries(
 const USER_ID = args.user || 'grannie';
 const DURATION_S = parseInt(args.duration || '120', 10);
 const RESTING_HR = parseInt(args.resting || '72', 10);
-const HOST = args.host || process.env.DAYLIGHT_HOST || 'localhost';
-const PORT = args.port || process.env.DAYLIGHT_PORT || '3111';
+const HOST = args.host || process.env.DAYSIDE_HOST || 'localhost';
+const PORT = args.port || process.env.DAYSIDE_PORT || '3111';
 
 const protocol = PORT === '443' ? 'wss' : 'ws';
 const wsUrl = `${protocol}://${HOST}:${PORT}/ws`;

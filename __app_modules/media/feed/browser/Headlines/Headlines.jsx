@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useSearchParams } from 'react-router-dom';
 import { showFeedToast } from '../feedToasts.jsx';
 import { SourcePanel } from "./SourcePanel.jsx";
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { useRefreshableRead } from "../../../../../frontend/src/lib/hooks/useRefreshableRead.js";
 import { useRetryRegion } from "../../../../../frontend/src/lib/ui/useRetryRegion.js";
 import { useFeedWorkspace } from "../FeedWorkspaceContext.jsx";
@@ -32,7 +32,7 @@ export default function Headlines({ pageId }) {
     const { pageId } = edition;
     setReadState({ edition, loading: true, error: null });
     try {
-      const result = await DaylightAPI(`/api/v1/feed/headlines?page=${encodeURIComponent(pageId || '')}`, {}, 'GET', { signal });
+      const result = await DaysideAPI(`/api/v1/feed/headlines?page=${encodeURIComponent(pageId || '')}`, {}, 'GET', { signal });
       if (!isCurrent()) return;
       const sources = Object.fromEntries(Object.entries(result.sources || {}).map(([id, source]) => [id, { ...source, items: applyPendingMutations(source.items || []) }]));
       const briefing = (result.briefing || []).map(story => {
@@ -74,7 +74,7 @@ export default function Headlines({ pageId }) {
     setFailedHarvest(null);
     clearPartialHarvest(pageId);
     try {
-      const result = await DaylightAPI(`/api/v1/feed/headlines/harvest?page=${encodeURIComponent(pageId || '')}`, {}, 'POST');
+      const result = await DaysideAPI(`/api/v1/feed/headlines/harvest?page=${encodeURIComponent(pageId || '')}`, {}, 'POST');
       const errors = Number(result?.errors);
       const harvested = Number(result?.harvested);
       if (Number.isInteger(errors) && errors > 0) {

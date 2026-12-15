@@ -2,7 +2,7 @@ import { useRefreshableRead } from '../../../../frontend/src/lib/hooks/useRefres
 import { browserPreference } from '../../../../frontend/src/lib/browserPreference.js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { showFeedToast } from './feedToasts.jsx';
-import { DaylightAPI } from "../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../frontend/src/lib/api.mjs";
 import getLogger from "../../../../frontend/src/lib/logging/Logger.js";
 import { createBrowserMutationQueue } from "../../../../frontend/src/lib/browserMutationQueue.js";
 import { feedQueueOwner } from "./offline/feedOfflineStore.js";
@@ -128,7 +128,7 @@ export function FeedWorkspaceProvider({ children, owner = feedQueueOwner() }) {
   const readSummary = useCallback(async (isCurrent, signal) => {
     const owner = feedQueueOwner();
     try {
-      const value = await DaylightAPI('/api/v1/feed/items/state/summary', {}, 'GET', { signal });
+      const value = await DaysideAPI('/api/v1/feed/items/state/summary', {}, 'GET', { signal });
       if (isCurrent() && owner === feedQueueOwner()) setSummary(value);
     } catch (error) {
       if (isCurrent()) log.warn('feed.state.summary_failed', { error: error.message });
@@ -176,7 +176,7 @@ export function FeedWorkspaceProvider({ children, owner = feedQueueOwner() }) {
       if (!isCurrent()) return null;
       const visitsAtRead = new Map(localVisits.current);
       const pendingAtRead = pendingPositions(owner);
-      const workspace = await DaylightAPI('/api/v1/feed/workspace');
+      const workspace = await DaysideAPI('/api/v1/feed/workspace');
       if (!isCurrent()) return workspace;
 
       if (workspace?.preferencesStored) {
@@ -199,7 +199,7 @@ export function FeedWorkspaceProvider({ children, owner = feedQueueOwner() }) {
         // in order, so a partial edit cannot prevent the initial full save.
         setWorkspaceReady(true);
         try {
-          const result = await DaylightAPI(READING_PREFERENCES_PATH, localBeforeRead, 'PATCH');
+          const result = await DaysideAPI(READING_PREFERENCES_PATH, localBeforeRead, 'PATCH');
           if (isCurrent()) acceptReadingPreferences(result?.preferences, revision);
         } catch (error) {
           log.warn('feed.preferences.migration_failed', { error: error.message });
@@ -238,7 +238,7 @@ export function FeedWorkspaceProvider({ children, owner = feedQueueOwner() }) {
     activeReplayOwner.current = owner;
     try {
       const completed = await itemMutations.flush(owner, operation =>
-        DaylightAPI('/api/v1/feed/items/state', { itemIds: operation.itemIds, action: operation.action }, 'PATCH'), {
+        DaysideAPI('/api/v1/feed/items/state', { itemIds: operation.itemIds, action: operation.action }, 'PATCH'), {
         onDequeue: publishPending,
         onError(error, operation) {
           if (!isNetworkFailure(error)) log.warn('feed.offline_replay.failed', { operationId: operation?.id, error: error.message });
@@ -282,7 +282,7 @@ export function FeedWorkspaceProvider({ children, owner = feedQueueOwner() }) {
     publishReadingPreferences({ ...readingPreferencesRef.current, [key]: value });
     enqueueWorkspaceTask(owner, async () => {
       if (owner !== feedQueueOwner()) return;
-      const result = await DaylightAPI(READING_PREFERENCES_PATH, { [key]: value }, 'PATCH');
+      const result = await DaysideAPI(READING_PREFERENCES_PATH, { [key]: value }, 'PATCH');
       if (preferenceView.current === view && owner === feedQueueOwner()) {
         acceptReadingPreferences(result?.preferences, revision, [key]);
       }
@@ -303,7 +303,7 @@ export function FeedWorkspaceProvider({ children, owner = feedQueueOwner() }) {
     return enqueueWorkspaceTask(owner, async () => {
       try {
         if (owner !== feedQueueOwner()) return;
-        const result = await DaylightAPI(`/api/v1/feed/workspace/sources/${encodeURIComponent(sourceKey)}`, { level }, 'PUT');
+        const result = await DaysideAPI(`/api/v1/feed/workspace/sources/${encodeURIComponent(sourceKey)}`, { level }, 'PUT');
         const confirmed = result.sourcePreferences || {};
         if (currentView()) confirmedSources.current = { owner, levels: confirmed };
         if (currentEdit()) showFeedToast({ title: 'Feed preference saved', message: level === 'mute' ? `${sourceKey} will be hidden from For you.` : level === 'normal' ? `${sourceKey} is back to normal.` : `${sourceKey} will appear ${level} often.` });
@@ -341,7 +341,7 @@ export function FeedWorkspaceProvider({ children, owner = feedQueueOwner() }) {
     enqueueWorkspaceTask(scope, async () => {
       try {
         if (owner !== feedQueueOwner()) return;
-        const result = await DaylightAPI(`/api/v1/feed/workspace/checkpoints/${encodeURIComponent(mode)}`, optimistic, 'PUT');
+        const result = await DaysideAPI(`/api/v1/feed/workspace/checkpoints/${encodeURIComponent(mode)}`, optimistic, 'PUT');
         if (!result?.checkpoint || !view || preferenceView.current !== view
           || owner !== feedQueueOwner() || pendingVisits.get(scope) !== edit) return;
         localVisits.current.set(mode, { owner, position: result.checkpoint });
@@ -462,7 +462,7 @@ export function FeedWorkspaceProvider({ children, owner = feedQueueOwner() }) {
     onApply?.(pendingProjection);
 
     try {
-      const result = await DaylightAPI('/api/v1/feed/items/state', { itemIds: items.map(item => item.id), action }, 'PATCH');
+      const result = await DaysideAPI('/api/v1/feed/items/state', { itemIds: items.map(item => item.id), action }, 'PATCH');
       const byId = new Map((result.items || []).map(item => [item.id, item.state]));
       const settled = settleTransaction(transaction, { successStates: byId, accepted: true });
       if (!isCurrent()) return result;
@@ -496,7 +496,7 @@ export function FeedWorkspaceProvider({ children, owner = feedQueueOwner() }) {
     try {
       await flushPendingMutations();
       if (!isCurrent()) return;
-      const value = await DaylightAPI('/api/v1/feed/items/state/retry', {}, 'POST');
+      const value = await DaysideAPI('/api/v1/feed/items/state/retry', {}, 'POST');
       if (!isCurrent()) return;
       refreshSummary();
       showFeedToast({ title: value.pendingSync ? 'Sync still pending' : 'Feed synchronized', message: value.pendingSync ? `${value.pendingSync} change${value.pendingSync === 1 ? '' : 's'} will retry again.` : 'All source changes are up to date.' });

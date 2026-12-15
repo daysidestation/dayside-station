@@ -324,7 +324,7 @@ CRUD operations come from the `useAdminLists` hook (`frontend/src/hooks/admin/us
 The TV app fetches its main menu (which may contain watchlist references) like:
 
 ```javascript
-DaylightAPI("api/v1/list/watchlist/TVApp/recent_on_top")
+DaysideAPI("api/v1/list/watchlist/TVApp/recent_on_top")
 ```
 
 Programs reference watchlists as items:

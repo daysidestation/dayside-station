@@ -3,7 +3,7 @@ import { act, render, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const apiSpy = vi.fn();
-vi.mock('@/lib/api.mjs', () => ({ DaylightAPI: (...a) => apiSpy(...a), DaylightMediaPath: (p) => p, DaylightImagePath: (p) => p }));
+vi.mock('@/lib/api.mjs', () => ({ DaysideAPI: (...a) => apiSpy(...a), DaysideMediaPath: (p) => p, DaysideImagePath: (p) => p }));
 const listeners = new Set();
 const bluetooth = { subscribeRemoteKeys: (fn) => { listeners.add(fn); return () => listeners.delete(fn); } };
 vi.mock('../../context/FitnessBluetoothContext.jsx', () => ({ useFitnessBluetoothState: () => ({ bluetooth }) }));

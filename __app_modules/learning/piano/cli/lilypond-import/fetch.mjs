@@ -20,7 +20,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 const SITE = 'https://www.mutopiaproject.org/ftp';
-const UA = { 'User-Agent': 'DaylightStation-lilypond-import' };
+const UA = { 'User-Agent': 'DaysideStation-lilypond-import' };
 
 async function getText(url, { retries = 3 } = {}) {
   let lastErr;

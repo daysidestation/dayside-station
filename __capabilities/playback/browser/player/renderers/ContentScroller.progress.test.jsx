@@ -9,7 +9,7 @@ import ContentScroller from './ContentScroller.jsx';
 
 vi.mock('../../../../../frontend/src/lib/api.mjs', async (importOriginal) => ({
   ...await importOriginal(),
-  DaylightAPI: vi.fn(() => Promise.resolve({}))
+  DaysideAPI: vi.fn(() => Promise.resolve({}))
 }));
 
 beforeAll(() => {

@@ -1,7 +1,7 @@
 import React, { useMemo, useState, useCallback, useRef, useLayoutEffect } from 'react';
 import PropTypes from 'prop-types';
 import { useFitnessContext } from "../../context/FitnessContext.jsx";
-import { DaylightMediaPath } from '@/lib/api.mjs';
+import { DaysideMediaPath } from '@/lib/api.mjs';
 import CircularUserAvatar from "../../components/CircularUserAvatar.jsx";
 import { resolveParticipantGovernanceStatuses } from "../../hooks/useGovernanceDisplay.js";
 import RpmDeviceAvatar from "../../components/RpmDeviceAvatar.jsx";
@@ -146,7 +146,7 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
           ? Math.max(0, Math.min(1, display.progress))
           : null;
         const profileSlug = getProfileSlug(user);
-        const avatarSrc = DaylightMediaPath(`/static/img/users/${profileSlug}`);
+        const avatarSrc = DaysideMediaPath(`/static/img/users/${profileSlug}`);
         const effectiveZoneColor = zoneInfo.color || 'rgba(128, 128, 128, 0.6)';
         const userHrInactive = user?.currentData?.hrInactive ?? false;
         const isInactive = userHrInactive || device.inactiveSince || device.connectionState !== 'connected' || !hrValid;
@@ -177,7 +177,7 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
         ? (equipment.find((e) => e.ble === device.deviceId) || equipmentMap[String(device.deviceId)])
         : equipmentMap[String(device.deviceId)];
       const equipmentId = equipmentConfig?.id || String(device.deviceId);
-      const avatarSrc = DaylightMediaPath(`/static/img/equipment/${equipmentId}`);
+      const avatarSrc = DaysideMediaPath(`/static/img/equipment/${equipmentId}`);
       const rpm = Math.max(0, Math.round(device.cadence || 0));
       const animationDuration = rpm > 0 ? `${270 / rpm}s` : '0s';
       const colorKey = cadenceConfig[String(device.deviceId)];
@@ -217,7 +217,7 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
           // someone picked them on the card this session; otherwise the tile
           // draws its own step-mat glyph.
           avatarSrc: assignedUserId
-            ? DaylightMediaPath(`/static/img/users/${assignedUserId}`)
+            ? DaysideMediaPath(`/static/img/users/${assignedUserId}`)
             : null,
           stepsPerMinute: Number(snapshot.stepsPerMinute) || 0,
           sessionSteps: Number(snapshot.sessionSteps) || 0,
@@ -289,7 +289,7 @@ const FullscreenVitalsOverlay = ({ visible = false, governanceStateOverride = un
               key={`hr-${item.deviceId}`}
               name={item.name}
               avatarSrc={item.avatarSrc}
-              fallbackSrc={DaylightMediaPath('/static/img/users/user')}
+              fallbackSrc={DaysideMediaPath('/static/img/users/user')}
               heartRate={item.heartRate}
               zoneId={item.zoneId}
               zoneColor={item.zoneColor}

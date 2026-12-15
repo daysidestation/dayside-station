@@ -7,7 +7,7 @@ const calls = [];
 let fail = null;
 let hold = null; // a promise the next PUT waits on: a save still in flight
 vi.mock('../../../lib/api.mjs', () => ({
-  DaylightAPI: async (path, body, method) => { calls.push({ path, body, method }); if (hold) await hold; if (fail) { const e = new Error(fail); fail = null; throw e; } return {}; },
+  DaysideAPI: async (path, body, method) => { calls.push({ path, body, method }); if (hold) await hold; if (fail) { const e = new Error(fail); fail = null; throw e; } return {}; },
 }));
 if (!window.PointerEvent) window.PointerEvent = class PointerEvent extends MouseEvent { constructor(type, init = {}) { super(type, init); this.pointerId = init.pointerId ?? 1; } };
 const { RowEditor } = await import('./RowEditor.jsx');

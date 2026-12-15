@@ -1,7 +1,7 @@
 # Push notification standard
 
 A push is read on a lock screen by someone who didn't write the code, often
-mid-task and at a glance. Every push DaylightStation sends, directly or through a
+mid-task and at a glance. Every push DaysideStation sends, directly or through a
 Home Assistant script, follows the rules below. They came out of an audit of 30
 days of real pushes
 (`ops:docs/_wip/audits/2026-09-22-ha-push-notification-audit.md`).
@@ -194,7 +194,7 @@ the supervision approval notifier, which keeps its own nonce callback path.
   every fresh device of the user receives the push and each lowers it to its own
   `push.attentionMax`.
 
-**The `push` channel** (`CompositePushChannel`) uses the DaylightStation Android
+**The `push` channel** (`CompositePushChannel`) uses the DaysideStation Android
 app when one of the recipient's devices is connected and fresh, and acks;
 otherwise the HA companion app. Events: `notification.push.route {transport,
 fellBack}`, `notification.android.connected | delivered | rendered | ack-timeout |
@@ -204,7 +204,7 @@ dismissed | hello-refused | hello-unauthorized`.
   helloEverySec, caps, economy, app}` on connect and every `helloEverySec` seconds
   (30 in the foreground, 240 in the background). `InboxTokenPushDeviceAuth` accepts
   it only when `token` is the device's inbox token (the check the phone inbox uses:
-  household auth `daylight-android`, or `content_control.auth_ref`) and `username`
+  household auth `dayside-android`, or `content_control.auth_ref`) and `username`
   is the device's `owner:` in devices.yml. A wrong or missing token, no `owner:`, or
   another user is refused and logged with the reason; the token is never logged.
   Without a token check (a composition that passes none) every hello is refused.

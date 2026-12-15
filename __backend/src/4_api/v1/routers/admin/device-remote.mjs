@@ -6,19 +6,19 @@ const STATUS_BY_CODE = Object.freeze({
   INVALID_REMOTE_DEVICE_INPUT: 400,
   INVALID_ACTION: 400,
   DEVICE_NOT_FOUND: 404,
-  NOT_DAYLIGHT_ANDROID: 422,
-  DAYLIGHT_ANDROID_UNSUPPORTED: 501,
-  DAYLIGHT_ANDROID_CONFIGURATION_ERROR: 503,
-  DAYLIGHT_ANDROID_TIMEOUT: 504,
-  DAYLIGHT_ANDROID_UNREACHABLE: 502,
-  DAYLIGHT_ANDROID_AUTH_REJECTED: 502,
-  DAYLIGHT_ANDROID_COMMAND_REJECTED: 502,
-  DAYLIGHT_ANDROID_INVALID_RESPONSE: 502,
+  NOT_DAYSIDE_ANDROID: 422,
+  DAYSIDE_ANDROID_UNSUPPORTED: 501,
+  DAYSIDE_ANDROID_CONFIGURATION_ERROR: 503,
+  DAYSIDE_ANDROID_TIMEOUT: 504,
+  DAYSIDE_ANDROID_UNREACHABLE: 502,
+  DAYSIDE_ANDROID_AUTH_REJECTED: 502,
+  DAYSIDE_ANDROID_COMMAND_REJECTED: 502,
+  DAYSIDE_ANDROID_INVALID_RESPONSE: 502,
   // The device is in a state where the command cannot run; its message is
   // plain words for the operator and is passed through (status below 500).
-  DAYLIGHT_ANDROID_CONFLICT: 409,
-  DAYLIGHT_ANDROID_DEPENDENCY_FAILED: 502,
-  DAYLIGHT_ANDROID_DEVICE_TIMEOUT: 504,
+  DAYSIDE_ANDROID_CONFLICT: 409,
+  DAYSIDE_ANDROID_DEPENDENCY_FAILED: 502,
+  DAYSIDE_ANDROID_DEVICE_TIMEOUT: 504,
   // A drill refused because someone could be using the device, or because the device has
   // no idle rule; its message is plain words for the operator.
   DRILL_REFUSED_GAME_ON_SCREEN: 409,
@@ -29,15 +29,15 @@ const STATUS_BY_CODE = Object.freeze({
 });
 
 const SAFE_MESSAGE_BY_CODE = Object.freeze({
-  DAYLIGHT_ANDROID_UNSUPPORTED: 'This device cannot perform that action.',
-  DAYLIGHT_ANDROID_CONFIGURATION_ERROR: 'The kiosk app is not configured correctly for this device.',
-  DAYLIGHT_ANDROID_TIMEOUT: 'The kiosk app did not respond in time.',
-  DAYLIGHT_ANDROID_UNREACHABLE: 'The kiosk app is unreachable.',
-  DAYLIGHT_ANDROID_AUTH_REJECTED: 'The kiosk app rejected the configured token.',
-  DAYLIGHT_ANDROID_COMMAND_REJECTED: 'The kiosk app rejected the command.',
-  DAYLIGHT_ANDROID_INVALID_RESPONSE: 'The kiosk app returned an unexpected response.',
-  DAYLIGHT_ANDROID_DEPENDENCY_FAILED: 'The kiosk answered, and something it depends on (a page or a download) failed.',
-  DAYLIGHT_ANDROID_DEVICE_TIMEOUT: 'The kiosk answered, and gave up waiting on a page or a download.',
+  DAYSIDE_ANDROID_UNSUPPORTED: 'This device cannot perform that action.',
+  DAYSIDE_ANDROID_CONFIGURATION_ERROR: 'The kiosk app is not configured correctly for this device.',
+  DAYSIDE_ANDROID_TIMEOUT: 'The kiosk app did not respond in time.',
+  DAYSIDE_ANDROID_UNREACHABLE: 'The kiosk app is unreachable.',
+  DAYSIDE_ANDROID_AUTH_REJECTED: 'The kiosk app rejected the configured token.',
+  DAYSIDE_ANDROID_COMMAND_REJECTED: 'The kiosk app rejected the command.',
+  DAYSIDE_ANDROID_INVALID_RESPONSE: 'The kiosk app returned an unexpected response.',
+  DAYSIDE_ANDROID_DEPENDENCY_FAILED: 'The kiosk answered, and something it depends on (a page or a download) failed.',
+  DAYSIDE_ANDROID_DEVICE_TIMEOUT: 'The kiosk answered, and gave up waiting on a page or a download.',
   DRILL_IDLE_UNKNOWN: 'The drill was refused: whether anyone is using the device could not be read.',
 });
 
@@ -93,7 +93,7 @@ export function createAdminDeviceRemoteRouter({ service, logger = console } = {}
     // The device's own reason for not supporting an action is a fixed phrase
     // ("device owner required"), so the operator gets to see it. Anything
     // that does not look like one short line is left out.
-    const reason = error?.code === 'DAYLIGHT_ANDROID_UNSUPPORTED' ? error.reason : null;
+    const reason = error?.code === 'DAYSIDE_ANDROID_UNSUPPORTED' ? error.reason : null;
     if (typeof reason === 'string' && /^[\w ,.'()/-]{1,120}$/.test(reason)) {
       safeMessage = `${safeMessage.replace(/\.$/, '')}: ${reason}.`;
     }

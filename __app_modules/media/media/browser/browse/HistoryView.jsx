@@ -16,7 +16,7 @@ import {
 import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import { getDeviceId } from "../../../../../frontend/src/lib/deviceIdentity.js";
 import { useRetryDegradedResource } from "../household/useRetryDegradedResource.js";
-import { DaylightMediaPath } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideMediaPath } from "../../../../../frontend/src/lib/api.mjs";
 import Skeleton from '@/lib/ui/Skeleton.jsx';
 import { useRetryRegion } from '@/lib/ui/useRetryRegion.js';
 import { LoadErrorLine } from "../shared/LoadErrorLine.jsx";
@@ -77,12 +77,12 @@ function Faces({ audience }) {
     <span className="history-faces" data-testid="history-faces">
       {people.slice(0, 4).map((person) => (
         <img key={person.id} alt={person.name ?? ''} title={person.name ?? undefined}
-          src={DaylightMediaPath(`/static/img/users/${person.id}`)}
+          src={DaysideMediaPath(`/static/img/users/${person.id}`)}
           onError={(event) => {
             const img = event.currentTarget;
             if (img.dataset.fallback) return;
             img.dataset.fallback = '1';
-            img.src = DaylightMediaPath('/static/img/users/user');
+            img.src = DaysideMediaPath('/static/img/users/user');
           }} />
       ))}
     </span>

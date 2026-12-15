@@ -1,0 +1,73 @@
+# The phone's trail: where it is, sent home to the household location API
+# (POST /api/v1/location/points), which keeps it in the location store. The shell half
+# captures: fused location updates, the home geofence and activity transitions arrive as
+# PendingIntent broadcasts (delivered in Doze maintenance windows and to a stopped app),
+# and each is written to a spool file with no payload loaded. This payload decides: the
+# sampling profile for each activity, the on-disk queue and its batches, and the upload.
+# Nothing is deleted from the queue before the backend answered 200 for its batch.
+# Google Play services location is a dependency of the shell half only.
+# Owns the link kind dayside://location/status.
+entry: dev.daysidestation.dayside.cap.location.LocationCapability
+permissions:
+  - android.permission.ACCESS_FINE_LOCATION
+  - android.permission.ACCESS_COARSE_LOCATION
+  # "Allow all the time": the trail is kept while the app is not on screen.
+  - android.permission.ACCESS_BACKGROUND_LOCATION
+  # Needed for a location foreground service from target 34 ("On my way"); declared now
+  # so a later target bump is a config change.
+  - android.permission.FOREGROUND_SERVICE
+  - android.permission.FOREGROUND_SERVICE_LOCATION
+  # Activity transitions (still, walking, in a vehicle) choose the sampling profile.
+  - android.permission.ACTIVITY_RECOGNITION
+  # Geofences and location requests are dropped at a reboot; RestoreReceiver puts them back.
+  - android.permission.RECEIVE_BOOT_COMPLETED
+  # The home Wi-Fi check (the name is compared on the phone and never sent).
+  - android.permission.ACCESS_WIFI_STATE
+  - android.permission.ACCESS_NETWORK_STATE
+  # The battery special permission's grant screen asks for "Unrestricted" directly: a
+  # tracker in a low standby bucket stops reporting with nothing to say so.
+  - android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
+# Merged in by Play services (play-services-base), not exported: the screen Play services
+# shows when it must ask the person to update or enable it.
+libraryComponents:
+  - activity com.google.android.gms.common.api.GoogleApiActivity
+# Grants given in Settings. The notifications capability's PermissionDoctor checks each at
+# start and when the app comes to the front, and posts "Allow <label>" for a missing one.
+# Without fine and background location the trail requests nothing. With either switched off
+# on This device no trail is kept, so the others (requires:) are not asked for either.
+specialPermissions:
+  - id: location
+    check: fineLocation
+    label: "Location"
+    why: "Keep this phone's trail for the household. Tap, then Permissions, Location."
+    uses: "Keeps a trail of where this phone goes and notes when you reach home or leave. Google Play services works out each position."
+    sendsTo: "Your home server only: position, speed, altitude, heading, battery, arrivals and leaves, on home Wi-Fi or not."
+    switch: true
+  - id: location-background
+    check: backgroundLocation
+    label: "Location all the time"
+    why: "The trail is kept while the app is closed. Tap, then Permissions, Location, Allow all the time."
+    uses: "Keeps the trail while the app is closed. Without it no trail is kept."
+    sendsTo: "Your home server only: the same trail as Location."
+    switch: true
+    requires: [location]
+  - id: activity
+    check: activityRecognition
+    label: "Physical activity"
+    why: "Walking, driving or still sets how often the trail samples. Tap, then Permissions, Physical activity."
+    uses: "Tells walking, driving and staying still apart, so the trail samples less often while you are still and saves battery."
+    sendsTo: "Your home server only: the current activity goes with the trail."
+    switch: true
+    requires: [location, location-background]
+  - id: location-on
+    check: locationOn
+    label: "Location on"
+    why: "The phone's location switch is off, so no trail is kept."
+    uses: "Android's own location switch. While it is off no trail is kept."
+    sendsTo: "Stays on this phone."
+    requires: [location, location-background]
+# The permission notices go through the notifications capability.
+requires:
+  - notifications
+startsAfter:
+  - notifications

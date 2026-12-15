@@ -261,7 +261,7 @@ describe('AgentChatSurface — mentions prop wiring', () => {
       expect.stringContaining(mentions.fetchUrl),
       expect.objectContaining({
         method: 'GET',
-        headers: expect.objectContaining({ 'X-Daylight-Device': expect.any(String) }),
+        headers: expect.objectContaining({ 'X-Dayside-Device': expect.any(String) }),
         signal: expect.any(AbortSignal),
       }),
     ));

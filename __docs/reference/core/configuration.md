@@ -2,7 +2,7 @@
 
 ## Overview
 
-DaylightStation uses a hierarchical, file-based configuration system with:
+DaysideStation uses a hierarchical, file-based configuration system with:
 - **YAML Source of Truth** - All config from YAML files, never hardcoded
 - **Environment-Aware Loading** - Overrides via `system-local.{ENV}.yml`
 - **Service Resolution** - Logical names resolved to hosts per environment
@@ -37,14 +37,14 @@ DaylightStation uses a hierarchical, file-based configuration system with:
 ## Environment Variables (.env)
 
 ```bash
-DAYLIGHT_BASE_PATH=/path/to/DaylightStation  # Root directory
-DAYLIGHT_ENV={env.prod_host}                    # Environment name
+DAYSIDE_BASE_PATH=/path/to/DaylightStation  # Root directory
+DAYSIDE_ENV={env.prod_host}                    # Environment name
 ```
 
 | Variable | Purpose | Example |
 |----------|---------|---------|
-| `DAYLIGHT_BASE_PATH` | Root directory | `/media/{user}/.../DaylightStation` |
-| `DAYLIGHT_ENV` | Selects `system-local.{ENV}.yml` | `docker`, `{env.prod_host}`, `{env.dev_host}` |
+| `DAYSIDE_BASE_PATH` | Root directory | `/media/{user}/.../DaysideStation` |
+| `DAYSIDE_ENV` | Selects `system-local.{ENV}.yml` | `docker`, `{env.prod_host}`, `{env.dev_host}` |
 
 ---
 
@@ -172,9 +172,9 @@ persistent location, so the survives-a-restart guarantee is intact:
 
 | Env | Path |
 |-----|------|
-| `docker` | `/usr/src/app/logs/backend.log` (bind mount → `DockerDrive/daylight-logs`) |
+| `docker` | `/usr/src/app/logs/backend.log` (bind mount → `DockerDrive/dayside-logs`) |
 | `{env.dev_host}` | `~/Library/Logs/DaylightStation/backend.log` |
-| `{env.prod_host}` | `DockerDrive/daylight-logs/backend-{env.prod_host}.log` |
+| `{env.prod_host}` | `DockerDrive/dayside-logs/backend-{env.prod_host}.log` |
 
 The Docker entry needs the `logs` bind mount in the container run configuration;
 without it the path lands in the container's ephemeral layer and dies on
@@ -372,7 +372,7 @@ webhook:
 
 logging:
   fileSink:
-    path: /media/{user}/DockerDrive/daylight-logs/backend-{env.prod_host}.log
+    path: /media/{user}/DockerDrive/dayside-logs/backend-{env.prod_host}.log
 ```
 
 **Macbook Dev (system-local.{env.dev_host}.yml)**
@@ -423,9 +423,9 @@ homeassistant:
   default: http://192.0.2.10:8123
 ```
 
-- The environment name is `system.env` if set, otherwise `$DAYLIGHT_ENV`,
+- The environment name is `system.env` if set, otherwise `$DAYSIDE_ENV`,
   otherwise `default`. The Docker image's entrypoint sets
-  `DAYLIGHT_ENV=docker`, so a container install only needs `docker:` keys.
+  `DAYSIDE_ENV=docker`, so a container install only needs `docker:` keys.
 - A service with no key for the running environment falls back to its
   `default:` key, then to nothing (the service is treated as unconfigured).
 - The value is returned as is. Write the whole URL; a bare hostname is not
@@ -443,7 +443,7 @@ Plex adapter for the default household
 provider name: plex
     ↓
 data/system/config/services.yml
-    plex.{DAYLIGHT_ENV}  (docker → http://plex:32400)
+    plex.{DAYSIDE_ENV}  (docker → http://plex:32400)
     ↓  no key for this env?
     plex.default
     ↓
@@ -871,7 +871,7 @@ the running app.
 secrets:
   provider: encrypted
   encrypted:
-    key: { source: env, var: DAYLIGHT_SECRETS_KEY }
+    key: { source: env, var: DAYSIDE_SECRETS_KEY }
     # key: { source: file, path: {key-file} }                       # never inside the data folder
     # key: { source: command, command: [op, read, "op://{vault}/{item}/key"] }   # any vault CLI; no shell, 10 s
 ```
@@ -1012,10 +1012,10 @@ configService.getUserAuth('strava', 'user_1');
 ### Secrets from Infisical
 
 Some household auth entries are read at boot from a self-hosted Infisical instance
-instead of `household/auth/*.yml`. Today that is one: `daylight-android`, the
+instead of `household/auth/*.yml`. Today that is one: `dayside-android`, the
 Android kiosks' private device file (one `{host, token}` entry per device id,
 `placeholders:`, and the backend's alias for the living-room device). Consumers do
-not change: they still call `configService.getHouseholdAuth('daylight-android')`.
+not change: they still call `configService.getHouseholdAuth('dayside-android')`.
 
 Instance values below are placeholders; the real ones live in `CLAUDE.local.md`:
 
@@ -1053,9 +1053,9 @@ Which names come from Infisical is system config (`system.yml`), not code:
 secrets:
   infisical:
     householdAuth:
-      daylight-android:            # the getHouseholdAuth name it replaces
+      dayside-android:            # the getHouseholdAuth name it replaces
         path: {infisical-folder}
-        secret: DAYLIGHT_ANDROID_PRIVATE
+        secret: DAYSIDE_ANDROID_PRIVATE
         format: yaml               # yaml | json; the value must parse to a mapping
 ```
 
@@ -1173,7 +1173,7 @@ restart; the new token also has to be built into that device's shell.
    there yet.
 5. **Redeploy and check.** Run `{deploy-script}`, then query the log store for
    `_msg:secrets.infisical.loaded AND _time:15m`: it should name
-   `daylight-android` with keys `{device-ids}`, the living-room alias and
+   `dayside-android` with keys `{device-ids}`, the living-room alias and
    `placeholders`. A `load_failed` line gives the cause and shows the YAML still
    in use. `docker inspect` shows the env values, so treat access to the Docker
    socket as access to the client secret.
@@ -1186,8 +1186,8 @@ secrets first (the backend keeps the values it already loaded until it restarts,
 then falls back to the YAML, or to nothing once the YAML is gone) and then issue one.
 
 **Retiring the YAML.** Once `secrets.infisical.loaded` has been seen across
-restarts, `household/auth/daylight-android.yml` can be removed from the data tree.
-After that a failed load leaves `getHouseholdAuth('daylight-android')` empty and the
+restarts, `household/auth/dayside-android.yml` can be removed from the data tree.
+After that a failed load leaves `getHouseholdAuth('dayside-android')` empty and the
 kiosk adapters report missing tokens, so check the log line after each deploy.
 
 ---
@@ -1295,7 +1295,7 @@ server: {
 
 1. Create `system-local.{newenv}.yml` with port overrides
 2. Add a URL for the new environment name to each entry in `services.yml`
-3. Set `DAYLIGHT_ENV={newenv}` in `.env`
+3. Set `DAYSIDE_ENV={newenv}` in `.env`
 
 ### New Household
 
@@ -1327,7 +1327,7 @@ node tools/cli/identity-access.cli.mjs inventory \
   --since <UTC-start> --until <UTC-end> --evidence <private.json>
 ```
 
-Set `DAYLIGHT_LOGSTORE` or pass `--log-store`. Choose minute-aligned UTC
+Set `DAYSIDE_LOGSTORE` or pass `--log-store`. Choose minute-aligned UTC
 boundaries and wait for the final window to reach the log store. Capture daily
 counts before retention expires. A gap, overflow, overlapping writer window
 or missing activity counts as incomplete. Exit codes are `0` for complete
@@ -1391,7 +1391,7 @@ npm run install:assets -- --only <id> --media-dir <dir>
   - Scripture font (`fonts/scripture.woff2`): Goudy Scripture (CFF), origin unrecorded; supply your own.
   - DS2278 quick-reference PDF and SVG (`kitchen-relay/`): generated by `_extensions/kitchen-relay/tools/gen-ds2278-reference.py` from the Zebra DS2278 programming-barcode PDF.
 - `url` sources on GitHub are pinned to a commit SHA, not a branch, so an upstream edit cannot break a fresh install.
-- Media dir default: `DAYLIGHT_MEDIA_PATH`, else `DAYLIGHT_BASE_PATH/media` (from the environment or the repo `.env`). The running backend resolves the same directory via `ConfigService.getMediaDir()`.
+- Media dir default: `DAYSIDE_MEDIA_PATH`, else `DAYSIDE_BASE_PATH/media` (from the environment or the repo `.env`). The running backend resolves the same directory via `ConfigService.getMediaDir()`.
 - Source kinds: `url` (https or file), `npm` (`<pkg>/<path>` under `node_modules`), `local` (owner-provided: never fetched, only checked).
 - A hash mismatch aborts that entry only; the file is not written. Re-running is idempotent.
 - The backend serves the directory at `/vendor/**` (`4_api/v1/routers/vendor.mjs`) with `Cache-Control: public, max-age=31536000, immutable`, `X-Content-Type-Options: nosniff` and a `Content-Security-Policy` that sandboxes direct navigation to scriptable files such as SVG; an absent file is a 404 so callers can fall back. The Vite dev server proxies `/vendor` to the backend.

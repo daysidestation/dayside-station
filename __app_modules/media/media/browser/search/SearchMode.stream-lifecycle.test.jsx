@@ -19,7 +19,7 @@ vi.mock("../../../../../frontend/src/lib/logging/Logger.js", () => {
 });
 vi.mock("../../../../../frontend/src/lib/logging/singleton.js", () => ({ getChildLogger: () => ({ info: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn() }) }));
 vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({
-  DaylightAPI: vi.fn(async (path) => (path === 'api/v1/media/config'
+  DaysideAPI: vi.fn(async (path) => (path === 'api/v1/media/config'
     ? { searchScopes: [
       { key: 'all', label: 'All', params: 'capability=listable&scope=kids' },
       { key: 'family', label: 'Family', params: 'capability=listable&scope=family' },

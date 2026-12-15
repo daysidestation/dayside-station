@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { useRefreshableRead } from "../../../../../frontend/src/lib/hooks/useRefreshableRead.js";
 import { useLifeUsername } from "./useLifeUser.js";
 
@@ -38,7 +38,7 @@ export function useTriage({ withSession = false } = {}) {
   const call = useCallback(async (name, path, body, method = 'GET', { signal, reportLogin = true } = {}) => {
     const start = performance.now();
     try {
-      const out = await DaylightAPI(url(path), body ?? {}, method, signal ? { signal } : undefined);
+      const out = await DaysideAPI(url(path), body ?? {}, method, signal ? { signal } : undefined);
       if (signal?.aborted) return out;
       logger().debug(`life.triage.${name}`, { durationMs: Math.round(performance.now() - start) });
       return out;

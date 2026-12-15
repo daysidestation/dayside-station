@@ -1,6 +1,6 @@
 // frontend/src/lib/kioskBridge.js
-// The page's one door to the DaylightStation Android app that hosts it, through
-// the `window.daylight` bridge the app injects. No React dependency. Every
+// The page's one door to the DaysideStation Android app that hosts it, through
+// the `window.dayside` bridge the app injects. No React dependency. Every
 // export is a no-op that answers false when the bridge is not present.
 
 import getLogger from './logging/Logger.js';
@@ -43,39 +43,39 @@ function encodeIntentPart(part) {
 }
 
 /**
- * The `window.daylight` members this module calls. A name on `window` is not a
+ * The `window.dayside` members this module calls. A name on `window` is not a
  * capability: the object must carry at least one of these. The phone build's
  * bridge carries none of them (it only has the pin members, read directly by
- * `daylightMember`).
+ * `daysideMember`).
  */
-const DAYLIGHT_METHODS = ['launch', 'screen', 'setBackMode', 'restartApp', 'reboot'];
+const DAYSIDE_METHODS = ['launch', 'screen', 'setBackMode', 'restartApp', 'reboot'];
 
 /**
- * `window.daylight` behind the method names the exports below call, or null
+ * `window.dayside` behind the method names the exports below call, or null
  * when it is not there:
  *
- *   startApplication(pkg, activity?) -> daylight.launch('{"package","activity"}')
- *   startIntent(uri)                 -> daylight.launch('{"intent"}')
- *   turnScreenOff() / turnScreenOn() -> daylight.screen(false / true)
- *   bind('onResume', fn)             -> 'daylight:resume' CustomEvent on window
- *   bind('onBackButton', fn)         -> daylight.setBackMode('page') + 'daylight:back'
- *   restartApp() / reboot()          -> daylight.restartApp() / daylight.reboot()
+ *   startApplication(pkg, activity?) -> dayside.launch('{"package","activity"}')
+ *   startIntent(uri)                 -> dayside.launch('{"intent"}')
+ *   turnScreenOff() / turnScreenOn() -> dayside.screen(false / true)
+ *   bind('onResume', fn)             -> 'dayside:resume' CustomEvent on window
+ *   bind('onBackButton', fn)         -> dayside.setBackMode('page') + 'dayside:back'
+ *   restartApp() / reboot()          -> dayside.restartApp() / dayside.reboot()
  *
  * The bridge's calls answer `false` when the app did not accept the request,
  * and that `false` is passed back. The second argument of startApplication is
  * the activity class.
  *
- * A method whose underlying daylight member is missing is left off, so
+ * A method whose underlying dayside member is missing is left off, so
  * `bridgeMethod(name)` answers null and the caller logs `...unavailable`.
- * A daylight call that throws is contained here and reads as `false`.
+ * A dayside call that throws is contained here and reads as `false`.
  */
-function daylightAdapter() {
+function daysideAdapter() {
   let raw;
   let has;
   try {
-    raw = globalThis.daylight;
+    raw = globalThis.dayside;
     if (!raw) return null;
-    has = Object.fromEntries(DAYLIGHT_METHODS.map((name) => [name, typeof raw[name] === 'function']));
+    has = Object.fromEntries(DAYSIDE_METHODS.map((name) => [name, typeof raw[name] === 'function']));
   } catch {
     return null; // A bridge object may throw on property access.
   }
@@ -111,14 +111,14 @@ function daylightAdapter() {
   // Returns false when the event cannot be bound on this bridge.
   adapter.bind = (event, handler) => {
     if (event === 'onResume') {
-      window.addEventListener('daylight:resume', (e) => handler(e?.detail));
+      window.addEventListener('dayside:resume', (e) => handler(e?.detail));
       return true;
     }
     if (event === 'onBackButton') {
-      // 'page' mode is what makes the app send daylight:back at all; without
+      // 'page' mode is what makes the app send dayside:back at all; without
       // it the app handles the button itself and the listener would be dead.
       if (!has.setBackMode || call('setBackMode', 'page') === false) return false;
-      window.addEventListener('daylight:back', () => handler());
+      window.addEventListener('dayside:back', () => handler());
       return true;
     }
     return false;
@@ -128,7 +128,7 @@ function daylightAdapter() {
 
 function bridge() {
   if (typeof globalThis === 'undefined') return null;
-  return daylightAdapter();
+  return daysideAdapter();
 }
 
 /**
@@ -356,7 +356,7 @@ export function launchIntent(packageName, activityName, extras = {}) {
 }
 
 /**
- * Turn the tablet screen OFF through the bridge (`daylight.screen(false)`).
+ * Turn the tablet screen OFF through the bridge (`dayside.screen(false)`).
  * Instant, dependency-free (no network, no deviceId) — the robust burn-in kill
  * switch. No-op (returns false) when the bridge isn't present. Never throws.
  *
@@ -382,7 +382,7 @@ export function screenOff() {
 }
 
 /**
- * Turn the tablet screen ON through the bridge (`daylight.screen(true)`).
+ * Turn the tablet screen ON through the bridge (`dayside.screen(true)`).
  * No-op (returns false) when the bridge isn't present. Never throws.
  *
  * @returns {boolean} true if the bridge handled the request
@@ -443,7 +443,7 @@ export function canRestartApp() {
 }
 
 /**
- * Restart the kiosk app (`daylight.restartApp()`), which respawns the WebView's
+ * Restart the kiosk app (`dayside.restartApp()`), which respawns the WebView's
  * renderer process. A page reload does not do that. Never throws.
  *
  * @param {{onError?: (error: Error) => void}} [options] - called with the
@@ -455,7 +455,7 @@ export function restartApp(options) {
 }
 
 /**
- * Reboot the device (`daylight.reboot()`), which answers false when the device
+ * Reboot the device (`dayside.reboot()`), which answers false when the device
  * cannot do it (it needs device owner). Never throws.
  *
  * @param {{onError?: (error: Error) => void}} [options] - called with the
@@ -467,15 +467,15 @@ export function reboot(options) {
 }
 
 /**
- * A member of `window.daylight` read directly, or null.
+ * A member of `window.dayside` read directly, or null.
  *
  * The phone app's bridge carries the pin members and none of the kiosk members
- * `daylightAdapter()` qualifies on, so the pin calls cannot go through
+ * `daysideAdapter()` qualifies on, so the pin calls cannot go through
  * `bridge()`.
  */
-function daylightMember(name) {
+function daysideMember(name) {
   try {
-    const raw = globalThis.daylight;
+    const raw = globalThis.dayside;
     if (!raw) return null;
     const fn = raw[name];
     return typeof fn === 'function' ? fn.bind(raw) : null;
@@ -516,8 +516,8 @@ function normalizePinAnswer(answer) {
  * @returns {boolean}
  */
 export function canPinMedia() {
-  if (!daylightMember('pinMedia')) return false;
-  const can = daylightMember('canPinMedia');
+  if (!daysideMember('pinMedia')) return false;
+  const can = daysideMember('canPinMedia');
   if (!can) return false;
   try {
     return can() === true;
@@ -541,7 +541,7 @@ export function canPinMedia() {
  * @returns {{accepted: boolean, reason?: string}}
  */
 export function pinMedia({ contentId, label } = {}) {
-  const pin = daylightMember('pinMedia');
+  const pin = daysideMember('pinMedia');
   let result;
   if (!pin) {
     result = { accepted: false, reason: 'not_available' };
@@ -566,7 +566,7 @@ const ACTIVITY_KINDS = new Set(['command', 'move', 'media']);
  * an idle window (`webview.closeIdleSec`) is not closed: `command` (a screen
  * command came in), `move` (on: a move began; off: it ended; the app holds it
  * at most 2 min), `media` (media started). Only the Android WebView has
- * `daylight.activity`; anywhere else, or when the call throws, this answers
+ * `dayside.activity`; anywhere else, or when the call throws, this answers
  * false and does nothing. Never throws, does not log (it runs on every command).
  * See __docs/reference/android/kiosk.md (page bridge).
  *
@@ -576,7 +576,7 @@ const ACTIVITY_KINDS = new Set(['command', 'move', 'media']);
  */
 export function reportActivity(kind, on = true) {
   if (!ACTIVITY_KINDS.has(kind)) return false;
-  const activity = daylightMember('activity');
+  const activity = daysideMember('activity');
   if (!activity) return false;
   try {
     return activity(kind, on !== false) === true;
@@ -604,7 +604,7 @@ let _onResumeCallback = null;
 let _bound = false;
 
 /**
- * Register a callback for the kiosk app's resume (the `daylight:resume` event,
+ * Register a callback for the kiosk app's resume (the `dayside:resume` event,
  * fired when the app returns to the foreground after another app exits).
  *
  * Uses singleton pattern — only one callback active at a time.
@@ -615,7 +615,7 @@ let _bound = false;
 export function onResume(callback) {
   _onResumeCallback = callback;
   if (_bound) return;
-  // `bind` listens for the `daylight:resume` CustomEvent, whose detail
+  // `bind` listens for the `dayside:resume` CustomEvent, whose detail
   // ({ awayMs, from }) goes into the log.
   const bind = bridgeMethod('bind');
   if (!bind) return;
@@ -647,7 +647,7 @@ let _backBound = false;
 export function bindBackButton() {
   if (_backBound) return;
   // `bind` switches the app to back mode 'page' and listens for the
-  // `daylight:back` CustomEvent.
+  // `dayside:back` CustomEvent.
   const bind = bridgeMethod('bind');
   if (!bind) return;
   const bound = bind('onBackButton', () => {

@@ -10,8 +10,8 @@ vi.mock('../../../frontend/src/hooks/useWebSocket.js', () => ({
 
 // Stub the heavy / IO deps so ArtMode mounts cheaply.
 vi.mock('../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(() => new Promise(() => {})), // never resolves: skip load() side effects
-  DaylightMediaPath: (p) => `/${p}`,
+  DaysideAPI: vi.fn(() => new Promise(() => {})), // never resolves: skip load() side effects
+  DaysideMediaPath: (p) => `/${p}`,
 }));
 vi.mock('../../../frontend/src/lib/logging/singleton.js', () => ({
   getChildLogger: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() }),

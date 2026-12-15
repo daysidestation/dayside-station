@@ -11,7 +11,7 @@
 ## Recommendation
 
 Build the relay directly on the TI-86's **2.5 mm TRS** link port. It is a
-permanent bidirectional DaylightStation device: it imports calculator-originated
+permanent bidirectional DaysideStation device: it imports calculator-originated
 records and transfers server-originated packs or commands whenever the
 calculator is connected and responsive. Do not put the existing USB Graph Link
 in the production path.
@@ -24,7 +24,7 @@ Wi-Fi ESP32; it needs no USB-host controller.
 TI-86 2.5 mm link port ──TRS cable──▶ protected open-drain interface ──GPIO──▶ ESP32 / M5 ATOM Lite
                                                                                      │ Wi-Fi
                                                                                      ▼
-                                                                            DaylightStation School
+                                                                            DaysideStation School
 ```
 
 ## Electrical interface — required, not optional

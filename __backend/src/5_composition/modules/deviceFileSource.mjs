@@ -7,31 +7,31 @@
  *     host: {device-address}
  *     port: {xplore-port}
  *
- *   file_server:              # the DaylightStation Android app
- *     provider: daylight-android
+ *   file_server:              # the DaysideStation Android app
+ *     provider: dayside-android
  *
- * `daylight-android` takes host, port and auth_ref from the device's
- * `content_control` block when that block is also `daylight-android` (the app
+ * `dayside-android` takes host, port and auth_ref from the device's
+ * `content_control` block when that block is also `dayside-android` (the app
  * has one control port and one token per device); any of the three may be
  * given in `file_server` instead. The token comes from the household auth file
- * only, as for every other daylight-android capability.
+ * only, as for every other dayside-android capability.
  *
  * @module composition/modules/deviceFileSource
  */
 import { XploreFileSource } from '#adapters/devices/XploreFileSource.mjs';
-import { DaylightAndroidFileSource } from '#adapters/devices/DaylightAndroidFileSource.mjs';
-import { resolveDaylightAndroidToken } from './daylightAndroidAuth.mjs';
+import { DaysideAndroidFileSource } from '#adapters/devices/DaysideAndroidFileSource.mjs';
+import { resolveDaysideAndroidToken } from './daysideAndroidAuth.mjs';
 
 const DEFAULT_FACTORIES = {
   xplore: (config, deps) => new XploreFileSource(config, deps),
-  daylightAndroid: (config, deps) => new DaylightAndroidFileSource(config, deps),
+  daysideAndroid: (config, deps) => new DaysideAndroidFileSource(config, deps),
 };
 
 /**
  * @param {Object} args
  * @param {string} args.deviceId
  * @param {Object} args.device - the device's devices.yml entry
- * @param {Object} [args.configService] - for the daylight-android token
+ * @param {Object} [args.configService] - for the dayside-android token
  * @param {Object} args.httpClient - axios-shaped (get with config)
  * @param {Object} [args.logger]
  * @param {Object} [args.factories] - provider constructors, for tests
@@ -53,17 +53,17 @@ export function createDeviceFileSource({ deviceId, device, configService = null,
     return factories.xplore({ host: config.host, port: config.port }, { httpClient, logger });
   }
 
-  if (config.provider === 'daylight-android') {
-    const content = device.content_control?.provider === 'daylight-android' ? device.content_control : {};
+  if (config.provider === 'dayside-android') {
+    const content = device.content_control?.provider === 'dayside-android' ? device.content_control : {};
     const host = config.host || content.host;
     if (!host) {
       logger.warn?.('deviceFileSource.incomplete', { deviceId, provider: config.provider });
       return null;
     }
-    return factories.daylightAndroid({
+    return factories.daysideAndroid({
       host,
       port: config.port || content.port,
-      token: resolveDaylightAndroidToken({
+      token: resolveDaysideAndroidToken({
         configService,
         deviceId,
         config: { token: config.token, auth_ref: config.auth_ref || content.auth_ref },

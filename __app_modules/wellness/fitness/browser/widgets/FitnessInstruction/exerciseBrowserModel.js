@@ -26,7 +26,7 @@ export const FACETS = Object.freeze([
  * reads as OR.
  *
  * @param {{groups?: string[], muscles?: string[], equipment?: string[], q?: string}} filters
- * @returns {string} path with query string, ready for DaylightAPI
+ * @returns {string} path with query string, ready for DaysideAPI
  */
 export function buildExerciseQuery(filters = {}) {
   const params = new URLSearchParams();

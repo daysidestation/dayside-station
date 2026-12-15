@@ -8,7 +8,7 @@ import { registerItemParams, __resetItemParams } from './itemParams/registry.js'
 
 const fixture = vi.hoisted(() => ({ api: vi.fn(), dragEnd: null, rowExtras: null, twoSections: false }));
 vi.mock('../../../../frontend/src/lib/api.mjs', async original => ({
-  ...await original(), DaylightAPI: fixture.api,
+  ...await original(), DaysideAPI: fixture.api,
 }));
 vi.mock('@dnd-kit/core', async original => ({
   ...await original(),

@@ -7,7 +7,7 @@ import { listYamlFiles, loadYaml } from '#system/utils/FileIO.mjs';
  */
 export function createYamlBankReader({ dataDir } = {}) {
   const resolvedDataDir = dataDir
-    ?? (process.env.DAYLIGHT_BASE_PATH ? path.join(process.env.DAYLIGHT_BASE_PATH, 'data') : '/usr/src/app/data');
+    ?? (process.env.DAYSIDE_BASE_PATH ? path.join(process.env.DAYSIDE_BASE_PATH, 'data') : '/usr/src/app/data');
   const directory = path.resolve(resolvedDataDir, 'content/school/learning-catalog/question-banks');
   let cache = null;
 

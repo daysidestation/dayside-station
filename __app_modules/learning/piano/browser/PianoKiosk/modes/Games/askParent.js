@@ -6,10 +6,10 @@
  * State Gates change, which the access hook already follows, so this file only
  * says what happened.
  *
- * Every call goes through `DaylightAPI`, which throws on a non-2xx with
+ * Every call goes through `DaysideAPI`, which throws on a non-2xx with
  * `error.status` and, for a JSON body, `error.body`.
  */
-import { DaylightAPI } from '../../../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../../../frontend/src/lib/api.mjs';
 import { errorBody } from '../../earlyPass.js';
 
 /** The household's request type for extra piano game time (state-gates/approvals.yml). */
@@ -32,11 +32,11 @@ const UNAVAILABLE = new Set(['UNKNOWN_TYPE', 'TYPE_NOT_WIRED', 'REQUESTER_NOT_AL
 
 const requestsPath = 'api/v1/approvals/requests';
 
-export const raiseApproval = (learnerId, deviceId) => DaylightAPI(requestsPath, {
+export const raiseApproval = (learnerId, deviceId) => DaysideAPI(requestsPath, {
   type: PIANO_APPROVAL_TYPE, subjectId: learnerId, ...(deviceId ? { deviceId } : {}),
 }, 'POST');
 
-export const readApproval = (requestId) => DaylightAPI(`${requestsPath}/${encodeURIComponent(requestId)}`);
+export const readApproval = (requestId) => DaysideAPI(`${requestsPath}/${encodeURIComponent(requestId)}`);
 
 function clock(iso) {
   const at = new Date(iso);

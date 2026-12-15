@@ -1,6 +1,6 @@
 # Content Sources
 
-Sources are the providers of content in DaylightStation. This document covers drivers, the adapter contract, instance configuration, and how to add new sources.
+Sources are the providers of content in DaysideStation. This document covers drivers, the adapter contract, instance configuration, and how to add new sources.
 
 ---
 

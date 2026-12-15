@@ -9,7 +9,7 @@
  * the operator removes it. Never prints file contents.
  *
  * Usage: node migrate-auth-state-out-of-auth.mjs [dataDir] [--apply]
- *   dataDir defaults to $DAYLIGHT_BASE_PATH/data
+ *   dataDir defaults to $DAYSIDE_BASE_PATH/data
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -60,7 +60,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const args = process.argv.slice(2);
   const apply = args.includes('--apply');
   const positional = args.find((a) => !a.startsWith('--'));
-  const dataDir = positional || (process.env.DAYLIGHT_BASE_PATH ? path.join(process.env.DAYLIGHT_BASE_PATH, 'data') : null);
+  const dataDir = positional || (process.env.DAYSIDE_BASE_PATH ? path.join(process.env.DAYSIDE_BASE_PATH, 'data') : null);
   if (!dataDir) { console.error('usage: migrate-auth-state-out-of-auth.mjs <dataDir> [--apply]'); process.exit(2); }
   const res = runMigration({ dataDir, apply });
   console.log(`${apply ? 'applied' : 'dry run (pass --apply to write)'}: ${JSON.stringify(res)}`);

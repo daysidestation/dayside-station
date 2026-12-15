@@ -7,8 +7,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 
-const DaylightAPI = vi.fn();
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: (...a) => DaylightAPI(...a) }));
+const DaysideAPI = vi.fn();
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...a) => DaysideAPI(...a) }));
 vi.mock("../net/ws.js", () => ({ subscribeTopicKind: () => () => {}, parseDeviceTopic: () => null }));
 vi.mock("../logging/mediaLog.js", () => {
   const stub = new Proxy({}, { get: (t, k) => (t[k] ??= vi.fn()) });
@@ -65,7 +65,7 @@ afterEach(() => vi.useRealTimers());
 
 describe('a play sent to a hub speaker', () => {
   it('reads "Starting on <name>…" once the hub took it, then "Didn\'t connect" at 120 s, and is not retried', async () => {
-    DaylightAPI.mockResolvedValue({ ok: true, deviceId: 'speaker-grey', delivery: 'playback-hub' });
+    DaysideAPI.mockResolvedValue({ ok: true, deviceId: 'speaker-grey', delivery: 'playback-hub' });
     mount();
     await send();
     expect(stateLine()).toBe('Starting on Test bulb…');
@@ -81,11 +81,11 @@ describe('a play sent to a hub speaker', () => {
     expect(mediaLog.speakerStartResolved).toHaveBeenCalledWith(expect.objectContaining({ targetId: 'speaker-grey', outcome: 'timeout' }));
 
     await act(async () => { vi.advanceTimersByTime(300_000); });
-    expect(DaylightAPI).toHaveBeenCalledTimes(1);
+    expect(DaysideAPI).toHaveBeenCalledTimes(1);
   });
 
   it('shows the hub\'s connection progress on the Starting line, and drops it when the speaker plays', async () => {
-    DaylightAPI.mockResolvedValue({ ok: true, deviceId: 'speaker-grey', delivery: 'playback-hub' });
+    DaysideAPI.mockResolvedValue({ ok: true, deviceId: 'speaker-grey', delivery: 'playback-hub' });
     const store = mount();
     await send();
     act(() => store.receive({ deviceId: 'speaker-grey', snapshot: { state: 'idle', link: { code: 'absent', detail: 'reconnecting — 1 try failed, next in 12 s' } } }));
@@ -97,7 +97,7 @@ describe('a play sent to a hub speaker', () => {
   });
 
   it('a playing snapshot clears "Starting on…": the handle shows the speaker playing', async () => {
-    DaylightAPI.mockResolvedValue({ ok: true, deviceId: 'speaker-grey', delivery: 'playback-hub' });
+    DaysideAPI.mockResolvedValue({ ok: true, deviceId: 'speaker-grey', delivery: 'playback-hub' });
     const store = mount();
     await send();
     await act(async () => { vi.advanceTimersByTime(20_000); });
@@ -112,7 +112,7 @@ describe('a play sent to a hub speaker', () => {
   });
 
   it('a speaker that connects after "Didn\'t connect" clears it', async () => {
-    DaylightAPI.mockResolvedValue({ ok: true, deviceId: 'speaker-grey', delivery: 'playback-hub' });
+    DaysideAPI.mockResolvedValue({ ok: true, deviceId: 'speaker-grey', delivery: 'playback-hub' });
     const store = mount();
     await send();
     await act(async () => { vi.advanceTimersByTime(121_000); });
@@ -122,21 +122,21 @@ describe('a play sent to a hub speaker', () => {
   });
 
   it('a refusal shows the hub\'s own words', async () => {
-    DaylightAPI.mockResolvedValue({ ok: false, failedStep: 'load', error: 'grey is in use by a schedule' });
+    DaysideAPI.mockResolvedValue({ ok: false, failedStep: 'load', error: 'grey is in use by a schedule' });
     mount();
     await send();
     expect(stateLine()).toBe("Test bulb didn't start · grey is in use by a schedule");
   });
 
   it('a refusal carrying only a code reads plain words, in the handle and the tray', async () => {
-    DaylightAPI.mockResolvedValue({ ok: false, failedStep: 'load', refusal: 'contention', error: 'contention' });
+    DaysideAPI.mockResolvedValue({ ok: false, failedStep: 'load', refusal: 'contention', error: 'contention' });
     mount();
     await send();
     expect(stateLine()).toBe("Test bulb didn't start · The speaker is busy with another request");
   });
 
   it('a hub that did not answer in time is a send: Starting on…, then the speaker decides', async () => {
-    DaylightAPI.mockResolvedValue({ ok: true, deviceId: 'speaker-grey', delivery: 'playback-hub', hubAck: 'timeout' });
+    DaysideAPI.mockResolvedValue({ ok: true, deviceId: 'speaker-grey', delivery: 'playback-hub', hubAck: 'timeout' });
     const store = mount();
     await send();
     expect(stateLine()).toBe('Starting on Test bulb…');
@@ -145,7 +145,7 @@ describe('a play sent to a hub speaker', () => {
   });
 
   it('the tray row says the same when the handle is not there', async () => {
-    DaylightAPI.mockResolvedValue({ ok: true, deviceId: 'speaker-grey', delivery: 'playback-hub' });
+    DaysideAPI.mockResolvedValue({ ok: true, deviceId: 'speaker-grey', delivery: 'playback-hub' });
     const store = createFleetStore();
     render(
       <FleetContext.Provider value={{ store, devices }}>
@@ -162,7 +162,7 @@ describe('a play sent to a hub speaker', () => {
   });
 
   it('the tray shows a refusal in plain words, never the code', async () => {
-    DaylightAPI.mockResolvedValue({ ok: false, failedStep: 'load', refusal: 'unknown_target', error: 'unknown_target' });
+    DaysideAPI.mockResolvedValue({ ok: false, failedStep: 'load', refusal: 'unknown_target', error: 'unknown_target' });
     const store = createFleetStore();
     render(
       <FleetContext.Provider value={{ store, devices }}>
@@ -178,7 +178,7 @@ describe('a play sent to a hub speaker', () => {
   });
 
   it('a screen start is unchanged: "Sent" waits for its watchdog, with no 60 s speaker timeout', async () => {
-    DaylightAPI.mockResolvedValue({ ok: true, deviceId: 'test-screen' });
+    DaysideAPI.mockResolvedValue({ ok: true, deviceId: 'test-screen' });
     mount();
     await send('test-screen');
     await act(async () => { vi.advanceTimersByTime(61_000); });

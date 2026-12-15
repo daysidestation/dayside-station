@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, waitFor, act, fireEvent } from '@testing-library/react';
-import { DaylightAPI } from '../../../lib/api.mjs';
+import { DaysideAPI } from '../../../lib/api.mjs';
 import { VIEW_MODES, nextMode } from './artModes.js';
 import ArtMode from './ArtMode.jsx';
 
@@ -18,8 +18,8 @@ const pressShift = (key) =>
   act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey: true, bubbles: true, cancelable: true })); });
 
 vi.mock('../../../lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(),
-  DaylightMediaPath: (p) => String(p),
+  DaysideAPI: vi.fn(),
+  DaysideMediaPath: (p) => String(p),
 }));
 
 let ambientCb = null;
@@ -45,10 +45,10 @@ const diptych = () => ({
 });
 
 describe('ArtMode', () => {
-  beforeEach(() => { DaylightAPI.mockReset(); });
+  beforeEach(() => { DaysideAPI.mockReset(); });
 
   it('single: one window, one placard, frame, matte vars', async () => {
-    DaylightAPI.mockResolvedValue(single());
+    DaysideAPI.mockResolvedValue(single());
     const { getByTestId, queryByTestId } = render(<ArtMode />);
     await shown(getByTestId);
     expect(getByTestId('artmode-frame')).toBeTruthy();
@@ -58,7 +58,7 @@ describe('ArtMode', () => {
   });
 
   it('diptych: two windows and two placards', async () => {
-    DaylightAPI.mockResolvedValue(diptych());
+    DaysideAPI.mockResolvedValue(diptych());
     const { getByTestId } = render(<ArtMode />);
     await shown(getByTestId);
     expect(getByTestId('artmode-image-1')).toBeTruthy();
@@ -67,28 +67,28 @@ describe('ArtMode', () => {
   });
 
   it('hides placards when placard=false', async () => {
-    DaylightAPI.mockResolvedValue(single());
+    DaysideAPI.mockResolvedValue(single());
     const { getByTestId, queryByTestId } = render(<ArtMode placard={false} />);
     await shown(getByTestId);
     expect(queryByTestId('artmode-placard')).toBeNull();
   });
 
   it('black fallback (no image) on fetch failure', async () => {
-    DaylightAPI.mockRejectedValue(new Error('boom'));
+    DaysideAPI.mockRejectedValue(new Error('boom'));
     const { getByTestId, queryByTestId } = render(<ArtMode />);
-    await waitFor(() => expect(DaylightAPI).toHaveBeenCalled());
+    await waitFor(() => expect(DaysideAPI).toHaveBeenCalled());
     await waitFor(() => expect(getByTestId('artmode-frame')).toBeTruthy());
     expect(queryByTestId('artmode-image')).toBeNull();
   });
 
   it('shuffles on arrows; exits on Enter/Space/Escape; dims on Up/Down', async () => {
-    DaylightAPI.mockResolvedValue(single());
+    DaysideAPI.mockResolvedValue(single());
     const onExit = vi.fn();
     const { getByTestId } = render(<ArtMode onExit={onExit} />);
     await shown(getByTestId);
-    expect(DaylightAPI).toHaveBeenCalledTimes(1);
+    expect(DaysideAPI).toHaveBeenCalledTimes(1);
     press('ArrowRight');
-    await waitFor(() => expect(DaylightAPI).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(DaysideAPI).toHaveBeenCalledTimes(2));
     expect(getByTestId('artmode-dim').style.opacity).toBe('0');
     press('ArrowDown');
     expect(getByTestId('artmode-dim').style.opacity).toBe('0.1');
@@ -99,7 +99,7 @@ describe('ArtMode', () => {
   });
 
   it('smart-quotes the title (curly apostrophe via library)', async () => {
-    DaylightAPI.mockResolvedValue(single({
+    DaysideAPI.mockResolvedValue(single({
       panels: [{ image: '/a.jpg', meta: { title: "Falaise d'Amont", artist: 'Monet', date: '1885', width: 1600, height: 1000 } }],
     }));
     const { getByTestId } = render(<ArtMode />);
@@ -109,7 +109,7 @@ describe('ArtMode', () => {
   });
 
   it('curtain is down until the artwork loads, then parts', async () => {
-    DaylightAPI.mockResolvedValue(single());
+    DaysideAPI.mockResolvedValue(single());
     const { getByTestId } = render(<ArtMode />);
     await shown(getByTestId);
     expect(getByTestId('artmode-curtain').className).not.toContain('artmode__curtain--open');
@@ -119,7 +119,7 @@ describe('ArtMode', () => {
   });
 
   it('holds the curtain down for the minimum even on a fast load', async () => {
-    DaylightAPI.mockResolvedValue(single());
+    DaysideAPI.mockResolvedValue(single());
     const { getByTestId } = render(<ArtMode curtainMinMs={800} curtainMaxMs={5000} />);
     await shown(getByTestId);
     fireEvent.load(getByTestId('artmode-image'));
@@ -132,7 +132,7 @@ describe('ArtMode', () => {
   });
 
   it('parts the curtain by the maximum even if assets never load', async () => {
-    DaylightAPI.mockResolvedValue(single());   // resolves, but the image load never fires
+    DaysideAPI.mockResolvedValue(single());   // resolves, but the image load never fires
     const { getByTestId } = render(<ArtMode curtainMaxMs={300} />);
     await shown(getByTestId);
     // No fireEvent.load — only the safety rail can open it.
@@ -143,7 +143,7 @@ describe('ArtMode', () => {
 
   it('auto-dims from an ambient lux message via the curve', async () => {
     ambientCb = null;
-    DaylightAPI.mockResolvedValue(single());
+    DaysideAPI.mockResolvedValue(single());
     const ambient = { defaultLux: 80, curve: [{ lux: 0, dim: 0.9 }, { lux: 100, dim: 0.2 }] };
     const { getByTestId } = render(<ArtMode ambient={ambient} />);
     await shown(getByTestId);
@@ -155,7 +155,7 @@ describe('ArtMode', () => {
 
   it('manual Up/Down biases the auto level', async () => {
     ambientCb = null;
-    DaylightAPI.mockResolvedValue(single());
+    DaysideAPI.mockResolvedValue(single());
     const ambient = { defaultLux: 80, curve: [{ lux: 0, dim: 0.9 }, { lux: 100, dim: 0.2 }] };
     const { getByTestId } = render(<ArtMode ambient={ambient} />);
     await shown(getByTestId);
@@ -167,7 +167,7 @@ describe('ArtMode', () => {
   });
 
   it('Tab cycles view modes (wraps); Shift+Tab reverses', async () => {
-    DaylightAPI.mockResolvedValue(single());
+    DaysideAPI.mockResolvedValue(single());
     // fillSingles:false disables the matless override so the start is deterministically gallery.
     const { getByTestId } = render(<ArtMode fillSingles={false} />);
     await shown(getByTestId);
@@ -190,7 +190,7 @@ describe('ArtMode', () => {
   };
 
   it('dedupes a phantom duplicate MediaRewind (one press = one cycle)', async () => {
-    DaylightAPI.mockResolvedValue(single());
+    DaysideAPI.mockResolvedValue(single());
     const { getByTestId } = render(<ArtMode />);
     await shown(getByTestId);
     const modeOf = () => getByTestId('artmode').getAttribute('data-mode');
@@ -202,7 +202,7 @@ describe('ArtMode', () => {
   });
 
   it('cycles again on a real MediaRewind press after the dedupe window', async () => {
-    DaylightAPI.mockResolvedValue(single());
+    DaysideAPI.mockResolvedValue(single());
     const { getByTestId } = render(<ArtMode cycleDedupeMs={30} />);
     await shown(getByTestId);
     const modeOf = () => getByTestId('artmode').getAttribute('data-mode');
@@ -215,7 +215,7 @@ describe('ArtMode', () => {
   });
 
   it('does not dedupe Tab (keyboard fallback never phantom-echoes)', async () => {
-    DaylightAPI.mockResolvedValue(single());
+    DaysideAPI.mockResolvedValue(single());
     const { getByTestId } = render(<ArtMode />);
     await shown(getByTestId);
     const modeOf = () => getByTestId('artmode').getAttribute('data-mode');
@@ -225,7 +225,7 @@ describe('ArtMode', () => {
   });
 
   it('hides the frame in bare modes, shows it in framed modes', async () => {
-    DaylightAPI.mockResolvedValue(single());
+    DaysideAPI.mockResolvedValue(single());
     const { getByTestId, queryByTestId } = render(<ArtMode fillSingles={false} />);
     await shown(getByTestId);
     expect(getByTestId('artmode-frame')).toBeTruthy();          // gallery
@@ -234,7 +234,7 @@ describe('ArtMode', () => {
   });
 
   it('hides placards in bare modes', async () => {
-    DaylightAPI.mockResolvedValue(single());
+    DaysideAPI.mockResolvedValue(single());
     const { getByTestId, queryByTestId } = render(<ArtMode fillSingles={false} />);
     await shown(getByTestId);
     expect(getByTestId('artmode-placard')).toBeTruthy();
@@ -243,7 +243,7 @@ describe('ArtMode', () => {
   });
 
   it('applies object-fit per mode (contain then cover)', async () => {
-    DaylightAPI.mockResolvedValue(single());
+    DaysideAPI.mockResolvedValue(single());
     const { getByTestId } = render(<ArtMode />);
     await shown(getByTestId);
     press('Tab');  // framed-contain
@@ -253,7 +253,7 @@ describe('ArtMode', () => {
   });
 
   it('keeps diptych two-up in object-fit modes', async () => {
-    DaylightAPI.mockResolvedValue(diptych());
+    DaysideAPI.mockResolvedValue(diptych());
     const { getByTestId } = render(<ArtMode />);
     await shown(getByTestId);
     press('Tab');  // framed-contain
@@ -262,18 +262,18 @@ describe('ArtMode', () => {
   });
 
   it('preserves the mode across a shuffle', async () => {
-    DaylightAPI.mockResolvedValue(single());
+    DaysideAPI.mockResolvedValue(single());
     const { getByTestId } = render(<ArtMode fillSingles={false} />);
     await shown(getByTestId);
     press('Tab'); press('Tab');  // framed-cover
     expect(getByTestId('artmode').getAttribute('data-mode')).toBe('framed-cover');
     press('ArrowRight');         // shuffle
-    await waitFor(() => expect(DaylightAPI).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(DaysideAPI).toHaveBeenCalledTimes(2));
     expect(getByTestId('artmode').getAttribute('data-mode')).toBe('framed-cover');
   });
 
   it('Tab is preventDefaulted (kiosk focus never moves)', async () => {
-    DaylightAPI.mockResolvedValue(single());
+    DaysideAPI.mockResolvedValue(single());
     const { getByTestId } = render(<ArtMode />);
     await shown(getByTestId);
     const ev = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
@@ -282,7 +282,7 @@ describe('ArtMode', () => {
   });
 
   it('placard max-width tracks the panel width', async () => {
-    DaylightAPI.mockResolvedValue(single());
+    DaysideAPI.mockResolvedValue(single());
     const { getByTestId } = render(<ArtMode />);
     await waitFor(() => expect(getByTestId('artmode-placard')).toBeTruthy());
     const mw = getByTestId('artmode-placard').style.maxWidth;
@@ -293,7 +293,7 @@ describe('ArtMode', () => {
   });
 
   it('parts the curtain after the artwork loads in an object-fit mode', async () => {
-    DaylightAPI.mockResolvedValue(single());
+    DaysideAPI.mockResolvedValue(single());
     const { getByTestId } = render(<ArtMode />);
     await shown(getByTestId);
     press('Tab');  // framed-contain → object-fit render path
@@ -304,7 +304,7 @@ describe('ArtMode', () => {
   });
 
   it('splits a long title into two balanced placard lines', async () => {
-    DaylightAPI.mockResolvedValue(single({
+    DaysideAPI.mockResolvedValue(single({
       panels: [{ image: '/a.jpg', meta: { title: 'one two three four', artist: 'X', date: '1', width: 1600, height: 1000 } }],
     }));
     const measureText = (s) => s.length * 1000;  // force a split
@@ -314,14 +314,14 @@ describe('ArtMode', () => {
   });
 
   it('renders a background-audio element only when music config is present', async () => {
-    DaylightAPI.mockResolvedValue(single());
+    DaysideAPI.mockResolvedValue(single());
     const { getByTestId, queryByTestId } = render(<ArtMode />);
     await shown(getByTestId);
     expect(queryByTestId('artmode-music')).toBeNull();
   });
 
   it('shows the music plaque with the current track in framed modes', async () => {
-    DaylightAPI.mockImplementation((path) =>
+    DaysideAPI.mockImplementation((path) =>
       path.startsWith('api/v1/queue/')
         ? Promise.resolve({ items: [{ mediaUrl: 'a.mp3', title: 'Gymnopédie', artist: 'Satie' }] })
         : Promise.resolve(single()));
@@ -334,7 +334,7 @@ describe('ArtMode', () => {
   });
 
   it('hides the music plaque in bare modes but keeps the audio element', async () => {
-    DaylightAPI.mockImplementation((path) =>
+    DaysideAPI.mockImplementation((path) =>
       path.startsWith('api/v1/queue/')
         ? Promise.resolve({ items: [{ mediaUrl: 'a.mp3', title: 'A', artist: 'X' }] })
         : Promise.resolve(single()));
@@ -346,7 +346,7 @@ describe('ArtMode', () => {
   });
 
   it('per-item crop_anchor sets the image object-position (crop flush top)', async () => {
-    DaylightAPI.mockResolvedValue(single({
+    DaysideAPI.mockResolvedValue(single({
       panels: [{ image: '/a.jpg', meta: { title: 'A', artist: 'X', date: '1', width: 1600, height: 1000, crop_anchor: 'top' } }],
     }));
     const { getByTestId } = render(<ArtMode />);
@@ -355,14 +355,14 @@ describe('ArtMode', () => {
   });
 
   it('requests the configured collection from the art API', async () => {
-    DaylightAPI.mockResolvedValue(single());
+    DaysideAPI.mockResolvedValue(single());
     render(<ArtMode collection="baroque" />);
-    await waitFor(() => expect(DaylightAPI).toHaveBeenCalledWith('api/v1/art/featured?collection=baroque'));
+    await waitFor(() => expect(DaysideAPI).toHaveBeenCalledWith('api/v1/art/featured?collection=baroque'));
   });
 
   it('requests the default endpoint when no collection is set', async () => {
-    DaylightAPI.mockResolvedValue(single());
+    DaysideAPI.mockResolvedValue(single());
     render(<ArtMode />);
-    await waitFor(() => expect(DaylightAPI).toHaveBeenCalledWith('api/v1/art/featured'));
+    await waitFor(() => expect(DaysideAPI).toHaveBeenCalledWith('api/v1/art/featured'));
   });
 });

@@ -5,7 +5,7 @@
 #   npm run install:assets                 install everything missing
 #   npm run install:assets -- --check      report missing/mismatched, exit 1
 #   npm run install:assets -- --only <id>  one entry
-#   --media-dir DIR                        default: DAYLIGHT_MEDIA_PATH, else DAYLIGHT_BASE_PATH/media
+#   --media-dir DIR                        default: DAYSIDE_MEDIA_PATH, else DAYSIDE_BASE_PATH/media
 #
 # Entry: { id, target, source: { url | npm: "<pkg>/<path>" | local: "<note>" }, sha256, licence, notes }
 #   local = owner-provided: never fetched, only checked (--check) against sha256.

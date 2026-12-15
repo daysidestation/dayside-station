@@ -14,7 +14,7 @@
  * WebAudioFontPlayer constructor (same trick gmSynth.js uses).
  *
  * Usage:  node frontend/scripts/fetch-webaudiofont-presets.mjs [--out <dir>] [--force]
- * Output dir: --out, else $WEBAUDIOFONT_OUT, else $DAYLIGHT_MEDIA_PATH/vendor/webaudiofont.
+ * Output dir: --out, else $WEBAUDIOFONT_OUT, else $DAYSIDE_MEDIA_PATH/vendor/webaudiofont.
  * Idempotent: existing files are skipped unless --force.
  */
 import { readFileSync, mkdirSync, existsSync, writeFileSync, statSync } from 'node:fs';
@@ -29,9 +29,9 @@ const frontendRoot = join(__dirname, '..');
 const argOut = process.argv.indexOf('--out');
 const outDir = argOut > -1 ? process.argv[argOut + 1]
   : process.env.WEBAUDIOFONT_OUT
-    || (process.env.DAYLIGHT_MEDIA_PATH ? join(process.env.DAYLIGHT_MEDIA_PATH, 'vendor', 'webaudiofont') : null);
+    || (process.env.DAYSIDE_MEDIA_PATH ? join(process.env.DAYSIDE_MEDIA_PATH, 'vendor', 'webaudiofont') : null);
 if (!outDir) {
-  console.error('fetch-webaudiofont-presets: no output dir. Pass --out <dir>, or set WEBAUDIOFONT_OUT / DAYLIGHT_MEDIA_PATH.');
+  console.error('fetch-webaudiofont-presets: no output dir. Pass --out <dir>, or set WEBAUDIOFONT_OUT / DAYSIDE_MEDIA_PATH.');
   process.exit(2);
 }
 const force = process.argv.includes('--force');

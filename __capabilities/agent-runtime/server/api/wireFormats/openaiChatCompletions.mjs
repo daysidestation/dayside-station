@@ -17,7 +17,7 @@ export function parseRequest(req) {
   return {
     input: messages,
     context: {
-      model: body.model ?? 'daylight-house',
+      model: body.model ?? 'dayside-house',
       stream: !!body.stream,
       conversationId: body.conversation_id ?? body.conversationId ?? null,
       tools: body.tools ?? [],
@@ -25,12 +25,12 @@ export function parseRequest(req) {
   };
 }
 
-export function respondSync(res, result, { model = 'daylight-house' } = {}) {
+export function respondSync(res, result, { model = 'dayside-house' } = {}) {
   const envelope = buildEnvelope(result, model);
   res.status(200).json(envelope);
 }
 
-export async function respondStream(res, asyncIter, { model = 'daylight-house', logger } = {}) {
+export async function respondStream(res, asyncIter, { model = 'dayside-house', logger } = {}) {
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
   res.setHeader('Connection', 'keep-alive');

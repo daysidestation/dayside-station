@@ -24,9 +24,9 @@ describe('Cron Jobs Configuration', () => {
   let registeredHarvesters;
 
   beforeAll(async () => {
-    const dataPath = process.env.DAYLIGHT_DATA_PATH;
+    const dataPath = process.env.DAYSIDE_DATA_PATH;
     if (!dataPath) {
-      throw new Error('DAYLIGHT_DATA_PATH required');
+      throw new Error('DAYSIDE_DATA_PATH required');
     }
 
     if (!configService.isReady()) {

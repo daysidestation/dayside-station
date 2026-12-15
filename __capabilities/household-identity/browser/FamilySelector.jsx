@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect, useCallback, useRef } from 'react';
-import { DaylightMediaPath } from '@/lib/api.mjs';
+import { DaysideMediaPath } from '@/lib/api.mjs';
 import { useApiResource } from '@/lib/hooks/useApiResource.js';
 import { ErrorState, LoadingState } from '@/lib/ui/index.js';
 import './FamilySelector.scss';
@@ -45,7 +45,7 @@ const SEGMENT_COLORS = [
  * Get avatar URL for a user
  */
 const getAvatarSrc = (userId) => {
-  return DaylightMediaPath(`/static/img/users/${userId || 'user'}`);
+  return DaysideMediaPath(`/static/img/users/${userId || 'user'}`);
 };
 
 /**

@@ -44,7 +44,7 @@
 //                          exactly as it subscribes to the real one.
 //   PianoUserContext     — the roster fetch.
 //   pianoLearningApi     — the exercise bank (HTTP).
-//   lib/api.mjs          — the media tree (HTTP); `DaylightAPIText` serves the
+//   lib/api.mjs          — the media tree (HTTP); `DaysideAPIText` serves the
 //                          score fixture, which is how the score MATERIAL path
 //                          is exercised end to end rather than stubbed past.
 //   useMetronomeClick    — an AudioContext, which headless Chromium has no
@@ -250,18 +250,18 @@ const STUBS = Object.freeze([
   `],
   [/SheetMusic\/useMetronomeClick\.js$/, `export const useMetronomeClick = () => {};`],
   [/lib\/api\.mjs$/, `
-    export const DaylightAPIText = async () => {
+    export const DaysideAPIText = async () => {
       if (typeof globalThis.__scoreXml !== 'string') throw new Error('no score');
       return globalThis.__scoreXml;
     };
-    export const DaylightAPI = async () => ({});
-    export const DaylightMediaPath = (p) => p;
-    export const DaylightImagePath = (p) => p;
+    export const DaysideAPI = async () => ({});
+    export const DaysideMediaPath = (p) => p;
+    export const DaysideImagePath = (p) => p;
     export const ContentDisplayUrl = (p) => p;
-    export const DaylightHostPath = () => '';
-    export const DaylightStatusCheck = async () => ({});
-    export const DaylightWebsocketSubscribe = () => {};
-    export const DaylightWebsocketUnsubscribe = () => {};
+    export const DaysideHostPath = () => '';
+    export const DaysideStatusCheck = async () => ({});
+    export const DaysideWebsocketSubscribe = () => {};
+    export const DaysideWebsocketUnsubscribe = () => {};
     export const normalizeImageUrl = (u) => u;
   `],
 ]);
@@ -489,7 +489,7 @@ async function buildBundle() {
   const esbuild = createRequire(path.join(MAIN_FRONTEND, 'package.json'))('esbuild');
   const sheets = [];
   const plugin = {
-    name: 'daylight-measure',
+    name: 'dayside-measure',
     setup(build) {
       build.onResolve({ filter: /\.(scss|css)$/ }, (args) => {
         // Relative and package specifiers both occur (`./Exercises.scss`,
@@ -500,9 +500,9 @@ async function buildBundle() {
           ? path.resolve(args.resolveDir, args.path)
           : resolvePackageSheet(createRequire, args.resolveDir, args.path);
         if (!sheets.includes(file)) sheets.push(file);
-        return { path: file, namespace: 'daylight-sheet' };
+        return { path: file, namespace: 'dayside-sheet' };
       });
-      build.onLoad({ filter: /.*/, namespace: 'daylight-sheet' }, () => ({ contents: '', loader: 'js' }));
+      build.onLoad({ filter: /.*/, namespace: 'dayside-sheet' }, () => ({ contents: '', loader: 'js' }));
       build.onLoad({ filter: /\.(js|jsx|mjs)$/ }, (args) => {
         for (const [pattern, contents] of STUBS) if (pattern.test(args.path)) return { contents, loader: 'jsx' };
         // TransportSheet's real Icon uses Vite's eager raw-SVG glob. Expand

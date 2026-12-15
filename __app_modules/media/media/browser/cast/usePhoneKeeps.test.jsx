@@ -5,7 +5,7 @@ import { MantineProvider } from '@mantine/core';
 
 // ops:docs/superpowers/specs/2026-11-26-phone-downloads-lifecycle.md §3.2.
 const apiMock = vi.fn();
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: (...args) => apiMock(...args) }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...args) => apiMock(...args) }));
 let devices = [];
 vi.mock("../fleet/useDevices.js", () => ({ useDevices: () => ({ devices, loading: false, error: null, refresh: () => {} }) }));
 vi.mock("../shell/NavProvider.jsx", () => ({ useNav: () => ({ pop: vi.fn(), push: vi.fn(), backDestination: 'Devices' }) }));

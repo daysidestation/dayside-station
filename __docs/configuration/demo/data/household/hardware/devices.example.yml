@@ -3,9 +3,9 @@
 # Rendered by the demo seeder: values in double braces come from its values file.
 
 # The address people and devices open in a browser (QR codes, casts, links).
-daylightHost: https://{{PUBLIC_HOST}}
+daysideHost: https://{{PUBLIC_HOST}}
 
 # The address the server uses to reach itself from inside its container.
-daylightHostInternal: http://localhost:3111
+daysideHostInternal: http://localhost:3111
 
 devices: {}

@@ -8,7 +8,7 @@ import React, { useCallback, useContext, useEffect, useMemo, useRef, useState, u
 import { Button, Group, Modal, Text } from '@mantine/core';
 import { Button as DsButton } from '@/lib/ui/Button.jsx';
 import { getUser, subscribeToken } from '../../../../../../frontend/src/lib/auth.js';
-import { daylightApiResponse } from '../../../../../../frontend/src/lib/api.mjs';
+import { daysideApiResponse } from '../../../../../../frontend/src/lib/api.mjs';
 import { PublicAuthContext } from '../../../../../../frontend/src/modules/Auth/PublicAuthContext.jsx';
 import LoginScreen from '../../../../../../frontend/src/modules/Auth/LoginScreen.jsx';
 import { useSessionController } from '../../controller/useSessionController.js';
@@ -51,7 +51,7 @@ function useSignInContext(open) {
   const read = useCallback(async () => {
     setOwn((prev) => ({ data: prev?.data ?? null, error: null, pending: true, reload: read }));
     try {
-      const res = await daylightApiResponse('/api/v1/auth/context');
+      const res = await daysideApiResponse('/api/v1/auth/context');
       if (!res.ok) throw new Error('The household sign-in could not be read.');
       const { needsSetup, setupAdmin, householdName } = await res.json();
       setOwn({ data: { needsSetup: !!needsSetup, setupAdmin: setupAdmin ?? null, householdName: householdName ?? null }, error: null, pending: false, reload: read });

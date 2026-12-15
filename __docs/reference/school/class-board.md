@@ -20,7 +20,7 @@ node tools/cli/class-board.cli.mjs run   --config <file> [--day D]          # sy
 ```
 
 Every command is a dry run until `--apply`. `--base` (default
-`DAYLIGHT_BASE_PATH`) is the data root; the config's paths are relative to it.
+`DAYSIDE_BASE_PATH`) is the data root; the config's paths are relative to it.
 Run `run --apply` once a day: notes are written for the day only, so they
 always reflect the latest posts (a homework post that appears on Monday is in
 Wednesday's note).

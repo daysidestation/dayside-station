@@ -88,8 +88,8 @@ export class VirtualLaserPrinterAdapter {
    *
    * @param {Buffer} pdf - complete PDF bytes
    * @param {Object} [opts]
-   * @param {string} [opts.jobName='daylight-print']
-   * @param {string} [opts.user='daylight']
+   * @param {string} [opts.jobName='dayside-print']
+   * @param {string} [opts.user='dayside']
    * @param {number} [opts.copies=1]
    * @param {boolean} [opts.duplex] - per-job override; defaults to the constructor's
    * @param {'LONGEDGE'|'SHORTEDGE'} [opts.binding] - per-job override; defaults to the constructor's
@@ -97,7 +97,7 @@ export class VirtualLaserPrinterAdapter {
    * @throws {InfrastructureError} INVALID_DOCUMENT | PRINT_SEND_FAILED
    */
   async printPdf(pdf, {
-    jobName = 'daylight-print', user = 'daylight', copies = 1,
+    jobName = 'dayside-print', user = 'dayside', copies = 1,
     duplex = this.#duplexDefault, binding = this.#bindingDefault,
   } = {}) {
     if (!Buffer.isBuffer(pdf) || pdf.length === 0) {
@@ -160,7 +160,7 @@ export class VirtualLaserPrinterAdapter {
       state: jammed ? 'stopped' : 'idle',
       stateReasons: jammed ? ['media-jam'] : [],
       name: 'virtual-laser',
-      model: 'DaylightStation Virtual Laser',
+      model: 'DaysideStation Virtual Laser',
       accepting: !jammed,
     };
   }

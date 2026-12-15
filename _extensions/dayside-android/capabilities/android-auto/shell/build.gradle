@@ -1,0 +1,10 @@
+apply from: rootProject.file('gradle/shell-lib.gradle')
+
+android {
+    namespace 'dev.daysidestation.dayside.cap.androidauto.shell'
+}
+
+dependencies {
+    // The car's attribution icon is shell-kit's ic_dayside_small.
+    implementation project(':shell-kit')
+}

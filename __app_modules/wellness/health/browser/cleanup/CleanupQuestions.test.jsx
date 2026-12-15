@@ -6,7 +6,7 @@ import { CleanupQuestions, cleanupPath, useCleanup } from "./CleanupQuestions.js
 import { HealthSettings } from "./HealthSettings.jsx";
 import { resetApiResourceCache } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 const api = vi.fn();
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: (...args) => api(...args) }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...args) => api(...args) }));
 
 let state;
 beforeEach(() => {

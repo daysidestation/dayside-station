@@ -10,7 +10,7 @@ import {AgendaMenuHost} from './AgendaMenuHost.jsx';
 import {ScreenActionHandler} from '../../../../frontend/src/composition/screens/actions/ScreenActionHandler.jsx';
 import {getActionBus} from '../../../../__capabilities/screen-host/browser/input.mjs';
 import {GamepadAdapter} from '../../../../__capabilities/screen-host/browser/input/adapters/GamepadAdapter.js';
-vi.mock('../../../../frontend/src/lib/api.mjs', async original => ({...(await original()),DaylightAPI:vi.fn().mockResolvedValue({})}));
+vi.mock('../../../../frontend/src/lib/api.mjs', async original => ({...(await original()),DaysideAPI:vi.fn().mockResolvedValue({})}));
 vi.mock('../../../media/media/browser/menu/LaunchCard.jsx',()=>({default:()=> <div>External activity</div>}));
 vi.mock('../../../media/media/browser/menu/PlexMenuRouter.jsx',()=>({PlexMenuRouter:()=>null}));
 vi.mock('../../../media/media/browser/surround-host.mjs',()=>({default:({children})=>children}));

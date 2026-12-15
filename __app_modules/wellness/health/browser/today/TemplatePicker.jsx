@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { UnstyledButton, Button, Text } from '@mantine/core';
 import { Sheet, SubmitButton, LoadingState, EmptyState, ErrorState, useFocusAfterRemoval, useRetryRegion, useSheetSubmission } from '@/lib/ui';
 import { invalidateApiResources, useApiResource } from '../../../../../frontend/src/lib/hooks/useApiResource.js';
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { createAppLogger } from "../../../../../frontend/src/lib/ui/createAppLogger.js";
 import { nutritionIconUrl } from "./iconUrl.js";
 import { TemplateEditor } from "./TemplateEditor.jsx";
@@ -50,7 +50,7 @@ export function TemplatePicker({ open, onClose, onLogged, bucketId, date = null,
     const operation = operations.current.get(key) ?? { body: operationRequest({ current: null }, payload) };
     if (operation.pending) return operation.pending;
     operations.current.set(key, operation);
-    operation.pending = DaylightAPI(`api/v1/health/nutrition/templates/${template.id}/instantiate`, operation.body, 'POST').then(logged => {
+    operation.pending = DaysideAPI(`api/v1/health/nutrition/templates/${template.id}/instantiate`, operation.body, 'POST').then(logged => {
       operations.current.delete(key);
       logger.info('template.logged', { id: template.id, bucket: bucketId ?? null, variants: variantNames.length });
       if (isSessionActive() && (date || logged?.date)) {
@@ -175,7 +175,7 @@ function TemplatePickerVisit({ onClose, onLogged, bucketId, focusTemplateId, ins
 
   const decide = (proposal, verdict) => changeTemplates(async () => {
     try {
-      await DaylightAPI(`api/v1/health/nutrition/templates/${proposal.id}/${verdict}`, {}, 'POST');
+      await DaysideAPI(`api/v1/health/nutrition/templates/${proposal.id}/${verdict}`, {}, 'POST');
       logger.info('proposal.decided', { id: proposal.id, verdict });
     } catch (err) {
       logger.error('proposal.decide_failed', { id: proposal.id, verdict, error: err?.message });
@@ -185,7 +185,7 @@ function TemplatePickerVisit({ onClose, onLogged, bucketId, focusTemplateId, ins
 
   const deleteTemplate = template => {
     if (!window.confirm(`Delete saved meal ${template.name}? Logged food will stay unchanged.`)) return;
-    void changeTemplates(() => DaylightAPI(`api/v1/health/nutrition/templates/${template.id}`, {}, 'DELETE'));
+    void changeTemplates(() => DaysideAPI(`api/v1/health/nutrition/templates/${template.id}`, {}, 'DELETE'));
   };
 
   const icon = (template) => (template.icon ? nutritionIconUrl(template.icon) : null);

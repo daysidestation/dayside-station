@@ -21,13 +21,13 @@ for the game engines see [piano-games.md](./piano-games.md).
 ```
   ┌─────────────────────────────────────────────────────────────┐
   │  Tablet (SM-T590, Android 10) — Dayside Station Android app  │
-  │  full-screen WebView · window.daylight page bridge           │
+  │  full-screen WebView · window.dayside page bridge           │
   │  ┌───────────────────────────────────────────────────────┐  │
   │  │  Piano SPA  (React, route = /piano)                    │  │
   │  │   chrome · home menu · 8 modes · games                 │  │
   │  │   ▲ MIDI context     ▲ sound context   ▲ playback ctx  │  │
   │  └───┬───────────────────┬──────────────────┬────────────┘  │
-  │      │ MIDI in + out (window.daylight.piano)│ WebSocket     │
+  │      │ MIDI in + out (window.dayside.piano)│ WebSocket     │
   │      │ app's midi-bridge (BLE-MIDI)         │               │
   └──────┼──────────────────────────────────────┼───────────────┘
          │                                      │
@@ -39,9 +39,9 @@ for the game engines see [piano-games.md](./piano-games.md).
 Four layers cooperate:
 
 1. **The kiosk runtime** — the Dayside Station Android app hosts the SPA full-screen and
-   exposes the `window.daylight` page bridge for system actions (launch an Android settings
+   exposes the `window.dayside` page bridge for system actions (launch an Android settings
    screen, restart the WebView, manage the back button) and, under `/piano`,
-   `window.daylight.piano` for MIDI, Bluetooth and the speaker. It is what makes a web app
+   `window.dayside.piano` for MIDI, Bluetooth and the speaker. It is what makes a web app
    behave like a fixed-function appliance.
 2. **The SPA** — a React single-page app rooted at `/piano`. It owns routing, the persistent
    chrome, the home menu, and the eight modes. It never unmounts; modes mount and unmount
@@ -117,7 +117,7 @@ for MIDI notes so the UI can be exercised without a piano.
 
 > **The real transport is not "Web MIDI both ways."** On the kiosk, MIDI **IN** and **OUT**
 > both go through the Dayside Station Android app's `midi-bridge`, which owns the one BLE
-> link; the page reaches it through `window.daylight.piano`. Web MIDI is the fallback for
+> link; the page reaches it through `window.dayside.piano`. Web MIDI is the fallback for
 > non-kiosk clients. For
 > the full topology, the reasoning behind every choice, the compromises, the resilience
 > risks, and the debugging playbook, see **[midi-architecture.md](./midi-architecture.md)**.
@@ -334,7 +334,7 @@ Running unattended on a fixed appliance means the app has to manage its own envi
 recover from the rough edges of an aging WebView.
 
 - **Kiosk bridge.** A small wrapper (`frontend/src/lib/kioskBridge.js`) around the
-  Dayside Station Android app's page bridge, `window.daylight`, is the app's hand on the system:
+  Dayside Station Android app's page bridge, `window.dayside`, is the app's hand on the system:
   it can launch an Android target (such as the Bluetooth settings screen for re-pairing),
   react when the kiosk returns to the foreground after another app exits, and route the hardware
   back button through the app's own history. Every call is a no-op when the interface is

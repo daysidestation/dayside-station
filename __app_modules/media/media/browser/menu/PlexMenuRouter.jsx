@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useState, useEffect } from 'react';
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { TVMenu } from "./Menu.jsx";
 import "./PlexViews.scss";
 
@@ -104,7 +104,7 @@ export function PlexMenuRouter({ plexId, contentId, depth, onSelect, onEscape, l
     async function fetchAndRoute() {
       try {
         // Fetch item data to determine type (show, season, etc.)
-        const data = await DaylightAPI(`api/v1/info/${resolvedId}`);
+        const data = await DaysideAPI(`api/v1/info/${resolvedId}`);
 
         if (!canceled) {
           setRouteInfo({

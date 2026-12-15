@@ -7,7 +7,7 @@ import getLogger, { getConfig, configure } from '../../../../frontend/src/lib/lo
 // kiosk app establishes at mount — without dragging in MIDI, the router or the
 // whole mode tree.
 vi.mock('../../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(() => new Promise(() => {})),
+  DaysideAPI: vi.fn(() => new Promise(() => {})),
 }));
 
 import PianoApp from './PianoApp.jsx';

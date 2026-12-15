@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { DaylightMediaPath } from '@/lib/api.mjs';
+import { DaysideMediaPath } from '@/lib/api.mjs';
 import getLogger from '@/lib/logging/Logger.js';
 import { getCueAudioElement, isCueAudioUnlocked } from "./audioCuePlayer.js";
 
@@ -43,7 +43,7 @@ export function playCueOnce({ sound, volume, onDone } = {}) {
   };
 
   try {
-    audio.src = DaylightMediaPath(`/media/${sound}`);
+    audio.src = DaysideMediaPath(`/media/${sound}`);
     const v = Number(volume);
     audio.volume = Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1;
     audio.currentTime = 0;
@@ -107,7 +107,7 @@ function startSession({ videoVolume, audioDuck }) {
   try {
     audio = getCueAudioElement();
     if (!audio) { lift('no_element'); return null; }
-    audio.src = DaylightMediaPath(`/media/${audioDuck.sound}`);
+    audio.src = DaysideMediaPath(`/media/${audioDuck.sound}`);
     audioSource = audio.src;
     const vol = Number(audioDuck.volume);
     audio.volume = Number.isFinite(vol) ? Math.max(0, Math.min(1, vol)) : 1;

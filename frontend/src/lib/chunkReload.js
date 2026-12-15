@@ -36,7 +36,7 @@
 import { lazy } from 'react';
 import { getChildLogger } from './logging/singleton.js';
 
-const RELOAD_GUARD_KEY = 'daylight.chunkReload.attempted';
+const RELOAD_GUARD_KEY = 'dayside.chunkReload.attempted';
 
 /**
  * How long after a recovery reload a second chunk failure still counts as

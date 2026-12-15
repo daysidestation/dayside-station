@@ -9,7 +9,7 @@
 // own (Space, Enter, Escape…) pass through untouched.
 import { useEffect, useRef } from 'react';
 import getLogger from '../../../../../../../frontend/src/lib/logging/Logger.js';
-import { DaylightMediaPath } from '../../../../../../../frontend/src/lib/api.mjs';
+import { DaysideMediaPath } from '../../../../../../../frontend/src/lib/api.mjs';
 import { usePianoMix } from '../../usePianoMix.js';
 import { stepToLevel, levelToStep, STEPS } from '../../volumeCurve.js';
 
@@ -62,7 +62,7 @@ export default function useKaraokeKeys({
         applauseListRef.current = Promise.all(
           Array.from({ length: APPLAUSE_MAX_PROBE }, (_, i) => {
             const name = `${String(i + 1).padStart(3, '0')}.mp3`;
-            const url = DaylightMediaPath(`${APPLAUSE_SFX_DIR}/${name}`);
+            const url = DaysideMediaPath(`${APPLAUSE_SFX_DIR}/${name}`);
             return fetch(url, { method: 'HEAD' })
               .then((r) => (r.ok ? url : null))
               .catch(() => null);

@@ -67,33 +67,33 @@ describe('permissionGate: device-credential routes reach the router that checks 
 
   it('passes a phone that names itself and sends a bearer token to the router, whose check decides', async () => {
     const ok = await request(offNetwork()).post('/api/v1/location/points?user=kim')
-      .set('X-Daylight-Device', 'fleet:phone').set('Authorization', 'Bearer right').send({});
+      .set('X-Dayside-Device', 'fleet:phone').set('Authorization', 'Bearer right').send({});
     expect(ok.status).toBe(200);
     expect(ok.body.reachedRouter).toBe(true);
     const wrong = await request(offNetwork()).post('/api/v1/location/points?user=kim')
-      .set('X-Daylight-Device', 'fleet:phone').set('Authorization', 'Bearer wrong').send({});
+      .set('X-Dayside-Device', 'fleet:phone').set('Authorization', 'Bearer wrong').send({});
     expect(wrong.status).toBe(401);
     expect(wrong.body.reachedRouter).toBe(true);
     const places = await request(offNetwork()).get('/api/v1/location/places?user=kim')
-      .set('X-Daylight-Device', 'fleet:phone').set('Authorization', 'Bearer right');
+      .set('X-Dayside-Device', 'fleet:phone').set('Authorization', 'Bearer right');
     expect(places.status).toBe(200);
   });
 
   it('applies the gate as before without both headers, on any other route, and with no device routes', async () => {
-    const noToken = await request(offNetwork()).post('/api/v1/location/points').set('X-Daylight-Device', 'fleet:phone').send({});
+    const noToken = await request(offNetwork()).post('/api/v1/location/points').set('X-Dayside-Device', 'fleet:phone').send({});
     expect(noToken.status).toBe(401);
     expect(noToken.body.reachedRouter).toBeUndefined();
     const noDevice = await request(offNetwork()).post('/api/v1/location/points').set('Authorization', 'Bearer right').send({});
     expect(noDevice.status).toBe(401);
     const browserDevice = await request(offNetwork()).post('/api/v1/location/points')
-      .set('X-Daylight-Device', 'browser:abc').set('Authorization', 'Bearer right').send({});
+      .set('X-Dayside-Device', 'browser:abc').set('Authorization', 'Bearer right').send({});
     expect(browserDevice.status).toBe(401);
     const edit = await request(offNetwork()).post('/api/v1/location/places')
-      .set('X-Daylight-Device', 'fleet:phone').set('Authorization', 'Bearer right').send({});
+      .set('X-Dayside-Device', 'fleet:phone').set('Authorization', 'Bearer right').send({});
     expect(edit.status).toBe(401);
     expect(edit.body.reachedRouter).toBeUndefined();
     const unlisted = await request(offNetwork({ withRoutes: false })).post('/api/v1/location/points')
-      .set('X-Daylight-Device', 'fleet:phone').set('Authorization', 'Bearer right').send({});
+      .set('X-Dayside-Device', 'fleet:phone').set('Authorization', 'Bearer right').send({});
     expect(unlisted.status).toBe(401);
   });
 });

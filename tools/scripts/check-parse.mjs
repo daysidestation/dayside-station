@@ -89,7 +89,7 @@ let scanned = 0;
 const cleanCache = (() => {
   if (!STAGED) return null;
   try {
-    const dir = join(execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: ROOT, encoding: 'utf8' }).trim(), 'daylight-gate-cache');
+    const dir = join(execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: ROOT, encoding: 'utf8' }).trim(), 'dayside-gate-cache');
     mkdirSync(dir, { recursive: true });
     const file = join(dir, `parse-clean-esbuild-${esbuildVersion}.txt`);
     let known = new Set();

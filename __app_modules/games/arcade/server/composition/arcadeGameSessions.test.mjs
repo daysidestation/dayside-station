@@ -7,7 +7,7 @@ import { createArcadeGameSessionTracking, buildBezelTable } from "./arcadeGameSe
 const quiet = { info() {}, warn() {}, debug() {}, error() {} };
 const httpClient = { get: async () => ({ status: 200, data: {} }), post: async () => ({ status: 200, data: {} }), delete: async () => ({ status: 200, data: {} }) };
 const configService = {
-  getHouseholdAuth: (ref) => (ref === 'daylight-android' ? { 'livingroom-tv': { token: 't' } } : null),
+  getHouseholdAuth: (ref) => (ref === 'dayside-android' ? { 'livingroom-tv': { token: 't' } } : null),
   getHouseholdPath: (rel) => `/tmp/test-data/${rel}`,
 };
 const gamesConfig = { launch: { package: 'com.example.emulator' } };
@@ -15,11 +15,11 @@ const gamesConfig = { launch: { package: 'com.example.emulator' } };
 const metered = {
   arcade_session_observation: true,
   content_control: {
-    provider: 'daylight-android', host: '10.20.30.9', port: 8780, auth_ref: 'daylight-android',
+    provider: 'dayside-android', host: '10.20.30.9', port: 8780, auth_ref: 'dayside-android',
     fallback: { provider: 'adb', host: '10.20.30.9', port: 5555 },
   },
 };
-const notMetered = { content_control: { provider: 'daylight-android', host: '10.20.30.8', port: 8780, auth_ref: 'daylight-android' } };
+const notMetered = { content_control: { provider: 'dayside-android', host: '10.20.30.8', port: 8780, auth_ref: 'dayside-android' } };
 
 // An ADB link to a kiosk that never answers: what an unreachable device looks
 // like, and no real `adb` process is spawned against the fixture hosts.
@@ -45,7 +45,7 @@ describe('arcade-game-session wiring is opt-in per device', () => {
   });
 
   it('settles a silent browser-only session and broadcasts its ending', async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'daylight-browser-session-monitor-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dayside-browser-session-monitor-'));
     const events = [];
     let clock = '2026-09-12T20:00:00.000Z';
     try {
@@ -117,20 +117,20 @@ describe('arcade-game-session wiring is opt-in per device', () => {
   });
 
   it('tolerates a device with no ADB fallback — degraded, not broken', () => {
-    const noAdb = { arcade_session_observation: true, content_control: { provider: 'daylight-android', host: '10.20.30.9', port: 8780, auth_ref: 'daylight-android' } };
+    const noAdb = { arcade_session_observation: true, content_control: { provider: 'dayside-android', host: '10.20.30.9', port: 8780, auth_ref: 'dayside-android' } };
     const r = build({ 'livingroom-tv': noAdb });
     expect(r.trackers).toHaveLength(1);
   });
 
   it('records and broadcasts a hand-started unidentified game through the composed tracker', async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'daylight-play-composition-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dayside-play-composition-'));
     const events = [];
     try {
       const r = createArcadeGameSessionTracking({
         devicesConfig: {
           'livingroom-tv': {
             arcade_session_observation: true,
-            content_control: { provider: 'daylight-android', host: '10.20.30.9', port: 8780, auth_ref: 'daylight-android' },
+            content_control: { provider: 'dayside-android', host: '10.20.30.9', port: 8780, auth_ref: 'dayside-android' },
           },
         },
         gamesConfig,
@@ -227,23 +227,23 @@ describe('catalog content resolver', () => {
 describe('overlay is a separate declaration from metering', () => {
   const meteredOnly = {
     arcade_session_observation: true,
-    content_control: { provider: 'daylight-android', host: '10.20.30.9', port: 8780, auth_ref: 'daylight-android', fallback: { provider: 'adb', host: '10.20.30.9' } },
+    content_control: { provider: 'dayside-android', host: '10.20.30.9', port: 8780, auth_ref: 'dayside-android', fallback: { provider: 'adb', host: '10.20.30.9' } },
   };
   const meteredWithOverlay = { ...meteredOnly, arcade_session_overlay: true };
 
   it('builds trackers without an overlay when no device declares one', () => {
-    const r = build({ 'livingroom-tv': meteredOnly }, { daylightHost: 'https://host' });
+    const r = build({ 'livingroom-tv': meteredOnly }, { daysideHost: 'https://host' });
     expect(r.trackers).toHaveLength(1);
   });
 
   it('still meters when a host for the film is unknown', () => {
-    // No daylightHost means no URL can be built; metering must not depend on it.
-    const r = build({ 'livingroom-tv': meteredWithOverlay }, { daylightHost: null });
+    // No daysideHost means no URL can be built; metering must not depend on it.
+    const r = build({ 'livingroom-tv': meteredWithOverlay }, { daysideHost: null });
     expect(r.trackers).toHaveLength(1);
   });
 
   it('starts cleanly with an overlay-declared device', async () => {
-    const r = build({ 'livingroom-tv': meteredWithOverlay }, { daylightHost: 'https://host' });
+    const r = build({ 'livingroom-tv': meteredWithOverlay }, { daysideHost: 'https://host' });
     await expect(r.start()).resolves.not.toThrow();
     r.stop();
   });
@@ -305,22 +305,22 @@ describe('bezel table', () => {
 });
 
 describe('devices on the Android kiosk app', () => {
-  it('skips a daylight-android device with no host instead of failing the whole build', async () => {
+  it('skips a dayside-android device with no host instead of failing the whole build', async () => {
     const warn = [];
     const logger = { ...quiet, warn: (event, data) => warn.push([event, data]) };
     let r;
     expect(() => {
       r = build(
         {
-          'typo-tv': { arcade_session_observation: true, arcade_session_overlay: true, content_control: { provider: 'daylight-android', auth_ref: 'daylight-android' } },
+          'typo-tv': { arcade_session_observation: true, arcade_session_overlay: true, content_control: { provider: 'dayside-android', auth_ref: 'dayside-android' } },
           'den-tv': metered,
         },
-        { daylightHost: 'https://host', logger },
+        { daysideHost: 'https://host', logger },
       );
     }).not.toThrow();
 
     expect(r.trackers).toHaveLength(1);
-    expect(warn).toContainEqual(['arcade.kiosk.unconfigured', { deviceId: 'typo-tv', provider: 'daylight-android' }]);
+    expect(warn).toContainEqual(['arcade.kiosk.unconfigured', { deviceId: 'typo-tv', provider: 'dayside-android' }]);
     await expect(r.start()).resolves.not.toThrow();
     r.stop();
   });
@@ -337,7 +337,7 @@ describe('devices on the Android kiosk app', () => {
         'livingroom-tv': { ...metered, arcade_session_overlay: true },
         'den-tv': { ...metered, content_control: { ...metered.content_control, host: '10.20.30.7' }, arcade_session_overlay: true },
       },
-      { httpClient: recording, daylightHost: 'https://host' },
+      { httpClient: recording, daysideHost: 'https://host' },
     );
 
     expect(r.trackers).toHaveLength(2);

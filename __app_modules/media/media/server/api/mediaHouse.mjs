@@ -22,7 +22,7 @@
  * - GET    /screens/:id/played-earlier  — this screen's plays, newest first (?limit=&before=)
  *
  * Suggestions (RQ-FIND-16):
- * - GET    /suggestions                 — start-page rows (?deviceId=, else the X-Daylight-Device header)
+ * - GET    /suggestions                 — start-page rows (?deviceId=, else the X-Dayside-Device header)
  * - GET    /picks                       — "Something for now": today's picks, each with its reason
  *
  * Routines (RQ-AUTO-02, RQ-AUTO-05):
@@ -130,7 +130,7 @@ export function createMediaHouseRouter({ screenRegistry = null, routineCatalog =
   }));
 
   router.post('/screens/announce', screens, guarded(async (req, res) => {
-    const id = str(req.body?.id) || str(req.get('X-Daylight-Device'));
+    const id = str(req.body?.id) || str(req.get('X-Dayside-Device'));
     if (!id) return res.status(400).json({ error: 'id is required', code: 'INVALID_SCREEN_ID' });
     // `playing` / `previousId` (the browser's old header token) come from the app;
     // an unnamed browser that never played is not registered (`screen: null`).
@@ -217,7 +217,7 @@ export function createMediaHouseRouter({ screenRegistry = null, routineCatalog =
 
   // ── Suggestions ──────────────────────────────────────────────────────────
   router.get('/suggestions', requireService(suggestions, 'Suggestions'), guarded(async (req, res) => {
-    const deviceId = str(req.query.deviceId) || str(req.get('X-Daylight-Device'));
+    const deviceId = str(req.query.deviceId) || str(req.get('X-Dayside-Device'));
     if (deviceId && !SCREEN_ID.test(deviceId)) {
       return res.status(400).json({ error: 'deviceId must be a screen id (fleet:|browser:|screen:)', code: 'INVALID_SCREEN_ID' });
     }

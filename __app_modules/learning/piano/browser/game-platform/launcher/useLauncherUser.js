@@ -22,11 +22,11 @@
 // may stand in for.
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { DaylightAPI } from '../../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../../frontend/src/lib/api.mjs';
 import { clientStudyDate } from '../../PianoKiosk/clientStudyDate.js';
 import getLogger from '../../../../../../frontend/src/lib/logging/Logger.js';
 
-export const STORAGE_KEY = 'daylight.piano.launcher.user';
+export const STORAGE_KEY = 'dayside.piano.launcher.user';
 
 const NOBODY = { id: null, studyDate: null };
 
@@ -68,7 +68,7 @@ export function useLauncherUser() {
 
   useEffect(() => {
     let cancelled = false;
-    DaylightAPI('api/v1/piano/users')
+    DaysideAPI('api/v1/piano/users')
       .then((res) => {
         if (cancelled) return;
         const roster = Array.isArray(res) ? res : res?.users ?? [];

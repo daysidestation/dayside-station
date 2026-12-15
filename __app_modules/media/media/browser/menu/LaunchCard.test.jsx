@@ -7,7 +7,7 @@ vi.mock('../../../../../frontend/src/lib/kioskBridge.js', () => ({
   launchIntent: (...a) => { fkb.launched.push(a); return true; },
   scheduleDismissAfterLaunch: () => {},
 }));
-vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaylightMediaPath: (p) => p }));
+vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideMediaPath: (p) => p }));
 
 import LaunchCard from './LaunchCard.jsx';
 
@@ -16,10 +16,10 @@ let anim;
 
 beforeEach(() => {
   fkb.launched = [];
-  window.__DAYLIGHT_DEVICE_ID = 'livingroom-tv';
+  window.__DAYSIDE_DEVICE_ID = 'livingroom-tv';
   window.HTMLElement.prototype.animate = vi.fn(() => { anim = { cancel() {}, onfinish: null }; return anim; });
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); delete window.__DAYLIGHT_DEVICE_ID; });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); delete window.__DAYSIDE_DEVICE_ID; });
 
 async function start(fetchImpl) {
   vi.stubGlobal('fetch', vi.fn(fetchImpl));

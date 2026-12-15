@@ -3,7 +3,7 @@ import PropTypes from 'prop-types';
 // lottie-web touches a canvas the moment it is imported, so load it on first
 // use: importing the fitness app (and every jsdom test that does) stays safe.
 const lottiePlayer = () => import('lottie-web').then((m) => m.default || m);
-import { DaylightAPI, DaylightMediaPath } from '@/lib/api.mjs';
+import { DaysideAPI, DaysideMediaPath } from '@/lib/api.mjs';
 import getLogger from '@/lib/logging/Logger.js';
 
 let _logger;
@@ -16,7 +16,7 @@ const DEFAULT_DURATION_S = 4.5;
 const COOLDOWN_MS = 3000;
 const DUCK_FACTOR = 0.35;
 
-const mediaUrl = (path) => DaylightMediaPath(`/media/${String(path).replace(/^\/+/, '')}`);
+const mediaUrl = (path) => DaysideMediaPath(`/media/${String(path).replace(/^\/+/, '')}`);
 
 // One fetch per Lottie file per page load; effects replay many times a night.
 const lottieCache = new Map();
@@ -156,7 +156,7 @@ export function useAmbienceEffects({ ambienceId, effects, musicRef }) {
     logger().info('fitness.ambience.effect_fire', { ambienceId, id: effect.id, lights: effect.lights });
 
     if (effect.lights && ambienceId) {
-      DaylightAPI(`api/v1/fitness/ambience/${encodeURIComponent(ambienceId)}/effect/${encodeURIComponent(effect.id)}`, {}, 'POST')
+      DaysideAPI(`api/v1/fitness/ambience/${encodeURIComponent(ambienceId)}/effect/${encodeURIComponent(effect.id)}`, {}, 'POST')
         .catch((err) => logger().warn('fitness.ambience.effect_post_failed', { id: effect.id, message: err?.message ?? null }));
     }
 

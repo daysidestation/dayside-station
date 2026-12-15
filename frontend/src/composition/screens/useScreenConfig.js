@@ -4,7 +4,7 @@
 // kiosk that boots during a backend restart has nobody to press Retry; a 404
 // does not, since the screen does not exist until someone adds its YAML.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { DaylightAPI } from '../../lib/api.mjs';
+import { DaysideAPI } from '../../lib/api.mjs';
 import getLogger from '../../lib/logging/Logger.js';
 import { screenConfigPath, takePrefetchedScreenConfig } from './screenConfigPrefetch.js';
 
@@ -24,7 +24,7 @@ const monotonic = () => performance.now();
  *   attempt: number, retrying: boolean, retry: () => void}}
  */
 export function useScreenConfig(screenId, {
-  api = DaylightAPI,
+  api = DaysideAPI,
   take = takePrefetchedScreenConfig,
   retryDelays = RETRY_DELAYS_MS,
   clock = monotonic,

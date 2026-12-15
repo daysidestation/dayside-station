@@ -13,7 +13,7 @@ import '../../../components/PianoCourseTabs.scss';
 
 // Last-selected tab (by label), so a walk-up user lands where they left off.
 // Same guarded-localStorage discipline as scoreSettings.js.
-const TAB_KEY = 'daylight.piano.sm.tab';
+const TAB_KEY = 'dayside.piano.sm.tab';
 const loadTab = () => { try { return window.localStorage.getItem(TAB_KEY); } catch { return null; } };
 const saveTab = (label) => { try { window.localStorage.setItem(TAB_KEY, label); } catch { /* storage unavailable */ } };
 

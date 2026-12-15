@@ -2,10 +2,10 @@
  * Global Error Handlers
  *
  * Captures uncaught errors, unhandled promise rejections, and global error events
- * and forwards them to the DaylightLogger for backend ingestion.
+ * and forwards them to the DaysideLogger for backend ingestion.
  */
 
-import { getDaylightLogger } from './singleton.js';
+import { getDaysideLogger } from './singleton.js';
 
 // Track recent network errors to prevent cascade logging
 const recentNetworkErrors = {
@@ -100,7 +100,7 @@ function shouldSuppressNetworkError(reason, logger) {
  * @returns {Function} Cleanup function to remove handlers
  */
 export function setupGlobalErrorHandlers() {
-  const logger = getDaylightLogger();
+  const logger = getDaysideLogger();
   const handlers = [];
 
   // Capture uncaught errors (window.onerror)

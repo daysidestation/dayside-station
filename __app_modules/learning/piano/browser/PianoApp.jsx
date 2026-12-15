@@ -443,7 +443,7 @@ export default function PianoApp() {
   // and stay that way for the life of the page.
   useMemo(() => {
     // Session logging runs at 'info'. Per-component debug can be turned on at
-    // runtime with window.DAYLIGHT_LOG_LEVEL='debug' when investigating.
+    // runtime with window.DAYSIDE_LOG_LEVEL='debug' when investigating.
     configureLogger({ level: 'info', context: { app: PIANO_KIOSK_LOG_APP, sessionLog: true } });
   }, []);
   // Leaving the kiosk must not leave the rest of the SPA claiming to be it.

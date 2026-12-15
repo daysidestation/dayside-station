@@ -7,7 +7,7 @@ describe('ReportReceiptRenderer', () => {
   it('maps heading + lines to print items', () => {
     const job = r.render(
       [{ type: 'heading', text: 'WC' }, { type: 'lines', lines: ['BRA 2-1 ARG'] }],
-      { header: 'WORLD CUP', divider: true, footer: 'daylight', autoCut: true }
+      { header: 'WORLD CUP', divider: true, footer: 'dayside', autoCut: true }
     );
     expect(job.items[0]).toMatchObject({ type: 'text', content: 'WORLD CUP', align: 'center' });
     expect(job.items.some(i => i.type === 'line')).toBe(true);
@@ -50,8 +50,8 @@ describe('ReportReceiptRenderer', () => {
   });
 
   it('footer text renders centered when provided', () => {
-    const job = r.render([], { footer: 'daylight station' });
-    expect(job.items.find(i => i.content === 'daylight station'))
+    const job = r.render([], { footer: 'dayside station' });
+    expect(job.items.find(i => i.content === 'dayside station'))
       .toMatchObject({ type: 'text', align: 'center' });
   });
 
@@ -70,12 +70,12 @@ describe('ReportReceiptRenderer', () => {
   it('renderText returns a readable plain-text approximation', () => {
     const text = r.renderText(
       [{ type: 'heading', text: 'SCORES' }, { type: 'lines', lines: ['BRA 2-1 ARG'] }],
-      { header: 'WORLD CUP', footer: 'daylight' }
+      { header: 'WORLD CUP', footer: 'dayside' }
     );
     expect(typeof text).toBe('string');
     expect(text).toContain('WORLD CUP');
     expect(text).toContain('SCORES');
     expect(text).toContain('BRA 2-1 ARG');
-    expect(text).toContain('daylight');
+    expect(text).toContain('dayside');
   });
 });

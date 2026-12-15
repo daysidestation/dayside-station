@@ -1,5 +1,5 @@
 import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
-import { DaylightAPI } from '../../lib/api.mjs';
+import { DaysideAPI } from '../../lib/api.mjs';
 import { readApiResource, useApiResource } from '../../lib/hooks/useApiResource.js';
 import { useDismissibleError } from '../../lib/hooks/useDismissibleError.js';
 import { notifications } from '@mantine/notifications';
@@ -139,7 +139,7 @@ export function useAdminConfig(filePath, mode = 'parsed') {
       const body = useRaw
         ? { raw: submittedDraft.raw, expectedRevision: submittedDraft.expectedRevision }
         : { parsed: submittedDraft.data, expectedRevision: submittedDraft.expectedRevision };
-      const result = await DaylightAPI(resourcePath, body, 'PUT');
+      const result = await DaysideAPI(resourcePath, body, 'PUT');
       const savedBaseline = {
         ownerKey,
         filePath,

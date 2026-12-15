@@ -4,7 +4,7 @@ Per-user config consumed by `npm run ingest:health-archive --user <userId>`. The
 real config lives at `data/users/<userId>/config/health-archive.yml` (gitignored).
 Copy the template below to that location and fill in real source paths for your
 machine, then invoke the CLI to mirror the relevant subset of an external health
-archive into DaylightStation.
+archive into DaysideStation.
 
 ## Recognized categories
 
@@ -31,7 +31,7 @@ Destinations are derived automatically from the category:
 ## Sync behavior
 
 Ingestion is read-only — the external archive remains source of truth and
-DaylightStation maintains a clone for query/coaching purposes.
+DaysideStation maintains a clone for query/coaching purposes.
 
 `sync.cadence` is currently informational. `manual` is the supported mode (only
 ingests when the CLI is invoked by hand). `daily` is reserved for a future

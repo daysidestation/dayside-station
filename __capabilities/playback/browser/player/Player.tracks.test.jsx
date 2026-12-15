@@ -14,7 +14,7 @@ vi.mock('./components/SinglePlayer.jsx', () => ({
   },
 }));
 vi.mock('../../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(() => Promise.reject(new Error('offline in test'))),
+  DaysideAPI: vi.fn(() => Promise.reject(new Error('offline in test'))),
 }));
 
 import Player from './Player.jsx';

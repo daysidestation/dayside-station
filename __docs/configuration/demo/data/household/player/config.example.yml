@@ -37,7 +37,7 @@ playback_context:
     libraries: {}       # e.g. plex/3_lectures: { playback_rate: 1.25 }
     collections: {}
   # Quality ceilings by network, when the player reports one (`network=` on the
-  # settings request). Per-device ceilings key on the X-Daylight-Device id.
+  # settings request). Per-device ceilings key on the X-Dayside-Device id.
   ceilings:
     metered: "720"
     devices: {}         # e.g. "fleet:tablet": { metered: "720" }

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import getLogger, { configure } from '@/lib/logging/Logger.js';
-import { DaylightAPI } from '@/lib/api.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
 import MenuNavigationContext from "../../../../__capabilities/screen-host/browser/menu-context.mjs";
 import DayColumn from "./components/DayColumn.jsx";
 import DayReel from "./components/DayReel.jsx";
@@ -220,7 +220,7 @@ export default function WeeklyReview({ dispatch, dismiss, clear }) {
     try {
       uploaderFlushNow();
       if (sessionIdRef.current && recordingWeek) {
-        const res = await withTimeout(DaylightAPI('/api/v1/weekly-review/recording/finalize', {
+        const res = await withTimeout(DaysideAPI('/api/v1/weekly-review/recording/finalize', {
           sessionId: sessionIdRef.current, week: recordingWeek, duration: recordingDuration,
         }, 'POST'), 8000);
         // Only drop the local draft if the server actually confirmed. On timeout
@@ -268,7 +268,7 @@ export default function WeeklyReview({ dispatch, dismiss, clear }) {
     bridgeHealRef.current = true;
     logger.info('bridge-heal.requested');
     Promise.race([
-      DaylightAPI('/api/v1/device/audio-bridge/heal', { force: false }, 'POST').catch(() => {}),
+      DaysideAPI('/api/v1/device/audio-bridge/heal', { force: false }, 'POST').catch(() => {}),
       new Promise((r) => setTimeout(r, 6000)),
     ]).finally(() => {
       logger.info('bridge-heal.ready');
@@ -297,7 +297,7 @@ export default function WeeklyReview({ dispatch, dismiss, clear }) {
     logger.info('bootstrap.fetching');
     const fetchBootstrap = async () => {
       try {
-        const result = await DaylightAPI('/api/v1/weekly-review/bootstrap');
+        const result = await DaysideAPI('/api/v1/weekly-review/bootstrap');
         setData(result);
         // The window the server picked is both the forward stop for paging and
         // the folder this session's audio belongs to, for as long as it runs.
@@ -349,7 +349,7 @@ export default function WeeklyReview({ dispatch, dismiss, clear }) {
     const req = ++windowReqRef.current;
     setWindowLoading(true);
     try {
-      const result = await DaylightAPI(`/api/v1/weekly-review/bootstrap?week=${encodeURIComponent(start)}`);
+      const result = await DaysideAPI(`/api/v1/weekly-review/bootstrap?week=${encodeURIComponent(start)}`);
       windowCacheRef.current.set(result.week, result);
       if (windowReqRef.current !== req) {
         logger.debug('window.load-superseded', { start, reason });
@@ -384,7 +384,7 @@ export default function WeeklyReview({ dispatch, dismiss, clear }) {
     (async () => {
       try {
         const res = await withTimeout(
-          DaylightAPI(`/api/v1/weekly-review/school/showcase?week=${encodeURIComponent(week)}`),
+          DaysideAPI(`/api/v1/weekly-review/school/showcase?week=${encodeURIComponent(week)}`),
           25000,
         );
         if (res === TIMEOUT) throw new Error('timeout');
@@ -437,7 +437,7 @@ export default function WeeklyReview({ dispatch, dismiss, clear }) {
     let target = null;
     try {
       const res = await withTimeout(
-        DaylightAPI(`/api/v1/weekly-review/extent?before=${encodeURIComponent(current)}`), 6000);
+        DaysideAPI(`/api/v1/weekly-review/extent?before=${encodeURIComponent(current)}`), 6000);
       if (res === TIMEOUT) logger.warn('extent.failed', { before: current, error: 'timeout' });
       else if (res?.hasOlder && res.oldestContentDate) target = windowStartForDate(res.oldestContentDate, newest);
     } catch (err) {
@@ -525,7 +525,7 @@ export default function WeeklyReview({ dispatch, dismiss, clear }) {
       // heal (relaunch from the kiosk app's foreground), give it a moment, then retry once
       // more before falling through to finalize-and-exit.
       logger.warn('bridge-heal.reactive');
-      await DaylightAPI('/api/v1/device/audio-bridge/heal', { force: true }, 'POST').catch(() => {});
+      await DaysideAPI('/api/v1/device/audio-bridge/heal', { force: true }, 'POST').catch(() => {});
       await new Promise((r) => setTimeout(r, 2500));
       const ok2 = await reconnect();
       if (ok2) {
@@ -537,7 +537,7 @@ export default function WeeklyReview({ dispatch, dismiss, clear }) {
       dispatchModal({ type: 'OPEN', modal: 'disconnect', payload: { phase: 'finalizing' } });
       try {
         uploaderFlushNow();
-        const res = await withTimeout(DaylightAPI('/api/v1/weekly-review/recording/finalize', {
+        const res = await withTimeout(DaysideAPI('/api/v1/weekly-review/recording/finalize', {
           sessionId: sessionIdRef.current, week: recordingWeek, duration: recordingDuration,
         }, 'POST'), 8000);
         if (res !== TIMEOUT) await deleteLocalSession(sessionIdRef.current).catch(() => {});
@@ -558,7 +558,7 @@ export default function WeeklyReview({ dispatch, dismiss, clear }) {
     let cancelled = false;
     (async () => {
       try {
-        const serverResp = await DaylightAPI(`/api/v1/weekly-review/recording/drafts?week=${recordingWeek}`);
+        const serverResp = await DaysideAPI(`/api/v1/weekly-review/recording/drafts?week=${recordingWeek}`);
         const serverDraft = (serverResp.drafts || [])
           .filter(d => d.sessionId !== sessionIdRef.current)
           .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''))[0];
@@ -612,7 +612,7 @@ export default function WeeklyReview({ dispatch, dismiss, clear }) {
           let lastErr = null;
           for (let attempt = 0; attempt < 3; attempt++) {
             try {
-              await DaylightAPI('/api/v1/weekly-review/recording/chunk', { sessionId: draft.sessionId, seq: row.seq, week: recordingWeek, chunkBase64 }, 'POST');
+              await DaysideAPI('/api/v1/weekly-review/recording/chunk', { sessionId: draft.sessionId, seq: row.seq, week: recordingWeek, chunkBase64 }, 'POST');
               lastErr = null;
               break;
             } catch (err) {
@@ -632,14 +632,14 @@ export default function WeeklyReview({ dispatch, dismiss, clear }) {
         // Server drafts: estimate from totalBytes and typical opus bitrate ~24kbps (3000 bytes/sec)
         estimatedDuration = Math.round((draft.totalBytes || 0) / 3000);
       }
-      await DaylightAPI('/api/v1/weekly-review/recording/finalize', {
+      await DaysideAPI('/api/v1/weekly-review/recording/finalize', {
         sessionId: draft.sessionId, week: recordingWeek, duration: estimatedDuration,
       }, 'POST');
       await deleteLocalSession(draft.sessionId);
       // Refresh the recording status, but only paint it if the user is still on
       // the window it belongs to — otherwise this would yank them back out of
       // whatever earlier window they had paged to.
-      const fresh = await DaylightAPI(`/api/v1/weekly-review/bootstrap?week=${encodeURIComponent(recordingWeek)}`);
+      const fresh = await DaysideAPI(`/api/v1/weekly-review/bootstrap?week=${encodeURIComponent(recordingWeek)}`);
       windowCacheRef.current.set(fresh.week, fresh);
       if (windowStartRef.current === fresh.week) setData(fresh);
     } catch (err) {

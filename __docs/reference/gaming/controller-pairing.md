@@ -11,8 +11,8 @@ fitness box: gamepads, keyboard-mode remotes, rings. It opens from three places:
 
 The three hosts only mount it. Pairing here runs through the host's BlueZ. An
 Android screen pairs its pads through the app on that device instead: the
-audio-bridge app, or the DaylightStation Android kiosk app on its control port
-when the device's `content_control.provider` is `daylight-android`. Both are
+audio-bridge app, or the DaysideStation Android kiosk app on its control port
+when the device's `content_control.provider` is `dayside-android`. Both are
 described under "Controllers screen" in
 [RetroArch integration](../integrations/retroarch.md).
 

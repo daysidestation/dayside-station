@@ -9,7 +9,7 @@
 
 ## 1. Product definition
 
-SchoolCalc is DaylightStation School's calculator-native learning platform. It
+SchoolCalc is DaysideStation School's calculator-native learning platform. It
 turns a calculator into an offline-first course reader, practice device, and
 assessment terminal with intermittent server synchronization.
 

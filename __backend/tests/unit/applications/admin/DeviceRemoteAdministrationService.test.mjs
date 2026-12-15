@@ -240,7 +240,7 @@ describe('DeviceRemoteAdministrationService', () => {
   });
 
   it('logs stable failure metadata and rethrows gateway errors', async () => {
-    const error = Object.assign(new Error('private upstream detail'), { code: 'DAYLIGHT_ANDROID_TIMEOUT' });
+    const error = Object.assign(new Error('private upstream detail'), { code: 'DAYSIDE_ANDROID_TIMEOUT' });
     const gateway = buildGateway({
       executeAction: vi.fn(async () => { throw error; }),
       writeSetting: vi.fn(async () => { throw error; }),

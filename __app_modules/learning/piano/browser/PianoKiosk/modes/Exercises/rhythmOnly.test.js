@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, expect, it } from 'vitest';
 import { RHYTHM_MIDI, rhythmNotes, rhythmScoreVerdicts, toRhythmExpectation, toRhythmMusicXml } from './rhythmOnly.js';
 import { assessmentVerdicts } from '../../../performance/timedVerdicts.js';

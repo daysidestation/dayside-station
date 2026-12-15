@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { apiState } = vi.hoisted(() => ({ apiState: { calls: [], resolve: null } }));
 vi.mock('../../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: (...args) => {
+  DaysideAPI: (...args) => {
     apiState.calls.push(args);
     return apiState.resolve(...args);
   },

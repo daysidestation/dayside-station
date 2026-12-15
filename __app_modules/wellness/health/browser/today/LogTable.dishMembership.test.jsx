@@ -3,7 +3,7 @@ import { MantineProvider } from '@mantine/core';
 import { afterEach, expect, it, vi } from 'vitest';
 import { LogTable } from "./LogTable.jsx";
 const api = vi.hoisted(() => vi.fn());
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: api }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: api }));
 afterEach(() => { cleanup(); api.mockReset(); });
 
 const rows = [

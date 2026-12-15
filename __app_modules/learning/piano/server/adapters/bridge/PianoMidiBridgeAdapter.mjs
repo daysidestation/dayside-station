@@ -9,7 +9,7 @@ const SUPPRESS_MAX_SEC = 2147483647;
 const RELAY_TIMEOUT_MS = 10_000;
 
 /**
- * Transport adapter for the DaylightStation Android app's note WebSocket.
+ * Transport adapter for the DaysideStation Android app's note WebSocket.
  *
  * `headers` go on the WebSocket upgrade and the relay: the app's control port
  * refuses both without its token header.

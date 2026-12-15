@@ -1,4 +1,4 @@
-# DaylightStation Licensing
+# DaysideStation Licensing
 
 > MIT licensed. Voluntary supporter program with cryptographic verification.
 
@@ -8,7 +8,7 @@
 
 ## License: MIT
 
-DaylightStation is released under the [MIT License](https://opensource.org/licenses/MIT).
+DaysideStation is released under the [MIT License](https://opensource.org/licenses/MIT).
 
 **You can:**
 - Use it for any purpose, personal or commercial
@@ -39,9 +39,9 @@ We considered restrictive licenses (Polyform NC, AGPL, dual-licensing) but chose
 
 ### Risks We Accept
 
-**Forks could gain traction.** Someone could fork DaylightStation, rebrand it, and build a community around it. If they do it better, they deserve to win.
+**Forks could gain traction.** Someone could fork DaysideStation, rebrand it, and build a community around it. If they do it better, they deserve to win.
 
-**Commercial OEMs ship free.** A hardware vendor could pre-install DaylightStation on smart home devices without paying anything. We can't stop them, and we won't try.
+**Commercial OEMs ship free.** A hardware vendor could pre-install DaysideStation on smart home devices without paying anything. We can't stop them, and we won't try.
 
 **No legal leverage.** We can't sue anyone for commercial use, competitive forks, or anything else beyond the bare MIT requirements.
 
@@ -51,7 +51,7 @@ We're betting that the value of being the canonical source — with verified sup
 
 ## Supporter Program
 
-Supporting DaylightStation is voluntary. It unlocks social features and funds development.
+Supporting DaysideStation is voluntary. It unlocks social features and funds development.
 
 ### Tiers
 
@@ -172,7 +172,7 @@ MIT means anyone can fork. Here's how verification interacts with forks:
 
 ### Scenario: Personal Fork
 
-User forks DaylightStation, modifies it, runs it at home.
+User forks DaysideStation, modifies it, runs it at home.
 
 - **License status:** Fully permitted under MIT
 - **Supporter badge:** Won't verify (no valid token for fork)
@@ -181,7 +181,7 @@ User forks DaylightStation, modifies it, runs it at home.
 
 ### Scenario: Community Fork
 
-Someone forks DaylightStation, rebrands it, builds a community.
+Someone forks DaysideStation, rebrands it, builds a community.
 
 - **License status:** Fully permitted under MIT
 - **Their supporter program:** They can create their own with their own keys
@@ -190,7 +190,7 @@ Someone forks DaylightStation, rebrands it, builds a community.
 
 ### Scenario: Commercial OEM
 
-Hardware vendor ships DaylightStation pre-installed on devices.
+Hardware vendor ships DaysideStation pre-installed on devices.
 
 - **License status:** Fully permitted under MIT
 - **Payment to us:** None required
@@ -220,7 +220,7 @@ Forks should use a different name. This is standard practice (e.g., Firefox vs. 
 
 ### General
 
-**Is DaylightStation open source?**
+**Is DaysideStation open source?**
 
 Yes. MIT is an OSI-approved open source license. No asterisks.
 
@@ -232,7 +232,7 @@ Yes. Free as in freedom, free as in beer. The supporter program is voluntary.
 
 No catch. We're betting that goodwill, community trust, and voluntary support will sustain the project better than legal restrictions.
 
-### Using DaylightStation
+### Using DaysideStation
 
 **Can I use it commercially?**
 

@@ -1,5 +1,0 @@
-# Reports which bonded Bluetooth devices are connected, raw and undebounced, to a
-# backend endpoint that applies the household's rules.
-entry: dev.daylightstation.daylight.cap.presence.PresenceCapability
-permissions:
-  - android.permission.BLUETOOTH

@@ -90,7 +90,7 @@ devices:
     });
 
     it('rejects YAML with no `devices` key', async () => {
-      const ymlText = `daylight_station:\n  base_url: http://localhost\n`;
+      const ymlText = `dayside_station:\n  base_url: http://localhost\n`;
       const { tmpDir: d, store } = await makeStore(ymlText);
       tmpDir = d;
       await expect(store.getConfig()).rejects.toThrow(ValidationError);

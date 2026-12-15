@@ -4,7 +4,7 @@ import { render, screen, waitFor, act } from '@testing-library/react';
 
 let mockBehavior = 'default';
 vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({
-  DaylightAPI: vi.fn(async (path) => {
+  DaysideAPI: vi.fn(async (path) => {
     if (path !== 'api/v1/media/config') return {};
     if (mockBehavior === 'reject') throw new Error('config down');
     if (mockBehavior === 'children') {

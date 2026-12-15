@@ -109,7 +109,7 @@ beforeAll(async () => {
       setup(build) {
         build.onLoad({ filter: /lib\/logging\/Logger\.js$/ }, () => ({ contents: LOGGER_STUB, loader: 'js' }));
         // The page has no API; jevCrops does not make a request in this fixture.
-        build.onLoad({ filter: /frontend\/src\/lib\/api\.mjs$/ }, () => ({ contents: 'export const daylightApiResponse = () => {};', loader: 'js' }));
+        build.onLoad({ filter: /frontend\/src\/lib\/api\.mjs$/ }, () => ({ contents: 'export const daysideApiResponse = () => {};', loader: 'js' }));
       },
     }],
   });

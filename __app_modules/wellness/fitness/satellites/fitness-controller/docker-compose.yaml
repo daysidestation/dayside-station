@@ -3,7 +3,7 @@ version: '3.8'
 services:
   fitness-controller:
     image: kckern/daylight-station-fitness:latest
-    container_name: daylight-fitness
+    container_name: dayside-fitness
     restart: unless-stopped
     privileged: true  # Required for USB device access
     user: root  # Required for ANT+ USB device access
@@ -21,8 +21,8 @@ services:
     # Environment variables
     environment:
       - PORT=3000
-      - DAYLIGHT_HOST=${DAYLIGHT_HOST:?set DAYLIGHT_HOST in .env to the DaylightStation host}
-      - DAYLIGHT_PORT=${DAYLIGHT_PORT:-3113}
+      - DAYSIDE_HOST=${DAYSIDE_HOST:?set DAYSIDE_HOST in .env to the DaysideStation host}
+      - DAYSIDE_PORT=${DAYSIDE_PORT:-3113}
       - SERIAL_DEVICE=${SERIAL_DEVICE:-/dev/ttyUSB0}
       - TV_ON_COMMAND=${TV_ON_COMMAND:-01 30 41 30 41 30 43 02 43 32 30 33 44 36 30 30 30 31 03 73 0D}
       - TV_OFF_COMMAND=${TV_OFF_COMMAND:-01 30 41 30 41 30 43 02 43 32 30 33 44 36 30 30 30 34 03 76 0D}
@@ -48,7 +48,7 @@ services:
       # itself comes in via the existing /dev passthrough above; the container
       # (root + privileged) is the sole libfprint claimant — host `fprintd` must
       # be masked. This bind dir is the ONLY new host artifact.
-      - /var/lib/daylight-unlock:/var/lib/daylight-unlock:rw
+      - /var/lib/dayside-unlock:/var/lib/dayside-unlock:rw
     
     # Network configuration
     # Use host network for full Bluetooth access

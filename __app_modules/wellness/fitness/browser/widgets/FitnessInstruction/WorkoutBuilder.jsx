@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import getLogger from '@/lib/logging/Logger.js';
-import { DaylightAPI } from '@/lib/api.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
 import GroupEditor from "./GroupEditor.jsx";
 import { groupKind } from "./groupKindModel.js";
 import {
@@ -286,7 +286,7 @@ export default function WorkoutBuilder({ exercises = [], onStartRun = null, onCa
       exercises: payload.groups.reduce((n, g) => n + g.exercises.length, 0)
     });
     try {
-      const res = await DaylightAPI(WORKOUTS_PATH, payload, 'POST');
+      const res = await DaysideAPI(WORKOUTS_PATH, payload, 'POST');
       const id = typeof res?.id === 'string' ? res.id : null;
       if (id) {
         setSavedId(id);
@@ -330,7 +330,7 @@ export default function WorkoutBuilder({ exercises = [], onStartRun = null, onCa
 
     try {
       // The server expands and joins — see the round-trip note in the docblock.
-      const res = await DaylightAPI(RUN_PATH, payload, 'POST');
+      const res = await DaysideAPI(RUN_PATH, payload, 'POST');
       const steps = Array.isArray(res?.steps) ? res.steps : [];
       const missingSlugs = Array.isArray(res?.missingSlugs) ? res.missingSlugs : [];
       logger.info('start-run', {

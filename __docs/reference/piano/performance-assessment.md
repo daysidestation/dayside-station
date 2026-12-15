@@ -390,7 +390,7 @@ npm run test:file -- \
   __backend/src/4_api/v1/routers/piano.attempts.test.mjs
 
 node tools/cli/gaming-artifacts.cli.mjs verify card-game \
-  --data-dir /path/to/daylight-data --json
+  --data-dir /path/to/dayside-data --json
 ```
 
 The release gate also includes the affected Learn, Polish, Exercises, challenge

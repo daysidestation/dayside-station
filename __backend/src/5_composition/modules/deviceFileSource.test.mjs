@@ -1,11 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createDeviceFileSource, findDeviceFileSource } from './deviceFileSource.mjs';
 import { XploreFileSource } from '#adapters/devices/XploreFileSource.mjs';
-import { DaylightAndroidFileSource } from '#adapters/devices/DaylightAndroidFileSource.mjs';
+import { DaysideAndroidFileSource } from '#adapters/devices/DaysideAndroidFileSource.mjs';
 
 const quiet = () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() });
 const httpClient = { get: vi.fn(), post: vi.fn(), delete: vi.fn() };
-const spyFactories = () => ({ xplore: vi.fn(() => ({ kind: 'xplore' })), daylightAndroid: vi.fn(() => ({ kind: 'daylight' })) });
+const spyFactories = () => ({ xplore: vi.fn(() => ({ kind: 'xplore' })), daysideAndroid: vi.fn(() => ({ kind: 'dayside' })) });
 
 describe('createDeviceFileSource', () => {
   it('builds X-plore from host and port', () => {
@@ -15,20 +15,20 @@ describe('createDeviceFileSource', () => {
     expect(source).toBeInstanceOf(XploreFileSource);
   });
 
-  it('builds daylight-android from content_control, with the token from the auth file', () => {
+  it('builds dayside-android from content_control, with the token from the auth file', () => {
     const factories = spyFactories();
     const configService = { getHouseholdAuth: vi.fn(() => ({ tv: { token: 'tok' } })) };
     const logger = quiet();
     createDeviceFileSource({
       deviceId: 'tv',
       device: {
-        content_control: { provider: 'daylight-android', host: 'h', port: 8780, auth_ref: 'daylight-android' },
-        file_server: { provider: 'daylight-android' },
+        content_control: { provider: 'dayside-android', host: 'h', port: 8780, auth_ref: 'dayside-android' },
+        file_server: { provider: 'dayside-android' },
       },
       configService, httpClient, logger, factories,
     });
-    expect(configService.getHouseholdAuth).toHaveBeenCalledWith('daylight-android');
-    expect(factories.daylightAndroid).toHaveBeenCalledWith(
+    expect(configService.getHouseholdAuth).toHaveBeenCalledWith('dayside-android');
+    expect(factories.daysideAndroid).toHaveBeenCalledWith(
       { host: 'h', port: 8780, token: 'tok' },
       { httpClient, logger },
     );
@@ -41,23 +41,23 @@ describe('createDeviceFileSource', () => {
     createDeviceFileSource({
       deviceId: 'tv',
       device: {
-        content_control: { provider: 'daylight-android', host: 'h', port: 8780, auth_ref: 'daylight-android' },
-        file_server: { provider: 'daylight-android', host: 'h2', port: 9000, auth_ref: 'files', token: 'inline' },
+        content_control: { provider: 'dayside-android', host: 'h', port: 8780, auth_ref: 'dayside-android' },
+        file_server: { provider: 'dayside-android', host: 'h2', port: 9000, auth_ref: 'files', token: 'inline' },
       },
       configService, httpClient, logger, factories,
     });
-    expect(factories.daylightAndroid.mock.calls[0][0]).toEqual({ host: 'h2', port: 9000, token: 'tok2' });
+    expect(factories.daysideAndroid.mock.calls[0][0]).toEqual({ host: 'h2', port: 9000, token: 'tok2' });
     expect(logger.warn).toHaveBeenCalledWith('deviceFactory.inlineTokenIgnored', { deviceId: 'tv', block: 'file_server' });
     expect(JSON.stringify(logger.warn.mock.calls)).not.toContain('inline"');
   });
 
-  it('builds a real DaylightAndroidFileSource by default', () => {
+  it('builds a real DaysideAndroidFileSource by default', () => {
     const source = createDeviceFileSource({
       deviceId: 'tv',
-      device: { file_server: { provider: 'daylight-android', host: 'h' } },
+      device: { file_server: { provider: 'dayside-android', host: 'h' } },
       httpClient, logger: quiet(),
     });
-    expect(source).toBeInstanceOf(DaylightAndroidFileSource);
+    expect(source).toBeInstanceOf(DaysideAndroidFileSource);
   });
 
   it('returns null, with a warning, for an unknown provider or a missing address', () => {
@@ -66,12 +66,12 @@ describe('createDeviceFileSource', () => {
     expect(createDeviceFileSource({ deviceId: 'tv', device: { file_server: { provider: 'xplore' } }, httpClient, logger })).toBeNull();
     expect(createDeviceFileSource({
       deviceId: 'tv',
-      device: { content_control: { provider: 'websocket', host: 'h' }, file_server: { provider: 'daylight-android' } },
+      device: { content_control: { provider: 'websocket', host: 'h' }, file_server: { provider: 'dayside-android' } },
       httpClient, logger,
     })).toBeNull();
     expect(logger.warn).toHaveBeenCalledWith('deviceFileSource.unsupportedProvider', { deviceId: 'tv', provider: 'ftp' });
     expect(logger.warn).toHaveBeenCalledWith('deviceFileSource.incomplete', { deviceId: 'tv', provider: 'xplore' });
-    expect(logger.warn).toHaveBeenCalledWith('deviceFileSource.incomplete', { deviceId: 'tv', provider: 'daylight-android' });
+    expect(logger.warn).toHaveBeenCalledWith('deviceFileSource.incomplete', { deviceId: 'tv', provider: 'dayside-android' });
   });
 
   it('returns null for a device without file_server', () => {

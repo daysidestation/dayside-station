@@ -48,7 +48,7 @@ The frontend logger sends events over a shared WebSocket connection to the backe
 
 ### 2b. Client log over HTTP (clients with no WebSocket)
 
-The DaylightStation Android app's native screens have no WebSocket. They batch their
+The DaysideStation Android app's native screens have no WebSocket. They batch their
 events and send them to **`POST /api/v1/client-log`**
 (`__backend/src/4_api/v1/routers/clientLog.mjs`), which hands them to the same
 `ingestFrontendLogs` as the WebSocket `logging` topic: same normalization, same
@@ -66,7 +66,7 @@ POST /api/v1/client-log
 - `context.source` is set to the body's `source` (a lowercase slug, default `android`):
   ingestion would otherwise call these events `frontend`. Everything else in
   `context` passes through, so `context.app:phone` filters them.
-- The `X-Daylight-Device` header (e.g. `fleet:phone`) becomes `context.device`.
+- The `X-Dayside-Device` header (e.g. `fleet:phone`) becomes `context.device`.
 - At most 200 events per request and a 128 KB body (413 above either); `400` for a
   body that is not `{events: [...]}`. An entry that is not an object with a string
   `event` is dropped and counted in `dropped`.
@@ -75,17 +75,17 @@ POST /api/v1/client-log
 Reading them: `context.source:android AND _msg:"ui.tap"`, or
 `context.source:android | stats by ("data.control") count()` for the most-pressed controls.
 
-**The Mac menu bar app** uses the same HTTP endpoint on its configured DaylightStation origin.
-It sends structured events as `source: "macos"` with `context.app: "daylight-desktop"`,
+**The Mac menu bar app** uses the same HTTP endpoint on its configured DaysideStation origin.
+It sends structured events as `source: "macos"` with `context.app: "dayside-desktop"`,
 `context.component` matching the macOS log category, and `sessionLog: true`. It sends
 `session-log.start` when configured, batches up to 50 events, and retries transient
 failures from a bounded in-memory queue. Local diagnostics still appear in macOS
 Unified Logging. Payloads omit capture content, credentials, account names and URL
 query strings. Filter the backend logs with `context.source:macos` or
-`context.app:daylight-desktop`.
+`context.app:dayside-desktop`.
 
 **The playback hub ships here too**, as `source: "playback-hub"` with
-`X-Daylight-Device: playback-hub`. Every hub event (`logev`, alerts, `web.py` remote
+`X-Dayside-Device: playback-hub`. Every hub event (`logev`, alerts, `web.py` remote
 commands) is spooled on the hub and sent by `telemetry_ship.py` every 5 s as
 `playback-hub.<evt>` with `context.app: playback-hub` and `context.component:
 slot-<N>` (plus `context.slot`, `color`, `label`); `playback-hub.window` summarizes

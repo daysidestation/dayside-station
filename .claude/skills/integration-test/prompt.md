@@ -1,6 +1,6 @@
 # Integration Testing Skill
 
-You are running integration tests for the DaylightStation backend server with concurrent log monitoring and API testing.
+You are running integration tests for the DaysideStation backend server with concurrent log monitoring and API testing.
 
 ## Overview
 

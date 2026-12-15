@@ -116,7 +116,7 @@ import { resetHabitsStoreForTests } from "../habits/mediaHabits.js";
 import { DestinationInteractionContext } from "../cast/destinationInteraction.js";
 
 const office = { id: 'office-tv', type: 'linux-pc', name: 'Office Screen', content_control: { provider: 'ws' } };
-const livingRoom = { id: 'livingroom-tv', type: 'shield-tv', name: 'Living Room TV', content_control: { provider: 'daylight-android' } };
+const livingRoom = { id: 'livingroom-tv', type: 'shield-tv', name: 'Living Room TV', content_control: { provider: 'dayside-android' } };
 function fleet(devices = [office, livingRoom]) {
   return { devices, loading: false, error: null, refresh: vi.fn(), identity: { clientId: 'me', deviceId: 'browser:me' } };
 }

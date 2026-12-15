@@ -44,7 +44,7 @@ vi.mock('./components/SinglePlayer.jsx', async () => {
 // Reject so `playQueue` stays empty and `activeSource` remains the `play` prop itself,
 // which is the single-item path the piano kiosk uses.
 vi.mock('../../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(() => Promise.reject(new Error('offline in test')))
+  DaysideAPI: vi.fn(() => Promise.reject(new Error('offline in test')))
 }));
 
 import Player from './Player.jsx';

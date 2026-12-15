@@ -51,7 +51,7 @@ plex:12345:
   lastDevice: 'browser:c74fee96a6134c13'
 ```
 
-- Keys are `X-Daylight-Device` ids (`frontend/src/lib/deviceIdentity.js`):
+- Keys are `X-Dayside-Device` ids (`frontend/src/lib/deviceIdentity.js`):
   `fleet:<devices.yml key>` (must be declared) for a rendered screen,
   `browser:<token>` for any other browser. `ephemeral:` ids and the
   User-Agent fallback never key a spot. The reserved key `legacy` holds an
@@ -166,7 +166,7 @@ Some sources maintain their own progress tracking:
 
 ### Application-Level Progress
 
-DaylightStation maintains its own progress records for:
+DaysideStation maintains its own progress records for:
 - Cross-source consistency (unified watch state regardless of source)
 - Sources that don't track progress natively (filesystem, singalong)
 - Household-level aggregation
@@ -289,7 +289,7 @@ If an app doesn't report progress, the queue treats it as 0% until it calls `adv
 **Route**: `POST /api/v1/play/log`
 
 Logs a progress update from the frontend. The screen is identified by the
-`X-Daylight-Device` header (sent by every `DaylightAPI` call) or an explicit
+`X-Dayside-Device` header (sent by every `DaysideAPI` call) or an explicit
 body `deviceId`; with one, the heartbeat also updates that screen's spot and
 feeds the per-screen play ledger (see
 [media-app-technical.md §2.4](../media/media-app-technical.md)). An optional

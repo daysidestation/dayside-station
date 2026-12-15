@@ -24,7 +24,7 @@ const HELP = `school sentence-ladder — sentence-ladder operations
 Usage:
   school.mjs sentence-ladder trace --learner <id> [--day YYYY-MM-DD] [--corpus <id>]
 
-trace reads $DAYLIGHT_LOGSTORE (default ${DEFAULT_LOGSTORE}) for that learner's
+trace reads $DAYSIDE_LOGSTORE (default ${DEFAULT_LOGSTORE}) for that learner's
 school.language.* events on --day (default: today) and prints each sitting
 (one program run = one trace): a header, then per sentence and rung the
 timeline — cuts with every piece's span, takes with voiced/silent/trailing

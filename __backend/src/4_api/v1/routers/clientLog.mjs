@@ -10,7 +10,7 @@ const DEVICE = /^[A-Za-z0-9:._-]{1,80}$/;
 
 /**
  * /api/v1/client-log — client log events over plain HTTP, for clients with no
- * WebSocket (the DaylightStation Android app's native screens). The same path
+ * WebSocket (the DaysideStation Android app's native screens). The same path
  * into the log store as the WebSocket `logging` topic: the events go to the
  * injected `ingest` (FrontendLogIngestion.ingestFrontendLogs), so they get its
  * normalization and its process-wide rate limiter.
@@ -24,7 +24,7 @@ const DEVICE = /^[A-Za-z0-9:._-]{1,80}$/;
  * Each kept event's context.source is the body's `source` (default "android";
  * a lowercase slug), stamped here: ingestion would otherwise call it
  * "frontend". context.app, component, deviceId and the rest pass through. The
- * X-Daylight-Device header, when present, becomes context.device. No auth
+ * X-Dayside-Device header, when present, becomes context.device. No auth
  * beyond the other device routes (LAN/VPN reach). See
  * __docs/reference/core/configuration.md (Client log over HTTP).
  */
@@ -44,7 +44,7 @@ export function createClientLogRouter({ ingest, logger = console } = {}) {
       return res.status(413).json({ error: `at most ${MAX_EVENTS} events per request` });
     }
     const source = typeof body.source === 'string' && SOURCE.test(body.source) ? body.source : 'android';
-    const headerDevice = req.get('x-daylight-device');
+    const headerDevice = req.get('x-dayside-device');
     const device = typeof headerDevice === 'string' && DEVICE.test(headerDevice) ? headerDevice : null;
 
     const kept = [];

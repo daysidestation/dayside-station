@@ -147,7 +147,7 @@ export class PlexPlaybackSource {
 
   #session(attemptId, generation) {
     const safe = String(attemptId || '').replace(/[^A-Za-z0-9._~-]+/g, '-').slice(0, 80) || 'unknown';
-    return { clientIdentifier: `daylight-${safe}`, sessionIdentifier: `${safe}-${Number(generation) || 0}` };
+    return { clientIdentifier: `dayside-${safe}`, sessionIdentifier: `${safe}-${Number(generation) || 0}` };
   }
 
   #url({ id, item, decision, attemptId, generation, positionMs }) {

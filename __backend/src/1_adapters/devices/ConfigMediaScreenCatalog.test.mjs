@@ -3,18 +3,18 @@ import { ConfigMediaScreenCatalog, prepositionOf } from './ConfigMediaScreenCata
 
 const devices = {
   devices: {
-    'livingroom-tv': { name: 'Living Room TV', location: 'Living Room', type: 'shield-tv', content_control: { provider: 'daylight-android' },
+    'livingroom-tv': { name: 'Living Room TV', location: 'Living Room', type: 'shield-tv', content_control: { provider: 'dayside-android' },
       device_control: { displays: { tv: { provider: 'homeassistant', on_script: 'script.tv_on' } } },
       volume: { provider: 'homeassistant', entity: 'media_player.living_room_tv' } },
-    'office-tv': { name: 'Office TV', type: 'shield-tv', content_control: { provider: 'daylight-android' },
+    'office-tv': { name: 'Office TV', type: 'shield-tv', content_control: { provider: 'dayside-android' },
       device_control: { displays: { tv: { provider: 'homeassistant', on_script: 'script.office_tv_on' } } } },
     'garage-tv': { name: 'Garage TV', location: 'Garage', type: 'linux-pc', fleet: {} },
     'kitchen-relay': { name: 'Kitchen Relay', type: 'kitchen-relay' },
     'speaker-red': { name: 'Red Headset', location: "Kids' Rooms", type: 'speaker' },
     doorbell: { name: 'Doorbell Camera', type: 'ip-camera' },
     piano: { name: 'Piano', type: 'midi-keyboard' },
-    portal: { type: 'android-tablet', content_control: {}, volume: { provider: 'daylight-android', cap: 55 } },
-    'piano-tablet': { name: 'Piano Tablet', type: 'android-tablet', content_control: { provider: 'daylight-android' } },
+    portal: { type: 'android-tablet', content_control: {}, volume: { provider: 'dayside-android', cap: 55 } },
+    'piano-tablet': { name: 'Piano Tablet', type: 'android-tablet', content_control: { provider: 'dayside-android' } },
   },
 };
 
@@ -37,7 +37,7 @@ describe('ConfigMediaScreenCatalog', () => {
   });
   it('carries devices.yml short_name as shortName, and leaves it out when unset or blank', () => {
     const catalog = new ConfigMediaScreenCatalog({ configService: { getHouseholdDevices: () => ({ devices: {
-      'yellow-room-tablet': { name: 'Piano Tablet', short_name: ' Piano ', type: 'android-tablet', content_control: { provider: 'daylight-android' } },
+      'yellow-room-tablet': { name: 'Piano Tablet', short_name: ' Piano ', type: 'android-tablet', content_control: { provider: 'dayside-android' } },
       'office-tv': { name: 'Office Screen', type: 'linux-pc', fleet: {} },
       'den-tv': { name: 'Den TV', short_name: '  ', type: 'shield-tv', fleet: {} },
     } }) } });

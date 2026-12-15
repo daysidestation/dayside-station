@@ -40,7 +40,7 @@ export function createSchoolBarcodeWorkflows({ createDispatcher, valueFlag }) {
 function validateDataDir(dataDir) {
   const errors = [];
   if (!fs.existsSync(dataDir) || !fs.statSync(dataDir).isDirectory()) {
-    errors.push(`data directory not found: ${dataDir} — check --data-dir, DAYLIGHT_BASE_PATH (in .env or the environment), or that the data volume is mounted on this host`);
+    errors.push(`data directory not found: ${dataDir} — check --data-dir, DAYSIDE_BASE_PATH (in .env or the environment), or that the data volume is mounted on this host`);
     return errors; // nothing downstream of a missing root is worth checking
   }
   const curriculumDir = path.join(dataDir, 'content', 'school', 'curriculum');
@@ -766,7 +766,7 @@ async function runProof({
   }
   if (!offer.token) throw new Error(`agenda offer for subject "${offer.subject}" has no scannable token (tokenClass=${offer.tokenClass})`);
 
-  const printDocumentsRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daylight-barcode-scan-sim-proof-'));
+  const printDocumentsRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'dayside-barcode-scan-sim-proof-'));
   try {
     const repository = new YamlPrintDocumentRepository({ directory: printDocumentsRoot });
     const allocationStore = new YamlAllocationStore({ directory: printDocumentsRoot });

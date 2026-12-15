@@ -11,7 +11,7 @@
 import React from 'react';
 import PropTypes from 'prop-types';
 import VibrationActivityAvatar from "./VibrationActivityAvatar.jsx";
-import { DaylightMediaPath } from '@/lib/api.mjs';
+import { DaysideMediaPath } from '@/lib/api.mjs';
 import "./VibrationCard.scss";
 import { GENERIC_EQUIPMENT_FALLBACK_SRC } from "../../../shared/EquipmentGlyph.jsx";
 
@@ -92,7 +92,7 @@ export function VibrationCard({
       <div className="vibration-avatar-wrapper">
         <VibrationActivityAvatar
           snapshot={trackerSnapshot}
-          avatarSrc={DaylightMediaPath(`/static/img/equipment/${equipmentId}`)}
+          avatarSrc={DaysideMediaPath(`/static/img/equipment/${equipmentId}`)}
           avatarAlt={`${deviceName} equipment`}
           fallbackSrc={GENERIC_EQUIPMENT_FALLBACK_SRC}
           showIntensityRing={avatarConfig.showIntensityRing}

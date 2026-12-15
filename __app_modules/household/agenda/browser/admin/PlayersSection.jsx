@@ -3,7 +3,7 @@
 // participant editor, in the planner's row settings (useRowSettings.jsx).
 import React, { useEffect, useState } from 'react';
 import { Avatar, Checkbox, Combobox, Group, Radio, Stack, Text, TextInput, useCombobox } from '@mantine/core';
-import { DaylightMediaPath } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideMediaPath } from '../../../../../frontend/src/lib/api.mjs';
 import { parameterFlags } from './parameterFlags.js';
 
 /** The participant selection an activity starts with, from what it supports. */
@@ -43,7 +43,7 @@ export function portrait(avatar) {
   if (avatar?.kind !== 'user-avatar') {
     return null;
   }
-  return DaylightMediaPath(`/static/img/users/${encodeURIComponent(avatar.userId)}`);
+  return DaysideMediaPath(`/static/img/users/${encodeURIComponent(avatar.userId)}`);
 }
 
 function PersonLabel({ person }) {

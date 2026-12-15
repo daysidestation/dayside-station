@@ -20,7 +20,7 @@ describe('newsreporter CLI arg parser', () => {
     expect(p.id).toBe('my-reporter');
     expect(p.dryRun).toBe(false);
     expect(p.force).toBe(false);
-    expect(p.baseUrl).toBe(process.env.DAYLIGHT_BASE_URL || 'http://localhost:3111');
+    expect(p.baseUrl).toBe(process.env.DAYSIDE_BASE_URL || 'http://localhost:3111');
   });
 
   it('flags help with -h/--help', () => {

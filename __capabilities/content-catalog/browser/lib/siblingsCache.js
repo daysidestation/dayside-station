@@ -1,4 +1,4 @@
-import { DaylightAPI } from '../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
 import { splitContentId } from './contentSearchLogic.js';
 
 /**
@@ -57,7 +57,7 @@ async function fetchSiblingsData(contentId, sourceOverride) {
   const { localId } = parsed;
   const source = sourceOverride || parsed.source;
   const requestPath = `/api/v1/siblings/${encodeURIComponent(source)}/${encodeURIComponent(localId)}`;
-  const data = await DaylightAPI(requestPath);
+  const data = await DaysideAPI(requestPath);
   return {
     requestPath,
     browseItems: (data.items || []).map(toBrowseItem),

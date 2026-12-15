@@ -93,13 +93,13 @@ describe('GET /media/household/carry-on', () => {
     expect(bad.body.code).toBe('INVALID_SCREEN_ID');
   });
 
-  it('without ?deviceId= the asking page is the X-Daylight-Device header (the id the web start page sends on every call)', async () => {
+  it('without ?deviceId= the asking page is the X-Dayside-Device header (the id the web start page sends on every call)', async () => {
     const { app, householdMediaMemory } = makeApp({ records });
     const spy = vi.spyOn(householdMediaMemory, 'carryOn');
-    await request(app).get('/api/v1/media/household/carry-on?limit=12').set('X-Daylight-Device', 'browser:test-page').expect(200).expect('Vary', /X-Daylight-Device/);
+    await request(app).get('/api/v1/media/household/carry-on?limit=12').set('X-Dayside-Device', 'browser:test-page').expect(200).expect('Vary', /X-Dayside-Device/);
     expect(spy).toHaveBeenLastCalledWith(expect.objectContaining({ deviceId: 'browser:test-page' }));
     // An ephemeral tab is no screen: ranked for no screen, not refused.
-    await request(app).get('/api/v1/media/household/carry-on').set('X-Daylight-Device', 'ephemeral:test-tab').expect(200);
+    await request(app).get('/api/v1/media/household/carry-on').set('X-Dayside-Device', 'ephemeral:test-tab').expect(200);
     expect(spy).toHaveBeenLastCalledWith(expect.objectContaining({ deviceId: null }));
   });
 });

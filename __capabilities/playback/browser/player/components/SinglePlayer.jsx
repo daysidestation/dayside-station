@@ -5,7 +5,7 @@ import AppContainer from '../../../../../frontend/src/modules/AppContainer/AppCo
 import { getRenderer, isMediaFormat } from '../lib/registry.js';
 import { fetchMediaInfo } from '../lib/api.js';
 import { playbackLog } from '../lib/playbackLogger.js';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import { browserPreference } from '../../../../../frontend/src/lib/browserPreference.js';
 import { useRefreshableRead } from '../../../../../frontend/src/lib/hooks/useRefreshableRead.js';
 import { AudioPlayer } from '../renderers/AudioPlayer.jsx';
@@ -425,7 +425,7 @@ export function SinglePlayer(props = {}) {
       if (!isPlayable && effectiveContentId) {
         // This is a collection - fetch first playable item
         try {
-          const { items } = await DaylightAPI(`/api/v1/queue/${effectiveContentId}?limit=1`, {}, 'GET', { signal });
+          const { items } = await DaysideAPI(`/api/v1/queue/${effectiveContentId}?limit=1`, {}, 'GET', { signal });
           if (!isCurrent()) return;
           if (items && items.length > 0) {
             const firstItem = items[0];

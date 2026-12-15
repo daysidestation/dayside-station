@@ -1,4 +1,4 @@
-// DaylightStation pressure-mat-relay — TrampleTek Blue on WEMOS LOLIN C3 Mini.
+// DaysideStation pressure-mat-relay — TrampleTek Blue on WEMOS LOLIN C3 Mini.
 //
 // The textile is a resistive analog pressure sensor, not a calibrated scale.
 // Pressure lowers the GPIO0 voltage. We publish the honest measurements

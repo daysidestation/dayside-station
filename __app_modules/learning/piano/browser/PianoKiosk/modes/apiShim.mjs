@@ -1,1 +1,1 @@
-export { DaylightAPI } from '../../../../../../frontend/src/lib/api.mjs';
+export { DaysideAPI } from '../../../../../../frontend/src/lib/api.mjs';

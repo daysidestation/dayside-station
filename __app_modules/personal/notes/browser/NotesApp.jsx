@@ -6,7 +6,7 @@ import { AppChrome, Button, EmptyState, ErrorState, LoadingState, Select } from 
 import LoginScreen from '@/modules/Auth/LoginScreen.jsx';
 import getLogger from '@/lib/logging/Logger.js';
 import useDocumentTitle from '@/hooks/useDocumentTitle.js';
-import { DaylightAPI } from '@/lib/api.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
 import './NotesApp.scss';
 
 const base = '/api/v1/notes';
@@ -67,8 +67,8 @@ export default function NotesApp() {
     setLoadIssue(null);
     const load = () => {
       Promise.all([
-        DaylightAPI(path, {}, 'GET', { signal: controller.signal }),
-        DaylightAPI(`${base}/notebooks`, {}, 'GET', { signal: controller.signal }),
+        DaysideAPI(path, {}, 'GET', { signal: controller.signal }),
+        DaysideAPI(`${base}/notebooks`, {}, 'GET', { signal: controller.signal }),
       ]).then(([list, folders]) => {
         if (controller.signal.aborted) return;
         if (attempt) logger().info('notes.load.recovered', { attempts: attempt });
@@ -146,7 +146,7 @@ export default function NotesApp() {
     const controller = new AbortController();
     readRequest.current = controller;
     try {
-      const result = await DaylightAPI(notePath(id), {}, 'GET', { signal: controller.signal });
+      const result = await DaysideAPI(notePath(id), {}, 'GET', { signal: controller.signal });
       if (!controller.signal.aborted) setNote(result);
     } catch (error) {
       if (!controller.signal.aborted) setDetailError({ error, id });
@@ -168,7 +168,7 @@ export default function NotesApp() {
     setBusy(true);
     setActionError(null);
     try {
-      const saved = await DaylightAPI(note ? notePath(note.id) : base, draft, note ? 'PUT' : 'POST');
+      const saved = await DaysideAPI(note ? notePath(note.id) : base, draft, note ? 'PUT' : 'POST');
       setNote(saved);
       setDraft(null);
       setRevision(value => value + 1);
@@ -184,7 +184,7 @@ export default function NotesApp() {
     setBusy(true);
     setActionError(null);
     try {
-      await DaylightAPI(notePath(note.id), {}, 'DELETE');
+      await DaysideAPI(notePath(note.id), {}, 'DELETE');
       setNote(null);
       setRevision(value => value + 1);
     } catch (error) {

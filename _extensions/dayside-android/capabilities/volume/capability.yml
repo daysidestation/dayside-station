@@ -1,0 +1,3 @@
+# Read and set a stream's volume as a percentage. No shell half: it needs no permission.
+entry: dev.daysidestation.dayside.cap.volume.VolumeCapability
+permissions: []

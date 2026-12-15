@@ -5,7 +5,7 @@ import { MantineProvider } from '@mantine/core';
 
 // A part added by hand, in its card (ops:docs/superpowers/specs/2026-11-30-content-filter-hand-added-parts-design.md).
 const calls = [];
-vi.mock('../../../lib/api.mjs', () => ({ DaylightAPI: async (path, body, method) => { calls.push({ path, body, method }); return {}; } }));
+vi.mock('../../../lib/api.mjs', () => ({ DaysideAPI: async (path, body, method) => { calls.push({ path, body, method }); return {}; } }));
 const { RowEditor } = await import('./RowEditor.jsx');
 const { partMenuItems } = await import('./PartMenu.jsx');
 

@@ -178,13 +178,13 @@ export function buildManifest({ hiResFiles, flatFiles, hiResPrefix, flatPrefix }
 
 function resolveMediaRoot(explicit) {
   if (explicit) return explicit;
-  const base = process.env.DAYLIGHT_BASE_PATH || (() => {
+  const base = process.env.DAYSIDE_BASE_PATH || (() => {
     const envFile = path.join(REPO_ROOT, '.env');
     if (!fileExists(envFile)) return null;
-    const m = readTextFromPath(envFile).match(/^DAYLIGHT_BASE_PATH=(.+)$/m);
+    const m = readTextFromPath(envFile).match(/^DAYSIDE_BASE_PATH=(.+)$/m);
     return m ? m[1].trim().replace(/^["']|["']$/g, '') : null;
   })();
-  if (!base) throw new Error('No media root: pass --media-root, or set DAYLIGHT_BASE_PATH (env or repo .env)');
+  if (!base) throw new Error('No media root: pass --media-root, or set DAYSIDE_BASE_PATH (env or repo .env)');
   return path.join(base, 'media');
 }
 

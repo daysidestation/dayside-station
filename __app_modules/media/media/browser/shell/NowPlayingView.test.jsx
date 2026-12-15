@@ -104,7 +104,7 @@ describe('NowPlayingView: Add to home screen (phone app only)', () => {
     snap.queue.items = snap.queue.items.map((entry) => ({ ...entry, containerContentId: 'singalong:primary' }));
     return snap;
   };
-  afterEach(() => { delete globalThis.daylight; });
+  afterEach(() => { delete globalThis.dayside; });
 
   it('is absent in an ordinary browser', () => {
     state.snapshot = withPlaylist();
@@ -113,14 +113,14 @@ describe('NowPlayingView: Add to home screen (phone app only)', () => {
   });
 
   it('is absent on a kiosk bridge that cannot pin', () => {
-    globalThis.daylight = { launch: vi.fn(), screen: vi.fn() };
+    globalThis.dayside = { launch: vi.fn(), screen: vi.fn() };
     state.snapshot = withPlaylist();
     renderNowPlaying();
     expect(pinButton()).toBeNull();
   });
 
   it('is absent when the phone says it cannot pin', () => {
-    globalThis.daylight = { canPinMedia: vi.fn(() => false), pinMedia: vi.fn() };
+    globalThis.dayside = { canPinMedia: vi.fn(() => false), pinMedia: vi.fn() };
     state.snapshot = withPlaylist();
     renderNowPlaying();
     expect(pinButton()).toBeNull();
@@ -128,7 +128,7 @@ describe('NowPlayingView: Add to home screen (phone app only)', () => {
 
   it('pins the playlist the item was played from', () => {
     const pinMedia = vi.fn(() => ({ accepted: true }));
-    globalThis.daylight = { canPinMedia: vi.fn(() => true), pinMedia };
+    globalThis.dayside = { canPinMedia: vi.fn(() => true), pinMedia };
     state.snapshot = withPlaylist();
     renderNowPlaying();
     fireEvent.click(pinButton());
@@ -138,7 +138,7 @@ describe('NowPlayingView: Add to home screen (phone app only)', () => {
 
   it('pins the item itself when nothing contains it', () => {
     const pinMedia = vi.fn(() => ({ accepted: true }));
-    globalThis.daylight = { canPinMedia: vi.fn(() => true), pinMedia };
+    globalThis.dayside = { canPinMedia: vi.fn(() => true), pinMedia };
     state.snapshot = makeSnapshot({ containerTitle: null });
     renderNowPlaying();
     fireEvent.click(pinButton());

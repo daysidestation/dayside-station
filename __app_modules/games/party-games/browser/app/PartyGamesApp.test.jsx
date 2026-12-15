@@ -124,7 +124,7 @@ it('clears the attachment only on results or Play Again', async()=>{
 });
 
 it('rebuilds the FHE menu when exiting a session reloaded without its original menu stack',async()=>{
- vi.spyOn(await import('../../../../../frontend/src/lib/api.mjs'),'DaylightAPI').mockResolvedValue({alias:null});
+ vi.spyOn(await import('../../../../../frontend/src/lib/api.mjs'),'DaysideAPI').mockResolvedValue({alias:null});
  window.history.replaceState({},'','/screens/living-room/party-games/charades:family?session=saved&return_to=%2Fscreens%2Fliving-room%2Ffhe');
  fetchBoot.mockResolvedValue({config,sets,attachedSession:{header:{session_id:'saved',experience:{id:'charades'},seats:[],status:'complete'},state:{competition:false},result:{outcome:{kind:'completed'},scores:[]}}});
  function ReloadedScreen() {

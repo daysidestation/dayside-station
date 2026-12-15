@@ -35,11 +35,11 @@ function harness({ available = true, result = { kind: 'accepted', memoId: 'm1', 
 
 const post = (app, { user = 'user_1', id = 'm1', type = 'audio/mp4', body = AUDIO, recordedAt, device = 'fleet:phone', origin = null } = {}) => {
   let call = request(app).post('/memo');
-  if (device !== null) call = call.set('X-Daylight-Device', device);
+  if (device !== null) call = call.set('X-Dayside-Device', device);
   if (origin !== null) call = call.set('Origin', origin);
   if (user !== null) call = call.query({ user });
-  if (id !== null) call = call.set('X-Daylight-Memo-Id', id);
-  if (recordedAt) call = call.set('X-Daylight-Recorded-At', String(recordedAt));
+  if (id !== null) call = call.set('X-Dayside-Memo-Id', id);
+  if (recordedAt) call = call.set('X-Dayside-Recorded-At', String(recordedAt));
   if (type !== null) call = call.set('Content-Type', type);
   return body === null ? call.send() : call.send(body);
 };
@@ -145,8 +145,8 @@ test('a body over the limit is refused, declared or not', async () => {
   // race gets no answer at all and is sent again.
   const upload = () => new Promise((resolve, reject) => {
     const call = request(app).post('/memo').query({ user: 'user_1' })
-      .set('X-Daylight-Memo-Id', 'm2').set('Content-Type', 'audio/mp4').set('Transfer-Encoding', 'chunked')
-      .set('X-Daylight-Device', 'fleet:phone');
+      .set('X-Dayside-Memo-Id', 'm2').set('Content-Type', 'audio/mp4').set('Transfer-Encoding', 'chunked')
+      .set('X-Dayside-Device', 'fleet:phone');
     call.write(Buffer.alloc(40, 1));
     call.write(Buffer.alloc(40, 1));
     call.end((err, res) => {
@@ -244,7 +244,7 @@ test('a request from the app\'s own origin is let through', async () => {
   const { app } = harness();
   const res = await request(app).post('/memo').query({ user: 'user_1' })
     .set('Host', 'station.example:3111').set('Origin', 'http://station.example:3111')
-    .set('X-Daylight-Device', 'fleet:phone').set('X-Daylight-Memo-Id', 'm1').set('Content-Type', 'audio/mp4')
+    .set('X-Dayside-Device', 'fleet:phone').set('X-Dayside-Memo-Id', 'm1').set('Content-Type', 'audio/mp4')
     .send(AUDIO);
   assert.equal(res.status, 200);
 });
@@ -254,7 +254,7 @@ test('a preflight is refused and carries no CORS grant', async () => {
   const res = await request(app).options('/memo')
     .set('Origin', 'https://elsewhere.example')
     .set('Access-Control-Request-Method', 'POST')
-    .set('Access-Control-Request-Headers', 'content-type,x-daylight-memo-id');
+    .set('Access-Control-Request-Headers', 'content-type,x-dayside-memo-id');
   assert.equal(res.status, 403);
   assert.equal(res.body.error, 'cross_origin');
   for (const header of ['access-control-allow-origin', 'access-control-allow-methods', 'access-control-allow-headers']) {

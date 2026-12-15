@@ -63,9 +63,9 @@ describe('concierge transcript output port', () => {
     const satellite = { id: 'office', area: 'office', allowedSkills: ['media'] };
     const t = makeConciergeTranscript(satellite, []);
     t.setSatelliteSnapshot({ id: satellite.id, area: satellite.area, allowedSkills: satellite.allowedSkills });
-    t.setRequestBody({ model: 'daylight-house', stream: false, conversation_id: null, messages: [] });
+    t.setRequestBody({ model: 'dayside-house', stream: false, conversation_id: null, messages: [] });
     const json = t.toJSON();
     expect(json.satellite).toEqual({ id: 'office', area: 'office', allowedSkills: ['media'] });
-    expect(json.requestBody).toMatchObject({ model: 'daylight-house', stream: false });
+    expect(json.requestBody).toMatchObject({ model: 'dayside-house', stream: false });
   });
 });

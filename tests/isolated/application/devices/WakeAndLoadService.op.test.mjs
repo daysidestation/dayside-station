@@ -106,7 +106,7 @@ describe('WakeAndLoadService op pass-through', () => {
     });
     const dispatchUrl = new URL(buildDispatchUrl({
       deviceId: 'tv', queue: 'plex:1', dispatchId: 'add-1',
-    }), 'http://daylight.test/');
+    }), 'http://dayside.test/');
 
     const dispatchService = new DeviceContentDispatchService({
       wakeAndLoad: directSvc,

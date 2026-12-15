@@ -12,10 +12,10 @@ export function requireAccessContext(context) {
   return context;
 }
 export function emptySupervisionState() {
-  return {schema:'daylight.supervision/v1',epoch:0,devices:{},revisions:{},outbox:[],audit:[],idempotency:{},requests:{},grants:{},enforcementIncidents:{}};
+  return {schema:'dayside.supervision/v1',epoch:0,devices:{},revisions:{},outbox:[],audit:[],idempotency:{},requests:{},grants:{},enforcementIncidents:{}};
 }
 export function validateSupervisionState(state) {
-  if (state?.schema!=='daylight.supervision/v1' || !Number.isSafeInteger(state.epoch) || state.epoch<0 || !state.devices || !state.revisions || !Array.isArray(state.outbox) || !Array.isArray(state.audit) || !state.idempotency || !state.requests || !state.grants) throw new Error('Invalid supervision state');
+  if (state?.schema!=='dayside.supervision/v1' || !Number.isSafeInteger(state.epoch) || state.epoch<0 || !state.devices || !state.revisions || !Array.isArray(state.outbox) || !Array.isArray(state.audit) || !state.idempotency || !state.requests || !state.grants) throw new Error('Invalid supervision state');
   for (const device of Object.values(state.devices)) if (typeof device.active!=='boolean' || !['pending','acknowledged'].includes(device.publication)) throw new Error('Invalid supervision device state');
   const text=value=>typeof value==='string' && value.length>0;
   for(const [id,request] of Object.entries(state.requests)){

@@ -21,7 +21,7 @@ checks that the reader answers on I²C; it does not yet read tags or emit events
 ## Configuration
 
 Private configuration is at
-`$DAYLIGHT_BASE_PATH/data/household/hardware/rfid2.yml`. It contains `device.id`,
+`$DAYSIDE_BASE_PATH/data/household/hardware/rfid2.yml`. It contains `device.id`,
 `provisioning.wifi_ssid`, `provisioning.wifi_password`, and an enabled
 `ota.password`. A template is in [config.example.yaml](config.example.yaml).
 The generator writes `firmware/include/config.h` with mode 0600; the header and
@@ -34,9 +34,9 @@ From `_extensions/rfid2-relay/firmware`:
 
 ```bash
 node tools/gen-config.test.mjs
-node tools/flash.mjs "$DAYLIGHT_BASE_PATH/data/household/hardware/rfid2.yml" --port /dev/cu.usbserial-7952C47E3B
-node tools/flash.mjs "$DAYLIGHT_BASE_PATH/data/household/hardware/rfid2.yml" --ota --host <board-ip>
-node tools/flash.mjs "$DAYLIGHT_BASE_PATH/data/household/hardware/rfid2.yml" --ota --host <board-ip> --via garage
+node tools/flash.mjs "$DAYSIDE_BASE_PATH/data/household/hardware/rfid2.yml" --port /dev/cu.usbserial-7952C47E3B
+node tools/flash.mjs "$DAYSIDE_BASE_PATH/data/household/hardware/rfid2.yml" --ota --host <board-ip>
+node tools/flash.mjs "$DAYSIDE_BASE_PATH/data/household/hardware/rfid2.yml" --ota --host <board-ip> --via garage
 ```
 
 For later updates, use the board's current IP from DHCP or

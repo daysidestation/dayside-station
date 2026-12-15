@@ -1,13 +1,13 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { DaylightAPI } from '../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
 import OverviewTab from './OverviewTab.jsx';
 
 vi.mock('../../../../frontend/src/lib/api.mjs', async importOriginal => ({
-  ...await importOriginal(), DaylightAPI: vi.fn(),
+  ...await importOriginal(), DaysideAPI: vi.fn(),
 }));
-beforeEach(() => { DaylightAPI.mockReset(); });
+beforeEach(() => { DaysideAPI.mockReset(); });
 
 function view(agentId, userId) {
   return <MantineProvider><OverviewTab agentId={agentId} userId={userId} /></MantineProvider>;
@@ -26,7 +26,7 @@ function deferred() {
 it('preserves the agent assignment read across member switches and retires late delete and run feedback', async () => {
   const deletion = deferred();
   const run = deferred();
-  DaylightAPI.mockImplementation(async (path, body, method) => {
+  DaysideAPI.mockImplementation(async (path, body, method) => {
     if (method === 'DELETE') return deletion.promise;
     if (method === 'POST') return run.promise;
     if (path.endsWith('/assignments')) return { assignments: [{ id: 'digest' }] };
@@ -41,7 +41,7 @@ it('preserves the agent assignment read across member switches and retires late 
   await act(async () => { deletion.resolve({}); run.resolve({}); });
   expect(screen.getByText('Bob memory')).toBeVisible();
   expect(screen.queryByText('digest: Completed')).toBeNull();
-  const calls = DaylightAPI.mock.calls;
+  const calls = DaysideAPI.mock.calls;
   expect(calls.filter(([path]) => path.endsWith('/assignments'))).toHaveLength(1);
   expect(calls.filter(([path, , method]) => path.endsWith('/memory/alice') && method === 'GET')).toEqual([
     ['/api/v1/agents/coach/memory/alice', {}, 'GET', { signal: expect.any(AbortSignal) }],
@@ -51,7 +51,7 @@ it('preserves the agent assignment read across member switches and retires late 
 it('ignores late memory and assignment reads from a departed agent', async () => {
   const oldAssignments = deferred();
   const oldMemory = deferred();
-  DaylightAPI.mockImplementation(async path => {
+  DaysideAPI.mockImplementation(async path => {
     if (path.includes('/coach/')) return path.endsWith('/assignments') ? oldAssignments.promise : oldMemory.promise;
     return path.endsWith('/assignments') ? { assignments: [{ id: 'current assignment' }] } : memory('current memory');
   });
@@ -67,7 +67,7 @@ it('ignores late memory and assignment reads from a departed agent', async () =>
 });
 
 it('shows unconfigured memory as empty without a failure alert', async () => {
-  DaylightAPI.mockImplementation(async path => {
+  DaysideAPI.mockImplementation(async path => {
     if (path.endsWith('/assignments')) return { assignments: [] };
     throw Object.assign(new Error('HTTP 501: not configured'), { status: 501 });
   });
@@ -78,7 +78,7 @@ it('shows unconfigured memory as empty without a failure alert', async () => {
 
 it('retains the next member’s entries when a confirmed Clear All finishes late', async () => {
   const clearing = deferred();
-  DaylightAPI.mockImplementation(async (path, body, method) => {
+  DaysideAPI.mockImplementation(async (path, body, method) => {
     if (method === 'DELETE') return clearing.promise;
     if (path.endsWith('/assignments')) return { assignments: [] };
     return memory(path.endsWith('/bob') ? 'Bob memory' : 'Alice memory');
@@ -93,13 +93,13 @@ it('retains the next member’s entries when a confirmed Clear All finishes late
   await act(async () => clearing.resolve({}));
   expect(screen.getByText('Bob memory')).toBeVisible();
   expect(screen.queryByRole('dialog')).toBeNull();
-  expect(DaylightAPI).toHaveBeenCalledWith('/api/v1/agents/coach/memory/alice', {}, 'DELETE');
+  expect(DaysideAPI).toHaveBeenCalledWith('/api/v1/agents/coach/memory/alice', {}, 'DELETE');
 });
 
 it('keeps confirmed cleared memory empty after an earlier per-entry refresh resolves', async () => {
   const priorRead = deferred();
   let reads = 0;
-  DaylightAPI.mockImplementation(async (path, _body, method) => {
+  DaysideAPI.mockImplementation(async (path, _body, method) => {
     if (method === 'DELETE') return {};
     if (path.endsWith('/assignments')) return { assignments: [] };
     if (++reads === 1) return memory('Before clear');
@@ -124,7 +124,7 @@ it('keeps confirmed cleared memory empty after an earlier per-entry refresh reso
 it('reports a rejected deletion in the current view and can delete successfully on the next attempt', async () => {
   let removed = false;
   let attempts = 0;
-  DaylightAPI.mockImplementation(async (path, body, method) => {
+  DaysideAPI.mockImplementation(async (path, body, method) => {
     if (method === 'DELETE') {
       if (!attempts++) throw new Error('Deletion refused');
       removed = true;

@@ -6,8 +6,8 @@ import {
   BACKEND_LOG_MAX_FILES,
 } from '#backend/src/0_system/logging/generalSinks.mjs';
 
-const MEDIA_DIR = '/srv/daylight/media';
-const REPO_ROOT = '/srv/daylight';
+const MEDIA_DIR = '/srv/dayside/media';
+const REPO_ROOT = '/srv/dayside';
 
 const durable = (sinks) => sinks.find((s) => s.filename.endsWith(path.join('logs', 'backend.log')));
 
@@ -55,9 +55,9 @@ describe('general file sinks', () => {
       isDocker: true,
       mediaDir: MEDIA_DIR,
       repoRoot: REPO_ROOT,
-      config: { path: '/var/log/daylight/backend.log' },
+      config: { path: '/var/log/dayside/backend.log' },
     });
-    expect(sinks[0].filename).toBe('/var/log/daylight/backend.log');
+    expect(sinks[0].filename).toBe('/var/log/dayside/backend.log');
     // …and it still carries the default bounds it was not asked to change.
     expect(sinks[0].maxSize).toBe(BACKEND_LOG_MAX_SIZE);
   });

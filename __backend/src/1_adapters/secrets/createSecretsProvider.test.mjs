@@ -116,11 +116,11 @@ describe('createSecretsProvider — provider: encrypted', () => {
 describe('provider: infisical refuses a leftover overlay mapping (I6)', () => {
   it('throws INFISICAL_OVERLAY_CONFLICT naming the keys', () => {
     const env = { INFISICAL_DOMAIN: 'https://secrets.example.test', INFISICAL_CLIENT_ID: 'id', INFISICAL_CLIENT_SECRET: 'sec', INFISICAL_PROJECT_ID: 'p' };
-    const cfg = { secrets: { provider: 'infisical', infisical: { householdAuth: { 'daylight-android': { path: '/x', secret: 'Y' }, phone: { secret: 'P' } } } } };
+    const cfg = { secrets: { provider: 'infisical', infisical: { householdAuth: { 'dayside-android': { path: '/x', secret: 'Y' }, phone: { secret: 'P' } } } } };
     let err;
     try { createSecretsProvider('/nonexistent', cfg, { env, client: {} }); } catch (e) { err = e; }
     expect(err?.code ?? err?.context?.code).toBe('INFISICAL_OVERLAY_CONFLICT');
-    expect(err.message).toContain('daylight-android');
+    expect(err.message).toContain('dayside-android');
     expect(err.message).toContain('phone');
     expect(err.message).toMatch(/migrate them, then remove householdAuth/);
   });

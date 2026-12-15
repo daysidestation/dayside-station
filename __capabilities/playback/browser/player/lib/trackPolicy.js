@@ -65,7 +65,7 @@ export function __resetTrackOwners() {
 
 // --- Remembered choices (per device, browser storage) -------------------------
 
-const STORAGE_PREFIX = 'daylight.track-preferences.v1';
+const STORAGE_PREFIX = 'dayside.track-preferences.v1';
 const MAX_ENTRIES = 200;
 
 /**

@@ -196,7 +196,7 @@ send, words })`; adopting another control is that call plus its tolerance.
   controller's own store) reads them on every report: a note ends an open
   intent with "Changed by <who>" when it is new since the intent opened, came
   from another device (its `origin.id` is neither this device's command
-  origin nor its `X-Daylight-Device` id, which the backend records ahead of
+  origin nor its `X-Dayside-Device` id, which the backend records ahead of
   the body's: `selfOriginIds`),
   was made after the command applied (its `at` against the ack's `appliedAt`,
   both the screen's clock; with no stamps, first seen here after the ack; a
@@ -740,7 +740,7 @@ the technical doc §2.5). On start a browser announces itself
 (`POST /api/v1/media/screens/announce` with `browser:<clientId>`) and takes the
 name and room the registry holds for it, so a name chosen on one device is the
 name every device shows. The same `browser:<clientId>` is the
-`X-Daylight-Device` id on every request the app makes, so when this browser
+`X-Dayside-Device` id on every request the app makes, so when this browser
 starts something on a screen, that screen's "Started by" names this browser.
 Rename (Settings → **Rename this device**, or **Screens** for any screen) goes
 through the registry: a taken name comes back with a free suggestion
@@ -920,7 +920,7 @@ the full verb set. The ten most recent show; **Show more** adds twenty at a
 time.
 
 Local playback reports its progress with this device's identity (every request
-carries `X-Daylight-Device`); when a routine or another device started the item,
+carries `X-Dayside-Device`); when a routine or another device started the item,
 that origin rides the progress report too, so "started by" and the ledger know.
 
 ## Looking and watching
@@ -1941,7 +1941,7 @@ to carry on is correct, and leads with search and Browse.
   + 0.2 time put in (full at 30 minutes; a next episode counts half) + 0.15
   momentum (distinct media plays of the series in the last 7 days, full at 3)
   + 0.1 fit (an hour or less left) + 0.1 this screen (the asking device or any
-  duplicate merged into it: `?deviceId=`, else the page's `X-Daylight-Device`
+  duplicate merged into it: `?deviceId=`, else the page's `X-Dayside-Device`
   header; suggestions rank for the screen they answer). After sorting, only
   the best entry of each series is kept. The usual time and who started it are
   not yet used. An answer that dropped something logs

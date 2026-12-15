@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => vi.fn());
-vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: api }));
+vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: api }));
 
 import { readSpeakerRepair, startSpeakerRepair } from './speakerRepairClient.js';
 

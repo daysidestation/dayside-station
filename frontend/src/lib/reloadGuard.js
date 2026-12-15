@@ -21,7 +21,7 @@
 
 import getLogger from './logging/Logger.js';
 
-const HISTORY_KEY = 'daylight.reloadGuard.history';
+const HISTORY_KEY = 'dayside.reloadGuard.history';
 const MAX_RELOADS = 3;
 const WINDOW_MS = 30000; // 30 seconds
 

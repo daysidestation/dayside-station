@@ -142,11 +142,11 @@ function mountOpenAI({ app, mountPath, agentId, orchestrator, wire, authMiddlewa
   });
 
   router.get('/models', (_req, res) => {
-    const models = advertisedModels ?? ['daylight-house', 'gpt-4o-mini'];
+    const models = advertisedModels ?? ['dayside-house', 'gpt-4o-mini'];
     const created = Math.floor(Date.now() / 1000);
     res.status(200).json({
       object: 'list',
-      data: models.map((id) => ({ id, object: 'model', created, owned_by: 'daylight' })),
+      data: models.map((id) => ({ id, object: 'model', created, owned_by: 'dayside' })),
     });
   });
 

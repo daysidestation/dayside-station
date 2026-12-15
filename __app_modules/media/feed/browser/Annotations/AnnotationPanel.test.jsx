@@ -4,7 +4,7 @@ import AnnotationPanel from "./AnnotationPanel.jsx";
 import { MAX_ANNOTATION_LOCATOR_LENGTH } from '../../shared/annotationLocator.mjs';
 
 const { apiMock } = vi.hoisted(() => ({ apiMock: vi.fn() }));
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: (...args) => apiMock(...args) }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...args) => apiMock(...args) }));
 
 describe('AnnotationPanel', () => {
   beforeEach(() => {

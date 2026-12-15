@@ -157,7 +157,7 @@ identities:
 ## Enrollment & management
 
 Enrollment captures a finger into an on-box libfprint template and registers its uuid
-against the user. It runs **entirely in the garage `daylight-fitness` container** (libfprint
+against the user. It runs **entirely in the garage `dayside-fitness` container** (libfprint
 + the GObject-introspection fprint binding + python3-gi baked into the image). The host
 carries **no** fingerprint stack — it only passes the USB reader through and bind-mounts the
 template store. Host `fprintd` is **masked** so the container is the sole libfprint claimant
@@ -314,7 +314,7 @@ process so Docker's `restart: unless-stopped` policy supplies the final recovery
 `GET /health` returns 503 whenever this event channel is unavailable; a running HTTP
 server without an event channel is not a healthy fitness bridge.
 
-Recovery from a true wedge is a `daylight-fitness` container restart. Judge reader health
+Recovery from a true wedge is a `dayside-fitness` container restart. Judge reader health
 from the loop's logs, not from a manual probe — a raw helper `identify` returns "Resource
 busy" on a *healthy* reader because the always-on loop already holds it.
 
@@ -339,7 +339,7 @@ reader in sim mode. See `__docs/runbooks/fingerprint-unlock-simulation.md`.
 - Frontend gated surfaces: `frontend/src/modules/Fitness/nav/` (menu) and
   `frontend/src/modules/Fitness/player/` (show + player).
 - Frontend manager: `frontend/src/modules/Fitness/widgets/FingerprintManager/`.
-- On-box (all in the `daylight-fitness` container — host keeps no fingerprint stack):
+- On-box (all in the `dayside-fitness` container — host keeps no fingerprint stack):
   `_extensions/fitness/src/` — the WS server (subscribes to the request topics), the
   libfprint enroll/identify helper, the continuous scan loop, the single-reader arbiter, and
   the hardware-free sim. The image carries the libfprint runtime + fprint GI binding +

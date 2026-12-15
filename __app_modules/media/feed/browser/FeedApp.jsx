@@ -109,10 +109,10 @@ function FeedLayout() {
 
   useEffect(() => {
     // Only crank the whole-app logger to debug when explicitly requested via
-    // ?debug=1 or window.DAYLIGHT_LOG_LEVEL; otherwise keep info-level so
+    // ?debug=1 or window.DAYSIDE_LOG_LEVEL; otherwise keep info-level so
     // ordinary sessions don't flood the transport with per-frame diagnostics. (F-18)
     const debugMode = new URLSearchParams(window.location.search).get('debug') === '1'
-      || (typeof window !== 'undefined' && window.DAYLIGHT_LOG_LEVEL === 'debug');
+      || (typeof window !== 'undefined' && window.DAYSIDE_LOG_LEVEL === 'debug');
     configureLogger({ level: debugMode ? 'debug' : 'info', context: { app: 'feed', sessionLog: true } });
     log.info('feed-session.start', {
       userAgent: navigator.userAgent,

@@ -8,7 +8,7 @@ vi.mock("../../../../../frontend/src/lib/ui/createAppLogger.js", () => {
   log.child = () => log;
   return { createAppLogger: () => log };
 });
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: vi.fn() }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: vi.fn() }));
 
 import { RowPreviewContent, RowPreviewProvider, CLOSE_DELAY_MS, CURSOR_OFFSET_PX, placeCard, useRowPreview } from "./RowPreview.jsx";
 

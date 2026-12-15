@@ -8,11 +8,11 @@ Recurred 2026-08-22, 2026-08-23, 2026-08-26. Each time the diagnosis stalled
 because **every layer reports success**. Read §2 before trusting any signal.
 
 Since 2026-12-08 the tablet's MIDI link, synth and speaker are capabilities of the
-DaylightStation Android app (`midi-bridge`, `synth`, `audio-guard`; routes in
+DaysideStation Android app (`midi-bridge`, `synth`, `audio-guard`; routes in
 `__docs/reference/android/README.md`). Before that they were a separate APK
 (`net.kckern.pianobridge`) beside Fully Kiosk Browser, and the history below
 (§4 to §7) was written against that APK. In the commands, `dd` is
-`node tools/cli/daylight-device.cli.mjs piano`.
+`node tools/cli/dayside-device.cli.mjs piano`.
 
 ---
 
@@ -57,11 +57,11 @@ sufficient. One more tell sits in check 1: the piano is listed on USB and the
 JamCorder's `midiMsgCounts` show `usb.out` rising while `usb.in` stays at 0. That is a
 silent piano (§7e), and only the piano's power cures it.
 
-`dd` needs the household `daylight-android` credential. On a laptop, run it through
-`_extensions/daylight-android/tools/private-from-infisical.sh` (set
-`DAYLIGHT_SKIP_KEYSTORE=1` when you only need the CLI), for example
-`DAYLIGHT_SKIP_KEYSTORE=1 tools/private-from-infisical.sh node ../../tools/cli/daylight-device.cli.mjs piano post /loopback`
-from `_extensions/daylight-android`. The backend container does not ship the CLI.
+`dd` needs the household `dayside-android` credential. On a laptop, run it through
+`_extensions/dayside-android/tools/private-from-infisical.sh` (set
+`DAYSIDE_SKIP_KEYSTORE=1` when you only need the CLI), for example
+`DAYSIDE_SKIP_KEYSTORE=1 tools/private-from-infisical.sh node ../../tools/cli/dayside-device.cli.mjs piano post /loopback`
+from `_extensions/dayside-android`. The backend container does not ship the CLI.
 
 ---
 
@@ -390,17 +390,17 @@ exist); chorus 0–3 Chorus 1–4, 4 FB Chorus, 5 Flanger.
 
 The app's heartbeat carries the verdict, once a minute.
 
-> The tablet's lines carry `context.app: daylight-piano` since the 2026-12-08 cutover
+> The tablet's lines carry `context.app: dayside-piano` since the 2026-12-08 cutover
 > (the Dayside Station app replaced piano-bridge). Rows before that are under `piano-bridge`.
 
 ```bash
 # When did OUT last work?
 curl -s https://logs.{env.domain}/select/logsql/query \
-  -d 'query=context.app:daylight-piano AND "data.linkVerdict":VERIFIED AND _time:7d | sort by (_time desc) | limit 1'
+  -d 'query=context.app:dayside-piano AND "data.linkVerdict":VERIFIED AND _time:7d | sort by (_time desc) | limit 1'
 
 # Chronic or new?
 curl -s https://logs.{env.domain}/select/logsql/query \
-  -d 'query=context.app:daylight-piano AND _time:7d | stats by ("data.linkVerdict") count() as n'
+  -d 'query=context.app:dayside-piano AND _time:7d | stats by ("data.linkVerdict") count() as n'
 ```
 
 Fields: `data.linkVerdict` (`VERIFIED`/`ZOMBIE`/`DOWN`), `data.outVerified`,
@@ -499,7 +499,7 @@ dd status                   # ble.state CONNECTED; then dd post /loopback
 ```
 
 A force-stopped app has no lifeline either. Start it with ADB:
-`adb -s {tablet}:5555 shell am broadcast -n <package>/dev.daylightstation.daylight.shell.BootReceiver -a dev.daylightstation.daylight.KEEPALIVE`
+`adb -s {tablet}:5555 shell am broadcast -n <package>/dev.daysidestation.dayside.shell.BootReceiver -a dev.daysidestation.dayside.KEEPALIVE`
 (see "When a kiosk is dark or unreachable" in `__docs/reference/android/README.md`).
 
 **What restarts it without a person:**
@@ -683,9 +683,9 @@ nothing recorded it.
 The app samples the link every 10 s (`WifiLink` in the app's core, `GET /wifi`). Line up the stall window against it:
 
 ```bash
-curl -s {env.log_store_url}/select/logsql/query -d 'query=context.app:daylight-piano
+curl -s {env.log_store_url}/select/logsql/query -d 'query=context.app:dayside-piano
   AND _msg:="bridge.wifi" AND _time:1h | sort by (_time desc) | limit 400'
-curl -s {env.log_store_url}/select/logsql/query -d 'query=context.app:daylight-piano
+curl -s {env.log_store_url}/select/logsql/query -d 'query=context.app:dayside-piano
   AND _msg:="bridge.wifi.roam" AND _time:24h'
 ```
 
@@ -1039,19 +1039,19 @@ could not be woken). `restart-app` is no longer needed for this.
 - Tablet (kiosk): `<tablet-ip>` — the Dayside Station app's control port and lifeline (ports from the device file)
 - JamCorder (`midi-relay-01`): web `<jamcorder-ip>` (**DHCP — it drifts**), BLE `aa:bb:cc:00:10:01`
 - Piano: Roland MDG-400 / `MG-300 Grand Piano` on JamCorder USB
-- Path IN:  piano →USB→ JamCorder →BLE→ the app's `midi-bridge` →`window.daylight.piano`→ page
-- Path OUT: page →`window.daylight.piano`→ `midi-bridge` →BLE→ JamCorder →USB/DIN→ piano
+- Path IN:  piano →USB→ JamCorder →BLE→ the app's `midi-bridge` →`window.dayside.piano`→ page
+- Path OUT: page →`window.dayside.piano`→ `midi-bridge` →BLE→ JamCorder →USB/DIN→ piano
 - Prior investigation: `ops:docs/_wip/bugs/2026-08-22-piano-midi-one-way-outage.md`
 
 
 ## Page health on the Dayside Station app
 
-The tablet runs the DaylightStation Android app since 2026-12-08. It has no render
+The tablet runs the DaysideStation Android app since 2026-12-08. It has no render
 watchdog and no automatic low-FPS recovery: the old piano APK's `/kiosk` watchdog
 (liveness and responsiveness verdicts, FPS thresholds, decision IDs, the restart
 prompt) went with that APK. A slow or dark page is diagnosed and recovered by hand:
 
-| Need | Command (`dd` = `node tools/cli/daylight-device.cli.mjs piano`, see the [fleet CLI](../reference/android/README.md)) | Route |
+| Need | Command (`dd` = `node tools/cli/dayside-device.cli.mjs piano`, see the [fleet CLI](../reference/android/README.md)) | Route |
 |---|---|---|
 | What the kiosk is showing, and whether its window is up | `dd kiosk` | `GET /kiosk/status` |
 | Reload the page | `dd reload` | `POST /kiosk/reload` |

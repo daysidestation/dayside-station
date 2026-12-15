@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { act, renderHook, cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import useRunDemonstration, { DEMO_LEAD_MS } from './useRunDemonstration.js';
@@ -15,7 +15,7 @@ const expectation = { tempoMap: [{ onsetQuarter: 0, bpm: 60 }],
 let calls;
 function installApp(features) {
   calls = [];
-  window.daylight = { piano: { seq: (method, arg) => {
+  window.dayside = { piano: { seq: (method, arg) => {
     calls.push({ method, arg: JSON.parse(JSON.stringify(arg || {})) });
     if (method === 'seq.status') return features ? { ok: true, features } : { ok: true };
     if (method === 'seq.load') return { ok: true, loaded: arg.part === arg.parts - 1 };
@@ -31,7 +31,7 @@ describe('useRunDemonstration on the app clock', () => {
     vi.setSystemTime(0);
     for (const fn of Object.values(midi)) fn.mockClear();
   });
-  afterEach(() => { cleanup(); delete window.daylight; vi.useRealTimers(); vi.restoreAllMocks(); });
+  afterEach(() => { cleanup(); delete window.dayside; vi.useRealTimers(); vi.restoreAllMocks(); });
   const mount = () => renderHook(({ active }) => useRunDemonstration({ expectation, active, playing: true }), { initialProps: { active: true } });
 
   it('plays on the app: the page sends no note itself', () => {

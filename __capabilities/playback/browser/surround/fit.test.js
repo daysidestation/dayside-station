@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 // frontend/src/modules/Surround/fit.test.js
 //
 // The parts of the fit that are decidable without a layout engine: WHAT gets

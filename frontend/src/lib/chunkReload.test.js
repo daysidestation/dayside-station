@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   isChunkLoadError,
@@ -197,13 +197,13 @@ describe('reload guard expiry (a cooldown, not a one-shot)', () => {
   });
 
   it('a stamp from the future (clock stepped back) expires rather than latching', () => {
-    window.sessionStorage.setItem('daylight.chunkReload.attempted', String(Date.now() + 60 * 60 * 1000));
+    window.sessionStorage.setItem('dayside.chunkReload.attempted', String(Date.now() + 60 * 60 * 1000));
     expect(recoverFromChunkError(stale())).toBe(true);
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it('an unparseable stamp fails toward recovery, not toward a dead kiosk', () => {
-    window.sessionStorage.setItem('daylight.chunkReload.attempted', 'true');
+    window.sessionStorage.setItem('dayside.chunkReload.attempted', 'true');
     expect(recoverFromChunkError(stale())).toBe(true);
     expect(reload).toHaveBeenCalledTimes(1);
   });

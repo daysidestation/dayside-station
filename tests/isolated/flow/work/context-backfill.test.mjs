@@ -58,7 +58,7 @@ it('prepares and resumes a private 90-day job, rejects crossed artifacts, then i
       enabled: true,
       write: true,
       importWrites: true,
-      writer_env: process.env.DAYLIGHT_ENV || 'docker',
+      writer_env: process.env.DAYSIDE_ENV || 'docker',
       writer_host: os.hostname(),
       operator_uid: process.getuid(),
       users: {

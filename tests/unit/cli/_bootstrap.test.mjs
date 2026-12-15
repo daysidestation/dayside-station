@@ -39,8 +39,8 @@ describe('tools/cli/_bootstrap.mjs', () => {
       email: 'test@example.com',
     }));
 
-    originalBasePath = process.env.DAYLIGHT_BASE_PATH;
-    process.env.DAYLIGHT_BASE_PATH = tmpRoot;
+    originalBasePath = process.env.DAYSIDE_BASE_PATH;
+    process.env.DAYSIDE_BASE_PATH = tmpRoot;
 
     // Reset the ConfigService singleton between tests so each gets a clean init.
     const cfgMod = await import('#system/config/index.mjs');
@@ -52,11 +52,11 @@ describe('tools/cli/_bootstrap.mjs', () => {
   });
 
   afterEach(async () => {
-    process.env.DAYLIGHT_BASE_PATH = originalBasePath;
+    process.env.DAYSIDE_BASE_PATH = originalBasePath;
     await fs.rm(tmpRoot, { recursive: true, force: true });
   });
 
-  it('getConfigService() initializes from DAYLIGHT_BASE_PATH', async () => {
+  it('getConfigService() initializes from DAYSIDE_BASE_PATH', async () => {
     const cfg = await bootstrap.getConfigService();
     expect(cfg).toBeTruthy();
     expect(typeof cfg.getDataDir).toBe('function');
@@ -79,13 +79,13 @@ describe('tools/cli/_bootstrap.mjs', () => {
     expect(bootstrap.getHttpClient()).toBe(bootstrap.getHttpClient());
   });
 
-  it('getConfigService() throws EXIT_CONFIG-mapped error when DAYLIGHT_BASE_PATH is unset', async () => {
-    delete process.env.DAYLIGHT_BASE_PATH;
+  it('getConfigService() throws EXIT_CONFIG-mapped error when DAYSIDE_BASE_PATH is unset', async () => {
+    delete process.env.DAYSIDE_BASE_PATH;
     const { resetConfigService } = await import('#system/config/index.mjs');
     resetConfigService();
     const bustQuery = `?t=${Date.now()}_${Math.random()}`;
     const fresh = await import('../../../tools/cli/_bootstrap.mjs' + bustQuery);
-    await expect(fresh.getConfigService()).rejects.toThrow(/DAYLIGHT_BASE_PATH/);
+    await expect(fresh.getConfigService()).rejects.toThrow(/DAYSIDE_BASE_PATH/);
   });
 
   it('getHealthAnalytics() returns a HealthAnalyticsService with expected methods', async () => {

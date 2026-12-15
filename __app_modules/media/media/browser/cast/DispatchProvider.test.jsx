@@ -2,9 +2,9 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 
-const DaylightAPI = vi.fn();
+const DaysideAPI = vi.fn();
 let homelineCallback = null;
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: (...a) => DaylightAPI(...a) }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...a) => DaysideAPI(...a) }));
 vi.mock("../net/ws.js", () => ({
   subscribeTopicKind: (_kind, callback) => { homelineCallback = callback; return () => {}; },
   parseDeviceTopic: (topic) => {
@@ -32,7 +32,7 @@ const wrapper = ({ children }) => <DispatchProvider>{children}</DispatchProvider
 function pendingLoad() {
   let resolve;
   const promise = new Promise((r) => { resolve = r; });
-  DaylightAPI.mockReturnValue(promise);
+  DaysideAPI.mockReturnValue(promise);
   return { resolve };
 }
 
@@ -47,13 +47,13 @@ const CAST = { targetIds: ['livingroom-tv'], play: 'plex:665668', mode: 'fork', 
 describe('DispatchProvider — follow-up after a confirmed start (PLACE.6a/AC2)', () => {
   it('a Move deduped onto an earlier Keep still stops here once that start confirms', async () => {
     const onConfirmed = vi.fn();
-    DaylightAPI.mockResolvedValue({ ok: true });
+    DaysideAPI.mockResolvedValue({ ok: true });
     const { result } = renderHook(() => useDispatch(), { wrapper });
     let keepIds; let moveIds;
     await act(async () => { keepIds = await result.current.dispatchToTarget({ ...CAST }); await Promise.resolve(); });
     await act(async () => { moveIds = await result.current.dispatchToTarget({ ...CAST, onConfirmed }); await Promise.resolve(); });
     expect(moveIds).toEqual(keepIds);
-    expect(DaylightAPI).toHaveBeenCalledTimes(1);
+    expect(DaysideAPI).toHaveBeenCalledTimes(1);
     expect(onConfirmed).not.toHaveBeenCalled();
     act(() => homelineCallback({ dispatchId: keepIds[0], topic: 'homeline:livingroom-tv', deviceId: 'livingroom-tv', step: 'playback', status: 'confirmed' }));
     expect(onConfirmed).toHaveBeenCalledTimes(1);
@@ -61,7 +61,7 @@ describe('DispatchProvider — follow-up after a confirmed start (PLACE.6a/AC2)'
 
   it('a Move deduped onto an already-confirmed Keep runs its follow-up at once', async () => {
     const onConfirmed = vi.fn();
-    DaylightAPI.mockResolvedValue({ ok: true });
+    DaysideAPI.mockResolvedValue({ ok: true });
     const { result } = renderHook(() => useDispatch(), { wrapper });
     let keepIds;
     await act(async () => { keepIds = await result.current.dispatchToTarget({ ...CAST }); await Promise.resolve(); });
@@ -72,7 +72,7 @@ describe('DispatchProvider — follow-up after a confirmed start (PLACE.6a/AC2)'
 
   it('a Keep deduped onto an earlier Move leaves the Move follow-up in place, run once', async () => {
     const onConfirmed = vi.fn();
-    DaylightAPI.mockResolvedValue({ ok: true });
+    DaysideAPI.mockResolvedValue({ ok: true });
     const { result } = renderHook(() => useDispatch(), { wrapper });
     let moveIds;
     await act(async () => { moveIds = await result.current.dispatchToTarget({ ...CAST, onConfirmed }); await Promise.resolve(); });
@@ -83,7 +83,7 @@ describe('DispatchProvider — follow-up after a confirmed start (PLACE.6a/AC2)'
 
   it('runs the follow-up only once that screen confirms playing, never on mere acceptance', async () => {
     const onConfirmed = vi.fn();
-    DaylightAPI.mockResolvedValue({ ok: true });
+    DaysideAPI.mockResolvedValue({ ok: true });
     const { result } = renderHook(() => useDispatch(), { wrapper });
     let ids;
     await act(async () => { ids = await result.current.dispatchToTarget({ ...CAST, onConfirmed }); await Promise.resolve(); });
@@ -96,10 +96,10 @@ describe('DispatchProvider — follow-up after a confirmed start (PLACE.6a/AC2)'
 
   it('drops the follow-up unrun when the start fails or goes unconfirmed', async () => {
     const failed = vi.fn(); const unconfirmed = vi.fn();
-    DaylightAPI.mockResolvedValueOnce({ ok: false, error: 'screen offline', failedStep: 'power' });
+    DaysideAPI.mockResolvedValueOnce({ ok: false, error: 'screen offline', failedStep: 'power' });
     const { result } = renderHook(() => useDispatch(), { wrapper });
     await act(async () => { await result.current.dispatchToTarget({ ...CAST, play: 'plex:1', onConfirmed: failed }); await Promise.resolve(); });
-    DaylightAPI.mockResolvedValueOnce({ ok: true });
+    DaysideAPI.mockResolvedValueOnce({ ok: true });
     let ids;
     await act(async () => { ids = await result.current.dispatchToTarget({ ...CAST, play: 'plex:2', onConfirmed: unconfirmed }); await Promise.resolve(); });
     act(() => homelineCallback({ dispatchId: ids[0], topic: 'homeline:livingroom-tv', deviceId: 'livingroom-tv', step: 'playback', status: 'timeout' }));
@@ -115,7 +115,7 @@ describe('DispatchProvider — duplicate suppression', () => {
     const withProvenance = ({ children }) => (
       <PeekContext.Provider value={{ recordConfirmedDispatch }}><DispatchProvider>{children}</DispatchProvider></PeekContext.Provider>
     );
-    DaylightAPI.mockResolvedValue({ ok: true });
+    DaysideAPI.mockResolvedValue({ ok: true });
     const { result } = renderHook(() => useDispatch(), { wrapper: withProvenance });
     let ids;
     await act(async () => { ids = await result.current.dispatchToTarget(CAST); await Promise.resolve(); });
@@ -136,7 +136,7 @@ describe('DispatchProvider — duplicate suppression', () => {
     const withProvenance = ({ children }) => (
       <PeekContext.Provider value={{ recordConfirmedDispatch }}><DispatchProvider>{children}</DispatchProvider></PeekContext.Provider>
     );
-    DaylightAPI.mockResolvedValue({ ok: true });
+    DaysideAPI.mockResolvedValue({ ok: true });
     const { result } = renderHook(() => useDispatch(), { wrapper: withProvenance });
     let ids;
     await act(async () => {
@@ -164,7 +164,7 @@ describe('DispatchProvider — duplicate suppression', () => {
     const withProvenance = ({ children }) => (
       <PeekContext.Provider value={{ recordConfirmedDispatch }}><DispatchProvider>{children}</DispatchProvider></PeekContext.Provider>
     );
-    DaylightAPI.mockResolvedValue({ ok: true });
+    DaysideAPI.mockResolvedValue({ ok: true });
     const { result } = renderHook(() => useDispatch(), { wrapper: withProvenance });
     let ids;
     await act(async () => { ids = await result.current.dispatchToTarget(CAST); await Promise.resolve(); });
@@ -193,7 +193,7 @@ describe('DispatchProvider — duplicate suppression', () => {
     });
 
     expect(outcome).toEqual([]);
-    expect(DaylightAPI).not.toHaveBeenCalled();
+    expect(DaysideAPI).not.toHaveBeenCalled();
     expect(stop).not.toHaveBeenCalled();
   });
 
@@ -206,14 +206,14 @@ describe('DispatchProvider — duplicate suppression', () => {
 
     let first;
     act(() => { first = result.current.dispatchToTarget(CAST); });
-    expect(DaylightAPI).toHaveBeenCalledTimes(1);
+    expect(DaysideAPI).toHaveBeenCalledTimes(1);
 
     // Well past the 5s idempotency window — the wake is still running.
     act(() => { vi.advanceTimersByTime(80_000); });
 
     let second;
     act(() => { second = result.current.dispatchToTarget(CAST); });
-    expect(DaylightAPI).toHaveBeenCalledTimes(1);
+    expect(DaysideAPI).toHaveBeenCalledTimes(1);
     expect(second).toEqual(first);
     expect(mediaLog.dispatchDeduplicated).toHaveBeenCalledWith(
       expect.objectContaining({ reason: 'in-flight' })
@@ -226,7 +226,7 @@ describe('DispatchProvider — duplicate suppression', () => {
     act(() => { result.current.dispatchToTarget(CAST); });
     act(() => { vi.advanceTimersByTime(30_000); });
     act(() => { result.current.dispatchToTarget({ ...CAST, play: 'plex:665669' }); });
-    expect(DaylightAPI).toHaveBeenCalledTimes(2);
+    expect(DaysideAPI).toHaveBeenCalledTimes(2);
   });
 
   it('once the dispatch settles, a fresh identical cast dispatches again', async () => {
@@ -239,7 +239,7 @@ describe('DispatchProvider — duplicate suppression', () => {
     act(() => { vi.advanceTimersByTime(TIMING_WINDOW); });
 
     act(() => { result.current.dispatchToTarget(CAST); });
-    expect(DaylightAPI).toHaveBeenCalledTimes(2);
+    expect(DaysideAPI).toHaveBeenCalledTimes(2);
   });
 
   it('a failed dispatch does not stay latched as in-flight', async () => {
@@ -251,12 +251,12 @@ describe('DispatchProvider — duplicate suppression', () => {
     act(() => { vi.advanceTimersByTime(TIMING_WINDOW); });
 
     act(() => { result.current.dispatchToTarget(CAST); });
-    expect(DaylightAPI).toHaveBeenCalledTimes(2);
+    expect(DaysideAPI).toHaveBeenCalledTimes(2);
   });
 
   it('RELY.6a retries only the failed multi-target row with its exact content and options', async () => {
     const pending = [];
-    DaylightAPI.mockImplementation(() => new Promise((resolve) => pending.push(resolve)));
+    DaysideAPI.mockImplementation(() => new Promise((resolve) => pending.push(resolve)));
     const { result } = renderHook(() => useDispatch(), { wrapper });
     const attempt = {
       targetIds: ['livingroom-tv', 'office-tv'],
@@ -276,13 +276,13 @@ describe('DispatchProvider — duplicate suppression', () => {
       await Promise.resolve();
     });
 
-    DaylightAPI.mockClear();
+    DaysideAPI.mockClear();
     pendingLoad();
     let retryIds;
     await act(async () => { retryIds = await result.current.retry(dispatchIds[0]); });
 
-    expect(DaylightAPI).toHaveBeenCalledTimes(1);
-    const retried = new URL(DaylightAPI.mock.calls[0][0], 'http://daylight.test');
+    expect(DaysideAPI).toHaveBeenCalledTimes(1);
+    const retried = new URL(DaysideAPI.mock.calls[0][0], 'http://dayside.test');
     expect(retried.pathname).toBe('/api/v1/device/livingroom-tv/load');
     expect(Object.fromEntries(retried.searchParams)).toEqual(expect.objectContaining({
       play: 'plex:665668',
@@ -309,7 +309,7 @@ describe('DispatchProvider — duplicate suppression', () => {
       meta: { ownerId: 'phone', updatedAt: '2026-09-14T00:00:00.000Z' },
     };
     const snapshot = structuredClone(expectedSnapshot);
-    DaylightAPI.mockResolvedValueOnce({ ok: false, error: 'offline' });
+    DaysideAPI.mockResolvedValueOnce({ ok: false, error: 'offline' });
     const { result } = renderHook(() => useDispatch(), { wrapper });
 
     let dispatchIds;
@@ -320,12 +320,12 @@ describe('DispatchProvider — duplicate suppression', () => {
       await Promise.resolve();
     });
 
-    DaylightAPI.mockClear();
+    DaysideAPI.mockClear();
     snapshot.position = 99;
     snapshot.currentItem.title = 'Mutated after dispatch';
     pendingLoad();
     await act(async () => { await result.current.retry(dispatchIds[0]); });
-    expect(DaylightAPI).toHaveBeenCalledWith(
+    expect(DaysideAPI).toHaveBeenCalledWith(
       'api/v1/device/livingroom-tv/load',
       { dispatchId: expect.any(String), snapshot: expectedSnapshot, mode: 'adopt' },
       'POST'
@@ -333,7 +333,7 @@ describe('DispatchProvider — duplicate suppression', () => {
   });
 
   it('RELY.6a repeated taps do not duplicate an in-flight retry', async () => {
-    DaylightAPI.mockResolvedValueOnce({ ok: false, error: 'offline' });
+    DaysideAPI.mockResolvedValueOnce({ ok: false, error: 'offline' });
     const { result } = renderHook(() => useDispatch(), { wrapper });
 
     let dispatchIds;
@@ -347,7 +347,7 @@ describe('DispatchProvider — duplicate suppression', () => {
     // The first Retry retires the failed row it replayed, so a repeated tap
     // on it can no longer start a second load.
     await act(async () => { await result.current.retry(dispatchIds[0]); });
-    expect(DaylightAPI).toHaveBeenCalledTimes(2);
+    expect(DaysideAPI).toHaveBeenCalledTimes(2);
   });
 
   it.each([
@@ -393,7 +393,7 @@ describe('DispatchProvider — duplicate suppression', () => {
       },
     },
   ])('RELY.6a retries distinct rows that differ by $difference while both are in flight', async ({ first, second }) => {
-    DaylightAPI.mockResolvedValue({ ok: false, error: 'offline' });
+    DaysideAPI.mockResolvedValue({ ok: false, error: 'offline' });
     const { result } = renderHook(() => useDispatch(), { wrapper });
     let firstIds;
     let secondIds;
@@ -409,14 +409,14 @@ describe('DispatchProvider — duplicate suppression', () => {
       await Promise.resolve();
     });
 
-    DaylightAPI.mockClear();
+    DaysideAPI.mockClear();
     pendingLoad();
     await act(async () => {
       await result.current.retry(firstIds[0]);
       await result.current.retry(secondIds[0]);
     });
 
-    expect(DaylightAPI).toHaveBeenCalledTimes(2);
+    expect(DaysideAPI).toHaveBeenCalledTimes(2);
   });
 
   it('still logs the dispatch lifecycle so a failed cast is visible in prod', async () => {

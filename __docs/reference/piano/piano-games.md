@@ -1,6 +1,6 @@
 # Piano Games Architecture
 
-Reference for the DaylightStation piano game system — MIDI-driven games layered on the piano visualizer. The kiosk Games picker includes Piano Hero, Space Invaders, Tetris, Flashcards, Side Scroller, Piano Chess, Connect Four, Piano Checkers, and the YAML-driven Card Game.
+Reference for the DaysideStation piano game system — MIDI-driven games layered on the piano visualizer. The kiosk Games picker includes Piano Hero, Space Invaders, Tetris, Flashcards, Side Scroller, Piano Chess, Connect Four, Piano Checkers, and the YAML-driven Card Game.
 
 ---
 
@@ -96,8 +96,8 @@ node tools/cli/gaming-artifacts.cli.mjs verify card-game --json
 
 ```
 
-The generic artifact verifier defaults to `DAYLIGHT_DATA_PATH`, or to
-`$DAYLIGHT_BASE_PATH/data`; an operator may instead pass `--data-dir DIR`.
+The generic artifact verifier defaults to `DAYSIDE_DATA_PATH`, or to
+`$DAYSIDE_BASE_PATH/data`; an operator may instead pass `--data-dir DIR`.
 Ruleset tests verify card-battle behavior and Piano provider integration using
 generic fixtures. Product themes, combatants, decks, and media remain mounted.
 

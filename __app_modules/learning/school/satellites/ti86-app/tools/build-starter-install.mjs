@@ -13,7 +13,7 @@ import { encodeSchoolCalcLocalState, SCHOOLCALC_LOCAL_FLAGS } from "./lib/school
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(HERE, '..', 'dist');
 const PACKS = path.join(OUT, 'content-packs');
-const CONTENT = `${process.env.DAYLIGHT_BASE_PATH}/data/content/school/catalog`;
+const CONTENT = `${process.env.DAYSIDE_BASE_PATH}/data/content/school/catalog`;
 const DEVICE_ID = 'TI86A';
 const ACCESS = Object.freeze({ learnerKeys: [1, 2, 3, 4], guest: true });
 const codec = new Ti86SchoolCalcCodec();
@@ -55,8 +55,8 @@ const DEFAULT_LEARNER_SLOTS = {
   learner4: { slot: 3, learnerKey: 4 },
 };
 const slotsOverridePath = path.join(
-  process.env.DAYLIGHT_DATA_PATH
-    || path.join(process.env.DAYLIGHT_BASE_PATH || '', 'data'),
+  process.env.DAYSIDE_DATA_PATH
+    || path.join(process.env.DAYSIDE_BASE_PATH || '', 'data'),
   'household/config/schoolcalc.slots.json',
 );
 let LEARNER_SLOTS = DEFAULT_LEARNER_SLOTS;

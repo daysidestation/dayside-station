@@ -1,7 +1,7 @@
 /**
  * The graceful failure. Two locks, both load-bearing:
  *
- *   1. A provider's words are never the user's words. `DaylightAPI` throws
+ *   1. A provider's words are never the user's words. `DaysideAPI` throws
  *      `HTTP <status>: <statusText> - <body>`, and when a PROXY produced the
  *      failure that body is a whole HTML error page.
  *   2. A gateway status is not "your recording is gone" — the capture is

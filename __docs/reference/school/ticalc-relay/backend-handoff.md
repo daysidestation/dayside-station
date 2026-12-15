@@ -61,7 +61,7 @@ it.
 ## Content is mounted data
 
 Authored curriculum does not live under backend source. The composition module
-resolves configured paths relative to the DaylightStation data directory:
+resolves configured paths relative to the DaysideStation data directory:
 
 ```yaml
 catalog:

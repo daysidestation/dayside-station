@@ -1,11 +1,11 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, it, expect, vi } from 'vitest';
 
 vi.mock("../../../../../__capabilities/music-notation/browser/renderers/osmdRender.js", () => ({
   extractPerStaffGeometry: () => [0, 1].map((system) => ({ system, staff: 0, top: system * 100, left: 0, right: 400, lineSpacing: 5 })),
 }));
 vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({
-  daylightApiResponse: (path, { method, body, contentType }) => fetch(path, {
+  daysideApiResponse: (path, { method, body, contentType }) => fetch(path, {
     method, body, headers: { 'X-Test': 'h', 'Content-Type': contentType },
   }),
 }));
@@ -47,7 +47,7 @@ describe('generateMissingPosters', () => {
     expect(result).toEqual({ saved: rows.map((r) => r.id), failed: [], cancelled: false });
     expect(state.maxActive).toBe(1);
     expect(upload.mock.calls.map(([id]) => id)).toEqual(rows.map((r) => r.id));
-    expect(upload.mock.calls[0][1]).toContain('data-daylight-poster="generated"');
+    expect(upload.mock.calls[0][1]).toContain('data-dayside-poster="generated"');
     expect(state.calls[0].opts).toMatchObject({ flow: 'wrapped', width: 1000, scale: 0.8 });
     expect(progress).toEqual([0, 1, 2, 3]);
     expect(host.innerHTML).toBe('');

@@ -61,7 +61,7 @@ question it asks, never the answer. The same rule covers `/save`, `/state` and
 
 | Caller | May touch | Refusal |
 |---|---|---|
-| Signed in (Bearer token or the `daylight_session` cookie) | their own saves only; `?user=` may be left out | another player's → 403 `save_identity_mismatch` |
+| Signed in (Bearer token or the `dayside_session` cookie) | their own saves only; `?user=` may be left out | another player's → 403 `save_identity_mismatch` |
 | A declared screen listed in `settings.yml` `identityScreens` (the garage: `fleet:garage-tv`) | a player whose fingerprint the house reader matched in the last 10 minutes; each accepted save keeps that player open for 2 hours | not verified, or a screen with no reader → 403 `identity_not_verified`; no `?user=` → 400 `player_required` |
 | Anyone else (anonymous play) | nothing: anonymous play is `persist: false` and writes no save | 401 `identity_required` |
 

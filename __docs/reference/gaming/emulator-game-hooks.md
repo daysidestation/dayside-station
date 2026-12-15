@@ -90,7 +90,7 @@ is not in the registry is refused (404); the page never names a Home Assistant
 entity.
 
 **Who may run one.** Only a declared fleet screen (devices.yml, identified by
-`X-Daylight-Device: fleet:<id>` over the house network) listed in the
+`X-Dayside-Device: fleet:<id>` over the house network) listed in the
 registry's `screens:`. A registry without the list runs no effects for anyone.
 Anything else is refused before the registry is read: no identity → 401, a
 signed-in phone or an unlisted screen → 403, both `code: effects_not_granted`,
@@ -159,7 +159,7 @@ boot:
 
 - **Every game with states boots the patched core** (`emulation/_engine/cores/
   <core>-<variant>.protected-v1.data`, built by `_extensions/emulator-checkpoint`).
-  It exports the libretro system RAM pointer (`daylight_memory_data_v1`); no
+  It exports the libretro system RAM pointer (`dayside_memory_data_v1`); no
   writes, no frames, all systems (`emulator.calibration.native`, `source`).
   - A saved game boots it with checkpoint provenance and save protection on.
   - Anonymous "just play" boots it with protection off (`memoryCore` in

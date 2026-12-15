@@ -1,7 +1,7 @@
 // frontend/src/screen-framework/widgets/MenuWidget.jsx
 import {resolveMenuSource} from '../menuSourceHosts.js';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { DaylightAPI } from '../../../lib/api.mjs';
+import { DaysideAPI } from '../../../lib/api.mjs';
 import { MenuStack } from "../../../../../__app_modules/media/media/browser/menu.mjs";
 import { MenuSkeleton } from "../../../../../__app_modules/media/media/browser/menu-skeleton.mjs";
 import { getChildLogger } from '../../../lib/logging/singleton.js';
@@ -32,7 +32,7 @@ function MenuWidget({ source }) {
 
   useEffect(() => {
     const fetchData = async () => {
-      const data = await DaylightAPI(`api/v1/list/watchlist/${source}/recent_on_top`);
+      const data = await DaysideAPI(`api/v1/list/watchlist/${source}/recent_on_top`);
       setList(data);
       logger.info('menu-widget.data-loaded', { source, count: data?.items?.length ?? 0 });
     };

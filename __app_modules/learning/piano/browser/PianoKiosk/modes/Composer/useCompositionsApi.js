@@ -1,4 +1,4 @@
-import { DaylightAPI } from '../../../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../../../frontend/src/lib/api.mjs';
 import getLogger from '../../../../../../../frontend/src/lib/logging/Logger.js';
 
 // Per-user compositions CRUD client. A plain factory (no internal hooks) so it
@@ -18,11 +18,11 @@ export function createCompositionsApi(userId, logger) {
   const call = async (op, path, body, method, describe) => {
     const t0 = Date.now();
     log.debug(`composer.api.${op}-start`, { userId, ...describe });
-    // Preserve the original call arity: GETs are DaylightAPI(path) with no
+    // Preserve the original call arity: GETs are DaysideAPI(path) with no
     // trailing body/method (writes pass all three).
     const args = method ? [path, body, method] : [path];
     try {
-      const res = await DaylightAPI(...args);
+      const res = await DaysideAPI(...args);
       log.info(`composer.api.${op}`, { userId, ...describe, ms: Date.now() - t0 });
       return res;
     } catch (err) {

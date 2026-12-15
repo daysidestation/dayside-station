@@ -29,7 +29,7 @@ export class IntegrationsQueryService {
    * @param {Object} deps
    * @param {Object} deps.configStore - Semantic admin configuration store
    * @param {string} [deps.environment='docker'] - Current environment name, resolved at the
-   *   composition root (was `process.env.DAYLIGHT_ENV || 'docker'` inline in the router).
+   *   composition root (was `process.env.DAYSIDE_ENV || 'docker'` inline in the router).
    * @param {Object} [deps.logger=console] - Logger instance
    */
   constructor({ configStore, environment = 'docker', logger = console }) {

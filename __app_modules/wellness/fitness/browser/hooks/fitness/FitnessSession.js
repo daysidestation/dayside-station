@@ -6,7 +6,7 @@ import { GovernanceEngine } from "./GovernanceEngine.js";
 import { FitnessTreasureBox } from "./TreasureBox.js";
 import { VoiceMemoManager } from "./VoiceMemoManager.js";
 import { FitnessTimeline } from "./FitnessTimeline.js";
-import { DaylightAPI } from "../../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../../frontend/src/lib/api.mjs";
 import { getClientId } from "../../../../../../frontend/src/lib/clientId.js";
 import { ZoneProfileStore, ZONE_TRUST_RESUME_WINDOW_MS } from "./ZoneProfileStore.js";
 import { EventJournal } from "./EventJournal.js";
@@ -2057,7 +2057,7 @@ export class FitnessSession {
   async _checkResumable(contentId) {
     if (!contentId) return { resumable: false };
     try {
-      const resp = await DaylightAPI(`api/v1/fitness/resumable?contentId=${encodeURIComponent(contentId)}`);
+      const resp = await DaysideAPI(`api/v1/fitness/resumable?contentId=${encodeURIComponent(contentId)}`);
       return resp || { resumable: false };
     } catch (err) {
       const message = err?.message || String(err);
@@ -2347,7 +2347,7 @@ export class FitnessSession {
 
   async _ensureLiveSessionStarted(reason) {
     try {
-      const claim = await DaylightAPI('api/v1/fitness/live-session/claim', { clientId: getClientId() }, 'POST');
+      const claim = await DaysideAPI('api/v1/fitness/live-session/claim', { clientId: getClientId() }, 'POST');
       if (claim?.role === 'waiting') {
         this._log('live_session.waiting_for_writer', { reason });
         return false;
@@ -3169,7 +3169,7 @@ export class FitnessSession {
     // session's final snapshot is still on its way to the server.
     if (this._liveSessionRole === 'writer') {
       this.whenFinalPersistSettled().finally(() => {
-        DaylightAPI('api/v1/fitness/live-session', { clientId: getClientId() }, 'DELETE')
+        DaysideAPI('api/v1/fitness/live-session', { clientId: getClientId() }, 'DELETE')
           .catch((error) => getLogger().warn('fitness.live_session.release_failed', { message: error?.message || String(error) }));
       });
     }

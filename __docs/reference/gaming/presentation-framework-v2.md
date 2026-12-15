@@ -291,4 +291,4 @@ Terrain QA counts diagonal concavities only when the compiler actually selects t
 
 The current exhaustive topology run covers 67 approved autotile assets, 3,528 polarity/mask/corner cases, and 1,177 compound inner-corner cases. Incomplete topology declarations fail validation instead of being counted as reviewed topology.
 
-Canonical catalogs, scenes, recipes, and QA manifests live under `$DAYLIGHT_BASE_PATH/media/games/_common/catalog/`. Git contains framework code and tests, but no duplicate production catalog tree.
+Canonical catalogs, scenes, recipes, and QA manifests live under `$DAYSIDE_BASE_PATH/media/games/_common/catalog/`. Git contains framework code and tests, but no duplicate production catalog tree.

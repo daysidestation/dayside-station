@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- "Allow all the time": the trail is kept while the app is not on screen. -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- Needed for a location foreground service ("On my way") from target 34; declared now
+         so a later target bump is a config change. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
+    <application>
+        <!-- Not exported: fused fixes reach it only through this app's own PendingIntent. -->
+        <receiver
+            android:name="dev.daysidestation.dayside.cap.location.shell.FixReceiver"
+            android:exported="false" />
+
+        <!-- Not exported: activity transitions, through this app's own PendingIntent. -->
+        <receiver
+            android:name="dev.daysidestation.dayside.cap.location.shell.ActivityReceiver"
+            android:exported="false" />
+
+        <!-- Not exported: geofence transitions, through this app's own PendingIntent. -->
+        <receiver
+            android:name="dev.daysidestation.dayside.cap.location.shell.GeofenceReceiver"
+            android:exported="false" />
+
+        <!-- Not exported: the system sends these, and a broadcast from the system reaches
+             a receiver that is not exported. Puts back what Play services forgot. -->
+        <receiver
+            android:name="dev.daysidestation.dayside.cap.location.shell.RestoreReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.location.PROVIDERS_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Not exported: only the system's job scheduler binds it (upload passes, the heartbeat). -->
+        <service
+            android:name="dev.daysidestation.dayside.cap.location.shell.LocationUploadJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+    </application>
+</manifest>

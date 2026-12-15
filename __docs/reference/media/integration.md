@@ -89,7 +89,7 @@ is saved to the Journal instead. See "Direct sources" in
 ### Browser fulfillment sidecar
 
 Where a service fulfills a loan only through its web player, fulfillment runs
-in the private `daylight-browser` Docker sidecar. The sidecar is a
+in the private `dayside-browser` Docker sidecar. The sidecar is a
 provider-neutral Playwright service: it opens the service's own web player in a
 fresh, ephemeral Chromium context and observes the short-lived audio
 capabilities that the player itself requests.
@@ -191,4 +191,4 @@ Consequences for the adapter:
 For the wire-level content-resolution contract, see
 [`media-app-technical.md`](./media-app-technical.md#21-content-resolution).
 For sidecar networking, configuration, and deployment, see the
-[DaylightBrowser runbook](../../runbooks/daylight-browser.md).
+[DaysideBrowser runbook](../../runbooks/dayside-browser.md).

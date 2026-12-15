@@ -1,6 +1,6 @@
 import { useMemo, useState, useEffect } from 'react';
 import getLogger from '../../../../../../../frontend/src/lib/logging/Logger.js';
-import { DaylightAPI } from '../../../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../../../frontend/src/lib/api.mjs';
 import { toMusicTracks, formatTime } from './musicTracks.js';
 import { usePianoBreadcrumb } from '../../PianoBreadcrumbContext.jsx';
 import Icon from '../../../ui/icons/Icon.jsx';
@@ -24,7 +24,7 @@ export default function AlbumDetail({ album, onPlay }) {
       try {
         const id = idOf(album?.id);
         logger.info('piano.album-load', { id });
-        const res = await DaylightAPI(`api/v1/queue/plex:${id}`);
+        const res = await DaysideAPI(`api/v1/queue/plex:${id}`);
         if (!cancelled) setTracks(toMusicTracks(res));
       } catch (err) {
         if (!cancelled) { setTracks([]); setError(err.message); }

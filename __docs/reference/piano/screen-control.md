@@ -7,7 +7,7 @@ Who turns the piano tablet's backlight on and off, and how a manual hold works.
 | Writer | Where | Does |
 |---|---|---|
 | Browser screensaver | `__app_modules/learning/piano/browser/PianoKiosk/usePianoScreensaverHooks.js` | Wakes on MIDI/touch, sleeps after `screensaver.timeoutMinutes` idle or during quiet hours. Calls `GET /api/v1/device/:id/screen/{on,off}`. |
-| Manual "Turn off screen" | `usePianoScreenOff.js` → `useScreenControl.js` | The page bridge's `daylight.screen(false)` (`kioskBridge.js` `screenOff()`), then `POST …/screen/suppress-wake` to open an **off hold**. |
+| Manual "Turn off screen" | `usePianoScreenOff.js` → `useScreenControl.js` | The page bridge's `dayside.screen(false)` (`kioskBridge.js` `screenOff()`), then `POST …/screen/suppress-wake` to open an **off hold**. |
 | Physical piano button | `DeviceScreenControlService.toggle` / `setOverride` | Toggles the panel; ON opens an **on hold** (`button.onHoldMinutes`). |
 | MIDI wake (backend) | `PianoMidiWakeService` | Turns the screen on through the device (`setScreen(true)`) on a note from the app's note socket, unless an off hold is live. Relays the hold deadline to the app's own note wake (`power.wakeSuppressUntilSec`). |
 | Power authority | `PianoScreenAuthorityService` | Piano power OFF ⇒ screen OFF. While a hold is live, its reconcile tick (~45s) **enforces the hold's state** on the real panel. |
@@ -45,4 +45,4 @@ The screensaver is page-internal automation with no visible control, so it uses 
 1. `curl -s localhost:3111/api/v1/device/yellow-room-tablet/screen/override`: a live `off` explains forced blackouts.
 2. Log store: `piano-screen-authority.reconcile.override` lines whose times match `page.visibility hidden` mean the authority is enforcing a hold.
 3. `piano.screen state:off` from `piano-kiosk` is the browser screensaver's normal idle sleep.
-4. `daylight-device piano kiosk`: the screen state and what is in front, as the app reads them.
+4. `dayside-device piano kiosk`: the screen state and what is in front, as the app reads them.

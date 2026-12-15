@@ -7,7 +7,7 @@ import {PolicyGraph} from '../../__capabilities/state-gates/server/domain/aggreg
 /** Pure additive migration; CLI writes only a new output file and never replaces the live policy. */
 export async function migrateSupervisionPolicy(raw){
  const next=structuredClone(raw);
- if(next.schema!=='daylight.state-gates-policy/v1')throw new Error('Unsupported State Gates policy');
+ if(next.schema!=='dayside.state-gates-policy/v1')throw new Error('Unsupported State Gates policy');
  for(const section of ['publishers','claim_types','gates','entitlements']){
   next[section]??={};
   for(const [key,value] of Object.entries(INSTALLED_STATE_GATES_POLICY[section]).filter(([key])=>key.startsWith('supervision') || (section==='publishers' && key==='household-presence'))){

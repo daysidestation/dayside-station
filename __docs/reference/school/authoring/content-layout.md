@@ -178,8 +178,8 @@ Before refreshing the live course, run:
 
 ```bash
 npm run test:file -- tools/scripts/generate-elementary-math-course.test.mjs cli/school/math-assets.test.mjs
-node tools/scripts/generate-elementary-math-course.mjs --check --data-dir "$DAYLIGHT_BASE_PATH/data" [--course elementary-math-2-3] [--source <dir>]
-node tools/cli/school.mjs decoys audit math/elementary-math-2-3 --data-dir "$DAYLIGHT_BASE_PATH/data"
+node tools/scripts/generate-elementary-math-course.mjs --check --data-dir "$DAYSIDE_BASE_PATH/data" [--course elementary-math-2-3] [--source <dir>]
+node tools/cli/school.mjs decoys audit math/elementary-math-2-3 --data-dir "$DAYSIDE_BASE_PATH/data"
 ```
 
 The last command audits the currently published copy; run it again after a

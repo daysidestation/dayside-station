@@ -17,7 +17,7 @@ const build = (devices, declared) => createArcadeSupervisionConsumers({
 describe('arcade supervision consumers', () => {
   it('builds one consumer per declared native package', () => {
     const consumers = build(
-      { 'den-tv': { content_control: { provider: 'daylight-android', host: 'kiosk.test', port: 8780, auth_ref: 'daylight-android', fallback: adb } } },
+      { 'den-tv': { content_control: { provider: 'dayside-android', host: 'kiosk.test', port: 8780, auth_ref: 'dayside-android', fallback: adb } } },
       [{ id: 'den-tv', native_packages: ['com.example.emulator', 'com.example.other'] }],
     );
     expect(consumers.map(c => c.capability)).toEqual(['native:com.example.emulator', 'native:com.example.other']);
@@ -25,7 +25,7 @@ describe('arcade supervision consumers', () => {
 
   it('builds consumers for a device on the Android kiosk app', () => {
     const consumers = build(
-      { 'livingroom-tv': { content_control: { provider: 'daylight-android', host: 'kiosk.test', port: 8780, auth_ref: 'daylight-android', fallback: adb } } },
+      { 'livingroom-tv': { content_control: { provider: 'dayside-android', host: 'kiosk.test', port: 8780, auth_ref: 'dayside-android', fallback: adb } } },
       [{ id: 'livingroom-tv', native_packages: ['com.example.emulator'] }],
     );
     expect(consumers).toHaveLength(1);
@@ -34,11 +34,11 @@ describe('arcade supervision consumers', () => {
 
   it('builds nothing for a device with no ADB channel or no declared packages', () => {
     expect(build(
-      { 'livingroom-tv': { content_control: { provider: 'daylight-android', host: 'kiosk.test' } } },
+      { 'livingroom-tv': { content_control: { provider: 'dayside-android', host: 'kiosk.test' } } },
       [{ id: 'livingroom-tv', native_packages: ['com.example.emulator'] }],
     )).toEqual([]);
     expect(build(
-      { 'den-tv': { content_control: { provider: 'daylight-android', host: 'kiosk.test', fallback: adb } } },
+      { 'den-tv': { content_control: { provider: 'dayside-android', host: 'kiosk.test', fallback: adb } } },
       [{ id: 'den-tv' }],
     )).toEqual([]);
   });

@@ -13,7 +13,7 @@
  *   4. Delete the 7-min cooldown sliver 20260505130756.yml.
  *   5. Update the webhook job to status: completed, note: manual-recreate.
  *
- * Run from project root with DAYLIGHT_BASE_PATH set to Dropbox.
+ * Run from project root with DAYSIDE_BASE_PATH set to Dropbox.
  */
 
 import path from 'path';
@@ -30,9 +30,9 @@ const projectRoot = path.join(__dirname, '../../../../..');
 
 dotenv.config({ path: path.join(projectRoot, '.env') });
 
-const baseDir = process.env.DAYLIGHT_BASE_PATH;
+const baseDir = process.env.DAYSIDE_BASE_PATH;
 if (!baseDir) {
-  console.error('DAYLIGHT_BASE_PATH not set');
+  console.error('DAYSIDE_BASE_PATH not set');
   process.exit(1);
 }
 

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button, Group, Loader, Progress, Stack, Text } from '@mantine/core';
-import { DaylightAPI } from '../../../lib/api.mjs';
+import { DaysideAPI } from '../../../lib/api.mjs';
 import { createAppLogger } from '../../../lib/ui/index.js';
 import { formatEta, measureEta, runPhases } from './runProgress.js';
 import { ApprovalFeedback, useApprovalRegion } from './FilmApprovalControls.jsx';
@@ -32,7 +32,7 @@ export function FilmStatusCard({ ratingKey, status, approval, parts = null, revi
   const act = async (action, path, body) => {
     setPending(true); setNotice(null);
     logger.info('review.status.action', { ratingKey, action });
-    try { await DaylightAPI(path, body, 'POST'); onChanged(); } catch (err) {
+    try { await DaysideAPI(path, body, 'POST'); onChanged(); } catch (err) {
       logger.warn('review.status.action_failed', { ratingKey, action, error: err.message });
       setNotice(err.message || 'That did not work.');
     } finally { setPending(false); setConfirmStop(false); }

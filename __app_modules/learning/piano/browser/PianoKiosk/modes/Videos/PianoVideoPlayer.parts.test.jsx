@@ -18,7 +18,7 @@ vi.mock('../../usePianoMix.js', () => ({
 vi.mock('../../PianoBreadcrumbContext.jsx', () => ({ usePianoBreadcrumb: () => {} }));
 vi.mock('../../PianoUserContext.jsx', () => ({ usePianoUser: () => ({ currentUser: 'user_1' }) }));
 const api = vi.hoisted(() => ({ fn: null }));
-vi.mock('../../../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: (...a) => api.fn(...a) }));
+vi.mock('../../../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: (...a) => api.fn(...a) }));
 vi.mock('./LessonDrill.jsx', () => ({ default: (props) => <div data-testid="lesson-drill">drill {props.drill.reps}</div> }));
 
 let fakeMedia = null;

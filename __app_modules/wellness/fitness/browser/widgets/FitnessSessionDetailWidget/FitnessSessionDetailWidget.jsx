@@ -27,7 +27,7 @@ import { useRecapUnlock } from "./useRecapUnlock.js";
 import { useOptionalIdentity } from "../../identity/useIdentity.js";
 import UnlockPrompt from "../../player/overlays/UnlockPrompt.jsx";
 import { isKioskEnv } from "@/lib/kioskEnv.js";
-import { DaylightAPI } from "@/lib/api.mjs";
+import { DaysideAPI } from "@/lib/api.mjs";
 import RingIcon from '@/lib/icons/RingIcon.jsx';
 import Skeleton from '@/lib/ui/Skeleton.jsx';
 import getLogger from '@/lib/logging/Logger.js';
@@ -354,7 +354,7 @@ export default function FitnessSessionDetailWidget({ sessionId }) {
   );
 
   const sessionMedia = detail?.summary?.media || null;
-  const fetchRecapInfo = useCallback((plexId) => DaylightAPI(`api/v1/info/plex/${plexId}`), []);
+  const fetchRecapInfo = useCallback((plexId) => DaysideAPI(`api/v1/info/plex/${plexId}`), []);
   const recapUnlock = useRecapUnlock({
     sessionId,
     media: sessionMedia,

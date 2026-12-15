@@ -39,7 +39,7 @@ export async function createAgendaFixture({page,request,createCleanupContext,fet
  /** Apply program commands as one batch; any refusal fails the test. */
  async function commands(list,{device='live-test'}={}) {
   const batch=list.map(command=>({op_id:opId(),...command}));
-  const response=await ok(await request.post(`${seriesPath}/commands`,{headers:{...headers,'X-Daylight-Client':device},data:{commands:batch}}),'commands');
+  const response=await ok(await request.post(`${seriesPath}/commands`,{headers:{...headers,'X-Dayside-Client':device},data:{commands:batch}}),'commands');
   const result=await response.json();
   if (result.rejected?.length) throw Error(`Commands refused: ${JSON.stringify(result.rejected)}`);
   return result;
@@ -51,7 +51,7 @@ export async function createAgendaFixture({page,request,createCleanupContext,fet
  }
  /** A screen's menu for `agenda:<id>/<address>`, as a launch-aware screen asks for it. */
  async function readMenu(address='current',{version='1'}={}) {
-  const versionHeader=version ? {'X-Daylight-Participant-Launch-Version':version} : {};
+  const versionHeader=version ? {'X-Dayside-Participant-Launch-Version':version} : {};
   const response=await ok(await request.get(`/api/v1/list/agenda/${id}/${address}`,{headers:{...headers,...versionHeader}}),'menu');
   return {response,menu:await response.json()};
  }

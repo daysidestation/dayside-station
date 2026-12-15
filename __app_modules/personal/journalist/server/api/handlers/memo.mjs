@@ -25,9 +25,9 @@ const MEMO_NAMING = Object.freeze({
   invalidId: 'invalid_memo_id',
   messages: {
     unavailable: 'Voice memos are unavailable on this backend right now',
-    device_not_allowed: 'X-Daylight-Device must name a device that is allowed to send memos for this user',
+    device_not_allowed: 'X-Dayside-Device must name a device that is allowed to send memos for this user',
     unknown_user: 'No Journalist conversation exists for this user',
-    invalid_memo_id: 'X-Daylight-Memo-Id is required: 1 to 64 characters of A-Z a-z 0-9 _ -',
+    invalid_memo_id: 'X-Dayside-Memo-Id is required: 1 to 64 characters of A-Z a-z 0-9 _ -',
     too_large: 'The audio is over the size limit',
     daily_limit: 'The daily voice memo allowance for this user is used up',
     empty_body: 'The audio body is empty',

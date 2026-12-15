@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseIngestBatch, INGEST_LIMITS } from './IngestBatch.mjs';
 
 const point = (n, over = {}) => ({ id: `p-install-${n}`, at: `2026-12-08T17:0${n % 10}:00Z`, lat: 47.6, lng: -122.3, accuracyM: 12, ...over });
-const batch = (over = {}) => ({ batchId: 'b-0001-abc', deviceId: 'daylight-phone', points: [point(1)], ...over });
+const batch = (over = {}) => ({ batchId: 'b-0001-abc', deviceId: 'dayside-phone', points: [point(1)], ...over });
 
 describe('parseIngestBatch', () => {
   it('accepts a well-formed batch and normalizes points', () => {

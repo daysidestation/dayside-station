@@ -117,7 +117,7 @@ export function requestLoggerMiddleware(options = {}) {
         deviceId: req.deviceId ?? null,
         // Reading `deviceId` without this is a mistake: the value is a declared
         // device id in one case and a User-Agent string in another.
-        //   'header'     the client sent X-Daylight-Device
+        //   'header'     the client sent X-Dayside-Device
         //   'user-agent' it did not; deviceId is the UA, which separates
         //                Shield WebView / tablet Chromium / garage Firefox but
         //                not two identical kiosks

@@ -2,7 +2,7 @@
 
 ## Context
 
-The living room TV runs DaylightStation in the DaylightStation Android app's WebView on an NVIDIA Shield TV (Android 11, Cortex-A57 CPU, Tegra X1 GPU). The WebView (Chrome 145) renders web content at 960x539 CSS pixels (DPR 2). Performance bottlenecks are almost always in the browser's **paint/composite pipeline**, not in JavaScript.
+The living room TV runs DaysideStation in the DaysideStation Android app's WebView on an NVIDIA Shield TV (Android 11, Cortex-A57 CPU, Tegra X1 GPU). The WebView (Chrome 145) renders web content at 960x539 CSS pixels (DPR 2). Performance bottlenecks are almost always in the browser's **paint/composite pipeline**, not in JavaScript.
 
 ## The Problem
 

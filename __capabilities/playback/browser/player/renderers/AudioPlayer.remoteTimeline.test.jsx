@@ -3,7 +3,7 @@ import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const socket = vi.hoisted(() => ({ listeners: new Set() }));
-const api = vi.hoisted(() => ({ DaylightAPI: vi.fn() }));
+const api = vi.hoisted(() => ({ DaysideAPI: vi.fn() }));
 
 vi.mock('../../../../../frontend/src/hooks/useWebSocket.js', async () => {
   const React = await import('react');
@@ -30,8 +30,8 @@ const intake = {
 };
 
 const push = (type, data) => act(() => { for (const fn of socket.listeners) fn({ topic: 'intake:session', type, data }); });
-const commands = () => api.DaylightAPI.mock.calls.filter(([p]) => p.endsWith('/command')).map(([, body]) => body.command);
-const playLogs = () => api.DaylightAPI.mock.calls.filter(([p]) => p === 'api/v1/play/log');
+const commands = () => api.DaysideAPI.mock.calls.filter(([p]) => p.endsWith('/command')).map(([, body]) => body.command);
+const playLogs = () => api.DaysideAPI.mock.calls.filter(([p]) => p === 'api/v1/play/log');
 
 let playSpy;
 let pauseSpy;
@@ -40,8 +40,8 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-12-08T12:00:00Z'));
   socket.listeners.clear();
-  api.DaylightAPI.mockReset();
-  api.DaylightAPI.mockImplementation((path) => (path.endsWith('/command')
+  api.DaysideAPI.mockReset();
+  api.DaysideAPI.mockImplementation((path) => (path.endsWith('/command')
     ? Promise.resolve({ ok: true })
     : Promise.reject(new Error('HTTP 404'))));
   playSpy = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();

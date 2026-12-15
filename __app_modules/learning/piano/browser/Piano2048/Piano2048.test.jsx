@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render } from '@testing-library/react';
 import MatchGateContext from '../PianoKiosk/modes/Games/MatchGateContext.js';
@@ -8,7 +8,7 @@ import Icon from '../ui/icons/Icon.jsx';
 
 vi.mock('../../../../../frontend/src/lib/logging/singleton.js', () => {
   const stub = { debug() {}, info() {}, warn() {}, error() {}, sampled() {}, log() {}, child: () => stub };
-  return { getChildLogger: () => stub, getDaylightLogger: () => stub, default: () => stub };
+  return { getChildLogger: () => stub, getDaysideLogger: () => stub, default: () => stub };
 });
 vi.mock('../game-platform/api/createPianoGameClient.js', () => ({
   createPianoGameClient: () => ({ saveGame: vi.fn(async () => null) }),

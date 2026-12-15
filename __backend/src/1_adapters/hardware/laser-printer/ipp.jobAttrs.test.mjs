@@ -7,8 +7,8 @@ describe('Get-Job-Attributes request', () => {
   });
 
   it('appends an integer job-id after the standard preamble', () => {
-    const attrs = jobAttrsRequest('ipp://p:631/ipp/print', { user: 'daylight', jobId: 42 });
-    const base = baseAttrs('ipp://p:631/ipp/print', 'daylight');
+    const attrs = jobAttrsRequest('ipp://p:631/ipp/print', { user: 'dayside', jobId: 42 });
+    const base = baseAttrs('ipp://p:631/ipp/print', 'dayside');
     expect(attrs.slice(0, base.length)).toEqual(base);
     const last = attrs[attrs.length - 1];
     expect(last.name).toBe('job-id');
@@ -19,7 +19,7 @@ describe('Get-Job-Attributes request', () => {
   it('encodes to a well-formed IPP request', () => {
     const body = encodeRequest(
       OPS.GET_JOB_ATTRIBUTES,
-      jobAttrsRequest('ipp://p:631/ipp/print', { user: 'daylight', jobId: 42 }),
+      jobAttrsRequest('ipp://p:631/ipp/print', { user: 'dayside', jobId: 42 }),
       null, 7,
     );
     expect(body.readUInt8(0)).toBe(1);              // IPP major

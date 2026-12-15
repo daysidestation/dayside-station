@@ -4,7 +4,7 @@ import useDocumentTitle from '../../hooks/useDocumentTitle.js';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Stack, TextInput, Button, Text, Title, Paper, Alert, Loader, Center } from '@mantine/core';
 import { PasswordInput } from '@mantine/core';
-import { DaylightAPI } from '../../lib/api.mjs';
+import { DaysideAPI } from '../../lib/api.mjs';
 import { setToken } from '../../lib/auth.js';
 import './Auth.scss';
 
@@ -22,7 +22,7 @@ export default function InviteAccept() {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    DaylightAPI(`/api/v1/auth/invite/${token}`)
+    DaysideAPI(`/api/v1/auth/invite/${token}`)
       .then((data) => {
         setInvite(data);
         setDisplayName(data.displayName || '');
@@ -40,7 +40,7 @@ export default function InviteAccept() {
     setSubmitting(true);
     setError(null);
     try {
-      const result = await DaylightAPI(`/api/v1/auth/invite/${token}/accept`, {
+      const result = await DaysideAPI(`/api/v1/auth/invite/${token}/accept`, {
         password,
         displayName
       }, 'POST');

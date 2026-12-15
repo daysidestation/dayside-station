@@ -1,4 +1,4 @@
-import { DaylightMediaPath } from '@/lib/api.mjs';
+import { DaysideMediaPath } from '@/lib/api.mjs';
 
 function parseContentId(contentId) {
   if (!contentId) return { source: 'plex', localId: '' };
@@ -8,7 +8,7 @@ function parseContentId(contentId) {
 }
 
 function withMediaPath(path) {
-  return path ? DaylightMediaPath(String(path).replace(/^\//, '')) : undefined;
+  return path ? DaysideMediaPath(String(path).replace(/^\//, '')) : undefined;
 }
 
 /**
@@ -36,8 +36,8 @@ export function buildSuggestionPlayItem(suggestion) {
     grandparentId: showLocalId || undefined,
     showId: showLocalId || undefined,
     summary: suggestion.description || null,
-    videoUrl: DaylightMediaPath(`api/v1/play/${source}/${localId}`),
-    image: withMediaPath(suggestion.thumbnail) || DaylightMediaPath(`api/v1/display/${source}/${localId}`),
+    videoUrl: DaysideMediaPath(`api/v1/play/${source}/${localId}`),
+    image: withMediaPath(suggestion.thumbnail) || DaysideMediaPath(`api/v1/display/${source}/${localId}`),
     thumbId: suggestion.thumbId ?? undefined,
     parentId: suggestion.parentId ?? undefined,
     parentImage: seasonImage,

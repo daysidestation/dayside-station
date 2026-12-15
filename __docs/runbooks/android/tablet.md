@@ -2,7 +2,7 @@
 
 A Samsung Galaxy Tab A 10.5 (SM-T590, Android 10, **armeabi-v7a only**, Adreno 506,
 1920x1200) set up as a managed household tablet with two apps: RetroArch, with our bezels and
-shaders, and the DaylightStation app (`devices/tablet.yml`), which is its device owner. It has no Google,
+shaders, and the DaysideStation app (`devices/tablet.yml`), which is its device owner. It has no Google,
 Samsung or Microsoft account, no Play Store and no camera app. Its address and ADB serial
 are in `CLAUDE.local.md`.
 
@@ -129,8 +129,8 @@ predates that: `retroarch/viewport.mjs` turns each console manifest's `presentat
 those numbers, and `overrides.mjs` writes each core's override and preset:
 
 ```bash
-DAYLIGHT_BASE_PATH=... node _extensions/game-tablet/retroarch/overrides.mjs \
-  "$DAYLIGHT_BASE_PATH/media/emulation/_retroarch-android" <outDir> 1920 1200
+DAYSIDE_BASE_PATH=... node _extensions/game-tablet/retroarch/overrides.mjs \
+  "$DAYSIDE_BASE_PATH/media/emulation/_retroarch-android" <outDir> 1920 1200
 # push <outDir>/<Core>/<Core>.cfg and .glslp to /sdcard/RetroArch/config/<Core>/
 ```
 
@@ -212,14 +212,14 @@ reports itself as "8Bitdo SN30 Pro", matched by `8Bitdo_Pro_SN30_BT.cfg`. Copies
 `tablet-final/autoconfig/`.
 
 **Rebuilding from scratch:** `media/emulation/_retroarch-android/tablet-final/` holds the
-working `config/`, `playlists/`, `retroarch.cfg`, `shaders_glsl/` and `shaders_daylight/`,
+working `config/`, `playlists/`, `retroarch.cfg`, `shaders_glsl/` and `shaders_dayside/`,
 as they were on the tablet. Push them back to the same paths after installing ra32 and
 downloading the cores.
 
 ## Dayside app
 
 The device file `tablet.yml` (in the household Android folder,
-`$DAYLIGHT_BASE_PATH/data/household/android/`) is the tablet's native runtime config: a
+`$DAYSIDE_BASE_PATH/data/household/android/`) is the tablet's native runtime config: a
 managed tablet with a LAN control API (`control: { port: 8780, lifelinePort: 8781 }`,
 token-checked) so home can manage and update it with no cable. Its HOME is the native home
 (`native-home`): a locked screen with the time, the date and one status line. The kiosk
@@ -227,11 +227,11 @@ window (`webview-host`) opens over it for a cast and loads the household screen 
 whose ordinary web config is `household/screens/tablet.yml`. Build with
 `./gradlew :shell:assembleTabletDebug` as in `__docs/reference/android/phone.md`. The
 backend reaches it once `tablet` is listed in the household devices file with
-`content_control.provider: daylight-android` like the other managed Android screens. The
+`content_control.provider: dayside-android` like the other managed Android screens. The
 control address and token are the `tablet` entry of the private file
-(`DAYLIGHT_ANDROID_PRIVATE`).
+(`DAYSIDE_ANDROID_PRIVATE`).
 
-The device was `gametab` (package `dev.daylightstation.daylight.gametab`) until
+The device was `gametab` (package `dev.daysidestation.dayside.gametab`) until
 2026-12-09. The package changed with the name, so ownership was moved: the old app was
 released, the new one made owner, and the old one uninstalled.
 
@@ -254,15 +254,15 @@ and undoes the lock. Being owner also means:
 - Settings shows the device as managed, and the app cannot be uninstalled or have its
   admin turned off from Settings until ownership is released.
 - An update must keep the same signing key, as every update already does.
-- The household page's `daylight.reboot()` (page bridge, trusted origin only) reboots the
+- The household page's `dayside.reboot()` (page bridge, trusted origin only) reboots the
   tablet once it is owner; before, it answered `false`. Nothing else here reboots it.
 
 **Set.** The tablet must have no account (it has none) and one user. The package is
-`dev.daylightstation.daylight.tablet`:
+`dev.daysidestation.dayside.tablet`:
 
 ```bash
 adb -s <serial> shell dpm set-device-owner \
-  dev.daylightstation.daylight.tablet/dev.daylightstation.daylight.cap.lockdown.shell.DaylightAdminReceiver
+  dev.daysidestation.dayside.tablet/dev.daysidestation.dayside.cap.lockdown.shell.DaysideAdminReceiver
 # Success: "Success: Device owner set to package ..." and "Active admin set to component ...".
 ```
 
@@ -279,13 +279,13 @@ adb -s <serial> shell dumpsys device_policy | grep -A3 "Device Owner"
 **Release owner policy (no cable).** Reversible, and ownership stays:
 
 ```bash
-node cli/daylight-device.mjs tablet owner release   # HOME goes back to the Samsung launcher
-node cli/daylight-device.mjs tablet owner           # ownerHold says why it is held
-node cli/daylight-device.mjs tablet owner resume    # the native home is HOME again
+node cli/dayside-device.mjs tablet owner release   # HOME goes back to the Samsung launcher
+node cli/dayside-device.mjs tablet owner           # ownerHold says why it is held
+node cli/dayside-device.mjs tablet owner resume    # the native home is HOME again
 ```
 
 With the payload down, the lifeline's `POST /owner/release` does the same from the shell
-(`node cli/daylight-device.mjs tablet lifeline owner-release`). The shell also does it by
+(`node cli/dayside-device.mjs tablet lifeline owner-release`). The shell also does it by
 itself after 5 starts in a row that never stayed up 120 s (the crash-loop guard: the
 lifeline's `/status` shows `crashGuard`, and the shell log has a `CRASHLOOP` line). The
 hold stays until `owner resume`.
@@ -295,17 +295,17 @@ parent's hotspot). The password is read from a file, never typed on the command 
 and the app neither stores nor logs it:
 
 ```bash
-node cli/daylight-device.mjs tablet owner wifi "<ssid>" --psk-file <path>
+node cli/dayside-device.mjs tablet owner wifi "<ssid>" --psk-file <path>
 ```
 
 **Release ownership.** The way out is adb. The receiver is
 guarded by `android.permission.DUMP`, which only adb's shell user and the system hold:
 
 ```bash
-adb -s <serial> shell am broadcast -a dev.daylightstation.daylight.action.RELEASE_DEVICE_OWNER \
-  -n dev.daylightstation.daylight.tablet/dev.daylightstation.daylight.cap.deviceowner.shell.ReleaseOwnerReceiver
+adb -s <serial> shell am broadcast -a dev.daysidestation.dayside.action.RELEASE_DEVICE_OWNER \
+  -n dev.daysidestation.dayside.tablet/dev.daysidestation.dayside.cap.deviceowner.shell.ReleaseOwnerReceiver
 # Broadcast completed: result=-1, data="released: ..."   (1: not device owner, 2: failed)
-adb -s <serial> logcat -d -s Daylight-Owner
+adb -s <serial> logcat -d -s Dayside-Owner
 ```
 
 After a release the app is neither owner nor an active admin; set it again with the
@@ -337,7 +337,7 @@ The locked home shows four photo panels under the clock, one per child, from the
 saved queries `query:<name>-photos` (in `content/lists/queries/`). Which queries, and their
 order, is `home.panels` in `tablet.yml`; change it there (or for a test, `POST /settings`)
 with no rebuild. `GET /home` shows each panel's cached count and last error. The requests carry
-`X-Daylight-Device: fleet:tablet`; an error of HTTP 401 or 403 means the backend did not
+`X-Dayside-Device: fleet:tablet`; an error of HTTP 401 or 403 means the backend did not
 accept that device for `/api/v1/queue` or the Immich proxy.
 
 From build 40 the panels sit in the four corners, and a failed fetch is tried again after
@@ -367,7 +367,7 @@ returns to the locked home.
 A long press on the padlock asks for the six-digit code from the parent's authenticator
 (1Password). The secret is `placeholders.tablet_totp_secret` in the private tokens file
 (base32), baked in as `home.parentTotp: "{tablet_totp_secret}"`; enrol it in 1Password from
-an `otpauth://totp/Daylight:tablet?secret=<secret>&issuer=Daylight` QR. To rotate it, change
+an `otpauth://totp/Dayside:tablet?secret=<secret>&issuer=Dayside` QR. To rotate it, change
 the placeholder and build again. `tablet get /home` shows `parentUnlock.configured` and any
 lockout. "Who's there?" needs `GET /api/v1/household/roster` on the backend
 (added with build 42); until home has it, the sheet says the faces have not arrived.
@@ -404,10 +404,10 @@ The first start of the lock waits for home: `POST /home/confirm` within 10 minut
 state, confirm, and get out of it:
 
 ```bash
-node cli/daylight-device.mjs tablet get /home              # lock.applied, lock.confirmed, lock.releasesAtMs
-node cli/daylight-device.mjs tablet post /home/confirm     # once home can reach the tablet
-node cli/daylight-device.mjs tablet owner release          # undo HOME and the lock (owner hold set)
-node cli/daylight-device.mjs tablet owner resume           # apply them again
+node cli/dayside-device.mjs tablet get /home              # lock.applied, lock.confirmed, lock.releasesAtMs
+node cli/dayside-device.mjs tablet post /home/confirm     # once home can reach the tablet
+node cli/dayside-device.mjs tablet owner release          # undo HOME and the lock (owner hold set)
+node cli/dayside-device.mjs tablet owner resume           # apply them again
 ```
 
 When the control API is down, the lifeline's `POST /owner/release` (and the crash-loop
@@ -440,7 +440,7 @@ installed build declares it, which is why `tablet.yml` declares them under `perm
 before any code uses them.
 
 ```bash
-P=dev.daylightstation.daylight.tablet
+P=dev.daysidestation.dayside.tablet
 for p in WRITE_SECURE_SETTINGS READ_LOGS DUMP PACKAGE_USAGE_STATS CHANGE_CONFIGURATION SET_ANIMATION_SCALE; do
   adb -s <serial> shell pm grant $P android.permission.$p; done
 for op in SYSTEM_ALERT_WINDOW GET_USAGE_STATS WRITE_SETTINGS REQUEST_INSTALL_PACKAGES \
@@ -461,8 +461,8 @@ Because the app is device owner, the install needs no tap on the tablet, and the
 
 ```bash
 # serve the APK on the LAN, then:
-node cli/daylight-device.mjs tablet update http://<host>:<port>/tablet-<n>.apk <sha256>
-node cli/daylight-device.mjs tablet status    # shellVersionCode is the new build
+node cli/dayside-device.mjs tablet update http://<host>:<port>/tablet-<n>.apk <sha256>
+node cli/dayside-device.mjs tablet status    # shellVersionCode is the new build
 ```
 
 Checked 2026-12-09: build 35 → 36 installed in under 15 s with no tap. Raise
@@ -472,7 +472,7 @@ When the payload is down, the lifeline installs the same way, with the same chec
 sha256 is required there):
 
 ```bash
-node cli/daylight-device.mjs tablet lifeline update http://<host>:<port>/tablet-<n>.apk <sha256>
+node cli/dayside-device.mjs tablet lifeline update http://<host>:<port>/tablet-<n>.apk <sha256>
 ```
 
 The app is replaced at once, so this answer can be lost with the old process: read

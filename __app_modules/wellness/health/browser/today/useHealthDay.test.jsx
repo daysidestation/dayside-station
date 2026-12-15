@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, waitFor, act } from '@testing-library/react';
 
 const apiMock = vi.fn();
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: (...a) => apiMock(...a) }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...a) => apiMock(...a) }));
 const infoLog = vi.fn();
 vi.mock("../../../../../frontend/src/lib/ui/createAppLogger.js", () => {
   const log = { debug: vi.fn(), info: (...a) => infoLog(...a), warn: vi.fn(), error: vi.fn(), sampled: vi.fn() };

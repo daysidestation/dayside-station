@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook } from '@testing-library/react';
 
@@ -22,7 +22,7 @@ vi.mock('../../../../../frontend/src/lib/logging/singleton.js', () => {
   };
   return {
     getChildLogger: (ctx = {}) => { childContexts.push(ctx); return stub; },
-    getDaylightLogger: () => stub,
+    getDaysideLogger: () => stub,
     default: () => stub,
   };
 });

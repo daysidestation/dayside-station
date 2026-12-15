@@ -58,7 +58,7 @@ vi.mock('@/lib/logging/Logger.js', () => {
 // Not a canned stub: it re-implements the save endpoint's contract as measured against
 // the live server on :3112 — a payload carrying an id UPDATES (created:false) rather
 // than making a second workout, an unknown slug is a 400 naming every offender, and the
-// rejection reaches the caller the way DaylightAPI actually delivers it: as an Error
+// rejection reaches the caller the way DaysideAPI actually delivers it: as an Error
 // whose message is `HTTP 400: Bad Request - {json}`. A builder that reads `err.body`
 // (there isn't one) passes a friendlier fake and fails in the garage.
 const LIBRARY = new Set(['push-up', 'barbell-row', 'barbell-squat', 'plank']);
@@ -124,16 +124,16 @@ const apiHandler = vi.fn(async (path, data, method) => {
 });
 
 vi.mock('@/lib/api.mjs', () => ({
-  DaylightAPI: (path, data, method) => apiHandler(path, data, method),
-  DaylightAPIText: async () => '',
-  DaylightMediaPath: (p) => `https://kiosk.test/${String(p).replace(/^\/|\/$/g, '')}`,
-  DaylightImagePath: (k) => `https://kiosk.test/api/v1/static/img/${k}`,
-  DaylightStatusCheck: async () => 200,
-  DaylightHostPath: () => 'https://kiosk.test',
+  DaysideAPI: (path, data, method) => apiHandler(path, data, method),
+  DaysideAPIText: async () => '',
+  DaysideMediaPath: (p) => `https://kiosk.test/${String(p).replace(/^\/|\/$/g, '')}`,
+  DaysideImagePath: (k) => `https://kiosk.test/api/v1/static/img/${k}`,
+  DaysideStatusCheck: async () => 200,
+  DaysideHostPath: () => 'https://kiosk.test',
   ContentDisplayUrl: () => '',
   normalizeImageUrl: (u) => u,
-  DaylightWebsocketSubscribe: () => () => {},
-  DaylightWebsocketUnsubscribe: () => () => {}
+  DaysideWebsocketSubscribe: () => () => {},
+  DaysideWebsocketUnsubscribe: () => () => {}
 }));
 
 // ── Fixtures ─────────────────────────────────────────────────────────────────
@@ -290,7 +290,7 @@ describe('plan helpers', () => {
     expect(toPayload({ id: 'leg-day-a1b2', title: 'x', groups: [] }).id).toBe('leg-day-a1b2');
   });
 
-  it('parseSaveError recovers the slug list DaylightAPI stringifies onto the message', () => {
+  it('parseSaveError recovers the slug list DaysideAPI stringifies onto the message', () => {
     const err = new Error('HTTP 400: Bad Request - {"error":"workout references unknown exercises","unknownSlugs":["nope-1","nope-2"]}');
     expect(parseSaveError(err)).toEqual({
       message: 'workout references unknown exercises',

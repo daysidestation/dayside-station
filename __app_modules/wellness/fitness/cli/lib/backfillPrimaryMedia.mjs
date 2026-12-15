@@ -71,7 +71,7 @@ export async function run(argv, ctx) {
   }
 
   if (!fileExists(HISTORY)) {
-    throw new CliError(`No history dir at ${HISTORY} — set DAYLIGHT_BASE_PATH`);
+    throw new CliError(`No history dir at ${HISTORY} — set DAYSIDE_BASE_PATH`);
   }
 
   const dateDirs = readDirectory(HISTORY)

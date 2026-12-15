@@ -1,7 +1,7 @@
 /**
  * PianoMidiWakeService factory — reads the piano app config's `midi_wake` block
  * and, when enabled, constructs + starts the service that wakes the piano tablet's
- * screen on a BLE-MIDI note (via the DaylightStation Android app's note socket on
+ * screen on a BLE-MIDI note (via the DaysideStation Android app's note socket on
  * its control port; see composition/bridge-endpoint.mjs).
  *
  * Mirrors bootstrap/pianoScreenPowerSync. DISABLED BY DEFAULT — nothing connects

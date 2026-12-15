@@ -1,7 +1,0 @@
-# Screen on and off, brightness, keep-awake locks, reboot under device owner.
-# Screen off is picked at run time: the device admin device-owner declares when it is
-# active, else the accessibility service's lock-screen action, else unsupported.
-entry: dev.daylightstation.daylight.cap.screenpower.ScreenPowerCapability
-permissions:
-  # System brightness. Granted once: appops set <package> WRITE_SETTINGS allow
-  - android.permission.WRITE_SETTINGS

@@ -216,7 +216,7 @@ import { screenIdFromUrlBase, parseSchoolPath, schoolPathFor, isPanelSurface, de
  *
  * There has to be a way to turn it up for a launch week or an investigation,
  * and until now there was not one on this surface. `Logger.js` reads its level
- * ONLY from `configure()` — it never looks at `window.DAYLIGHT_LOG_LEVEL` — so
+ * ONLY from `configure()` — it never looks at `window.DAYSIDE_LOG_LEVEL` — so
  * the instruction everybody writes down ("set the window flag in the console")
  * did nothing here, silently, and the events were unreachable in production.
  * The Feed surface had already solved this; School had not.
@@ -229,7 +229,7 @@ function debugRequested() {
   try {
     if (new URLSearchParams(window.location.search).get('debug') === '1') return true;
   } catch { /* a surface with no parseable query is simply not asking for it */ }
-  return typeof window !== 'undefined' && window.DAYLIGHT_LOG_LEVEL === 'debug';
+  return typeof window !== 'undefined' && window.DAYSIDE_LOG_LEVEL === 'debug';
 }
 
 // Sections that are only ever a runner's page: they draw nothing without an

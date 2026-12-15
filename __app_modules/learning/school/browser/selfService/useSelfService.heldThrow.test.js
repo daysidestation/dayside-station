@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 /**
  * A held code's re-ask that THROWS (a client that breaks the never-throw
  * promise) is still an outage: the hold keeps asking rather than dying with

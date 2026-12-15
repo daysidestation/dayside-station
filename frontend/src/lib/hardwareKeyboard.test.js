@@ -1,8 +1,8 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const apiMock = vi.fn();
-vi.mock('./api.mjs', () => ({ DaylightAPI: (...a) => apiMock(...a) }));
+vi.mock('./api.mjs', () => ({ DaysideAPI: (...a) => apiMock(...a) }));
 vi.mock('./logging/Logger.js', () => ({
   default: () => ({ child: () => ({ debug() {}, info() {}, warn() {}, error() {} }) }),
 }));
@@ -17,8 +17,8 @@ async function load({ pointerFine = false, deviceId = null, remembered = false }
     media: q, addListener() {}, removeListener() {},
     addEventListener() {}, removeEventListener() {},
   });
-  if (deviceId) window.__DAYLIGHT_DEVICE_ID = deviceId;
-  else delete window.__DAYLIGHT_DEVICE_ID;
+  if (deviceId) window.__DAYSIDE_DEVICE_ID = deviceId;
+  else delete window.__DAYSIDE_DEVICE_ID;
   return import('./hardwareKeyboard.js');
 }
 

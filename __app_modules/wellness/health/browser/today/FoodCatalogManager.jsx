@@ -3,7 +3,7 @@ import { Button, Group, NumberInput, Stack, Text, TextInput, UnstyledButton } fr
 import { Sheet, ErrorState, EmptyState, LoadingState, useRetryRegion } from '@/lib/ui';
 import { useApiResource } from "../../../../../frontend/src/lib/hooks/useApiResource.js";
 import { unavailableError } from "../healthResources.js";
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { createAppLogger } from "../../../../../frontend/src/lib/ui/createAppLogger.js";
 import { formatFoodPortion, NUTRIENT_KEYS } from "../../portable/contracts/health/foodQuantity.mjs";
 import { FoodIcon } from "./FoodIcon.jsx";
@@ -53,10 +53,10 @@ function Manager({ active = true, onClose, onChanged }) {
           onChange={value => setDraft(previous => ({ ...previous, nutrients: { ...previous.nutrients, [key]: value === '' ? null : value } }))} />)}
         <Group justify="space-between">
           <Button size="sm" color="red" variant="subtle" disabled={busy} onClick={() => {
-            if (window.confirm(`Remove ${draft.name} from saved foods? Logged entries stay unchanged.`)) run(() => DaylightAPI(`api/v1/health/nutrition/catalog/${draft.id}`, {}, 'DELETE'));
+            if (window.confirm(`Remove ${draft.name} from saved foods? Logged entries stay unchanged.`)) run(() => DaysideAPI(`api/v1/health/nutrition/catalog/${draft.id}`, {}, 'DELETE'));
           }}>Remove food</Button>
           <Button size="sm" variant="subtle" disabled={busy} onClick={() => setDraft(null)}>Back</Button>
-          <Button size="sm" loading={busy} disabled={!draft.name.trim() || !(draft.grams > 0) || !caloriesValid} onClick={() => run(() => DaylightAPI(`api/v1/health/nutrition/catalog/${draft.id}`,
+          <Button size="sm" loading={busy} disabled={!draft.name.trim() || !(draft.grams > 0) || !caloriesValid} onClick={() => run(() => DaysideAPI(`api/v1/health/nutrition/catalog/${draft.id}`,
             { name: draft.name, grams: draft.grams, nutrients: draft.nutrients }, 'PUT'))}>Save definition</Button>
         </Group>
       </> : <>

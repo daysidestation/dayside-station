@@ -223,12 +223,12 @@ curl -s https://logs.{env.domain}/select/logsql/query \
   -d 'query=(_msg:school.reading.delivery* OR _msg:school.reading.session-open*) AND _time:2h' -d 'limit=100'
 
 curl -s https://logs.{env.domain}/select/logsql/query \
-  -d 'query=_msg:daylightandroid.prepareForContent* AND _time:2h' -d 'limit=100'
+  -d 'query=_msg:daysideandroid.prepareForContent* AND _time:2h' -d 'limit=100'
 ```
 
 Healthy cold resume may have a large `wakeMs`; it must still end in
-`delivery-acknowledged`. A `daylightandroid.prepareForContent.kioskWindowNotUp` or
-`daylightandroid.prepareForContent.foreground.failed` explains wake latency, but does not explain a lost intent. Replays without an ACK prove
+`delivery-acknowledged`. A `daysideandroid.prepareForContent.kioskWindowNotUp` or
+`daysideandroid.prepareForContent.foreground.failed` explains wake latency, but does not explain a lost intent. Replays without an ACK prove
 the page never applied the session; `delivery-unacknowledged` is terminal and
 must correspond to one adult alert.
 
@@ -409,7 +409,7 @@ a support call starts. To follow a live session remotely you need the events
 below marked info/warn/error; to follow one keystroke by keystroke, be at the
 device.
 
-**Typing `window.DAYLIGHT_LOG_LEVEL = 'debug'` into the console does not work
+**Typing `window.DAYSIDE_LOG_LEVEL = 'debug'` into the console does not work
 on its own.** `Logger.js` reads its level only from `configure()`, so the flag
 is consulted at mount and never again — set it and RELOAD, or just use
 `?debug=1`. Before 2026-09-10 neither worked here at all, and the ladder's
@@ -453,8 +453,8 @@ correction.
 
 ### Native Portal page evidence
 
-The Portal runs the DaylightStation Android app. Its control API gives the
-native side: `node tools/cli/daylight-device.cli.mjs portal status`, `kiosk`
+The Portal runs the DaysideStation Android app. Its control API gives the
+native side: `node tools/cli/dayside-device.cli.mjs portal status`, `kiosk`
 (page, screen, what is in front) and `lockdown`, and `logcat` for the device
 log. An unreachable app is a different failure from a live app with a stale
 page. Unknown or permission-denied evidence is not healthy evidence. Do not

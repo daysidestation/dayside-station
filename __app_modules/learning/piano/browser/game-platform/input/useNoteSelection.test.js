@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, it, expect, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import { bindNoteSlots, useNoteSelection, SELECTION_NOTES } from './useNoteSelection.js';

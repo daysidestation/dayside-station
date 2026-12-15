@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { DaylightAPI } from '@/lib/api.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
 import { useFitnessBluetoothState } from '../../context/FitnessBluetoothContext.jsx';
 import { BluetoothRemoteDirectionSource } from '../../lib/remoteInput/BluetoothRemoteDirectionSource.js';
 import { useSkylineRemote } from './useSkylineRemote.js';
@@ -10,7 +10,7 @@ import { useSkylineRemote } from './useSkylineRemote.js';
 // an inventory or search update from re-rendering the flight. Glider keeps
 // this as the first child of every screen, so it stays mounted from lobby to
 // flight and back. The inventory is fetched only when a bike maps remotes.
-const loadControllers = () => DaylightAPI('api/v1/emulator/library')
+const loadControllers = () => DaysideAPI('api/v1/emulator/library')
   .then((lib) => (Array.isArray(lib?.input?.controllers) ? lib.input.controllers : []));
 
 export default function SkylineRemoteInput({ remoteConfig, onPress, log }) {

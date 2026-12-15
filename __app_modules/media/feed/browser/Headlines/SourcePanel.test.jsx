@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { SourcePanel } from "./SourcePanel.jsx";
 
 const { apiMock } = vi.hoisted(() => ({ apiMock: vi.fn().mockResolvedValue({}) }));
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: (...args) => apiMock(...args) }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...args) => apiMock(...args) }));
 
 const source = {
   id: 'daily',
@@ -29,14 +29,14 @@ describe('SourcePanel', () => {
       ...source,
       items: [{
         ...source.items[0],
-        link: 'https://daylight.example/feed/search?source=bbc&ref=featured&utm_medium=rss',
+        link: 'https://dayside.example/feed/search?source=bbc&ref=featured&utm_medium=rss',
       }],
     };
     render(<SourcePanel source={sourceWithSearchLink} col={0} totalCols={1} onRefresh={vi.fn()} />);
 
     expect(screen.getByRole('link', { name: 'A useful headline' })).toHaveAttribute(
       'href',
-      'https://daylight.example/feed/search?source=bbc&ref=featured',
+      'https://dayside.example/feed/search?source=bbc&ref=featured',
     );
   });
 

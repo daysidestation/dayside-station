@@ -1,4 +1,4 @@
-import { DaylightAPI } from '../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
 
 /**
  * Known content-source prefixes, for validating a hand-typed content id.
@@ -30,8 +30,8 @@ export function loadKnownSources() {
   inflight = (async () => {
     try {
       const [sources, aliases] = await Promise.all([
-        DaylightAPI('/api/v1/content/sources'),
-        DaylightAPI('/api/v1/content/aliases').catch(error => {
+        DaysideAPI('/api/v1/content/sources'),
+        DaysideAPI('/api/v1/content/aliases').catch(error => {
           // Only the catalog's explicit unwired response confirms no aliases.
           if (error.status === 501 && error.body?.code === 'ALIAS_RESOLVER_NOT_CONFIGURED') return {};
           throw error;

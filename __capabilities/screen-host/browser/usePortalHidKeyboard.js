@@ -1,4 +1,4 @@
-import { inDaylightShell } from '../../../frontend/src/lib/daylightKiosk.js';
+import { inDaysideShell } from '../../../frontend/src/lib/daysideKiosk.js';
 import { useEffect } from 'react';
 
 function validMessage(value) {
@@ -119,14 +119,14 @@ export function dispatchPortalHidMessage(message) {
 /**
  * Delivers the Portal's bonded Bluetooth keyboard into the page. The Dayside Station
  * Android app claims the keyboard natively and hands each key to
- * `window.daylight.portal.subscribeKeyboard`; this hook replays it as DOM
+ * `window.dayside.portal.subscribeKeyboard`; this hook replays it as DOM
  * keyboard events. Inert anywhere but the Portal's Dayside Station shell.
  */
 export function usePortalHidKeyboard() {
   useEffect(() => {
-    if (typeof window === 'undefined' || !inDaylightShell()) return undefined;
-    if (window.daylight?.deviceId !== 'portal') return undefined;
-    return window.daylight.portal?.subscribeKeyboard(dispatchPortalHidMessage);
+    if (typeof window === 'undefined' || !inDaysideShell()) return undefined;
+    if (window.dayside?.deviceId !== 'portal') return undefined;
+    return window.dayside.portal?.subscribeKeyboard(dispatchPortalHidMessage);
   }, []);
 }
 

@@ -43,7 +43,7 @@ matches the live choice-pool fingerprint.  It never modifies that record.
 
 function dataRoot(flag) {
   if (flag && flag !== true) return path.resolve(flag);
-  if (process.env.DAYLIGHT_BASE_PATH) return path.join(process.env.DAYLIGHT_BASE_PATH, 'data');
+  if (process.env.DAYSIDE_BASE_PATH) return path.join(process.env.DAYSIDE_BASE_PATH, 'data');
   return path.join(process.cwd(), 'data');
 }
 

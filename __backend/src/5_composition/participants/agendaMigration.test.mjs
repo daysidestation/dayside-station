@@ -220,7 +220,7 @@ it('runs authenticated CLI dry-run, apply retry and selected backout through the
     const deps = {
       fetchImpl,
       env: {
-        DAYLIGHT_AGENDA_TOKEN: 'test-token'
+        DAYSIDE_AGENDA_TOKEN: 'test-token'
       },
       stdout: {
         write() {}

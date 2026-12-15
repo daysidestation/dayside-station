@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import { idbGet, idbSet, idbClear } from './pianoListCache.js';
 
 // Two-tier stale-while-revalidate cache:
@@ -35,7 +35,7 @@ export function usePianoList(path, select = (r) => r?.items ?? [], { alwaysReval
 
     const revalidate = async (prevSig) => {
       try {
-        const res = await DaylightAPI(path);
+        const res = await DaysideAPI(path);
         if (cancelled) return;
         const items = select(res);
         const sig = sigOf(items);

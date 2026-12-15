@@ -4,7 +4,7 @@ import { MantineProvider } from '@mantine/core';
 import { MedicalView } from './MedicalView.jsx';
 
 const apiMock = vi.fn();
-vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: (...args) => apiMock(...args) }));
+vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: (...args) => apiMock(...args) }));
 
 it('removes a deleted reading from a replacement Medical view when its acknowledgement arrives', async () => {
   const removal = Promise.withResolvers();

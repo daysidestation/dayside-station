@@ -2,7 +2,7 @@
 //
 // TWO BLE peripherals on one board, both LE:
 //   - a KitchenIQ 50797 (SENSSUN FOOD) scale: decode its weight notifications and
-//     stream them, plus button presses, to the DaylightStation event bus (/ws)
+//     stream them, plus button presses, to the DaysideStation event bus (/ws)
 //   - a Zebra DS2278 in "HID Bluetooth Low Energy (Discoverable)" mode (PRG
 //     p.6-6): a standard BLE HID keyboard we host as central, decoded to barcodes
 //

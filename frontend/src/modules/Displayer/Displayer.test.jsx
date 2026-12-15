@@ -11,7 +11,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 
 const apiMock = vi.fn();
 vi.mock('../../lib/api.mjs', () => ({
-  DaylightAPI: (...args) => apiMock(...args),
+  DaysideAPI: (...args) => apiMock(...args),
 }));
 
 import Displayer from './Displayer.jsx';

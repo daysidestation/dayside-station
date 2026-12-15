@@ -14,13 +14,13 @@ import { validateExpectations } from './testDataMatchers.mjs';
 // Re-export validateExpectations for convenience
 export { validateExpectations };
 
-// Data path: DAYLIGHT_DATA_PATH directly, or DAYLIGHT_BASE_PATH/data.
+// Data path: DAYSIDE_DATA_PATH directly, or DAYSIDE_BASE_PATH/data.
 // Null when neither is set; dataPath() throws at the point of use, not at import.
-const DATA_PATH = process.env.DAYLIGHT_DATA_PATH ||
-  (process.env.DAYLIGHT_BASE_PATH ? path.join(process.env.DAYLIGHT_BASE_PATH, 'data') : null);
+const DATA_PATH = process.env.DAYSIDE_DATA_PATH ||
+  (process.env.DAYSIDE_BASE_PATH ? path.join(process.env.DAYSIDE_BASE_PATH, 'data') : null);
 
 function dataPath() {
-  if (!DATA_PATH) throw new Error('testDataService: set DAYLIGHT_BASE_PATH or DAYLIGHT_DATA_PATH');
+  if (!DATA_PATH) throw new Error('testDataService: set DAYSIDE_BASE_PATH or DAYSIDE_DATA_PATH');
   return DATA_PATH;
 }
 

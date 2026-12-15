@@ -56,7 +56,7 @@ function assignment() {
 
 describe('reading shelf composed journey', () => {
   it('turns User_4\'s English code and ISBN into one durable finished book, then safely undoes it', async () => {
-    const root = mkdtempSync(path.join(tmpdir(), 'daylight-reading-shelf-'));
+    const root = mkdtempSync(path.join(tmpdir(), 'dayside-reading-shelf-'));
     try {
       const clock = () => new Date(NOW);
       const configService = {

@@ -65,7 +65,7 @@ export function createContinuousScanLoop({
         logger.error?.(
           `🚨 scan-loop: ${consecutiveErrors} consecutive reader faults — reader likely wedged `
           + `(USB claim leak / device busy). Backing off to ${ERROR_BACKOFF_CAP_MS / 1000}s probes; `
-          + `restart the daylight-fitness container to recover.`
+          + `restart the dayside-fitness container to recover.`
         );
       }
     };

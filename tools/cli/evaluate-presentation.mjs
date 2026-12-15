@@ -35,10 +35,10 @@ function harnessFailure(reason, guidance) {
 }
 
 function basePath() {
-  if (process.env.DAYLIGHT_BASE_PATH) return process.env.DAYLIGHT_BASE_PATH;
+  if (process.env.DAYSIDE_BASE_PATH) return process.env.DAYSIDE_BASE_PATH;
   const envFile = resolve(REPO_ROOT, '.env');
   if (!existsSync(envFile)) return null;
-  const match = readFileSync(envFile, 'utf8').match(/^DAYLIGHT_BASE_PATH=(.*)$/m);
+  const match = readFileSync(envFile, 'utf8').match(/^DAYSIDE_BASE_PATH=(.*)$/m);
   return match ? match[1].trim() : null;
 }
 
@@ -56,7 +56,7 @@ function run(command, args) {
 
 const bundle = process.argv[2] ?? 'showcase-v2';
 const root = basePath();
-if (!root) harnessFailure('DAYLIGHT_BASE_PATH is not set and .env does not define it');
+if (!root) harnessFailure('DAYSIDE_BASE_PATH is not set and .env does not define it');
 
 const qaDir = resolve(root, 'media/games/_common/previews/qa', bundle);
 if (!existsSync(qaDir)) {

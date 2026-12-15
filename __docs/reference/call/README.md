@@ -30,7 +30,7 @@ The only remaining refusal is a request that is not local at all, logged as
 `homeline.call.denied` with `cause: off_network`. Behind the reverse proxy every
 request presents a private peer, so in practice this refuses nobody; it is the
 shape of the boundary, not the boundary. The TV bootstrap route is stricter: it
-requires a local request whose `X-Daylight-Device` is `fleet:<deviceId>` — the
+requires a local request whose `X-Dayside-Device` is `fleet:<deviceId>` — the
 name a rendered screen takes from its own served config
 (`websocket.guardrails.device`, published by `useFleetDeviceIdentity`) — then
 rotates to its short-lived call credential. Anonymous `browser:`/`ephemeral:`
@@ -101,7 +101,7 @@ The API surface is:
 - `POST /calls/:callId/wake` — run one correlated wake/load dispatch with its
   deferred retry disabled.
 - `POST /devices/:deviceId/join-active` — local TV bootstrap; the request's
-  `X-Daylight-Device` must be `fleet:<deviceId>`. Refusals log
+  `X-Dayside-Device` must be `fleet:<deviceId>`. Refusals log
   `homeline.join.denied`.
 - `POST /calls/:callId/resume` — same-caller refresh recovery and phone
   credential rotation.

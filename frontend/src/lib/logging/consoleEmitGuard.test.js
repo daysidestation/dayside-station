@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const fakeLogger = { log: vi.fn(), debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 vi.mock('./singleton.js', () => ({
-  getDaylightLogger: () => fakeLogger,
+  getDaysideLogger: () => fakeLogger,
   getChildLogger: () => fakeLogger,
   default: () => fakeLogger,
 }));

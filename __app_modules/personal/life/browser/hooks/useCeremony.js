@@ -1,6 +1,6 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { useRefreshableRead } from '@/lib/hooks/useRefreshableRead.js';
-import { DaylightAPI } from '@/lib/api.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 import { useLifeUsername } from "./useLifeUser.js";
 
@@ -65,7 +65,7 @@ export function useCeremony(type, username) {
     setLoading(true);
     setError(null);
     try {
-      const data = await DaylightAPI(path + qs, {}, 'GET', { signal });
+      const data = await DaysideAPI(path + qs, {}, 'GET', { signal });
       if (!isCurrent()) return;
       setContent(data);
       logger().info('ceremony-loaded', { type, periodId: data.periodId });
@@ -95,7 +95,7 @@ export function useCeremony(type, username) {
     setSubmitting(true);
     setSubmitError(null);
     try {
-      await DaylightAPI(`${path}/complete${qs}`, responses, 'POST');
+      await DaysideAPI(`${path}/complete${qs}`, responses, 'POST');
       if (session.current !== current) return;
       current.completed = true;
       setCompleted(true);

@@ -8,7 +8,7 @@ import React, { useMemo, useState } from 'react';
 import { useFilterPreview } from './previewStore.js';
 import { useFilterWrite } from './useFilterWrite.js';
 import { settingsFromProfile, resolveBleepLevel, clampBleepLevel } from '../../../../../../shared/contracts/content-filter/filterSettings.mjs';
-import { DaylightAPI } from '../../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../../frontend/src/lib/api.mjs';
 import { getChildLogger } from '../../../../../../frontend/src/lib/logging/singleton.js';
 import { Button } from '@/lib/ui/Button.jsx';
 
@@ -45,7 +45,7 @@ export default function SettingsPanel() {
     const settings = row.lang ? { language: { [row.lang]: value } } : { [row.key]: value }; // only the change; the server merges over its own current values
     const url = scope === 'film' ? `${base}/${encodeURIComponent(rk)}/settings` : `${base}/profiles/${PROFILE_NAME}/settings`;
     return write(
-      () => DaylightAPI(url, { settings }, 'PUT'),
+      () => DaysideAPI(url, { settings }, 'PUT'),
       'content-filter.setting.changed', { ratingKey: rk, scope, setting: row.lang ? `language.${row.lang}` : row.key, value },
     );
   };
@@ -55,12 +55,12 @@ export default function SettingsPanel() {
     if (next === level) return;
     const url = scope === 'film' ? `${base}/${encodeURIComponent(rk)}/settings` : `${base}/profiles/${PROFILE_NAME}/settings`;
     return write(
-      () => DaylightAPI(url, { settings: { bleepLevel: next } }, 'PUT'),
+      () => DaysideAPI(url, { settings: { bleepLevel: next } }, 'PUT'),
       'content-filter.setting.changed', { ratingKey: rk, scope, setting: 'bleepLevel', value: next },
     );
   };
   const reset = () => write(
-    () => DaylightAPI(`${base}/${encodeURIComponent(rk)}/settings`, {}, 'DELETE'),
+    () => DaysideAPI(`${base}/${encodeURIComponent(rk)}/settings`, {}, 'DELETE'),
     'content-filter.setting.changed', { ratingKey: rk, scope: 'film', setting: 'all', value: 'reset' },
   );
 

@@ -1,6 +1,6 @@
 // frontend/src/modules/LiveStream/ChannelList.jsx
 import React, { useState, useEffect, useCallback } from 'react';
-import { DaylightAPI } from "../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../frontend/src/lib/api.mjs";
 import DJBoard from "./DJBoard.jsx";
 import "./LiveStream.scss";
 
@@ -10,7 +10,7 @@ const ChannelList = () => {
   const [newName, setNewName] = useState('');
 
   const refresh = useCallback(async () => {
-    const data = await DaylightAPI('/api/v1/livestream/channels');
+    const data = await DaysideAPI('/api/v1/livestream/channels');
     setChannels(data.channels || []);
   }, []);
 
@@ -18,14 +18,14 @@ const ChannelList = () => {
 
   const createChannel = async () => {
     if (!newName.trim()) return;
-    await DaylightAPI('/api/v1/livestream/channels', { name: newName.trim() }, 'POST');
+    await DaysideAPI('/api/v1/livestream/channels', { name: newName.trim() }, 'POST');
     setNewName('');
     refresh();
   };
 
   const deleteChannel = async (name, e) => {
     e.stopPropagation();
-    await DaylightAPI(`/api/v1/livestream/${name}`, {}, 'DELETE');
+    await DaysideAPI(`/api/v1/livestream/${name}`, {}, 'DELETE');
     refresh();
   };
 

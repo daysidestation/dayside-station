@@ -6,7 +6,7 @@
  *   node scripts/midi-simulator.mjs                    # Interactive mode
  *   node scripts/midi-simulator.mjs --demo             # Auto-play demo sequence
  *   node scripts/midi-simulator.mjs --random           # Random notes continuously
- *   node scripts/midi-simulator.mjs --host <daylight-host>   # Custom host
+ *   node scripts/midi-simulator.mjs --host <dayside-host>   # Custom host
  */
 
 import WebSocket from 'ws';
@@ -36,7 +36,7 @@ function connect() {
     ws = new WebSocket(WS_URL);
 
     ws.on('open', () => {
-      console.log('Connected to DaylightStation WebSocket');
+      console.log('Connected to DaysideStation WebSocket');
       resolve(ws);
     });
 

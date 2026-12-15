@@ -10,7 +10,7 @@ import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 import { useSheetSubmission } from "../../../../../frontend/src/lib/ui/useSheetSubmission.js";
 import { useSheetMusicLibrary, uploadScore } from "./useSheetMusicLibrary.js";
 import { scoreViewPath } from "../PianoKiosk/modes/SheetMusic/sheetMusicModel.js";
-import { DaylightAPIText } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPIText } from "../../../../../frontend/src/lib/api.mjs";
 import { osmdEngrave } from "../../../../../__capabilities/music-notation/browser/renderers/osmdRender.js";
 import { POSTER_ENGRAVE_WIDTH, POSTER_ERROR_MESSAGES, generateMissingPosters } from "./posterJob.js";
 
@@ -100,7 +100,7 @@ function ScoreRow({ score, onOpen }) {
 }
 
 /** `files:docs/x.mxl` → its stream URL path, as the score page fetches it. */
-const fetchScoreXml = (id) => DaylightAPIText(`api/v1/proxy/media/stream/${encodeURIComponent(id.replace(/^[a-z]+:/i, ''))}`);
+const fetchScoreXml = (id) => DaysideAPIText(`api/v1/proxy/media/stream/${encodeURIComponent(id.replace(/^[a-z]+:/i, ''))}`);
 
 /** Progress, cancel and the failure list of a "Generate missing posters" run. */
 function PosterRun({ run, titles, onCancel, onDismiss }) {

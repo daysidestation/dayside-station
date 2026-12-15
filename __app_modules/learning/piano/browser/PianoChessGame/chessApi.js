@@ -1,4 +1,4 @@
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 
 /**
@@ -33,7 +33,7 @@ const QUIP_TIMEOUT_MS = 2400;
 
 /** Resolves null on any failure: the caller falls back to the local engine. */
 export async function requestOpponentMove({ fen, rung, level = null, gameId, userId = null }) {
-  const request = DaylightAPI(withUser('api/v1/piano-games/chess/move', userId), { fen, rung, level, gameId }, 'POST')
+  const request = DaysideAPI(withUser('api/v1/piano-games/chess/move', userId), { fen, rung, level, gameId }, 'POST')
     .then((body) => (body && body.from && body.to ? body : null))
     .catch((error) => {
       // Attached up front so a rejection arriving after the timeout has already
@@ -68,7 +68,7 @@ export async function requestOpponentMove({ fen, rung, level = null, gameId, use
  * caller must not charge the player for help that never arrived.
  */
 export async function requestBestMove({ fen, userId = null }) {
-  const request = DaylightAPI(withUser('api/v1/piano-games/chess/analyze', userId), { fen }, 'POST')
+  const request = DaysideAPI(withUser('api/v1/piano-games/chess/analyze', userId), { fen }, 'POST')
     .then((body) => (body && body.move && body.move.from ? body.move : null))
     .catch((error) => {
       logger().warn('chess.analyze.request-error', { error: error.message });
@@ -94,7 +94,7 @@ export async function requestBestMove({ fen, userId = null }) {
  * input and opponent turns never wait for it.
  */
 export async function requestOpponentQuip({ gameId, ply, level, playerColor, game, dialogue = [], userId = null }) {
-  const request = DaylightAPI(withUser('api/v1/piano-games/chess/dialogue', userId), {
+  const request = DaysideAPI(withUser('api/v1/piano-games/chess/dialogue', userId), {
     sessionId: gameId, ply, level, playerSide: playerColor, transcript: game, dialogue,
   }, 'POST').then((body) => (body?.quip ? body : { fallbackReason: 'invalid_output' })).catch((error) => {
     logger().warn('chess.quip.request-error', { error: error.message, gameId, ply });
@@ -119,8 +119,8 @@ export const requestDialogue = requestOpponentQuip;
 
 export async function fetchChessConfig(userId = null) {
   try {
-    // No data object: DaylightAPI promotes a GET with a body to POST.
-    return await DaylightAPI(withUser('api/v1/piano-games/chess/config', userId));
+    // No data object: DaysideAPI promotes a GET with a body to POST.
+    return await DaysideAPI(withUser('api/v1/piano-games/chess/config', userId));
   } catch (error) {
     logger().warn('chess.config.fetch-error', { error: error.message });
     return null;
@@ -129,7 +129,7 @@ export async function fetchChessConfig(userId = null) {
 
 export async function saveChessConfig(userId, patch) {
   try {
-    return await DaylightAPI(withUser('api/v1/piano-games/chess/config', userId), patch, 'PUT');
+    return await DaysideAPI(withUser('api/v1/piano-games/chess/config', userId), patch, 'PUT');
   } catch (error) {
     logger().warn('chess.config.save-error', { error: error.message });
     return null;
@@ -138,7 +138,7 @@ export async function saveChessConfig(userId, patch) {
 
 export async function saveGameRecord(userId, record) {
   try {
-    return await DaylightAPI(withUser('api/v1/piano-games/chess/games', userId), record, 'POST');
+    return await DaysideAPI(withUser('api/v1/piano-games/chess/games', userId), record, 'POST');
   } catch (error) {
     logger().warn('chess.game.save-error', { error: error.message });
     return null;
@@ -159,7 +159,7 @@ export async function saveGameRecord(userId, record) {
  */
 export async function archiveGame(record) {
   try {
-    return await DaylightAPI('api/v1/piano-games/chess/history', record, 'POST');
+    return await DaysideAPI('api/v1/piano-games/chess/history', record, 'POST');
   } catch (error) {
     logger().warn('chess.game.archive-error', { error: error.message });
     return null;
@@ -181,7 +181,7 @@ export async function archiveGame(record) {
 /** Where this player stands on the opponent ladder. */
 export async function fetchLadder(userId) {
   try {
-    return await DaylightAPI(withUser('api/v1/piano-games/chess/ladder', userId));
+    return await DaysideAPI(withUser('api/v1/piano-games/chess/ladder', userId));
   } catch (error) {
     logger().warn('chess.ladder.fetch-error', { error: error.message });
     return null;
@@ -195,7 +195,7 @@ export async function fetchLadder(userId) {
  */
 export async function saveGameProgress(record) {
   try {
-    return await DaylightAPI('api/v1/piano-games/chess/progress', record, 'POST');
+    return await DaysideAPI('api/v1/piano-games/chess/progress', record, 'POST');
   } catch (error) {
     logger().warn('chess.progress.save-error', { error: error.message });
     return null;
@@ -221,7 +221,7 @@ export function beaconProgress(record) {
  */
 export async function fetchResumableGame(userId) {
   try {
-    const body = await DaylightAPI(`api/v1/piano-games/chess/users/${encodeURIComponent(userId)}/resumable`);
+    const body = await DaysideAPI(`api/v1/piano-games/chess/users/${encodeURIComponent(userId)}/resumable`);
     return body && typeof body === 'object' && 'game' in body ? body : null;
   } catch (error) {
     logger().warn('chess.resume.fetch-error', { userId, error: error.message });

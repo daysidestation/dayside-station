@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, it, expect, beforeEach } from 'vitest';
 import { getPlaybackFit, setPlaybackFit, subscribePlaybackFit, resetPlaybackFit, DEFAULT_FIT } from './playbackFit.js';
 

@@ -17,12 +17,12 @@
  * - GET    /household/carry-on     — Unfinished + next episodes; nowOn (long audio is
  *                                     Continue listening's rows, the answer below); only
  *                                     plays someone would resume, one per series, ranked
- *                                     (?deviceId= or X-Daylight-Device ranks that screen's spots higher)
+ *                                     (?deviceId= or X-Dayside-Device ranks that screen's spots higher)
  * - GET    /household/continue     — Continue listening (lookup spec §13): long audio heard
  *                                     for ≥ continue.minListenedMin, one row per book
  *                                     or series; {items, reviewCount, minListenedMin}. A row
  *                                     last heard on another device than the asking one
- *                                     (X-Daylight-Device) carries device {id, name, shortName,
+ *                                     (X-Dayside-Device) carries device {id, name, shortName,
  *                                     preposition} and deviceState playing|paused|idle
  * - GET    /household/continue/review — Entries from before listened time was measured,
  *                                     not yet decided
@@ -45,7 +45,7 @@
  * Occasions (job 3; tech doc "Occasions"):
  * - GET    /occasions              — The household's occasions for now, likeliest first, at
  *                                     most six (?deviceId= the asking screen, else the
- *                                     X-Daylight-Device header; ?target= the screen it plays to).
+ *                                     X-Dayside-Device header; ?target= the screen it plays to).
  *                                     Reads the nightly file only; {builtAt, occasions}
  */
 import express from 'express';
@@ -283,9 +283,9 @@ export function createMediaRouter(config) {
         return res.status(400).json({ error: `${field} must be a screen id (fleet:|browser:|screen:)`, code: 'INVALID_SCREEN_ID' });
       }
     }
-    const header = String(req.get('X-Daylight-Device') ?? '').trim();
+    const header = String(req.get('X-Dayside-Device') ?? '').trim();
     const deviceId = named('deviceId') ?? (CARRY_ON_SCREEN_ID.test(header) ? header : null);
-    res.vary('X-Daylight-Device');
+    res.vary('X-Dayside-Device');
     res.json(await occasions.list({ householdId: resolveHid(req), deviceId, target: named('target') }));
   }));
 
@@ -297,26 +297,26 @@ export function createMediaRouter(config) {
   router.get('/household/carry-on', asyncHandler(async (req, res) => {
     if (!requireHouseholdMemory(res)) return;
     // The asking screen (its own spots rank a little higher): ?deviceId=, else the
-    // X-Daylight-Device header every site request carries, the id suggestions use.
+    // X-Dayside-Device header every site request carries, the id suggestions use.
     // A named id that is not a screen id is refused; a header one (an ephemeral
     // tab) is ignored.
     const named = typeof req.query.deviceId === 'string' && req.query.deviceId.trim() ? req.query.deviceId.trim() : null;
     if (named && !CARRY_ON_SCREEN_ID.test(named)) {
       return res.status(400).json({ error: 'deviceId must be a screen id (fleet:|browser:|screen:)', code: 'INVALID_SCREEN_ID' });
     }
-    const header = String(req.get('X-Daylight-Device') ?? '').trim();
+    const header = String(req.get('X-Dayside-Device') ?? '').trim();
     const deviceId = named ?? (CARRY_ON_SCREEN_ID.test(header) ? header : null);
     // The answer depends on the asking screen's header, so a cache must key on it.
-    res.vary('X-Daylight-Device');
+    res.vary('X-Dayside-Device');
     res.json(await householdMediaMemory.carryOn({ householdId: resolveHid(req), limit: req.query.limit, deviceId }));
   }));
 
   router.get('/household/continue', asyncHandler(async (req, res) => {
     if (!requireHouseholdMemory(res)) return;
-    // The asking device (X-Daylight-Device): a row last heard on it names no device.
-    const header = String(req.get('X-Daylight-Device') ?? '').trim();
+    // The asking device (X-Dayside-Device): a row last heard on it names no device.
+    const header = String(req.get('X-Dayside-Device') ?? '').trim();
     const deviceId = CARRY_ON_SCREEN_ID.test(header) ? header : null;
-    res.vary('X-Daylight-Device');
+    res.vary('X-Dayside-Device');
     res.json(await householdMediaMemory.continueListening({ householdId: resolveHid(req), limit: req.query.limit, deviceId }));
   }));
 

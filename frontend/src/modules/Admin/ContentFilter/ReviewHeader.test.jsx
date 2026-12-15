@@ -3,7 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
 import { MemoryRouter } from 'react-router-dom';
 
-vi.mock('../../../lib/api.mjs', () => ({ DaylightAPI: vi.fn(async () => ({})) }));
+vi.mock('../../../lib/api.mjs', () => ({ DaysideAPI: vi.fn(async () => ({})) }));
 const { ReviewHeader, runLine, runState } = await import('./ReviewHeader.jsx');
 
 const data = (o = {}) => ({ title: 'Sonic the Hedgehog', certification: { level: 'none' }, job: null, status: { next: 'review' }, signOff: { parent: null }, ...o });

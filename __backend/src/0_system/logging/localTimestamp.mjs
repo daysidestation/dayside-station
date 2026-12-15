@@ -29,7 +29,7 @@ const PART_OPTIONS = {
 
 /**
  * The zone's UTC offset AT THIS INSTANT, as `+HH:MM` / `-HH:MM`.
- * Derived per-call rather than cached so daylight saving is handled for free.
+ * Derived per-call rather than cached so dayside saving is handled for free.
  */
 function offsetFor(at, timeZone) {
   const label = new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'longOffset' })

@@ -56,7 +56,7 @@ Frontend logs are batched and sent via WebSocket to the backend, which normalize
 frontend/src/lib/logging/
 ├── README.md        # This file
 ├── Logger.js        # Main logging module (singleton)
-├── index.js         # Legacy DaylightLogger (backward compatibility)
+├── index.js         # Legacy DaysideLogger (backward compatibility)
 └── singleton.js     # Legacy singleton wrapper (deprecated)
 ```
 
@@ -87,7 +87,7 @@ configure({
   consoleEnabled: true,     // Show in browser console
   websocketEnabled: true,   // Send to backend
   context: {
-    app: 'daylight-frontend',
+    app: 'dayside-frontend',
     version: '1.0.0'
   }
 });
@@ -225,7 +225,7 @@ Events are batched and sent as:
       "event": "page.loaded",
       "data": { "path": "/home" },
       "source": "frontend",
-      "context": { "app": "daylight-frontend" },
+      "context": { "app": "dayside-frontend" },
       "tags": []
     }
   ]
@@ -415,12 +415,12 @@ console.log(`Queue length: ${status.queueLength}`);
 
 ## Migration from Legacy Loggers
 
-### From `singleton.js` (DaylightLogger)
+### From `singleton.js` (DaysideLogger)
 
 ```javascript
 // Old
-import { getDaylightLogger } from '../lib/logging/singleton.js';
-const logger = getDaylightLogger();
+import { getDaysideLogger } from '../lib/logging/singleton.js';
+const logger = getDaysideLogger();
 logger.info('event.name', { data }, { context });
 
 // New

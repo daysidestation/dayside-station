@@ -8,7 +8,7 @@
 // in them, and tests/integrated walked only five of its seven folders (api/ and
 // lifeplan/ were run by nothing). The files are vitest now, so one harness
 // walks both trees whole. The unit gate (tools/scripts/gate-vitest.mjs) leaves these
-// trees out because only this harness sets DAYLIGHT_DATA_PATH to the demo.
+// trees out because only this harness sets DAYSIDE_DATA_PATH to the demo.
 //
 // Usage:
 //   node tests/_infrastructure/harnesses/integrated.harness.mjs [--only=api,flow] [--pattern=x] [--dry-run] [--watch]
@@ -63,7 +63,7 @@ function runVitest(files, { watch }) {
       stdio: 'inherit',
       cwd: ROOT_DIR,
       // The demo household, never the real data volume.
-      env: { ...process.env, DAYLIGHT_DATA_PATH: HOUSEHOLD_DEMO },
+      env: { ...process.env, DAYSIDE_DATA_PATH: HOUSEHOLD_DEMO },
     });
     child.on('close', (code) => resolve(code ?? 1));
   });

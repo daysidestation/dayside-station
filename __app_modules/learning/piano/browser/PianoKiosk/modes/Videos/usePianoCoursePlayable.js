@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { DaylightAPI } from '../../../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../../../frontend/src/lib/api.mjs';
 import getLogger from '../../../../../../../frontend/src/lib/logging/Logger.js';
 import { isPersistentUser } from '../../pianoUser.js';
 
@@ -34,7 +34,7 @@ export function usePianoCoursePlayable(courseId, userId) {
       ? `api/v1/piano/courses/${courseId}/playable?userId=${encodeURIComponent(effectiveUserId)}`
       : `api/v1/fitness/show/${courseId}/playable`;
 
-    DaylightAPI(url)
+    DaysideAPI(url)
       .then((r) => {
         if (!cancelled) setState({ data: r || { items: [] }, loading: false, error: null });
       })

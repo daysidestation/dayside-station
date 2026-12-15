@@ -1,4 +1,4 @@
-daylight_station:
+dayside_station:
   request_timeout_sec: 5
 devices:
   - { slot: 1, color: red, mac: "AA:BB:CC:00:30:07", class: private }

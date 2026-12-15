@@ -9,11 +9,11 @@ dev:
 test:
   url: http://localhost:3113
   data: household-demo
-  docker: daylight-test
+  docker: dayside-test
   description: Isolated Docker test environment
 
 prod:
-  url: http://daylight.local:3111
+  url: http://dayside.local:3111
   data: real
   readonly: true
   description: Production server (read-only tests only)

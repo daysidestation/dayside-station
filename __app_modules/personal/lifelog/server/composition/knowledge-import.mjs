@@ -41,7 +41,7 @@ export function createKnowledgeImportRuntime(options) {
       enabled: authority.canImport,
       write: authority.canImport
     },
-    environment: process.env.DAYLIGHT_ENV || 'docker',
+    environment: process.env.DAYSIDE_ENV || 'docker',
     hostId: os.hostname(),
     logger
   }));

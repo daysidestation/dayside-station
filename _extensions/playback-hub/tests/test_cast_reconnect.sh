@@ -20,7 +20,7 @@ ALERTS="$HOME/alerts"; LINKN="$HOME/link_calls"; SPAWNS="$HOME/spawns"
 LIGHTF="$HOME/light"; BUSY="$HOME/busy"; HOOK="$HOME/hook"
 
 cat > "$CONFIG_FILE" <<EOF
-{"daylight_station":{"base_url":"http://ds.test"},
+{"dayside_station":{"base_url":"http://ds.test"},
  "devices":[
   {"slot":5,"color":"grey","mac":"AA:BB:CC:00:00:05","name":"speaker","label":"Bedroom Bulb",
    "class":"public","ha_entity_id":"switch.test","cast_reconnect_sec":60},

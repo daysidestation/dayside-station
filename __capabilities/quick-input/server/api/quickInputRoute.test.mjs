@@ -38,13 +38,13 @@ function harness({ kind = 'text', available = true, result, fail = null, admissi
   return { app, seen };
 }
 
-const post = (app, kind, { user = 'user_1', id = 'i1', idHeader = 'X-Daylight-Input-Id', type = TYPE[kind], body = BODY[kind], device = 'fleet:phone', origin = null, recordedAt } = {}) => {
+const post = (app, kind, { user = 'user_1', id = 'i1', idHeader = 'X-Dayside-Input-Id', type = TYPE[kind], body = BODY[kind], device = 'fleet:phone', origin = null, recordedAt } = {}) => {
   let call = request(app).post('/in');
   if (user !== null) call = call.query({ user });
-  if (device !== null) call = call.set('X-Daylight-Device', device);
+  if (device !== null) call = call.set('X-Dayside-Device', device);
   if (origin !== null) call = call.set('Origin', origin);
   if (id !== null) call = call.set(idHeader, id);
-  if (recordedAt) call = call.set('X-Daylight-Recorded-At', String(recordedAt));
+  if (recordedAt) call = call.set('X-Dayside-Recorded-At', String(recordedAt));
   if (type !== null) call = call.set('Content-Type', type);
   return body === null ? call.send() : call.send(body);
 };
@@ -82,7 +82,7 @@ for (const kind of ['voice', 'text', 'photo']) {
 
 test('the memo id header is taken as the input id', async () => {
   const { app, seen } = harness();
-  const res = await post(app, 'text', { idHeader: 'X-Daylight-Memo-Id', id: 'from-memo-header' });
+  const res = await post(app, 'text', { idHeader: 'X-Dayside-Memo-Id', id: 'from-memo-header' });
   assert.equal(res.status, 200);
   assert.equal(res.body.inputId, 'from-memo-header');
   assert.equal(seen.commands[0].inputId, 'from-memo-header');
@@ -173,8 +173,8 @@ test('a body over the kind\'s limit is refused, declared or not', async () => {
   // race gets no answer at all and is sent again.
   const upload = () => new Promise((resolve, reject) => {
     const call = request(app).post('/in').query({ user: 'user_1' })
-      .set('X-Daylight-Input-Id', 'i2').set('Content-Type', 'text/plain').set('Transfer-Encoding', 'chunked')
-      .set('X-Daylight-Device', 'fleet:phone');
+      .set('X-Dayside-Input-Id', 'i2').set('Content-Type', 'text/plain').set('Transfer-Encoding', 'chunked')
+      .set('X-Dayside-Device', 'fleet:phone');
     call.write('x'.repeat(9000));
     call.write('x'.repeat(9000));
     call.end((err, answer) => ((answer || err?.response) ? resolve(answer || err.response) : reject(err)));
@@ -280,12 +280,12 @@ test('a quick input is told apart from another shape of request on the same path
     return { method, get: (name) => lower[name.toLowerCase()] };
   };
   assert.equal(isQuickInputRequest(req('POST', { 'Content-Type': 'text/plain; charset=utf-8' }), 'text'), true);
-  assert.equal(isQuickInputRequest(req('POST', { 'Content-Type': 'audio/ogg', 'X-Daylight-Input-Id': 'a' }), 'text'), true);
-  assert.equal(isQuickInputRequest(req('POST', { 'Content-Type': 'image/jpeg', 'X-Daylight-Memo-Id': 'a' }), 'text'), true);
-  assert.equal(isQuickInputRequest(req('POST', { 'X-Daylight-Device': 'fleet:phone' }), 'text'), true);
+  assert.equal(isQuickInputRequest(req('POST', { 'Content-Type': 'audio/ogg', 'X-Dayside-Input-Id': 'a' }), 'text'), true);
+  assert.equal(isQuickInputRequest(req('POST', { 'Content-Type': 'image/jpeg', 'X-Dayside-Memo-Id': 'a' }), 'text'), true);
+  assert.equal(isQuickInputRequest(req('POST', { 'X-Dayside-Device': 'fleet:phone' }), 'text'), true);
   // A JSON or form body is the earlier shape, whatever else the request carries.
-  assert.equal(isQuickInputRequest(req('POST', { 'Content-Type': 'application/json', 'X-Daylight-Input-Id': 'a', 'X-Daylight-Device': 'fleet:phone' }), 'text'), false);
-  assert.equal(isQuickInputRequest(req('POST', { 'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8', 'X-Daylight-Device': 'fleet:phone' }), 'text'), false);
+  assert.equal(isQuickInputRequest(req('POST', { 'Content-Type': 'application/json', 'X-Dayside-Input-Id': 'a', 'X-Dayside-Device': 'fleet:phone' }), 'text'), false);
+  assert.equal(isQuickInputRequest(req('POST', { 'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8', 'X-Dayside-Device': 'fleet:phone' }), 'text'), false);
   assert.equal(isQuickInputRequest(req('POST', { 'Content-Type': 'application/json' }), 'text'), false);
   assert.equal(isQuickInputRequest(req('POST', { 'Content-Type': 'application/x-www-form-urlencoded' }), 'text'), false);
   assert.equal(isQuickInputRequest(req('GET', { 'Content-Type': 'text/plain' }), 'text'), false);
@@ -330,7 +330,7 @@ test('a refusal\'s failure word reaches the 422 body', async () => {
 
 test('the features a client advertises reach the bot, lower-cased and bounded; junk is dropped', async () => {
   const { app, seen } = harness({ kind: 'text' });
-  await request(app).post('/in').query({ user: 'user_1' }).set('Content-Type', TYPE.text).set('X-Daylight-Device', 'fleet:phone').set('X-Daylight-Input-Id', 'i7').set('X-Daylight-Share-Features', 'Playlist, ,bad feature!, ok-1').send('hello');
+  await request(app).post('/in').query({ user: 'user_1' }).set('Content-Type', TYPE.text).set('X-Dayside-Device', 'fleet:phone').set('X-Dayside-Input-Id', 'i7').set('X-Dayside-Share-Features', 'Playlist, ,bad feature!, ok-1').send('hello');
   assert.deepEqual(seen.commands.at(-1).clientFeatures, ['playlist', 'ok-1']);
 });
 

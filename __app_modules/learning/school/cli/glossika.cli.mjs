@@ -616,8 +616,8 @@ async function main() {
   const cmd = opts._[0];
   if (opts.help || !cmd) { process.stdout.write(HELP); process.exit(opts.help ? 0 : 1); }
 
-  const baseDir = process.env.DAYLIGHT_BASE_PATH;
-  if (!baseDir) { console.error('ERROR: DAYLIGHT_BASE_PATH not set in .env'); process.exit(1); }
+  const baseDir = process.env.DAYSIDE_BASE_PATH;
+  if (!baseDir) { console.error('ERROR: DAYSIDE_BASE_PATH not set in .env'); process.exit(1); }
   await initConfigService(join(baseDir, 'data'));
 
   if (cmd === 'import-db') {

@@ -13,11 +13,11 @@ import PropTypes from 'prop-types';
 import { useSeekState, useZoomState } from "./hooks/index.js";
 import FitnessPlayerFooterSeekThumbnail from "./FitnessPlayerFooterSeekThumbnail.jsx";
 import ProgressFrame from "./ProgressFrame.jsx";
-import { getDaylightLogger } from '@/lib/logging/singleton.js';
+import { getDaysideLogger } from '@/lib/logging/singleton.js';
 import { originTileImage } from '../episodeQueueItem.js';
 import "./FitnessPlayerFooterSeekThumbnails.scss";
 
-const logger = getDaylightLogger({ context: { component: 'SeekThumbnails' } });
+const logger = getDaysideLogger({ context: { component: 'SeekThumbnails' } });
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 /**

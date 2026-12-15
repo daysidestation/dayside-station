@@ -5,12 +5,12 @@ garage piano kiosk: the transports, *why* they are what they are, the compromise
 accepted, and the concrete risks to resilience. It supersedes the short "MIDI pipeline"
 description in [README.md](./README.md) where they differ — the README describes an
 earlier "Web MIDI both ways via a WIDI adapter" model. On the tablet today one client,
-the DaylightStation Android app's `midi-bridge`, owns the BLE link in both directions
+the DaysideStation Android app's `midi-bridge`, owns the BLE link in both directions
 (§2). Sections 3 to 7 keep the reasoning that led there, much of it from the time the
 bridge was a separate APK (`net.kckern.pianobridge`) under Fully Kiosk Browser.
 
 > **Scope note.** Everything here is about the **kiosk** (the tablet bolted to the
-> piano, running the DaylightStation Android app). A non-kiosk client (a dev laptop with its own MIDI keyboard, e.g. a device that
+> piano, running the DaysideStation Android app). A non-kiosk client (a dev laptop with its own MIDI keyboard, e.g. a device that
 > enumerates as `Digital Keyboard`) takes the Web-MIDI fallback path and is *not* part of
 > the kiosk topology — its events share the backend logs via the proxy, which has caused
 > misreads. Discriminate clients by User-Agent (SM-T590 / X11), never by the shared proxy IP.
@@ -37,8 +37,8 @@ Routing on the JamCorder is config (`/api/midi-io/settings/get`): `dinToBle`, `b
 matters for OUT confirmation — see §6).
 
 The tablet is the single BLE **radio**. On it, one client opens `midi-relay-01`: the
-DaylightStation Android app's `midi-bridge` capability, through Android `MidiManager`. It
-reads notes and writes output. The page reaches it through `window.daylight.piano`
+DaysideStation Android app's `midi-bridge` capability, through Android `MidiManager`. It
+reads notes and writes output. The page reaches it through `window.dayside.piano`
 (`subscribe` for notes and status frames, `send` for bytes). Until 2026-08-26 the browser
 also opened the device over Web MIDI to write output; that second client is the root of
 every risk in §5.
@@ -51,8 +51,8 @@ Both directions go through the one client on the tablet:
 
 | Direction | Path | Owner | Frontend surface |
 |-----------|------|-------|------------------|
-| **IN** (notes played → UI) | piano → USB → JamCorder → BLE → **`midi-bridge` reads** → `window.daylight.piano.subscribe` → page | the app | `usePianoBridgeNotes` → `feedNote()` → note store |
-| **OUT** (voice/effects/notes → piano) | page → `window.daylight.piano.send` → **`midi-bridge` writes** → BLE → JamCorder → USB → piano | the app | `bridgeMidiOut.js` (`bridgeSendMidiAt`), used by `useWebMidiBLE`'s senders |
+| **IN** (notes played → UI) | piano → USB → JamCorder → BLE → **`midi-bridge` reads** → `window.dayside.piano.subscribe` → page | the app | `usePianoBridgeNotes` → `feedNote()` → note store |
+| **OUT** (voice/effects/notes → piano) | page → `window.dayside.piano.send` → **`midi-bridge` writes** → BLE → JamCorder → USB → piano | the app | `bridgeMidiOut.js` (`bridgeSendMidiAt`), used by `useWebMidiBLE`'s senders |
 
 The app verifies OUT with the piano's own echo of a probe note (`outVerified` in every
 status frame, `GET /loopback`). Off the tablet (no page bridge, a laptop with a MIDI
@@ -61,7 +61,7 @@ keyboard) the page falls back to Web MIDI for both directions.
 ### 2.1 Studio playback and recording run on the app's clock
 
 A recorded take plays and records in the app, not in the page. The page uses
-`window.daylight.piano.seq(method, arg)` (`pianoTransport.js`):
+`window.dayside.piano.seq(method, arg)` (`pianoTransport.js`):
 
 | Method | Argument | What the app does |
 |--------|----------|-------------------|
@@ -186,14 +186,14 @@ Native `MidiManager` dodges all of it: it runs outside the WebView lifecycle and
 with wake locks.
 
 Since 2026-12-08 the reader, the writer and the synth are the `midi-bridge` and `synth`
-capabilities of the DaylightStation Android app ([Android reference](../android/README.md)).
+capabilities of the DaysideStation Android app ([Android reference](../android/README.md)).
 
 ---
 
 ## 4. Key decisions & compromises
 
 1. **Bridge-first IN, Web-MIDI fallback.** On the kiosk the app is the *sole* BLE-MIDI
-   reader and the page consumes its note feed through `window.daylight.piano`; the page
+   reader and the page consumes its note feed through `window.dayside.piano`; the page
    does **not** arm a Web MIDI input (`useWebMidiBLE({ acquireInput: false })`), because a
    second Web MIDI input would fight the app for the one BLE connection. A non-kiosk client
    (no page bridge) flips `acquireInput:true` and reads Web MIDI directly. *Wiring:
@@ -202,10 +202,10 @@ capabilities of the DaylightStation Android app ([Android reference](../android/
 2. **Boot race.** Under the old APK, a WebView that came up before the APK's WebSocket
    server could fall back to Web MIDI and win the BLE race; an 8 s grace held the fallback
    off. With the bridge inside the app that hosts the page, `bridge.unavailable` is simply
-   "no `window.daylight.piano`".
+   "no `window.dayside.piano`".
 
 3. **OUT goes through the bridge, SysEx included.** The bridge opens a write port beside its
-   read port. The page sends raw bytes with `window.daylight.piano.send(bytes, inMs)`
+   read port. The page sends raw bytes with `window.dayside.piano.send(bytes, inMs)`
    (`bridgeMidiOut.js`), scheduled on the app's own clock; operators use
    `GET|POST /midi/send?hex=…&repeat=N`. `/status` reports `midiWrite:{open,lastError}`.
    Effect SysEx had **no browser route at all**: the kiosk WebView under Fully was denied Web
@@ -316,7 +316,7 @@ state machine, and the echo probe to confirm delivery. On the tablet `useWebMidi
 
 ## 8. Debugging playbook
 
-`dd` below is `node tools/cli/daylight-device.cli.mjs piano`.
+`dd` below is `node tools/cli/dayside-device.cli.mjs piano`.
 
 - **Start here: did the piano echo?** `dd post /loopback` probes now and waits for the
   echo; `dd get /loopback` is the rolling verdict. `dd post /doctor/check` checks every
@@ -357,9 +357,9 @@ state machine, and the echo probe to confirm delivery. On the tablet `useWebMidi
 | Page bridge note consumer (IN) and status frames | `__app_modules/learning/piano/browser/PianoKiosk/usePianoBridgeNotes.js` |
 | Page bridge sends (OUT) | `__app_modules/learning/piano/browser/PianoKiosk/bridgeMidiOut.js` |
 | Page side of the app's sequencer and recorder | `__app_modules/learning/piano/browser/PianoKiosk/pianoTransport.js` · `modes/Studio/useStudioPlayback.js` · `modes/Studio/useStudioRecorder.js` |
-| App sequencer, recorder, echo drop, timing stats | `_extensions/daylight-android/capabilities/midi-bridge/payload/src/main/java/dev/daylightstation/daylight/cap/midibridge/{Sequencer,BridgeRecorder,EchoLedger,TimingStats}.java` |
+| App sequencer, recorder, echo drop, timing stats | `_extensions/dayside-android/capabilities/midi-bridge/payload/src/main/java/dev/daysidestation/dayside/cap/midibridge/{Sequencer,BridgeRecorder,EchoLedger,TimingStats}.java` |
 | MIDI context: adaptive IN, auto-connect, `midiHealth` | `__app_modules/learning/piano/browser/PianoKiosk/PianoMidiContext.jsx` |
 | MIDI monitor byte decoder | `__app_modules/learning/piano/browser/PianoKiosk/midiDecode.js` |
 | Note store / history | `__app_modules/learning/piano/browser/PianoKiosk/noteStore.js` · `__app_modules/learning/piano/browser/noteHistory.js` |
-| Native bridge (BLE reader and writer, synth) | `_extensions/daylight-android/capabilities/midi-bridge/`, `capabilities/synth/` |
+| Native bridge (BLE reader and writer, synth) | `_extensions/dayside-android/capabilities/midi-bridge/`, `capabilities/synth/` |
 | JamCorder relay | devices.yml entry (`host`, `bluetooth.name`, `bluetooth.address`); the tablet's `midi.targetMac` / `midi.targetName` settings |

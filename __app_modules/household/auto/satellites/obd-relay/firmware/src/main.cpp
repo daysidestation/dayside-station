@@ -1,7 +1,7 @@
 // obd-relay — Freematics ONE+ Model B (ESP32, in-car OBD-II telemetry)
 //
 // Logs trips (GNSS + OBD PIDs, ~1Hz) to onboard LittleFS while driving; uploads
-// buffered trips + streams live snapshots over WebSocket to the DaylightStation
+// buffered trips + streams live snapshots over WebSocket to the DaysideStation
 // event bus (/ws) whenever the car is on home WiFi. Ignition off = power cut
 // mid-write, by design: trip files are append+flush, finalized on next boot.
 // See ../../README.md and ops:docs/superpowers/specs/2026-07-14-obd-relay-design.md.

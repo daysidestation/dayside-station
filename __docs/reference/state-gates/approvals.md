@@ -74,7 +74,7 @@ there are no types and every raise answers `UNKNOWN_TYPE`.
 
 | Key | Required | Meaning |
 |---|---|---|
-| `schema` | yes | `daylight.approvals/v1` |
+| `schema` | yes | `dayside.approvals/v1` |
 | `approver_groups.<name>` | no | A list of user ids, named for `approvers` |
 | `request_types.<id>` | yes | One type per id (`[a-z0-9.-]`) |
 | `.label` | yes | What the card says is asked: "<learner> is asking to <label>" |
@@ -109,7 +109,7 @@ The State Gates `policy_revision` must go up by one on every change to
 | `GET /api/v1/approvals/requests/:id` | `{requestId, type, subjectId, deviceId, item, status, terms, message, decidedBy, raisedAt, expiresAt, validUntil}`; 404 `REQUEST_UNKNOWN` |
 | `GET /api/v1/approvals/grants?subject=&entitlement=` | `{grants: [{requestId, type, terms, validUntil}]}` |
 
-The device is the `X-Daylight-Device: fleet:<id>` header's, else `deviceId`; both
+The device is the `X-Dayside-Device: fleet:<id>` header's, else `deviceId`; both
 present must agree. The routes are mapped for the household roles, kiosk included
 (`withApprovalsAuthenticationConfiguration`). A forged raise costs a notification,
 never a grant, and the type's limits bound it.
@@ -134,7 +134,7 @@ request stays open for the other approvers and for the next boot's resend.
 `household/state-gates/approvals.yml`:
 
 ```yaml
-schema: daylight.approvals/v1
+schema: dayside.approvals/v1
 approver_groups:
   parents: [<parent user id>]
 request_types:

@@ -42,7 +42,7 @@
  * `input` is { conversationId, username, inputId, body, mimeType, capturedAt, clientFeatures, deviceId }
  * where `capturedAt` is a Date when the client's recorded time was believed
  * and null otherwise, `clientFeatures` the client's declared features ([] when
- * none) and `deviceId` the sending device's `X-Daylight-Device` value (null
+ * none) and `deviceId` the sending device's `X-Dayside-Device` value (null
  * when the command named none), for a handler that checks another binding.
  */
 
@@ -141,7 +141,7 @@ export class QuickInputIntake {
     const record = this.#ledger.record(username, kind, inputId);
     if (record?.outcome) return { kind: record.outcome, inputId, ...(record.failure && { failure: record.failure }) };
 
-    // deviceId: the sending device (`X-Daylight-Device`), for a handler that must check another binding.
+    // deviceId: the sending device (`X-Dayside-Device`), for a handler that must check another binding.
     const input = { conversationId, username, inputId, body, mimeType, capturedAt: null, clientFeatures, deviceId };
     const storedReceipt = () => this.#handler.storedReceipt
       ? { finalReceipt: this.#handler.storedReceipt(input) } : {};

@@ -83,7 +83,7 @@ describe('ClientIdentityProvider and the screen registry', () => {
     expect(houseApi.announceScreen).toHaveBeenCalledTimes(2);
   });
 
-  it('makes every request name this browser by its registry id (X-Daylight-Device)', () => {
+  it('makes every request name this browser by its registry id (X-Dayside-Device)', () => {
     render(<ClientIdentityProvider api={api()}><Probe /></ClientIdentityProvider>);
     expect(getDeviceId()).toBe('browser:aaaa1111-2222');
   });

@@ -5,7 +5,7 @@ import { useCommonMediaController } from './useCommonMediaController.js';
 import { createRecoveryIdentity } from '../lib/recovery/recoveryIdentity.js';
 import * as Logger from '../../../../../frontend/src/lib/logging/Logger.js';
 
-vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: vi.fn(() => Promise.resolve({})) }));
+vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn(() => Promise.resolve({})) }));
 
 function makeMedia({ currentTime = 44, duration = 90 } = {}) {
   const listeners = new Map();

@@ -22,9 +22,9 @@ const HARVEST_CLI = path.join(__dirname, '..', 'harvest.mjs');
  * @returns {Promise<Object>} - Result object with status, error, duration
  */
 export async function runHarvest(serviceId, opts = {}) {
-  const dataPath = process.env.DAYLIGHT_DATA_PATH;
+  const dataPath = process.env.DAYSIDE_DATA_PATH;
   if (!dataPath) {
-    throw new Error('DAYLIGHT_DATA_PATH environment variable required');
+    throw new Error('DAYSIDE_DATA_PATH environment variable required');
   }
 
   const args = ['--only=' + serviceId, '--json'];
@@ -33,7 +33,7 @@ export async function runHarvest(serviceId, opts = {}) {
 
   return new Promise((resolve, reject) => {
     const child = spawn('node', [HARVEST_CLI, ...args], {
-      env: { ...process.env, DAYLIGHT_DATA_PATH: dataPath },
+      env: { ...process.env, DAYSIDE_DATA_PATH: dataPath },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
 
@@ -79,7 +79,7 @@ export const ACCEPTABLE_STATUSES = ['pass', 'cooldown', 'rate_limited'];
 /**
  * describe() for harvesters whose provider rotates refresh tokens (Withings,
  * Strava, FitnessSyncer). Outside the container the suite is reported skipped
- * unless DAYLIGHT_TOKEN_WRITER=true: each refresh invalidates the previous
+ * unless DAYSIDE_TOKEN_WRITER=true: each refresh invalidates the previous
  * token, so only the copy that keeps the result may refresh.
  */
 export const describeIfTokenWriter = canRotateOAuthTokens() ? describe : describe.skip;

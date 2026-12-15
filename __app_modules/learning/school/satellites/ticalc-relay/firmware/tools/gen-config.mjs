@@ -6,8 +6,8 @@ import { createHash } from 'node:crypto';
 import yaml from 'js-yaml';
 
 const defaultOut = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'include', 'config.h');
-const src = process.argv[2] || process.env.DAYLIGHT_TICALC_CONFIG;
-if (!src) { console.error('ERROR: pass ticalc-relay.yml or set DAYLIGHT_TICALC_CONFIG'); process.exit(1); }
+const src = process.argv[2] || process.env.DAYSIDE_TICALC_CONFIG;
+if (!src) { console.error('ERROR: pass ticalc-relay.yml or set DAYSIDE_TICALC_CONFIG'); process.exit(1); }
 const cfg = yaml.load(readFileSync(src, 'utf8')) || {};
 const relayId = process.argv[3] || Object.keys(cfg.relays || {})[0];
 const out = process.argv[4] ? path.resolve(process.argv[4]) : defaultOut;

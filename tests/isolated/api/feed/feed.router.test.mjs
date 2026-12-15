@@ -215,7 +215,7 @@ describe('Feed Router', () => {
         createAnnotation: vi.fn().mockResolvedValue({ id: 'note-1', itemId: 'one', note: 'Important' }),
         updateAnnotation: vi.fn().mockResolvedValue({ id: 'note-1', itemId: 'one', note: 'Revised' }),
         deleteAnnotation: vi.fn().mockResolvedValue(true),
-        exportData: vi.fn().mockReturnValue({ format: 'daylight.feed-export/v1', states: [] }),
+        exportData: vi.fn().mockReturnValue({ format: 'dayside.feed-export/v1', states: [] }),
         importData: vi.fn().mockResolvedValue({ states: 1, annotations: 0, items: 1 }),
         getSourcePreferences: vi.fn().mockReturnValue({ reddit: 'less' }),
         updateSourcePreference: vi.fn().mockResolvedValue({ reddit: 'more' }),
@@ -291,12 +291,12 @@ describe('Feed Router', () => {
 
     test('exports and imports the portable feed format', async () => {
       const exported = await request(featureApp).get('/api/v1/feed/data/export');
-      const imported = await request(featureApp).post('/api/v1/feed/data/import').send({ format: 'daylight.feed-export/v1' });
+      const imported = await request(featureApp).post('/api/v1/feed/data/import').send({ format: 'dayside.feed-export/v1' });
 
       expect(exported.status).toBe(200);
-      expect(exported.headers['content-disposition']).toContain('daylight-feed-');
+      expect(exported.headers['content-disposition']).toContain('dayside-feed-');
       expect(imported.body).toEqual({ imported: { states: 1, annotations: 0, items: 1 } });
-      expect(feedStateService.importData).toHaveBeenCalledWith('user_1', { format: 'daylight.feed-export/v1' });
+      expect(feedStateService.importData).toHaveBeenCalledWith('user_1', { format: 'dayside.feed-export/v1' });
     });
   });
 

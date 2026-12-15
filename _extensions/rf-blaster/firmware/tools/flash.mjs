@@ -4,7 +4,7 @@
 //
 // Usage:
 //   node tools/flash.mjs <path-to>/config/rf-blasters.yml [blaster-id] [--port /dev/cu.xxx]
-//   DAYLIGHT_RF_CONFIG=<path> node tools/flash.mjs [blaster-id] [--port ...]
+//   DAYSIDE_RF_CONFIG=<path> node tools/flash.mjs [blaster-id] [--port ...]
 //
 // Port autodetects the first /dev/cu.usbserial-* if --port is omitted.
 // =============================================================================
@@ -20,10 +20,10 @@ const argv = process.argv.slice(2);
 const portIdx = argv.indexOf('--port');
 let port = portIdx !== -1 ? argv[portIdx + 1] : null;
 const rest = argv.filter((a, i) => a !== '--port' && i !== portIdx + 1);
-const src = rest[0] || process.env.DAYLIGHT_RF_CONFIG;
+const src = rest[0] || process.env.DAYSIDE_RF_CONFIG;
 const blasterId = rest[1] || '';
 
-if (!src) { console.error('ERROR: pass rf-blasters.yml path or set DAYLIGHT_RF_CONFIG.'); process.exit(1); }
+if (!src) { console.error('ERROR: pass rf-blasters.yml path or set DAYSIDE_RF_CONFIG.'); process.exit(1); }
 
 if (!port) {
   const dev = readdirSync('/dev').filter((f) => /^cu\.usbserial-/.test(f));

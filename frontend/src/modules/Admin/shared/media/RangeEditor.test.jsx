@@ -5,7 +5,7 @@ import { MantineProvider } from '@mantine/core';
 
 // The timing strip (owner, 2026-11-22: "a mini timeline with handlebars i can drag").
 const calls = [];
-vi.mock('../../../../lib/api.mjs', () => ({ DaylightAPI: async (path, body, method) => { calls.push({ path, body, method }); return {}; } }));
+vi.mock('../../../../lib/api.mjs', () => ({ DaysideAPI: async (path, body, method) => { calls.push({ path, body, method }); return {}; } }));
 const { previewStore } = await import('../../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs');
 const { RangeEditor, fineTimecode, spanText, windowFor, zoomWindow, panWindow, fitWindow, wheelFactor } = await import('./RangeEditor.jsx');
 const { stripView } = await import('./stripView.js');

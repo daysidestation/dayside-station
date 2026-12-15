@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import useDocumentTitle from '../../hooks/useDocumentTitle.js';
 import { Stack, TextInput, PasswordInput, Button, Text, Title, Paper, Stepper, Group } from '@mantine/core';
-import { DaylightAPI } from '../../lib/api.mjs';
+import { DaysideAPI } from '../../lib/api.mjs';
 import { setToken } from '../../lib/auth.js';
 import './Auth.scss';
 
@@ -27,7 +27,7 @@ export default function SetupWizard({ onComplete }) {
     setLoading(true);
     setError(null);
     try {
-      const result = await DaylightAPI('/api/v1/auth/setup', { username, password, householdName }, 'POST');
+      const result = await DaysideAPI('/api/v1/auth/setup', { username, password, householdName }, 'POST');
       setToken(result.token);
       setStep(3);
     } catch (err) {
@@ -49,7 +49,7 @@ export default function SetupWizard({ onComplete }) {
 
         {step === 0 && (
           <Stack align="center" gap="lg">
-            <Title order={2}>DaylightStation</Title>
+            <Title order={2}>DaysideStation</Title>
             <Text c="dimmed" ta="center">Welcome to your new station. Let&apos;s get you set up.</Text>
             <Button onClick={() => setStep(1)} size="lg">Get Started</Button>
           </Stack>

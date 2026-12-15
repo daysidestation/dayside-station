@@ -18,7 +18,7 @@ const api = vi.hoisted(() => ({
   updateSetting: vi.fn(),
   screenshot: vi.fn(),
   // No session player: the Session panel stays out of the console.
-  session: vi.fn(async () => { throw Object.assign(new Error('unsupported'), { code: 'DAYLIGHT_ANDROID_UNSUPPORTED' }); }),
+  session: vi.fn(async () => { throw Object.assign(new Error('unsupported'), { code: 'DAYSIDE_ANDROID_UNSUPPORTED' }); }),
   playback: vi.fn(async () => null),
 }));
 
@@ -30,7 +30,7 @@ import DeviceConsole from './DeviceConsole.jsx';
 const NativeURL = URL;
 const statusFixture = {
   ok: true,
-  provider: 'daylight-android',
+  provider: 'dayside-android',
   device: { id: 'tablet', name: 'Kitchen tablet', address: '10.20.30.50:8780' },
   summary: {
     manufacturer: 'Acme',

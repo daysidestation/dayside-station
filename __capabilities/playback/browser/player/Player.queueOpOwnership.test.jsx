@@ -17,7 +17,7 @@ vi.mock('./components/SinglePlayer.jsx', () => ({
 }));
 
 vi.mock('../../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(async (path) => {
+  DaysideAPI: vi.fn(async (path) => {
     if (path === 'api/v1/queue/query:birthday') {
       return {
         audio: { contentId: 'plex:music', behavior: 'duck', duckLevel: 0.2 },
@@ -39,15 +39,15 @@ vi.mock('../../../../frontend/src/lib/api.mjs', () => ({
 }));
 
 import Player from './Player.jsx';
-import { DaylightAPI } from '../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
 import { getActionBus, resetActionBus } from '../../../screen-host/browser/input/ActionBus.js';
 
-const defaultApi = DaylightAPI.getMockImplementation();
+const defaultApi = DaysideAPI.getMockImplementation();
 
 function holdLookup(path) {
   const held = Promise.withResolvers();
-  const previous = DaylightAPI.getMockImplementation();
-  DaylightAPI.mockImplementation((request, ...args) => request === path ? held.promise : previous(request, ...args));
+  const previous = DaysideAPI.getMockImplementation();
+  DaysideAPI.mockImplementation((request, ...args) => request === path ? held.promise : previous(request, ...args));
   return held;
 }
 
@@ -62,7 +62,7 @@ async function dispatchQueueOp(payload) {
 describe('Player queue-op ownership integration', () => {
   beforeEach(() => {
     __resetPlayerQueueOpRegistryForTests();
-    DaylightAPI.mockClear().mockImplementation(defaultApi);
+    DaysideAPI.mockClear().mockImplementation(defaultApi);
     transport = { play: vi.fn(), pause: vi.fn(), toggle: vi.fn() };
   });
   afterEach(() => cleanup());
@@ -217,7 +217,7 @@ describe('Player queue-op ownership integration', () => {
 
     const onResult = vi.fn();
     await dispatchQueueOp({ op: 'play-now', contentId: 'plex:pending', clearRest, onResult });
-    const request = DaylightAPI.mock.calls.find(([url]) => url === path);
+    const request = DaysideAPI.mock.calls.find(([url]) => url === path);
     expect(request?.[3].signal.aborted).toBe(false);
     await dispatchQueueOp({ op: 'stop' });
     expect(ref.current.getNowPlaying()).toMatchObject({ item: null, stopped: true });
@@ -240,7 +240,7 @@ describe('Player queue-op ownership integration', () => {
     await dispatchQueueOp({ op: 'stop' });
     await act(async () => held.reject(new Error('Collection unavailable')));
 
-    expect(DaylightAPI.mock.calls.some(([url]) => url === 'api/v1/play/plex:pending')).toBe(false);
+    expect(DaysideAPI.mock.calls.some(([url]) => url === 'api/v1/play/plex:pending')).toBe(false);
     expect(ref.current.getNowPlaying()).toMatchObject({ item: null, stopped: true });
   });
 

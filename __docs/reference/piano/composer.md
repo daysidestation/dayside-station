@@ -104,7 +104,7 @@ evidence. Design accordingly:
 - **P0 gate — measured honestly (§14):** on a **> 30-minute-old page** under
   the documented throttle, at continuous-entry cadence, the gate metric is
   *felt feedback* — pending note visible < 100 ms after keypress, engraved
-  settle < 1 s after idle. `daylight-device piano fps` on the live (unreloaded) page is the instrument.
+  settle < 1 s after idle. `dayside-device piano fps` on the live (unreloaded) page is the instrument.
   If the aged-page engrave is catastrophic (> ~2 s), the fallback is
   coarser engrave cadence (engrave on line-exit or explicit pause), not a
   different architecture.

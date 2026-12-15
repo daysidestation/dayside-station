@@ -142,7 +142,7 @@ for (const action of ['Play', 'Queue']) test(`Admin keeps the selected screen pr
   await page.route(url => decodeURIComponent(url.pathname) === '/api/v1/play/plex:42', route => route.fulfill({ json: song }));
   const queue = Promise.withResolvers();
   if (action === 'Queue') {
-    await page.addInitScript(() => localStorage.setItem('daylight.adminPreview.screenId', 'portal'));
+    await page.addInitScript(() => localStorage.setItem('dayside.adminPreview.screenId', 'portal'));
     await page.route(url => decodeURIComponent(url.pathname) === '/api/v1/queue/plex:42', async route => {
       await queue.promise;
       return route.fulfill({ json: { items: [song, secondQueueSong] } });

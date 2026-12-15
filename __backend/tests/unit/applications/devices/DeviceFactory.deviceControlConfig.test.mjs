@@ -26,7 +26,7 @@ describe('DeviceFactory.#buildDeviceControl config plumbing', () => {
       httpClient: null,
       wsBus: null,
       remoteExec: null,
-      daylightHost: 'https://example.test',
+      daysideHost: 'https://example.test',
       // The concrete adapter is injected the way bootstrap.mjs wires it.
       factories: {
         deviceControl: (adapterConfig, deps) => new HomeAssistantDeviceAdapter(adapterConfig, deps),

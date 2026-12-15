@@ -3,7 +3,7 @@
  * Every call resolves to { ok: true, value } or { ok: false, code, message,
  * status } so screens branch on a shape, never on a thrown error.
  */
-import { DaylightAPI } from '@/lib/api.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
 import getLogger from '@/lib/logging/Logger.js';
 
 let _logger;
@@ -12,7 +12,7 @@ const BASE = 'api/v1/economy/market';
 
 async function call(path, data, method = 'GET') {
   try {
-    const value = await DaylightAPI(`${BASE}/${path}`, data || {}, method);
+    const value = await DaysideAPI(`${BASE}/${path}`, data || {}, method);
     return { ok: true, value };
   } catch (err) {
     const body = err?.body || {};

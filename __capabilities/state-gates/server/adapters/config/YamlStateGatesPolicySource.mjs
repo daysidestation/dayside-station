@@ -135,7 +135,7 @@ export class YamlStateGatesPolicySource extends IStateGatesPolicySource {
       error.code = 'POLICY_SOURCE_MISSING';
       throw error;
     }
-    if (raw.schema !== 'daylight.state-gates-policy/v1') {
+    if (raw.schema !== 'dayside.state-gates-policy/v1') {
       const error = new Error('Unsupported gates policy schema');
       error.name = 'ValidationError';
       error.code = 'UNSUPPORTED_POLICY_SCHEMA';

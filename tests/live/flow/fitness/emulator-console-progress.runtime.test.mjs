@@ -21,7 +21,7 @@ test.describe('real console progress integrity with isolated saves', () => {
     await page.getByRole('button', { name: 'Game menu', exact: true }).click();
     await page.waitForFunction(() => EJS_emulator.paused === true);
     return page.evaluate(value => {
-      const m = EJS_emulator.gameManager.Module, ptr = m._daylight_memory_data_v1(2), size = m._daylight_memory_size_v1(2);
+      const m = EJS_emulator.gameManager.Module, ptr = m._dayside_memory_data_v1(2), size = m._dayside_memory_size_v1(2);
       if (!ptr || size < 0x14c9) throw Error('A real Gambatte WRAM region is required');
       m.HEAPU8[ptr + 0x14c5] = value;
       return value;
@@ -29,7 +29,7 @@ test.describe('real console progress integrity with isolated saves', () => {
   }
   async function marker(page) {
     return page.evaluate(() => {
-      const m = EJS_emulator.gameManager.Module, ptr = m._daylight_memory_data_v1(2);
+      const m = EJS_emulator.gameManager.Module, ptr = m._dayside_memory_data_v1(2);
       if (!ptr) throw Error('No native WRAM');
       return m.HEAPU8[ptr + 0x14c5];
     });
@@ -140,7 +140,7 @@ test.describe('real console progress integrity with isolated saves', () => {
     const game = fixture.registerGame(); await open(page, game); await mark(page, 27);
     const previous = await page.evaluate(async () => {
       const gm = EJS_emulator.gameManager, m = gm.Module;
-      const ptr = m._daylight_memory_data_v1(0), size = m._daylight_memory_size_v1(0);
+      const ptr = m._dayside_memory_data_v1(0), size = m._dayside_memory_size_v1(0);
       if (!ptr || !size) throw Error('Real battery RAM is required');
       const changed = m.HEAPU8[ptr + size - 1] ^ 0x5a; m.HEAPU8[ptr + size - 1] = changed;
       gm.getSaveFile(); await new Promise((resolve, reject) => gm.FS.syncfs(false, error => error ? reject(error) : resolve()));
@@ -150,7 +150,7 @@ test.describe('real console progress integrity with isolated saves', () => {
     await expect(page.getByRole('button', { name: 'Open game', exact: true })).toBeVisible();
     const fresh = fixture.registerGame(); await open(page, fresh);
     const current = await page.evaluate(() => {
-      const gm = EJS_emulator.gameManager, m = gm.Module, ptr = m._daylight_memory_data_v1(0), size = m._daylight_memory_size_v1(0);
+      const gm = EJS_emulator.gameManager, m = gm.Module, ptr = m._dayside_memory_data_v1(0), size = m._dayside_memory_size_v1(0);
       return { path: gm.getSaveFilePath(), byte: m.HEAPU8[ptr + size - 1], mount: gm.FS.lookupPath('/data/saves').node.mount.mountpoint };
     });
     expect(current.path).not.toBe(previous.path); expect(current.byte).not.toBe(previous.changed);

@@ -3,7 +3,7 @@ import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(() => Promise.resolve({ items: [], audio: null })),
+  DaysideAPI: vi.fn(() => Promise.resolve({ items: [], audio: null })),
 }));
 
 // The held card's props: the test presses its "Lower quality" action.

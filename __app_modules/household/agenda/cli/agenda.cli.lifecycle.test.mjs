@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { runAgendaCli } from './agenda.cli.mjs';
 
-const env = { DAYLIGHT_AGENDA_TOKEN: 'token-1', DAYLIGHT_AGENDA_SERVER: 'http://agenda.invalid' };
+const env = { DAYSIDE_AGENDA_TOKEN: 'token-1', DAYSIDE_AGENDA_SERVER: 'http://agenda.invalid' };
 let calls;
 let out;
 
@@ -61,7 +61,7 @@ describe('agenda series and guests', () => {
     await expect(run(['series', 'delete', '--series', 'midweek'], [])).rejects.toThrow(/Usage/);
     await expect(run(['guests', 'purge', '--name', 'x'], [])).rejects.toThrow(/Invalid CLI option/);
     await expect(runAgendaCli(['guests', 'purge', '--id', 'x'], { fetchImpl: fakeFetch([]), env: {}, stdout }))
-      .rejects.toThrow(/DAYLIGHT_AGENDA_TOKEN/);
+      .rejects.toThrow(/DAYSIDE_AGENDA_TOKEN/);
     expect(calls).toEqual([]);
     const refused = run(['guests', 'purge', '--id', 'visitor'], [
       { etag: '"7"' },

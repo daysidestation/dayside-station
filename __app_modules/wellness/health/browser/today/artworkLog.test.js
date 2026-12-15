@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const api = vi.fn();
 const warn = vi.fn();
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: (...args) => api(...args) }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...args) => api(...args) }));
 vi.mock("../../../../../frontend/src/lib/ui/createAppLogger.js", () => ({ createAppLogger: () => ({ child: () => ({ warn: (...args) => warn(...args) }) }) }));
 
 const { reportArtworkFailure, resetArtworkReports, artworkFailuresPath } = await import("./artworkLog.js");

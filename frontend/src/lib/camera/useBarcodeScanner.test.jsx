@@ -165,7 +165,7 @@ describe('choosing the lens', () => {
   });
 
   it('reopens on the main lens when the browser opened the telephoto', async () => {
-    window.localStorage?.removeItem?.('daylight.barcode.lens');
+    window.localStorage?.removeItem?.('dayside.barcode.lens');
     const stops = [];
     const streamFor = (deviceId) => {
       const track = { stop: vi.fn(), label: deviceId, getSettings: () => ({ deviceId }), getCapabilities: () => ({}) };

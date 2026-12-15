@@ -19,8 +19,8 @@
  *   conversationFor(username)                 -> string | null
  *   admission({ username, inputId, bytes })   -> { allowed, limit?, retryAfterSeconds? }
  *   submit({ conversationId, username, inputId, body, mimeType, recordedAt, deviceId, clientFeatures, wantsFinalReceipt? })
- *       deviceId: the request's `X-Daylight-Device` value (already admitted by deviceAllowed); clientFeatures:
- *       the parsed `X-Daylight-Share-Features`; wantsFinalReceipt: `X-Daylight-Capture-Receipt: 1`
+ *       deviceId: the request's `X-Dayside-Device` value (already admitted by deviceAllowed); clientFeatures:
+ *       the parsed `X-Dayside-Share-Features`; wantsFinalReceipt: `X-Dayside-Capture-Receipt: 1`
  *       -> { kind: 'accepted' | 'duplicate' | 'resumed' | 'empty_transcription'
  *                 | 'unusable_input' | 'daily_limit' | 'unavailable', ... }
  */
@@ -31,7 +31,7 @@ import { sendInternalError } from '#api/utils/internalError.mjs';
 
 const INPUT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 // The input id header, and the name the Journalist voice intake started with.
-const ID_HEADERS = ['X-Daylight-Input-Id', 'X-Daylight-Memo-Id'];
+const ID_HEADERS = ['X-Dayside-Input-Id', 'X-Dayside-Memo-Id'];
 
 /** What each kind of input may be, and how large. */
 export const QUICK_INPUT_KINDS = Object.freeze({
@@ -62,10 +62,10 @@ const DEFAULT_MESSAGES = {
   cross_origin: 'This route does not take requests from other web origins',
   unavailable: 'This input is unavailable on this backend right now',
   user_required: 'The user query parameter is required',
-  device_not_allowed: 'X-Daylight-Device must name a device that is allowed to send this input for this user',
+  device_not_allowed: 'X-Dayside-Device must name a device that is allowed to send this input for this user',
   unknown_user: 'This user has no conversation with this bot',
   authentication_required: 'Authorization must carry a live signed-in session',
-  invalid_input_id: 'X-Daylight-Input-Id is required: 1 to 64 characters of A-Z a-z 0-9 _ -',
+  invalid_input_id: 'X-Dayside-Input-Id is required: 1 to 64 characters of A-Z a-z 0-9 _ -',
   too_large: 'The body is over the size limit',
   daily_limit: 'The daily quick-input allowance for this user is used up',
   empty_body: 'The body is empty',
@@ -130,7 +130,7 @@ export function isQuickInputRequest(req, kind) {
   const type = bareType(req.get('Content-Type'));
   // A JSON or form body is the earlier shape, whatever else the request carries.
   if (type === 'application/json' || type === 'application/x-www-form-urlencoded') return false;
-  if (req.get('X-Daylight-Device') !== undefined) return true;
+  if (req.get('X-Dayside-Device') !== undefined) return true;
   if (ID_HEADERS.some((name) => req.get(name) !== undefined)) return true;
   return QUICK_INPUT_KINDS[kind].types.includes(type);
 }
@@ -251,7 +251,7 @@ export function quickInputRoute(endpoint, options = {}) {
     req.quickInput = { username };
 
     // Read from the header itself: a User-Agent is not a device identity.
-    const deviceId = session ? 'session' : String(req.get('X-Daylight-Device') || '').trim();
+    const deviceId = session ? 'session' : String(req.get('X-Dayside-Device') || '').trim();
     if (!session && (!deviceId || !endpoint.deviceAllowed(deviceId, username))) {
       return refuse(req, res, 403, 'device_not_allowed');
     }
@@ -267,7 +267,7 @@ export function quickInputRoute(endpoint, options = {}) {
     const declared = Number(req.get('Content-Length'));
     const declaredBytes = Number.isFinite(declared) && declared > 0 ? declared : 0;
     // Passed on as the number sent; the intake decides whether to believe it.
-    const recordedHeader = req.get('X-Daylight-Recorded-At');
+    const recordedHeader = req.get('X-Dayside-Recorded-At');
     const recordedAt = recordedHeader === undefined || recordedHeader === '' ? null : Number(recordedHeader);
     req.quickInput = { username, deviceId, conversationId, inputId, mimeType, recordedAt, startedAt: Date.now() };
 
@@ -304,11 +304,11 @@ export function quickInputRoute(endpoint, options = {}) {
     const bytes = body.length;
     log('info', 'received', input, { deviceId, mimeType, bytes, recordedAt });
 
-    const wantsFinalReceipt = req.get?.('X-Daylight-Capture-Receipt') === '1';
+    const wantsFinalReceipt = req.get?.('X-Dayside-Capture-Receipt') === '1';
     let result;
     try {
       result = await endpoint.submit({ conversationId, username, inputId, body, mimeType, recordedAt, deviceId,
-        clientFeatures: parseClientFeatures(req.get?.('X-Daylight-Share-Features')),
+        clientFeatures: parseClientFeatures(req.get?.('X-Dayside-Share-Features')),
         ...(wantsFinalReceipt && { wantsFinalReceipt }) });
     } catch {
       log('error', 'failed', input, {

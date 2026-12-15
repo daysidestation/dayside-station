@@ -26,13 +26,13 @@ it('transports viewer, protocol, notices and privacy through real registered lis
  expect(await gateway.resolveSiblings(address)).toBeNull();
  const browse=new ListBrowseService({contentCatalog:gateway,contentIdResolver:{resolve:id=>gateway.resolve(id)}});
  const app=express(); app.use((req,res,next)=>{req.user={sub:'u',householdId:'h'};next()}); app.use('/list',createListRouter({listBrowse:browse,viewerForRequest:req=>({householdId:req.user.householdId,participant_id:req.user.sub})}));
- const supported=await request(app).get('/list/agenda/s/current').set('X-Daylight-Participant-Launch-Version','1');
+ const supported=await request(app).get('/list/agenda/s/current').set('X-Dayside-Participant-Launch-Version','1');
  expect(supported.status).toBe(200); expect(supported.body.revision).toBe(1);
  expect(supported.body.notice).toBeUndefined();
  expect(supported.body.items).toHaveLength(1); // a published week lists only its activities
- expect(supported.headers['cache-control']).toBe('private, no-store'); expect(supported.headers.vary).toMatch(/X-Daylight-Participant-Launch-Version/i);
+ expect(supported.headers['cache-control']).toBe('private, no-store'); expect(supported.headers.vary).toMatch(/X-Dayside-Participant-Launch-Version/i);
  const legacy=await request(app).get('/list/agenda/s/current');
- const unsupported=await request(app).get('/list/agenda/s/current').set('X-Daylight-Participant-Launch-Version','01');
+ const unsupported=await request(app).get('/list/agenda/s/current').set('X-Dayside-Participant-Launch-Version','01');
  for (const response of [supported,legacy,unsupported]) {
    expect(response.status).toBe(200);
    // A weekly plan (retired) is no launch source: every device plays the activity as a plain open.
@@ -80,9 +80,9 @@ it('transports launch references of a written list through the real list path, w
  const gateway=new RegistryContentCatalogGateway({registry});
  const browse=new ListBrowseService({contentCatalog:gateway,contentIdResolver:{resolve:id=>gateway.resolve(id)}});
  const app=express(); app.use((req,res,next)=>{req.user={sub:'u',householdId:'h'};next()}); app.use('/list',createListRouter({listBrowse:browse,viewerForRequest:req=>({householdId:req.user.householdId,participant_id:req.user.sub})}));
- const supported=await request(app).get('/list/agenda/s').set('X-Daylight-Participant-Launch-Version','1');
+ const supported=await request(app).get('/list/agenda/s').set('X-Dayside-Participant-Launch-Version','1');
  const legacy=await request(app).get('/list/agenda/s');
- const unsupported=await request(app).get('/list/agenda/s').set('X-Daylight-Participant-Launch-Version','01');
+ const unsupported=await request(app).get('/list/agenda/s').set('X-Dayside-Participant-Launch-Version','01');
  for (const response of [supported,legacy,unsupported]) {
    expect(response.status).toBe(200);
    // One launch path, with no setup written for the row: every device gets the reference.
@@ -92,7 +92,7 @@ it('transports launch references of a written list through the real list path, w
  }
  expect(supported.headers['cache-control']).toBe('private, no-store');
  targetUnavailable=true;
- const unavailable=await request(app).get('/list/agenda/s').set('X-Daylight-Participant-Launch-Version','1');
+ const unavailable=await request(app).get('/list/agenda/s').set('X-Dayside-Participant-Launch-Version','1');
  expect(unavailable.body.items[0].participantLaunches).toBeUndefined();
  expect(unavailable.body.items[0].disabled).toBeUndefined();
  expect(unavailable.body.items[0].open).toEqual({app:'game'});

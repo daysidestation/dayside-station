@@ -77,7 +77,7 @@ describe('GeoPulseLocationStore.ingest', () => {
   it('maps each point to a Home Assistant item with null for every unknown', async () => {
     const post = vi.fn().mockResolvedValue(ok({ saved: 2 }));
     const s = store({ post });
-    const answer = await s.store.ingest({ user: 'member', sourceId: 'daylight-phone', points: [
+    const answer = await s.store.ingest({ user: 'member', sourceId: 'dayside-phone', points: [
       point(1), point(2, { accuracyM: 12, altitudeM: 0, speedMps: 13.4, battery: 0.64 }),
     ] });
     expect(answer).toEqual({ kind: 'ok', saved: 2, duplicate: 0, filtered: 0 });
@@ -86,7 +86,7 @@ describe('GeoPulseLocationStore.ingest', () => {
     expect(options.headers.Authorization).toBe(`Bearer ${TOKEN}`);
     expect(options).toMatchObject({ timeout: 7000, maxRedirects: 0 });
     expect(items[0]).toEqual({
-      device_id: 'daylight-phone', timestamp: '2026-12-08T17:00:01.000Z',
+      device_id: 'dayside-phone', timestamp: '2026-12-08T17:00:01.000Z',
       location: { latitude: 47.6, longitude: -122.3, accuracy: null, altitude: null, speed: null },
       battery: { level: null },
     });
@@ -98,7 +98,7 @@ describe('GeoPulseLocationStore.ingest', () => {
     const post = vi.fn().mockImplementation(async (_url, items) => ok({ saved: items.length - 1, duplicate: 1 }));
     const s = store({ post });
     const points = Array.from({ length: 1200 }, (_, n) => point(n));
-    expect(await s.store.ingest({ user: 'member', sourceId: 'daylight-phone', points }))
+    expect(await s.store.ingest({ user: 'member', sourceId: 'dayside-phone', points }))
       .toEqual({ kind: 'ok', saved: 1197, duplicate: 3, filtered: 0 });
     expect(post.mock.calls.map(([, items]) => items.length)).toEqual([500, 500, 200]);
   });

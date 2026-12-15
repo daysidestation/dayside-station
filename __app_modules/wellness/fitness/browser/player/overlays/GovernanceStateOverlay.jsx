@@ -1,6 +1,6 @@
 import React, { useMemo, useRef, useEffect } from 'react';
 import PropTypes from 'prop-types';
-import { DaylightMediaPath } from '@/lib/api.mjs';
+import { DaysideMediaPath } from '@/lib/api.mjs';
 import { getLogger } from '@/lib/logging/Logger.js';
 // Direct import: the shared/ barrel drags every widget (recharts, flip-move…)
 // into this overlay and its tests.
@@ -220,7 +220,7 @@ const GovernanceWarningOverlay = React.memo(function GovernanceWarningOverlay({ 
                         const img = event.currentTarget;
                         if (img.dataset.fallback) return;
                         img.dataset.fallback = '1';
-                        img.src = DaylightMediaPath('/static/img/users/user');
+                        img.src = DaysideMediaPath('/static/img/users/user');
                       }}
                     />
                   </div>
@@ -613,7 +613,7 @@ const GovernancePanelOverlay = React.memo(function GovernancePanelOverlay({ disp
                       const img = event.currentTarget;
                       if (img.dataset.fallback) return;
                       img.dataset.fallback = '1';
-                      img.src = DaylightMediaPath('/static/img/users/user');
+                      img.src = DaysideMediaPath('/static/img/users/user');
                     }}
                   />
                 </div>

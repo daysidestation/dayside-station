@@ -17,7 +17,7 @@ vi.mock("../logging/mediaLog.js", () => {
 });
 
 const office = { id: 'office-tv', type: 'linux-pc', name: 'Office Screen', content_control: { provider: 'ws' } };
-const living = { id: 'livingroom-tv', type: 'shield-tv', name: 'Living Room TV', content_control: { provider: 'daylight-android' } };
+const living = { id: 'livingroom-tv', type: 'shield-tv', name: 'Living Room TV', content_control: { provider: 'dayside-android' } };
 const fleet = {
   devices: [office, living], loading: false, error: null, identity: { clientId: 'me', deviceId: 'browser:me' },
   store: { getEntry: () => null, subscribeDevice: () => () => {} },

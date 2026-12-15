@@ -5,7 +5,7 @@
  * server can tell the study-room Portal from other screens running the same
  * browser module. No device id, no header.
  */
-export const DEVICE_HEADER = 'X-Daylight-Device';
+export const DEVICE_HEADER = 'X-Dayside-Device';
 
 let deviceId = null;
 

@@ -1,11 +1,11 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, it, expect, beforeEach } from 'vitest';
 import { getDeviceId, adoptBrowserDeviceId, _resetDeviceIdForTests } from './deviceIdentity.js';
 
 describe('adoptBrowserDeviceId', () => {
   beforeEach(() => {
     localStorage.clear();
-    delete window.__DAYLIGHT_DEVICE_ID;
+    delete window.__DAYSIDE_DEVICE_ID;
     _resetDeviceIdForTests();
   });
 
@@ -24,11 +24,11 @@ describe('adoptBrowserDeviceId', () => {
   });
 
   it('never overrides a named fleet screen, and ignores an empty token', () => {
-    window.__DAYLIGHT_DEVICE_ID = 'office-tv';
+    window.__DAYSIDE_DEVICE_ID = 'office-tv';
     expect(adoptBrowserDeviceId('abc')).toBe(null);
     expect(getDeviceId()).toBe('fleet:office-tv');
     expect(localStorage.getItem('ds_device_id')).toBe(null);
-    delete window.__DAYLIGHT_DEVICE_ID;
+    delete window.__DAYSIDE_DEVICE_ID;
     _resetDeviceIdForTests();
     const before = getDeviceId();
     adoptBrowserDeviceId('');

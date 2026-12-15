@@ -278,8 +278,8 @@ phrase and a total. It exits non-zero on any miss. A phrase may set its own `foo
 capture on another day, which offers the viewed day as a destination.
 
 ```sh
-DAYLIGHT_BASE_PATH=<content-base> node tools/cli/day-instruction-calibrate.mjs
-DAYLIGHT_BASE_PATH=<content-base> node tools/cli/day-instruction-calibrate.mjs --only empty-dump,empty-correct
+DAYSIDE_BASE_PATH=<content-base> node tools/cli/day-instruction-calibrate.mjs
+DAYSIDE_BASE_PATH=<content-base> node tools/cli/day-instruction-calibrate.mjs --only empty-dump,empty-correct
 ```
 
 `--only` runs the named phrases, for trying a wording change cheaply. Only a full run

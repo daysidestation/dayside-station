@@ -1,6 +1,6 @@
-import { DaylightMediaPath } from '@/lib/api.mjs';
+import { DaysideMediaPath } from '@/lib/api.mjs';
 
-export const EQUIPMENT_FALLBACK = DaylightMediaPath('/static/img/equipment/equipment');
+export const EQUIPMENT_FALLBACK = DaysideMediaPath('/static/img/equipment/equipment');
 
 export const AVATAR_BASE = '/api/v1/static/img/users';
 export const FALLBACK_AVATAR = `${AVATAR_BASE}/user`;

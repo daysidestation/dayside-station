@@ -7,8 +7,8 @@ const render = (ui) => renderView(ui, { wrapper: ({ children }) => <MantineProvi
 
 // Show briefly (PLAY.8a/AC1): from any item, for any screen. The press is a
 // plain play with `brief=1` — never an item action, never a Move.
-const DaylightAPI = vi.fn();
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: (...args) => DaylightAPI(...args) }));
+const DaysideAPI = vi.fn();
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...args) => DaysideAPI(...args) }));
 vi.mock("../net/ws.js", () => ({ subscribeTopicKind: () => () => {} }));
 vi.mock("../fleet/useFleetContext.js", () => ({
   useFleetContext: () => ({ devices: [{ id: 'livingroom-tv', name: 'Living Room TV' }] }),
@@ -22,10 +22,10 @@ import { DispatchTargetPicker } from "./DispatchTargetPicker.jsx";
 import { buildDispatchUrl } from "./dispatchUrl.js";
 
 describe('Show briefly on…', () => {
-  beforeEach(() => DaylightAPI.mockReset());
+  beforeEach(() => DaysideAPI.mockReset());
 
   it('sends a brief play to the chosen screen without asking what happens here', async () => {
-    DaylightAPI.mockResolvedValue({ ok: true });
+    DaysideAPI.mockResolvedValue({ ok: true });
     const complete = vi.fn();
     render(
       <DispatchProvider>
@@ -35,8 +35,8 @@ describe('Show briefly on…', () => {
     expect(screen.queryByRole('switch')).toBeNull();
     // A brief show never replaces the screen's programme, so the tap is the send.
     fireEvent.click(screen.getByTestId('picker-device-livingroom-tv'));
-    await waitFor(() => expect(DaylightAPI).toHaveBeenCalledTimes(1));
-    const url = new URL(DaylightAPI.mock.calls[0][0], 'http://x/');
+    await waitFor(() => expect(DaysideAPI).toHaveBeenCalledTimes(1));
+    const url = new URL(DaysideAPI.mock.calls[0][0], 'http://x/');
     expect(url.pathname).toBe('/api/v1/device/livingroom-tv/load');
     expect(url.searchParams.get('play')).toBe('plex:77');
     expect(url.searchParams.get('brief')).toBe('1');

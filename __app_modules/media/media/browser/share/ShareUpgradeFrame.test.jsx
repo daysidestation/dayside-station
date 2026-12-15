@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 let respond = () => ({ status: 404, body: { state: 'gone' } });
 vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({
-  daylightApiResponse: vi.fn(async (path, opts) => {
+  daysideApiResponse: vi.fn(async (path, opts) => {
     const a = respond(String(path), opts);
     return { ok: a.status === 200, status: a.status, headers: { get: () => null }, json: async () => a.body };
   }),
@@ -26,7 +26,7 @@ const { provisionalFrame, fetchProgress, resetShareFramesForTests, SHARE_FRAME_L
 const { getActionBus, resetActionBus } = await import('../../../../../__capabilities/screen-host/browser/input.mjs');
 const { getPlayerSessionRegistry, __resetPlayerSessionRegistryForTests } = await import('../../../../../__capabilities/playback/browser/sessions/playerSessionRegistry.js');
 const { swapShareToFile } = await import('../../../../../frontend/src/composition/screens/session/shareFileSwap.js');
-const { daylightApiResponse } = await import('../../../../../frontend/src/lib/api.mjs');
+const { daysideApiResponse } = await import('../../../../../frontend/src/lib/api.mjs');
 const { ShareUpgradeMark } = await import('./ShareUpgradeFrame.jsx');
 
 const ID = 's000000000001';
@@ -50,7 +50,7 @@ function registerPlayer({ state = 'playing', el = {} } = {}) {
 
 beforeEach(() => {
   events.length = 0;
-  daylightApiResponse.mockClear();
+  daysideApiResponse.mockClear();
   resetShareCeremoniesForTests(); resetPlaylistJobsForTests(); resetFileSwapsForTests(); resetShareFramesForTests();
   resetActionBus(); __resetPlayerSessionRegistryForTests();
   vi.stubGlobal('Image', FakeImage);
@@ -250,11 +250,11 @@ describe('a pause during the fetch', () => {
 
     const { result } = renderHook(() => useShareIntro({ media }));
     await waitFor(() => expect(result.current?.frame?.inset).toBe(true));
-    const before = daylightApiResponse.mock.calls.length;
+    const before = daysideApiResponse.mock.calls.length;
     await act(async () => { await vi.advanceTimersByTimeAsync(SHARE_QUICKSTART_POLL_MS * 3 + 50); });
     // Still asking about the fetch while paused (the backend's fetch is not ours to pause), and only asking:
-    expect(daylightApiResponse.mock.calls.length).toBeGreaterThanOrEqual(before + 3);
-    for (const [path, opts] of daylightApiResponse.mock.calls) {
+    expect(daysideApiResponse.mock.calls.length).toBeGreaterThanOrEqual(before + 3);
+    for (const [path, opts] of daysideApiResponse.mock.calls) {
       expect(path).toBe(`/api/v1/share/jobs/${ID}`);
       expect(opts?.method ?? 'GET').toBe('GET');
     }
@@ -291,7 +291,7 @@ describe('a shared playlist', () => {
     expect(named('share-frame.cleared')[0].data).toMatchObject({ jobId: 's000000000011', reason: 'unmounted' });
 
     const fetched = renderHook(() => useShareIntro(item(2)));
-    await waitFor(() => expect(daylightApiResponse.mock.calls.some(([p]) => p === '/api/v1/share/jobs/s000000000012')).toBe(true));
+    await waitFor(() => expect(daysideApiResponse.mock.calls.some(([p]) => p === '/api/v1/share/jobs/s000000000012')).toBe(true));
     await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
     expect(fetched.result.current).toBeNull();
   });

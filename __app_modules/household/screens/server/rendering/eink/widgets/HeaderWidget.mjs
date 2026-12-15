@@ -24,7 +24,7 @@ export function draw(ctx, box, data, theme) {
   ctx.font = font(56, { bold: true });
   ctx.textBaseline = 'middle';
   const titleY = y + h / 2;
-  ctx.fillText(data?.title || 'DaylightStation', x + 40, titleY);
+  ctx.fillText(data?.title || 'DaysideStation', x + 40, titleY);
 
   // Date (right)
   const dateStr = `${day}, ${month} ${date}`;

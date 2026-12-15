@@ -24,7 +24,7 @@ keep:
   - frontend/public/icon-512.png
   - frontend/public/apple-touch-icon.png
   - _extensions/audio-bridge/app/gradle/wrapper/gradle-wrapper.jar
-  - _extensions/daylight-android/gradle/wrapper/gradle-wrapper.jar
+  - _extensions/dayside-android/gradle/wrapper/gradle-wrapper.jar
   - frontend/src/lib/audio/speex_aec.js
   # Globs (not exact files) on purpose: these two trees are tiny synthetic stubs
   # (1x1 images, 8-byte "mp4" text) whose names are the test's own contract.
@@ -41,7 +41,7 @@ keep:
   - tests/fixtures/jamcorder/Jmx-A00005-Jan-02-2001.mid
   # A saved JamCorder router answer for the midi-bridge parser test (831 bytes, deflate): names,
   # addresses and ids replaced with test values (192.0.2.10, 02-00-00-00-00-0x, "Test Household").
-  - _extensions/daylight-android/capabilities/midi-bridge/payload/src/test/resources/jamcorder-device-state.deflate
+  - _extensions/dayside-android/capabilities/midi-bridge/payload/src/test/resources/jamcorder-device-state.deflate
   # Integration logos for the README's integration gallery: third-party marks, each a 210x198 tile.
   # Provenance per logo in __docs/assets/integrations/SOURCES.md; the Dashboard Icons ones under
   # LICENSE-dashboard-icons.txt (Apache 2.0) beside them. Listed by exact path: a new logo is reviewed.
@@ -134,11 +134,11 @@ largeText:
   # Hand-written, grown past 100 KB (2026-11-28) with the phone build's native
   # audio, Now playing and home screen, and the media app reference doc.
   - __docs/reference/media/media-app.md
-  - _extensions/daylight-android/capabilities/media-service/payload/src/main/java/dev/daylightstation/daylight/cap/mediaservice/MediaServiceCapability.java
-  - _extensions/daylight-android/capabilities/media-service/shell/src/main/java/dev/daylightstation/daylight/cap/mediaservice/shell/BrowseActivity.java
-  - _extensions/daylight-android/capabilities/media-service/shell/src/main/java/dev/daylightstation/daylight/cap/mediaservice/shell/KeepStore.java
-  - _extensions/daylight-android/capabilities/media-service/shell/src/main/java/dev/daylightstation/daylight/cap/mediaservice/shell/NowPlayingActivity.java
-  - _extensions/daylight-android/capabilities/widgets/shell/src/main/java/dev/daylightstation/daylight/cap/widgets/shell/PhoneHomeActivity.java
+  - _extensions/dayside-android/capabilities/media-service/payload/src/main/java/dev/daysidestation/dayside/cap/mediaservice/MediaServiceCapability.java
+  - _extensions/dayside-android/capabilities/media-service/shell/src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/BrowseActivity.java
+  - _extensions/dayside-android/capabilities/media-service/shell/src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/KeepStore.java
+  - _extensions/dayside-android/capabilities/media-service/shell/src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/NowPlayingActivity.java
+  - _extensions/dayside-android/capabilities/widgets/shell/src/main/java/dev/daysidestation/dayside/cap/widgets/shell/PhoneHomeActivity.java
   # Authored, grown past 100 KB (2026-12-10 review): the README's floor plan diagram (an example
   # house drawn by hand; past 100 KB because it embeds eight of the integration logos above),
   # three reference docs, the media-service capability's tests and the piano learning coach policy.
@@ -146,7 +146,7 @@ largeText:
   - __docs/reference/android/README.md
   - __docs/reference/core/content-filter.md
   - __docs/reference/frontend/design-system.md
-  - _extensions/daylight-android/capabilities/media-service/payload/src/test/java/dev/daylightstation/daylight/cap/mediaservice/MediaServiceCapabilityTest.java
+  - _extensions/dayside-android/capabilities/media-service/payload/src/test/java/dev/daysidestation/dayside/cap/mediaservice/MediaServiceCapabilityTest.java
   - shared/music/learnCoach.mjs
 
 # Tracked-but-scheduled-for-removal entries. Closed by task C6: must stay empty

@@ -42,9 +42,9 @@ admin, parent, member and kiosk), and the router checks each caller itself.
 
 A phone request carries three things, checked before the body is used:
 
-1. `X-Daylight-Device: fleet:<device key>`.
+1. `X-Dayside-Device: fleet:<device key>`.
 2. `Authorization: Bearer <device token>`: the phone's inbox token, checked the same
-   way as the phone inbox (household auth `daylight-android`, or the device's
+   way as the phone inbox (household auth `dayside-android`, or the device's
    `content_control.auth_ref`). A rotated token needs no restart.
 3. `?user=<username>`, which must be listed in the device's entry in `devices.yml`:
 
@@ -76,7 +76,7 @@ GET  location/places
 GET  location/*/timeline
 ```
 
-A request to one of them that names a fleet device (`X-Daylight-Device: fleet:<key>`)
+A request to one of them that names a fleet device (`X-Dayside-Device: fleet:<key>`)
 and carries `Authorization: Bearer <token>` is passed to the router, and the router's
 check above decides. Without both headers, and on every other location route (place
 edits, for example), the gate applies as before. The phone inbox routes
@@ -89,7 +89,7 @@ the house.
 ```json
 {
   "batchId": "b-01JF...",
-  "deviceId": "daylight-phone",
+  "deviceId": "dayside-phone",
   "client": { "app": "0.1-phone.310", "profile": "balanced", "activity": "in_vehicle",
               "permissions": { "fine": true, "background": true }, "onHomeWifi": false,
               "queueDepth": 37, "share": null },

@@ -8,7 +8,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import CoinIcon from '@/lib/icons/CoinIcon.jsx';
 import GemIcon from '@/lib/icons/GemIcon.jsx';
-import { DaylightMediaPath } from '@/lib/api.mjs';
+import { DaysideMediaPath } from '@/lib/api.mjs';
 import getLogger from '@/lib/logging/Logger.js';
 // Fitness's own cue element (already unlocked on the garage kiosk); the coin
 // sound itself is School's file on the media mount.
@@ -60,7 +60,7 @@ export default function WorkoutCoinCeremony({ sessionId, learners = [], txnIds =
       <div className="workout-coin-ceremony__cards">
         {learners.map((l) => (
           <div key={l.learnerId} className="workout-coin-ceremony__card">
-            <img className="workout-coin-ceremony__avatar" src={DaylightMediaPath(`/static/img/users/${l.learnerId}`)} alt="" />
+            <img className="workout-coin-ceremony__avatar" src={DaysideMediaPath(`/static/img/users/${l.learnerId}`)} alt="" />
             <div className="workout-coin-ceremony__name">{l.learnerName}</div>
             {l.gained.silver > 0 ? (
               <div className="workout-coin-ceremony__gain">

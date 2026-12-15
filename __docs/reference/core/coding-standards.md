@@ -1,6 +1,6 @@
 # Backend Coding Standards
 
-> Code conventions and standards for the DaylightStation backend. These rules apply across all layers.
+> Code conventions and standards for the DaysideStation backend. These rules apply across all layers.
 
 **Related:** [Backend Architecture](./backend-architecture.md) | [DDD Reference](./layers-of-abstraction/ddd-reference.md)
 

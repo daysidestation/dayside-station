@@ -10,7 +10,7 @@ import { render, act } from '@testing-library/react';
 import { useCommonMediaController } from './useCommonMediaController.js';
 
 vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(() => Promise.resolve({})),
+  DaysideAPI: vi.fn(() => Promise.resolve({})),
 }));
 
 function makeFakeAudio({ duration }) {

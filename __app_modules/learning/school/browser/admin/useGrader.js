@@ -29,7 +29,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-const STORAGE_KEY = 'daylight.school.admin.gradedBy';
+const STORAGE_KEY = 'dayside.school.admin.gradedBy';
 export const ADULT_AGE = 18;
 
 /**

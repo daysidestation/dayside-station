@@ -14,8 +14,8 @@ const starterDataDir = path.join(repoRoot, '__docs/configuration/starter/data');
 
 describe('starter config', () => {
   beforeEach(() => {
-    // The container entrypoint forces DAYLIGHT_ENV=docker.
-    vi.stubEnv('DAYLIGHT_ENV', 'docker');
+    // The container entrypoint forces DAYSIDE_ENV=docker.
+    vi.stubEnv('DAYSIDE_ENV', 'docker');
   });
 
   afterEach(() => {

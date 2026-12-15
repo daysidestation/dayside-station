@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { DaylightMediaPath } from '@/lib/api.mjs';
+import { DaysideMediaPath } from '@/lib/api.mjs';
 import getLogger from '@/lib/logging/Logger.js';
 
 // Stills from inside an episode, for the show screen's rail. The media
@@ -54,7 +54,7 @@ export function indexedPart(metadata) {
 }
 
 async function fetchStills(ratingKey, durationSeconds) {
-  const res = await fetch(DaylightMediaPath(`/api/v1/proxy/plex/library/metadata/${ratingKey}`), { headers: { Accept: 'application/json' } });
+  const res = await fetch(DaysideMediaPath(`/api/v1/proxy/plex/library/metadata/${ratingKey}`), { headers: { Accept: 'application/json' } });
   if (!res.ok) throw new Error(`metadata ${res.status}`);
   const part = indexedPart(await res.json());
   if (!part) return null;

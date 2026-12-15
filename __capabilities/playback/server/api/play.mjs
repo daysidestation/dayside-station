@@ -28,7 +28,7 @@ const scopeParam = (raw) => (typeof raw === 'string' && raw !== '' && raw.length
 
 /**
  * What the client reported about where it plays, for playback risk memory:
- * `?display=` (the screen / device id; else the X-Daylight-Device header the
+ * `?display=` (the screen / device id; else the X-Dayside-Device header the
  * deviceResolver stamped, never its User-Agent fallback) and `?client=` (a
  * browser-family profile string). Optional and never a reason to fail a play:
  * a missing or malformed value reads as null.
@@ -114,7 +114,7 @@ export function createPlayRouter(config) {
       // a surface, so it is threaded here rather than left on the request.
       //
       // The spot device keys this screen's own spot (per-screen progress). An
-      // explicit body `deviceId` wins; otherwise the X-Daylight-Device header,
+      // explicit body `deviceId` wins; otherwise the X-Dayside-Device header,
       // but only when the client really sent one — the User-Agent fallback is
       // not an identity. The use case validates the shape.
       const spotDeviceId = (typeof req.body.deviceId === 'string' && req.body.deviceId)

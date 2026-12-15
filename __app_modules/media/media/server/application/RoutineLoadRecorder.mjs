@@ -10,7 +10,7 @@
  *   2. a Home Assistant caller (User-Agent `HomeAssistant/...`): a routine,
  *      named by matching screen + query against the routine catalog
  *      ("Kitchen Button 4: Slow TV"), else "Home Assistant".
- *   3. an `X-Daylight-Device` header (`browser:` / `fleet:`): a person sending
+ *   3. an `X-Dayside-Device` header (`browser:` / `fleet:`): a person sending
  *      from that screen.
  *   Otherwise unknown — recorded as nothing.
  *

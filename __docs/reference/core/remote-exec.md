@@ -25,10 +25,10 @@ The adapter runs `ssh … <user>@<host> "echo <base64 command> | base64 -d | bas
 the key is restricted to one forced command:
 
 ```
-restrict,from="172.16.0.0/12",command="$HOME/bin/daylight-office-audio.sh" ssh-ed25519 AAAA… daylight-office-audio
+restrict,from="172.16.0.0/12",command="$HOME/bin/dayside-office-audio.sh" ssh-ed25519 AAAA… dayside-office-audio
 ```
 
-`daylight-office-audio.sh` accepts only that shape, decodes the command and runs it only when it
+`dayside-office-audio.sh` accepts only that shape, decodes the command and runs it only when it
 is one of the device's own commands: `amixer set Master <0-100>%`, `amixer set Master mute|unmute`,
 `pactl set-default-sink <name>`, with `XDG_RUNTIME_DIR` set to the user's runtime dir so amixer
 reaches the PipeWire/PulseAudio session. Anything else (a shell, another command, no command) is

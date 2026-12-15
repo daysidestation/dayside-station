@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const apiMock = vi.fn();
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: (...args) => apiMock(...args) }));
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...args) => apiMock(...args) }));
 vi.mock("../logging/mediaLog.js", () => ({ default: { browsePrefetched: vi.fn() } }));
 
 import { prefetchBrowse, resetBrowsePrefetch } from "./prefetchBrowse.js";

@@ -1,4 +1,4 @@
-import { daylightApiResponse } from '../../../../frontend/src/lib/api.mjs';
+import { daysideApiResponse } from '../../../../frontend/src/lib/api.mjs';
 // useAutoResolve.js — row-level auto-resolve for freeform content values.
 // Ported from the inline row combobox's commitFreeformText (ListsItemRow.jsx,
 // Phase 0 behavior): when a committed value is freeform text (not a content
@@ -77,7 +77,7 @@ export function useAutoResolve({ value, onChange } = {}) {
     setPending(true);
     log.info('search.auto_resolve.start', { query: freeformText, trigger, timeoutMs: AUTO_RESOLVE_TIMEOUT_MS });
 
-    daylightApiResponse(
+    daysideApiResponse(
       `/api/v1/content/query/search?text=${encodeURIComponent(freeformText)}&take=1&tier=1`,
       { signal: controller.signal }
     )

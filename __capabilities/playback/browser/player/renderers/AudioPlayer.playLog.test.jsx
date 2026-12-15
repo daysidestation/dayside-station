@@ -3,13 +3,13 @@ import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AudioPlayer } from './AudioPlayer.jsx';
 import { useCommonMediaController } from '../hooks/useCommonMediaController.js';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 
-vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: vi.fn().mockResolvedValue({}) }));
+vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn().mockResolvedValue({}) }));
 
 beforeEach(() => {
   vi.useFakeTimers();
-  DaylightAPI.mockClear();
+  DaysideAPI.mockClear();
   useCommonMediaController.__appliedStartByKey = Object.create(null);
   useCommonMediaController.__lastPosByKey = Object.create(null);
   useCommonMediaController.__lastSeekByKey = Object.create(null);
@@ -46,7 +46,7 @@ const tick = (node, seconds) => act(() => {
   node.currentTime = seconds;
   node.dispatchEvent(new Event('timeupdate'));
 });
-const playLogs = () => DaylightAPI.mock.calls.filter(([path]) => path === 'api/v1/play/log').map(([, body]) => body);
+const playLogs = () => DaysideAPI.mock.calls.filter(([path]) => path === 'api/v1/play/log').map(([, body]) => body);
 
 describe('a Plex track reported from the shared AudioPlayer', () => {
   it('names its own source, so the server can look the track up', () => {

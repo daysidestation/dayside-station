@@ -1,7 +1,7 @@
 import { pianoToolResponse } from './pianoPageTools.js';
 
 /**
- * The tablet's Bluetooth, through the piano page tools of the DaylightStation
+ * The tablet's Bluetooth, through the piano page tools of the DaysideStation
  * Android app (`bluetoothState`, `bluetoothCommand`). An accepted command must be
  * verified by a later state read.
  */

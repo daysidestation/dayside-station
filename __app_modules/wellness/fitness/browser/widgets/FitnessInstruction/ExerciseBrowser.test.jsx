@@ -138,16 +138,16 @@ const apiHandler = vi.fn(async (path) => {
 });
 
 vi.mock('@/lib/api.mjs', () => ({
-  DaylightAPI: (path) => apiHandler(path),
-  DaylightAPIText: async () => '',
-  DaylightMediaPath: (p) => `https://kiosk.test/${String(p).replace(/^\/|\/$/g, '')}`,
-  DaylightImagePath: (k) => `https://kiosk.test/api/v1/static/img/${k}`,
-  DaylightStatusCheck: async () => 200,
-  DaylightHostPath: () => 'https://kiosk.test',
+  DaysideAPI: (path) => apiHandler(path),
+  DaysideAPIText: async () => '',
+  DaysideMediaPath: (p) => `https://kiosk.test/${String(p).replace(/^\/|\/$/g, '')}`,
+  DaysideImagePath: (k) => `https://kiosk.test/api/v1/static/img/${k}`,
+  DaysideStatusCheck: async () => 200,
+  DaysideHostPath: () => 'https://kiosk.test',
   ContentDisplayUrl: () => '',
   normalizeImageUrl: (u) => u,
-  DaylightWebsocketSubscribe: () => () => {},
-  DaylightWebsocketUnsubscribe: () => () => {}
+  DaysideWebsocketSubscribe: () => () => {},
+  DaysideWebsocketUnsubscribe: () => () => {}
 }));
 
 // ── Controllable IntersectionObserver ────────────────────────────────────────
@@ -554,7 +554,7 @@ describe('ExerciseBrowser — 1,296 GIFs', () => {
     expect(view.container.querySelectorAll('.exercise-browser__thumb-placeholder')).toHaveLength(PAGE_SIZE);
   });
 
-  it('loads exactly the card that scrolled in, through DaylightMediaPath', async () => {
+  it('loads exactly the card that scrolled in, through DaysideMediaPath', async () => {
     const view = await mountBrowser();
     setIntersecting(thumbOf(view.getByTestId('exercise-card-exercise-7')), true);
 

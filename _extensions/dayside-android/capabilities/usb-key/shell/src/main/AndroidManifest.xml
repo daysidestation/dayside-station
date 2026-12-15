@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- A device with no USB host mode still installs the app; it never sees a key. -->
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
+
+    <application>
+        <!-- Exported: Android's USB dispatch starts it. It reads the device's facts and hands
+             them to the payload, which decides. No window of its own: translucent, touches pass
+             through, out of Recents. Being started this way also gives the app access to that
+             device until it is removed, which a later challenge to the key needs. -->
+        <activity
+            android:name="dev.daysidestation.dayside.cap.usbkey.shell.UsbKeyActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:launchMode="singleTop"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:lockTaskMode="if_whitelisted">
+            <intent-filter>
+                <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
+                android:resource="@xml/dayside_usb_key" />
+        </activity>
+    </application>
+</manifest>

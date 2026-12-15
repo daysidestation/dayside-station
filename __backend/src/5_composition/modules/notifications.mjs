@@ -80,7 +80,7 @@ export function bootstrapNotifications(deps = {}) {
     checkDeviceToken, deviceOwner, deviceProofs, loadCurrent, timezone,
   } = deps;
 
-  // Push: the DaylightStation Android app when one of the recipient's devices is
+  // Push: the DaysideStation Android app when one of the recipient's devices is
   // connected (push.hello on the bus) and acks, else the HA companion app.
   const base = typeof publicBaseUrl === 'string' ? publicBaseUrl.replace(/\/+$/, '') : '';
   const publicUrl = base ? (path) => `${base}${path}` : null;

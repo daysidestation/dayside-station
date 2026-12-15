@@ -30,11 +30,11 @@ const rotateIndex = argv.indexOf('--rotate-credential');
 const rotateCredential = rotateIndex >= 0;
 if (rotateCredential) consumed.add(rotateIndex);
 const rest = argv.filter((_, index) => !consumed.has(index));
-const src = rest[0] || process.env.DAYLIGHT_PRESSURE_MATS_CONFIG;
+const src = rest[0] || process.env.DAYSIDE_PRESSURE_MATS_CONFIG;
 const id = rest[1] || '';
 
 if (!src) {
-  console.error('ERROR: pass pressure-mats config.yml or set DAYLIGHT_PRESSURE_MATS_CONFIG.');
+  console.error('ERROR: pass pressure-mats config.yml or set DAYSIDE_PRESSURE_MATS_CONFIG.');
   process.exit(1);
 }
 
@@ -110,7 +110,7 @@ try {
   console.log(`[ota] uploading ${matId} -> ${host}:3232 (authenticated${via ? ` via ${via}` : ''})`);
   if (via) {
     const safeId = matId.replace(/[^a-zA-Z0-9_-]/g, '-');
-    const remoteDir = `/tmp/daylight-pressure-mat-ota-${safeId}`;
+    const remoteDir = `/tmp/dayside-pressure-mat-ota-${safeId}`;
     remoteFiles = [
       `${remoteDir}/espota.py`,
       `${remoteDir}/espota-stdin.py`,

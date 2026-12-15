@@ -198,15 +198,15 @@ test('static composition resolves semantic clip and state names to reviewed firs
   assert.equal(resolveCatalogFrame(catalog, 'hero#idle').frameId, 'idle.down');
 });
 
-const gamingRoot = process.env.DAYLIGHT_GAMING_ROOT
-  ?? (process.env.DAYLIGHT_BASE_PATH
-    ? path.join(process.env.DAYLIGHT_BASE_PATH, 'media', 'games', '_common')
+const gamingRoot = process.env.DAYSIDE_GAMING_ROOT
+  ?? (process.env.DAYSIDE_BASE_PATH
+    ? path.join(process.env.DAYSIDE_BASE_PATH, 'media', 'games', '_common')
     : null);
 const showcaseRoot = gamingRoot ? path.join(gamingRoot, 'catalog', 'showcase-v2') : null;
 const hasMountedShowcase = Boolean(showcaseRoot && fs.existsSync(path.join(showcaseRoot, 'catalog.yml')));
 const mountedSkip = hasMountedShowcase
   ? false
-  : 'set DAYLIGHT_BASE_PATH or DAYLIGHT_GAMING_ROOT to run mounted showcase integration tests';
+  : 'set DAYSIDE_BASE_PATH or DAYSIDE_GAMING_ROOT to run mounted showcase integration tests';
 
 function loadMountedCatalog() {
   return YAML.parse(fs.readFileSync(path.join(showcaseRoot, 'catalog.yml'), 'utf8'));

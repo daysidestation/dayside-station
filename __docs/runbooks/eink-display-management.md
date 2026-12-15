@@ -9,7 +9,7 @@
 
 ## Overview
 
-An e-ink panel is a **dumb LAN client of DaylightStation**. It has no UI logic of its
+An e-ink panel is a **dumb LAN client of DaysideStation**. It has no UI logic of its
 own: it wakes (on a button or a timer), asks the backend "what should I show?", draws the
 PNG we return, and goes back to deep sleep. **All layout, data, and theming live on the
 server** — keyed by panel `id`, read from `data/household/screens/<id>.yml`, rendered by
@@ -346,7 +346,7 @@ cd /opt/Code/DaylightStation
 sudo docker build -f tools/docker/Dockerfile -t kckern/daylight-station:latest \
   --build-arg BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
   --build-arg COMMIT_HASH="$(git rev-parse --short HEAD)" .
-sudo docker stop daylight-station && sudo docker rm daylight-station && sudo deploy-daylight
+sudo docker stop daylight-station && sudo docker rm daylight-station && sudo deploy-dayside
 ```
 
 ---
@@ -387,7 +387,7 @@ sudo docker logs daylight-station 2>&1 | grep '"module":"eink"' | tail -10
 
 | Symptom | Cause | Fix |
 |---------|-------|-----|
-| Weather (any data widget) shows "No weather data" / empty | The self-fetch base URL for panel data sources is unreachable, so `DataResolver` fetches fail and are silently swallowed (`Promise.allSettled`). Widgets that need no fetch (header, placeholder) render fine, masking it. | The base URL is injected from household config — `devices.yml` → `daylightHostInternal` (e.g. `http://daylight-station:3111`), with `daylightHost` as fallback (resolved in `app.mjs`, the same source MediaBundle uses). If data widgets are blank, confirm `daylightHostInternal` is set and resolvable from inside the container. **(Was previously broken by a hardcoded `localhost:3112` in `app.mjs` — fixed 2026-06-18.)** |
+| Weather (any data widget) shows "No weather data" / empty | The self-fetch base URL for panel data sources is unreachable, so `DataResolver` fetches fail and are silently swallowed (`Promise.allSettled`). Widgets that need no fetch (header, placeholder) render fine, masking it. | The base URL is injected from household config — `devices.yml` → `daysideHostInternal` (e.g. `http://daylight-station:3111`), with `daysideHost` as fallback (resolved in `app.mjs`, the same source MediaBundle uses). If data widgets are blank, confirm `daysideHostInternal` is set and resolvable from inside the container. **(Was previously broken by a hardcoded `localhost:3112` in `app.mjs` — fixed 2026-06-18.)** |
 | Config edit didn't show on the panel | Panel only re-evaluates on wake (button press, or the `refresh` schedule/`interval` cadence — 15 min in active hours, 4 h overnight by default) | Press any button to force a `/config` poll; or shorten the `refresh` window |
 | Panel woke but the image didn't change | `/config`'s `image_hash` matched the cached one, so the panel skipped `/panel` by design (no pixel-affecting input changed) | Expected. To force a redraw of identical content, bump `RENDERER_VERSION` (`__backend/src/1_rendering/eink/index.mjs`) and redeploy |
 | All panels reset to page 1 after a deploy | View index is in-memory (`#viewIndex`), wiped on backend restart | Expected — ephemeral by design |

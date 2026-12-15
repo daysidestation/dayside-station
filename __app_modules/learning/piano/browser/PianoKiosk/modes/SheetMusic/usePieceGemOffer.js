@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { DaylightAPI } from '../../../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../../../frontend/src/lib/api.mjs';
 import getLogger from '../../../../../../../frontend/src/lib/logging/Logger.js';
 import { pieceGemOffered } from './passageRail.js';
 
@@ -16,7 +16,7 @@ export default function usePieceGemOffer({ userId, enabled }) {
   useEffect(() => {
     if (!enabled || !userId || userId === 'guest' || offer.userId === userId) return undefined;
     let live = true;
-    DaylightAPI('api/v1/earnings/gems').then((board) => {
+    DaysideAPI('api/v1/earnings/gems').then((board) => {
       if (!live) return;
       const offered = pieceGemOffered(board, userId);
       logger().info('piano.learn.gem-offer', { userId, offered, mode: board?.mode ?? null });

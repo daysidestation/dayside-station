@@ -19,7 +19,7 @@ function logger() {
   return _logger;
 }
 
-export const SESSION_STORAGE_PREFIX = 'daylight.screen-session.v2:';
+export const SESSION_STORAGE_PREFIX = 'dayside.screen-session.v2:';
 export const SESSION_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 export const POWER_RESTORE_DELAY_MS = 2_500;
 const RESTORABLE_STATES = new Set(['playing', 'paused', 'buffering', 'loading', 'stalled']);

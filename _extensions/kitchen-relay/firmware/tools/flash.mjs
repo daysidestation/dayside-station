@@ -4,7 +4,7 @@
 //
 // Usage:
 //   node tools/flash.mjs <path-to>/config/scales.yml [scale-id] [--port /dev/cu.xxx]
-//   DAYLIGHT_SCALES_CONFIG=<path> node tools/flash.mjs [scale-id] [--port ...]
+//   DAYSIDE_SCALES_CONFIG=<path> node tools/flash.mjs [scale-id] [--port ...]
 //   node tools/flash.mjs <path-to>/scales.yml [scale-id] --ota [--port <ip>]
 //
 // USB: port autodetects the first /dev/cu.usbserial-* (FTDI) if --port omitted.
@@ -32,10 +32,10 @@ let port = portIdx !== -1 ? argv[portIdx + 1] : null;
 // --port) then ran `gen-config.mjs <scale-id>` with the id in the path slot and
 // died on ENOENT. Fixed 2026-08-12, first time the documented path was run.
 const rest = portIdx === -1 ? argv : argv.filter((_, i) => i !== portIdx && i !== portIdx + 1);
-const src = rest[0] || process.env.DAYLIGHT_SCALES_CONFIG;
+const src = rest[0] || process.env.DAYSIDE_SCALES_CONFIG;
 const scaleId = rest[1] || '';
 
-if (!src) { console.error('ERROR: pass scales.yml path or set DAYLIGHT_SCALES_CONFIG.'); process.exit(1); }
+if (!src) { console.error('ERROR: pass scales.yml path or set DAYSIDE_SCALES_CONFIG.'); process.exit(1); }
 
 let otaPassword = '';
 if (ota) {

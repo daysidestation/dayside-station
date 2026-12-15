@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 
@@ -23,7 +23,7 @@ const TAKE = [
 let calls;
 function installApp({ seq = true } = {}) {
   calls = [];
-  window.daylight = {
+  window.dayside = {
     piano: {
       subscribe: () => () => {},
       send: () => true,
@@ -55,7 +55,7 @@ describe('useStudioPlayback', () => {
   });
   afterEach(() => {
     vi.useRealTimers();
-    delete window.daylight;
+    delete window.dayside;
   });
 
   it('loads the take into the app and plays it there', () => {

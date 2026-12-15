@@ -21,8 +21,8 @@ def uri(rel):
 
 MARK = uri("logo-sun-earth-constructed-D.svg")
 SHEET = uri("logo-construction-sheet-D.svg")
-MASK = uri("android/ic_stat_daylight.svg")
-DENS = [(n, px, uri(f"android/res/drawable-{n}/ic_stat_daylight.png"))
+MASK = uri("android/ic_stat_dayside.svg")
+DENS = [(n, px, uri(f"android/res/drawable-{n}/ic_stat_dayside.png"))
         for n, px in (("mdpi", 24), ("hdpi", 36), ("xhdpi", 48), ("xxhdpi", 72), ("xxxhdpi", 96))]
 
 
@@ -112,7 +112,7 @@ code{{background:#e9e4d8;padding:1px 5px;border-radius:3px}}
 <div class="row" style="margin-top:8px">
 {"".join(tint_tile(src, px, "#000000", "#ffffff", f"{n} {px}px") for n, px, src in DENS)}
 </div>
-<p class="lead" style="margin-top:12px">Files: <code>android/ic_stat_daylight.svg</code> and <code>android/res/drawable-*/ic_stat_daylight.png</code>.</p>
+<p class="lead" style="margin-top:12px">Files: <code>android/ic_stat_dayside.svg</code> and <code>android/res/drawable-*/ic_stat_dayside.png</code>.</p>
 </main></body></html>"""
 
 open(os.path.join(ROOT, "logo-construction.html"), "w").write(html)

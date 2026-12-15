@@ -7,13 +7,13 @@ import request from 'supertest';
 import { createMediaHouseRouter } from "./mediaHouse.mjs";
 
 describe('suggestions API', () => {
-  it('passes ?deviceId=, else the X-Daylight-Device header, and returns the rows', async () => {
+  it('passes ?deviceId=, else the X-Dayside-Device header, and returns the rows', async () => {
     const suggestions = { suggest: vi.fn(async ({ deviceId }) => ({ deviceId, generatedAt: 't', rows: [], empty: true })) };
     const app = express();
     app.use('/api/v1/media', createMediaHouseRouter({ suggestions }));
     const byQuery = await request(app).get('/api/v1/media/suggestions?deviceId=fleet:livingroom-tv');
     expect(byQuery.body).toEqual({ deviceId: 'fleet:livingroom-tv', generatedAt: 't', rows: [], empty: true });
-    await request(app).get('/api/v1/media/suggestions').set('X-Daylight-Device', 'browser:abc');
+    await request(app).get('/api/v1/media/suggestions').set('X-Dayside-Device', 'browser:abc');
     expect(suggestions.suggest).toHaveBeenLastCalledWith({ householdId: undefined, deviceId: 'browser:abc' });
     await request(app).get('/api/v1/media/suggestions?household=h2');
     expect(suggestions.suggest).toHaveBeenLastCalledWith({ householdId: 'h2', deviceId: null });
@@ -27,7 +27,7 @@ describe('suggestions API', () => {
       expect(res.status).toBe(400);
       expect(res.body.code).toBe('INVALID_SCREEN_ID');
     }
-    const header = await request(app).get('/api/v1/media/suggestions').set('X-Daylight-Device', 'ua:Mozilla');
+    const header = await request(app).get('/api/v1/media/suggestions').set('X-Dayside-Device', 'ua:Mozilla');
     expect(header.status).toBe(400);
     expect(suggestions.suggest).not.toHaveBeenCalled();
   });

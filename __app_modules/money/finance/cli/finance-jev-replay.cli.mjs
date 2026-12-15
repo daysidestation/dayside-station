@@ -128,7 +128,7 @@ function readDescriptions(file) {
 /** The real runtime: config, a read-only view of the finance store, and a Jev gateway factory. */
 async function loadRealRuntime() {
   const { default: dotenv } = await import('dotenv');
-  // _bootstrap reads DAYLIGHT_BASE_PATH but never loads .env; existing env wins.
+  // _bootstrap reads DAYSIDE_BASE_PATH but never loads .env; existing env wins.
   dotenv.config({ path: path.join(path.dirname(fileURLToPath(import.meta.url)), "../../../../.env"), quiet: true });
   const [{ getConfigService }, { YamlFinanceDatastore }, { JevAdapter }, { default: axios }, { createCliAiUsageLedger, cliUsageTags }] = await Promise.all([
     import("../../../../tools/cli/_bootstrap.mjs"),

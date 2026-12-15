@@ -16,7 +16,7 @@ How barcodes flow from physical scan to action. Covers the full path from USB sc
 USB Scanner
        │  evdev grab + keystroke assembly
        ▼
-MQTT: daylight/scanner/barcode
+MQTT: dayside/scanner/barcode
        │  { barcode, timestamp, device }
        ▼
 ┌──────────────────────────────────┐
@@ -50,13 +50,13 @@ Barcodes reach the backend through three paths:
 
 | Channel | Entry Point | Event Type |
 |---------|-------------|------------|
-| MQTT (scanner) | `MQTTSensorAdapter` subscribes to `daylight/scanner/barcode` | Sensor message |
+| MQTT (scanner) | `MQTTSensorAdapter` subscribes to `dayside/scanner/barcode` | Sensor message |
 | Telegram | User texts a UPC to the nutribot | `InputEventType.UPC` |
 | Direct API | `POST /api/v1/nutribot/upc` | HTTP request |
 
 ### MQTT Message Format
 
-**Topic:** `daylight/scanner/barcode`
+**Topic:** `dayside/scanner/barcode`
 
 ```json
 {
@@ -73,12 +73,12 @@ Barcodes reach the backend through three paths:
 # The caller names a household device bound for Nutribot (quick_input.nutribot
 # on its entry in the devices file) and a user that device is bound to.
 curl -X POST http://localhost:3111/api/v1/nutribot/upc \
-  -H "X-Daylight-Device: fleet:<device key>" \
+  -H "X-Dayside-Device: fleet:<device key>" \
   -H "Content-Type: application/json" \
   -d '{"user": "user_1", "upc": "749826002019"}'
 
 # Or query params
-curl -H "X-Daylight-Device: fleet:<device key>" "http://localhost:3111/api/v1/nutribot/upc?user=user_1&upc=749826002019"
+curl -H "X-Dayside-Device: fleet:<device key>" "http://localhost:3111/api/v1/nutribot/upc?user=user_1&upc=749826002019"
 ```
 
 ### Telegram Auto-Detection
@@ -278,7 +278,7 @@ getGenerateDailyReport() // Compile daily nutrition summary
 
 ## MQTT → Screen Pipeline
 
-The barcode scanner publishes to `daylight/scanner/barcode`. The backend subscribes via `MQTTBarcodeAdapter`, parses the barcode string, runs it through the `BarcodeGatekeeper`, and broadcasts to the target screen via WebSocket.
+The barcode scanner publishes to `dayside/scanner/barcode`. The backend subscribes via `MQTTBarcodeAdapter`, parses the barcode string, runs it through the `BarcodeGatekeeper`, and broadcasts to the target screen via WebSocket.
 
 ### Barcode String Formats
 
@@ -330,13 +330,13 @@ Commands skip the gatekeeper — no approval needed for playback controls. The c
 
 ```bash
 # Publish a content barcode via MQTT
-mosquitto_pub -h localhost -t "daylight/scanner/barcode" \
+mosquitto_pub -h localhost -t "dayside/scanner/barcode" \
   -m '{"barcode":"plex:12345","timestamp":"2026-03-30T12:00:00Z","device":"symbol-scanner"}'
 
 # Publish a command barcode
-mosquitto_pub -h localhost -t "daylight/scanner/barcode" \
+mosquitto_pub -h localhost -t "dayside/scanner/barcode" \
   -m '{"barcode":"office:pause","timestamp":"2026-03-30T12:00:00Z","device":"symbol-scanner"}'
 
 # UPC food scanning still works via direct API
-curl -H "X-Daylight-Device: fleet:<device key>" "http://localhost:3111/api/v1/nutribot/upc?user=user_1&upc=749826002019"
+curl -H "X-Dayside-Device: fleet:<device key>" "http://localhost:3111/api/v1/nutribot/upc?user=user_1&upc=749826002019"
 ```

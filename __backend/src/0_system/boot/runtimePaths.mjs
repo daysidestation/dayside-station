@@ -10,9 +10,9 @@ export function backendModulePaths(moduleUrl) {
 export const SHADOW_MARKER = path.join('system', 'config', 'shadow.yml');
 
 /**
- * Where the server reads its data. `DAYLIGHT_BASE_PATH` (or the container's
+ * Where the server reads its data. `DAYSIDE_BASE_PATH` (or the container's
  * own tree) is the household's data: `dataRoot: 'household'`. Only outside a
- * container, with no base path, does `DAYLIGHT_DATA_PATH` name the data
+ * container, with no base path, does `DAYSIDE_DATA_PATH` name the data
  * directory itself; it is a shadow tree, `dataRoot: 'shadow'`, only when that
  * directory also holds `system/config/shadow.yml`. The live tests require
  * 'shadow' before they write anything. Decided once, at boot.

@@ -1,7 +1,7 @@
 import React from 'react';
 import { useFitnessContext } from "../context/FitnessContext.jsx";
 import CircularUserAvatar from "../components/CircularUserAvatar.jsx";
-import { DaylightMediaPath } from '@/lib/api.mjs';
+import { DaysideMediaPath } from '@/lib/api.mjs';
 import "./SidebarFooter.scss";
 
 import getLogger from '@/lib/logging/Logger.js';
@@ -379,8 +379,8 @@ const SidebarFooter = ({ onContentSelect, onAvatarClick }) => {
               {device.type === 'heart_rate' ? (
                 <CircularUserAvatar
                   name={ownerName || deviceKey}
-                  avatarSrc={DaylightMediaPath(`/static/img/users/${profileId}`)}
-                  fallbackSrc={DaylightMediaPath('/static/img/users/user')}
+                  avatarSrc={DaysideMediaPath(`/static/img/users/${profileId}`)}
+                  fallbackSrc={DaysideMediaPath('/static/img/users/user')}
                   heartRate={heartRate}
                   zoneId={zoneId}
                   zoneColor={zoneColor}

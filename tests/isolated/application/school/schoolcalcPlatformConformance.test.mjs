@@ -591,7 +591,7 @@ class SimulatedSchoolCalcCodec {
       platformId: this.platformId,
       codecVersion: 1,
       variableName: `L${key.slice(0, 7).toUpperCase()}`,
-      mediaType: 'application/vnd.daylight.schoolcalc.simulated',
+      mediaType: 'application/vnd.dayside.schoolcalc.simulated',
       bytes,
       byteLength: bytes.length,
       byteDigest: sha256(bytes),

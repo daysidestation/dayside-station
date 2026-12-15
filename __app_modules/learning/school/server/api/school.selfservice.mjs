@@ -65,7 +65,7 @@ export function createSchoolSelfServiceRouter({
       const id = res.locals.schoolKioskPermit?.deviceId;
       return typeof id === 'string' && id ? `kiosk:${id}` : null;
     }
-    const name = 'daylight_school_mount';
+    const name = 'dayside_school_mount';
     let cookie = req.headers.cookie?.split(';').map(v => v.trim()).find(v => v.startsWith(`${name}=`))?.slice(name.length + 1);
     let identity = mountReceiptIssuer?.sessionIdentity(cookie) ?? null;
     if (!identity && issue && mountReceiptIssuer) {

@@ -92,33 +92,33 @@ describe('ScreenActionHandler', () => {
   });
 
   it('resolves direct menu alias before opening the capable owner', async()=>{
-    vi.spyOn(apiModule,'DaylightAPI').mockResolvedValueOnce({alias:{owner:'agenda',canonicalContentId:'agenda:neutral'}});
+    vi.spyOn(apiModule,'DaysideAPI').mockResolvedValueOnce({alias:{owner:'agenda',canonicalContentId:'agenda:neutral'}});
     const view=render(<ScreenOverlayProvider><ScreenActionHandler/></ScreenOverlayProvider>);
     act(()=>getActionBus().emit('menu:open',{menuId:'menu:neutral'}));
     expect((await view.findByTestId('agenda-host')).textContent).toBe('agenda:neutral');
-    expect(apiModule.DaylightAPI).toHaveBeenCalledWith('/api/v1/list/_ownership/menu/neutral');vi.restoreAllMocks();
+    expect(apiModule.DaysideAPI).toHaveBeenCalledWith('/api/v1/list/_ownership/menu/neutral');vi.restoreAllMocks();
   });
   it('leaves an unclaimed direct alias ordinary and fails closed on malformed ownership',async()=>{
-    vi.spyOn(apiModule,'DaylightAPI').mockResolvedValueOnce({alias:null}).mockResolvedValueOnce({alias:{owner:'agenda',canonicalContentId:'agenda:neutral',extra:true}});
+    vi.spyOn(apiModule,'DaysideAPI').mockResolvedValueOnce({alias:null}).mockResolvedValueOnce({alias:{owner:'agenda',canonicalContentId:'agenda:neutral',extra:true}});
     const view=render(<ScreenOverlayProvider><ScreenActionHandler/></ScreenOverlayProvider>);
     act(()=>getActionBus().emit('menu:open',{menuId:'menu:ordinary'}));expect((await view.findByTestId('menu-stack')).dataset.menuContentid).toBe('menu:ordinary');
     act(()=>getActionBus().emit('menu:open',{menuId:'menu:invalid'}));const error=await view.findByRole('alert',{name:'Menu error'});expect(error.textContent).toContain('Unable to load menu');fireEvent.click(view.getByRole('button',{name:'Back'}));expect(view.queryByRole('alert')).toBeNull();vi.restoreAllMocks();
   });
   it('retries a failed direct ownership lookup without falling back',async()=>{
-    vi.spyOn(apiModule,'DaylightAPI').mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({alias:{owner:'agenda',canonicalContentId:'agenda:neutral'}});
+    vi.spyOn(apiModule,'DaysideAPI').mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({alias:{owner:'agenda',canonicalContentId:'agenda:neutral'}});
     const view=render(<ScreenOverlayProvider><ScreenActionHandler/></ScreenOverlayProvider>);
     act(()=>getActionBus().emit('menu:open',{menuId:'menu:neutral'}));await view.findByRole('alert',{name:'Menu error'});expect(view.queryByTestId('menu-stack')).toBeNull();
     fireEvent.click(view.getByRole('button',{name:'Retry'}));expect((await view.findByTestId('agenda-host')).textContent).toBe('agenda:neutral');vi.restoreAllMocks();
   });
   it('does not replace newer playback when a retry completes late',async()=>{
-    let resolve;vi.spyOn(apiModule,'DaylightAPI').mockRejectedValueOnce(new Error('offline')).mockImplementationOnce(()=>new Promise(done=>{resolve=done;}));
+    let resolve;vi.spyOn(apiModule,'DaysideAPI').mockRejectedValueOnce(new Error('offline')).mockImplementationOnce(()=>new Promise(done=>{resolve=done;}));
     const view=render(<ScreenOverlayProvider><ScreenActionHandler/></ScreenOverlayProvider>);
     act(()=>getActionBus().emit('menu:open',{menuId:'menu:neutral'}));await view.findByRole('alert',{name:'Menu error'});fireEvent.click(view.getByRole('button',{name:'Retry'}));
     act(()=>getActionBus().emit('media:play',{contentId:'plex:12345'}));await view.findByTestId('player');await act(async()=>{resolve({alias:{owner:'agenda',canonicalContentId:'agenda:neutral'}});await Promise.resolve();});
     expect(view.queryByTestId('agenda-host')).toBeNull();expect(view.getByTestId('player')).toBeTruthy();vi.restoreAllMocks();
   });
   it('ignores a late alias response after a later menu opens',async()=>{
-    let resolve;vi.spyOn(apiModule,'DaylightAPI').mockImplementationOnce(()=>new Promise(done=>{resolve=done;}));
+    let resolve;vi.spyOn(apiModule,'DaysideAPI').mockImplementationOnce(()=>new Promise(done=>{resolve=done;}));
     const view=render(<ScreenOverlayProvider><ScreenActionHandler/></ScreenOverlayProvider>);
     act(()=>getActionBus().emit('menu:open',{menuId:'menu:pending'}));act(()=>getActionBus().emit('menu:open',{menuId:'music'}));
     expect(view.getByTestId('menu-stack').dataset.menu).toBe('music');await act(async()=>{resolve({alias:{owner:'agenda',canonicalContentId:'agenda:neutral'}});await Promise.resolve();});
@@ -126,7 +126,7 @@ describe('ScreenActionHandler', () => {
   });
   it.each(['success','failure'])('hardware Back cancels an old Retry without dismissing newer playback on late %s',async outcome=>{
     let resolve,reject;
-    vi.spyOn(apiModule,'DaylightAPI').mockRejectedValueOnce(new Error('offline')).mockImplementationOnce(()=>new Promise((yes,no)=>{resolve=yes;reject=no;}));
+    vi.spyOn(apiModule,'DaysideAPI').mockRejectedValueOnce(new Error('offline')).mockImplementationOnce(()=>new Promise((yes,no)=>{resolve=yes;reject=no;}));
     const view=render(<MenuNavigationProvider><ScreenOverlayProvider><ScreenActionHandler/></ScreenOverlayProvider></MenuNavigationProvider>);
     act(()=>getActionBus().emit('menu:open',{menuId:'menu:neutral'}));
     await view.findByRole('alert',{name:'Menu error'});
@@ -146,14 +146,14 @@ describe('ScreenActionHandler', () => {
     vi.restoreAllMocks();
   });
   it('does not replace playback that starts during an alias lookup',async()=>{
-    let resolve;vi.spyOn(apiModule,'DaylightAPI').mockImplementationOnce(()=>new Promise(done=>{resolve=done;}));
+    let resolve;vi.spyOn(apiModule,'DaysideAPI').mockImplementationOnce(()=>new Promise(done=>{resolve=done;}));
     const view=render(<ScreenOverlayProvider><ScreenActionHandler/></ScreenOverlayProvider>);
     act(()=>getActionBus().emit('menu:open',{menuId:'menu:pending'}));act(()=>getActionBus().emit('media:play',{contentId:'plex:12345'}));
     await view.findByTestId('player');await act(async()=>{resolve({alias:{owner:'agenda',canonicalContentId:'agenda:neutral'}});await Promise.resolve();});
     expect(view.queryByTestId('agenda-host')).toBeNull();expect(view.getByTestId('player')).toBeTruthy();vi.restoreAllMocks();
   });
   it('does not replace an activity started on the menu stack during alias lookup',async()=>{
-    let resolve;vi.spyOn(apiModule,'DaylightAPI').mockImplementationOnce(()=>new Promise(done=>{resolve=done;}));
+    let resolve;vi.spyOn(apiModule,'DaysideAPI').mockImplementationOnce(()=>new Promise(done=>{resolve=done;}));
     function OpenActivity(){const {push}=useMenuNavigationContext();return <button onClick={()=>push({type:'player',props:{}})}>Start stack activity</button>;}
     const view=render(<MenuNavigationProvider><ScreenOverlayProvider><ScreenActionHandler/><OpenActivity/></ScreenOverlayProvider></MenuNavigationProvider>);
     act(()=>getActionBus().emit('menu:open',{menuId:'menu:pending'}));fireEvent.click(view.getByText('Start stack activity'));
@@ -161,7 +161,7 @@ describe('ScreenActionHandler', () => {
     expect(view.queryByTestId('agenda-host')).toBeNull();vi.restoreAllMocks();
   });
   it.each([['escape','success'],['escape','failure'],['hardware','success'],['hardware','failure']])('cancels a pending direct alias on %s with late %s',async(back,outcome)=>{
-    let resolve,reject;vi.spyOn(apiModule,'DaylightAPI').mockImplementationOnce(()=>new Promise((yes,no)=>{resolve=yes;reject=no;}));
+    let resolve,reject;vi.spyOn(apiModule,'DaysideAPI').mockImplementationOnce(()=>new Promise((yes,no)=>{resolve=yes;reject=no;}));
     const view=render(<MenuNavigationProvider><ScreenOverlayProvider><ScreenActionHandler/></ScreenOverlayProvider></MenuNavigationProvider>);
     act(()=>getActionBus().emit('menu:open',{menuId:'menu:pending'}));
     if(back==='escape')act(()=>getActionBus().emit('escape',{}));else fireEvent.popState(window);
@@ -1148,7 +1148,7 @@ describe('ScreenActionHandler', () => {
   });
 
   it('engages the art scene on a display:content art: id', async () => {
-    const spy = vi.spyOn(apiModule, 'DaylightAPI').mockResolvedValue({ collection: 'all', music: { queue: 'plex:622894' } });
+    const spy = vi.spyOn(apiModule, 'DaysideAPI').mockResolvedValue({ collection: 'all', music: { queue: 'plex:622894' } });
     const { findByTestId, queryByTestId } = render(
       <ScreenOverlayProvider>
         <ScreenActionHandler />
@@ -1163,7 +1163,7 @@ describe('ScreenActionHandler', () => {
   });
 
   it('ignores non-art display:content ids', async () => {
-    const spy = vi.spyOn(apiModule, 'DaylightAPI').mockResolvedValue({});
+    const spy = vi.spyOn(apiModule, 'DaysideAPI').mockResolvedValue({});
     render(
       <ScreenOverlayProvider>
         <ScreenActionHandler />
@@ -1176,7 +1176,7 @@ describe('ScreenActionHandler', () => {
   });
 
   it('does not engage when the preset fetch fails (404)', async () => {
-    const spy = vi.spyOn(apiModule, 'DaylightAPI').mockRejectedValue(new Error('HTTP 404'));
+    const spy = vi.spyOn(apiModule, 'DaysideAPI').mockRejectedValue(new Error('HTTP 404'));
     const { queryByTestId } = render(
       <ScreenOverlayProvider>
         <ScreenActionHandler />
@@ -1189,7 +1189,7 @@ describe('ScreenActionHandler', () => {
   });
 
   it('onExit dismisses the scene', async () => {
-    const spy = vi.spyOn(apiModule, 'DaylightAPI').mockResolvedValue({ collection: 'all' });
+    const spy = vi.spyOn(apiModule, 'DaysideAPI').mockResolvedValue({ collection: 'all' });
     const { findByTestId, queryByTestId } = render(
       <ScreenOverlayProvider>
         <ScreenActionHandler />
@@ -1203,7 +1203,7 @@ describe('ScreenActionHandler', () => {
   });
 
   it('the scene replaces an existing fullscreen overlay (priority high)', async () => {
-    const spy = vi.spyOn(apiModule, 'DaylightAPI').mockResolvedValue({ collection: 'all' });
+    const spy = vi.spyOn(apiModule, 'DaysideAPI').mockResolvedValue({ collection: 'all' });
     const { findByTestId, queryByTestId } = render(
       <ScreenOverlayProvider>
         <ScreenActionHandler />
@@ -1355,7 +1355,7 @@ describe('ScreenActionHandler', () => {
         return { ok: true };
       }),
     };
-    const apiSpy = vi.spyOn(apiModule, 'DaylightAPI').mockResolvedValue({ ok: true });
+    const apiSpy = vi.spyOn(apiModule, 'DaysideAPI').mockResolvedValue({ ok: true });
     const applied = vi.fn();
     getActionBus().subscribe('media:queue-op-applied', applied);
 
@@ -1397,7 +1397,7 @@ describe('ScreenActionHandler', () => {
 
   describe('hardware Back (popstate) consumer', () => {
     it('dismisses a fullscreen art scene on Back (popstate)', async () => {
-      const spy = vi.spyOn(apiModule, 'DaylightAPI').mockResolvedValue({ collection: 'all' });
+      const spy = vi.spyOn(apiModule, 'DaysideAPI').mockResolvedValue({ collection: 'all' });
       const { findByTestId, queryByTestId } = render(
         <MenuNavigationProvider>
           <ScreenOverlayProvider>
@@ -1414,7 +1414,7 @@ describe('ScreenActionHandler', () => {
     });
 
     it('defers to menu nav (scene stays) when an overlay owns its back via an escape interceptor', async () => {
-      const spy = vi.spyOn(apiModule, 'DaylightAPI').mockResolvedValue({ collection: 'all' });
+      const spy = vi.spyOn(apiModule, 'DaysideAPI').mockResolvedValue({ collection: 'all' });
       const { findByTestId, getByTestId } = render(
         <MenuNavigationProvider>
           <ScreenOverlayProvider>
@@ -1500,8 +1500,8 @@ describe('ScreenActionHandler', () => {
       expect(onValue.mock.calls.at(-1)[0].master).toBe(0.5);
     });
 
-    it('does not call DaylightAPI for any volume command (regression guard)', () => {
-      const apiSpy = vi.spyOn(apiModule, 'DaylightAPI').mockResolvedValue({});
+    it('does not call DaysideAPI for any volume command (regression guard)', () => {
+      const apiSpy = vi.spyOn(apiModule, 'DaysideAPI').mockResolvedValue({});
       withProviders();
       act(() => getActionBus().emit('display:volume', { command: '+1' }));
       act(() => getActionBus().emit('display:volume', { command: '-1' }));
@@ -1521,7 +1521,7 @@ describe('ScreenActionHandler', () => {
 
 it('does not apply an obsolete art preset after Home', async () => {
   let resolvePreset;
-  const spy = vi.spyOn(apiModule, 'DaylightAPI').mockImplementation(() => new Promise(resolve => {resolvePreset = resolve;}));
+  const spy = vi.spyOn(apiModule, 'DaysideAPI').mockImplementation(() => new Promise(resolve => {resolvePreset = resolve;}));
   const {queryByTestId} = render(<MenuNavigationProvider><ScreenOverlayProvider><ScreenActionHandler /></ScreenOverlayProvider></MenuNavigationProvider>);
   act(() => getActionBus().emit('display:content',{id:'art:quiet',commandId:'scene-1'}));
   act(() => getActionBus().emit('home',{}));
@@ -1531,7 +1531,7 @@ it('does not apply an obsolete art preset after Home', async () => {
 });
 
 it('reports a display widget mount failure', async () => {
-  const spy = vi.spyOn(apiModule, 'DaylightAPI').mockResolvedValue({collection:'throw-on-mount'});
+  const spy = vi.spyOn(apiModule, 'DaysideAPI').mockResolvedValue({collection:'throw-on-mount'});
   const consoleSpy = vi.spyOn(console,'error').mockImplementation(() => {});
   const errors = []; const off = getActionBus().subscribe('command-handler-error', e => errors.push(e));
   render(<ScreenOverlayProvider><ScreenActionHandler /></ScreenOverlayProvider>);
@@ -1541,7 +1541,7 @@ it('reports a display widget mount failure', async () => {
 });
 
 it('remounts an art scene when the same preset is displayed again',async()=>{
-  const spy=vi.spyOn(apiModule,'DaylightAPI').mockResolvedValue({collection:'same'});
+  const spy=vi.spyOn(apiModule,'DaysideAPI').mockResolvedValue({collection:'same'});
   const view=render(<ScreenOverlayProvider><ScreenActionHandler /></ScreenOverlayProvider>);
   await act(async()=>{getActionBus().emit('display:content',{id:'art:quiet',commandId:'one'});});
   const first=view.getByTestId('art-scene');

@@ -24,7 +24,7 @@ import { parseBezel, choosePlacement } from "../domain/value-objects/OverlayPlac
 import { resolveOverlayConfig } from "../domain/value-objects/OverlaySessionFields.mjs";
 import { FleetArcadeGameSessionAnnouncer } from "../adapters/eventbus/FleetArcadeGameSessionAnnouncer.mjs";
 import { CompositeArcadeGameSessionAnnouncer } from "../adapters/eventbus/CompositeArcadeGameSessionAnnouncer.mjs";
-import { DaylightAndroidArcadeGameOverlay } from "../adapters/devices/DaylightAndroidArcadeGameOverlay.mjs";
+import { DaysideAndroidArcadeGameOverlay } from "../adapters/devices/DaysideAndroidArcadeGameOverlay.mjs";
 import { OverlayArcadeGameSessionAnnouncer } from "../application/runtime/OverlayArcadeGameSessionAnnouncer.mjs";
 import { KioskArcadeGameTerminator } from "../adapters/devices/KioskArcadeGameTerminator.mjs";
 import { KioskArcadeGameSpeaker } from "../adapters/devices/KioskArcadeGameSpeaker.mjs";
@@ -131,7 +131,7 @@ export function buildBezelTable(gamesConfig = null, logger = console) {
 export function createArcadeGameSessionTracking(config) {
   const {
     devicesConfig, gamesConfig, gamesCatalog = null, arcadeOverlayConfig = null, configService, eventBus, httpClient,
-    daylightHost = null, overlayPath = '/arcade-film.html',
+    daysideHost = null, overlayPath = '/arcade-film.html',
     grants = null, haGateway = null, sendPush = null, profileFor = null, assertionsFor = null,
     intervalMs = DEFAULT_INTERVAL_MS,
     scheduler = new NodeApplicationScheduler(),
@@ -184,18 +184,18 @@ export function createArcadeGameSessionTracking(config) {
   // The film is a web page the Android kiosk app renders over other apps,
   // through its web overlay route.
   const overlayDevices = polledDevices.filter(([, d]) => d?.arcade_session_overlay === true).map(([id]) => id);
-  const overlayAnnouncer = (overlayDevices.length && daylightHost)
+  const overlayAnnouncer = (overlayDevices.length && daysideHost)
     ? new OverlayArcadeGameSessionAnnouncer({
-      overlay: new DaylightAndroidArcadeGameOverlay({
+      overlay: new DaysideAndroidArcadeGameOverlay({
         clientsByDevice: new Map(overlayDevices.map((id) => [id, kioskByDevice.get(id)])),
         httpClient,
         logger,
       }),
-      buildUrl: (deviceId) => `${daylightHost}${overlayPath}?device=${encodeURIComponent(deviceId)}`,
+      buildUrl: (deviceId) => `${daysideHost}${overlayPath}?device=${encodeURIComponent(deviceId)}`,
       logger,
     })
     : null;
-  if (overlayDevices.length && !daylightHost) {
+  if (overlayDevices.length && !daysideHost) {
     logger.warn?.('arcade.overlay.no_host', { devices: overlayDevices });
   }
 

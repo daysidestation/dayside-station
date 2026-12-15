@@ -31,7 +31,7 @@ export function boundUsers(deviceConfig, bot, kind) {
 }
 
 /**
- * The household device key a request's `X-Daylight-Device` value names (`fleet:<key>`), or null for
+ * The household device key a request's `X-Dayside-Device` value names (`fleet:<key>`), or null for
  * anything else (a browser id, a malformed value, none).
  * @param {string|null|undefined} deviceId
  * @returns {string|null}
@@ -42,7 +42,7 @@ export function deviceKeyOf(deviceId) {
 
 /**
  * Whether the device a request names may send for `username`.
- * `deviceId` is the `X-Daylight-Device` value. Only a registered household
+ * `deviceId` is the `X-Dayside-Device` value. Only a registered household
  * device (`fleet:<key>`) that lists the user qualifies; a browser id, an
  * unknown key or a device with no list does not.
  * @param {string} deviceId

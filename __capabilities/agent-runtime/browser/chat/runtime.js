@@ -9,7 +9,7 @@
  * @param {string} agentId — backend agent id (e.g. 'health-coach', 'lifeplan-guide')
  * @returns {{ run: Function, runStream: AsyncGeneratorFunction }}
  */
-import { daylightApiResponse } from '../../../../frontend/src/lib/api.mjs';
+import { daysideApiResponse } from '../../../../frontend/src/lib/api.mjs';
 import { browserPreference } from '../../../../frontend/src/lib/browserPreference.js';
 import { parseSSE } from "../../../../frontend/src/lib/sse/parseSSE.js";
 
@@ -42,7 +42,7 @@ export function createAgentRuntime(agentId) {
   const streamUrl = `/api/v1/agents/${agentId}/run-stream`;
 
   function submit(url, messages, userId, attachments, threadId, context, signal) {
-    return daylightApiResponse(url, {
+    return daysideApiResponse(url, {
       method: 'POST',
       signal,
       data: {

@@ -120,7 +120,7 @@ describe('openai-usage CLI', () => {
       const dir = path.join(base, 'data', 'system', 'history', 'ai-usage');
       await fs.mkdir(dir, { recursive: true });
       await fs.writeFile(path.join(dir, '2026-09.docker.jsonl'), rows.map(r => JSON.stringify({ ...r, ts: '2026-09-10T12:00:00.000Z' })).join('\n'));
-      vi.stubEnv('DAYLIGHT_BASE_PATH', base);
+      vi.stubEnv('DAYSIDE_BASE_PATH', base);
       const lines = [];
       await runCli(['ledger', '--untagged', '--since', '2026-09-01', '--json'], (line) => lines.push(line));
       const parsed = JSON.parse(lines[0]);
@@ -156,7 +156,7 @@ describe('openai-usage CLI', () => {
       await fs.mkdir(path.join(root, 'data/users/alice'), { recursive: true });
       await fs.writeFile(path.join(root, 'data/household/household.yml'), 'head: alice\nusers: [alice]\n');
       await fs.writeFile(path.join(root, 'data/users/alice/profile.yml'), 'username: alice\n');
-      vi.stubEnv('DAYLIGHT_BASE_PATH', root);
+      vi.stubEnv('DAYSIDE_BASE_PATH', root);
       const seen = [];
       vi.stubGlobal('fetch', vi.fn(async (url) => {
         seen.push(String(url));

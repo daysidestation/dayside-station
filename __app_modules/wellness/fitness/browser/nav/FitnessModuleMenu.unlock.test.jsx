@@ -20,7 +20,7 @@ vi.mock("../context/FitnessContext.jsx", () => ({
 
 // The menu loads its item list from the fitness API; return a single Dance Party item.
 vi.mock('@/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(async () => ({
+  DaysideAPI: vi.fn(async () => ({
     fitness: {
       plex: {
         app_menus: [
@@ -30,8 +30,8 @@ vi.mock('@/lib/api.mjs', () => ({
     }
   })),
   // UnlockPrompt (imported by the menu) resolves a denied-avatar via this helper.
-  DaylightMediaPath: (p) => p,
-  DaylightImagePath: (p) => `/api/v1/static/img/${p}`,
+  DaysideMediaPath: (p) => p,
+  DaysideImagePath: (p) => `/api/v1/static/img/${p}`,
   ContentDisplayUrl: (id) => `display:${id}`,
   normalizeImageUrl: (u) => u || ''
 }));

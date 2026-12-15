@@ -17,7 +17,7 @@ import crypto from 'node:crypto';
 import { IAgentRuntime } from "../application/ports/IAgentRuntime.mjs";
 
 class StructuredSdkLogger extends MastraLogger {
-  constructor(logger) { super({ name: 'daylight-agent' }); this.sink = logger; }
+  constructor(logger) { super({ name: 'dayside-agent' }); this.sink = logger; }
   debug(message) { this.sink.debug?.('agent.sdk', { message }); }
   info(message) { this.sink.info?.('agent.sdk', { message }); }
   warn(message) { this.sink.warn?.('agent.sdk', { message }); }

@@ -100,23 +100,23 @@ describe('LogglyTransport', () => {
 
   describe('configuration', () => {
     test('constructs the bulk transport with token, subdomain, tags and buffer size', () => {
-      createLogglyTransport({ ...validOptions, tags: ['daylight', 'prod'], bufferSize: 25 });
+      createLogglyTransport({ ...validOptions, tags: ['dayside', 'prod'], bufferSize: 25 });
 
       expect(mocks.logglyCtor).toHaveBeenCalledWith(expect.objectContaining({
         token: 'tok-123',
         subdomain: 'myhouse',
-        tags: ['daylight', 'prod'],
+        tags: ['dayside', 'prod'],
         json: true,
         isBulk: true,
         bufferOptions: expect.objectContaining({ size: 25 })
       }));
     });
 
-    test('defaults tags to ["daylight"] and bufferSize to 50', () => {
+    test('defaults tags to ["dayside"] and bufferSize to 50', () => {
       createLogglyTransport(validOptions);
 
       expect(mocks.logglyCtor).toHaveBeenCalledWith(expect.objectContaining({
-        tags: ['daylight'],
+        tags: ['dayside'],
         bufferOptions: expect.objectContaining({ size: 50 })
       }));
     });

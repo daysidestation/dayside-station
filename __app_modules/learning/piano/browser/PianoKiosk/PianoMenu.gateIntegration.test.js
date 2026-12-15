@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createElement } from 'react';
 import { render, screen, act, waitFor } from '@testing-library/react';
@@ -34,7 +34,7 @@ vi.mock('react-router-dom', async () => {
 // One mock, two endpoints: the gate read is the one under test, the activity
 // strip's read is answered flatly so the strip does not drive the assertions.
 vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn((url) => (String(url).includes('piano-lesson-gate')
+  DaysideAPI: vi.fn((url) => (String(url).includes('piano-lesson-gate')
     ? gateDeferred.promise
     : Promise.resolve({ players: [] }))),
 }));

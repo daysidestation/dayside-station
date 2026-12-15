@@ -6,7 +6,7 @@
 
 ## Overview
 
-Goals in DaylightStation follow a **federated model**: each domain (fitness, nutrition, finance, etc.) owns and manages its own goals, but all goals conform to a universal interface so the broader lifeplan system can aggregate, compare, and reason across them.
+Goals in DaysideStation follow a **federated model**: each domain (fitness, nutrition, finance, etc.) owns and manages its own goals, but all goals conform to a universal interface so the broader lifeplan system can aggregate, compare, and reason across them.
 
 ```
                     LIFEPLAN (aggregator)

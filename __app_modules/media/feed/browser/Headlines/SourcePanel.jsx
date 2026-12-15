@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react';
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
 import { useFocusAfterRemoval, useFocusRegion } from "../../../../../frontend/src/lib/ui/useRetryRegion.js";
 import "./Headlines.scss";
@@ -38,7 +38,7 @@ export function SourcePanel({ source, col, totalCols, paywallProxy, onRefresh, o
     setRefreshing(true);
     setRefreshError(false);
     try {
-      const result = await DaylightAPI(`/api/v1/feed/headlines/harvest/${source.id}`, {}, 'POST');
+      const result = await DaysideAPI(`/api/v1/feed/headlines/harvest/${source.id}`, {}, 'POST');
       if (result?.error === true) {
         log.warn('headline.source.refresh_failed', { sourceId: source.id, itemCount: result.items ?? 0 });
         setRefreshError(true);

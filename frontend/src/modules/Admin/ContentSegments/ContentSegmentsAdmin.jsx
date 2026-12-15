@@ -8,7 +8,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Button, Modal, Text, TextInput } from '@mantine/core';
 import { IconArrowBackUp, IconArrowForwardUp, IconHistory, IconPlus } from '@tabler/icons-react';
-import { DaylightAPI } from '../../../lib/api.mjs';
+import { DaysideAPI } from '../../../lib/api.mjs';
 import { LoadingState, ErrorState, EmptyState, ConfirmModal, Kbd, ProportionBar, ContextMenu } from '../../../lib/ui/index.js';
 import { previewStore } from '../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs';
 import { validateModel } from '../../../../../shared/contracts/content-segments/editModel.mjs';
@@ -57,7 +57,7 @@ export function ContentSegmentsLibrary() {
   const [q, setQ] = useState('');
   useEffect(() => {
     let live = true;
-    DaylightAPI(`${SEGMENTS_API}/folders`)
+    DaysideAPI(`${SEGMENTS_API}/folders`)
       .then((r) => { if (live) setState({ loading: false, error: null, folders: Array.isArray(r?.folders) ? r.folders : [] }); })
       .catch((error) => { if (live) setState({ loading: false, error, folders: [] }); });
     return () => { live = false; };

@@ -16,7 +16,7 @@
  *
  *   surface        string   reported on every play observation
  *   deviceId       string|null   the meter's device; null = no session reporter
- *   requestDevice  string|null   X-Daylight-Device for the player's own requests
+ *   requestDevice  string|null   X-Dayside-Device for the player's own requests
  *                  (library, saves, effects), e.g. `fleet:garage-tv`; null = the
  *                  page's default. The server admits a declared fleet screen.
  *   logger         child logger; logNamespace prefixes every player event
@@ -50,7 +50,7 @@
  */
 
 import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
-import { DaylightMediaPath } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideMediaPath } from "../../../../../frontend/src/lib/api.mjs";
 import { createOpenGate } from "../adapters/GovernanceGate.js";
 import { createServerMeteredGate } from "./serverMeteredGate.js";
 
@@ -76,7 +76,7 @@ export function deviceIdFromLocation(location = globalThis.location) {
 /** A person card from the user id alone: the id is the name, the photo is by id. */
 export function defaultPersonCard(userId) {
   if (!userId) return null;
-  return { userId, name: String(userId), avatarSrc: DaylightMediaPath(`/static/img/users/${userId}`) };
+  return { userId, name: String(userId), avatarSrc: DaysideMediaPath(`/static/img/users/${userId}`) };
 }
 
 /** Free play: always playable, with the no-op tick EmulatorConsole may call. */

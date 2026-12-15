@@ -20,12 +20,12 @@ vi.mock('@/lib/kioskEnv.js', () => ({
   isKioskEnv: () => !gateMocks.localDev,
 }));
 vi.mock('@/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(async () => {
+  DaysideAPI: vi.fn(async () => {
     if (gateMocks.entitlement instanceof Error) throw gateMocks.entitlement;
     return gateMocks.entitlement;
   }),
-  DaylightMediaPath: (path) => path,
-  DaylightImagePath: (path) => path,
+  DaysideMediaPath: (path) => path,
+  DaysideImagePath: (path) => path,
 }));
 vi.mock("../../identity/useIdentity.js", () => ({
   useIdentity: () => ({

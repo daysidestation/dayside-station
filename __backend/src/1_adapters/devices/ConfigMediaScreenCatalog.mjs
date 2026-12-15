@@ -19,14 +19,14 @@
  * read as 'on'; left out when not set (readers say "on").
  * `volume` = home can step the screen's hardware level (GET /device/<id>/volume/+
  * and /-): a `volume:` block, whose provider either reads the level back and
- * sets the next notch (daylight-android) or steps on its own (homeassistant,
+ * sets the next notch (dayside-android) or steps on its own (homeassistant,
  * a TV's media_player).
  *
  * devices.yml stays read-only here: names and rooms changed in the app are
  * overrides in the registry (YamlScreenRegistryDatastore).
  */
 // content_control providers whose adapter turns the screen on before loading.
-const WAKING_CONTENT_PROVIDERS = new Set(['daylight-android']);
+const WAKING_CONTENT_PROVIDERS = new Set(['dayside-android']);
 
 const PLAYBACK_TYPES = new Set(['shield-tv', 'linux-pc', 'android-tablet', 'speaker', 'smart-tv', 'chromecast', 'kiosk']);
 

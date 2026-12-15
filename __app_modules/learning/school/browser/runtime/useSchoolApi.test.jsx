@@ -45,7 +45,7 @@ it('hosted null-device requests cannot inherit the mutable legacy browser device
   await probes.one.api.roster();
   await probes.two.language.courses();
   expect(requests).toHaveLength(2);
-  expect(requests.map(request => request.headers?.['X-Daylight-Device'])).toEqual([undefined, undefined]);
+  expect(requests.map(request => request.headers?.['X-Dayside-Device'])).toEqual([undefined, undefined]);
 });
 
 it('a feature write on one null-device surface invalidates its School read without altering another surface request', async () => {

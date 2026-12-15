@@ -1,4 +1,4 @@
-// @vitest-environment daylight-dom
+// @vitest-environment dayside-dom
 import { act, renderHook } from '@testing-library/react';
 import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,7 +7,7 @@ let server = {};
 let getFailure = false;
 let putFailures = 0;
 const calls = [];
-vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: vi.fn(async (path, data = {}, method = 'GET') => {
+vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn(async (path, data = {}, method = 'GET') => {
   calls.push({ path, data, method });
   if (method === 'GET') { if (getFailure) throw new Error('offline'); return structuredClone(server); }
   if (putFailures-- > 0) throw new Error('write failed');

@@ -17,7 +17,7 @@
 //
 // Usage:
 //   node tools/cli/health-artwork-sweep.cli.mjs --user ID [--since-days N] [--manifest PATH] [--json] [--apply]
-//   (DAYLIGHT_BASE_PATH must point at the data root; --since-days defaults to all history)
+//   (DAYSIDE_BASE_PATH must point at the data root; --since-days defaults to all history)
 
 import { readTextFromPath, fileExists } from '#system/utils/FileIO.mjs';
 import path from 'node:path';
@@ -96,8 +96,8 @@ export async function main(args, { env = process.env, out = process.stdout } = {
     else if (['--user', '--since-days', '--manifest', '--data-root'].includes(flag)) options[flag.slice(2)] = args[++i];
     else throw new Error('Usage: --user ID [--since-days N] [--manifest PATH] [--data-root DIR] [--json] [--apply]');
   }
-  const dataRoot = options['data-root'] || (env.DAYLIGHT_BASE_PATH ? path.join(env.DAYLIGHT_BASE_PATH, 'data') : null);
-  if (!dataRoot || !options.user) throw new Error('--user and DAYLIGHT_BASE_PATH (or --data-root) are required');
+  const dataRoot = options['data-root'] || (env.DAYSIDE_BASE_PATH ? path.join(env.DAYSIDE_BASE_PATH, 'data') : null);
+  if (!dataRoot || !options.user) throw new Error('--user and DAYSIDE_BASE_PATH (or --data-root) are required');
   const manifestPath = options.manifest || path.join(dataRoot, 'household/apps/health/icon-manifest.yml');
   const report = await sweepHistory({ dataRoot, userId: options.user, manifestPath, apply: !!options.apply,
     sinceDays: options['since-days'] ? Number(options['since-days']) : null });

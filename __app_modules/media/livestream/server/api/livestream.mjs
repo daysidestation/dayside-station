@@ -63,7 +63,7 @@ export function createLivestreamRouter(config) {
         'Transfer-Encoding': 'chunked',
         'Cache-Control': 'no-cache, no-store',
         'Connection': 'keep-alive',
-        'icy-name': `DaylightStation - ${channel}`,
+        'icy-name': `DaysideStation - ${channel}`,
         'icy-pub': '0',
         'Access-Control-Allow-Origin': '*',
       });

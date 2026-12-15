@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import { PACKS } from '../../../../../frontend/src/lib/theme/packs.mjs';
 import { dsCssVars } from '../../../../../frontend/src/lib/theme/tokens.mjs';
 import { Button } from '../../../../../frontend/src/lib/ui/Button.jsx';
@@ -23,7 +23,7 @@ export default function PowerOffAction({ path, target, clear }) {
   const { run, saving, failure } = useSheetSubmission(close);
   const { regionProps, focus } = useFocusRegion(saving);
   const turnOff = () => run(async () => {
-    const result = await DaylightAPI(path);
+    const result = await DaysideAPI(path);
     if (result?.ok === false) throw new Error(result.error || 'The TV did not confirm it was off.');
   }, { valid: !closed.current });
 

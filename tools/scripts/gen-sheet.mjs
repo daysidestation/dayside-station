@@ -21,7 +21,7 @@
  *   npm run sheet -- fridge --open         # write, then open it
  *   npm run sheet -- catalog --param source=plex --param id=42
  *
- * Requires DAYLIGHT_BASE_PATH (see .env) — same variable __backend/index.js uses.
+ * Requires DAYSIDE_BASE_PATH (see .env) — same variable __backend/index.js uses.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -81,10 +81,10 @@ const sheetId = positionals[0] || 'fridge';
 // Read the YAML directly rather than through ConfigService. ConfigService caches
 // at startup, which is exactly the behaviour this script exists to sidestep —
 // editing sheets.yml and re-running should show the edit, with no restart.
-const base = process.env.DAYLIGHT_BASE_PATH;
+const base = process.env.DAYSIDE_BASE_PATH;
 if (!base) {
-  console.error('DAYLIGHT_BASE_PATH not set. It lives in .env — try:\n'
-    + '  export $(grep DAYLIGHT_BASE_PATH .env | xargs) && npm run sheet');
+  console.error('DAYSIDE_BASE_PATH not set. It lives in .env — try:\n'
+    + '  export $(grep DAYSIDE_BASE_PATH .env | xargs) && npm run sheet');
   process.exit(1);
 }
 const configDir = path.join(base, 'data', 'household', 'config');

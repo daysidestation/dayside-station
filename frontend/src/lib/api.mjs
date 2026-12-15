@@ -6,7 +6,7 @@ import { getDeviceId } from './deviceIdentity.js';
 /**
  * Headers every call from this module carries.
  *
- * `X-Daylight-Device` is the answer to "which machine is calling". All frontend
+ * `X-Dayside-Device` is the answer to "which machine is calling". All frontend
  * traffic arrives from the docker network, so `req.ip` is one shared address for
  * the whole house — on 2026-08-16 that put the garage fitness kiosk and the
  * piano tablet behind the same proxy address and sent the investigation after
@@ -24,7 +24,7 @@ export const buildHeaders = (token, withContentType = true) => ({
     ...readRequestContextHeaders(),
     ...(withContentType ? { 'Content-Type': 'application/json' } : {}),
     ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
-    'X-Daylight-Device': getDeviceId(),
+    'X-Dayside-Device': getDeviceId(),
 });
 
 // In dev mode, Vite proxy handles forwarding to backend (see vite.config.js)
@@ -50,7 +50,7 @@ function prepareApiRequest(path, { method = 'GET', data, body, contentType, sign
     if (ifMatch != null) headers['If-Match'] = ifMatch;
     if (contentType) headers['Content-Type'] = contentType;
     // A caller that speaks for a named device (a game host's fleet screen) may
-    // replace the default X-Daylight-Device; nothing else is meant to go here.
+    // replace the default X-Dayside-Device; nothing else is meant to go here.
     if (extraHeaders && typeof extraHeaders === 'object') Object.assign(headers, extraHeaders);
     const options = {
         method,
@@ -63,12 +63,12 @@ function prepareApiRequest(path, { method = 'GET', data, body, contentType, sign
 }
 
 /** Same-origin request with JSON, FormData or an explicit raw body for consumers that interpret status and body together. */
-export async function daylightApiResponse(path, init, fetcher = fetch) {
+export async function daysideApiResponse(path, init, fetcher = fetch) {
     const { url, options } = prepareApiRequest(path, init);
     return fetcher(url, options);
 }
 
-export const DaylightAPI = async (path, data = {}, method = 'GET', requestOptions = {}) => {
+export const DaysideAPI = async (path, data = {}, method = 'GET', requestOptions = {}) => {
 
     // Only auto-convert to POST if method is GET and data is provided
     if (method === 'GET' && Object.keys(data).length >= 1) {
@@ -101,10 +101,10 @@ export const DaylightAPI = async (path, data = {}, method = 'GET', requestOption
             if (error?.name === 'AbortError') throw error;
             return '';
         });
-        if (response.status === 401 && window.daylight?.deviceId === 'phone'
+        if (response.status === 401 && window.dayside?.deviceId === 'phone'
             && requestPage === window.location.pathname && !requestPath.startsWith('api/v1/auth/')
             && token === requestToken()) {
-            window.dispatchEvent(new Event('daylight:phone-sign-in-needed'));
+            window.dispatchEvent(new Event('dayside:phone-sign-in-needed'));
         }
         const transient = TRANSIENT_STATUSES.has(response.status);
         getLogger()[transient ? 'warn' : 'error']('api.response.error', { path, status: response.status, statusText: response.statusText });
@@ -161,15 +161,15 @@ const errorBodyDetail = (text) => {
  * @param {string} path - API path (leading/trailing slashes stripped)
  * @returns {Promise<string>} the response body as text
  */
-export const DaylightAPIText = async (path) => {
-    const response = await daylightApiResponse(path, { withContentType: false });
+export const DaysideAPIText = async (path) => {
+    const response = await daysideApiResponse(path, { withContentType: false });
     if (!response.ok) {
         throw new Error(`HTTP ${response.status}: ${response.statusText}`);
     }
     return response.text();
 };
 
-export const DaylightStatusCheck = async (path, data = {}, method = 'GET') => {
+export const DaysideStatusCheck = async (path, data = {}, method = 'GET') => {
     const { url, options } = prepareApiRequest(path, {
         method,
         data: method === 'GET' ? undefined : data,
@@ -186,7 +186,7 @@ export const DaylightStatusCheck = async (path, data = {}, method = 'GET') => {
     return response.status;
 };
 
-export const DaylightMediaPath = (path) => {
+export const DaysideMediaPath = (path) => {
     path = path.toString().replace(/^\/|\/$/g,'');
     // Rewrite legacy /media/img/* paths to new API endpoint
     if (path.startsWith('media/img/')) {
@@ -224,7 +224,7 @@ export const normalizeImageUrl = (url) => {
     return url;
 }
 
-export const DaylightImagePath = (key) => {
+export const DaysideImagePath = (key) => {
     return `${getBaseUrl()}/api/v1/static/img/${key}`;
 }
 
@@ -242,6 +242,6 @@ export const ContentDisplayUrl = (contentId) => {
     return `${getBaseUrl()}/api/v1/display/${id}`;
 }
 
-export const DaylightHostPath = () => {
+export const DaysideHostPath = () => {
     return getBaseUrl();
 }

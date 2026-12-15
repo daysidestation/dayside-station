@@ -11,8 +11,8 @@ vi.mock("../../../__app_modules/media/art/browser/music/useBackgroundMusic.js", 
 // Each art fetch parks its resolver so the test controls when data arrives.
 const resolvers = [];
 vi.mock('../../../frontend/src/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(() => new Promise((res) => resolvers.push(res))),
-  DaylightMediaPath: (p) => `/${p}`,
+  DaysideAPI: vi.fn(() => new Promise((res) => resolvers.push(res))),
+  DaysideMediaPath: (p) => `/${p}`,
 }));
 vi.mock('../../../frontend/src/lib/logging/singleton.js', () => ({
   getChildLogger: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() }),

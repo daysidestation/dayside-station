@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Button, TextInput } from '@mantine/core';
-import { DaylightAPI } from "../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../frontend/src/lib/api.mjs";
 import { getChildLogger } from "../../../../frontend/src/lib/logging/singleton.js";
 
 const financeLogger = getChildLogger({ app: 'finance' });
 
 const syncPayroll = (token) =>
-  DaylightAPI('api/v1/finance/payroll/sync', token ? { token } : {}, 'POST');
+  DaysideAPI('api/v1/finance/payroll/sync', token ? { token } : {}, 'POST');
 
 export function PayrollSyncContent() {
   const [token, setToken] = useState('');

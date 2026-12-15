@@ -21,9 +21,9 @@ function programOptions(args) {
 }
 
 function installedServer(options, env) {
-  const server = options['--server'] ?? env.DAYLIGHT_AGENDA_SERVER;
-  if (!server || !env.DAYLIGHT_AGENDA_TOKEN) {
-    throw Error('Installed server URL and DAYLIGHT_AGENDA_TOKEN required');
+  const server = options['--server'] ?? env.DAYSIDE_AGENDA_SERVER;
+  if (!server || !env.DAYSIDE_AGENDA_TOKEN) {
+    throw Error('Installed server URL and DAYSIDE_AGENDA_TOKEN required');
   }
   const url = new URL(server);
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
@@ -76,7 +76,7 @@ async function runProgramCli(command, args, { fetchImpl, env, stdout }) {
   const response = await fetchImpl(endpoint, {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${env.DAYLIGHT_AGENDA_TOKEN}`,
+      Authorization: `Bearer ${env.DAYSIDE_AGENDA_TOKEN}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(body),
@@ -120,7 +120,7 @@ async function runLifecycleCli(group, command, args, { fetchImpl, env, stdout })
   }
   const url = installedServer(options, env);
   const call = async (method, pathname, { ifMatch, body } = {}) => {
-    const headers = { Authorization: `Bearer ${env.DAYLIGHT_AGENDA_TOKEN}` };
+    const headers = { Authorization: `Bearer ${env.DAYSIDE_AGENDA_TOKEN}` };
     if (ifMatch) headers['If-Match'] = ifMatch;
     if (body) headers['Content-Type'] = 'application/json';
     const response = await fetchImpl(new URL(pathname, url), {
@@ -175,8 +175,8 @@ export async function runAgendaCli(argv, {
     if (!['--server', '--manifest', '--output', '--review-digest', '--plan-id', '--backout-review', '--backout-digest'].includes(args[i]) || !args[i + 1] || options[args[i]]) throw Error('Invalid CLI option');
     options[args[i]] = args[i + 1];
   }
-  const server = options['--server'] ?? env.DAYLIGHT_AGENDA_SERVER;
-  if (!server || !env.DAYLIGHT_AGENDA_TOKEN) throw Error('Installed server URL and DAYLIGHT_AGENDA_TOKEN required');
+  const server = options['--server'] ?? env.DAYSIDE_AGENDA_SERVER;
+  if (!server || !env.DAYSIDE_AGENDA_TOKEN) throw Error('Installed server URL and DAYSIDE_AGENDA_TOKEN required');
   const url = new URL(server);
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw Error('Invalid server URL');
   let body = {};
@@ -204,7 +204,7 @@ export async function runAgendaCli(argv, {
   const response = await fetchImpl(new URL(`/api/v1/admin/agenda-migration/${command}`, url), {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${env.DAYLIGHT_AGENDA_TOKEN}`,
+      Authorization: `Bearer ${env.DAYSIDE_AGENDA_TOKEN}`,
       'Content-Type': 'application/json'
     },
     body: JSON.stringify(body),

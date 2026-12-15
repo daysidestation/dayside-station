@@ -46,7 +46,7 @@ const stringList = (value) => (Array.isArray(value) ? value.filter((v) => typeof
 
 /**
  * Over the household's `device-trust/config.yml`, read each time:
- *   allowed_packages: [dev.daylightstation.daylight.phone]
+ *   allowed_packages: [dev.daysidestation.dayside.phone]
  *   allowed_signers: ["<sha-256 hex of the signing certificate>"]
  * No file, or either list empty: every enrollment is refused.
  */

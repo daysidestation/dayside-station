@@ -89,7 +89,7 @@ Usage:
   school.mjs certify [options]
 
 Options:
-  --data-dir <path>                  data root (default: $DAYLIGHT_BASE_PATH/data)
+  --data-dir <path>                  data root (default: $DAYSIDE_BASE_PATH/data)
   --content-root <path>              content root, absolute or data-relative
                                      (default: content/school/learning-catalog)
   --catalog-directories <a,b>        override Catalog mount directories
@@ -100,7 +100,7 @@ Options:
                                      (default: household/school/surfaces)
   --assets-directory <path>          override asset directory (default: <content-root>/assets)
   --media-dir <path>                 media root; media:<path> assets resolve under <media-dir>/school
-                                     (default: $DAYLIGHT_BASE_PATH/media, else /usr/src/app/media)
+                                     (default: $DAYSIDE_BASE_PATH/media, else /usr/src/app/media)
   --surface <id>                     restrict to one surface/baseline id (repeatable, query mode)
   --address <addr>                   certify one lesson (a/b/c/d/e) or bank (bank:<id>) address (query mode)
   --file <path>                      certify one catalog or question-bank file (query mode)
@@ -185,7 +185,7 @@ export function resolveCertifyPaths({ flags = {}, env = process.env } = {}) {
   const mediaFlag = valueFlag(flags['media-dir'], 'media-dir');
   const mediaDir = mediaFlag !== undefined
     ? path.resolve(mediaFlag)
-    : (env.DAYLIGHT_BASE_PATH ? path.join(env.DAYLIGHT_BASE_PATH, 'media') : '/usr/src/app/media');
+    : (env.DAYSIDE_BASE_PATH ? path.join(env.DAYSIDE_BASE_PATH, 'media') : '/usr/src/app/media');
   return {
     ...base,
     surfacesDirectory,

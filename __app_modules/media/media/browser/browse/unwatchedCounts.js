@@ -4,7 +4,7 @@
 // fetched together (`GET /api/v1/content/query/unwatched?ids=…`, at most 40
 // per request) and kept for a minute; every reader of an id hears the answer.
 import { useEffect, useState } from 'react';
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import mediaLog from "../logging/mediaLog.js";
 
 const COUNTED_TYPES = new Set(['show', 'season', 'series']);
@@ -33,7 +33,7 @@ async function flush() {
   for (let i = 0; i < ids.length; i += BATCH) {
     const chunk = ids.slice(i, i + BATCH);
     try {
-      const res = await DaylightAPI(`api/v1/content/query/unwatched?ids=${chunk.map(encodeURIComponent).join(',')}`);
+      const res = await DaysideAPI(`api/v1/content/query/unwatched?ids=${chunk.map(encodeURIComponent).join(',')}`);
       const counts = res?.counts ?? {};
       for (const id of chunk) {
         const value = counts[id] ?? null;

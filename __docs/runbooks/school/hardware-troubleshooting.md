@@ -206,9 +206,9 @@ node tools/cli/school.mjs docs audit                 # integrity check, exit 1 o
 
 ## 5. Portal touchscreen kiosk
 
-The Portal is a repurposed Facebook Portal panel running the DaylightStation
+The Portal is a repurposed Facebook Portal panel running the DaysideStation
 Android app, like the piano tablet. Start with the app: does it answer
-(`node tools/cli/daylight-device.cli.mjs portal status`, then `lockdown` and
+(`node tools/cli/dayside-device.cli.mjs portal status`, then `lockdown` and
 `kiosk`), and if not, follow "When a kiosk is dark or unreachable" in
 `__docs/reference/android/README.md`.
 

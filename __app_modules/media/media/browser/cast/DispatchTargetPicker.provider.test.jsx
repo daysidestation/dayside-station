@@ -5,8 +5,8 @@ import { MantineProvider } from '@mantine/core';
 
 const render = (ui) => renderView(ui, { wrapper: ({ children }) => <MantineProvider>{children}</MantineProvider> });
 
-const DaylightAPI = vi.fn();
-vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: (...args) => DaylightAPI(...args) }));
+const DaysideAPI = vi.fn();
+vi.mock("../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: (...args) => DaysideAPI(...args) }));
 vi.mock("../net/ws.js", () => ({ subscribeTopicKind: () => () => {} }));
 vi.mock("../fleet/useFleetContext.js", () => ({
   useFleetContext: () => ({ devices: [{ id: 'livingroom-tv', name: 'Living Room TV' }] }),
@@ -20,11 +20,11 @@ import { DispatchTargetPicker } from "./DispatchTargetPicker.jsx";
 
 describe('DispatchTargetPicker → DispatchProvider M0', () => {
   beforeEach(() => {
-    DaylightAPI.mockReset();
+    DaysideAPI.mockReset();
   });
 
   it('a tile tap sends idle remote Play as Keep, never as the persisted transfer', async () => {
-    DaylightAPI.mockResolvedValue({ ok: true });
+    DaysideAPI.mockResolvedValue({ ok: true });
     const complete = vi.fn();
     render(
       <DispatchProvider>
@@ -34,7 +34,7 @@ describe('DispatchTargetPicker → DispatchProvider M0', () => {
 
     fireEvent.click(screen.getByTestId('picker-device-livingroom-tv'));
 
-    expect(DaylightAPI).toHaveBeenCalledTimes(1);
+    expect(DaysideAPI).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(complete).toHaveBeenCalledWith({ targetIds: ['livingroom-tv'], mode: 'fork' }));
   });
 
@@ -50,7 +50,7 @@ describe('DispatchTargetPicker → DispatchProvider M0', () => {
     fireEvent.click(screen.getByTestId('picker-device-livingroom-tv'));
 
     expect(await screen.findByTestId('picker-dispatch-failed')).toHaveTextContent('Playback is no longer available');
-    expect(DaylightAPI).not.toHaveBeenCalled();
+    expect(DaysideAPI).not.toHaveBeenCalled();
     expect(complete).not.toHaveBeenCalled();
   });
 });

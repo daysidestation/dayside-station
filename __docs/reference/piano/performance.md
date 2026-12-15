@@ -1,11 +1,11 @@
 # Piano Kiosk — Performance and jank
 
 The piano tablet (Samsung SM-T590, Android 10, ~3 GB RAM) runs the app full-screen in
-the DaylightStation Android app. Until 2026-12-08 it ran in Fully Kiosk Browser, with the
+the DaysideStation Android app. Until 2026-12-08 it ran in Fully Kiosk Browser, with the
 piano-bridge APK beside it, and the dated investigations below were made then: the Fully
 settings, the APK's watchdog and touch pulse, and the `fkb`/`pbctl` commands they mention
 are gone. The findings about the tablet and its WebView still hold. `dd` below is
-`node tools/cli/daylight-device.cli.mjs piano`. The SPA is light, so when it feels slow the cause is almost never
+`node tools/cli/dayside-device.cli.mjs piano`. The SPA is light, so when it feels slow the cause is almost never
 React render load — and it turned out not to be the GPU's raw speed either. This document
 records what actually limited frame rate, how to diagnose it on-device, and the watchdog
 that observes frame health.
@@ -43,7 +43,7 @@ tiled partial updates). Measured impact, same session, same interaction:
 | 90th pct frame | 300 ms | 38 ms |
 
 > `graphicsAccelerationMode` was a per-device Fully Kiosk setting; **1** (forced hardware)
-> was the trap. The DaylightStation Android app's WebView never calls `setLayerType`, so it
+> was the trap. The DaysideStation Android app's WebView never calls `setLayerType`, so it
 > runs in the default tiled mode. A WebView host that forces a hardware layer brings this
 > symptom back.
 
@@ -183,13 +183,13 @@ Samsung thermal engine caps GPU freq (and, per the 250 ms/frame math, memory ban
 every WebView frame costs 5-10x → main-thread frame delivery floors at 2-5 fps while
 compositor-only animation stays smooth. All software levers downstream of that are noise.
 
-> The tablet's lines carry `context.app: daylight-piano` since the 2026-12-08 cutover
+> The tablet's lines carry `context.app: dayside-piano` since the 2026-12-08 cutover
 > (the Dayside Station app replaced piano-bridge). Rows before that are under `piano-bridge`.
 
 **Standing instrumentation (payloads p13-p15, carried into the Dayside Station app):** every heartbeat carries
 `pageRafFps`, `thermalStatus`, `powerSaveMode`, `hotZone`/`hotZoneC` (hottest thermal zone,
 normalized), `gpuMhz`, `gpuBusyPct`. The correlation that took hours to dig out is now one
-LogsQL query: `context.app:daylight-piano AND _msg:bridge.heartbeat | fields _time, data.pageRafFps, data.hotZoneC, data.gpuMhz`.
+LogsQL query: `context.app:dayside-piano AND _msg:bridge.heartbeat | fields _time, data.pageRafFps, data.hotZoneC, data.gpuMhz`.
 
 **Remedies (mostly physical — flag to the operator):** improve the tablet's WiFi situation
 (AP placement/band; the link is chronically poor), give the tablet airflow (it runs
@@ -310,7 +310,7 @@ The fix for that blind spot moved health-sensing into the old piano-bridge APK: 
 posted a per-second beat to it, and its `KioskWatchdog` classified `HEALTHY | DECAYED | DEAD`
 and escalated through a touch burst, a reload, a renderer restart and a Fully reboot. Plan:
 `ops:docs/superpowers/plans/2026-07-03-piano-kiosk-out-of-process-watchdog.md`. It was not
-carried into the DaylightStation Android app. What remains there: the app's shell restarts a
+carried into the DaysideStation Android app. What remains there: the app's shell restarts a
 dead payload (keep-alive alarm, lifeline), `CrashLog` keeps a durable death record
 (`dd get /diagnostics` → `crash`), the heartbeat carries `pageRafFps`, and the backend's
 bridge supervisor restarts the payload when the control port stops answering.

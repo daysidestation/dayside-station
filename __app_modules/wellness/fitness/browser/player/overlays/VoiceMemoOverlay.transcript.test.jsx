@@ -10,7 +10,7 @@ const noop = () => {};
 
 vi.mock('@/lib/logging/singleton.js', () => {
   const make = () => ({ log: noop, debug: noop, info: noop, warn: noop, error: noop, sampled: noop, child: () => make() });
-  return { getDaylightLogger: () => make() };
+  return { getDaysideLogger: () => make() };
 });
 vi.mock('../../context/FitnessContext.jsx', () => ({
   __esModule: true,

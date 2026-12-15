@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Runs realistic phrases through the real decision gateway and scores how
 // DayInstructionReader reads them. Makes paid Jev calls; writes no food data.
-// Usage: DAYLIGHT_BASE_PATH=<content-base> node tools/cli/day-instruction-calibrate.mjs [--only id,id]
+// Usage: DAYSIDE_BASE_PATH=<content-base> node tools/cli/day-instruction-calibrate.mjs [--only id,id]
 import { readTextFromPath } from '#system/utils/FileIO.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -44,8 +44,8 @@ export function selectCases(cases, args) {
 }
 
 export async function main() {
-  const base = process.env.DAYLIGHT_BASE_PATH;
-  if (!base) throw new Error('DAYLIGHT_BASE_PATH is required');
+  const base = process.env.DAYSIDE_BASE_PATH;
+  if (!base) throw new Error('DAYSIDE_BASE_PATH is required');
   const apiKey = await readJevApiKey(base);
   const logger = { info() {}, warn() {}, error() {}, debug() {} };
   const aiUsageLedger = createAiUsageLedger({ dir: path.join(base, 'data/system/history/ai-usage'), source: 'day-instruction-calibration', logger });

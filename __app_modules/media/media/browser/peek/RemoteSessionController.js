@@ -4,7 +4,7 @@
 // (§4.3–4.5) and state comes from the fleet store's device-state feed —
 // the device's broadcast is ground truth; this controller holds no session
 // state of its own. Returned promises resolve on device ack.
-import { DaylightAPI } from "../../../../../frontend/src/lib/api.mjs";
+import { DaysideAPI } from "../../../../../frontend/src/lib/api.mjs";
 import { createPositionChannel } from "../session/positionChannel.js";
 import { createPositionClock, clockAt } from "./positionClock.js";
 import { createIntentStore, rateMatches } from "./intent.js";
@@ -45,7 +45,7 @@ export function createRemoteSessionController({
   deviceId,
   fleetStore,
   ackRouter,
-  http = DaylightAPI,
+  http = DaysideAPI,
   randomUuid = uuid,
   tickerIntervalMs = 100,
   nowFn = () => Date.now(),

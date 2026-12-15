@@ -20,7 +20,7 @@ import getLogger from '@/lib/logging/Logger.js';
 let _logger;
 const logger = () => (_logger ||= getLogger().child({ component: 'kiosk-cache' }));
 
-const PREFIX = 'daylight.cache.';
+const PREFIX = 'dayside.cache.';
 export const DEFAULT_MAX_BYTES = 256 * 1024;
 
 function storage() {

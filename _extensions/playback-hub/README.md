@@ -43,7 +43,7 @@ PipeWire bluez5 sink → BT chip → headset speaker
 
 External:
 - `web.py` (port 8080): dashboard + REST API for slot control, BT pair/unpair, device config edits, peak-meter audio verification
-- `sync_config.sh` (cron): pulls `devices.yml` from DaylightStation Dropbox SSOT every 60s
+- `sync_config.sh` (cron): pulls `devices.yml` from DaysideStation Dropbox SSOT every 60s
 
 ---
 
@@ -165,10 +165,10 @@ The central cache (`cache/<plex_id>.mp3`, single-writer via `cache_manager.sh`) 
 | `telemetry_ship.py` | Sends the telemetry spool to the household log store every 5 s (run by the daemon) — see "Observability" |
 | `intake.py` | Audio intake: a phone streams to the hub as to a speaker; config, AVRCP, commands, and the `run` loop — see "Audio intake" |
 | `intake_events.py` | Audio intake push: BlueZ D-Bus signals -> debounced per-source events for `GET /api/intake/events` — see "Audio intake" |
-| `contrib/wireplumber/52-daylight-intake.lua` | Keeps phone streams off the default sink; limits BlueZ roles — see "Audio intake" |
+| `contrib/wireplumber/52-dayside-intake.lua` | Keeps phone streams off the default sink; limits BlueZ roles — see "Audio intake" |
 | `peak_meter.py` | `/api/verify/<color>` peak-meter helper — samples pipewire sink monitor port via `pw-cat` |
 | `validate_config.py` | Pre-flight validation of `devices.yml` (schema, MAC format, queue URLs) — called from `playback-hub.sh` on every load |
-| `sync_config.sh` | Cron-driven rsync of `devices.yml` from DaylightStation SSOT in Dropbox |
+| `sync_config.sh` | Cron-driven rsync of `devices.yml` from DaysideStation SSOT in Dropbox |
 | `test_peak_meter.py` | Unit tests for `peak_meter.py` |
 | `devices.json` | Old legacy-format example config (made-up addresses); `devices.yml` itself is gitignored and lives on the box and in the Dropbox SSOT |
 
@@ -205,7 +205,7 @@ The central cache (`cache/<plex_id>.mp3`, single-writer via `cache_manager.sh`) 
 
 ## Configuration
 
-Production config lives at `data/household/playback-hub/config.yml` in the DaylightStation Dropbox SSOT — the path the household config registry (`shared/contracts/householdConfig.mjs`) declares for this app. `sync_config.sh` rsyncs it to the box every 60s via a systemd timer, reading its rsync source from `SYNC_SRC` in `~/playback-hub/sync.env` on the hub. There is no committed `devices.yml`: that name is gitignored, so a copy in this folder is a local working file only. The committed `devices.json` is an old example in the legacy JSON format (made-up MAC addresses); the daemon and `web.py` still fall back to a `devices.json` on the box when no `devices.yml` exists, but the schema below is the current one.
+Production config lives at `data/household/playback-hub/config.yml` in the DaysideStation Dropbox SSOT — the path the household config registry (`shared/contracts/householdConfig.mjs`) declares for this app. `sync_config.sh` rsyncs it to the box every 60s via a systemd timer, reading its rsync source from `SYNC_SRC` in `~/playback-hub/sync.env` on the hub. There is no committed `devices.yml`: that name is gitignored, so a copy in this folder is a local working file only. The committed `devices.json` is an old example in the legacy JSON format (made-up MAC addresses); the daemon and `web.py` still fall back to a `devices.json` on the box when no `devices.yml` exists, but the schema below is the current one.
 
 ### Device schema (per slot)
 
@@ -244,7 +244,7 @@ Notes:
 - A cast (`cmd play`) to a `class: public` slot first reads its `ha_entity_id` through Dayside Station. If the light is off, the hub turns it on and records `lit_by_play: true` in the slot's `.armed.json`; when the session ends (`end_session`: stop, a Bluetooth drop the speaker did not come back from, auto-stop) the hub turns it off again. A hand-back (`cmd disconnect`) leaves it on, because the light powers the speaker the phone is taking back (`cast.light_kept`). A light that was already on is left on, before and after. If the state cannot be read, the hub still turns the light on for a disconnected speaker but does not claim it, so the end of the cast leaves it alone. Each decision is logged as `cast.light` (and `cast.light_restored` at the end).
 - A cast to a `class: public` slot ends when its override expires (`cast_max_min`, or the play's `--duration`): the self-check stops mpv, disarms, and restores the light (`cast.expired`), instead of the looping playlist running until Bluetooth drops. A private slot's expired override only disarms.
 - A cast to a `class: public` slot whose speaker does not connect, or drops mid-cast, goes through the cast reconnect ladder below.
-- `daylight_station` (top level) points the hub at Dayside Station for Home Assistant: `base_url` (required), `ha_call_path` (optional, default `/api/v1/home-automation/ha/call`), `ha_state_path` (optional, default `/api/v1/home-automation/ha/state`; the hub GETs `<ha_state_path>/<entity_id>`), `request_timeout_sec` (optional, default 10).
+- `dayside_station` (top level) points the hub at Dayside Station for Home Assistant: `base_url` (required), `ha_call_path` (optional, default `/api/v1/home-automation/ha/call`), `ha_state_path` (optional, default `/api/v1/home-automation/ha/state`; the hub GETs `<ha_state_path>/<entity_id>`), `request_timeout_sec` (optional, default 10).
 - A slot can have zero `schedules` (always-on with the fallback `queue`) or any number; the daemon iterates them in order on each refresh and uses the first window currently active.
 
 ### Cast reconnect ladder
@@ -484,8 +484,8 @@ already in the client-log shape. The append is a single short write, so the daem
 loops, its subshells and `web.py` never interleave, and it never fails or blocks the
 caller (an unwritable spool just loses the line). The daemon's `telemetry_ship_loop`
 runs `telemetry_ship.py --once` every 5 s: it renames the spool away and POSTs it to
-`{daylight_station.base_url}/api/v1/client-log` with `source: "playback-hub"` and
-`X-Daylight-Device: playback-hub`, in batches of at most 200 events and 120 KB. When
+`{dayside_station.base_url}/api/v1/client-log` with `source: "playback-hub"` and
+`X-Dayside-Device: playback-hub`, in batches of at most 200 events and 120 KB. When
 the base does not answer, it tries the LAN fallback (`PLAYBACK_HUB_API_FALLBACK`) once
 and keeps using it for that run.
 
@@ -566,7 +566,7 @@ This replaces an earlier `mpv-mpris` D-Bus approach which was unreliable across 
 
 A phone can pair with the hub as a Bluetooth speaker and stream to it (the hub
 takes the A2DP sink role on a spare controller). Each phone gets its own
-PipeWire sink, `daylight-intake.<id>`, whose output goes nowhere; the hub reads
+PipeWire sink, `dayside-intake.<id>`, whose output goes nowhere; the hub reads
 the phone's track and play state over AVRCP, sends it transport commands, and
 serves the sink as a live MP3 stream. `intake.py` holds the logic; `web.py`
 exposes it.
@@ -589,13 +589,13 @@ every pass, so a fresh bond is fixed within a minute.
 **Never the default sink.** The intake sink is a `pw-loopback` that is never
 made the default (a headset is), and the phone's `bluez_input.*` node must not
 be autoconnected, or its audio plays in a child's headset.
-`contrib/wireplumber/52-daylight-intake.lua` sets `node.autoconnect=false` on
+`contrib/wireplumber/52-dayside-intake.lua` sets `node.autoconnect=false` on
 `bluez_input.*` and limits the BlueZ roles so the hub is never a phone's
 hands-free unit (calls never route here). It edits `bluez_monitor`, so it goes
 in `bluetooth.lua.d/`, after `50-bluez-config` and before `90-enable-all`:
 
 ```bash
-scp contrib/wireplumber/52-daylight-intake.lua \
+scp contrib/wireplumber/52-dayside-intake.lua \
   {user}@{env.playback_hub_host}:~/.config/wireplumber/bluetooth.lua.d/
 ssh {env.playback_hub_host} 'sudo -u kckern XDG_RUNTIME_DIR=/run/user/1000 \
   systemctl --user restart wireplumber'   # brief blip on connected headsets
@@ -1189,6 +1189,6 @@ above). Don't re-enable it.
 
 ## Memory notes (for future you)
 
-- See `~/.claude/projects/-Users-kckern-Documents-GitHub-DaylightStation/memory/reference_playback_hub_extension.md` for the deployment overview.
+- See `~/.claude/projects/-Users-kckern-Documents-GitHub-DaysideStation/memory/reference_playback_hub_extension.md` for the deployment overview.
 - See `~/.claude/projects/.../memory/reference_playback_hub_admin.md` for the Dayside Station admin UI bounded context.
 - Audio bug story (silent mpv after the "lane guardrail" refactor) is captured in this README's troubleshooting section above. Don't repeat that mistake.

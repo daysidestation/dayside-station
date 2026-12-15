@@ -1,6 +1,6 @@
 # Android App Launch (menu → kiosk → Android app)
 
-How a menu entry opens an Android app on a kiosk running the DaylightStation
+How a menu entry opens an Android app on a kiosk running the DaysideStation
 Android app, such as the living-room Shield, and how the backend keeps that trip
 from wandering.
 
@@ -22,11 +22,11 @@ menu opens `AndroidLaunchCard` (`__app_modules/media/media/browser/menu/`).
 
 - **With an activity** (`package/activity`): the card launches exactly that
   screen (`launchAndroidTarget` in `frontend/src/lib/kioskBridge.js`, which calls
-  `window.daylight.launch` with an intent). A leading `.` in the activity is
+  `window.dayside.launch` with an intent). A leading `.` in the activity is
   relative to the package.
 - **Package only**: the card launches the app's default entry (`launchApp`).
 
-The card counts the launch as confirmed when the app fires `daylight:resume`
+The card counts the launch as confirmed when the app fires `dayside:resume`
 (the user came back). If the kiosk page is still in front after 2.5 s, the
 launch failed and the card offers a retry.
 
@@ -68,8 +68,8 @@ The guard runs only during an excursion. Other launches (Zoom, BYUtv, …)
 answer `guarded: false, reason: no-policy` and start nothing.
 
 **Devices on the Android kiosk app** (`content_control.provider:
-daylight-android`) are probed through the app instead
-(`DaylightAndroidForegroundProbe`): `GET /lockdown` gives the package and
+dayside-android`) are probed through the app instead
+(`DaysideAndroidForegroundProbe`): `GET /lockdown` gives the package and
 activity in front and says whether that is the kiosk, and
 `POST /kiosk/foreground` brings the kiosk back. No ADB fallback is needed, and
 the same policies apply, down to the allowed screens. When the app does not
@@ -94,7 +94,7 @@ curl -s {env.log_store_url}/select/logsql/query \
 ## Pairing a controller by hand (no menu)
 
 If the menu is unavailable, unlock the kiosk for a while with
-`node tools/cli/daylight-device.cli.mjs <device> lockdown unlock 30` (it relocks by
+`node tools/cli/dayside-device.cli.mjs <device> lockdown unlock 30` (it relocks by
 itself). Then open the pairing screen with `adb shell am start -f 0x10008000 -n
 com.android.tv.settings/.accessories.AddAccessoryActivity`, and bring the kiosk
-back afterwards with `node tools/cli/daylight-device.cli.mjs <device> foreground`.
+back afterwards with `node tools/cli/dayside-device.cli.mjs <device> foreground`.

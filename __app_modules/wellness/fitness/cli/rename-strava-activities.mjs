@@ -2,7 +2,7 @@
 /**
  * rename-strava-activities.mjs
  *
- * Renames Strava activities using DaylightStation session data.
+ * Renames Strava activities using DaysideStation session data.
  *
  * Primary path: find matching fitness session → buildStravaDescription() (canonical format)
  * Fallback: TSV-based titles formatted to match buildStravaDescription conventions
@@ -35,9 +35,9 @@ dotenv.config({ path: path.join(ROOT, '.env') });
 
 // --- Config (environment-aware) ---
 const isDocker = fileExists('/.dockerenv');
-const BASE_PATH = isDocker ? '/usr/src/app' : process.env.DAYLIGHT_BASE_PATH;
+const BASE_PATH = isDocker ? '/usr/src/app' : process.env.DAYSIDE_BASE_PATH;
 if (!BASE_PATH) {
-  console.error('DAYLIGHT_BASE_PATH not set in .env — cannot locate data directory.');
+  console.error('DAYSIDE_BASE_PATH not set in .env — cannot locate data directory.');
   process.exit(1);
 }
 const DATA_DIR = path.join(BASE_PATH, 'data');

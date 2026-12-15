@@ -32,7 +32,7 @@ const DAY_FILE = /^\d{4}-\d{2}-\d{2}\.yml$/;
 dotenv.config({ path: path.join(path.dirname(fileURLToPath(import.meta.url)), "../../../../.env") });
 
 async function resolveDataDir() {
-  const base = process.env.DAYLIGHT_BASE_PATH;
+  const base = process.env.DAYSIDE_BASE_PATH;
   if (base) return path.join(base, 'data');
   const { getConfigService, initConfigService } = await import('#system/config/index.mjs');
   await initConfigService();

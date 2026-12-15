@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useWebSocketSubscription } from '@/hooks/useWebSocket.js';
-import { DaylightAPI } from '@/lib/api.mjs';
+import { DaysideAPI } from '@/lib/api.mjs';
 import { isLocalDevHost } from '@/lib/kioskEnv.js';
 import getLogger from '@/lib/logging/Logger.js';
 
@@ -60,7 +60,7 @@ export default function useSkylineAccess(riderId, { schoolLearner, capabilityId 
       return;
     }
     try {
-      const payload = await DaylightAPI(`api/v1/entitlements?${new URLSearchParams({
+      const payload = await DaysideAPI(`api/v1/entitlements?${new URLSearchParams({
         capabilityId,
         subjectKind: 'learner',
         subjectId: riderId,
@@ -152,7 +152,7 @@ export default function useSkylineAccess(riderId, { schoolLearner, capabilityId 
 // learner's own verdict is; `blockedBy` lists the ones that are not.
 
 async function readLearnerVerdict(riderId, capabilityId) {
-  const payload = await DaylightAPI(`api/v1/entitlements?${new URLSearchParams({
+  const payload = await DaysideAPI(`api/v1/entitlements?${new URLSearchParams({
     capabilityId, subjectKind: 'learner', subjectId: riderId, periodKind: 'interval',
   })}`);
   const decision = activeSkylineDecision(payload, riderId, Date.now(), capabilityId);

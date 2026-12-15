@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
-import { DaylightAPI } from '../../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../../frontend/src/lib/api.mjs';
 import { foodOperationScope } from "./foodOperationScope.js";
 import { createHealthOperations } from './healthOperations.js';
 import { createHealthReconciliation } from './healthReconciliation.js';
@@ -19,7 +19,7 @@ const makeUndoScope = (operation, relatedIds = []) => ({
   bucket: operation.bucket,
 });
 
-export function HealthOperationsProvider({ userId, children, send = DaylightAPI }) {
+export function HealthOperationsProvider({ userId, children, send = DaysideAPI }) {
   // The keyed owner also disposes requests when the confirmed user changes.
   return <Session key={userId} userId={userId} send={send}>{children}</Session>;
 }

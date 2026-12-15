@@ -3,7 +3,7 @@
 // child with a photo gets it without any stored avatar field. Only when the
 // photo truly fails to load does it fall back to the first letter of the name.
 import React, { useState } from 'react';
-import { DaylightMediaPath } from '@/lib/api.mjs';
+import { DaysideMediaPath } from '@/lib/api.mjs';
 import getLogger from '@/lib/logging/Logger.js';
 
 let _l;
@@ -13,7 +13,7 @@ const logger = () => (_l ||= getLogger().child({ component: 'weekly-review-learn
 // the largest on-screen size); the full portrait is far bigger than needed.
 export function learnerAvatarUrl(learnerId, size) {
   if (!learnerId) return null;
-  const url = DaylightMediaPath(`/static/img/users/${encodeURIComponent(learnerId)}`);
+  const url = DaysideMediaPath(`/static/img/users/${encodeURIComponent(learnerId)}`);
   return size ? `${url}?w=${size}` : url;
 }
 

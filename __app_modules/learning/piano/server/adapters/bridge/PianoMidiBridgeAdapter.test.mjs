@@ -29,12 +29,12 @@ test('the old bridge: the socket opens with no options and a note.on wakes', () 
 test('the Android app: the upgrade carries the token header, and its note.on wakes the same way', () => {
   const { FakeWs, made } = fakeWs();
   const a = new PianoMidiBridgeAdapter({
-    bridgeUrl: 'ws://tablet:8780/', headers: { 'X-Daylight-Token': 'tok' },
+    bridgeUrl: 'ws://tablet:8780/', headers: { 'X-Dayside-Token': 'tok' },
     WebSocketImpl: FakeWs, logger: noLog, fetchImpl: async () => ({}),
   });
   let woke = 0;
   a.start(() => { woke += 1; });
-  assert.deepEqual(made[0].options, { headers: { 'X-Daylight-Token': 'tok' } });
+  assert.deepEqual(made[0].options, { headers: { 'X-Dayside-Token': 'tok' } });
   made[0].emit('message', Buffer.from('{"type":"note.on","note":60,"velocity":80,"t":1}'));
   assert.equal(woke, 1);
   a.stop();
@@ -43,7 +43,7 @@ test('the Android app: the upgrade carries the token header, and its note.on wak
 test('the Android app: a suppress deadline is set as power.wakeSuppressUntilSec through POST /settings', async () => {
   const calls = [];
   const a = new PianoMidiBridgeAdapter({
-    bridgeUrl: 'ws://tablet:8780/', headers: { 'X-Daylight-Token': 'tok' },
+    bridgeUrl: 'ws://tablet:8780/', headers: { 'X-Dayside-Token': 'tok' },
     logger: noLog, now: () => 1_800_000_000_000,
     fetchImpl: async (url, init) => { calls.push({ url, init }); return { ok: true, status: 200, json: async () => ({ ok: true }) }; },
   });
@@ -51,7 +51,7 @@ test('the Android app: a suppress deadline is set as power.wakeSuppressUntilSec 
   assert.equal(calls.length, 1);
   assert.equal(calls[0].url, 'http://tablet:8780/settings');
   assert.equal(calls[0].init.method, 'POST');
-  assert.equal(calls[0].init.headers['X-Daylight-Token'], 'tok');
+  assert.equal(calls[0].init.headers['X-Dayside-Token'], 'tok');
   assert.equal(calls[0].init.headers['Content-Type'], 'application/json');
   // Rounded up to the next whole second, so the hold never ends early.
   assert.deepEqual(JSON.parse(calls[0].init.body), { key: 'power.wakeSuppressUntilSec', value: 1_800_001_801 });

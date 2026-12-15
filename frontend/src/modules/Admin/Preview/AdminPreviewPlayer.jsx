@@ -2,7 +2,7 @@ import { browserPreference } from '../../../lib/browserPreference.js';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { NativeSelect } from '@mantine/core';
 import { useElementSize } from '@mantine/hooks';
-import { DaylightMediaPath } from '../../../lib/api.mjs';
+import { DaysideMediaPath } from '../../../lib/api.mjs';
 import { useApiResource } from '../../../lib/hooks/useApiResource.js';
 import { getPreferredScrollBehavior } from '../../../lib/ui/browserMotion.js';
 import { Button, EmptyState, ErrorState, StateMessage } from '../../../lib/ui/index.js';
@@ -18,7 +18,7 @@ function logger() {
   return _logger;
 }
 
-const screenPreference = browserPreference('daylight.adminPreview.screenId', null, id => id || null);
+const screenPreference = browserPreference('dayside.adminPreview.screenId', null, id => id || null);
 
 export default function AdminPreviewPlayer({ contentId, action, volume, playbackRate, shuffle, onClose }) {
   const isQueue = action === 'Queue';
@@ -147,7 +147,7 @@ export default function AdminPreviewPlayer({ contentId, action, volume, playback
                   {item.thumbnail ? (
                     <img
                       className="admin-preview-player__queue-thumb"
-                      src={DaylightMediaPath(item.thumbnail)}
+                      src={DaysideMediaPath(item.thumbnail)}
                       alt=""
                       loading="lazy"
                     />

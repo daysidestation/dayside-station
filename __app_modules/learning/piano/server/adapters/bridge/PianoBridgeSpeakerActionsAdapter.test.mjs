@@ -68,8 +68,8 @@ test('the configured headers go on every request (the Android app needs its toke
   const seen = [];
   const a = new PianoBridgeSpeakerActionsAdapter({
     bridgeUrl: 'http://tablet:8780',
-    headers: { 'X-Daylight-Token': 'tok' },
-    fetchImpl: async (url, init) => { seen.push(init.headers?.['X-Daylight-Token']); return res(init.method === 'GET' ? 405 : 200); },
+    headers: { 'X-Dayside-Token': 'tok' },
+    fetchImpl: async (url, init) => { seen.push(init.headers?.['X-Dayside-Token']); return res(init.method === 'GET' ? 405 : 200); },
   });
   await a.a2dpReconnect();
   await a.probeEndpoints();

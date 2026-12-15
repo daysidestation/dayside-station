@@ -5,7 +5,7 @@
  *
  * One card per approver device (`recipient.deviceId`), because each carries that
  * device's own nonce. `deliveryRequired: 'push-android'`: an approval rides the
- * DaylightStation app only, never Home Assistant, whose press could not carry a
+ * DaysideStation app only, never Home Assistant, whose press could not carry a
  * device proof. The card is `category: approval`, `urgency: critical` (do-not-disturb
  * hours do not hold it), tag `approval-<requestId>` (a resend replaces it), with
  * the type's attention, a view (title, who asks for what, a countdown to the

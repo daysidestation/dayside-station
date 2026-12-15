@@ -21,7 +21,7 @@ import { useIdentity } from "../../identity/useIdentity.js";
 import { useGameVolume } from "../../nav/useGameVolume.js";
 import UnlockPrompt from "../../player/overlays/UnlockPrompt.jsx";
 import { isLocalDevHost } from '@/lib/kioskEnv.js';
-import { DaylightMediaPath } from '@/lib/api.mjs';
+import { DaysideMediaPath } from '@/lib/api.mjs';
 import { FlightScene, entityRole } from "./FlightScene.jsx";
 import useSkylineAccess from "./useSkylineAccess.js";
 import useSkylineWeapons from "./useSkylineWeapons.js";
@@ -106,7 +106,7 @@ function saveFailureWords(error) {
 
 export { FlightScene, RpmGauge };
 
-const mediaUrl = (path) => DaylightMediaPath(`/media/${path}`);
+const mediaUrl = (path) => DaysideMediaPath(`/media/${path}`);
 // Text cues are timed to what is on screen, so they follow the camera, not a
 // craft that has dashed ahead of it.
 const activeCue = (course, flight) => {

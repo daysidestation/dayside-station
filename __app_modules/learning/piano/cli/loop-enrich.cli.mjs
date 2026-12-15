@@ -70,7 +70,7 @@ const opt = (n, d) => {
 };
 const DRY = flag('dry-run') || flag('dry');
 const SAMPLE = Number(opt('sample', 0)) || 0;
-const DIR = path.resolve(opt('dir', path.join(process.env.DAYLIGHT_BASE_PATH || '', 'media/midi/loops')));
+const DIR = path.resolve(opt('dir', path.join(process.env.DAYSIDE_BASE_PATH || '', 'media/midi/loops')));
 const INDEX = path.join(DIR, 'index.yml');
 
 // ---- key parsing ----

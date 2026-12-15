@@ -7,7 +7,7 @@ import { LocalSessionContext } from '../session/LocalSessionContext.js';
 import { PeekContext } from '../peek/PeekContext.js';
 import { createLocalSessionController } from '../session/LocalSessionController.js';
 vi.mock('../net/ws.js', () => ({ subscribeTopicKind: () => () => {}, parseDeviceTopic: () => null }));
-vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaylightAPI: vi.fn() }));
+vi.mock('../../../../../frontend/src/lib/api.mjs', () => ({ DaysideAPI: vi.fn() }));
 
 function makeController() {
   return createLocalSessionController({ clientId: 'screen', persistedSnapshot: {

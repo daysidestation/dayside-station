@@ -2,7 +2,7 @@
 
 /**
  * Screens never sign in. A screen is identified by the device id it already sends
- * (`X-Daylight-Device: fleet:<name>`, see deviceResolver), and only when that name is
+ * (`X-Dayside-Device: fleet:<name>`, see deviceResolver), and only when that name is
  * declared in the household's devices.yml and the request arrives over the house network.
  *
  * Sets `req.screen = { id }` and nothing else: it is NOT a sign-in. `req.user` stays

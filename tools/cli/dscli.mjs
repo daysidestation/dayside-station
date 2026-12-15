@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * dscli — DaylightStation CLI.
+ * dscli — DaysideStation CLI.
  *
  * Entry point. Parses argv, dispatches to tools/cli/commands/<subcommand>.mjs via
  * dynamic import, exits with the command's returned exit code.
@@ -22,7 +22,7 @@ const KNOWN_SUBCOMMANDS = ['system', 'ha', 'content', 'memory', 'finance', 'conc
 
 function printTopLevelHelp(stdout) {
   stdout.write([
-    'dscli — DaylightStation CLI',
+    'dscli — DaysideStation CLI',
     '',
     'Usage:',
     '  dscli <subcommand> [action] [args...] [--flags]',

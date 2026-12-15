@@ -108,29 +108,29 @@ describe('school-docs CLI', () => {
   it('resolves default and explicit content-root paths without a household graph', () => {
     expect(resolveSchoolDocsContentPaths({
       flags: { 'content-root': 'published/print-documents' },
-      env: { DAYLIGHT_BASE_PATH: '/srv/daylight' },
+      env: { DAYSIDE_BASE_PATH: '/srv/dayside' },
     })).toEqual({
-      dataDir: '/srv/daylight/data',
-      contentRoot: '/srv/daylight/data/published/print-documents',
-      sourceRoot: '/srv/daylight/data/content/school/learning-catalog/documents',
+      dataDir: '/srv/dayside/data',
+      contentRoot: '/srv/dayside/data/published/print-documents',
+      sourceRoot: '/srv/dayside/data/content/school/learning-catalog/documents',
     });
   });
 
   it('defaults content-root to household/school/artifacts/print', () => {
-    expect(resolveSchoolDocsContentPaths({ env: { DAYLIGHT_BASE_PATH: '/srv/daylight' } }).contentRoot)
-      .toBe('/srv/daylight/data/household/school/artifacts/print');
+    expect(resolveSchoolDocsContentPaths({ env: { DAYSIDE_BASE_PATH: '/srv/dayside' } }).contentRoot)
+      .toBe('/srv/dayside/data/household/school/artifacts/print');
   });
 
   it('defaults source-root to the catalog documents shelf, and honours --source-root (absolute or data-relative)', () => {
-    expect(resolveSchoolDocsContentPaths({ env: { DAYLIGHT_BASE_PATH: '/srv/daylight' } }).sourceRoot)
-      .toBe('/srv/daylight/data/content/school/learning-catalog/documents');
+    expect(resolveSchoolDocsContentPaths({ env: { DAYSIDE_BASE_PATH: '/srv/dayside' } }).sourceRoot)
+      .toBe('/srv/dayside/data/content/school/learning-catalog/documents');
     expect(resolveSchoolDocsContentPaths({
       flags: { 'source-root': 'content/school/catalog/elsewhere' },
-      env: { DAYLIGHT_BASE_PATH: '/srv/daylight' },
-    }).sourceRoot).toBe('/srv/daylight/data/content/school/catalog/elsewhere');
+      env: { DAYSIDE_BASE_PATH: '/srv/dayside' },
+    }).sourceRoot).toBe('/srv/dayside/data/content/school/catalog/elsewhere');
     expect(resolveSchoolDocsContentPaths({
       flags: { 'source-root': '/absolute/sources' },
-      env: { DAYLIGHT_BASE_PATH: '/srv/daylight' },
+      env: { DAYSIDE_BASE_PATH: '/srv/dayside' },
     }).sourceRoot).toBe('/absolute/sources');
   });
 
@@ -189,7 +189,7 @@ describe('school-docs CLI', () => {
 
       const { exitCode, report } = await runSchoolDocs(
         ['validate', 'ok.yml'],
-        { env: { DAYLIGHT_BASE_PATH: root } },
+        { env: { DAYSIDE_BASE_PATH: root } },
       );
       expect(exitCode).toBe(0);
       expect(report.ok).toBe(true);
@@ -207,7 +207,7 @@ describe('school-docs CLI', () => {
 
       const { exitCode, report } = await runSchoolDocs(
         ['validate', 'ok.yml'],
-        { env: { DAYLIGHT_BASE_PATH: root } },
+        { env: { DAYSIDE_BASE_PATH: root } },
       );
       expect(exitCode).toBe(0);
       expect(report.ok).toBe(true);
@@ -409,11 +409,11 @@ describe('school-docs CLI', () => {
     }));
 
     // F5 (review finding): a bank-select question's bank must resolve
-    // relative to `--data-dir`, not this process's own `$DAYLIGHT_BASE_PATH`
+    // relative to `--data-dir`, not this process's own `$DAYSIDE_BASE_PATH`
     // — before the fix, `RenderPrintDocument`'s constructor default silently
-    // re-resolved `$DAYLIGHT_BASE_PATH` itself, ignoring whatever `--data-dir`
+    // re-resolved `$DAYSIDE_BASE_PATH` itself, ignoring whatever `--data-dir`
     // the CLI had already computed.
-    it('resolves a bank-select question\'s bank from --data-dir, not $DAYLIGHT_BASE_PATH', async () => withTmpDir(async (root) => {
+    it('resolves a bank-select question\'s bank from --data-dir, not $DAYSIDE_BASE_PATH', async () => withTmpDir(async (root) => {
       const customDataDir = path.join(root, 'custom-data');
       const banksDir = path.join(customDataDir, 'content/school/learning-catalog/question-banks');
       await mkdir(banksDir, { recursive: true });
@@ -438,9 +438,9 @@ describe('school-docs CLI', () => {
         }],
       }));
 
-      // A DIFFERENT $DAYLIGHT_BASE_PATH with no such bank at all — proves
+      // A DIFFERENT $DAYSIDE_BASE_PATH with no such bank at all — proves
       // resolution came from --data-dir, never a silent env fallback.
-      const bogusEnv = { env: { DAYLIGHT_BASE_PATH: path.join(root, 'unrelated-env-root') } };
+      const bogusEnv = { env: { DAYSIDE_BASE_PATH: path.join(root, 'unrelated-env-root') } };
       const outPath = path.join(root, 'out.pdf');
       const { exitCode, report } = await runSchoolDocs(
         ['render', 'doc.yml', '--out', outPath, '--data-dir', customDataDir],
@@ -1104,7 +1104,7 @@ describe('school-docs CLI', () => {
      * `--data-dir <root>` alone gives the audit BOTH roots it needs (the
      * artifact content root and the catalog question-banks the bank-select
      * cases resolve against), exactly as a real invocation gets them from
-     * $DAYLIGHT_BASE_PATH.
+     * $DAYSIDE_BASE_PATH.
      */
     async function makeDataDir(root) {
       const dataDir = path.join(root, 'data');

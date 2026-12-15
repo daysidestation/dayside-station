@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('@/lib/api.mjs', () => ({ DaylightAPI: vi.fn() }));
+vi.mock('@/lib/api.mjs', () => ({ DaysideAPI: vi.fn() }));
 vi.mock('@/lib/kioskEnv.js', () => ({ isKioskEnv: () => true }));
 vi.mock('@/lib/logging/Logger.js', () => ({ default: () => ({ child: () => ({ info() {}, debug() {}, warn() {} }) }) }));
 vi.mock('../context/FitnessContext.jsx', () => ({ useFitness: () => ({}) }));

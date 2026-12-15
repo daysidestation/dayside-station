@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, SegmentedControl, Select, Text, TextInput } from '@mantine/core';
 import { IconPlus } from '@tabler/icons-react';
-import { DaylightAPI } from '../../../lib/api.mjs';
+import { DaysideAPI } from '../../../lib/api.mjs';
 import { createAppLogger } from '../../../lib/ui/index.js';
 import { previewStore } from '../../../../../__app_modules/media/media/browser/content-filter/adminWorkspace.mjs';
 import { RangeEditor, MIN_GAP, spanText } from '../shared/media/RangeEditor.jsx';
@@ -61,7 +61,7 @@ export function PartDraft({ ratingKey, draft, onChange, onSaved = () => {}, onCa
     setSaving(true); setNotice(null);
     const body = { ...toPart(d), ...(by ? { by } : {}) };
     try {
-      const res = await DaylightAPI(`${API}/${encodeURIComponent(ratingKey)}/parts`, body, 'POST');
+      const res = await DaysideAPI(`${API}/${encodeURIComponent(ratingKey)}/parts`, body, 'POST');
       logger.info('content_filter.review.part_saved', { rk: ratingKey, partId: res?.part?.id ?? null, kind: body.kind, category: body.category, effect: body.effect, in: body.in, out: body.out });
       onSaved(provisionalRow(res?.part), res?.part ?? null);
     } catch (err) {

@@ -13,7 +13,7 @@
 //   - the queue API supplies playable items and household `lastPlayed`
 //     (MediaProgress) for the 7-day preference.
 //   - excluded: anything queued here and anything playing on another screen.
-import { DaylightAPI } from '../../../../frontend/src/lib/api.mjs';
+import { DaysideAPI } from '../../../../frontend/src/lib/api.mjs';
 import getLogger from '../../../../frontend/src/lib/logging/Logger.js';
 import { isLibraryFallbackParent, selectContinuationBatch } from '@shared-contracts/media/continuation.mjs';
 
@@ -34,7 +34,7 @@ function splitId(contentId) {
 
 const naturalKey = (item) => [Number(item.parentIndex ?? 0), Number(item.itemIndex ?? 0)];
 
-export function createContinuationResolver({ api = DaylightAPI, ownerId, now = () => Date.now() } = {}) {
+export function createContinuationResolver({ api = DaysideAPI, ownerId, now = () => Date.now() } = {}) {
   async function playingElsewhere() {
     try {
       const config = await api('api/v1/device/config');

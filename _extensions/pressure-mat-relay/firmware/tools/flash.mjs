@@ -12,10 +12,10 @@ let port = portIndex >= 0 ? argv[portIndex + 1] : null;
 const rest = portIndex >= 0
   ? argv.filter((arg, index) => arg !== '--port' && index !== portIndex + 1)
   : argv;
-const src = rest[0] || process.env.DAYLIGHT_PRESSURE_MATS_CONFIG;
+const src = rest[0] || process.env.DAYSIDE_PRESSURE_MATS_CONFIG;
 const id = rest[1] || '';
 if (!src) {
-  console.error('ERROR: pass pressure-mats.yml or set DAYLIGHT_PRESSURE_MATS_CONFIG.');
+  console.error('ERROR: pass pressure-mats.yml or set DAYSIDE_PRESSURE_MATS_CONFIG.');
   process.exit(1);
 }
 if (!port) {

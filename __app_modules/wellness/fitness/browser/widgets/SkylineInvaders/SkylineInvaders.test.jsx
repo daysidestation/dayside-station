@@ -11,9 +11,9 @@ vi.mock('../../context/FitnessContext.jsx', () => ({ useFitnessContext: () => h.
 vi.mock('@/lib/logging/Logger.js', () => ({ default: () => ({ child: () => h.log }) }));
 vi.mock('@/lib/kioskEnv.js', () => ({ isLocalDevHost: () => h.localDev, isKioskEnv: () => !h.localDev }));
 vi.mock('@/lib/api.mjs', () => ({
-  DaylightAPI: vi.fn(async () => { if (h.entitlement instanceof Error) throw h.entitlement; return h.entitlement; }),
-  DaylightMediaPath: (path) => path,
-  DaylightImagePath: (path) => path,
+  DaysideAPI: vi.fn(async () => { if (h.entitlement instanceof Error) throw h.entitlement; return h.entitlement; }),
+  DaysideMediaPath: (path) => path,
+  DaysideImagePath: (path) => path,
 }));
 vi.mock('../../identity/useIdentity.js', () => ({
   useIdentity: () => ({ registerAdmin: h.registerAdmin, clearUnlock: h.clearUnlock, unlockState: 'idle', unlockedUser: null }),

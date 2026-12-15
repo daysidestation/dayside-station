@@ -1,4 +1,4 @@
-import { inDaylightShell } from '../../../frontend/src/lib/daylightKiosk.js';
+import { inDaysideShell } from '../../../frontend/src/lib/daysideKiosk.js';
 import { useEffect, useRef } from 'react';
 import { useScreenVolume } from '../../../frontend/src/lib/volume/ScreenVolumeContext.js';
 
@@ -6,7 +6,7 @@ import { useScreenVolume } from '../../../frontend/src/lib/volume/ScreenVolumeCo
  * Bridges the Portal panel's physical volume buttons into the SPA.
  *
  * The Dayside Station Android app consumes VOLUME_UP / VOLUME_DOWN natively and hands
- * them to the page through `window.daylight.portal.subscribeVolume`. This hook
+ * them to the page through `window.dayside.portal.subscribeVolume`. This hook
  * turns each press into a ScreenVolumeContext step() call. Only the press
  * (`action: 'down'`) counts; the release is ignored so one press is one step.
  *
@@ -20,9 +20,9 @@ export function usePortalVolumeKeys() {
   handlersRef.current = { step, stepSize };
 
   useEffect(() => {
-    if (typeof window === 'undefined' || !inDaylightShell()) return undefined;
-    if (window.daylight?.deviceId !== 'portal') return undefined;
-    return window.daylight.portal?.subscribeVolume(({ code, action }) => {
+    if (typeof window === 'undefined' || !inDaysideShell()) return undefined;
+    if (window.dayside?.deviceId !== 'portal') return undefined;
+    return window.dayside.portal?.subscribeVolume(({ code, action }) => {
       if (action !== 'down') return;
       const { step: doStep, stepSize: size } = handlersRef.current;
       if (code === 'VolumeUp') doStep(size || 0.05);

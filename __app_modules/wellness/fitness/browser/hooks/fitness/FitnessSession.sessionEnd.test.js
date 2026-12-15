@@ -2,9 +2,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // Edges faked: the HTTP client (the save and live-session calls) and the clock.
 // Everything between an HR packet and the final save is the real FitnessSession.
-vi.mock("../../../../../../frontend/src/lib/api.mjs", () => ({ DaylightAPI: vi.fn().mockResolvedValue({}) }));
+vi.mock("../../../../../../frontend/src/lib/api.mjs", () => ({ DaysideAPI: vi.fn().mockResolvedValue({}) }));
 
-const { DaylightAPI } = await import("../../../../../../frontend/src/lib/api.mjs");
+const { DaysideAPI } = await import("../../../../../../frontend/src/lib/api.mjs");
 const { FitnessSession, getFitnessTimeouts } = await import("./FitnessSession.js");
 
 const MIN = 60_000;
@@ -40,7 +40,7 @@ async function rideFor(session, ms, deviceId = '1001', hr = 130) {
 }
 
 function finalSaves() {
-  return DaylightAPI.mock.calls
+  return DaysideAPI.mock.calls
     .filter(([path]) => path === 'api/v1/fitness/save_session')
     .map(([, body]) => body.sessionData);
 }
@@ -58,7 +58,7 @@ describe('FitnessSession: how a workout ends', () => {
     day += 1;
     vi.setSystemTime(new Date(2026, 2, day, 6, 0, 0));
     localStorage.clear();
-    DaylightAPI.mockClear();
+    DaysideAPI.mockClear();
     session = new FitnessSession();
     pruneTimer = mountLikeProvider(session);
     ended = [];

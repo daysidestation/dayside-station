@@ -13,8 +13,8 @@
  * conversation-context loader feed the use case in production.
  *
  * Usage:
- *   DAYLIGHT_BASE_PATH=/path node tools/cli/journalist-debrief-preview.cli.mjs [YYYY-MM-DD]
- *   (inside Docker, DAYLIGHT_BASE_PATH is not needed)
+ *   DAYSIDE_BASE_PATH=/path node tools/cli/journalist-debrief-preview.cli.mjs [YYYY-MM-DD]
+ *   (inside Docker, DAYSIDE_BASE_PATH is not needed)
  */
 
 import path from 'node:path';

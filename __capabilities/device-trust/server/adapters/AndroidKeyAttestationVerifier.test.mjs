@@ -7,7 +7,7 @@ import { attestedKey, makeAuthority } from './fixtures/attestationChain.mjs';
 
 const SIGNER = Buffer.alloc(32, 0x5a);
 const NONCE = Buffer.alloc(32, 0x11);
-const PACKAGE = 'dev.daylightstation.daylight.phone';
+const PACKAGE = 'dev.daysidestation.dayside.phone';
 
 let authority;
 let verifier;

@@ -31,7 +31,7 @@ describe('formatLocalTimestamp', () => {
       .toBe('2026-01-05T09:30:00.000+00:00');
   });
 
-  it('tracks daylight saving rather than hard-coding an offset', () => {
+  it('tracks dayside saving rather than hard-coding an offset', () => {
     const winter = formatLocalTimestamp(new Date('2026-01-15T20:00:00.000Z'), 'America/Los_Angeles');
     const summer = formatLocalTimestamp(new Date('2026-07-15T20:00:00.000Z'), 'America/Los_Angeles');
     expect(winter.endsWith('-08:00')).toBe(true);

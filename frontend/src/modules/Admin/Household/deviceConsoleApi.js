@@ -1,4 +1,4 @@
-import { DaylightAPI, daylightApiResponse } from '../../../lib/api.mjs';
+import { DaysideAPI, daysideApiResponse } from '../../../lib/api.mjs';
 
 const base = deviceId => `/api/v1/admin/household/devices/${encodeURIComponent(deviceId)}/console`;
 
@@ -25,31 +25,31 @@ async function jsonRequest(request) {
 }
 
 export const deviceConsoleApi = {
-  status: (deviceId, { signal } = {}) => jsonRequest(DaylightAPI(`${base(deviceId)}/status`, {}, 'GET', { signal })),
-  settings: (deviceId, { signal } = {}) => jsonRequest(DaylightAPI(`${base(deviceId)}/settings`, {}, 'GET', { signal })),
-  action: (deviceId, action, params = {}) => jsonRequest(DaylightAPI(
+  status: (deviceId, { signal } = {}) => jsonRequest(DaysideAPI(`${base(deviceId)}/status`, {}, 'GET', { signal })),
+  settings: (deviceId, { signal } = {}) => jsonRequest(DaysideAPI(`${base(deviceId)}/settings`, {}, 'GET', { signal })),
+  action: (deviceId, action, params = {}) => jsonRequest(DaysideAPI(
     `${base(deviceId)}/actions/${encodeURIComponent(action)}`,
     params,
     'POST',
   )),
-  updateSetting: (deviceId, key, value) => jsonRequest(DaylightAPI(
+  updateSetting: (deviceId, key, value) => jsonRequest(DaysideAPI(
     `${base(deviceId)}/settings/${encodeURIComponent(key)}`,
     { value },
     'PUT',
   )),
   // The session player: one experience unlocked for one household member.
-  session: (deviceId, { signal } = {}) => jsonRequest(DaylightAPI(`${base(deviceId)}/session`, {}, 'GET', { signal })),
-  startSession: (deviceId, session) => jsonRequest(DaylightAPI(`${base(deviceId)}/session`, session, 'POST')),
-  endSession: deviceId => jsonRequest(DaylightAPI(`${base(deviceId)}/session/end`, {}, 'POST')),
+  session: (deviceId, { signal } = {}) => jsonRequest(DaysideAPI(`${base(deviceId)}/session`, {}, 'GET', { signal })),
+  startSession: (deviceId, session) => jsonRequest(DaysideAPI(`${base(deviceId)}/session`, session, 'POST')),
+  endSession: deviceId => jsonRequest(DaysideAPI(`${base(deviceId)}/session/end`, {}, 'POST')),
   /** What the screen is playing (a cast): the device session snapshot, null when nothing is. */
-  playback: (deviceId, { signal } = {}) => DaylightAPI(`/api/v1/device/${encodeURIComponent(deviceId)}/session`, {}, 'GET', { signal }),
+  playback: (deviceId, { signal } = {}) => DaysideAPI(`/api/v1/device/${encodeURIComponent(deviceId)}/session`, {}, 'GET', { signal }),
   /** The household roster with each member's profile (`type`, `display_name`). */
-  householdMembers: ({ signal } = {}) => DaylightAPI('/api/v1/admin/household', {}, 'GET', { signal })
+  householdMembers: ({ signal } = {}) => DaysideAPI('/api/v1/admin/household', {}, 'GET', { signal })
     .then(result => (Array.isArray(result?.members) ? result.members : [])),
   /** The emulator library the tablet's games come from: `{ systems, games: [{ id, system, title }] }`. */
-  gameLibrary: ({ signal } = {}) => DaylightAPI('/api/v1/emulator/library', {}, 'GET', { signal }),
+  gameLibrary: ({ signal } = {}) => DaysideAPI('/api/v1/emulator/library', {}, 'GET', { signal }),
   async screenshot(deviceId, { signal } = {}) {
-    const response = await daylightApiResponse(`${base(deviceId)}/screenshot`, { signal });
+    const response = await daysideApiResponse(`${base(deviceId)}/screenshot`, { signal });
     if (!response.ok) {
       let message = `Screenshot failed (${response.status})`;
       try {

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import getLogger from '@/lib/logging/Logger.js';
-import { DaylightAPI, DaylightMediaPath } from '@/lib/api.mjs';
+import { DaysideAPI, DaysideMediaPath } from '@/lib/api.mjs';
 import ExerciseDetail from "./ExerciseDetail.jsx";
 import "./ExerciseBrowser.scss";
 
@@ -199,7 +199,7 @@ export function ExerciseCard({ exercise, inTray = false, onOpen, onAdd }) {
           <img
             className="exercise-browser__gif"
             data-testid={`exercise-gif-${slug}`}
-            src={DaylightMediaPath(image)}
+            src={DaysideMediaPath(image)}
             alt={display}
             loading="lazy"
             decoding="async"
@@ -277,7 +277,7 @@ export default function ExerciseBrowser({ onStartBuild = null }) {
   // so it is a warn and not an error state.
   useEffect(() => {
     let cancelled = false;
-    DaylightAPI(TAXONOMY_PATH)
+    DaysideAPI(TAXONOMY_PATH)
       .then((res) => {
         if (cancelled) return;
         const next = {
@@ -311,7 +311,7 @@ export default function ExerciseBrowser({ onStartBuild = null }) {
     setLoading(true);
     logger.debug('fetch-start', { path });
 
-    DaylightAPI(path)
+    DaysideAPI(path)
       .then((res) => {
         if (id !== requestRef.current) {
           logger.debug('fetch-dropped-stale', { path });

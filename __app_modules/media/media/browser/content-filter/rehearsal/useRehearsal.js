@@ -3,7 +3,7 @@
 // has watched through ("checked", per film in localStorage), and the grown-up's
 // timing flag and its undo. Rules live in rehearsalModel.mjs.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { daylightApiResponse } from '../../../../../../frontend/src/lib/api.mjs';
+import { daysideApiResponse } from '../../../../../../frontend/src/lib/api.mjs';
 import { createAppLogger } from '../../../../../../frontend/src/lib/ui/createAppLogger.js';
 import { rehearsalRows } from './rehearsalModel.mjs';
 
@@ -57,7 +57,7 @@ export function useRehearsal({ contentId, deviceId }) {
     setStatus('loading');
     (async () => {
       try {
-        const res = await daylightApiResponse(`/api/v1/content-filter/${encodeURIComponent(rk)}/review`, { signal: ctl?.signal });
+        const res = await daysideApiResponse(`/api/v1/content-filter/${encodeURIComponent(rk)}/review`, { signal: ctl?.signal });
         const body = await readBody(res);
         if (!live) return;
         if (!res.ok || !body) {
@@ -104,7 +104,7 @@ export function useRehearsal({ contentId, deviceId }) {
 
   const write = useCallback(async (path, init, row) => {
     let res;
-    try { res = await daylightApiResponse(path, init); }
+    try { res = await daysideApiResponse(path, init); }
     catch (e) {
       log.warn('content_filter.rehearsal.flag-failed', { status: 0, error: e?.message, rowId: row.id });
       throw new FlagError(0, 'The TV list could not be reached. Try again.');

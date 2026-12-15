@@ -25,8 +25,8 @@ This document guides frontend developers through migrating from legacy endpoints
 
 | Old | New |
 |-----|-----|
-| `DaylightAPI(\`media/plex/info/${plex}/shuffle\`)` | `DaylightAPI(\`api/play/plex/${plex}/shuffle\`)` |
-| `DaylightAPI(\`media/info/${media}?shuffle=...\`)` | `DaylightAPI(\`api/play/filesystem/${media}?shuffle=...\`)` |
+| `DaysideAPI(\`media/plex/info/${plex}/shuffle\`)` | `DaysideAPI(\`api/play/plex/${plex}/shuffle\`)` |
+| `DaysideAPI(\`media/info/${media}?shuffle=...\`)` | `DaysideAPI(\`api/play/filesystem/${media}?shuffle=...\`)` |
 
 **Response mapping:**
 ```javascript
@@ -43,7 +43,7 @@ This document guides frontend developers through migrating from legacy endpoints
 
 | Old | New |
 |-----|-----|
-| `DaylightAPI(\`data/list/${target}/${config}\`)` | `DaylightAPI(\`api/list/folder/${target}/${config}\`)` |
+| `DaysideAPI(\`data/list/${target}/${config}\`)` | `DaysideAPI(\`api/list/folder/${target}/${config}\`)` |
 
 **Note:** Replace `+` with `%20` in folder names:
 - Old: `data/list/Morning+Program`
@@ -55,10 +55,10 @@ This document guides frontend developers through migrating from legacy endpoints
 
 | Old | New |
 |-----|-----|
-| `DaylightAPI(\`data/scripture/${ref}\`)` | `DaylightAPI(\`api/local-content/scripture/${ref}\`)` |
-| `DaylightAPI(\`data/talk/${id}\`)` | `DaylightAPI(\`api/local-content/talk/${id}\`)` |
-| `DaylightAPI(\`data/hymn/${num}\`)` | `DaylightAPI(\`api/local-content/hymn/${num}\`)` |
-| `DaylightAPI(\`data/poetry/${id}\`)` | `DaylightAPI(\`api/local-content/poem/${id}\`)` |
+| `DaysideAPI(\`data/scripture/${ref}\`)` | `DaysideAPI(\`api/local-content/scripture/${ref}\`)` |
+| `DaysideAPI(\`data/talk/${id}\`)` | `DaysideAPI(\`api/local-content/talk/${id}\`)` |
+| `DaysideAPI(\`data/hymn/${num}\`)` | `DaysideAPI(\`api/local-content/hymn/${num}\`)` |
+| `DaysideAPI(\`data/poetry/${id}\`)` | `DaysideAPI(\`api/local-content/poem/${id}\`)` |
 
 ### Progress Logging
 
@@ -66,7 +66,7 @@ This document guides frontend developers through migrating from legacy endpoints
 
 | Old | New |
 |-----|-----|
-| `DaylightAPI('media/log', payload)` | `DaylightAPI('api/content/progress/${source}/${id}', payload)` |
+| `DaysideAPI('media/log', payload)` | `DaysideAPI('api/content/progress/${source}/${id}', payload)` |
 
 **Payload change:**
 ```javascript

@@ -6,7 +6,7 @@
 //
 // Usage:
 //   node tools/gen-config.mjs <path-to>/screens/kitchen-eink.yml
-//   DAYLIGHT_EINK_CONFIG=<path> node tools/gen-config.mjs
+//   DAYSIDE_EINK_CONFIG=<path> node tools/gen-config.mjs
 // =============================================================================
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -16,9 +16,9 @@ import yaml from 'js-yaml';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(__dirname, '..', 'include', 'config.h');
 
-const src = process.argv[2] || process.env.DAYLIGHT_EINK_CONFIG;
+const src = process.argv[2] || process.env.DAYSIDE_EINK_CONFIG;
 if (!src) {
-  console.error('ERROR: pass the screen yaml path, or set DAYLIGHT_EINK_CONFIG.');
+  console.error('ERROR: pass the screen yaml path, or set DAYSIDE_EINK_CONFIG.');
   process.exit(1);
 }
 

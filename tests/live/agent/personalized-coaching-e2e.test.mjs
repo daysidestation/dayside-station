@@ -175,7 +175,7 @@ describe('Personalized Coaching End-to-End (morning-brief)', () => {
     const dataPath = getDataPath();
     if (!dataPath) {
       throw new Error(
-        'Could not resolve data path (DAYLIGHT_DATA_PATH or DAYLIGHT_BASE_PATH ' +
+        'Could not resolve data path (DAYSIDE_DATA_PATH or DAYSIDE_BASE_PATH ' +
         'must be set in the environment or .env).'
       );
     }

@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
-import {DaylightAPI} from '@/lib/api.mjs';
+import {DaysideAPI} from '@/lib/api.mjs';
 import {setRequestContextHeaders} from '@/lib/requestContextHeaders.mjs';
 import getLogger from '@/lib/logging/Logger.js';
 const keyFor=context=>JSON.stringify([context?.deviceId,context?.learnerId,context?.activityId]);
@@ -7,7 +7,7 @@ const storageKey=key=>`supervision-request:${key}`;
 function stored(key){try{return JSON.parse(sessionStorage.getItem(storageKey(key)))?.request??null;}catch{return null;}}
 function save(key,request){try{if(request)sessionStorage.setItem(storageKey(key),JSON.stringify({request}));else sessionStorage.removeItem(storageKey(key));}catch{ /* Access still requires the server. */ }}
 /** Stored metadata never grants access. Start consumes server authority; the host still obtains a permit. */
-export function useApprovalRequest({context,api=DaylightAPI}){
+export function useApprovalRequest({context,api=DaysideAPI}){
   const key=keyFor(context),current=useRef({key,context}),version=useRef(0),busy=useRef(false),mounted=useRef(true);
   const [state,setState]=useState(()=>({key,request:stored(key),session:null,error:null,busy:false}));
   const valid=()=>context?.deviceId && context?.learnerId && context?.activityId;

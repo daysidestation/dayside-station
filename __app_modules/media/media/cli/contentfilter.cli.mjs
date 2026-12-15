@@ -39,7 +39,7 @@
  *   --section <id>          (match) Plex movie section id (default: all movie libs)
  *
  * Auth: the household `vidangel` credential ({ token, profile }), read through
- * the secrets provider of the data dir resolved via DAYLIGHT_BASE_PATH in .env.
+ * the secrets provider of the data dir resolved via DAYSIDE_BASE_PATH in .env.
  * Override with VIDANGEL_TOKEN / VIDANGEL_PROFILE env vars. Plex match reuses
  * the household `plex` credential + services.yml (or PLEX_TOKEN/PLEX_HOST).
  *
@@ -68,25 +68,25 @@ const VA_BASE = 'https://api.vidangel.com';
 // Config
 // ============================================================================
 
-/** Resolve the data dir the app uses (DAYLIGHT_BASE_PATH/data). */
+/** Resolve the data dir the app uses (DAYSIDE_BASE_PATH/data). */
 function resolveDataDir() {
-  if (process.env.DAYLIGHT_DATA_DIR) return process.env.DAYLIGHT_DATA_DIR;
+  if (process.env.DAYSIDE_DATA_DIR) return process.env.DAYSIDE_DATA_DIR;
   // Fall back to .env in the repo root
-  const base = process.env.DAYLIGHT_BASE_PATH || readDotEnv('DAYLIGHT_BASE_PATH');
+  const base = process.env.DAYSIDE_BASE_PATH || readDotEnv('DAYSIDE_BASE_PATH');
   if (!base) {
-    console.error('Error: set DAYLIGHT_BASE_PATH (in .env or env) or DAYLIGHT_DATA_DIR.');
+    console.error('Error: set DAYSIDE_BASE_PATH (in .env or env) or DAYSIDE_DATA_DIR.');
     process.exit(1);
   }
   return path.join(base, 'data');
 }
 
-/** Resolve the media dir the app uses (DAYLIGHT_BASE_PATH/media). */
+/** Resolve the media dir the app uses (DAYSIDE_BASE_PATH/media). */
 function resolveMediaDir() {
-  if (process.env.DAYLIGHT_MEDIA_DIR) return process.env.DAYLIGHT_MEDIA_DIR;
+  if (process.env.DAYSIDE_MEDIA_DIR) return process.env.DAYSIDE_MEDIA_DIR;
   // Fall back to .env in the repo root
-  const base = process.env.DAYLIGHT_BASE_PATH || readDotEnv('DAYLIGHT_BASE_PATH');
+  const base = process.env.DAYSIDE_BASE_PATH || readDotEnv('DAYSIDE_BASE_PATH');
   if (!base) {
-    console.error('Error: set DAYLIGHT_BASE_PATH (in .env or env) or DAYLIGHT_MEDIA_DIR.');
+    console.error('Error: set DAYSIDE_BASE_PATH (in .env or env) or DAYSIDE_MEDIA_DIR.');
     process.exit(1);
   }
   return path.join(base, 'media');
@@ -115,8 +115,8 @@ let secretsFailure = null; // name/code of why it could not be opened, never a v
 async function ensureSecrets() {
   // Look for the data dir without resolveDataDir(), which exits when there is none:
   // a run on env-supplied tokens needs no data dir at all.
-  const base = process.env.DAYLIGHT_BASE_PATH || readDotEnv('DAYLIGHT_BASE_PATH');
-  const dir = process.env.DAYLIGHT_DATA_DIR || (base ? path.join(base, 'data') : null);
+  const base = process.env.DAYSIDE_BASE_PATH || readDotEnv('DAYSIDE_BASE_PATH');
+  const dir = process.env.DAYSIDE_DATA_DIR || (base ? path.join(base, 'data') : null);
   if (!dir) return;
   if (secrets && secretsDir === dir) return;
   try {
@@ -167,7 +167,7 @@ function findPlexConfig() {
   if (!host) {
     const services = loadYaml(path.join(dataDir, 'system', 'config', 'services.yml')) || {};
     const plexHosts = services.plex || {};
-    env = process.env.DAYLIGHT_ENV || readDotEnv('DAYLIGHT_ENV');
+    env = process.env.DAYSIDE_ENV || readDotEnv('DAYSIDE_ENV');
     const inDocker = existsSync('/.dockerenv');
     host = (env && plexHosts[env]) || plexHosts[hostname()] || (inDocker ? plexHosts.docker : undefined);
   }
@@ -175,8 +175,8 @@ function findPlexConfig() {
     if (!token && secretsFailure) console.error(`Error: secrets provider unavailable: ${secretsFailure}. Cannot read the Plex token.`);
     console.error('Error: could not resolve Plex token/host. Set PLEX_TOKEN and PLEX_HOST.');
     if (!host) {
-      console.error(`Tried DAYLIGHT_ENV=${env}, hostname=${hostname()}, docker (only inside a container).`);
-      console.error('Set DAYLIGHT_ENV in .env to a services.yml plex key, or set PLEX_HOST.');
+      console.error(`Tried DAYSIDE_ENV=${env}, hostname=${hostname()}, docker (only inside a container).`);
+      console.error('Set DAYSIDE_ENV in .env to a services.yml plex key, or set PLEX_HOST.');
     }
     return null;
   }
@@ -1063,7 +1063,7 @@ async function main() {
     const os = await import('os');
     const { runWorker, httpWorkerApi, STEP_TIMEOUT_MS } = await import('./contentfilter/workerCommand.mjs');
     const { ChildProcessContentFilterCli } = await import('../server/adapters/content-filter/ChildProcessContentFilterCli.mjs');
-    const appUrl = flags.app || process.env.DAYLIGHT_APP_URL || 'http://localhost:3111';
+    const appUrl = flags.app || process.env.DAYSIDE_APP_URL || 'http://localhost:3111';
     // Read-only: lends the staged runs the app's auth and Plex config. Nothing is written there.
     let realDataDir = flags['data-dir'] || null;
     if (!realDataDir) { try { realDataDir = resolveDataDir(); } catch { realDataDir = null; } }
@@ -1077,7 +1077,7 @@ async function main() {
     const proxyDir = process.env.CONTENT_FILTER_PROXY_DIR || path.join(os.tmpdir(), 'daylight-cf-proxy');
     // Review clips run beside the run loop (clipWorker.mjs): a refine that takes hours does not hold them back.
     // loadPlexConfig reads the data dir the worker was lent.
-    if (realDataDir && !process.env.DAYLIGHT_DATA_DIR) process.env.DAYLIGHT_DATA_DIR = realDataDir;
+    if (realDataDir && !process.env.DAYSIDE_DATA_DIR) process.env.DAYSIDE_DATA_DIR = realDataDir;
     await ensureSecrets();
     const { runClipWorker, httpClipApi, resolveClipFilm } = await import('./contentfilter/clipWorker.mjs');
     const { chooseVideoSource, parsePathMap } = await import('./contentfilter/videoSource.mjs');
@@ -1108,7 +1108,7 @@ async function main() {
       build, api: httpWorkerApi(appUrl), owner, stageRoot, realDataDir, log: say,
       // Beside the 480p copies: transcripts survive a failed run (runWorker keeps and restores them).
       transcriptCacheDir: path.join(process.env.CONTENT_FILTER_PROXY_DIR || path.join(os.tmpdir(), 'daylight-cf-proxy'), 'transcripts'),
-      runStep: (name, ctx) => new ChildProcessContentFilterCli({ cliPath, env: { DAYLIGHT_DATA_DIR: ctx.dataDir, DAYLIGHT_MEDIA_DIR: ctx.mediaDir } })
+      runStep: (name, ctx) => new ChildProcessContentFilterCli({ cliPath, env: { DAYSIDE_DATA_DIR: ctx.dataDir, DAYSIDE_MEDIA_DIR: ctx.mediaDir } })
         .run(name, ctx.args, { logPath: path.join(ctx.dir, 'run.log'), timeoutMs: STEP_TIMEOUT_MS[name] ?? 0, onLine: ctx.onLine }),
     });
     return;
@@ -1147,8 +1147,8 @@ async function main() {
   if (command === 'scenes') {
     const { runScenes, SCENES_USAGE } = await import('./contentfilter/scenesCommand.mjs');
     // As refine does: the bootstrap needs it, and the filter worker's staged runs only set the data/media dirs
-    // (2026-11-12: every worker-run scenes step failed "DAYLIGHT_BASE_PATH not set").
-    if (!process.env.DAYLIGHT_BASE_PATH) process.env.DAYLIGHT_BASE_PATH = path.dirname(resolveDataDir());
+    // (2026-11-12: every worker-run scenes step failed "DAYSIDE_BASE_PATH not set").
+    if (!process.env.DAYSIDE_BASE_PATH) process.env.DAYSIDE_BASE_PATH = path.dirname(resolveDataDir());
     const { getDecisionGateway } = await import('../../../../tools/cli/_bootstrap.mjs');
     const rk = String(cmdArgs[0] || '').replace(/[^0-9]/g, '');
     if (!rk) { console.error(SCENES_USAGE); process.exit(1); }
@@ -1181,7 +1181,7 @@ async function main() {
     const { runSync, SYNC_USAGE } = await import('./contentfilter/syncCommand.mjs');
     const rk = String(cmdArgs[0] || '').replace(/[^0-9]/g, '');
     if (!rk) { console.error(SYNC_USAGE); process.exit(1); }
-    if (!process.env.DAYLIGHT_BASE_PATH) process.env.DAYLIGHT_BASE_PATH = path.dirname(resolveDataDir());
+    if (!process.env.DAYSIDE_BASE_PATH) process.env.DAYSIDE_BASE_PATH = path.dirname(resolveDataDir());
     try {
       await runSync({
         rk, flags, args, dataFilterDir: filterCacheDir(), mediaFilterDir: filterMediaDir(), loadPlexConfig,
@@ -1203,7 +1203,7 @@ async function main() {
       keys = readdirSync(path.join(filterMediaDir(), 'edl')).filter((f) => f.endsWith('.edl.yml')).map((f) => f.replace('.edl.yml', ''));
     }
     if (!keys.length) { console.error(`${REFINE_USAGE}\n  --all                Every title with an EDL (batch; skips done titles unless --force)`); process.exit(1); }
-    if (!process.env.DAYLIGHT_BASE_PATH) process.env.DAYLIGHT_BASE_PATH = path.dirname(resolveDataDir());
+    if (!process.env.DAYSIDE_BASE_PATH) process.env.DAYSIDE_BASE_PATH = path.dirname(resolveDataDir());
     const { getDecisionGateway } = await import('../../../../tools/cli/_bootstrap.mjs');
     const batch = keys.length > 1;
     const failed = [];
@@ -1229,7 +1229,7 @@ async function main() {
     const { runSubtitles, SUBTITLES_USAGE } = await import('./contentfilter/subtitlesCommand.mjs');
     const rk = String(cmdArgs[0] || '').replace(/[^0-9]/g, '');
     if (!rk) { console.error(SUBTITLES_USAGE); process.exit(1); }
-    if (!process.env.DAYLIGHT_BASE_PATH) process.env.DAYLIGHT_BASE_PATH = path.dirname(resolveDataDir());
+    if (!process.env.DAYSIDE_BASE_PATH) process.env.DAYSIDE_BASE_PATH = path.dirname(resolveDataDir());
     const { getConfigService } = await import('../../../../tools/cli/_bootstrap.mjs');
     const { JevAdapter } = await import('#adapters/ai/JevAdapter.mjs');
     const { createCliAiUsageLedger } = await import('../../../../tools/cli/_aiUsage.mjs');
@@ -1269,7 +1269,7 @@ async function main() {
   if (command === 'srt-review') {
     const rk = String(cmdArgs[0] || '').replace(/[^0-9]/g, '');
     if (!rk) { console.error('Usage: contentfilter srt-review <plexRatingKey> [--srt file] [--out path] [--concurrency 4] [--min-confidence 0.7]'); process.exit(1); }
-    if (!process.env.DAYLIGHT_BASE_PATH) process.env.DAYLIGHT_BASE_PATH = path.dirname(resolveDataDir());
+    if (!process.env.DAYSIDE_BASE_PATH) process.env.DAYSIDE_BASE_PATH = path.dirname(resolveDataDir());
     const outPath = path.resolve(flags.out || path.join(filterCacheDir(), 'review', `${rk}.yml`));
     // The review file must never land where playback reads overrides.
     const overridesDir = path.resolve(filterCacheDir(), 'overrides');
