@@ -391,6 +391,22 @@ describe('PrintedActivityProgramLauncher.launch', () => {
       expect(printer.printPdf).not.toHaveBeenCalled();
     });
 
+    it('a print log that cannot be written still holds the cooldown: repeated scans print once', async () => {
+      const store = fakeStore([issuance({ externalId: 'm-2' })]); // issued 15:00, past the cooldown at 18:00
+      store.markPrinted = vi.fn(async () => { throw new Error('EACCES'); });
+      let now = '2026-11-13T18:00:00.000Z';
+      const { launcher, printer, log } = setup({ store, clock: () => new Date(now) });
+      expect((await go(launcher)).decision).toBe('dispatched');
+      for (const t of ['2026-11-13T18:00:20.000Z', '2026-11-13T18:00:40.000Z', '2026-11-13T18:01:00.000Z']) {
+        now = t;
+        expect(await go(launcher)).toMatchObject({ decision: 'failed', code: 'just-printed' });
+      }
+      expect(printer.printPdf).toHaveBeenCalledTimes(1);
+      expect(log.warn).toHaveBeenCalledWith('school.printed-activity.mark-printed-failed', expect.objectContaining({ issuanceId: 'pa_00000000' }));
+      // The held sheet reads as printed today, too.
+      expect(await launcher.heldSheet({ userId: 'learner_a', corpusId: 'beeloo:maze' })).toMatchObject({ reprintDue: false });
+    });
+
     it('honours the configured cooldown', async () => {
       const store = fakeStore([issuance({ externalId: 'm-2', lastPrintedAt: '2026-11-13T17:58:00.000Z' })]);
       const { launcher, printer } = setup({ store, reprintCooldownMs: 60_000 });
@@ -700,6 +716,56 @@ describe('PrintedActivityProgramLauncher.launch', () => {
     const angry = () => { throw new Error('logger down'); };
     const { launcher } = setup({ store, log: { debug: angry, info: angry, warn: angry, error: angry } });
     await expect(go(launcher)).resolves.toEqual({ decision: 'failed', message: 'Something went wrong printing that page. Ask a grown-up.' });
+  });
+});
+
+describe('PrintedActivityProgramLauncher.heldSheet', () => {
+  // NOW is 2026-11-13T18:00Z; the default reprint cooldown is 10 minutes.
+  const held = (store, over = {}) => make({ store, ...over }).launcher.heldSheet({ userId: 'learner_a', corpusId: 'beeloo:maze' });
+
+  it('is null when no sheet in this corpus is open', async () => {
+    const store = fakeStore([
+      issuance({ completedAt: '2026-11-13T16:00:00.000Z', completedStudyDay: TODAY }),
+      issuance({ issuanceId: 'pa_v', voidedAt: '2026-11-13T16:00:00.000Z' }),
+      issuance({ issuanceId: 'pa_s', corpusId: 'beeloo:sudoku' }),
+    ]);
+    expect(await held(store)).toBeNull();
+  });
+
+  it('a sheet that came out today moments ago is not due a reprint', async () => {
+    const store = fakeStore([issuance({ issuedAt: '2026-11-13T17:55:00.000Z' })]);
+    expect(await held(store)).toEqual({ issuanceId: 'pa_00000000', reprintDue: false });
+  });
+
+  it('a sheet issued on an earlier study day is due a reprint', async () => {
+    const store = fakeStore([issuance({ issuedAt: '2026-11-11T17:00:00.000Z', issuedStudyDay: '2026-11-11' })]);
+    expect(await held(store)).toEqual({ issuanceId: 'pa_00000000', reprintDue: true });
+  });
+
+  it('an earlier-day sheet is due even inside the cooldown, across the day boundary', async () => {
+    // Printed 03:58 local (study day the 12th); NOW is 04:03 local, the 13th.
+    const store = fakeStore([issuance({ issuedAt: '2026-11-13T11:58:00.000Z', issuedStudyDay: '2026-11-12' })]);
+    const clock = () => new Date('2026-11-13T12:03:00.000Z');
+    expect(await held(store, { clock, timezone: 'America/Los_Angeles' })).toMatchObject({ reprintDue: true });
+  });
+
+  it('a sheet printed today two hours ago is still being colored: not due, the cooldown long past', async () => {
+    const store = fakeStore([issuance({ issuedAt: '2026-11-13T16:00:00.000Z' })]);
+    expect(await held(store)).toEqual({ issuanceId: 'pa_00000000', reprintDue: false });
+    expect(await held(store, { reprintCooldownMs: 0 })).toMatchObject({ reprintDue: false });
+  });
+
+  it('a sheet from an earlier day that was reprinted today counts as today\'s', async () => {
+    const reprinted = fakeStore([issuance({ issuedAt: '2026-11-10T15:00:00.000Z', issuedStudyDay: '2026-11-10', lastPrintedAt: '2026-11-13T15:00:00.000Z' })]);
+    expect(await held(reprinted)).toMatchObject({ reprintDue: false });
+  });
+
+  it('an unreadable log answers null and logs, so the tap offers the sheet', async () => {
+    const store = fakeStore();
+    store.listForLearner = vi.fn(async () => { throw new Error('disk'); });
+    const log = logger();
+    expect(await held(store, { log })).toBeNull();
+    expect(log.warn).toHaveBeenCalledWith('school.printed-activity.open-sheet-unreadable', expect.objectContaining({ userId: 'learner_a' }));
   });
 });
 

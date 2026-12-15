@@ -11,14 +11,18 @@ const PLAN = [
   { programId: 'gratitude', corpusId: null, title: 'Gratitude' },
 ];
 
-/** done: finished today; held: sheet in hand; fail: status error; waiting: under way. */
+/**
+ * done: finished today; held: sheet in hand (true, or 'stale' for one due a
+ * reprint); fail: status error; waiting: under way.
+ */
 function launchers({ done = [], held = false, fail = [], waiting = [] } = {}) {
   const status = (id) => async () => (fail.includes(id)
     ? { error: true }
     : { error: false, enrolled: true, doneToday: done.includes(id), waiting: waiting.includes(id) });
+  const heldSheet = async () => (held ? { issuanceId: 'pa_held', reprintDue: held === 'stale' } : null);
   return new Map([
     ['story-time', { surface: null, locationHint: 'on the living room TV', status: status('story-time') }],
-    ['printed-activity', { surface: null, status: status('printed-activity'), hasOpenSheet: async () => held }],
+    ['printed-activity', { surface: null, status: status('printed-activity'), heldSheet }],
     ['gratitude', { surface: 'portal', status: status('gratitude'), launch: async () => ({ decision: 'dispatched' }) }],
   ]);
 }
@@ -50,6 +54,19 @@ describe('PrereaderCardSequence.steps', () => {
   it('a sheet in hand and gratitude mid-break are under way, after elsewhere', async () => {
     expect(kinds(await sequence({ held: true, waiting: ['gratitude'] }).steps({ learnerId: 'learner_p' })))
       .toEqual(['elsewhere:story-time', 'waiting:printed-activity', 'waiting:gratitude', 'done:']);
+  });
+
+  it('a sheet in hand last printed on an earlier study day is desk work again: a reprint', async () => {
+    const steps = await sequence({ held: 'stale' }).steps({ learnerId: 'learner_p' });
+    expect(kinds(steps)).toEqual(['sheet:printed-activity', 'screen:gratitude', 'elsewhere:story-time', 'done:']);
+    expect(steps[0]).toEqual({ kind: 'sheet', programId: 'printed-activity', corpusId: 'beeloo:coloring', label: 'Coloring page', reprint: true });
+  });
+
+  it('a fresh sheet in hand still waits, with no reprint', async () => {
+    const steps = await sequence({ held: true }).steps({ learnerId: 'learner_p' });
+    expect(steps.find((s) => s.programId === 'printed-activity')).toEqual({
+      kind: 'waiting', programId: 'printed-activity', corpusId: 'beeloo:coloring', label: 'Coloring page', reason: 'sheet-in-hand',
+    });
   });
 
   it('everything done is done; off-schedule, away-day and bypassed work is not owed', async () => {
@@ -149,6 +166,24 @@ describe('ResolvePersonalCard for a pre-reader', () => {
     expect(await uc.execute({ learnerId: 'learner_p' })).toMatchObject({ status: 'under_way', message: 'Your page just printed. Check the printer.' });
   });
 
+  it('a stale sheet in hand reprints through the launcher', async () => {
+    const REPRINT = { ...SHEET, reprint: true };
+    const { uc, launched, agendaPrints } = card({ steps: [REPRINT, DONE], sheet: { decision: 'dispatched', message: 'Coloring page is printing.' } });
+    expect(await uc.execute({ learnerId: 'learner_p' })).toMatchObject({ status: 'activity_printed', printed: true, message: 'Coloring page is printing.' });
+    expect(launched).toEqual([['sheet', { learnerId: 'learner_p', corpusId: 'beeloo:coloring' }]]);
+    expect(agendaPrints).toEqual([]);
+  });
+
+  it('a reprint that fails says so, never "Keep going" or "All done"', async () => {
+    const REPRINT = { ...SHEET, reprint: true };
+    const { uc } = card({ steps: [REPRINT, DONE], sheet: { decision: 'failed', message: 'The printer did not answer. Try the ticket again.' } });
+    expect(await uc.execute({ learnerId: 'learner_p' })).toMatchObject({
+      status: 'print_failed', printed: false, message: 'The printer did not answer. Try the ticket again.',
+    });
+    const thrown = card({ steps: [REPRINT, DONE], sheet: new Error('boom') });
+    expect(await thrown.uc.execute({ learnerId: 'learner_p' })).toMatchObject({ status: 'print_failed', printed: false });
+  });
+
   it('falls back to the ordinary card when not a pre-reader or the plan cannot be read', async () => {
     for (const opts of [{ prereader: false, steps: [DONE] }, { steps: null }]) {
       const { uc, agendaPrints } = card(opts);
@@ -178,5 +213,110 @@ describe('print-agenda handler for a pre-reader tap', () => {
     const failed = makePrintAgendaHandler({ resolvePersonalCard: { execute: async () => ({ status: 'launch_failed', label: 'Gratitude' }) }, realtime, logger: { info() {}, warn() {} } });
     expect(await failed({ learnerId: 'learner_p' })).toMatchObject({ retryable: true });
     expect(realtime.cardNext).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a pre-reader holding an unscanned sheet from an earlier day (real launcher)', () => {
+  const COLORING = {
+    programId: 'printed-activity', corpusId: 'beeloo:coloring', subject: 'arts', title: 'Coloring page', target: 1,
+    schedule: WEEKDAYS, activity: { platform: 'beeloo', kind: 'coloring', level: 1, paper: 'letter' },
+  };
+  const OPEN = {
+    issuanceId: 'pa_open0001', learnerId: 'learner_p', programId: 'printed-activity', corpusId: 'beeloo:coloring',
+    platform: 'beeloo', externalId: 'c-7', title: 'Fox', kind: 'coloring', level: 1,
+    issuedAt: '2026-12-10T17:00:00.000Z', issuedStudyDay: '2026-12-10',
+    completedAt: null, completedStudyDay: null, completedVia: null, voidedAt: null, lastPrintedAt: '2026-12-10T17:00:00.000Z',
+  };
+
+  /** One household: the launcher, sequence and card wired as in composition; `tap(iso)` taps the card at that instant. */
+  async function rig({ printPdf = async () => ({ ok: true }), markFails = false, timezone = null, row = {} } = {}) {
+    const { PrintedActivityProgramLauncher } = await import('./PrintedActivityProgramLauncher.mjs');
+    const rows = [{ ...OPEN, ...row }];
+    let now = null;
+    const store = {
+      listForLearner: async (id) => rows.filter((r) => r.learnerId === id),
+      listCompletedForDay: async () => [],
+      listIssuedExternalIds: async () => rows.map((r) => r.externalId),
+      append: vi.fn(async () => { throw new Error('a reprint must not append'); }),
+      void: vi.fn(),
+      markPrinted: vi.fn(async (_l, issuanceId, { at }) => {
+        if (markFails) throw new Error('EACCES');
+        Object.assign(rows.find((r) => r.issuanceId === issuanceId), { lastPrintedAt: at });
+      }),
+    };
+    const printer = { printPdf: vi.fn(printPdf) };
+    const log = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+    const clock = () => new Date(now);
+    const assignments = { get: async () => ({ programs: [COLORING] }) };
+    const launcher = new PrintedActivityProgramLauncher({
+      assignments, store, printer, clock, timezone, rng: () => 0, logger: log,
+      platforms: new Map([['beeloo', { id: 'beeloo', listActivities: vi.fn(async () => []), getPrintable: vi.fn(async (id) => Buffer.from(`pdf:${id}`)) }]]),
+    });
+    const seq = new PrereaderCardSequence({
+      assignments, launchers: new Map([['printed-activity', launcher]]), prereaders: ['learner_p'],
+      studyDay: () => launcher.studyDay(), logger: log,
+    });
+    const uc = new ResolvePersonalCard({
+      buildAgenda: { execute: async () => { throw new Error('a pre-reader never gets an agenda'); } },
+      receipts: { print: async () => ({ printed: true }) },
+      cardTapSheets: { picks: async () => [], launch: ({ learnerId, corpusId }) => launcher.launch({ userId: learnerId, corpusId }) },
+      prereader: { isPrereader: (id) => seq.isPrereader(id), steps: (a) => seq.steps(a), launchScreen: async () => ({ decision: 'failed' }) },
+      logger: log,
+    });
+    const tap = async (iso) => { now = iso; return uc.execute({ learnerId: 'learner_p' }); };
+    return { tap, printer, store, log, rows };
+  }
+
+  async function tapAt(iso, opts) {
+    const r = await rig(opts);
+    return { ...r, result: await r.tap(iso) };
+  }
+
+  it('the next study day, a tap reprints the held page instead of "Keep going"', async () => {
+    const { result, printer, store, log } = await tapAt('2026-12-11T17:00:00.000Z');
+    expect(result).toMatchObject({ status: 'activity_printed', printed: true, message: 'Fox is printing.' });
+    expect(printer.printPdf).toHaveBeenCalledTimes(1);
+    expect(printer.printPdf.mock.calls[0][0]).toEqual(Buffer.from('pdf:c-7'));
+    expect(store.append).not.toHaveBeenCalled();
+    expect(log.info).toHaveBeenCalledWith('school.printed-activity.issued', expect.objectContaining({ reprint: true, externalId: 'c-7' }));
+  });
+
+  it('the same day, the tap still says keep going and prints nothing: moments later or hours later', async () => {
+    // 17:05 is inside the reprint cooldown; 19:00 (two hours on) is long past it.
+    for (const at of ['2026-12-10T17:05:00.000Z', '2026-12-10T19:00:00.000Z']) {
+      const { result, printer } = await tapAt(at);
+      expect(result).toMatchObject({ status: 'under_way', printed: false, message: 'Finish your coloring page, then scan it.' });
+      expect(printer.printPdf).not.toHaveBeenCalled();
+    }
+  });
+
+  it('a reprint the printer refuses is reported as a failed print', async () => {
+    const { result } = await tapAt('2026-12-11T17:00:00.000Z', { printPdf: async () => { throw new Error('offline'); } });
+    expect(result).toMatchObject({ status: 'print_failed', printed: false, message: 'The printer did not answer. Try the ticket again.' });
+  });
+
+  it('in a real timezone, the 4am rollover is the day line: 03:59 waits, 04:01 reprints once', async () => {
+    // Pacific (UTC-8): printed 12:31 local on the 10th; the 11th begins at 04:00 local = 12:00Z.
+    const r = await rig({
+      timezone: 'America/Los_Angeles',
+      row: { issuedAt: '2026-12-10T20:31:00.000Z', lastPrintedAt: '2026-12-10T20:31:00.000Z' },
+    });
+    const keepGoing = { status: 'under_way', message: 'Finish your coloring page, then scan it.' };
+    expect(await r.tap('2026-12-11T04:00:00.000Z')).toMatchObject(keepGoing); // 20:00 local, same study day
+    expect(await r.tap('2026-12-11T11:59:00.000Z')).toMatchObject(keepGoing); // 03:59 local, still the 10th
+    expect(r.printer.printPdf).not.toHaveBeenCalled();
+    expect(await r.tap('2026-12-11T12:01:00.000Z')).toMatchObject({ status: 'activity_printed', printed: true }); // 04:01 local, the 11th
+    expect(await r.tap('2026-12-11T12:30:00.000Z')).toMatchObject(keepGoing); // reprinted today: waits
+    expect(await r.tap('2026-12-12T03:00:00.000Z')).toMatchObject(keepGoing); // 19:00 local, hours later
+    expect(r.printer.printPdf).toHaveBeenCalledTimes(1);
+  });
+
+  it('a print log that cannot be written still prints a stale sheet at most once', async () => {
+    const r = await rig({ markFails: true });
+    for (const at of ['2026-12-11T17:00:00.000Z', '2026-12-11T17:00:20.000Z', '2026-12-11T17:00:40.000Z', '2026-12-11T17:01:00.000Z', '2026-12-11T19:00:00.000Z']) {
+      await r.tap(at);
+    }
+    expect(r.store.markPrinted).toHaveBeenCalledTimes(1);
+    expect(r.printer.printPdf).toHaveBeenCalledTimes(1);
   });
 });

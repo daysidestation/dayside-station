@@ -73,6 +73,14 @@ class PlatformFault extends Error {
 
 export class PrintedActivityProgramLauncher {
   #assignments; #store; #platforms; #printer; #timezone; #clock; #rng; #logger; #reprintCooldownMs; #realtime;
+  /**
+   * issuanceId -> epoch ms of the last print THIS process confirmed. The log's
+   * `lastPrintedAt` is the record, but `markPrinted` can fail (an unwritable
+   * log); without this, every tap after such a failure read the sheet as
+   * stale again and reprinted it (4 pages in 60 seconds, 2026-12-15 review).
+   * One small entry per sheet printed since boot.
+   */
+  #printedAt = new Map();
 
   /**
    * @param {object} deps
@@ -203,18 +211,41 @@ export class PrintedActivityProgramLauncher {
   }
 
   /**
-   * Whether the learner holds a printed, not yet scanned sheet in this corpus
-   * (an open issuance). The pre-reader card sequence moves past a sheet that
-   * is already in hand. Never throws: an unreadable log answers false, so the
-   * tap offers the sheet again rather than skipping work.
+   * The printed, not yet scanned sheet this learner holds in this corpus (an
+   * open issuance), or null when none is open.
+   *
+   * `reprintDue` says whether a card tap should reprint it (`launch()`'s
+   * lost-sheet path) rather than tell the child to keep going: true only once
+   * its last print (`lastPrintedAt`, else `issuedAt`) fell on an earlier study
+   * day. A page printed today is the one being colored, however long ago it
+   * came out: a child mid-page must never be handed a duplicate because the
+   * reprint cooldown has passed. A page from an earlier day that was never
+   * scanned back is most likely lost, and waiting on it blocked a child for two
+   * days (2026-12-10). An unparseable print time falls back to
+   * `issuedStudyDay`; with neither, the sheet is due.
+   *
+   * Never throws: an unreadable log answers null, so the tap offers the sheet
+   * and `launch()` decides on its own read.
+   *
+   * @returns {Promise<null | {issuanceId: string|null, reprintDue: boolean}>}
    */
-  async hasOpenSheet({ userId, corpusId }) {
+  async heldSheet({ userId, corpusId }) {
     try {
       const rows = await this.#store.listForLearner(userId) ?? [];
-      return rows.some((r) => r?.corpusId === corpusId && r.completedAt == null && r.voidedAt == null);
+      const opens = rows.filter((r) => r?.corpusId === corpusId && r.completedAt == null && r.voidedAt == null);
+      if (!opens.length) return null;
+      // The same pick as `launch()`: the most recently issued open sheet.
+      const sheet = opens.reduce((a, b) => (String(b.issuedAt ?? '') >= String(a.issuedAt ?? '') ? b : a));
+      const last = this.#lastPrintedMs(sheet);
+      const today = studyDayForInstant(this.#clock().getTime(), { timezone: this.#timezone });
+      const printedOn = Number.isFinite(last)
+        ? studyDayForInstant(last, { timezone: this.#timezone })
+        : (typeof sheet.issuedStudyDay === 'string' ? sheet.issuedStudyDay : null);
+      const reprintDue = printedOn == null || printedOn < today;
+      return { issuanceId: sheet.issuanceId ?? null, reprintDue };
     } catch (err) {
       this.#log('warn', 'school.printed-activity.open-sheet-unreadable', { userId, corpusId, error: errText(err) });
-      return false;
+      return null;
     }
   }
 
@@ -318,11 +349,28 @@ export class PrintedActivityProgramLauncher {
   }
 
   /**
-   * Record that paper came out, for the reprint cooldown. A failure is logged
-   * and swallowed: the sheet is printing either way, and the worst case is one
-   * extra reprint allowed (the cooldown falls back to `issuedAt`).
+   * When this sheet last came out, in epoch ms (NaN when unknown): the later of
+   * the log's `lastPrintedAt` (else `issuedAt`) and this process's own memory
+   * of a confirmed print, which covers a `markPrinted` that failed.
+   */
+  #lastPrintedMs(sheet) {
+    const stamp = sheet?.lastPrintedAt ?? sheet?.issuedAt ?? null;
+    const logged = typeof stamp === 'string' ? Date.parse(stamp) : NaN;
+    const remembered = sheet?.issuanceId ? this.#printedAt.get(sheet.issuanceId) : undefined;
+    if (!Number.isFinite(remembered)) return logged;
+    return Number.isFinite(logged) ? Math.max(logged, remembered) : remembered;
+  }
+
+  /**
+   * Record that paper came out, for the reprint cooldown and `heldSheet`. The
+   * print is remembered in memory first, so a log write that fails is logged
+   * and swallowed without reopening the sheet to reprints: the sheet is
+   * printing either way. Only a restart forgets it, and then the cooldown
+   * falls back to the log (`lastPrintedAt`, else `issuedAt`).
    */
   async #markPrinted(userId, issuance, at) {
+    const atMs = Date.parse(at);
+    if (issuance?.issuanceId && Number.isFinite(atMs)) this.#printedAt.set(issuance.issuanceId, atMs);
     try {
       await this.#store.markPrinted(userId, issuance.issuanceId, { at });
     } catch (err) {
@@ -492,7 +540,8 @@ export class PrintedActivityProgramLauncher {
    * REPRINT COOLDOWN. A reprint is refused ("That sheet just printed") while
    * the held sheet's `lastPrintedAt` (else `issuedAt`) is younger than
    * `reprintCooldownMs`; every confirmed print records `lastPrintedAt` via
-   * `store.markPrinted`. So the loser of a double scan, whose page came out a
+   * `store.markPrinted`, and in memory too, so a failed log write does not
+   * lift the cooldown (`#lastPrintedMs`). So the loser of a double scan, whose page came out a
    * moment ago, is told so rather than printing it twice.
    */
   async launch({ userId, corpusId }) {
@@ -549,8 +598,8 @@ export class PrintedActivityProgramLauncher {
         // A reprint of a sheet that just came out is a repeated ticket scan,
         // not a lost sheet; this is the only quota on it (see
         // DEFAULT_REPRINT_COOLDOWN_MS). It covers the double-scan path too.
-        const lastPrintedAt = reprint.lastPrintedAt ?? reprint.issuedAt ?? null;
-        const last = typeof lastPrintedAt === 'string' ? Date.parse(lastPrintedAt) : NaN;
+        const last = this.#lastPrintedMs(reprint);
+        const lastPrintedAt = Number.isFinite(last) ? new Date(last).toISOString() : (reprint.lastPrintedAt ?? reprint.issuedAt ?? null);
         if (Number.isFinite(last) && now.getTime() - last < this.#reprintCooldownMs) {
           this.#log('info', 'school.printed-activity.reprint-cooldown', {
             userId, corpusId, issuanceId: reprint.issuanceId ?? null, externalId: page.externalId,
