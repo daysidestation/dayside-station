@@ -133,6 +133,18 @@ public class KioskWindowBindingTest {
         assertTrue(stale.isEmpty());
     }
 
+    /** The session keys its bindings weakly by window: a binding must not keep its window alive. */
+    @Test public void aBindingDoesNotKeepItsWindowAlive() throws Exception {
+        java.util.Map<KioskHost, KioskWindowBinding> bindings = new java.util.WeakHashMap<>();
+        Window gone = new Window("gone");
+        java.lang.ref.WeakReference<Window> ref = new java.lang.ref.WeakReference<>(gone);
+        bindings.put(gone, new KioskWindowBinding(gone, session, owner));
+        gone = null;
+        for (int i = 0; i < 50 && ref.get() != null; i++) { System.gc(); Thread.sleep(10); }
+        assertNull("the window was collected", ref.get());
+        assertTrue(bindings.isEmpty());
+    }
+
     @Test public void aBindingKnowsItsWindow() {
         assertSame(oldWindow, oldBinding.host());
     }

@@ -22,22 +22,28 @@ final class KioskWindowBinding implements KioskController {
         void stale(String event, KioskHost from);
     }
 
-    private final KioskHost host;
+    /**
+     * Weak: the session keeps its bindings in a WeakHashMap keyed by window, and a strong
+     * reference here would keep every window it ever attached alive.
+     */
+    private final java.lang.ref.WeakReference<KioskHost> host;
     private final KioskController session;
     private final Owner owner;
 
     KioskWindowBinding(KioskHost host, KioskController session, Owner owner) {
-        this.host = host;
+        this.host = new java.lang.ref.WeakReference<>(host);
         this.session = session;
         this.owner = owner;
     }
 
-    KioskHost host() { return host; }
+    /** The window, or null once it has been collected. */
+    KioskHost host() { return host.get(); }
 
     /** This window is the session's host. */
     private boolean current(String event) {
-        if (owner.currentHost() == host) return true;
-        owner.stale(event, host);
+        KioskHost h = host.get();
+        if (h != null && owner.currentHost() == h) return true;
+        owner.stale(event, h);
         return false;
     }
 
@@ -46,12 +52,13 @@ final class KioskWindowBinding implements KioskController {
      * it back (the shell retrying its attach) while the session's host is the published one.
      */
     @Override public void onHostAttached(KioskHost h) {
+        KioskHost mine = host.get();
         KioskHost cur = owner.currentHost();
-        if (cur != null && cur != host && owner.publishedHost() == cur) {
-            owner.stale("attached", host);
+        if (mine == null || cur != null && cur != mine && owner.publishedHost() == cur) {
+            owner.stale("attached", mine);
             return;
         }
-        session.onHostAttached(host);
+        session.onHostAttached(mine);
     }
 
     @Override public void onHostDetached() { if (current("detached")) session.onHostDetached(); }

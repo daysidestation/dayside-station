@@ -346,10 +346,14 @@ final class KioskSession implements KioskController, KioskSurface, dev.daylights
         // new one comes back to the page it was on; the old window's own late stop and
         // destroy are not heard (KioskWindowBinding).
         if (was != null && was != h) {
-            String url = restoreUrl();
-            if (url != null && !url.isEmpty()) pendingOpen.setRestore(url, System.currentTimeMillis());
+            // A window the session closed itself (Back, idle close) is not come back to:
+            // the new one opens as any fresh window does.
+            if (!closedOnPurpose) {
+                String url = restoreUrl();
+                if (url != null && !url.isEmpty()) pendingOpen.setRestore(url, System.currentTimeMillis());
+            }
             KioskLifecycleLog.Facts f = lifecycleFacts();
-            f.cause = "replaced-by-new-window";
+            f.cause = closedOnPurpose ? "closed-by-kiosk" : "replaced-by-new-window";
             lifecycle("replaced", f);
             releaseWindow();
         }
