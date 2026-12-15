@@ -157,7 +157,7 @@ export async function createMeetingNightRig({
   const content = new AgendaContentAdapter({
     repository, projector, resolveHousehold: async () => HOUSEHOLD, clock, logger,
     programs: {
-      store: { readSeries: async () => ({ document: series }) },
+      store: { readSeries: async () => ({ document: series }), readHistory: async () => ({ held: {}, aliases: {} }) },
       service: { currentMeeting, keepCurrent: async () => ({}) },
     },
   });
@@ -175,6 +175,10 @@ export async function createMeetingNightRig({
     /** The TV's menu: the series' current list, as the screen asks for it. */
     screenMenu({ participantLaunchVersion = 1 } = {}) {
       return content.getList(AgendaContentId.forCurrent(SERIES).toString(), { viewer, participantLaunchVersion });
+    },
+    /** Any list address a screen may send (`<series>`, `agenda:<series>`, `<series>/plans/<id>`). */
+    list(address, { participantLaunchVersion = 1 } = {}) {
+      return content.getList(address, { viewer, participantLaunchVersion });
     },
     /** The ledger folders written, as `runtime/<name>`. */
     ledgerScopes() {

@@ -68,6 +68,17 @@ describe('meeting night', () => {
     expect(rig.ledgerScopes()).toEqual([`runtime/${rig.occurrence.legacyScopeId()}`]);
   });
 
+  it('every address form a screen sends reaches the same list', async () => {
+    rig = await createMeetingNightRig({});
+    const { seriesId, occurrence } = rig;
+    const forms = [seriesId, AgendaContentId.forSeries(seriesId).toString(), AgendaContentId.forCurrent(seriesId).path(), AgendaContentId.forOccurrence(occurrence).path()];
+    for (const address of forms) {
+      const menu = await rig.list(address);
+      expect(menu.items.map((row) => row.metadata?.uid), address).toEqual(['row-a']);
+    }
+    await expect(rig.list(`${seriesId}.x/current`)).rejects.toMatchObject({ code: 'not_found' });
+  });
+
   it('plain fallback seats the occurrence participants, never a fixed list (F5)', async () => {
     rig = await createMeetingNightRig({});
     const row = (await rig.menu({ participantLaunchVersion: null })).items[0];   // device_protocol
