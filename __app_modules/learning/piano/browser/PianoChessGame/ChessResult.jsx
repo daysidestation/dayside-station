@@ -49,6 +49,11 @@ function Confetti() {
 
 /** The one line that says what actually happened on the board. */
 function outcomeLine(outcome, result, opponentName) {
+  // How a live game against a friend on the tablet can end besides the board.
+  if (outcome === 'resigned') return result === 'win' ? `${opponentName} resigned.` : 'You resigned.';
+  if (outcome === 'left') return 'The game was left before the end.';
+  if (outcome === 'abandoned') return 'The game was ended while one player was away.';
+  if (outcome === 'out_of_time') return 'Game time is up for today.';
   if (outcome === 'checkmate') return result === 'win' ? `Checkmate — ${opponentName} is trapped.` : 'Checkmate.';
   if (outcome === 'stalemate') return 'Stalemate — no legal move, and no check.';
   if (outcome === 'insufficient_material') return 'Neither side has enough pieces left to checkmate.';
@@ -63,11 +68,16 @@ function outcomeLine(outcome, result, opponentName) {
  * to "why did it stop?".
  */
 export function resultHeadline(result, outcome) {
+  // A live game that stopped without a result is not a draw: nobody drew it.
+  if (UNFINISHED_ENDINGS.has(outcome)) return 'Game over';
   return result === 'draw' ? drawHeadline(outcome) : null;
 }
+const UNFINISHED_ENDINGS = new Set(['left', 'abandoned', 'out_of_time']);
 
 export function ChessResult({
   result, outcome, opponent, level, record, timing = null, ladder = null, speech = null, onPlayAgain, onDone = null,
+  // A friend, not a ladder character: named in the words, no character portrait.
+  friend = false,
 }) {
   const name = opponent?.name || 'your opponent';
   const promoted = ladder?.promoted === true;
@@ -87,7 +97,7 @@ export function ChessResult({
   ] : null;
   return <BoardGameResult
     result={result}
-    opponent={opponent}
+    opponent={friend ? null : opponent}
     level={level}
     speech={speech}
     message={outcomeLine(outcome, result, name)}

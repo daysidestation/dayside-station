@@ -49,6 +49,8 @@ export function useChessOpponentTurn({
   commitAuthorityMove = null,
   recordMoveTiming = null,
   stallWakeMs = OPPONENT_WAKE_MS,
+  // A live game: the partner on the tablet moves, and the computer never does.
+  disabled = false,
 }) {
   const wakeMs = Number.isFinite(stallWakeMs) && stallWakeMs > 0 ? stallWakeMs : OPPONENT_WAKE_MS;
   const requestedFenRef = useRef(null);
@@ -66,7 +68,7 @@ export function useChessOpponentTurn({
   } = useOpponentDialogue({ logger });
   ladderLevelRef.current = ladderLevel;
 
-  const enabled = ladderReady && !game.status?.game_over && game.status?.turn !== playerColor;
+  const enabled = !disabled && ladderReady && !game.status?.game_over && game.status?.turn !== playerColor;
   const scheduledThinkMs = thinkTimeFor({
     level: ladderLevel,
     levels: LADDER_SIZE,

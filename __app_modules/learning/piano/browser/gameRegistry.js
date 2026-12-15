@@ -115,6 +115,21 @@ const GAME_REGISTRY = {
     layout: 'replace',
     LazyComponent: lazyWithReload(() => import('./Piano2048/Piano2048.jsx')),
   },
+  // Chess against a friend on the kids' tablet (owner, 2026-12-15): the server
+  // holds the game. Counts toward game time and the match gate like Chess,
+  // never the ladder. Last, so no launcher key moves; off the office launcher,
+  // whose screen has no tablet partner flow and no touch for the waiting card.
+  'chess-live': {
+    label: 'Chess with a friend', icon: 'game-chess', status: 'released', family: 'addressed-board',
+    exerciseGate: true,
+    // A household that scopes its match gate to `chess` means this game too.
+    gateAs: 'chess',
+    officeHidden: true,
+    component: () => importWithReload(() => import('./PianoChessGame/PianoLiveChess.jsx')),
+    hook: () => importWithReload(() => import('./PianoChessGame/PianoLiveChess.jsx')),
+    layout: 'replace',
+    LazyComponent: lazyWithReload(() => import('./PianoChessGame/PianoLiveChess.jsx')),
+  },
 };
 
 export function getGameEntry(gameId) {
@@ -159,6 +174,13 @@ export function preloadGame(gameId) {
 
 export function getGameIds() {
   return Object.keys(GAME_REGISTRY);
+}
+
+/** The entries the office screen's note launcher binds, in key order (not `officeHidden` ones). */
+export function getLauncherGames() {
+  return getGameIds()
+    .filter((id) => !GAME_REGISTRY[id].officeHidden)
+    .map((id) => ({ id, ...GAME_REGISTRY[id] }));
 }
 
 export { GAME_REGISTRY };

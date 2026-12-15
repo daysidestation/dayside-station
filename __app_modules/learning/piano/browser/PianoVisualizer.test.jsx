@@ -109,6 +109,7 @@ vi.mock('./gameRegistry.js', async (importOriginal) => {
     GAME_REGISTRY: patched,
     getGameEntry: (id) => all()[id] ?? null,
     getGameIds: () => Object.keys(all()),
+    getLauncherGames: () => Object.entries(all()).filter(([, entry]) => !entry.officeHidden).map(([id, entry]) => ({ id, ...entry })),
   };
 });
 

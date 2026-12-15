@@ -9,7 +9,7 @@ import { resolveBoardRange } from './noteUtils.js';
 import './tokens-style.mjs';
 import './components/PianoModePlaceholder.scss';
 import './PianoVisualizer.scss';
-import { gameOwnsEdgeHold, getGameEntry, getGameIds } from './gameRegistry.js';
+import { gameOwnsEdgeHold, getGameEntry, getLauncherGames } from './gameRegistry.js';
 import { buildLauncherSlots } from './game-platform/launcher/launcherNotes.js';
 import { useNoteLauncher } from './game-platform/launcher/useNoteLauncher.js';
 import { comboNotesForKeyboard } from './game-platform/launcher/comboForKeyboard.js';
@@ -83,7 +83,7 @@ export function PianoVisualizer({ onClose, onSessionEnd, initialGame = null }) {
   // rebuilt inline it would be a new identity on every render, re-running the
   // selection effect at MIDI rates.
   const { slots, dropped } = useMemo(
-    () => buildLauncherSlots(getGameIds().map((id) => ({ id, ...getGameEntry(id) }))),
+    () => buildLauncherSlots(getLauncherGames()),
     []
   );
 

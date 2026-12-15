@@ -36,6 +36,9 @@ export function sessionIdleMs(session, now = Date.now()) {
 
 export function useChessAuthority({
   userId = 'household', initialFen, seed, playerColor = 'w', fetchResumable = fetchResumableGame,
+  // Off for a live game: the server holds that board (useLiveChessBoard),
+  // and this screen's resume slot is never read, written or cleared by one.
+  enabled = true,
 } = {}) {
   const authorityRef = useRef(null);
   const sessionRef = useRef(null);
@@ -196,6 +199,7 @@ export function useChessAuthority({
 
   const firstUserRef = useRef(userId);
   useEffect(() => {
+    if (!enabled) return;
     // A board with moves on it is never replaced by a late identity.
     if (firstUserRef.current !== userId && sessionRef.current?.state?.history?.length > 0) {
       logger().warn('chess.resume.late-identity-ignored', { from: firstUserRef.current, to: userId });
@@ -203,7 +207,7 @@ export function useChessAuthority({
     }
     firstUserRef.current = userId;
     startPromiseRef.current = start();
-  }, [start, userId]);
+  }, [enabled, start, userId]);
 
   const dispatch = useCallback(async (command) => {
     const current = sessionRef.current || await startPromiseRef.current;
