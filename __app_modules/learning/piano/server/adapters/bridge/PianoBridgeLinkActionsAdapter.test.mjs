@@ -68,6 +68,12 @@ test('activity: keys since the last doctor check or a playing take is busy; unre
   assert.deepEqual(await at(120, false), { busy: true, known: true, doctorFixing: false, verdict: null, playing: false });
   assert.deepEqual(await at(0, true), { busy: true, known: true, doctorFixing: false, verdict: null, playing: true });
   assert.deepEqual(await fake({}).a.activity(), { busy: true, known: false, doctorFixing: false, verdict: null, playing: null });
+  const noSeq = await fake({
+    'GET /doctor': { body: { ok: true, check: { bytesInSinceLast: 0 } } },
+    'GET /status': { body: {} },
+  }).a.activity();
+  assert.equal(noSeq.playing, null, 'no sequencer block is unknown, not "not playing"');
+  assert.equal(noSeq.busy, true);
   const fixing = await fake({
     'GET /doctor': { body: { ok: true, fixing: 'L2', check: { bytesInSinceLast: 0 } } },
     'GET /status': { body: {} },

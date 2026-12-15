@@ -792,7 +792,7 @@ export class PianoBridgeSupervisorService {
     this.#drill = { drillId };
     // The tablet's own view: a take playing, the doctor mid-fix, or a piano it has not judged
     // well. Unread counts as in use. Not `busy`: its byte count holds the doctor's own last
-    // probe echo (6 bytes on every idle check), so it reads busy on an empty room; a person
+    // probe echo, so it reads busy on an empty room; a person
     // at the keys is the console's idle rule.
     let activity = null;
     try { activity = await this.#link?.actions?.activity?.(); } catch { activity = null; }

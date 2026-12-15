@@ -75,13 +75,15 @@ export class PianoBridgeLinkActionsAdapter {
     try {
       const [doctor, status] = await Promise.all([this.#get('/doctor'), this.#get('/status')]);
       const bytes = doctor?.check?.bytesInSinceLast;
-      const playing = status?.seq?.playing === true || status?.seq?.state === 'playing';
+      // No sequencer block (a payload that moved it) is unknown, never "not playing".
+      const seq = status?.seq && typeof status.seq === 'object' ? status.seq : null;
+      const playing = seq ? seq.playing === true || seq.state === 'playing' : null;
       // The tablet's own doctor may be mid-ladder; two radio bounces at once fight.
       const doctorFixing = doctor?.fixing != null;
       // The doctor's latest verdict, e.g. `piano-silent`: the piano takes the probe and sends nothing back.
       const verdict = typeof doctor?.check?.verdict === 'string' ? doctor.check.verdict : null;
       if (typeof bytes !== 'number') return { busy: true, known: false, doctorFixing, verdict, playing: null };
-      return { busy: bytes > 0 || playing, known: true, doctorFixing, verdict, playing };
+      return { busy: bytes > 0 || playing !== false, known: true, doctorFixing, verdict, playing };
     } catch {
       return { busy: true, known: false, doctorFixing: false, verdict: null, playing: null };
     }
