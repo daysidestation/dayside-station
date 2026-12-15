@@ -232,7 +232,7 @@ export class AgendaProgramService {
    */
   constructor({
     store, writer, clock = () => new Date(), logger = console, playability = null, after = null,
-    seriesRepository = null, heldComparison = null, occurrenceComparison = null,
+    seriesRepository = null, heldComparison = null, occurrenceComparison = null, syncSeries = null,
   }) {
     if (!store || typeof writer?.writeOpen !== 'function') {
       throw new Error('AgendaProgramService requires a store and an occurrence writer');
@@ -243,6 +243,8 @@ export class AgendaProgramService {
     this.logger = logger;
     this.unplayable = new UnplayableInputs({ playability, clock, logger, after });
     this.seriesRepository = seriesRepository;
+    // Phase 8 cutover: the series files follow each program edit (only under the series flag).
+    this.syncSeries = syncSeries;
     // The dual write's check (CompareHeldValues): the closed occurrences against what this service holds.
     this.heldComparison = heldComparison;
     // The side-by-side check (Phase 8, CompareOccurrences): open dates resolved again through the series model.
@@ -547,7 +549,10 @@ export class AgendaProgramService {
     const { sequences, failed } = await this.writer.loadSequences({ program, seriesId: ids.seriesId });
     const waitedEnough = rolloverDate({ now, calendar }) >= addDays(date, 1 + SOURCE_WAIT_DAYS);
     const dates = openDates({ calendar, lastHeldDate: state.lastHeldDate, current: date, through: date });
-    const table = resolveTable({ program, dates, held: state.held, sequences, history: state.history });
+    const table = await this.openColumns({
+      ids, program, held: state.held, sequences,
+      columns: resolveTable({ program, dates, held: state.held, sequences, history: state.history }),
+    });
     let column = table.find((entry) => entry.date === date);
     if (failed.length) {
       column = await this.writer.keepFailedRows({ ids, column, failed });
@@ -813,6 +818,7 @@ export class AgendaProgramService {
 
   /** The program is saved; a failure here leaves the last written lists in place for the screens. */
   async writeLists({ ids, now }) {
+    await this.syncFromProgram(ids);
     try {
       await this.writer.writeOpen({ ...ids, now });
     } catch (error) {
@@ -821,6 +827,21 @@ export class AgendaProgramService {
         code: error.code ?? null,
         message: error.message,
       });
+    }
+  }
+
+  /** Open columns as the writer reads them (the series files under the series flag). */
+  async openColumns(input) {
+    return typeof this.writer.openColumns === 'function' ? this.writer.openColumns(input) : input.columns;
+  }
+
+  /** The series files brought in step with the program; never throws (logged). */
+  async syncFromProgram(ids) {
+    if (!this.syncSeries) return;
+    try {
+      await this.syncSeries(ids);
+    } catch (error) {
+      this.logger.error?.('agenda.series.sync_failed', { seriesId: ids.seriesId, code: error.code ?? null, field: error.field ?? null, message: error.message });
     }
   }
 
@@ -1046,6 +1067,7 @@ export class AgendaProgramService {
       resolved = resolveTable({ program, dates: open, held, sequences, history });
       const comparison = this.compareOpen(ids, { series, program, columns: resolved, held, sequences });
       onCompared?.(comparison);
+      resolved = await this.openColumns({ ids, program, columns: resolved, held, sequences });
     }
     const resolvedByDate = new Map(resolved.map((column) => [column.date, column]));
 

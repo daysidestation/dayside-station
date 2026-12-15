@@ -37,7 +37,7 @@ export class ProgramJobs {
    */
   constructor({
     householdId, store, service, clock = () => new Date(), logger = console, playability = null, housekeeping = null,
-    scheduler = null, closing = null, closingNeedsStep = null, resumeCommands = null, materializer = () => 'legacy',
+    scheduler = null, closing = null, closingNeedsStep = null, resumeCommands = null, materializer = () => 'legacy', syncSeries = null,
   }) {
     if (!householdId || !store || typeof service?.keepCurrent !== 'function') {
       throw new Error('ProgramJobs requires a household, a program store and the program service');
@@ -55,6 +55,8 @@ export class ProgramJobs {
     this.resumeCommands = resumeCommands;
     // Only once the flag is `series` may a pending op touch the series files.
     this.materializer = materializer;
+    // Phase 8 cutover: each pass brings the series files in step with the program (a no-op under legacy).
+    this.syncSeries = syncSeries;
     this.resumed = new Set();
     // series ids whose held-back closing is already logged, until it runs
     this.closingHeldBack = new Set();
@@ -184,6 +186,7 @@ export class ProgramJobs {
         return;
       }
       active = true;
+      await this.syncFromProgram(ids);
       const day = rolloverDate({ now: this.clock(), calendar: series.calendar });
       if (this.keptFor.get(seriesId) !== day) {
         await this.keepTimed(ids, reason);
@@ -201,6 +204,16 @@ export class ProgramJobs {
     if (active) {
       await this.resumeSeries(ids);
       await this.closeSeries(ids, reason);
+    }
+  }
+
+  /** Never throws: a failure is logged and the pass goes on (the reads fall back to the program). */
+  async syncFromProgram(ids) {
+    if (!this.syncSeries) return;
+    try {
+      await this.syncSeries(ids);
+    } catch (error) {
+      this.logger.error?.('agenda.series.sync_failed', { seriesId: ids.seriesId, code: error.code ?? null, field: error.field ?? null, message: error.message });
     }
   }
 
