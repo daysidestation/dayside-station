@@ -3,6 +3,7 @@ import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { PianoBridgeSupervisorService } from './PianoBridgeSupervisorService.mjs';
 import { composePianoBridgePush } from '../../domain/bridge/pianoBridgePush.mjs';
+import { PianoBridgeLinkActionsAdapter } from '../../adapters/bridge/PianoBridgeLinkActionsAdapter.mjs';
 
 const INTERVAL = 30_000;
 const DEAD = { reachable: true, ble: 'CONNECTED', outVerified: false };
@@ -12,7 +13,7 @@ const OK = { reachable: true, ble: 'CONNECTED', outVerified: true };
  * A supervisor with link recovery. `fixAt` names the action after which the echo
  * comes back (null = nothing fixes it).
  */
-function rig({ fixAt = null, canReset = true, plug = true, busy = false, power = 'on', echo = undefined, doctorFixing = false, drift = [], verdict = null } = {}) {
+function rig({ fixAt = null, canReset = true, plug = true, busy = false, power = 'on', echo = undefined, doctorFixing = false, drift = [], verdict = null, activity = null, policy = undefined } = {}) {
   let t = 1_790_000_000_000;
   const state = { health: DEAD, power, busy, fixed: false, doctorFixing, drift, verdict, fixedByConfig: fixAt === 'configRestore' };
   const calls = [];
@@ -38,7 +39,7 @@ function rig({ fixAt = null, canReset = true, plug = true, busy = false, power =
       actions: {
         linkCycle: async () => { done('linkCycle'); return { ok: true, error: null }; },
         probeEcho: async () => (echo !== undefined ? echo : { echoed: state.fixed, rttMs: state.fixed ? 30 : null, error: null }),
-        activity: async () => ({ busy: state.busy, known: true, doctorFixing: state.doctorFixing, verdict: state.verdict }),
+        activity: activity ?? (async () => ({ busy: state.busy, known: true, doctorFixing: state.doctorFixing, verdict: state.verdict })),
         linkConfig: async () => ({ known: true, drift: state.drift }),
         restoreLinkConfig: async (d) => {
           calls.push(`restore:${d.map((x) => x.key).join(',')}`);
@@ -53,6 +54,7 @@ function rig({ fixAt = null, canReset = true, plug = true, busy = false, power =
       },
       plugCycle: plug ? async () => { done('instrumentPower'); return { ok: true, error: null }; } : null,
       holdScreen: async () => {},
+      policy,
     },
   });
   const step = async (n = 1) => { for (let i = 0; i < n; i++) { await svc.tick(); t += INTERVAL; } };
@@ -118,6 +120,35 @@ test('link: the adapter reset waits while someone is playing', async () => {
   r.state.busy = false;
   await r.step(4);
   assert.deepEqual(r.calls, ['linkCycle', 'adapterReset']);
+});
+
+/** The tablet as the backend reads it: the doctor's last check and the sequencer, over HTTP. */
+function tabletActivity(check) {
+  const body = (path) => (path === '/doctor' ? { ok: true, fixing: null, check } : { seq: { playing: false } });
+  return new PianoBridgeLinkActionsAdapter({
+    bridgeUrl: 'http://tab:8780',
+    headers: {},
+    fetchImpl: async (url) => ({ ok: true, status: 200, json: async () => body(new URL(url).pathname) }),
+    sleep: async () => {},
+  });
+}
+
+test('link: on a one-way link in an empty room the adapter reset runs without the busy wait', async () => {
+  // The doctor's check as the tablet reports it in an empty room: its own probe echo is left
+  // out, so nothing reached the bridge since the last check.
+  const tablet = tabletActivity({ verdict: 'ble-zombie', bytesInSinceLast: 0 });
+  const r = rig({ fixAt: 'adapterReset', activity: () => tablet.activity(), policy: { maxBusyWaitMs: 10 * 60_000 } });
+  await r.step(10);
+  assert.deepEqual(r.calls, ['linkCycle', 'adapterReset']);
+  assert.equal(r.events('piano.link.deferred').length, 0, 'nobody is playing: no busy deferral');
+});
+
+test('link: real keys since the doctor\'s last check still hold the adapter reset', async () => {
+  const tablet = tabletActivity({ verdict: 'ble-zombie', bytesInSinceLast: 120 });
+  const r = rig({ fixAt: 'adapterReset', activity: () => tablet.activity(), policy: { maxBusyWaitMs: 10 * 60_000 } });
+  await r.step(10);
+  assert.deepEqual(r.calls, ['linkCycle']);
+  assert.ok(r.events('piano.link.deferred').length > 0);
 });
 
 test('link: a page that went out is followed by a "back" card on recovery', async () => {

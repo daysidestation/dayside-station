@@ -51,10 +51,19 @@ public class PianoDoctorTest {
         @Override public boolean bleConnected() { return linked; }
         @Override public int bleReconnects() { return 0; }
         @Override public long bleUptimeS() { return 100; }
-        @Override public long bytesIn() { return bytes; }
+        /** When set, bytesIn() reads this instead of {@link #bytes}: a real link's count. */
+        java.util.function.LongSupplier bytesFrom;
+        /** When set, runs after a probe that echoed: its echo landing on a real link's read port. */
+        Runnable echoLands;
+        /** When set, allBytesIn() reads this instead of {@link #bytes}: a real link's count with echoes. */
+        java.util.function.LongSupplier allBytesFrom;
+        @Override public long bytesIn() { return bytesFrom != null ? bytesFrom.getAsLong() : bytes; }
+        @Override public long allBytesIn() { return allBytesFrom != null ? allBytesFrom.getAsLong() : bytes; }
         @Override public String echo() {
             if (usbOut >= 0 && linked) { usbOut++; if (!silentPiano) usbIn++; }
-            return echoNow();
+            String r = echoNow();
+            if (echoLands != null && DoctorCheck.ECHO_OK.equals(r)) echoLands.run();
+            return r;
         }
         String echoNow() { return silentPiano ? DoctorCheck.ECHO_TIMEOUT : pianoOnUsb && linked && clients > 0 ? echo : DoctorCheck.ECHO_TIMEOUT; }
         @Override public PianoPageWitness.State page() { return new PianoPageWitness.State(pageVisible, pageSubscribed, 500); }

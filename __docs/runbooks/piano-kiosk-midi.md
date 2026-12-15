@@ -769,7 +769,10 @@ fresh `POST /loopback`, so a stale `outVerified` on `/status` cannot open or clo
   USB (`usb.in` 0) until the piano itself was power-cycled.
 - **Disruptive rungs wait for an idle piano.** Rungs 2 and 3 wait while keys are
   arriving (the doctor's `bytesInSinceLast`) or a Studio take is playing, for as long as
-  that lasts. With OUT dead the piano still sounds from its own keys; a reboot and a power
+  that lasts. The count leaves out the doctor's own echo probe (note 1, which no key
+  plays), so an empty room reads 0 and a disruptive rung runs without waiting. The
+  probe's echo still counts as the piano answering when the doctor looks for evidence
+  to close an incident. With OUT dead the piano still sounds from its own keys; a reboot and a power
   cut under a child in a lesson cost more (2026-12-09). `max_busy_wait_ms` sets a cap if
   one is ever wanted. An unreadable activity counts as busy.
 - **The tablet doctor goes first.** While `/doctor` reports `fixing`, the supervisor does
