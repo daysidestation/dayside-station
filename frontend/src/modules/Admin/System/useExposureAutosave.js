@@ -59,7 +59,6 @@ export function useExposureAutosave(loaded, { onSaved } = {}) {
   const failures = useRef(0);
   const mounted = useRef(true);
   const leaving = useRef(false);
-  const flushAfterSend = useRef(false);
   const onSavedRef = useRef(onSaved);
   onSavedRef.current = onSaved;
 
@@ -132,8 +131,8 @@ export function useExposureAutosave(loaded, { onSaved } = {}) {
     sendingEdit.current = null;
     if (leaving.current) {
       if (!failure) onSavedRef.current?.();
-      if (flushAfterSend.current && edit !== edits.current) sendKeepalive();
-      flushAfterSend.current = false;
+      // Edits newer than this save, not already sent at pagehide: once, kept alive.
+      if (edit !== edits.current && edits.current !== savedEdit.current) sendKeepalive();
       return;
     }
     if (failure) {
@@ -157,6 +156,11 @@ export function useExposureAutosave(loaded, { onSaved } = {}) {
     edits.current += 1;
     show(update(current.current));
     setStatus('pending');
+    if (leaving.current) {
+      // The page is going: no timers. A save on its way sends this when it lands.
+      if (sendingEdit.current === null) sendKeepalive();
+      return;
+    }
     schedule(SAVE_DELAY_MS);
   }, [show, setStatus]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -168,13 +172,8 @@ export function useExposureAutosave(loaded, { onSaved } = {}) {
     leaving.current = true;
     clearTimer();
     if (!current.current || edits.current === savedEdit.current) return;
-    if (sendingEdit.current !== null) {
-      if (sendingEdit.current === edits.current) return;
-      if (!immediate) {
-        flushAfterSend.current = true;
-        return;
-      }
-    }
+    // A save on its way sends anything newer when it lands; pagehide cannot wait.
+    if (sendingEdit.current !== null && (sendingEdit.current === edits.current || !immediate)) return;
     sendKeepalive();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -183,7 +182,19 @@ export function useExposureAutosave(loaded, { onSaved } = {}) {
     leaving.current = false;
     const onPageHide = () => leave(true);
     // A page restored from the back-forward cache is live again.
-    const onPageShow = (event) => { if (event.persisted) leaving.current = false; };
+    const onPageShow = (event) => {
+      if (!event.persisted) return;
+      leaving.current = false;
+      failures.current = 0;
+      if (sendingEdit.current !== null) {
+        setStatus('saving');
+      } else if (edits.current !== savedEdit.current) {
+        setStatus('pending');
+        schedule(SAVE_DELAY_MS);
+      } else {
+        setStatus('idle');
+      }
+    };
     window.addEventListener('pagehide', onPageHide);
     window.addEventListener('pageshow', onPageShow);
     return () => {
@@ -192,7 +203,7 @@ export function useExposureAutosave(loaded, { onSaved } = {}) {
       window.removeEventListener('pageshow', onPageShow);
       leave(false);
     };
-  }, [leave]);
+  }, [leave]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useUnsavedGuard(['pending', 'saving', 'retrying'].includes(status), { label: 'home-assistant-exposure' });
 

@@ -1,3 +1,4 @@
+import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MantineProvider } from '@mantine/core';
@@ -465,6 +466,69 @@ describe('HomeAssistantBridge', () => {
       expect(puts()[1][3]).toEqual({ keepalive: true });
       await act(async () => { await vi.runAllTimersAsync(); });
       expect(puts()).toHaveLength(2);
+    });
+
+    it('sends edits made after pagehide once, with keepalive, when the save on its way lands', async () => {
+      const answers = holdPuts();
+      const view = renderPage();
+      expand('Homework done');
+      toggleAvery();
+      await step(SAVE_DELAY_MS);
+      act(() => { window.dispatchEvent(new Event('pagehide')); });
+      expect(puts()).toHaveLength(1);
+      toggleBlake();
+      await act(async () => { answers[0].resolve(); });
+      await step(0);
+      expect(puts()).toHaveLength(2);
+      expect(puts()[1][1].gates).toHaveLength(2);
+      expect(puts()[1][3]).toEqual({ keepalive: true });
+      await step(60_000);
+      view.unmount();
+      expect(puts()).toHaveLength(2);
+    });
+
+    it('a page restored from the back-forward cache takes its status from what is really unsaved', async () => {
+      api.mockImplementation(async (path, body, method, options) => {
+        if (method === 'PUT' && !options?.keepalive) throw Object.assign(new Error('offline'), { transient: true });
+        return body;
+      });
+      renderPage();
+      expand('Homework done');
+      toggleAvery();
+      await step(SAVE_DELAY_MS);
+      expect(screen.getByText('Not saved, retrying')).toBeInTheDocument();
+      act(() => { window.dispatchEvent(new Event('pagehide')); });
+      const restored = Object.assign(new Event('pageshow'), {});
+      Object.defineProperty(restored, 'persisted', { value: true });
+      act(() => { window.dispatchEvent(restored); });
+      expect(screen.queryByText('Not saved, retrying')).toBeNull();
+      expect(guard).toHaveBeenLastCalledWith(false, expect.anything());
+      const sent = puts().length;
+      await step(RETRY_DELAYS_MS[RETRY_DELAYS_MS.length - 1]);
+      expect(puts()).toHaveLength(sent);
+      api.mockImplementation(async (path, body) => body);
+      toggleBlake();
+      await step(SAVE_DELAY_MS);
+      expect(puts()).toHaveLength(sent + 1);
+      expect(screen.getByText('Saved')).toBeInTheDocument();
+    });
+
+    it('saves normally after a StrictMode remount', async () => {
+      render(
+        <React.StrictMode>
+          <MantineProvider>
+            <MemoryRouter>
+              <HomeAssistantBridge />
+            </MemoryRouter>
+          </MantineProvider>
+        </React.StrictMode>
+      );
+      expand('Homework done');
+      toggleAvery();
+      await step(SAVE_DELAY_MS);
+      expect(puts()).toHaveLength(1);
+      expect(puts()[0][3]).toBeUndefined();
+      expect(screen.getByText('Saved')).toBeInTheDocument();
     });
 
     it('undoes a change whose save failed for no stated reason, and does not retry', async () => {
