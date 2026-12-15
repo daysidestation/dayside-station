@@ -111,16 +111,18 @@ export class YamlJournal {
    * The applied commands of one date (`<series>/<date>`, and a further meeting
    * that day, a bonus: `<series>/<date>-<n>`), newest first, for the planner's
    * "Changes this week": an op that was undone, and the undo itself, are left
-   * out. Inside the op-id window only.
+   * out. A planner op the planner said was about that date (`said.date`) is
+   * listed whole, its series commands included. Inside the op-id window only.
    */
   async dateChanges({ seriesId, date }) {
     const day = `${seriesId}/${date}`;
-    const ofDay = (aggregate) => aggregate === day || (typeof aggregate === 'string' && aggregate.startsWith(`${day}-`) && /^[1-9]\d*$/.test(aggregate.slice(day.length + 1)));
+    const onDay = (aggregate) => aggregate === day || (typeof aggregate === 'string' && aggregate.startsWith(`${day}-`) && /^[1-9]\d*$/.test(aggregate.slice(day.length + 1)));
+    const ofDay = (aggregate, record) => onDay(aggregate) || record?.said?.date === date;
     const records = this.readAll().filter((record) => record.seriesId === seriesId);
     const undone = new Set(records.filter((record) => record.state === 'applied' && record.opId.endsWith(':undo')).map((record) => record.opId.slice(0, -':undo'.length)));
     const latest = new Map();
     for (const record of records) {
-      if (!ofDay(record.aggregate) || record.opId.endsWith(':undo') || undone.has(record.opId)) continue;
+      if (!ofDay(record.aggregate, record) || record.opId.endsWith(':undo') || undone.has(record.opId)) continue;
       latest.set(`${record.opId}#${record.index}`, record);
     }
     return [...latest.values()].filter((record) => record.state === 'applied').reverse();

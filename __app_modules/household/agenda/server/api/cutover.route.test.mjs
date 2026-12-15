@@ -27,7 +27,6 @@ import { AgendaProgramService } from '../application/AgendaProgramService.mjs';
 import { SeriesColumns } from '../application/usecases/SeriesColumns.mjs';
 import { SyncSeriesFromProgram, SeriesSyncState } from '../application/usecases/SyncSeriesFromProgram.mjs';
 import { dateOwnCommandCheck } from '../application/dateOwnCommands.mjs';
-import { ApplyPlannedInProgram } from '../application/usecases/ApplyPlannedInProgram.mjs';
 import { SwitchMaterializer } from '../application/usecases/SwitchMaterializer.mjs';
 import { SwitchHeldReads } from '../application/usecases/SwitchHeldReads.mjs';
 import { YamlAgendaSettings } from '../adapters/yaml/YamlAgendaSettings.mjs';
@@ -115,7 +114,6 @@ beforeEach(async () => {
       accepts: dateOwnCommandCheck({ series: seriesModel, occurrences, bonusMeetings: () => service.bonusMeetings() }),
       bonusMeetings: () => service.bonusMeetings(),
       changed: (scope) => service.rewriteLists(scope),
-      plannedInProgram: new ApplyPlannedInProgram({ store, program: service, series: seriesModel, occurrences }),
       switchMaterializer: new SwitchMaterializer({
         series: { activeIds: async () => ['series-a'] },
         sync: (input) => sync.execute(input),
@@ -243,49 +241,24 @@ describe('a bonus meeting at the route (Phase 9)', () => {
   });
 });
 
-describe('what the program still plans, at the series route (Phase 9)', () => {
+describe('what the program still plans, at the series route', () => {
   const at = (date, command) => ({ aggregate: `series-a/${date}`, ...command });
 
-  it('a skip is the program\'s own skip: the sync carries it into the date file, the TV moves on, and the undo brings it back', async () => {
-    const skip = await post('/series-a/commands', { op_id: 'op-p1', commands: [at('2030-01-06', { type: 'skip' })] });
-    expect(skip.status, JSON.stringify(skip.body)).toBe(200);
-    expect(skip.body).toMatchObject({ op_id: 'op-p1', planned_in: 'program' });
-    expect((await readProgram()).occurrences['2030-01-06']).toEqual({ skipped: true });
-    expect((await readOccurrence('2030-01-06')).status).toBe('skipped');
-    // A later program write (a planner edit) syncs again and keeps it.
-    await post('/series-a/commands', { commands: [{ op_id: 'op-p2', type: 'set-note', date: '2030-01-13', note: 'Later' }] });
-    expect((await readOccurrence('2030-01-06')).status).toBe('skipped');
-    const undo = await post('/series-a/commands/op-p1/undo', {});
-    expect(undo.status, JSON.stringify(undo.body)).toBe(200);
+  it('a date\'s skip, note, move, presence or pick, a series item\'s title and a meeting day are the planner\'s: refused planned_in_program', async () => {
+    const send = (opId, command) => post('/series-a/commands', { op_id: opId, commands: [command] });
+    for (const [opId, command] of [
+      ['op-p1', at('2030-01-06', { type: 'skip' })],
+      ['op-n', at('2030-01-13', { type: 'setNote', value: 'Bring snacks' })],
+      ['op-m', at('2030-01-13', { type: 'move', to: '2030-01-15' })],
+      ['op-a', at('2030-01-13', { type: 'setPresence', ref: 'user:parent-1', state: 'away' })],
+      ['op-s', at('2030-01-13', { type: 'changeItem', itemId: 'item-b', change: { selection: { value: 'video:2', mode: 'once' } } })],
+      ['op-t', { aggregate: 'series-a', type: 'changeItem', itemId: 'item-a', change: { title: 'Renamed' } }],
+      ['op-d', { aggregate: 'series-a', type: 'changeRecurrence', rule: { frequency: 'weekly', day: 'monday' }, since: '2030-01-07' }],
+    ]) {
+      expect(await send(opId, command), opId).toMatchObject({ status: 409, body: { code: 'planned_in_program' } });
+    }
     expect((await readOccurrence('2030-01-06')).status).toBe('planned');
-    const journal = await request(app).get(`${BASE}/series-a/journal?date=2030-01-06`);
-    // "Changes this week" lists it from the program journal, as a planner edit.
-    expect(journal.body.entries.map((entry) => entry.op_id)).toContain('op-p1');
-  });
-
-  it('a note, a move, presence and a selection reach the date file through the program', async () => {
-    const send = (opId, command) => post('/series-a/commands', { op_id: opId, commands: [at('2030-01-13', command)] });
-    expect((await send('op-n', { type: 'setNote', value: 'Bring snacks' })).status).toBe(200);
-    expect((await send('op-m', { type: 'move', to: '2030-01-15' })).status).toBe(200);
-    expect((await send('op-a', { type: 'setPresence', ref: 'user:parent-1', state: 'away' })).status).toBe(200);
-    const select = await send('op-s', { type: 'changeItem', itemId: 'item-b', change: { selection: { value: 'video:2', mode: 'once' } } });
-    expect(select.status, JSON.stringify(select.body)).toBe(200);
-    const occurrence = (await readOccurrence('2030-01-13')).toPlain();
-    expect(occurrence).toMatchObject({ note: 'Bring snacks', movedTo: '2030-01-15', presence: { away: ['user:parent-1'] } });
-    expect(occurrence.itemChanges['item-b'].selection).toEqual({ value: 'video:2', mode: 'once' });
-  });
-
-  it('a series item\'s title is its row\'s; the program\'s refusal and the meeting day are named', async () => {
-    const title = await post('/series-a/commands', { op_id: 'op-t', commands: [{ aggregate: 'series-a', type: 'changeItem', itemId: 'item-a', change: { title: 'Renamed' } }] });
-    expect(title.status, JSON.stringify(title.body)).toBe(200);
-    expect((await readProgram()).rows.a.title).toBe('Renamed');
-    expect(listTitles()).toEqual(['Renamed', 'Item B']);
-    const intoPast = await post('/series-a/commands', { op_id: 'op-r', commands: [at('2029-12-30', { type: 'skip' })] });
-    expect(intoPast).toMatchObject({ status: 409, body: { code: 'program_refused' } });
-    const day = await post('/series-a/commands', { op_id: 'op-d', commands: [{ aggregate: 'series-a', type: 'changeRecurrence', rule: { frequency: 'weekly', day: 'monday' }, since: '2030-01-07' }] });
-    expect(day).toMatchObject({ status: 409, body: { code: 'meeting_day_in_planner' } });
-    // Two at once is not one the program can take as one op.
-    const two = await post('/series-a/commands', { op_id: 'op-2x', commands: [at('2030-01-13', { type: 'skip' }), at('2030-01-20', { type: 'skip' })] });
-    expect(two).toMatchObject({ status: 409, body: { code: 'planned_in_program' } });
+    expect((await readProgram()).rows.a.title).toBe('Item A');
+    expect(listTitles()).toEqual(['Item A', 'Item B']);
   });
 });

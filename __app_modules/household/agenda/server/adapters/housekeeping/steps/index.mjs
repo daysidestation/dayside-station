@@ -15,6 +15,7 @@ import reconcileLapsedLegacyHeld from './2026-12-21-reconcile-lapsed-legacy-held
 import removeRuntimeLaunchLedgers from './2026-12-22-remove-runtime-launch-ledgers.mjs';
 import reconcileLapsedLegacyHeldAgain from './2026-12-23-reconcile-lapsed-legacy-held-again.mjs';
 import heldReadsClosed from './2026-12-23-held-reads-closed.mjs';
+import plannerSeries from './2026-12-30-planner-series.mjs';
 
 export const housekeepingSteps = Object.freeze([
   removeAcceptanceTestSeries,
@@ -33,4 +34,5 @@ export const housekeepingSteps = Object.freeze([
   removeRuntimeLaunchLedgers,
   reconcileLapsedLegacyHeldAgain,
   heldReadsClosed,
+  plannerSeries,
 ]);

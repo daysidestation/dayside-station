@@ -100,6 +100,8 @@ export function describeChange(change, { rowTitle, dateLabel, seriesTitle, perso
       return `${when} held on another day`;
     case 'restore':
       return 'Undid a change';
+    case 'meeting-day':
+      return change.day ? `Meeting day changed to ${change.day.charAt(0).toUpperCase()}${change.day.slice(1)}` : 'Meeting day changed';
     default:
       return 'Changed the list';
   }
@@ -125,6 +127,9 @@ const REFUSALS = {
   held_reads_legacy: "A meeting can't be added yet.",
   bonus_into_past: 'A meeting cannot be added in the past.',
   date_taken: 'There is already a meeting then.',
+  planner_series: 'The planner changed. Reload the page and make it again.',
+  planner_program: 'That was changed while the planner planned the series. Change it back by hand.',
+  meeting_day_not_yet: 'That would put a meeting back on the old day before the new day starts.',
 };
 
 /**

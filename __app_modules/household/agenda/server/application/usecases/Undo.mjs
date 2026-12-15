@@ -33,8 +33,8 @@ export class Undo {
     Object.assign(this, { series, occurrences, journal, serialization, applyCommands });
   }
 
-  /** `{householdId, seriesId, opId}` → the undo op's result. */
-  execute({ householdId, seriesId, opId, removeDefaults = false }) {
+  /** `{householdId, seriesId, opId, removeDefaults?, meta?}` → the undo op's result (`meta` as ApplyCommands journals it). */
+  execute({ householdId, seriesId, opId, removeDefaults = false, meta = null }) {
     return this.serialization.run({ householdId, seriesId }, async () => {
       if (String(opId).endsWith(UNDO_SUFFIX)) throw refuse('undo_of_undo', 'An undo cannot be undone; make the change again', 'opId', opId);
       const undoOpId = `${opId}${UNDO_SUFFIX}`;
@@ -63,7 +63,7 @@ export class Undo {
         }
       }
       const commands = await this.journal.inverseOf(opId);
-      return this.applyCommands.applyWithin({ householdId, seriesId, opId: undoOpId, commands, removeDefaults });
+      return this.applyCommands.applyWithin({ householdId, seriesId, opId: undoOpId, commands, removeDefaults, meta });
     });
   }
 

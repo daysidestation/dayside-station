@@ -23,7 +23,7 @@ export class ItemTypeRegistry {
     if (authorizeDirectAccess !== undefined && typeof authorizeDirectAccess !== 'function') fail('Invalid direct authorization');
     if (!retainedOnly && typeof consumer.resolveDefaultContext === 'function' && typeof authorizeDirectAccess !== 'function') fail('Direct defaults require store authority');
     if ((typeof consumer.findResumable === 'function') !== (typeof consumer.resume === 'function')) fail('Resume methods must be paired');
-    for (const optional of ['findResumable','resume','retainPrepared','resolveDefaultContext','remapParticipantKeys']) if (consumer[optional] !== undefined && typeof consumer[optional] !== 'function') fail(`Invalid ${optional}`);
+    for (const optional of ['findResumable','resume','retainPrepared','resolveDefaultContext','remapParticipantKeys','settingsOf']) if (consumer[optional] !== undefined && typeof consumer[optional] !== 'function') fail(`Invalid ${optional}`);
     const versionKey = JSON.stringify([consumer.id,consumer.version]);
     if (this.#versions.has(versionKey)) fail('Duplicate consumer version');
     const entries = consumer.targets.map(m => { validateMatcher(m); return [matchKey(m),{...m}]; });

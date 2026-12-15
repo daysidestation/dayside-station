@@ -64,14 +64,18 @@ export function fakeItemId(rowId) {
  *   and answered through `dateCommands` / `undoDateChange`
  * - bonusMeetings: a meeting can be added on any day (`addMeeting`), as the
  *   server's `POST /:series/occurrences`; implies `dateChanges`
+ * - plannerSeries: the table says `planner: 'series'` (Phase 10): no revision,
+ *   `itemIds`, and every planner edit arrives as series commands with its words
+ *   (`said`). They are recorded and journaled, not applied: what they do to the
+ *   series files is the server's (its golden and route tests); implies `dateChanges`
  * Returns a client with the agenda client's program methods, plus
  * `requests` (every call, in order) and `offline` (set true to fail sends).
  */
 export function createFakeServer({
   series, program, held = {}, sequences = {}, now, people = [], sources = {}, unplayable = [], dateChanges: dateOwnOn = false,
-  bonusMeetings = false,
+  bonusMeetings = false, plannerSeries = false,
 }) {
-  const dateChanges = dateOwnOn || bonusMeetings;
+  const dateChanges = dateOwnOn || bonusMeetings || plannerSeries;
   const state = {
     program: structuredClone(program), applied: new Set(), journal: [], offline: false, people: [...people],
     // date -> { oneOffs: [{id, title, label?, target, action?, section}], hidden: Set(itemId), displayStart, title }
@@ -109,6 +113,15 @@ export function createFakeServer({
     const placed = withBonuses(columns, resolved);
     const document = { series, revision: state.program.revision, current: meeting, program: state.program, columns: placed };
     if (bonusMeetings) document.bonusMeetings = true;
+    if (plannerSeries) {
+      const { etag, ...shown } = series;
+      const { revision, ...plain } = state.program;
+      delete document.revision;
+      Object.assign(document, {
+        series: shown, program: plain, planner: 'series',
+        itemIds: Object.fromEntries(Object.keys(state.program.rows).map((rowId) => [rowId, fakeItemId(rowId)])),
+      });
+    }
     return dateChanges ? { ...document, dateChanges: true } : document;
   }
 
@@ -396,6 +409,11 @@ export function createFakeServer({
       if (!dateChanges) {
         throw httpError(409, 'materializer_legacy', 'Meetings are still planned in the program');
       }
+      if (plannerSeries && body.said) {
+        state.ops.set(body.op_id, { inverses: [], results: [] });
+        state.journal.unshift({ op_id: body.op_id, at: new Date(now()).toISOString(), type: body.said.type, said: body.said, actor: 'parent-1', target: { date: body.said.date } });
+        return envelope({ op_id: body.op_id, replayed: false, results: [] });
+      }
       return envelope(runDateOwn(body));
     },
     // A bonus meeting (only while the household can add one).
@@ -423,9 +441,13 @@ export function createFakeServer({
       state.undone.add(opId);
       return envelope({ op_id: `${opId}:undo`, replayed: false, results: [] });
     },
+    /** A journal entry as the server would have it (e.g. one made before the switch). */
+    seedJournal(entry) {
+      state.journal.unshift(entry);
+    },
     async journal(_id, { date } = {}) {
       requests.push(['journal', date]);
-      const touches = (entry) => entry.target.date === date || entry.dates?.includes(date);
+      const touches = (entry) => entry.target?.date === date || entry.said?.date === date || entry.dates?.includes(date);
       const entries = state.journal.filter((entry) => !date || touches(entry));
       return envelope({ entries });
     },

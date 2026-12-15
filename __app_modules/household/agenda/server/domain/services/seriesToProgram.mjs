@@ -17,6 +17,9 @@
  *     A date it does not meet on is not the date files' business: whatever the
  *     base says of it (a cell, a note, a person's date) is kept, and a date
  *     file there (a date the meeting day moved off) is not read.
+ *   - `settingsOf({itemType, parameters, settings, keyMap})`: its inverse, the
+ *     row settings an item's default parameters are (the item type's; `keyMap`
+ *     is people entry id → ref), or null when the type cannot say them.
  * → `{program, calendar, diagnostics}`.
  *
  * What the series says the base says too is kept byte for byte: a row whose
@@ -29,8 +32,9 @@
  * nothing the series holds and are kept. A person's dates keep the base's
  * order when they are the same dates; the standing people take the series'
  * order in the places standing entries had. Reported:
- *   - `defaults_not_projected`: an item's default parameters changed; the row
- *     keeps its old settings (the series is what launches read);
+ *   - `defaults_not_projected`: an item's default parameters changed and its
+ *     type cannot write them as settings (`settingsOf`); the row keeps its old
+ *     ones (the series is what launches read);
  *   - `rule_not_projected`: a meeting-day rule between the first and the last
  *     is in force on an open date; the program says only the first rule's day
  *     and the last one from its `since`. Once per such rule.
@@ -86,7 +90,7 @@ function selectionOfCell(cell, row) {
 }
 
 /** The base row patched, field by field, to say what `item` says where `was` (its old translation) differs. */
-function patchedRow({ base, item, was, entryIdOf, diagnostics }) {
+function patchedRow({ base, item, was, entryIdOf, keyMap, settingsOf, diagnostics }) {
   const row = clone(base) ?? {};
   const changed = (key) => !same(was?.[key], item[key]);
   if (!base || changed('title')) row.title = item.title;
@@ -127,7 +131,15 @@ function patchedRow({ base, item, was, entryIdOf, diagnostics }) {
       row.setup = setup;
     }
   }
-  if (base && changed('defaults')) diagnostics.push({ code: 'defaults_not_projected', rowId: null, itemId: item.id });
+  // Settings: the item type writes the defaults as the row's settings, over what the row had.
+  const hasDefaults = Object.keys(item.defaults?.item ?? {}).length || Object.keys(item.defaults?.perParticipant ?? {}).length;
+  if (row.setup && ((base && changed('defaults')) || (!base && hasDefaults))) {
+    const settings = typeof settingsOf === 'function'
+      ? settingsOf({ itemType: row.setup.consumer, parameters: item.defaults, settings: row.setup.settings ?? {}, keyMap })
+      : null;
+    if (settings) row.setup = { ...row.setup, settings };
+    else diagnostics.push({ code: 'defaults_not_projected', rowId: null, itemId: item.id });
+  }
   return row;
 }
 
@@ -233,7 +245,7 @@ function projectCalendar({ legacy, series, diagnostics, from }) {
   return { calendar, meetingDay: { day: last.day, since: last.since ?? null } };
 }
 
-export function projectProgram({ legacy, base, series, dates = [], from = null, parametersOf = null, isMeeting = () => true }) {
+export function projectProgram({ legacy, base, series, dates = [], from = null, parametersOf = null, settingsOf = null, isMeeting = () => true }) {
   const diagnostics = [];
   // A date the date files govern: open (from `from` on) and a meeting; any other date is the base's.
   const counts = (date) => (!from || date >= from) && isMeeting(date);
@@ -248,6 +260,7 @@ export function projectProgram({ legacy, base, series, dates = [], from = null, 
   const openDates = dates.filter((date) => counts(dateOfId(date.id)));
 
   const { people, entryIdOf } = projectPeople({ base, series, dates: openDates, kept });
+  const keyMap = Object.fromEntries(people.map((entry) => [entry.id, refOfEntry(entry)]).filter(([, ref]) => ref));
 
   // Rows: the series' items, the base row wherever the item is what the base said.
   const rows = {};
@@ -258,7 +271,7 @@ export function projectProgram({ legacy, base, series, dates = [], from = null, 
     const before = wasItems.get(item.id) ?? null;
     const row = baseRow && same(before, item)
       ? clone(baseRow)
-      : patchedRow({ base: baseRow, item, was: before, entryIdOf, diagnostics });
+      : patchedRow({ base: baseRow, item, was: before, entryIdOf, keyMap, settingsOf, diagnostics });
     if (row.cells) {
       // An empty cell says nothing a date file holds: it stays.
       for (const [date, cell] of Object.entries(row.cells)) if (counts(date) && selectionOfCell(cell, row)) delete row.cells[date];

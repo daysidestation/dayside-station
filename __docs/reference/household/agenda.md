@@ -357,20 +357,14 @@ its undo is the op `<opId>:undo`. After every op the open lists are written agai
   command naming `<series>/<date>`. On a meeting date only what that date alone has is accepted: `addItem`,
   `removeItem`, `hide`, `place`, `setTitle`, `setDisplayStart`. Commands without an `aggregate` are the planner's
   and go to the program.
-- **What the program still plans.** Until the planner leaves the program (Phase 10), the program owns a meeting
-  date's skip, move, note, presence and selections, and the series items' titles and labels; the sync rewrites
-  them into the series files after every program write. So a single such command at this route (`skip`,
-  `unskip`, `move`, `setNote`, `setPresence`, `changeItem` with only a `selection` on `<series>/<date>`, or
-  `changeItem` with only a `title` and/or `label` on `series`) is applied as the program's own command under the
-  same op id (`server/application/plannedInProgram.mjs`): the program journals it with its inverse, the sync
-  carries it into the date file, and it is never overwritten. It answers `planned_in: 'program'`; its undo
-  (`POST …/commands/:opId/undo` with no `op_id`) is the program's undo, as the op `<opId>:undo`; "Changes this
-  week" lists it as a planner edit. The program's refusal answers 409 `program_refused` with its `reason`.
-  A repeat of the op answers as a replay. A move onto the day of an open bonus meeting answers 409 `date_taken`; a
-  closed date 409 `occurrence_closed`; a bonus meeting's presence 409 `planned_in_program` (its people are the
-  meeting dates').
-  `changeRecurrence` and `restoreRecurrence` answer 409 `meeting_day_in_planner` (use `PUT /:seriesId/calendar`).
-  Anything else, and a batch of more than one such command, answers 409 `planned_in_program`.
+- **What the program still plans.** While the program plans the series (`planner: program`: before the Phase 10
+  switch, and after its rollback), the program owns a meeting date's skip, move, note, presence and selections,
+  the series' items and sections, and the meeting day; the sync rewrites them into the series files after every
+  program write. Such a command at this route answers 409 `planned_in_program` (the planner changes it, as a
+  program command); a closed date answers 409 `occurrence_closed`. (Phase 9's translator, which applied a single
+  such command to the program, is gone: the planner never sent one.) After a rollback, the undo of an op made
+  while the series was planned answers 409 `planner_program` ("change it back by hand"): the next sync would put
+  it back. A date's own change (a hidden item, a placement, a one-off item, a title, a start time) still undoes.
 - **A bonus meeting.** `POST /:seriesId/occurrences` with `{op_id, date, basis}` adds a meeting on `date` (today or
   later, else `bonus_into_past`), on any day. On a day that already has a meeting it is a further meeting that
   day, `<series>/<date>-<n>`. `basis` is `template` (the default: a copy of the series' items, so it walks the
@@ -405,8 +399,10 @@ its undo is the op `<opId>:undo`. After every op the open lists are written agai
   written, with each row, section, person, cell and date fact the series and the open date files now say written
   over it. What the series says the old program says too is kept byte for byte, so the switch changes nothing a
   screen or the planner shows. Facts of dates before the last held meeting are the old program's. A change of an
-  item's default parameters cannot be said in a row's settings: the row keeps its old settings and
-  `agenda.planner.not_projected` (`defaults_not_projected`) is logged once. A date the series does not meet on
+  item's default parameters is written into its row's settings by the item type (the item-type catalog's
+  `legacySettings`, the participant consumer's `settingsOf`, people keys back to the program's entry ids); a type
+  that cannot say them keeps the row's old settings and `agenda.planner.not_projected`
+  (`defaults_not_projected`) is logged once. A date the series does not meet on
   is not the date files' business: whatever the old program says of it is kept, and a date file there (a date the
   meeting day moved off) is not read. Empty cells are kept; a person's dates keep their order when they are the same
   dates; the standing people follow the series' order. An item with no dates at all is a row with `on: []`. A
@@ -442,12 +438,28 @@ its undo is the op `<opId>:undo`. After every op the open lists are written agai
   removed, so the undo leaves no planned date files behind (versions still advance); every other save, and
   everything under `planner: program`, writes it as before. After the change the open lists of dates no longer meetings are set
   aside in `plans/_rescheduled/`.
+- **The planner's screen** (`browser/admin/AgendaTable.jsx`) reads the table's `planner: 'series'` and sends
+  series commands. The table then carries no program revision and no series ETag (`GET …/table`; it carries
+  `itemIds`, row id → series item slug). Each edit is still made as a program command on the table's program,
+  so the optimistic view, the words and the undo toast are as under the program; what it changed is worked out
+  when it is made (`portable/seriesCommandsFor.mjs`: before → after, against the program as shown with the edits
+  queued before it) and sent as one op of series commands under the edit's own op id, with the planner's words
+  for it (`said`: display only, never parsed back or used to undo). A row's settings are sent as its item's
+  default parameters (`changeItem {defaults}`, from the item type's parameter editor). Its undo is the series'
+  undo of that op. The meeting day sends `changeRecurrence {rule: {frequency, day}, since}` with `since` the first
+  new-day date the modal previews; `meeting_day_not_yet`, `meeting_tonight` and `date_conflict` are shown in the
+  modal, and the change is undone only through the undo route. The series
+  picture reads the series' ETag for its `If-Match`.
+- **Changes this week** lists the series journal: each planner op as one entry in its `said` words, with who made
+  it (`actor`, the viewer's participant id, and `device`, the `X-Dayside-Client` header, both journaled with the
+  op). An edit made before the switch (a program journal entry) is listed with `undoable: false` and the planner
+  shows "Can no longer be undone".
 - **Refused.** The planner's program bodies (`POST …/commands` without `aggregate`), the undo of a program op (an
   edit made before the switch: "can no longer be undone: change it back by hand") and `PUT /:seriesId/calendar`
   answer 409 `planner_series`.
 - **The switch and its rollback.** `POST /api/v1/admin/content/agendas/settings/planner` with `{"planner":
-  "series"|"program"}` (a parent or a sysadmin). To `series` it answers 409 `planner_ui_not_ready` until the
-  planner's own screen sends series commands (Phase 10, PR 1b lifts it); the rollback is always open. To `series`:
+  "series"|"program"}` (a parent or a sysadmin). (The 409 `planner_ui_not_ready` guard on the way to `series`
+  is open since the planner's screen sends series commands, Phase 10 PR 1b.) To `series`:
   only under `materializer: series` and `held_reads:
   closed` (else 409 `materializer_legacy` / `held_reads_legacy`), after a last sync of every active series from
   its program (a failure leaves the setting as it was, 409 `sync_failed`). To `program`: each series folder is
@@ -459,8 +471,9 @@ its undo is the op `<opId>:undo`. After every op the open lists are written agai
   not list a row with no dates, so after a rollback that item leaves the series files (it is in the archive).
   Both write the setting (archived, `agenda.settings.set`) and rewrite every list at once.
 - **The cutover step** `2026-12-30-planner-series` sets `planner: series` once the series reads are on and every
-  program series' files say what its program says (it waits, `pending`, while one is behind). It is not registered
-  until the planner sends series commands.
+  program series' files say what its program says (it waits, `pending`, while one is behind). Registered last;
+  it archives `config.yml` first (`_archive/2026-12-30-planner-series/`) and a second run writes nothing. It ran
+  when `agendas/_housekeeping.yml` records it and `config.yml` says `planner: series`.
 
 ## Written lists
 

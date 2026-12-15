@@ -45,3 +45,25 @@ export function parametersOf(settings) {
  const perParticipant = Object.fromEntries(Object.entries(modesByKey).map(([key, mode]) => [key, {clue_mode: mode}]));
  return {itemType: ITEM_TYPE_ID, schemaVersion: PARAMETER_SCHEMA_VERSION, item, perParticipant};
 }
+
+/**
+ * The inverse of `parametersOf`: the stored settings document that says these
+ * parameters, written over `settings` (the document they replace, kept for
+ * anything else it holds). Per-person values stay keyed as the parameters key
+ * them; the caller re-keys them for the planner (remapParticipantKeys). An item
+ * value the parameters leave out is left out of the document, so the launch
+ * plays the schema's default as it did before.
+ */
+export function settingsOf({parameters, settings} = {}) {
+ const base = isRecord(settings) ? structuredClone(settings) : {};
+ const item = isRecord(parameters?.item) ? parameters.item : {};
+ if (Object.hasOwn(item, 'autostart')) base.autostart = item.autostart;
+ else delete base.autostart;
+ const charades = isRecord(base.charades) ? base.charades : {};
+ if (Object.hasOwn(item, 'default_clue_mode')) charades.default_clue_mode = item.default_clue_mode;
+ else delete charades.default_clue_mode;
+ const people = isRecord(parameters?.perParticipant) ? parameters.perParticipant : {};
+ charades.clue_modes = Object.fromEntries(Object.entries(people).filter(([, values]) => isRecord(values) && Object.hasOwn(values, 'clue_mode')).map(([key, values]) => [key, values.clue_mode]));
+ base.charades = charades;
+ return base;
+}

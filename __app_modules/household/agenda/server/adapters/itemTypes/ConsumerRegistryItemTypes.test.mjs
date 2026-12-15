@@ -21,3 +21,27 @@ describe('ConsumerRegistryItemTypes.legacyParameters', () => {
     expect(new ConsumerRegistryItemTypes({ registry }).legacyParameters({ itemType: { id: 'nope', version: 1 }, settings: {}, keyMap: {} })).toBeNull();
   });
 });
+
+describe('ConsumerRegistryItemTypes.legacySettings', () => {
+  const writer = {
+    ...consumer,
+    // As a real remapper does: a key mapped to null is dropped.
+    remapParticipantKeys: ({ settings, keyMap }) => ({ ...settings, modes: Object.fromEntries(Object.entries(settings.modes).filter(([key]) => keyMap[key] !== null).map(([key, value]) => [keyMap[key] ?? key, value])) }),
+    settingsOf: ({ parameters, settings }) => ({ ...settings, modes: Object.fromEntries(Object.entries(parameters.perParticipant).map(([ref, values]) => [ref, values.mode])) }),
+  };
+  const catalog = new ConsumerRegistryItemTypes({ registry: { resolve: () => null, get: () => writer } });
+
+  it('writes the type\'s settings for the parameters, keyed by people entries; a ref with no entry is dropped', () => {
+    const out = catalog.legacySettings({
+      itemType: { id: 'item-type-a', version: 1 },
+      parameters: { item: {}, perParticipant: { 'user:child-1': { mode: 'reader' }, 'user:gone': { mode: 'text' } } },
+      settings: { modes: { 'user-child-1': 'image' } },
+      keyMap: { 'user-child-1': 'user:child-1' },
+    });
+    expect(out).toEqual({ modes: { 'user-child-1': 'reader' } });
+  });
+
+  it('is null for a type that cannot write its settings', () => {
+    expect(new ConsumerRegistryItemTypes({ registry }).legacySettings({ itemType: { id: 'item-type-a', version: 1 }, parameters: {}, settings: {}, keyMap: {} })).toBeNull();
+  });
+});

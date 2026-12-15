@@ -15,6 +15,18 @@ import { OccurrenceId } from '../domain/ids.mjs';
 export const DATE_OWN_COMMANDS = Object.freeze(new Set(['addItem', 'removeItem', 'hide', 'place', 'setTitle', 'setDisplayStart']));
 export const BONUS_COMMANDS = Object.freeze(new Set([...DATE_OWN_COMMANDS, 'changeItem', 'setNote', 'skip', 'unskip', 'move']));
 
+const DATE_OWN_CHANGES = new Set(['hidden', 'placement']);
+
+/**
+ * A command as journaled, in the words the check reads: an occurrence journals
+ * `hide` and `place` as `changeItem` of `hidden` or `placement` only.
+ */
+export function asJournaledDateOwn(command) {
+  const keys = Object.keys(command?.change ?? {});
+  if (command?.type !== 'changeItem' || !keys.length || !keys.every((key) => DATE_OWN_CHANGES.has(key))) return command;
+  return { ...command, type: keys.includes('hidden') ? 'hide' : 'place' };
+}
+
 /** `(command, {householdId, seriesId}) → Promise<boolean>` over the series and occurrence repositories. */
 export function dateOwnCommandCheck({ series, occurrences, bonusMeetings = () => false }) {
   return async (command, { householdId, seriesId }) => {

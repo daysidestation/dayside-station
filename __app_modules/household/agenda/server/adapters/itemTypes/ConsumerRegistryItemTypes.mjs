@@ -52,6 +52,26 @@ export class ConsumerRegistryItemTypes {
     return {...migrated, itemType: consumer.id, schemaVersion: consumer.schemaVersion, perParticipant};
   }
 
+  /**
+   * The inverse of `legacyParameters` (Phase 10, the planner on the series): a
+   * row's settings document for an item's default parameters, written over the
+   * row's `settings`, with per-person values re-keyed from refs to people entry
+   * ids (`keyMap`: entry id → ref; a ref with no entry is dropped). Null when
+   * the type cannot say it (no schema, no `settingsOf`), so the caller keeps the
+   * settings it has.
+   */
+  legacySettings({itemType, parameters, settings, keyMap}) {
+    const consumer = this.registry.get(itemType);
+    if (!consumer || !Number.isInteger(consumer.schemaVersion) || consumer.schemaVersion < 1 || typeof consumer.settingsOf !== 'function') {
+      return null;
+    }
+    const written = consumer.settingsOf({parameters: structuredClone(parameters ?? {}), settings: structuredClone(settings ?? {})});
+    const entryOf = Object.fromEntries(Object.entries(keyMap ?? {}).map(([entryId, ref]) => [ref, entryId]));
+    const refs = Object.keys(parameters?.perParticipant ?? {});
+    const back = Object.fromEntries(refs.map((ref) => [ref, entryOf[ref] ?? null]));
+    return this.rekeyLegacyParameters({itemType, parameters: written, keyMap: back});
+  }
+
   rekeyLegacyParameters({itemType, parameters, keyMap}) {
     const consumer = this.registry.get(itemType);
     if (typeof consumer?.remapParticipantKeys !== 'function') {

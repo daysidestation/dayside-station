@@ -14,7 +14,14 @@ import express from 'express';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import request from '../../../../../tests/_lib/memory-http/request.mjs';
-import { createTempDir, deleteDir } from '#system/utils/FileIO.mjs';
+import { createTempDir, deleteDir, ensureDir, writeFile } from '#system/utils/FileIO.mjs';
+import yaml from 'js-yaml';
+import { YamlProgramStore } from '../adapters/YamlProgramStore.mjs';
+import { AgendaWriteLanes } from '../adapters/AgendaWriteLanes.mjs';
+import { SeriesProgramView } from '../application/SeriesProgramView.mjs';
+import { SyncSeriesFromProgram } from '../application/usecases/SyncSeriesFromProgram.mjs';
+import { OccurrenceWriter } from '../application/OccurrenceWriter.mjs';
+import { AgendaProgramService } from '../application/AgendaProgramService.mjs';
 import { ContentSourceRegistry } from '../../../../../__capabilities/content-catalog/server/adapters/ContentSourceRegistry.mjs';
 import { RegistryContentCatalogGateway } from '../../../../../__capabilities/content-catalog/server/adapters/RegistryContentCatalogGateway.mjs';
 import { ListBrowseService } from '../../../../../__capabilities/content-catalog/server/application/services/ListBrowseService.mjs';
@@ -161,9 +168,48 @@ describe('no file revision, digest or ETag reaches a client', () => {
     }
   });
 
-  // The planner table read (`GET /:series/table`) still answers the program's
-  // revision and the series ETag: the legacy planner sends them back as its
-  // write precondition. They go when the planner reads the series model and
-  // writes through the series commands (Phase 8 PR 2, the planner cutover).
-  it.todo('the planner table read carries no revision, digest or ETag');
+  // The planner table read (`GET /:series/table`): under `planner: series` (Phase 10)
+  // the planner sends series commands, which take no precondition, so the table
+  // carries no revision, digest or ETag. (Under `planner: program`, the rollback,
+  // the legacy planner still sends the program revision and the series ETag back.)
+  it('the planner table read carries no revision, digest or ETag', async () => {
+    home = await createTempDir(path.join(tmpdir(), 'agenda-table-leak-'));
+    const pathForHousehold = () => home;
+    const ids = { householdId: 'home', seriesId: 'series-a' };
+    ensureDir(path.join(home, 'agendas', 'series', 'series-a', 'plans'));
+    writeFile(path.join(home, 'agendas', 'series', 'series-a', 'series.yml'), yaml.dump({
+      schema: 'agenda-series/v2', household_id: 'home', series_id: 'series-a', revision: 0, title: 'Series A', status: 'active',
+      calendar: { frequency: 'weekly', timezone: 'UTC', meeting_day: 'sunday', rollover: '03:00' },
+    }));
+    const raw = new YamlProgramStore({ pathForHousehold, lanes: new AgendaWriteLanes() });
+    await raw.writeProgram({ ...ids, document: {
+      schema: 'agenda-program/v1', household_id: 'home', series_id: 'series-a', revision: 4,
+      people: [{ id: 'p1', person: { kind: 'user', id: 'parent-1' } }],
+      sections: [{ uid: 'main', title: 'Main', rows: ['a'] }],
+      rows: { a: { title: 'Item A', item: { input: 'video:1', action: 'Play' }, rule: { kind: 'repeat' }, span: { from: '2030-01-01', until: null } } },
+      occurrences: {},
+    } });
+    const series = new YamlSeriesRepository({ pathForHousehold });
+    const occurrences = new YamlOccurrenceRepository({ pathForHousehold });
+    const clock = fixedClock('2030-01-03T12:00:00Z');
+    const sync = new SyncSeriesFromProgram({ store: raw, series, occurrences, logger: quiet });
+    await sync.execute(ids);
+    const planner = () => 'series';
+    const store = new SeriesProgramView({ store: raw, series, occurrences, planner, logger: quiet }).wrap();
+    const writer = new OccurrenceWriter({
+      store, directory: { resolve: async () => ({ display: { name: 'Person', avatar: null }, active: true }) },
+      sequenceSource: { sequence: async () => ({ ids: [], title: 'None' }) }, clock, logger: quiet,
+    });
+    const service = new AgendaProgramService({ store, writer, clock, logger: quiet, materializer: () => 'series', planner, itemIds: async () => ({}) });
+    const app = express();
+    app.use(express.json());
+    app.use((req, _res, next) => { req.user = { sub: 'parent-1', roles: ['parent'] }; next(); });
+    app.use('/agendas', createAdminAgendasRouter({ householdId: 'home', planning: {}, program: service, logger: quiet }));
+    const res = await request(app).get('/agendas/series-a/table');
+    expect(res.status).toBe(200);
+    expect(res.body.planner).toBe('series');
+    // (Express's own weak ETag is a hash of this body, not of any file.)
+    expect(res.headers.etag ?? '').toMatch(/^(W\/.*)?$/);
+    expect(storageFields(res.body)).toEqual([]);
+  });
 });

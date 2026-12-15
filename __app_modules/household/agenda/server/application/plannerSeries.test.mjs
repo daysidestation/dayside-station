@@ -109,7 +109,8 @@ const titles = (plan) => plan.list.sections.flatMap((section) => section.items.m
 
 const programBytes = () => readFileSync(path.join(seriesDir(), 'program.yml'), 'utf8');
 const withoutTokens = (table) => {
-  const { revision, series: { etag, ...seriesFields }, program: shown, ...rest } = table;
+  // Under `planner: series` the table carries no revision and no ETag, and says which planner it is and each row's item.
+  const { revision, planner: _planner, itemIds, series: { etag, ...seriesFields }, program: shown, ...rest } = table;
   return { ...rest, series: seriesFields };
 };
 async function onSeries() {
@@ -133,7 +134,7 @@ describe('the planner on the series', () => {
     planner = 'series';
     const after = await service.table({ ...ids, from: '2030-01-06', count: 5 });
     expect(withoutTokens(after)).toEqual(withoutTokens(before));
-    expect(after.program).toEqual(before.program);
+    expect(after.program).toEqual((({ revision, ...rest }) => rest)(before.program));
     await service.keepCurrent(ids);
     expect(readFileSync(listFile('2030-01-06'), 'utf8')).toBe(list);
     expect(programBytes()).toBe(bytes);

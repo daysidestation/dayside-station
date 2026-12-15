@@ -53,6 +53,18 @@ function refuse(code, message, field, value) {
   return new ValidationError(message, { code, field, value });
 }
 
+const SAID_BYTES = 4096;
+
+/** The journal fields `meta` adds: an actor and device (text) and the planner's words (`said`, a small object). */
+function metaOf(meta) {
+  if (!meta || typeof meta !== 'object') return {};
+  const out = {};
+  for (const key of ['actor', 'device']) if (typeof meta[key] === 'string' && meta[key]) out[key] = meta[key];
+  const said = meta.said;
+  if (said && typeof said === 'object' && !Array.isArray(said) && JSON.stringify(said).length <= SAID_BYTES) out.said = said;
+  return out;
+}
+
 /** The latest record per command index. */
 export function latestByIndex(records) {
   const latest = new Map();
@@ -97,14 +109,19 @@ export class ApplyCommands {
     });
   }
 
-  /** `execute` for a caller already inside the series' serialisation (Undo, ChangeRecurrence, PromoteOneOff). */
-  async applyWithin({ householdId, seriesId, opId, commands = [], removeDefaults = false }) {
+  /**
+   * `execute` for a caller already inside the series' serialisation (Undo, ChangeRecurrence, PromoteOneOff).
+   * `meta` (`{actor, device, said}`, each optional) is journaled on the op's records for display only:
+   * who made the change, from where, and the planner's own words for it. It is never read back.
+   */
+  async applyWithin({ householdId, seriesId, opId, commands = [], removeDefaults = false, meta = null }) {
     if (typeof opId !== 'string' || !OP_ID.test(opId)) throw refuse('invalid_op_id', 'Invalid op id', 'opId', opId);
     const records = await this.journal.find(opId);
     if (records.length) return this.#finish({ householdId, seriesId, opId, records });
     if (!Array.isArray(commands) || !commands.length) throw refuse('invalid_command', 'An op needs commands', 'commands', commands);
 
     const now = this.clock();
+    const shown = metaOf(meta);
     const session = await this.#session({ householdId, seriesId, now });
     await this.#prepare(session, commands);
     const applied = commands.map((command, index) => ({ index, ...this.#applyOne(session, command, index) }));
@@ -112,7 +129,7 @@ export class ApplyCommands {
       const target = session.loaded.get(entry.aggregate);
       await this.journal.append({
         householdId, seriesId, opId, index: entry.index, aggregate: entry.aggregate, state: 'pending',
-        command: entry.command, inverse: entry.inverse,
+        command: entry.command, inverse: entry.inverse, ...shown,
         fragment: { key: entry.fragment, value: target.aggregate.fragment(entry.fragment) },
         expectedVersion: target.version, result: entry.result,
       });
@@ -135,7 +152,7 @@ export class ApplyCommands {
       for (const entry of entries) {
         await this.journal.append({
           householdId, seriesId, opId, index: entry.index, aggregate, state: 'applied',
-          command: entry.command, inverse: entry.inverse,
+          command: entry.command, inverse: entry.inverse, ...shown,
           fragment: { key: entry.fragment, value: target.aggregate.fragment(entry.fragment) },
           expectedVersion: target.version, resultingVersion, result: entry.result,
         });

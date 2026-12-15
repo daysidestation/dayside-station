@@ -42,13 +42,13 @@ export class SeriesProgramView {
   /**
    * `store`: the program store; `series`: ISeriesRepository; `occurrences`:
    * IOccurrenceRepository; `planner()`: 'series' | 'program'; `parametersOf`:
-   * as programToSeries takes it.
+   * as programToSeries takes it; `settingsOf`: its inverse (projectProgram).
    */
-  constructor({ store, series, occurrences, planner, parametersOf = null, logger = console }) {
+  constructor({ store, series, occurrences, planner, parametersOf = null, settingsOf = null, logger = console }) {
     if (!store?.readProgram || !series?.get || !occurrences?.listOpen || typeof planner !== 'function') {
       throw new Error('SeriesProgramView dependencies required');
     }
-    Object.assign(this, { store, series, occurrences, planner, parametersOf, logger });
+    Object.assign(this, { store, series, occurrences, planner, parametersOf, settingsOf, logger });
     this.check = validateProgram;
   }
 
@@ -87,7 +87,7 @@ export class SeriesProgramView {
       .map((occurrence) => occurrence.toPlain());
     const result = projectProgram({
       legacy: { ...legacy, calendar: programCalendar(legacy.calendar, base) },
-      base, series: aggregate.toPlain(), dates: open, from, parametersOf: this.parametersOf,
+      base, series: aggregate.toPlain(), dates: open, from, parametersOf: this.parametersOf, settingsOf: this.settingsOf,
       isMeeting: (date) => aggregate.recurrence.produces(date),
     });
     this.report(ids, result.diagnostics);

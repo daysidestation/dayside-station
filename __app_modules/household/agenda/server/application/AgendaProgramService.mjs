@@ -282,7 +282,7 @@ export class AgendaProgramService {
   constructor({
     store, writer, clock = () => new Date(), logger = console, playability = null, after = null,
     seriesRepository = null, heldComparison = null, occurrenceComparison = null, syncSeries = null,
-    materializer = () => 'legacy', dateChanges = null, heldState = null, planner = () => 'program',
+    materializer = () => 'legacy', dateChanges = null, heldState = null, planner = () => 'program', itemIds = null,
   }) {
     if (!store || typeof writer?.writeOpen !== 'function') {
       throw new Error('AgendaProgramService requires a store and an occurrence writer');
@@ -298,6 +298,8 @@ export class AgendaProgramService {
     this.materializer = materializer;
     // Phase 10: under `planner: series` the series files are the source; the program is read from them and never written.
     this.planner = planner;
+    // `(ids) → {rowId: itemId}`: the series item each planner row is, for the planner's series commands (Phase 10).
+    this.itemIds = itemIds;
     // Where held values, held columns and cursors are read from (the `held_reads` setting, Phase 9).
     this.heldState = heldState ?? writer.heldState ?? new HeldStateReader({ store, logger });
     // A date's own changes (series commands), listed beside the planner's in "Changes this week".
@@ -1229,13 +1231,17 @@ export class AgendaProgramService {
       ...resolved.filter((column) => column.bonus).map((column) => ({ ...column, held: false })),
     ];
 
+    // Phase 10: the planner on the series sends series commands, which take no revision and no ETag (F2).
+    const onSeries = this.planner() === 'series';
+    const { revision: _revision, ...unversioned } = program;
     return {
       series: {
-        series_id: series.series_id, title: series.title, image: series.image ?? null, calendar, etag: seriesEtag(seriesDigest),
+        series_id: series.series_id, title: series.title, image: series.image ?? null, calendar,
+        ...(onSeries ? {} : { etag: seriesEtag(seriesDigest) }),
       },
-      revision: program.revision,
+      ...(onSeries ? { planner: 'series', itemIds: (await this.itemIds?.(ids)) ?? {} } : { revision: program.revision }),
       current,
-      program,
+      program: onSeries ? unversioned : program,
       columns: withBonusColumns(columns, bonuses),
       // A date's own changes (one-off items, hiding, start time) are offered only under the series flag.
       dateChanges: this.materializer() === 'series',
@@ -1291,7 +1297,9 @@ export class AgendaProgramService {
   /** Journal entries, newest first, optionally only those touching one meeting date. */
   async readJournal({ householdId, seriesId, date, limit }) {
     await this.loadSeries({ householdId, seriesId });
-    const program = await this.store.readJournal({ householdId, seriesId, date, limit });
+    const written = await this.store.readJournal({ householdId, seriesId, date, limit });
+    // Under `planner: series` the program's own journal ends at the switch: its entries are shown, never undone.
+    const program = this.planner() === 'series' ? written.map((entry) => ({ ...entry, undoable: false })) : written;
     if (!date || !this.dateChanges || this.materializer() !== 'series') {
       return program;
     }

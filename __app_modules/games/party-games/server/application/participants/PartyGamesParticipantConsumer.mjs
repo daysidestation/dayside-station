@@ -1,6 +1,6 @@
 import { isParticipantCharades } from '../../../portable/participantEligibility.mjs';
 import { remapParticipantKeys } from '../../../portable/participantSettings.mjs';
-import { PARAMETER_SCHEMA_VERSION, parameterSchema, migrateParameters } from '../../../portable/parameters.mjs';
+import { PARAMETER_SCHEMA_VERSION, parameterSchema, migrateParameters, settingsOf } from '../../../portable/parameters.mjs';
 import { validateParticipantContext } from '../../../../../../__capabilities/household-identity/portable/participants.mjs';
 import { createCharadesChallengeOrder } from '../../../../../../__capabilities/gaming/portable/rulesets/activity-party/index.mjs';
 
@@ -130,5 +130,9 @@ export class PartyGamesParticipantConsumer {
  }
  remapParticipantKeys({settings,keyMap}) {
   return remapParticipantKeys({settings,keyMap});
+ }
+ /** The stored settings document these parameters are (the inverse of the version-0 migration), over `settings`. */
+ settingsOf({parameters,settings}) {
+  return settingsOf({parameters,settings});
  }
 }

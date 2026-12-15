@@ -15,8 +15,7 @@
  * nothing. The rollback is the admin action `settings/planner` with
  * `program`, which rebuilds the program from the series files first.
  *
- * Not registered in Phase 10's first PR: the planner still sends program
- * commands until its second.
+ * Registered in Phase 10's PR 1b, with the planner that sends series commands.
  */
 import { Series } from '../../../domain/entities/Series.mjs';
 import { OccurrenceId, isSeriesId } from '../../../domain/ids.mjs';
