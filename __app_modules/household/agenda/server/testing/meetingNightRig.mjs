@@ -5,10 +5,12 @@
  * registry are the real ones; only the people directory, the target resolver and
  * the item-type consumer are fakes. Later phases change the rig's internals only.
  */
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import yaml from 'js-yaml';
+import {
+  createTempDir, deleteDir, ensureDir, readDirectory, readTextFromPath, writeFile,
+} from '#system/utils/FileIO.mjs';
 import { EmbeddedListCodec } from '../../../../../__capabilities/content-catalog/server/list-codec.mjs';
 import { ListMenuProjector } from '../../../../../__capabilities/content-catalog/server/list-menu-projector.mjs';
 import {
@@ -19,6 +21,7 @@ import { YamlAgendaLaunchLedger } from '../adapters/YamlAgendaLaunchLedger.mjs';
 import { AgendaLaunchRefCodec } from '../adapters/AgendaLaunchRefCodec.mjs';
 import { AgendaParticipantContextProvider } from '../application/AgendaParticipantContextProvider.mjs';
 import { AgendaMenuProjector } from '../application/AgendaMenuProjector.mjs';
+import { WEEKDAYS } from '../../portable/occurrences.mjs';
 
 const HOUSEHOLD = 'home';
 const SERIES = 'series-a';
@@ -107,14 +110,14 @@ export async function createMeetingNightRig({
   items = [{ uid: 'row-a', title: 'Item A', input: `app:${CONSUMER.id}`, action: 'Open' }],
   logger = { info() {}, warn() {}, error() {}, debug() {} },
 } = {}) {
-  const dir = mkdtempSync(path.join(tmpdir(), 'agenda-meeting-night-'));
+  const dir = await createTempDir(path.join(tmpdir(), 'agenda-meeting-night-'));
   const folder = path.join(dir, 'agendas', 'series', SERIES);
-  mkdirSync(path.join(folder, 'plans'), { recursive: true });
-  writeFileSync(path.join(folder, 'series.yml'), yaml.dump({
+  ensureDir(path.join(folder, 'plans'));
+  writeFile(path.join(folder, 'series.yml'), yaml.dump({
     schema: 'agenda-series/v2', household_id: HOUSEHOLD, series_id: SERIES, revision: 0, title: 'Series A',
-    status: 'active', calendar: { frequency: 'weekly', timezone: 'UTC', meeting_day: 'sunday', rollover: '03:00' },
+    status: 'active', calendar: { frequency: 'weekly', timezone: 'UTC', meeting_day: WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()], rollover: '03:00' },
   }));
-  writeFileSync(path.join(folder, 'plans', `occ-${date}.yml`), yaml.dump(writtenList({ date, participants, items })));
+  writeFile(path.join(folder, 'plans', `occ-${date}.yml`), yaml.dump(writtenList({ date, participants, items })));
 
   const pathForHousehold = () => dir;
   const repository = new YamlAgendaRepository({ pathForHousehold, listCodec: EmbeddedListCodec });
@@ -157,10 +160,10 @@ export async function createMeetingNightRig({
     ledgerLaunchIds() {
       const root = path.join(dir, 'agendas', 'runtime');
       let scopes;
-      try { scopes = readdirSync(root); } catch { return []; }
-      return scopes.flatMap((scope) => readdirSync(path.join(root, scope))
-        .flatMap((file) => Object.keys(yaml.load(readFileSync(path.join(root, scope, file), 'utf8')).launches)));
+      try { scopes = readDirectory(root); } catch { return []; }
+      return scopes.flatMap((scope) => readDirectory(path.join(root, scope))
+        .flatMap((file) => Object.keys(yaml.load(readTextFromPath(path.join(root, scope, file))).launches)));
     },
-    cleanup() { rmSync(dir, { recursive: true, force: true }); },
+    cleanup() { deleteDir(dir); },
   };
 }

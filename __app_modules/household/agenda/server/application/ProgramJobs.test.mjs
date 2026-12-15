@@ -37,3 +37,29 @@ describe('ProgramJobs', () => {
     expect(kept).toEqual(['one', 'one']);
   });
 });
+
+describe('ProgramJobs housekeeping', () => {
+  it('runs housekeeping once before the first keep pass, then on each tick', async () => {
+    const order = [];
+    const store = { listSeriesIds: async () => { order.push('keep'); return []; }, readSeries: async () => null, listOccurrences: async () => [] };
+    const service = { keepCurrent: async () => ({ current: { date: '2026-01-07' }, held: [], written: [] }) };
+    const housekeeping = { execute: async ({ householdId, reason }) => { order.push(`housekeeping:${householdId}:${reason}`); return null; } };
+    let tick;
+    const scheduler = { every: (_ms, fn) => { tick = fn; return () => {}; } };
+    const jobs = new ProgramJobs({ householdId: 'h', store, service, logger: { info() {}, error() {} }, housekeeping });
+    await jobs.start({ scheduler }).booted;
+    expect(order).toEqual(['housekeeping:h:boot', 'keep']);
+    await (tick(), jobs.running);
+    expect(order).toEqual(['housekeeping:h:boot', 'keep', 'housekeeping:h:daily', 'keep']);
+  });
+
+  it('a throwing housekeeping never stops the keep pass', async () => {
+    const kept = [];
+    const store = { listSeriesIds: async () => { kept.push('keep'); return []; } };
+    const service = { keepCurrent: async () => ({}) };
+    const housekeeping = { execute: async () => { throw new Error('boom'); } };
+    const jobs = new ProgramJobs({ householdId: 'h', store, service, logger: { info() {}, error() {} }, housekeeping });
+    await jobs.run('boot');
+    expect(kept).toEqual(['keep']);
+  });
+});
