@@ -50,6 +50,14 @@ function fakeScheduler() {
   return {
     after: vi.fn((ms, task) => { const entry = { ms, task }; pending.add(entry); return () => pending.delete(entry); }),
     every: vi.fn(() => () => {}),
+    // As NodeApplicationScheduler: the deadline is an `after` timer, cancelled when the work settles.
+    withDeadline(work, { milliseconds, errorFactory } = {}) {
+      let cancel = null;
+      const deadline = new Promise((_, reject) => {
+        cancel = this.after(milliseconds, () => reject(errorFactory?.() ?? new Error('timed out')));
+      });
+      return Promise.race([Promise.resolve(work), deadline]).finally(() => cancel?.());
+    },
     pending: (ms = 250) => [...pending].filter(entry => entry.ms === ms).length,
     runWindow: () => run(ms => ms === 250),
     runTimeouts: () => run(ms => ms !== 250),
@@ -120,7 +128,7 @@ describe('home-assistant-bridge composition', () => {
     for (const n of [1, 2, 3]) eventBus.publish('state-gates', gateEnvelope(n));
     await flush();
     expect(scheduler.pending()).toBe(1);
-        await scheduler.runWindow();
+    await scheduler.runWindow();
     expect(stateGates.getCurrentGates).toHaveBeenCalledTimes(1);
     const states = res.messages('state');
     expect(states).toHaveLength(1);
@@ -207,6 +215,18 @@ describe('home-assistant-bridge composition', () => {
     await flush(); await scheduler.runWindow();
     expect(stateGates.getCurrentGates).toHaveBeenCalledTimes(2);
     module.dispose();
+  });
+
+  it('dispose cancels the timeout of a refresh still in flight', async () => {
+    const { module, eventBus, scheduler, stateGates, log } = setup();
+    stateGates.getCurrentGates.mockImplementationOnce(() => new Promise(() => {}));
+    eventBus.publish('state-gates', gateEnvelope(1));
+    await flush(); await scheduler.runWindow();
+    expect(scheduler.pending(10_000)).toBe(1);
+    module.dispose();
+    await flush();
+    expect(scheduler.pending(10_000)).toBe(0);
+    expect(log.error).not.toHaveBeenCalled();
   });
 
   it('does no work for a household with no Home Assistant connected', async () => {

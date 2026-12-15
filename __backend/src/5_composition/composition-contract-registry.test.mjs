@@ -585,7 +585,11 @@ const contracts = [
         },
         triggerDispatchService,
         getTriggerConfig: () => ({}),
-        scheduler: { after: (ms, task) => { if (ms < 1_000) timers.push(task); return () => {}; }, every: () => () => {} },
+        scheduler: {
+          after: (ms, task) => { if (ms < 1_000) timers.push(task); return () => {}; },
+          every: () => () => {},
+          withDeadline: work => Promise.resolve(work),
+        },
         clock: { now: () => now },
         logger: logger(),
       });

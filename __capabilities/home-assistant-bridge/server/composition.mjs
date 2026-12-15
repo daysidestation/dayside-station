@@ -56,7 +56,9 @@ export function createHomeAssistantBridgeModule({
   configService, eventBus, householdId, stateGates, triggerDispatchService, getTriggerConfig, scheduler,
   clock = { now: () => Date.now() }, logger = console, refreshWindowMs = 250, refreshTimeoutMs = 10_000,
 }) {
-  if (typeof scheduler?.after !== 'function') throw new TypeError('createHomeAssistantBridgeModule requires scheduler.after');
+  if (typeof scheduler?.after !== 'function' || typeof scheduler?.withDeadline !== 'function') {
+    throw new TypeError('createHomeAssistantBridgeModule requires scheduler.after and scheduler.withDeadline');
+  }
   if (typeof eventBus?.subscribe !== 'function') throw new TypeError('createHomeAssistantBridgeModule requires eventBus.subscribe');
   const log = logger.child?.({ module: 'home-assistant-bridge' }) ?? logger;
   const now = () => clock.now();
@@ -79,6 +81,11 @@ export function createHomeAssistantBridgeModule({
   };
 
   let disposed = false;
+  // Settles when the module is disposed, so a state read still in flight
+  // ends then and its deadline timer is cancelled with it.
+  const DISPOSED = Symbol('disposed');
+  let endInFlight = null;
+  const disposal = new Promise(resolve => { endInFlight = () => resolve(DISPOSED); });
   // hid -> {cancel, running, dirty}: one refresh in flight per household;
   // events during it set `dirty`, which runs exactly one more after it.
   const refreshes = new Map();
@@ -96,17 +103,21 @@ export function createHomeAssistantBridgeModule({
     return false;
   };
 
-  /** bridge.state(hid), or a REFRESH_TIMEOUT rejection after refreshTimeoutMs. */
-  const stateWithin = hid => new Promise((resolve, reject) => {
-    const cancel = scheduler.after(refreshTimeoutMs, () => reject(Object.assign(
-      new Error(`State read took longer than ${refreshTimeoutMs} ms`), { code: 'REFRESH_TIMEOUT' },
-    )));
-    Promise.resolve().then(() => bridge.state(hid)).then(resolve, reject).finally(() => cancel?.());
-  });
+  /** bridge.state(hid); a REFRESH_TIMEOUT rejection after refreshTimeoutMs; DISPOSED on dispose. */
+  const stateWithin = hid => scheduler.withDeadline(
+    Promise.race([Promise.resolve().then(() => bridge.state(hid)), disposal]),
+    {
+      milliseconds: refreshTimeoutMs,
+      errorFactory: () => Object.assign(
+        new Error(`State read took longer than ${refreshTimeoutMs} ms`), { code: 'REFRESH_TIMEOUT' },
+      ),
+    },
+  );
 
   const refresh = async hid => {
-    const { entities } = await stateWithin(hid);
-    if (disposed || !listening(hid)) return;
+    const state = await stateWithin(hid);
+    if (state === DISPOSED || disposed || !listening(hid)) return;
+    const { entities } = state;
     const previous = lastSent.get(hid) ?? {};
     const next = {};
     const changed = {};
@@ -180,6 +191,7 @@ export function createHomeAssistantBridgeModule({
     dispose() {
       if (disposed) return;
       disposed = true;
+      endInFlight();
       for (const unsubscribe of unsubscribes) unsubscribe?.();
       for (const entry of refreshes.values()) entry.cancel?.();
       refreshes.clear();
