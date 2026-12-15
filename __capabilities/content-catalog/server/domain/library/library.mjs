@@ -131,16 +131,24 @@ export function combinePanelEntries(perSource, order = 'asc') {
     });
 }
 
+/** The fewest collections that lead a shelf: fewer, and the shelf opens on all its items (Talks has one). */
+export const LEADING_COLLECTIONS_MIN = 5;
+
 /**
- * A shelf's panels, in SHELF_PANELS order, each `{key, title, count}`; an empty
- * panel is left out (`all` stays, its count null when no source could say).
+ * A shelf's panels, each `{key, title, count}`: in SHELF_PANELS order (collections
+ * first) when it has at least LEADING_COLLECTIONS_MIN collections, else `all` first
+ * and its few collections after it. An empty panel is left out (`all` stays, its
+ * count null when no source could say).
  * @param {{title: string, allCount: number|null, collections: Object[], genres: Object[], decades: Object[]}} facts
  */
 export function shelfPanels({ title, allCount, collections = [], genres = [], decades = [] }) {
   const counts = { collections: collections.length, all: Number.isInteger(allCount) ? allCount : null, genres: genres.length, decades: decades.length };
-  return SHELF_PANELS
+  const panels = SHELF_PANELS
     .filter(({ key }) => key === 'all' || counts[key] > 0)
     .map(({ key, title: own }) => ({ key, title: own ?? title, count: counts[key] }));
+  if (counts.collections >= LEADING_COLLECTIONS_MIN) return panels;
+  const all = panels.find((panel) => panel.key === 'all');
+  return [all, ...panels.filter((panel) => panel !== all)];
 }
 
 /** The panel a request asks for when the shelf has it, else the first. */

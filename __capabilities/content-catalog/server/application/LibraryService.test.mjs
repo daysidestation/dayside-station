@@ -252,7 +252,8 @@ describe('LibraryService.shelf', () => {
     const film = (n) => ({ id: `plex:3${n}`, title: `Film ${n}`, itemType: 'leaf', metadata: {} });
     const films = [1, 2, 3, 4, 5].map(film);
     const sectionThree = {
-      'library/sections/3/collections': [collection(2), collection(1), collection(3)],
+      // Five: enough to lead the shelf (LEADING_COLLECTIONS_MIN).
+      'library/sections/3/collections': [collection(2), collection(1), collection(3), collection(4), collection(5)],
       'library/sections/3/genre': [genre(3, 11, 'Action'), genre(3, 12, 'Drama')],
       'library/sections/3/decade': [decade(3, 1990), decade(3, 1980)],
     };
@@ -267,12 +268,12 @@ describe('LibraryService.shelf', () => {
       const { svc } = service({ listBrowse });
       const answer = await svc.shelf('films', { query: { take: '2' } });
       expect(answer.panels).toEqual([
-        { key: 'collections', title: 'Collections', count: 3 },
+        { key: 'collections', title: 'Collections', count: 5 },
         { key: 'all', title: 'Films', count: 2 },
         { key: 'genres', title: 'Genres', count: 2 },
         { key: 'decades', title: 'Decades', count: 2 },
       ]);
-      expect(answer).toMatchObject({ mode: 'merged', panel: 'collections', total: 3 });
+      expect(answer).toMatchObject({ mode: 'merged', panel: 'collections', total: 5 });
       expect(answer.items.map((i) => i.id)).toEqual(['plex:902', 'plex:901']);
       // No interleaving: the collections never sit ahead of the section's items.
       expect(listBrowse.browse).not.toHaveBeenCalledWith(expect.objectContaining({ localId: 'library/sections/3/all' }));
@@ -282,7 +283,7 @@ describe('LibraryService.shelf', () => {
       const listBrowse = { browse: browseOf(sectionThree) };
       const { svc } = service({ listBrowse });
       const page2 = await svc.shelf('films', { query: { panel: 'collections', take: '2', page: '2' } });
-      expect(page2.items.map((i) => i.id)).toEqual(['plex:903']);
+      expect(page2.items.map((i) => i.id)).toEqual(['plex:903', 'plex:904']);
       const genres = await svc.shelf('films', { query: { panel: 'genres' } });
       expect(genres).toMatchObject({ panel: 'genres', total: 2 });
       expect(genres.items.map((i) => [i.id, i.itemType])).toEqual([
@@ -331,7 +332,7 @@ describe('LibraryService.shelf', () => {
       };
       const { svc } = service({ config, listBrowse: { browse: browseOf(lists) } });
       const answer = await svc.shelf('docs', { query: { panel: 'collections' } });
-      expect(answer.items.map((i) => i.id)).toEqual(['plex:902', 'plex:901', 'plex:903', 'plex:907']);
+      expect(answer.items.map((i) => i.id)).toEqual(['plex:902', 'plex:901', 'plex:903', 'plex:904', 'plex:905', 'plex:907']);
       const genres = await svc.shelf('docs', { query: { panel: 'genres' } });
       expect(genres.items.map((i) => [i.title, i.id])).toEqual([
         ['Action (Films)', 'plex:library/sections/3/all?genre=11'],

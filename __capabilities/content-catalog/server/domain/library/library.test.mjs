@@ -182,11 +182,15 @@ describe('shelf panels', () => {
     expect(panelAddresses('abs:lib:x')).toBeNull();
   });
   it('panels in order with counts, empty ones left out, all always there', () => {
-    expect(shelfPanels({ title: 'Movies', allCount: 412, collections: [{}], genres: [{}, {}], decades: [] })).toEqual([
-      { key: 'collections', title: 'Collections', count: 1 },
+    const five = [{}, {}, {}, {}, {}];
+    expect(shelfPanels({ title: 'Movies', allCount: 412, collections: five, genres: [{}, {}], decades: [] })).toEqual([
+      { key: 'collections', title: 'Collections', count: 5 },
       { key: 'all', title: 'Movies', count: 412 },
       { key: 'genres', title: 'Genres', count: 2 },
     ]);
+    // A shelf with a handful of collections (Talks has one) opens on all its items; the few come after.
+    expect(shelfPanels({ title: 'Talks', allCount: 20, collections: [{}], genres: [{}], decades: [] }).map((p) => p.key))
+      .toEqual(['all', 'collections', 'genres']);
     expect(shelfPanels({ title: 'Movies', allCount: null })).toEqual([{ key: 'all', title: 'Movies', count: null }]);
   });
   it('picks the asked panel when there, else the first', () => {

@@ -1,3 +1,5 @@
+import { parseListOrder, listOrderFor, orderItems, LIST_ORDERS, LIST_ORDER_LABELS } from '../../domain/value-objects/ListOrder.mjs';
+
 /** Resolve and prepare a list browse operation without exposing source adapters to HTTP. */
 export class ListBrowseService {
   constructor({ contentCatalog, contentIdResolver, contentQueryService = null, menuMemory = null, random = Math.random, logger = console }) {
@@ -24,8 +26,11 @@ export class ListBrowseService {
    *   needs the whole container (no shuffle / recent_on_top / playable /
    *   launchable), the source is asked for just that window. A `paged` result
    *   carries the source's `total`; otherwise the caller slices `items` itself.
+   * @param {string|null} [args.sort] - the order asked (`?sort=`: year, newest, title, added, rating). A
+   *   collection reads by year when none is asked (listOrderFor); an ordered list is read
+   *   whole and ordered here, whatever its source. The answer says the order it used.
    */
-  async browse({ source, localId, modifiers, page = null, viewer = null, participantLaunchVersion = null }) {
+  async browse({ source, localId, modifiers, page = null, viewer = null, participantLaunchVersion = null, sort = null }) {
     const resolved = this.contentIdResolver.resolve(`${source}:${localId}`);
     const resolvedLocalId = resolved?.localId ?? localId;
     const resolvedSource = resolved?.source ?? source;
@@ -62,7 +67,11 @@ export class ListBrowseService {
     let items;
     let sourceResult = null;
     let pagedTotal = null;
-    const pageAtSource = page && !modifiers.shuffle && !modifiers.recent_on_top
+    // What the container is decides its order (a collection: by year), so it is read first.
+    const containerInfo = await this.contentCatalog.getItem(resolved, compoundId);
+    const info = await this.contentCatalog.getContainerInfo(resolved, compoundId);
+    const order = modifiers.shuffle || modifiers.recent_on_top ? null : listOrderFor(parseListOrder(sort), info);
+    const pageAtSource = page && !order && !modifiers.shuffle && !modifiers.recent_on_top
       && !modifiers.launchable && !modifiers.playable
       && typeof this.contentCatalog.getListPage === 'function';
     const sourcePage = pageAtSource
@@ -106,11 +115,12 @@ export class ListBrowseService {
       const values = this.menuMemory?.getAll?.() || {};
       items = [...items].sort((a, b) => (values[getMenuMemoryKey(b)] || 0) - (values[getMenuMemoryKey(a)] || 0));
     }
+    const ordered = order && !hasFixedOrder ? order : null;
+    if (ordered) items = orderItems(items, ordered);
 
-    const containerInfo = await this.contentCatalog.getItem(resolved, compoundId);
-    const info = await this.contentCatalog.getContainerInfo(resolved, compoundId);
     return {
-      kind: 'found', items, containerInfo, info, compoundId, sourceResult,
+      kind: 'found', items, containerInfo, info, compoundId, sourceResult, order: ordered,
+      ...(ordered ? { orders: LIST_ORDERS.map((key) => ({ key, title: LIST_ORDER_LABELS[key] })) } : {}),
       ...(pagedTotal !== null ? { paged: true, total: pagedTotal } : {}),
     };
   }

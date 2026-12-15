@@ -484,6 +484,8 @@ export function buildListAnswer({ browseResult, source, localId, modifiers = {},
     image: containerInfo?.thumbnail,
     info,
     parents,
+    // An ordered list says its order and the others it can be read in (`?sort=`), for the picker.
+    ...(browseResult.order ? { order: browseResult.order, orders: browseResult.orders } : {}),
     total: page.total,
     items: page.items.map(item => toListItem(item, {capabilities:browseResult.sourceResult?.resolveCapabilities ? listBrowse.capabilitiesFor(item) : undefined}))
   };
@@ -628,7 +630,7 @@ export function createListRouter(config) {
       const participantLaunchVersion = req.get('X-Daylight-Participant-Launch-Version') === '1' ? 1 : null;
       const viewer = await viewerForRequest(req);
       let browseResult;
-      try { browseResult=await listBrowse.browse({ source, localId, modifiers, page: parseListPage(req.query), viewer, participantLaunchVersion }); }
+      try { browseResult=await listBrowse.browse({ source, localId, modifiers, page: parseListPage(req.query), viewer, participantLaunchVersion, sort: req.query.sort }); }
       catch (error) { if (error.code === 'authorization_denied') return res.status(viewer ? 403 : 401).json({code:viewer ? 'authorization_denied' : 'authentication_required'}); throw error; }
       if (browseResult.kind === 'category') {
         return res.json({

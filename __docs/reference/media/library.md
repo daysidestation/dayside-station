@@ -141,8 +141,10 @@ left out when empty:
 | `genres` | Genres | how many | one container per genre: `plex:library/sections/<n>/all?genre=<tag>` lists that section's items in it |
 | `decades` | Decades | how many | one container per decade, newest first: `plex:library/sections/<n>/all?decade=1990&sort=year` lists them by year |
 
-`?panel=<key>` picks one; absent or unknown, the first panel (collections when
-the shelf has any) is answered. `skip`/`take`/`page` page that panel and `total`
+`?panel=<key>` picks one; absent or unknown, the first panel is answered.
+Collections come first only when the shelf has at least five
+(`LEADING_COLLECTIONS_MIN`); with fewer (Talks has one) `all` leads and the few
+collections follow it. `skip`/`take`/`page` page that panel and `total`
 is its count. Collections, genres and decades answer in the merged form below
 (`id: "library:<key>"`); `all` answers exactly as a shelf without panels does.
 The panel lists are read whole and kept for a minute; one that fails is logged
@@ -232,3 +234,12 @@ this merged form with no items and `unavailable: [<id>]`.
 | `library.discovery_failed` | A source's library list (for Other) failed or timed out |
 | `library.shelf_source_failed` | A source of a shelf's listing failed or timed out |
 | `library.panel_failed` | A Plex section's collections, genres or decades could not be read; that panel is left out |
+
+## A list's order (`GET /api/v1/list/...?sort=`)
+
+`?sort=` orders any list, whatever its source: `year`, `newest`, `title`,
+`added`, `rating` (ListOrder, in the content-catalog domain). A collection reads
+by `year` when none is asked. An ordered list is read whole and ordered by the
+browse service (never a source page), and the answer carries `order` and
+`orders` (`[{key, title}]`) for a picker. A list with a fixed order (a playlist)
+keeps it.
