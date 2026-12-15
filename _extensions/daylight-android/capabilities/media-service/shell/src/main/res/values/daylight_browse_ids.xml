@@ -22,4 +22,6 @@
     <item name="daylight_text_reading_here" type="id" />
     <!-- Now playing's Next: the glyph it wears (struck through while playback stops after this). -->
     <item name="daylight_np_next_glyph" type="id" />
+    <!-- A level's search icon in the bar (the bar becomes its search field). -->
+    <item name="daylight_browse_level_search" type="id" />
 </resources>

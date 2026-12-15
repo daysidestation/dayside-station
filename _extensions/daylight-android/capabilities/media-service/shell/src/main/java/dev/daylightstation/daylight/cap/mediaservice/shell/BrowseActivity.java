@@ -582,9 +582,74 @@ public final class BrowseActivity extends Activity {
         controller = null;
     }
 
+    /** A level that can be searched in place (LevelSearch): a shelf, a library, a songbook. */
+    private boolean levelSearchable() { return (browseLevel() || songbook()) && !(video() && detail()); }
+
+    /** Whether the bar is the level's search field now (the search icon was tapped). */
+    private boolean barSearching;
+
+    /** The bar's search icon: tapped, the bar itself becomes the level's search field (as the Search page's is). */
+    @Override public boolean onCreateOptionsMenu(android.view.Menu menu) {
+        if (!levelSearchable() || barSearching) return super.onCreateOptionsMenu(menu);
+        MenuItem s = menu.add(0, R.id.daylight_browse_level_search, 0, songbook() ? "Find a hymn" : "Search " + (title.isEmpty() ? "here" : title));
+        s.setIcon(dev.daylightstation.daylight.shellkit.R.drawable.daylight_ic_search);
+        if (s.getIcon() != null) s.getIcon().mutate().setTint(t.ink);
+        s.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+        return true;
+    }
+
     @Override public boolean onOptionsItemSelected(MenuItem item) {
-        if (item.getItemId() == android.R.id.home) { finish(); return true; }
+        if (item.getItemId() == R.id.daylight_browse_level_search) { openBarSearch(); return true; }
+        if (item.getItemId() == android.R.id.home) {
+            if (barSearching) { closeBarSearch(); return true; }
+            finish();
+            return true;
+        }
         return super.onOptionsItemSelected(item);
+    }
+
+    /** The bar becomes the search field, the keyboard up; the list stays under it until something is typed. */
+    private void openBarSearch() {
+        if (getActionBar() == null || barSearching) return;
+        barSearching = true;
+        EditText f = (EditText) levelField();
+        f.setBackground(null);
+        f.setPadding(0, dp(Space.S), dp(Space.M), dp(Space.S));
+        f.setCompoundDrawablesRelative(null, null, null, null);
+        getActionBar().setDisplayShowTitleEnabled(false);
+        getActionBar().setDisplayShowCustomEnabled(true);
+        getActionBar().setCustomView(f, new android.app.ActionBar.LayoutParams(-1, -2));
+        invalidateOptionsMenu();
+        f.requestFocus();
+        android.view.inputmethod.InputMethodManager im = getSystemService(android.view.inputmethod.InputMethodManager.class);
+        if (im != null) f.post(() -> im.showSoftInput(f, 0));
+        UiTelemetry.event("Browse", "browse.level_search_open", new JSONObject());
+    }
+
+    /** System Back while the bar is a search field closes the search first, as the bar's own Back does. */
+    @SuppressWarnings("deprecation")
+    @Override public void onBackPressed() {
+        if (barSearching) { closeBarSearch(); return; }
+        super.onBackPressed();
+    }
+
+    /** Back from the bar's search: the field empties, the level is as it was, the bar has its title again. */
+    private void closeBarSearch() {
+        if (!barSearching) return;
+        barSearching = false;
+        EditText f = (EditText) levelField;
+        main.removeCallbacks(levelSearchNow);
+        if (f != null) {
+            android.view.inputmethod.InputMethodManager im = getSystemService(android.view.inputmethod.InputMethodManager.class);
+            if (im != null) im.hideSoftInputFromWindow(f.getWindowToken(), 0);
+            f.setText("");
+        }
+        endSearch();
+        if (getActionBar() != null) {
+            if (barTitle != null) getActionBar().setCustomView(barTitle);
+            else { getActionBar().setDisplayShowCustomEnabled(false); getActionBar().setDisplayShowTitleEnabled(true); }
+        }
+        invalidateOptionsMenu();
     }
 
     /** Back from a paged detail page: the list it came from is scrolled to the entry shown now. */
@@ -2460,7 +2525,6 @@ public final class BrowseActivity extends Activity {
         headerBox.setPadding(0, dp(8), 0, dp(4));
         // The Library has no header line (phone 395): its group headings say what it holds.
         if (MODE_LIBRARY.equals(mode)) return;
-        if ((browseLevel() || songbook()) && !detail()) headerBox.addView(levelField(), new LinearLayout.LayoutParams(-1, -2));
         if (!detail()) {
             // A level with nothing over its rows reserves nothing either.
             if (headerBox.getChildCount() == 0) headerBox.setPadding(0, 0, 0, 0);
@@ -2499,8 +2563,6 @@ public final class BrowseActivity extends Activity {
         // A person's side is the portrait's height exactly: what arrives later moves nothing below it.
         top.addView(side, new LinearLayout.LayoutParams(0, person ? dp(COVER_DP) : -2, 1));
         headerBox.addView(top);
-        // A songbook's page (one cover over its numbered songs): its search field (a number, or words of a title) under the header.
-        if (songbook()) headerBox.addView(levelField(), new LinearLayout.LayoutParams(-1, -2));
         if (armActive() && !person) headerBox.addView(armedRow());
         if (video()) headerBox.addView(videoSummary());
         if (rest != null) headerBox.addView(rest);
