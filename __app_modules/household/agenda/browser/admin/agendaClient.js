@@ -1,4 +1,5 @@
 import { daylightApiResponse } from '../../../../../frontend/src/lib/api.mjs';
+import { AgendaContentId } from '../../portable/AgendaContentId.mjs';
 
 const encode = (value) => encodeURIComponent(value);
 const base = '/api/v1/admin/content/agendas';
@@ -18,7 +19,8 @@ export function createAgendaClient(fetcher) {
     return { document, etag: response.headers.get('ETag') };
   }
   const seriesPath = (id) => `${base}/${encode(id)}`;
-  const planPath = (id, planId) => `${seriesPath(id)}/plans/${encode(planId)}`;
+  // A list by plan id, addressed as its content id is: `<series>/plans/<planId>`.
+  const planPath = (id, planId) => `${base}/${AgendaContentId.forPlan(id, planId).path()}`;
   const peoplePath = '/api/v1/admin/people';
   const query = (values) => {
     const entries = Object.entries(values).filter(([, value]) => value !== undefined && value !== null);
@@ -62,7 +64,8 @@ export function createAgendaClient(fetcher) {
     setSeriesImage: (id, image, etag) => request(`${seriesPath(id)}/image`, { method: 'PUT', body: { image }, etag }),
     // Weekly plans are retired: their lists are only read.
     plans: (id, { signal } = {}) => request(`${seriesPath(id)}/plans`, { signal }),
-    plan: (id, planId, { signal } = {}) => request(planPath(id, planId), { signal }),
+    // An id that names no list is refused (rejected) before any request.
+    plan: async (id, planId, { signal } = {}) => request(planPath(id, planId), { signal }),
     people: ({ signal } = {}) => request(`${peoplePath}?includeArchived=true`, { signal }),
     createGuest: (guest, etag) => post(`${peoplePath}/guests`, guest, etag),
     updateGuest: (id, guest, etag) => {

@@ -2,6 +2,7 @@ import {it,expect,describe} from 'vitest';
 import {AgendaParticipantContextProvider} from './AgendaParticipantContextProvider.mjs';
 import {AgendaLaunchRefCodec} from '../adapters/AgendaLaunchRefCodec.mjs';
 import {hashValue} from '../../../../../__capabilities/content-catalog/server/participant-launch.mjs';
+import { writtenPlanId } from '../testing/writtenListIds.mjs';
 it('authorizes retained access independently from live policy and names people from the directory',async()=>{
  const codec=new AgendaLaunchRefCodec(), target={kind:'content',source:'example',capabilities:{display:{participantConsumer:{id:'fake',version:1}}}};
  const plan={household_id:'home',series_id:'family',plan_id:'plan',revision:2,state:'published',week_of:'2026-11-16',calendar:{timezone:'UTC'},participants:[{id:'one',person:{kind:'user',id:'user'},display:{name:'Saved',avatar:null}}],list:{sections:[{items:[{uid:'item',display:'x'}]}]},activity_settings:{item:{action:'display',participants:{mode:'plan'},consumer:{id:'fake',version:1},settings:{}}}};
@@ -139,7 +140,7 @@ describe('a list written for one meeting date', () => {
     schema: 'agenda-plan/v2',
     household_id: 'home',
     series_id: 'family',
-    plan_id: 'occ-2026-12-13',
+    plan_id: writtenPlanId('2026-12-13'),
     meeting_on: '2026-12-13',
     revision: 3,
     status: 'open',

@@ -1,7 +1,22 @@
 import { hashValue } from '../../../../../__capabilities/content-catalog/server/participant-launch.mjs';
 import { itemAction } from '../../portable/planEdits.mjs';
-import { launchPlanId } from '../domain/planIdentity.mjs';
+import { AgendaContentId, OccurrenceId } from '../domain/ids.mjs';
 import { resolveParticipants } from './resolveParticipants.mjs';
+
+const WRITTEN_LIST = 'agenda-plan/v2';
+
+/**
+ * The list's content id and the plan id its launch references carry: a written
+ * list is its occurrence (scoped by series, since its plan id is unique only in
+ * the series); a weekly plan is its own household-wide plan id.
+ */
+function listIds(plan) {
+  if (plan.schema === WRITTEN_LIST) {
+    const occurrence = OccurrenceId.of(plan.series_id, plan.meeting_on);
+    return {sourceId: AgendaContentId.forOccurrence(occurrence).toString(), launchPlanId: occurrence.legacyScopeId()};
+  }
+  return {sourceId: AgendaContentId.forPlan(plan.series_id, plan.plan_id).toString(), launchPlanId: plan.plan_id};
+}
 
 function disable(row) {
   row.disabled = true;
@@ -64,7 +79,7 @@ export class AgendaMenuProjector {
     }
   }
   async project({plan, viewer, preview = false, participantLaunchVersion = null, label = null}) {
-    const sourceId = `agenda:${plan.series_id}/plans/${plan.plan_id}`;
+    const {sourceId, launchPlanId} = listIds(plan);
     const menu = await this.listProjector.project({list:plan.list, sourceId, order:'authored'});
     const byUid = new Map(plan.list.sections.flatMap(section => section.items).map(item => [item.uid,item]));
     // A screen shows every activity and every activity plays. When a participant-aware
@@ -104,11 +119,9 @@ export class AgendaMenuProjector {
         continue;
       }
       if (participantLaunchVersion !== 1) { plain(item, 'device_protocol'); await seat(row, binding); continue; }
-      const planId = launchPlanId(plan);
-      if (!planId) { plain(item, 'identity_too_long'); await seat(row, binding); continue; }
       const ref = this.codec.encode({
         householdId: plan.household_id,
-        planId,
+        planId: launchPlanId,
         itemUid: item.uid,
         revision: plan.revision,
         action,

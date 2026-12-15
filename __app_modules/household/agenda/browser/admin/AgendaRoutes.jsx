@@ -6,11 +6,11 @@ import React, { useEffect, useState } from 'react';
 import { Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { Alert, Text } from '@mantine/core';
 import { addDays, meetingDatesFrom } from '../../portable/occurrences.mjs';
+import { OccurrenceId } from '../../portable/OccurrenceId.mjs';
 import { agendaClient } from './agendaClient.js';
 import AgendaTable from './AgendaTable.jsx';
 
 const WEEKLY = 'series_not_migrated';
-const WRITTEN_LIST = /^occ-(\d{4}-\d\d-\d\d)$/;
 
 const ISO_DATE = /^\d{4}-\d\d-\d\d$/;
 
@@ -100,9 +100,9 @@ export function AgendaSeriesRoute({ client = agendaClient, editors }) {
 
 /** The meeting date a plan address stands for: its written date, or the meeting in its week. */
 async function planDate({ client, seriesId, planId, calendar }) {
-  const written = planId.match(WRITTEN_LIST);
+  const written = OccurrenceId.tryParse(planId, { seriesId });
   if (written) {
-    return written[1];
+    return written.date;
   }
   const { document } = await client.plan(seriesId, planId);
   if (document.meeting_on) {

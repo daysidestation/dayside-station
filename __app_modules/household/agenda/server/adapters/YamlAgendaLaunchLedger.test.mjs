@@ -1,9 +1,16 @@
 import {it,expect} from 'vitest';
-import {mkdtempSync,rmSync} from 'node:fs';
+import {mkdtempSync,rmSync,readFileSync,writeFileSync} from 'node:fs';
+import yaml from 'js-yaml';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {YamlAgendaRepository} from './YamlAgendaRepository.mjs';
 import {YamlAgendaLaunchLedger} from './YamlAgendaLaunchLedger.mjs';
+/** A ledger written before reservations checked their return target: replace one launch's target on disk. */
+function plantReturnTarget(store,scopeKey,launchId,returnTo){
+ const file=store.file(scopeKey); const doc=yaml.load(readFileSync(file,'utf8'));
+ doc.launches[launchId].provenance={...doc.launches[launchId].provenance,return_to:returnTo};
+ writeFileSync(file,yaml.dump(doc));
+}
 it('persists an admitted request and aliases concurrent open reservations',async()=>{
  const dir=mkdtempSync(path.join(tmpdir(),'agenda-ledger-')); try {
  const repo=new YamlAgendaRepository({pathForHousehold:()=>dir});
@@ -83,7 +90,10 @@ it('rejects a retained return target outside the authorized activity',async()=>{
   const repo=new YamlAgendaRepository({pathForHousehold:()=>dir});const store=new YamlAgendaLaunchLedger({repository:repo,pathForHousehold:()=>dir});
   const scopeKey=JSON.stringify(['home','family','plan','item','open']);
   const snapshot={schema:'participant-launch-snapshot/v1',consumer:{id:'fake',version:1},action:'open',target:{kind:'app'},participant_context:null,prepared:{},setup_hash:'hash'};
-  const result=await store.reserve({scopeKey,requestId:'a',requestDigest:'a'},async()=>({snapshot,provenance:{return_to:{kind:'content',content_id:'https://example.test',item_uid:'item'}}}));
+  const outside={kind:'content',content_id:'https://example.test',item_uid:'item'};
+  await expect(store.reserve({scopeKey,requestId:'a',requestDigest:'a'},async()=>({snapshot,provenance:{return_to:outside}}))).rejects.toMatchObject({code:'invalid_document',field:'return_to'});
+  const result=await store.reserve({scopeKey,requestId:'b',requestDigest:'b'},async()=>({snapshot,provenance:{return_to:{kind:'content',content_id:'agenda:family/plans/plan',item_uid:'item'}}}));
+  plantReturnTarget(store,scopeKey,result.snapshot.launch_id,outside);
   await expect(store.readRetained({scopeKey,launchId:result.snapshot.launch_id})).rejects.toMatchObject({code:'invalid_document'});
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
@@ -153,12 +163,14 @@ it('reads back a written-list launch whose return target names the list by its o
  const repo=new YamlAgendaRepository({pathForHousehold:()=>dir});
  const store=new YamlAgendaLaunchLedger({repository:repo,pathForHousehold:()=>dir});
  const snap={schema:'participant-launch-snapshot/v1',consumer:{id:'fake',version:1},action:'open',target:{kind:'content'},participant_context:null,prepared:{},setup_hash:'hash'};
- const scopeKey=JSON.stringify(['home','fhe','fhe.occ-2026-12-13','item','open']);
- const returnTo={kind:'content',content_id:'agenda:fhe/plans/occ-2026-12-13',item_uid:'item'};
+ const scopeKey=JSON.stringify(['home','series-a','series-a.occ-2026-12-13','item','open']);
+ const returnTo={kind:'content',content_id:'agenda:series-a/plans/occ-2026-12-13',item_uid:'item'};
  const first=await store.reserve({scopeKey,requestId:'one',requestDigest:'digest'},async()=>({snapshot:snap,provenance:{return_to:returnTo}}));
  expect((await store.readRetained({scopeKey,launchId:first.snapshot.launch_id})).return_to).toEqual(returnTo);
- const otherKey=JSON.stringify(['home','fhe','fhe.occ-2026-12-20','item','open']);
- const other=await store.reserve({scopeKey:otherKey,requestId:'two',requestDigest:'digest'},async()=>({snapshot:snap,provenance:{return_to:returnTo}}));
+ const otherKey=JSON.stringify(['home','series-a','series-a.occ-2026-12-20','item','open']);
+ await expect(store.reserve({scopeKey:otherKey,requestId:'two',requestDigest:'digest'},async()=>({snapshot:snap,provenance:{return_to:returnTo}}))).rejects.toMatchObject({code:'invalid_document'});
+ const other=await store.reserve({scopeKey:otherKey,requestId:'three',requestDigest:'digest'},async()=>({snapshot:snap,provenance:{return_to:{...returnTo,content_id:'agenda:series-a/plans/occ-2026-12-20'}}}));
+ plantReturnTarget(store,otherKey,other.snapshot.launch_id,returnTo);
  await expect(store.readRetained({scopeKey:otherKey,launchId:other.snapshot.launch_id})).rejects.toMatchObject({code:'invalid_document'});
  } finally { rmSync(dir,{recursive:true,force:true}); }
 });
@@ -169,7 +181,24 @@ it('a retained-path failure names its launch scope', async () => {
   const store=new YamlAgendaLaunchLedger({repository:repo,pathForHousehold:()=>dir});
   const scopeKey=JSON.stringify(['home','series-a','series-a.occ-2030-01-06','row-a','open']);
   const snap={schema:'participant-launch-snapshot/v1',consumer:{id:'fake',version:1},action:'open',target:{kind:'content'},participant_context:null,prepared:{},setup_hash:'hash'};
-  const reserved=await store.reserve({scopeKey,requestId:'one',requestDigest:'digest'},async()=>({snapshot:snap,provenance:{return_to:{kind:'content',content_id:'agenda:series-b/plans/occ-2030-01-06',item_uid:'row-a'}}}));
+  const reserved=await store.reserve({scopeKey,requestId:'one',requestDigest:'digest'},async()=>({snapshot:snap,provenance:{return_to:{kind:'content',content_id:'agenda:series-a/plans/occ-2030-01-06',item_uid:'row-a'}}}));
+  plantReturnTarget(store,scopeKey,reserved.snapshot.launch_id,{kind:'content',content_id:'agenda:series-b/plans/occ-2030-01-06',item_uid:'row-a'});
   await expect(store.readRetained({scopeKey,launchId:reserved.snapshot.launch_id})).rejects.toMatchObject({code:'invalid_document',provider:'agenda',scopeId:'series-a.occ-2030-01-06'});
+ } finally {rmSync(dir,{recursive:true,force:true});}
+});
+
+it('a reservation whose return target names another occurrence is refused before anything is written', async () => {
+ const {fileExists}=await import('#system/utils/FileIO.mjs');
+ const {AgendaContentId,OccurrenceId}=await import('../domain/ids.mjs');
+ const dir=mkdtempSync(path.join(tmpdir(),'agenda-ledger-refuse-')); try {
+  const repo=new YamlAgendaRepository({pathForHousehold:()=>dir});
+  const store=new YamlAgendaLaunchLedger({repository:repo,pathForHousehold:()=>dir});
+  const meeting=OccurrenceId.of('series-a','2030-01-06');
+  const scopeKey=JSON.stringify(['home','series-a',meeting.legacyScopeId(),'row-a','open']);
+  const snap={schema:'participant-launch-snapshot/v1',consumer:{id:'fake',version:1},action:'open',target:{kind:'content'},participant_context:null,prepared:{},setup_hash:'hash'};
+  const nextWeek=AgendaContentId.forOccurrence(OccurrenceId.of('series-a','2030-01-13')).toString();
+  await expect(store.reserve({scopeKey,requestId:'one',requestDigest:'digest'},async()=>({snapshot:snap,provenance:{return_to:{kind:'content',content_id:nextWeek,item_uid:'row-a'}}})))
+   .rejects.toMatchObject({code:'invalid_document',field:'return_to',scopeId:meeting.legacyScopeId()});
+  expect(fileExists(store.file(scopeKey))).toBe(false);
  } finally {rmSync(dir,{recursive:true,force:true});}
 });

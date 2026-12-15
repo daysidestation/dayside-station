@@ -10,6 +10,7 @@ import { AgendaWriteLanes } from '../adapters/AgendaWriteLanes.mjs';
 import { AgendaPlanningService } from '../application/AgendaPlanningService.mjs';
 import { createAdminAgendasRouter } from './adminAgendas.mjs';
 import { AgendaResourceAliases } from '../AgendaResourceAliases.mjs';
+import { writtenListFile } from '../testing/writtenListIds.mjs';
 
 const noAliases = () => new AgendaResourceAliases();
 const noStore = { forgetSeries() {} };
@@ -36,7 +37,7 @@ function writeSeries(document) {
   const folder = path.join(seriesRoot(), document.series_id);
   mkdirSync(path.join(folder, 'plans'), { recursive: true });
   writeFileSync(path.join(folder, 'series.yml'), yaml.dump(document));
-  writeFileSync(path.join(folder, 'plans', 'occ-2026-01-07.yml'), 'kept: true\n');
+  writeFileSync(path.join(folder, 'plans', writtenListFile('2026-01-07')), 'kept: true\n');
 }
 
 async function archive(seriesId) {
@@ -93,7 +94,7 @@ describe('purging a series', () => {
     expect(existsSync(path.join(seriesRoot(), 'together'))).toBe(false);
     const moved = path.join(purgedRoot(), 'together-20261208T153000Z');
     expect(readdirSync(moved).sort()).toEqual(['plans', 'series.yml']);
-    expect(readdirSync(path.join(moved, 'plans'))).toEqual(['occ-2026-01-07.yml']);
+    expect(readdirSync(path.join(moved, 'plans'))).toEqual([writtenListFile('2026-01-07')]);
     expect(logged.find((entry) => entry.event === 'agenda.series.purged').data)
       .toMatchObject({ seriesId: 'together', purgedTo: 'agendas/_purged/together-20261208T153000Z' });
     expect((await request(app).get('/agendas/together')).status).toBe(404);

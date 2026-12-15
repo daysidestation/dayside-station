@@ -6,6 +6,7 @@
  */
 import { describe, it, expect, afterEach } from 'vitest';
 import { createMeetingNightRig } from './testing/meetingNightRig.mjs';
+import { AgendaContentId, OccurrenceId } from './domain/ids.mjs';
 import { toListItem } from '../../../../__capabilities/content-catalog/server/api/list.mjs';
 
 let rig;
@@ -30,6 +31,72 @@ describe('meeting night', () => {
     const retried = await rig.begin({ row, intent: 'open', requestId: 'r1' });
     expect(retried.kind).toBe('ready');
     expect(rig.ledgerLaunchIds()).toEqual([retried.launch_id]);
+  });
+
+  it('after a refused begin, the next open admits a fresh launch', async () => {
+    rig = await createMeetingNightRig({});
+    const row = (await rig.menu({ participantLaunchVersion: 1 })).items[0];
+    const resolveDraft = rig.provider.resolveDraft.bind(rig.provider);
+    let wrongOnce = true;
+    rig.provider.resolveDraft = async (input) => {
+      const source = await resolveDraft(input);
+      if (!wrongOnce) return source;
+      wrongOnce = false;
+      const nextWeek = AgendaContentId.forOccurrence(OccurrenceId.of(rig.seriesId, '2030-01-13')).toString();
+      return { ...source, returnTo: { ...source.returnTo, content_id: nextWeek } };
+    };
+    await expect(rig.begin({ row, intent: 'open', requestId: 'r1' })).rejects.toMatchObject({ code: 'invalid_document' });
+    expect(rig.ledgerLaunchIds()).toEqual([]);
+    const fresh = await rig.begin({ row, intent: 'open', requestId: 'r2' });
+    expect(fresh.kind).toBe('ready');
+    expect(rig.consumerState.begins).toBe(1);
+    expect(rig.ledgerLaunchIds()).toEqual([fresh.launch_id]);
+  });
+
+  it('a moved occurrence keeps one id from menu to ledger', async () => {
+    // The 2030-01-06 meeting is held on Monday 2030-01-07; the TV opens on the Monday.
+    rig = await createMeetingNightRig({ occurrences: { '2030-01-06': { held_on: '2030-01-07' } }, now: '2030-01-07T18:00:00Z' });
+    const menu = await rig.screenMenu({ participantLaunchVersion: 1 });
+    expect(menu.id).toBe(rig.occurrenceContentId);
+    const row = menu.items[0];
+    const ref = row.participantLaunches.open;
+    const source = await rig.provider.resolve(ref.ref, { viewer: {} });
+    const result = await rig.begin({ row, intent: 'open', requestId: 'r1' });
+    expect(result.kind).toBe('ready');
+    expect(OccurrenceId.parse(source.scope.id).equals(rig.occurrence)).toBe(true);
+    expect(AgendaContentId.parse(result.return_to.content_id).occurrence.equals(rig.occurrence)).toBe(true);
+    expect(rig.ledgerScopes()).toEqual([`runtime/${rig.occurrence.legacyScopeId()}`]);
+  });
+
+  it('a nameless seat launches with the rest, its runtime id scoped by the occurrence', async () => {
+    rig = await createMeetingNightRig({ anonymous: ['slot-1'] });
+    const row = (await rig.menu({ participantLaunchVersion: 1 })).items[0];
+    const result = await rig.begin({ row, intent: 'open', requestId: 'r1' });
+    expect(result.kind).toBe('ready');
+    const seat = result.participant_context.participants.find((p) => p.identity.kind === 'anonymous');
+    expect(seat.identity).toEqual({ kind: 'anonymous', scope_id: rig.occurrence.legacyAnonymousScope(), slot_id: 'slot-1' });
+    expect(seat.participant_id).toBe(`anon:${rig.occurrence.legacyAnonymousScope()}:slot-1`);
+  });
+
+  it('the ready log names the launch scope, so a deploy can compare ledger spellings', async () => {
+    const lines = [];
+    const logger = { info: (event, data) => lines.push([event, data]), warn() {}, error() {}, debug() {} };
+    rig = await createMeetingNightRig({ logger });
+    const row = (await rig.menu({ participantLaunchVersion: 1 })).items[0];
+    const result = await rig.begin({ row, intent: 'open', requestId: 'r1' });
+    const ready = lines.filter(([event]) => event === 'participant.launch.ready').map(([, data]) => data);
+    expect(ready).toEqual([expect.objectContaining({ launchId: result.launch_id, scopeProvider: 'agenda', scopeId: rig.occurrence.legacyScopeId() })]);
+  });
+
+  it('every address form a screen sends reaches the same list', async () => {
+    rig = await createMeetingNightRig({});
+    const { seriesId, occurrence } = rig;
+    const forms = [seriesId, AgendaContentId.forSeries(seriesId).toString(), AgendaContentId.forCurrent(seriesId).path(), AgendaContentId.forOccurrence(occurrence).path()];
+    for (const address of forms) {
+      const menu = await rig.list(address);
+      expect(menu.items.map((row) => row.metadata?.uid), address).toEqual(['row-a']);
+    }
+    await expect(rig.list(`${seriesId}.x/current`)).rejects.toMatchObject({ code: 'not_found' });
   });
 
   it('plain fallback seats the occurrence participants, never a fixed list (F5)', async () => {

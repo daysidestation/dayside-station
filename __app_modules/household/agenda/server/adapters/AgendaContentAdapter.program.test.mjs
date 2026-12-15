@@ -14,6 +14,7 @@ import { AgendaContentAdapter } from './AgendaContentAdapter.mjs';
 import { AgendaMenuProjector } from '../application/AgendaMenuProjector.mjs';
 import { OccurrenceWriter } from '../application/OccurrenceWriter.mjs';
 import { AgendaProgramService } from '../application/AgendaProgramService.mjs';
+import { writtenListFile } from '../testing/writtenListIds.mjs';
 
 const ids = { householdId: 'home', seriesId: 'midweek' };
 const span = { from: '2026-01-07', until: null };
@@ -122,7 +123,7 @@ describe('a program series on screens', () => {
     expect(menu.preview).toBe(false);
     expect(menu.notice).toBeUndefined();
     expect(titles(menu)).toEqual(['Song', 'Video']);
-    expect(existsSync(path.join(seriesDir(), 'plans', 'occ-2026-01-07.yml'))).toBe(true);
+    expect(existsSync(path.join(seriesDir(), 'plans', writtenListFile('2026-01-07')))).toBe(true);
     expect((await list('agenda:midweek/current')).title).toBe('Midweek · Tonight');
   });
 
@@ -155,7 +156,7 @@ describe('a program series on screens', () => {
     await install();
     await list('agenda:midweek');
     at(SUN_JAN_11_NOON);
-    rmSync(path.join(seriesDir(), 'plans', 'occ-2026-01-14.yml'));
+    rmSync(path.join(seriesDir(), 'plans', writtenListFile('2026-01-14')));
     service.keepCurrent = async () => {
       throw Object.assign(new Error('disk full'), { code: 'EIO' });
     };
@@ -173,7 +174,7 @@ describe('a program series on screens', () => {
   it('rewrites tonight\'s list when it was broken by hand, and starts', async () => {
     await install();
     await list('agenda:midweek');
-    writeFileSync(path.join(seriesDir(), 'plans', 'occ-2026-01-07.yml'), 'rows: [');
+    writeFileSync(path.join(seriesDir(), 'plans', writtenListFile('2026-01-07')), 'rows: [');
     const menu = await list('agenda:midweek');
     expect(menu.title).toBe('Midweek · Tonight');
     expect(titles(menu)).toEqual(['Song', 'Video']);
@@ -329,7 +330,7 @@ describe('a program series on screens', () => {
     const menu = await list('agenda:together');
     expect(menu.title).toBe('Together — 2026-12-07');
     expect(menu.preview).toBe(false);
-    expect(existsSync(path.join(seriesDir('together'), 'plans', 'occ-2026-12-13.yml'))).toBe(false);
+    expect(existsSync(path.join(seriesDir('together'), 'plans', writtenListFile('2026-12-13')))).toBe(false);
   });
 });
 

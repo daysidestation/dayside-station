@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { validateProgram, validateSeriesV2, validateWrittenPlan } from './programContract.mjs';
 import { validateAnyPlan, validateAnySeries } from './contracts.mjs';
+import { writtenPlanId } from '../testing/writtenListIds.mjs';
 
 const program = () => ({
   schema: 'agenda-program/v1',
@@ -32,7 +33,7 @@ const series = () => ({
 
 const writtenPlan = () => ({
   schema: 'agenda-plan/v2',
-  plan_id: 'occ-2026-01-04',
+  plan_id: writtenPlanId('2026-01-04'),
   series_id: 's',
   household_id: 'h',
   meeting_on: '2026-01-04',

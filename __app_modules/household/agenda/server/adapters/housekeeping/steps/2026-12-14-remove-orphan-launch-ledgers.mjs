@@ -1,12 +1,14 @@
-import { parseLaunchPlanId } from '../../../domain/planIdentity.mjs';
+import { OccurrenceId } from '../../../domain/ids.mjs';
 
 /** Series folders: `_`- or `.`-prefixed folders under `series/` are not series. */
 const seriesIds = (ctx) => ctx.list('series').filter((entry) => entry.directory && /^[A-Za-z0-9]/.test(entry.name)).map((entry) => entry.name);
 
 /** Whether a launch ledger folder still names a plan file in some series. */
 function namesAPlan(ctx, scope, series) {
-  const qualified = parseLaunchPlanId(scope);
-  if (qualified) return series.includes(qualified.seriesId) && ctx.exists(`series/${qualified.seriesId}/plans/${qualified.planId}.yml`);
+  const qualified = OccurrenceId.tryParse(scope);
+  if (qualified) return series.includes(qualified.seriesId) && ctx.exists(`series/${qualified.seriesId}/plans/${qualified.legacyPlanId()}.yml`);
+  // A series-qualified scope this kernel cannot read (a series id outside its rule) is kept, never guessed at.
+  if (series.some((seriesId) => scope.startsWith(`${seriesId}.`))) return true;
   return series.some((seriesId) => ctx.exists(`series/${seriesId}/plans/${scope}.yml`));
 }
 

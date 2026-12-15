@@ -11,6 +11,7 @@ import { AgendaWriteLanes } from '../adapters/AgendaWriteLanes.mjs';
 import { OccurrenceWriter } from './OccurrenceWriter.mjs';
 import { AgendaProgramService } from './AgendaProgramService.mjs';
 import { createAdminAgendasRouter } from '../api/adminAgendas.mjs';
+import { writtenListFile } from '../testing/writtenListIds.mjs';
 
 const ids = { householdId: 'home', seriesId: 'weekly' };
 // Meets on Mondays: Nov 30, Dec 7, Dec 14, Dec 21 …
@@ -95,7 +96,7 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe('changeMeetingDay', () => {
   it('moves the future dates to the Sunday before and leaves the held meeting alone', async () => {
-    expect(listFiles()).toEqual(['occ-2026-12-07.yml', 'occ-2026-12-14.yml', 'occ-2026-12-21.yml']);
+    expect(listFiles()).toEqual([writtenListFile('2026-12-07'), writtenListFile('2026-12-14'), writtenListFile('2026-12-21')]);
     const result = await change('sunday');
     expect(result).toMatchObject({ revision: 3, shift: -1 });
     expect(result.dates).toMatchObject({ '2026-12-14': '2026-12-13', '2026-12-21': '2026-12-20' });
@@ -115,8 +116,8 @@ describe('changeMeetingDay', () => {
     expect(Object.keys((await store.readHistory(ids)).held)).toEqual(['2026-12-07']);
 
     // The old open lists are set aside; the new current and next are written.
-    expect(listFiles('_rescheduled')).toEqual(['occ-2026-12-14.yml', 'occ-2026-12-21.yml']);
-    expect(listFiles()).toEqual(['occ-2026-12-07.yml', 'occ-2026-12-13.yml', 'occ-2026-12-20.yml']);
+    expect(listFiles('_rescheduled')).toEqual([writtenListFile('2026-12-14'), writtenListFile('2026-12-21')]);
+    expect(listFiles()).toEqual([writtenListFile('2026-12-07'), writtenListFile('2026-12-13'), writtenListFile('2026-12-20')]);
     const held = await store.readOccurrence({ ...ids, date: '2026-12-07' });
     expect(held.document.status).toBe('held');
     const next = await store.readOccurrence({ ...ids, date: '2026-12-13' });
@@ -149,8 +150,8 @@ describe('changeMeetingDay', () => {
     expect(result.shift).toBe(1);
     const saved = (await store.readProgram(ids)).document;
     expect(Object.keys(saved.rows.a.cells)).toEqual(['2026-12-07', '2026-12-14', '2026-12-21']);
-    expect(listFiles()).toEqual(['occ-2026-12-07.yml', 'occ-2026-12-14.yml', 'occ-2026-12-21.yml']);
-    expect(listFiles('_rescheduled')).toEqual(expect.arrayContaining(['occ-2026-12-13.yml', 'occ-2026-12-20.yml']));
+    expect(listFiles()).toEqual([writtenListFile('2026-12-07'), writtenListFile('2026-12-14'), writtenListFile('2026-12-21')]);
+    expect(listFiles('_rescheduled')).toEqual(expect.arrayContaining([writtenListFile('2026-12-13'), writtenListFile('2026-12-20')]));
   });
 
   it('refuses a stale series ETag and changes nothing', async () => {
@@ -225,7 +226,7 @@ describe('an interrupted change', () => {
     expect((await repository.readSeries(ids)).document.calendar).toMatchObject({
       meeting_day: 'sunday', since: '2026-12-13',
     });
-    expect(listFiles()).toEqual(['occ-2026-12-07.yml', 'occ-2026-12-13.yml', 'occ-2026-12-20.yml']);
+    expect(listFiles()).toEqual([writtenListFile('2026-12-07'), writtenListFile('2026-12-13'), writtenListFile('2026-12-20')]);
     const journal = await store.readJournal({ ...ids, limit: 10 });
     expect(journal.filter((entry) => entry.type === 'meeting-day')).toHaveLength(1);
     expect(events('agenda.series.meeting_day_changed').at(-1).data.resumed).toBe(true);
@@ -242,7 +243,7 @@ describe('an interrupted change', () => {
     });
     expect(events('agenda.series.meeting_day_finished')).toHaveLength(1);
     expect(await cellDates()).toEqual(['2026-12-07', '2026-12-13', '2026-12-20']);
-    expect(listFiles()).toContain('occ-2026-12-13.yml');
+    expect(listFiles()).toContain(writtenListFile('2026-12-13'));
   });
 
   it('only lets the meeting day change when dates move', async () => {

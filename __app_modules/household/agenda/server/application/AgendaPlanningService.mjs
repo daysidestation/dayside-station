@@ -1,8 +1,8 @@
 import { WEEKDAYS } from '../../portable/occurrences.mjs';
+import { isSeriesId } from '../domain/ids.mjs';
 import { isSeriesImage, validateProgram } from '../domain/programContract.mjs';
 
 const fail=(code,message,errors)=>Object.assign(new Error(message),{code,...(errors ? {errors} : {})});
-const SERIES_ID=/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 // The time a passed meeting's list is held; the same as a series moved onto a program.
 const ROLLOVER='03:00';
 const MAX_TITLE=120;
@@ -40,7 +40,7 @@ export class AgendaPlanningService {
     const errors=[];
     if (!name || name.length>MAX_TITLE) errors.push({field:'title',message:`1 to ${MAX_TITLE} characters`});
     if (!WEEKDAYS.includes(meetingDay)) errors.push({field:'meeting_day',message:'A day of the week'});
-    if (seriesId!==null && (typeof seriesId!=='string' || !SERIES_ID.test(seriesId))) errors.push({field:'series_id',message:'Letters, digits, ".", "_" and "-"'});
+    if (seriesId!==null && !isSeriesId(seriesId)) errors.push({field:'series_id',message:'Lower-case letters, digits and "-"'});
     if (!Array.isArray(people)) errors.push({field:'people',message:'A list of people'});
     if (errors.length) throw fail('invalid_request','Invalid series',errors);
     const taken=new Set(await this.programStore.listSeriesIds({householdId}));

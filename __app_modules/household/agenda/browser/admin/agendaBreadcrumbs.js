@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useBreadcrumbLabel } from '../../../../../frontend/src/modules/Admin/shared/breadcrumbLabels.jsx';
+import { AgendaContentId } from '../../portable/AgendaContentId.mjs';
 
 const AGENDAS_PATH = '/admin/content/agendas';
 // Shown for the series while its title is unknown, so its id never shows.
@@ -20,6 +21,15 @@ export function meetingDateLabel(isoDate) {
 
 function seriesPath(seriesId) {
   return `${AGENDAS_PATH}/${encodeURIComponent(seriesId)}`;
+}
+
+/** A plan page's path, or null for an address that names no list. */
+function planPath(seriesId, planId) {
+  try {
+    return `${AGENDAS_PATH}/${AgendaContentId.forPlan(seriesId, planId).path()}`;
+  } catch {
+    return null;
+  }
 }
 
 /** The series page: its crumb reads as the series title, "…" until it is known. */
@@ -66,5 +76,5 @@ export function usePlanBreadcrumbs({ client, seriesId, planId, date }) {
   const base = seriesId ? seriesPath(seriesId) : null;
   useBreadcrumbLabel(base, title || PENDING_LABEL);
   useBreadcrumbLabel(base ? `${base}/plans` : null, null);
-  useBreadcrumbLabel(base && planId ? `${base}/plans/${encodeURIComponent(planId)}` : null, meetingDateLabel(date));
+  useBreadcrumbLabel(base && planId ? planPath(seriesId, planId) : null, meetingDateLabel(date));
 }
