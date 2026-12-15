@@ -36,9 +36,10 @@ final class PianoDoctor {
         int bleReconnects();
         long bleUptimeS();
         /**
-         * MIDI bytes received since the link started, counting up, not counting the doctor's
-         * own probe echoes: an echo lands after a check has read the count, so counting it
-         * would show every idle check as someone playing, and hide a piano gone silent.
+         * MIDI bytes received since the link started, counting up, not counting the echoes of
+         * the tablet's own sends (the doctor's probe, the page's setup): an echo lands after a
+         * check has read the count, so counting it would show an idle check as someone
+         * playing, and hide a piano gone silent.
          */
         long bytesIn();
         /**
