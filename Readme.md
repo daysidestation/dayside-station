@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="__docs/assets/branding/logo-lockup-light.svg">
-    <img src="__docs/assets/branding/logo-lockup.svg" alt="Dayside Station" width="360">
+    <source media="(prefers-color-scheme: dark)" srcset="__docs/assets/branding/logo-lockup-dayside-light.svg">
+    <img src="__docs/assets/branding/logo-lockup-dayside.svg" alt="Dayside Station" width="360">
   </picture>
 </p>
 
