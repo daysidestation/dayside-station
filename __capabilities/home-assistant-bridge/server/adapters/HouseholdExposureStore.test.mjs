@@ -60,4 +60,25 @@ describe('HouseholdExposureStore', () => {
       .rejects.toMatchObject({ code: 'INVALID_EXPOSURE', status: 400, field: 'triggers[0].value' });
     expect(getHouseholdAppConfigPath).not.toHaveBeenCalled();
   });
+
+  it('warns only when a household\'s invalid entries change, not on every load', async () => {
+    const logger = { warn: vi.fn() };
+    let raw = { gates: [{ id: 'g.two', name: 'No subject' }] };
+    const s = new HouseholdExposureStore({
+      configService: { reloadHouseholdAppConfig: () => raw, getHouseholdAppConfigPath: () => null }, logger,
+    });
+    await s.load('home');
+    await s.load('home');
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    raw = { gates: [{ id: 'g.two', name: 'No subject' }], triggers: [{ location: 'hall', type: 'teleport', value: 'x', name: 'T' }] };
+    await s.load('home');
+    expect(logger.warn).toHaveBeenCalledTimes(2);
+    await s.load('other');
+    expect(logger.warn).toHaveBeenCalledTimes(3);
+    raw = {};
+    await s.load('home');
+    raw = { gates: [{ id: 'g.two', name: 'No subject' }] };
+    await s.load('home');
+    expect(logger.warn).toHaveBeenCalledTimes(4);
+  });
 });

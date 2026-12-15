@@ -41,6 +41,19 @@
     padding: 0 8px 4px;
   }
 
+  &__invalid-details {
+    padding: 0 8px 0 26px;
+
+    summary {
+      cursor: pointer;
+    }
+  }
+
+  &__invalid-list {
+    margin: 4px 0 0;
+    padding-left: 16px;
+  }
+
   &__notice {
     display: flex;
     align-items: center;

@@ -315,6 +315,23 @@ describe('HomeAssistantBridge', () => {
       expect(screen.queryByText(/could not be read/)).toBeNull();
     });
 
+    it('lists each unreadable entry, folded under the notice', () => {
+      serve({ [`${BASE}/exposure`]: { gates: [], triggers: [], invalid: [
+        ...INVALID,
+        { index: null, kind: 'gate', field: 'gates', reason: 'gates must be a list' },
+      ] } });
+      renderPage();
+      const toggle = screen.getByText('Show the entries');
+      const details = toggle.closest('details');
+      expect(details).not.toHaveAttribute('open');
+      const items = within(details).getAllByRole('listitem').map(item => item.textContent);
+      expect(items).toEqual([
+        'Trigger 2 · triggers[1].type: triggers[1].type must be one of nfc, state, barcode, voice',
+        'Gate 1 · gates[0].subject.kind: gates[0].subject.kind is required',
+        'Gates list · gates: gates must be a list',
+      ]);
+    });
+
     it('uses the singular for one entry, and shows nothing when every entry was read', () => {
       serve({ [`${BASE}/exposure`]: { gates: [], triggers: [], invalid: INVALID.slice(0, 1) } });
       const { unmount } = renderPage();

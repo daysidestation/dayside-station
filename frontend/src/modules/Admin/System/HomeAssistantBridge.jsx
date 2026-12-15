@@ -53,19 +53,42 @@ function CandidateNotice({ errors }) {
   ));
 }
 
+const KIND_LABELS = { gate: ['Gate', 'Gates list'], trigger: ['Trigger', 'Triggers list'] };
+
+/** `Trigger 2 · triggers[1].type: <reason>`; index is 0-based, null for the whole list. */
+function invalidEntryText({ index, kind, field, reason }) {
+  const [one, list] = KIND_LABELS[kind] ?? [kind, `${kind} list`];
+  const where = Number.isInteger(index) ? `${one} ${index + 1}` : list;
+  return `${where} · ${field}: ${reason}`;
+}
+
 /**
  * Entries the server skipped when it read the file (a hand edit it could not
- * use). They are not in the page's exposure, so the next save drops them.
+ * use). They are not in the page's exposure, so the next save drops them; the
+ * folded list says which, so the file can be fixed first.
  */
-function InvalidEntriesNotice({ count }) {
+function InvalidEntriesNotice({ entries }) {
+  const count = entries?.length ?? 0;
   if (!count) return null;
   const text = count === 1
     ? '1 entry in the file could not be read and is ignored; saving here will drop it.'
     : `${count} entries in the file could not be read and are ignored; saving here will drop them.`;
   return (
-    <div className="ha-bridge__notice" role="note">
-      <IconAlertTriangle size={14} aria-hidden="true" />
-      <Text size="xs" c="inherit">{text}</Text>
+    <div className="ha-bridge__invalid">
+      <div className="ha-bridge__notice" role="note">
+        <IconAlertTriangle size={14} aria-hidden="true" />
+        <Text size="xs" c="inherit">{text}</Text>
+      </div>
+      <details className="ha-bridge__invalid-details">
+        <summary><Text size="xs" c="dimmed" span>Show the entries</Text></summary>
+        <ul className="ha-bridge__invalid-list">
+          {entries.map(entry => (
+            <li key={`${entry.kind}|${entry.index}|${entry.field}`}>
+              <Text size="xs" c="dimmed" span>{invalidEntryText(entry)}</Text>
+            </li>
+          ))}
+        </ul>
+      </details>
     </div>
   );
 }
@@ -89,7 +112,7 @@ export default function HomeAssistantBridge() {
     previewRead.reload?.();
   }, [previewRead.reload]);
   const { exposure, change, status } = useExposureAutosave(exposureRead.data, { onSaved });
-  const invalidCount = savedOnce ? 0 : (exposureRead.data?.invalid?.length ?? 0);
+  const invalidEntries = savedOnce ? null : exposureRead.data?.invalid;
   const names = useMemo(() => memberNames(householdRead.data), [householdRead.data]);
   const candidates = candidatesRead.data;
   const gates = useMemo(() => gateGroups({ candidates, exposure, names }), [candidates, exposure, names]);
@@ -127,7 +150,7 @@ export default function HomeAssistantBridge() {
             onRetry={candidatesRead.reload}
           />
         )}
-        <InvalidEntriesNotice count={invalidCount} />
+        <InvalidEntriesNotice entries={invalidEntries} />
         <CandidateNotice errors={candidates?.errors} />
         <section aria-label="State gates">
           <SectionTitle title="State gates" note="Read-only sensors: on when the gate is satisfied" />

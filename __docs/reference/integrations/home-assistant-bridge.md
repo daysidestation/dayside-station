@@ -67,7 +67,8 @@ too. On read, a bare number (YAML reads an unquoted `1001` as one) is taken as
 its string; an entry that is still not valid is skipped, logged
 (`home-assistant-bridge.exposure.invalid_entries`) and listed in `invalid` on
 `GET /admin/exposure`, so the other entries keep working and Admin still opens.
-Admin shows a notice with the count; its next save rewrites the file in
+Admin shows a notice with the count and a folded list of each entry (kind,
+position, field, reason); its next save rewrites the file in
 normalized form without them (derived unique ids are never written). A save is
 strict: any bad entry is 400 `INVALID_EXPOSURE` and nothing is written.
 
@@ -356,7 +357,8 @@ The routers log under `home-assistant.*`; the bridge and composition under
   `home-assistant-bridge.trigger-event.failed` (error): a stream refresh or
   translation failed (a slow read carries `code: REFRESH_TIMEOUT`)
 - `home-assistant-bridge.exposure.invalid_entries` (warn): entries in the
-  exposure file could not be read and were skipped (`invalid` lists them)
+  exposure file could not be read and were skipped (`invalid` lists them).
+  Logged when a household's set of invalid entries changes, not on every read
 - `home-assistant-bridge.triggers.unavailable` (warn): the event bus has no
   pattern subscription, so no outbound triggers
 - `home-assistant.state-gates.unavailable` (warn): a Home Assistant route hit
