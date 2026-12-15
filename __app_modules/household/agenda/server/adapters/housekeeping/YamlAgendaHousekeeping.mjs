@@ -153,10 +153,11 @@ export class YamlAgendaHousekeeping {
    * @param {object} [deps.itemTypes]  item-type port for legacy parameters (`ctx.itemTypes`)
    * @param {{createGuest: Function}} [deps.people]  the people directory's guest creation (`ctx.people`)
    * @param {(list: object) => string} [deps.listDigest]  a written list's content digest, as the list writer computes it
+   * @param {object} [deps.occurrences]  the occurrence repository (YamlOccurrenceRepository): `ctx.occurrences` creates date files through it
    */
   constructor({
     pathForHousehold, steps, clock = () => new Date(), logger = console, io = {}, facts = {},
-    programStore = null, itemTypes = null, people = null, listDigest = null,
+    programStore = null, itemTypes = null, people = null, listDigest = null, occurrences = null,
   }) {
     if (typeof pathForHousehold !== 'function' || !Array.isArray(steps)) {
       throw new Error('YamlAgendaHousekeeping requires pathForHousehold and steps');
@@ -179,6 +180,7 @@ export class YamlAgendaHousekeeping {
     this.itemTypes = itemTypes;
     this.people = people;
     this.listDigest = listDigest;
+    this.occurrences = occurrences;
     this.running = null;
   }
 
@@ -188,6 +190,13 @@ export class YamlAgendaHousekeeping {
       this.running = this.pass({ householdId }).finally(() => { this.running = null; });
     }
     return this.running;
+  }
+
+  /** Whether `stepId` is recorded as completed (done or noop) in the household's ledger. */
+  async completed({ householdId, stepId }) {
+    const root = path.join(this.pathForHousehold(householdId), 'agendas');
+    if (!getStats(root)?.isDirectory()) return false;
+    return Boolean(this.readLedger(root).steps[stepId]);
   }
 
   async pass({ householdId }) {
@@ -203,7 +212,10 @@ export class YamlAgendaHousekeeping {
         ledger.steps[step.id] = {
           at: this.clock().toISOString(),
           outcome: result.outcome,
-          counts: { archived: result.archived.length, deleted: result.deleted.length, rewritten: result.rewritten.length },
+          counts: {
+            archived: result.archived.length, deleted: result.deleted.length, rewritten: result.rewritten.length,
+            ...(result.written.length ? { written: result.written.length } : {}),
+          },
         };
         this.writeLedger(root, ledger);
       }
@@ -232,15 +244,16 @@ export class YamlAgendaHousekeeping {
   }
 
   async runStep(root, step, householdId) {
-    const result = { stepId: step.id, archived: [], deleted: [], rewritten: [] };
+    const result = { stepId: step.id, archived: [], deleted: [], rewritten: [], written: [] };
     const ctx = this.context(root, step.id, result, householdId);
     try {
       const outcome = (await step.run(ctx))?.outcome;
-      const done = outcome === 'done' || result.deleted.length > 0 || result.rewritten.length > 0;
+      const done = outcome === 'done' || result.deleted.length > 0 || result.rewritten.length > 0 || result.written.length > 0;
       result.outcome = done ? 'done' : 'noop';
       this.logger.info?.('agenda.housekeeping.step', {
         stepId: step.id, outcome: result.outcome,
         archived: result.archived.length, deleted: result.deleted.length, rewritten: result.rewritten.length,
+        ...(result.written.length ? { written: result.written.length } : {}),
       });
     } catch (error) {
       result.outcome = 'failed';
@@ -341,6 +354,7 @@ export class YamlAgendaHousekeeping {
       itemTypes: this.itemTypes,
       people: this.people,
       programs: this.programStore ? this.programContext({ householdId, stepId, result, archive: archiveForRewrite, log }) : null,
+      occurrences: this.occurrences ? this.occurrenceContext({ householdId, result, log }) : null,
       householdFiles: this.householdFiles({ householdId, stepId, result, archiveAt, log }),
       exists: (rel) => Boolean(getStats(resolve(rel))),
       /** Entries directly under `rel`: [{name, directory}]; [] when it does not exist. */
@@ -411,6 +425,26 @@ export class YamlAgendaHousekeeping {
         result.rewritten.push(rel);
         log('rewrite', rel, Buffer.byteLength(text));
         return { rewritten: rel };
+      },
+    };
+  }
+
+  /**
+   * The occurrence repository, for one household, for steps that only add date
+   * files: `get(occurrenceId)`, and `create(occurrence)`, which writes a date
+   * that has no file yet (a file already there refuses it as stale, so nothing
+   * is ever overwritten) and records it as written.
+   */
+  occurrenceContext({ householdId, result, log }) {
+    const repository = this.occurrences;
+    return {
+      get: (occurrenceId) => repository.get({ householdId, occurrenceId }),
+      create: async (occurrence) => {
+        await repository.save({ householdId, occurrence, expectedVersion: 0 });
+        const rel = `${occurrence.id.seriesId}/${occurrence.id.fileStem()}${LIST_FILE}`;
+        result.written.push(rel);
+        log('write', rel, null);
+        return rel;
       },
     };
   }

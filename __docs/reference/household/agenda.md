@@ -283,6 +283,37 @@ from the first meeting this planner wrote:
   and `agenda.occurrence.held_without_source` is logged.
 - A crash between writing a held list and recording it is repaired on the next pass, in either order.
 
+## Closed occurrences (date files)
+
+Alongside the held history, each meeting now closes once in its own date file,
+`agendas/<series>/YYYYMMDD.yml` (schema `agenda-occurrence/v1`, with a `version`; a second meeting on one date
+adds `-<n>`). A date with no file reads as planned. Reads are strict: a malformed file fails with
+`invalid_document` naming the file and is never rewritten. Saves name the version they read and are refused as
+`stale_version` if the file changed since; they are atomic, and a closed file is never removed.
+
+- **Launched.** A ready launch marks its date launched (`launchedAt`, the first launch only), reported by the launch
+  ledger without making the launch wait. A launch on a closed date is refused (`agenda_not_launchable`, 409).
+- **Closing.** A date closes at the series rollover on the local day after it is held (its "hold on" day when moved).
+  The background job closes every due date after each keep pass, and wakes itself at the next closing time.
+  Nothing closes until the backfill step below is recorded done (`agenda.occurrence.close_held_back` until then).
+  Catch-up starts after the last closed date, and never before the last date the old held history holds, so a past
+  with no date files is never lapsed; a launched date still closes wherever it falls.
+  A launched date closes **held**, a skipped one **skipped**, and one never launched **lapsed** (it moves no
+  rotation). While a launch is still under way the close waits, for up to 3 hours. A held close records what was
+  shown (items with their display, the people) and, per item, the value played and the rotation cursor (a value for
+  that date only leaves the cursor where it was); `heldLate` marks a close more than an hour after its time.
+  Until written lists are retired, a held close waits until the old list is held, so both record the same thing.
+- **Closed is final.** Every change to a closed date is refused (`occurrence_closed`), except a lapsed date
+  corrected to held.
+- **Dual write.** The planner still reads the held history. Each planner read compares its held values, and which
+  dates are held, with the closed dates and logs `agenda.held.diff` on a difference (once per difference):
+  `heldOnlyInLegacy` lists a date the old history holds that the date files do not (lapsed or not written; a date
+  still closing is not counted), `heldOnlyInClosed` the reverse. Reads stay on the held history until plain rows
+  mark launches too.
+- **Reserved names.** A series id is never `series`, `runtime` or `migrations`, the agendas folder's own folders.
+- **Backfill.** The housekeeping step `2026-12-15-backfill-closed-occurrences` wrote one closed, held file
+  (`backfilled: true`) per date the held history holds. It only writes; a second run writes nothing.
+
 ## Written lists
 
 The writer (`server/application/OccurrenceWriter.mjs`) keeps `plans/occ-<date>.yml` for the current meeting and
@@ -598,6 +629,18 @@ Server events reach the log store. Editor events carry `seriesId`, op ids, dates
 | `agenda.program.keep_requested` | info | A screen found its list missing and asked the job for a pass. |
 | `agenda.program.keep_request_throttled` | info | A screen asked again within a minute of the last requested pass; logged once until the next pass. |
 | `agenda.screen.keep_unavailable` | warn | A screen found its list missing and no job runs here to write it. |
+| `agenda.occurrence.launched` | info | A ready launch marked its date launched. |
+| `agenda.occurrence.launched_after_close` | warn | A launch was reported for a date already closed. |
+| `agenda.occurrence.mark_launched_failed` | error | The ledger could not mark a ready launch's date. |
+| `agenda.occurrence.closed` | info | A date closed; outcome (`held`, `skipped`, `lapsed`) and `heldLate`. |
+| `agenda.occurrence.close_pass` | info | A close pass closed, deferred or waited on dates. |
+| `agenda.occurrence.close_deferred`, `close_defer_expired` | info | A close waits for a launch under way, or stopped waiting. |
+| `agenda.occurrence.close_waiting` | info, warn | A held close waits for the old list to be held; a warning once when it has waited an hour. |
+| `agenda.occurrence.close_held_back` | warn | Closing waits for the backfill step to be recorded done; once until it is. |
+| `agenda.housekeeping.ledger_unreadable` | warn | Whether a step is done could not be read; closing waits. |
+| `agenda.occurrence.close_conflict`, `close_failed` | warn | A close lost a save race (retried next pass), or failed. |
+| `agenda.held.diff`, `agenda.held.same` | warn, info | Held values differ between the held history and the closed dates, or agree again. |
+| `agenda.held.compare_failed` | warn | The closed dates could not be read for the comparison. |
 | `agenda.screen.keep_request_failed` | warn | Asking the job for a pass failed; the screen still got its fallback. |
 | `menu.pending_list.arrived` | info | (browser) A screen on a fallback got its current list; retry count. |
 | `menu.pending_list.retry_failed` | warn | (browser) Asking again for a pending list failed; the fallback stays and it asks again. |

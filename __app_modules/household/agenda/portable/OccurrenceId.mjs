@@ -33,9 +33,16 @@ export function isCalendarDate(text) {
   return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
 }
 
+/**
+ * Folders the household's agendas folder keeps for itself, beside each series'
+ * own date-file folder: a series with one of these ids would share its folder.
+ * (Names starting with `_` are already outside SERIES_ID.)
+ */
+export const RESERVED_SERIES_IDS = Object.freeze(new Set(['series', 'runtime', 'migrations']));
+
 /** True for a series id this kernel accepts. */
 export function isSeriesId(text) {
-  return typeof text === 'string' && SERIES_ID.test(text);
+  return typeof text === 'string' && SERIES_ID.test(text) && !RESERVED_SERIES_IDS.has(text);
 }
 
 export class OccurrenceId {

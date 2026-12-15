@@ -357,6 +357,29 @@ describe('table', () => {
   it('reports the last held value of each row', async () => {
     expect(await service.heldValues(ids)).toEqual({ a: 'app:game', r: 'x:2' });
   });
+
+  it('a planner read hands its held values to the closed-occurrence comparison (dual write)', async () => {
+    const compared = [];
+    const writer = new OccurrenceWriter({ store, directory, sequenceSource, clock: () => now, logger });
+    const heldComparison = { execute: async (input) => { compared.push(input); return { same: true }; } };
+    service = new AgendaProgramService({ store, writer, clock: () => now, logger, heldComparison });
+    await service.table({ ...ids, from: '2025-12-24', count: 4 });
+    expect(await service.heldValues(ids)).toEqual({ a: 'app:game', r: 'x:2' });
+    // The dates the old history holds go too, so a date held in one and not the other shows (not only values).
+    expect(compared).toEqual([
+      { ...ids, legacy: { a: 'app:game', r: 'x:2' }, legacyHeldDates: ['2025-12-31'] },
+      { ...ids, legacy: { a: 'app:game', r: 'x:2' }, legacyHeldDates: ['2025-12-31'] },
+    ]);
+  });
+
+  it('a failing comparison never fails the planner read', async () => {
+    const writer = new OccurrenceWriter({ store, directory, sequenceSource, clock: () => now, logger });
+    const heldComparison = { execute: async () => { throw Object.assign(new Error('unreadable'), { code: 'invalid_document', field: 'series-a/20300106.yml' }); } };
+    service = new AgendaProgramService({ store, writer, clock: () => now, logger, heldComparison });
+    const table = await service.table({ ...ids, from: '2025-12-24', count: 4 });
+    expect(table.columns.length).toBe(4);
+    expect(events('agenda.held.compare_failed')[0].data).toMatchObject({ seriesId: 'midweek', code: 'invalid_document', field: 'series-a/20300106.yml' });
+  });
 });
 
 describe('skipping the current meeting', () => {

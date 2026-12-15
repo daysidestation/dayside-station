@@ -30,4 +30,16 @@ describe('RunHousekeeping', () => {
     await expect(new RunHousekeeping({ housekeeping: port, logger }).execute({ householdId: 'h', reason: 'daily' })).resolves.toBeNull();
     expect(logger.calls).toEqual([['error', 'agenda.housekeeping.pass_failed', { reason: 'daily', code: 'invalid_document', message: 'Invalid housekeeping ledger' }]]);
   });
+
+  it('says whether a step is recorded done, and says no when the ledger cannot be read', async () => {
+    const logger = { calls: [], info() {}, warn(...args) { this.calls.push(['warn', ...args]); }, error() {} };
+    const port = { runPending: async () => ({ ran: [], expired: [] }), completed: async ({ stepId }) => stepId === 'a' };
+    const run = new RunHousekeeping({ housekeeping: port, logger });
+    expect(await run.completed({ householdId: 'h', stepId: 'a' })).toBe(true);
+    expect(await run.completed({ householdId: 'h', stepId: 'b' })).toBe(false);
+    const broken = new RunHousekeeping({ housekeeping: { runPending: port.runPending, completed: async () => { throw Object.assign(new Error('bad ledger'), { code: 'invalid_document' }); } }, logger });
+    expect(await broken.completed({ householdId: 'h', stepId: 'a' })).toBe(false);
+    expect(logger.calls[0][1]).toBe('agenda.housekeeping.ledger_unreadable');
+  });
 });
+

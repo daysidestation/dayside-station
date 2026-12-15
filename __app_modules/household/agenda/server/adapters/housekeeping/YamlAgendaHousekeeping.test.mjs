@@ -24,11 +24,21 @@ beforeEach(() => {
 afterEach(() => rmSync(home, { recursive: true, force: true }));
 
 describe('YamlAgendaHousekeeping', () => {
+  it('completed: true only for a step recorded in the ledger; a failed step is not', async () => {
+    const failing = { id: '2030-01-06-fails', describe: 'test', run: () => { throw Object.assign(new Error('bad'), { code: 'invalid_document' }); } };
+    const passing = { id: '2030-01-06-passes', describe: 'test', run: () => ({ outcome: 'noop' }) };
+    const housekeeping = runner([failing, passing]);
+    expect(await housekeeping.completed({ householdId: 'h', stepId: '2030-01-06-passes' })).toBe(false);
+    await housekeeping.runPending({ householdId: 'h' });
+    expect(await housekeeping.completed({ householdId: 'h', stepId: '2030-01-06-passes' })).toBe(true);
+    expect(await housekeeping.completed({ householdId: 'h', stepId: '2030-01-06-fails' })).toBe(false);
+  });
+
   it('archives, verifies, then deletes', async () => {
     write('junk/a.yml', 'a: 1\n');
     write('junk/deep/b.yml', 'b: 22\n');
     const { ran } = await runner([removeStep('2030-01-06-remove-junk', 'junk')]).runPending({ householdId: 'h' });
-    expect(ran).toEqual([{ stepId: '2030-01-06-remove-junk', outcome: 'done', archived: ['junk'], deleted: ['junk'], rewritten: [] }]);
+    expect(ran).toEqual([{ stepId: '2030-01-06-remove-junk', outcome: 'done', archived: ['junk'], deleted: ['junk'], rewritten: [], written: [] }]);
     expect(existsSync(path.join(root, 'junk'))).toBe(false);
     expect(readFileSync(path.join(root, '_archive/2030-01-06-remove-junk/junk/deep/b.yml'), 'utf8')).toBe('b: 22\n');
     expect(ledger().steps['2030-01-06-remove-junk']).toMatchObject({ outcome: 'done', counts: { archived: 1, deleted: 1, rewritten: 0 } });

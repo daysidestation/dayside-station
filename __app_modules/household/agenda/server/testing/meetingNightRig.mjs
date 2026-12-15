@@ -28,6 +28,9 @@ import { PeopleDirectoryParticipants } from '../adapters/launchSource/PeopleDire
 import { WEEKDAYS, currentOccurrence } from '../../portable/occurrences.mjs';
 import { AgendaContentAdapter } from '../adapters/AgendaContentAdapter.mjs';
 import { AgendaContentId, OccurrenceId } from '../domain/ids.mjs';
+import { YamlOccurrenceRepository } from '../adapters/yaml/YamlOccurrenceRepository.mjs';
+import { MarkOccurrenceLaunched } from '../application/usecases/MarkOccurrenceLaunched.mjs';
+import { SeriesSerialization } from '../application/SeriesSerialization.mjs';
 
 const HOUSEHOLD = 'home';
 const SERIES = 'series-a';
@@ -140,7 +143,16 @@ export async function createMeetingNightRig({
 
   const pathForHousehold = () => dir;
   const repository = new YamlAgendaRepository({ pathForHousehold, listCodec: EmbeddedListCodec });
-  const ledger = new YamlAgendaLaunchLedger({ pathForHousehold });
+  // The occurrence's own date file: a ready launch marks it, as composition wires it.
+  const occurrenceRepository = new YamlOccurrenceRepository({ pathForHousehold });
+  const markLaunched = new MarkOccurrenceLaunched({ occurrences: occurrenceRepository, clock, logger, serialization: new SeriesSerialization() });
+  const marking = [];
+  const onReady = (input) => {
+    const marked = markLaunched.execute(input);
+    marking.push(marked);
+    return marked;
+  };
+  const ledger = new YamlAgendaLaunchLedger({ pathForHousehold, onReady, logger });
   const codec = new AgendaLaunchRefCodec();
   const directory = fakeDirectory(known);
   const target = { kind: 'app', appId: CONSUMER.id, participantConsumer: { ...CONSUMER } };
@@ -152,7 +164,7 @@ export async function createMeetingNightRig({
   const catalog = new ConsumerRegistryItemTypes({ registry });
   const authorize = async () => true;
   const launchSource = new ResolveLaunchSource({
-    items: new WrittenListItems({ repository, programs: { currentMeeting } }),
+    items: new WrittenListItems({ repository, programs: { currentMeeting }, occurrences: occurrenceRepository }),
     catalog, directory: new PeopleDirectoryParticipants({ directory }), resolveTarget, authorize, logger,
   });
   const provider = new AgendaParticipantContextProvider({
@@ -177,7 +189,9 @@ export async function createMeetingNightRig({
   });
 
   return {
-    dir, repository, ledger, provider, projector, service, codec, launchSource, consumerState: state,
+    dir, repository, ledger, provider, projector, service, codec, launchSource, consumerState: state, occurrenceRepository,
+    /** Every occurrence a ready launch has marked so far, settled. */
+    launchesMarked: () => Promise.all(marking),
     seriesId: SERIES,
     occurrence,
     occurrenceContentId: AgendaContentId.forOccurrence(occurrence).toString(),
