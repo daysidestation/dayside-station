@@ -63,8 +63,13 @@ backoff. Each save tells connected Home Assistant instances `manifest_changed`.
 The household app config key `home-assistant-bridge`, which resolves to
 `home-assistant-bridge/config.yml` under the household's config directory. It is
 read fresh on every call, so an edit applies without a restart. Hand edits work
-too; the next Admin save rewrites the file in normalized form (derived unique
-ids are never written).
+too. On read, a bare number (YAML reads an unquoted `1001` as one) is taken as
+its string; an entry that is still not valid is skipped, logged
+(`home-assistant-bridge.exposure.invalid_entries`) and listed in `invalid` on
+`GET /admin/exposure`, so the other entries keep working and Admin still opens.
+Admin shows a notice with the count; its next save rewrites the file in
+normalized form without them (derived unique ids are never written). A save is
+strict: any bad entry is 400 `INVALID_EXPOSURE` and nothing is written.
 
 ```yaml
 gates:
@@ -87,7 +92,8 @@ triggers:
     outbound: true
 ```
 
-`inbound` and `outbound` are on only when they are exactly `true`. A trigger
+`type` is one of `nfc`, `state`, `barcode` or `voice`. `inbound` and `outbound`
+are on only when they are exactly `true`. A trigger
 with both off is shown to Home Assistant as nothing.
 
 ### Unique ids
@@ -218,9 +224,11 @@ Manifest entities:
 `skipped` lists `{uniqueId, reason: "GATE_NOT_IN_POLICY"}` for each exposed gate
 the active policy does not define. Those get no entity.
 
-Gate state: the latest evaluation whose period has started wins. `on` is true
-only for `satisfied`. An `indeterminate` evaluation, or none, is
-`available: false`. Attributes are `gate_id`, `subject` (`<kind>:<id>`), and
+Gate state: an evaluation counts only while it covers now (its period has
+started and not ended, and its `validUntil` has not passed); of those, the latest
+started wins. `on` is true only for `satisfied`. An `indeterminate` evaluation,
+or none that covers now, is `available: false`, so a missed rollover shows as
+unavailable rather than as the last period's answer. Attributes are `gate_id`, `subject` (`<kind>:<id>`), and
 when available `state`, `reasons` (reason codes), `expires_at` and `revision`.
 
 A trigger press answers 202 once it is checked; the dispatch runs afterwards
@@ -231,7 +239,7 @@ A trigger press answers 202 once it is checked; the dispatch runs afterwards
 
 | Route | Answer | Errors |
 |---|---|---|
-| `GET /admin/exposure` | The normalized exposure, with `uniqueId` on each entry | |
+| `GET /admin/exposure` | The normalized exposure, with `uniqueId` on each entry, and `invalid: [{index, kind: gate\|trigger, field, reason}]` for entries in the file it skipped | |
 | `PUT /admin/exposure` | Saves the body, answers the normalized exposure, sends `manifest_changed` | 400 `INVALID_EXPOSURE` |
 | `GET /admin/candidates` | `{gates: [{id, subjectKinds}], subjects: [{kind, id}], triggers: [{location, type, value, label}]}`, plus `errors: [{part, code}]` for any part that failed | Each part loads on its own, so a failed part is `[]` and listed in `errors` |
 | `GET /admin/preview` | The manifest Home Assistant would get | 503 `POLICY_UNAVAILABLE` |
@@ -278,6 +286,15 @@ time, and events during it cause exactly one more. A refresh reads `/state`
 internally and sends only what changed; nothing changed, nothing is sent. A read
 that takes longer than 10 s is logged (`code: REFRESH_TIMEOUT`) and released.
 
+Time-based changes: State Gates re-evaluates at each period end and `validUntil`
+and publishes (a new period's first evaluation is a `StateObservation`), which
+refreshes the stream. As a backstop, each refresh also arms one timer per
+household for the earliest future `validUntil`, period end or period start among
+the exposed gates; when it fires, it schedules a refresh. Each refresh replaces
+it; it is cancelled on shutdown and dropped once the household has no client.
+The first timer is armed by the first refresh, so it needs one gate event after
+a client attaches.
+
 A household with no stream attached costs nothing: its events are dropped before
 any read, and what was last sent is forgotten, so the first refresh after a
 client attaches carries every exposed gate.
@@ -317,7 +334,8 @@ left (at least 1).
 | 401 `HA_TOKEN_INVALID` | The pairing was revoked, or the token is wrong or from another household. Pair again with a new code |
 | 401 `PAIRING_CODE_INVALID` | The code was used, expired (10 min) or mistyped. Create a new one |
 | A gate is missing in Home Assistant; the manifest lists it under `skipped` with `GATE_NOT_IN_POLICY` | The gate id is not in the active State Gates policy. Fix the policy or the exposure |
-| A gate sensor is unavailable | Its latest evaluation is `indeterminate`, or there is none yet for that subject |
+| A gate sensor is unavailable | Its latest evaluation is `indeterminate`, there is none yet for that subject, or the one it has has run out (period ended or `validUntil` passed) and State Gates has not re-evaluated |
+| Admin says some entries in the file could not be read | A hand edit left entries the server cannot use; they are ignored, and listed with their field in `invalid` on `GET /admin/exposure` and in the `home-assistant-bridge.exposure.invalid_entries` warning. Fix the file, or save in Admin to drop them |
 | 429 `TRIGGER_RATE_LIMITED` | The same trigger was pressed again within 2 s. Wait for `Retry-After` |
 | 403 `TRIGGER_NOT_INBOUND` / 404 `TRIGGER_NOT_EXPOSED` | The trigger is exposed only as outbound, or not at all. Turn on "Press from HA" in Admin |
 | 503 `POLICY_UNAVAILABLE` | State Gates has no usable policy. Fix the policy; the bridge recovers on its own |
@@ -337,6 +355,8 @@ The routers log under `home-assistant.*`; the bridge and composition under
 - `home-assistant-bridge.refresh.failed`, `home-assistant-bridge.gate-event.failed`,
   `home-assistant-bridge.trigger-event.failed` (error): a stream refresh or
   translation failed (a slow read carries `code: REFRESH_TIMEOUT`)
+- `home-assistant-bridge.exposure.invalid_entries` (warn): entries in the
+  exposure file could not be read and were skipped (`invalid` lists them)
 - `home-assistant-bridge.triggers.unavailable` (warn): the event bus has no
   pattern subscription, so no outbound triggers
 - `home-assistant.state-gates.unavailable` (warn): a Home Assistant route hit
