@@ -391,6 +391,22 @@ describe('PrintedActivityProgramLauncher.launch', () => {
       expect(printer.printPdf).not.toHaveBeenCalled();
     });
 
+    it('a print log that cannot be written still holds the cooldown: repeated scans print once', async () => {
+      const store = fakeStore([issuance({ externalId: 'm-2' })]); // issued 15:00, past the cooldown at 18:00
+      store.markPrinted = vi.fn(async () => { throw new Error('EACCES'); });
+      let now = '2026-11-13T18:00:00.000Z';
+      const { launcher, printer, log } = setup({ store, clock: () => new Date(now) });
+      expect((await go(launcher)).decision).toBe('dispatched');
+      for (const t of ['2026-11-13T18:00:20.000Z', '2026-11-13T18:00:40.000Z', '2026-11-13T18:01:00.000Z']) {
+        now = t;
+        expect(await go(launcher)).toMatchObject({ decision: 'failed', code: 'just-printed' });
+      }
+      expect(printer.printPdf).toHaveBeenCalledTimes(1);
+      expect(log.warn).toHaveBeenCalledWith('school.printed-activity.mark-printed-failed', expect.objectContaining({ issuanceId: 'pa_00000000' }));
+      // The held sheet reads as printed today, too.
+      expect(await launcher.heldSheet({ userId: 'learner_a', corpusId: 'beeloo:maze' })).toMatchObject({ reprintDue: false });
+    });
+
     it('honours the configured cooldown', async () => {
       const store = fakeStore([issuance({ externalId: 'm-2', lastPrintedAt: '2026-11-13T17:58:00.000Z' })]);
       const { launcher, printer } = setup({ store, reprintCooldownMs: 60_000 });
