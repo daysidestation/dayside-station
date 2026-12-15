@@ -43,7 +43,7 @@ function setup({ lifetime = null, resumeAcross = false } = {}) {
   const launched = [];
   const provider = {
     id: 'source-a',
-    authorizeAccess: async () => ({ scope_key: 'scope-a', occurrence_key: 'occurrence-a', resume_key: 'item-a', resume_across: resumeAcross }),
+    authorizeAccess: async () => { if (state.accessGate) await state.accessGate(); return { scope_key: 'scope-a', occurrence_key: 'occurrence-a', resume_key: 'item-a', resume_across: resumeAcross }; },
     resolve: async () => ({
       scope: { provider: 'source-a', id: 'occurrence-a', revision: 1 }, roster: [participant], selector: { schema: 'participant-selector/v1', mode: 'all' },
       action: 'open', target, consumer: { ...ITEM_TYPE }, settings: state.settings, returnTo: { kind: 'content', content_id: 'list:a', item_uid: 'item-a' },
@@ -121,6 +121,28 @@ describe('the launch context (Phase 9)', () => {
     await settle();
     rig.advance(5000);
     release();
+    expect((await tv).launch_id).toBe((await phone).launch_id);
+    expect(rig.state.begins).toHaveLength(1);
+  });
+
+  it('a tap that arrived during the begin shares it even when its own access check is slow (a loaded host)', async () => {
+    const rig = setup();
+    let release;
+    rig.state.gate = new Promise((resolve) => { release = resolve; });
+    const phone = rig.begin('phone');
+    await settle();
+    // The tv taps while the phone's game is being begun, but its access check finishes only after the start.
+    let accessDone;
+    const slowAccess = new Promise((resolve) => { accessDone = resolve; });
+    rig.state.accessGate = () => slowAccess;
+    rig.advance(1000);
+    const tv = rig.begin('tv');
+    rig.state.accessGate = null;
+    rig.advance(1000);
+    release();
+    await phone;
+    rig.advance(5000);
+    accessDone();
     expect((await tv).launch_id).toBe((await phone).launch_id);
     expect(rig.state.begins).toHaveLength(1);
   });

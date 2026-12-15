@@ -7,6 +7,13 @@
 export const ARCHIVE_RETENTION_DAYS = 30;
 
 /**
+ * A meeting date this many days old is past any close (a date closes the day after it is held,
+ * and a held-on-another-day move is within the week), so a legacy launch ledger of an old date
+ * still open is abandoned, not waited on.
+ */
+export const OPEN_REFERENCE_DAYS = 14;
+
+/**
  * The least time between two keep passes a screen may ask for, per series. A
  * pass that writes no list a screen can show (a source down, a broken program)
  * would otherwise run again on every menu read, and screens retry within

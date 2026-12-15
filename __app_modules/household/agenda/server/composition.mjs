@@ -189,6 +189,7 @@ export function createAgendaRuntime({
   });
   const markLaunched = new MarkOccurrenceLaunched({occurrences, clock, logger, serialization});
   // Launches live in the launch context's repository (Phase 9); the composition root places it.
+  if (!launches) logger.warn?.('agenda.launch.runtime_dir_unavailable', {reason: 'no launch repository injected; launches are kept in memory'});
   const launchRepository = launches ?? new MemoryLaunchRepository();
   const launchActivity = new LaunchContextActivity({activity: new LaunchActivity({repository: launchRepository, clock})});
   const schedule = new WrittenListSchedule({store: programRuntime.store});

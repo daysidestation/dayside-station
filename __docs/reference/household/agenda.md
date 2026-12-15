@@ -649,7 +649,7 @@ Server events reach the log store. Editor events carry `seriesId`, op ids, dates
 | `agenda.housekeeping.ledger_unreadable` | warn | Whether a step is done could not be read; closing waits. |
 | `agenda.housekeeping.pending` | info | A step left something live data still needs (a launch ledger of an open date); it reruns next pass. |
 | `agenda.launch.runtime_dir_refused` | warn | `launch_runtime_dir` was not a relative folder; the default is used. |
-| `agenda.launch.runtime_dir_unavailable` | warn | No runtime cache path; launches are kept in memory. |
+| `agenda.launch.runtime_dir_unavailable` | warn | No runtime cache path, or no launch repository injected; launches are kept in memory. |
 | `agenda.occurrence.close_conflict`, `close_failed` | warn | A close lost a save race (retried next pass), or failed. |
 | `agenda.held.diff`, `agenda.held.same` | warn, info | Held values differ between the held history and the closed dates, or agree again. |
 | `agenda.held.compare_failed` | warn | The closed dates could not be read for the comparison. |

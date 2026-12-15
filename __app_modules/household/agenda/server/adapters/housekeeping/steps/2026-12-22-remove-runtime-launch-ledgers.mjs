@@ -1,4 +1,5 @@
 import { OccurrenceId } from '../../../domain/ids.mjs';
+import { OPEN_REFERENCE_DAYS } from '../../../domain/agendaPolicy.mjs';
 
 /**
  * The legacy launch ledgers (`runtime/<scope>/*.yml`) once no open occurrence references them.
@@ -15,11 +16,6 @@ import { OccurrenceId } from '../../../domain/ids.mjs';
  */
 const RUNTIME = 'runtime';
 const DAY_MS = 24 * 60 * 60 * 1000;
-/**
- * A date this many days old is past any meeting's close (a date closes the day after it is held,
- * and a held-on-another-day move is within the week), so an old date still open is abandoned.
- */
-const OPEN_REFERENCE_DAYS = 14;
 
 /** The closed state of each date file of a series, by file stem (`YYYYMMDD[-n]`); null when the series has no folder. */
 function datesOf(ctx, seriesId, cache) {

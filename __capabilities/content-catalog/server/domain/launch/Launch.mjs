@@ -137,7 +137,6 @@ export class Launch {
     return this.#r.state === 'reserved' && now.getTime() - new Date(this.#r.reservedAt).getTime() > ttlMs;
   }
 
-  /** Only a started launch with an equal payload digest is reused, and only by a tap within `windowMs` of its start. */
   /**
    * Whether a tap that arrived at `arrivedAt` shares this launch: it is started, with an equal
    * payload digest, and the tap arrived while it was being begun (a second device at the same

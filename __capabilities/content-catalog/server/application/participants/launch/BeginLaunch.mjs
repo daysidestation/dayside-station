@@ -44,6 +44,8 @@ export class BeginLaunch {
   }
 
   async execute(input) {
+    // When the tap arrived, before any awaited work: a tap that arrived while a launch was being begun shares it.
+    const arrivedAt = this.clock();
     if (typeof input.requestId !== 'string' || !input.requestId.trim() || !['open', 'new'].includes(input.intent)) fail('invalid_request', 'Request ID and intent required');
     const access = await this.sources.access(input);
     if (!access.access) {
@@ -56,8 +58,6 @@ export class BeginLaunch {
       token: hashValue({ request: input.requestId }),
       digest: hashValue({ ref: input.ref ?? null, target: input.target ?? null, action: input.action, intent: input.intent, expectedSetupHash: input.expectedSetupHash ?? null }),
     };
-    // When the tap arrived, before it waited for the scope: a tap that arrived while a launch was being begun shares it.
-    const arrivedAt = this.clock();
     return this.repository.withScope(scope.scopeKey, () => this.admit({ input, access, scope, request, arrivedAt }));
   }
 
