@@ -44,4 +44,21 @@ describe('where a rule stands after a held one-off value', () => {
     expect((await readClosedHeldState({ repository, householdId: 'home', seriesId: 'x' })).held.s).toBe('song:2');
     expect(state.history.s).toEqual(['song:9', 'song:2']);
   });
+
+  it('a same-day bonus keeps its own frozen cursors: the meeting it met beside still reads its own', async () => {
+    const id = (date, sequence) => ({ date, sequence, toString: () => (sequence ? `x/${date}-${sequence}` : `x/${date}`) });
+    const sunday = {
+      id: id('2030-01-20', 0), status: 'held', origin: 'recurring',
+      held: { items: [{ itemId: 's', title: 'Song', value: 'song:9' }], played: { s: { value: 'song:9', cursor: 'song:2' } } },
+    };
+    // An empty-basis bonus the same evening: it played no song, so it froze no cursor for the row.
+    const bonus = {
+      id: id('2030-01-20', 1), status: 'held', origin: 'extra', effectiveDate: { toString: () => '2030-01-20' }, title: 'Extra',
+      held: { items: [{ itemId: 'game', title: 'Game', value: 'app:game' }], played: { game: { value: 'app:game', cursor: null } } },
+    };
+    const repository = { listClosed: async () => [sunday, bonus] };
+    const state = await readClosedHeldState({ repository, householdId: 'home', seriesId: 'x' });
+    expect(state.held.s).toBe('song:2');
+    expect(state.played.s).toBe('song:9');
+  });
 });
