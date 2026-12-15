@@ -5,8 +5,8 @@ import { AgendaContentId } from './AgendaContentId.mjs';
 const first = OccurrenceId.of('series-a', '2030-01-06');
 
 describe('OccurrenceId', () => {
-  it('a series id is never a folder the agendas folder keeps for itself (series, runtime, migrations)', () => {
-    for (const reserved of ['series', 'runtime', 'migrations']) {
+  it('a series id is never a folder the agendas folder keeps for itself (series, runtime, migrations, config)', () => {
+    for (const reserved of ['series', 'runtime', 'migrations', 'config']) {
       expect(isSeriesId(reserved)).toBe(false);
       expect(() => OccurrenceId.of(reserved, '2030-01-06')).toThrow(/Invalid series id/);
       expect(() => AgendaContentId.forCurrent(reserved)).toThrow();

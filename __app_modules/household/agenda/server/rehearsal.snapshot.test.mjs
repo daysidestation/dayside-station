@@ -13,7 +13,7 @@
  * every participant-aware row. Each must be ready with that occurrence's people.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { cpSync, mkdtempSync, rmSync, readdirSync, readFileSync, existsSync } from 'node:fs';
+import { cpSync, mkdtempSync, rmSync, readdirSync, readFileSync, existsSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import yaml from 'js-yaml';
@@ -27,6 +27,8 @@ import { YamlNamedGuestStore } from '../../../../__capabilities/household-identi
 import { createAgendaRuntime } from './composition.mjs';
 import { YamlAgendaHousekeeping } from './adapters/housekeeping/YamlAgendaHousekeeping.mjs';
 import backfillClosedOccurrences from './adapters/housekeeping/steps/2026-12-15-backfill-closed-occurrences.mjs';
+import writeSeriesFromProgram from './adapters/housekeeping/steps/2026-12-16-write-series-from-program.mjs';
+import { YamlSeriesRepository } from './adapters/yaml/YamlSeriesRepository.mjs';
 import { resolveParticipants } from './application/resolveParticipants.mjs';
 import { writtenPlanId } from './testing/writtenListIds.mjs';
 import { AgendaContentId, OccurrenceId } from './domain/ids.mjs';
@@ -139,6 +141,45 @@ describe.skipIf(!SNAPSHOT)('Friday launch rehearsal on a snapshot', () => {
     });
     return { runtime, registry, bindings, peopleDirectory };
   }
+
+  it('side by side (Phase 8): the series model agrees with the planner and the menu on every open date', async () => {
+    const ids = { householdId, seriesId: SERIES };
+    const probe = compose(() => new Date());
+    const { current } = await probe.runtime.program.service.currentMeeting(ids);
+    const lines = [];
+    const recording = { info: (event, data) => lines.push({ event, data }), warn: (event, data) => lines.push({ event, data }), error: (event, data) => lines.push({ event, data }), debug() {} };
+    const { runtime } = compose(() => wallClock(current.date, REHEARSAL_HOUR, timezone), recording);
+    await runtime.program.service.table(ids);
+    const written = (await runtime.repository.readPlanInSeries({ ...ids, planId: writtenPlanId(current.date) }))?.document;
+    if (written) await runtime.program.service.compareMenu(ids, { date: current.date, revision: written.revision });
+    const diffs = lines.filter((line) => line.event === 'agenda.occurrence.diff' || line.event === 'agenda.occurrence.compare_failed');
+    expect(diffs.map((line) => line.data)).toEqual([]);
+    const same = lines.filter((line) => line.event === 'agenda.occurrence.same');
+    expect(same.length).toBeGreaterThan(0);
+    if (written) expect(same.some((line) => line.data.surface === 'menu')).toBe(true);
+
+    // The data step writes the series file and the open dates' files on the copy; a second run writes nothing.
+    const ledgerFile = path.join(household, 'agendas', '_housekeeping.yml');
+    const ledger = existsSync(ledgerFile) ? readFileSync(ledgerFile, 'utf8') : null;
+    const housekeeping = () => new YamlAgendaHousekeeping({
+      pathForHousehold: () => household, steps: [writeSeriesFromProgram], logger: recording,
+      occurrences: runtime.program.occurrences, seriesModel: new YamlSeriesRepository({ pathForHousehold: () => household }),
+      itemTypes: { legacyParameters: () => null },
+    });
+    const first = await housekeeping().runPending({ householdId });
+    expect(first.ran[0].outcome).toBe('done');
+    expect(first.ran[0].written).toContain(`${SERIES}.yml`);
+    rmSync(path.join(household, 'agendas', '_housekeeping.yml'));
+    const second = await housekeeping().runPending({ householdId });
+    expect(second.ran[0]).toMatchObject({ outcome: 'noop', written: [] });
+    const stored = await new YamlSeriesRepository({ pathForHousehold: () => household }).get(ids);
+    expect(stored.items.length).toBeGreaterThan(0);
+    // Leave the copy as the launch rehearsal expects it.
+    rmSync(path.join(household, 'agendas', `${SERIES}.yml`));
+    for (const rel of first.ran[0].written.filter((rel) => rel !== `${SERIES}.yml`)) rmSync(path.join(household, 'agendas', rel));
+    rmSync(ledgerFile);
+    if (ledger !== null) writeFileSync(ledgerFile, ledger);
+  });
 
   it('every participant-aware row of the coming meeting begins ready with its people', async () => {
     const ids = { householdId, seriesId: SERIES };

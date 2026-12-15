@@ -335,3 +335,46 @@ describe('ProgramJobs closing', () => {
   });
 });
 
+
+describe('ProgramJobs resumes interrupted commands', () => {
+  function resumingJobs({ resumeFails = false, materializer = () => 'series' } = {}) {
+    const order = [];
+    const logs = [];
+    const store = { listSeriesIds: async () => ['one'], readSeries: async () => ({ document: series }), listOccurrences: async () => [] };
+    const service = { keepCurrent: async () => { order.push('keep'); return { current: { date: '2026-01-07' }, held: [], written: [] }; } };
+    const closing = { execute: async () => { order.push('close'); return { closed: [], deferred: [], waiting: [], nextClosesAt: null }; } };
+    const resumeCommands = async (ids) => {
+      order.push(`resume:${ids.householdId}:${ids.seriesId}`);
+      if (resumeFails) throw Object.assign(new Error('journal unreadable'), { code: 'invalid_document', field: 'one/journal/2026-01.ndjson' });
+      return ['op-1'];
+    };
+    const logger = { info: (event, data) => logs.push({ event, data }), warn: (event, data) => logs.push({ event, data }), error: (event, data) => logs.push({ event, data }) };
+    const jobs = new ProgramJobs({ householdId: 'h', store, service, logger, closing, clock: () => new Date('2026-01-07T12:00:00Z'), resumeCommands, materializer });
+    return { jobs, order, logs };
+  }
+
+  it('finishes a series\' interrupted ops at boot, once, before its first close', async () => {
+    const { jobs, order, logs } = resumingJobs();
+    await jobs.run('boot');
+    await jobs.run('daily');
+    expect(order).toEqual(['keep', 'resume:h:one', 'close', 'close']);
+    expect(logs.find((line) => line.event === 'agenda.command.resumed').data).toEqual({ seriesId: 'one', ops: ['op-1'] });
+  });
+
+  it('a failed resume is logged with its cause and boot goes on', async () => {
+    const { jobs, order, logs } = resumingJobs({ resumeFails: true });
+    await jobs.run('boot');
+    expect(order).toEqual(['keep', 'resume:h:one', 'close']);
+    expect(logs.find((line) => line.event === 'agenda.command.resume_failed').data).toMatchObject({ seriesId: 'one', code: 'invalid_document', field: 'one/journal/2026-01.ndjson' });
+  });
+
+  it('while the flag is legacy no pending op is applied to the series files; it is once the flag is series', async () => {
+    let flag = 'legacy';
+    const { jobs, order } = resumingJobs({ materializer: () => flag });
+    await jobs.run('boot');
+    expect(order).toEqual(['keep', 'close']);
+    flag = 'series';
+    await jobs.run('daily');
+    expect(order).toEqual(['keep', 'close', 'resume:h:one', 'close']);
+  });
+});

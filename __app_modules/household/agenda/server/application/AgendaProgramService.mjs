@@ -232,7 +232,7 @@ export class AgendaProgramService {
    */
   constructor({
     store, writer, clock = () => new Date(), logger = console, playability = null, after = null,
-    seriesRepository = null, heldComparison = null,
+    seriesRepository = null, heldComparison = null, occurrenceComparison = null,
   }) {
     if (!store || typeof writer?.writeOpen !== 'function') {
       throw new Error('AgendaProgramService requires a store and an occurrence writer');
@@ -245,6 +245,52 @@ export class AgendaProgramService {
     this.seriesRepository = seriesRepository;
     // The dual write's check (CompareHeldValues): the closed occurrences against what this service holds.
     this.heldComparison = heldComparison;
+    // The side-by-side check (Phase 8, CompareOccurrences): open dates resolved again through the series model.
+    this.occurrenceComparison = occurrenceComparison;
+    // `series|date|revision` of written lists already compared for a screen
+    this.menuCompared = new Set();
+  }
+
+  /**
+   * Compare open columns with the series model; never fails or slows the read
+   * beyond the in-memory resolve. Returns the comparison, or null.
+   */
+  compareOpen(ids, { series, program, columns, held, sequences }) {
+    if (!this.occurrenceComparison || !columns.length) {
+      return null;
+    }
+    return this.occurrenceComparison.comparePlanner({ ...ids, series, program, columns, held, sequences });
+  }
+
+  /**
+   * The screen side of the side-by-side check: the written list a screen was
+   * served (`date`, at list `revision`), read as stored, against the series
+   * model's resolution of its date. Once per list revision; read only, and a
+   * failure is only logged.
+   */
+  async compareMenu(ids, { date, revision }) {
+    if (!this.occurrenceComparison || typeof date !== 'string') {
+      return;
+    }
+    const key = `${ids.householdId}|${ids.seriesId}|${date}|${revision}`;
+    if (this.menuCompared.has(key)) {
+      return;
+    }
+    this.menuCompared.add(key);
+    try {
+      const plan = (await this.store.readOccurrence({ ...ids, date }))?.document;
+      if (!plan) {
+        return;
+      }
+      let comparison = null;
+      await this.readTable({ ids, from: date, count: 1, onCompared: (result) => { comparison = result; } });
+      const compared = comparison?.byDate?.get(date);
+      if (compared) {
+        this.occurrenceComparison.compareWritten({ ...ids, plan, aggregate: comparison.series, compared });
+      }
+    } catch (error) {
+      this.logger.warn?.('agenda.occurrence.compare_failed', { seriesId: ids.seriesId, surface: 'menu', code: error.code ?? null, message: error.message });
+    }
   }
 
   /** Compare held values and held dates with the closed occurrences; a failure is logged and never fails the read. */
@@ -964,7 +1010,7 @@ export class AgendaProgramService {
    * its written list, or what the job fills it in with when it has none. The
    * open dates after it resolve as they will once it is held.
    */
-  async readTable({ ids, from, count }) {
+  async readTable({ ids, from, count, onCompared = null }) {
     const { seriesId } = ids;
     const now = this.clock();
     const { series, program, seriesDigest } = await this.loadSeries(ids);
@@ -998,6 +1044,8 @@ export class AgendaProgramService {
       const { sequences } = await this.writer.loadSequences({ program, seriesId });
       const { held, history } = heldState;
       resolved = resolveTable({ program, dates: open, held, sequences, history });
+      const comparison = this.compareOpen(ids, { series, program, columns: resolved, held, sequences });
+      onCompared?.(comparison);
     }
     const resolvedByDate = new Map(resolved.map((column) => [column.date, column]));
 

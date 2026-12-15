@@ -154,10 +154,11 @@ export class YamlAgendaHousekeeping {
    * @param {{createGuest: Function}} [deps.people]  the people directory's guest creation (`ctx.people`)
    * @param {(list: object) => string} [deps.listDigest]  a written list's content digest, as the list writer computes it
    * @param {object} [deps.occurrences]  the occurrence repository (YamlOccurrenceRepository): `ctx.occurrences` creates date files through it
+   * @param {object} [deps.seriesModel]  the series repository (YamlSeriesRepository): `ctx.seriesModel` creates series files through it
    */
   constructor({
     pathForHousehold, steps, clock = () => new Date(), logger = console, io = {}, facts = {},
-    programStore = null, itemTypes = null, people = null, listDigest = null, occurrences = null,
+    programStore = null, itemTypes = null, people = null, listDigest = null, occurrences = null, seriesModel = null,
   }) {
     if (typeof pathForHousehold !== 'function' || !Array.isArray(steps)) {
       throw new Error('YamlAgendaHousekeeping requires pathForHousehold and steps');
@@ -181,6 +182,7 @@ export class YamlAgendaHousekeeping {
     this.people = people;
     this.listDigest = listDigest;
     this.occurrences = occurrences;
+    this.seriesModel = seriesModel;
     this.running = null;
   }
 
@@ -355,6 +357,7 @@ export class YamlAgendaHousekeeping {
       people: this.people,
       programs: this.programStore ? this.programContext({ householdId, stepId, result, archive: archiveForRewrite, log }) : null,
       occurrences: this.occurrences ? this.occurrenceContext({ householdId, result, log }) : null,
+      seriesModel: this.seriesModel ? this.seriesContext({ householdId, result, log }) : null,
       householdFiles: this.householdFiles({ householdId, stepId, result, archiveAt, log }),
       exists: (rel) => Boolean(getStats(resolve(rel))),
       /** Entries directly under `rel`: [{name, directory}]; [] when it does not exist. */
@@ -442,6 +445,26 @@ export class YamlAgendaHousekeeping {
       create: async (occurrence) => {
         await repository.save({ householdId, occurrence, expectedVersion: 0 });
         const rel = `${occurrence.id.seriesId}/${occurrence.id.fileStem()}${LIST_FILE}`;
+        result.written.push(rel);
+        log('write', rel, null);
+        return rel;
+      },
+    };
+  }
+
+  /**
+   * The series repository, for one household, for steps that only add series
+   * files: `exists(seriesId)`, and `create(series)`, which writes a series that
+   * has no file yet (a file already there refuses it as stale, so nothing is
+   * ever overwritten) and records it as written.
+   */
+  seriesContext({ householdId, result, log }) {
+    const repository = this.seriesModel;
+    return {
+      exists: (seriesId) => repository.exists({ householdId, seriesId }),
+      create: async (series) => {
+        await repository.save({ householdId, series, expectedVersion: 0 });
+        const rel = `${series.id}${LIST_FILE}`;
         result.written.push(rel);
         log('write', rel, null);
         return rel;
