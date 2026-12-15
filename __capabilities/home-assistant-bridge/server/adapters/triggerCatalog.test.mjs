@@ -29,7 +29,7 @@ describe('flattenTriggerCatalog', () => {
       { location: 'kitchen', type: 'nfc', value: '04a1', label: 'Bedtime story' },
       { location: 'livingroom', type: 'nfc', value: '04b2', label: '04b2' },
       { location: 'livingroom', type: 'nfc', value: '04a1', label: 'Bedtime story' },
-      { location: 'livingroom', type: 'state', value: 'off', label: 'Lights out' },
+      { location: 'livingroom', type: 'state', value: 'off', label: 'off' },
       { location: 'livingroom', type: 'state', value: 'on', label: 'on' },
     ]);
   });

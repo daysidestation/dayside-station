@@ -5,8 +5,9 @@
  *
  * NFC tags are universal (any reader recognizes any tag), so each tag is a
  * candidate at every NFC reader location; its label is the tag's `note`, else
- * its uid. State candidates are one per location and configured state value;
- * the label is the entry's `note`, else the value. Barcode and voice values
+ * its uid. State candidates are one per location and configured state value,
+ * labelled with the value (a state entry has no note field: StateResolver
+ * would pass any extra key on as an action parameter). Barcode and voice values
  * cannot be enumerated, so they list nothing (Admin takes them by hand).
  *
  * Pure. Sorted by location, type, then label.
@@ -23,7 +24,7 @@ export function flattenTriggerCatalog(triggerConfig) {
     for (const [uid, tag] of tags) out.push({ location, type: 'nfc', value: uid, label: noteOf(tag?.global, uid) });
   }
   for (const [location, config] of entriesOf(triggerConfig?.state?.locations)) {
-    for (const [value, entry] of entriesOf(config?.states)) out.push({ location, type: 'state', value, label: noteOf(entry, value) });
+    for (const [value] of entriesOf(config?.states)) out.push({ location, type: 'state', value, label: value });
   }
   return out.sort((a, b) => a.location.localeCompare(b.location)
     || a.type.localeCompare(b.type)

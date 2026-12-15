@@ -139,3 +139,25 @@ describe('HA admin router: pairings', () => {
     expect(deps.hub.disconnect).not.toHaveBeenCalled();
   });
 });
+
+describe('HA admin router: partial failures', () => {
+  it('returns the candidates that loaded and names the part that failed', async () => {
+    const unavailable = Object.assign(new Error('State Gates policy is unavailable'), { code: 'POLICY_UNAVAILABLE', status: 503 });
+    const { app } = make({ overrides: { gates: { getCurrentGates: vi.fn(async () => { throw unavailable; }) } } });
+    const r = await request(app).get('/admin/candidates').expect(200);
+    expect(r.body).toEqual({
+      gates: [],
+      subjects: [{ kind: 'household', id: 'home' }, { kind: 'learner', id: 'user_4' }],
+      triggers: [{ location: 'livingroom', type: 'nfc', value: '04a1', label: 'Story' }],
+      errors: [{ part: 'gates', code: 'POLICY_UNAVAILABLE' }],
+    });
+  });
+
+  it('still answers 200 to a saved exposure when the manifest_changed notice fails', async () => {
+    const logger = { warn: vi.fn() };
+    const { app, deps } = make({ overrides: { logger, hub: { send: vi.fn(() => { throw new Error('boom'); }), isConnected: vi.fn(), disconnect: vi.fn() } } });
+    await request(app).put('/admin/exposure').send({ ok: true }).expect(200);
+    expect(deps.exposure.save).toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledWith('home-assistant.manifest_changed.send_failed', expect.objectContaining({ householdId: 'home' }));
+  });
+});

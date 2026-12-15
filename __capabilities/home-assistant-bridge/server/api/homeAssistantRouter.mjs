@@ -14,8 +14,24 @@
  * route, so the admin router can share the mount. Pairings are per
  * household: /pair redeems into, and the bearer is checked against, only the
  * request household's store, so a token from one household is 401 in another.
- * A pairing's lastSeenAt is touched at most once a minute. /pair allows 5
- * attempts a minute per IP.
+ * A request with no resolved household fails closed: 400 HOUSEHOLD_REQUIRED.
+ * A pairing's lastSeenAt is touched at most once a minute.
+ *
+ * The scheme is matched case-insensitively (`bearer <token>` works); the token
+ * is one run of non-space characters, so `Bearer`, `Basic …` and
+ * `Bearer a b` are all 401. HEAD /stream answers 200 without attaching.
+ *
+ * /pair allows 5 attempts a minute per IP. That limiter is defense in depth
+ * only: with `trust proxy`, req.ip comes from X-Forwarded-For and is spoofable
+ * on the LAN. The control is the code itself: 8 characters, single use, valid
+ * for 10 minutes, created by an admin.
+ *
+ * Mounting (Task 10): this router and the admin router share
+ * /api/v1/home-assistant, this one first. Its error handler is scoped to its
+ * own paths, so it never answers /admin/* errors. The permissionGate
+ * exemption (device_routes) must list only the token paths below (/pair,
+ * /manifest, /state, /stream, /triggers/*), never /admin: the admin routes
+ * rely on the gate's admin session.
  *
  * @module home-assistant-bridge/api/homeAssistantRouter
  */
@@ -26,6 +42,7 @@ const BEARER = /^Bearer\s+(\S+)$/i;
 const TOUCH_INTERVAL_MS = 60_000;
 const PAIR_WINDOW_MS = 60_000;
 const PAIR_ATTEMPTS = 5;
+const HA_PATHS = ['/pair', '/manifest', '/state', '/stream', '/triggers'];
 
 function bearerToken(req) {
   const header = req.get('authorization');
@@ -49,7 +66,12 @@ export function createHomeAssistantRouter({ bridge, pairingsFor, hub, now, logge
   const lastTouch = new Map();
   const pairAttempts = new Map();
 
-  const requirePairing = asyncHandler(async (req, res, next) => {
+  const householdRequired = (req, res, next) => {
+    if (typeof req.householdId === 'string' && req.householdId) return next();
+    res.status(400).json({ error: 'No household was resolved for this request', code: 'HOUSEHOLD_REQUIRED' });
+  };
+
+  const verifyPairing = asyncHandler(async (req, res, next) => {
     const token = bearerToken(req);
     const pairings = pairingsFor(req.householdId);
     const pairing = token ? await pairings.verify(token) : null;
@@ -72,6 +94,8 @@ export function createHomeAssistantRouter({ bridge, pairingsFor, hub, now, logge
     next();
   });
 
+  const requirePairing = [householdRequired, verifyPairing];
+
   /** @returns {number} ms until another attempt is allowed, 0 when allowed now (and counted) */
   function pairAttemptWait(ip) {
     const at = now();
@@ -85,7 +109,7 @@ export function createHomeAssistantRouter({ bridge, pairingsFor, hub, now, logge
     return 0;
   }
 
-  router.post('/pair', asyncHandler(async (req, res) => {
+  router.post('/pair', householdRequired, asyncHandler(async (req, res) => {
     const wait = pairAttemptWait(req.ip ?? 'unknown');
     if (wait > 0) {
       res.set('Retry-After', retryAfterSeconds(wait));
@@ -93,9 +117,11 @@ export function createHomeAssistantRouter({ bridge, pairingsFor, hub, now, logge
       return;
     }
     try {
-      const { token, pairingId } = await pairingsFor(req.householdId).redeem({ code: req.body?.code, label: req.body?.label, now: now() });
+      const label = typeof req.body?.label === 'string' && req.body.label.trim() ? req.body.label : undefined;
+      const { token, pairingId } = await pairingsFor(req.householdId).redeem({ code: req.body?.code, label, now: now() });
       res.json({ token, pairingId });
     } catch (error) {
+      // A bad code is the expected refusal here and is 401, not the 403 an AuthorizationError maps to.
       if (error?.code !== 'PAIRING_CODE_INVALID') throw error;
       res.status(401).json({ error: error.message, code: error.code });
     }
@@ -108,6 +134,9 @@ export function createHomeAssistantRouter({ bridge, pairingsFor, hub, now, logge
   router.get('/state', requirePairing, asyncHandler(async (req, res) => {
     res.json(await bridge.state(req.householdId));
   }));
+
+  // A HEAD (a probe) gets the status only: attaching would hold the request open.
+  router.head('/stream', requirePairing, (_req, res) => { res.status(200).end(); });
 
   router.get('/stream', requirePairing, (req, res) => {
     hub.attach(res, { hid: req.householdId, pairingId: req.haPairing.id, lastEventId: req.get('last-event-id') });
@@ -123,7 +152,7 @@ export function createHomeAssistantRouter({ bridge, pairingsFor, hub, now, logge
     }
   }));
 
-  router.use(errorHandlerMiddleware({ shape: 'string' }));
+  router.use(HA_PATHS, errorHandlerMiddleware({ shape: 'string' }));
   return router;
 }
 export default createHomeAssistantRouter;

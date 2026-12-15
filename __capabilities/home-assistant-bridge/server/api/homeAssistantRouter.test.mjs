@@ -175,3 +175,49 @@ describe('HA router: pairing', () => {
     await request(app).post('/pair').send({ code: 'GOOD', label: 'x' }).expect(200);
   });
 });
+
+describe('HA router: hardening', () => {
+  it('refuses /stream without a token or with a bad one, and attaches nothing', async () => {
+    const { app, deps } = make();
+    expect((await request(app).get('/stream').expect(401)).body.code).toBe('HA_TOKEN_INVALID');
+    await request(app).get('/stream').set('Authorization', 'Bearer nope').expect(401);
+    expect(deps.hub.attach).not.toHaveBeenCalled();
+  });
+
+  // The scheme match is case-insensitive (RFC 7235); the token is one run of non-space characters.
+  it('reads only a well-formed Bearer header, in any case', async () => {
+    const { app } = make();
+    for (const header of ['Bearer', 'Bearer ', 'Basic xyz', `Basic ${TOKEN}`, `Bearer ${TOKEN} extra`]) {
+      expect((await request(app).get('/manifest').set('Authorization', header).expect(401)).body.code).toBe('HA_TOKEN_INVALID');
+    }
+    await request(app).get('/manifest').set('Authorization', `bearer ${TOKEN}`).expect(200);
+  });
+
+  it('answers HEAD /stream with 200 and attaches nothing, still behind the token', async () => {
+    const { app, deps } = make();
+    await request(app).head('/stream').set(auth).expect(200);
+    await request(app).head('/stream').expect(401);
+    expect(deps.hub.attach).not.toHaveBeenCalled();
+  });
+
+  it('fails closed with 400 HOUSEHOLD_REQUIRED when no household is resolved', async () => {
+    const { app, deps } = make();
+    expect((await request(app).get('/manifest').set(auth).set('x-test-hid', '').expect(400)).body.code).toBe('HOUSEHOLD_REQUIRED');
+    expect((await request(app).post('/pair').set('x-test-hid', '').send({ code: 'GOOD' }).expect(400)).body.code).toBe('HOUSEHOLD_REQUIRED');
+    expect(deps.pairingsFor).not.toHaveBeenCalled();
+  });
+
+  it('passes the label to redeem only when it is non-empty text', async () => {
+    const { app, deps } = make();
+    await request(app).post('/pair').send({ code: 'GOOD', label: '' }).expect(200);
+    await request(app).post('/pair').send({ code: 'GOOD', label: { x: 1 } }).expect(200);
+    await request(app).post('/pair').send({ code: 'GOOD', label: 'Lake house HA' }).expect(200);
+    expect(deps.pairings.redeem.mock.calls.map(([arg]) => arg.label)).toEqual([undefined, undefined, 'Lake house HA']);
+  });
+
+  it('answers 400 to a ValidationError from the bridge', async () => {
+    const bad = named('ValidationError', 'gates[0].name is required', { code: 'INVALID_EXPOSURE' });
+    const { app } = make({ bridge: { manifest: vi.fn(async () => { throw bad; }) } });
+    expect((await request(app).get('/manifest').set(auth).expect(400)).body).toEqual({ error: bad.message, code: 'INVALID_EXPOSURE' });
+  });
+});

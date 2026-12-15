@@ -6,7 +6,8 @@
  *
  *   GET    /admin/exposure        the household's exposure
  *   PUT    /admin/exposure        save it (400 on invalid), then tell HA: manifest_changed
- *   GET    /admin/candidates      {gates: [{id, subjectKinds}], subjects, triggers}
+ *   GET    /admin/candidates      {gates: [{id, subjectKinds}], subjects, triggers}, plus
+ *                                  `errors: [{part, code}]` for any part that failed to load
  *   GET    /admin/preview         the manifest HA would get
  *   GET    /admin/pairings        pairings, each with `connected`
  *   POST   /admin/pairings/code   a one-time pairing code (shown once)
@@ -35,8 +36,9 @@ const isAdmin = (req) => (req.roles ?? req.user?.roles ?? []).some(role => ADMIN
  * @param {(hid: string) => Promise<Array>|Array} deps.listTriggers - [{location, type, value, label}]
  * @param {(hid: string) => Promise<Array>|Array} deps.listSubjects - [{kind, id}]
  * @param {() => number} deps.now - epoch ms
+ * @param {object} [deps.logger]
  */
-export function createHomeAssistantAdminRouter({ exposure, pairingsFor, hub, bridge, gates, listTriggers, listSubjects, now }) {
+export function createHomeAssistantAdminRouter({ exposure, pairingsFor, hub, bridge, gates, listTriggers, listSubjects, now, logger = null }) {
   if (!exposure || typeof pairingsFor !== 'function' || !hub || !bridge || typeof gates?.getCurrentGates !== 'function') {
     throw new TypeError('createHomeAssistantAdminRouter requires exposure, pairingsFor, hub, bridge and gates');
   }
@@ -58,18 +60,35 @@ export function createHomeAssistantAdminRouter({ exposure, pairingsFor, hub, bri
   router.put('/admin/exposure', asyncHandler(async (req, res) => {
     const hid = req.householdId;
     const saved = await exposure.save(hid, req.body);
-    hub.send({ type: 'manifest_changed' }, { hid });
+    // The save stands even if HA is not told; it re-reads the manifest on reconnect.
+    try {
+      hub.send({ type: 'manifest_changed' }, { hid });
+    } catch (error) {
+      logger?.warn?.('home-assistant.manifest_changed.send_failed', { householdId: hid, error: error?.message });
+    }
     res.json(saved);
   }));
 
   router.get('/admin/candidates', asyncHandler(async (req, res) => {
     const hid = req.householdId;
-    const [current, subjects, triggers] = await Promise.all([gates.getCurrentGates(hid), listSubjects(hid), listTriggers(hid)]);
-    res.json({
-      gates: (current?.definitions ?? []).map(d => ({ id: d.id, subjectKinds: [...(d.subjectKinds ?? [])] })),
-      subjects,
-      triggers,
+    // Each part loads on its own, so a state-gates 503 does not hide the triggers.
+    const parts = {
+      gates: async () => ((await gates.getCurrentGates(hid))?.definitions ?? []).map(d => ({ id: d.id, subjectKinds: [...(d.subjectKinds ?? [])] })),
+      subjects: async () => (await listSubjects(hid)) ?? [],
+      triggers: async () => (await listTriggers(hid)) ?? [],
+    };
+    const names = Object.keys(parts);
+    const settled = await Promise.allSettled(names.map(name => parts[name]()));
+    const body = {};
+    const errors = [];
+    settled.forEach((result, i) => {
+      if (result.status === 'fulfilled') { body[names[i]] = result.value; return; }
+      body[names[i]] = [];
+      errors.push({ part: names[i], code: result.reason?.code ?? 'UNAVAILABLE' });
+      logger?.warn?.('home-assistant.candidates.part_failed', { householdId: hid, part: names[i], error: result.reason?.message });
     });
+    if (errors.length) body.errors = errors;
+    res.json(body);
   }));
 
   router.get('/admin/preview', asyncHandler(async (req, res) => {
