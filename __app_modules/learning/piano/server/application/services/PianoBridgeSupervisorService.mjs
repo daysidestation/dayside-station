@@ -790,13 +790,15 @@ export class PianoBridgeSupervisorService {
     // Claimed before the power read, so two requests in the same moment cannot both cycle.
     const drillId = Math.floor(Math.random() * 0x1_0000_0000).toString(16).padStart(8, '0');
     this.#drill = { drillId };
-    // The tablet's own view: keys since the doctor's last check, a take playing, the doctor
-    // mid-fix, or a piano it has not judged well. Unread counts as in use.
+    // The tablet's own view: a take playing, the doctor mid-fix, or a piano it has not judged
+    // well. Unread counts as in use. Not `busy`: its byte count holds the doctor's own last
+    // probe echo, so it reads busy on an empty room; a person
+    // at the keys is the console's idle rule.
     let activity = null;
     try { activity = await this.#link?.actions?.activity?.(); } catch { activity = null; }
-    if (this.#link?.actions?.activity && (!activity || activity.busy !== false || activity.doctorFixing || activity.verdict !== 'ok')) {
+    if (this.#link?.actions?.activity && (!activity?.known || activity.playing !== false || activity.doctorFixing || activity.verdict !== 'ok')) {
       this.#drill = null;
-      return refuse('DRILL_BUSY', 'The drill was refused: the tablet sees the piano in use, mid-repair, or not yet well.');
+      return refuse('DRILL_BUSY', 'The drill was refused: the tablet is playing a take, mid-repair, not yet reading the piano as well, or could not be asked.');
     }
     const power = this.#readPianoPower ? await this.#pianoPower() : 'unknown';
     if (power !== 'on') {

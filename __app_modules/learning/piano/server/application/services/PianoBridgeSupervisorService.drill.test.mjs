@@ -9,7 +9,7 @@ const OK = { reachable: true, ble: 'CONNECTED', outVerified: true, speaker: true
 const DEAD = { reachable: true, ble: 'CONNECTED', outVerified: false, speaker: true };
 
 /** A supervisor whose plug cycle is recorded, and held open until `release()` when `hold` is set. */
-function rig({ power = 'on', plug = true, health = OK, hold = false, cycleResult = { ok: true, unpowered: false, error: null }, activity = { busy: false, known: true, doctorFixing: false, verdict: 'ok' } } = {}) {
+function rig({ power = 'on', plug = true, health = OK, hold = false, cycleResult = { ok: true, unpowered: false, error: null }, activity = { busy: false, known: true, doctorFixing: false, verdict: 'ok', playing: false } } = {}) {
   let t = 1_790_000_000_000;
   const cycles = [];
   const logs = [];
@@ -139,10 +139,10 @@ test('power drill: a plug that will not come back on is reported at once', async
 });
 
 test.each([
-  [{ busy: true, known: true, doctorFixing: false, verdict: 'ok' }],
-  [{ busy: true, known: false, doctorFixing: false, verdict: null }],
-  [{ busy: false, known: true, doctorFixing: true, verdict: 'ok' }],
-  [{ busy: false, known: true, doctorFixing: false, verdict: 'checking' }],
+  [{ busy: true, known: true, doctorFixing: false, verdict: 'ok', playing: true }],
+  [{ busy: true, known: false, doctorFixing: false, verdict: null, playing: null }],
+  [{ busy: false, known: true, doctorFixing: true, verdict: 'ok', playing: false }],
+  [{ busy: false, known: true, doctorFixing: false, verdict: 'checking', playing: false }],
 ])('power drill: refused while the tablet sees the piano in use, unread, or not judged well: %j', async (activity) => {
   const r = rig({ activity });
   const res = await r.svc.drillPianoPower('piano-tablet');
@@ -161,4 +161,13 @@ test('power drill: the ladders stand aside while it runs, so no rung cuts across
   assert.equal(r.events('piano.link.attempt').length, 0);
   r.release();
   await r.settle();
+});
+
+test('power drill: bytes since the last check alone do not refuse it (the doctor\'s own probe echo lands there)', async () => {
+  // Seen live: every idle check reads bytesInSinceLast 6, the previous probe's echo.
+  const r = rig({ activity: { busy: true, known: true, doctorFixing: false, verdict: 'ok', playing: false } });
+  const res = await r.svc.drillPianoPower('piano-tablet');
+  assert.equal(res.ok, true);
+  await r.settle();
+  assert.deepEqual(r.cycles, [POWER_DRILL_OFF_MS]);
 });
