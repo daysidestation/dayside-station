@@ -25,6 +25,9 @@ describe('library ids', () => {
     expect(canonicalLibraryId(' plex:6 ')).toBe('plex:6');
     expect(canonicalLibraryId('immich')).toBe('immich:');
     expect(canonicalLibraryId('abs:lib:aa-11')).toBe('abs:lib:aa-11');
+    expect(canonicalLibraryId('plex:item:704714')).toBe('plex:item:704714');
+    expect(sourceAddress('plex:item:704714')).toEqual({ source: 'plex', localId: '704714' });
+    expect(recentAddress('plex:item:704714')).toBeNull();
     expect(canonicalLibraryId('')).toBeNull();
   });
   it('lists a Plex section at its section path, never as a rating key', () => {

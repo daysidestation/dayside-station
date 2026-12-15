@@ -39,13 +39,16 @@ export const LIBRARY_DISCOVERY = Object.freeze({
 
 const SHELF_KEY = /^[a-z0-9][a-z0-9_-]*$/i;
 const PLEX_SECTION = /^plex:(?:library\/sections\/)?(\d+)(?:\/all)?\/?$/;
+const PLEX_ITEM = /^plex:item:(\d+)$/;
 const LEADING_ARTICLE = /^(the|a|an)\s+/i;
 const DEFAULT_TAKE = 60;
 const MAX_TAKE = 200;
 
 /**
  * One spelling per library: `plex:6` and `plex:library/sections/6/all` are both
- * `plex:6` (a Plex section); a bare source name (`immich`) is `immich:`.
+ * `plex:6` (a Plex section); a bare source name (`immich`) is `immich:`. One Plex
+ * item (a collection, an artist) is `plex:item:<ratingKey>`: a shelf drawn by
+ * subject ("LDS" films out of Movies) rather than by where things are stored.
  * @param {*} raw
  * @returns {string|null}
  */
@@ -75,6 +78,8 @@ export function plexSectionOf(id) {
 export function sourceAddress(id) {
   const section = plexSectionOf(id);
   if (section) return { source: 'plex', localId: `library/sections/${section}/all` };
+  const item = PLEX_ITEM.exec(String(id ?? ''));
+  if (item) return { source: 'plex', localId: item[1] };
   const colon = id.indexOf(':');
   return { source: id.slice(0, colon), localId: id.slice(colon + 1) };
 }

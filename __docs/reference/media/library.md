@@ -36,6 +36,7 @@ hidden: ["plex:14"]                   # libraries kept off the page, Other inclu
 | Id | Library |
 |---|---|
 | `plex:<section>` | A Plex library section, by its section number (`plex:library/sections/<n>/all` is read the same). In this file a bare number is a **section**, never a rating key. |
+| `plex:item:<ratingKey>` | One Plex item: a collection ("LDS" films out of Movies) or an artist (General Conference out of Speech). A shelf by subject rather than by where things are stored; its items still show in their own section's shelf too. |
 | `abs:lib:<id>`, `komga:lib:<id>` | An Audiobookshelf or Komga library |
 | `immich:`, `<instance>:` | A whole Immich server (each extra Immich instance has its own name, e.g. `familyphotos:`) |
 | `singalong:<set>`, `readalong:<set>` | A sing-along or read-along set (`singalong:hymn`, `readalong:scripture`) |
