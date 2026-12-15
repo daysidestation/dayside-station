@@ -4,7 +4,10 @@
  * must take effect at once). Two flags are read here:
  *   - `materializer`: exactly `series` reads open dates from the series files;
  *   - `held_reads`: exactly `closed` reads held values, held columns and
- *     cursors from the closed date files (Phase 9).
+ *     cursors from the closed date files (Phase 9);
+ *   - `planner`: exactly `series` makes the series files the planner's
+ *     source (Phase 10): its commands go to the series, and the program is no
+ *     longer written (anything else is `program`).
  * Anything else is `legacy`. A missing file is `legacy`; a malformed one is
  * `legacy` and logged once per distinct content.
  */
@@ -27,6 +30,10 @@ export class YamlAgendaSettings {
 
   heldReads(householdId) {
     return this.#config(householdId)?.held_reads === 'closed' ? 'closed' : 'legacy';
+  }
+
+  planner(householdId) {
+    return this.#config(householdId)?.planner === 'series' ? 'series' : 'program';
   }
 
   /** The file as it is now; null when missing or malformed (logged once per distinct content). */

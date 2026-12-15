@@ -27,6 +27,7 @@ import { validateProgram } from '../domain/programContract.mjs';
 import { OccurrenceId } from '../domain/ids.mjs';
 import { HeldStateReader, withHeldMeeting } from './heldHistory.mjs';
 import { buildWrittenPlan, openDates } from './OccurrenceWriter.mjs';
+import { plannerSeriesRefusal } from './SeriesProgramView.mjs';
 
 const HELD_COLUMNS_BEFORE = 2;
 /**
@@ -281,7 +282,7 @@ export class AgendaProgramService {
   constructor({
     store, writer, clock = () => new Date(), logger = console, playability = null, after = null,
     seriesRepository = null, heldComparison = null, occurrenceComparison = null, syncSeries = null,
-    materializer = () => 'legacy', dateChanges = null, heldState = null,
+    materializer = () => 'legacy', dateChanges = null, heldState = null, planner = () => 'program',
   }) {
     if (!store || typeof writer?.writeOpen !== 'function') {
       throw new Error('AgendaProgramService requires a store and an occurrence writer');
@@ -295,6 +296,8 @@ export class AgendaProgramService {
     // Phase 8 cutover: the series files follow each program edit (only under the series flag).
     this.syncSeries = syncSeries;
     this.materializer = materializer;
+    // Phase 10: under `planner: series` the series files are the source; the program is read from them and never written.
+    this.planner = planner;
     // Where held values, held columns and cursors are read from (the `held_reads` setting, Phase 9).
     this.heldState = heldState ?? writer.heldState ?? new HeldStateReader({ store, logger });
     // A date's own changes (series commands), listed beside the planner's in "Changes this week".
@@ -661,7 +664,13 @@ export class AgendaProgramService {
 
   /* ---------- commands ---------- */
 
+  /** Under `planner: series` the planner's program commands (and their undo) are refused: it sends series commands. */
+  refuseOnSeries(kind) {
+    if (this.planner() === 'series') throw plannerSeriesRefusal(kind);
+  }
+
   async applyCommands({ householdId, seriesId, commands, actor = null, device = null }) {
+    this.refuseOnSeries();
     return this.applyBatch({ householdId, seriesId, commands, actor, device, allowRestore: false });
   }
 
@@ -671,6 +680,7 @@ export class AgendaProgramService {
    * undo is a redo.
    */
   async undo({ householdId, seriesId, opId, undoOpId, actor = null, device = null }) {
+    this.refuseOnSeries('undo');
     if (typeof undoOpId !== 'string' || !undoOpId) {
       throw fail('invalid_request', 'The undo needs its own op id');
     }
@@ -928,7 +938,28 @@ export class AgendaProgramService {
    * write, so a concurrent planner save cannot interleave with it.
    */
   async rewriteLists(ids) {
-    return this.store.withSeriesLane(ids, () => this.writeLists({ ids, now: this.clock() }));
+    return this.store.withSeriesLane(ids, async () => {
+      const now = this.clock();
+      if (this.planner() === 'series') await this.setAsideOffDay(ids, now);
+      return this.writeLists({ ids, now });
+    });
+  }
+
+  /**
+   * Under `planner: series` a change of meeting day is a series command: the
+   * open lists of dates no longer meetings are set aside in `_rescheduled`, as
+   * the program's meeting-day change does. Callers hold the series lane.
+   */
+  async setAsideOffDay(ids, now) {
+    const { series, program } = await this.loadSeries(ids);
+    const openFrom = this.dateIgnoringSkips(series, program, now);
+    const meets = new Set(meetingDatesFrom({ calendar: series.calendar, from: openFrom, count: 60 }).filter((date) => !series.calendar.since || date >= series.calendar.since));
+    for (const entry of await this.store.listOccurrences(ids)) {
+      const open = entry.broken || entry.document?.status === 'open';
+      if (!open || entry.date < openFrom || meets.has(entry.date) || entry.sequence) continue;
+      await this.store.moveOccurrenceAside({ ...ids, date: entry.date, folder: RESCHEDULED_FOLDER });
+      this.logger.info?.('agenda.occurrence.rescheduled', { seriesId: ids.seriesId, date: entry.date });
+    }
   }
 
   /** Open columns as the writer reads them (the series files under the series flag). */
@@ -959,6 +990,7 @@ export class AgendaProgramService {
    * never repeated.
    */
   async changeMeetingDay({ householdId, seriesId, meetingDay, expectedEtag, actor = null }) {
+    this.refuseOnSeries('meetingDay');
     if (!this.seriesRepository) {
       throw fail('feature_unavailable', 'The meeting day cannot be changed here');
     }

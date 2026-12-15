@@ -390,6 +390,45 @@ its undo is the op `<opId>:undo`. After every op the open lists are written agai
   open, with its column, its edits and its list. The dual-write check leaves bonuses out: the held history never has them.
 - **Changes this week.** A date's changes include those of every meeting that day, the bonus's included.
 
+### The planner on the series (`planner: series`)
+
+`agendas/config.yml` `planner: series` makes the series files the planner's source (Phase 10). Until it is set
+(`planner` is `program` by default) everything above holds.
+
+- **The program is read, never written.** Every reader of the program (the planner table, the list writer, the
+  hold, the closing schedule, the guest reference check) reads it as the series files say it
+  (`server/application/SeriesProgramView.mjs` over `domain/services/seriesToProgram.mjs`): the program as last
+  written, with each row, section, person, cell and date fact the series and the open date files now say written
+  over it. What the series says the old program says too is kept byte for byte, so the switch changes nothing a
+  screen or the planner shows. Facts of dates before the last held meeting are the old program's. A change of an
+  item's default parameters cannot be said in a row's settings: the row keeps its old settings and
+  `agenda.planner.not_projected` (`defaults_not_projected`) is logged once. The series files no longer follow the
+  program (no sync).
+- **Every series command is applied straight to the series files**, a batch of several in one op included: a
+  meeting date's facts (`skip`, `unskip`, `move`, `setNote`, `setPresence`, `changeItem`, and a date's own
+  changes), the series' structure (`addItem`, `removeItem`, `changeItem`, `renameItem`, `moveItem`, `setDefaults`,
+  `addSection`, `removeSection`, `renameSection`, `addStanding`, `removeStanding`) and the meeting day
+  (`changeRecurrence {rule: {frequency, day}, since}`, undone by `restoreRecurrence`). Nothing is translated for
+  the program.
+- **The meeting day** is a `changeRecurrence`. While the program shape is what the planner reads, a new day may
+  start no later than the next meeting: a change with a meeting still to come on the old day before `since`
+  answers 409 `meeting_day_not_yet` (naming that date in `errors[0]`); `since` must be after today
+  (`recurrence_since_not_future`). After the change the open lists of dates no longer meetings are set aside in
+  `plans/_rescheduled/`. Unlike `PUT /calendar`, nothing planned for later dates moves with the day.
+- **Refused.** The planner's program bodies (`POST …/commands` without `aggregate`), the undo of a program op (an
+  edit made before the switch: "can no longer be undone: change it back by hand") and `PUT /:seriesId/calendar`
+  answer 409 `planner_series`.
+- **The switch and its rollback.** `POST /api/v1/admin/content/agendas/settings/planner` with `{"planner":
+  "series"|"program"}` (a parent or a sysadmin). To `series`: only under `materializer: series` and `held_reads:
+  closed` (else 409 `materializer_legacy` / `held_reads_legacy`), after a last sync of every active series from
+  its program (a failure leaves the setting as it was, 409 `sync_failed`). To `program`: each series folder is
+  backed up (`_backups/pre-rollback-<date>/`) and the program the series files say is written as the program, one
+  revision on (`agenda.planner.program_rebuilt`); the sync then runs again after every program write. Both write
+  the setting (archived, `agenda.settings.set`) and rewrite every list at once.
+- **The cutover step** `2026-12-30-planner-series` sets `planner: series` once the series reads are on and every
+  program series' files say what its program says (it waits, `pending`, while one is behind). It is not registered
+  until the planner sends series commands.
+
 ## Written lists
 
 The writer (`server/application/OccurrenceWriter.mjs`) keeps `plans/occ-<date>.yml` for the current meeting and
@@ -743,7 +782,10 @@ Server events reach the log store. Editor events carry `seriesId`, op ids, dates
 | `agenda.held.lists_rewritten` | info | Under `held_reads: closed`, a close pass closed dates and the open lists were written again. |
 | `agenda.held.lists_rewrite_failed` | warn | That rewrite failed; it is tried again on the next pass. The close itself succeeded. |
 | `agenda.held.closed_unreadable` | warn | Under `held_reads: closed`, a date file could not be read and was left out of the held state; once per file. |
-| `agenda.settings.set` | info | An agenda setting (`materializer`, `held_reads`) was changed by an admin action; key, value, actor. |
+| `agenda.settings.set` | info | An agenda setting (`materializer`, `held_reads`, `planner`) was changed by an admin action; key, value, actor. |
+| `agenda.planner.not_projected` | warn | Under `planner: series`, something the series says that the program shape cannot hold (`defaults_not_projected`, `rule_not_projected`); once per distinct case per process. |
+| `agenda.planner.program_rebuilt` | warn | The planner rollback wrote the program the series files say; revision, backup name, actor. |
+| `agenda.occurrence.rescheduled` | info | Under `planner: series`, after a change of meeting day, an open list of a date no longer a meeting was set aside. |
 | `agenda.held.compare_failed` | warn | The closed dates could not be read for the comparison. |
 | `agenda.screen.keep_request_failed` | warn | Asking the job for a pass failed; the screen still got its fallback. |
 | `menu.pending_list.arrived` | info | (browser) A screen on a fallback got its current list; retry count. |

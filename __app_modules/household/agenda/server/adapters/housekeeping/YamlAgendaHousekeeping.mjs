@@ -504,7 +504,7 @@ export class YamlAgendaHousekeeping {
 
   /**
    * The series repository, for one household, for steps that only add series
-   * files: `exists(seriesId)`, and `create(series)`, which writes a series that
+   * files: `exists(seriesId)`, `get(seriesId)` (a strict read), and `create(series)`, which writes a series that
    * has no file yet (a file already there refuses it as stale, so nothing is
    * ever overwritten) and records it as written.
    */
@@ -512,6 +512,7 @@ export class YamlAgendaHousekeeping {
     const repository = this.seriesModel;
     return {
       exists: (seriesId) => repository.exists({ householdId, seriesId }),
+      get: (seriesId) => repository.get({ householdId, seriesId }),
       create: async (series) => {
         await repository.save({ householdId, series, expectedVersion: 0 });
         const rel = `${series.id}${LIST_FILE}`;

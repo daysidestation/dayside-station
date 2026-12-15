@@ -25,6 +25,15 @@
  * Its answer says `planned_in: 'program'`; its undo (with no `op_id` in the
  * body) is the program's, as the op `<opId>:undo`. A change of the meeting day
  * is refused `meeting_day_in_planner` (it has its own route).
+ *
+ * The planner on the series (Phase 10, `planner: series`): every series
+ * command is applied straight to the series files, a batch of several
+ * included: the series' structure (items, sections, standing people,
+ * defaults), a meeting date's facts, and the meeting day (`changeRecurrence`,
+ * `restoreRecurrence`; `checkRecurrence` refuses a change the program-shaped
+ * readers cannot show yet). Nothing is translated for the program, which is no
+ * longer written: the planner's own program bodies, their undo and
+ * `PUT /calendar` answer 409 `planner_series`.
  */
 import { bodyFields, handler, httpError, installed, viewerFor } from '#api/utils/participantHttp.mjs';
 
@@ -34,7 +43,7 @@ const MAX_COMMANDS = 200;
 const BASES = ['template', 'empty'];
 // Refusals that mean "something changed or is taken", not "the request is malformed".
 const SETTING_ROLES = new Set(['sysadmin', 'parent']);
-const CONFLICT = new Set(['date_taken', 'occurrence_closed', 'undo_conflict', 'stale_version', 'already_undone', 'undo_of_undo', 'op_failed', 'undo_incomplete', 'section_not_empty', 'materializer_legacy', 'held_reads_legacy', 'planned_in_program', 'sync_failed', 'program_refused', 'meeting_day_in_planner']);
+const CONFLICT = new Set(['date_taken', 'occurrence_closed', 'undo_conflict', 'stale_version', 'already_undone', 'undo_of_undo', 'op_failed', 'undo_incomplete', 'section_not_empty', 'materializer_legacy', 'held_reads_legacy', 'planned_in_program', 'sync_failed', 'program_refused', 'meeting_day_in_planner', 'planner_series', 'meeting_day_not_yet', 'recurrence_since_not_future']);
 
 /** The materializer in force: `series` only when the flag says so exactly. */
 export function materializerOf(config) {
@@ -76,12 +85,13 @@ export function installSeriesCommandRoutes({ router, householdId, commands, logg
       });
     }
   });
-  const whenSeries = (fn) => (req, res, next) => (active() ? route(fn)(req, res) : next());
+  // Phase 10: the series is the planner's source, and every series command is its own.
+  const onSeries = () => active() && typeof commands.planner === 'function' && commands.planner() === 'series';
   // The planner's own commands (no `aggregate`) still go to the program, under either flag.
   const seriesShaped = (body) => Array.isArray(body?.commands) && body.commands.length > 0
     && body.commands.every((command) => typeof command?.aggregate === 'string');
   // At the cutover the program still plans the series; only what a date alone has is changed here.
-  const accepted = async (command, scope) => typeof commands?.accepts !== 'function' || commands.accepts(command, scope);
+  const accepted = async (command, scope) => onSeries() || typeof commands?.accepts !== 'function' || commands.accepts(command, scope);
   const refuseUnaccepted = async (list, scope) => {
     for (const command of list) {
       if (!await accepted(command, scope)) {
@@ -98,6 +108,13 @@ export function installSeriesCommandRoutes({ router, householdId, commands, logg
     const body = bodyFields(req.body ?? {}, ['op_id', 'commands']);
     const list = commandsOf(body.commands);
     const opId = opIdOf(body.op_id);
+    if (onSeries()) {
+      if (typeof commands.checkRecurrence === 'function') await commands.checkRecurrence(list, scope);
+      const result = await use.apply.execute({ ...scope, opId, commands: list });
+      await changed(scope);
+      res.json(answer(result));
+      return;
+    }
     const planned = commands.plannedInProgram;
     if (planned && list.length === 1 && !await accepted(list[0], scope)) {
       const device = req.get('X-Dayside-Client') || null;
@@ -124,7 +141,7 @@ export function installSeriesCommandRoutes({ router, householdId, commands, logg
     // A command the program planned for the series route (no op id of its own in the body): the program's undo.
     let planned = false;
     try {
-      planned = active() && Boolean(commands.plannedInProgram) && req.body?.op_id === undefined
+      planned = !onSeries() && active() && Boolean(commands.plannedInProgram) && req.body?.op_id === undefined
         && await commands.plannedInProgram.knows({ householdId, seriesId: req.params.seriesId, opId: req.params.opId });
     } catch (error) {
       return next(error);
@@ -167,6 +184,18 @@ export function installSeriesCommandRoutes({ router, householdId, commands, logg
       throw httpError('invalid_request', 'Invalid held reads', [{ field: 'held_reads', message: 'closed or legacy' }]);
     }
     res.json(await commands.switchHeldReads.execute({ householdId, to: body.held_reads, actor: viewer.participant_id ?? null }));
+  }));
+
+  // What the planner plans (Phase 10: the series files, or the program), and its rollback, as an admin action.
+  router.post('/settings/planner', route(async ({ req, res, viewer }) => {
+    if (typeof commands?.switchPlanner?.execute !== 'function') throw httpError('not_found', 'Not available');
+    const roles = [...(req.roles || []), ...(req.user?.roles || [])].map(String);
+    if (!roles.some((role) => SETTING_ROLES.has(role))) throw httpError('authorization_denied', 'A parent or a sysadmin may change this');
+    const body = bodyFields(req.body ?? {}, ['planner']);
+    if (!['series', 'program'].includes(body.planner)) {
+      throw httpError('invalid_request', 'Invalid planner', [{ field: 'planner', message: 'series or program' }]);
+    }
+    res.json(await commands.switchPlanner.execute({ householdId, to: body.planner, actor: viewer.participant_id ?? null }));
   }));
 
   router.post('/:seriesId/occurrences', route(async ({ req, res, scope, use }) => {

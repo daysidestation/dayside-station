@@ -41,6 +41,7 @@ import materializerSeries from './adapters/housekeeping/steps/2026-12-16-materia
 import removeRuntimeLaunchLedgers from './adapters/housekeeping/steps/2026-12-22-remove-runtime-launch-ledgers.mjs';
 import reconcileAgain from './adapters/housekeeping/steps/2026-12-23-reconcile-lapsed-legacy-held-again.mjs';
 import heldReadsClosed from './adapters/housekeeping/steps/2026-12-23-held-reads-closed.mjs';
+import plannerSeries from './adapters/housekeeping/steps/2026-12-30-planner-series.mjs';
 import { YamlAgendaSettings } from './adapters/yaml/YamlAgendaSettings.mjs';
 import { YamlSeriesRepository } from './adapters/yaml/YamlSeriesRepository.mjs';
 import { resolveParticipants } from './application/resolveParticipants.mjs';
@@ -411,6 +412,76 @@ describe.skipIf(!SNAPSHOT)('Friday launch rehearsal on a snapshot', () => {
       }
     });
     if (process.env.AGENDA_REHEARSAL_REPORT) writeFileSync(process.env.AGENDA_REHEARSAL_REPORT, JSON.stringify({ differences }, null, 1));
+  });
+
+  it('the planner on the series (Phase 10): the cutover step, then the table and the lists as before, and back by the rollback', async () => {
+    // A fresh copy: the tests above launched and closed the coming meeting on theirs.
+    household = path.join(dir, 'planner', 'household');
+    cpSync(path.join(SNAPSHOT, 'household'), household, { recursive: true });
+    const ids = { householdId, seriesId: SERIES };
+    const settings = readYaml(path.join(household, 'agendas', 'config.yml')) ?? {};
+    if (settings.materializer !== 'series' || settings.held_reads !== 'closed') return;
+    const coming = (await compose(() => new Date()).runtime.program.service.currentMeeting(ids)).current.date;
+    const clock = () => wallClock(addDays(coming, -2), 12, timezone);
+    const lines = [];
+    const recording = { info: (event, data) => lines.push({ event, data }), warn: (event, data) => lines.push({ event, data }), error: (event, data) => lines.push({ event, data }), debug() {} };
+    const seriesDir = path.join(household, 'agendas', 'series', SERIES);
+    const plans = path.join(seriesDir, 'plans');
+    const lists = () => readdirSync(plans).filter((name) => name.endsWith('.yml')).sort().map((name) => [name, readFileSync(path.join(plans, name), 'utf8')]);
+    const programBytes = () => readFileSync(path.join(seriesDir, 'program.yml'), 'utf8');
+    // Tokens aside (the program's revision, the series ETag, the program itself, which is compared on its own).
+    const withoutTokens = (table) => {
+      const { revision, program, series: { etag, ...series }, ...rest } = table;
+      return { ...rest, series };
+    };
+
+    const stored = readYaml(path.join(household, 'agendas', `${SERIES}.yml`));
+    const liveParameters = ({ rowId }) => {
+      const slug = stored.itemAliases?.[rowId] ?? rowId;
+      const defaults = stored.items.find((item) => item.id === slug)?.defaults;
+      return defaults ? { schemaVersion: defaults.schemaVersion, item: defaults.item, perParticipant: defaults.perParticipant } : null;
+    };
+    const before = compose(clock, recording).runtime;
+    await before.program.service.keepCurrent(ids);
+    const tableBefore = await before.program.service.table(ids);
+    const listsBefore = lists();
+    const programBefore = programBytes();
+
+    const steps = await new YamlAgendaHousekeeping({
+      pathForHousehold: () => household, steps: [plannerSeries], logger: recording,
+      occurrences: before.program.occurrences, seriesModel: new YamlSeriesRepository({ pathForHousehold: () => household }),
+      // The item types as live answers them: the copy's registry has no bindings, so each row's settings read as
+      // the parameters the live series file already holds for its item.
+      itemTypes: { legacyParameters: liveParameters },
+    }).runPending({ householdId });
+    expect(steps.ran.map((step) => step.outcome), JSON.stringify(lines.filter((line) => line.event === 'agenda.housekeeping.pending').map((line) => line.data))).toEqual(['done']);
+    expect(new YamlAgendaSettings({ pathForHousehold: () => household, logger: silent }).planner(householdId)).toBe('series');
+
+    const after = compose(clock, recording).runtime;
+    const tableAfter = await after.program.service.table(ids);
+    expect(withoutTokens(tableAfter)).toEqual(withoutTokens(tableBefore));
+    expect(tableAfter.program).toEqual(tableBefore.program);
+    await after.program.service.keepCurrent(ids);
+    await after.program.service.rewriteLists(ids);
+    expect(lists()).toEqual(listsBefore);
+    expect(programBytes()).toBe(programBefore);
+
+    // The rollback, as the admin action: the program rebuilt from the series files says what it said.
+    const app = express();
+    app.use(express.json());
+    app.use((req, _res, next) => { req.user = { sub: 'rehearsal-host', roles: ['parent'] }; next(); });
+    app.use('/agendas', after.adminRouter);
+    const back = await request(app).post('/agendas/settings/planner').send({ planner: 'program' });
+    expect(back.status, JSON.stringify(back.body)).toBe(200);
+    const rebuilt = readYaml(path.join(seriesDir, 'program.yml'));
+    expect({ ...rebuilt, revision: 0 }).toEqual({ ...yaml.load(programBefore), revision: 0 });
+    expect(lists()).toEqual(listsBefore);
+
+    const bad = lines.filter((line) => ['agenda.occurrence.diff', 'agenda.held.diff', 'agenda.series.sync_failed', 'agenda.occurrence.series_read_failed', 'agenda.occurrence.write_failed'].includes(line.event));
+    expect(bad.map((line) => ({ event: line.event, ...line.data }))).toEqual([]);
+    if (process.env.AGENDA_REHEARSAL_REPORT) {
+      writeFileSync(`${process.env.AGENDA_REHEARSAL_REPORT}.planner.json`, JSON.stringify({ notProjected: lines.filter((line) => line.event === 'agenda.planner.not_projected').map((line) => line.data) }, null, 1));
+    }
   });
 
   it('bonus meetings (Phase 9): added at the route on a fresh copy, each with its own list; the TV and the planner read them', async () => {
