@@ -80,4 +80,17 @@ public class LevelShapeTest {
         assertEquals(1.5f, LevelShape.artRatio(LevelShape.Shape.POSTERS), 0f);
         assertEquals(1f, LevelShape.artRatio(LevelShape.Shape.COVERS), 0f);
     }
+
+    @org.junit.Test public void namesWithoutPicturesAreTextNotEmptyPosters() throws Exception {
+        java.util.List<org.json.JSONObject> genres = new java.util.ArrayList<>();
+        java.util.List<String> kinds = new java.util.ArrayList<>();
+        for (String g : new String[] { "Action", "Adventure", "Animation", "Biography" }) {
+            genres.add(new org.json.JSONObject().put("id", "c:plex:library/sections/6/all?genre=" + g).put("title", g)
+                    .put("artShape", "tall").put("kind", "library-movies").put("browsable", true));
+            kinds.add("library-movies");
+        }
+        org.junit.Assert.assertEquals(LevelShape.Shape.TEXT, LevelShape.of(genres, kinds));
+        for (org.json.JSONObject g : genres) g.put("artUrl", "/art/" + g.optString("title") + ".jpg");
+        org.junit.Assert.assertEquals("with their pictures they are posters", LevelShape.Shape.POSTERS, LevelShape.of(genres, kinds));
+    }
 }

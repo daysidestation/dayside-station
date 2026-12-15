@@ -44,8 +44,9 @@ final class LevelShape {
             content++;
             String vk = r.optBoolean("video") ? r.optString("kind", "") : "";
             if ("movie".equals(vk) || "show".equals(vk) || "season".equals(vk)) video++;
-            if ("tall".equals(r.optString("artShape"))) tall++;
             String url = r.optString("artUrl", "");
+            // A tall row with no picture (a genre, a decade) is a name: it never makes the level a wall of empty posters.
+            if ("tall".equals(r.optString("artShape")) && !url.isEmpty()) tall++;
             if (!url.isEmpty()) { art++; pictures.add(url); }
             String k = i < rowKinds.size() ? MediaKind.normal(rowKinds.get(i)) : "";
             if ("author".equals(k) || "speaker".equals(k)) people++;

@@ -1010,8 +1010,18 @@ public final class BrowseActivity extends Activity {
             statusSlot.addView(status);
         } else {
             fillHeader();
-            status.setMinHeight(dp(20));
             column.addView(status);
+            if (MODE_LIBRARY.equals(mode)) {
+                // The Library's first heading sits right under the bar: the words take room only while there are some.
+                status.setVisibility(View.GONE);
+                status.addTextChangedListener(new TextWatcher() {
+                    @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+                    @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+                    @Override public void afterTextChanged(Editable e) { status.setVisibility(e.length() == 0 ? View.GONE : View.VISIBLE); }
+                });
+            } else {
+                status.setMinHeight(dp(20));
+            }
         }
         // A page of numbered parts is one column of compact lines; any other list takes the
         // columns that fit. Flat items reach into the page margin by their own padding, so their
@@ -2523,8 +2533,8 @@ public final class BrowseActivity extends Activity {
     private void fillHeader() {
         headerBox.removeAllViews();
         headerBox.setPadding(0, dp(8), 0, dp(4));
-        // The Library has no header line (phone 395): its group headings say what it holds.
-        if (MODE_LIBRARY.equals(mode)) return;
+        // The Library has no header line (phone 395): its group headings say what it holds, and nothing over them.
+        if (MODE_LIBRARY.equals(mode)) { headerBox.setPadding(0, 0, 0, 0); return; }
         if (!detail()) {
             // A level with nothing over its rows reserves nothing either.
             if (headerBox.getChildCount() == 0) headerBox.setPadding(0, 0, 0, 0);
