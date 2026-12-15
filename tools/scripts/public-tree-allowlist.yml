@@ -77,11 +77,6 @@ keep:
   - __docs/assets/integrations/withings.png
   - __docs/assets/integrations/youtube.png
   - __docs/assets/integrations/zigbee2mqtt.png
-  # Brand deliverables written by __docs/assets/branding/construction/*.py. Temporary:
-  # they are regenerable, so they should stop being tracked (or be built in CI) later.
-  - __docs/assets/branding/social/*.png
-  - __docs/assets/branding/android/res/**
-  - __docs/assets/_archive/branding-wip/*.png
 
 # Text >= 100 KB that legitimately stays: lockfiles, one authored GUI source, and
 # hand-written source/docs that are simply large (found by scanning HEAD; adding
@@ -101,8 +96,6 @@ largeText:
   - __docs/reference/school/print-documents.md
   # Grown past 100 KB (2026-11-20) when the sheet music admin section landed.
   - __docs/reference/piano/sheet-music-player.md
-  # Temporary: a generated page (build with construction/html.py), to be untracked later.
-  - __docs/assets/branding/logo-construction.html
   # Engagement-audit calibration sittings (anonymised: labels, relative note times only).
   - __app_modules/learning/piano/portable/practice/__fixtures__/audit-sittings.json
   - __app_modules/learning/piano/browser/PianoKiosk/modes/Exercises/ExerciseRun.component.test.jsx

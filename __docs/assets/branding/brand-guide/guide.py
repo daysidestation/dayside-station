@@ -5,6 +5,9 @@ Before running, build the assets it references:
   python3 construction/build.py D
   python3 construction/social.py
   python3 construction/android.py
+  python3 construction/html.py        (logo-construction.html)
+The PNGs, logo-construction.html, this guide's PDF and the bumper MP4 are build outputs:
+gitignored, never committed.
   python construction/wordmark.py     (needs fonttools and uharfbuzz; reads Gabarito from this folder)
 Body text is Roboto. Download it and point ROBOTO_FONT at the file (default /tmp/sun/fonts/Roboto.ttf):
   https://github.com/google/fonts/raw/main/ofl/roboto/Roboto%5Bwdth,wght%5D.ttf
