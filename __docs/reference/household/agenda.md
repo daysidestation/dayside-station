@@ -415,17 +415,22 @@ its undo is the op `<opId>:undo`. After every op the open lists are written agai
   `addSection`, `removeSection`, `renameSection`, `addStanding`, `removeStanding`) and the meeting day
   (`changeRecurrence {rule: {frequency, day}, since}`, undone by `restoreRecurrence`). Nothing is translated for
   the program.
-- **The meeting day** is a `changeRecurrence`. While the program shape is what the planner reads, a new day may
-  start no later than the next meeting: a change with a meeting still to come on the old day before `since`
-  answers 409 `meeting_day_not_yet` (naming that date in `errors[0]`); `since` must be after today
-  (`recurrence_since_not_future`). `since` is the first new-day date as the portable `meetingDayChange` computes
-  it. The later dates' facts move with the day, as `PUT /calendar` moves them, in the same op (so one undo puts
-  them back): each old-day date file from the first moving meeting on writes its skip, move, title, note, start,
-  presence, item changes and own items to its new date, and a date no longer a meeting has them cleared and is
-  skipped; each item's dates (span, one-date `on`/`off`, `off_from`) move as a row's do. A new date with plans of
-  its own is refused 409 `date_conflict`. Once the day has changed, an `unskip` of an old-day date before `since`,
-  or an undo whose inverses would unskip one, answers 409 `meeting_day_not_yet`. After the change the open lists
-  of dates no longer meetings are set aside in `plans/_rescheduled/`.
+- **The meeting day** is a `changeRecurrence {rule: {frequency, day}, since}`, `since` being the first new-day date
+  as the portable `meetingDayChange` computes it (its `first`). The meetings that move are the legacy ones: from
+  the first old-day meeting after the open floor (today, or the day after the last closed meeting), each by the
+  same shift. They move in the same op, so one undo puts everything back: each moving old-day date is first
+  cleared of its facts and skipped (one before `since` is still the old rule's meeting; one after it would still
+  be shown as a stored date on a superseded day), then the day changes, then each one's skip, move, title, note,
+  start, presence, item changes and own items are written to its new date; each item's dates (span, one-date
+  `on`/`off`, `off_from`) move as a row's do. A new date with another meeting stored on it, a bonus included,
+  answers 409 `date_conflict`; one holding only a skip (what an earlier change left) is free, so a day changed and
+  changed back returns its facts. An old-day meeting still to come before the moving ones (a `since` later than
+  `first`) answers 409 `meeting_day_not_yet`, naming it; `since` must be after today
+  (`recurrence_since_not_future`). Once the day has changed, an `unskip` of an old-day date before `since`, or an
+  undo whose inverses would unskip one, answers 409 `meeting_day_not_yet`. A retried op replays without being
+  checked or carried again. A stored date put back to its default is removed, so an undo leaves no planned date
+  files behind (versions still advance). After the change the open lists of dates no longer meetings are set
+  aside in `plans/_rescheduled/`.
 - **Refused.** The planner's program bodies (`POST …/commands` without `aggregate`), the undo of a program op (an
   edit made before the switch: "can no longer be undone: change it back by hand") and `PUT /:seriesId/calendar`
   answer 409 `planner_series`.
@@ -439,7 +444,9 @@ its undo is the op `<opId>:undo`. After every op the open lists are written agai
   revision on (`agenda.planner.program_rebuilt`); the sync then runs again after every program write. Both ways,
   before anything else is written, each active series' file and date folder are archived and verified under
   `agendas/_archive/planner-<stamp>/` (`agenda.planner.series_archived`); an archive that fails leaves the setting as
-  it was. Both write the setting (archived, `agenda.settings.set`) and rewrite every list at once.
+  it was. An item with no dates at all (`on: []`) is written to the program as such, but the program's sync does
+  not list a row with no dates, so after a rollback that item leaves the series files (it is in the archive).
+  Both write the setting (archived, `agenda.settings.set`) and rewrite every list at once.
 - **The cutover step** `2026-12-30-planner-series` sets `planner: series` once the series reads are on and every
   program series' files say what its program says (it waits, `pending`, while one is behind). It is not registered
   until the planner sends series commands.

@@ -66,6 +66,7 @@ let readProgram;
 let programBytes;
 let seriesModel;
 let uiReady;
+let checks;
 const listFile = (date) => path.join(home, 'agendas', 'series', 'series-a', 'plans', writtenListFile(date));
 const config = () => readTextFromPath(path.join(home, 'agendas', 'config.yml'));
 const now = new Date('2030-01-03T12:00:00Z');
@@ -98,6 +99,7 @@ beforeEach(async () => {
   const syncState = new SeriesSyncState();
   logs = [];
   uiReady = true;
+  checks = 0;
   const sync = new SyncSeriesFromProgram({ store: raw, series: seriesModel, occurrences, serialization, state: syncState, logger: quiet });
   const seriesColumns = new SeriesColumns({ series: seriesModel, occurrences, materializer, syncState, logger: quiet });
   const heldState = new HeldStateReader({ store, repository: occurrences, heldReads, logger: quiet });
@@ -127,7 +129,7 @@ beforeEach(async () => {
       accepts: dateOwnCommandCheck({ series: seriesModel, occurrences, bonusMeetings: () => service.bonusMeetings() }),
       bonusMeetings: () => service.bonusMeetings(),
       changed: (scope) => service.rewriteLists(scope),
-      checkRecurrence: meetingDayCheck({ series: seriesModel, occurrences, clock }),
+      checkRecurrence: (list, scope) => { checks += 1; return meetingDayCheck({ series: seriesModel, occurrences, clock })(list, scope); },
       carryMeetingDay: meetingDayCarry({ series: seriesModel, occurrences, clock }),
       inverseOf: (opId) => journal.inverseOf(opId),
       plannerUiReady: () => uiReady,
@@ -213,9 +215,9 @@ describe('the planner on the series, at the route', () => {
     expect(day.body.code).toBe('planner_series');
   });
 
-  it('a new meeting day is a series command: refused while a meeting is still to come on the old day, then taken', async () => {
+  it('a new meeting day is a series command: refused while a meeting is still to come on the old day before the moving ones, then taken', async () => {
     await toSeries();
-    const early = await post('/series-a/commands', { op_id: 'd-1', commands: [command('series', 'changeRecurrence', { rule: { frequency: 'weekly', day: 'tuesday' }, since: '2030-01-08' })] });
+    const early = await post('/series-a/commands', { op_id: 'd-1', commands: [command('series', 'changeRecurrence', { rule: { frequency: 'weekly', day: 'tuesday' }, since: '2030-01-15' })] });
     expect(early.status).toBe(409);
     expect(early.body).toMatchObject({ code: 'meeting_day_not_yet', errors: [{ field: 'since' }] });
     const taken = await post('/series-a/commands', { op_id: 'd-2', commands: [command('series', 'changeRecurrence', { rule: { frequency: 'weekly', day: 'saturday' }, since: '2030-01-05' })] });
@@ -275,6 +277,7 @@ describe('the planner on the series, at the route', () => {
       ],
     });
     expect(facts.status).toBe(200);
+    const filesBefore = readdirSync(path.join(home, 'agendas', 'series-a')).sort();
     const change = meetingDayChange({ now, calendar: series.calendar, meetingDay: 'saturday' });
     expect(change).toMatchObject({ from: '2030-01-06', first: '2030-01-05', shift: -1 });
     const moved = await post('/series-a/commands', { op_id: 'f-2', commands: [command('series', 'changeRecurrence', { rule: { frequency: 'weekly', day: 'saturday' }, since: change.first })] });
@@ -297,6 +300,8 @@ describe('the planner on the series, at the route', () => {
     expect((await on('2030-01-13')).status).toBe('planned');
     expect((await on('2030-01-20')).note).toBe('Bring snacks');
     expect((await on('2030-01-12')).itemChanges ?? null).toBe(null);
+    // No planned date file is left on the new day.
+    expect(readdirSync(path.join(home, 'agendas', 'series-a')).sort()).toEqual(filesBefore);
     expect((await seriesModel.get(ids)).toPlain().items.find((item) => item.id === 'item-a').availability.off).toEqual(['2030-01-20']);
   });
 
@@ -313,6 +318,88 @@ describe('the planner on the series, at the route', () => {
     const undo = await post('/series-a/commands/s-1/undo', {});
     expect(undo.status).toBe(409);
     expect(undo.body.code).toBe('meeting_day_not_yet');
+  });
+
+  const dateFiles = () => readdirSync(path.join(home, 'agendas', 'series-a')).filter((name) => name.endsWith('.yml')).sort();
+  const plainOn = async (date) => (await readOccurrence(date)).toPlain();
+  const dayTo = (opId, day, since) => post('/series-a/commands', { op_id: opId, commands: [command('series', 'changeRecurrence', { rule: { frequency: 'weekly', day }, since })] });
+
+  it('a later meeting moved off its day moves with the new day, and the undo puts it back', async () => {
+    await toSeries();
+    expect((await post('/series-a/commands', { op_id: 'm-1', commands: [command('series-a/2030-01-20', 'move', { to: '2030-01-21' }), command('series-a/2030-01-20', 'setNote', { value: 'Monday' })] })).status).toBe(200);
+    const { first } = meetingDayChange({ now, calendar: series.calendar, meetingDay: 'saturday' });
+    const moved = await dayTo('m-2', 'saturday', first);
+    expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+    expect(await plainOn('2030-01-19')).toMatchObject({ movedTo: '2030-01-21', note: 'Monday', status: 'planned' });
+    const undo = await post('/series-a/commands/m-2/undo', {});
+    expect(undo.status, JSON.stringify(undo.body)).toBe(200);
+    expect(await plainOn('2030-01-20')).toMatchObject({ movedTo: '2030-01-21', note: 'Monday', status: 'planned' });
+  });
+
+  it('a meeting moved onto the new day: the change and its undo both go through, and the undo leaves no date files behind', async () => {
+    await toSeries();
+    expect((await post('/series-a/commands', { op_id: 'n-1', commands: [command('series-a/2030-01-20', 'move', { to: '2030-01-19' })] })).status).toBe(200);
+    const files = dateFiles();
+    const before = await plainOn('2030-01-20');
+    const { first } = meetingDayChange({ now, calendar: series.calendar, meetingDay: 'saturday' });
+    expect((await dayTo('n-2', 'saturday', first)).status).toBe(200);
+    expect((await plainOn('2030-01-19')).movedTo).toBeUndefined();
+    const undo = await post('/series-a/commands/n-2/undo', {});
+    expect(undo.status, JSON.stringify(undo.body)).toBe(200);
+    expect(await plainOn('2030-01-20')).toEqual(before);
+    expect(dateFiles()).toEqual(files);
+  });
+
+  it('a bonus on a new date is a conflict: the change is refused and the bonus untouched', async () => {
+    await toSeries();
+    expect((await post('/series-a/commands', { op_id: 'b-1', commands: [command('series', 'addBonus', { date: '2030-01-19' }), command('series-a/2030-01-20', 'setNote', { value: 'Sunday plans' })] })).status).toBe(200);
+    const files = dateFiles();
+    const bonus = readTextFromPath(path.join(home, 'agendas', 'series-a', files.find((name) => name.startsWith('20300119'))));
+    const { first } = meetingDayChange({ now, calendar: series.calendar, meetingDay: 'saturday' });
+    const refused = await dayTo('b-2', 'saturday', first);
+    expect(refused.status).toBe(409);
+    expect(refused.body.code).toBe('date_conflict');
+    expect(dateFiles()).toEqual(files);
+    expect(readTextFromPath(path.join(home, 'agendas', 'series-a', files.find((name) => name.startsWith('20300119'))))).toBe(bonus);
+  });
+
+  it('the day changed and changed back: the facts return to the old day, the skips the first change left are free', async () => {
+    await toSeries();
+    expect((await post('/series-a/commands', { op_id: 'w-1', commands: [command('series-a/2030-01-13', 'setNote', { value: 'Week two' }), command('series-a/2030-01-27', 'skip')] })).status).toBe(200);
+    const there = meetingDayChange({ now, calendar: series.calendar, meetingDay: 'wednesday' });
+    expect((await dayTo('w-2', 'wednesday', there.first)).status).toBe(200);
+    expect((await plainOn('2030-01-16')).note).toBe('Week two');
+    const back = meetingDayChange({ now, calendar: { ...series.calendar, meeting_day: 'wednesday' }, meetingDay: 'sunday' });
+    const returned = await dayTo('w-3', 'sunday', back.first);
+    expect(returned.status, JSON.stringify(returned.body)).toBe(200);
+    expect(await plainOn('2030-01-13')).toMatchObject({ note: 'Week two', status: 'planned' });
+    expect((await plainOn('2030-01-20')).status).toBe('planned');
+    expect((await plainOn('2030-01-27')).status).toBe('skipped');
+    expect(listTitles('2030-01-06')).toEqual(['Item A', 'Item B']);
+  });
+
+  it('either way round, `since` is the first new-day date meetingDayChange gives: a later day carries the next meeting forward', async () => {
+    await toSeries();
+    expect((await post('/series-a/commands', { op_id: 't-1', commands: [command('series-a/2030-01-06', 'setNote', { value: 'First' })] })).status).toBe(200);
+    const change = meetingDayChange({ now, calendar: series.calendar, meetingDay: 'tuesday' });
+    expect(change).toMatchObject({ from: '2030-01-06', first: '2030-01-08', shift: 2 });
+    const moved = await dayTo('t-2', 'tuesday', change.first);
+    expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+    expect(await plainOn('2030-01-08')).toMatchObject({ note: 'First', status: 'planned' });
+    expect(await plainOn('2030-01-06')).toMatchObject({ status: 'skipped' });
+    expect((await plainOn('2030-01-06')).note).toBeUndefined();
+    expect(listTitles('2030-01-08')).toEqual(['Item A', 'Item B']);
+  });
+
+  it('a retried meeting-day op replays without being checked again', async () => {
+    await toSeries();
+    const { first } = meetingDayChange({ now, calendar: series.calendar, meetingDay: 'saturday' });
+    expect((await dayTo('r-1', 'saturday', first)).status).toBe(200);
+    const seen = checks;
+    const again = await dayTo('r-1', 'saturday', first);
+    expect(again.status).toBe(200);
+    expect(again.body.replayed).toBe(true);
+    expect(checks).toBe(seen);
   });
 });
 

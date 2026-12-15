@@ -10,25 +10,26 @@
  * is that first new-day date (as meetingDayChange computes it).
  *
  * The change is returned as one batch, so it is one op, journaled and undone
- * whole:
- *   1. the `changeRecurrence` itself;
- *   2. for each old-day date file with facts whose meeting moves: the facts
- *      written to the new date (skip, move, title, note, start, presence, each
- *      item's change, its own items); and, when the old date is no longer a
- *      meeting, its facts cleared and the date skipped (a stored date on a
- *      superseded rule's day would still be shown, S7);
- *   3. each series item's dates (span, one-date on and off, off from) moved
+ * whole, in this order:
+ *   1. each moving old-day meeting cleared of its facts and skipped (a stored
+ *      date on a superseded rule's day would still be shown, S7; one before
+ *      `since` is still the old rule's meeting);
+ *   2. the `changeRecurrence` itself;
+ *   3. each one's facts written to its new date (skip, move, title, note,
+ *      start, presence, each item's change, its own items);
+ *   4. each series item's dates (span, one-date on and off, off from) moved
  *      as moveProgramDates moves a row's.
- * A new date that already has facts of its own is refused (`date_conflict`).
+ * A new date with another meeting stored on it (a bonus included) is refused
+ * (`date_conflict`); one holding only a skip (what an earlier carry left) is
+ * free and taken.
  *
  * `(commands, {householdId, seriesId}) → Promise<commands>`.
  */
 import { LocalDate } from '../domain/value-objects/LocalDate.mjs';
 import { availabilityOf } from '../domain/services/programToSeries.mjs';
 import { moveProgramDates } from '../../portable/meetingDay.mjs';
-import { rolloverDate } from '../../portable/occurrences.mjs';
+import { WEEKDAYS, rolloverDate } from '../../portable/occurrences.mjs';
 
-const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const WEEK = 7;
 
 const parseDay = (date) => new Date(`${date}T12:00:00Z`);
@@ -44,13 +45,6 @@ const daysBetween = (from, to) => Math.round((parseDay(to) - parseDay(from)) / 8
 const conflict = (date) => Object.assign(new Error(`The meeting on ${date} already has plans of its own`), {
   code: 'date_conflict', field: 'since', value: date,
 });
-
-/** The rule in force on `date` (the last whose since is on or before it). */
-function ruleOn(rules, date) {
-  let found = null;
-  for (const rule of rules) if (!rule.since || rule.since <= date) found = rule;
-  return found;
-}
 
 /** A moved meeting's own move, as moveOccurrences keeps it: dropped on the new date, kept within a week of it, else shifted. */
 function movedTo(target, movedFrom, shift) {
@@ -102,53 +96,86 @@ const rowOf = (availability = {}) => ({
   ...(availability.offFrom ? { off_from: availability.offFrom } : {}),
 });
 
+/**
+ * What a change to `newDay` from `since` moves: `{oldDay, shift, moveFrom}`, or
+ * null when nothing moves. The old day is the last rule's (the day the series
+ * meets on from now on); `shift` the legacy one, from the open floor (today,
+ * or the day after the last closed meeting): the first old-day meeting on or
+ * after it moves to the first new-day date. `moveFrom` is the first old-day
+ * meeting that moves: the one whose new date is `since`.
+ */
+export async function carryPlan({ recurrence, occurrences, householdId, seriesId, since, newDay, now }) {
+  if (!since || !WEEKDAYS.includes(newDay)) return null;
+  const oldDay = (recurrence.toPlain().rules ?? []).at(-1)?.day;
+  if (!oldDay || oldDay === newDay) return null;
+  const today = rolloverDate({ now, calendar: { timezone: recurrence.timezone, rollover: recurrence.rolloverTime } });
+  const closed = await occurrences.listClosed({ householdId, seriesId, invalid: [] });
+  const lastClosed = closed.filter((occurrence) => occurrence.origin !== 'extra').map((occurrence) => occurrence.id.date).sort().at(-1);
+  const afterClosed = lastClosed ? addDays(lastClosed, 1) : today;
+  const floor = afterClosed > today ? afterClosed : today;
+  const shift = daysBetween(onOrAfter(floor, oldDay), onOrAfter(floor, newDay));
+  return { oldDay, shift, moveFrom: addDays(since, -shift), today };
+}
+
+/** A date stored with nothing but a skip: what a carry leaves behind, free to take. */
+const emptySkip = (plain) => plain.status === 'skipped' && Object.keys(plain).every((key) => ['id', 'origin', 'status'].includes(key));
+
 export function meetingDayCarry({ series, occurrences, clock = () => new Date() }) {
   return async (commands, { householdId, seriesId }) => {
     const index = commands.findIndex((command) => command?.aggregate === 'series' && command.type === 'changeRecurrence');
     if (index < 0) return commands;
     const command = commands[index];
     const since = typeof command.since === 'string' ? command.since : null;
-    const newDay = command.rule?.day;
-    if (!since || !WEEKDAYS.includes(newDay)) return commands;
     const aggregate = await series.get({ householdId, seriesId });
     const recurrence = aggregate.recurrence;
-    const oldDay = ruleOn(recurrence.toPlain().rules ?? [], since)?.day;
-    if (!oldDay || oldDay === newDay) return commands;
-
-    const today = rolloverDate({ now: clock(), calendar: { timezone: recurrence.timezone, rollover: recurrence.rolloverTime } });
-    const closed = await occurrences.listClosed({ householdId, seriesId, invalid: [] });
-    const lastClosed = closed.filter((occurrence) => occurrence.origin !== 'extra').map((occurrence) => occurrence.id.date).sort().at(-1);
-    const afterClosed = lastClosed ? addDays(lastClosed, 1) : today;
-    const floor = afterClosed > today ? afterClosed : today;
-    const shift = daysBetween(onOrAfter(floor, oldDay), onOrAfter(floor, newDay));
-    // The first old-day meeting that moves: the one whose new date is `since`.
-    const moveFrom = addDays(since, -shift);
+    const plan = await carryPlan({ recurrence, occurrences, householdId, seriesId, since, newDay: command.rule?.day, now: clock() });
+    if (!plan) return commands;
+    const { oldDay, shift, moveFrom } = plan;
 
     const open = await occurrences.listOpen({ householdId, seriesId });
-    const byDate = new Map(open.filter((occurrence) => occurrence.origin !== 'extra' && !occurrence.id.sequence).map((occurrence) => [occurrence.id.date, occurrence]));
-    const carried = [];
-    for (const [date, occurrence] of [...byDate].sort(([a], [b]) => a.localeCompare(b))) {
-      if (date < moveFrom || weekdayOf(date) !== WEEKDAYS.indexOf(oldDay) || occurrence.isDefault()) continue;
+    const onDate = (date) => open.filter((occurrence) => occurrence.id.date === date);
+    const recurring = (date) => onDate(date).find((occurrence) => occurrence.origin !== 'extra' && !occurrence.id.sequence) ?? null;
+    // Every old-day meeting from `moveFrom` on: a stored date, or (before `since`) one the old rule still makes.
+    const sources = new Set(open.filter((occurrence) => occurrence.origin !== 'extra' && !occurrence.id.sequence).map((occurrence) => occurrence.id.date));
+    for (let date = moveFrom; date < since; date = addDays(date, WEEK)) if (recurrence.produces(LocalDate.parse(date))) sources.add(date);
+
+    const cleared = [];
+    const written = [];
+    for (const date of [...sources].sort()) {
+      if (date < moveFrom || weekdayOf(date) !== WEEKDAYS.indexOf(oldDay)) continue;
+      const stored = recurring(date);
+      const plain = stored ? stored.toPlain() : { id: `${seriesId}/${date}`, origin: 'recurring', status: 'planned' };
+      // A date past `since` with nothing stored, or only the skip an earlier carry left on a day the series no
+      // longer meets on, is no meeting after the change: nothing to do. (A skipped meeting of the day is carried.)
+      if (date >= since && (!stored || (emptySkip(plain) && !recurrence.produces(LocalDate.parse(date))))) continue;
       const target = addDays(date, shift);
-      const there = byDate.get(target);
-      if (there && !there.isDefault()) throw conflict(target);
-      const plain = occurrence.toPlain();
-      carried.push(...factsOnto(`${seriesId}/${target}`, plain, target, shift));
-      // A date still in force before `since` stays a meeting as it is.
-      if (date >= since) carried.push(...factsCleared(`${seriesId}/${date}`, plain, date));
+      // Any other meeting stored on the new date (a bonus included) is a conflict, unless it is a carry's empty skip.
+      for (const there of onDate(target)) {
+        const own = there.toPlain();
+        if (there.origin === 'extra' || there.id.sequence || !(there.isDefault() || emptySkip(own))) throw conflict(target);
+      }
+      const targetSkipped = recurring(target)?.status === 'skipped';
+      cleared.push(...factsCleared(`${seriesId}/${date}`, plain, date));
+      const onto = factsOnto(`${seriesId}/${target}`, plain, target, shift);
+      if (targetSkipped && plain.status !== 'skipped') onto.unshift({ aggregate: `${seriesId}/${target}`, type: 'unskip' });
+      written.push(...onto);
     }
 
     const items = aggregate.toPlain().items ?? [];
     const rows = Object.fromEntries(items.map((item) => [item.id, rowOf(item.availability)]));
     const moved = moveProgramDates({ people: [], rows, occurrences: {} }, { from: moveFrom, shift, oldDay }).program.rows;
+    const itemDates = [];
     for (const item of items) {
       const before = availabilityOf(rows[item.id]);
       const after = availabilityOf(moved[item.id]);
       if (JSON.stringify(before) !== JSON.stringify(after)) {
-        carried.push({ aggregate: 'series', type: 'changeItem', itemId: item.id, change: { availability: after } });
+        itemDates.push({ aggregate: 'series', type: 'changeItem', itemId: item.id, change: { availability: after } });
       }
     }
-    return [...commands.slice(0, index + 1), ...carried, ...commands.slice(index + 1)];
+    // The old dates are cleared while they are still meetings, then the day changes, then the new dates are
+    // written: no new date collides with an old one still holding it, and the undo (last first) restores the
+    // day before it puts anything back on an old date.
+    return [...commands.slice(0, index), ...cleared, command, ...written, ...itemDates, ...commands.slice(index + 1)];
   };
 }
 

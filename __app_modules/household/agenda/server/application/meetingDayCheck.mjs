@@ -3,11 +3,13 @@
  * (`changeRecurrence`), while the planner, the list writer and the hold still
  * read the program shape (until Phase 10's second PR). That shape knows one
  * meeting day and the date it starts (`since`): a meeting on the old day
- * still to come before `since` cannot be shown. So a new day may start no
- * later than the next meeting: a change made while one is still to come on
- * the old day is refused `meeting_day_not_yet`, naming that date, and can be
- * made once it has been held. A skipped meeting is no meeting. `since` must
- * also be after today (the recurrence refuses it otherwise).
+ * still to come before `since` cannot be shown. The meetings the change
+ * moves (from the first old-day meeting after the open floor, the legacy
+ * `from`, when `since` is the legacy `first`: meetingDayCarry) are carried and
+ * skipped on the old day; a later `since` leaves earlier old-day meetings in
+ * place, and a change made while one of those is still to come is refused
+ * `meeting_day_not_yet`, naming that date. A skipped meeting is no meeting.
+ * `since` must also be after today (the recurrence refuses it otherwise).
  *
  * The same holds once the day has changed: an `unskip` of an old-day date
  * still to come before the new day's `since` would put a meeting there again,
@@ -20,7 +22,7 @@
 import { OccurrenceId } from '../domain/ids.mjs';
 import { LocalDate } from '../domain/value-objects/LocalDate.mjs';
 import { rolloverDate } from '../../portable/occurrences.mjs';
-import { beforeNewDay } from './meetingDayCarry.mjs';
+import { beforeNewDay, carryPlan } from './meetingDayCarry.mjs';
 
 const SEARCH_DAYS = 400;
 
@@ -43,8 +45,11 @@ export function meetingDayCheck({ series, occurrences, clock = () => new Date() 
     for (const command of changes) {
       const since = typeof command.since === 'string' ? command.since : null;
       if (!since || since <= today) continue;
+      const plan = await carryPlan({ recurrence, occurrences, householdId, seriesId, since, newDay: command.rule?.day, now: clock() });
+      // The old-day meetings from `moveFrom` on move with the day; any before it must have been held or skipped.
+      const until = plan ? plan.moveFrom : since;
       let date = LocalDate.parse(today);
-      for (let step = 0; step < SEARCH_DAYS && date.toString() < since; step += 1, date = date.addDays(1)) {
+      for (let step = 0; step < SEARCH_DAYS && date.toString() < until; step += 1, date = date.addDays(1)) {
         if (!recurrence.produces(date.toString())) continue;
         const stored = await occurrences.get({ householdId, occurrenceId: OccurrenceId.of(seriesId, date.toString()) });
         if (stored.status === 'skipped' || stored.isClosed) continue;

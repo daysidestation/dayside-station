@@ -116,8 +116,10 @@ export function installSeriesCommandRoutes({ router, householdId, commands, logg
     const list = commandsOf(body.commands);
     const opId = opIdOf(body.op_id);
     if (onSeries()) {
-      if (typeof commands.checkRecurrence === 'function') await commands.checkRecurrence(list, scope);
-      const batch = typeof commands.carryMeetingDay === 'function' ? await commands.carryMeetingDay(list, scope) : list;
+      // A retried op replays as it was applied: nothing is checked or carried again.
+      const retried = typeof commands.knowsOp === 'function' && await commands.knowsOp(opId);
+      if (!retried && typeof commands.checkRecurrence === 'function') await commands.checkRecurrence(list, scope);
+      const batch = !retried && typeof commands.carryMeetingDay === 'function' ? await commands.carryMeetingDay(list, scope) : list;
       const result = await use.apply.execute({ ...scope, opId, commands: batch });
       await changed(scope);
       res.json(answer(result));
