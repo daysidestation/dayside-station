@@ -1234,6 +1234,19 @@ public class MediaServiceCapabilityTest {
         assertFalse("the old rows are not asked", api.calls.contains("audioLibraries"));
     }
 
+    /** The A–Z rail's seek (2026-12-15): the first title at or after a letter, read a title at a time from the shelf route. */
+    @Test public void aSeekFindsALettersPlaceOnAShelf() throws Exception {
+        String[] titles = { "2014 The Second Machine Age", "A. C. Crispin", "The Birds", "Jim Keith", "Tolkien" };
+        for (int i = 0; i < titles.length; i++) {
+            api.responses.put("libraryShelf audiobooks 1 " + i, "{\"total\":5,\"items\":[{\"id\":\"plex:" + i + "\",\"title\":\"" + titles[i] + "\"}]}");
+        }
+        JSONObject j = cap.call(new JSONObject().put("op", "seek").put("parent", "c:shelf:audiobooks").put("prefix", "j")).body;
+        assertEquals(3, j.getInt("skip"));
+        assertEquals(5, j.getInt("total"));
+        assertEquals(2, cap.call(new JSONObject().put("op", "seek").put("parent", "c:shelf:audiobooks").put("prefix", "b")).body.getInt("skip"));
+        assertEquals(400, cap.call(new JSONObject().put("op", "seek").put("parent", "p:plex:1|plex:2").put("prefix", "b")).status);
+    }
+
     @Test public void aHomeWithoutTheShelvesRouteGetsTheOldRows() throws Exception {
         videoLibraries();
         // No "librarySurface phone" answer: the fake answers 404, as an older home does.

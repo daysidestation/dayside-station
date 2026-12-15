@@ -16,13 +16,6 @@ public class BrowseKindTest {
         assertEquals("playlist", BrowseActivity.childKind("lists", "a:0|plex:321212"));
     }
 
-    @Test public void letterSkipsTheAndA() {
-        assertEquals('B', BrowseActivity.letterOf("The Beatles"));
-        assertEquals('T', BrowseActivity.letterOf("Thomas More"));
-        assertEquals('M', BrowseActivity.letterOf("a Midsummer Night"));
-        assertEquals('#', BrowseActivity.letterOf("1984"));
-    }
-
     @Test public void aBooksProgressInWords() throws Exception {
         java.util.List<String> ids = java.util.Arrays.asList("plex:1", "plex:2");
         org.json.JSONObject p = new org.json.JSONObject()

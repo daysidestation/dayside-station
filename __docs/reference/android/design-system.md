@@ -655,7 +655,10 @@ On the system:
   8 dp apart (12 dp between rows of art); the title is up to two lines under the art and a
   watched film's check is a 22 dp badge on the poster's corner. More spans the grid, and a grid
   level asks its next page as More nears the screen. Its status words float over the list's top
-  as a pill and take no room, so nothing over the first row is reserved for them. A page of numbered parts (an album's tracks, a book's parts) stays one
+  as a pill and take no room, so nothing over the first row is reserved for them. A long
+  level's A–Z index is a 24 dp rail of letters on the list's right edge (caption size, ink;
+  muted where no row leads), with a 64 dp accent bubble of the letter under the finger while
+  it drags; no horizontal strip of letters over the list. A page of numbered parts (an album's tracks, a book's parts) stays one
   column of 48 dp one-line items. Recent searches are `ListItem`s with the search icon. No
   `Shelf`: Browse is lookup, and a sideways row would hide results. The header, the play
   paths and the neighbours' prefetch are unchanged.

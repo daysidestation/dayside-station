@@ -59,6 +59,34 @@ final class RowLine {
     }
 
     /**
+     * A row's line as a level shows it (owner, 2026-12-15: "the Audiobooks subtitle on each author is useless"):
+     * nothing when it only repeats the page's title or word ("Audiobooks" under the Audiobooks shelf), or when it is
+     * the line every row of the level has ({@code same}, {@link #same}: "Documentary Series" under Documentaries).
+     */
+    static String shown(String line, String pageTitle, String pageWord, String same) {
+        String l = line == null ? "" : line.trim();
+        if (l.isEmpty()) return "";
+        if (l.equalsIgnoreCase(nz(pageTitle).trim()) || l.equalsIgnoreCase(nz(pageWord).trim())) return "";
+        return !nz(same).isEmpty() && l.equals(same) ? "" : l;
+    }
+
+    /** The line every one of a level's rows has, when there are at least three and they all have the same one; else "". */
+    static String same(java.util.List<String> lines) {
+        String first = null;
+        int n = 0;
+        for (String l : lines) {
+            String t = l == null ? "" : l.trim();
+            if (t.isEmpty()) return "";
+            if (first == null) first = t;
+            else if (!first.equals(t)) return "";
+            n++;
+        }
+        return n >= 3 ? first : "";
+    }
+
+    private static String nz(String s) { return s == null ? "" : s; }
+
+    /**
      * The by-line in a row's sheet header on a page whose rows are one compact line each
      * (2026-11-27): what the row's second line used to say. A track's artist when it is not
      * the album's (a compilation, a guest), else the album's; a part's place ("12 min left",

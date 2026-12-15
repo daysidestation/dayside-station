@@ -28,7 +28,7 @@ public class CollapsingTitleTest {
         assertEquals(big, wired);
         assertTrue(big >= 2);
         // Both scrollers drive it, and it starts hidden.
-        assertTrue(browse.contains("nextPageIfNear(); collapseTitle(); });"));
+        assertTrue(browse.contains("nextPageIfNear(); collapseTitle(); if (y < oy) earlierPageIfNear(y); });"));
         assertTrue(browse.contains("panel.setOnScrollChangeListener((v, x, y, ox, oy) -> collapseTitle());"));
         assertTrue(browse.contains("barCourse.setAlpha(0f)"));
         // The bar never says the course beside the big title any more.

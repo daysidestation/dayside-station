@@ -990,6 +990,7 @@ public final class MediaServiceCapability implements Capability {
             if ("lookup".equals(op)) return lookup(request);
             if ("lookup-cancel".equals(op)) return lookupCancel(request);
             if ("library".equals(op)) return library(request);
+            if ("seek".equals(op)) return seek(request);
             if ("shelf".equals(op)) {
                 // One page of a Library shelf (phone 395): the same answer as browsing its level, "c:shelf:<key>".
                 String key = Json.str(request, "key");
@@ -1348,6 +1349,27 @@ public final class MediaServiceCapability implements Capability {
                     id.contentId, id.skip, pageSize);
         }
         return nodes.size() > pageSize ? new ArrayList<>(nodes.subList(0, pageSize)) : nodes;
+    }
+
+    /**
+     * Where a title-ordered level reaches a letter or the start of a title (the phone's A–Z rail and its search
+     * of a long level, 2026-12-15): {parent: "c:&lt;id&gt;", prefix} answers {skip, total}, the place of the first
+     * title at or after the prefix (LevelSeek), read from home a title at a time.
+     */
+    private Outcome seek(JSONObject request) throws Exception {
+        MediaId id = MediaId.parse(Json.str(request, "parent"));
+        if (id.kind != MediaId.Kind.CONTAINER) return failure(400, "bad_request");
+        String prefix = Json.str(request, "prefix");
+        JSONObject first = listOrShelf(id.contentId, 1, 0);
+        int total = first.optInt("total", 0);
+        int skip = LevelSeek.lowerBound(prefix, total, at -> {
+            JSONObject one = at == 0 ? first : listOrShelf(id.contentId, 1, at);
+            JSONArray items = one.optJSONArray("items");
+            JSONObject item = items == null || items.length() == 0 ? null : items.optJSONObject(0);
+            return item == null ? null : Json.first(Json.str(item, "title"), Json.str(item, "label"));
+        });
+        health.answered();
+        return new Outcome(200, Replies.ok().put("skip", skip).put("total", total));
     }
 
     /** A container's page from home: a Library shelf ("shelf:<key>") by the shelf route, any other by the list route. */

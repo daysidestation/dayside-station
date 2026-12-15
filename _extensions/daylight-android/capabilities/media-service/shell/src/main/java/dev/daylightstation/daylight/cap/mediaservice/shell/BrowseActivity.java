@@ -156,8 +156,20 @@ public final class BrowseActivity extends Activity {
     private JSONObject partPlaces;
     /** The title playing on this phone as the rows were drawn: a change redraws the rows. */
     private String playingShown = "";
-    private LinearLayout azStrip;
     private ScrollView scroller;
+    /** A long level's A–Z index on the list's right edge, and the big letter beside it while it is dragged. */
+    private LetterRail rail;
+    private TextView railBubble;
+    /** Whether the rail covers the whole level (it reads in title order and is not all loaded), or only the rows loaded. */
+    private boolean railWhole;
+    /** The title place of the first row loaded (a letter jumped to reads the level from there), and the letter it was read for. */
+    private int windowStart;
+    private char windowLetter;
+    /** A letter waiting for the finger to rest on it before the payload is asked where it starts. */
+    private int railPending = -1;
+    private final Runnable railSeek = () -> { if (railPending >= 0) seekLetter(LetterIndex.LETTERS.charAt(railPending)); };
+    /** The line every row of this level has (RowLine.same): left out of each row. */
+    private String sameLine = "";
     /** Over the list's top edge: a browse level's status words as a pill (browseLevel). */
     private android.widget.FrameLayout statusSlot;
     /** How this browse level lays out its rows (LevelShape); plain rows until its rows are known. */
@@ -372,7 +384,7 @@ public final class BrowseActivity extends Activity {
         // The window class's side margins; a detail page reads as one column (720 dp), a list
         // page grows to the page's widest (1440 dp), centred past it.
         scroller.addView(MaxWidthFrame.centred(this, column, pageMaxDp()));
-        scroller.setOnScrollChangeListener((v, x, y, ox, oy) -> { focusScrolled(y, oy); nextPageIfNear(); collapseTitle(); });
+        scroller.setOnScrollChangeListener((v, x, y, ox, oy) -> { focusScrolled(y, oy); nextPageIfNear(); collapseTitle(); if (y < oy) earlierPageIfNear(y); });
         holdUntilPositioned();
         panelColumn = new LinearLayout(this);
         panelColumn.setOrientation(LinearLayout.VERTICAL);
@@ -399,6 +411,21 @@ public final class BrowseActivity extends Activity {
         android.widget.FrameLayout.LayoutParams slotLp = new android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         slotLp.topMargin = dp(Space.S);
         listFrame.addView(statusSlot, slotLp);
+        rail = new LetterRail(this, t.ink, t.inkMuted);
+        rail.setVisibility(View.GONE);
+        rail.listener(this::onRailLetter);
+        UiTelemetry.tag(rail, "browse.az");
+        listFrame.addView(rail, new android.widget.FrameLayout.LayoutParams(dp(24), -1, Gravity.END));
+        railBubble = t.text(this, "", Type.TITLE, t.onPrimary, true);
+        railBubble.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 32);
+        railBubble.setGravity(Gravity.CENTER);
+        railBubble.setBackground(DaylightTheme.round(t.primary, dp(32)));
+        railBubble.setElevation(dp(4));
+        railBubble.setVisibility(View.GONE);
+        railBubble.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        android.widget.FrameLayout.LayoutParams bubbleLp = new android.widget.FrameLayout.LayoutParams(dp(64), dp(64), Gravity.END | Gravity.TOP);
+        bubbleLp.setMarginEnd(dp(40));
+        listFrame.addView(railBubble, bubbleLp);
         page.addView(listFrame, new LinearLayout.LayoutParams(-1, 0, 1));
         // The mini player: its list ends above it, so the last row is never under it.
         mini = dev.daylightstation.daylight.shellkit.MiniPlayer.attach(this, "Browse");
@@ -790,6 +817,10 @@ public final class BrowseActivity extends Activity {
         column.removeAllViews();
         statusSlot.removeAllViews();
         shape = LevelShape.Shape.ROWS;
+        windowStart = 0;
+        windowLetter = 0;
+        sameLine = "";
+        rail.setVisibility(View.GONE);
         rows.clear();
         rowViews.clear();
         about = null;
@@ -881,12 +912,6 @@ public final class BrowseActivity extends Activity {
             status.setMinHeight(dp(20));
             column.addView(status);
         }
-        // The A–Z strip of a long level: its height is reserved only once a level is long.
-        azStrip = new LinearLayout(this);
-        android.widget.HorizontalScrollView azScroll = new android.widget.HorizontalScrollView(this);
-        azScroll.setHorizontalScrollBarEnabled(false);
-        azScroll.addView(azStrip);
-        column.addView(azScroll);
         // A page of numbered parts is one column of compact lines; any other list takes the
         // columns that fit. Flat items reach into the page margin by their own padding, so their
         // words line up with the header while their ripple runs to the edge on a phone.
@@ -912,7 +937,7 @@ public final class BrowseActivity extends Activity {
         }
         keyed = new dev.daylightstation.daylight.shellkit.KeyedRows<>(results, new dev.daylightstation.daylight.shellkit.KeyedRows.Rows<JSONObject>() {
             @Override public String key(JSONObject n) { return n.optString("id"); }
-            @Override public String signature(JSONObject n) { return n.toString() + "|" + bookSignature(n) + "|" + isPlayingRow(n) + "|" + seasonFocus.equals(n.optString("id")); }
+            @Override public String signature(JSONObject n) { return n.toString() + "|" + bookSignature(n) + "|" + isPlayingRow(n) + "|" + seasonFocus.equals(n.optString("id")) + "|" + sameLine; }
             @Override public View create(JSONObject n) { return row(n, null); }
             // A changed row is drawn again; an unchanged one is not touched.
             @Override public View update(View old, JSONObject n) { return row(n, null); }
@@ -1693,6 +1718,15 @@ public final class BrowseActivity extends Activity {
         draw(items == null ? new JSONArray() : items, offline ? causeOf(answer, "") : null, false);
     }
 
+    /** The line every row of a browse level has ("Documentary Series"), which none of them then shows; else "". */
+    private String sharedLine() {
+        if (!browseLevel()) return "";
+        List<String> lines = new ArrayList<>();
+        String artist = pageArtist();
+        for (JSONObject r : rows) if (LetterIndex.content(r)) lines.add(RowLine.of(kind, r, artist, bookOf(r)));
+        return RowLine.same(lines);
+    }
+
     /** The kind a row of this page opens as: its own, else the page's child kind. */
     private String rowKindOf(JSONObject n) {
         String k = MediaKind.normal(n.optString("kind", ""));
@@ -1743,7 +1777,7 @@ public final class BrowseActivity extends Activity {
             rowViews.clear();
             status.setText(offline ? dev.daylightstation.daylight.shellkit.FailureWords.head(away) + " · nothing is kept on this phone yet."
                     : MODE_LIBRARY.equals(mode) ? "Nothing here yet." : "This is empty.");
-            drawStrip();
+            drawRail();
             return;
         }
         // Placeholders or a failure's buttons go; rows already drawn stay where they are.
@@ -1767,6 +1801,7 @@ public final class BrowseActivity extends Activity {
             showArmed();
         }
         applyShape();
+        sameLine = sharedLine();
         if (!keyed.show(rows) && !append) return;   // the same answer: nothing is redrawn
         if (textPage()) {
             // A text level comes a page at a time: the next is asked as its More row nears the screen,
@@ -1775,7 +1810,7 @@ public final class BrowseActivity extends Activity {
         }
         rowViews.clear();
         rowViews.addAll(keyed.views());
-        drawStrip();
+        drawRail();
         refreshCount();
         // A season's or a show's header says its rows: its facts, and what its button plays.
         // After the rows bind: the scroll to the begun episode waits for their layout (placeFocus).
@@ -1908,43 +1943,175 @@ public final class BrowseActivity extends Activity {
 
     // ── A–Z ─────────────────────────────────────────────────────────────────
 
-    /** The first letter a row sorts under (a leading "The " or "A " left out, as Plex sorts). */
-    static char letterOf(String title) {
-        String t = title == null ? "" : title.trim();
-        String low = t.toLowerCase(java.util.Locale.ROOT);
-        if (low.startsWith("the ")) t = t.substring(4); else if (low.startsWith("a ")) t = t.substring(2);
-        if (t.isEmpty()) return '#';
-        char c = Character.toUpperCase(t.charAt(0));
-        return c >= 'A' && c <= 'Z' ? c : '#';
+    /**
+     * The A–Z rail (owner, 2026-12-15): on a browse level that reads in title order and is longer than what is
+     * loaded, every letter, and a letter not loaded yet is read from home (railWhole); on any other level of 40 rows
+     * or more (a text page too), the letters its loaded rows start with. None on a detail page or the Hymns page.
+     */
+    private void drawRail() {
+        boolean whole = browseLevel() && LetterIndex.wholeLevel(rows, windowStart);
+        boolean[] present = LetterIndex.present(rows);
+        int letters = 0;
+        for (boolean b : present) if (b) letters++;
+        boolean loadedOnly = "level".equals(mode) && !detail() && !hymnPage() && !whole && rows.size() >= LetterIndex.MIN_ROWS && letters >= 3;
+        railWhole = whole;
+        boolean show = whole || loadedOnly;
+        if (show) {
+            if (whole) java.util.Arrays.fill(present, true);
+            rail.letters(present);
+        }
+        rail.setVisibility(show ? View.VISIBLE : View.GONE);
+        // The rows keep clear of the rail (flat rows reach into the margin it sits in).
+        results.setPaddingRelative(0, results.getPaddingTop(), !show ? 0 : LevelShape.grid(shape) ? dp(Space.S) : dp(24), results.getPaddingBottom());
     }
 
-    /** On a level of 40 rows or more, a strip of the letters present; a tap scrolls to the first row under it. */
-    private void drawStrip() {
-        azStrip.removeAllViews();
-        // The Hymns page has its Hymn number field instead (its rows are in number order).
-        if (rows.size() < 40 || detail() || hymnPage()) return;
-        // Letters in A–Z order whatever order the level comes in (a library may list by date added);
-        // each goes to the first row under it.
-        java.util.TreeMap<Character, Integer> first = new java.util.TreeMap<>();
-        for (int i = 0; i < rows.size(); i++) {
-            String id = rows.get(i).optString("id");
-            if (id.startsWith("m:")) continue;
-            char c = letterOf(rows.get(i).optString("title"));
-            if (!first.containsKey(c)) first.put(c, i);
+    /** The finger on the rail: the bubble shows the letter; the list goes there (a letter not loaded once the finger rests or lifts). */
+    private void onRailLetter(int index, float y, boolean done) {
+        main.removeCallbacks(railSeek);
+        if (index < 0) { railBubble.setVisibility(View.GONE); railPending = -1; return; }
+        char c = LetterIndex.LETTERS.charAt(index);
+        railBubble.setText(String.valueOf(c));
+        railBubble.setTranslationY(Math.max(0, Math.min(rail.getHeight() - dp(64), y - dp(32))));
+        railBubble.setVisibility(done ? View.GONE : View.VISIBLE);
+        if (scrollToLetter(c)) { railPending = -1; return; }
+        railPending = index;
+        if (done) railSeek.run(); else main.postDelayed(railSeek, 300);
+    }
+
+    /**
+     * Scrolls to the letter's first row when it is among the rows loaded (or, on a whole level, when the rows show it
+     * has none: the next letter's). False when it has to be read from home first.
+     */
+    private boolean scrollToLetter(char c) {
+        int i = railWhole ? LetterIndex.firstAtOrAfter(rows, c) : LetterIndex.firstUnder(rows, c);
+        if (railWhole) {
+            boolean moreAfter = !rows.isEmpty() && rows.get(rows.size() - 1).optString("id").startsWith("m:");
+            if (c == '#' && windowStart > 0) return false;
+            if (i < 0 && moreAfter) return false;
+            // The window's first row may not be where its letter starts (unless it was read for that letter).
+            if (i >= 0 && i == LetterIndex.firstContent(rows) && windowStart > 0 && windowLetter != c) return false;
+            if (i < 0) i = rows.size() - 1;
         }
-        if (first.size() < 3) return;
-        for (java.util.Map.Entry<Character, Integer> e : first.entrySet()) {
-            TextView l = t.text(this, String.valueOf(e.getKey()), Type.LABEL, t.ink, true);
-            l.setGravity(Gravity.CENTER);
-            l.setBackground(t.pressable(null));
-            int at = e.getValue();
-            l.setOnClickListener(v -> {
-                if (at < rowViews.size()) scroller.smoothScrollTo(0, results.getTop() + rowViews.get(at).getTop());
-                action("az");
+        if (i < 0 || i >= rowViews.size()) return i < 0 && !railWhole;
+        View row = rowViews.get(i);
+        scroller.scrollTo(0, Math.max(0, results.getTop() + row.getTop() - dp(Space.S)));
+        return true;
+    }
+
+    /** A letter not loaded: the payload finds where it starts in the whole level (LevelSeek), and the list is read from there. */
+    private void seekLetter(char c) {
+        railPending = -1;
+        action("az");
+        if (c == '#') { readWindow(0, c); return; }
+        final int mine = generation;
+        final String asked = parent;
+        status.setText("Finding " + c + "…");
+        io.execute(() -> {
+            int skip = -1;
+            try {
+                JSONObject a = new JSONObject(media.seek(asked, String.valueOf(c), WAIT_MS));
+                if (a.optBoolean("ok")) skip = a.optInt("skip", -1);
+            } catch (Exception failed) {
+                Log.w(TAG, "seek failed: " + failed.getClass().getSimpleName());
+            }
+            final int at = skip;
+            main.post(() -> {
+                if (mine != generation || isFinishing() || !same(asked, parent)) return;
+                if (at < 0) { status.setText(dev.daylightstation.daylight.shellkit.FailureWords.line(dev.daylightstation.daylight.shellkit.FailureWords.Cause.HOME_SLOW)); return; }
+                readWindow(at, c);
             });
-            l.setContentDescription("Jump to " + e.getKey());
-            azStrip.addView(l, new LinearLayout.LayoutParams(dp(36), dp(40)));
-        }
+        });
+    }
+
+    /** The level read from title {@code skip} (a letter's first): an Earlier row over it, its page, its More. */
+    private void readWindow(int skip, char letter) {
+        final int mine = ++generation;
+        pageLoading = false;
+        final String asked = parent;
+        io.execute(() -> {
+            JSONObject answer;
+            try { answer = new JSONObject(media.browse(LetterIndex.pageId(asked, skip), 0, LetterIndex.PAGE, WAIT_MS, videoLevelKind())); }
+            catch (Exception failed) { answer = null; }
+            JSONObject a = answer;
+            main.post(() -> {
+                if (mine != generation || isFinishing() || !same(asked, parent)) return;
+                if (a == null || !a.optBoolean("ok")) {
+                    status.setText(dev.daylightstation.daylight.shellkit.FailureWords.line(causeOf(a, "")));
+                    return;
+                }
+                JSONArray page = new JSONArray();
+                if (skip > 0) page.put(LetterIndex.earlierRow(asked, skip));
+                JSONArray items = a.optJSONArray("items");
+                for (int i = 0; items != null && i < items.length(); i++) page.put(items.opt(i));
+                windowStart = skip;
+                windowLetter = letter;
+                draw(page, a.optBoolean("offline") ? causeOf(a, "") : null, false);
+                // The letter's first row at the top (under the Earlier row's place).
+                scroller.post(() -> {
+                    int first = LetterIndex.firstContent(rows);
+                    if (first >= 0 && first < rowViews.size()) scroller.scrollTo(0, Math.max(0, results.getTop() + rowViews.get(first).getTop() - dp(Space.S)));
+                });
+                try { UiTelemetry.event("Browse", "browse.az_seek", new JSONObject().put("letter", String.valueOf(letter)).put("skip", skip)); } catch (org.json.JSONException ignored) { }
+            });
+        });
+    }
+
+    /** Scrolling up near the top of a window read from a letter: the page before it, so the list goes on up. */
+    private void earlierPageIfNear(int y) {
+        if (pageLoading || rows.isEmpty() || !rows.get(0).optBoolean("earlier")) return;
+        if (y < scroller.getHeight()) loadEarlier(rows.get(0));
+    }
+
+    /**
+     * The page before a window, put over it; the list is moved down by what came, so the rows on screen stay where
+     * they are. The Earlier row stays until its page lands (no jump while it loads).
+     */
+    private void loadEarlier(JSONObject earlier) {
+        pageLoading = true;
+        final int mine = generation;
+        final String asked = parent;
+        final int from = earlier.optInt("start", 0);
+        io.execute(() -> {
+            JSONObject answer;
+            try { answer = new JSONObject(media.browse(earlier.optString("id"), 0, LetterIndex.PAGE, WAIT_MS, videoLevelKind())); }
+            catch (Exception failed) { answer = null; }
+            JSONObject a = answer;
+            main.post(() -> {
+                if (mine != generation || isFinishing() || !same(asked, parent)) return;
+                pageLoading = false;
+                if (a == null || !a.optBoolean("ok")) return;
+                java.util.Set<String> have = new java.util.HashSet<>();
+                for (JSONObject r : rows) have.add(r.optString("id"));
+                List<JSONObject> before = new ArrayList<>();
+                if (from > 0) before.add(LetterIndex.earlierRow(asked, from));
+                JSONArray items = a.optJSONArray("items");
+                for (int i = 0; items != null && i < items.length(); i++) {
+                    JSONObject n = items.optJSONObject(i);
+                    if (n == null || n.optString("id").startsWith("m:") || have.contains(n.optString("id"))) continue;
+                    before.add(n);
+                }
+                int first = LetterIndex.firstContent(rows);
+                final View anchor = first >= 0 && first < rowViews.size() ? rowViews.get(first) : null;
+                final int anchorTop = anchor == null ? 0 : anchor.getTop();
+                rows.remove(0);
+                rows.addAll(0, before);
+                windowStart = from;
+                windowLetter = 0;
+                keyed.show(rows);
+                rowViews.clear();
+                rowViews.addAll(keyed.views());
+                if (anchor != null) {
+                    results.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+                        @Override public boolean onPreDraw() {
+                            results.getViewTreeObserver().removeOnPreDrawListener(this);
+                            scroller.scrollBy(0, anchor.getTop() - anchorTop);
+                            return true;
+                        }
+                    });
+                }
+                drawRail();
+            });
+        });
     }
 
     // ── a book: progress, speed, finished ────────────────────────────────────
@@ -4730,7 +4897,8 @@ public final class BrowseActivity extends Activity {
         int part = playable && !browsable && !textRow && isPartPage(pageKind) ? RowLine.partNumber(rows, id) : 0;
         if (part > 0) return compactRow(n, part, pageKind, menu);
         String pageArtist = pageArtist();
-        final String line = id.startsWith("m:") ? "" : searchText ? TextRows.line(n) : textRow ? sub : RowLine.of(pageKind, n, pageArtist, bookOf(n));
+        final String line = id.startsWith("m:") ? "" : searchText ? TextRows.line(n) : textRow ? sub
+                : searchGroup != null ? RowLine.of(pageKind, n, pageArtist, bookOf(n)) : RowLine.shown(RowLine.of(pageKind, n, pageArtist, bookOf(n)), title, subtitle, sameLine);
         boolean playing = isPlayingRow(n);
         if (searchGroup == null && LevelShape.grid(shape)) {
             String more = id.startsWith("m:") ? n.optString("title", "More") : null;
@@ -5166,6 +5334,7 @@ public final class BrowseActivity extends Activity {
     private boolean pageLoading;
 
     private void loadMore(JSONObject more) {
+        if (more.optBoolean("earlier")) { if (!pageLoading) loadEarlier(more); return; }
         final String moreId = more.optString("id");
         pageLoading = true;
         // By id: the row's own object may be an earlier answer's copy of the one in the list.

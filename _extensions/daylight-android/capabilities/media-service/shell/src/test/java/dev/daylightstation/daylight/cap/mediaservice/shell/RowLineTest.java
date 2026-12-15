@@ -93,4 +93,17 @@ public class RowLineTest {
         assertTrue(RowLine.sheetLine("book", part, "", new JSONObject().put("playhead", 600)).endsWith("left"));
         assertEquals("Boethius", RowLine.sheetLine("", row(), "", null));
     }
+
+    /** A line that only repeats the page, or that every row has, is left out (2026-12-15, the Audiobooks authors). */
+    @Test public void aLineThatRepeatsThePageOrEveryRowIsLeftOut() {
+        assertEquals("", RowLine.shown("Audiobooks", "Audiobooks", "Stories", ""));
+        assertEquals("", RowLine.shown("stories", "Audiobooks", "Stories", ""));
+        assertEquals("", RowLine.shown("Documentary Series", "Documentaries", "", "Documentary Series"));
+        assertEquals("1921 · 20 min", RowLine.shown("1921 · 20 min", "Movies", "Films", ""));
+        assertEquals("", RowLine.shown(null, "Movies", null, null));
+        assertEquals("Documentary Series", RowLine.same(java.util.Arrays.asList("Documentary Series", "Documentary Series", "Documentary Series")));
+        assertEquals("two rows say nothing yet", "", RowLine.same(java.util.Arrays.asList("A", "A")));
+        assertEquals("", RowLine.same(java.util.Arrays.asList("A", "A", "B")));
+        assertEquals("a row without a line: no shared line", "", RowLine.same(java.util.Arrays.asList("A", "", "A", "A")));
+    }
 }

@@ -3057,7 +3057,7 @@ phone". An offline answer is never written into Browse's cache of home's answers
   screen) and a Browse level keep their rows by content id (shell-kit `KeyedRows`): an
   answer equal to what shows touches nothing, a changed row has its words, progress and
   buttons updated in its own view, and only rows that came or went are added or removed.
-  A press in progress, the covers and the A–Z strip survive the refresh.
+  A press in progress, the covers and the A–Z rail survive the refresh.
 - **One thread per purpose.** Browse searches on their own thread (a search typed past
   while it waited is skipped), screen commands and the Play on list on another, levels
   and progress on a third. Keep's index, Remove, Pause and Resume run on a local thread
@@ -3606,7 +3606,7 @@ One screen, `BrowseActivity` (not exported), in three modes:
   the count line only ("13 episodes · 5 h"), not repeated in the header. A video level waits at
   most a few seconds for home when the phone knows it has no network, then says Needs a connection.
   The Play button on a film's or episode's page is the app's accent, lifted until it stands 3:1 off the page. The level is long: a
-  2,800-title library pages 50 at a time, and the A–Z strip works over the rows loaded so far. Every list the payload reads
+  2,800-title library pages 50 at a time, and the A–Z rail reaches the whole of it (below). Every list the payload reads
   is asked with the `expand` modifier (`GET /api/v1/list/<source>/<id>/expand?take=&skip=`, as
   the media web app does; `BackendMediaApi.list`): without it the list route wraps a Plex season
   or a playlist as one show item of itself (`__capabilities/content-catalog/server/api/list.mjs`,
@@ -3615,7 +3615,7 @@ One screen, `BrowseActivity` (not exported), in three modes:
   the level's own id is never a row (`BrowseTree.listsItself`). A movie is a
   leaf with no container (playing it never queues its library); an episode is a leaf inside
   its season (`p:<episode>|<season>`), so Play queues the season and starts at the episode.
-  Paging is the audio levels' (50 a page, **More**, the A–Z strip from 40 rows), read from
+  Paging is the audio levels' (50 a page, **More**, the A–Z rail), read from
   `take`/`skip`; the order is home's (Plex's). The first time a level is opened it shows the
   fixed placeholders and "Loading <title>…", never an empty list.
 - **A film's or an episode's own page** (`ItemPage`, 2026-12-11; `MediaKind` `movie`, `episode`).
@@ -3829,9 +3829,26 @@ One screen, `BrowseActivity` (not exported), in three modes:
   cell, fixed placeholders the first time; a long level ends in **More**, which appends the
   next 50 in place and is asked on its own as it nears the screen. Status words ("Loading
   Movies…", "This is empty.", the failure lines) float over the list's top as a pill, so the
-  first row sits 8 dp under the bar. Logged as `browse.level_shape {shape, kind, rows}`. A level of 40 rows or more gets an **A–Z** strip,
-  letters in A–Z order whatever order the level comes in. A playlist is read through the
-  list catalog (`a:0|<id>`), as the car reads it.
+  first row sits 8 dp under the bar. Logged as `browse.level_shape {shape, kind, rows}`. The line under a
+  row is left out when it only repeats the page's title or word ("Audiobooks" under every
+  author on the Audiobooks shelf) or when every row of the level has the same one
+  ("Documentary Series"; `RowLine.shown`, `RowLine.same`), so an author is one line. A
+  playlist is read through the list catalog (`a:0|<id>`), as the car reads it.
+- **The A–Z rail** (owner, 2026-12-15: "a vertical drag slider on the right would probably be
+  better than a hard-to-scroll horizontal bar on the top"; `LetterRail`, `LetterIndex`): a 24 dp
+  column of the letters # and A to Z on the list's right edge. A press or a drag lands on the
+  letter under the finger, with a 64 dp bubble of the letter beside it while the finger is
+  down (a tick on each new letter). A level that reads in title order (`LetterIndex.sorted`:
+  a few titles out of place allowed) and is not all loaded has every letter: one loaded is
+  scrolled to at once; one not loaded yet is asked of the payload once the finger rests on it
+  for 300 ms or lifts (`seek {parent, prefix}`, which finds the first title at or after the
+  letter by halving with one-title reads of home's list or shelf route, about 14 for 11,000
+  titles: `LevelSeek`), and the level is read from that title: an **Earlier titles** row over
+  it (read as the list is scrolled up near it, the rows on screen kept in place), its page, its
+  More. Any other level of 40 rows or more (a text page too) has the letters its loaded rows
+  start with. None on a detail page or the Hymns page. TalkBack offers "Jump to A" and the rest
+  as actions on the rail. The horizontal strip of letters over the list is gone. Logged as
+  `browse.az_seek {letter, skip}`.
 
 **Media kinds.** Every page, row, menu, search group and Now playing control is chosen
 by the item's kind (`MediaKind`). The kind comes from home: each audio library's kind is

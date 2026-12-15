@@ -48,6 +48,11 @@ final class PayloadMedia {
         return port.call(request.toString(), waitMs);
     }
 
+    /** Where a title-ordered level ({@code parent}, "c:&lt;id&gt;") reaches {@code prefix} (a letter, or the start of a title): {skip, total}. */
+    String seek(String parent, String prefix, long waitMs) throws Exception {
+        return port.call(new JSONObject().put("op", "seek").put("parent", parent).put("prefix", prefix == null ? "" : prefix).toString(), waitMs);
+    }
+
     TrackAnswer resolveShortcut(String mediaId, long waitMs) throws Exception {
         return resolveShortcut(mediaId, false, waitMs);
     }
