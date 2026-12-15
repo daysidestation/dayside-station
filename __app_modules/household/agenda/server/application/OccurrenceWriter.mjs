@@ -146,13 +146,17 @@ export function columnOccurrence(seriesId, column) {
   return column.occurrenceId ? OccurrenceId.parse(column.occurrenceId) : OccurrenceId.of(seriesId, column.date);
 }
 
-export async function buildWrittenPlan({ series, program, column, previous, directory, logger = null }) {
+export async function buildWrittenPlan({ series, program, column, previous, directory, logger = null, reported = null }) {
   const householdId = program.household_id;
   const stripped = [];
   const list = writtenList({ series, program, column, stripped });
-  if (stripped.length) {
-    // An on row that plays nothing is expected to show as unplayable, not to be silently changed.
-    logger?.warn?.('agenda.occurrence.action_without_value', { date: column.date, occurrenceId: column.occurrenceId ?? null, rows: stripped });
+  // An on row that plays nothing is expected to show as unplayable, not to be silently changed. Said once per
+  // series, date and row (`reported`, the writer's): every job pass builds the list again.
+  const seriesId = program.series_id ?? series.series_id ?? null;
+  const fresh = stripped.filter((rowId) => !reported?.has(`${seriesId}|${column.occurrenceId ?? column.date}|${rowId}`));
+  if (fresh.length) {
+    for (const rowId of fresh) reported?.add(`${seriesId}|${column.occurrenceId ?? column.date}|${rowId}`);
+    logger?.warn?.('agenda.occurrence.action_without_value', { seriesId, date: column.date, occurrenceId: column.occurrenceId ?? null, rows: fresh });
   }
   const participants = await writtenParticipants({ program, date: column.date, directory, householdId });
   const plan = {
@@ -260,6 +264,9 @@ export async function loadSequences({ program, sequenceSource, logger, seriesId 
 /* ---------- writer ---------- */
 
 export class OccurrenceWriter {
+  // Rows already reported written without their action (once per series, date and row).
+  #strippedReported = new Set();
+
   /** `seriesColumns`: the open columns as the series files have them (Phase 8), or none. */
   /** `heldState`: where held values are read from (HeldStateReader; the legacy held history by default). */
   constructor({ store, directory, sequenceSource, clock = () => new Date(), logger = console, seriesColumns = null, heldState = null }) {
@@ -398,7 +405,7 @@ export class OccurrenceWriter {
     if (previous?.status === 'held') {
       return false;
     }
-    const plan = await buildWrittenPlan({ series, program, column, previous, directory: this.directory, logger: this.logger });
+    const plan = await buildWrittenPlan({ series, program, column, previous, directory: this.directory, logger: this.logger, reported: this.#strippedReported });
     const handEdited = previous && contentDigest(previous) !== previous.written_from.digest;
     if (handEdited) {
       this.logger.warn?.('agenda.plan.external_write', { seriesId: ids.seriesId, date: column.date, file: 'list' });
