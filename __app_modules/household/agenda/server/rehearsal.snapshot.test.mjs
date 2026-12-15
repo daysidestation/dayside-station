@@ -27,7 +27,8 @@ import { YamlNamedGuestStore } from '../../../../__capabilities/household-identi
 import { createAgendaRuntime } from './composition.mjs';
 import { resolveParticipants } from './application/resolveParticipants.mjs';
 import { writtenPlanId } from './testing/writtenListIds.mjs';
-import { AgendaContentId } from './domain/ids.mjs';
+import { AgendaContentId, OccurrenceId } from './domain/ids.mjs';
+import { LocalDate, instantOf } from './domain/value-objects/LocalDate.mjs';
 
 const SNAPSHOT = process.env.AGENDA_REHEARSAL_SNAPSHOT;
 const SERIES = process.env.AGENDA_REHEARSAL_SERIES;
@@ -93,6 +94,7 @@ describe.skipIf(!SNAPSHOT)('Friday launch rehearsal on a snapshot', () => {
   let household;
   let householdId;
   let timezone;
+  let rollover;
 
   beforeAll(() => {
     if (!SERIES) throw new Error('AGENDA_REHEARSAL_SERIES is required with AGENDA_REHEARSAL_SNAPSHOT');
@@ -102,10 +104,11 @@ describe.skipIf(!SNAPSHOT)('Friday launch rehearsal on a snapshot', () => {
     const series = readYaml(path.join(household, 'agendas', 'series', SERIES, 'series.yml'));
     householdId = series.household_id;
     timezone = series.calendar.timezone;
+    rollover = series.calendar.rollover || '00:00';
   });
   afterAll(() => dir && rmSync(dir, { recursive: true, force: true }));
 
-  function compose(clock) {
+  function compose(clock, logger = silent) {
     const householdFile = path.join(household, 'household.yml');
     const users = existsSync(householdFile) ? (readYaml(householdFile)?.users ?? []) : [];
     const peopleDirectory = new PeopleDirectory({
@@ -130,7 +133,7 @@ describe.skipIf(!SNAPSHOT)('Friday launch rehearsal on a snapshot', () => {
     };
     const runtime = createAgendaRuntime({
       configService, peopleDirectory, listCodec: EmbeddedListCodec, listProjector: new ListMenuProjector(),
-      consumerRegistry: registry, gaming: { resolveTarget, resolveItemImage: async () => null }, logger: silent, clock,
+      consumerRegistry: registry, gaming: { resolveTarget, resolveItemImage: async () => null }, logger, clock,
     });
     return { runtime, registry, bindings, peopleDirectory };
   }
@@ -179,6 +182,30 @@ describe.skipIf(!SNAPSHOT)('Friday launch rehearsal on a snapshot', () => {
         .filter((entry) => selector.mode === 'plan' || selector.ids.includes(entry.id))
         .map((entry) => entry.runtimeId);
       expect(result.participant_context.participants.map((p) => p.participant_id), `row ${row.metadata?.uid}`).toEqual(expected);
+    }
+
+    // Phase 6: the launches marked the date in its own file, and after its rollover
+    // the job's keep pass and close hold it, with the same held values as the old files.
+    const occurrenceId = OccurrenceId.of(SERIES, current.date);
+    let marked = null;
+    for (let tries = 0; tries < 50 && !marked; tries += 1) {
+      marked = (await runtime.program.occurrences.get({ householdId, occurrenceId })).launchedAt;
+      if (!marked) await new Promise((resolve) => { setTimeout(resolve, 20); });
+    }
+    if (launchable.length) expect(marked, 'a ready launch marks its date').toBeTruthy();
+    const closesAt = instantOf(LocalDate.parse(current.heldOn).addDays(1), rollover, timezone);
+    const lines = [];
+    const recording = { info: (event, data) => lines.push({ event, data }), warn: (event, data) => lines.push({ event, data }), error: (event, data) => lines.push({ event, data }), debug() {} };
+    const next = compose(() => new Date(closesAt.getTime() + 60 * 1000), recording).runtime;
+    await next.program.service.keepCurrent(ids);
+    const closed = await next.program.closing.execute(ids);
+    const outcome = launchable.length ? 'held' : 'lapsed';
+    expect(closed.closed).toContainEqual({ occurrenceId: occurrenceId.toString(), outcome, heldLate: false });
+    if (launchable.length) {
+      const held = (await next.program.occurrences.get({ householdId, occurrenceId })).held;
+      expect(held.items.length).toBe(written.list.sections.flatMap((section) => section.items).length);
+      await next.program.service.heldValues(ids);
+      expect(lines.filter((line) => line.event === 'agenda.held.diff').map((line) => line.data)).toEqual([]);
     }
   });
 });

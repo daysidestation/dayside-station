@@ -193,6 +193,9 @@ export function createAgendaRuntime({
     people: typeof peopleDirectory.createGuest === 'function' && typeof peopleDirectory.revision === 'function' ? new DirectoryGuests({directory: peopleDirectory}) : null,
   });
   programRuntime.jobs = jobs;
+  // The job's close, for the launch rehearsal (it runs it after a keep pass on a copy).
+  programRuntime.closing = closing;
+  programRuntime.occurrences = occurrences;
   // Identity asks this before purging a guest; identity never imports Agenda.
   const references = new PersonReferences({store: programRuntime.store});
   const personReferences = ({householdId: id, person}) => references.find({householdId: id, person});
