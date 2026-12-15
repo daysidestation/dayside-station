@@ -62,7 +62,7 @@ real power-on.
 It is idle-only, by the same rule as the kiosk-loss drill. It is also refused when the
 piano is switched off at its own switch (the plug cannot switch it on:
 `409 DRILL_PIANO_OFF`), when its power cannot be read (`503 DRILL_POWER_UNKNOWN`),
-while a drill or a ladder repair is running, or the tablet sees the piano in use (keys since the doctor's last check, a take playing), mid-repair or not reading `ok` (`409 DRILL_BUSY`); while it runs, the ladders stand aside, and where there is no
+while a drill or a ladder repair is running, or the tablet is playing a take, mid-repair, not reading `ok`, or cannot be asked (`409 DRILL_BUSY`); while it runs, the ladders stand aside, and where there is no
 supervisor or plug, or for any device but the piano's (`409 DRILL_UNAVAILABLE`). The
 answer comes at once with `{ drillId, offMs }`; the cycle runs on. Log lines:
 `piano.drill.power.started` and `piano.drill.power.result` (with the `drillId`), or
