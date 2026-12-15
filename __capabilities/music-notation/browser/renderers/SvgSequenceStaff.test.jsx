@@ -967,3 +967,51 @@ describe('SvgSequenceStaff — painting recorded verdicts', () => {
     expect(plain.container.querySelector('.sequence-staff__cursor').getAttribute('class')).toBe('sequence-staff__cursor');
   });
 });
+
+// 2026-12-14: two octaves of G major up to G6 lost its top notes — the box was
+// a fixed 132 units tall, room for two ledger lines either side, and the paper
+// card's `overflow: hidden` ate the rest while the row had room to spare. The
+// box now spans the ink it is handed; an ask that fit before is unchanged.
+describe('SvgSequenceStaff — the box follows its notes', () => {
+  const box = (container) => container.querySelector('.action-staff__notation-svg')
+    .getAttribute('viewBox').split(' ').map(Number);
+  const LINE = 14;
+  const RY = 6.5;
+  // In the default box the bottom line sits at 94 (38 of room above the top line).
+  const yOf = (position) => 94 - position * (LINE / 2);
+  const G4_G6 = [67, 69, 71, 72, 74, 76, 78, 79, 81, 83, 84, 86, 88, 90, 91];
+  const A3_A1 = [57, 55, 53, 52, 50, 48, 47, 45, 43, 41, 40, 38, 36, 35, 33];
+
+  it('one octave of C major keeps the box it always had', () => {
+    const { container } = render(<SvgSequenceStaff notes={notes(60, 62, 64, 65, 67, 69, 71, 72)} />);
+    const [x, y, , h] = box(container);
+    expect([x, y, h]).toEqual([0, 0, 132]);
+  });
+
+  it('grows upward to hold G6, four ledger lines above a treble staff', () => {
+    const { container } = render(<SvgSequenceStaff notes={notes(...G4_G6)} clef="treble" keySignature="G" />);
+    const [, y, , h] = box(container);
+    const g6 = Number(container.querySelector('.action-staff__note[data-midi="91"]').getAttribute('cy'));
+    expect(g6).toBeCloseTo(yOf(16));
+    expect(y).toBeLessThanOrEqual(g6 - RY - 2);
+    expect(y + h).toBe(132);
+  });
+
+  it('grows downward to hold A1, three ledger lines under a bass staff', () => {
+    const { container } = render(<SvgSequenceStaff notes={notes(...A3_A1)} clef="bass" />);
+    const [, y, , h] = box(container);
+    const a1 = Number(container.querySelector('.action-staff__note[data-midi="33"]').getAttribute('cy'));
+    expect(y).toBe(0);
+    expect(y + h).toBeGreaterThanOrEqual(a1 + RY + 2);
+  });
+
+  it('the size a host asks for is the box the staff draws', () => {
+    for (const [midis, opts] of [[G4_G6, { clef: 'treble', keySignature: 'G' }], [A3_A1, { clef: 'bass' }], [[60, 64, 67], {}]]) {
+      const { container } = render(<SvgSequenceStaff notes={notes(...midis)} {...opts} />);
+      const [, , w, h] = box(container);
+      const asked = sequenceStaffViewBox(midis.length, { ...opts, notes: notes(...midis) });
+      expect([asked.width, asked.height]).toEqual([w, h]);
+      expect(container.querySelector('.sequence-staff').style.aspectRatio.replace(/\s/g, '')).toBe(`${w}/${h}`);
+    }
+  });
+});

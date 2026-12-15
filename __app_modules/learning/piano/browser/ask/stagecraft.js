@@ -200,10 +200,11 @@ export function clefForInstance(instance) {
 }
 
 /**
- * The pitch band ONE staff holds. `SvgSequenceStaff` is 112 view units tall
- * whatever it is handed — staff positions -3 to 11, B3 to B5 on a treble
- * clef, a hair over two octaves. Ink outside that band is drawn anyway, off
- * the card, with nothing on screen to say so.
+ * The pitch band ONE sequence staff is asked to hold: a hair over two octaves.
+ * `SvgSequenceStaff` grows its box to fit whatever ink it is handed (since
+ * 2026-12-14; it was a fixed 112 units, B3 to B5 on a treble clef, and ran
+ * anything further off the card). Growing past this makes the staff so tall
+ * for its width that the row shrinks every note to fit it.
  */
 const SEQUENCE_STAFF_SPAN = 24;
 
@@ -219,7 +220,7 @@ const SEQUENCE_STAFF_SPAN = 24;
  *    the left hand's notes wherever the right hand's clef happens to place
  *    them, which is not the piece.
  *  - **A span past one staff's band.** Even one-handed, an ask reaching further
- *    than `SEQUENCE_STAFF_SPAN` runs off a box that cannot grow to hold it.
+ *    than `SEQUENCE_STAFF_SPAN` needs a staff too tall for its width to read.
  *
  * `drills/hanon/001` is all three at once — `staff: grand`, both hands, midi 36
  * to 91 — and it is the material this predicate exists for: 42% of its notes

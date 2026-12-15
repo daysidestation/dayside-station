@@ -164,12 +164,59 @@ const MIN_VIEWBOX_W = 100;
  * notation scales uniformly and centres, so the two only agree at this ratio
  * (the STAFF_ASPECT lesson from SvgStaffRenderer).
  */
-export function sequenceStaffViewBox(entryCount = 0, { keySignature = null } = {}) {
+export function sequenceStaffViewBox(entryCount = 0, { keySignature = null, notes = null, clef = null, accidental = 'sharp' } = {}) {
   const width = Math.max(
     MIN_VIEWBOX_W,
     FIRST_COLUMN_X + keySignatureWidth(keySignature) + Math.max(0, entryCount - 1) * COLUMN_W + RIGHT_PAD
   );
-  return { width, height: VIEWBOX_H };
+  const { top, bottom } = notes ? sequenceInkBand(notes, { clef, accidental, keySignature }) : { top: 0, bottom: VIEWBOX_H };
+  return { width, height: bottom - top, top };
+}
+
+/** Air between the outermost ink and the edge of a box that had to grow. */
+const INK_MARGIN = 3.5;
+
+/**
+ * THE BOX FOLLOWS THE INK — the vertical band, in view units, this sequence
+ * needs: never smaller than the fixed box (two ledger lines either side, which
+ * is every ask that fit before and draws exactly as it did), and as much
+ * further as its heads, their drawn accidentals, their ledger lines and their
+ * stems reach, plus a margin.
+ *
+ * The box used to be that fixed 132 units whatever it was handed. Two octaves
+ * of G major up to G6 is four ledger lines over a treble staff: its top notes
+ * sat outside the viewBox and the paper's `overflow: hidden` took them, while
+ * the row the staff stood in had room to spare above and below (2026-12-14).
+ * Hosts size the staff from this same band (`sequenceStaffViewBox` with
+ * `notes`), so a taller box is a narrower aspect and the host's width cap fits
+ * it to the row by layout — the music is not shrunk to fit a box that is wrong.
+ */
+export function sequenceInkBand(notes, { clef = null, accidental = 'sharp', keySignature = null } = {}) {
+  const entries = (notes ?? []).map((entry) => ({ midis: entryMidis(entry), accidental: entry?.accidental ?? accidental }))
+    .filter((entry) => entry.midis.length);
+  let top = 0;
+  let bottom = VIEWBOX_H;
+  if (!entries.length) return { top, bottom };
+  const activeClef = clef ?? deriveClef(entries.flatMap((entry) => (
+    entry.midis.map((midi) => getStaffPositionOnClef(midi, null, entry.accidental).clef))));
+  for (const entry of entries) {
+    const heads = entry.midis.map((midi) => getStaffPositionOnClef(midi, activeClef, entry.accidental));
+    const positions = heads.map((head) => head.position);
+    const dir = stemDirectionFor(positions);
+    const outer = dir === 'up' ? Math.max(...positions) : Math.min(...positions);
+    const stemLen = LINE_SPACING * stemLengthUnits(outer, dir);
+    const ys = positions.map(yOf);
+    let inkTop = dir === 'up' ? Math.min(...ys) - stemLen : Math.min(...ys);
+    let inkBottom = dir === 'up' ? Math.max(...ys) : Math.max(...ys) + stemLen;
+    heads.forEach((head, i) => {
+      const reach = inkForHead(head, keySignature, activeClef) ? Math.max(NOTEHEAD_RY, ACCIDENTAL_HEIGHT / 2) : NOTEHEAD_RY;
+      inkTop = Math.min(inkTop, ys[i] - reach);
+      inkBottom = Math.max(inkBottom, ys[i] + reach);
+    });
+    top = Math.min(top, inkTop - INK_MARGIN);
+    bottom = Math.max(bottom, inkBottom + INK_MARGIN);
+  }
+  return { top, bottom };
 }
 
 /** One ask → a list of midi numbers, whatever shape the caller used. */
@@ -569,17 +616,18 @@ export function SvgSequenceStaff({
    * ledger line. Constant for the whole ask, so the lane slides sideways as the
    * cursor advances and never changes shape underneath it.
    */
+  const { width: viewBoxW, height: viewBoxH, top: viewBoxY } = sequenceStaffViewBox(columns.length, {
+    keySignature, notes, clef: activeClef, accidental,
+  });
   const cursorBand = useMemo(() => {
     const ys = columns.flatMap((col) => col.heads.map((head) => yOf(head.position)));
     const clearance = NOTEHEAD_RY + 4;
-    const top = Math.max(CURSOR_INSET, Math.min(TOP_PAD, ...ys.map((y) => y - clearance)));
-    const bottom = Math.min(VIEWBOX_H - CURSOR_INSET, Math.max(BOTTOM_LINE_Y, ...ys.map((y) => y + clearance)));
+    const top = Math.max(viewBoxY + CURSOR_INSET, Math.min(TOP_PAD, ...ys.map((y) => y - clearance)));
+    const bottom = Math.min(viewBoxY + viewBoxH - CURSOR_INSET, Math.max(BOTTOM_LINE_Y, ...ys.map((y) => y + clearance)));
     return { y: top, height: Math.max(0, bottom - top) };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [columns]);
+  }, [columns, viewBoxY, viewBoxH]);
 
-  const { width: viewBoxW } = sequenceStaffViewBox(columns.length, { keySignature });
-  const viewBox = `0 0 ${viewBoxW} ${VIEWBOX_H}`;
+  const viewBox = `0 ${viewBoxY} ${viewBoxW} ${viewBoxH}`;
   const staffLineYs = [0, 1, 2, 3, 4].map((i) => BOTTOM_LINE_Y - i * LINE_SPACING);
   const showCursor = columns.length > 0 && cursorIndex >= 0 && cursorIndex < columns.length;
 
@@ -587,7 +635,7 @@ export function SvgSequenceStaff({
     <div
       className="sequence-staff"
       data-clef={activeClef}
-      style={{ aspectRatio: `${viewBoxW} / ${VIEWBOX_H}` }}
+      style={{ aspectRatio: `${viewBoxW} / ${viewBoxH}` }}
     >
       <div className="action-staff__staff-area">
         {/* Staff lines stretch to fill the box; the notation scales uniformly

@@ -2121,7 +2121,12 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
   const deckIndex = Math.min(Math.max(visualCursor.index, 0), Math.max(allStaffNotes.length - 1, 0));
   const staffNotes = stage === 'single-note' ? allStaffNotes.slice(deckIndex, deckIndex + 1) : allStaffNotes;
   const staffCursor = stage === 'single-note' ? 0 : visualCursor.index;
-  const staffViewBox = sequenceStaffViewBox(staffNotes.length, { keySignature });
+  // The staff's box follows its ink (two octaves up to G6 needs more room
+  // above than one octave of C), so the aspect the row caps the width by is
+  // asked with the same notes, clef and spelling the staff is drawn with.
+  const staffViewBox = sequenceStaffViewBox(staffNotes.length, {
+    keySignature, notes: staffNotes, clef: clefForInstance(instance), accidental,
+  });
   // The staff's verdicts are keyed by index into the notes it is HANDED, which
   // for a one-card stage is the card at `deckIndex`, not the whole deck.
   const staffVerdicts = staffRecord && stage === 'single-note' ? windowOfVerdicts(staffRecord, deckIndex, 1) : staffRecord;

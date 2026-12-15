@@ -326,7 +326,9 @@ export function ExercisePreview({ instance }) {
   // component exists to fill a hole, not to restyle what was already drawn.
   if (!staffNotes) return <ExerciseNotation instance={instance} />;
   if (!staffNotes.length) return null;
-  const viewBox = sequenceStaffViewBox(staffNotes.length);
+  const viewBox = sequenceStaffViewBox(staffNotes.length, {
+    notes: staffNotes, clef: clefForInstance(instance), accidental: accidentalForKey(instanceKeySignature(instance)),
+  });
   return (
     <div
       className="piano-exercises__preview-staff"
