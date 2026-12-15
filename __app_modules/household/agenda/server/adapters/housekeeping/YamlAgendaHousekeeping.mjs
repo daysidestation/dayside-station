@@ -44,6 +44,37 @@ const STEP_ID = /^\d{4}-\d\d-\d\d-[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const DEFINITION_FOLDER = 'gaming/games';
 const DEFINITION_FILE = 'rules.yml';
 const DEFINITION_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9_:.-]{0,127}$/;
+
+/**
+ * `text` with the whole lines of each removed block-map pair cut out, so every
+ * other byte (indentation, aligned comments) is kept; or null when that cannot be
+ * done safely (a flow map, a pair sharing a line), in which case the caller writes
+ * the edited document. The cut text must parse to exactly the edited document.
+ */
+function spliced(text, removedPaths, edited) {
+  const original = YAML.parseDocument(text, { uniqueKeys: true });
+  const cuts = [];
+  for (const keys of removedPaths) {
+    const parent = keys.length > 1 ? original.getIn(keys.slice(0, -1), true) : original.contents;
+    if (!YAML.isMap(parent) || parent.flow) return null;
+    const pair = parent.items.find((item) => YAML.isScalar(item.key) && item.key.value === keys.at(-1));
+    const start = pair?.key?.range?.[0];
+    const end = (pair?.value ?? pair?.key)?.range?.[2];
+    if (!Number.isInteger(start) || !Number.isInteger(end)) return null;
+    const lineStart = text.lastIndexOf('\n', start - 1) + 1;
+    if (text.slice(lineStart, start).trim()) return null;
+    const newline = text.indexOf('\n', Math.max(end - 1, start));
+    cuts.push([lineStart, newline < 0 ? text.length : newline + 1]);
+  }
+  cuts.sort((a, b) => b[0] - a[0]);
+  let out = text;
+  for (const [from, to] of cuts) out = out.slice(0, from) + out.slice(to);
+  try {
+    return JSON.stringify(YAML.parse(out)) === JSON.stringify(edited.toJS()) ? out : null;
+  } catch {
+    return null;
+  }
+}
 const LIST_FILE = '.yml';
 
 const failure = (code, message, extra = {}) => Object.assign(new Error(message), { code, ...extra });
@@ -543,20 +574,22 @@ export class YamlAgendaHousekeeping {
         parse(rel, text);
         const document = YAML.parseDocument(text, { uniqueKeys: true });
         if (document.errors.length) throw failure('invalid_document', 'Malformed YAML', { field: rel });
-        let removed = false;
+        const removedPairs = [];
         for (const keys of paths) {
           if (!Array.isArray(keys) || !keys.length || !document.hasIn(keys)) continue;
+          let target = keys;
           document.deleteIn(keys);
-          removed = true;
           for (let depth = keys.length - 1; depth > 0; depth -= 1) {
             const parent = document.getIn(keys.slice(0, depth), true);
             if (!YAML.isMap(parent) || parent.items.length) break;
             document.deleteIn(keys.slice(0, depth));
+            target = keys.slice(0, depth);
           }
+          removedPairs.push(target);
         }
-        if (!removed) return null;
+        if (!removedPairs.length) return null;
         archiveAt(full, rel, rel, { rewrite: true });
-        writeFileAtomic(full, document.toString(), { preserveMode: true });
+        writeFileAtomic(full, spliced(text, removedPairs, document) ?? document.toString(), { preserveMode: true });
         result.rewritten.push(rel);
         log('rewrite', rel, Buffer.byteLength(text));
         return { rewritten: rel };

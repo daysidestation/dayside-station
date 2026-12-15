@@ -9,6 +9,9 @@ const MALFORMED = 'gaming/games/game-c/rules.yml';
 // An invented item type's definitions keep a replay-only list under `named.lists`.
 const WITH_LISTS = `# A family definition
 rounds: 3   # three rounds
+order:
+- a
+- b
 named:
   # replay-only
   lists:
@@ -48,6 +51,8 @@ it('strips the lists from each definition, keeps every comment, archives first; 
   for (const comment of ['# A family definition', '# three rounds', '# replay-only']) expect(after).toContain(comment);
   expect(after).not.toContain('lists');
   expect(after).toContain('keep: yes');
+  // Only the removed lines change: alignment and sequence indentation are kept byte for byte.
+  expect(after).toBe(WITH_LISTS.replace('  lists:\n    - child-1\n', ''));
   expect(rig.read('gaming/games/game-d/rules.yml')).toBe('rounds: 1\n');
   expect(rig.read(BARE)).toBe(BARE_TEXT);
   expect(rig.read(`agendas/_archive/${step.id}/${DEFINITION}`)).toBe(WITH_LISTS);
