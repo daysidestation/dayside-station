@@ -312,7 +312,8 @@ export class AgendaProgramService {
 
   /**
    * Hold the meetings that have passed and write the current and next lists,
-   * under the series lane. Used when a screen finds no list, at boot and daily.
+   * under the series lane. Only the job calls it (at boot, at each rollover,
+   * and when a screen asks for a missing list), and a meeting-day change after it is saved.
    */
   async keepCurrent(ids) {
     return this.store.withSeriesLane(ids, async () => {

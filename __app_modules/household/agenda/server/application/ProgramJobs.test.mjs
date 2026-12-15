@@ -63,3 +63,71 @@ describe('ProgramJobs housekeeping', () => {
     expect(kept).toEqual(['keep']);
   });
 });
+
+describe('ProgramJobs.request', () => {
+  function requested() {
+    const kept = [];
+    const logs = [];
+    const scheduled = [];
+    let release = () => {};
+    const service = {
+      keepCurrent: async (ids) => {
+        kept.push(ids.seriesId);
+        await new Promise((resolve) => { release = resolve; });
+        return { current: { date: '2026-01-07' }, held: [], written: [] };
+      },
+    };
+    const store = { listSeriesIds: async () => [], readSeries: async () => ({ document: series }), listOccurrences: async () => [] };
+    const logger = { info: (event, data) => logs.push({ event, data }), warn() {}, error: (event, data) => logs.push({ event, data }) };
+    const scheduler = { after: (ms, task) => { scheduled.push({ ms, task }); return () => {}; }, every: () => () => {} };
+    const jobs = new ProgramJobs({ householdId: 'h', store, service, logger });
+    jobs.start({ scheduler });
+    return { jobs, kept, logs, scheduled, release: () => release() };
+  }
+
+  it('schedules one keep pass off the request path, however often it is asked', async () => {
+    const { jobs, kept, logs, scheduled, release } = requested();
+    await jobs.running;
+    const ids = { householdId: 'h', seriesId: 'one' };
+    jobs.request(ids);
+    jobs.request(ids);
+    expect(kept).toEqual([]);
+    expect(scheduled.map((entry) => entry.ms)).toEqual([0]);
+    const pass = scheduled[0].task();
+    // Asked again while the pass runs: the pass in flight writes the list.
+    jobs.request(ids);
+    expect(scheduled).toHaveLength(1);
+    release();
+    await pass;
+    expect(kept).toEqual(['one']);
+    expect(logs.filter((entry) => entry.event === 'agenda.program.keep_requested')).toEqual([
+      { event: 'agenda.program.keep_requested', data: { seriesId: 'one' } },
+    ]);
+    // Once it is done, a new request schedules a new pass.
+    jobs.request(ids);
+    expect(scheduled).toHaveLength(2);
+  });
+
+  it('keeps each series on its own', async () => {
+    const { jobs, scheduled } = requested();
+    await jobs.running;
+    jobs.request({ householdId: 'h', seriesId: 'one' });
+    jobs.request({ householdId: 'h', seriesId: 'two' });
+    expect(scheduled).toHaveLength(2);
+  });
+
+  it('logs a failed requested pass and never throws into the scheduler', async () => {
+    const logs = [];
+    const service = { keepCurrent: async () => { throw Object.assign(new Error('disk full'), { code: 'EIO' }); } };
+    const store = { listSeriesIds: async () => [] };
+    const scheduled = [];
+    const scheduler = { after: (_ms, task) => { scheduled.push(task); return () => {}; }, every: () => () => {} };
+    const logger = { info() {}, warn() {}, error: (event, data) => logs.push({ event, data }) };
+    const jobs = new ProgramJobs({ householdId: 'h', store, service, logger });
+    jobs.start({ scheduler });
+    jobs.request({ householdId: 'h', seriesId: 'one' });
+    await expect(scheduled[0]()).resolves.toBeUndefined();
+    expect(logs.find((entry) => entry.event === 'agenda.program.job_failed').data)
+      .toMatchObject({ seriesId: 'one', reason: 'requested', code: 'EIO' });
+  });
+});

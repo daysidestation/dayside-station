@@ -49,7 +49,7 @@ function createProgramRuntime({
 /**
  * The jobs that keep program series written, started only when `enabled` (the
  * household's `agenda.program_jobs`), so a dev backend on a shared data tree
- * writes nothing in the background. Returns { booted, stop } or null.
+ * writes nothing in the background. Returns { booted, stop, request } or null.
  */
 function startProgramJobs({enabled, scheduler, householdId, programRuntime, playability, clock, logger, pathForHousehold, ownership}) {
   if (enabled !== true || !scheduler) {
@@ -114,7 +114,15 @@ export function createAgendaRuntime({
     ownership?.assertAgendaWritable({householdId, seriesId});
     return householdId;
   };
-  const contentAdapter = new AgendaContentAdapter({repository, projector, clock, programs, logger, resolveHousehold, householdId});
+  // A screen that finds its list missing asks the job; the read itself never writes.
+  const requestKeep = (ids) => {
+    if (!programRuntime.jobs) {
+      logger.warn?.('agenda.screen.keep_unavailable', {seriesId: ids.seriesId, reason: 'program_jobs is not on'});
+      return;
+    }
+    programRuntime.jobs.request(ids);
+  };
+  const contentAdapter = new AgendaContentAdapter({repository, projector, clock, programs, logger, resolveHousehold, householdId, requestKeep});
   let migration=null;
   if(ownership?.configuration){
     const configuration=ownership.configuration;

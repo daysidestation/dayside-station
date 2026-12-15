@@ -6,6 +6,8 @@
  *
  * Per series it holds the meetings that have passed and writes the current
  * and next lists, then checks that what those lists play still resolves.
+ * A screen that finds its list missing asks for a pass (`request`), which
+ * runs off the request path; the job and commands are the only writers.
  * A series still on weekly plans is left alone. Nothing here throws into the
  * scheduler: every failure is logged for its series and the others go on.
  */
@@ -19,7 +21,11 @@ function itemsOf(plan) {
 
 export class ProgramJobs {
   /** `housekeeping` (a RunHousekeeping) runs before each pass: data steps, then archive expiry. */
-  constructor({ householdId, store, service, clock = () => new Date(), logger = console, playability = null, housekeeping = null }) {
+  /** `scheduler` may be given here or to `start`; `request` needs one. */
+  constructor({
+    householdId, store, service, clock = () => new Date(), logger = console, playability = null, housekeeping = null,
+    scheduler = null,
+  }) {
     if (!householdId || !store || typeof service?.keepCurrent !== 'function') {
       throw new Error('ProgramJobs requires a household, a program store and the program service');
     }
@@ -33,16 +39,20 @@ export class ProgramJobs {
     // series id -> the rollover date it was last kept for
     this.keptFor = new Map();
     this.running = null;
+    this.scheduler = scheduler;
+    // series ids with a requested pass, from being asked until it has finished
+    this.requested = new Set();
   }
 
-  /** Run once now, then on every tick. Returns { booted, stop }. */
+  /** Run once now, then on every tick. Returns { booted, stop, request }. */
   start({ scheduler, tickMs = TICK_MS }) {
+    this.scheduler = scheduler;
     const booted = this.run('boot');
     const stop = scheduler.every(tickMs, () => {
       this.run('daily');
     });
     this.logger.info?.('agenda.program.jobs_started', { tickMs });
-    return { booted, stop };
+    return { booted, stop, request: (ids) => this.request(ids) };
   }
 
   /** One pass over every series; a pass still running is not started twice. */
@@ -59,6 +69,39 @@ export class ProgramJobs {
         });
     }
     return this.running;
+  }
+
+  /**
+   * Ask for a keep pass of one series now, off the caller's path: scheduled
+   * with `after(0)`, never awaited. Asking again while a pass for the series
+   * is scheduled or running adds nothing: that pass writes the list.
+   */
+  request({ householdId, seriesId }) {
+    if (this.requested.has(seriesId)) {
+      return;
+    }
+    if (!this.scheduler) {
+      this.logger.warn?.('agenda.screen.keep_unavailable', { seriesId, reason: 'no scheduler' });
+      return;
+    }
+    this.requested.add(seriesId);
+    this.logger.info?.('agenda.program.keep_requested', { seriesId });
+    this.scheduler.after(0, () => this.keepRequested({ householdId, seriesId }));
+  }
+
+  async keepRequested({ householdId, seriesId }) {
+    try {
+      await this.service.keepCurrent({ householdId, seriesId });
+    } catch (error) {
+      this.logger.error?.('agenda.program.job_failed', {
+        seriesId,
+        reason: 'requested',
+        code: error.code ?? null,
+        message: error.message,
+      });
+    } finally {
+      this.requested.delete(seriesId);
+    }
   }
 
   async runHousekeeping(reason) {

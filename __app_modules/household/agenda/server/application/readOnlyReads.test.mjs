@@ -13,6 +13,13 @@ import { YamlProgramStore } from '../adapters/YamlProgramStore.mjs';
 import { AgendaWriteLanes } from '../adapters/AgendaWriteLanes.mjs';
 import { OccurrenceWriter } from './OccurrenceWriter.mjs';
 import { AgendaProgramService } from './AgendaProgramService.mjs';
+import { YamlAgendaRepository } from '../adapters/YamlAgendaRepository.mjs';
+import { AgendaContentAdapter } from '../adapters/AgendaContentAdapter.mjs';
+import { AgendaLaunchRefCodec } from '../adapters/AgendaLaunchRefCodec.mjs';
+import { AgendaMenuProjector } from './AgendaMenuProjector.mjs';
+import { ProgramJobs } from './ProgramJobs.mjs';
+import { EmbeddedListCodec } from '../../../../../__capabilities/content-catalog/server/list-codec.mjs';
+import { ListMenuProjector } from '../../../../../__capabilities/content-catalog/server/list-menu-projector.mjs';
 import { treeFingerprint } from '../testing/treeFingerprint.mjs';
 import { writtenListFile } from '../testing/writtenListIds.mjs';
 
@@ -156,5 +163,74 @@ describe('the planner table', () => {
       release?.();
       await held;
     }
+  });
+});
+
+describe('the screen menu', () => {
+  /** The TV's source over the real store and service; `requestKeep` asks a real ProgramJobs on a hand-run scheduler. */
+  function screen() {
+    const scheduled = [];
+    const scheduler = { after: (_ms, task) => { scheduled.push(task); return () => {}; }, every: () => () => {} };
+    const kept = [];
+    const keeping = { keepCurrent: async (keepIds) => { kept.push(keepIds.seriesId); return service.keepCurrent(keepIds); } };
+    const jobs = new ProgramJobs({ householdId: 'home', store, service: keeping, clock, logger, scheduler });
+    const asked = [];
+    const repository = new YamlAgendaRepository({ pathForHousehold: () => dir, listCodec: EmbeddedListCodec });
+    const projector = new AgendaMenuProjector({
+      listProjector: new ListMenuProjector(),
+      codec: new AgendaLaunchRefCodec(),
+      resolveTarget: async () => ({ kind: 'content' }),
+      registry: { resolve: () => null },
+      logger,
+    });
+    const adapter = new AgendaContentAdapter({
+      repository, projector, clock, logger, householdId: 'home',
+      programs: { store, service },
+      resolveHousehold: async () => 'home',
+      requestKeep: (keepIds) => { asked.push(keepIds); jobs.request(keepIds); },
+    });
+    const menu = () => adapter.getList('agenda:series-a', { viewer: {}, participantLaunchVersion: 1 });
+    const runScheduled = async () => {
+      while (scheduled.length) {
+        await scheduled.shift()();
+      }
+    };
+    return { menu, asked, kept, runScheduled };
+  }
+
+  it('writes nothing, even with passed meetings not yet held', async () => {
+    await passedNotHeld();
+    const { menu } = screen();
+    const before = treeFingerprint(dir);
+    const served = await menu();
+    expect(served.title).toBe('Series A · Sun Jan 13');
+    expect(treeFingerprint(dir)).toEqual(before);
+  });
+
+  it('serves the fallback for a missing list and asks the job once', async () => {
+    await passedNotHeld();
+    rmSync(path.join(seriesDir(), 'plans', writtenListFile('2030-01-13')));
+    const { menu, asked, kept, runScheduled } = screen();
+    const before = treeFingerprint(dir);
+    const first = await menu();
+    const second = await menu();
+    expect(treeFingerprint(dir)).toEqual(before);
+    expect(first.notice).toBe("Showing Sun Jan 6's list");
+    expect(second.notice).toBe("Showing Sun Jan 6's list");
+    expect(asked).toEqual([ids, ids]);
+    await runScheduled();
+    expect(kept).toEqual(['series-a']);
+    expect(events('agenda.program.keep_requested')).toHaveLength(1);
+  });
+
+  it('serves the written list once the job has run', async () => {
+    await passedNotHeld();
+    rmSync(path.join(seriesDir(), 'plans', writtenListFile('2030-01-13')));
+    const { menu, runScheduled } = screen();
+    await menu();
+    await runScheduled();
+    const served = await menu();
+    expect(served.title).toBe('Series A · Sun Jan 13');
+    expect(served.notice).toBeUndefined();
   });
 });
