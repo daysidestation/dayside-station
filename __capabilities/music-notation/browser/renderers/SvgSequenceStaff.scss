@@ -227,9 +227,12 @@
 
   // A RECORDED wrong note (timed runs): the live ghost's geometry, in red —
   // this one is a verdict. Class paint beats the GHOST_INK attributes.
+  // SOLID, not translucent: a kiosk never shows a half-there state, and the
+  // host shows only the latest unanswered wrong (`liveWrongVerdicts`), so there
+  // is no stack of heads for translucency to have been keeping apart.
   .sequence-staff__ghost--wrong {
-    .sequence-note-wrong-verdict { fill: rgba(200, 40, 40, 0.8); stroke: none; }
-    .sequence-staff__ghost-ledger { stroke: rgba(200, 40, 40, 0.5); }
-    .sequence-staff__ghost-accidental { color: rgba(200, 40, 40, 0.85); }
+    .sequence-note-wrong-verdict { fill: rgb(200, 40, 40); stroke: none; }
+    .sequence-staff__ghost-ledger { stroke: rgb(200, 40, 40); }
+    .sequence-staff__ghost-accidental { color: rgb(200, 40, 40); }
   }
 }

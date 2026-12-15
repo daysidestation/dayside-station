@@ -984,10 +984,10 @@
 .exercise-note-unplayed { fill: rgb(150, 150, 150) !important; color: rgb(150, 150, 150) !important; }
 .exercise-notation__drift { fill: rgb(180, 110, 0) !important; stroke: none !important; font-weight: 700; }
 .exercise-notation__ghost.is-wrong {
-  color: rgba(200, 40, 40, .85);
-  ellipse { fill: rgba(200, 40, 40, .8); stroke: none; }
-  > line { stroke: rgba(200, 40, 40, .5); }
-  > .exercise-notation__ghost-stem { stroke: rgba(200, 40, 40, .8); }
+  color: rgb(200, 40, 40);
+  ellipse { fill: rgb(200, 40, 40); stroke: none; }
+  > line { stroke: rgb(200, 40, 40); }
+  > .exercise-notation__ghost-stem { stroke: rgb(200, 40, 40); }
 }
 // The lane is lit while the current event's window is open, dim between.
 .exercise-notation__cursor.is-window-closed { fill: rgba(255, 200, 60, .1); stroke: rgba(200, 150, 0, .2); }

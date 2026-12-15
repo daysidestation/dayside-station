@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render } from '@testing-library/react';
 import { SvgSequenceStaff, classifyHeldPitch, sequenceStaffViewBox } from "./SvgSequenceStaff.jsx";
+import { ACCIDENTAL_WIDTH, NOTEHEAD_RX } from "./staffGlyphs.jsx";
 
 // jsdom sees SVG STRUCTURE, never layout: element counts, classes, and the
 // `data-` attributes the component publishes so vertical truth is assertable
@@ -438,6 +439,25 @@ describe('SvgSequenceStaff', () => {
       expect(acc).toBeTruthy();
       expect(acc.querySelector('text')).toBeNull();
       expect(acc.querySelectorAll('path, line').length).toBeGreaterThan(0);
+    });
+
+    // 2026-12-12: a D# ghost beside an owed D drew its sharp straight over
+    // the D's notehead — the ghost stands only GHOST_DX right of the column,
+    // and its accidental was hung off the ghost's own head. A ghost is a note
+    // in that column, so its accidental stands left of the column, as a
+    // chord's does.
+    it.each([
+      ['a live ghost', { activeNotes: new Map([[63, { velocity: 80 }]]) }],
+      ['a recorded wrong', { verdicts: new Map([[1, new Map([[63, { state: 'wrong', midi: 63 }]])]]) }],
+    ])('%s keeps its accidental clear of the owed notehead', (_label, props) => {
+      const { container } = render(
+        <SvgSequenceStaff notes={notes(60, 62, 64)} cursorIndex={1} {...props} />
+      );
+      const acc = container.querySelector('.sequence-staff__ghost-accidental');
+      const accX = Number(acc.getAttribute('transform').match(/translate\(([-\d.]+)/)[1]);
+      const owed = container.querySelector('[data-sequence-index="1"] .action-staff__note');
+      const owedLeft = Number(owed.getAttribute('cx')) - NOTEHEAD_RX;
+      expect(accX + ACCIDENTAL_WIDTH / 2).toBeLessThanOrEqual(owedLeft);
     });
 
     it('carries no stem of its own', () => {

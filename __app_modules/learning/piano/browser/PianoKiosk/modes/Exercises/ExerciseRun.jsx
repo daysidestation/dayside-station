@@ -24,7 +24,7 @@ import DrillProgress, { DrillPlacard } from './DrillProgress.jsx';
 import { deckSets, deckProjection, deckWindow } from './deckProgress.js';
 import ExerciseNotation from './ExerciseNotation.jsx';
 import { timedRunPresentation } from './timedRunPresentation.js';
-import { assessmentVerdicts, verdictSummary, timedRunSummary, roundScore } from '../../../performance/timedVerdicts.js';
+import { assessmentVerdicts, liveWrongVerdicts, verdictSummary, timedRunSummary, roundScore } from '../../../performance/timedVerdicts.js';
 import { timedTarget, timedWindowMs } from '../../../performance/timedJudge.js';
 import KeysAsk from './KeysAsk.jsx';
 import ScorePassage from './ScorePassage.jsx';
@@ -1012,6 +1012,13 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
    * only when the runtime publishes, so the 50 ms clock tick does not rebuild it.
    */
   const verdicts = useMemo(() => assessmentVerdicts(snapshot), [snapshot]);
+  /**
+   * What the drawn staves paint: the record with only the mistake just made
+   * left in it (`liveWrongVerdicts`). Every wrong key stayed on the staff
+   * otherwise, and a child hunting for a note piled red heads beside it. The
+   * engraved score keeps the whole record — it marks owed notes, not pitches.
+   */
+  const staffRecord = useMemo(() => liveWrongVerdicts(verdicts, snapshot), [verdicts, snapshot]);
   const liveTally = useMemo(() => verdictSummary(snapshot), [snapshot]);
   const presentationNow = snapshot.paused && Number.isFinite(snapshot.pausedAt)
     ? snapshot.pausedAt : Math.max(clockNow, Date.now());
@@ -2114,7 +2121,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
   const staffViewBox = sequenceStaffViewBox(staffNotes.length, { keySignature });
   // The staff's verdicts are keyed by index into the notes it is HANDED, which
   // for a one-card stage is the card at `deckIndex`, not the whole deck.
-  const staffVerdicts = verdicts && stage === 'single-note' ? windowOfVerdicts(verdicts, deckIndex, 1) : verdicts;
+  const staffVerdicts = staffRecord && stage === 'single-note' ? windowOfVerdicts(staffRecord, deckIndex, 1) : staffRecord;
   const cued = selectedMode === 'cued';
   // Only the ordered stages carry a keyboard footer: KeysAsk brings its own
   // keyboard as its primary surface, and two pianos on one screen is a puzzle.
@@ -2375,7 +2382,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
             activeNotes={repHold ? new Map() : feedbackNotes}
             wrongMidi={repHold || countingDown ? null : heldWrongMidi}
             {...(verdicts ? {
-              verdicts: windowOfVerdicts(verdicts, repHold ? repHold.repOffset : visualCursor.index - keysWindow.cursorIndex, keysWindow.events.length),
+              verdicts: windowOfVerdicts(staffRecord, repHold ? repHold.repOffset : visualCursor.index - keysWindow.cursorIndex, keysWindow.events.length),
               windowOpen,
             } : {})}
             showStaff={askStaff}
@@ -2437,7 +2444,7 @@ export default function ExerciseRun({ instance, score, requirement = null, pract
           </div>
         )}
         {stage === 'notation' && (
-          <ExerciseNotation activeNotes={feedbackNotes} instance={instance} eventIndex={visualCursor.index} wrong={isWrong} complete={phase === 'done' && passed} {...(verdicts ? { verdicts, windowOpen } : {})} />
+          <ExerciseNotation activeNotes={feedbackNotes} instance={instance} eventIndex={visualCursor.index} wrong={isWrong} complete={phase === 'done' && passed} {...(verdicts ? { verdicts: staffRecord, windowOpen } : {})} />
         )}
         {stage === 'score' && (
           /* The passage is BOTH the stage and the source of the ask: it engraves

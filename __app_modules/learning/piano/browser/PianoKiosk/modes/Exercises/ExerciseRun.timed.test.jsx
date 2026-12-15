@@ -214,6 +214,29 @@ describe('a timed run paints the judge, not the held key', () => {
     release();
   });
 
+  // 2026-12-12, a match gate's scale: every wrong key stayed on the staff, so a
+  // child hunting for a note built a column of red heads beside it.
+  it('wrong notes do not pile up: one red ghost, the latest, gone after the next right note', () => {
+    mountAndArm();
+    advanceTo(LEAD_IN_MS + 10);
+    strike(60);
+    release();
+    advanceTo(LEAD_IN_MS + GAP_MS + 10);
+    // D was asked; four near misses in its window, each recorded wrong.
+    for (const midi of [57, 59, 61, 63]) { strike(midi, { holdMs: 20 }); release(); }
+    advance(60); // let the runtime's tick publish the last one
+    const ghosts = document.querySelectorAll('.sequence-staff__ghost--wrong');
+    expect(ghosts).toHaveLength(1);
+    expect(ghosts[0].getAttribute('data-entry-index')).toBe('1');
+    expect(ghosts[0].querySelector('[data-midi="63"]')).not.toBeNull();
+    advanceTo(LEAD_IN_MS + 2 * GAP_MS + 10);
+    strike(64);
+    release();
+    expect(document.querySelectorAll('.sequence-staff__ghost--wrong')).toHaveLength(0);
+    // The tally keeps the history the staff let go of.
+    expect(screen.getByText(/Wrong/).closest('span').textContent).toMatch(/Wrong\s*\d/);
+  });
+
   it('judges a note at its own MIDI time, not when the effect ran', () => {
     mountAndArm();
     // Struck 10 ms after the first beat, delivered 300 ms later: on the beat.

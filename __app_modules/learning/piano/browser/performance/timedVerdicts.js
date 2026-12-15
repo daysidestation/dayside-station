@@ -51,6 +51,45 @@ export function assessmentVerdicts(snapshot) {
   return verdicts;
 }
 
+/**
+ * liveWrongVerdicts(verdicts, snapshot) -> the same record, with at most ONE
+ * wrong pitch left in it: the latest one, and only while no right note has
+ * been played since.
+ *
+ * The record keeps every wrong pitch, which is right for the grade and the
+ * tally and wrong for a staff a child reads while playing. Drawn whole, every
+ * key pressed by mistake stayed beside its note for the rest of the run: a
+ * child hunting for a note (or leaning on the keys) built a column of red
+ * heads and ledger lines at one beat, and a second beside the next, until the
+ * staff was a pile-up (2026-12-12, a match gate's scale). The staff is a
+ * mirror of what was just played, not a log: the mistake shows until the next
+ * input answers it, a newer mistake replaces it, and the Wrong count keeps the
+ * history. Right-note verdicts (hit, early, late, lapsed, miss) pass through.
+ */
+export function liveWrongVerdicts(verdicts, snapshot) {
+  if (!(verdicts instanceof Map)) return verdicts ?? null;
+  let latest = null;
+  for (const wrong of snapshot?.wrong || []) {
+    if (!Number.isFinite(wrong?.midi)) continue;
+    if (!latest || !(Number(wrong.time) < Number(latest.time))) latest = wrong;
+  }
+  const lastHitAt = Math.max(-Infinity, ...Object.values(snapshot?.hits || {})
+    .map((hit) => Number(hit?.time)).filter(Number.isFinite));
+  const answered = latest && Number.isFinite(Number(latest.time)) && lastHitAt > Number(latest.time);
+  const keep = latest && !answered ? latest : null;
+  const indexById = new Map((snapshot?.expectation?.events || []).map((event, index) => [event.id, index]));
+  const keepIndex = keep ? indexById.get(keep.eventId) : null;
+  const live = new Map();
+  for (const [index, byMidi] of verdicts) {
+    const kept = new Map();
+    for (const [midi, verdict] of byMidi) {
+      if (verdict?.state !== 'wrong' || (index === keepIndex && verdict.midi === keep.midi)) kept.set(midi, verdict);
+    }
+    if (kept.size) live.set(index, kept);
+  }
+  return live;
+}
+
 // Compatibility name for callers that specifically describe a timed run.
 export const timedVerdicts = assessmentVerdicts;
 

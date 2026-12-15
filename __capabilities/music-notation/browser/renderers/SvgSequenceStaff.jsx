@@ -701,13 +701,13 @@ export function SvgSequenceStaff({
               of `activeNotes`, so it is gone the instant the key is released —
               nothing here remembers a past mistake (rule 4). */}
           {heldGhosts.map((ghost) => (
-            <Ghost key={`ghost-${ghost.midi}`} ghost={ghost} x={ghostX} />
+            <Ghost key={`ghost-${ghost.midi}`} ghost={ghost} x={ghostX} column={columns[cursorColumn]} />
           ))}
           {/* Judged runs: a RECORDED wrong note, red, at the pitch played and
               beside the entry it was charged to. Same geometry as the live
               ghost; the colour is the verdict. */}
           {columns.flatMap((col) => col.wrongs.map((ghost) => (
-            <Ghost key={`wrong-${col.index}-${ghost.midi}`} ghost={ghost} x={col.colX + GHOST_DX} wrong entryIndex={col.index} />
+            <Ghost key={`wrong-${col.index}-${ghost.midi}`} ghost={ghost} x={col.colX + GHOST_DX} column={col} wrong entryIndex={col.index} />
           )))}
         </svg>
       </div>
@@ -716,11 +716,33 @@ export function SvgSequenceStaff({
 }
 
 /**
+ * Where a ghost's accidental stands: LEFT OF THE COLUMN it was played at, the
+ * way a chord's accidentals stand left of all its heads.
+ *
+ * It used to hang off the ghost's own head, which stands only GHOST_DX right
+ * of the column — so a D# played for a D drew its sharp straight over the D's
+ * notehead, the one note the child needed to read (2026-12-12). The column's
+ * own ink is cleared: its leftmost head, and any of its accidentals near
+ * enough in height to collide with this one.
+ */
+function ghostAccidentalX(column, x, y) {
+  if (!column) return x - NOTEHEAD_RX - ACCIDENTAL_GAP - ACCIDENTAL_WIDTH / 2;
+  let left = Math.min(x, ...column.heads.map((head) => column.colX + head.offset)) - NOTEHEAD_RX;
+  for (const head of column.heads) {
+    if (!head.hasAccidental || Math.abs(yOf(head.position) - y) >= ACCIDENTAL_HEIGHT) continue;
+    const headAccX = Math.min(column.colX, column.colX + head.offset) - NOTEHEAD_RX - ACCIDENTAL_GAP
+      - ACCIDENTAL_WIDTH / 2 - head.accStagger * ACCIDENTAL_COLUMN_PITCH;
+    left = Math.min(left, headAccX - ACCIDENTAL_WIDTH / 2);
+  }
+  return left - ACCIDENTAL_GAP - ACCIDENTAL_WIDTH / 2;
+}
+
+/**
  * One ghost notehead at the pitch actually played, with its ledger lines and
  * accidental. `wrong` is a recorded verdict (red, painted by class); without it
  * this is the live "you are here" ghost in GHOST_INK.
  */
-function Ghost({ ghost, x, wrong = false, entryIndex }) {
+function Ghost({ ghost, x, column = null, wrong = false, entryIndex }) {
   const y = yOf(ghost.position);
   return (
     <g className={`sequence-staff__ghost${wrong ? ' sequence-staff__ghost--wrong' : ''}`} data-entry-index={entryIndex}>
@@ -742,7 +764,7 @@ function Ghost({ ghost, x, wrong = false, entryIndex }) {
           className="sequence-staff__ghost-accidental"
           color={GHOST_INK.accidental}
           data-kind={ghost.ink}
-          transform={`translate(${x - NOTEHEAD_RX - ACCIDENTAL_GAP - ACCIDENTAL_WIDTH / 2}, ${y})`}
+          transform={`translate(${ghostAccidentalX(column, x, y)}, ${y})`}
         >
           {ghost.ink === 'sharp' ? <SharpShape /> : ghost.ink === 'flat' ? <FlatShape /> : <NaturalShape />}
         </g>

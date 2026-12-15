@@ -1085,6 +1085,36 @@ describe('the exercise run, per tier, in a real layout engine at 1280x800', () =
     expect(await probe.all('.sequence-note-wrong-verdict'), 'the recorded wrong note vanished on key-up').toHaveLength(1);
   });
 
+  // 2026-12-12, a match gate's scale: every wrong key stayed on the staff, so
+  // a child hunting for a note (and leaning on the keys) piled red heads and
+  // ledger lines into columns beside the notes. The staff shows the mistake
+  // just made, until the next note answers it; the Wrong count keeps the rest.
+  it('tier 2 shows one wrong note at a time: hunting for a note does not pile up the staff', async () => {
+    await openStage(css, js, GROOVE_KIOSK);
+    await page.evaluate(PROBE);
+    await page.evaluate((arg) => window.__stage.mountRun(arg), {
+      instance: SCALE, props: { tier: 2, ask: 'Play C major, right hand.', intent: 'practice', practiceMode: 'free' },
+    });
+    await page.waitForFunction((needle) => document.body.innerText.includes(needle), FREE_READY, { timeout: 30_000 });
+    await probe.press(60);
+    // Hunting for D: four wrong keys one at a time, then a palm on three.
+    for (const midi of [57, 59, 61, 64]) await probe.press(midi);
+    await probe.hold([52, 53, 55]);
+    await probe.hold([]);
+    await probe.press(63);
+    const shots = process.env.GHOST_SHOT_DIR;
+    if (shots) await page.screenshot({ path: `${shots}/pileup-after-wrongs.png` });
+    const wrongs = await probe.all('.sequence-note-wrong-verdict');
+    expect(wrongs.map((w) => w.midi), 'the staff kept more than the mistake just made').toEqual(['63']);
+    const style = await probe.prop('.sequence-note-wrong-verdict', 'fill');
+    expect(style, 'a recorded wrong note is drawn half there').toBe('rgb(200, 40, 40)');
+    // The right note answers it: the ghost goes, the tally keeps the count.
+    await probe.press(62);
+    if (shots) await page.screenshot({ path: `${shots}/pileup-after-right.png` });
+    expect(await probe.count('.sequence-note-wrong-verdict')).toBe(0);
+    expectNoPageErrors();
+  }, 60000);
+
   it('tier 2 ends on a percentage, where tier 0 ended on words', async () => {
     await run({ instance: SCALE, props: { tier: 2, ask: 'Play C major, right hand.', intent: 'practice', practiceMode: 'free' } }, FREE_READY);
     for (const midi of SCALE_MIDIS) await probe.press(midi);
@@ -1923,7 +1953,7 @@ describe('the engraved stage paints a timed run\'s record, in real abcjs', () =>
     // floated off to the right of it: it overlaps the beat horizontally.
     expect(ghost.left, `the ghost ${say(ghost)} is not in its beat's column ${say(lapsed)}`).toBeLessThan(lapsed.right);
     expect(ghost.right, `the ghost ${say(ghost)} is not in its beat's column ${say(lapsed)}`).toBeGreaterThan(lapsed.left);
-    expect(await probe.prop('.exercise-notation__ghost.is-wrong ellipse', 'fill')).toBe('rgba(200, 40, 40, 0.8)');
+    expect(await probe.prop('.exercise-notation__ghost.is-wrong ellipse', 'fill')).toBe('rgb(200, 40, 40)');
     // The lane at the cursor is dimmed: this beat's window is shut.
     expect(await probe.count('.exercise-notation__cursor.is-window-closed')).toBe(1);
     await page.screenshot({ path: '/tmp/timed-record-notation.png' });
