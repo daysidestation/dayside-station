@@ -2745,7 +2745,7 @@ export default function ScorePlayer({ score: scoreMeta }) {
           <img className="piano-score-splash__img" src={scoreMeta.splashImage} alt="" decoding="async" />
         </div>
       )}
-      <div className={`piano-score-player__scroll${paging.page ? ' piano-score-player__scroll--paged' : ''}${paging.turning ? ' piano-score-player__scroll--turning' : ''}`} ref={scrollRef} onClick={onScoreClick} style={pagingStyle} {...paging.handlers}>
+      <div className={`piano-score-player__scroll${paging.page ? ' piano-score-player__scroll--paged' : ''}${paging.turning ? ' piano-score-player__scroll--turning' : ''}`} ref={scrollRef} onClick={onScoreClick} style={pagingStyle} data-engraving-width={layoutFresh ? layout.engravingWidth : undefined} {...paging.handlers}>
         {/* A failed renderer hides its engraving host. Recover into a fresh, measurable host. */}
         <MusicXmlRenderer
           key={fitForScore?.failed ? 'recovery' : 'score'}

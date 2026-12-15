@@ -401,6 +401,13 @@ describe('a cued Learn passage arms safely around its own notes and controls', (
     expect(events('piano.exercise-countdown-started')).toEqual([expect.objectContaining({ reason: 'arming-key', downbeat: true })]);
   });
 
+  it('names its attempt on the run, so a host can tell the new take from the one that just ended', async () => {
+    await mount({ armSettleMs: 500 });
+    const installed = events('piano.exercise-runtime-installed').at(-1);
+    expect(installed.assessmentId).toBeTruthy();
+    expect(run().dataset.attempt).toBe(installed.assessmentId);
+  });
+
   describe('after a Listen ends (2026-11-30)', () => {
     // Children playing along with the demonstration struck the next key 80-100 ms after it ended, which armed
     // a count-in they were not ready for; both missed the cue. The drill's settle window applies after Listen too.
