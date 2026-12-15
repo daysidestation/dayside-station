@@ -236,6 +236,16 @@ each kind's natural order), or how the files happen to be stored?
   year, with other orders one tap away (year, newest, title, recently added, rating). The
   default order belongs to the server (ListOrder in the content catalogue), for every
   source; the screen only shows it and offers the others.
+- **The index follows the order.** A list has one organising scheme (alphabetical,
+  chronological, or curated), and every way of finding your place in it is built from that
+  scheme. An A–Z rail only on a list in title order. A list in year order is partitioned
+  by year: a heading per year when the titles average three or more a year (a decade of
+  films), per decade when they are sparser (a collection over thirty years), none when a
+  heading would stand over one poster; under a year heading a row does not repeat the
+  year. A curated order keeps its own groups and gets no letters. On any other order an A–Z
+  rail is a broken promise: there is no "M section" to jump to, only the first M among
+  scattered ones. The order comes from the server, which decided it (§2.10, ListOrder);
+  where the source does not say it yet, the phone reads it from the rows.
 - **Facets are peer views with their size.** A large library is tabs the user swipes
   between (Collections, all items, Genres, Decades). Each tab says its count first
   ("35 Genres"), so the size of each way in is read at a glance.
@@ -269,7 +279,8 @@ each kind's natural order), or how the files happen to be stored?
   transport. A loading notice never sits on a search field, a tab row or a tile row. It is
   brief (about 3 seconds) and goes by itself.
 - **Tools are scoped to the level.** Search searches this shelf, not everything. A long
-  A–Z level gets a vertical drag rail on the right edge, not a horizontal strip at the top.
+  level in title order gets a vertical A–Z drag rail on the right edge, not a horizontal
+  strip at the top; a level in any other order gets the index of its own order (§2.10).
   A numbered songbook can be opened at a number.
 
 ## 3. Media types
@@ -337,6 +348,8 @@ the report.
 - [ ] Curated groupings lead; A–Z only as a fallback or inside a group.
 - [ ] Shelves are grouped by purpose, set in `library.yml`.
 - [ ] Each kind in its natural order; a collection by year, with the other orders offered.
+- [ ] Its index matches its order: A–Z rail only in title order; year or decade headings
+      in year order; none in a curated order.
 - [ ] Posters only where there is art; names-only levels are a two-column list; a shared
       cover is shown once over a numbered list.
 - [ ] Group headings with rails; rows balanced; labels centred and uncut.
@@ -389,6 +402,7 @@ The mistakes behind most corrections, with the case that taught each one.
 | A permanent row for a rare action | A "Then:" row on Now Playing, naming something that was not playing | §2.11 |
 | Feedback under the thumb | A toast over the transport buttons; "Loading…" over the search field | §2.11 |
 | Two search bars | A level's own search field under a bar that already had a title | §2.11 |
+| An index that ignores the order | The 1990s, listed by year, carried an A–Z rail whose letters pointed at the first of scattered titles; no year headings | §2.10 |
 | Sort hidden in an id | `?sort=` smuggled into a Plex id and handled in the adapter with a second metadata call | §2.10 |
 
 ## 6. FAQ
@@ -418,6 +432,11 @@ Only as a shortcut on the control it changes, with that control's look showing t
 **This library has a couple of collections. Should it open on them?**
 Only with five or more. Fewer, and it opens on all its items with the collections as a
 tab after them (§2.10).
+
+**Why not an A–Z rail on every long list?**
+A rail is a map of the list. It promises that the M titles sit together at that point of
+the scroll, which is true only in title order. On a list by year, or in a curated order,
+give the index of that order (year headings, the curator's groups) or none (§2.10).
 
 **Where does a list's order come from?**
 The server: ListOrder in the content catalogue, applied by the list service for every

@@ -1954,6 +1954,12 @@ public final class BrowseActivity extends Activity {
             JSONObject n = items.optJSONObject(i);
             if (n != null) rows.add(n);
         }
+        // A video level in year order (a decade, a collection) is partitioned by year: the index follows the order.
+        if (video() && browseLevel() && beforeSearch == null) {
+            List<JSONObject> parted = YearSections.apply(rows);
+            rows.clear();
+            rows.addAll(parted);
+        }
         if (textBook()) refreshTextHeader();
         // A season's begun episode is marked in its row: known before the rows are drawn.
         if (video() && detail() && "season".equals(kind)) seasonButton();
@@ -2108,16 +2114,19 @@ public final class BrowseActivity extends Activity {
     // ── A–Z ─────────────────────────────────────────────────────────────────
 
     /**
-     * The A–Z rail (owner, 2026-12-15): on a browse level that reads in title order and is longer than what is
-     * loaded, every letter, and a letter not loaded yet is read from home (railWhole); on any other level of 40 rows
-     * or more (a text page too), the letters its loaded rows start with. None on a detail page or the Hymns page.
+     * The A–Z rail (owner, 2026-12-15): only on a level that reads in title order (an index follows the order: on a
+     * list by year or in a curated order the letters are scattered and the rail would point at the first of each).
+     * Longer than what is loaded, every letter, and a letter not loaded yet is read from home (railWhole); all
+     * loaded, at 40 rows or more, the letters its rows start with. None on a detail page or the Hymns page.
      */
     private void drawRail() {
-        boolean whole = browseLevel() && beforeSearch == null && LetterIndex.wholeLevel(rows, windowStart);
+        // A list partitioned by year is in year order: titles within a year read A–Z, but the level does not.
+        boolean whole = browseLevel() && beforeSearch == null && LetterIndex.wholeLevel(rows, windowStart) && !YearSections.present(rows);
         boolean[] present = LetterIndex.present(rows);
         int letters = 0;
         for (boolean b : present) if (b) letters++;
-        boolean loadedOnly = "level".equals(mode) && beforeSearch == null && !detail() && !songbook() && !whole && rows.size() >= LetterIndex.MIN_ROWS && letters >= 3;
+        boolean loadedOnly = "level".equals(mode) && beforeSearch == null && !detail() && !songbook() && !whole && rows.size() >= LetterIndex.MIN_ROWS && letters >= 3
+                && LetterIndex.sorted(rows) && !YearSections.present(rows);
         railWhole = whole;
         boolean show = whole || loadedOnly;
         if (show) {
@@ -4589,7 +4598,7 @@ public final class BrowseActivity extends Activity {
     /** Book rows shown on an author's page (the facts' count before home gives one). */
     private int childRows() {
         int n = 0;
-        for (JSONObject r : rows) if (!r.optString("id").startsWith("m:")) n++;
+        for (JSONObject r : rows) if (LetterIndex.content(r)) n++;
         return n;
     }
 
