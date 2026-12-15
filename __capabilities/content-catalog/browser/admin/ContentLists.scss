@@ -774,11 +774,10 @@ $sticky-left-columns: (
         min-width: 0;
       }
 
-      // A finger-sized ⋮ on a phone, always at full strength (no hover there).
+      // A phone has no room for a finger-sized ⋮ in a cell: the host puts the
+      // cell's actions in the row's ⋮ for the date shown.
       .input-cell-menu {
-        min-width: 40px;
-        min-height: 40px;
-        opacity: 1;
+        display: none;
       }
 
       .col-config {
@@ -870,16 +869,31 @@ $sticky-left-columns: (
       }
     }
 
-    // The cell's own ⋮ (host actions for that one date): quiet until wanted.
+    // The cell's own ⋮ (host actions for that one date): laid over the end of
+    // the cell, so it takes no width from the value, and shown when wanted.
+    position: relative;
+
     .input-cell-menu {
-      flex-shrink: 0;
-      opacity: 0.45;
+      position: absolute;
+      top: 50%;
+      right: 2px;
+      transform: translateY(-50%);
+      background: var(--ds-bg-elevated);
+      box-shadow: 0 0 0 1px var(--ds-border);
+      opacity: 0;
     }
 
     &:hover .input-cell-menu,
-    .input-cell-menu:focus-visible,
+    &:focus-within .input-cell-menu,
     .input-cell-menu[aria-expanded='true'] {
       opacity: 1;
+    }
+
+    // Without hover (touch), the ⋮ stays in sight.
+    @media (hover: none) {
+      .input-cell-menu {
+        opacity: 1;
+      }
     }
 
     // The closed cell: the value card as a full-width button.

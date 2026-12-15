@@ -3,13 +3,25 @@
 // files: something on that date only (a title and what it plays, through the
 // row editor's content picker), and the date's own start time.
 import React, { useState } from 'react';
-import { Box, Button, Group, Modal, Stack, Text, TextInput } from '@mantine/core';
+import { Box, Button, Group, Modal, Stack, Text, TextInput, UnstyledButton } from '@mantine/core';
 import { TimeInput } from '@mantine/dates';
-import { ContentCombobox } from '../../../../../__capabilities/content-catalog/browser/list-editor.jsx';
+import {
+  ContentCombobox, ContentValueCard, useCatalogContentInfo,
+} from '../../../../../__capabilities/content-catalog/browser/list-editor.jsx';
 
 /** How a chosen target plays: an app opens, anything else plays. */
 export function actionFor(target) {
   return /^app:/.test(target || '') ? 'Open' : 'Play';
+}
+
+/** What was picked, as the planner's cells show it (its title and picture, never its id). */
+function PickedValue({ value, onStartEdit }) {
+  const contentInfo = useCatalogContentInfo(value);
+  return (
+    <UnstyledButton aria-label="Change what it plays" onClick={onStartEdit} w="100%">
+      <ContentValueCard value={value} contentInfo={contentInfo} />
+    </UnstyledButton>
+  );
 }
 
 /**
@@ -50,7 +62,7 @@ export function AddOneOffModal({ opened, label, onClose, onAdd }) {
             onChange={pick}
             placeholder="Search for what it plays"
             selectContainers
-            withinPortal={false}
+            renderValue={target ? ({ onStartEdit }) => <PickedValue value={target} onStartEdit={onStartEdit} /> : null}
           />
         </Box>
         <Group justify="flex-end" gap="xs">

@@ -5,7 +5,8 @@
 // it is offered.
 import { describe, expect, it, vi } from 'vitest';
 import {
-  cellAt, enter, expectOwnerWords, fireEvent, pick, renderPlanner, rowIndexOf, screen, waitFor, waitForTable, within,
+  cellAt, enter, expectOwnerWords, fireEvent, narrowScreen, pick, renderPlanner, rowIndexOf, screen, waitFor, waitForTable,
+  within,
 } from './harness.jsx';
 import { eveningSeries } from './fixtures.js';
 import { useJourneySetup } from './journeySetup.js';
@@ -168,6 +169,22 @@ describe('a date\'s own changes', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Restore' }));
     await waitFor(() => expect(client.requests.some(([kind]) => kind === 'undoDateChange')).toBe(true));
     await waitFor(() => expect(within(cellAt(NEXT, 'Review')).queryByText('Hidden on this date')).toBeNull());
+  });
+
+  it('on a phone the row\'s menu hides an item on the date shown (no cell menu to aim at)', async () => {
+    narrowScreen();
+    const { client } = renderPlanner({ fixture: withDateChanges() });
+    await waitForTable();
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Review' }));
+    await chooseMenuItem('Hide on this date');
+    await waitFor(() => expect(dateOps(client)[0].commands).toEqual([
+      { aggregate: 'series-a/2026-01-04', type: 'hide', itemId: 'item-review', hidden: true },
+    ]));
+    await waitFor(() => expect(within(cellAt('2026-01-04', 'Review')).getByText('Hidden on this date')).toBeTruthy());
+    expect(screen.getByText('Review hidden tonight')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Review' }));
+    await chooseMenuItem('Show on this date');
+    await waitFor(() => expect(dateOps(client)[1].commands[0]).toMatchObject({ type: 'hide', hidden: false }));
   });
 
   it('offers none of it while the household still reads the program', async () => {

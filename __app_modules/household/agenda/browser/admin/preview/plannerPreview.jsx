@@ -7,6 +7,10 @@
 //   ?view=planner  the planner for an invented weekly series (default)
 //   ?view=list     a plain list in the same table
 //   &refuse=1      the server refuses every change (to see the refusal header)
+//   &dates=1       the household reads its open dates from the series files, so a
+//                  date's own changes are offered; tonight has something on it
+//                  only, a hidden item and its own start time, and the next
+//                  meeting is held on another day
 //
 // Portraits come from a preview-only service worker; see servePortraits.
 import React, { useState } from 'react';
@@ -20,7 +24,7 @@ import { AppThemeProvider } from '../../../../../../frontend/src/lib/ui/AppTheme
 import { ADMIN_PACK } from '../../../../../../frontend/src/modules/Admin/adminTheme.js';
 import AdminLayout from '../../../../../../frontend/src/modules/Admin/AdminLayout.jsx';
 import AgendaTable from '../AgendaTable.jsx';
-import { createFakeServer } from '../journeys/fakeServer.js';
+import { createFakeServer, fakeItemId } from '../journeys/fakeServer.js';
 import { WEEKDAYS } from '../../../portable/occurrences.mjs';
 import { ListDraftEditor } from '../../../../../../__capabilities/content-catalog/browser/list-editor.jsx';
 import { createParameterEditorRegistry } from '../../../../../../frontend/src/composition/participants/ParameterEditor.js';
@@ -207,7 +211,7 @@ function familyNight() {
         cells: { '2026-12-13': { input: 'library:8101' }, '2026-12-20': { input: 'library:8102' } },
       }),
     },
-    occurrences: {},
+    occurrences: DATES ? { '2026-12-20': { held_on: '2026-12-22' } } : {},
   };
   const held = {
     '2026-12-06': {
@@ -228,7 +232,7 @@ function familyNight() {
   // The meeting day's evening, 7 pm in the series' timezone: the meeting is tonight.
   const now = () => new Date('2026-12-14T03:00:00Z');
   const sources = { 'library:7000': 'Winter Tales' };
-  const server = createFakeServer({ series, program, held, sequences, now, people, sources });
+  const server = createFakeServer({ series, program, held, sequences, now, people, sources, dateChanges: DATES });
   server.describe = async (target) => {
     if (target.value !== 'gratitude') {
       return { document: null };
@@ -245,6 +249,20 @@ function familyNight() {
 
 const PAGE_PARAMS = new URLSearchParams(window.location.search);
 const REFUSE = PAGE_PARAMS.has('refuse');
+const DATES = PAGE_PARAMS.has('dates');
+
+/** Tonight's own changes, made through the fake server as the planner would make them. */
+async function seedDateChanges(server) {
+  const tonight = 'family-night/2026-12-13';
+  await server.dateCommands('family-night', {
+    op_id: 'seed-1',
+    commands: [
+      { aggregate: tonight, type: 'addItem', item: { title: 'Visitor talk', target: 'library:9102', action: 'Play' } },
+      { aggregate: tonight, type: 'hide', itemId: fakeItemId('review'), hidden: true },
+      { aggregate: tonight, type: 'setDisplayStart', value: '18:30' },
+    ],
+  });
+}
 
 /* ---------- an activity editor, so the game row shows Players ---------- */
 
@@ -284,8 +302,7 @@ function PlainList() {
 
 /* ---------- the page ---------- */
 
-function Preview({ view }) {
-  const [server] = useState(familyNight);
+function Preview({ view, server }) {
   const entry = view === 'list' ? '/admin/content/lists/movie-night' : '/admin/content/agendas/family-night';
   return (
     <AppThemeProvider pack={ADMIN_PACK} className="admin-theme" scopeId="admin-theme" forceColorScheme="dark">
@@ -339,4 +356,8 @@ async function servePortraits() {
 stubCatalog();
 await servePortraits();
 const view = PAGE_PARAMS.get('view') || 'planner';
-createRoot(document.getElementById('root')).render(<Preview view={view} />);
+const server = familyNight();
+if (DATES) {
+  await seedDateChanges(server);
+}
+createRoot(document.getElementById('root')).render(<Preview view={view} server={server} />);

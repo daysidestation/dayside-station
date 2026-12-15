@@ -454,27 +454,25 @@ export default function AgendaTable({
     }
     return { ...shown, ...(shown.note ? { noteIcon: IconEyeOff } : {}), menu: dateOwnMenu(dateOwn, dateChangesRef) };
   }, [modelCellFor]);
+  // On a phone the cell has no ⋮ of its own (no room for a finger-sized one):
+  // the row's ⋮ carries the date's own actions for the one date shown.
+  const shownOnPhone = narrow && shownDates.length === 1 ? shownDates[0] : null;
   const rowActionsFor = useCallback((item) => {
     if (item.locked) {
       // An item one date alone has: its only change here is taking it off that date.
       const cell = model.columns.map((column) => modelCellFor(item, column)).find((entry) => entry.dateOwn);
-      if (!cell) {
-        return [];
-      }
-      return [{
-        key: 'remove-from-date',
-        label: 'Remove from this date',
-        icon: IconCalendarMinus,
-        onClick: () => dateChangesRef.current?.remove(cell.dateOwn),
-      }];
+      return cell ? dateOwnMenu(cell.dateOwn, dateChangesRef) : [];
     }
-    return [{
+    const actions = [{
       key: 'this-week-only',
       label: 'This week only',
       icon: IconCalendarEvent,
       onClick: () => onEdit({ type: 'row-this-week-only', itemUid: item.uid }),
     }];
-  }, [onEdit, model, modelCellFor]);
+    const column = shownOnPhone && dateChanges ? model.columns.find((entry) => entry.key === shownOnPhone) : null;
+    const dateOwn = column ? modelCellFor(item, column).dateOwn : null;
+    return dateOwn ? [...dateOwnMenu(dateOwn, dateChangesRef), ...actions] : actions;
+  }, [onEdit, model, modelCellFor, shownOnPhone, dateChanges]);
   const seriesTitle = table?.series.title;
   const shownDate = focusDate || table?.current.date;
 

@@ -148,6 +148,9 @@ function cellFrom(entry) {
 /** The note a cell hidden on its date reads as. */
 export const HIDDEN_NOTE = 'Hidden on this date';
 
+/** The mark of an item one date alone has. */
+const ON_THIS_DATE_ONLY = Object.freeze({ key: 'date_only', text: 'On this date only' });
+
 /** Nothing on that date: an item one other date alone has. */
 const ABSENT_ON_DATE = Object.freeze({ absent: true });
 
@@ -261,7 +264,7 @@ export function toListAndColumns(table) {
       }
       const { entry } = once;
       const dateOwn = { kind: 'oneOff', itemId: entry.itemId || entry.rowId, title: entry.title || '', date: once.date };
-      return { ...cellFrom(entry), locked: true, dateOwn };
+      return { ...cellFrom(entry), marks: [ON_THIS_DATE_ONLY], locked: true, dateOwn };
     }
     const dated = byDate.get(column.key);
     const entry = entryFor(dated, item.uid);
