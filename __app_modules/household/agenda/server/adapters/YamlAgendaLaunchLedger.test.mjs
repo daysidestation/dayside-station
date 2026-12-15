@@ -162,3 +162,14 @@ it('reads back a written-list launch whose return target names the list by its o
  await expect(store.readRetained({scopeKey:otherKey,launchId:other.snapshot.launch_id})).rejects.toMatchObject({code:'invalid_document'});
  } finally { rmSync(dir,{recursive:true,force:true}); }
 });
+
+it('a retained-path failure names its launch scope', async () => {
+ const dir=mkdtempSync(path.join(tmpdir(),'agenda-ledger-scope-')); try {
+  const repo=new YamlAgendaRepository({pathForHousehold:()=>dir});
+  const store=new YamlAgendaLaunchLedger({repository:repo,pathForHousehold:()=>dir});
+  const scopeKey=JSON.stringify(['home','series-a','series-a.occ-2030-01-06','row-a','open']);
+  const snap={schema:'participant-launch-snapshot/v1',consumer:{id:'fake',version:1},action:'open',target:{kind:'content'},participant_context:null,prepared:{},setup_hash:'hash'};
+  const reserved=await store.reserve({scopeKey,requestId:'one',requestDigest:'digest'},async()=>({snapshot:snap,provenance:{return_to:{kind:'content',content_id:'agenda:series-b/plans/occ-2030-01-06',item_uid:'row-a'}}}));
+  await expect(store.readRetained({scopeKey,launchId:reserved.snapshot.launch_id})).rejects.toMatchObject({code:'invalid_document',provider:'agenda',scopeId:'series-a.occ-2030-01-06'});
+ } finally {rmSync(dir,{recursive:true,force:true});}
+});

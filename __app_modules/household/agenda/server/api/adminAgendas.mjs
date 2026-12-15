@@ -1,5 +1,5 @@
 import express from 'express';
-import {bodyFields,found,handler,httpError,installed,precondition,sendRecord,viewerFor} from '#api/utils/participantHttp.mjs';
+import {bodyFields,errorLogFields,found,handler,httpError,installed,precondition,sendRecord,viewerFor} from '#api/utils/participantHttp.mjs';
 import {WEEKDAYS} from '../../portable/occurrences.mjs';
 
 /**
@@ -93,7 +93,7 @@ function programHandler(logger, operation) {
       if (!status) {
         throw error;
       }
-      logger?.warn?.('agenda.http.refused', { code: error.code, status });
+      logger?.warn?.('agenda.http.refused', errorLogFields(req, error, { code: error.code, status }));
       const body = { code: error.code, message: error.message };
       if (error.code === 'undo_conflict') {
         Object.assign(body, { row: error.row, date: error.date, undoes: error.undoes });

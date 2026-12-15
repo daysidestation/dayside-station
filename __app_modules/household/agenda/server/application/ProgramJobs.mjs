@@ -18,7 +18,8 @@ function itemsOf(plan) {
 }
 
 export class ProgramJobs {
-  constructor({ householdId, store, service, clock = () => new Date(), logger = console, playability = null }) {
+  /** `housekeeping` (a RunHousekeeping) runs before each pass: data steps, then archive expiry. */
+  constructor({ householdId, store, service, clock = () => new Date(), logger = console, playability = null, housekeeping = null }) {
     if (!householdId || !store || typeof service?.keepCurrent !== 'function') {
       throw new Error('ProgramJobs requires a household, a program store and the program service');
     }
@@ -28,6 +29,7 @@ export class ProgramJobs {
     this.clock = clock;
     this.logger = logger;
     this.playability = playability;
+    this.housekeeping = housekeeping;
     // series id -> the rollover date it was last kept for
     this.keptFor = new Map();
     this.running = null;
@@ -46,7 +48,8 @@ export class ProgramJobs {
   /** One pass over every series; a pass still running is not started twice. */
   run(reason) {
     if (!this.running) {
-      this.running = this.runSeries(reason)
+      this.running = this.runHousekeeping(reason)
+        .then(() => this.runSeries(reason))
         .catch((error) => {
           const failure = { reason, code: error.code ?? null, message: error.message };
           this.logger.error?.('agenda.program.job_failed', failure);
@@ -56,6 +59,17 @@ export class ProgramJobs {
         });
     }
     return this.running;
+  }
+
+  async runHousekeeping(reason) {
+    if (!this.housekeeping) {
+      return;
+    }
+    try {
+      await this.housekeeping.execute({ householdId: this.householdId, reason });
+    } catch (error) {
+      this.logger.error?.('agenda.housekeeping.pass_failed', { reason, code: error.code ?? null, message: error.message });
+    }
   }
 
   async runSeries(reason) {

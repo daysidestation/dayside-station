@@ -1104,7 +1104,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // `fitness.unlock.request` broadcasts reach the garage client and inbound
   // `fitness.unlock.result` replies settle the pending request (Task 2.3).
   // Task 2.4's HTTP endpoint imports requestUnlock from this module.
-  const agendaOwnership=createConfiguredMigrationOwnership(configService);
+  const agendaOwnership=createConfiguredMigrationOwnership(configService,{logger:rootLogger.child({module:'agenda'})});
   const { fingerprintProfileWriter } = await createFitnessIdentityRuntime({ eventBus, YamlUserProfileDatastore, configService, assertIdentityWritable:agendaOwnership.assertSharedWritable });
 
   // The event bus admin router (restart, broadcast, status) is mounted only at

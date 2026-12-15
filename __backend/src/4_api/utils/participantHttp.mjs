@@ -38,11 +38,22 @@ export function precondition(req) {
   return value;
 }
 const STATUS={source_changed:409,identity_conflict:409,migration_busy:409,resource_moved:409,ownership_unavailable:503,unsupported_downgrade:422,authentication_required:401, authorization_denied:403, not_found:404, launch_not_found:404, revision_conflict:409, idempotency_conflict:409, setup_conflict:409, precondition_required:428, feature_unavailable:503, provider_unavailable:503, consumer_unavailable:503, consumer_version_unavailable:503, launch_store_unavailable:503, participant_discovery_unavailable:503, participant_context_required:422, agenda_not_launchable:409, prepared_artifact_unavailable:503, runtime_unavailable:503};
+/**
+ * The fields a failure is logged with. A ValidationError's `value` is the
+ * rejected input and is never logged; `path` has no query string.
+ */
+export function errorLogFields(req, error, {code, status}) {
+  const fields = {code, status, message: error?.message, field: error?.field,
+    path: req ? `${req.baseUrl ?? ''}${req.path ?? ''}` || undefined : undefined,
+    provider: error?.provider, scopeId: error?.scopeId};
+  return Object.fromEntries(Object.entries(fields).filter(([, value]) => typeof value === 'string' ? value.length > 0 : value !== undefined && value !== null));
+}
+const isValidationError = error => error?.name === 'ValidationError';
 export function handler(logger, operation, {hideForbidden=false}={}) {
   return async (req,res) => { try { await operation(req,res); } catch (error) {
-    const code=error.code || 'internal_error';
-    const status=hideForbidden && code==='authorization_denied' ? 404 : STATUS[code] || (code.startsWith('invalid_') || ['past_plan','calendar_locked','series_archived'].includes(code) ? 422 : 500);
-    logger?.[status>=500?'error':'warn']?.('participant.http.error',{code,status});
+    const code=error.code || (isValidationError(error) ? 'validation_error' : 'internal_error');
+    const status=isValidationError(error) ? 422 : hideForbidden && code==='authorization_denied' ? 404 : STATUS[code] || (code.startsWith('invalid_') || ['past_plan','calendar_locked','series_archived'].includes(code) ? 422 : 500);
+    logger?.[status>=500?'error':'warn']?.('participant.http.error',errorLogFields(req,error,{code,status}));
     res.status(status).json({code:status===500?'internal_error':code,message:status>=500?'Service unavailable':error.message,...(error.errors ? {errors:error.errors} : error.field ? {errors:[{field:error.field,message:error.message}]} : {})});
   }};
 }

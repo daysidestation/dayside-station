@@ -12,6 +12,9 @@ import {AgendaProgramService} from './application/AgendaProgramService.mjs';
 import {ProgramMigration} from './application/ProgramMigration.mjs';
 import {ProgramJobs} from './application/ProgramJobs.mjs';
 import {PersonReferences} from './application/PersonReferences.mjs';
+import {RunHousekeeping} from './application/usecases/RunHousekeeping.mjs';
+import {YamlAgendaHousekeeping} from './adapters/housekeeping/YamlAgendaHousekeeping.mjs';
+import {housekeepingSteps} from './adapters/housekeeping/steps/index.mjs';
 
 /** Used when the caller wires no content sequences: every `next` source is refused. */
 const noSequences = {
@@ -48,11 +51,20 @@ function createProgramRuntime({
  * household's `agenda.program_jobs`), so a dev backend on a shared data tree
  * writes nothing in the background. Returns { booted, stop } or null.
  */
-function startProgramJobs({enabled, scheduler, householdId, programRuntime, playability, clock, logger}) {
+function startProgramJobs({enabled, scheduler, householdId, programRuntime, playability, clock, logger, pathForHousehold, ownership}) {
   if (enabled !== true || !scheduler) {
     logger.info?.('agenda.program.jobs_off', {reason: enabled === true ? 'no scheduler' : 'program_jobs is not on'});
     return null;
   }
+  // Housekeeping changes live data, so it runs only where the jobs run.
+  const housekeeping = new RunHousekeeping({
+    housekeeping: new YamlAgendaHousekeeping({
+      pathForHousehold, steps: housekeepingSteps, clock, logger,
+      // With no migration guard there is no manifest to keep; otherwise only a guard that settled it at boot lets it go.
+      facts: {migrationSettledAtBoot: ownership ? ownership.settledAtBoot === true : true},
+    }),
+    logger,
+  });
   const jobs = new ProgramJobs({
     householdId,
     store: programRuntime.store,
@@ -60,6 +72,7 @@ function startProgramJobs({enabled, scheduler, householdId, programRuntime, play
     clock,
     logger,
     playability,
+    housekeeping,
   });
   return jobs.start({scheduler});
 }
@@ -94,7 +107,7 @@ export function createAgendaRuntime({
   const setupResolver=new ParticipantSetupResolver({registry:consumerRegistry});
   const resourceAliases=gaming.resourceAliases ?? ownership?.aliases ?? new AgendaResourceAliases();
   const planning=new AgendaPlanningService({repository,clock,programStore:programRuntime.store,aliases:resourceAliases,logger,householdTimezone:configService.getHouseholdTimezone?.(householdId)});
-  const projector=new AgendaMenuProjector({listProjector,codec,resolveTarget:gaming.resolveTarget,registry:consumerRegistry,logger});
+  const projector=new AgendaMenuProjector({listProjector,codec,resolveTarget:gaming.resolveTarget,registry:consumerRegistry,directory:peopleDirectory,logger});
   const programs={store:programRuntime.store,service:programRuntime.service};
   const resolveHousehold = async ({viewer, seriesId}) => {
     if (!authorized(viewer)) throw Object.assign(Error('Agenda authority required'), {code: 'authorization_denied'});
@@ -117,6 +130,8 @@ export function createAgendaRuntime({
     playability,
     clock,
     logger,
+    pathForHousehold,
+    ownership,
   });
   programRuntime.jobs = jobs;
   // Identity asks this before purging a guest; identity never imports Agenda.

@@ -130,12 +130,29 @@ class YamlAgendaLaunchLedger {
     });
   }
   async readRetained({ scopeKey, launchId }) {
+    try {
+      return await this.readRetainedLocked({ scopeKey, launchId });
+    } catch (error) {
+      // The scope names which list a failure is about in the HTTP error log.
+      if (error && typeof error === "object" && error.code && error.scopeId === void 0) {
+        let scopeId;
+        try {
+          scopeId = scope(scopeKey)[2];
+        } catch {
+          scopeId = void 0;
+        }
+        if (scopeId) Object.assign(error, { provider: error.provider ?? "agenda", scopeId });
+      }
+      throw error;
+    }
+  }
+  async readRetainedLocked({ scopeKey, launchId }) {
     return this.locked(scopeKey, async () => {
       const d = this.read(scopeKey), record = Object.hasOwn(d.launches, launchId) ? d.launches[launchId] : null;
       if (!record) return null;
       const target = record.provenance?.return_to;
       const [, seriesId, scopedPlanId, itemUid] = scope(scopeKey);
-      // A written list's launch id is series-qualified (`fhe.occ-<date>`); its content id is not.
+      // A written list's launch id is series-qualified (`<series>.occ-<date>`); its content id is not.
       const planId = parseLaunchPlanId(scopedPlanId)?.planId ?? scopedPlanId;
       if (target && (target.kind !== "content" || target.content_id !== `agenda:${seriesId}/plans/${planId}` || target.item_uid !== itemUid || Object.keys(target).some((k) => !["kind", "content_id", "item_uid"].includes(k)))) fail("invalid_document", "Invalid return target");
       return { snapshot: clone(record.snapshot), receipt: receipt(record), ...target ? { return_to: clone(target) } : {}, ...record.provenance?.execution_metadata ? {execution_metadata: clone(record.provenance.execution_metadata)} : {} };
