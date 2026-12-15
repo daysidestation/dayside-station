@@ -266,7 +266,7 @@ describe.skipIf(!SNAPSHOT)('Friday launch rehearsal on a snapshot', () => {
     const clock = () => wallClock(current.date, REHEARSAL_HOUR, timezone);
     const before = compose(clock).runtime;
     const legacyTable = await before.program.service.table(ids);
-    const lists = () => readdirSync(path.join(household, 'agendas', 'series', SERIES, 'plans')).filter((name) => name.startsWith('occ-')).sort()
+    const lists = () => readdirSync(path.join(household, 'agendas', 'series', SERIES, 'plans')).filter((name) => name.endsWith('.yml')).sort()
       .map((name) => [name, readFileSync(path.join(household, 'agendas', 'series', SERIES, 'plans', name), 'utf8')]);
     await before.program.service.keepCurrent(ids);
     const listsBefore = lists();
@@ -283,7 +283,9 @@ describe.skipIf(!SNAPSHOT)('Friday launch rehearsal on a snapshot', () => {
     await after.program.service.syncFromProgram(ids);
     const seriesTable = await after.program.service.table(ids);
     expect(seriesTable.dateChanges).toBe(true);
-    expect(seriesTable.columns).toEqual(legacyTable.columns);
+    // Under the flag each open row also names its series item (`itemId`), for the planner's date changes.
+    const withoutItemIds = (columns) => columns.map((column) => ({ ...column, rows: column.rows.map(({ itemId, ...row }) => row) }));
+    expect(withoutItemIds(seriesTable.columns)).toEqual(legacyTable.columns);
     await after.program.service.keepCurrent(ids);
     expect(lists()).toEqual(listsBefore);
     const bad = lines.filter((line) => ['agenda.occurrence.series_read_failed', 'agenda.series.sync_failed', 'agenda.occurrence.diff'].includes(line.event));
