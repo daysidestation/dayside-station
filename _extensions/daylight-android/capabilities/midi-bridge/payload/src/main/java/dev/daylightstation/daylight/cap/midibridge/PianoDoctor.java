@@ -141,10 +141,15 @@ final class PianoDoctor {
     private long bytesAfterProbe = -1;
     /** The raw verdict of the last check, to see something come back from away. */
     private String lastRawVerdict;
-    /** When the piano or the router came back from away; 0 when no boot grace runs. */
+    /** When the piano or the router came back from away (monotonic), and whether its boot grace runs. */
     private long backAt;
+    private boolean inGrace;
+    /** When the current run of failing raw verdicts began (monotonic); -1 while checks pass. */
+    private long failingSince = -1;
+    /** The last verdict that was a judgement, not {@code checking}. */
+    private String lastJudgedVerdict;
     private long bytesAtBack;
-    /** A failed probe not yet confirmed, and when it was seen; null when none. */
+    /** A failed probe not yet confirmed, and when it was seen (monotonic); null when none. */
     private String suspectVerdict;
     private long suspectSince;
 
@@ -172,9 +177,16 @@ final class PianoDoctor {
     // ── checks ──────────────────────────────────────────────────────────────
 
     /** Read every layer, settle the verdict, and keep the incident and the log in step. */
-    DoctorCheck check(String source) {
+    DoctorCheck check(String source) { return check(source, false); }
+
+    /**
+     * @param asked a person's Fix is asking: the check reports what it reads (after the boot
+     *     grace for a page Fix) rather than holding a single failure as a suspicion.
+     */
+    private DoctorCheck check(String source, boolean asked) {
         DoctorCheck c = new DoctorCheck();
         c.atMs = env.now();
+        long mono = env.uptimeMs();
         c.source = source;
         String url = env.jamcorderUrl();
         Jamcorder.State s = null;
@@ -213,7 +225,7 @@ final class PianoDoctor {
         c.wifiRssi = env.wifiRssi();
         c.thermal = env.thermal();
         c.rawVerdict = DoctorCheck.verdictOf(c);
-        c.verdict = judge(c, bytes);
+        c.verdict = judge(c, bytes, mono, asked);
         lastFullAt = c.atMs;
         bytesAfterProbe = env.bytesIn();
         try { observe(c); } catch (JSONException e) { throw new IllegalStateException(e); }
@@ -227,40 +239,54 @@ final class PianoDoctor {
      * <li>Boot grace: for {@link #BOOT_GRACE_MS} after the piano or the router comes back from
      *     away, a failure reads {@link DoctorCheck#CHECKING}, unless MIDI arrives first (then
      *     the piano has booted and is judged as usual). Applies to the timer and to the page.</li>
-     * <li>Confirmation: a timer check's failure is a suspicion ({@code checking}); the next
-     *     failing check, {@link #CONFIRM_MS} later, publishes its own verdict. A person's check
-     *     (route, page) and a fix's own checks report the raw verdict.</li>
+     * <li>Confirmation: a failure seen by the timer, by an evidence check or by the page (a
+     *     test note asks for one) is a suspicion ({@code checking}); only the next failing check
+     *     publishes its own verdict. Such a check can close or confirm an incident, never open
+     *     one alone. The operator route, a person's Fix and a fix's own checks report the raw
+     *     verdict.</li>
      * </ul>
      * Away verdicts are observations, not probe judgements: they publish at once. So does OK.
+     * Timing is on the monotonic clock ({@code uptimeMs}), so a wall-clock jump moves nothing.
      */
-    private String judge(DoctorCheck c, long bytes) {
+    private String judge(DoctorCheck c, long bytes, long mono, boolean asked) {
         String raw = c.rawVerdict;
         boolean ok = DoctorCheck.OK.equals(raw), away = awayVerdict(raw);
-        if (lastRawVerdict != null && awayVerdict(lastRawVerdict) && !away) { backAt = c.atMs; bytesAtBack = bytes; }
+        if (lastRawVerdict != null && awayVerdict(lastRawVerdict) && !away) { backAt = mono; bytesAtBack = bytes; inGrace = true; }
         lastRawVerdict = raw;
-        if (backAt > 0) {
+        if (inGrace) {
             if (bytes < bytesAtBack) bytesAtBack = bytes;   // the link restarted its count
-            if (away || bytes > bytesAtBack || c.atMs - backAt >= BOOT_GRACE_MS) backAt = 0;
+            if (away || bytes > bytesAtBack || mono - backAt >= BOOT_GRACE_MS) inGrace = false;
         }
         String source = c.source;
-        boolean timer = "timer".equals(source) || "evidence".equals(source);
-        if (ok || away || !(timer || "page".equals(source))) return settle(c, raw, ok);
-        if (backAt > 0) return DoctorCheck.CHECKING;
-        if (!timer) return settle(c, raw, false);
+        boolean gated = "timer".equals(source) || "evidence".equals(source) || "confirm".equals(source) || "page".equals(source);
+        if (ok || away || !gated) return settle(c, raw, ok, mono);
+        if (inGrace) return DoctorCheck.CHECKING;
+        if (asked) return settle(c, raw, false, mono);
         Incident open = incident;
-        if (open != null && !awayVerdict(open.lastVerdict)) return settle(c, raw, false);   // already confirmed
-        if (suspectVerdict != null && c.atMs - suspectSince <= INTERVAL_MS + CONFIRM_MS) return settle(c, raw, false);
+        if (open != null && !awayVerdict(open.lastVerdict)) return settle(c, raw, false, mono);   // already confirmed
+        // A suspicion stands until a check passes, however late the next check runs (a tablet
+        // asleep holds the scheduler): two failing checks in a row confirm it.
+        if (suspectVerdict != null) return settle(c, raw, false, mono);
         suspectVerdict = raw;
-        suspectSince = c.atMs;
+        suspectSince = mono;
         return DoctorCheck.CHECKING;
     }
 
+    /** A suspicion is waiting for its confirming check. */
+    boolean suspectPending() { return suspectVerdict != null; }
+
+    /**
+     * The confirming check for a suspicion raised between timer ticks (by the page): run
+     * {@link #CONFIRM_MS} after it, once. Does nothing when no suspicion is waiting.
+     */
+    DoctorCheck confirmSuspect() { return suspectVerdict == null ? null : check("confirm"); }
+
     /** Publish the raw verdict; a passing check clears a suspicion with one info line. */
-    private String settle(DoctorCheck c, String raw, boolean ok) {
+    private String settle(DoctorCheck c, String raw, boolean ok, long mono) {
         String held = suspectVerdict;
         suspectVerdict = null;
         if (held != null && ok) {
-            try { emit("piano.doctor.suspect.cleared", "info", data().put("rawVerdict", held).put("heldMs", c.atMs - suspectSince)); }
+            try { emit("piano.doctor.suspect.cleared", "info", data().put("rawVerdict", held).put("heldMs", mono - suspectSince)); }
             catch (JSONException e) { throw new IllegalStateException(e); }
         }
         return raw;
@@ -302,6 +328,9 @@ final class PianoDoctor {
         String raw = c.rawVerdict == null ? c.verdict : c.rawVerdict;
         if (raw.equals(runVerdict)) runLength++;
         else { runVerdict = raw; runLength = 1; }
+        long mono = env.uptimeMs();
+        if (DoctorCheck.OK.equals(raw) || awayVerdict(raw)) failingSince = -1;
+        else if (failingSince < 0) failingSince = mono;
 
         boolean ok = DoctorCheck.OK.equals(c.verdict);
         // Unconfirmed: no incident opens, and an open one keeps its last confirmed verdict.
@@ -318,12 +347,13 @@ final class PianoDoctor {
         Incident current = incident;
         if (current != null && !ok && !checking) current.lastVerdict = c.verdict;
         boolean changed = !c.verdict.equals(lastLoggedVerdict);
-        boolean scheduled = "timer".equals(c.source) || "evidence".equals(c.source);
+        boolean scheduled = "timer".equals(c.source) || "evidence".equals(c.source) || "confirm".equals(c.source);
         if (changed || !scheduled || c.atMs - lastLoggedAt >= LOG_EVERY_MS) {
             lastLoggedVerdict = c.verdict;
             lastLoggedAt = c.atMs;
             emit("piano.doctor.check", ok || checking ? "info" : "warn", checkData(c));
         }
+        if (!checking) lastJudgedVerdict = c.verdict;
         if (ok && current != null) close(c, current);
     }
 
@@ -332,7 +362,7 @@ final class PianoDoctor {
         incident = i;
         JSONObject d = data()
                 .put("verdict", c.verdict)
-                .put("previousVerdict", lastLoggedVerdict == null ? JSONObject.NULL : lastLoggedVerdict)
+                .put("previousVerdict", lastJudgedVerdict == null ? JSONObject.NULL : lastJudgedVerdict)
                 .put("jamcorderUptimeS", c.jamcorderUptimeS)
                 .put("bleUptimeS", c.bleUptimeS)
                 .put("bleReconnects", c.bleReconnects)
@@ -403,6 +433,8 @@ final class PianoDoctor {
     private void maybeAutoFix(DoctorCheck c) {
         Incident i = incident;
         if (i == null || !env.autoFix() || !DoctorCheck.fixable(c.verdict) || runLength < AUTO_AFTER_CHECKS) return;
+        // Confirmation is fast (seconds); a fix still waits a minute from the first failure, as before it.
+        if (failingSince < 0 || env.uptimeMs() - failingSince < INTERVAL_MS) return;
         // A missing echo with no word from the router may be a piano that is switched off:
         // Bluetooth is not reset for it. (Android saying the link is down is another matter.)
         if (DoctorCheck.BLE_ZOMBIE.equals(c.verdict) && !Boolean.TRUE.equals(c.pianoOnUsb)) return;
@@ -463,7 +495,7 @@ final class PianoDoctor {
         }
         fixing = "check";
         try {
-            DoctorCheck before = check(source);
+            DoctorCheck before = check(source, true);
             Incident i = incident;
             final String incidentId = i == null ? null : i.id;
             final JSONArray steps = new JSONArray();

@@ -168,7 +168,7 @@ export default function OperatorDrawer({ open, onClose }) {
             <StatusRow label="Sound" tone={outputUp ? 'on' : 'off'} text={outputUp ? (health.output.name || 'connected') : 'not connected'} />
             <StatusRow label="Bridge" tone={bridge.tone} text={bridge.text} />
           </div>
-          <p className="piano-settings__advice">{doctor?.advice || (ready && (!doctor?.verdict || doctor.verdict === 'ok') ? 'Keys, sound and bridge are all connected.' : 'Not working? Open Piano & speaker to check and fix it.')}</p>
+          <p className="piano-settings__advice">{doctor?.advice || (ready && (!doctor?.verdict || doctor.verdict === 'ok' || doctor.verdict === 'checking') ? 'Keys, sound and bridge are all connected.' : 'Not working? Open Piano & speaker to check and fix it.')}</p>
         </section>
         <SettingsTile layout="row" icon="feedback" label="Record feedback" hint="Tell us what went wrong" className="piano-settings__feedback" onPress={() => setFeedbackOpen(true)} />
       </div>

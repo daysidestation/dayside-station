@@ -144,6 +144,14 @@ describe('Piano maintenance', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Test note command sent.');
   });
 
+  it("reads the doctor's checking as all connected, not as not working", () => {
+    Object.assign(connection.health, { state: 'ready', copy: 'connected' });
+    connection.doctor = { verdict: 'checking', advice: null };
+    renderDrawer();
+    expect(screen.getByText('Keys, sound and bridge are all connected.')).toBeTruthy();
+    expect(screen.queryByText(/Not working\?/)).toBeNull();
+  });
+
   it('test note asks the doctor to re-check, so a working piano closes its incident at once', () => {
     const checkDoctor = vi.fn(() => true);
     window.daylight = { piano: { maintenance: vi.fn(() => true), checkDoctor } };

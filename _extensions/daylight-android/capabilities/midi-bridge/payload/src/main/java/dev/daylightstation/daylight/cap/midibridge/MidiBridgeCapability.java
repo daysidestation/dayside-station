@@ -319,7 +319,13 @@ public final class MidiBridgeCapability implements Capability {
         });
         core.services().provide(PianoDoctorAccess.class, new PianoDoctorAccess() {
             @Override public JSONObject summary() { PianoDoctor d = doctor; return d == null ? null : d.summary(); }
-            @Override public boolean requestCheck(String source) { return request(d -> d.check(source)); }
+            @Override public boolean requestCheck(String source) {
+                return request(d -> {
+                    d.check(source);
+                    // A failure the page's check saw is a suspicion: confirm it once, a few seconds on.
+                    if (d.suspectPending()) confirmLater(d);
+                });
+            }
             @Override public boolean requestFix(String source, String from, boolean confirm) {
                 PianoDoctor d = doctor;
                 if (d == null || (from != null && !FixLadder.RUNGS.contains(from)) || (FixLadder.needsConfirm(from) && !confirm)) return false;
@@ -461,6 +467,18 @@ public final class MidiBridgeCapability implements Capability {
                 catch (Throwable e) { Diag.log(TAG, "doctor tick failed: " + e); }
                 if (doctor == d) scheduleTick(t, d, next);
             }, delayMs, TimeUnit.MILLISECONDS);
+        } catch (RejectedExecutionException stopped) { }
+    }
+
+    /** One confirming check on the doctor thread, {@link PianoDoctor#CONFIRM_MS} from now. Not a second tick loop. */
+    private void confirmLater(PianoDoctor d) {
+        ScheduledExecutorService t = doctorThread;
+        if (t == null) return;
+        try {
+            t.schedule(() -> {
+                try { if (doctor == d && config.bluetoothMidiEnabled() && link != null) d.confirmSuspect(); }
+                catch (Throwable e) { Diag.log(TAG, "doctor confirm failed: " + e); }
+            }, PianoDoctor.CONFIRM_MS, TimeUnit.MILLISECONDS);
         } catch (RejectedExecutionException stopped) { }
     }
 
