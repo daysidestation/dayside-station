@@ -23,7 +23,14 @@ export function matchesVideoVisit(snapshot, playables) {
 /** Selects only reviewed material and admits a start against live screen state. */
 export class AmbienceService {
   #ports; #inflight = new Map();
-  constructor(ports) { this.#ports = ports; }
+  constructor(ports) {
+    // Waiting for a screen goes through the clock port: this layer holds no
+    // timers. Composition (ambient-runtime) gives a plain clock a wait.
+    if (typeof ports?.clock?.wait !== 'function') {
+      throw new TypeError('AmbienceService needs a clock port with wait(ms); build it through createAmbienceRuntime');
+    }
+    this.#ports = ports;
+  }
   #now() { return this.#ports.clock?.now?.() ?? Date.now(); }
   async #playables(ref) {
     const catalog = this.#ports.contentCatalog;

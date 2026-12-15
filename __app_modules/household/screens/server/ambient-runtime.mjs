@@ -11,7 +11,8 @@ import { AmbienceRemote } from './application/ambient/AmbienceRemote.mjs';
 
 /** The service waits through its clock port; a plain clock (Date) gets a timer-backed wait here. */
 const withWait = (clock = Date) => (typeof clock.wait === 'function' ? clock : {
-  now: () => clock.now(),
+  ...clock,
+  now: clock.now ?? Date.now,
   wait: (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }),
 });
 

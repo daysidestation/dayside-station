@@ -181,8 +181,18 @@ it('cancels if an ordinary owner appears and disappears during preparation', asy
   const service = new AmbienceService({catalog:{load:async()=>selector},tracker,wakeAndLoad,
     artService:{getPreset:async key=>({kind:'found',value:{reviewProfile:key,advance:'timer'}})},
     ambianceService:{canPresent:async()=>true},fleet:{state:async()=>({state:{power:{displays:{tv:'off'}}}})},
-    sessions:{getSnapshot:()=>null},hasActiveCall:()=>false,clock:{now:()=>now},newId:()=> 'id',logger:{info(){},warn(){}}});
+    sessions:{getSnapshot:()=>null},hasActiveCall:()=>false,clock:{now:()=>now,wait:async ms=>{now+=ms;}},newId:()=> 'id',logger:{info(){},warn(){}}});
   expect((await service.start({deviceId:'tv',source:'remote'})).status).toBe('failed');
   expect(wakeAndLoad.execute).toHaveBeenCalledOnce();
   expect(deliver).not.toHaveBeenCalled();
+});
+
+it('refuses a clock without wait: the service holds no timers of its own', () => {
+  expect(() => new AmbienceService({ clock: { now: () => 0 } })).toThrow(/clock port with wait/);
+  expect(() => new AmbienceService({})).toThrow(/clock port with wait/);
+});
+
+it('the runtime gives a plain clock a wait and keeps its now', async () => {
+  const runtime = createAmbienceRuntime({ catalog: { load: async () => null }, clock: { now: () => 42 } });
+  expect(runtime.service).toBeInstanceOf(AmbienceService);
 });

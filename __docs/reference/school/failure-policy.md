@@ -161,7 +161,7 @@ What a hold does:
 | `nextMove` (scan, paper) | `retry` | `teacher` — "a grown-up will help with this one", no token class, not printable | same as `cap` |
 | Self-service panel | Retry button | No button; "Waiting for a grown-up." | same |
 | Agenda obligation | `obligated` | `excused · teacher_hold` when it is the only open item in the subject | same |
-| Result receipt (at settle) | Retry ticket, TRY AGAIN | No ticket; headed A GROWN-UP WILL HELP, "After N retries…" | n/a — a fresh failure is never stale |
+| Result receipt (at settle) | Retry ticket, TRY AGAIN | No ticket; headed ASK FOR HELP, with GO OVER THESE WITH A GROWN-UP and "After N retries…" | n/a — a fresh failure is never stale |
 | A retry ticket already in hand | Opens the next round | `OpenRemediation` refuses a child (`reason: remediation_capped`, `school.remediation.capped`) | Still opens: the child came back |
 | The failed sheet fed again with fixed marks | Opens the next round on the same paper | Opens ONE more round (`lane: 'corrected_sheet'`, `school.remediation.corrected-past-cap`); a correction that also fails is a hold | Opens the next round |
 | Phone push (at settle) | 🔁 "retake is on the receipt" | 🙋 "retries used up, needs you for this one" (School needs you) | n/a |
