@@ -6,10 +6,13 @@
  *
  * Per series it holds the meetings that have passed and writes the current
  * and next lists, then checks that what those lists play still resolves.
+ * A screen that finds its list missing asks for a pass (`request`), which
+ * runs off the request path; the job and commands are the only writers.
  * A series still on weekly plans is left alone. Nothing here throws into the
  * scheduler: every failure is logged for its series and the others go on.
  */
 import { rolloverDate } from '../../portable/occurrences.mjs';
+import { KEEP_REQUEST_INTERVAL_MS } from '../domain/agendaPolicy.mjs';
 
 const TICK_MS = 15 * 60 * 1000;
 
@@ -19,7 +22,11 @@ function itemsOf(plan) {
 
 export class ProgramJobs {
   /** `housekeeping` (a RunHousekeeping) runs before each pass: data steps, then archive expiry. */
-  constructor({ householdId, store, service, clock = () => new Date(), logger = console, playability = null, housekeeping = null }) {
+  /** `scheduler` may be given here or to `start`; `request` needs one. */
+  constructor({
+    householdId, store, service, clock = () => new Date(), logger = console, playability = null, housekeeping = null,
+    scheduler = null,
+  }) {
     if (!householdId || !store || typeof service?.keepCurrent !== 'function') {
       throw new Error('ProgramJobs requires a household, a program store and the program service');
     }
@@ -33,16 +40,24 @@ export class ProgramJobs {
     // series id -> the rollover date it was last kept for
     this.keptFor = new Map();
     this.running = null;
+    this.scheduler = scheduler;
+    // series ids with a requested pass, from being asked until it has finished
+    this.requested = new Set();
+    // series id -> when its last requested pass finished, for KEEP_REQUEST_INTERVAL_MS
+    this.requestedPassEnded = new Map();
+    // series ids whose refused requests are already logged since their last pass
+    this.throttleLogged = new Set();
   }
 
-  /** Run once now, then on every tick. Returns { booted, stop }. */
+  /** Run once now, then on every tick. Returns { booted, stop, request }. */
   start({ scheduler, tickMs = TICK_MS }) {
+    this.scheduler = scheduler;
     const booted = this.run('boot');
     const stop = scheduler.every(tickMs, () => {
       this.run('daily');
     });
     this.logger.info?.('agenda.program.jobs_started', { tickMs });
-    return { booted, stop };
+    return { booted, stop, request: (ids) => this.request(ids) };
   }
 
   /** One pass over every series; a pass still running is not started twice. */
@@ -59,6 +74,58 @@ export class ProgramJobs {
         });
     }
     return this.running;
+  }
+
+  /**
+   * Ask for a keep pass of one series now, off the caller's path: scheduled
+   * with `after(0)`, never awaited. Asking again while a pass for the series
+   * is scheduled or running adds nothing: that pass writes the list. A series
+   * is asked again at most once per KEEP_REQUEST_INTERVAL_MS after its last
+   * requested pass ended; the refusal is logged once until the next pass.
+   */
+  request({ householdId, seriesId }) {
+    if (this.requested.has(seriesId)) {
+      return;
+    }
+    if (!this.scheduler) {
+      this.logger.warn?.('agenda.screen.keep_unavailable', { seriesId, reason: 'no scheduler' });
+      return;
+    }
+    const ended = this.requestedPassEnded.get(seriesId);
+    const waited = ended === undefined ? Infinity : this.clock().getTime() - ended;
+    if (waited < KEEP_REQUEST_INTERVAL_MS) {
+      if (!this.throttleLogged.has(seriesId)) {
+        this.throttleLogged.add(seriesId);
+        this.logger.info?.('agenda.program.keep_request_throttled', { seriesId, retryInMs: KEEP_REQUEST_INTERVAL_MS - waited });
+      }
+      return;
+    }
+    this.requested.add(seriesId);
+    try {
+      this.scheduler.after(0, () => this.keepRequested({ householdId, seriesId }));
+    } catch (error) {
+      // Nothing is scheduled, so nothing would ever clear the series: let the next request try again.
+      this.requested.delete(seriesId);
+      throw error;
+    }
+    this.throttleLogged.delete(seriesId);
+    this.logger.info?.('agenda.program.keep_requested', { seriesId });
+  }
+
+  async keepRequested({ householdId, seriesId }) {
+    try {
+      await this.keepTimed({ householdId, seriesId }, 'requested');
+    } catch (error) {
+      this.logger.error?.('agenda.program.job_failed', {
+        seriesId,
+        reason: 'requested',
+        code: error.code ?? null,
+        message: error.message,
+      });
+    } finally {
+      this.requestedPassEnded.set(seriesId, this.clock().getTime());
+      this.requested.delete(seriesId);
+    }
   }
 
   async runHousekeeping(reason) {
@@ -91,15 +158,8 @@ export class ProgramJobs {
       if (this.keptFor.get(seriesId) === day) {
         return;
       }
-      const result = await this.service.keepCurrent(ids);
+      await this.keepTimed(ids, reason);
       this.keptFor.set(seriesId, day);
-      this.logger.info?.('agenda.program.job_ran', {
-        seriesId,
-        reason,
-        current: result.current.date,
-        held: result.held,
-        written: result.written,
-      });
       await this.checkPlayable(ids);
     } catch (error) {
       this.logger.error?.('agenda.program.job_failed', {
@@ -109,6 +169,25 @@ export class ProgramJobs {
         message: error.message,
       });
     }
+  }
+
+  /**
+   * One keep pass (the service's keepCurrent, the only non-command caller of
+   * settling and holding), logged as `agenda.program.keep` with how long it took
+   * and the dates it held and wrote.
+   */
+  async keepTimed(ids, reason) {
+    const started = this.clock().getTime();
+    const result = await this.service.keepCurrent(ids);
+    this.logger.info?.('agenda.program.keep', {
+      seriesId: ids.seriesId,
+      reason,
+      current: result?.current?.date ?? null,
+      durationMs: this.clock().getTime() - started,
+      held: result?.held ?? [],
+      written: result?.written ?? [],
+    });
+    return result;
   }
 
   /**

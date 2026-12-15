@@ -156,8 +156,9 @@ describe('the jobs that keep program series written', () => {
     const written = readdirSync(join(seriesDir('midweek'), 'plans')).sort();
     expect(written).toEqual([writtenListFile('2026-01-07'), writtenListFile('2026-01-14')]);
     expect(ticks).toHaveLength(1);
-    const ran = logs.filter((entry) => entry.event === 'agenda.program.job_ran');
+    const ran = logs.filter((entry) => entry.event === 'agenda.program.keep');
     expect(ran.map((entry) => entry.data.seriesId)).toEqual(['midweek']);
+    expect(ran[0].data).toMatchObject({ reason: 'boot', durationMs: expect.any(Number) });
     // A series still on weekly plans is left exactly as it was.
     expect(readdirSync(seriesDir('weekly'))).toEqual(weeklyBefore);
   });
@@ -208,5 +209,28 @@ describe('the jobs that keep program series written', () => {
     const table = await runtime.program.service.table({ householdId: 'h', seriesId: 'midweek' });
     const open = table.columns.find((column) => !column.held && column.rows.length);
     expect(open.rows.find((row) => row.rowId === 'a').flags).toContain('cannot_play');
+  });
+
+  const viewer = { participant_id: 'host', householdId: 'h' };
+  const plans = () => (existsSync(join(seriesDir('midweek'), 'plans')) ? readdirSync(join(seriesDir('midweek'), 'plans')) : []);
+
+  it('a screen that finds its list missing asks the job, which writes it off the request path', async () => {
+    const runtime = runtimeWith({ programJobs: true });
+    await runtime.program.jobs.booted;
+    rmSync(join(seriesDir('midweek'), 'plans', writtenListFile('2026-01-07')));
+    const menu = await runtime.contentAdapter.getList('agenda:midweek', { viewer, participantLaunchVersion: 1 });
+    expect(menu.notice).toBe("Showing Wed Jan 14's list");
+    expect(plans()).not.toContain(writtenListFile('2026-01-07'));
+    expect(logs.filter((entry) => entry.event === 'agenda.program.keep_requested')).toHaveLength(1);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(plans()).toContain(writtenListFile('2026-01-07'));
+  });
+
+  it('a screen read with program_jobs off writes nothing and says no job can write the list', async () => {
+    const runtime = runtimeWith({ programJobs: false });
+    const menu = await runtime.contentAdapter.getList('agenda:midweek', { viewer, participantLaunchVersion: 1 });
+    expect(menu.notice).toBe('No list is available.');
+    expect(plans()).toEqual([]);
+    expect(logs.filter((entry) => entry.event === 'agenda.screen.keep_unavailable')).toHaveLength(1);
   });
 });

@@ -13,6 +13,7 @@ import { ParticipantLaunchHost } from '../../../../../frontend/src/composition/p
 import {TVActionDialog} from '../../../../../frontend/src/composition/participants/TVActionDialog.jsx';
 import { participantBrowserRegistry } from '../../../../../frontend/src/composition/participants/participantBrowserRegistry.js';
 import { Button } from '@/lib/ui/Button.jsx';
+import { usePendingListRetry, PENDING_LIST_RETRY_MS } from './pendingListRetry.js';
 
 // Lazy load components that may be rendered from the stack
 const Player = lazy(() => import("../playback.mjs").then(m => ({ default: m.default || m.Player })));
@@ -52,7 +53,7 @@ function threadShaderIntoContent(selection) {
  * @param {Object|string} props.rootMenu - The root menu configuration (list name or menu object)
  * @param {React.RefObject} [props.playerRef] - Optional ref forwarded to Player for playback broadcast
  */
-export function MenuStack({ rootMenu, initialFocusUid, playerRef, MENU_TIMEOUT = 0, participantClient, participantRegistry = participantBrowserRegistry, onActivityReturn, onHostErrorBack, onActivityStart, onReturnTarget, getReturnMenuId, loadContentMenu, resolveMenuSource, onNavigationCancel, refreshParticipant, refreshToken = 0 }) {
+export function MenuStack({ rootMenu, initialFocusUid, playerRef, MENU_TIMEOUT = 0, participantClient, participantRegistry = participantBrowserRegistry, onActivityReturn, onHostErrorBack, onActivityStart, onReturnTarget, getReturnMenuId, loadContentMenu, resolveMenuSource, onNavigationCancel, refreshParticipant, refreshToken = 0, reloadPendingRoot, hostError = null, pendingListRetryMs = PENDING_LIST_RETRY_MS }) {
   const { stack, currentContent, depth, push, pop, reset, replace, getSelection, setSelectionAtDepth, registerMenuBackHandler, unregisterMenuBackHandler, notifyNavigationIntent, subscribeNavigationIntent } = useMenuNavigationContext();
   const currentContentRef = React.useRef(currentContent);
   currentContentRef.current = currentContent;
@@ -71,6 +72,22 @@ export function MenuStack({ rootMenu, initialFocusUid, playerRef, MENU_TIMEOUT =
   useEffect(() => { const previous=sourceRef.current; if(previous && previous!==sourceController) previous.cancel(); sourceRef.current=sourceController; }, [sourceController]);
   useEffect(() => () => sourceRef.current?.cancel(), []);
   const { registerEscapeInterceptor, unregisterEscapeInterceptor, dismissOverlay, overlayOwnsNavStack } = useScreenOverlay();
+
+  // The menu on screen, when its list is still on its way, is asked for again
+  // on a backoff: a source frame through its controller, the root through the
+  // host's `reloadPendingRoot`. Anything else on screen (an activity, a launch
+  // dialog, an error here or the host's `hostError`) pauses it, so the pause
+  // ends however that frame closes.
+  const pendingFrame = currentContent?.type === 'menu' && currentContent.props.list?.pendingList
+    && typeof currentContent.props.sourceController?.reloadPending === 'function' ? currentContent : null;
+  const pendingRoot = !currentContent && rootMenu?.pendingList && typeof reloadPendingRoot === 'function';
+  const pendingMenu = navigationError || hostError ? null : pendingFrame ? pendingFrame.props.list : pendingRoot ? rootMenu : null;
+  usePendingListRetry({
+    pending: pendingMenu,
+    delaysMs: pendingListRetryMs,
+    reload: () => (pendingFrame ? pendingFrame.props.sourceController.reloadPending() : reloadPendingRoot()),
+    onArrived: (menu, retries) => { getLogger().info('menu.pending_list.arrived', { retries }); setSourceVersion(v => v + 1); },
+  });
 
   // Reset navigation state when rootMenu changes (including initial mount).
   // Without this, the nav stack from a previous menu persists — e.g., auto-selected

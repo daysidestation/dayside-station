@@ -33,6 +33,36 @@ describe('meeting night', () => {
     expect(rig.ledgerLaunchIds()).toEqual([retried.launch_id]);
   });
 
+  it('a launch does not wait behind a planner edit', async () => {
+    rig = await createMeetingNightRig({});
+    const row = (await rig.menu({ participantLaunchVersion: 1 })).items[0];
+    let release;
+    const edit = rig.repository.withSeriesLane(
+      rig.repository.laneKey('home', rig.seriesId),
+      () => new Promise((resolve) => { release = resolve; }),
+    );
+    try {
+      const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('the launch waited for the edit')), 1000));
+      const result = await Promise.race([rig.begin({ row, intent: 'open', requestId: 'r1' }), timeout]);
+      expect(result.kind).toBe('ready');
+    } finally {
+      release?.();
+      await edit;
+    }
+  });
+
+  it('two concurrent opens admit one launch (Review Focus 4)', async () => {
+    rig = await createMeetingNightRig({});
+    const row = (await rig.menu({ participantLaunchVersion: 1 })).items[0];
+    const [phone, tv] = await Promise.all([
+      rig.begin({ row, intent: 'open', requestId: 'phone' }),
+      rig.begin({ row, intent: 'open', requestId: 'tv' }),
+    ]);
+    expect(phone.kind).toBe('ready');
+    expect(tv.launch_id).toBe(phone.launch_id);
+    expect(rig.ledgerLaunchIds()).toEqual([phone.launch_id]);
+  });
+
   it('after a refused begin, the next open admits a fresh launch', async () => {
     rig = await createMeetingNightRig({});
     const row = (await rig.menu({ participantLaunchVersion: 1 })).items[0];

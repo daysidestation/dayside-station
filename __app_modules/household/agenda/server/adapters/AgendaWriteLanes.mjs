@@ -1,4 +1,4 @@
-/** Shared single-process lock; acquire series before any activity lock. */
+/** Single-process lock per key. Series writes and launches use separate lane sets and never nest. */
 export class AgendaWriteLanes {
   #tails = new Map();
   async withSeriesLane(key, fn) {

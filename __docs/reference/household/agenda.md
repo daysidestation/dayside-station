@@ -266,9 +266,13 @@ A meeting is **held** once its date is before the current meeting. Its list is w
 `held_occurrence`. Lists from weekly plans kept at migration are held history too, read through the
 `history.yml` row map.
 
-Holding runs under the series write lane whenever the table is read, a batch of commands is applied, a screen
-finds no current list, and on each run of the background job. Passed meetings are held strictly in date order,
-starting from the first meeting this planner wrote:
+Holding runs under the series write lane only when a batch of commands is applied and on each pass of the
+background job (including a pass a screen asks for). Reading the table or a screen's menu never holds, writes or
+waits on the lane: the table shows a passed meeting the job has not held yet as held (`pendingHold: true`), with
+the rows the job will hold for it (its written list, or the rows it will be backfilled with when it has none), and
+resolves the open dates after it as they will be once it is held. A meeting-day change whose program was saved but whose `series.yml` was not is read with the program's
+day and finished only by the job or the next command. Passed meetings are held strictly in date order, starting
+from the first meeting this planner wrote:
 
 - A passed meeting that has an open list is held as written.
 - A passed meeting with no list (nobody opened the planner, nothing wrote it) is **backfilled**: resolved from the
@@ -414,7 +418,7 @@ weekly plans.
 | `PUT /:seriesId/image` | `{image}` (a media path or web address) or `{image: null}`, with `If-Match` the series ETag. Program series only (409 `series_not_migrated`). Logs `agenda.series.image`. |
 | `GET /:seriesId/plans`, `GET /:seriesId/plans/:planId` | Reads of the lists kept in `plans/`, either schema. |
 | `GET /_environment` | `{dataRoot: 'shadow' \| 'household'}`: `shadow` only when the server was started with `DAYLIGHT_DATA_PATH` set, `DAYLIGHT_BASE_PATH` unset or empty, and the marker file `system/config/shadow.yml` in that data directory (decided at boot, in `serverMain`). A container always answers `household`. The marker disarms nothing: a shadow copy's config must have Home Assistant, MQTT and device integrations removed. Read-only; registered before the `/:seriesId` routes. The live tests in `tests/live/flow/agenda/` refuse to run unless it answers `shadow`. |
-| `GET /:seriesId/table?from=&count=` | Columns for `count` (1 to 60) meeting dates. Also holds passed meetings, so it waits on the write lane. |
+| `GET /:seriesId/table?from=&count=` | Columns for `count` (1 to 60) meeting dates. A pure read: it writes nothing and never waits on the write lane; a passed meeting not yet held is a held column with `pendingHold: true`. |
 | `POST /:seriesId/commands` | Apply up to 200 commands. `X-Daylight-Client` names the device in the journal. |
 | `POST /:seriesId/commands/:opId/undo` | Undo one op, as a new op named by `{op_id}`. |
 | `GET /:seriesId/journal?date=` | The newest 100 journal entries, optionally for one date. |
@@ -485,12 +489,21 @@ node __app_modules/household/agenda/cli/agenda.cli.mjs guests purge --id GUEST_I
 A screen asks for `agenda:<series>` (or `/current`), `agenda:<series>/weeks`, or `agenda:<series>/plans/<plan id>`.
 Screens never sign in. For a program series (`server/adapters/AgendaContentAdapter.mjs`):
 
-- **Current list.** The current meeting's `occ-<date>` list. If it is missing or broken, the server holds passed
-  meetings and writes it on the spot, then reads it again. Rows with nothing to play (a choice never made, a row
+- **Current list.** The current meeting's `occ-<date>` list. The read writes nothing and takes no lock. If the
+  list is missing or broken, the screen is served the fallback below and the background job is asked for a pass
+  (`agenda.program.keep_requested`; one pass per series however often it is asked, and at most one a minute,
+  `agenda.program.keep_request_throttled` logged once), which writes it within seconds; with the job off,
+  `agenda.screen.keep_unavailable` is logged instead. That menu carries `pendingList: true`, and the screen asks
+  for its address again after 5 s, 15 s, then every 30 s, showing the current list in place once it arrives
+  (focus stays on the row it was on). Asking pauses whenever anything else is on screen (an activity, a launch
+  dialog, an error) and resumes when that closes; the refresh after an activity also asks the address, not the
+  fallback's own list. After 10 minutes it warns once (`menu.pending_list.still_pending`) and asks every
+  5 minutes. The loop is `usePendingListRetry` (`__app_modules/media/media/browser/menu/pendingListRetry.js`),
+  run by the menu stack for the root and for agenda source menus. Rows with nothing to play (a choice never made, a row
   whose source failed) are left out of the menu; the file keeps them (`agenda.occurrence.rows_left_out`, once per
   list revision). A meeting standing in for a skipped one carries the skip notice.
-- **Fallback.** If the current meeting cannot be worked out, its list cannot be written, or its menu would be
-  empty, `agenda.occurrence.fallback` is logged with the reason and the screen gets the newest readable list on or
+- **Fallback.** If the current meeting cannot be worked out, its list is missing or broken, or its menu would be
+  empty, `agenda.occurrence.fallback` is logged with the reason (warn once per meeting, then debug) and the screen gets the newest readable list on or
   before the current date that has something to show (else a later one), with the notice "Showing Thu Dec 3's
   list". A fallback list plays as plain items: participant launches are only offered for the current list. If no
   list can be shown, the screen gets a notice ("No list is available.") and a link to Past weeks.
@@ -500,13 +513,15 @@ Screens never sign in. For a program series (`server/adapters/AgendaContentAdapt
 - **A list by id.** A retired weekly-plan id resolves through `history.yml` `aliases` to its meeting date, so a
   menu pinned before the move keeps working. Anything other than the current list opens as a preview.
 
-A participant launch from a written list is accepted only while the list is open and its meeting is current. The
+A participant launch from a written list is accepted only while the list is open and its meeting is current. A launch takes only its own item's lane in the launch ledger, never the series write lane, so it never waits behind a planner edit; two devices opening the same item at once get one launch. The
 session's source label is the meeting date ("Thu Dec 10").
 
 ## Background job
 
 `server/application/ProgramJobs.mjs` keeps every active program series written: once at boot, then on a quarter-hour
-tick on the application scheduler that acts once per series each time the series passes its rollover. Per series
+tick on the application scheduler that acts once per series each time the series passes its rollover, and when a
+screen finds its list missing (`request`, scheduled with `after(0)` off the request path). Each pass logs
+`agenda.program.keep` with its duration. Per series
 it holds passed meetings, writes the current and next lists, and checks each open list's inputs against their
 sources (`server/adapters/ContentPlayability.mjs`): a source that answers "not found" logs
 `agenda.occurrence.cannot_play`; a source that cannot say logs at debug only. A failure is logged for its series
@@ -514,8 +529,7 @@ and the others go on.
 
 The job runs only when the household's agenda config (`agendas/config.yml` in the household folder) sets
 `program_jobs: true`. Otherwise `agenda.program.jobs_off` is logged at boot and nothing is written in the
-background, so a development backend on a shared data tree writes nothing until it is sent a command or a screen
-asks it for a list.
+background, so a development backend on a shared data tree writes nothing until it is sent a command.
 
 ## Migration from weekly plans
 
@@ -580,7 +594,14 @@ Server events reach the log store. Editor events carry `seriesId`, op ids, dates
 | `agenda.program.sequence_unavailable` | warn | An "In order from…" source could not be read. |
 | `agenda.program.no_sequence_source` | warn | The runtime was built without a sequence source. |
 | `agenda.program.jobs_started`, `jobs_off` | info | The background job started, or is off. |
-| `agenda.program.job_ran` | info | The job kept a series; held and written dates. |
+| `agenda.program.keep` | info | A keep pass of a series; reason (`boot`, `daily`, `requested`), `durationMs`, held and written dates. |
+| `agenda.program.keep_requested` | info | A screen found its list missing and asked the job for a pass. |
+| `agenda.program.keep_request_throttled` | info | A screen asked again within a minute of the last requested pass; logged once until the next pass. |
+| `agenda.screen.keep_unavailable` | warn | A screen found its list missing and no job runs here to write it. |
+| `agenda.screen.keep_request_failed` | warn | Asking the job for a pass failed; the screen still got its fallback. |
+| `menu.pending_list.arrived` | info | (browser) A screen on a fallback got its current list; retry count. |
+| `menu.pending_list.retry_failed` | warn | (browser) Asking again for a pending list failed; the fallback stays and it asks again. |
+| `menu.pending_list.still_pending` | warn | (browser) A list was still pending after 10 minutes; logged once, then it asks every 5 minutes. |
 | `agenda.program.job_failed` | error | The job failed for a series. |
 | `agenda.program.migrated`, `rolled_back` | info | A migration or rollback finished. |
 | `agenda.program.migration_failed`, `restore_failed` | error | A migration failed and was undone, or could not be. |
@@ -599,7 +620,7 @@ Server events reach the log store. Editor events carry `seriesId`, op ids, dates
 | `agenda.occurrence.cannot_play` | warn | The job found an input its source says is gone. |
 | `agenda.occurrence.playability_unknown` | debug | The job could not tell whether an input plays. |
 | `agenda.occurrence.rows_left_out` | info | A screen's menu left out rows with nothing to play. |
-| `agenda.occurrence.fallback` | warn | A screen could not get the current list; reason. |
+| `agenda.occurrence.fallback` | warn | A screen could not get the current list; reason. Warned the first time per series and meeting date; repeats (a screen asking again) log at debug. |
 | `agenda.occurrence.fallback_served` | info | The date of the list served instead. |
 | `agenda.occurrence.fallback_failed` | warn | No fallback list could be read. |
 | `agenda.occurrence.unavailable`, `unreadable` | warn | A screen read failed; a list file could not be read. |

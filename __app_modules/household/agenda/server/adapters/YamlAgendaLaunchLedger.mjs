@@ -69,9 +69,13 @@ function verify(record, action) {
 }
 /** Atomic activity ledger for the single installed server authority. */
 class YamlAgendaLaunchLedger {
-  constructor({ repository, pathForHousehold, save = saveYamlToPathAtomic }) {
-    if (!repository || typeof pathForHousehold !== "function") throw Error("Repository and household path required");
-    Object.assign(this, { repository, pathForHousehold, save });
+  /**
+   * A `repository` argument is still accepted from older callers and ignored:
+   * the ledger no longer shares the series lane (Phase 9 drops the argument).
+   */
+  constructor({ pathForHousehold, save = saveYamlToPathAtomic }) {
+    if (typeof pathForHousehold !== "function") throw Error("Household path required");
+    Object.assign(this, { pathForHousehold, save });
   }
   file(key) {
     const [householdId, , planId, itemUid, action] = scope(key);
@@ -96,10 +100,14 @@ class YamlAgendaLaunchLedger {
   write(key, doc) {
     this.save(this.file(key), doc, { durable: true });
   }
-  // All plan mutations use this same series lane; activity is always acquired second.
+  /**
+   * Launches take only the activity lane of their own scope (one item and
+   * action of one list), so a launch never queues behind a planner edit, and
+   * two devices opening the same item at once are still admitted one at a time.
+   */
   async locked(key, fn) {
-    const [householdId, seriesId] = scope(key);
-    return this.repository.withSeriesLane(this.repository.laneKey(householdId, seriesId), () => activityLanes.withSeriesLane(key, fn));
+    scope(key);
+    return activityLanes.withSeriesLane(key, fn);
   }
   async inspect(key, build) {
     return this.locked(key, async () => {

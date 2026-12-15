@@ -133,7 +133,7 @@ export async function createMeetingNightRig({
 
   const pathForHousehold = () => dir;
   const repository = new YamlAgendaRepository({ pathForHousehold, listCodec: EmbeddedListCodec });
-  const ledger = new YamlAgendaLaunchLedger({ repository, pathForHousehold });
+  const ledger = new YamlAgendaLaunchLedger({ pathForHousehold });
   const codec = new AgendaLaunchRefCodec();
   const directory = fakeDirectory(participants);
   const target = { kind: 'app', appId: CONSUMER.id, participantConsumer: { ...CONSUMER } };
@@ -159,7 +159,8 @@ export async function createMeetingNightRig({
     repository, projector, resolveHousehold: async () => HOUSEHOLD, clock, logger,
     programs: {
       store: { readSeries: async () => ({ document: series }), readHistory: async () => ({ held: {}, aliases: {} }) },
-      service: { currentMeeting, keepCurrent: async () => ({}) },
+      // No keepCurrent: a screen read never writes (Phase 3).
+      service: { currentMeeting },
     },
   });
 

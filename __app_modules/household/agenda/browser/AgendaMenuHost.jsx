@@ -6,7 +6,7 @@ import {TVActionDialog} from '../../../../frontend/src/composition/participants/
 const defaultFetch = (...args) => fetch(...args);
 
 /** Fetches a protocol-capable Agenda menu and pins its selected dated address. */
-export function AgendaMenuHost({contentId, initialFocusUid, fetcher=defaultFetch, playerRef, onClose, participantClient, participantRegistry}) {
+export function AgendaMenuHost({contentId, initialFocusUid, fetcher=defaultFetch, playerRef, onClose, participantClient, participantRegistry, pendingListRetryMs}) {
   const [state,setState] = useState({phase:'loading',version:0});
   const root = useRef(null);
   const controller = useRef(null);
@@ -24,6 +24,13 @@ export function AgendaMenuHost({contentId, initialFocusUid, fetcher=defaultFetch
       setState(s=>({...s,phase:root.current?'ready':'error',error:error.message}));return null;
     }
   },[]);
+  /**
+   * While the root is a fallback whose list is still being written, the stack
+   * asks for it again (it pauses while anything else is on screen); the
+   * controller asks the address this host was opened with and swaps the
+   * answer into the root in place once it is no longer pending.
+   */
+  const reloadPendingRoot = useCallback(() => controller.current.reloadPending(root.current),[]);
   const activityStart = useCallback(menu => {generation.current++;controller.current.activityStart(menu);setState(s=>s.error?{...s,error:null}:s);},[]);
   const refreshParticipant = useCallback(async (uid,action) => {const data=await load({surfaceError:false});const row=data?.items?.find(item=>item.uid===uid);return !row?.disabled ? row?.participantLaunches?.[action] || null : null;},[load]);
   const returnTarget = useCallback(target=>controller.current.returnTarget(target),[]);
@@ -33,6 +40,6 @@ export function AgendaMenuHost({contentId, initialFocusUid, fetcher=defaultFetch
   if (state.phase==='loading') return <p>Loading menu…</p>;
   const error = state.error && <TVActionDialog role="alert" label="Menu error" focusKey={state.error} onBack={dismissError}><p>{state.error}</p><button onClick={() => load()}>Retry</button><button onClick={dismissError}>Back</button></TVActionDialog>;
   if (!root.current) return error;
-  return <><div style={state.error ? {display:'none'} : undefined}><MenuStack initialFocusUid={initialFocusUid} rootMenu={root.current} refreshToken={state.version} playerRef={playerRef} onActivityReturn={load} onHostErrorBack={state.error ? dismissError : null} onActivityStart={activityStart} onReturnTarget={returnTarget} getReturnMenuId={() => controller.current.returnMenuId()} loadContentMenu={navigate} onNavigationCancel={() => { generation.current += 1; controller.current.cancel(); }} refreshParticipant={refreshParticipant} participantClient={participantClient} participantRegistry={participantRegistry}/></div>{error}</>;
+  return <><div style={state.error ? {display:'none'} : undefined}><MenuStack initialFocusUid={initialFocusUid} rootMenu={root.current} refreshToken={state.version} playerRef={playerRef} onActivityReturn={load} onHostErrorBack={state.error ? dismissError : null} onActivityStart={activityStart} onReturnTarget={returnTarget} getReturnMenuId={() => controller.current.returnMenuId()} loadContentMenu={navigate} onNavigationCancel={() => { generation.current += 1; controller.current.cancel(); }} refreshParticipant={refreshParticipant} reloadPendingRoot={reloadPendingRoot} hostError={state.error || null} pendingListRetryMs={pendingListRetryMs} participantClient={participantClient} participantRegistry={participantRegistry}/></div>{error}</>;
 }
 export default AgendaMenuHost;

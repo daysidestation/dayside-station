@@ -94,3 +94,23 @@ it('a menu row pointing at an agenda, with no picture of its own, shows the seri
  expect(await listItemThumbnail({uid:'row',image:'/own.jpg'},'agenda:s',{registry})).toBe('/own.jpg');
  expect(await listItemThumbnail({uid:'row'},'agenda:other',{registry})).toBeNull();
 });
+
+it('tells the screen through the real list path that its list is on its way', async () => {
+ const series={schema:'agenda-series/v2',title:'Gather',status:'active',calendar:{frequency:'weekly',timezone:'UTC',meeting_day:'sunday',rollover:'03:00'}};
+ const asked=[];
+ const programs={
+  store:{readSeries:async()=>({document:series}),listOccurrences:async()=>[]},
+  service:{currentMeeting:async()=>({series,current:{date:'2030-01-06',heldOn:'2030-01-06',isToday:true},skipped:null})},
+ };
+ const projector=new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec:new AgendaLaunchRefCodec(),resolveTarget:async()=>null,logger:{warn(){}},registry:{resolve:()=>null}});
+ const source=new AgendaContentAdapter({repository:{readPlanInSeries:async()=>null},projector,programs,logger:{info(){},warn(){}},clock:()=>new Date('2030-01-06T18:00:00Z'),resolveHousehold:async()=>'h',requestKeep:ids=>asked.push(ids)});
+ const registry=new ContentSourceRegistry(); registry.register(source);
+ const gateway=new RegistryContentCatalogGateway({registry});
+ const browse=new ListBrowseService({contentCatalog:gateway,contentIdResolver:{resolve:id=>gateway.resolve(id)}});
+ const app=express(); app.use((req,res,next)=>{req.user={sub:'u',householdId:'h'};next()}); app.use('/list',createListRouter({listBrowse:browse,viewerForRequest:req=>({householdId:req.user.householdId,participant_id:req.user.sub})}));
+ const response=await request(app).get('/list/agenda/s');
+ expect(response.status).toBe(200);
+ expect(response.body.notice).toBe('No list is available.');
+ expect(response.body.pendingList).toBe(true);
+ expect(asked).toEqual([{householdId:'h',seriesId:'s'}]);
+});

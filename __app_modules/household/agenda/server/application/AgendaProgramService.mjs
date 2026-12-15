@@ -9,7 +9,9 @@
  *   6. rewrite the current and next lists.
  *
  * Also serves the planner's table (held columns from their files, open
- * columns resolved from the program) and undo from the journal.
+ * columns resolved from the program) and undo from the journal. Reads take no
+ * lane and write nothing: only keepCurrent (the job) and commands settle a
+ * meeting-day change or hold passed meetings.
  */
 import { UnplayableInputs } from './UnplayableInputs.mjs';
 import { sha256Text } from '#system/utils/sha256.mjs';
@@ -310,7 +312,8 @@ export class AgendaProgramService {
 
   /**
    * Hold the meetings that have passed and write the current and next lists,
-   * under the series lane. Used when a screen finds no list, at boot and daily.
+   * under the series lane. Only the job calls it (at boot, at each rollover,
+   * and when a screen asks for a missing list), and a meeting-day change after it is saved.
    */
   async keepCurrent(ids) {
     return this.store.withSeriesLane(ids, async () => {
@@ -459,22 +462,34 @@ export class AgendaProgramService {
    * Edits to a passed date are refused, so its own cells are as they were.
    */
   async resolveMissed({ ids, series, program, date, now, state }) {
+    const { plan, waiting, failed } = await this.missedPlan({ ids, series, program, date, now, state });
+    if (waiting) {
+      return null;
+    }
+    if (failed.length) {
+      this.logger.warn?.('agenda.occurrence.held_without_source', { seriesId: ids.seriesId, date, rowIds: failed });
+    }
+    return plan;
+  }
+
+  /**
+   * The held list resolveMissed writes for `date`, read only: `waiting` is true
+   * while a failing source is still inside its week (the job holds nothing yet),
+   * and `failed` names the rows whose source failed (written with nothing played).
+   */
+  async missedPlan({ ids, series, program, date, now, state }) {
     const calendar = series.calendar;
     const { sequences, failed } = await this.writer.loadSequences({ program, seriesId: ids.seriesId });
     const waitedEnough = rolloverDate({ now, calendar }) >= addDays(date, 1 + SOURCE_WAIT_DAYS);
-    if (failed.length && !waitedEnough) {
-      return null;
-    }
     const dates = openDates({ calendar, lastHeldDate: state.lastHeldDate, current: date, through: date });
     const table = resolveTable({ program, dates, held: state.held, sequences, history: state.history });
     let column = table.find((entry) => entry.date === date);
     if (failed.length) {
       column = await this.writer.keepFailedRows({ ids, column, failed });
-      this.logger.warn?.('agenda.occurrence.held_without_source', { seriesId: ids.seriesId, date, rowIds: failed });
     }
     const directory = this.writer.directory;
     const plan = await buildWrittenPlan({ series, program, column, previous: null, directory });
-    return { ...plan, status: 'held' };
+    return { plan: { ...plan, status: 'held' }, waiting: failed.length > 0 && !waitedEnough, failed };
   }
 
   /** The current meeting as if nothing were skipped: dates before it have passed. */
@@ -912,7 +927,7 @@ export class AgendaProgramService {
   /**
    * Columns for `count` meeting dates from `from`. Dates before the current
    * meeting are held and read from their files; the rest are resolved.
-   * Not read-only: it runs freezeElapsed under the series write lane first.
+   * Read-only and lane-free: holding passed meetings is the job's (keepCurrent).
    */
   async table({ householdId, seriesId, from, count = HELD_COLUMNS_BEFORE + 1 + OPEN_COLUMNS_AFTER }) {
     const ids = { householdId, seriesId };
@@ -923,62 +938,118 @@ export class AgendaProgramService {
     return withUnplayable(table, unplayable);
   }
 
+  /**
+   * A pure read: no series lane, no settling, no holding. A meeting-day change
+   * half saved is read with the program's day. A passed meeting the job has
+   * not held yet shows as held (`pendingHold`) with the rows the job will hold:
+   * its written list, or what the job fills it in with when it has none. The
+   * open dates after it resolve as they will once it is held.
+   */
   async readTable({ ids, from, count }) {
     const { seriesId } = ids;
-    return this.store.withSeriesLane(ids, async () => {
-      const now = this.clock();
-      const { series, program, seriesDigest } = await this.loadSeries(ids, { settle: true });
-      const calendar = series.calendar;
-      const current = this.currentFor(series, program, now);
-      await this.freezeElapsed({ ids, series, program, now, currentDate: current.date });
-      const openFrom = this.dateIgnoringSkips(series, program, now);
+    const now = this.clock();
+    const { series, program, seriesDigest } = await this.loadSeries(ids);
+    const calendar = series.calendar;
+    const current = this.currentFor(series, program, now);
+    const openFrom = this.dateIgnoringSkips(series, program, now);
 
-      const start = from ?? addDays(current.date, -7 * HELD_COLUMNS_BEFORE);
-      const heldState = await readHeldState({ store: this.store, ...ids, occurrences: program.occurrences });
-      const dates = datesBeforeSince({
-        dates: meetingDatesFrom({ calendar, from: start, count }),
-        since: calendar.since,
-        held: heldState.columns.map((column) => column.date),
-        occurrences: program.occurrences || {},
-      });
-      const heldByDate = new Map(heldState.columns.map((column) => [column.date, column]));
-
-      const lastDate = dates[dates.length - 1];
-      let resolved = [];
-      if (lastDate >= openFrom) {
-        const open = openDates({
-          calendar,
-          lastHeldDate: heldState.lastHeldDate,
-          current: openFrom,
-          through: lastDate,
-        });
-        const { sequences } = await this.writer.loadSequences({ program, seriesId });
-        const { held, history } = heldState;
-        resolved = resolveTable({ program, dates: open, held, sequences, history });
-      }
-      const resolvedByDate = new Map(resolved.map((column) => [column.date, column]));
-
-      const columns = dates.map((date) => {
-        if (date < openFrom) {
-          const held = heldByDate.get(date);
-          const rows = held ? heldRows(program, held) : [];
-          const skipped = Boolean(program.occurrences?.[date]?.skipped);
-          return { date, held: true, skipped, heldOn: program.occurrences?.[date]?.held_on || date, rows };
-        }
-        const column = resolvedByDate.get(date) ?? { date, skipped: false, heldOn: date, rows: [] };
-        return { ...column, held: false };
-      });
-
-      return {
-        series: {
-          series_id: series.series_id, title: series.title, image: series.image ?? null, calendar, etag: seriesEtag(seriesDigest),
-        },
-        revision: program.revision,
-        current,
-        program,
-        columns,
-      };
+    const start = from ?? addDays(current.date, -7 * HELD_COLUMNS_BEFORE);
+    const storedState = await readHeldState({ store: this.store, ...ids, occurrences: program.occurrences });
+    const { state: heldState, pending } = await this.pendingHolds({
+      ids, series, program, state: storedState, currentDate: current.date, now,
     });
+    const dates = datesBeforeSince({
+      dates: meetingDatesFrom({ calendar, from: start, count }),
+      since: calendar.since,
+      held: [...storedState.columns.map((column) => column.date), ...pending.keys()],
+      occurrences: program.occurrences || {},
+    });
+    const heldByDate = new Map(storedState.columns.map((column) => [column.date, column]));
+
+    const lastDate = dates[dates.length - 1];
+    let resolved = [];
+    if (lastDate >= openFrom) {
+      const open = openDates({
+        calendar,
+        lastHeldDate: heldState.lastHeldDate,
+        current: openFrom,
+        through: lastDate,
+      });
+      const { sequences } = await this.writer.loadSequences({ program, seriesId });
+      const { held, history } = heldState;
+      resolved = resolveTable({ program, dates: open, held, sequences, history });
+    }
+    const resolvedByDate = new Map(resolved.map((column) => [column.date, column]));
+
+    const columns = dates.map((date) => {
+      if (date < openFrom) {
+        const heldOn = program.occurrences?.[date]?.held_on || date;
+        if (pending.has(date)) {
+          const rows = heldRows(program, pending.get(date));
+          return { date, held: true, pendingHold: true, skipped: false, heldOn, rows };
+        }
+        const held = heldByDate.get(date);
+        const rows = held ? heldRows(program, held) : [];
+        const skipped = Boolean(program.occurrences?.[date]?.skipped);
+        return { date, held: true, skipped, heldOn, rows };
+      }
+      const column = resolvedByDate.get(date) ?? { date, skipped: false, heldOn: date, rows: [] };
+      return { ...column, held: false };
+    });
+
+    return {
+      series: {
+        series_id: series.series_id, title: series.title, image: series.image ?? null, calendar, etag: seriesEtag(seriesDigest),
+      },
+      revision: program.revision,
+      current,
+      program,
+      columns,
+    };
+  }
+
+  /**
+   * What freezeElapsed would hold, read only. Returns `pending`, a Map of each
+   * passed, unskipped meeting not yet in history to its column: from its
+   * written list, or, when it has none, the list the job will fill it in with
+   * (missedPlan, from what was held before it). `state` is the held state with
+   * those meetings held in order, as the job will hold them. As in
+   * freezeElapsed, nothing after a meeting still waiting for a source is
+   * counted held; a meeting before the last held one is shown but not counted.
+   */
+  async pendingHolds({ ids, series, program, state, currentDate, now }) {
+    const occurrences = program.occurrences || {};
+    const history = await this.store.readHistory(ids);
+    const lists = new Map();
+    for (const { document } of await this.store.listOccurrences(ids)) {
+      const date = document?.meeting_on;
+      if (document && !occurrences[date]?.skipped && !history.held[date]) {
+        lists.set(date, document);
+      }
+    }
+    const pending = new Map();
+    let held = state;
+    let inOrder = true;
+    for (const date of this.passedMeetings({ series, program, history, openLists: lists, currentDate })) {
+      const following = inOrder && (held.lastHeldDate === null || date > held.lastHeldDate);
+      let plan = lists.get(date);
+      let waiting = false;
+      if (!plan) {
+        const before = following
+          ? held
+          : await readHeldState({ store: this.store, ...ids, occurrences, before: date });
+        ({ plan, waiting } = await this.missedPlan({ ids, series, program, date, now, state: before }));
+      }
+      const meeting = { date, plan, rows: historyEntry(plan).rows };
+      const empty = { lastHeldDate: null, columns: [], held: {}, history: {} };
+      pending.set(date, withHeldMeeting(empty, meeting).columns[0]);
+      if (following && !waiting) {
+        held = withHeldMeeting(held, meeting);
+      } else {
+        inOrder = false;
+      }
+    }
+    return { state: held, pending };
   }
 
   /** Journal entries, newest first, optionally only those touching one meeting date. */

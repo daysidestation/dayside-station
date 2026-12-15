@@ -56,11 +56,17 @@ export class AgendaContentAdapter {
    * `householdId`: the installed household, for the series picture only (a
    * menu tile asks for it without a viewer). Without it no picture is given.
    */
-  constructor({repository, projector, resolveHousehold, clock = () => new Date(), programs = null, logger = console, householdId = null}) {
-    if (!repository || !projector?.project || typeof resolveHousehold !== 'function') throw new Error('Agenda source dependencies required');
-    Object.assign(this,{repository,projector,resolveHousehold,clock,programs,logger,householdId});
+  /**
+   * `requestKeep(ids)`: asks the job to write a missing list, off the request
+   * path (never awaited). A screen read itself writes nothing and takes no lane.
+   */
+  constructor({repository, projector, resolveHousehold, clock = () => new Date(), programs = null, logger = console, householdId = null, requestKeep = () => {}}) {
+    if (!repository || !projector?.project || typeof resolveHousehold !== 'function' || typeof requestKeep !== 'function') throw new Error('Agenda source dependencies required');
+    Object.assign(this,{repository,projector,resolveHousehold,clock,programs,logger,householdId,requestKeep});
     // Lists already reported for rows left out, so each is logged once.
     this.reportedEmpty = new Set();
+    // Fallbacks already warned about, by series and meeting date.
+    this.fallbacksLogged = new Set();
   }
   getCapabilities() { return ['listable']; }
 
@@ -189,9 +195,9 @@ export class AgendaContentAdapter {
   }
 
   /**
-   * Tonight's list, or the coming meeting's. A missing list is written on the
-   * spot; if that fails too, the newest readable list is served with a notice,
-   * so a screen always has something to start.
+   * Tonight's list, or the coming meeting's. A missing list (or one broken by
+   * hand) is asked of the job, and meanwhile the newest readable list is
+   * served with a notice, so a screen always has something to start.
    */
   async currentList(request) {
     return this.guarded(request, () => this.currentOrFallback(request));
@@ -208,18 +214,11 @@ export class AgendaContentAdapter {
     }
     const date = meeting.current.date;
     const planId = OccurrenceId.of(seriesId, date).legacyPlanId();
-    let plan = await this.readWritten({...ids, planId});
-    let failure = null;
+    const plan = await this.readWritten({...ids, planId});
     if (!plan) {
-      try {
-        await this.programs.service.keepCurrent(ids);
-        plan = await this.readWritten({...ids, planId});
-      } catch (error) {
-        failure = error;
-      }
-    }
-    if (!plan) {
-      return this.fallbackList({...request, date, error:failure});
+      this.askForList(ids);
+      // `pendingList` tells the screen the job is writing its list, so it asks again shortly.
+      return {...await this.fallbackList({...request, date, error:null}), pendingList: true};
     }
     const label = occurrenceLabel(meeting.current);
     const menu = await this.projectList({...request, plan, label, preview:false});
@@ -231,6 +230,15 @@ export class AgendaContentAdapter {
       menu.notice = `No ${request.series.title} on ${skippedLabel}. Next: ${formatMeetingLabel(date)}.`;
     }
     return menu;
+  }
+
+  /** Asks the job for the missing list; a failure to ask never costs the screen its menu. */
+  askForList(ids) {
+    try {
+      this.requestKeep(ids);
+    } catch (error) {
+      this.logger.warn?.('agenda.screen.keep_request_failed', {seriesId: ids.seriesId, code: error.code ?? null});
+    }
   }
 
   async projectList({seriesId, plan: written, label, preview, viewer, participantLaunchVersion}) {
@@ -266,7 +274,12 @@ export class AgendaContentAdapter {
    */
   async fallbackList(request) {
     const {seriesId, series, date, error, reason = null} = request;
-    this.logger.warn?.('agenda.occurrence.fallback', {
+    // Screens on a fallback ask again until the list arrives: warn the first
+    // time per series and meeting, debug on repeats.
+    const fallbackKey = `${seriesId}\u0000${date}`;
+    const repeat = this.fallbacksLogged.has(fallbackKey);
+    this.fallbacksLogged.add(fallbackKey);
+    this.logger[repeat ? 'debug' : 'warn']?.('agenda.occurrence.fallback', {
       seriesId,
       date,
       code: error?.code ?? null,
