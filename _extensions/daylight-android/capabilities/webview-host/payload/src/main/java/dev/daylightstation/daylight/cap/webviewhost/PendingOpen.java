@@ -31,6 +31,16 @@ final class PendingOpen {
         pending = new Request(url, loadId, nowMs, fromOutside, true);
     }
 
+    /**
+     * The page a relaunched kiosk comes back to. Kept only when nothing else is waiting:
+     * a load that was asked for while no window was up is the newer wish. True when kept.
+     */
+    synchronized boolean setUnlessPending(String url, String loadId, long nowMs) {
+        if (pending != null && nowMs - pending.setAt <= KEEP_MS) return false;
+        pending = new Request(url, loadId, nowMs, false, false);
+        return true;
+    }
+
     /** Consume the complete launch together, including where it came from. */
     synchronized Request takeRequest(long nowMs) {
         Request request = pending;

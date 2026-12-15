@@ -157,7 +157,76 @@ final class KioskSession implements KioskController, KioskSurface, dev.daylights
     /** When each key in webview.keyActions last acted. Main thread only. */
     private final java.util.Map<String, Long> keyActedAt = new java.util.HashMap<>();
 
-    void start(Context context) { app = context.getApplicationContext(); }
+    void start(Context context) {
+        app = context.getApplicationContext();
+        try { app.registerComponentCallbacks(trims); } catch (Throwable t) { note("memory trims not watched: " + t); }
+    }
+
+    // ── lifecycle telemetry and relaunch support ─────────────────────────────
+
+    /** The session closed its own window (Back, idle): the window going away is not a loss. */
+    private volatile boolean closedOnPurpose;
+    /** shutdown() has begun: a detach that follows is the payload stopping. */
+    private volatile boolean stopping;
+
+    /** Memory trims that say memory is short, as kiosk.lifecycle lines: a reclaim names itself. */
+    private final android.content.ComponentCallbacks2 trims = new android.content.ComponentCallbacks2() {
+        @Override public void onTrimMemory(int level) {
+            if (!KioskLifecycleLog.worthLogging(level)) return;
+            KioskLifecycleLog.Facts f = lifecycleFacts();
+            f.trimLevel = level;
+            lifecycle("trim", f);
+        }
+        @Override public void onConfigurationChanged(android.content.res.Configuration c) { }
+        @Override public void onLowMemory() { }
+    };
+
+    /** What is known of the device at a lifecycle event. Each read on its own: one failing leaves the rest. */
+    private KioskLifecycleLog.Facts lifecycleFacts() {
+        KioskLifecycleLog.Facts f = new KioskLifecycleLog.Facts();
+        Context c = app;
+        try { f.frontPackage = frontPackage(); } catch (Throwable ignored) { }
+        if (c != null) {
+            try { f.screenOn = DeviceFacts.screenOn(c); } catch (Throwable ignored) { }
+            try {
+                android.app.KeyguardManager km = (android.app.KeyguardManager) c.getSystemService(Context.KEYGUARD_SERVICE);
+                if (km != null) f.keyguardLocked = km.isKeyguardLocked();
+            } catch (Throwable ignored) { }
+            try {
+                android.app.ActivityManager am = (android.app.ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE);
+                if (am != null) {
+                    android.app.ActivityManager.MemoryInfo mem = new android.app.ActivityManager.MemoryInfo();
+                    am.getMemoryInfo(mem);
+                    f.ramFreeMb = mem.availMem / (1024 * 1024);
+                }
+            } catch (Throwable ignored) { }
+        }
+        try { f.uptimeSec = android.os.SystemClock.elapsedRealtime() / 1000; } catch (Throwable ignored) { }
+        return f;
+    }
+
+    private void lifecycle(String event, KioskLifecycleLog.Facts f) {
+        try {
+            JSONObject data = KioskLifecycleLog.event(event, f);
+            note("lifecycle " + data);
+            dev.daylightstation.daylight.core.LogEvents.emit("kiosk.lifecycle", KioskLifecycleLog.level(event), data);
+        } catch (Throwable ignored) { }
+    }
+
+    /** True when the window last went away because this session closed it. */
+    boolean closedOnPurpose() { return closedOnPurpose; }
+
+    /** The page a relaunched kiosk opens: the one it was on (same origin as the start URL), else the start. */
+    String restoreUrl() { return KioskRelaunchPolicy.restoreUrl(currentUrl(), startUrl()); }
+
+    /**
+     * The next Activity that attaches opens url in place of the start page, unless a load
+     * asked for meanwhile is already waiting. Never clears storage or cache.
+     */
+    void restoreOnNextAttach(String url) {
+        if (url == null || url.isEmpty()) return;
+        pendingOpen.setUnlessPending(url, loads.newLoadId(), System.currentTimeMillis());
+    }
 
     KioskHost host() { return host; }
 
@@ -191,6 +260,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daylights
 
     @Override public void onHostAttached(KioskHost h) {
         host = h;
+        closedOnPurpose = false;
         activity = (Activity) h.activity();
         root = new TouchRoot(activity);
         root.setBackgroundColor(Color.BLACK);
@@ -220,6 +290,22 @@ final class KioskSession implements KioskController, KioskSurface, dev.daylights
     }
 
     @Override public void onHostDetached() {
+        // Why the window went: read before anything is torn down. The shell withdraws the
+        // published Activity before it detaches on a destroy, so an Activity still
+        // published is a detach without a destroy (a payload fault, or the payload stopping).
+        if (!stopping) {
+            KioskLifecycleLog.Facts f = lifecycleFacts();
+            Activity a = activity;
+            if (a != null) {
+                try { f.finishing = a.isFinishing(); } catch (Throwable ignored) { }
+                try { f.changingConfig = a.isChangingConfigurations(); } catch (Throwable ignored) { }
+            }
+            boolean destroyed = host == null || core.components().get(KioskHost.COMPONENT) != host;
+            // Not destroyed: another payload's session took the window, or this one faulted.
+            if (!destroyed) f.cause = "replaced-or-fault";
+            if (closedOnPurpose) f.cause = "closed-by-kiosk";
+            lifecycle(destroyed ? "destroyed" : "detached", f);
+        }
         cancelRetry();
         cancelDeadline();
         destroyWebView();
@@ -233,6 +319,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daylights
     }
 
     @Override public void onHostVisible(boolean visible) {
+        lifecycle(visible ? "visible" : "hidden", lifecycleFacts());
         if (web == null) return;
         // onPause does not stop JavaScript; it lets the WebView drop what it can while another app is in front.
         if (visible) {
@@ -316,6 +403,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daylights
         if (a == null) return;
         note("window closed (" + why + ")");
         ui.removeCallbacks(idleCheck);
+        closedOnPurpose = true;
         a.finish();
     }
 
@@ -346,6 +434,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daylights
     }
 
     @Override public void onHostWindowFocus(boolean focused) {
+        if (!focused && windowFocused) lifecycle("focus-lost", lifecycleFacts());
         windowFocused = focused;
         if (!focused) clearPortalFrames();
         if (focused) applyWindowFlags();
@@ -379,7 +468,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daylights
                     if ("phone".equals(core.deviceId()) && (errorPage && shortcutLaunch != null
                             || CallCapturePolicy.serviceRoot(shortcutLaunch, mainUrl))) finishPhoneShortcut();
                     else if (web != null && web.canGoBack()) web.goBack();
-                    else if (activity != null) activity.finish();
+                    else if (activity != null) { closedOnPurpose = true; activity.finish(); }
                     return true;
                 case CLOSE:
                     closeWindow("Back");
@@ -639,6 +728,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daylights
         } catch (RuntimeException unavailable) {
             activity.moveTaskToBack(true);
         }
+        closedOnPurpose = true;
         activity.finish();
     }
 
@@ -1372,6 +1462,8 @@ final class KioskSession implements KioskController, KioskSurface, dev.daylights
 
     /** Called from the capability's stop(), on any thread. Does not wait for the main thread. */
     void shutdown() {
+        stopping = true;
+        try { Context c = app; if (c != null) c.unregisterComponentCallbacks(trims); } catch (Throwable ignored) { }
         detachPortal();
         synchronized (this) { midiStopped = true; detachPiano(); }
         bridgeExec.shutdown();
