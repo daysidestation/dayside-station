@@ -59,6 +59,19 @@ describe('DaysideAndroidRestClient', () => {
     expect(logged(logger)).not.toContain(TOKEN);
   });
 
+  it('also sends the token under the pre-rename header, for a kiosk still on the old package', async () => {
+    // An installed app built before the rename reads only X-Daylight-Token. A new package
+    // cannot replace it in place, so until it is reinstalled it must still be reachable.
+    const { client, httpClient } = build();
+    await client.get('/status');
+    await client.post('/kiosk/refresh');
+    await client.delete('/settings', { query: { key: 'k' } });
+    for (const config of [httpClient.get.mock.calls[0][1], httpClient.post.mock.calls[0][2], httpClient.delete.mock.calls[0][1]]) {
+      expect(config.headers['X-Dayside-Token']).toBe(TOKEN);
+      expect(config.headers['X-Daylight-Token']).toBe(TOKEN);
+    }
+  });
+
   it('encodes query parameters and skips empty ones', async () => {
     const { client, httpClient } = build();
     await client.get('/volume', { query: { stream: 3, unused: undefined, none: null } });

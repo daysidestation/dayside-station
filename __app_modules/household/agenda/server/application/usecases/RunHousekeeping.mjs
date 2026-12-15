@@ -35,6 +35,7 @@ export class RunHousekeeping {
         steps: ran.length,
         done: count('done'),
         noop: count('noop'),
+        pending: count('pending'),
         failed: count('failed'),
         archived: total('archived'),
         deleted: total('deleted'),

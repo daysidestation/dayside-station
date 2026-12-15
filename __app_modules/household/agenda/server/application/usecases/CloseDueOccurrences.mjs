@@ -76,13 +76,12 @@ export class CloseDueOccurrences {
     const invalid = [];
     const closed = await this.occurrences.listClosed({ householdId, seriesId, invalid });
     const closedIds = new Set(closed.map((occurrence) => occurrence.id.toString()));
-    // Catch-up starts after the last closed date, and never before the last date
-    // the old held history holds (interim, while it is kept): a past with no date
-    // files yet is the backfill's, never lapsed here. A stored open date (a launch)
-    // still closes wherever it falls.
-    const heldThrough = schedule.heldThrough ? LocalDate.parse(schedule.heldThrough) : null;
-    const after = [...closed.map((occurrence) => LocalDate.parse(occurrence.id.date)), heldThrough]
-      .filter(Boolean).sort((a, b) => a.compare(b)).at(-1) ?? null;
+    // Catch-up starts after the last closed date (with none, at the recurrence's
+    // start). The legacy held history sets no floor since the Phase 9 held read
+    // switch: a date it holds that nothing launched closes lapsed. A stored open
+    // date (a launch) still closes wherever it falls.
+    const after = closed.map((occurrence) => LocalDate.parse(occurrence.id.date))
+      .sort((a, b) => a.compare(b)).at(-1) ?? null;
     const floor = after ? after.addDays(1) : recurrence.startsOn;
 
     const byId = new Map();
@@ -113,7 +112,7 @@ export class CloseDueOccurrences {
       const overdue = now.getTime() - entry.closesAt.getTime();
       const fields = { seriesId, occurrenceId: key, closesAt: entry.closesAt.toISOString() };
 
-      if (outcome !== 'skipped' && await this.launchActivity.hasStarted({ householdId, occurrenceId: occurrence.id })) {
+      if (outcome !== 'skipped' && await this.launchActivity.isBeingLaunched({ householdId, occurrenceId: occurrence.id })) {
         if (overdue < HOLD_DEFER_MAX_MS) {
           result.deferred.push(key);
           this.logger.info?.('agenda.occurrence.close_deferred', { ...fields, overdueMs: overdue });

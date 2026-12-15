@@ -1,8 +1,8 @@
 /**
  * Meeting-night rig: one written list on a temp household, launched the way the
- * installed server launches it. The repository, launch ledger, ref codec,
- * context provider, menu projector, list projector, launch service and consumer
- * registry are the real ones; only the people directory, the target resolver and
+ * installed server launches it. The repository, launch repository (the launch
+ * context's runtime store, Phase 9), ref codec, context provider, menu projector,
+ * list projector, launch context and item-type registry are the real ones; only the people directory, the target resolver and
  * the item-type consumer are fakes. Later phases change the rig's internals only.
  */
 import { tmpdir } from 'node:os';
@@ -14,10 +14,10 @@ import {
 import { EmbeddedListCodec } from '../../../../../__capabilities/content-catalog/server/list-codec.mjs';
 import { ListMenuProjector } from '../../../../../__capabilities/content-catalog/server/list-menu-projector.mjs';
 import {
-  LAUNCH_ACTIONS, ParticipantConsumerRegistry, ParticipantLaunchService,
+  LAUNCH_ACTIONS, ItemTypeRegistry, LaunchContext,
 } from '../../../../../__capabilities/content-catalog/server/participant-launch.mjs';
+import { RuntimeLaunchRepository } from '../../../../../__capabilities/content-catalog/server/adapters/persistence/RuntimeLaunchRepository.mjs';
 import { YamlAgendaRepository } from '../adapters/YamlAgendaRepository.mjs';
-import { YamlAgendaLaunchLedger } from '../adapters/YamlAgendaLaunchLedger.mjs';
 import { AgendaLaunchRefCodec } from '../adapters/AgendaLaunchRefCodec.mjs';
 import { AgendaParticipantContextProvider } from '../application/AgendaParticipantContextProvider.mjs';
 import { AgendaMenuProjector } from '../application/AgendaMenuProjector.mjs';
@@ -208,14 +208,23 @@ export async function createMeetingNightRig({
     marking.push(marked);
     return marked;
   };
-  const ledger = new YamlAgendaLaunchLedger({ pathForHousehold, logger });
+  // The launch context's runtime store, on the rig's own temp dir.
+  const launchRoot = path.join(dir, 'launch-runtime');
+  const launches = new RuntimeLaunchRepository({ root: launchRoot, logger });
+  /** The launch records on disk, oldest attempt first (read the way the repository writes them). */
+  const launchRecords = () => {
+    let names;
+    try { names = readDirectory(launchRoot); } catch { return []; }
+    return names.filter((name) => name.endsWith('.json')).map((name) => JSON.parse(readTextFromPath(path.join(launchRoot, name))))
+      .sort((a, b) => a.reservedAt.localeCompare(b.reservedAt) || a.attempt - b.attempt);
+  };
   const codec = new AgendaLaunchRefCodec({ actions: () => LAUNCH_ACTIONS });
   const directory = fakeDirectory(known);
   const target = { kind: 'app', appId: CONSUMER.id, participantConsumer: { ...CONSUMER } };
   // A plain target: an app no item type claims.
   const resolveTarget = async () => (plainTarget ? { kind: 'app', appId: 'plain-app' } : structuredClone(target));
   const { consumer, state } = fakeConsumer();
-  const registry = new ParticipantConsumerRegistry();
+  const registry = new ItemTypeRegistry();
   registry.register({ consumer });
   const catalog = new ConsumerRegistryItemTypes({ registry });
   const authorize = async () => true;
@@ -224,13 +233,13 @@ export async function createMeetingNightRig({
     catalog, directory: new PeopleDirectoryParticipants({ directory }), resolveTarget, authorize, logger,
   });
   const provider = new AgendaParticipantContextProvider({
-    repository, store: ledger, codec, directory, authorize, launchSource, onLaunched,
+    repository, codec, directory, authorize, launchSource, onLaunched,
   });
   const projector = new AgendaMenuProjector({
     listProjector: new ListMenuProjector(), codec, resolveTarget, catalog, logger,
   });
-  const service = new ParticipantLaunchService({
-    registry, providers: [provider], resolveDirectTarget: async ({ target: value }) => value, logger,
+  const service = new LaunchContext({
+    registry, providers: [provider], resolveDirectTarget: async ({ target: value }) => value, logger, repository: launches, clock,
   });
   const viewer = { participant_id: 'parent-1', householdId: HOUSEHOLD };
   // The screen's source: the real content adapter over the real repository; the
@@ -245,7 +254,7 @@ export async function createMeetingNightRig({
   });
 
   return {
-    dir, repository, ledger, provider, projector, service, codec, launchSource, consumerState: state, occurrenceRepository, content,
+    dir, repository, launches, provider, projector, service, codec, launchSource, consumerState: state, occurrenceRepository, content,
     /** `fromSeries` only: apply date commands to the date file, then rewrite the list from the series files. */
     seriesChange: (...commands) => writeFromSeries(...commands),
     /** Every occurrence a launch has marked so far, settled (ItemLaunched is not awaited by the launch). */
@@ -279,9 +288,10 @@ export async function createMeetingNightRig({
       writeFile(file, yaml.dump(plan));
       return plan;
     },
-    /** The ledger folders written, as `runtime/<name>`. */
+    /** The launch scopes written, as the legacy ledger named them: `runtime/<scope id>`. */
     ledgerScopes() {
-      try { return readDirectory(path.join(dir, 'agendas', 'runtime')).map((name) => `runtime/${name}`); } catch { return []; }
+      const scopes = launchRecords().map((record) => `runtime/${JSON.parse(record.scopeKey)[2]}`);
+      return [...new Set(scopes)];
     },
     begin({ row, intent = 'open', requestId, action = 'open' }) {
       const ref = row.participantLaunches?.[action];
@@ -292,13 +302,12 @@ export async function createMeetingNightRig({
     inspect({ row, action = 'open' }) {
       return service.inspect({ ref: row.participantLaunches?.[action], action, viewer });
     },
-    /** Every launch id admitted in this rig's ledgers. */
+    /**
+     * Every launch id admitted in this rig's launch repository: reserved, started or completed.
+     * A failed or expired attempt is kept (F1b) but was never admitted to run.
+     */
     ledgerLaunchIds() {
-      const root = path.join(dir, 'agendas', 'runtime');
-      let scopes;
-      try { scopes = readDirectory(root); } catch { return []; }
-      return scopes.flatMap((scope) => readDirectory(path.join(root, scope))
-        .flatMap((file) => Object.keys(yaml.load(readTextFromPath(path.join(root, scope, file))).launches)));
+      return launchRecords().filter((record) => !['failed', 'expired'].includes(record.state)).map((record) => record.id);
     },
     cleanup() { deleteDir(dir); },
   };

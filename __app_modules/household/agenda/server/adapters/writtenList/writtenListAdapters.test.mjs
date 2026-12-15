@@ -73,14 +73,15 @@ describe('WrittenListSchedule', () => {
     });
   });
 
-  it('heldThrough is the last date the old held history holds, a skipped one aside', async () => {
-    expect((await new WrittenListSchedule({ store }).read(ids)).heldThrough).toBeNull();
+  it('the legacy held history sets no catch-up floor on the schedule (Phase 9 held read switch)', async () => {
     write('history.yml', { held: {
       '2030-01-06': { plan_id: writtenPlanId('2030-01-06'), rows: {} },
       '2030-01-13': { plan_id: writtenPlanId('2030-01-13'), rows: {} },
       '2030-01-20': { plan_id: writtenPlanId('2030-01-20'), rows: {} },
     }, aliases: {} });
-    expect((await new WrittenListSchedule({ store }).read(ids)).heldThrough).toBe('2030-01-13');
+    const schedule = await new WrittenListSchedule({ store }).read(ids);
+    expect(schedule).not.toHaveProperty('heldThrough');
+    expect(Object.keys(schedule).sort()).toEqual(['active', 'facts', 'recurrence']);
   });
 
   it('a series still on weekly plans, or missing, has no schedule; an archived one is inactive', async () => {

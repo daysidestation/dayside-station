@@ -6,18 +6,28 @@
  * the date files but held in the old history) shows even when every latest value
  * agrees. A date still closing (open, launched) is not counted yet. A difference
  * is logged as `agenda.held.diff`, once per series until it changes, since
- * planners read often. Reads switch to the closed occurrences after one meeting night with none.
- * A read only: it never writes.
+ * planners read often. No difference is logged as `agenda.held.same`, at the
+ * first comparison and then once per series and household day (a heartbeat,
+ * as `agenda.occurrence.same`), so a quiet log tells a clean series from a
+ * check that is not running. It runs whichever way held reads go (the
+ * `held_reads` setting). A read only: it never writes.
  */
 import { heldValues } from '../../domain/services/rotation.mjs';
+import { localDateOf } from '../../domain/value-objects/LocalDate.mjs';
 import { isOccurrenceRepository } from '../ports/IOccurrenceRepository.mjs';
 
 export class CompareHeldValues {
-  constructor({ occurrences, logger = console }) {
+  /**
+   * @param {object} [deps.clock]  now, for the daily heartbeat
+   * @param {string} [deps.timezone]  the household's, for the heartbeat's day
+   */
+  constructor({ occurrences, logger = console, clock = () => new Date(), timezone = 'UTC' }) {
     if (!isOccurrenceRepository(occurrences)) throw new Error('CompareHeldValues requires the occurrence repository');
-    Object.assign(this, { occurrences, logger });
-    // series -> the last difference logged for it
+    Object.assign(this, { occurrences, logger, clock, timezone });
+    // series -> the last difference logged for it (null: same)
     this.logged = new Map();
+    // series -> the household day `same` was last logged
+    this.sameOn = new Map();
   }
 
   /**
@@ -48,13 +58,16 @@ export class CompareHeldValues {
     const same = !missing.length && !extra.length && !changed.length && !heldOnlyInLegacy.length && !heldOnlyInClosed.length;
     const signature = same ? null : JSON.stringify({ missing, extra, changed, heldOnlyInLegacy, heldOnlyInClosed });
     const key = JSON.stringify([householdId, seriesId]);
-    if (signature !== (this.logged.get(key) ?? null)) {
-      if (same) {
-        this.logger.info?.('agenda.held.same', { seriesId });
-      } else {
-        this.logger.warn?.('agenda.held.diff', { seriesId, missing, extra, changed, heldOnlyInLegacy, heldOnlyInClosed, heldDates });
+    if (same) {
+      const day = localDateOf(this.clock(), this.timezone).toString();
+      if (!(this.logged.has(key) && this.logged.get(key) === null && this.sameOn.get(key) === day)) {
+        this.logged.set(key, null);
+        this.sameOn.set(key, day);
+        this.logger.info?.('agenda.held.same', { seriesId, day });
       }
+    } else if (this.logged.get(key) !== signature) {
       this.logged.set(key, signature);
+      this.logger.warn?.('agenda.held.diff', { seriesId, missing, extra, changed, heldOnlyInLegacy, heldOnlyInClosed, heldDates });
     }
     return { same, missing, extra, changed, heldOnlyInLegacy, heldOnlyInClosed };
   }

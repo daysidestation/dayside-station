@@ -31,13 +31,15 @@ export class ProgramJobs {
   /** `housekeeping` (a RunHousekeeping) runs before each pass: data steps, then archive expiry. */
   /** `scheduler` may be given here or to `start`; `request` needs one. */
   /**
-   * `closingNeedsStep`: a housekeeping step closing waits on (the backfill of
-   * closed dates). Until the housekeeping records it completed, nothing is
-   * closed, so catch-up never closes a past the step has not written yet.
+   * `closingNeedsStep`: a housekeeping step, or a list of them, closing waits on
+   * (the backfill of closed dates, and the reconcile run just before the held
+   * read switch). Until the housekeeping records each completed, nothing is
+   * closed, so catch-up never closes a past a step has not written yet.
    */
   constructor({
     householdId, store, service, clock = () => new Date(), logger = console, playability = null, housekeeping = null,
     scheduler = null, closing = null, closingNeedsStep = null, resumeCommands = null, materializer = () => 'legacy', syncSeries = null,
+    heldReads = () => 'legacy',
   }) {
     if (!householdId || !store || typeof service?.keepCurrent !== 'function') {
       throw new Error('ProgramJobs requires a household, a program store and the program service');
@@ -50,7 +52,12 @@ export class ProgramJobs {
     this.playability = playability;
     this.housekeeping = housekeeping;
     this.closing = closing;
-    this.closingNeedsStep = closingNeedsStep;
+    // One step id or several: closing waits until every one is completed.
+    this.closingNeedsSteps = [closingNeedsStep].flat().filter(Boolean);
+    // Under closed held reads a date that just closed changes what the open dates resolve from.
+    this.heldReads = heldReads;
+    // series whose open lists must be written again after a close (kept until a rewrite succeeds)
+    this.rewriteDue = new Set();
     // ApplyCommands.resume: finishes a series' interrupted ops; run once per series at boot.
     this.resumeCommands = resumeCommands;
     // Only once the flag is `series` may a pending op touch the series files.
@@ -204,6 +211,7 @@ export class ProgramJobs {
     if (active) {
       await this.resumeSeries(ids);
       await this.closeSeries(ids, reason);
+      await this.rewriteAfterClose(ids);
     }
   }
 
@@ -259,6 +267,9 @@ export class ProgramJobs {
         });
       }
       this.wakeAt(result.nextClosesAt);
+      if (result.closed.length && this.heldReads() === 'closed' && typeof this.service.rewriteLists === 'function') {
+        this.rewriteDue.add(ids.seriesId);
+      }
     } catch (error) {
       this.logger.error?.('agenda.occurrence.close_failed', {
         seriesId: ids.seriesId,
@@ -270,14 +281,41 @@ export class ProgramJobs {
     }
   }
 
-  /** Whether the step closing needs is completed; logs a held-back series once until it is. */
+  /**
+   * Under closed held reads, the open lists are written again once a pass closed
+   * a date: the keep pass wrote them before the date closed, when it was not yet
+   * held or lapsed in the date files (a lapsed date moves no cursor). A rewrite
+   * that fails is logged and tried again on every pass until one succeeds.
+   * Never throws.
+   */
+  async rewriteAfterClose(ids) {
+    if (!this.rewriteDue.has(ids.seriesId)) {
+      return;
+    }
+    try {
+      await this.service.rewriteLists(ids);
+      this.rewriteDue.delete(ids.seriesId);
+      this.logger.info?.('agenda.held.lists_rewritten', { seriesId: ids.seriesId });
+    } catch (error) {
+      this.logger.warn?.('agenda.held.lists_rewrite_failed', { seriesId: ids.seriesId, code: error.code ?? null, message: error.message });
+    }
+  }
+
+  /** Whether the steps closing needs are completed; logs a held-back series once until they are. */
   async closingReady(ids) {
-    if (!this.closingNeedsStep) {
+    if (!this.closingNeedsSteps.length) {
       return true;
     }
-    const stepId = this.closingNeedsStep;
-    const ready = typeof this.housekeeping?.completed === 'function'
-      && await this.housekeeping.completed({ householdId: ids.householdId, stepId });
+    let stepId = null;
+    for (const step of this.closingNeedsSteps) {
+      const done = typeof this.housekeeping?.completed === 'function'
+        && await this.housekeeping.completed({ householdId: ids.householdId, stepId: step });
+      if (!done) {
+        stepId = step;
+        break;
+      }
+    }
+    const ready = stepId === null;
     if (ready) {
       this.closingHeldBack.delete(ids.seriesId);
       return true;

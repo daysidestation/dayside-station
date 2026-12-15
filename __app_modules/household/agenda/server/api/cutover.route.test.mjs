@@ -25,6 +25,7 @@ import { SeriesColumns } from '../application/usecases/SeriesColumns.mjs';
 import { SyncSeriesFromProgram, SeriesSyncState } from '../application/usecases/SyncSeriesFromProgram.mjs';
 import { dateOwnCommandCheck } from '../application/dateOwnCommands.mjs';
 import { SwitchMaterializer } from '../application/usecases/SwitchMaterializer.mjs';
+import { SwitchHeldReads } from '../application/usecases/SwitchHeldReads.mjs';
 import { YamlAgendaSettings } from '../adapters/yaml/YamlAgendaSettings.mjs';
 import { YamlAgendaHousekeeping } from '../adapters/housekeeping/YamlAgendaHousekeeping.mjs';
 import { writtenListFile } from '../testing/writtenListIds.mjs';
@@ -108,6 +109,12 @@ beforeEach(async () => {
         rewrite: (input) => service.rewriteLists(input),
         logger: quiet,
       }),
+      switchHeldReads: new SwitchHeldReads({
+        series: { activeIds: async () => ['series-a'] },
+        settings: { set: (input) => new YamlAgendaHousekeeping({ pathForHousehold, steps: [], clock, logger: { info: (event, data) => logs.push({ event, data }) } }).setSetting(input) },
+        rewrite: (input) => service.rewriteLists(input),
+        logger: quiet,
+      }),
     },
   }));
 });
@@ -156,5 +163,21 @@ describe('a date\'s own change at the route', () => {
     expect(readTextFromPath(path.join(home, 'agendas', 'config.yml'))).toContain('materializer: series');
     expect((await as('parent')).status).toBe(200);
     expect((await as('sysadmin')).status).toBe(200);
+  });
+
+  it('the held read switch and its rollback are an admin action: the setting archived, logged and read at once', async () => {
+    const settings = new YamlAgendaSettings({ pathForHousehold: () => home, logger: quiet });
+    const on = await post('/settings/held-reads', { held_reads: 'closed' });
+    expect(on).toMatchObject({ status: 200, body: { heldReads: 'closed', series: ['series-a'] } });
+    expect(settings.heldReads(HOUSEHOLD)).toBe('closed');
+    const back = await post('/settings/held-reads', { held_reads: 'legacy' });
+    expect(back.status).toBe(200);
+    expect(readTextFromPath(path.join(home, 'agendas', 'config.yml'))).toBe('# settings\nenabled: true\nmaterializer: series\nheld_reads: legacy\n');
+    expect(settings.heldReads(HOUSEHOLD)).toBe('legacy');
+    expect(logs.filter((line) => line.event === 'agenda.settings.set').map((line) => line.data.value)).toEqual(['closed', 'legacy']);
+    expect((await post('/settings/held-reads', { held_reads: 'series' })).status).toBe(422);
+    const as = (roles) => request(app).post(`${BASE}/settings/held-reads`).set('x-test-roles', roles).send({ held_reads: 'closed' });
+    expect((await as('member')).status).toBe(403);
+    expect((await as('gaming-host')).status).toBe(403);
   });
 });

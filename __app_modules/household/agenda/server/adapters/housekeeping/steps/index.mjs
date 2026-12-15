@@ -12,6 +12,9 @@ import backfillClosedOccurrences from './2026-12-15-backfill-closed-occurrences.
 import writeSeriesFromProgram from './2026-12-16-write-series-from-program.mjs';
 import materializerSeries from './2026-12-16-materializer-series.mjs';
 import reconcileLapsedLegacyHeld from './2026-12-21-reconcile-lapsed-legacy-held.mjs';
+import removeRuntimeLaunchLedgers from './2026-12-22-remove-runtime-launch-ledgers.mjs';
+import reconcileLapsedLegacyHeldAgain from './2026-12-23-reconcile-lapsed-legacy-held-again.mjs';
+import heldReadsClosed from './2026-12-23-held-reads-closed.mjs';
 
 export const housekeepingSteps = Object.freeze([
   removeAcceptanceTestSeries,
@@ -27,4 +30,7 @@ export const housekeepingSteps = Object.freeze([
   writeSeriesFromProgram,
   materializerSeries,
   reconcileLapsedLegacyHeld,
+  removeRuntimeLaunchLedgers,
+  reconcileLapsedLegacyHeldAgain,
+  heldReadsClosed,
 ]);

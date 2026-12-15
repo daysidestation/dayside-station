@@ -205,6 +205,16 @@ export const AgendaCalendar = Object.freeze({
       .sort((a, b) => a.date.localeCompare(b.date));
   },
 
+  /**
+   * When the meeting after `after` (a LocalDate, an effective date) closes: the rule's next date
+   * past it, within the lookahead, or null. A launch kept for resume lives until then (H10).
+   */
+  followingClosesAt({ recurrence, after }) {
+    const from = LocalDate.from(after).addDays(1);
+    const next = recurrence.datesBetween(from, from.addDays(LOOKAHEAD_DAYS))[0];
+    return next ? AgendaCalendar.closesAt(recurrence, next) : null;
+  },
+
   /** The earliest closing time still ahead of `now`, or null. */
   nextClosesAt({ seriesId, recurrence, stored = [], now }) {
     const today = localDateOf(now, recurrence.timezone);

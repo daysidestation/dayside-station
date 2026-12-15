@@ -118,6 +118,18 @@ export function installSeriesCommandRoutes({ router, householdId, commands, logg
     res.json(await commands.switchMaterializer.execute({ householdId, to: body.materializer, actor: viewer.participant_id ?? null }));
   }));
 
+  // Where held values, held columns and cursors are read from (Phase 9 held read switch, and its rollback).
+  router.post('/settings/held-reads', route(async ({ req, res, viewer }) => {
+    if (typeof commands?.switchHeldReads?.execute !== 'function') throw httpError('not_found', 'Not available');
+    const roles = [...(req.roles || []), ...(req.user?.roles || [])].map(String);
+    if (!roles.some((role) => SETTING_ROLES.has(role))) throw httpError('authorization_denied', 'A parent or a sysadmin may change this');
+    const body = bodyFields(req.body ?? {}, ['held_reads']);
+    if (!['closed', 'legacy'].includes(body.held_reads)) {
+      throw httpError('invalid_request', 'Invalid held reads', [{ field: 'held_reads', message: 'closed or legacy' }]);
+    }
+    res.json(await commands.switchHeldReads.execute({ householdId, to: body.held_reads, actor: viewer.participant_id ?? null }));
+  }));
+
   router.post('/:seriesId/occurrences', route(async ({ req, res, scope, use }) => {
     if (!active()) throw Object.assign(new Error('Meetings are still planned in the program'), { code: 'materializer_legacy' });
     await refuseUnaccepted([{ type: 'addBonus', aggregate: scope.seriesId }], scope);

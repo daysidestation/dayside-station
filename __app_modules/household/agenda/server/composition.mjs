@@ -1,14 +1,14 @@
 import {AgendaMigration} from './application/AgendaMigration.mjs';
 import {AgendaMigrationStore} from './adapters/AgendaMigrationStore.mjs';
 import {createAgendaMigrationRouter} from './api/agendaMigration.mjs';
-import {AgendaPlanningService, AgendaParticipantContextProvider, createAgendaActivityValidator, AgendaLaunchRefCodec, YamlAgendaRepository, YamlAgendaLaunchLedger, createAdminAgendasRouter} from './agenda.mjs';
+import {AgendaPlanningService, AgendaParticipantContextProvider, createAgendaActivityValidator, AgendaLaunchRefCodec, YamlAgendaRepository, createAdminAgendasRouter} from './agenda.mjs';
 import {AgendaContentAdapter, AgendaMenuProjector} from './content.mjs';
 import {ResolveLaunchSource} from './application/usecases/ResolveLaunchSource.mjs';
 import {WrittenListItems} from './application/launchEntries.mjs';
 import {ConsumerRegistryItemTypes} from './adapters/itemTypes/ConsumerRegistryItemTypes.mjs';
 import {PeopleDirectoryParticipants} from './adapters/launchSource/PeopleDirectoryParticipants.mjs';
 import {AgendaResourceAliases} from './AgendaResourceAliases.mjs';
-import {LAUNCH_ACTIONS, ParticipantSetupResolver} from '../../../../__capabilities/content-catalog/server/participant-launch.mjs';
+import {LAUNCH_ACTIONS, ParticipantSetupResolver, LaunchActivity, MemoryLaunchRepository} from '../../../../__capabilities/content-catalog/server/participant-launch.mjs';
 import {sharedAgendaWriteLanes} from './adapters/AgendaWriteLanes.mjs';
 import {YamlProgramStore} from './adapters/YamlProgramStore.mjs';
 import {OccurrenceWriter, contentDigest} from './application/OccurrenceWriter.mjs';
@@ -20,11 +20,13 @@ import {RunHousekeeping} from './application/usecases/RunHousekeeping.mjs';
 import {YamlAgendaHousekeeping} from './adapters/housekeeping/YamlAgendaHousekeeping.mjs';
 import {housekeepingSteps} from './adapters/housekeeping/steps/index.mjs';
 import backfillClosedOccurrences from './adapters/housekeeping/steps/2026-12-15-backfill-closed-occurrences.mjs';
+import reconcileLapsedLegacyHeldAgain from './adapters/housekeeping/steps/2026-12-23-reconcile-lapsed-legacy-held-again.mjs';
 import {DirectoryGuests} from './adapters/housekeeping/DirectoryGuests.mjs';
 import {YamlOccurrenceRepository} from './adapters/yaml/YamlOccurrenceRepository.mjs';
 import {WrittenListSchedule} from './adapters/writtenList/WrittenListSchedule.mjs';
 import {WrittenListContents, WrittenListPresentation} from './adapters/writtenList/WrittenListContents.mjs';
-import {LedgerLaunchActivity} from './adapters/launchActivity/LedgerLaunchActivity.mjs';
+import {LaunchContextActivity} from './adapters/launchActivity/LaunchContextActivity.mjs';
+import {DescribeLaunchLifetime} from './application/usecases/DescribeLaunchLifetime.mjs';
 import {SeriesSerialization} from './application/SeriesSerialization.mjs';
 import {CloseDueOccurrences} from './application/usecases/CloseDueOccurrences.mjs';
 import {MarkOccurrenceLaunched} from './application/usecases/MarkOccurrenceLaunched.mjs';
@@ -34,6 +36,8 @@ import {SeriesColumns} from './application/usecases/SeriesColumns.mjs';
 import {dateChangeEntry} from './application/dateChangeEntries.mjs';
 import {dateOwnCommandCheck} from './application/dateOwnCommands.mjs';
 import {SwitchMaterializer} from './application/usecases/SwitchMaterializer.mjs';
+import {SwitchHeldReads} from './application/usecases/SwitchHeldReads.mjs';
+import {HeldStateReader} from './application/heldHistory.mjs';
 import {SyncSeriesFromProgram, SeriesSyncState} from './application/usecases/SyncSeriesFromProgram.mjs';
 import {YamlSeriesRepository} from './adapters/yaml/YamlSeriesRepository.mjs';
 import {YamlJournal} from './adapters/yaml/YamlJournal.mjs';
@@ -52,6 +56,7 @@ const noSequences = {
 function createProgramRuntime({
   pathForHousehold, peopleDirectory, sequenceSource, clock, logger, ownership, playability, scheduler,
   seriesRepository, occurrences, timezone, seriesModel = null, materializer = () => 'legacy', parametersOf = null, journal = null, serialization = null,
+  heldReads = () => 'legacy',
 }) {
   if (!sequenceSource) {
     logger.warn?.('agenda.program.no_sequence_source', {reason: 'every "next" row will show as not playable'});
@@ -70,7 +75,9 @@ function createProgramRuntime({
   const seriesColumns = seriesModel ? new SeriesColumns({series: seriesModel, occurrences, materializer, syncState, logger}) : null;
   const sync = seriesModel ? new SyncSeriesFromProgram({store, series: seriesModel, occurrences, parametersOf, logger, serialization, state: syncState}) : null;
   const syncSeries = sync ? (ids) => (materializer() === 'series' ? sync.execute(ids) : null) : null;
-  const writer = new OccurrenceWriter({store, directory: peopleDirectory, sequenceSource: sequences, clock, logger, seriesColumns});
+  // Phase 9 held read switch: held values, held columns and cursors from the closed date files under `held_reads: closed`.
+  const heldState = new HeldStateReader({store, repository: occurrences, heldReads, logger});
+  const writer = new OccurrenceWriter({store, directory: peopleDirectory, sequenceSource: sequences, clock, logger, seriesColumns, heldState});
   const dateChanges = journal && seriesModel ? async (ids) => {
     const aggregate = await seriesModel.get(ids);
     const rows = new Map(Object.entries(aggregate.itemAliases ?? {}).map(([rowId, slug]) => [slug, rowId]));
@@ -80,12 +87,12 @@ function createProgramRuntime({
   // The unplayable check's read deadline runs on the application scheduler.
   const after = scheduler ? (ms, task) => scheduler.after(ms, task) : null;
   // Dual write (Phase 6): each planner read compares its held values with the closed occurrences.
-  const heldComparison = new CompareHeldValues({occurrences, logger});
+  const heldComparison = new CompareHeldValues({occurrences, logger, clock, timezone});
   // Side by side (Phase 8): each planner and screen read resolves its open dates again through the series model.
   const occurrenceComparison = new CompareOccurrences({logger, clock, timezone});
-  const service = new AgendaProgramService({store, writer, clock, logger, playability, after, seriesRepository, heldComparison, occurrenceComparison, syncSeries, materializer, dateChanges});
+  const service = new AgendaProgramService({store, writer, clock, logger, playability, after, seriesRepository, heldComparison, occurrenceComparison, syncSeries, materializer, dateChanges, heldState});
   const migration = new ProgramMigration({store, writer, clock, logger});
-  return {store, writer, service, migration, syncSeries, sync};
+  return {store, writer, service, migration, syncSeries, sync, heldState};
 }
 
 /**
@@ -93,7 +100,7 @@ function createProgramRuntime({
  * household's `agenda.program_jobs`), so a dev backend on a shared data tree
  * writes nothing in the background. Returns { booted, stop, request } or null.
  */
-function startProgramJobs({enabled, scheduler, householdId, programRuntime, playability, clock, logger, pathForHousehold, ownership, itemTypes, people, occurrences, closing, resumeCommands, materializer, seriesModel}) {
+function startProgramJobs({enabled, scheduler, householdId, programRuntime, playability, clock, logger, pathForHousehold, ownership, itemTypes, people, occurrences, closing, resumeCommands, materializer, heldReads, seriesModel}) {
   if (enabled !== true || !scheduler) {
     logger.info?.('agenda.program.jobs_off', {reason: enabled === true ? 'no scheduler' : 'program_jobs is not on'});
     return null;
@@ -120,10 +127,11 @@ function startProgramJobs({enabled, scheduler, householdId, programRuntime, play
     playability,
     housekeeping,
     closing,
-    // Nothing closes until the past is backfilled: catch-up must never lapse a date the backfill would hold.
-    closingNeedsStep: backfillClosedOccurrences.id,
+    // Nothing closes until the past is backfilled, and reconciled once more before the held read
+    // switch (the catch-up floor is gone): catch-up must never lapse a date the legacy history holds.
+    closingNeedsStep: [backfillClosedOccurrences.id, reconcileLapsedLegacyHeldAgain.id],
     // At boot, before closing, every interrupted series-model op is finished (or ended failed), once the flag is `series`.
-    resumeCommands, materializer,
+    resumeCommands, materializer, heldReads,
     syncSeries: programRuntime.syncSeries,
   });
   return jobs.start({scheduler});
@@ -136,6 +144,8 @@ export function createAgendaRuntime({
   scheduler = null, programJobs = false, playability = null, dataRoot = 'household',
   // The item types' answers about people their old definitions named, for housekeeping (composition root supplies them).
   housekeepingItemTypes = null,
+  // The launch context's repository (ILaunchRepository), built by the composition root; launches are kept in memory without one.
+  launches = null,
 }) {
   if (!configService || !peopleDirectory || !listCodec || !listProjector || !consumerRegistry || !gaming?.resolveTarget || !gaming?.resolveItemImage || !logger) throw Error('Agenda runtime dependencies required');
   const householdId=configService.getDefaultHouseholdId();
@@ -150,6 +160,17 @@ export function createAgendaRuntime({
   const agendaSettings = new YamlAgendaSettings({pathForHousehold, logger});
   const journal = new YamlJournal({pathForHousehold, householdId, clock, logger});
   const applyCommands = new ApplyCommands({series: seriesModel, occurrences, journal, clock, serialization, logger});
+  // Read from agendas/config.yml as it is now: the switch's data step sets it while the app runs.
+  const heldReads = () => agendaSettings.heldReads(householdId);
+  const activeSeries = {activeIds: async () => {
+    const active = [];
+    for (const seriesId of await programRuntime.store.listSeriesIds({householdId})) {
+      const found = await programRuntime.store.readSeries({householdId, seriesId});
+      if (found?.document?.schema === 'agenda-series/v2' && found.document.status === 'active') active.push(seriesId);
+    }
+    return active;
+  }};
+  const settingsWriter = {set: (input) => new YamlAgendaHousekeeping({pathForHousehold, steps: [], clock, logger}).setSetting(input)};
   const seriesCommands = {
     // Read from agendas/config.yml as it is now: the cutover step sets it while the app runs.
     materializer: () => agendaSettings.materializer(householdId),
@@ -165,16 +186,16 @@ export function createAgendaRuntime({
     // The rollback (and its return) as an admin action: synced first when going to series, the
     // setting archived and logged, then every list rewritten at once.
     switchMaterializer: new SwitchMaterializer({
-      series: {activeIds: async () => {
-        const active = [];
-        for (const seriesId of await programRuntime.store.listSeriesIds({householdId})) {
-          const found = await programRuntime.store.readSeries({householdId, seriesId});
-          if (found?.document?.schema === 'agenda-series/v2' && found.document.status === 'active') active.push(seriesId);
-        }
-        return active;
-      }},
+      series: activeSeries,
       sync: (ids) => programRuntime.sync.execute(ids),
-      settings: {set: (input) => new YamlAgendaHousekeeping({pathForHousehold, steps: [], clock, logger}).setSetting(input)},
+      settings: settingsWriter,
+      rewrite: (ids) => programRuntime.service.rewriteLists(ids),
+      logger,
+    }),
+    // The held read switch's rollback (and its return), the same way: the setting, then every list rewritten.
+    switchHeldReads: new SwitchHeldReads({
+      series: activeSeries,
+      settings: settingsWriter,
       rewrite: (ids) => programRuntime.service.rewriteLists(ids),
       logger,
     }),
@@ -183,9 +204,19 @@ export function createAgendaRuntime({
     pathForHousehold, peopleDirectory, sequenceSource, clock, logger, ownership, playability, scheduler,
     seriesRepository: repository, occurrences, timezone: configService.getHouseholdTimezone?.(householdId) || undefined,
     seriesModel, materializer: seriesCommands.materializer, parametersOf: (input) => catalog.legacyParameters(input), journal, serialization,
+    heldReads,
   });
   const markLaunched = new MarkOccurrenceLaunched({occurrences, clock, logger, serialization});
-  const launchStore=new YamlAgendaLaunchLedger({pathForHousehold, logger});
+  // Launches live in the launch context's repository (Phase 9); the composition root places it.
+  if (!launches) logger.warn?.('agenda.launch.runtime_dir_unavailable', {reason: 'no launch repository injected; launches are kept in memory'});
+  const launchRepository = launches ?? new MemoryLaunchRepository();
+  const launchActivity = new LaunchContextActivity({activity: new LaunchActivity({repository: launchRepository, clock})});
+  const schedule = new WrittenListSchedule({store: programRuntime.store});
+  const resumeAcross = async ({householdId: id, seriesId}) => {
+    if (!await seriesModel.exists({householdId: id, seriesId})) return false;
+    return (await seriesModel.get({householdId: id, seriesId})).resumeAcrossOccurrences === true;
+  };
+  const launchLifetime = new DescribeLaunchLifetime({occurrences, schedule, resumeAcross});
   // A ref names only actions a launch takes: every row launches (a plain row passes its action through).
   const codec=new AgendaLaunchRefCodec({actions: () => LAUNCH_ACTIONS});
   const authorized=viewer=>Boolean(viewer?.participant_id && viewer.householdId===householdId);
@@ -201,13 +232,15 @@ export function createAgendaRuntime({
   });
   const contextProvider = new AgendaParticipantContextProvider({
     repository,
-    store: launchStore,
     codec,
     directory: peopleDirectory,
     authorize: authorizeHost,
     launchSource,
     // The launch context's ItemLaunched (a plain row or a ready launch) marks the date launched.
     onLaunched: (input) => markLaunched.execute(input),
+    // Retention (H10) and resume across occurrences, asked by the launch context.
+    lifetime: (input) => launchLifetime.execute(input),
+    resumeAcross,
   });
   const setupResolver=new ParticipantSetupResolver({registry:consumerRegistry});
   const resourceAliases=gaming.resourceAliases ?? ownership?.aliases ?? new AgendaResourceAliases();
@@ -236,9 +269,9 @@ export function createAgendaRuntime({
   }
   const migrationRouter=createAgendaMigrationRouter({householdId,migration,logger});
   const closing = new CloseDueOccurrences({
-    schedule: new WrittenListSchedule({store: programRuntime.store}),
+    schedule,
     occurrences,
-    launchActivity: new LedgerLaunchActivity({ledger: launchStore}),
+    launchActivity,
     contents: new WrittenListContents({store: programRuntime.store}),
     presentation: new WrittenListPresentation(),
     directory: new PeopleDirectoryParticipants({directory: peopleDirectory}),
@@ -264,6 +297,7 @@ export function createAgendaRuntime({
     people: typeof peopleDirectory.createGuest === 'function' && typeof peopleDirectory.revision === 'function' ? new DirectoryGuests({directory: peopleDirectory}) : null,
     resumeCommands: (ids) => applyCommands.resume(ids),
     materializer: seriesCommands.materializer,
+    heldReads,
   });
   programRuntime.jobs = jobs;
   // The job's close, for the launch rehearsal (it runs it after a keep pass on a copy).
@@ -272,7 +306,7 @@ export function createAgendaRuntime({
   // Identity asks this before purging a guest; identity never imports Agenda.
   const references = new PersonReferences({store: programRuntime.store});
   const personReferences = ({householdId: id, person}) => references.find({householdId: id, person});
-  return {personReferences,migration,migrationRouter,repository,adminRouter:createAdminAgendasRouter({householdId,planning,program:programRuntime.service,programMigration:programRuntime.migration,logger,dataRoot,seriesCommands}),program:programRuntime,contentAdapter,contextProvider,launchStore,resourceAliases};
+  return {personReferences,migration,migrationRouter,repository,adminRouter:createAdminAgendasRouter({householdId,planning,program:programRuntime.service,programMigration:programRuntime.migration,logger,dataRoot,seriesCommands}),program:programRuntime,contentAdapter,contextProvider,launchRepository,resourceAliases};
 }
 
 export {AgendaResourceAliases};

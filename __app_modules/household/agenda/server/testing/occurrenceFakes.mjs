@@ -64,10 +64,10 @@ export function memoryOccurrences() {
 }
 
 /** An ISeriesSchedule for one series. */
-export function fixedSchedule({ recurrence, facts = {}, active = true, heldThrough = null }) {
+export function fixedSchedule({ recurrence, facts = {}, active = true }) {
   return {
     async read() {
-      return { active, recurrence: Recurrence.from(recurrence), facts: new Map(Object.entries(facts)), heldThrough };
+      return { active, recurrence: Recurrence.from(recurrence), facts: new Map(Object.entries(facts)) };
     },
   };
 }
@@ -77,7 +77,7 @@ export function launchActivity() {
   const started = new Set();
   return {
     started,
-    async hasStarted({ occurrenceId }) {
+    async isBeingLaunched({ occurrenceId }) {
       return started.has(occurrenceId.toString());
     },
   };
