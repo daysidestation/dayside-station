@@ -19,3 +19,10 @@ it('merges with the program journal, newest first, up to the limit', () => {
   const dates = [{ op_id: 'd1', at: '2030-01-10T00:00:00.000Z' }];
   expect(mergeJournal(program, dates, 2).map((entry) => entry.op_id)).toEqual(['p2', 'd1']);
 });
+
+it('a bonus meeting\'s change names its date and its meeting (Phase 9)', () => {
+  const added = dateChangeEntry(record({ type: 'addBonus', date: '2030-01-13', basis: 'empty', occurrenceId: 'series-a/2030-01-13-1' }, { aggregate: 'series-a/2030-01-13-1' }), rowOf);
+  expect(added.target).toEqual({ date: '2030-01-13', aggregate: 'series-a/2030-01-13-1', bonus: true, basis: 'empty' });
+  const cancelled = dateChangeEntry(record({ type: 'skip' }, { aggregate: 'series-a/2030-01-16' }), rowOf);
+  expect(cancelled.target).toEqual({ date: '2030-01-16', aggregate: 'series-a/2030-01-16' });
+});

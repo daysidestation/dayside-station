@@ -40,6 +40,8 @@ function heldInputs(held) {
 
 // A date's own changes (the series commands the cutover accepts).
 const DATE_OWN = new Set(['addItem', 'removeItem', 'hide', 'place', 'setTitle', 'setDisplayStart']);
+// All of a bonus meeting is its own (Phase 9): cancelled by a skip, brought back by an unskip.
+const BONUS_OWN = new Set([...DATE_OWN, 'skip', 'unskip', 'setNote']);
 
 function slugOf(title) {
   return String(title).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'item';
@@ -60,16 +62,22 @@ export function fakeItemId(rowId) {
  * - dateChanges: the household reads open dates from the series files, so a
  *   date's own changes (one-off items, hidden items, a start time) are offered
  *   and answered through `dateCommands` / `undoDateChange`
+ * - bonusMeetings: a meeting can be added on any day (`addMeeting`), as the
+ *   server's `POST /:series/occurrences`; implies `dateChanges`
  * Returns a client with the agenda client's program methods, plus
  * `requests` (every call, in order) and `offline` (set true to fail sends).
  */
 export function createFakeServer({
-  series, program, held = {}, sequences = {}, now, people = [], sources = {}, unplayable = [], dateChanges = false,
+  series, program, held = {}, sequences = {}, now, people = [], sources = {}, unplayable = [], dateChanges: dateOwnOn = false,
+  bonusMeetings = false,
 }) {
+  const dateChanges = dateOwnOn || bonusMeetings;
   const state = {
     program: structuredClone(program), applied: new Set(), journal: [], offline: false, people: [...people],
     // date -> { oneOffs: [{id, title, label?, target, action?, section}], hidden: Set(itemId), displayStart, title }
     dates: {},
+    // bonus meetings: [{occurrenceId, date, sequence, basis, skipped}], their own changes in `dates` by occurrence id
+    bonuses: [],
     // op id -> the inverses of its commands, in order; and the ops already undone.
     ops: new Map(),
     undone: new Set(),
@@ -98,8 +106,50 @@ export function createFakeServer({
       const column = { ...byDate.get(date), held: false };
       return dateChanges ? withDateOwn(column) : column;
     });
-    const document = { series, revision: state.program.revision, current: meeting, program: state.program, columns };
+    const placed = withBonuses(columns, resolved);
+    const document = { series, revision: state.program.revision, current: meeting, program: state.program, columns: placed };
+    if (bonusMeetings) document.bonusMeetings = true;
     return dateChanges ? { ...document, dateChanges: true } : document;
+  }
+
+  /** Each bonus meeting as its own column, after the dates on or before its day; a copy of the next meeting, or empty. */
+  function withBonuses(columns, resolved) {
+    const placed = [...columns];
+    for (const bonus of state.bonuses) {
+      const next = resolved.find((column) => column.date >= bonus.date);
+      const rows = bonus.basis === 'template' && next ? structuredClone(next.rows) : [];
+      const base = { date: bonus.date, occurrenceId: bonus.occurrenceId, bonus: true, basis: bonus.basis, held: false, skipped: false, heldOn: bonus.date, rows };
+      const column = withDateOwn(base, bonus.occurrenceId);
+      const own = state.dates[bonus.occurrenceId];
+      const shown = bonus.skipped ? { ...column, skipped: true, rows: [] } : column;
+      if (own?.title) shown.title = own.title;
+      const at = placed.findIndex((entry) => (entry.heldOn ?? entry.date) > bonus.date);
+      placed.splice(at < 0 ? placed.length : at, 0, shown);
+    }
+    return placed;
+  }
+
+  /** The bonus meeting an aggregate names, or null for a meeting date. */
+  function bonusOf(aggregate) {
+    return state.bonuses.find((bonus) => bonus.occurrenceId === aggregate) ?? null;
+  }
+
+  /** `POST /:series/occurrences`: a meeting on `date`; a further one on a day that has one. */
+  function addMeeting({ op_id: opId, date, basis = 'template' }) {
+    if (state.ops.has(opId)) {
+      return { op_id: opId, replayed: true, results: state.ops.get(opId).results };
+    }
+    if (date < current().date) {
+      throw httpError(422, 'bonus_into_past', 'A meeting cannot be added in the past');
+    }
+    const meetingDay = meetingDatesFrom({ calendar: series.calendar, from: date, count: 1 })[0] === date;
+    const taken = state.bonuses.filter((bonus) => bonus.date === date).length + (meetingDay ? 1 : 0);
+    const occurrenceId = `${series.series_id}/${date}${taken ? `-${taken}` : ''}`;
+    state.bonuses.push({ occurrenceId, date, sequence: taken, basis, skipped: false });
+    const results = [{ occurrenceId }];
+    state.ops.set(opId, { inverses: [{ aggregate: occurrenceId, type: 'skip' }], results });
+    state.journal.unshift({ op_id: opId, at: new Date(now()).toISOString(), type: 'addBonus', aggregate: occurrenceId, target: { date, aggregate: occurrenceId, bonus: true, basis } });
+    return { op_id: opId, replayed: false, results };
   }
 
   function dateOf(date) {
@@ -110,8 +160,8 @@ export function createFakeServer({
   }
 
   /** An open column as the series files read it: item ids, hidden items, one-off items, start time. */
-  function withDateOwn(column) {
-    const own = state.dates[column.date];
+  function withDateOwn(column, key = column.date) {
+    const own = state.dates[key];
     const extra = {};
     if (own?.displayStart) extra.displayStart = own.displayStart;
     if (own?.title) extra.title = own.title;
@@ -145,15 +195,21 @@ export function createFakeServer({
 
   /** One date-own command: applied in memory, its inverse and result returned. */
   function applyDateOwn(command) {
-    if (!DATE_OWN.has(command.type)) {
+    const bonus = bonusOf(command.aggregate);
+    if (!(bonus ? BONUS_OWN : DATE_OWN).has(command.type)) {
       throw httpError(409, 'planned_in_program', 'Change this in the planner table');
     }
     const date = String(command.aggregate || '').split('/')[1];
-    if (!/^\d{4}-\d\d-\d\d$/.test(date || '')) {
+    if (!bonus && !/^\d{4}-\d\d-\d\d$/.test(date || '')) {
       throw httpError(400, 'invalid_request', 'Invalid aggregate');
     }
-    const own = dateOf(date);
+    const own = dateOf(bonus ? bonus.occurrenceId : date);
     const aggregate = command.aggregate;
+    if (command.type === 'skip' || command.type === 'unskip') {
+      const was = bonus.skipped;
+      bonus.skipped = command.type === 'skip';
+      return { inverse: { aggregate, type: was ? 'skip' : 'unskip' }, result: {} };
+    }
     if (command.type === 'addItem') {
       const item = command.item || {};
       const section = state.program.sections[0]?.uid ?? null;
@@ -195,11 +251,13 @@ export function createFakeServer({
 
   /** What a date-own change names, for the journal ("Changes this week"). */
   function dateOwnTarget(command) {
-    const date = command.aggregate.split('/')[1];
-    const own = state.dates[date];
+    const bonus = bonusOf(command.aggregate);
+    const date = bonus ? bonus.date : command.aggregate.split('/')[1];
+    const own = state.dates[bonus ? bonus.occurrenceId : date];
     const once = own?.oneOffs.find((entry) => entry.id === command.itemId);
     const rowId = Object.keys(state.program.rows).find((key) => fakeItemId(key) === command.itemId);
     const target = { date, aggregate: command.aggregate };
+    if (bonus?.sequence) target.bonus = true;
     if (rowId) target.row = rowId;
     if (command.item?.title || once?.title) target.title = command.item?.title || once.title;
     if ('hidden' in command) target.hidden = command.hidden;
@@ -323,6 +381,15 @@ export function createFakeServer({
         throw httpError(409, 'materializer_legacy', 'Meetings are still planned in the program');
       }
       return envelope(runDateOwn(body));
+    },
+    // A bonus meeting (only while the household can add one).
+    async addMeeting(_id, body) {
+      requests.push(['addMeeting', structuredClone(body)]);
+      guardOnline();
+      if (!bonusMeetings) {
+        throw httpError(409, 'held_reads_legacy', 'Held meetings are still read from the old history');
+      }
+      return envelope(addMeeting(body));
     },
     async undoDateChange(_id, opId) {
       requests.push(['undoDateChange', opId]);

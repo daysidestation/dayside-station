@@ -1,10 +1,14 @@
-// DateOwnModals.jsx — the two dialogs of a date's own changes, opened from a
+// DateOwnModals.jsx — the dialogs of a date's own changes, opened from a
 // date column's ⋮ when the household reads its open dates from the series
 // files: something on that date only (a title and what it plays, through the
-// row editor's content picker), and the date's own start time.
+// row editor's content picker), the date's own start time and title; and,
+// from the table's ⋮, a bonus meeting on any day (Phase 9).
 import React, { useState } from 'react';
-import { Box, Button, Group, Modal, Stack, Text, TextInput, UnstyledButton } from '@mantine/core';
-import { TimeInput } from '@mantine/dates';
+import {
+  Box, Button, Group, Modal, SegmentedControl, Stack, Text, TextInput, UnstyledButton,
+} from '@mantine/core';
+import { DatePicker, TimeInput } from '@mantine/dates';
+import '@mantine/dates/styles.css';
 import {
   ContentCombobox, ContentValueCard, useCatalogContentInfo,
 } from '../../../../../__capabilities/content-catalog/browser/list-editor.jsx';
@@ -101,6 +105,98 @@ export function StartTimeModal({ opened, label, value, onClose, onSave }) {
             <Button variant="default" onClick={onClose}>Cancel</Button>
             <Button onClick={() => save(time)} disabled={!changed}>Save</Button>
           </Group>
+        </Group>
+      </Stack>
+    </Modal>
+  );
+}
+
+/**
+ * "Title for Sun, Jan 11": the meeting's own name, shown in its heading, or
+ * none. onSave(text | null).
+ */
+export function TitleModal({ opened, label, value, onClose, onSave }) {
+  const [title, setTitle] = useState(value || '');
+  const trimmed = title.trim();
+  const save = (next) => {
+    onSave(next);
+    onClose();
+  };
+  return (
+    <Modal opened={opened} onClose={onClose} title={`Title for ${label}`} size="sm">
+      <Stack gap="sm">
+        <TextInput
+          label="Title"
+          value={title}
+          onChange={(event) => setTitle(event.currentTarget.value)}
+          data-autofocus
+        />
+        <Text size="xs" c="dimmed">For this meeting only.</Text>
+        <Group justify="space-between" gap="xs">
+          {value ? <Button variant="subtle" onClick={() => save(null)}>No title</Button> : <span />}
+          <Group gap="xs">
+            <Button variant="default" onClick={onClose}>Cancel</Button>
+            <Button onClick={() => save(trimmed)} disabled={!trimmed || trimmed === value}>Save</Button>
+          </Group>
+        </Group>
+      </Stack>
+    </Modal>
+  );
+}
+
+function toIsoDate(value) {
+  const year = value.getFullYear();
+  const month = String(value.getMonth() + 1).padStart(2, '0');
+  const day = String(value.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function fromIsoDate(isoDate) {
+  const [year, month, day] = isoDate.split('-').map(Number);
+  return new Date(year, month - 1, day);
+}
+
+/**
+ * "Add a meeting": a day (today or later; a meeting date makes a second
+ * meeting that day) and what it starts with: a copy of the next meeting, or
+ * nothing. onAdd(date, 'template' | 'empty').
+ */
+export function AddMeetingModal({ opened, today, onClose, onAdd }) {
+  const [day, setDay] = useState(null);
+  const [basis, setBasis] = useState('template');
+  const add = () => {
+    if (!day) {
+      return;
+    }
+    onAdd(toIsoDate(day), basis);
+    onClose();
+  };
+  return (
+    <Modal opened={opened} onClose={onClose} title="Add a meeting" size="auto">
+      <Stack gap="sm" align="center">
+        <DatePicker
+          value={day}
+          onChange={(value) => value && setDay(value)}
+          defaultDate={fromIsoDate(today)}
+          minDate={fromIsoDate(today)}
+          // Any day can hold a meeting: no day is set apart as a weekend.
+          weekendDays={[]}
+        />
+        <Stack gap={4} w="100%">
+          <Text size="sm" fw={500}>It starts with</Text>
+          <SegmentedControl
+            fullWidth
+            value={basis}
+            onChange={setBasis}
+            data={[
+              { value: 'template', label: 'A copy of the next meeting' },
+              { value: 'empty', label: 'Empty' },
+            ]}
+          />
+        </Stack>
+        <Group justify="flex-end" gap="xs" w="100%">
+          <Button variant="default" onClick={onClose}>Cancel</Button>
+          <Button onClick={add} disabled={!day}>Add</Button>
         </Group>
       </Stack>
     </Modal>

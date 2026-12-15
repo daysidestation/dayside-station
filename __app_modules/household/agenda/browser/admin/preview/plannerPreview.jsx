@@ -11,6 +11,10 @@
 //                  date's own changes are offered; tonight has something on it
 //                  only, a hidden item and its own start time, and the next
 //                  meeting is held on another day
+//   &bonus=1      a bonus meeting can be added (Phase 9), with three added: a
+//                  titled copy of the next meeting midweek, a second meeting on
+//                  the next meeting date with something of its own, and a
+//                  cancelled one
 //
 // Portraits come from a preview-only service worker; see servePortraits.
 import React, { useState } from 'react';
@@ -232,7 +236,9 @@ function familyNight() {
   // The meeting day's evening, 7 pm in the series' timezone: the meeting is tonight.
   const now = () => new Date('2026-12-14T03:00:00Z');
   const sources = { 'library:7000': 'Winter Tales' };
-  const server = createFakeServer({ series, program, held, sequences, now, people, sources, dateChanges: DATES });
+  const server = createFakeServer({
+    series, program, held, sequences, now, people, sources, dateChanges: DATES, bonusMeetings: BONUS,
+  });
   server.describe = async (target) => {
     if (target.value !== 'gratitude') {
       return { document: null };
@@ -250,6 +256,7 @@ function familyNight() {
 const PAGE_PARAMS = new URLSearchParams(window.location.search);
 const REFUSE = PAGE_PARAMS.has('refuse');
 const DATES = PAGE_PARAMS.has('dates');
+const BONUS = PAGE_PARAMS.has('bonus');
 
 /** Tonight's own changes, made through the fake server as the planner would make them. */
 async function seedDateChanges(server) {
@@ -260,6 +267,22 @@ async function seedDateChanges(server) {
       { aggregate: tonight, type: 'addItem', item: { title: 'Visitor talk', target: 'library:9102', action: 'Play' } },
       { aggregate: tonight, type: 'hide', itemId: fakeItemId('review'), hidden: true },
       { aggregate: tonight, type: 'setDisplayStart', value: '18:30' },
+    ],
+  });
+}
+
+/** Three bonus meetings, added and changed through the fake server as the planner would. */
+async function seedBonusMeetings(server) {
+  const add = (opId, date, basis) => server.addMeeting('family-night', { op_id: opId, date, basis });
+  const midweek = (await add('seed-b1', '2026-12-16', 'template')).document.results[0].occurrenceId;
+  const second = (await add('seed-b2', '2026-12-20', 'empty')).document.results[0].occurrenceId;
+  const cancelled = (await add('seed-b3', '2026-12-23', 'template')).document.results[0].occurrenceId;
+  await server.dateCommands('family-night', {
+    op_id: 'seed-b4',
+    commands: [
+      { aggregate: midweek, type: 'setTitle', value: 'Holiday games' },
+      { aggregate: second, type: 'addItem', item: { title: 'Film', target: 'library:9101', action: 'Play' } },
+      { aggregate: cancelled, type: 'skip' },
     ],
   });
 }
@@ -359,5 +382,8 @@ const view = PAGE_PARAMS.get('view') || 'planner';
 const server = familyNight();
 if (DATES) {
   await seedDateChanges(server);
+}
+if (BONUS) {
+  await seedBonusMeetings(server);
 }
 createRoot(document.getElementById('root')).render(<Preview view={view} server={server} />);

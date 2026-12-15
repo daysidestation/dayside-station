@@ -9,11 +9,9 @@ const WRITTEN_LIST = 'agenda-plan/v2';
 
 const fail = (code, message) => { throw Object.assign(new Error(message), {code}); };
 
-/** A decoded reference's occurrence, and the legacy plan id its written list is read by. */
+/** A decoded reference's occurrence, and the legacy plan id its written list is read by (a bonus's: `<series>.occ-<date>-<n>`). */
 function occurrenceOf(decoded) {
   const occurrence = OccurrenceId.parse(decoded.occurrenceId);
-  // A further meeting of a day has no written list (and no legacy scope) until the series cutover.
-  if (occurrence.sequence) fail('launch_not_found', 'Plan unavailable');
   return {occurrence, planId: occurrence.legacyScopeId()};
 }
 
@@ -83,8 +81,6 @@ export class AgendaParticipantContextProvider {
     if (!this.onLaunched) return;
     const decoded = this.codec.decode(ref);
     const occurrenceId = OccurrenceId.parse(decoded.occurrenceId);
-    // A further meeting of a day has no written list to launch from until the series cutover.
-    if (occurrenceId.sequence) return;
     await this.onLaunched({householdId: decoded.householdId, occurrenceId});
   }
 

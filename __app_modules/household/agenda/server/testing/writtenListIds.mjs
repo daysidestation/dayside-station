@@ -7,9 +7,9 @@ import { OccurrenceId } from '../domain/ids.mjs';
 
 const FIXTURE_SERIES = 'series-a';
 
-/** `occ-2030-01-06` for 2030-01-06. */
-export function writtenPlanId(date, seriesId = FIXTURE_SERIES) {
-  return OccurrenceId.of(seriesId, date).legacyPlanId();
+/** `occ-2030-01-06` for 2030-01-06; `occ-2030-01-06-1` for a further meeting that day (a bonus). */
+export function writtenPlanId(date, seriesId = FIXTURE_SERIES, sequence = 0) {
+  return OccurrenceId.of(seriesId, date, sequence).legacyPlanId();
 }
 
 /** `occ-2030-01-06.yml`, the written list's file in `plans/`. */

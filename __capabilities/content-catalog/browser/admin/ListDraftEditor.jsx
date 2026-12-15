@@ -146,7 +146,8 @@ function ShownDates({ columns, step }) {
 /**
  * Emits UID-addressed list commands; the parent owns all mutations and IDs.
  *
- * Optional date columns: `columns` ([{key, label, current, readOnly, skipped}])
+ * Optional date columns: `columns` ([{key, label, current, readOnly, skipped, noAdd}]); with only `noAdd`
+ * columns shown, there is no empty row to add from
  * repeats the Input column once per column, `cellFor(item, column)` gives each
  * cell's `{value, action, active, filledByRow, marks}` (marks: [{key, text}], the host's
  * wording), and optionally `absent` (nothing on that date: the cell is empty),
@@ -291,7 +292,7 @@ export default function ListDraftEditor({
       /></div>
       {!readOnly && !item.locked && <div className="draft-kbd-actions" role="group" aria-label={`Keyboard actions for ${label}`}><Group gap="xs"><Button size="xs" variant="subtle" disabled={index===0} onClick={()=>move(section,index,'up')}>Move {label} up</Button><Button size="xs" variant="subtle" disabled={index===section.items.length-1} onClick={()=>move(section,index,'down')}>Move {label} down</Button><Button size="xs" variant="subtle" onClick={()=>setEditing({item,sectionUid:section.uid})}>Edit {label}</Button><Button size="xs" variant="subtle" onClick={()=>emit({type:'delete-item',itemUid:item.uid})}>Delete {label}</Button><Select size="xs" w={180} comboboxProps={{withinPortal:false}} aria-label={`Swap ${label} with`} placeholder="Swap with" value={null} data={sections.flatMap(s=>s.items.filter(other=>other.uid!==item.uid).map(other=>({value:other.uid,label:other.label || other.title || other.uid})))} onChange={uid=>uid && emit({type:'swap-items',firstUid:item.uid,secondUid:uid})}/></Group></div>}
       {renderItemSettings?.({item,readOnly})}</div>; })}</div></SortableContext>
-    {!readOnly && inlineAdd && (
+    {!readOnly && inlineAdd && !(visibleColumns?.length && visibleColumns.every((column) => column.noAdd)) && (
       <EmptyItemRow
         columns={visibleColumns}
         nextIndex={section.items.length}

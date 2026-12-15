@@ -5,6 +5,9 @@
  * exactly what the held list froze (the dual write); before that it waits
  * (null). A `once` value is read from the program's cell for the date. Only
  * named people are frozen; a nameless seat has no participant reference.
+ * A bonus meeting (`extra`, Phase 9) is never held by the legacy job: what it
+ * showed is its own written list as it stands (`occ-<date>[-<n>]`), and no
+ * program cell is its.
  */
 import { ItemId } from '../../domain/value-objects/ItemId.mjs';
 import { ParticipantRef } from '../../domain/ids.mjs';
@@ -21,13 +24,13 @@ export class WrittenListContents {
     this.store = store;
   }
 
-  async read({ householdId, occurrenceId }) {
-    // A further meeting on a day never had a written list.
-    if (occurrenceId.sequence) return null;
+  async read({ householdId, occurrenceId, extra = false }) {
+    // A further meeting on a day is a bonus: only it has its own list.
+    if (occurrenceId.sequence && !extra) return null;
     const ids = { householdId, seriesId: occurrenceId.seriesId };
     const date = occurrenceId.date;
-    const found = await this.store.readOccurrence({ ...ids, date });
-    if (found?.document?.status !== HELD) return null;
+    const found = await this.store.readOccurrence({ ...ids, date, sequence: occurrenceId.sequence });
+    if (!found?.document || (!extra && found.document.status !== HELD)) return null;
     const plan = found.document;
     const rows = (await this.store.readProgram(ids))?.document?.rows ?? {};
     const items = [];
@@ -39,7 +42,7 @@ export class WrittenListContents {
         if (text(item[key])) entry[key] = item[key];
       }
       if (item.active !== false && item.input !== undefined && item.input !== null) entry.value = item.input;
-      entry.once = rows[item.uid]?.cells?.[date]?.once === true;
+      entry.once = !extra && rows[item.uid]?.cells?.[date]?.once === true;
       items.push(entry);
     }
     const participants = [];

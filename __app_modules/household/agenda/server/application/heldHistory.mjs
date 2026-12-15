@@ -145,9 +145,12 @@ function closedItems(record) {
  * in readHeldState's shape (each column marked `frozen`): a column per held date (by the date its id names,
  * a date skipped in the program aside, as the legacy state skips it), and the
  * held values and history worked from them in the same way. `lastHeldDate` is
- * the last date that closed held or lapsed: a lapsed date moves no cursor, so
+ * the last meeting date (not a bonus) that closed held or lapsed: a lapsed date moves no cursor, so
  * the dates after it resolve from the last held one, never through it.
  * A date file that cannot be read is left out and handed to `onInvalid`.
+ * A bonus meeting (an extra, Phase 9) counts as any meeting does, in the order
+ * meetings met (a same-day bonus after its day's meeting); its column carries
+ * its `occurrenceId` and `bonus: true`, and a program skip never reaches it.
  */
 export async function readClosedHeldState({ repository, householdId, seriesId, occurrences = {}, before = null, onInvalid = null }) {
   const invalid = [];
@@ -155,15 +158,22 @@ export async function readClosedHeldState({ repository, householdId, seriesId, o
   if (invalid.length) {
     onInvalid?.(invalid);
   }
+  const bonus = (occurrence) => occurrence.origin === 'extra';
   const counted = closed
     .filter((occurrence) => occurrence.status === 'held' || occurrence.status === 'lapsed')
-    .filter((occurrence) => !occurrences[occurrence.id.date]?.skipped)
+    .filter((occurrence) => bonus(occurrence) || !occurrences[occurrence.id.date]?.skipped)
     .filter((occurrence) => before === null || occurrence.id.date < before)
-    .sort((a, b) => a.id.date.localeCompare(b.id.date));
+    .sort((a, b) => a.id.date.localeCompare(b.id.date) || a.id.sequence - b.id.sequence);
   const columns = counted
     .filter((occurrence) => occurrence.status === 'held')
-    .map((occurrence) => ({ date: occurrence.id.date, planId: null, plan: null, frozen: true, items: closedItems(occurrence.held) }));
-  const lastHeldDate = counted.length ? counted[counted.length - 1].id.date : null;
+    .map((occurrence) => ({
+      date: occurrence.id.date, planId: null, plan: null, frozen: true, items: closedItems(occurrence.held),
+      ...(bonus(occurrence) ? { occurrenceId: occurrence.id.toString(), bonus: true, heldOn: occurrence.effectiveDate.toString(), title: occurrence.title ?? null } : {}),
+    }));
+  // The open meeting dates start after the last closed meeting date: a bonus closes on its own day,
+  // which may fall before a moved meeting date still open (held on a later day), so it sets no floor.
+  const recurring = counted.filter((occurrence) => !bonus(occurrence));
+  const lastHeldDate = recurring.length ? recurring[recurring.length - 1].id.date : null;
   return { lastHeldDate, columns, ...playedBy(columns) };
 }
 

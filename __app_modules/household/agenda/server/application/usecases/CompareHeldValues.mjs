@@ -10,7 +10,8 @@
  * first comparison and then once per series and household day (a heartbeat,
  * as `agenda.occurrence.same`), so a quiet log tells a clean series from a
  * check that is not running. It runs whichever way held reads go (the
- * `held_reads` setting). A read only: it never writes.
+ * `held_reads` setting). A bonus meeting (an extra, Phase 9) is in the date
+ * files only, so it is left out of both sides. A read only: it never writes.
  */
 import { heldValues } from '../../domain/services/rotation.mjs';
 import { localDateOf } from '../../domain/value-objects/LocalDate.mjs';
@@ -35,13 +36,13 @@ export class CompareHeldValues {
    * `{same, missing, extra, changed, heldOnlyInLegacy, heldOnlyInClosed}`.
    */
   async execute({ householdId, seriesId, legacy, legacyHeldDates = null }) {
-    const closed = await this.occurrences.listClosed({ householdId, seriesId });
+    const closed = (await this.occurrences.listClosed({ householdId, seriesId })).filter((occurrence) => occurrence.origin !== 'extra');
     const heldDates = closed.filter((occurrence) => occurrence.status === 'held').map((occurrence) => occurrence.id.date).sort();
     let heldOnlyInLegacy = [];
     let heldOnlyInClosed = [];
     if (Array.isArray(legacyHeldDates)) {
       const open = await this.occurrences.listOpen({ householdId, seriesId });
-      const closing = new Set(open.filter((occurrence) => occurrence.launchedAt).map((occurrence) => occurrence.id.date));
+      const closing = new Set(open.filter((occurrence) => occurrence.launchedAt && occurrence.origin !== 'extra').map((occurrence) => occurrence.id.date));
       const inClosed = new Set(heldDates);
       const inLegacy = new Set(legacyHeldDates);
       heldOnlyInLegacy = [...inLegacy].filter((date) => !inClosed.has(date) && !closing.has(date)).sort();

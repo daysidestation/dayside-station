@@ -17,9 +17,10 @@ function capitalized(text) {
 }
 
 /**
- * A date's own change: something on that date only, hidden on it, or its own
- * start time. `title` names the item (else the row's title); `value` is the
- * start time or the date's own title.
+ * A date's own change: something on that date only, hidden on it, its own
+ * start time or title; or a bonus meeting added, cancelled or brought back.
+ * `title` names the item (else the row's title); `value` is the start time or
+ * the date's own title.
  */
 function describeDateOwn(change, { row, when, onWhen }) {
   const title = change.title || row;
@@ -34,7 +35,13 @@ function describeDateOwn(change, { row, when, onWhen }) {
     case 'setDisplayStart':
       return change.value ? `${capitalized(when)} starts at ${startTimeText(change.value)}` : `${capitalized(when)} starts at the usual time`;
     case 'setTitle':
-      return `Renamed ${when}`;
+      return change.value ? `${capitalized(when)} is called ${change.value}` : `${capitalized(when)} has no title of its own`;
+    case 'addBonus':
+      return `Added a meeting ${onWhen}`;
+    case 'skip':
+      return `Cancelled the meeting ${onWhen}`;
+    case 'unskip':
+      return `Brought back the meeting ${onWhen}`;
     case 'place':
       return `Moved ${title} ${onWhen}`;
     default:
@@ -115,6 +122,9 @@ const REFUSALS = {
   occurrence_closed: 'That date has already been held.',
   already_undone: 'That was already undone.',
   materializer_legacy: "That change couldn't be saved.",
+  held_reads_legacy: "A meeting can't be added yet.",
+  bonus_into_past: 'A meeting cannot be added in the past.',
+  date_taken: 'There is already a meeting then.',
 };
 
 /**

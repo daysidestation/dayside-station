@@ -3,6 +3,16 @@ import { formatMeetingLabel } from '../../portable/labels.mjs';
 import { ParticipantRef } from '../../portable/ParticipantRef.mjs';
 import { AgendaContentId, OccurrenceId } from '../domain/ids.mjs';
 
+/** The occurrence ids a screen launches from now: the current meeting's, and the bonus meetings on its day. */
+export function shownMeetings(seriesId, meeting) {
+  const current = meeting?.current;
+  if (!current) {
+    return new Set();
+  }
+  const own = current.occurrenceId ?? OccurrenceId.of(seriesId, current.date).toString();
+  return new Set([own, ...(meeting.alsoToday ?? []).map((bonus) => bonus.occurrenceId)]);
+}
+
 const WRITTEN_LIST = 'agenda-plan/v2';
 const SCOPE_REVISION = 0;
 
@@ -33,7 +43,8 @@ export function launchEntryOf(plan, itemUid) {
     : {all: true};
   const keyMap = Object.fromEntries(refByEntry);
   const written = plan.schema === WRITTEN_LIST;
-  const occurrence = written ? OccurrenceId.of(plan.series_id, plan.meeting_on) : null;
+  // A bonus meeting's list names its sequence in its plan id (`occ-<date>-<n>`).
+  const occurrence = written ? (OccurrenceId.tryParse(plan.plan_id, {seriesId: plan.series_id}) ?? OccurrenceId.of(plan.series_id, plan.meeting_on)) : null;
   const contentId = written
     ? AgendaContentId.forOccurrence(occurrence).toString()
     : AgendaContentId.forPlan(plan.series_id, plan.plan_id).toString();
@@ -64,7 +75,8 @@ export function launchEntryOf(plan, itemUid) {
 /**
  * The occurrence items source for ResolveLaunchSource while written lists are
  * the agenda's storage: an occurrence's list is launchable while its meeting is
- * the current one, its series is active and the occurrence is not closed
+ * the current one (or a further meeting, a bonus, on the current one's day),
+ * its series is active and the occurrence is not closed nor a cancelled bonus
  * (`occurrences`, the IOccurrenceRepository, when wired).
  */
 export class WrittenListItems {
@@ -86,23 +98,30 @@ export class WrittenListItems {
     if (!entry) {
       return null;
     }
-    const closed = await this.isClosed(householdId, occurrence);
-    return {...entry, closed, launchable: !closed && await this.launchable(plan)};
+    const {closed, cancelled} = await this.stateOf(householdId, occurrence);
+    return {...entry, closed, launchable: !closed && !cancelled && await this.launchable(plan, occurrence)};
   }
 
-  async isClosed(householdId, occurrenceId) {
+  /** Whether the occurrence is closed, and whether it is a cancelled bonus meeting (Phase 9: its list stays on disk). */
+  async stateOf(householdId, occurrenceId) {
     if (!this.occurrences) {
-      return false;
+      return {closed: false, cancelled: false};
     }
-    return (await this.occurrences.get({householdId, occurrenceId})).isClosed;
+    const occurrence = await this.occurrences.get({householdId, occurrenceId});
+    return {closed: occurrence.isClosed, cancelled: occurrence.origin === 'extra' && occurrence.status === 'skipped'};
   }
 
-  async launchable(plan) {
+  /**
+   * An open list launches while its meeting is the one shown: the current
+   * meeting, or a further meeting on its day (a bonus linked "Also tonight"),
+   * matched by occurrence id, so a meeting moved onto a bonus's day launches both.
+   */
+  async launchable(plan, occurrence) {
     const series = await this.repository.readSeries({householdId: plan.household_id, seriesId: plan.series_id});
     if (!series || series.document.status !== 'active' || plan.status !== 'open' || !this.programs) {
       return false;
     }
-    const {current} = await this.programs.currentMeeting({householdId: plan.household_id, seriesId: plan.series_id});
-    return current.date === plan.meeting_on;
+    const meeting = await this.programs.currentMeeting({householdId: plan.household_id, seriesId: plan.series_id});
+    return shownMeetings(plan.series_id, meeting).has(occurrence.toString());
   }
 }

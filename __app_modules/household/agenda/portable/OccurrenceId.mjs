@@ -5,10 +5,11 @@
  * Canonical spelling: `<series>/<YYYY-MM-DD>`, or `<series>/<YYYY-MM-DD>-<n>`
  * for the n-th extra meeting on the same day (n ≥ 1). Legacy spellings, read
  * and written only until the legacy files go (Phase 10):
- *   - `occ-<date>`            a written list's plan id (unique only in its series)
- *   - `<series>.occ-<date>`   a launch scope id, launch ledger folder and
- *                             the scope of a nameless seat's runtime id
- * A legacy spelling exists only for the first meeting of a day.
+ *   - `occ-<date>[-<n>]`            a written list's plan id (unique only in its series)
+ *   - `<series>.occ-<date>[-<n>]`   a launch scope id, launch ledger folder and
+ *                                   the scope of a nameless seat's runtime id
+ * A further meeting of a day (a bonus, Phase 9) has its own written list, so
+ * its legacy spellings carry the sequence as the canonical one does.
  */
 import { ValidationError } from './errors.mjs';
 
@@ -16,8 +17,8 @@ import { ValidationError } from './errors.mjs';
 export const SERIES_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const DATE = /^(\d{4})-(\d\d)-(\d\d)$/;
 const CANONICAL = /^([^/]+)\/(\d{4}-\d\d-\d\d)(?:-([1-9]\d*))?$/;
-const LEGACY_SCOPE = /^(.+)\.occ-(\d{4}-\d\d-\d\d)$/;
-const LEGACY_PLAN = /^occ-(\d{4}-\d\d-\d\d)$/;
+const LEGACY_SCOPE = /^(.+)\.occ-(\d{4}-\d\d-\d\d)(?:-([1-9]\d*))?$/;
+const LEGACY_PLAN = /^occ-(\d{4}-\d\d-\d\d)(?:-([1-9]\d*))?$/;
 const LEGACY_PREFIX = 'occ-';
 
 function invalid(value, message = 'Invalid occurrence id') {
@@ -78,10 +79,10 @@ export class OccurrenceId {
     if ((match = CANONICAL.exec(text))) {
       parsed = OccurrenceId.#build(text, match[1], match[2], match[3] ? Number(match[3]) : 0);
     } else if ((match = LEGACY_SCOPE.exec(text))) {
-      parsed = OccurrenceId.#build(text, match[1], match[2], 0);
+      parsed = OccurrenceId.#build(text, match[1], match[2], match[3] ? Number(match[3]) : 0);
     } else if ((match = LEGACY_PLAN.exec(text))) {
       if (seriesId === undefined || seriesId === null) throw invalid(text, 'Occurrence id needs its series');
-      parsed = OccurrenceId.#build(text, seriesId, match[1], 0);
+      parsed = OccurrenceId.#build(text, seriesId, match[1], match[2] ? Number(match[2]) : 0);
     } else {
       throw invalid(text);
     }
@@ -129,11 +130,10 @@ export class OccurrenceId {
   /* ---------- legacy spellings (until Phase 10) ---------- */
 
   #legacy() {
-    if (this.#sequence) throw invalid(this.toString(), 'A further meeting on a day has no legacy id');
-    return `${LEGACY_PREFIX}${this.#date}`;
+    return `${LEGACY_PREFIX}${this.#date}${this.#sequence ? `-${this.#sequence}` : ''}`;
   }
 
-  /** The written list's plan id and file stem: `occ-2030-01-06`. */
+  /** The written list's plan id and file stem: `occ-2030-01-06`, or `occ-2030-01-06-1`. */
   legacyPlanId() { return this.#legacy(); }
 
   /** The launch scope id and ledger folder: `series-a.occ-2030-01-06`. */

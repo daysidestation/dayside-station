@@ -5,7 +5,8 @@
  * keep the slugs it already gave them, through its aliases); each open date
  * takes the program's facts over its own (`mergeProgramFacts`: the date's
  * one-off items, hidden items and display start stay). Closed dates are never
- * touched. Writes only what changed; returns what it wrote.
+ * touched, nor is a bonus meeting (an extra): the program has no such date, so
+ * all of a bonus is its own (Phase 9). Writes only what changed; returns what it wrote.
  *
  * Ports: `store` (the program store: readSeries, readProgram, readHistory),
  * `series` (ISeriesRepository), `occurrences` (IOccurrenceRepository),
@@ -87,6 +88,7 @@ export class SyncSeriesFromProgram {
 
     const dates = new Set(translated.occurrences.keys());
     for (const open of await this.occurrences.listOpen(ids)) {
+      if (open.origin === 'extra') continue;
       const date = open.id.date;
       if (!from || date >= from) dates.add(date);
     }
@@ -94,7 +96,7 @@ export class SyncSeriesFromProgram {
     for (const date of [...dates].sort()) {
       const facts = translated.occurrences.get(date) ?? null;
       const current = await this.occurrences.get({ householdId: ids.householdId, occurrenceId: OccurrenceId.of(ids.seriesId, date) });
-      if (current.isClosed) continue;
+      if (current.isClosed || current.origin === 'extra') continue;
       const before = current.toPlain();
       const merged = current.version === 0 ? facts : mergeProgramFacts(before, facts);
       if (!merged || same(merged, before)) continue;

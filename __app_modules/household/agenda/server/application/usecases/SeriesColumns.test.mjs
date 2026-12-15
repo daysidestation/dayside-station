@@ -9,6 +9,7 @@ import { YamlOccurrenceRepository } from '../../adapters/yaml/YamlOccurrenceRepo
 import { OccurrenceId } from '../../domain/ids.mjs';
 import { LocalDate } from '../../domain/value-objects/LocalDate.mjs';
 import { HeldRecord } from '../../domain/entities/HeldRecord.mjs';
+import { Occurrence } from '../../domain/entities/Occurrence.mjs';
 import { resolveTable } from '../../../portable/resolveTable.mjs';
 import { goldenProgram, goldenSeries } from '../../testing/__fixtures__/goldenProgram.mjs';
 
@@ -113,5 +114,72 @@ describe('SeriesColumns: the open dates read from the series files', () => {
     closing.close('held', { at: new Date('2030-01-14T11:00:00Z'), on, snapshot });
     await occurrences.save({ householdId: 'h', occurrence: closing, expectedVersion: closing.version });
     expect(withoutItemIds(await read())).toEqual(legacy());
+  });
+});
+
+describe('SeriesColumns: bonus meetings (Phase 9)', () => {
+  const withoutItemIds = (list) => list.map((column) => ({ ...column, rows: column.rows.map(({ itemId, ...row }) => row) }));
+  const addBonus = async (date, { sequence = 0, basis = 'template', commands = [] } = {}) => {
+    const bonus = Occurrence.extra(OccurrenceId.of('series-a', date, sequence), { basis });
+    for (const command of commands) bonus.apply(command);
+    await occurrences.save({ householdId: 'h', occurrence: bonus, expectedVersion: 0 });
+    return bonus;
+  };
+  const withBonuses = (options = { through: '2030-02-03' }) => columns.overlay({ ids, program, columns: legacy(), held: HELD, sequences: SEQUENCES, bonuses: options });
+  const value = (column, rowId) => column.rows.find((row) => row.rowId === rowId)?.item?.input;
+
+  it('a template bonus between two dates is its own column, under the planner\'s rows, and walks the rotation on', async () => {
+    await addBonus('2030-01-16');
+    const read = await withBonuses();
+    expect(read.map((column) => column.occurrenceId ?? column.date)).toEqual(['2030-01-13', 'series-a/2030-01-16', '2030-01-20', '2030-01-27', '2030-02-03']);
+    const bonus = read[1];
+    expect(bonus).toMatchObject({ date: '2030-01-16', heldOn: '2030-01-16', bonus: true, basis: 'template', skipped: false });
+    // Under the program's own row ids, so the written list puts each in its section with its setup.
+    expect(bonus.rows.map((row) => row.rowId)).toEqual(expect.arrayContaining(['row-song', 'row-spotlight']));
+    expect(bonus.rows.every((row) => !row.oneOff)).toBe(true);
+    // 01-27 is skipped: the Sunday after the bonus reads what the next meeting would have read.
+    const [, sunday, , nextMeeting] = legacy();
+    expect(value(bonus, 'row-song')).toBe(value(sunday, 'row-song'));
+    expect(value(read[2], 'row-song')).toBe(value(nextMeeting, 'row-song'));
+    expect(value(read[2], 'row-song')).not.toBe(value(sunday, 'row-song'));
+  });
+
+  it('a same-day bonus is a second column on that date, keyed by its own id', async () => {
+    await addBonus('2030-01-20', { sequence: 1 });
+    const read = await withBonuses();
+    const onDate = read.filter((column) => column.date === '2030-01-20');
+    expect(onDate.map((column) => column.occurrenceId ?? null)).toEqual([null, 'series-a/2030-01-20-1']);
+  });
+
+  it('an empty bonus has only its own items; a cancelled one reads skipped', async () => {
+    await addBonus('2030-01-16', { basis: 'empty', commands: [{ type: 'addItem', item: { title: 'Film', target: 'video:3', action: 'Play' } }] });
+    await addBonus('2030-01-23', { commands: [{ type: 'skip' }] });
+    const read = await withBonuses();
+    const empty = read.find((column) => column.occurrenceId === 'series-a/2030-01-16');
+    expect(empty.rows.map((row) => [row.rowId, row.oneOff, row.item.input])).toEqual([['once-film', true, 'video:3']]);
+    expect(read.find((column) => column.occurrenceId === 'series-a/2030-01-23')).toMatchObject({ skipped: true, rows: [] });
+    // An empty bonus walks no rotation.
+    expect(withoutItemIds(read.filter((column) => !column.bonus))[1]).toEqual(legacy()[1]);
+  });
+
+  it('only bonuses in range, open, and only when asked for and under the series flag', async () => {
+    await addBonus('2030-01-16');
+    await addBonus('2030-02-06');
+    expect((await withBonuses({ through: '2030-01-20' })).filter((column) => column.bonus).map((column) => column.date)).toEqual(['2030-01-16']);
+    expect((await withBonuses({ from: '2030-01-17', through: '2030-03-01' })).filter((column) => column.bonus).map((column) => column.date)).toEqual(['2030-02-06']);
+    expect((await read()).some((column) => column.bonus)).toBe(false);
+    flag = 'legacy';
+    expect(await withBonuses()).toEqual(legacy());
+  });
+
+  it('openBonuses lists each open bonus with the date it meets on and when it closes', async () => {
+    await addBonus('2030-01-16', { commands: [{ type: 'setTitle', value: 'Party' }] });
+    await addBonus('2030-01-20', { sequence: 1, commands: [{ type: 'skip' }] });
+    expect(await columns.openBonuses(ids)).toEqual([
+      { occurrenceId: 'series-a/2030-01-16', date: '2030-01-16', sequence: 0, heldOn: '2030-01-16', closesAt: new Date('2030-01-17T03:00:00Z'), skipped: false, title: 'Party' },
+      { occurrenceId: 'series-a/2030-01-20-1', date: '2030-01-20', sequence: 1, heldOn: '2030-01-20', closesAt: new Date('2030-01-21T03:00:00Z'), skipped: true, title: null },
+    ]);
+    flag = 'legacy';
+    expect(await columns.openBonuses(ids)).toEqual([]);
   });
 });

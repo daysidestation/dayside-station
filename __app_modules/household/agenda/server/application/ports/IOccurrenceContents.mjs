@@ -10,7 +10,7 @@
  * @property {Array<{ref: string, display: {name: string, avatar: unknown}|null}>} participants
  *
  * @typedef {Object} IOccurrenceContents
- * @property {(input: {householdId: string, occurrenceId: import('../../domain/ids.mjs').OccurrenceId}) => Promise<OccurrenceContents|null>} read
+ * @property {(input: {householdId: string, occurrenceId: import('../../domain/ids.mjs').OccurrenceId, extra?: boolean}) => Promise<OccurrenceContents|null>} read  `extra`: a bonus meeting (Phase 9)
  */
 
 /** Whether `value` implements IOccurrenceContents. */

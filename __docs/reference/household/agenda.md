@@ -342,10 +342,45 @@ adds `-<n>`). A date with no file reads as planned. Reads are strict: a malforme
   `2026-12-23-reconcile-lapsed-legacy-held-again` just before the held read switch, writes held (`reconciled:
   true`) each date the held history holds whose date file lapsed or is missing, archiving a lapsed file first.
 
+## Series commands and bonus meetings
+
+With `agendas/config.yml` `materializer: series` the open dates are read from the series files, and two routes
+change them directly (`server/api/seriesCommands.mjs`); under `legacy` both fall through to the program routes.
+Each op is written ahead to the series journal (`agendas/<series>/journal/<yyyy-mm>.ndjson`) with its inverse, and
+its undo is the op `<opId>:undo`. After every op the open lists are written again, so the TV shows it at once.
+
+- **A date's own change.** `POST /:seriesId/commands` with `{op_id, commands: [{aggregate, type, ...}]}`, each
+  command naming `<series>/<date>`. On a meeting date only what that date alone has is accepted: `addItem`,
+  `removeItem`, `hide`, `place`, `setTitle`, `setDisplayStart`. Anything else answers 409 `planned_in_program`:
+  the planner still plans it. Commands without an `aggregate` are the planner's and go to the program.
+- **A bonus meeting.** `POST /:seriesId/occurrences` with `{op_id, date, basis}` adds a meeting on `date` (today or
+  later, else `bonus_into_past`), on any day. On a day that already has a meeting it is a further meeting that
+  day, `<series>/<date>-<n>`. `basis` is `template` (the default: a copy of the series' items, so it walks the
+  rotations on, and the dates after it read on from it) or `empty` (only what is added to it). It answers 201 with
+  `results[0].occurrenceId` (200 for a replayed op). It needs the series files and the closed held reads: under
+  `materializer: legacy` it answers 409 `materializer_legacy`, under `held_reads: legacy` 409 `held_reads_legacy`.
+  All of a bonus meeting is its own, so on an open one every occurrence command but `setPresence` is accepted:
+  its items, title, start time, note, and `skip` (cancel) and `unskip` (bring back, refused if another meeting
+  took the day). The undo of adding one cancels it. The program never touches a bonus: the sync from the program
+  and the closing job's planner facts leave it alone. Its people are the program's people on that date.
+- **Its list.** A bonus that has not rolled over, is not cancelled and meets no later than the next meeting has
+  its own written list, `plans/occ-<date>[-<n>].yml` (its `plan_id` names the sequence).
+- **On the TV.** A bonus is the series' current meeting while it meets before the program's current one and has
+  not rolled over: its list is served and its rows launch against it. A further meeting on the day of the meeting
+  shown is a link at the end of that meeting's list ("Also tonight: <title>", or "another meeting"), and its own
+  list launches too (by its id, also when the planner moves that meeting onto the bonus's day). A cancelled bonus never launches.
+- **Closing.** A bonus closes as any date does, at the rollover after its day: held if something launched (frozen
+  from its own written list), skipped if cancelled, lapsed otherwise. A held bonus counts in the held state in the
+  order meetings met (a same-day bonus after its day's meeting), and its held column shows in the planner between
+  the meeting dates. A closed bonus never closes the meeting dates around it: a meeting date moved past it stays
+  open, with its column, its edits and its list. The dual-write check leaves bonuses out: the held history never has them.
+- **Changes this week.** A date's changes include those of every meeting that day, the bonus's included.
+
 ## Written lists
 
 The writer (`server/application/OccurrenceWriter.mjs`) keeps `plans/occ-<date>.yml` for the current meeting and
-the next unskipped one. A file is `agenda-plan/v2`:
+the next unskipped one, and `plans/occ-<date>-<n>.yml` (or `occ-<date>.yml` on a day with no meeting) for each
+open bonus meeting up to the next one (see "Series commands and bonus meetings"). A file is `agenda-plan/v2`:
 
 - `meeting_on`, `status` (`open` or `held`), `written_from: {program_revision, digest}`;
 - `participants`: the people present on the date, with display names and avatars from the people directory;
@@ -455,6 +490,13 @@ with one Input column per meeting date. The table's date-column props (`columns`
 - The cell checkbox is "on this date"; the row checkbox in the first column is "on from the current date onward".
   An unchecked row stays in its place, dimmed.
 - Row settings, players and "Over time" open from the Config column and ⋮, through the list parameters modal.
+- With the series files read (`materializer: series`), a date column's ⋮ adds "Add to this date only…", "Start
+  time…" and "Title…" (the date's own), and the heading shows the date's own title and start time.
+- Where bonus meetings can be added (also `held_reads: closed`) the series ⋮ offers "Add a meeting…": a day and
+  "A copy of the next meeting" or "Empty". A bonus is a column of its own (keyed by its id, so a second meeting on
+  a meeting date is a second column), headed by its title or "Extra meeting". Its cells are locked; its ⋮ offers
+  "Title…", "Add to this date only…", "Start time…", "Cancel this meeting" and "Changes this week". A cancelled
+  bonus is a narrow strip whose one control brings it back.
 - The series ⋮ at the top right offers "Changes this week", "Meeting day…" and "Picture…". "Picture…", or a click
   on the picture left of the title, opens the Lists image picker (upload, browse, web address, remove); each pick
   is saved at once with `PUT …/:seriesId/image`.
@@ -480,6 +522,7 @@ weekly plans.
 | `GET /:seriesId/table?from=&count=` | Columns for `count` (1 to 60) meeting dates. A pure read: it writes nothing and never waits on the write lane; a passed meeting not yet held is a held column with `pendingHold: true`. |
 | `POST /:seriesId/commands` | Apply up to 200 commands. `X-Dayside-Client` names the device in the journal. |
 | `POST /:seriesId/commands/:opId/undo` | Undo one op, as a new op named by `{op_id}`. |
+| `POST /:seriesId/occurrences` | `{op_id, date, basis}`: a bonus meeting (see "Series commands and bonus meetings"). |
 | `GET /:seriesId/journal?date=` | The newest 100 journal entries, optionally for one date. |
 | `PUT /:seriesId/calendar` | `{meeting_day}` with `If-Match` the series ETag (the table's `series.etag`). Moves the series to another meeting day; see "Changing the meeting day". Answers `{series, revision, shift, dates}` and the new `ETag`. |
 | `POST /:seriesId/rules/check` | `{within}`: whether a source can be played in order (422 `not_sequenceable` if not). |
@@ -680,6 +723,7 @@ Server events reach the log store. Editor events carry `seriesId`, op ids, dates
 | `agenda.launch.runtime_dir_unavailable` | warn | No runtime cache path, or no launch repository injected; launches are kept in memory. |
 | `agenda.occurrence.close_conflict`, `close_failed` | warn | A close lost a save race (retried next pass), or failed. |
 | `agenda.held.diff`, `agenda.held.same` | warn, info | Held values or held dates differ between the held history and the closed dates (once per difference), or agree (at the first comparison, then once per series and household `day`). A date closed lapsed shows in `heldOnlyInLegacy` until the history is retired; nothing else is expected. |
+| `agenda.occurrence.action_without_value` | warn | A written list's on row had an action and nothing to play; it was written without the action (a list with one would not read back). Date, occurrence id, rows. |
 | `agenda.held.lists_rewritten` | info | Under `held_reads: closed`, a close pass closed dates and the open lists were written again. |
 | `agenda.held.lists_rewrite_failed` | warn | That rewrite failed; it is tried again on the next pass. The close itself succeeded. |
 | `agenda.held.closed_unreadable` | warn | Under `held_reads: closed`, a date file could not be read and was left out of the held state; once per file. |

@@ -311,4 +311,35 @@ describe('buildWrittenPlan', () => {
     expect(changed.revision).toBe(8);
     expect(changed.activity_settings).toEqual({});
   });
+
+  it('a bonus meeting\'s list (Phase 9) is named by its own id, and an off row with nothing to play carries no action', async () => {
+    const rows = [
+      { rowId: 'a', state: 'on', item: { input: 'app:game', action: 'Open' } },
+      // An off item of the series has no value on a bonus: an action with nothing to act on is never written.
+      { rowId: 'b', state: 'off', item: { action: 'Display' } },
+    ];
+    const column = { date: '2026-01-09', occurrenceId: 'midweek/2026-01-09-1', bonus: true, rows };
+    const plan = await buildWrittenPlan({ series, program: program(), column, previous: null, directory });
+    expect(plan.plan_id).toBe(writtenPlanId('2026-01-09', 'midweek', 1));
+    const items = plan.list.sections.flatMap((section) => section.items);
+    expect(items.find((entry) => entry.uid === 'b')).not.toHaveProperty('action');
+    expect(validateWrittenPlan(plan)).toMatchObject({ valid: true });
+  });
+
+  it('an on row with an action and nothing to play is written without the action, and says so', async () => {
+    const warned = [];
+    const logger = { warn: (event, data) => warned.push({ event, data }) };
+    const rows = [{ rowId: 'a', state: 'on', item: { action: 'Open' } }, { rowId: 'b', state: 'off', item: { action: 'Display' } }];
+    const reported = new Set();
+    const build = (column) => buildWrittenPlan({ series, program: program(), column, previous: null, directory, logger, reported });
+    const plan = await build({ date: '2026-01-07', rows });
+    expect(plan.list.sections.flatMap((section) => section.items).find((entry) => entry.uid === 'a')).not.toHaveProperty('action');
+    // Only the on row is news: an off row with no value is expected on a bonus meeting.
+    expect(warned).toEqual([{ event: 'agenda.occurrence.action_without_value', data: { seriesId: 'midweek', date: '2026-01-07', occurrenceId: null, rows: ['a'] } }]);
+    // Once per series, date and row: every job pass builds the list again, and says nothing new.
+    await build({ date: '2026-01-07', rows });
+    expect(warned).toHaveLength(1);
+    await build({ date: '2026-01-14', rows });
+    expect(warned.map((entry) => entry.data.date)).toEqual(['2026-01-07', '2026-01-14']);
+  });
 });

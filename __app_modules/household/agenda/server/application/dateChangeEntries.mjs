@@ -3,12 +3,18 @@
  * entries of the planner's journal ("Changes this week"), in the shape the
  * planner reads: `{op_id, at, type, aggregate, target: {date, aggregate, row?,
  * title?, hidden?, value?}}`. `rowOf(itemId)` names the planner row a series
- * item is, or null.
+ * item is, or null. A bonus meeting's change (Phase 9) is listed under its
+ * date, marked `bonus` where its id or command tells it.
  */
+import { OccurrenceId } from '../domain/ids.mjs';
 export function dateChangeEntry(record, rowOf = () => null) {
   const { command } = record;
-  const date = record.aggregate.slice(record.aggregate.indexOf('/') + 1);
+  // A bonus meeting (Phase 9) names its sequence: `<series>/<date>-<n>`.
+  const occurrence = OccurrenceId.tryParse(record.aggregate);
+  const date = occurrence?.date ?? record.aggregate.slice(record.aggregate.indexOf('/') + 1);
   const target = { date, aggregate: record.aggregate };
+  if (command.type === 'addBonus' || occurrence?.sequence) target.bonus = true;
+  if (command.type === 'addBonus' && command.basis) target.basis = command.basis;
   const row = command.itemId ? rowOf(command.itemId) : null;
   if (row) target.row = row;
   const title = command.item?.title ?? record.inverse?.item?.title;

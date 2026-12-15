@@ -11,6 +11,10 @@
  * of an op id replays it. While the flag is `legacy` (the default) the first
  * two fall through to the program routes, and adding a meeting is refused
  * `materializer_legacy` (409): the series files are not yet what screens read.
+ * Adding a meeting also needs the held reads from the closed date files
+ * (Phase 9): before that a bonus could not count as held, so it is refused
+ * `held_reads_legacy` (409). A bonus answers 201 with its occurrence id
+ * (`results[0].occurrenceId`), and its list is written at once.
  * No answer carries a file version or revision.
  */
 import { bodyFields, handler, httpError, installed, viewerFor } from '#api/utils/participantHttp.mjs';
@@ -21,7 +25,7 @@ const MAX_COMMANDS = 200;
 const BASES = ['template', 'empty'];
 // Refusals that mean "something changed or is taken", not "the request is malformed".
 const SETTING_ROLES = new Set(['sysadmin', 'parent']);
-const CONFLICT = new Set(['date_taken', 'occurrence_closed', 'undo_conflict', 'stale_version', 'already_undone', 'undo_of_undo', 'op_failed', 'undo_incomplete', 'section_not_empty', 'materializer_legacy', 'planned_in_program', 'sync_failed']);
+const CONFLICT = new Set(['date_taken', 'occurrence_closed', 'undo_conflict', 'stale_version', 'already_undone', 'undo_of_undo', 'op_failed', 'undo_incomplete', 'section_not_empty', 'materializer_legacy', 'held_reads_legacy', 'planned_in_program', 'sync_failed']);
 
 /** The materializer in force: `series` only when the flag says so exactly. */
 export function materializerOf(config) {
@@ -132,12 +136,16 @@ export function installSeriesCommandRoutes({ router, householdId, commands, logg
 
   router.post('/:seriesId/occurrences', route(async ({ req, res, scope, use }) => {
     if (!active()) throw Object.assign(new Error('Meetings are still planned in the program'), { code: 'materializer_legacy' });
+    if (typeof commands.bonusMeetings === 'function' && commands.bonusMeetings() !== true) {
+      throw Object.assign(new Error('Held meetings are still read from the old history'), { code: 'held_reads_legacy' });
+    }
     await refuseUnaccepted([{ type: 'addBonus', aggregate: scope.seriesId }], scope);
     const body = bodyFields(req.body ?? {}, ['op_id', 'date', 'basis']);
     if (typeof body.date !== 'string' || !DATE.test(body.date)) throw httpError('invalid_request', 'Invalid date', [{ field: 'date', message: 'YYYY-MM-DD required' }]);
     const basis = body.basis ?? 'template';
     if (!BASES.includes(basis)) throw httpError('invalid_request', 'Invalid basis', [{ field: 'basis', message: BASES.join(' or ') }]);
     const result = await use.apply.execute({ ...scope, opId: opIdOf(body.op_id), commands: [{ type: 'addBonus', date: body.date, basis }] });
+    await changed(scope);
     res.status(result.replayed ? 200 : 201).json(answer(result));
   }));
 }
