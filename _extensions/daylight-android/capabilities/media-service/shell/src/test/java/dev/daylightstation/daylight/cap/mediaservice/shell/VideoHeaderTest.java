@@ -32,12 +32,14 @@ public class VideoHeaderTest {
         assertEquals("Sample Show" + DOT + "Episode 3", VideoHeader.byLine("episode", "", about));
     }
 
-    @Test public void aShowsByLineCountsItsSeasonsFromTheSeasonCountOrTheLoadedRows() throws Exception {
+    @Test public void aShowsSeasonCountIsOnItsPosterNotInItsByLine() throws Exception {
         JSONObject about = new JSONObject().put("year", "2008").put("seasons", 3);
-        assertEquals("2008" + DOT + "3 seasons", VideoHeader.byLine("show", "", about));
-        assertEquals("1 season", VideoHeader.byLine("show", "", new JSONObject().put("seasons", 1)));
-        assertEquals("the loaded season rows when home gave no count", "2008" + DOT + "2 seasons",
-                VideoHeader.byLine("show", "", new JSONObject().put("year", "2008"), 2));
+        assertEquals("2008", VideoHeader.byLine("show", "", about));
+        assertEquals(3, VideoHeader.seasons(about, 0));
+        assertEquals(1, VideoHeader.seasons(new JSONObject().put("seasons", 1), 0));
+        assertEquals("the loaded season rows when home gave no count", 2, VideoHeader.seasons(new JSONObject().put("year", "2008"), 2));
+        assertEquals("before home answers: the loaded rows", 2, VideoHeader.seasons(null, 2));
+        assertEquals(0, VideoHeader.seasons(null, 0));
     }
 
     /** childCount on a show is its episodes: never printed as seasons. */

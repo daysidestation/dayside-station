@@ -27,10 +27,13 @@ public class CollapsingTitleTest {
         int wired = browse.split("framePart\\(\"title\", name\\);\\n        bigTitle\\(name\\);", -1).length - 1;
         assertEquals(big, wired);
         assertTrue(big >= 2);
-        // Both scrollers drive it, and it starts hidden.
+        // Both scrollers drive it. It is never blank: beside the big title it names where Back goes
+        // (muted), then takes the page's own title; with nowhere named to go back to it starts hidden.
         assertTrue(browse.contains("nextPageIfNear(); collapseTitle(); if (y < oy) earlierPageIfNear(y); });"));
         assertTrue(browse.contains("panel.setOnScrollChangeListener((v, x, y, ox, oy) -> collapseTitle());"));
-        assertTrue(browse.contains("barCourse.setAlpha(0f)"));
+        assertTrue(browse.contains("barTitleLook(back.isEmpty(), back);"));
+        assertTrue(browse.contains("barCourse.setAlpha(back.isEmpty() ? 0f : 1f);"));
+        assertTrue(browse.contains("barCourse.setText(own ? title : back);"));
         // The bar never says the course beside the big title any more.
         assertFalse(browse.contains("barCourse.setText(course)"));
     }

@@ -91,6 +91,16 @@ final class ItemPage {
     }
 
     /**
+     * The extra spacing per line (px) that makes {@code lines} lines of {@code linePx} end at the foot of
+     * a {@code columnPx} column: the column's spare height, under one line, shared between them. 0 for no lines.
+     */
+    static float besideSpread(int columnPx, int lines, int linePx) {
+        if (lines <= 0 || linePx <= 0) return 0f;
+        int spare = columnPx - lines * linePx;
+        return spare <= 0 ? 0f : Math.min(spare, linePx - 1) / (float) lines;
+    }
+
+    /**
      * Where the page scrolls on open so the resumed row's top sits a third down the viewport: never above
      * the top (a row already in the first third stays put) nor past the end ({@code maxScroll}). Pixels.
      */

@@ -30,33 +30,32 @@ final class LibraryViews {
             for (int i = 0; i < getChildCount(); i++) {
                 getChildAt(i).measure(MeasureSpec.makeMeasureSpec(cw, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
             }
-            int rows = (getChildCount() + columns - 1) / columns;
-            setMeasuredDimension(width, Math.max(0, rowsHeight(rows)));
+            int[] counts = LibraryTiles.rowCounts(getChildCount(), columns);
+            int total = 0, first = 0;
+            for (int r = 0; r < counts.length; r++) {
+                total += rowHeight(first, counts[r]) + (r > 0 ? gap : 0);
+                first += counts[r];
+            }
+            setMeasuredDimension(width, total);
         }
 
-        private int rowsHeight(int rows) {
-            int total = 0;
-            for (int r = 0; r < rows; r++) total += rowHeight(r) + (r > 0 ? gap : 0);
-            return total;
-        }
-
-        private int rowHeight(int row) {
+        private int rowHeight(int first, int count) {
             int h = 0;
-            for (int i = row * columns; i < Math.min(getChildCount(), (row + 1) * columns); i++) h = Math.max(h, getChildAt(i).getMeasuredHeight());
+            for (int i = first; i < first + count; i++) h = Math.max(h, getChildAt(i).getMeasuredHeight());
             return h;
         }
 
+        /** Rows balanced (LibraryTiles.rowCounts), each spread space-around (rowStarts): a short row sits centred. */
         @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
-            int cw = cellWidth(r - l), y = 0;
-            int rows = (getChildCount() + columns - 1) / columns;
-            for (int row = 0; row < rows; row++) {
-                int rh = rowHeight(row);
-                for (int i = row * columns; i < Math.min(getChildCount(), (row + 1) * columns); i++) {
-                    int x = (i % columns) * (cw + gap);
-                    View v = getChildAt(i);
-                    v.layout(x, y, x + cw, y + v.getMeasuredHeight());
+            int width = r - l, cw = cellWidth(width), y = 0, first = 0;
+            for (int count : LibraryTiles.rowCounts(getChildCount(), columns)) {
+                int[] xs = LibraryTiles.rowStarts(count, cw, width);
+                for (int k = 0; k < count; k++) {
+                    View v = getChildAt(first + k);
+                    v.layout(xs[k], y, xs[k] + cw, y + v.getMeasuredHeight());
                 }
-                y += rh + gap;
+                y += rowHeight(first, count) + gap;
+                first += count;
             }
         }
     }

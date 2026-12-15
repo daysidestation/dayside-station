@@ -41,8 +41,7 @@ final class VideoHeader {
         }
         join(out, about.optString("year", ""));
         if ("show".equals(k)) {
-            int n = about.optInt("seasons", loadedSeasons);
-            if (n > 0) join(out, n + (n == 1 ? " season" : " seasons"));
+            // The season count is on the poster (seasons): not said again here.
         } else if ("season".equals(k)) {
             // The count line under the header says "12 episodes · 5 h": not said twice.
             return "";
@@ -52,6 +51,11 @@ final class VideoHeader {
         // The content rating ("PG") says what it is; a bare audience score ("7.4") says nothing without its scale.
         join(out, about.optString("contentRating", ""));
         return out.length() == 0 ? fallback : out.toString();
+    }
+
+    /** A show's season count, home's or the seasons loaded; 0 when neither knows. */
+    static int seasons(JSONObject about, int loadedSeasons) {
+        return about == null ? Math.max(0, loadedSeasons) : Math.max(0, about.optInt("seasons", loadedSeasons));
     }
 
     private static String withoutWatched(String words) {

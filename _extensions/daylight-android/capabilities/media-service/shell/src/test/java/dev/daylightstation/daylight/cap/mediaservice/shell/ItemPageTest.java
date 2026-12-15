@@ -353,6 +353,11 @@ public class ItemPageTest {
         assertEquals(4, ItemPage.besideLines(144, 28 + 4 + 18 + 8, 20));
         assertEquals("a two-line title leaves two", 2, ItemPage.besideLines(144, 56 + 4 + 18 + 8, 20));
         assertEquals("no room: none", 0, ItemPage.besideLines(100, 120, 20));
+        // The spare height under the lines is shared between them, so the last ends at the poster's foot.
+        assertEquals(4.5f, ItemPage.besideSpread(98, 4, 20), 0.001f);
+        assertEquals("no spare: none", 0f, ItemPage.besideSpread(80, 4, 20), 0f);
+        assertEquals("never a whole line", 19f / 4, ItemPage.besideSpread(119, 4, 20), 0.001f);
+        assertEquals("no lines: none", 0f, ItemPage.besideSpread(98, 0, 20), 0f);
         assertEquals("no line height known yet", 0, ItemPage.besideLines(144, 50, 0));
     }
 

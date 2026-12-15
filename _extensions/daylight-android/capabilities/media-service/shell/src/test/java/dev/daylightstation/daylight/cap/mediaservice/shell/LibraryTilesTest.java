@@ -49,8 +49,6 @@ public class LibraryTilesTest {
     }
 
     @Test public void wordsAndGlyphs() {
-        assertEquals("Movies, Films", LibraryTiles.spoken("Movies", "Films"));
-        assertEquals("an Other tile has no word", "Workouts", LibraryTiles.spoken("Workouts", ""));
         assertEquals("VIDEO", LibraryTiles.glyph("film"));
         assertEquals("BOOK", LibraryTiles.glyph("book"));
         assertEquals("a course is a book of lessons", "BOOK", LibraryTiles.glyph("course"));
@@ -60,5 +58,41 @@ public class LibraryTilesTest {
         for (String k : new String[] { "film", "book", "songs", "collection", "music", null }) {
             dev.daylightstation.daylight.shellkit.CoverGlyph.Kind.valueOf(LibraryTiles.glyph(k));
         }
+    }
+
+    @Test public void shelfArtIsCroppedToItsEmblem() {
+        int w = 100, h = 100, bg = 0xff121a18, ink = 0xffe0d0b0;
+        int[] px = new int[w * h];
+        java.util.Arrays.fill(px, bg);
+        // An emblem 40 x 30 at (30, 20).
+        for (int y = 20; y < 50; y++) for (int x = 30; x < 70; x++) px[y * w + x] = ink;
+        int[] box = LibraryTiles.emblemBox(px, w, h);
+        // 40 wide plus 6 % each side: a 45 px square centred on the emblem (50, 35), inside the art.
+        assertArrayEquals(new int[] { 28, 13, 73, 58 }, box);
+        assertNull("art with nothing on it", LibraryTiles.emblemBox(new int[w * h], w, h));
+        java.util.Arrays.fill(px, ink);
+        px[0] = bg;
+        assertNull("an emblem that already fills the art", LibraryTiles.emblemBox(px, w, h));
+        // Near the edge: the square slides back inside the picture.
+        java.util.Arrays.fill(px, bg);
+        for (int y = 0; y < 10; y++) for (int x = 85; x < 100; x++) px[y * w + x] = ink;
+        px[0] = bg;
+        int[] edge = LibraryTiles.emblemBox(px, w, h);
+        assertTrue(edge[2] <= w && edge[0] >= 0 && edge[1] >= 0 && edge[3] <= h);
+        assertEquals(edge[2] - edge[0], edge[3] - edge[1]);
+    }
+
+    @Test public void rowsAreBalancedAndSpacedAround() {
+        assertArrayEquals(new int[] { 3, 3 }, LibraryTiles.rowCounts(6, 4));
+        assertArrayEquals(new int[] { 4, 3 }, LibraryTiles.rowCounts(7, 4));
+        assertArrayEquals(new int[] { 3, 2 }, LibraryTiles.rowCounts(5, 4));
+        assertArrayEquals(new int[] { 4, 4 }, LibraryTiles.rowCounts(8, 4));
+        assertArrayEquals(new int[] { 3, 3, 3 }, LibraryTiles.rowCounts(9, 4));
+        assertArrayEquals(new int[] { 2 }, LibraryTiles.rowCounts(2, 4));
+        assertEquals(0, LibraryTiles.rowCounts(0, 4).length);
+        // Four 80 px tiles across 360: 5 px at each edge, 10 between.
+        assertArrayEquals(new int[] { 5, 95, 185, 275 }, LibraryTiles.rowStarts(4, 80, 360));
+        // Two across 360: centred with equal room around each.
+        assertArrayEquals(new int[] { 50, 230 }, LibraryTiles.rowStarts(2, 80, 360));
     }
 }

@@ -1520,12 +1520,25 @@ public final class BrowseActivity extends Activity {
         }
     }
 
-    /** A group's heading: home's section style (the "Continue" heading's). */
-    private TextView shelfHeading(String title) {
-        TextView h = t.text(this, title, Type.TITLE, t.ink, false);
-        h.setPadding(0, dp(Space.L), 0, dp(Space.S));
+    /**
+     * A group's heading as a rail that partitions the page: its name, then a hairline to the page's
+     * edge, with a group's room above it (none above the first).
+     */
+    private View shelfHeading(String title) {
+        LinearLayout rail = new LinearLayout(this);
+        rail.setGravity(Gravity.CENTER_VERTICAL);
+        boolean first = shelvesBox == null || shelvesBox.getChildCount() == 0;
+        rail.setPadding(0, dp(first ? Space.S : Space.XL), 0, dp(Space.S));
+        TextView h = t.text(this, title, Type.TITLE, t.ink, true);
         if (android.os.Build.VERSION.SDK_INT >= 28) h.setAccessibilityHeading(true);
-        return h;
+        rail.addView(h, new LinearLayout.LayoutParams(-2, -2));
+        View rule = new View(this);
+        rule.setBackgroundColor(DaylightTheme.withAlpha(t.ink, 0x33));
+        rule.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Math.max(1, dp(1)), 1);
+        lp.setMarginStart(dp(Space.M));
+        rail.addView(rule, lp);
+        return rail;
     }
 
     /** One shelf: the square (art, mosaic or glyph), the title and the word; a tap opens its level. */
@@ -1547,7 +1560,7 @@ public final class BrowseActivity extends Activity {
             pic.setScaleType(ImageView.ScaleType.CENTER_CROP);
             square.addView(pic, new android.widget.FrameLayout.LayoutParams(-1, -1));
             String url = LibraryTiles.sized(art, side);
-            loadShelfArt(url, side, b -> pic.setImageBitmap(b));
+            loadShelfArt(url, side, true, b -> pic.setImageBitmap(b));
         } else if (n > 0) {
             square.setBackground(t.round(t.surface, Radius.SMALL));
             LibraryViews.Mosaic mosaic = new LibraryViews.Mosaic(this, n);
@@ -1564,17 +1577,14 @@ public final class BrowseActivity extends Activity {
         }
         cell.addView(square, new LinearLayout.LayoutParams(-1, -2));
         TextView name = t.text(this, title, Type.LABEL, t.ink, true);
-        name.setSingleLine(true);
+        name.setMaxLines(2);
+        name.setGravity(Gravity.CENTER_HORIZONTAL);
+        // A long single word ("Documentaries") breaks with a hyphen, never bare mid-word.
+        name.setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_FULL);
         name.setEllipsize(TextUtils.TruncateAt.END);
         name.setPadding(0, dp(LibraryTiles.TEXT_GAP_DP), 0, 0);
         cell.addView(name);
-        if (!word.isEmpty()) {
-            TextView w = t.text(this, word, Type.CAPTION, t.inkMuted, false);
-            w.setSingleLine(true);
-            w.setEllipsize(TextUtils.TruncateAt.END);
-            cell.addView(w);
-        }
-        cell.setContentDescription(LibraryTiles.spoken(title, word));
+        cell.setContentDescription(title);
         // The ripple and the long-press tint keep to the tile's rounded shape (DaylightTheme.pressable's mask).
         cell.setForeground(t.pressable(DaylightTheme.round(0x00000000, corner)));
         UiTelemetry.tag(cell, "browse.shelf");
@@ -1587,14 +1597,44 @@ public final class BrowseActivity extends Activity {
     }
 
     /** A tile's picture: from memory at once, else read off the main thread. */
-    private void loadShelfArt(String url, int px, java.util.function.Consumer<Bitmap> into) {
+    private void loadShelfArt(String url, int px, java.util.function.Consumer<Bitmap> into) { loadShelfArt(url, px, false, into); }
+
+    /** A shelf's picture at {@code px}; {@code emblem}: cropped to its emblem (LibraryTiles.emblemBox), off the main thread. */
+    private void loadShelfArt(String url, int px, boolean emblem, java.util.function.Consumer<Bitmap> into) {
         if (url == null || url.isEmpty()) return;
-        Bitmap hit = dev.daylightstation.daylight.shellkit.PlaylistArtwork.cached(url, px);
+        String key = emblem ? url + "#emblem" : url;
+        Bitmap cropped = emblem ? EMBLEMS.get(key) : null;
+        if (cropped != null) { into.accept(cropped); return; }
+        Bitmap hit = emblem ? null : dev.daylightstation.daylight.shellkit.PlaylistArtwork.cached(url, px);
         if (hit != null) { into.accept(hit); return; }
         shelfArt.execute(() -> {
             Bitmap b = dev.daylightstation.daylight.shellkit.PlaylistArtwork.load(url, px);
-            if (b != null) main.post(() -> { if (!isFinishing() && !isDestroyed()) into.accept(b); });
+            if (b != null && emblem) {
+                b = toEmblem(b);
+                EMBLEMS.put(key, b);
+            }
+            Bitmap shown = b;
+            if (shown != null) main.post(() -> { if (!isFinishing() && !isDestroyed()) into.accept(shown); });
         });
+    }
+
+    /** Shelf art cropped to its emblem, by URL: the Library's next draw uses the same at once. */
+    private static final android.util.LruCache<String, Bitmap> EMBLEMS = new android.util.LruCache<String, Bitmap>(8 * 1024 * 1024) {
+        @Override protected int sizeOf(String key, Bitmap value) { return Math.max(1, value.getAllocationByteCount()); }
+    };
+
+    /** {@code b} cropped to its emblem with a little room (LibraryTiles.emblemBox), read from a 64 px copy; b itself when there is nothing to crop. */
+    private static Bitmap toEmblem(Bitmap b) {
+        final int probe = 64;
+        Bitmap small = Bitmap.createScaledBitmap(b, probe, probe, true);
+        int[] px = new int[probe * probe];
+        small.getPixels(px, 0, probe, 0, 0, probe, probe);
+        int[] box = LibraryTiles.emblemBox(px, probe, probe);
+        if (box == null) return b;
+        float sx = b.getWidth() / (float) probe, sy = b.getHeight() / (float) probe;
+        int l = Math.round(box[0] * sx), t = Math.round(box[1] * sy);
+        int w = Math.min(b.getWidth() - l, Math.round((box[2] - box[0]) * sx)), h = Math.min(b.getHeight() - t, Math.round((box[3] - box[1]) * sy));
+        return w <= 0 || h <= 0 ? b : Bitmap.createBitmap(b, l, t, w, h);
     }
 
     private static String cacheKeyOf(String mode, String parent) { return MODE_LIBRARY.equals(mode) ? "lib" : "lvl|" + parent; }
@@ -2495,14 +2535,38 @@ public final class BrowseActivity extends Activity {
         if (show == barTitleShown) return;
         barTitleShown = show;
         barCourse.animate().cancel();
-        barCourse.animate().alpha(show ? 1f : 0f).setDuration(CollapsingTitle.FADE_MS).start();
+        // Never a blank bar: while the big title is on screen the bar names where Back goes
+        // (muted); once it scrolls away the bar takes this page's own title.
+        String back = backTitle();
+        if (back.isEmpty()) { barCourse.animate().alpha(show ? 1f : 0f).setDuration(CollapsingTitle.FADE_MS).start(); return; }
+        barCourse.animate().alpha(0f).setDuration(CollapsingTitle.FADE_MS / 2).withEndAction(() -> {
+            barTitleLook(show, back);
+            barCourse.animate().alpha(1f).setDuration(CollapsingTitle.FADE_MS / 2).start();
+        }).start();
+    }
+
+    /** The page Back returns to, by name ("" when it came from nowhere named). */
+    private String backTitle() {
+        String from = getIntent().getStringExtra(EXTRA_FROM_TITLE);
+        return from == null ? "" : from.trim();
+    }
+
+    /** The bar's words: this page's title in ink, or where Back goes, muted. */
+    private void barTitleLook(boolean own, String back) {
+        barCourse.setText(own ? title : back);
+        barCourse.setTextColor(own ? t.ink : t.inkMuted);
     }
 
     /** {@code name} is this page's big title: the bar's title hides while it is on screen. */
     private void bigTitle(TextView name) {
         bigTitle = name;
         barTitleShown = false;
-        if (barCourse != null) { barCourse.animate().cancel(); barCourse.setAlpha(0f); barCourse.setTextColor(t.ink); barCourse.setText(title); }
+        if (barCourse != null) {
+            barCourse.animate().cancel();
+            String back = backTitle();
+            barTitleLook(back.isEmpty(), back);
+            barCourse.setAlpha(back.isEmpty() ? 0f : 1f);
+        }
         name.addOnLayoutChangeListener((v, l, tp, r, b, ol, ot, or, ob) -> collapseTitle());
     }
     private MediaKind.ActionSet leafSet;
@@ -2683,6 +2747,17 @@ public final class BrowseActivity extends Activity {
     /** seasonHeader's hero: the 2:3 poster box whatever the art's shape (no backdrop, no resize). */
     private boolean heroFixed;
 
+    /** The hero poster's count badge ("4 seasons" on a show's poster); null without a poster. */
+    private TextView heroBadge;
+
+    /** A show's season count on its poster, once home or the loaded rows know it. */
+    private void seasonBadge() {
+        if (heroBadge == null) return;
+        int n = video() && "show".equals(kind) ? VideoHeader.seasons(about, childRows()) : 0;
+        heroBadge.setText(n > 0 ? ItemPage.seasonCountWords(n) : "");
+        heroBadge.setVisibility(n > 0 ? View.VISIBLE : View.GONE);
+    }
+
     private boolean hero(String url, boolean posterFirst, float done, LinearLayout words) {
         final int m = WindowClass.of(this).marginDp();
         final int bleed = dp(ItemPage.bleedDp(m));
@@ -2704,12 +2779,19 @@ public final class BrowseActivity extends Activity {
             int h = hit != null && !heroFixed ? Math.round(w * hit.getHeight() / (float) hit.getWidth()) : w * 3 / 2;
             final boolean fixedBox = heroFixed;
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(w), dp(h));
-            row.addView(img, lp);
+            // The poster holds a show's season count (seasonBadge), as a season row's still holds its episodes.
+            android.widget.FrameLayout box = new android.widget.FrameLayout(this);
+            box.addView(img, new android.widget.FrameLayout.LayoutParams(-1, -1));
+            heroBadge = badge("");
+            heroBadge.setVisibility(View.GONE);
+            box.addView(heroBadge, badgeAt(Gravity.BOTTOM | Gravity.START));
+            row.addView(box, lp);
             loadTrimmed(img, url, ART_PX, b -> {
                 if (fixedBox) return;   // the 2:3 box holds (centre-cropped): nothing moves when the art lands
                 lp.height = dp(Math.round(w * b.getHeight() / (float) b.getWidth()));
-                img.setLayoutParams(lp);
+                box.setLayoutParams(lp);
             });
+            seasonBadge();
             // The words' column is the poster's height: the description fills what the title and facts leave.
             wordsLp = new LinearLayout.LayoutParams(0, -1, 1);
             wordsLp.setMarginStart(dp(ItemPage.GAP_BETWEEN_GROUPS_DP));
@@ -2773,7 +2855,9 @@ public final class BrowseActivity extends Activity {
         words.addView(text, lp);
         TextView rest = sp(t.text(this, "", Type.BODY, secondary, false), ItemPage.SECONDARY_SP);
         rest.setVisibility(View.GONE);
-        rest.setPadding(0, dp(ItemPage.DESCRIPTION_PAD_DP), 0, 0);
+        // The words under the poster go on one line's spacing after the last line beside it (the
+        // lines beside it are spread to end at the poster's foot), so the paragraph reads as one.
+        rest.setPadding(0, 0, 0, 0);
         headerBox.addView(rest, new LinearLayout.LayoutParams(-1, -2));
         final boolean[] open = { false };
         final int[] shown = { -1, -1, 0 };   // lines, width, the cut
@@ -2793,19 +2877,24 @@ public final class BrowseActivity extends Activity {
             action(open[0] ? "summary_more" : "summary_less");
             draw.run();
         };
+        final float baseExtra = text.getLineSpacingExtra();
+        final int baseLine = text.getPaint().getFontMetricsInt(null) + Math.round(baseExtra);
         text.addOnLayoutChangeListener((v, l, tp, r, b, ol, ot, or, ob) -> {
             int width = text.getWidth();
-            int lines = ItemPage.besideLines(text.getHeight(), 0, text.getLineHeight());
+            int lines = ItemPage.besideLines(text.getHeight(), 0, baseLine);
             if (width <= 0 || (lines == shown[0] && width == shown[1])) return;
             shown[0] = lines;
             shown[1] = width;
             android.text.StaticLayout full = android.text.StaticLayout.Builder.obtain(summary, 0, summary.length(), text.getPaint(), width)
-                    .setLineSpacing(text.getLineSpacingExtra(), text.getLineSpacingMultiplier()).setIncludePad(text.getIncludeFontPadding()).build();
+                    .setLineSpacing(baseExtra, text.getLineSpacingMultiplier()).setIncludePad(text.getIncludeFontPadding()).build();
             boolean cut = full.getLineCount() > lines;
             shown[2] = !cut ? summary.length() : lines <= 0 ? 0 : full.getLineEnd(lines - 1);
             String collapsed = cut ? ItemPage.collapsed(summary, shown[2]) : summary;
             shut[0] = cut ? withLink(collapsed.substring(0, collapsed.length() - "More".length()), "More") : summary;
+            // The column's spare height (under one line) shared between the lines beside the poster.
+            final float spread = ItemPage.besideSpread(text.getHeight(), lines, baseLine);
             v.post(() -> {
+                text.setLineSpacing(baseExtra + (cut ? spread : 0f), text.getLineSpacingMultiplier());
                 text.setMaxLines(Math.max(1, lines));
                 text.setVisibility(lines <= 0 ? View.INVISIBLE : View.VISIBLE);
                 if (cut) {
@@ -3786,7 +3875,8 @@ public final class BrowseActivity extends Activity {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, dp(ItemPage.GAP_BETWEEN_GROUPS_DP), 0, dp(ItemPage.GAP_IN_GROUP_DP));
         String counted = ItemPage.showProgress(seasonCounts(seasons));
-        String left = count > 0 ? ItemPage.seasonCountWords(count) : "", right = counted != null ? counted : ItemPage.showSummary(finished, seasons.size());
+        // The count is on the poster (seasonBadge): the list's own heading just names it.
+        String left = count > 0 ? "Seasons" : "", right = counted != null ? counted : ItemPage.showSummary(finished, seasons.size());
         TextView c = sp(t.text(this, left, Type.LABEL, DaylightTheme.withAlpha(t.ink, 0xCC), false), ItemPage.META_SP);
         c.setSingleLine(true);
         c.setAccessibilityHeading(true);
@@ -3798,6 +3888,7 @@ public final class BrowseActivity extends Activity {
         row.setContentDescription(left + (right.isEmpty() ? "" : ". " + right));
         headerBox.addView(row, new LinearLayout.LayoutParams(-1, -2));
         framePart("list header", row);
+        seasonBadge();
         if (fixedPanel()) {
             panelFoot.removeAllViews();
             View rule = new View(this);
