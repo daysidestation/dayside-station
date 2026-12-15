@@ -233,6 +233,7 @@ export class AgendaProgramService {
   constructor({
     store, writer, clock = () => new Date(), logger = console, playability = null, after = null,
     seriesRepository = null, heldComparison = null, occurrenceComparison = null, syncSeries = null,
+    materializer = () => 'legacy',
   }) {
     if (!store || typeof writer?.writeOpen !== 'function') {
       throw new Error('AgendaProgramService requires a store and an occurrence writer');
@@ -245,6 +246,7 @@ export class AgendaProgramService {
     this.seriesRepository = seriesRepository;
     // Phase 8 cutover: the series files follow each program edit (only under the series flag).
     this.syncSeries = syncSeries;
+    this.materializer = materializer;
     // The dual write's check (CompareHeldValues): the closed occurrences against what this service holds.
     this.heldComparison = heldComparison;
     // The side-by-side check (Phase 8, CompareOccurrences): open dates resolved again through the series model.
@@ -1095,6 +1097,8 @@ export class AgendaProgramService {
       current,
       program,
       columns,
+      // A date's own changes (one-off items, hiding, start time) are offered only under the series flag.
+      dateChanges: this.materializer() === 'series',
     };
   }
 

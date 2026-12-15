@@ -75,7 +75,7 @@ function createProgramRuntime({
   const heldComparison = new CompareHeldValues({occurrences, logger});
   // Side by side (Phase 8): each planner and screen read resolves its open dates again through the series model.
   const occurrenceComparison = new CompareOccurrences({logger, clock, timezone});
-  const service = new AgendaProgramService({store, writer, clock, logger, playability, after, seriesRepository, heldComparison, occurrenceComparison, syncSeries});
+  const service = new AgendaProgramService({store, writer, clock, logger, playability, after, seriesRepository, heldComparison, occurrenceComparison, syncSeries, materializer});
   const migration = new ProgramMigration({store, writer, clock, logger});
   return {store, writer, service, migration, syncSeries};
 }
