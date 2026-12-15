@@ -10,7 +10,7 @@ import { personPresent } from '../../portable/presence.mjs';
 import { resolveTable } from '../../portable/resolveTable.mjs';
 import { writtenItemAction } from '../domain/programContract.mjs';
 import { OccurrenceId } from '../domain/ids.mjs';
-import { readHeldState } from './heldHistory.mjs';
+import { HeldStateReader } from './heldHistory.mjs';
 import { programCalendar } from '../../portable/meetingDay.mjs';
 
 const MAX_RESOLVED_DATES = 520;
@@ -241,7 +241,8 @@ export async function loadSequences({ program, sequenceSource, logger, seriesId 
 
 export class OccurrenceWriter {
   /** `seriesColumns`: the open columns as the series files have them (Phase 8), or none. */
-  constructor({ store, directory, sequenceSource, clock = () => new Date(), logger = console, seriesColumns = null }) {
+  /** `heldState`: where held values are read from (HeldStateReader; the legacy held history by default). */
+  constructor({ store, directory, sequenceSource, clock = () => new Date(), logger = console, seriesColumns = null, heldState = null }) {
     if (!store || typeof directory?.resolve !== 'function' || typeof sequenceSource?.sequence !== 'function') {
       throw new Error('OccurrenceWriter requires a store, a people directory and a sequence source');
     }
@@ -251,6 +252,7 @@ export class OccurrenceWriter {
     this.clock = clock;
     this.logger = logger;
     this.seriesColumns = seriesColumns;
+    this.heldState = heldState ?? new HeldStateReader({ store, logger });
     this.sequenceCache = new Map();
   }
 
@@ -285,8 +287,7 @@ export class OccurrenceWriter {
     const calendar = programCalendar(series.document.calendar, program);
     const current = currentOccurrence({ now, calendar, occurrences: program.occurrences });
     const next = followingDate({ calendar, date: current.date, occurrences: program.occurrences });
-    const heldState = await readHeldState({
-      store: this.store,
+    const heldState = await this.heldState.read({
       householdId,
       seriesId,
       occurrences: program.occurrences,

@@ -80,5 +80,36 @@ describe('CompareHeldValues', () => {
     expect(result.same).toBe(true);
     expect(logger.events('agenda.held.diff')).toEqual([]);
   });
-});
 
+  it('a clean series logs same on its first comparison, once a household day, and again the next day', async () => {
+    const occurrences = memoryOccurrences();
+    const logger = recordingLogger();
+    const clock = { now: new Date('2030-01-07T18:00:00Z') };
+    const compare = new CompareHeldValues({ occurrences, logger, clock: () => clock.now, timezone: 'America/Los_Angeles' });
+    occurrences.put(held('2030-01-06', { 'item-a': { value: 'song:1', cursor: 'song:1' } }));
+    const input = { ...ids, legacy: { 'item-a': 'song:1' }, legacyHeldDates: ['2030-01-06'] };
+    await compare.execute(input);
+    await compare.execute(input);
+    expect(logger.events('agenda.held.same').map((line) => line.data)).toEqual([{ seriesId: 'series-a', day: '2030-01-07' }]);
+    // 04:00 UTC on the 8th is still the 7th in the household's zone.
+    clock.now = new Date('2030-01-08T04:00:00Z');
+    await compare.execute(input);
+    expect(logger.events('agenda.held.same')).toHaveLength(1);
+    clock.now = new Date('2030-01-08T18:00:00Z');
+    await compare.execute(input);
+    expect(logger.events('agenda.held.same').map((line) => line.data.day)).toEqual(['2030-01-07', '2030-01-08']);
+    expect(logger.events('agenda.held.diff')).toEqual([]);
+  });
+
+  it('a diff that clears logs same at once, and a diff that returns logs again', async () => {
+    const occurrences = memoryOccurrences();
+    const logger = recordingLogger();
+    const compare = new CompareHeldValues({ occurrences, logger, clock: () => new Date('2030-01-07T18:00:00Z') });
+    occurrences.put(held('2030-01-06', { 'item-a': { value: 'song:1', cursor: 'song:1' } }));
+    await compare.execute({ ...ids, legacy: { 'item-a': 'song:2' } });
+    await compare.execute({ ...ids, legacy: { 'item-a': 'song:1' } });
+    await compare.execute({ ...ids, legacy: { 'item-a': 'song:2' } });
+    expect(logger.events('agenda.held.diff')).toHaveLength(2);
+    expect(logger.events('agenda.held.same')).toHaveLength(1);
+  });
+});

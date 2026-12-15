@@ -295,9 +295,10 @@ adds `-<n>`). A date with no file reads as planned. Reads are strict: a malforme
   context (`ItemLaunched`) without making the launch wait. A launch on a closed date is refused (`agenda_not_launchable`, 409).
 - **Closing.** A date closes at the series rollover on the local day after it is held (its "hold on" day when moved).
   The background job closes every due date after each keep pass, and wakes itself at the next closing time.
-  Nothing closes until the backfill step below is recorded done (`agenda.occurrence.close_held_back` until then).
-  Catch-up starts after the last closed date, and never before the last date the old held history holds, so a past
-  with no date files is never lapsed; a launched date still closes wherever it falls.
+  Nothing closes until the backfill step and the reconcile run again before the held read switch (below) are
+  recorded done (`agenda.occurrence.close_held_back` until then). Catch-up starts after the last closed date (with
+  none, at the series start); the old held history sets no floor, so a date it holds that nothing launched closes
+  lapsed. A launched date still closes wherever it falls.
   A launched date closes **held**, a skipped one **skipped**, and one never launched **lapsed** (it moves no
   rotation). While a launch is still under way the close waits, for up to 3 hours. A held close records what was
   shown (items with their display, the people) and, per item, the value played and the rotation cursor (a value for
@@ -305,14 +306,41 @@ adds `-<n>`). A date with no file reads as planned. Reads are strict: a malforme
   Until written lists are retired, a held close waits until the old list is held, so both record the same thing.
 - **Closed is final.** Every change to a closed date is refused (`occurrence_closed`), except a lapsed date
   corrected to held.
-- **Dual write.** The planner still reads the held history. Each planner read compares its held values, and which
-  dates are held, with the closed dates and logs `agenda.held.diff` on a difference (once per difference):
-  `heldOnlyInLegacy` lists a date the old history holds that the date files do not (lapsed or not written; a date
-  still closing is not counted), `heldOnlyInClosed` the reverse. Reads stay on the held history until plain rows
-  mark launches too.
+- **Dual write.** The held history is still written (until it is retired). Each planner read compares its held
+  values, and which dates are held, between the held history and the closed dates, whichever way reads go, and logs
+  `agenda.held.diff` on a difference (once per difference): `heldOnlyInLegacy` lists a date the old history holds
+  that the date files do not (lapsed or not written; a date still closing is not counted), `heldOnlyInClosed` the
+  reverse. With no difference it logs `agenda.held.same` with the household `day`: at the first comparison, and
+  again once per series and day, so a quiet day is told apart from a check that is not running. Since the held
+  history holds every passed meeting, a date that closes lapsed (nothing launched) is listed in `heldOnlyInLegacy`
+  until the history is retired: that is expected. Any other difference is not.
+- **Held reads (`held_reads`).** `agendas/config.yml` `held_reads: closed` reads held values, held columns and
+  rotation cursors, for the planner table, the held values and the list writer, from the closed dates; anything
+  else (the default, `legacy`) reads the held history. It is read from the file as it is now, so a change takes
+  effect without a restart. Under `closed`:
+  - a held column shows what its date file froze: each item's title, label and image, and the value it played,
+    with the row's action as the program has it now. Playback options are not frozen. An item that played nothing
+    shows no value; the file does not keep whether it was off, so it reads on for a row that plays nothing by
+    design (a `repeat` row with no input) and off otherwise, or where the program has the row off that date;
+  - a lapsed date is a held column with nothing in it, and moves no rotation: the open dates continue from the
+    last held date;
+  - after a close pass closes a date, the open lists are written again (`agenda.held.lists_rewritten`), since the
+    keep pass wrote them before the date closed; a rewrite that fails (`agenda.held.lists_rewrite_failed`) is
+    tried again on every pass until one succeeds;
+  - an unreadable date file is left out and logged once (`agenda.held.closed_unreadable`).
+
+  The housekeeping step `2026-12-23-held-reads-closed` sets it, once the reconcile run again is recorded
+  completed; until then it is `pending` (`agenda.housekeeping.pending` with `waitsFor`) and reads stay as they are.
+  The admin action
+  `POST /api/v1/admin/content/agendas/settings/held-reads` with `{"held_reads": "legacy"}` (a parent or a sysadmin) is
+  the rollback, and `closed` its return: the setting is archived and logged (`agenda.settings.set`), then every
+  active series' lists are written again.
 - **Reserved names.** A series id is never `series`, `runtime` or `migrations`, the agendas folder's own folders.
 - **Backfill.** The housekeeping step `2026-12-15-backfill-closed-occurrences` wrote one closed, held file
   (`backfilled: true`) per date the held history holds. It only writes; a second run writes nothing.
+- **Reconcile.** The housekeeping step `2026-12-21-reconcile-lapsed-legacy-held`, and the same code again as
+  `2026-12-23-reconcile-lapsed-legacy-held-again` just before the held read switch, writes held (`reconciled:
+  true`) each date the held history holds whose date file lapsed or is missing, archiving a lapsed file first.
 
 ## Written lists
 
@@ -645,13 +673,17 @@ Server events reach the log store. Editor events carry `seriesId`, op ids, dates
 | `agenda.occurrence.close_pass` | info | A close pass closed, deferred or waited on dates. |
 | `agenda.occurrence.close_deferred`, `close_defer_expired` | info | A close waits for a launch under way, or stopped waiting. |
 | `agenda.occurrence.close_waiting` | info, warn | A held close waits for the old list to be held; a warning once when it has waited an hour. |
-| `agenda.occurrence.close_held_back` | warn | Closing waits for the backfill step to be recorded done; once until it is. |
+| `agenda.occurrence.close_held_back` | warn | Closing waits for a step it needs (the backfill, the reconcile run again) to be recorded done; `stepId`; once until it is. |
 | `agenda.housekeeping.ledger_unreadable` | warn | Whether a step is done could not be read; closing waits. |
-| `agenda.housekeeping.pending` | info | A step left something live data still needs (a launch ledger of an open date); it reruns next pass. |
+| `agenda.housekeeping.pending` | info | A step left something live data still needs (a launch ledger of an open date), or waits for another step (`waitsFor`); it reruns next pass. |
 | `agenda.launch.runtime_dir_refused` | warn | `launch_runtime_dir` was not a relative folder; the default is used. |
 | `agenda.launch.runtime_dir_unavailable` | warn | No runtime cache path, or no launch repository injected; launches are kept in memory. |
 | `agenda.occurrence.close_conflict`, `close_failed` | warn | A close lost a save race (retried next pass), or failed. |
-| `agenda.held.diff`, `agenda.held.same` | warn, info | Held values differ between the held history and the closed dates, or agree again. |
+| `agenda.held.diff`, `agenda.held.same` | warn, info | Held values or held dates differ between the held history and the closed dates (once per difference), or agree (at the first comparison, then once per series and household `day`). A date closed lapsed shows in `heldOnlyInLegacy` until the history is retired; nothing else is expected. |
+| `agenda.held.lists_rewritten` | info | Under `held_reads: closed`, a close pass closed dates and the open lists were written again. |
+| `agenda.held.lists_rewrite_failed` | warn | That rewrite failed; it is tried again on the next pass. The close itself succeeded. |
+| `agenda.held.closed_unreadable` | warn | Under `held_reads: closed`, a date file could not be read and was left out of the held state; once per file. |
+| `agenda.settings.set` | info | An agenda setting (`materializer`, `held_reads`) was changed by an admin action; key, value, actor. |
 | `agenda.held.compare_failed` | warn | The closed dates could not be read for the comparison. |
 | `agenda.screen.keep_request_failed` | warn | Asking the job for a pass failed; the screen still got its fallback. |
 | `menu.pending_list.arrived` | info | (browser) A screen on a fallback got its current list; retry count. |

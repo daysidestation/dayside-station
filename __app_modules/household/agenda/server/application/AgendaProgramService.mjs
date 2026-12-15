@@ -22,9 +22,10 @@ import {
 } from '../../portable/meetingDay.mjs';
 import { applyCommand, undoCheck } from '../../portable/programCommands.mjs';
 import { resolveTable } from '../../portable/resolveTable.mjs';
+import { rowState } from '../../portable/presence.mjs';
 import { validateProgram } from '../domain/programContract.mjs';
 import { OccurrenceId } from '../domain/ids.mjs';
-import { readHeldState, withHeldMeeting } from './heldHistory.mjs';
+import { HeldStateReader, withHeldMeeting } from './heldHistory.mjs';
 import { buildWrittenPlan, openDates } from './OccurrenceWriter.mjs';
 
 const HELD_COLUMNS_BEFORE = 2;
@@ -127,6 +128,29 @@ function replacedValue(program, command) {
   return storedInput;
 }
 
+/**
+ * A held row's state. A closed date file keeps the value an item played, not
+ * whether an item that played nothing was off or on with nothing to play. It
+ * reads on with no value, as the legacy history reads an on item with no
+ * input, for a row that plays nothing by design (a `repeat` row with no input);
+ * a row that otherwise plays a value, or that the program has off that date,
+ * reads off.
+ */
+function heldRowState(program, rowId, column, item) {
+  if (!column.frozen) {
+    return item.active === false ? 'off' : 'on';
+  }
+  if (item.input !== undefined) {
+    return 'on';
+  }
+  const row = program.rows?.[rowId];
+  if (!row || rowState(row, column.date) === 'off') {
+    return 'off';
+  }
+  const playsNothing = (row.rule?.kind ?? 'repeat') === 'repeat' && (row.item?.input === undefined || row.item?.input === null || row.item?.input === '');
+  return playsNothing ? 'on' : 'off';
+}
+
 function heldRows(program, column) {
   const order = program.sections.flatMap((section) => section.rows);
   const rows = [];
@@ -138,8 +162,12 @@ function heldRows(program, column) {
     const copy = { ...item };
     delete copy.uid;
     delete copy.active;
-    const state = item.active === false ? 'off' : 'on';
-    rows.push({ rowId, state, item: copy, source: 'held', flags: [] });
+    // A closed date file freezes what an item showed and played, not its action: the row's own is shown.
+    const action = program.rows?.[rowId]?.item?.action;
+    if (column.frozen && copy.action === undefined && typeof action === 'string' && action) {
+      copy.action = action;
+    }
+    rows.push({ rowId, state: heldRowState(program, rowId, column, item), item: copy, source: 'held', flags: [] });
   }
   return rows;
 }
@@ -234,7 +262,7 @@ export class AgendaProgramService {
   constructor({
     store, writer, clock = () => new Date(), logger = console, playability = null, after = null,
     seriesRepository = null, heldComparison = null, occurrenceComparison = null, syncSeries = null,
-    materializer = () => 'legacy', dateChanges = null,
+    materializer = () => 'legacy', dateChanges = null, heldState = null,
   }) {
     if (!store || typeof writer?.writeOpen !== 'function') {
       throw new Error('AgendaProgramService requires a store and an occurrence writer');
@@ -248,6 +276,8 @@ export class AgendaProgramService {
     // Phase 8 cutover: the series files follow each program edit (only under the series flag).
     this.syncSeries = syncSeries;
     this.materializer = materializer;
+    // Where held values, held columns and cursors are read from (the `held_reads` setting, Phase 9).
+    this.heldState = heldState ?? writer.heldState ?? new HeldStateReader({ store, logger });
     // A date's own changes (series commands), listed beside the planner's in "Changes this week".
     this.dateChanges = dateChanges;
     // The dual write's check (CompareHeldValues): the closed occurrences against what this service holds.
@@ -315,6 +345,17 @@ export class AgendaProgramService {
         message: error.message,
       });
     }
+  }
+
+  /**
+   * The held state as the `held_reads` setting reads it, after the dual-write
+   * check, which always compares the legacy history with the closed date files.
+   */
+  async readHeld(ids, program) {
+    const occurrences = program.occurrences;
+    const legacy = await this.heldState.legacy({ ...ids, occurrences });
+    await this.compareHeld(ids, legacy);
+    return this.heldState.mode() === 'closed' ? this.heldState.read({ ...ids, occurrences }) : legacy;
   }
 
   /* ---------- reading ---------- */
@@ -471,7 +512,7 @@ export class AgendaProgramService {
       let plan = open ? { ...open, status: 'held' } : null;
       if (!plan) {
         if (!state || heldBetween(history, state.lastHeldDate, date)) {
-          state = await readHeldState({ store: this.store, ...ids, occurrences, before: date });
+          state = await this.heldState.read({ ...ids, occurrences, before: date });
         }
         plan = await this.resolveMissed({ ids, series, program, date, now, state });
       }
@@ -1054,8 +1095,7 @@ export class AgendaProgramService {
     const openFrom = this.dateIgnoringSkips(series, program, now);
 
     const start = from ?? addDays(current.date, -7 * HELD_COLUMNS_BEFORE);
-    const storedState = await readHeldState({ store: this.store, ...ids, occurrences: program.occurrences });
-    await this.compareHeld(ids, storedState);
+    const storedState = await this.readHeld(ids, program);
     const { state: heldState, pending } = await this.pendingHolds({
       ids, series, program, state: storedState, currentDate: current.date, now,
     });
@@ -1143,7 +1183,7 @@ export class AgendaProgramService {
       if (!plan) {
         const before = following
           ? held
-          : await readHeldState({ store: this.store, ...ids, occurrences, before: date });
+          : await this.heldState.read({ ...ids, occurrences, before: date });
         ({ plan, waiting } = await this.missedPlan({ ids, series, program, date, now, state: before }));
       }
       const meeting = { date, plan, rows: historyEntry(plan).rows };
@@ -1183,8 +1223,7 @@ export class AgendaProgramService {
   /** The input each row played at the last held meeting where it played. */
   async heldValues({ householdId, seriesId }) {
     const { program } = await this.loadSeries({ householdId, seriesId });
-    const state = await readHeldState({ store: this.store, householdId, seriesId, occurrences: program.occurrences });
-    await this.compareHeld({ householdId, seriesId }, state);
+    const state = await this.readHeld({ householdId, seriesId }, program);
     return state.held;
   }
 }

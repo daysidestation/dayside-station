@@ -31,3 +31,16 @@ it('anything but exactly series is legacy; a missing file is legacy; a malformed
   expect(settings.materializer('h')).toBe('legacy');
   expect(logs.map((line) => line.event)).toEqual(['agenda.settings.unreadable']);
 });
+
+it('held_reads is closed only when the file says exactly closed, read as the file is now', () => {
+  expect(settings.heldReads('h')).toBe('legacy');
+  write('materializer: series\n');
+  expect(settings.heldReads('h')).toBe('legacy');
+  write('materializer: series\nheld_reads: closed\n');
+  expect(settings.heldReads('h')).toBe('closed');
+  expect(settings.materializer('h')).toBe('series');
+  write('held_reads: Closed\n');
+  expect(settings.heldReads('h')).toBe('legacy');
+  write('held_reads: [\n');
+  expect(settings.heldReads('h')).toBe('legacy');
+});

@@ -36,7 +36,7 @@ function contentsFor(date, { value = 'song:2', once = false } = {}) {
   };
 }
 
-function rig({ now = after(60 * 1000), facts = {}, contents = contentsFor('2030-01-06'), heldThrough = null } = {}) {
+function rig({ now = after(60 * 1000), facts = {}, contents = contentsFor('2030-01-06') } = {}) {
   const clock = { now };
   const occurrences = memoryOccurrences();
   const activity = launchActivity();
@@ -44,7 +44,7 @@ function rig({ now = after(60 * 1000), facts = {}, contents = contentsFor('2030-
   const published = [];
   const serialization = new SeriesSerialization();
   const deps = {
-    schedule: fixedSchedule({ recurrence, facts, heldThrough }),
+    schedule: fixedSchedule({ recurrence, facts }),
     occurrences,
     launchActivity: activity,
     contents: fixedContents(contents),
@@ -171,30 +171,25 @@ describe('CloseDueOccurrences', () => {
     expect((await close.execute(ids)).closed.map((entry) => entry.outcome)).toEqual(['held', 'lapsed']);
   });
 
-  it('catch-up never lapses a date the old held history holds: with no date files it starts after the last one', async () => {
-    // The backfill has not written anything yet; the old history holds the 6th and the 13th.
-    const { close, clock, occurrences } = rig({ heldThrough: '2030-01-13' });
-    clock.now = new Date('2030-01-28T12:00:00Z');
+  it('after the switch, a date nothing launched closes lapsed although the legacy history holds it', async () => {
+    // The legacy job held the 13th (its history and written list say so), but nothing launched that night.
+    const { close, clock, occurrences } = rig({ contents: { ...contentsFor('2030-01-06'), ...contentsFor('2030-01-13') } });
+    const first = Occurrence.planned(id('2030-01-06'));
+    first.close('lapsed', { at: CLOSES, on: LocalDate.parse('2030-01-07') });
+    occurrences.put(first);
+    clock.now = new Date('2030-01-15T12:00:00Z');
     const result = await close.execute(ids);
-    expect(result.closed.map((entry) => [entry.occurrenceId, entry.outcome])).toEqual([
-      ['series-a/2030-01-20', 'lapsed'], ['series-a/2030-01-27', 'lapsed'],
-    ]);
-    expect((await occurrences.get({ occurrenceId: id('2030-01-06') })).isClosed).toBe(false);
-    expect((await occurrences.get({ occurrenceId: id('2030-01-13') })).isClosed).toBe(false);
+    expect(result.closed.map((entry) => [entry.occurrenceId, entry.outcome])).toEqual([['series-a/2030-01-13', 'lapsed']]);
+    expect((await occurrences.get({ occurrenceId: id('2030-01-13') })).status).toBe('lapsed');
   });
 
-  it('a date the old history holds past the last date file is not lapsed; a launched one still closes held', async () => {
-    const { close, mark, clock, occurrences } = rig({ heldThrough: '2030-01-20', contents: contentsFor('2030-01-20') });
-    const before = Occurrence.planned(id('2030-01-06'));
-    before.close('lapsed', { at: CLOSES, on: LocalDate.parse('2030-01-07') });
-    occurrences.put(before);
-    await mark.execute({ householdId: HOUSEHOLD, occurrenceId: id('2030-01-20'), at: new Date('2030-01-21T01:00:00Z') });
-    clock.now = new Date('2030-01-28T12:00:00Z');
+  it('catch-up starts after the last closed date only; with none, at the recurrence start', async () => {
+    const { close, clock } = rig();
+    clock.now = new Date('2030-01-21T12:00:00Z');
     const result = await close.execute(ids);
     expect(result.closed.map((entry) => [entry.occurrenceId, entry.outcome])).toEqual([
-      ['series-a/2030-01-20', 'held'], ['series-a/2030-01-27', 'lapsed'],
+      ['series-a/2030-01-06', 'lapsed'], ['series-a/2030-01-13', 'lapsed'], ['series-a/2030-01-20', 'lapsed'],
     ]);
-    expect((await occurrences.get({ occurrenceId: id('2030-01-13') })).isClosed).toBe(false);
   });
 
   it('a close waiting on its contents logs at info, then warns once when it has waited an hour', async () => {

@@ -1,10 +1,12 @@
 /**
  * The household's agenda settings, `agendas/config.yml`, read as the file is
  * now (the boot config is loaded once; a data step that sets the materializer
- * must take effect at once). Only the materializer flag is read here: exactly
- * `series` reads open dates from the series files, anything else is `legacy`.
- * A missing file is `legacy`; a malformed one is `legacy` and logged once per
- * distinct content.
+ * must take effect at once). Two flags are read here:
+ *   - `materializer`: exactly `series` reads open dates from the series files;
+ *   - `held_reads`: exactly `closed` reads held values, held columns and
+ *     cursors from the closed date files (Phase 9).
+ * Anything else is `legacy`. A missing file is `legacy`; a malformed one is
+ * `legacy` and logged once per distinct content.
  */
 import path from 'node:path';
 import yaml from 'js-yaml';
@@ -20,23 +22,30 @@ export class YamlAgendaSettings {
   }
 
   materializer(householdId) {
+    return this.#config(householdId)?.materializer === 'series' ? 'series' : 'legacy';
+  }
+
+  heldReads(householdId) {
+    return this.#config(householdId)?.held_reads === 'closed' ? 'closed' : 'legacy';
+  }
+
+  /** The file as it is now; null when missing or malformed (logged once per distinct content). */
+  #config(householdId) {
     let text;
     try {
       text = readTextFromPath(path.join(this.pathForHousehold(householdId), 'agendas', 'config.yml'));
     } catch (error) {
-      if (error.code === 'ENOENT') return 'legacy';
+      if (error.code === 'ENOENT') return null;
       throw error;
     }
-    let config;
     try {
-      config = yaml.load(text);
+      return yaml.load(text);
     } catch {
       if (this.#reported !== text) {
         this.#reported = text;
         this.logger.warn?.('agenda.settings.unreadable', { file: 'config.yml' });
       }
-      return 'legacy';
+      return null;
     }
-    return config?.materializer === 'series' ? 'series' : 'legacy';
   }
 }
