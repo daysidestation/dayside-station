@@ -356,7 +356,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daylights
             // Not destroyed: another payload's session took the window, or this one faulted.
             if (!destroyed) f.cause = "replaced-or-fault";
             if (closedOnPurpose) f.cause = "closed-by-kiosk";
-            else if (drill.peek(System.currentTimeMillis()) != null) f.cause = "drill";
+            else if (drill.recent(System.currentTimeMillis()) != null) f.cause = "drill";
             lifecycle(destroyed ? "destroyed" : "detached", f);
         }
         cancelRetry();

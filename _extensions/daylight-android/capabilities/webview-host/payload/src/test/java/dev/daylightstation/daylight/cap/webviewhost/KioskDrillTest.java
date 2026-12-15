@@ -72,4 +72,15 @@ public class KioskDrillTest {
         assertTrue(a.startsWith("drill-"));
         assertNotEquals(a, b);
     }
+
+    @Test public void theDestroyedLineStillKnowsTheDrillAfterTheWatchdogTookIt() {
+        // The shell withdraws the window (the watchdog takes the mark) before the session
+        // hears the detach that writes kiosk.lifecycle destroyed.
+        KioskDrill.Mark m = new KioskDrill.Mark();
+        m.set("drill-a", 1_000);
+        assertEquals("drill-a", m.take(1_050));
+        assertEquals("drill-a", m.recent(1_060));
+        assertNull("only for as long as a mark lives", m.recent(1_050 + KioskDrill.MARK_MS));
+        assertNull(new KioskDrill.Mark().recent(0));
+    }
 }

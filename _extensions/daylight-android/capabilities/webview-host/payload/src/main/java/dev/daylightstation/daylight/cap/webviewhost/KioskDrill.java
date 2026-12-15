@@ -52,6 +52,9 @@ final class KioskDrill {
     static final class Mark {
         private String id;
         private long atMs;
+        /** The last drill taken, and when: the destroyed line is written after the watchdog took it. */
+        private String takenId;
+        private long takenAtMs;
 
         synchronized void set(String drillId, long nowMs) { id = drillId; atMs = nowMs; }
 
@@ -64,9 +67,17 @@ final class KioskDrill {
         synchronized String take(long nowMs) {
             String d = peek(nowMs);
             id = null;
+            if (d != null) { takenId = d; takenAtMs = nowMs; }
             return d;
         }
 
-        synchronized void clear() { id = null; }
+        /** The pending drill, or one taken within {@link #MARK_MS}; for the lifecycle line's cause. */
+        synchronized String recent(long nowMs) {
+            String d = peek(nowMs);
+            if (d != null) return d;
+            return takenId != null && nowMs - takenAtMs < MARK_MS ? takenId : null;
+        }
+
+        synchronized void clear() { id = null; takenId = null; }
     }
 }
