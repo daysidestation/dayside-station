@@ -369,6 +369,8 @@ export class YamlAgendaHousekeeping {
     return {
       stepId,
       householdId,
+      /** The runner's clock, for steps that judge data by its age. */
+      now: () => this.clock(),
       log: this.logger,
       /** One line for something a step leaves as it is on purpose: `agenda.housekeeping.skip`. */
       skip: (rel, reason, fields = {}) => this.logger.warn?.('agenda.housekeeping.skip', { stepId, path: rel, reason, ...fields }),

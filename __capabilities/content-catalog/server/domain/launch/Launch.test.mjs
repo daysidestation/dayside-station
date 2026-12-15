@@ -73,15 +73,17 @@ describe('Launch aggregate', () => {
     expect(() => reserve().start({ result: { ...ready, launch_id: 'other' }, now: later(1) })).toThrow(DomainInvariantError);
   });
 
-  it('only a started launch with an equal digest, inside the reuse window, is reusable', () => {
-    const window = 60_000;
-    expect(reserve().isReusableFor({ payloadDigest: 'payload', now: later(1), windowMs: window })).toBe(false);
+  it('only a started launch with an equal digest is shared, and only by a tap that arrived while it was being begun', () => {
+    expect(reserve().isReusableFor({ payloadDigest: 'payload', arrivedAt: later(0) })).toBe(false);
     const started = inState('started');
-    expect(started.isReusableFor({ payloadDigest: 'payload', now: later(10), windowMs: window })).toBe(true);
-    expect(started.isReusableFor({ payloadDigest: 'other', now: later(10), windowMs: window })).toBe(false);
-    expect(started.isReusableFor({ payloadDigest: 'payload', now: later(window + 10), windowMs: window })).toBe(false);
-    expect(inState('completed').isReusableFor({ payloadDigest: 'payload', now: later(10), windowMs: window })).toBe(false);
-    expect(inState('failed').isReusableFor({ payloadDigest: 'payload', now: later(10), windowMs: window })).toBe(false);
+    // Started at later(1): a second device that tapped before or at the start shares it.
+    expect(started.isReusableFor({ payloadDigest: 'payload', arrivedAt: later(0) })).toBe(true);
+    expect(started.isReusableFor({ payloadDigest: 'payload', arrivedAt: later(1) })).toBe(true);
+    expect(started.isReusableFor({ payloadDigest: 'other', arrivedAt: later(0) })).toBe(false);
+    // A re-tap after the start is not shared.
+    expect(started.isReusableFor({ payloadDigest: 'payload', arrivedAt: later(2) })).toBe(false);
+    expect(inState('completed').isReusableFor({ payloadDigest: 'payload', arrivedAt: later(0) })).toBe(false);
+    expect(inState('failed').isReusableFor({ payloadDigest: 'payload', arrivedAt: later(0) })).toBe(false);
   });
 
   it('a reservation older than the TTL is stale; nothing else is', () => {

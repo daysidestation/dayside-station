@@ -7,10 +7,11 @@ let h;
 afterEach(() => h?.cleanup());
 
 const closed = 'schema: agenda-occurrence/v1\nstatus: held\nclosed:\n  at: 2030-01-07T03:00:00.000Z\n  on: 2030-01-07\n';
+const clock = () => new Date('2030-01-14T12:00:00Z');
 const open = 'schema: agenda-occurrence/v1\nstatus: planned\nlaunchedAt: 2030-01-13T18:00:00.000Z\n';
 
 it('archives and deletes every ledger no open occurrence references, then runtime itself', async () => {
-  h = await stepHarness(step);
+  h = await stepHarness(step, { clock });
   h.write('series-a/20300106.yml', closed);
   h.write('runtime/series-a.occ-2030-01-06/a.yml', 'launches: {}\n');
   h.write('runtime/ap_0123/b.yml', 'launches: {}\n');
@@ -28,7 +29,7 @@ it('archives and deletes every ledger no open occurrence references, then runtim
 });
 
 it('keeps a ledger an open occurrence references and stays pending, then removes it once the date closes', async () => {
-  h = await stepHarness(step);
+  h = await stepHarness(step, { clock });
   h.write('series-a/20300106.yml', closed);
   h.write('series-a/20300113.yml', open);
   h.write('runtime/series-a.occ-2030-01-06/a.yml', 'launches: {}\n');
@@ -50,7 +51,7 @@ it('keeps a ledger an open occurrence references and stays pending, then removes
 });
 
 it('a pending step is not recorded as completed, so the next pass runs it again', async () => {
-  h = await stepHarness(step);
+  h = await stepHarness(step, { clock });
   h.write('series-a/20300113.yml', open);
   h.write('runtime/series-a.occ-2030-01-13/b.yml', 'launches: {}\n');
   const home = h.root.slice(0, -'/agendas'.length);
@@ -64,6 +65,18 @@ it('a pending step is not recorded as completed, so the next pass runs it again'
 });
 
 it('a household with no runtime folder has nothing to do', async () => {
-  h = await stepHarness(step);
+  h = await stepHarness(step, { clock });
   expect((await h.run()).outcome).toBe('noop');
+});
+
+it('a scope of a series with no folder is unreferenced, and so is an old date that never closed', async () => {
+  h = await stepHarness(step, { clock: () => new Date('2030-03-01T12:00:00Z') });
+  h.write('runtime/series-gone.occ-2030-02-28/a.yml', 'launches: {}\n');
+  // Open in its file, but weeks past its date: abandoned, so the step does not wait on it forever.
+  h.write('series-a/20300113.yml', open);
+  h.write('runtime/series-a.occ-2030-01-13/b.yml', 'launches: {}\n');
+  const result = await h.run();
+  expect(result.outcome).toBe('done');
+  expect(result.deleted.sort()).toEqual(['runtime', 'runtime/series-a.occ-2030-01-13', 'runtime/series-gone.occ-2030-02-28']);
+  expect(h.logs.filter((line) => line.event === 'agenda.housekeeping.pending')).toEqual([]);
 });

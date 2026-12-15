@@ -6,14 +6,15 @@
  *   2. a request id seen before returns its launch: a started one as it is (idempotent), a
  *      reserved one is begun again on the same launch id (ItemLauncher.begin is idempotent per
  *      launch id), and a failed or expired one gives way to a new attempt;
- *   3. an `open` tap reuses only a started launch with an equal payload digest, then offers
- *      resumable choices, else reserves a new attempt;
+ *   3. an `open` tap shares a started launch with an equal payload digest only if it arrived
+ *      while that launch was being begun (a second device); a later re-tap goes through the
+ *      item type's resume check (`resume_available`), else reserves a new attempt;
  *   4. any error after the reserve writes the launch `failed` here, before it is rethrown, so the
  *      next tap begins a new attempt.
  * ItemLaunched is told to the source when a launch starts (and when a plain row passes through).
  */
 import { Launch } from '../../../domain/launch/Launch.mjs';
-import { LAUNCH_REUSE_WINDOW_MS, RESERVATION_TTL_MS } from '../../../domain/launch/launchPolicy.mjs';
+import { RESERVATION_TTL_MS } from '../../../domain/launch/launchPolicy.mjs';
 import { validateParticipantLaunchRef } from '../../../../portable/participant-launch.mjs';
 import {
   clone, fail, hashValue, refOf, safeReturn, scopeOf, validateReady, verifySnapshot,
@@ -22,9 +23,13 @@ import {
 const SOURCE_LABEL = (value) => typeof value === 'string' && value.trim() && value.length <= 120 && !/[\u0000-\u001f\u007f]/.test(value);
 const METADATA_KEYS = ['schema', 'source_ref', 'return_to', 'source_label'];
 
-/** A launch's id, from its scope and attempt: `(occurrence, item, action, attempt)`. */
-export function launchIdOf(scopeKey, attempt) {
-  return `la_${hashValue([scopeKey, attempt]).slice(0, 40)}`;
+/**
+ * A launch's id: `(occurrence, item, action, attempt)` plus the attempt's random execution key,
+ * so a store wiped by a redeploy never mints an id again: a stale tab's completion for the old
+ * launch finds nothing instead of completing the new game.
+ */
+export function launchIdOf(scopeKey, attempt, executionKey) {
+  return `la_${hashValue([scopeKey, attempt, executionKey]).slice(0, 40)}`;
 }
 
 /** 32 random bytes as hex, from the platform's Web Crypto (an execution key is unguessable, not derived). */
@@ -51,10 +56,12 @@ export class BeginLaunch {
       token: hashValue({ request: input.requestId }),
       digest: hashValue({ ref: input.ref ?? null, target: input.target ?? null, action: input.action, intent: input.intent, expectedSetupHash: input.expectedSetupHash ?? null }),
     };
-    return this.repository.withScope(scope.scopeKey, () => this.admit({ input, access, scope, request }));
+    // When the tap arrived, before it waited for the scope: a tap that arrived while a launch was being begun shares it.
+    const arrivedAt = this.clock();
+    return this.repository.withScope(scope.scopeKey, () => this.admit({ input, access, scope, request, arrivedAt }));
   }
 
-  async admit({ input, access, scope, request }) {
+  async admit({ input, access, scope, request, arrivedAt }) {
     const now = this.clock();
     const launches = await this.repository.inScope(scope.scopeKey);
     for (const launch of launches) {
@@ -84,7 +91,7 @@ export class BeginLaunch {
     const payloadDigest = hashValue({ consumer: refOf(value.consumer), setup_hash: value.setupHash });
 
     if (input.intent === 'open') {
-      const reusable = [...launches].reverse().find((launch) => launch.isReusableFor({ payloadDigest, now, windowMs: LAUNCH_REUSE_WINDOW_MS }));
+      const reusable = [...launches].reverse().find((launch) => launch.isReusableFor({ payloadDigest, arrivedAt }));
       if (reusable) {
         reusable.addRequest(request);
         await this.repository.save(reusable);
@@ -101,13 +108,14 @@ export class BeginLaunch {
     if (hashValue(value.prepared) !== frozen) fail('prepared_artifact_unavailable', 'Retention changed setup');
 
     const attempt = launches.reduce((max, launch) => Math.max(max, launch.attempt), 0) + 1;
-    const id = launchIdOf(scope.scopeKey, attempt);
+    const executionKey = this.newExecutionKey();
+    const id = launchIdOf(scope.scopeKey, attempt, executionKey);
     const base = { schema: 'participant-launch-snapshot/v1', consumer: refOf(value.consumer), action: input.action, target: clone(value.source.target), participant_context: clone(value.participantContext), prepared: clone(value.prepared), setup_hash: value.setupHash, launch_id: id };
     const snapshot = { ...base, snapshot_hash: hashValue(base) };
     const launch = Launch.reserve({
       id, scopeKey: scope.scopeKey, occurrenceKey: scope.occurrenceKey, resumeKey: scope.resumeKey,
       sourceRef: input.ref ? { provider: input.ref.provider, ref: input.ref.ref } : null,
-      attempt, request, payloadDigest, snapshot, provenance, executionKey: this.newExecutionKey(), now,
+      attempt, request, payloadDigest, snapshot, provenance, executionKey, now,
     });
     await this.repository.save(launch);
     return this.run(launch, { access, input, fresh: true });

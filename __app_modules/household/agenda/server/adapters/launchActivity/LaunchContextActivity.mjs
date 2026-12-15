@@ -6,13 +6,13 @@
 import { agendaOccurrenceKey } from '../../domain/services/launchScope.mjs';
 
 export class LaunchContextActivity {
-  /** `activity`: the launch context's `{hasStarted({occurrenceKey})}`. */
+  /** `activity`: the launch context's `{isBeingLaunched({occurrenceKey})}`. */
   constructor({ activity }) {
-    if (typeof activity?.hasStarted !== 'function') throw new Error('Launch activity required');
+    if (typeof activity?.isBeingLaunched !== 'function') throw new Error('Launch activity required');
     this.activity = activity;
   }
 
-  hasStarted({ householdId, occurrenceId }) {
-    return this.activity.hasStarted({ occurrenceKey: agendaOccurrenceKey(householdId, occurrenceId) });
+  isBeingLaunched({ householdId, occurrenceId }) {
+    return this.activity.isBeingLaunched({ occurrenceKey: agendaOccurrenceKey(householdId, occurrenceId) });
   }
 }

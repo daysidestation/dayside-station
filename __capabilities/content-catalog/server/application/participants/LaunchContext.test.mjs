@@ -2,8 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { LaunchContext } from './LaunchContext.mjs';
 import { ItemTypeRegistry } from './ItemTypeRegistry.mjs';
 import { MemoryLaunchRepository } from './launch/MemoryLaunchRepository.mjs';
-import { launchIdOf } from './launch/BeginLaunch.mjs';
-import { RESERVATION_TTL_MS, LAUNCH_REUSE_WINDOW_MS } from '../../domain/launch/launchPolicy.mjs';
+import { RESERVATION_TTL_MS } from '../../domain/launch/launchPolicy.mjs';
 
 const ITEM_TYPE = { id: 'item-type-a', version: 1 };
 const participant = { key: 'user:parent-1', participant_id: 'parent-1', identity: { kind: 'user', id: 'parent-1' }, display: { name: 'Parent 1', avatar: null } };
@@ -25,6 +24,7 @@ function setup({ lifetime = null, resumeAcross = false } = {}) {
     }),
     begin: async ({ snapshot, executionKey }) => {
       state.begins.push({ launchId: snapshot.launch_id, executionKey });
+      if (state.gate) await state.gate;
       if (state.failNext) {
         state.failNext = false;
         throw Object.assign(new Error('item type unavailable'), { code: 'consumer_unavailable' });
@@ -64,6 +64,8 @@ function setup({ lifetime = null, resumeAcross = false } = {}) {
     advance: (ms) => { now = new Date(now.getTime() + ms); },
     begin: (requestId, intent = 'open') => context.begin({ ref, action: 'open', requestId, intent, viewer: {} }),
     states: async () => (await repository.all()).sort((a, b) => a.attempt - b.attempt).map((launch) => launch.state),
+    /** The id of a scope's attempt `n`. */
+    idOf: async (n) => (await repository.all()).find((launch) => launch.attempt === n)?.id,
   };
 }
 
@@ -76,9 +78,9 @@ describe('the launch context (Phase 9)', () => {
     // The same request again, and a new tap: each begins a new attempt; the failed one is never reused.
     const retried = await rig.begin('tap-1');
     expect(retried.kind).toBe('ready');
-    expect(retried.launch_id).toBe(launchIdOf('scope-a', 2));
+    expect(retried.launch_id).toBe(await rig.idOf(2));
     expect(await rig.states()).toEqual(['failed', 'started']);
-    expect(rig.state.begins.map((b) => b.launchId)).toEqual([launchIdOf('scope-a', 1), launchIdOf('scope-a', 2)]);
+    expect(rig.state.begins.map((b) => b.launchId)).toEqual([await rig.idOf(1), await rig.idOf(2)]);
   });
 
   it('reuse only a started launch with an equal payload digest', async () => {
@@ -91,8 +93,8 @@ describe('the launch context (Phase 9)', () => {
     rig.state.settings = { rounds: 3 };
     const changed = await rig.begin('tablet');
     expect(changed.launch_id).not.toBe(first.launch_id);
-    // A tap long after the start is not a second device: it begins anew.
-    rig.advance(LAUNCH_REUSE_WINDOW_MS + 1000);
+    // A tap after the start is not a second device: it begins anew (nothing is resumable).
+    rig.advance(1000);
     const later = await rig.begin('later');
     expect(later.launch_id).not.toBe(changed.launch_id);
     // `new` never reuses.
@@ -108,6 +110,50 @@ describe('the launch context (Phase 9)', () => {
     expect(rig.state.begins).toHaveLength(1);
   });
 
+  it('a second device that tapped while the launch was being begun shares it, even when the begin takes a while', async () => {
+    const rig = setup();
+    let release;
+    rig.state.gate = new Promise((resolve) => { release = resolve; });
+    const phone = rig.begin('phone');
+    await settle();
+    rig.advance(5000);
+    const tv = rig.begin('tv');
+    await settle();
+    rig.advance(5000);
+    release();
+    expect((await tv).launch_id).toBe((await phone).launch_id);
+    expect(rig.state.begins).toHaveLength(1);
+  });
+
+  it('a re-tap after the start goes through the item type: resume when it says the game is live, else a new attempt', async () => {
+    const rig = setup();
+    const first = await rig.begin('tap-1');
+    rig.advance(1000);
+    // The item type says the game is still live: the re-tap is offered it back, not silently re-entered.
+    rig.state.resumable = [first.launch_id];
+    const live = await rig.begin('tap-2');
+    expect(live.kind).toBe('resume_available');
+    expect(live.choices.map((c) => c.launch_id)).toEqual([first.launch_id]);
+    // The child backed out before anyone played: nothing resumable, so the re-tap is a new game.
+    rig.state.resumable = [];
+    const again = await rig.begin('tap-3');
+    expect(again.launch_id).not.toBe(first.launch_id);
+    expect(rig.state.begins).toHaveLength(2);
+  });
+
+  it('launch ids are unique across a wiped store: a stale tab cannot complete the new game', async () => {
+    const before = setup();
+    const old = await before.begin('tap-1');
+    // A redeploy wipes the store; the same scope's first attempt is begun again.
+    const after = setup();
+    after.context.beginLaunch.newExecutionKey = () => 'key-after-redeploy';
+    const fresh = await after.begin('tap-1');
+    expect((await after.repository.all())[0].attempt).toBe(1);
+    expect(fresh.launch_id).not.toBe(old.launch_id);
+    expect(await after.context.complete({ launchId: old.launch_id, result: null })).toEqual({ completed: false, reason: 'launch_not_found' });
+    expect(await after.states()).toEqual(['started']);
+  });
+
   it('a stale reserved launch expires and is never reused', async () => {
     const rig = setup();
     // A process that died mid-begin leaves its launch reserved.
@@ -119,13 +165,13 @@ describe('the launch context (Phase 9)', () => {
     rig.context.beginLaunch.run = hang;
     rig.context.beginLaunch.failed = failed;
     expect(await rig.states()).toEqual(['reserved']);
-    expect(await rig.context.activity.hasStarted({ occurrenceKey: 'occurrence-a' })).toBe(true);
+    expect(await rig.context.activity.isBeingLaunched({ occurrenceKey: 'occurrence-a' })).toBe(true);
     rig.advance(RESERVATION_TTL_MS + 1000);
-    expect(await rig.context.activity.hasStarted({ occurrenceKey: 'occurrence-a' })).toBe(false);
+    expect(await rig.context.activity.isBeingLaunched({ occurrenceKey: 'occurrence-a' })).toBe(false);
     const next = await rig.begin('tap-1');
-    expect(next.launch_id).toBe(launchIdOf('scope-a', 2));
+    expect(next.launch_id).toBe(await rig.idOf(2));
     expect(await rig.states()).toEqual(['expired', 'started']);
-    expect(rig.lines).toContainEqual(['info', 'participant.launch.expired', expect.objectContaining({ launchId: launchIdOf('scope-a', 1), reason: 'stale_reservation' })]);
+    expect(rig.lines).toContainEqual(['info', 'participant.launch.expired', expect.objectContaining({ launchId: await rig.idOf(1), reason: 'stale_reservation' })]);
   });
 
   it('ExpireLaunches expires a stale reservation without a tap', async () => {
@@ -134,7 +180,7 @@ describe('the launch context (Phase 9)', () => {
     rig.context.beginLaunch.failed = async () => {};
     await expect(rig.begin('tap-1')).rejects.toThrow();
     rig.advance(RESERVATION_TTL_MS + 1000);
-    expect((await rig.context.expire()).expired).toEqual([launchIdOf('scope-a', 1)]);
+    expect((await rig.context.expire()).expired).toEqual([await rig.idOf(1)]);
     expect(await rig.states()).toEqual(['expired']);
   });
 
@@ -189,7 +235,7 @@ describe('the launch context (Phase 9)', () => {
     const rig = setup();
     const started = await rig.begin('tap-1');
     rig.state.resumable = [started.launch_id];
-    rig.advance(LAUNCH_REUSE_WINDOW_MS + 1000);
+    rig.advance(1000);
     const options = await rig.context.inspect({ ref, action: 'open', viewer: {} });
     expect(options.choices.map((c) => c.launch_id)).toEqual([started.launch_id]);
     expect((await rig.begin('tap-2')).kind).toBe('resume_available');

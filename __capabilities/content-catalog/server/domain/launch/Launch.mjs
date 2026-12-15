@@ -138,9 +138,14 @@ export class Launch {
   }
 
   /** Only a started launch with an equal payload digest is reused, and only by a tap within `windowMs` of its start. */
-  isReusableFor({ payloadDigest, now, windowMs }) {
+  /**
+   * Whether a tap that arrived at `arrivedAt` shares this launch: it is started, with an equal
+   * payload digest, and the tap arrived while it was being begun (a second device at the same
+   * moment). A tap after the start is a re-tap: it goes through the item type's resume check.
+   */
+  isReusableFor({ payloadDigest, arrivedAt }) {
     return this.#r.state === 'started' && this.#r.payloadDigest === payloadDigest
-      && now.getTime() - new Date(this.#r.startedAt).getTime() <= windowMs;
+      && arrivedAt.getTime() <= new Date(this.#r.startedAt).getTime();
   }
 
   #to(next) {

@@ -3,7 +3,6 @@
 /** @typedef {import('./application/participants/LaunchPorts.mjs').IItemTypeRegistry} IItemTypeRegistry */
 /** @typedef {import('./application/participants/ParticipantPorts.mjs').IParticipantContextProvider} IParticipantContextProvider */
 /** @typedef {import('./application/participants/ParticipantPorts.mjs').IParticipantConsumer} IParticipantConsumer */
-/** @typedef {import('./application/participants/ParticipantPorts.mjs').IParticipantLaunchStore} IParticipantLaunchStore */
 /** @typedef {import('./application/participants/ParticipantPorts.mjs').ParticipantConsumerDescriptor} ParticipantConsumerDescriptor */
 /** @typedef {import('./application/participants/ParticipantPorts.mjs').ParticipantLaunchSnapshot} ParticipantLaunchSnapshot */
 /** @typedef {import('./application/participants/ParticipantPorts.mjs').ParticipantLaunchResult} ParticipantLaunchResult */
@@ -35,7 +34,7 @@ export { LaunchActivity } from './application/participants/launch/LaunchActivity
 export { isLaunchRepository, isLaunchSource } from './application/participants/LaunchPorts.mjs';
 export { MemoryLaunchRepository } from './application/participants/launch/MemoryLaunchRepository.mjs';
 export { Launch, LAUNCH_STATES } from './domain/launch/Launch.mjs';
-export { RESERVATION_TTL_MS, LAUNCH_EXPIRE_INTERVAL_MS, DEFAULT_LAUNCH_RETENTION_MIN_HOURS } from './domain/launch/launchPolicy.mjs';
+export { RESERVATION_TTL_MS, HOUR_MS, DEFAULT_LAUNCH_RETENTION_MIN_HOURS } from './domain/launch/launchPolicy.mjs';
 /** Old names, kept one phase (Phase 9): the consumer registry and the launch service. */
 export { ParticipantConsumerRegistry } from './application/participants/ParticipantConsumerRegistry.mjs';
 export { ParticipantLaunchService } from './application/participants/ParticipantLaunchService.mjs';

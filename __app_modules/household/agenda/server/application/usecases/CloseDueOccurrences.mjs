@@ -113,7 +113,7 @@ export class CloseDueOccurrences {
       const overdue = now.getTime() - entry.closesAt.getTime();
       const fields = { seriesId, occurrenceId: key, closesAt: entry.closesAt.toISOString() };
 
-      if (outcome !== 'skipped' && await this.launchActivity.hasStarted({ householdId, occurrenceId: occurrence.id })) {
+      if (outcome !== 'skipped' && await this.launchActivity.isBeingLaunched({ householdId, occurrenceId: occurrence.id })) {
         if (overdue < HOLD_DEFER_MAX_MS) {
           result.deferred.push(key);
           this.logger.info?.('agenda.occurrence.close_deferred', { ...fields, overdueMs: overdue });

@@ -23,18 +23,18 @@ async function setup() {
 
 it('a missing store reads as no launch: nothing started', async () => {
   const { activity } = await setup();
-  expect(await activity.hasStarted({ householdId: 'home', occurrenceId })).toBe(false);
+  expect(await activity.isBeingLaunched({ householdId: 'home', occurrenceId })).toBe(false);
 });
 
-it('hasStarted reads the Launch aggregate: a launch being begun holds its own occurrence only, until it starts or goes stale', async () => {
+it('isBeingLaunched reads the Launch aggregate: a launch being begun holds its own occurrence only, until it starts or goes stale', async () => {
   const { repository, activity, reserve, advance } = await setup();
   const launch = reserve(occurrenceId);
   await repository.save(launch);
-  expect(await activity.hasStarted({ householdId: 'home', occurrenceId })).toBe(true);
-  expect(await activity.hasStarted({ householdId: 'home', occurrenceId: OccurrenceId.of('series-a', '2030-01-13') })).toBe(false);
-  expect(await activity.hasStarted({ householdId: 'other', occurrenceId })).toBe(false);
+  expect(await activity.isBeingLaunched({ householdId: 'home', occurrenceId })).toBe(true);
+  expect(await activity.isBeingLaunched({ householdId: 'home', occurrenceId: OccurrenceId.of('series-a', '2030-01-13') })).toBe(false);
+  expect(await activity.isBeingLaunched({ householdId: 'other', occurrenceId })).toBe(false);
   advance(RESERVATION_TTL_MS + 1);
-  expect(await activity.hasStarted({ householdId: 'home', occurrenceId })).toBe(false);
+  expect(await activity.isBeingLaunched({ householdId: 'home', occurrenceId })).toBe(false);
 });
 
 it('a launch that came back from its item type no longer holds the date', async () => {
@@ -42,5 +42,5 @@ it('a launch that came back from its item type no longer holds the date', async 
   const launch = reserve(occurrenceId);
   launch.start({ result: { launch_id: launch.id }, now: T0 });
   await repository.save(launch);
-  expect(await activity.hasStarted({ householdId: 'home', occurrenceId })).toBe(false);
+  expect(await activity.isBeingLaunched({ householdId: 'home', occurrenceId })).toBe(false);
 });

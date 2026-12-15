@@ -7,9 +7,9 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readdirSync, readFileSyn
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createAgendaLaunchRepository } from './composition.mjs';
-import { loadConfig } from '../../../../__backend/src/0_system/config/configLoader.mjs';
-import { ConfigService } from '../../../../__backend/src/0_system/config/ConfigService.mjs';
+import { createLaunchRepository as createAgendaLaunchRepository } from './installedRuntime.mjs';
+import { loadConfig } from '../../0_system/config/configLoader.mjs';
+import { ConfigService } from '../../0_system/config/ConfigService.mjs';
 import { MemoryLaunchRepository } from '../../../../__capabilities/content-catalog/server/participant-launch.mjs';
 import { RuntimeLaunchRepository } from '../../../../__capabilities/content-catalog/server/adapters/persistence/RuntimeLaunchRepository.mjs';
 

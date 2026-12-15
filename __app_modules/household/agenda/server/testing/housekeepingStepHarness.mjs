@@ -12,7 +12,7 @@ import { YamlSeriesRepository } from '../adapters/yaml/YamlSeriesRepository.mjs'
  * `withOccurrences`: the runner gets the real occurrence repository (`ctx.occurrences`), as `occurrences` here too;
  * `withSeriesModel`: the real series repository (`ctx.seriesModel`), as `seriesModel`; `itemTypes` is `ctx.itemTypes`.
  */
-export async function stepHarness(step, { facts, withOccurrences = false, withSeriesModel = false, itemTypes = null } = {}) {
+export async function stepHarness(step, { facts, withOccurrences = false, withSeriesModel = false, itemTypes = null, clock } = {}) {
   const home = await createTempDir(path.join(tmpdir(), 'agenda-step-'));
   const root = path.join(home, 'agendas');
   ensureDir(root);
@@ -35,7 +35,7 @@ export async function stepHarness(step, { facts, withOccurrences = false, withSe
     /** Runs the step on a fresh runner (no ledger skip), as a re-run after a crash would. */
     async run() {
       deleteFile(path.join(root, '_housekeeping.yml'));
-      const { ran } = await new YamlAgendaHousekeeping({ pathForHousehold: () => home, steps: [step], logger, facts, occurrences, seriesModel, itemTypes }).runPending({ householdId: 'h' });
+      const { ran } = await new YamlAgendaHousekeeping({ pathForHousehold: () => home, steps: [step], logger, facts, occurrences, seriesModel, itemTypes, ...(clock ? { clock } : {}) }).runPending({ householdId: 'h' });
       return ran[0];
     },
     cleanup() { deleteDir(home); },

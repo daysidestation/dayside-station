@@ -5,38 +5,36 @@ import {MemoryLaunchRepository} from './launch/MemoryLaunchRepository.mjs';
 import {Launch} from '../../domain/launch/Launch.mjs';
 const participant={key:'a',participant_id:'anon:p:a',identity:{kind:'anonymous',scope_id:'p',slot_id:'a'},display:{name:'Saved',avatar:null}};
 it('inspects without retention and rejects stale confirmation before admission',async()=>{
- let retained=0,writes=0; const consumer={id:'fake',version:1,targets:[{action:'display',kind:'content',source:'fake',capability:'display'}],describe:()=>({participantRequirement:'required',minParticipants:1,maxParticipants:10,selectorSupport:['all','explicit']}),prepareSetup:async()=>({schema:'participant-prepared-setup/v1',consumer:{id:'fake',version:1},setup:{schema:'setup/v1',data:{}},preview:{schema:'preview/v1',data:{}},artifacts:[],confirmation:'required'}),retainPrepared:async()=>{retained++},begin:async()=>{throw Error('not reached')}};
+ let retained=0; const repository=new MemoryLaunchRepository(); const consumer={id:'fake',version:1,targets:[{action:'display',kind:'content',source:'fake',capability:'display'}],describe:()=>({participantRequirement:'required',minParticipants:1,maxParticipants:10,selectorSupport:['all','explicit']}),prepareSetup:async()=>({schema:'participant-prepared-setup/v1',consumer:{id:'fake',version:1},setup:{schema:'setup/v1',data:{}},preview:{schema:'preview/v1',data:{}},artifacts:[],confirmation:'required'}),retainPrepared:async()=>{retained++},begin:async()=>{throw Error('not reached')}};
  const target={kind:'content',source:'fake',capabilities:{display:{participantConsumer:{id:'fake',version:1}}}};
  const registry=new ParticipantConsumerRegistry(); registry.register({consumer});
  const source={scope:{provider:'agenda',id:'p',revision:1},roster:[participant],selector:{schema:'participant-selector/v1',mode:'all'},target,action:'display',consumer:{id:'fake',version:1},settings:{},provenance:{}};
- const store={inspect:async(k,cb)=>cb([]),reserve:async(i,cb)=>{const x=await cb([]);writes++;return x}};
- const provider={id:'agenda',authorizeAccess:async()=>({store,scope_key:'scope'}),resolve:async()=>source};
- const service=new ParticipantLaunchService({registry,providers:[provider],resolveDirectTarget:async x=>x.target,logger:{info(){}}});
+ const provider={id:'agenda',authorizeAccess:async()=>({scope_key:'scope'}),resolve:async()=>source};
+ const service=new ParticipantLaunchService({registry,repository,providers:[provider],resolveDirectTarget:async x=>x.target,logger:{info(){}}});
  const ref={schema:'participant-launch-ref/v1',provider:'agenda',ref:'opaque'};
- const inspected=await service.inspect({ref,action:'display',viewer:{}}); expect(inspected).toMatchObject({ready:true,confirmation:'required'}); expect(retained).toBe(0);expect(writes).toBe(0);
+ const inspected=await service.inspect({ref,action:'display',viewer:{}}); expect(inspected).toMatchObject({ready:true,confirmation:'required'}); expect(retained).toBe(0);expect(await repository.all()).toEqual([]);
  await expect(service.begin({ref,action:'display',requestId:'r',intent:'new',viewer:{}})).rejects.toMatchObject({code:'setup_conflict'});
  await expect(service.begin({ref,action:'display',requestId:'r',intent:'new',expectedSetupHash:'wrong',viewer:{}})).rejects.toMatchObject({code:'setup_conflict'});
- expect(retained).toBe(0);expect(writes).toBe(0);
+ expect(retained).toBe(0);expect(await repository.all()).toEqual([]);
 });
 
 it('uses an authorized direct optional consumer without admitting a receipt when no default exists',async()=>{
- let writes=0,authorizations=0;
+ let authorizations=0; const repository=new MemoryLaunchRepository();
  const target={kind:'app',appId:'direct',participantConsumer:{id:'direct',version:1}};
- const store={reserve:async(_input,build)=>{const value=await build([]);if(value.kind!=='passthrough') writes++;return value;}};
  const consumer={id:'direct',version:1,targets:[{action:'open',kind:'app',appId:'direct'}],describe:()=>({participantRequirement:'optional',minParticipants:1,maxParticipants:10,selectorSupport:['all']}),prepareSetup:async()=>{throw Error('unexpected preparation')},begin:async()=>{throw Error('unexpected execution')}};
- const registry=new ParticipantConsumerRegistry(); registry.register({consumer,authorizeDirectAccess:async()=>{authorizations++;return {store,scope_key:'direct'};}});
- const service=new ParticipantLaunchService({registry,providers:[],resolveDirectTarget:async({target})=>target,logger:{info(){}}});
+ const registry=new ParticipantConsumerRegistry(); registry.register({consumer,authorizeDirectAccess:async()=>{authorizations++;return {scope_key:'direct'};}});
+ const service=new ParticipantLaunchService({registry,repository,providers:[],resolveDirectTarget:async({target})=>target,logger:{info(){}}});
  const result=await service.begin({target,action:'open',requestId:'r',intent:'new',viewer:{}});
- expect(result).toEqual({schema:'participant-launch-result/v1',kind:'passthrough',action:'open',target}); expect(writes).toBe(0);expect(authorizations).toBe(1);
+ expect(result).toEqual({schema:'participant-launch-result/v1',kind:'passthrough',action:'open',target}); expect(await repository.all()).toEqual([]);expect(authorizations).toBe(1);
 });
 
 /** A started launch seeded into a repository, as BeginLaunch leaves one (snapshot hashed, result attached). */
-async function seeded({id,scopeKey='scope',consumer,target,action='open',returnTo,provenance,at='2030-01-06T18:00:00Z',attempt=1,repository=new MemoryLaunchRepository()}) {
+async function seeded({id,scopeKey='scope',consumer,target,action='open',returnTo,provenance,at='2030-01-06T18:00:00Z',attempt=1,payloadDigest='p',repository=new MemoryLaunchRepository()}) {
  const {hashValue}=await import('./ParticipantSetupResolver.mjs');
  const base={schema:'participant-launch-snapshot/v1',launch_id:id,consumer,action,target,participant_context:null,prepared:{},setup_hash:'setup'};
  const snapshot={...base,snapshot_hash:hashValue(base)};
  const ready={schema:'participant-launch-result/v1',kind:'ready',launch_id:id,consumer,snapshot_hash:snapshot.snapshot_hash,participant_context:null,output:{schema:'old/v1',data:{}},runtime_ref:{provider:'runtime',id}};
- const launch=Launch.reserve({id,scopeKey,attempt,request:{token:`t-${id}`,digest:'d'},payloadDigest:'p',snapshot,provenance:provenance ?? (returnTo ? {return_to:returnTo} : null),executionKey:'key',now:new Date(at)});
+ const launch=Launch.reserve({id,scopeKey,attempt,request:{token:`t-${id}`,digest:'d'},payloadDigest,snapshot,provenance:provenance ?? (returnTo ? {return_to:returnTo} : null),executionKey:'key',now:new Date(at)});
  launch.start({result:ready,now:new Date(at)});
  await repository.save(launch);
  return {repository,snapshot,ready};
@@ -72,16 +70,15 @@ it('fails closed when the exact retained consumer version is unavailable',async(
 });
 
 it('does not admit when retention fails or changes the inspected setup',async()=>{
- let writes=0,mutate=false;
+ let mutate=false; const repository=new MemoryLaunchRepository();
  const target={kind:'app',appId:'x',participantConsumer:{id:'x',version:1}};
  const consumer={id:'x',version:1,targets:[{action:'open',kind:'app',appId:'x'}],describe:()=>({participantRequirement:'required',minParticipants:1,maxParticipants:5,selectorSupport:['all']}),prepareSetup:async()=>({schema:'participant-prepared-setup/v1',consumer:{id:'x',version:1},setup:{schema:'x/v1',data:{}},preview:{schema:'preview/v1',data:{}},artifacts:[],confirmation:'none'}),retainPrepared:async({prepared})=>{if(mutate)prepared.setup.data.changed=true;else throw Object.assign(Error('pin failed'),{code:'prepared_artifact_unavailable'});},begin:async()=>{throw Error('unexpected')}};
  const registry=new ParticipantConsumerRegistry();registry.register({consumer});
  const source={scope:{provider:'agenda',id:'p',revision:1},roster:[participant],selector:{schema:'participant-selector/v1',mode:'all'},target,action:'open',consumer:{id:'x',version:1},settings:{}};
- const store={reserve:async(_,build)=>{const result=await build([]);writes++;return result}};
- const service=new ParticipantLaunchService({registry,providers:[{id:'agenda',authorizeAccess:async()=>({store,scope_key:'scope'}),resolve:async()=>source}],resolveDirectTarget:async()=>target,logger:{info(){}}});
+ const service=new ParticipantLaunchService({registry,repository,providers:[{id:'agenda',authorizeAccess:async()=>({scope_key:'scope'}),resolve:async()=>source}],resolveDirectTarget:async()=>target,logger:{info(){}}});
  const input={ref:{schema:'participant-launch-ref/v1',provider:'agenda',ref:'x'},action:'open',requestId:'r',intent:'new',viewer:{}};
  await expect(service.begin(input)).rejects.toMatchObject({code:'prepared_artifact_unavailable'});mutate=true;
- await expect(service.begin(input)).rejects.toMatchObject({code:'prepared_artifact_unavailable'});expect(writes).toBe(0);
+ await expect(service.begin(input)).rejects.toMatchObject({code:'prepared_artifact_unavailable'});expect(await repository.all()).toEqual([]);
 });
 
 it('passes only receipts for the exact consumer version to resumable discovery',async()=>{
@@ -112,29 +109,31 @@ it('retains the declared returnTo of a contract-only non-Agenda provider for beg
 });
 
 it('rejects an unsafe provider returnTo before retention or admission',async()=>{
- let pins=0,writes=0,preparations=0;
+ let pins=0,preparations=0; const repository=new MemoryLaunchRepository();
  const target={kind:'app',appId:'fake',participantConsumer:{id:'fake',version:1}};
  const consumer={id:'fake',version:1,targets:[{action:'open',kind:'app',appId:'fake'}],describe:()=>({participantRequirement:'required',minParticipants:1,maxParticipants:5,selectorSupport:['all']}),prepareSetup:async()=>{preparations++;return {schema:'participant-prepared-setup/v1',consumer:{id:'fake',version:1},setup:{schema:'fake/v1',data:{}},preview:{schema:'preview/v1',data:{}},artifacts:[],confirmation:'none'};},retainPrepared:async()=>{pins++;},begin:async()=>{throw Error('unexpected');}};
  const registry=new ParticipantConsumerRegistry();registry.register({consumer});
- const store={reserve:async(_,build)=>{const result=await build([]);writes++;return result;}};
  const source={scope:{provider:'other',id:'p',revision:1},roster:[participant],selector:{schema:'participant-selector/v1',mode:'all'},target,action:'open',consumer:{id:'fake',version:1},settings:{},returnTo:{kind:'content',content_id:'https:evil'}};
- const service=new ParticipantLaunchService({registry,providers:[{id:'other',authorizeAccess:async()=>({store,scope_key:'scope'}),resolve:async()=>source}],resolveDirectTarget:async()=>target,logger:{info(){}}});
+ const service=new ParticipantLaunchService({registry,repository,providers:[{id:'other',authorizeAccess:async()=>({scope_key:'scope'}),resolve:async()=>source}],resolveDirectTarget:async()=>target,logger:{info(){}}});
  await expect(service.begin({ref:{schema:'participant-launch-ref/v1',provider:'other',ref:'opaque'},action:'open',requestId:'r',intent:'new',viewer:{}})).rejects.toMatchObject({code:'invalid_return_target'});
- expect(preparations).toBe(0);expect(pins).toBe(0);expect(writes).toBe(0);
+ expect(preparations).toBe(0);expect(pins).toBe(0);expect(await repository.all()).toEqual([]);
 });
 
 it('rejects an unsafe fresh returnTo before aliasing an existing pending launch',async()=>{
  const {ParticipantSetupResolver}=await import('./ParticipantSetupResolver.mjs');
- let writes=0,retentions=0;
+ let retentions=0;
  const target={kind:'app',appId:'fake',participantConsumer:{id:'fake',version:1}};
  const consumer={id:'fake',version:1,targets:[{action:'open',kind:'app',appId:'fake'}],describe:()=>({participantRequirement:'required',minParticipants:1,maxParticipants:5,selectorSupport:['all']}),prepareSetup:async()=>({schema:'participant-prepared-setup/v1',consumer:{id:'fake',version:1},setup:{schema:'fake/v1',data:{}},preview:{schema:'preview/v1',data:{}},artifacts:[],confirmation:'none'}),retainPrepared:async()=>{retentions++;},begin:async()=>{throw Error('unexpected')}};
  const registry=new ParticipantConsumerRegistry();registry.register({consumer});
  const source={scope:{provider:'other',id:'p',revision:1},roster:[participant],selector:{schema:'participant-selector/v1',mode:'all'},target,action:'open',consumer:{id:'fake',version:1},settings:{},returnTo:{kind:'content',content_id:'https:evil'}};
  const {setupHash}=await new ParticipantSetupResolver({registry}).resolve({resolvedSource:source,viewer:{}});
- const store={reserve:async(_,build)=>{const result=await build([{launch_id:'pending',consumer:{id:'fake',version:1},setup_hash:setupHash}]);writes++;return result;}};
- const service=new ParticipantLaunchService({registry,providers:[{id:'other',authorizeAccess:async()=>({store,scope_key:'scope'}),resolve:async()=>source}],resolveDirectTarget:async()=>target,logger:{info(){}}});
+ // A started launch of the same setup is already in the scope: the unsafe target is refused before it is shared.
+ const {hashValue}=await import('./ParticipantSetupResolver.mjs');
+ const {repository}=await seeded({id:'la_started',consumer:{id:'fake',version:1},target,payloadDigest:hashValue({consumer:{id:'fake',version:1},setup_hash:setupHash})});
+ const before=JSON.stringify((await repository.all()).map(launch=>launch.toRecord()));
+ const service=new ParticipantLaunchService({registry,repository,providers:[{id:'other',authorizeAccess:async()=>({scope_key:'scope'}),resolve:async()=>source}],resolveDirectTarget:async()=>target,logger:{info(){}}});
  await expect(service.begin({ref:{schema:'participant-launch-ref/v1',provider:'other',ref:'opaque'},action:'open',requestId:'new',intent:'open',viewer:{}})).rejects.toMatchObject({code:'invalid_return_target'});
- expect(writes).toBe(0);expect(retentions).toBe(0);
+ expect(JSON.stringify((await repository.all()).map(launch=>launch.toRecord()))).toBe(before);expect(retentions).toBe(0);
 });
 
 it('offers resumable choices newest first', async () => {
@@ -156,27 +155,26 @@ describe('plain rows (Phase 9): one launch path for every row', () => {
  const plainTarget={kind:'content',source:'hymns',id:'hymn:1'};
  const ref={schema:'participant-launch-ref/v1',provider:'agenda',ref:'opaque'};
  function setup({target=plainTarget,action='play',itemLaunched}={}) {
-  const writes=[],launched=[],warnings=[];
+  const repository=new MemoryLaunchRepository(),launched=[],warnings=[];
   const consumer={id:'fake',version:1,targets:[{action:'open',kind:'app',appId:'fake'}],describe:()=>({participantRequirement:'required',minParticipants:1,maxParticipants:5,selectorSupport:['all']}),prepareSetup:async()=>{throw Error('unexpected')},begin:async()=>{throw Error('unexpected')}};
   const registry=new ParticipantConsumerRegistry();registry.register({consumer});
-  const store={inspect:async(_k,build)=>build([]),reserve:async(_i,build)=>{const value=await build([]);if(value.kind!=='passthrough') writes.push(value);return value;}};
   const source={plain:true,action,target,returnTo:{kind:'content',content_id:'agenda:series-a/2030-01-06',item_uid:'row-a'}};
-  const provider={id:'agenda',authorizeAccess:async()=>({store,scope_key:'scope'}),resolve:async()=>source,itemLaunched:itemLaunched??(async(value)=>{launched.push(value);})};
-  const service=new ParticipantLaunchService({registry,providers:[provider],resolveDirectTarget:async x=>x.target,logger:{info(){},warn:(event,data)=>warnings.push({event,data})}});
-  return {service,writes,launched,warnings};
+  const provider={id:'agenda',authorizeAccess:async()=>({scope_key:'scope'}),resolve:async()=>source,itemLaunched:itemLaunched??(async(value)=>{launched.push(value);})};
+  const service=new ParticipantLaunchService({registry,repository,providers:[provider],resolveDirectTarget:async x=>x.target,logger:{info(){},warn:(event,data)=>warnings.push({event,data})}});
+  return {service,repository,launched,warnings};
  }
  const settle=()=>new Promise(resolve=>setTimeout(resolve,0));
 
  it('a plain row launches through BeginLaunch and plays the same target', async () => {
-  const {service,writes,launched}=setup();
+  const {service,repository,launched}=setup();
   const options=await service.inspect({ref,action:'play',viewer:{}});
   expect(options).toEqual({schema:'participant-launch-options/v1',consumer:null,ready:true,confirmation:'none',passthrough:true,choices:[]});
   const result=await service.begin({ref,action:'play',requestId:'r1',intent:'open',viewer:{}});
   expect(result).toEqual({schema:'participant-launch-result/v1',kind:'passthrough',action:'play',target:plainTarget});
   await settle();
-  // ItemLaunched reaches the source once; nothing is admitted to the store.
+  // ItemLaunched reaches the source once; nothing is admitted to the repository.
   expect(launched).toEqual(['opaque']);
-  expect(writes).toEqual([]);
+  expect(await repository.all()).toEqual([]);
  });
 
  it('a source cannot call a row plain when an item type takes participants for its target', async () => {
@@ -199,15 +197,15 @@ it('a participant launch tells its source ItemLaunched once, when it first comes
  const {hashValue}=await import('./ParticipantSetupResolver.mjs');
  const target={kind:'app',appId:'fake',participantConsumer:{id:'fake',version:1}};
  const consumer={id:'fake',version:1,targets:[{action:'open',kind:'app',appId:'fake'}],describe:()=>({participantRequirement:'required',minParticipants:1,maxParticipants:5,selectorSupport:['all']}),prepareSetup:async()=>({schema:'participant-prepared-setup/v1',consumer:{id:'fake',version:1},setup:{schema:'fake/v1',data:{}},preview:{schema:'preview/v1',data:{}},artifacts:[],confirmation:'none'}),begin:async({snapshot})=>({schema:'participant-launch-result/v1',kind:'ready',launch_id:snapshot.launch_id,consumer:snapshot.consumer,snapshot_hash:snapshot.snapshot_hash,participant_context:snapshot.participant_context,output:{schema:'fake/v1',data:{}}})};
- const registry=new ParticipantConsumerRegistry();registry.register({consumer});let saved;
- const store={reserve:async(_,build)=>{if(saved?.result) return {kind:'reserved',reused:true,snapshot:saved.snapshot,executionKey:'key',result:saved.result};const value=await build([]);const base={...value.snapshot,launch_id:'one'};saved={snapshot:{...base,snapshot_hash:hashValue(base)},provenance:value.provenance};return {kind:'reserved',snapshot:saved.snapshot,executionKey:'key'};},complete:async({result})=>{saved.result=result;return result;},readRetained:async()=>({snapshot:saved.snapshot,receipt:{launch_id:'one',snapshot_hash:saved.snapshot.snapshot_hash,result:saved.result}})};
+ const registry=new ParticipantConsumerRegistry();registry.register({consumer}); const repository=new MemoryLaunchRepository();
  const launched=[];
  const source={scope:{provider:'agenda',id:'p',revision:0},roster:[participant],selector:{schema:'participant-selector/v1',mode:'all'},target,action:'open',consumer:{id:'fake',version:1},settings:{}};
- const provider={id:'agenda',authorizeAccess:async()=>({store,scope_key:'scope'}),resolve:async()=>source,itemLaunched:async(ref)=>{launched.push(ref);}};
- const service=new ParticipantLaunchService({registry,providers:[provider],resolveDirectTarget:async()=>target,logger:{info(){}}});
+ const provider={id:'agenda',authorizeAccess:async()=>({scope_key:'scope'}),resolve:async()=>source,itemLaunched:async(ref)=>{launched.push(ref);}};
+ const service=new ParticipantLaunchService({registry,repository,providers:[provider],resolveDirectTarget:async()=>target,logger:{info(){}}});
  const ref={schema:'participant-launch-ref/v1',provider:'agenda',ref:'opaque'};
  expect((await service.begin({ref,action:'open',requestId:'r1',intent:'new',viewer:{}})).kind).toBe('ready');
  expect((await service.begin({ref,action:'open',requestId:'r1',intent:'new',viewer:{}})).kind).toBe('ready');
  await new Promise(resolve=>setTimeout(resolve,0));
  expect(launched).toEqual(['opaque']);
+ expect((await repository.all()).map(launch=>launch.state)).toEqual(['started']);
 });

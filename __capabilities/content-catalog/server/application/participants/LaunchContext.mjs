@@ -6,7 +6,7 @@
  *
  * The method names (`inspect`, `begin`, `resume`, `describe`, `complete`) are the HTTP routes'.
  */
-import { DEFAULT_LAUNCH_RETENTION_MIN_HOURS } from '../../domain/launch/launchPolicy.mjs';
+import { DEFAULT_LAUNCH_RETENTION_MIN_HOURS, HOUR_MS } from '../../domain/launch/launchPolicy.mjs';
 import { isLaunchRepository } from './LaunchPorts.mjs';
 import { LaunchSources } from './launch/LaunchSources.mjs';
 import { InspectLaunch } from './launch/InspectLaunch.mjs';
@@ -16,7 +16,6 @@ import { CompleteLaunch } from './launch/CompleteLaunch.mjs';
 import { ExpireLaunches } from './launch/ExpireLaunches.mjs';
 import { LaunchActivity } from './launch/LaunchActivity.mjs';
 
-const HOUR_MS = 60 * 60 * 1000;
 
 export class LaunchContext {
   constructor({

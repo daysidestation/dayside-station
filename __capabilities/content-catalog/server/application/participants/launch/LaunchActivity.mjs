@@ -11,7 +11,7 @@ export class LaunchActivity {
     Object.assign(this, { repository, clock });
   }
 
-  async hasStarted({ occurrenceKey }) {
+  async isBeingLaunched({ occurrenceKey }) {
     if (typeof occurrenceKey !== 'string' || !occurrenceKey) return false;
     const now = this.clock();
     return (await this.repository.withOccurrence(occurrenceKey)).some((launch) => launch.state === 'reserved' && !launch.isStale(now, RESERVATION_TTL_MS));

@@ -1,5 +1,6 @@
 import {SCREEN_APP_IDS} from '../../../../__capabilities/screen-host/portable/appIds.mjs';
-import {ItemTypeRegistry,LaunchContext,LAUNCH_EXPIRE_INTERVAL_MS,createParticipantLaunchesRouter} from '../../../../__capabilities/content-catalog/server/participant-launch.mjs';
+import {ItemTypeRegistry,LaunchContext,MemoryLaunchRepository,DEFAULT_LAUNCH_RETENTION_MIN_HOURS,HOUR_MS,createParticipantLaunchesRouter} from '../../../../__capabilities/content-catalog/server/participant-launch.mjs';
+import {RuntimeLaunchRepository} from '../../../../__capabilities/content-catalog/server/adapters/persistence/RuntimeLaunchRepository.mjs';
 import {EmbeddedListCodec} from '../../../../__capabilities/content-catalog/server/list-codec.mjs';
 import {ListMenuProjector} from '../../../../__capabilities/content-catalog/server/list-menu-projector.mjs';
 import {createListArtworkResolver} from '../../../../__capabilities/content-catalog/server/list-artwork.mjs';
@@ -10,6 +11,37 @@ import {createAdminAgendasRouter} from '../../../../__app_modules/household/agen
 import {createPartyGamesParticipantConsumer,createPartyGamesTargetResolver,createLegacyPeopleItemTypes} from '../../../../__app_modules/games/party-games/server/participants.mjs';
 import {createContentTargetResolver,createParticipantTargetResolver} from './targetResolver.mjs';
 import {NodeApplicationScheduler} from '../../1_adapters/scheduling/NodeApplicationScheduler.mjs';
+
+/** How often stale reservations are expired and launches past retention removed: a dead reservation holds a date's close at most this long past its TTL, for one directory read a run. */
+const LAUNCH_EXPIRE_INTERVAL_MS = 15 * 60 * 1000;
+/** Where launch records live when the household names no folder: under the machine's runtime cache (the container temp dir). */
+const DEFAULT_LAUNCH_RUNTIME_DIR = 'agenda-launches';
+const RELATIVE_DIR = /^[A-Za-z0-9][A-Za-z0-9_.-]*(?:\/[A-Za-z0-9][A-Za-z0-9_.-]*)*$/;
+
+/**
+ * The launch context's repository for this household (Phase 9, owner decision 9). Its root comes
+ * from config through the path resolver: the agenda config's `launch_runtime_dir` (a relative
+ * folder, default `agenda-launches`) under `configService.getRuntimeCachePath`, the machine-local
+ * temp space, so launch records are lost on redeploy by design. `launch_retention_min_hours` is
+ * the retention minimum (H10). A config service with no runtime cache path (a test double) keeps
+ * launches in memory and says so. Returns `{repository, root, retentionMinimumMs}`.
+ */
+export function createLaunchRepository({configService, householdId = configService.getDefaultHouseholdId(), logger = console}) {
+  const settings = configService.getHouseholdAppConfig?.(householdId, 'agenda') ?? {};
+  const hours = Number(settings.launch_retention_min_hours);
+  const retentionMinimumMs = (Number.isFinite(hours) && hours >= 0 ? hours : DEFAULT_LAUNCH_RETENTION_MIN_HOURS) * HOUR_MS;
+  let folder = settings.launch_runtime_dir ?? DEFAULT_LAUNCH_RUNTIME_DIR;
+  if (typeof folder !== 'string' || !RELATIVE_DIR.test(folder) || folder.split('/').includes('..')) {
+    logger.warn?.('agenda.launch.runtime_dir_refused', {value: typeof folder === 'string' ? folder.slice(0, 64) : typeof folder, reason: 'must be a relative folder'});
+    folder = DEFAULT_LAUNCH_RUNTIME_DIR;
+  }
+  if (typeof configService.getRuntimeCachePath !== 'function') {
+    logger.warn?.('agenda.launch.runtime_dir_unavailable', {reason: 'no runtime cache path; launches are kept in memory'});
+    return {repository: new MemoryLaunchRepository(), root: null, retentionMinimumMs};
+  }
+  const root = configService.getRuntimeCachePath(folder, householdId);
+  return {repository: new RuntimeLaunchRepository({root, logger}), root, retentionMinimumMs};
+}
 
 export function installParticipantRuntime({
  enabled, configService, peopleDirectory, contentRegistry, contentServices, gaming, logger, clock, ownership,
@@ -39,16 +71,17 @@ export function installParticipantRuntime({
  const programJobs=configService.getHouseholdAppConfig?.(householdId,'agenda')?.program_jobs === true;
  const playability=createContentPlayability({registry:contentRegistry});
  const listProjector=new ListMenuProjector({registry:contentRegistry,artworkForUid:uid=>artwork({item:{uid}})});
+ const launches=createLaunchRepository({configService,householdId,logger});
  const agenda=createAgendaRuntime({
   configService, peopleDirectory, listCodec:EmbeddedListCodec, listProjector, consumerRegistry:registry,
   gaming:{resolveTarget,resolveItemImage:artwork,resourceAliases},
-  logger, clock, ownership, sequenceSource, scheduler, programJobs, playability, dataRoot,
+  logger, clock, ownership, sequenceSource, scheduler, programJobs, playability, dataRoot, launches:launches.repository,
   // Housekeeping moves people out of Party Games definitions; only Party Games knows their shape.
   housekeepingItemTypes:createLegacyPeopleItemTypes(),
  });
  contentRegistry.register(agenda.contentAdapter);
- // The launch context (Phase 9): its launches live in the agenda-configured runtime repository.
- const service=new LaunchContext({registry,providers:[agenda.contextProvider],resolveDirectTarget,logger,repository:agenda.launchRepository,retentionMinimumMs:agenda.launchRetentionMinimumMs,...(clock ? {clock} : {})});
+ // The launch context (Phase 9): its launches live in the runtime repository placed above.
+ const service=new LaunchContext({registry,providers:[agenda.contextProvider],resolveDirectTarget,logger,repository:launches.repository,retentionMinimumMs:launches.retentionMinimumMs,...(clock ? {clock} : {})});
  // Stale reservations expire and launches past retention go, where the background jobs run.
  if (programJobs && scheduler) {
   const expire=()=>service.expire().catch(error=>logger.warn?.('participant.launch.expire_failed',{code:error?.code ?? null,message:error?.message}));
