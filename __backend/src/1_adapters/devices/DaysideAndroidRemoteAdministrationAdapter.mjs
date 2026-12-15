@@ -3,6 +3,8 @@ import { DaysideAndroidRestClient } from './DaysideAndroidRestClient.mjs';
 import { DeviceRemoteGatewayError } from './DeviceRemoteGatewayError.mjs';
 
 export const DAYSIDE_ANDROID_PROVIDER = 'dayside-android';
+/** The application id prefix of the app before the Dayside rename. */
+const PRE_RENAME_PACKAGE_PREFIX = 'dev.daylightstation.';
 
 const DEFAULT_PORT = 8780;
 /** A page load answers only after the page finishes, up to the device's own 20s. */
@@ -144,6 +146,11 @@ export class DaysideAndroidRemoteAdministrationAdapter extends IDeviceRemoteAdmi
       target.client.get('/home'),
       target.client.get('/capabilities'),
     ]);
+    // A device still on the app from before the rename answers only because the client
+    // also sends the old token header. Said on every read so its reinstall is not forgotten.
+    if (typeof core.data?.package === 'string' && core.data.package.startsWith(PRE_RENAME_PACKAGE_PREFIX)) {
+      this.#logger.warn?.('daysideandroid.pre-rename-app', { deviceId, package: core.data.package });
+    }
     const homeData = home.ok && typeof home.data?.state === 'string' ? home.data : null;
     const kioskData = kiosk.ok || !homeData ? this.#data(kiosk) : {};
     const coreData = core.ok ? core.data : {};

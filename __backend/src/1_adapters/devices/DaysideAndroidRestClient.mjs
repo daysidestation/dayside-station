@@ -44,7 +44,7 @@ const TOKEN_HEADER = 'X-Dayside-Token';
 // rename gave the app a new package, which cannot update the old one in place, so a
 // device the new package has not been installed on yet (one with no device owner)
 // still runs the old app. Both go to the same device over the same connection.
-// Remove once no device's console status reports the pre-rename package.
+// Remove once no device's console status logs `daysideandroid.pre-rename-app`.
 const LEGACY_TOKEN_HEADER = 'X-Daylight-Token';
 // The device's control server is a small embedded HTTP server that closes a
 // connection soon after it answers. Node 19+ pools keep-alive sockets by

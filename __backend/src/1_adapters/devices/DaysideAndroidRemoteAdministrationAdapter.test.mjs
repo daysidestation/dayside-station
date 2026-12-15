@@ -461,6 +461,18 @@ describe('DaysideAndroidRemoteAdministrationAdapter', () => {
       'GET /debug/info': json({ device: 'gta4lwifi', model: 'SM-T590', sdkInt: 29 }),
     };
 
+    it('warns when the device still runs the app from before the rename', async () => {
+      const { adapter, logger } = build({ ...table, 'GET /status': json({ package: 'dev.daylightstation.daylight.shield', payloadVersion: '1.4.0' }) });
+      await adapter.readStatus('tablet');
+      expect(logger.warn).toHaveBeenCalledWith('daysideandroid.pre-rename-app', { deviceId: 'tablet', package: 'dev.daylightstation.daylight.shield' });
+    });
+
+    it('does not warn for the renamed app', async () => {
+      const { adapter, logger } = build({ ...table, 'GET /status': json({ package: 'dev.daysidestation.dayside.shield' }) });
+      await adapter.readStatus('tablet');
+      expect(logger.warn).not.toHaveBeenCalledWith('daysideandroid.pre-rename-app', expect.anything());
+    });
+
     it('summarises the device under the names the admin console reads', async () => {
       const { adapter } = build(table);
 
