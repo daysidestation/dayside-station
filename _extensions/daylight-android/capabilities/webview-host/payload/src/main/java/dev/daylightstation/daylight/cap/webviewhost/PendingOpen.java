@@ -33,18 +33,23 @@ final class PendingOpen {
 
     /**
      * The page a relaunched kiosk comes back to, in place of the start page. Not a link:
-     * it has no expiry and waits for the next attach, however late. A link or load
-     * waiting in the other slot still comes first. Null clears it.
+     * it outlives a link's minute and waits for the next attach, up to ten minutes. A
+     * link or load waiting in the other slot still comes first.
      */
     private String restore;
+    private long restoreSetAt;
+    /** A restore page older than this is stale: the window it was for has long gone. */
+    static final long RESTORE_KEEP_MS = 10 * 60_000L;
 
-    synchronized void setRestore(String url) { restore = url; }
+    synchronized void setRestore(String url, long nowMs) { restore = url; restoreSetAt = nowMs; }
 
-    /** The restore page, once: the attach that reads it consumes it. */
-    synchronized String takeRestore() {
+    synchronized void clearRestore() { restore = null; }
+
+    /** The restore page, once: the attach that reads it consumes it. Null when none or stale. */
+    synchronized String takeRestore(long nowMs) {
         String r = restore;
         restore = null;
-        return r;
+        return r != null && nowMs - restoreSetAt <= RESTORE_KEEP_MS ? r : null;
     }
 
     /** Consume the complete launch together, including where it came from. */

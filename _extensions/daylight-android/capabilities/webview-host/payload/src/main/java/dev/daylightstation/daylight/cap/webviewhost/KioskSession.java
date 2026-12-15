@@ -225,7 +225,28 @@ final class KioskSession implements KioskController, KioskSurface, dev.daylights
      */
     void restoreOnNextAttach(String url) {
         if (url == null || url.isEmpty()) return;
-        pendingOpen.setRestore(url);
+        pendingOpen.setRestore(url, System.currentTimeMillis());
+    }
+
+    /**
+     * Forget the restore page. Posted to the main thread, so an attach already queued
+     * there by the same Activity's arrival reads it first.
+     */
+    void clearRestore() { ui.post(pendingOpen::clearRestore); }
+
+    /** The keyguard is showing; null when it cannot be read. */
+    Boolean keyguardShowing() {
+        Context c = app;
+        try {
+            android.app.KeyguardManager km = c == null ? null : (android.app.KeyguardManager) c.getSystemService(Context.KEYGUARD_SERVICE);
+            return km == null ? null : km.isKeyguardLocked();
+        } catch (Throwable t) { return null; }
+    }
+
+    /** The display is on; null when it cannot be read. */
+    Boolean displayOn() {
+        Context c = app;
+        try { return c == null ? null : DeviceFacts.screenOn(c); } catch (Throwable t) { return null; }
     }
 
     /** When the kiosk Activity was last resumed (0: never in this payload). */
@@ -290,7 +311,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daylights
         shortcutLaunch = null;
         // A relaunched window comes back to the page it was on; a link or load waiting
         // for this window still comes first. Either way this attach consumes the restore.
-        String restore = pendingOpen.takeRestore();
+        String restore = pendingOpen.takeRestore(System.currentTimeMillis());
         if (!openPendingLink(false)) {
             trust.loadedByApp();
             String start = startUrl();

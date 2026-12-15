@@ -19,11 +19,10 @@ final class KioskRelaunchWatchdog {
         boolean isKiosk();
         /** The session itself closed the window (Back, idle close): not a loss. */
         boolean closedOnPurpose();
-        /**
-         * Another app is known to be in front (a game the kiosk allows). The kiosk is not
-         * started over it; when it leaves, HOME (the kiosk) comes back by itself.
-         */
-        boolean otherAppInFront();
+        /** Why a due relaunch is held back right now (see KioskRelaunchPolicy.hold), or null. */
+        KioskRelaunchPolicy.Hold hold(long absentSinceMs);
+        /** Forget the page a relaunch was to restore. */
+        void clearRestore();
         /** The page to come back to, read when the window is lost. Null: the start page. */
         String restoreUrl();
         /**
@@ -51,6 +50,7 @@ final class KioskRelaunchWatchdog {
     private String url;
     private Cancellable pending;
     private boolean gaveUpSaid;
+    private boolean heldSaid;
 
     KioskRelaunchWatchdog(Ops ops, Scheduler scheduler, LongSupplier clock) {
         this.ops = ops;
@@ -98,8 +98,13 @@ final class KioskRelaunchWatchdog {
                 if (d.waitMs >= 0) schedule(d.waitMs);
                 return;
             }
-            if (ops.otherAppInFront()) {
-                schedule(KioskRelaunchPolicy.MIN_GAP_MS);
+            KioskRelaunchPolicy.Hold hold = ops.hold(absentSince);
+            if (hold != null) {
+                schedule(hold.waitMs);
+                if (!heldSaid) {
+                    heldSaid = true;
+                    ops.log("kiosk.activity.relaunch-held", "info", data("reason", hold.reason, "absentMs", now - absentSince));
+                }
                 return;
             }
             absentMs = now - absentSince;
@@ -146,6 +151,8 @@ final class KioskRelaunchWatchdog {
         lastAttempt = 0;
         url = null;
         gaveUpSaid = false;
+        heldSaid = false;
+        ops.clearRestore();
     }
 
     /** Key, value, key, value. Never the page address: the log store is read by people. */

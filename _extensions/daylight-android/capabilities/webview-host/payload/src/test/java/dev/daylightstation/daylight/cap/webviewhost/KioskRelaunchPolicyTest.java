@@ -76,20 +76,41 @@ public class KioskRelaunchPolicyTest {
         assertNull("no start URL: nothing to restore", KioskRelaunchPolicy.restoreUrl("https://kiosk.example/a", ""));
     }
 
-    @Test public void anotherAppKnownInFrontDefers() {
-        assertTrue(KioskRelaunchPolicy.deferForApp("org.example.game", "own.pkg", null, 0, 0, T0));
-        assertFalse(KioskRelaunchPolicy.deferForApp("own.pkg", "own.pkg", null, 0, 0, T0));
+    private static KioskRelaunchPolicy.Hold hold(String front, String launched, long launchAt, long resumedAt,
+                                                 Boolean screenOn, Boolean keyguard, long absentSince, long now) {
+        return KioskRelaunchPolicy.hold(front, "own.pkg", launched, launchAt, resumedAt, screenOn, keyguard, absentSince, now);
     }
 
-    @Test public void anUnknownFrontRightAfterTheKioskLaunchedAGameDefers() {
+    @Test public void anotherAppKnownInFrontHoldsWhateverTheDisplayAndForAsLongAsItIsThere() {
+        KioskRelaunchPolicy.Hold h = hold("org.example.game", null, 0, 0, false, true, T0, T0 + 86_400_000L);
+        assertNotNull(h);
+        assertTrue(h.reason, h.reason.contains("org.example.game"));
+        assertEquals(KioskRelaunchPolicy.MIN_GAP_MS, h.waitMs);
+        assertNull("our own package in front is not a hold", hold("own.pkg", null, 0, 0, true, false, T0, T0 + 10_000));
+    }
+
+    @Test public void anUnknownFrontAfterALaunchHoldsOnlyOnALitUnlockedDisplayForFiveMinutes() {
         long launched = T0 - 60_000, resumedBefore = T0 - 120_000;
-        assertTrue("a game it launched may be what is in front",
-                KioskRelaunchPolicy.deferForApp(null, "own.pkg", "org.example.game", launched, resumedBefore, T0));
-        assertFalse("the kiosk was back in front after that launch: the game is over",
-                KioskRelaunchPolicy.deferForApp(null, "own.pkg", "org.example.game", launched, launched + 5_000, T0));
-        assertFalse("a launch long ago says nothing about now",
-                KioskRelaunchPolicy.deferForApp(null, "own.pkg", "org.example.game", T0 - KioskRelaunchPolicy.LAUNCH_HOLD_MS - 1, 0, T0));
-        assertFalse("nothing launched: unknown is the dark display or the keyguard",
-                KioskRelaunchPolicy.deferForApp(null, "own.pkg", null, 0, 0, T0));
+        KioskRelaunchPolicy.Hold h = hold(null, "org.example.game", launched, resumedBefore, true, false, T0, T0 + 10_000);
+        assertNotNull("lit and unlocked: the app it launched may be what is in front", h);
+        assertEquals(KioskRelaunchPolicy.MIN_GAP_MS, h.waitMs);
+        KioskRelaunchPolicy.Hold late = hold(null, "org.example.game", launched, resumedBefore, true, false, T0, T0 + 280_000);
+        assertEquals("the last wait ends at the five minutes", 20_000, late.waitMs);
+        assertNull("five minutes from the loss, not from the launch",
+                hold(null, "org.example.game", launched, resumedBefore, true, false, T0, T0 + KioskRelaunchPolicy.UNKNOWN_FRONT_HOLD_MS));
+    }
+
+    @Test public void aDarkDisplayOrTheKeyguardNeverHolds() {
+        long launched = T0 - 60_000;
+        assertNull(hold(null, "org.example.game", launched, 0, false, false, T0, T0 + 10_000));
+        assertNull(hold(null, "org.example.game", launched, 0, true, true, T0, T0 + 10_000));
+        assertNull("not knowing the display is not a reason to wait", hold(null, "org.example.game", launched, 0, null, false, T0, T0 + 10_000));
+        assertNull(hold(null, "org.example.game", launched, 0, true, null, T0, T0 + 10_000));
+    }
+
+    @Test public void anUnknownFrontWithNoLaunchSinceTheKioskWasInFrontNeverHolds() {
+        assertNull(hold(null, null, 0, 0, true, false, T0, T0 + 10_000));
+        assertNull("the kiosk was back in front after that launch",
+                hold(null, "org.example.game", T0 - 60_000, T0 - 5_000, true, false, T0, T0 + 10_000));
     }
 }

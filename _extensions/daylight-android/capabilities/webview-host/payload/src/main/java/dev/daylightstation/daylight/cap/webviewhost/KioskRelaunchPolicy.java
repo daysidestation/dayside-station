@@ -17,8 +17,15 @@ final class KioskRelaunchPolicy {
     /** The gap once {@link #GIVE_UP_AFTER} relaunches in a row have not brought it back. */
     static final long BACKOFF_MAX_MS = 300_000;
     static final int GIVE_UP_AFTER = 5;
-    /** How long after the kiosk launched an app an unknown front is taken to be that app. */
-    static final long LAUNCH_HOLD_MS = 2 * 60 * 60_000L;
+    /** The longest an unknown front holds a relaunch, counted from the loss. */
+    static final long UNKNOWN_FRONT_HOLD_MS = 5 * 60_000L;
+
+    /** Why a relaunch is held back, and when to look again. */
+    static final class Hold {
+        final String reason;
+        final long waitMs;
+        Hold(String reason, long waitMs) { this.reason = reason; this.waitMs = waitMs; }
+    }
 
     static final class Decision {
         final boolean relaunch;
@@ -61,14 +68,23 @@ final class KioskRelaunchPolicy {
     }
 
     /**
-     * Hold the relaunch: another app is known to be in front (a game the kiosk allows),
-     * or the front is unknown and the kiosk launched an app after it was last in front.
-     * Unknown with nothing launched is the dark display or the keyguard: not held.
+     * Should a relaunch that is due be held back? Another app known to be in front (a
+     * game the kiosk allows) holds it for as long as it is there. An unknown front holds
+     * it only after the kiosk launched an app it has not been back in front since, only
+     * on a display that is known to be on with no keyguard, and at most five minutes from
+     * the loss. A dark display, the keyguard, or not knowing either never holds: that is
+     * the state a gone kiosk must come back from. Null: not held.
      */
-    static boolean deferForApp(String front, String ownPackage, String lastLaunched, long lastLaunchAtMs,
-                               long lastResumedAtMs, long nowMs) {
-        if (front != null) return !front.equals(ownPackage);
-        return lastLaunched != null && lastLaunchAtMs > lastResumedAtMs && nowMs - lastLaunchAtMs <= LAUNCH_HOLD_MS;
+    static Hold hold(String front, String ownPackage, String lastLaunched, long lastLaunchAtMs, long lastResumedAtMs,
+                     Boolean screenOn, Boolean keyguardShowing, long absentSinceMs, long nowMs) {
+        if (front != null) {
+            return front.equals(ownPackage) ? null : new Hold("another app in front: " + front, MIN_GAP_MS);
+        }
+        if (!Boolean.TRUE.equals(screenOn) || !Boolean.FALSE.equals(keyguardShowing)) return null;
+        if (lastLaunched == null || lastLaunchAtMs <= lastResumedAtMs) return null;
+        long left = UNKNOWN_FRONT_HOLD_MS - (nowMs - absentSinceMs);
+        if (left <= 0) return null;
+        return new Hold("front unknown after launching " + lastLaunched, Math.min(MIN_GAP_MS, left));
     }
 
     /** True exactly once: when the relaunches in a row reach the give-up count. */

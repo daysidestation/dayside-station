@@ -312,13 +312,16 @@ public final class WebViewHostCapability implements Capability {
         final KioskRelaunchWatchdog dog = new KioskRelaunchWatchdog(new KioskRelaunchWatchdog.Ops() {
             @Override public boolean isKiosk() { return WebViewHostCapability.this.isKiosk(); }
             @Override public boolean closedOnPurpose() { return session.closedOnPurpose(); }
-            @Override public boolean otherAppInFront() {
+            @Override public KioskRelaunchPolicy.Hold hold(long absentSinceMs) {
                 LockdownControl lockdown = core.services().find(LockdownControl.class);
+                ScreenControl screen = core.services().find(ScreenControl.class);
                 Context c = context;
-                return KioskRelaunchPolicy.deferForApp(lockdown == null ? null : lockdown.front(),
+                Boolean on = screen != null ? Boolean.valueOf(screen.isOn()) : session.displayOn();
+                return KioskRelaunchPolicy.hold(lockdown == null ? null : lockdown.front(),
                         c == null ? null : c.getPackageName(), session.lastLaunched(), session.lastLaunchAt(),
-                        session.lastResumedAt(), System.currentTimeMillis());
+                        session.lastResumedAt(), on, session.keyguardShowing(), absentSinceMs, System.currentTimeMillis());
             }
+            @Override public void clearRestore() { session.clearRestore(); }
             @Override public String restoreUrl() { return session.restoreUrl(); }
             @Override public String relaunch(String url) { return relaunchKiosk(url, RELAUNCH_CONFIRM_MS); }
             @Override public void log(String msg, String level, JSONObject data) {

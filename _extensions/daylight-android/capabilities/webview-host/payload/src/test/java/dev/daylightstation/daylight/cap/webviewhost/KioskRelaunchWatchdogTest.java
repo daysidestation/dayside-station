@@ -17,7 +17,12 @@ public class KioskRelaunchWatchdogTest {
     private final List<String> relaunched = new ArrayList<>();
     private final List<String> logs = new ArrayList<>();
     private final List<JSONObject> logData = new ArrayList<>();
-    private boolean kiosk = true, closedOnPurpose, present, otherApp;
+    private boolean kiosk = true, closedOnPurpose, present;
+    private int restoresCleared;
+    // What the device says, for the real hold policy.
+    private String front, launched;
+    private long launchedAt, resumedAt;
+    private Boolean screenOn = true, keyguard = false;
     private String url = "https://kiosk.example/piano/playalong";
     private String how = "test";
     private KioskRelaunchWatchdog dog;
@@ -26,7 +31,10 @@ public class KioskRelaunchWatchdogTest {
         KioskRelaunchWatchdog.Ops ops = new KioskRelaunchWatchdog.Ops() {
             @Override public boolean isKiosk() { return kiosk; }
             @Override public boolean closedOnPurpose() { return closedOnPurpose; }
-            @Override public boolean otherAppInFront() { return otherApp; }
+            @Override public KioskRelaunchPolicy.Hold hold(long absentSinceMs) {
+                return KioskRelaunchPolicy.hold(front, "own.pkg", launched, launchedAt, resumedAt, screenOn, keyguard, absentSinceMs, now);
+            }
+            @Override public void clearRestore() { restoresCleared++; }
             @Override public String restoreUrl() { return url; }
             @Override public String relaunch(String u) { relaunched.add(u); return how; }
             @Override public void log(String msg, String level, JSONObject data) { logs.add(msg + ":" + level); logData.add(data); }
@@ -165,17 +173,54 @@ public class KioskRelaunchWatchdogTest {
         assertFalse("the page address stays out of the log store", relaunchLine.has("url"));
     }
 
-    @Test public void anotherAppInFrontIsNeverCoveredAndTheLookComesBackLater() {
+    @Test public void anotherAppInFrontIsNeverCoveredAndTheHoldIsSaidOnce() throws Exception {
         // A game in front of a stopped kiosk, and Android reclaims the kiosk: the game stays.
-        otherApp = true;
+        front = "org.example.game";
         lost();
+        runNext();
         runNext();
         assertTrue(relaunched.isEmpty());
         assertEquals(Long.valueOf(KioskRelaunchPolicy.MIN_GAP_MS), delays.get(delays.size() - 1));
-        otherApp = false;
+        List<String> held = new ArrayList<>();
+        for (int i = 0; i < logs.size(); i++) if (logs.get(i).startsWith("kiosk.activity.relaunch-held")) held.add(logData.get(i).getString("reason"));
+        assertEquals("once per loss", 1, held.size());
+        assertTrue(held.get(0), held.get(0).contains("org.example.game"));
+        front = null;
         runNext();
         assertEquals("relaunched once nothing else is in front", 1, relaunched.size());
-        JSONObject relaunchLine = logData.get(logData.size() - 1);
-        assertEquals("the first real attempt", 1, relaunchLine.optInt("attempt"));
+        assertEquals("the first real attempt", 1, logData.get(logData.size() - 1).optInt("attempt"));
+    }
+
+    @Test public void appLaunchedThenTheDisplayGoesDarkRelaunchesAfterTheGrace() {
+        launched = "org.example.game";
+        launchedAt = now - 60_000;
+        resumedAt = now - 120_000;
+        screenOn = false;               // the app exited, or the display went dark
+        lost();
+        runNext();
+        assertEquals("a dark display holds nothing: this was the incident", 1, relaunched.size());
+        assertEquals(Long.valueOf(KioskRelaunchPolicy.GRACE_MS), delays.get(0));
+    }
+
+    @Test public void appLaunchedAndTheDisplayStaysOnRelaunchesAtFiveMinutes() {
+        launched = "org.example.game";
+        launchedAt = now - 60_000;
+        resumedAt = now - 120_000;
+        long lostAt = now;
+        lost();
+        while (relaunched.isEmpty()) runNext();
+        assertEquals(KioskRelaunchPolicy.UNKNOWN_FRONT_HOLD_MS, now - lostAt);
+        assertEquals(1, logs.stream().filter(l -> l.startsWith("kiosk.activity.relaunch-held")).count());
+    }
+
+    @Test public void aResetClearsTheRestoreAndTheHeldNote() {
+        front = "org.example.game";
+        lost();
+        runNext();
+        back();
+        assertEquals(1, restoresCleared);
+        lost();
+        runNext();
+        assertEquals("a new loss says its hold again", 2, logs.stream().filter(l -> l.startsWith("kiosk.activity.relaunch-held")).count());
     }
 }

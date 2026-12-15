@@ -165,14 +165,17 @@ kiosk (`webview.launchOnBoot`, or lockdown locked) the app starts it again once 
 has been gone 5 s, the time a configuration change takes to re-create it by itself.
 It opens the page it was on when that page is on the start URL's origin, else the
 start page, unless a link or load asked for meanwhile is waiting; the page is kept
-for the next window however late it attaches. Web storage and the cache are never
-cleared. Relaunches are at most one per 30 s, and every 5 min after five in a row.
+for the next window up to 10 min, and forgotten once a window is back. Web storage
+and the cache are never cleared. Relaunches are at most one per 30 s, and every 5 min after five in a row.
 While the device is not a kiosk at that moment (a timed unlock is open) it looks
 again every 30 s, so a lock that comes back with the window still gone is repaired.
 Nothing is started while lockdown sees another app in front (a game the kiosk
-allows), or while the front is unknown within two hours of the kiosk launching an
-app it has not been back in front since, or after the kiosk closed its own window
-(Back, idle close).
+allows), for as long as it is there. An unknown front holds the relaunch only after
+the kiosk launched an app it has not been back in front since, only while the
+display is on with no keyguard, and at most 5 min from the loss; a dark display or
+the keyguard never holds it. A held relaunch logs `kiosk.activity.relaunch-held`
+(`{reason, absentMs}`) once per loss. Nothing is started after the kiosk closed its
+own window (Back, idle close).
 A kiosk stopped behind another app is never touched. The display is not consulted:
 the page must exist before the next wake. Log store lines: `kiosk.activity.lost`
 (warn, `{absentMs}`, once per loss), `kiosk.activity.relaunched` (`{attempt, how,
