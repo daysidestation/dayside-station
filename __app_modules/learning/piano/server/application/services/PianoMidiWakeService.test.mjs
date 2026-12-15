@@ -84,8 +84,9 @@ test('resumeWake clears the off override and relays a cleared deadline to the de
 
 // ── a kiosk window that is gone: escalate instead of waking a dark screen forever ──
 
-const MISSING = { ready: false, reason: 'no kiosk activity', screenOn: false };
-const READY = { ready: true, screenOn: true };
+const MISSING = { ready: false, kioskWindow: 'missing', screenOn: false };
+const READY = { ready: true, kioskWindow: 'present', screenOn: true };
+const UNKNOWN = { ready: false, kioskWindow: 'unknown' };
 
 /** A tablet whose kiosk status is scripted, one answer per read (the last repeats). */
 function makeKioskService(statuses) {
@@ -161,8 +162,21 @@ test('a status read that fails is unknown, never missing', async () => {
   assert.equal(k.calls.filter((c) => c === 'screen true').length, 3);
 });
 
+test('missing, unknown, missing is not two in a row', async () => {
+  const k = makeKioskService([MISSING, UNKNOWN, MISSING, UNKNOWN]);
+  for (let t = 0; t < 4; t++) { await k.note(); k.advance(9_000); }
+  assert.equal(k.events('piano-midi-wake.kiosk-missing').length, 0);
+  assert.equal(k.calls.filter((c) => c === 'foreground').length, 0);
+});
+
+test('only the adapter\'s kioskWindow flag is read, never the device\'s words', async () => {
+  const k = makeKioskService([{ ready: false, reason: 'no kiosk activity' }]);
+  for (let t = 0; t < 3; t++) { await k.note(); k.advance(9_000); }
+  assert.equal(k.events('piano-midi-wake.kiosk-missing').length, 0);
+});
+
 test('a page that is not ready for another reason is not a missing window', async () => {
-  const k = makeKioskService([{ ready: false, reason: 'loading' }]);
+  const k = makeKioskService([{ ready: false, kioskWindow: 'present' }]);
   for (let t = 0; t < 3; t++) { await k.note(); k.advance(9_000); }
   assert.equal(k.events('piano-midi-wake.kiosk-missing').length, 0);
 });

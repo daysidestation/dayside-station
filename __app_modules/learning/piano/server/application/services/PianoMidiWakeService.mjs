@@ -27,8 +27,6 @@
  */
 
 const DEFAULT_COOLDOWN_MS = 8000;
-/** The app's reason when no kiosk window exists (Readiness.notReadyReason). */
-const NO_KIOSK_WINDOW = 'no kiosk activity';
 /** Reads in a row that must say "no window" before it counts: a window can be mid-restart. */
 const MISSING_AFTER_READS = 2;
 /** How long screen pokes stop once the window is reported missing and asked back. */
@@ -176,9 +174,10 @@ export class PianoMidiWakeService {
     let verdict = 'unknown';
     if (typeof device.getStatus === 'function') {
       try {
-        const status = await device.getStatus();
-        if (status?.ready === true) verdict = 'ready';
-        else if (status?.ready === false && status?.reason === NO_KIOSK_WINDOW) verdict = 'missing';
+        // The content adapter's normalised kioskWindow: 'present' | 'missing' | 'unknown'.
+        const window = (await device.getStatus())?.kioskWindow;
+        if (window === 'present') verdict = 'ready';
+        else if (window === 'missing') verdict = 'missing';
       } catch { /* unknown */ }
     }
     if (verdict === 'ready') {
@@ -190,6 +189,9 @@ export class PianoMidiWakeService {
       this.#missingReads = 0;
       this.#missingSince = null;
       this.#missingHoldUntil = 0;
+    } else if (verdict === 'unknown' && this.#missingSince === null) {
+      // Not knowing breaks the run: missing, unknown, missing is not two in a row.
+      this.#missingReads = 0;
     } else if (verdict === 'missing' && this.#missingSince === null) {
       this.#missingReads += 1;
       if (this.#missingReads >= MISSING_AFTER_READS) {

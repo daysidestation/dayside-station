@@ -989,8 +989,9 @@ The line before the loss, `kiosk.lifecycle` with `event:"destroyed"`, carries th
 cause candidates: `finishing`, `changingConfig`, `ramFreeMb`, and any `trim` lines
 just before it.
 
-**The backend backs it up.** When the MIDI wake reads `no kiosk activity` on two
-wakes in a row it logs `piano-midi-wake.kiosk-missing` (warn, once per episode),
+**The backend backs it up.** When the MIDI wake reads the kiosk window as missing
+(the adapter's `kioskWindow`) on two wakes in a row (an unknown read in between
+starts the count again) it logs `piano-midi-wake.kiosk-missing` (warn, once per episode),
 asks the console's foreground action once (`piano-midi-wake.kiosk-foreground`),
 and stops poking the screen for 60 s; it asks again if the window is still gone
 after that. `piano-midi-wake.kiosk-recovered` ends the episode. A status read that

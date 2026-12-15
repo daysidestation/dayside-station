@@ -571,6 +571,7 @@ describe('DaylightAndroidContentAdapter', () => {
         provider: 'daylight-android',
         currentUrl: 'https://daylight.test/piano',
         screenOn: true,
+        kioskWindow: 'present',
         appVersion: '2.1.0',
       });
     });
@@ -612,9 +613,32 @@ describe('DaylightAndroidContentAdapter', () => {
       await expect(adapter.getStatus()).resolves.toMatchObject({ ready: false, provider: 'daylight-android' });
     });
 
-    it('passes on why the kiosk is not ready, so a missing window can be told from a slow page', async () => {
-      const { adapter } = makeAdapter({ 'GET /kiosk/status': ok({ ready: false, reason: 'no kiosk activity', screenOn: false }) });
-      await expect(adapter.getStatus()).resolves.toMatchObject({ ready: false, reason: 'no kiosk activity' });
+    it('says whether the kiosk window exists, from the app\'s own field', async () => {
+      const gone = makeAdapter({ 'GET /kiosk/status': ok({ ready: false, kioskActivity: false, kioskInForeground: false, rendererAlive: false }) });
+      await expect(gone.adapter.getStatus()).resolves.toMatchObject({
+        kioskWindow: 'missing', kioskInForeground: false, rendererAlive: false,
+      });
+      const up = makeAdapter({ 'GET /kiosk/status': ok({ ready: false, reason: 'loading', kioskActivity: true, kioskInForeground: true, rendererAlive: true }) });
+      await expect(up.adapter.getStatus()).resolves.toMatchObject({
+        kioskWindow: 'present', kioskInForeground: true, rendererAlive: true,
+      });
+    });
+
+    it('reads an older build\'s reason text when the field is absent', async () => {
+      const gone = makeAdapter({ 'GET /kiosk/status': ok({ ready: false, reason: 'no kiosk activity' }) });
+      await expect(gone.adapter.getStatus()).resolves.toMatchObject({ kioskWindow: 'missing' });
+      const ready = makeAdapter({ 'GET /kiosk/status': ok({ ready: true }) });
+      await expect(ready.adapter.getStatus()).resolves.toMatchObject({ kioskWindow: 'present' });
+      const loading = makeAdapter({ 'GET /kiosk/status': ok({ ready: false, reason: 'loading' }) });
+      await expect(loading.adapter.getStatus()).resolves.toMatchObject({ kioskWindow: 'unknown' });
+    });
+
+    it('does not know the window when the device does not answer', async () => {
+      const { adapter } = makeAdapter({ 'GET /kiosk/status': fail('UNREACHABLE', 'connect ECONNREFUSED') });
+      await expect(adapter.getStatus()).resolves.toMatchObject({ kioskWindow: 'unknown' });
+      const thrown = makeAdapter();
+      thrown.rest.get.mockRejectedValue(new Error('boom'));
+      await expect(thrown.adapter.getStatus()).resolves.toMatchObject({ kioskWindow: 'unknown' });
     });
   });
 
@@ -627,6 +651,8 @@ describe('DaylightAndroidContentAdapter', () => {
         ok: true, attached: true, screenOn: false, relaunched: true, kioskInForeground: false,
       });
       expect(routes(rest)).toEqual(['POST /kiosk/foreground']);
+      // The app may wake (2 s), start the window (8 s) and recall it (5 s) in one answer.
+      expect(rest.calls[0].options).toMatchObject({ timeout: 20_000 });
     });
 
     it('is not ok, with the device code, when the kiosk could not be brought up', async () => {
@@ -645,7 +671,7 @@ describe('DaylightAndroidContentAdapter', () => {
     it('is not ready, with the error, when the device does not answer', async () => {
       const { adapter } = makeAdapter({ 'GET /kiosk/status': fail('UNREACHABLE', 'connect ECONNREFUSED') });
       await expect(adapter.getStatus()).resolves.toEqual({
-        ready: false, provider: 'daylight-android', error: 'connect ECONNREFUSED',
+        ready: false, provider: 'daylight-android', kioskWindow: 'unknown', error: 'connect ECONNREFUSED',
       });
     });
 
@@ -653,7 +679,7 @@ describe('DaylightAndroidContentAdapter', () => {
       const { adapter, rest } = makeAdapter();
       rest.get.mockRejectedValue(new Error('boom'));
       await expect(adapter.getStatus()).resolves.toEqual({
-        ready: false, provider: 'daylight-android', error: 'boom',
+        ready: false, provider: 'daylight-android', kioskWindow: 'unknown', error: 'boom',
       });
     });
   });
@@ -685,6 +711,7 @@ describe('DaylightAndroidContentAdapter', () => {
       const result = await adapter.prepareForContent();
 
       expect(routes(rest)).toEqual(['POST /screen', 'POST /kiosk/foreground']);
+      expect(rest.calls[1].options).toMatchObject({ timeout: 20_000 });
       expect(result).toMatchObject({ ok: false, step: 'toForeground' });
       expect(result.error).toContain('org.example.other');
     });
