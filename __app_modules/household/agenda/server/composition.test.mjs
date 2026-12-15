@@ -178,6 +178,18 @@ describe('the jobs that keep program series written', () => {
     expect(existsSync(join(dir, 'agendas', 'migrations'))).toBe(false);
   });
 
+  it('the job closes nothing until the backfill of closed dates is recorded done', async () => {
+    // A held history the backfill cannot read: its step fails, so closing must wait on it.
+    writeFileSync(join(seriesDir('midweek'), 'history.yml'), 'held: [');
+    const runtime = runtimeWith({ programJobs: true });
+    await runtime.program.jobs.booted;
+    expect(logs).toContainEqual({
+      event: 'agenda.occurrence.close_held_back',
+      data: { seriesId: 'midweek', reason: 'step_pending', stepId: '2026-12-15-backfill-closed-occurrences' },
+    });
+    expect(logs.filter((entry) => entry.event === 'agenda.occurrence.closed' || entry.event === 'agenda.occurrence.close_failed')).toEqual([]);
+  });
+
   it('logs a failing series and goes on, never throwing into the scheduler', async () => {
     writeFileSync(join(seriesDir('midweek'), 'program.yml'), 'rows: [');
     const runtime = runtimeWith({ programJobs: true });
