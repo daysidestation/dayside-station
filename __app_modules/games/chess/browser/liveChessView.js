@@ -1,0 +1,112 @@
+import { legalDestinations, fenToPosition } from "../../../../__capabilities/gaming/portable/rulesets/chess/index.mjs";
+
+/**
+ * A live game as one player sees it: pure, so both screens and their tests
+ * read the same answers. `game` is the server's snapshot.
+ */
+
+/** This player's seat, or null. */
+export function seatOf(game, playerId) {
+  if (!game || !playerId) return null;
+  if (game.host?.id === playerId) return game.host;
+  if (game.guest?.id === playerId) return game.guest;
+  return null;
+}
+
+export function partnerOf(game, playerId) {
+  if (!game || !playerId) return null;
+  if (game.host?.id === playerId) return game.guest;
+  if (game.guest?.id === playerId) return game.host;
+  return null;
+}
+
+export function isMyTurn(game, playerId) {
+  const seat = seatOf(game, playerId);
+  return Boolean(game?.state === 'playing' && seat && game.turn === seat.color);
+}
+
+/** An offer this player could take: someone else's, still waiting. */
+export function offersFor(games, playerId) {
+  return (games || []).filter((g) => g.state === 'open' && g.host?.id !== playerId);
+}
+
+/** The game this player is in, being played or just ended (newest first). */
+export function currentGameFor(games, playerId) {
+  const mine = (games || []).filter((g) => g.state !== 'open' && seatOf(g, playerId));
+  const playing = mine.find((g) => g.state === 'playing');
+  if (playing) return playing;
+  return mine.sort((a, b) => String(b.endedAt).localeCompare(String(a.endedAt)))[0] ?? null;
+}
+
+/** Where the selected piece may go. */
+export function destinationsFrom(fen, square) {
+  if (!square) return [];
+  return legalDestinations(fen, square)[square] ?? [];
+}
+
+/**
+ * A tap on a square: pick up one of your pieces, put the held one down on a
+ * legal square (a move), or let go. `{ selected, move }`.
+ */
+export function tapSquare({ fen, color, selected }, square) {
+  if (selected && destinationsFrom(fen, selected).includes(square)) {
+    return { selected: null, move: { from: selected, to: square } };
+  }
+  const piece = fenToPosition(fen)?.[square];
+  if (piece && piece[0] === color && square !== selected && destinationsFrom(fen, square).length > 0) {
+    return { selected: square, move: null };
+  }
+  return { selected: null, move: null };
+}
+
+/** The last move, for the board's highlight. */
+export function lastMoveOf(game) {
+  const last = game?.moves?.at?.(-1);
+  return last ? { from: last.from, to: last.to, ...(last.promotion ? { promotion: true } : {}) } : null;
+}
+
+/** The board's status shape (ChessBoard marks check and mate from it). */
+export function boardStatusOf(game) {
+  if (!game) return null;
+  const mate = game.result?.reason === 'checkmate';
+  return {
+    turn: game.turn,
+    check: Boolean(game.check),
+    game_over: game.state === 'ended' && Boolean(game.result) && game.moves?.length > 0 && mate,
+    outcome: mate ? 'checkmate' : null,
+  };
+}
+
+const DRAWS = new Set(['stalemate', 'insufficient_material', 'fifty_move_rule', 'threefold_repetition']);
+
+/** One line for the child: whose move, or how it ended. */
+export function headlineFor(game, playerId) {
+  if (!game) return '';
+  const seat = seatOf(game, playerId);
+  const partner = partnerOf(game, playerId);
+  const them = partner?.name || 'Your partner';
+  if (game.state === 'open') return seat ? 'Waiting for a player' : `${game.host?.name || 'Someone'} wants to play chess`;
+  if (game.state === 'playing') {
+    if (game.turn === seat?.color) return game.check ? 'Check! Your move' : 'Your move';
+    return `${them} is thinking...`;
+  }
+  const result = game.result || {};
+  const won = result.winner && result.winner === seat?.color;
+  switch (result.reason) {
+    case 'checkmate': return won ? 'Checkmate. You won!' : 'Checkmate. Good game!';
+    case 'resigned': return result.by === playerId ? 'You resigned. Good game!' : `${them} resigned. You won!`;
+    case 'left': return result.by === playerId ? 'You left the game.' : `${them} left the game.`;
+    case 'abandoned': return 'Game over. Nobody won.';
+    case 'out_of_time': return 'Game time is up for today.';
+    case 'withdrawn': return 'The game was called off.';
+    case 'expired': return 'Nobody joined in time.';
+    default: return DRAWS.has(result.reason) ? 'A draw. Good game!' : 'Game over.';
+  }
+}
+
+/** True once the partner has been away long enough that the one here may end the game. */
+export function mayEnd(game, playerId) {
+  const partner = partnerOf(game, playerId);
+  return Boolean(game?.state === 'playing' && partner?.away
+    && partner.awayMs >= (game.timing?.endOfferAfterMs ?? 120_000));
+}

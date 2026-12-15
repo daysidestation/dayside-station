@@ -765,8 +765,12 @@ the clock, the date and Screen off keep the middle. An entry may name whose pane
 `<user id>=<query>` (`a=a-photos`): a tap on that panel opens that person's page, the site's
 `/tablet/kid/<user id>`, in the page window over the home (`PageOpener`, logged as
 `home.person.page_opened`). The page shows their school work for today (the dry-run agenda,
-`GET /api/v1/school/lifecycle/learners/<id>/agenda/preview?format=json`). It holds no game: a
-child must never play chess alone from the locked home (the solo board was removed 2026-12-10).
+`GET /api/v1/school/lifecycle/learners/<id>/agenda/preview?format=json`). A child never plays
+chess alone from the locked home (the solo board was removed 2026-12-10): when a player at the
+piano offers a live game ("Chess with a friend"), the page shows the offer and a Join button
+(once the child's `piano.games` entitlement is granted), and the game then has the page. See
+`__docs/reference/gaming/live-chess.md`. While a live game is on, the page tells the page window
+it is in use (`dayside.activity('command')` with each presence beat), so the idle close waits.
 Back or `webview.closeIdleSec` closes it. A
 panel without a person is view only. `GET /home` shows each panel's `person`. The setting names the household's saved queries in order (`a-photos,b-photos,...`,
 at most 4, letters, digits and `-`); the app holds no name of its own. Each panel shows the

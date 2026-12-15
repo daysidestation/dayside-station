@@ -1,11 +1,11 @@
-/** A child's page on the tablet: who they are, then today's school work. */
+/** A child's page on the tablet: who they are, an offer of chess from the piano, then today's school work. */
 .tablet-kid {
   box-sizing: border-box;
   min-height: 100vh;
   padding: 1.5rem;
   display: grid;
   grid-template-columns: 1fr;
-  grid-template-areas: 'who' 'school';
+  grid-template-areas: 'who' 'chess' 'school';
   gap: 1.25rem;
   align-content: start;
   background: #f4f6f3;
@@ -45,5 +45,13 @@
   }
 
   &__note { margin: 0; font-size: 1.1rem; opacity: 0.75; }
+
+  &__chess { grid-area: chess; }
+
+  // A live game has the page: the board as tall as the screen allows.
+  &--playing {
+    display: block;
+    padding: 1.5rem;
+  }
 
 }

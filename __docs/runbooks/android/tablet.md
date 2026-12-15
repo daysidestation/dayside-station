@@ -356,8 +356,8 @@ was pressed; from 41 a new process with the lock on brings the home forward itse
 
 ### A child's page (build 43)
 
-A tap on a child's photo panel opens their page: today's school work and a chess game against
-the tablet. The panel names its child in `home.panels` as `<user id>=<query>`, for example
+A tap on a child's photo panel opens their page: today's school work and, when a player at the
+piano offers one, a live chess game against them (no solo chess on the tablet since 2026-12-10). The panel names its child in `home.panels` as `<user id>=<query>`, for example
 `a=a-photos,b=b-photos`; a panel without `<user id>=` stays view only. The page is the site's
 `/tablet/kid/<user id>` (any browser shows it too, for a check). Back, or two idle minutes,
 returns to the locked home.

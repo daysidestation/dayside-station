@@ -1,20 +1,35 @@
-/** A touch game against the device. The board's size is the host's: --chess-partner-size. */
+/**
+ * The tablet's side of a live game against the piano. Light page (the child's
+ * page on the tablet). The board's size is the host's: --chess-partner-size.
+ */
 .chess-partner {
-  --chess-partner-board: var(--chess-partner-size, min(86vw, 58vh));
+  // The frame adds its rim (rank labels left, file labels below) around this.
+  --chess-partner-board: var(--chess-partner-size, min(calc(100vh - 6.5rem), 56vw));
+  --chess-partner-ink: #17312a;
+  --chess-partner-go: #1d5c4a;
 
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.75rem;
+  box-sizing: border-box;
+  color: var(--chess-partner-ink);
   font-family: 'Roboto Condensed', sans-serif;
 
-  &__head,
-  &__foot {
-    display: flex;
+  &--offer {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
     align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    width: var(--chess-partner-board);
+    gap: 1.25rem;
+    padding: 1rem 1.25rem;
+    border-radius: 1rem;
+    background: #fff;
+    border: 3px solid var(--chess-partner-go);
+
+    .piano-avatar { width: 4.5rem; height: 4.5rem; }
+  }
+
+  &--game {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 2rem;
+    align-items: start;
   }
 
   // The board declares its own defaults on its frame, so the host sets them there.
@@ -24,45 +39,83 @@
     --cb-label: #7a6a55;
   }
 
+  &__offer-text { display: grid; gap: 0.25rem; }
+
+  &__side {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    padding-top: 0.5rem;
+  }
+
   &__headline {
     margin: 0;
-    font-size: 1.4rem;
+    font-size: 2rem;
     font-weight: 700;
+    line-height: 1.15;
+
+    &.is-mine { color: var(--chess-partner-go); }
   }
 
-  &__level {
-    font-size: 0.95rem;
-    opacity: 0.7;
+  &__note { margin: 0; font-size: 1.2rem; opacity: 0.75; }
+  &__last { margin: 0; font-size: 1.3rem; font-weight: 700; }
+
+  &__partner {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    grid-template-rows: auto auto;
+    column-gap: 0.85rem;
+    align-items: center;
+    padding: 0.85rem 1rem;
+    border-radius: 1rem;
+    background: #fff;
+
+    .piano-avatar { grid-row: 1 / span 2; width: 3.5rem; height: 3.5rem; }
   }
 
-  &__levels {
+  &__partner-name { font-size: 1.4rem; font-weight: 700; }
+  &__partner-where { font-size: 1.05rem; opacity: 0.75; }
+
+  &__actions {
     display: flex;
-    gap: 0.5rem;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
   }
 
-  &__chip,
-  &__new {
-    min-height: 2.75rem;
-    padding: 0 1rem;
-    border: 0;
+  &__ask { width: 100%; font-size: 1.2rem; font-weight: 700; }
+
+  &__join,
+  &__go,
+  &__quiet {
+    min-height: 3.25rem;
+    padding: 0 1.5rem;
     border-radius: 999px;
     font: inherit;
+    font-size: 1.25rem;
     font-weight: 700;
     cursor: pointer;
   }
 
-  &__chip {
-    background: rgba(0, 0, 0, 0.06);
-    color: inherit;
-
-    &.is-on {
-      background: #1d5c4a;
-      color: #fff;
-    }
+  &__join,
+  &__go {
+    border: 0;
+    background: var(--chess-partner-go);
+    color: #fff;
   }
 
-  &__new {
-    background: #1d5c4a;
-    color: #fff;
+  &__join { min-height: 4rem; padding: 0 2.25rem; font-size: 1.6rem; }
+
+  &__quiet {
+    border: 2px solid rgba(23, 49, 42, 0.25);
+    background: transparent;
+    color: inherit;
+  }
+
+  &__join:focus-visible,
+  &__go:focus-visible,
+  &__quiet:focus-visible {
+    outline: 4px solid #e0a526;
+    outline-offset: 3px;
   }
 }
