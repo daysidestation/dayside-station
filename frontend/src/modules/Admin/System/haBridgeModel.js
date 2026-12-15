@@ -64,10 +64,36 @@ export function entityId(platform, name) {
 export const sameSubject = (a, b) => a?.kind === b?.kind && a?.id === b?.id;
 export const gateKey = (gateId, subject) => `${gateId}|${subject.kind}|${subject.id}`;
 
-/** A trigger value the way the server keys it, so a candidate finds its exposed entry. */
+/**
+ * NFC separators, as device-dispatch's canonicalizeNfcUid drops them
+ * (`__capabilities/device-dispatch/server/domain/nfcUid.mjs`): `_`, `:`, `-`
+ * and whitespace. Anything else (a `.`) is part of the uid.
+ */
+const NFC_SEPARATORS = /[_:\-\s]/g;
+
+/** canonicalizeNfcUid, ported: `04:A1` → `04a1`. */
+export function nfcUid(value) {
+  if (value === null || value === undefined) return '';
+  return String(value).trim().replace(NFC_SEPARATORS, '').toLowerCase();
+}
+
+/**
+ * voiceKeyword, ported from device-dispatch's VoiceResolver: lowercase, each
+ * run of non-letters/digits becomes `_`, trimmed of `_`. `Play Jazz!` → `play_jazz`.
+ */
+export function voiceKeyword(value) {
+  return String(value ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '_')
+    .replace(/^_+|_+$/g, '');
+}
+
+/** A trigger value the way the server keys it (Exposure.mjs), so a candidate finds its exposed entry. */
 export function canonicalValue(type, value) {
-  const text = String(value ?? '').trim().toLowerCase();
-  return type === 'nfc' ? text.replace(/[^0-9a-z]/g, '') : text;
+  if (type === 'nfc') return nfcUid(value);
+  if (type === 'voice') return voiceKeyword(value);
+  return String(value ?? '').trim().toLowerCase();
 }
 
 export const triggerKey = t => `${t.location}|${t.type}|${canonicalValue(t.type, t.value)}`;
@@ -75,8 +101,7 @@ export const triggerKey = t => `${t.location}|${t.type}|${canonicalValue(t.type,
 /**
  * The unique id the server derives for an exposed entry (Exposure.mjs:
  * kind and parts joined by `__`), so a preview row can be named from what
- * is on screen now. Voice values are compared as typed; the server's
- * keyword form may differ, and such a row falls back to the loaded name.
+ * is on screen now. Trigger values use the server's canonical form.
  */
 export function uniqueIdOf(kind, entry) {
   if (kind === 'gate') return ['gate', entry.id, entry.subject.kind, entry.subject.id].join('__');

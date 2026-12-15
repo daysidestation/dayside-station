@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Anchor, Stack, Text } from '@mantine/core';
 import { IconAlertTriangle, IconArrowBack } from '@tabler/icons-react';
@@ -54,6 +54,23 @@ function CandidateNotice({ errors }) {
 }
 
 /**
+ * Entries the server skipped when it read the file (a hand edit it could not
+ * use). They are not in the page's exposure, so the next save drops them.
+ */
+function InvalidEntriesNotice({ count }) {
+  if (!count) return null;
+  const text = count === 1
+    ? '1 entry in the file could not be read and is ignored; saving here will drop it.'
+    : `${count} entries in the file could not be read and are ignored; saving here will drop them.`;
+  return (
+    <div className="ha-bridge__notice" role="note">
+      <IconAlertTriangle size={14} aria-hidden="true" />
+      <Text size="xs" c="inherit">{text}</Text>
+    </div>
+  );
+}
+
+/**
  * What Dayside Station shows Home Assistant: state gates as read-only
  * sensors, triggers HA can press or hear, the paired HA instances, and the
  * manifest HA would read. Every change saves itself.
@@ -65,7 +82,14 @@ export default function HomeAssistantBridge() {
   const pairingsRead = useApiResource(`${BRIDGE_API}/pairings`);
   const householdRead = useApiResource(HOUSEHOLD_PATH);
 
-  const { exposure, change, status } = useExposureAutosave(exposureRead.data, { onSaved: previewRead.reload });
+  // After a save the file holds only what the page shows: nothing is left unread.
+  const [savedOnce, setSavedOnce] = useState(false);
+  const onSaved = useCallback(() => {
+    setSavedOnce(true);
+    previewRead.reload?.();
+  }, [previewRead.reload]);
+  const { exposure, change, status } = useExposureAutosave(exposureRead.data, { onSaved });
+  const invalidCount = savedOnce ? 0 : (exposureRead.data?.invalid?.length ?? 0);
   const names = useMemo(() => memberNames(householdRead.data), [householdRead.data]);
   const candidates = candidatesRead.data;
   const gates = useMemo(() => gateGroups({ candidates, exposure, names }), [candidates, exposure, names]);
@@ -103,6 +127,7 @@ export default function HomeAssistantBridge() {
             onRetry={candidatesRead.reload}
           />
         )}
+        <InvalidEntriesNotice count={invalidCount} />
         <CandidateNotice errors={candidates?.errors} />
         <section aria-label="State gates">
           <SectionTitle title="State gates" note="Read-only sensors: on when the gate is satisfied" />

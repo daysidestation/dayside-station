@@ -298,6 +298,34 @@ describe('HomeAssistantBridge', () => {
     expect(within(row).getAllByText('Story time')).toHaveLength(1);
   });
 
+  describe('entries the file could not read', () => {
+    const INVALID = [
+      { index: 1, kind: 'trigger', field: 'triggers[1].type', reason: 'triggers[1].type must be one of nfc, state, barcode, voice' },
+      { index: 0, kind: 'gate', field: 'gates[0].subject.kind', reason: 'gates[0].subject.kind is required' },
+    ];
+
+    it('says how many were ignored and that saving drops them, then clears after a save', async () => {
+      serve({ [`${BASE}/exposure`]: { gates: [], triggers: [], invalid: INVALID } });
+      renderPage();
+      expect(screen.getByText('2 entries in the file could not be read and are ignored; saving here will drop them.')).toBeInTheDocument();
+      expand('Homework done');
+      fireEvent.click(screen.getByRole('switch', { name: 'Show Homework done for Avery' }));
+      await settle();
+      expect(puts()[0][1]).not.toHaveProperty('invalid');
+      expect(screen.queryByText(/could not be read/)).toBeNull();
+    });
+
+    it('uses the singular for one entry, and shows nothing when every entry was read', () => {
+      serve({ [`${BASE}/exposure`]: { gates: [], triggers: [], invalid: INVALID.slice(0, 1) } });
+      const { unmount } = renderPage();
+      expect(screen.getByText('1 entry in the file could not be read and is ignored; saving here will drop it.')).toBeInTheDocument();
+      unmount();
+      serve({ [`${BASE}/exposure`]: { gates: [], triggers: [], invalid: [] } });
+      renderPage();
+      expect(screen.queryByText(/could not be read/)).toBeNull();
+    });
+  });
+
   describe('typed triggers', () => {
     const openAdd = () => fireEvent.click(screen.getByRole('button', { name: 'Add a barcode or voice trigger' }));
     const fill = ({ type, location, value }) => {
@@ -320,6 +348,19 @@ describe('HomeAssistantBridge', () => {
       ]);
       expect(screen.getByRole('switch', { name: 'Home Assistant can press play jazz' })).not.toBeChecked();
       expect(screen.getByRole('switch', { name: 'play jazz sends events to Home Assistant' })).toBeChecked();
+    });
+
+    it('finds a voice trigger already exposed under its keyword', async () => {
+      serve({ [`${BASE}/exposure`]: {
+        gates: [],
+        triggers: [{ location: 'kitchen', type: 'voice', value: 'play_jazz', name: 'Jazz', inbound: false, outbound: true, uniqueId: 'trigger__kitchen__voice__play_jazz' }],
+      } });
+      renderPage();
+      openAdd();
+      fill({ type: 'Voice', location: 'kitchen', value: 'Play Jazz' });
+      await settle();
+      expect(puts()).toHaveLength(0);
+      expect(screen.getByTestId('trigger-row-kitchen|voice|play_jazz')).toHaveClass('ha-bridge__row--flash');
     });
 
     it('removes a typed trigger from its row menu', async () => {
