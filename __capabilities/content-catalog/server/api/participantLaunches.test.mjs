@@ -24,3 +24,18 @@ it('does not turn a foreign household token into installed-household authority',
  app.use('/launches',createParticipantLaunchesRouter({householdId:'home',service:{describe:async()=>{called=true;return null;}},logger:{info(){},warn(){},error(){}}}));
  expect((await request(app).post('/launches/describe').send({action:'open',target:{kind:'app'}})).status).toBe(404);expect(called).toBe(false);
 });
+
+it('accepts a launch completion and logs only its launch id (no-op until the launch context completes launches)',async()=>{
+ const lines=[];const app=express();app.use(express.json());app.use((req,_res,next)=>{req.user={sub:'alice',roles:['parent']};next();});
+ app.use('/launches',createParticipantLaunchesRouter({householdId:'home',service:{},logger:{info:(event,fields)=>lines.push([event,fields]),warn(){},error(){}}}));
+ const res=await request(app).post('/launches/complete').send({launch_id:'pl_1',result:{schema:'secret-result/v1',data:{score:9}}});
+ expect(res).toMatchObject({status:202,body:{accepted:true}});
+ expect(lines).toEqual([['participant.launch.complete_received',{launchId:'pl_1'}]]);
+ expect(JSON.stringify(lines)).not.toContain('score');
+});
+it('refuses a completion without a launch id, and an unknown field',async()=>{
+ expect((await request(app({})).post('/launches/complete').send({result:{}})).status).toBe(422);
+ expect((await request(app({})).post('/launches/complete').send({launch_id:''})).status).toBe(422);
+ expect((await request(app({})).post('/launches/complete').send({launch_id:'pl_1',extra:1})).status).toBe(422);
+});
+it('refuses a completion from an unauthenticated caller',async()=>{expect((await request(app({},null)).post('/launches/complete').send({launch_id:'pl_1'})).status).toBe(401);});

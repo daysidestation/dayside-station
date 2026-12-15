@@ -10,3 +10,11 @@ it('posts only the launch request using the established authenticated headers', 
   expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual({ref:{schema:'participant-launch-ref/v1',provider:'agenda',ref:'opaque'},action:'display'});
   localStorage.removeItem('ds_token');
 });
+
+it('reports a completed launch by its id', async () => {
+  const fetcher=vi.fn().mockResolvedValue({ok:true,json:async()=>({accepted:true})});
+  const client=createParticipantLaunchClient(fetcher);
+  await expect(client.complete('pl_1',{winner:'team-1'})).resolves.toEqual({accepted:true});
+  expect(fetcher.mock.calls[0][0]).toBe('/api/v1/participant-launches/complete');
+  expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual({launch_id:'pl_1',result:{winner:'team-1'}});
+});
