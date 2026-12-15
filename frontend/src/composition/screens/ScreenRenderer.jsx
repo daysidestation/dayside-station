@@ -51,7 +51,7 @@ import { BootSurface } from '../../lib/ui/BootSurface.jsx';
 import { ErrorState } from '../../lib/ui/states.jsx';
 import { useScreenConfig } from './useScreenConfig.js';
 import { layoutOwnsRouting } from "../../../../__capabilities/screen-host/browser/lifecycle.mjs";
-import { resolveScreenAppPath, preservesScreenPath } from './screenAppPath.js';
+import { resolveScreenAppPath, preservesScreenPath, appRouteReturnPath } from './screenAppPath.js';
 import { rescueGesture, RESCUE_PRESSES, RESCUE_WINDOW_MS } from "../../../../__capabilities/screen-host/browser/input.mjs";
 
 // Register built-ins on module load
@@ -132,6 +132,13 @@ export function ScreenAutoplay({ routes, layout }) {
       const appRoute = resolveScreenAppPath(pathname, (appId) => Boolean(getApp(appId)), routes);
       if (appRoute) {
         logger.info('screen-autoplay.app', { app: appRoute.appId, appPath: appRoute.appPath });
+        // The host names the app's return route (an app never parses screen routes).
+        const location = new URL(window.location.href);
+        const returnPath = appRouteReturnPath(pathname, (appId) => Boolean(getApp(appId)), routes);
+        if (returnPath && !location.searchParams.has('return_to')) {
+          location.searchParams.set('return_to', returnPath);
+          window.history.replaceState({}, '', `${location.pathname}${location.search}${location.hash}`);
+        }
         schedule(() => {
           const bus = getActionBus();
           bus.emit('menu:open', { menuId: appRoute.menuId });

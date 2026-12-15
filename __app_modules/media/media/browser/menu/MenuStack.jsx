@@ -12,6 +12,7 @@ import { dispatchParticipantAction } from '../../../../../frontend/src/compositi
 import { ParticipantLaunchHost } from '../../../../../frontend/src/composition/participants/ParticipantLaunchHost.jsx';
 import {TVActionDialog} from '../../../../../frontend/src/composition/participants/TVActionDialog.jsx';
 import { participantBrowserRegistry } from '../../../../../frontend/src/composition/participants/participantBrowserRegistry.js';
+import { ItemExperienceHost, returnTargetIn } from '../../../../../frontend/src/composition/participants/ItemExperience.js';
 import { Button } from '@/lib/ui/Button.jsx';
 import { usePendingListRetry, PENDING_LIST_RETRY_MS } from './pendingListRetry.js';
 
@@ -360,15 +361,18 @@ export function MenuStack({ rootMenu, initialFocusUid, playerRef, MENU_TIMEOUT =
           replace({type:'participant-passthrough', props:{Adapter, action:result.action, target:result.target}});
         }}
         onReady={result => {
-          const Adapter = participantRegistry.resolve(result);
-          if (!Adapter) throw new Error('This activity is unavailable on this device');
-          if (result.return_to?.kind === 'content' && typeof result.return_to.item_uid === 'string') {
-            const parentDepth = Math.max(0, depth - 1);
-            setSelectionAtDepth(parentDepth, getSelection(parentDepth).index, result.return_to.item_uid);
+          const mount = participantRegistry.resolve(result);
+          if (!mount) throw new Error('This activity is unavailable on this device');
+          const parentDepth = Math.max(0, depth - 1);
+          // The return ref maps to a menu position; one whose item is gone returns to the list itself (O11).
+          const parentFrame = parentDepth === 0 ? {type:'menu', props:rootMenu} : stack[parentDepth - 1];
+          const parentList = parentFrame?.type === 'menu' ? (parentFrame.props?.list || parentFrame.props?.menu || parentFrame.props) : null;
+          const returnTo = Array.isArray(parentList?.items) ? returnTargetIn(result.return_to, parentList.items) : result.return_to;
+          if (returnTo?.kind === 'content' && typeof returnTo.item_uid === 'string') {
+            setSelectionAtDepth(parentDepth, getSelection(parentDepth).index, returnTo.item_uid);
           }
-          if(sourceController) sourceController.returnTarget(result.return_to); else onReturnTarget?.(result.return_to);
-          const {return_to: _returnTarget, ...participantLaunch} = result;
-          replace({type:'participant-result', props:{Adapter, result:participantLaunch}});
+          if(sourceController) sourceController.returnTarget(returnTo); else onReturnTarget?.(returnTo);
+          replace({type:'participant-result', props:{mount, result:{...result, return_to:returnTo ?? undefined}}});
         }} />;
 
     case 'participant-passthrough': {
@@ -376,10 +380,8 @@ export function MenuStack({ rootMenu, initialFocusUid, playerRef, MENU_TIMEOUT =
       return <Adapter action={props.action} target={props.target} clear={clear} />;
     }
 
-    case 'participant-result': {
-      const Adapter = props.Adapter;
-      return <Adapter participantLaunch={props.result} clear={clear} />;
-    }
+    case 'participant-result':
+      return <ItemExperienceHost mount={props.mount} result={props.result} onExit={clear} />;
 
     case 'menu':
       return (

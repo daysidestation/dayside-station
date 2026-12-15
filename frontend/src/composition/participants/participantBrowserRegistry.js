@@ -1,16 +1,21 @@
-import {PartyGamesParticipantAdapter, PartyGamesParticipantPassthrough, PartyGamesParticipantPreview, isPartyGamesParticipantPreview} from '../../../../__app_modules/games/party-games/browser/participants.mjs';
+import {PartyGamesItemExperience, PartyGamesParticipantPassthrough, PartyGamesParticipantPreview, isPartyGamesParticipantPreview} from '../../../../__app_modules/games/party-games/browser/participants.mjs';
+import {createItemExperienceRegistry} from './ItemExperience.js';
 
-/** Registered consumers alone may receive the explicit ready result. */
+/**
+ * Registered item types alone may receive a ready result. `mount` is the type's
+ * ItemExperience (see ItemExperience.js); the host mounts it with
+ * `{payload, runtimeRef, onComplete, onExit}` and never hands it the raw result.
+ */
 export function createParticipantBrowserRegistry(entries = []) {
   const registrations = new Map();
   const passthroughs = new Map();
   const previews = new Map();
   for (const entry of entries) {
-    const { consumer, outputSchema, render } = entry;
-    if (!consumer?.id || !Number.isSafeInteger(consumer.version) || !outputSchema || typeof render !== 'function') throw new Error('Invalid participant browser adapter');
+    const { consumer, outputSchema, mount } = entry;
+    if (!consumer?.id || !Number.isSafeInteger(consumer.version) || !outputSchema || typeof mount !== 'function') throw new Error('Invalid participant browser adapter');
     const key = JSON.stringify([consumer.id, consumer.version, outputSchema]);
     if (registrations.has(key)) throw new Error('Duplicate participant browser adapter');
-    registrations.set(key, render);
+    registrations.set(key, mount);
     if (entry.previewSchema || entry.preview || entry.validatePreview) {
       const previewKey = JSON.stringify([consumer.id, consumer.version, entry.previewSchema]);
       if (!entry.previewSchema || typeof entry.preview !== 'function' || (entry.validatePreview && typeof entry.validatePreview !== 'function') || previews.has(previewKey)) throw new Error('Invalid participant preview adapter');
@@ -35,4 +40,7 @@ export function createParticipantBrowserRegistry(entries = []) {
     return registrations.get(JSON.stringify([consumer?.id, consumer?.version, output?.schema])) || null;
   } };
 }
-export const participantBrowserRegistry = createParticipantBrowserRegistry([{consumer:{id:'party-games',version:1},outputSchema:'party-games-launch-result/v1',render:PartyGamesParticipantAdapter,passthrough:PartyGamesParticipantPassthrough,previewSchema:'party-games-preview/v2',preview:PartyGamesParticipantPreview,validatePreview:isPartyGamesParticipantPreview}]);
+const PARTY_GAMES = {consumer:{id:'party-games',version:1},outputSchema:'party-games-launch-result/v1'};
+/** Experiences by item-type id, for host surfaces that mount one directly (an app route). */
+export const itemExperiences = createItemExperienceRegistry([{itemType:PARTY_GAMES.consumer.id,mount:PartyGamesItemExperience}]);
+export const participantBrowserRegistry = createParticipantBrowserRegistry([{...PARTY_GAMES,mount:PartyGamesItemExperience,passthrough:PartyGamesParticipantPassthrough,previewSchema:'party-games-preview/v2',preview:PartyGamesParticipantPreview,validatePreview:isPartyGamesParticipantPreview}]);

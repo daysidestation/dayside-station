@@ -30,7 +30,8 @@ describe('party-games session client', () => {
   it('marks test sessions as history-disabled in captured setup', async () => {
     DaylightAPI.mockResolvedValueOnce({ header: { session_id: 'game:test' } });
     await createSession({ definitionId: 'charades:fhe', historyPolicy: 'disabled' });
-    expect(DaylightAPI.mock.calls[0][1].setup).toMatchObject({ charades_history_policy: 'disabled' });
+    expect(DaylightAPI.mock.calls[0][1].setup).toMatchObject({ history_policy: 'disabled' });
+    expect(DaylightAPI.mock.calls[0][1].setup).not.toHaveProperty('charades_history_policy');
   });
 
   it('loads only diagnostic-prefixed sessions for a non-persistent attach', async () => {
@@ -74,10 +75,9 @@ it('sends a named guest seat and its runtime participant identity in a fresh ses
   expect(DaylightAPI.mock.calls[0][1]).toMatchObject({ participants: [guest], seats, setup: { seats } });
 });
 
-it('rejects an attached roster that differs from configured autostart participants', () => {
+it('resumes a saved session whatever roster a definition once configured: seating is not a definition setting', () => {
  const set={launch:{autostart:true,participants:['user_a','guest:visitor']}};
- expect(canResumeSavedSession({header:{participants:[{id:'user_a'}]}},set)).toBe(false);
- expect(canResumeSavedSession({header:{participants:[{id:'user_a'},{id:'guest:visitor'}]}},set)).toBe(true);
+ expect(canResumeSavedSession({header:{participants:[{id:'user_a'}]}},set)).toBe(true);
 });
 it('loads a saved session even if the current catalog is unavailable',async()=>{
  DaylightAPI.mockImplementation(path=>path.endsWith('/profile')?Promise.resolve({defaults:{}}):path.endsWith('/catalog')?Promise.reject(Error('retired catalog')):Promise.resolve({header:{session_id:'game:old',launch:{participant_launch:{schema:'participant-session-attachment/v1'}}}}));
@@ -104,12 +104,3 @@ it('sends a Charades presentation override in the captured setup', async () => {
   expect(DaylightAPI.mock.calls[1][1].setup).not.toHaveProperty('charades_presentation');
 });
 
-it('judges a saved roster against launch overrides merged over the catalog launch', () => {
-  const set = { launch: { autostart: true, participants: ['learner-a'] } };
-  const saved = { header: { participants: [{ id: 'learner-a' }, { id: 'learner-b' }] } };
-  expect(canResumeSavedSession(saved, set)).toBe(false);
-  expect(canResumeSavedSession(saved, set, { autostart: true, participants: ['learner-a', 'learner-b'] })).toBe(true);
-  expect(canResumeSavedSession(saved, set, { autostart: true, participants: ['learner-b', 'learner-a'] })).toBe(false);
-  expect(canResumeSavedSession(saved, { launch: {} }, { autostart: true, participants: ['learner-a'] })).toBe(false);
-  expect(canResumeSavedSession(saved, set, { autostart: false })).toBe(true);
-});

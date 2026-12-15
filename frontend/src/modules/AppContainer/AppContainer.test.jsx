@@ -5,24 +5,28 @@ it('preserves the complete app parameter after the first slash',()=>{
  expect(parseAppInput('fake/one/two')).toEqual({app:'fake',param:'one/two'});
 });
 
-it('only supplies participant props to an explicitly matching app registration',async()=>{
- const {participantPropsForApp}=await import('./AppContainer.jsx');
- const result={schema:'participant-launch-result/v1',kind:'ready',consumer:{id:'neutral',version:1},output:{schema:'neutral/v1',data:{}}};
- expect(participantPropsForApp({},result)).toEqual({});
- expect(participantPropsForApp({participantLaunch:{consumer:{id:'neutral',version:1},outputSchema:'neutral/v1'}},result)).toEqual({participantLaunch:result});
- expect(participantPropsForApp({participantLaunch:{consumer:{id:'neutral',version:2},outputSchema:'neutral/v1'}},result)).toEqual({});
+it('only supplies the item launch to an explicitly matching app registration',async()=>{
+ const {itemLaunchPropsForApp}=await import('./AppContainer.jsx');
+ const result={schema:'participant-launch-result/v1',kind:'ready',launch_id:'l1',runtime_ref:{provider:'runtime-a',id:'run-1'},consumer:{id:'neutral',version:1},output:{schema:'neutral/v1',data:{}}};
+ expect(itemLaunchPropsForApp({},result)).toEqual({});
+ const props=itemLaunchPropsForApp({participantLaunch:{consumer:{id:'neutral',version:1},outputSchema:'neutral/v1'}},result,{onExit:()=>{}});
+ expect(Object.keys(props)).toEqual(['itemLaunch']);
+ expect(Object.keys(props.itemLaunch).sort()).toEqual(['onComplete','onExit','payload','runtimeRef']);
+ expect(props.itemLaunch.runtimeRef).toEqual({provider:'runtime-a',id:'run-1'});
+ expect(itemLaunchPropsForApp({participantLaunch:{consumer:{id:'neutral',version:2},outputSchema:'neutral/v1'}},result)).toEqual({});
+ expect(itemLaunchPropsForApp({participantLaunch:{consumer:{id:'neutral',version:1},outputSchema:'neutral/v1'}},{...result,runtime_ref:undefined})).toEqual({});
 });
 
-it('renders registered apps with participant props only for the matching consumer',async()=>{
+it('renders registered apps with the item launch only for the matching item type',async()=>{
  const React=await import('react');const {render,screen,cleanup}=await import('@testing-library/react');
  const {default:AppContainer}=await import('./AppContainer.jsx');
- const Aware=({participantLaunch,definitionId})=>React.createElement('div',null,`${definitionId}:${participantLaunch?.consumer.id || 'none'}`);
- const Ordinary=({participantLaunch})=>React.createElement('div',null,participantLaunch ? 'unexpected context' : 'ordinary');
+ const Aware=({itemLaunch,definitionId})=>React.createElement('div',null,`${definitionId}:${itemLaunch?.runtimeRef.id || 'none'}`);
+ const Ordinary=({itemLaunch})=>React.createElement('div',null,itemLaunch ? 'unexpected context' : 'ordinary');
  const awareEntry={component:async()=>({default:Aware}),param:{name:'definitionId'},participantLaunch:{consumer:{id:'neutral',version:1},outputSchema:'neutral/v1'}};
  const ordinaryEntry={component:async()=>({default:Ordinary})};
  const registrySpy=vi.spyOn(await import('../../lib/appRegistry.js'),'getApp').mockImplementation(id=>id==='aware'?awareEntry:ordinaryEntry);
- const result={schema:'participant-launch-result/v1',kind:'ready',consumer:{id:'neutral',version:1},output:{schema:'neutral/v1',data:{}}};
- const view=render(React.createElement(AppContainer,{open:'aware/example',participantLaunch:result,clear:()=>{}}));expect(await screen.findByText('example:neutral')).toBeTruthy();
+ const result={schema:'participant-launch-result/v1',kind:'ready',launch_id:'l1',runtime_ref:{provider:'runtime-a',id:'run-1'},consumer:{id:'neutral',version:1},output:{schema:'neutral/v1',data:{}}};
+ const view=render(React.createElement(AppContainer,{open:'aware/example',participantLaunch:result,clear:()=>{}}));expect(await screen.findByText('example:run-1')).toBeTruthy();
  view.rerender(React.createElement(AppContainer,{open:'ordinary',participantLaunch:result,clear:()=>{}}));expect(await screen.findByText('ordinary')).toBeTruthy();cleanup();registrySpy.mockRestore();
 });
 

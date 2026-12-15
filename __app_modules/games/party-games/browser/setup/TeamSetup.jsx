@@ -7,7 +7,10 @@ import { TEAM_COLORS } from "../../../../../__capabilities/gaming/browser/platfo
 import MemberAvatar from "../../../../../__capabilities/gaming/browser/platform/ui/MemberAvatar.jsx";
 import "./TeamSetup.scss";
 
-export function TeamSetup({ config, setupKind = 'teams', selectAll = false, anonymousTeams = null, onConfirm }) {
+// `presentation` (an experience's per-person presentation from its manifest:
+// {label, modes: [{id, label}], default}) adds a mode button per chosen player;
+// `initialPresentation` ({id: mode}) seeds it.
+export function TeamSetup({ config, setupKind = 'teams', selectAll = false, anonymousTeams = null, presentation = null, initialPresentation = {}, onConfirm }) {
   const [state, dispatch] = useReducer(teamSetupReducer, config, (value) => initTeamSetup(value, anonymousTeams));
   const confirmRef = useRef(null);
   useLayoutEffect(() => { if (anonymousTeams) confirmRef.current?.focus(); }, [anonymousTeams, state.teams.length]);
@@ -23,6 +26,14 @@ export function TeamSetup({ config, setupKind = 'teams', selectAll = false, anon
   }, [anonymousTeams, config?.household_members, presets]);
 
   const [individuals, setIndividuals] = useState(() => selectAll ? members : []);
+  const [modes, setModes] = useState(() => ({ ...initialPresentation }));
+  const modeIds = presentation?.modes?.map((mode) => mode.id) || [];
+  const modeOf = (id) => (modeIds.includes(modes[id]) ? modes[id] : presentation?.default);
+  const nextMode = (id) => setModes((current) => {
+    const at = modeIds.indexOf(modeIds.includes(current[id]) ? current[id] : presentation.default);
+    return { ...current, [id]: modeIds[(at + 1) % modeIds.length] };
+  });
+  const labelOf = (id) => presentation?.modes?.find((mode) => mode.id === id)?.label || id;
 
   // Pool = every member known from presets, minus those already on a team.
   const pool = useMemo(() => {
@@ -55,6 +66,16 @@ export function TeamSetup({ config, setupKind = 'teams', selectAll = false, anon
           let index = 1; const taken = new Set(current.map((member) => member.id)); while (taken.has(`guest_${index}`)) index += 1;
           return [...current, { id: `guest_${index}`, name: `Guest ${index}`, avatar: null }];
         })}>+ Guest</button>
+      </div>}
+
+      {mode === 'individuals' && presentation && individuals.length > 0 && <div className="gp-teamsetup__individuals gp-teamsetup__presentation" aria-label={presentation.label}>
+        {individuals.map((member) => (
+          <button key={`mode-${member.id}`} type="button" className="gp-chip gp-chip--member"
+            aria-label={`${member.name} ${presentation.label.toLowerCase()}: ${labelOf(modeOf(member.id))}`}
+            onClick={() => nextMode(member.id)}>
+            <MemberAvatar member={member} size={26} />{member.name}: {labelOf(modeOf(member.id))}
+          </button>
+        ))}
       </div>}
 
       {mode === 'teams' && <>
@@ -106,7 +127,12 @@ export function TeamSetup({ config, setupKind = 'teams', selectAll = false, anon
 
       <button ref={confirmRef} type="button" data-remote-autofocus={selectAll || Boolean(anonymousTeams) || undefined} autoFocus={selectAll || Boolean(anonymousTeams)} className="gp-teamsetup__confirm" data-testid="teams-confirm"
         disabled={mode === 'individuals' && individualSeats.length === 0}
-        onClick={() => onConfirm?.(mode === 'individuals' ? individualSeats : state.teams)}>
+        onClick={() => {
+          const seats = mode === 'individuals' ? individualSeats : state.teams;
+          if (!presentation) { onConfirm?.(seats); return; }
+          const picks = mode === 'individuals' ? Object.fromEntries(individualSeats.map((seat) => [seat.id, modeOf(seat.id)])) : {};
+          onConfirm?.(seats, { presentation: picks });
+        }}>
         {mode === 'individuals' ? `Start with ${individualSeats.length} players` : `Start with ${state.teams.length} teams`}
       </button>
     </div>

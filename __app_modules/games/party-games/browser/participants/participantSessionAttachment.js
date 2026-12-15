@@ -1,18 +1,28 @@
-import {validateParticipantContext} from '../../../../../__capabilities/household-identity/portable/participants.mjs';
+/** A launch payload's participant ref as the runtime id and identity the session header carries. */
+function seatOf(participant) {
+  const separator = participant?.ref?.indexOf(':') ?? -1;
+  const kind = separator > 0 ? participant.ref.slice(0, separator) : null;
+  const id = separator > 0 ? participant.ref.slice(separator + 1) : null;
+  if ((kind !== 'user' && kind !== 'guest') || !id) throw Error('Invalid launch participant');
+  return {id: kind === 'guest' ? `guest:${id}` : id, name: participant.display?.name, avatar: participant.display?.avatar ?? null, identity: {kind, id}};
+}
 
-/** Validate a ready result against the Gaming session it actually references. */
-export function participantSessionAttachment({participantLaunch, explicitSession, sessionHeader}) {
+/**
+ * Validate an attachment against the Gaming session it actually references. With
+ * an item launch (`{payload, runtimeRef}`), the session must be the launch's
+ * runtime, carry launch metadata, and seat exactly the payload's people in order.
+ */
+export function participantSessionAttachment({itemLaunch, explicitSession, sessionHeader}) {
   const metadata = sessionHeader?.launch?.participant_launch;
   const definition = sessionHeader?.artifacts?.rules_definition?.id;
   if (!sessionHeader?.session_id || (explicitSession && explicitSession !== sessionHeader.session_id)) throw Error('Attached session identity does not match');
   if (metadata && (metadata.schema !== 'participant-session-attachment/v1' || (metadata.source_ref && (metadata.source_ref.schema !== 'participant-launch-ref/v1' || !metadata.source_ref.provider || !metadata.source_ref.ref)) || !metadata.launch_id || !metadata.snapshot_hash)) throw Error('Invalid participant session metadata');
-  if (participantLaunch) {
-    const data = participantLaunch.output?.data;
-    if (participantLaunch.schema !== 'participant-launch-result/v1' || participantLaunch.kind !== 'ready' || participantLaunch.consumer?.id !== 'party-games' || participantLaunch.consumer?.version !== 1 || participantLaunch.output?.schema !== 'party-games-launch-result/v1' || !data?.session_id || !data?.definition_id || participantLaunch.runtime_ref?.provider !== 'gaming' || participantLaunch.runtime_ref.id !== data.session_id || data.session_id !== sessionHeader.session_id || data.definition_id !== definition || !metadata || metadata.launch_id !== participantLaunch.launch_id || metadata.snapshot_hash !== participantLaunch.snapshot_hash || metadata.consumer?.id !== 'party-games' || metadata.consumer?.version !== 1) throw Error('Participant launch does not match attached session');
-    validateParticipantContext(participantLaunch.participant_context);
-    const expected = participantLaunch.participant_context.participants.map(p => ({id:p.participant_id,name:p.display.name,avatar:p.display.avatar,identity:p.identity}));
-    const actual = sessionHeader.participants?.map(p => ({id:p.id,name:p.name,avatar:p.avatar,identity:p.identity}));
-    if (!expected || !actual || JSON.stringify(expected) !== JSON.stringify(actual)) throw Error('Participant launch roster does not match attached session');
+  if (itemLaunch) {
+    const {payload, runtimeRef} = itemLaunch;
+    if (runtimeRef?.provider !== 'gaming' || runtimeRef.id !== sessionHeader.session_id || !metadata) throw Error('Launch does not match attached session');
+    const expected = (payload?.participants ?? []).map(seatOf);
+    const actual = sessionHeader.participants?.map(p => ({id:p.id,name:p.name,avatar:p.avatar ?? null,identity:p.identity}));
+    if (!actual || JSON.stringify(expected) !== JSON.stringify(actual)) throw Error('Launch roster does not match attached session');
   }
   return {sessionId:sessionHeader.session_id, definitionId:definition, returnTo:metadata?.return_to || null};
 }

@@ -37,7 +37,7 @@ export function createSession({ definitionId, seats = [], teams = null, hostMode
     ...(setupProfile.verifier === 'opponent'
       ? { verifier_id: resolvedSeats[1]?.members?.[0]?.id || resolvedSeats[1]?.members?.[0]?.user_id || null }
       : {}),
-    ...(historyPolicy === 'disabled' ? { charades_history_policy: 'disabled' } : {}),
+    ...(historyPolicy === 'disabled' ? { history_policy: 'disabled' } : {}),
     ...(presentation ? { charades_presentation: presentation } : {}),
   };
   return DaylightAPI('api/v1/gaming/sessions', {
@@ -50,16 +50,8 @@ export function createSession({ definitionId, seats = [], teams = null, hostMode
 export function printHostPacket(id) { return DaylightAPI(`api/v1/gaming/sessions/${id}/host-packet/print`, {}, 'POST'); }
 
 // Explicit session links remain attachable; automatic local recovery follows the
-// currently authored setup revision so an old roster cannot replace new defaults.
-// `launch` holds this mount's overrides (list item params, URL query) and is
-// merged over the catalog launch the same way flowReducer seats them.
-export function canResumeSavedSession(session, set, launch = {}) {
-  const effective = { ...set?.launch, ...launch };
-  const configured = effective.autostart && effective.participants;
-  if (Array.isArray(configured)) {
-    const actual = (session?.header?.participants || []).map(person => person.id);
-    if (actual.length !== configured.length || configured.some((id, index) => actual[index] !== id)) return false;
-  }
+// currently authored setup revision so an old setup cannot replace new defaults.
+export function canResumeSavedSession(session, set) {
   const revision = set?.setupProfile?.setup_revision;
   return !revision || session?.state?.set?.party_games?.setup_revision === revision;
 }
