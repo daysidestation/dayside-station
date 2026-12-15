@@ -1,0 +1,182 @@
+/**
+ * Friday launch rehearsal, on a read-only snapshot of the live data tree.
+ *
+ *   AGENDA_REHEARSAL_SNAPSHOT=<dir holding household/...> AGENDA_REHEARSAL_SERIES=<series id> \
+ *     npx vitest run --config tests/_infrastructure/config/vitest.config.mjs <this file>
+ *
+ * Skipped unless AGENDA_REHEARSAL_SNAPSHOT is set, so the gate never runs it.
+ * The snapshot is copied to a temp dir first; the original is never touched.
+ * It composes the real agenda runtime on the copy, with the real people
+ * directory and a consumer registry whose consumers are discovered from the
+ * copy's item types (a fake begin answers ready), sets the clock to the coming
+ * meeting at 18:00 household time, opens that meeting's screen menu and begins
+ * every participant-aware row. Each must be ready with that occurrence's people.
+ */
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { cpSync, mkdtempSync, rmSync, readdirSync, readFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import yaml from 'js-yaml';
+import { EmbeddedListCodec } from '../../../../__capabilities/content-catalog/server/list-codec.mjs';
+import { ListMenuProjector } from '../../../../__capabilities/content-catalog/server/list-menu-projector.mjs';
+import {
+  ParticipantConsumerRegistry, ParticipantLaunchService,
+} from '../../../../__capabilities/content-catalog/server/participant-launch.mjs';
+import { PeopleDirectory } from '../../../../__capabilities/household-identity/server/public.mjs';
+import { YamlNamedGuestStore } from '../../../../__capabilities/household-identity/server/adapters/index.mjs';
+import { createAgendaRuntime } from './composition.mjs';
+import { resolveParticipants } from './application/resolveParticipants.mjs';
+
+const SNAPSHOT = process.env.AGENDA_REHEARSAL_SNAPSHOT;
+const SERIES = process.env.AGENDA_REHEARSAL_SERIES;
+const REHEARSAL_HOUR = 18;
+const readYaml = (file) => yaml.load(readFileSync(file, 'utf8'));
+const silent = { info() {}, warn() {}, error() {}, debug() {} };
+
+/** The UTC instant of `date` at `hour`:00 wall time in `timezone`. */
+function wallClock(date, hour, timezone) {
+  const guess = new Date(`${date}T${String(hour).padStart(2, '0')}:00:00Z`);
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+    timeZone: timezone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+  }).formatToParts(guess).map(({ type, value }) => [type, value]));
+  const shown = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute);
+  return new Date(guess.getTime() - (shown - guess.getTime()));
+}
+
+/** The app an authored `open` names, and the path after it: `{appId, path}`, or null. */
+function appOf(item) {
+  const value = item.open;
+  const text = typeof value === 'string' ? value : value?.app;
+  if (typeof text !== 'string' || !text) return null;
+  const slash = text.indexOf('/');
+  return slash < 0 ? { appId: text, path: null } : { appId: text.slice(0, slash), path: text.slice(slash + 1) };
+}
+
+/** Item types the copy offers with participants: definition ids whose manifest lists that capability. */
+function participantDefinitions(household) {
+  const games = path.join(household, 'gaming', 'games');
+  const found = new Set();
+  for (const definitionId of existsSync(games) ? readdirSync(games) : []) {
+    const rulesFile = path.join(games, definitionId, 'rules.yml');
+    if (!existsSync(rulesFile)) continue;
+    const experience = readYaml(rulesFile)?.experience?.id;
+    const manifestFile = path.join(household, 'gaming', 'manifests', `${experience}.yml`);
+    if (experience && existsSync(manifestFile) && JSON.stringify(readYaml(manifestFile)).includes('"participants"')) {
+      found.add(definitionId);
+    }
+  }
+  return found;
+}
+
+function fakeConsumer({ id, version }, appIds) {
+  return {
+    id, version,
+    targets: [...appIds].map((appId) => ({ action: 'open', kind: 'app', appId })),
+    describe: () => ({ participantRequirement: 'required', minParticipants: 1, maxParticipants: 64, selectorSupport: ['all', 'explicit'] }),
+    prepareSetup: async () => ({
+      schema: 'participant-prepared-setup/v1', consumer: { id, version },
+      setup: { schema: 'rehearsal-setup/v1', data: {} }, preview: { schema: 'rehearsal-preview/v1', data: {} },
+      artifacts: [], confirmation: 'none',
+    }),
+    begin: async ({ snapshot }) => ({
+      schema: 'participant-launch-result/v1', kind: 'ready', launch_id: snapshot.launch_id, consumer: snapshot.consumer,
+      snapshot_hash: snapshot.snapshot_hash, participant_context: snapshot.participant_context,
+      output: { schema: 'rehearsal-result/v1', data: {} },
+    }),
+  };
+}
+
+describe.skipIf(!SNAPSHOT)('Friday launch rehearsal on a snapshot', () => {
+  let dir;
+  let household;
+  let householdId;
+  let timezone;
+
+  beforeAll(() => {
+    if (!SERIES) throw new Error('AGENDA_REHEARSAL_SERIES is required with AGENDA_REHEARSAL_SNAPSHOT');
+    dir = mkdtempSync(path.join(tmpdir(), 'agenda-rehearsal-'));
+    cpSync(path.join(SNAPSHOT, 'household'), path.join(dir, 'household'), { recursive: true });
+    household = path.join(dir, 'household');
+    const series = readYaml(path.join(household, 'agendas', 'series', SERIES, 'series.yml'));
+    householdId = series.household_id;
+    timezone = series.calendar.timezone;
+  });
+  afterAll(() => dir && rmSync(dir, { recursive: true, force: true }));
+
+  function compose(clock) {
+    const householdFile = path.join(household, 'household.yml');
+    const users = existsSync(householdFile) ? (readYaml(householdFile)?.users ?? []) : [];
+    const peopleDirectory = new PeopleDirectory({
+      householdDirectory: { userIds: () => users, userProfile: () => null },
+      guestStore: new YamlNamedGuestStore({ pathForHousehold: () => path.join(household, 'identity', 'named-guests.yml') }),
+    });
+    const definitions = participantDefinitions(household);
+    const bindings = new Map();
+    const registry = new ParticipantConsumerRegistry();
+    const resolveTarget = async ({ item }) => {
+      const app = appOf(item);
+      if (!app) return { kind: 'content', source: 'rehearsal', capabilities: {} };
+      const target = { kind: 'app', appId: app.appId, ...(app.path ? { definitionId: app.path } : {}) };
+      const consumer = bindings.get(app.appId);
+      if (consumer && definitions.has(app.path)) target.participantConsumer = { ...consumer };
+      return target;
+    };
+    const configService = {
+      getDefaultHouseholdId: () => householdId,
+      getHouseholdPath: (relative = '') => path.join(household, relative),
+      getHouseholdTimezone: () => timezone,
+    };
+    const runtime = createAgendaRuntime({
+      configService, peopleDirectory, listCodec: EmbeddedListCodec, listProjector: new ListMenuProjector(),
+      consumerRegistry: registry, gaming: { resolveTarget, resolveItemImage: async () => null }, logger: silent, clock,
+    });
+    return { runtime, registry, bindings, peopleDirectory };
+  }
+
+  it('every participant-aware row of the coming meeting begins ready with its people', async () => {
+    const ids = { householdId, seriesId: SERIES };
+    const probe = compose(() => new Date());
+    const { current } = await probe.runtime.program.service.currentMeeting(ids);
+    const clock = () => wallClock(current.date, REHEARSAL_HOUR, timezone);
+    const { runtime, registry, bindings, peopleDirectory } = compose(clock);
+
+    const viewer = { participant_id: 'rehearsal-host', householdId, role: 'host' };
+    const menu = await runtime.contentAdapter.getList(`agenda:${SERIES}/current`, { viewer, participantLaunchVersion: 1 });
+    expect(menu.items.length).toBeGreaterThan(0);
+    const written = (await runtime.repository.readPlanInSeries({ ...ids, planId: `occ-${current.date}` }))?.document;
+    expect(written, `no written list for the coming meeting ${current.date}`).toBeTruthy();
+
+    // Consumers come from what the occurrence binds; the copy's item types decide which targets declare one.
+    const items = new Map(written.list.sections.flatMap((section) => section.items).map((item) => [item.uid, item]));
+    const appsByConsumer = new Map();
+    for (const [uid, binding] of Object.entries(written.activity_settings)) {
+      const app = appOf(items.get(uid) ?? {});
+      if (!app) continue;
+      bindings.set(app.appId, binding.consumer);
+      const key = JSON.stringify(binding.consumer);
+      appsByConsumer.set(key, new Set([...(appsByConsumer.get(key) ?? []), app.appId]));
+    }
+    for (const [key, appIds] of appsByConsumer) registry.register({ consumer: fakeConsumer(JSON.parse(key), appIds) });
+
+    // Re-project now that the registry knows the consumers.
+    const live = await runtime.contentAdapter.getList(`agenda:${SERIES}/current`, { viewer, participantLaunchVersion: 1 });
+    expect(live.items.every((row) => !row.disabled), 'a row is greyed out').toBe(true);
+    const launchable = live.items.filter((row) => row.participantLaunches);
+    expect(launchable.length).toBe(Object.keys(written.activity_settings).filter((uid) => appOf(items.get(uid) ?? {})).length);
+
+    const entries = await resolveParticipants({ plan: written, directory: peopleDirectory });
+    const service = new ParticipantLaunchService({
+      registry, providers: [runtime.contextProvider], resolveDirectTarget: async ({ target }) => target, logger: silent,
+    });
+    for (const [index, row] of launchable.entries()) {
+      const [action, ref] = Object.entries(row.participantLaunches)[0];
+      const result = await service.begin({ ref, action, requestId: `rehearsal-${index}`, intent: 'new', viewer });
+      expect(result.kind, `row ${row.metadata?.uid}`).toBe('ready');
+      const selector = written.activity_settings[row.metadata.uid].participants;
+      const expected = entries
+        .filter((entry) => selector.mode === 'plan' || selector.ids.includes(entry.id))
+        .map((entry) => entry.runtimeId);
+      expect(result.participant_context.participants.map((p) => p.participant_id), `row ${row.metadata?.uid}`).toEqual(expected);
+    }
+  });
+});
