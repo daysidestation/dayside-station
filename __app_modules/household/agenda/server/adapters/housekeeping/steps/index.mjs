@@ -9,6 +9,8 @@ import movePeopleOutOfDefinitions from './2026-12-15-move-people-out-of-game-rul
 import anonymousSlotsToGuests from './2026-12-15-anonymous-slots-to-guests.mjs';
 import stripPresentationLists from './2026-12-15-strip-presentation-lists-from-game-rules.mjs';
 import backfillClosedOccurrences from './2026-12-15-backfill-closed-occurrences.mjs';
+import writeSeriesFromProgram from './2026-12-16-write-series-from-program.mjs';
+import materializerSeries from './2026-12-16-materializer-series.mjs';
 
 export const housekeepingSteps = Object.freeze([
   removeAcceptanceTestSeries,
@@ -21,4 +23,6 @@ export const housekeepingSteps = Object.freeze([
   anonymousSlotsToGuests,
   stripPresentationLists,
   backfillClosedOccurrences,
+  writeSeriesFromProgram,
+  materializerSeries,
 ]);

@@ -50,12 +50,16 @@ function providerFor({plan, target = appTarget, currentDate = DATE, series = {st
  }).provider;
 }
 const codec = new AgendaLaunchRefCodec();
-const refFor = ({action='open', target=appTarget, ...overrides} = {}) => codec.encode({householdId:'home',planId:LAUNCH_PLAN_ID,itemUid:'item',revision:2,action,targetDigest:hashValue(target),...overrides});
+const OCCURRENCE = `${SERIES}/${DATE}`;
+const refFor = ({action='open', ...overrides} = {}) => codec.encode({householdId:'home',occurrenceId:OCCURRENCE,itemId:'item',action,...overrides});
+/** A ref as the v1 codec wrote it: plan id, revision and target digest (menus open at deploy time). */
+const legacyRefFor = ({action='open', target=appTarget, planId=LAUNCH_PLAN_ID, revision=2, targetDigest=hashValue(target)} = {}) =>
+ `agl_${Buffer.from(JSON.stringify(['agenda-launch-ref/v1','home',planId,'item',revision,action,targetDigest])).toString('base64url')}`;
 
 it('authorizes retained access independently from live policy and names people from the directory',async()=>{
  const plan=writtenList({action:'display'}); const store={};
  const provider=providerFor({plan,target:contentTarget,store,directory:directoryOf({'user:parent-1':'Changed'})});
- const ref=refFor({action:'display',target:contentTarget});
+ const ref=refFor({action:'display'});
  expect((await provider.authorizeAccess(ref,{action:'display',viewer:{}})).store).toBe(store);
  const source=await provider.resolve(ref,{viewer:{}});
  expect(source.roster.map(entry=>entry.key)).toEqual(['user:parent-1','user:child-1']);
@@ -87,10 +91,12 @@ it('rejects foreign households and weekly plans; a planner edit between menu and
  const provider=providerFor({plan});
  await expect(provider.authorizeAccess(refFor({householdId:'foreign'}),{action:'open',viewer:{}})).rejects.toMatchObject({code:'launch_not_found'});
  // A weekly plan's id is not an occurrence: it is no launch source.
- await expect(provider.resolve(refFor({planId:'plan'}),{viewer:{}})).rejects.toMatchObject({code:'launch_not_found'});
- // Staleness is semantic: an older revision or another target digest still launches the item.
- expect((await provider.resolve(refFor({revision:1}),{viewer:{}})).roster).toHaveLength(2);
- expect((await provider.resolve(refFor({targetDigest:'a'.repeat(64)}),{viewer:{}})).roster).toHaveLength(2);
+ await expect(provider.resolve(legacyRefFor({planId:'plan'}),{viewer:{}})).rejects.toMatchObject({code:'invalid_participant_launch_ref'});
+ // Staleness is semantic: a v1 ref with an older revision or another target digest still launches the item.
+ expect((await provider.resolve(legacyRefFor({revision:1}),{viewer:{}})).roster).toHaveLength(2);
+ expect((await provider.resolve(legacyRefFor({targetDigest:'a'.repeat(64)}),{viewer:{}})).roster).toHaveLength(2);
+ // Another occurrence of the series has no list: not found.
+ await expect(provider.resolve(refFor({occurrenceId:`${SERIES}/2026-12-20`}),{viewer:{}})).rejects.toMatchObject({code:'launch_not_found'});
  // The item's action changed under the reference: refused.
  await expect(provider.resolve(refFor({action:'display'}),{viewer:{}})).rejects.toMatchObject({code:'invalid_participant_launch_ref'});
  // The item left the list: refused.
@@ -215,4 +221,20 @@ describe('a list written for one meeting date', () => {
     const held = writtenList({ status: 'held' });
     await expect(providerFor({ plan: held, currentDate: DATE }).resolve(refFor(), { viewer: {} })).rejects.toMatchObject(refused);
   });
+});
+
+it('a v1 ref (menus open at deploy time) reaches the same scope as the v2 ref for the same item',async()=>{
+ const provider=providerFor({plan:writtenList()});
+ const fresh=await provider.authorizeAccess(refFor(),{action:'open',viewer:{}});
+ const legacy=await provider.authorizeAccess(legacyRefFor(),{action:'open',viewer:{}});
+ expect(legacy.scope_key).toBe(fresh.scope_key);
+ expect(JSON.parse(fresh.scope_key)).toEqual(['home',SERIES,LAUNCH_PLAN_ID,'item','open']);
+});
+
+it('the launch source carries no list revision: the scope is the occurrence, unversioned (F2)',async()=>{
+ const plan=writtenList({revision:9});
+ const source=await providerFor({plan}).resolve(refFor(),{viewer:{}});
+ expect(source).not.toHaveProperty('sourceRevision');
+ expect(source.scope).toEqual({provider:'agenda',id:LAUNCH_PLAN_ID,revision:0});
+ expect(JSON.stringify(source.provenance)).not.toMatch(/revision/);
 });

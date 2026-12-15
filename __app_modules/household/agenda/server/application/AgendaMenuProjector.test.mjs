@@ -157,3 +157,16 @@ describe('no row carries a participant list (one launch path)', () => {
     expect(logged).toEqual([]);
   });
 });
+
+it('a launch reference names the occurrence, the item and the action; the menu carries no list revision (F2)', async () => {
+  const plan = {schema:'agenda-plan/v2',household_id:'house',series_id:'series-a',plan_id:writtenPlanId('2026-11-15'),meeting_on:'2026-11-15',revision:7,title:'Week',list:{sections:[{items:[{uid:'a',title:'Game',open:{app:'game'}}]}]},activity_settings:{a:{action:'open',consumer:{id:'game',version:1}}}};
+  const codec = new AgendaLaunchRefCodec();
+  const projector = new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec,resolveTarget:async ()=>({kind:'app',id:'game'}),catalog:itemTypesOf(()=>({id:'game',version:1}))});
+  const menu = await projector.project({plan,viewer:{}});
+  expect(menu).not.toHaveProperty('revision');
+  const ref = menu.items[0].participantLaunches.open.ref;
+  expect(codec.decode(ref)).toEqual({householdId:'house',occurrenceId:'series-a/2026-11-15',itemId:'a',action:'open'});
+  // The same item after a background rewrite of its list: the same reference.
+  const rewritten = await projector.project({plan:{...plan,revision:8},viewer:{}});
+  expect(rewritten.items[0].participantLaunches.open.ref).toBe(ref);
+});

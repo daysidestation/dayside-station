@@ -38,21 +38,41 @@ function heldInputs(held) {
   return inputs;
 }
 
+// A date's own changes (the series commands the cutover accepts).
+const DATE_OWN = new Set(['addItem', 'removeItem', 'hide', 'place', 'setTitle', 'setDisplayStart']);
+
+function slugOf(title) {
+  return String(title).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'item';
+}
+
+/** The series item a program row is known by (the server's slug), invented here as `item-<row>`. */
+export function fakeItemId(rowId) {
+  return `item-${rowId}`;
+}
+
 /**
- * createFakeServer({ series, program, held, sequences, now, people, unplayable })
+ * createFakeServer({ series, program, held, sequences, now, people, unplayable, dateChanges })
  * - people: the people directory's entries; createGuest adds to them
  * - unplayable: inputs a content source answers are gone (cannot_play)
  * - held: { date: { rowId: item } } for meetings that have passed
  * - sequences: { rowId: [input, …] } for rows that walk a source in order
  * - now(): the clock
+ * - dateChanges: the household reads open dates from the series files, so a
+ *   date's own changes (one-off items, hidden items, a start time) are offered
+ *   and answered through `dateCommands` / `undoDateChange`
  * Returns a client with the agenda client's program methods, plus
  * `requests` (every call, in order) and `offline` (set true to fail sends).
  */
 export function createFakeServer({
-  series, program, held = {}, sequences = {}, now, people = [], sources = {}, unplayable = [],
+  series, program, held = {}, sequences = {}, now, people = [], sources = {}, unplayable = [], dateChanges = false,
 }) {
   const state = {
     program: structuredClone(program), applied: new Set(), journal: [], offline: false, people: [...people],
+    // date -> { oneOffs: [{id, title, label?, target, action?, section}], hidden: Set(itemId), displayStart, title }
+    dates: {},
+    // op id -> the inverses of its commands, in order; and the ops already undone.
+    ops: new Map(),
+    undone: new Set(),
   };
   const requests = [];
 
@@ -75,9 +95,137 @@ export function createFakeServer({
         const rows = held[date] ? heldRows(state.program, held[date]) : [];
         return { date, held: true, skipped: false, heldOn: date, rows };
       }
-      return { ...byDate.get(date), held: false };
+      const column = { ...byDate.get(date), held: false };
+      return dateChanges ? withDateOwn(column) : column;
     });
-    return { series, revision: state.program.revision, current: meeting, program: state.program, columns };
+    const document = { series, revision: state.program.revision, current: meeting, program: state.program, columns };
+    return dateChanges ? { ...document, dateChanges: true } : document;
+  }
+
+  function dateOf(date) {
+    if (!state.dates[date]) {
+      state.dates[date] = { oneOffs: [], hidden: new Set(), displayStart: null, title: null };
+    }
+    return state.dates[date];
+  }
+
+  /** An open column as the series files read it: item ids, hidden items, one-off items, start time. */
+  function withDateOwn(column) {
+    const own = state.dates[column.date];
+    const extra = {};
+    if (own?.displayStart) extra.displayStart = own.displayStart;
+    if (own?.title) extra.title = own.title;
+    if (column.skipped) {
+      return { ...column, ...extra };
+    }
+    const rows = column.rows.map((row) => {
+      const itemId = fakeItemId(row.rowId);
+      if (!own?.hidden.has(itemId)) {
+        return { ...row, itemId };
+      }
+      const { input, ...item } = row.item || {};
+      return { ...row, itemId, state: 'off', hidden: true, item, flags: [] };
+    });
+    for (const once of own?.oneOffs ?? []) {
+      rows.push({
+        rowId: once.id,
+        itemId: once.id,
+        state: 'on',
+        item: { input: once.target, ...(once.action ? { action: once.action } : {}) },
+        source: 'planned',
+        flags: [],
+        oneOff: true,
+        title: once.title,
+        ...(once.label ? { label: once.label } : {}),
+        section: once.section,
+      });
+    }
+    return { ...column, rows, ...extra };
+  }
+
+  /** One date-own command: applied in memory, its inverse and result returned. */
+  function applyDateOwn(command) {
+    if (!DATE_OWN.has(command.type)) {
+      throw httpError(409, 'planned_in_program', 'Change this in the planner table');
+    }
+    const date = String(command.aggregate || '').split('/')[1];
+    if (!/^\d{4}-\d\d-\d\d$/.test(date || '')) {
+      throw httpError(400, 'invalid_request', 'Invalid aggregate');
+    }
+    const own = dateOf(date);
+    const aggregate = command.aggregate;
+    if (command.type === 'addItem') {
+      const item = command.item || {};
+      const section = state.program.sections[0]?.uid ?? null;
+      const id = `once-${slugOf(item.title)}`;
+      const entry = { id, title: item.title, target: item.target, section };
+      if (item.action) entry.action = item.action;
+      if (item.label) entry.label = item.label;
+      const index = Number.isInteger(command.index) ? command.index : own.oneOffs.length;
+      own.oneOffs.splice(index, 0, entry);
+      return { inverse: { aggregate, type: 'removeItem', itemId: id }, result: { itemId: id } };
+    }
+    if (command.type === 'removeItem') {
+      const index = own.oneOffs.findIndex((entry) => entry.id === command.itemId);
+      if (index < 0) {
+        throw httpError(400, 'invalid_command', 'This date has no such item of its own');
+      }
+      const [entry] = own.oneOffs.splice(index, 1);
+      const item = { title: entry.title, target: entry.target, ...(entry.action ? { action: entry.action } : {}) };
+      return { inverse: { aggregate, type: 'addItem', item, index }, result: {} };
+    }
+    if (command.type === 'hide') {
+      const was = own.hidden.has(command.itemId);
+      if (command.hidden === false) own.hidden.delete(command.itemId);
+      else own.hidden.add(command.itemId);
+      return { inverse: { aggregate, type: 'hide', itemId: command.itemId, hidden: was }, result: {} };
+    }
+    if (command.type === 'setDisplayStart') {
+      const was = own.displayStart;
+      own.displayStart = command.value ?? null;
+      return { inverse: { aggregate, type: 'setDisplayStart', value: was }, result: {} };
+    }
+    if (command.type === 'setTitle') {
+      const was = own.title;
+      own.title = command.value ?? null;
+      return { inverse: { aggregate, type: 'setTitle', value: was }, result: {} };
+    }
+    return { inverse: null, result: {} };
+  }
+
+  /** What a date-own change names, for the journal ("Changes this week"). */
+  function dateOwnTarget(command) {
+    const date = command.aggregate.split('/')[1];
+    const own = state.dates[date];
+    const once = own?.oneOffs.find((entry) => entry.id === command.itemId);
+    const rowId = Object.keys(state.program.rows).find((key) => fakeItemId(key) === command.itemId);
+    const target = { date, aggregate: command.aggregate };
+    if (rowId) target.row = rowId;
+    if (command.item?.title || once?.title) target.title = command.item?.title || once.title;
+    if ('hidden' in command) target.hidden = command.hidden;
+    if ('value' in command) target.value = command.value;
+    return target;
+  }
+
+  function runDateOwn({ op_id: opId, commands }) {
+    if (state.ops.has(opId)) {
+      return { op_id: opId, replayed: true, results: state.ops.get(opId).results };
+    }
+    const inverses = [];
+    const results = [];
+    const entries = [];
+    for (const command of commands) {
+      // The journal names a removed item by its title, so it is read before the change.
+      const target = dateOwnTarget(command);
+      const out = applyDateOwn(command);
+      if (command.type === 'addItem') target.title = command.item?.title;
+      inverses.push(out.inverse);
+      results.push(out.result);
+      entries.push({ op_id: opId, at: new Date(now()).toISOString(), type: command.type, aggregate: command.aggregate, target });
+    }
+    state.ops.set(opId, { inverses, results });
+    state.journal.unshift(...entries.reverse());
+    return { op_id: opId, replayed: false, results };
   }
 
   function apply(command) {
@@ -166,6 +314,31 @@ export function createFakeServer({
       }
       const command = { op_id: undoOpId, type: 'restore', undoes: opId, ...entry.before };
       return envelope(runBatch([command]));
+    },
+    // A date's own changes (only while the household reads the series files).
+    async dateCommands(_id, body) {
+      requests.push(['dateCommands', structuredClone(body)]);
+      guardOnline();
+      if (!dateChanges) {
+        throw httpError(409, 'materializer_legacy', 'Meetings are still planned in the program');
+      }
+      return envelope(runDateOwn(body));
+    },
+    async undoDateChange(_id, opId) {
+      requests.push(['undoDateChange', opId]);
+      guardOnline();
+      const op = state.ops.get(opId);
+      if (!op) {
+        throw httpError(404, 'not_found', 'Nothing to undo');
+      }
+      if (state.undone.has(opId)) {
+        throw httpError(409, 'already_undone', 'Already undone');
+      }
+      for (const inverse of [...op.inverses].reverse()) {
+        if (inverse) applyDateOwn(inverse);
+      }
+      state.undone.add(opId);
+      return envelope({ op_id: `${opId}:undo`, replayed: false, results: [] });
     },
     async journal(_id, { date } = {}) {
       requests.push(['journal', date]);

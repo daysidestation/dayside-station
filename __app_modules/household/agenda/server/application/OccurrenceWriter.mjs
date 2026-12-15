@@ -45,7 +45,8 @@ export function contentDigest(plan) {
 /* ---------- building one list ---------- */
 
 function writtenItem(program, resolved) {
-  const row = program.rows[resolved.rowId];
+  // A date's own item (Phase 8: a one-off from its date file) carries its title.
+  const row = program.rows[resolved.rowId] ?? { title: resolved.title, label: resolved.label };
   const item = { uid: resolved.rowId, title: row.title };
   if (row.label) {
     item.label = row.label;
@@ -56,11 +57,13 @@ function writtenItem(program, resolved) {
 }
 
 function writtenList({ series, program, column }) {
-  const byRow = new Map(column.rows.map((resolved) => [resolved.rowId, resolved]));
+  // In the column's order, each in its section; a hidden item is not on the list at all.
+  const shown = column.rows.filter((resolved) => !resolved.hidden);
   const sections = program.sections.map((section) => {
-    const items = section.rows
-      .filter((rowId) => byRow.has(rowId))
-      .map((rowId) => writtenItem(program, byRow.get(rowId)));
+    const own = new Set(section.rows);
+    const items = shown
+      .filter((resolved) => own.has(resolved.rowId) || (!program.rows[resolved.rowId] && resolved.section === section.uid))
+      .map((resolved) => writtenItem(program, resolved));
     const written = { uid: section.uid };
     if (section.title) {
       written.title = section.title;
@@ -237,7 +240,8 @@ export async function loadSequences({ program, sequenceSource, logger, seriesId 
 /* ---------- writer ---------- */
 
 export class OccurrenceWriter {
-  constructor({ store, directory, sequenceSource, clock = () => new Date(), logger = console }) {
+  /** `seriesColumns`: the open columns as the series files have them (Phase 8), or none. */
+  constructor({ store, directory, sequenceSource, clock = () => new Date(), logger = console, seriesColumns = null }) {
     if (!store || typeof directory?.resolve !== 'function' || typeof sequenceSource?.sequence !== 'function') {
       throw new Error('OccurrenceWriter requires a store, a people directory and a sequence source');
     }
@@ -246,6 +250,7 @@ export class OccurrenceWriter {
     this.sequenceSource = sequenceSource;
     this.clock = clock;
     this.logger = logger;
+    this.seriesColumns = seriesColumns;
     this.sequenceCache = new Map();
   }
 
@@ -289,7 +294,10 @@ export class OccurrenceWriter {
     const through = next ?? current.date;
     const dates = openDates({ calendar, lastHeldDate: heldState.lastHeldDate, current: current.date, through });
     const { sequences, failed } = await this.loadSequences({ program, seriesId });
-    const table = resolveTable({ program, dates, held: heldState.held, sequences, history: heldState.history });
+    const table = await this.openColumns({
+      ids, program, held: heldState.held, sequences,
+      columns: resolveTable({ program, dates, held: heldState.held, sequences, history: heldState.history }),
+    });
 
     const written = [];
     for (const date of [current.date, next].filter(Boolean)) {
@@ -303,6 +311,12 @@ export class OccurrenceWriter {
       }
     }
     return { current, written };
+  }
+
+  /** Open columns as the series files have them under the series flag; else as given. */
+  async openColumns({ ids, program, columns, held, sequences }) {
+    if (!this.seriesColumns) return columns;
+    return this.seriesColumns.overlay({ ids, program, columns, held, sequences });
   }
 
   /**

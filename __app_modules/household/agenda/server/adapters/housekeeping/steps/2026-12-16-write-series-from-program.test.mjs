@@ -43,17 +43,23 @@ it('writes the series file and the date files of open dates with facts, and noth
   expect(yaml.load(h.read('series/series-a/program.yml')).revision).toBe(3);
 });
 
-it('writes only: a second run writes nothing, and an existing date file is left as it is', async () => {
+it('an open date that has a file takes the program\'s facts over its own, archived; a second run writes nothing', async () => {
   await seeded();
   const launched = Occurrence.planned(OccurrenceId.of('series-a', '2030-01-13'));
   launched.markLaunched(new Date('2030-01-13T20:00:00Z'));
+  launched.apply({ type: 'setDisplayStart', value: '18:30' });
   await h.occurrences.save({ householdId: 'h', occurrence: launched, expectedVersion: 0 });
   const first = await h.run();
   expect(first.written).not.toContain('series-a/20300113.yml');
-  expect((await h.occurrences.get({ householdId: 'h', occurrenceId: OccurrenceId.of('series-a', '2030-01-13') })).launchedAt.toISOString()).toBe('2030-01-13T20:00:00.000Z');
+  expect(first.rewritten).toEqual(['series-a/20300113.yml']);
+  expect(first.archived).toEqual(['series-a/20300113.yml']);
+  const merged = await h.occurrences.get({ householdId: 'h', occurrenceId: OccurrenceId.of('series-a', '2030-01-13') });
+  expect(merged.launchedAt.toISOString()).toBe('2030-01-13T20:00:00.000Z');
+  expect(merged.displayStart).toBe('18:30');
+  expect(merged.presence.added).toEqual(['guest:guest-1']);
   const again = await h.run();
-  expect(again).toMatchObject({ outcome: 'noop', written: [] });
-  expect(h.logs.filter((line) => line.event === 'agenda.housekeeping.skip').map((line) => line.data.reason)).toEqual(expect.arrayContaining(['date_file_exists', 'series_file_exists']));
+  expect(again).toMatchObject({ outcome: 'noop', written: [], rewritten: [] });
+  expect(h.logs.filter((line) => line.event === 'agenda.housekeeping.skip').map((line) => line.data.reason)).toContain('series_file_exists');
 });
 
 it('reports what it could not carry', async () => {

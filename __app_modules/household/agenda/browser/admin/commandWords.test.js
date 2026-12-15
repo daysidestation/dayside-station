@@ -24,3 +24,22 @@ describe('describeChange', () => {
     expect(describeChange({ type: 'add-person', date: 'd', person }, named)).toBe('Added Visitor tonight');
   });
 });
+
+describe('a date\'s own changes', () => {
+  const on = (label) => ({ rowTitle: (row) => (row === 'story' ? 'Story' : 'An item'), dateLabel: () => label, seriesTitle: 'Night' });
+  const tonight = on('Tonight');
+  const sunday = on('Sun, Jan 11');
+  it('names what changed on that date, never a command', () => {
+    expect(describeChange({ type: 'addItem', date: 'd', title: 'Visitor talk' }, sunday)).toBe('Added Visitor talk to Sun, Jan 11 only');
+    expect(describeChange({ type: 'addItem', date: 'd', title: 'Visitor talk' }, tonight)).toBe('Added Visitor talk to tonight only');
+    expect(describeChange({ type: 'removeItem', date: 'd', title: 'Visitor talk' }, sunday)).toBe('Took Visitor talk off Sun, Jan 11');
+    expect(describeChange({ type: 'hide', date: 'd', row: 'story', hidden: true }, sunday)).toBe('Story hidden on Sun, Jan 11');
+    expect(describeChange({ type: 'hide', date: 'd', row: 'story', hidden: false }, tonight)).toBe('Story shown again tonight');
+    expect(describeChange({ type: 'setDisplayStart', date: 'd', value: '18:30' }, sunday)).toBe('Sun, Jan 11 starts at 6:30 PM');
+    expect(describeChange({ type: 'setDisplayStart', date: 'd', value: null }, tonight)).toBe('Tonight starts at the usual time');
+    expect(describeChange({ type: 'setTitle', date: 'd', value: 'Party' }, sunday)).toBe('Renamed Sun, Jan 11');
+  });
+  it('a change the program still plans reads as such', () => {
+    expect(describeRefusal('planned_in_program')).toBe('That can only be changed for every week.');
+  });
+});

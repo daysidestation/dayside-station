@@ -107,6 +107,23 @@ export class YamlJournal {
     return records;
   }
 
+  /**
+   * The applied commands of one date (`<series>/<date>`), newest first, for the
+   * planner's "Changes this week": an op that was undone, and the undo itself,
+   * are left out. Inside the op-id window only.
+   */
+  async dateChanges({ seriesId, date }) {
+    const aggregate = `${seriesId}/${date}`;
+    const records = this.readAll().filter((record) => record.seriesId === seriesId);
+    const undone = new Set(records.filter((record) => record.state === 'applied' && record.opId.endsWith(':undo')).map((record) => record.opId.slice(0, -':undo'.length)));
+    const latest = new Map();
+    for (const record of records) {
+      if (record.aggregate !== aggregate || record.opId.endsWith(':undo') || undone.has(record.opId)) continue;
+      latest.set(`${record.opId}#${record.index}`, record);
+    }
+    return [...latest.values()].filter((record) => record.state === 'applied').reverse();
+  }
+
   async find(opId) {
     return this.readAll().filter((record) => record.opId === opId);
   }

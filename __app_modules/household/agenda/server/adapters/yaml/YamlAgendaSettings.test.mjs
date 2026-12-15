@@ -1,0 +1,33 @@
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import path from 'node:path';
+import { tmpdir } from 'node:os';
+import { createTempDir, deleteDir, ensureDir, writeFile } from '#system/utils/FileIO.mjs';
+import { YamlAgendaSettings } from './YamlAgendaSettings.mjs';
+
+let home;
+let logs;
+let settings;
+const write = (text) => { ensureDir(path.join(home, 'agendas')); writeFile(path.join(home, 'agendas', 'config.yml'), text); };
+beforeEach(async () => {
+  home = await createTempDir(path.join(tmpdir(), 'agenda-settings-'));
+  logs = [];
+  settings = new YamlAgendaSettings({ pathForHousehold: () => home, logger: { warn: (event, data) => logs.push({ event, data }) } });
+});
+afterEach(() => deleteDir(home));
+
+it('reads the flag from the file as it is now, so a step that sets it takes effect without a restart', () => {
+  write('enabled: true\n');
+  expect(settings.materializer('h')).toBe('legacy');
+  write('enabled: true\nmaterializer: series\n');
+  expect(settings.materializer('h')).toBe('series');
+});
+
+it('anything but exactly series is legacy; a missing file is legacy; a malformed one is legacy and logged once', () => {
+  expect(settings.materializer('h')).toBe('legacy');
+  write('materializer: Series\n');
+  expect(settings.materializer('h')).toBe('legacy');
+  write('materializer: [\n');
+  expect(settings.materializer('h')).toBe('legacy');
+  expect(settings.materializer('h')).toBe('legacy');
+  expect(logs.map((line) => line.event)).toEqual(['agenda.settings.unreadable']);
+});

@@ -96,7 +96,7 @@ function optionsOf(item, rowId, diagnostics) {
  * `parametersOf({itemType, settings, keyMap, rowId})` returns the item type's
  * parameters for a row's settings, or null; without it settings are not carried.
  */
-export function programToSeries({ series: legacy, program, from = null, parametersOf = null }) {
+export function programToSeries({ series: legacy, program, from = null, parametersOf = null, keep = {} }) {
   const diagnostics = [];
   const seriesId = program.series_id;
   const recurrence = recurrenceOf(legacy.calendar);
@@ -114,6 +114,9 @@ export function programToSeries({ series: legacy, program, from = null, paramete
   // Items: a slug per row from its title, in section order.
   const taken = new Set();
   const aliases = {};
+  // Slugs a stored series already gave its rows (`keep`: old row id → slug) stay theirs, even after a rename.
+  const kept = new Map(Object.entries(keep ?? {}).filter(([rowId, slug]) => program.rows?.[rowId] && typeof slug === 'string'));
+  const reserved = new Set(kept.values());
   const items = [];
   const sections = [];
   for (const section of program.sections ?? []) {
@@ -127,7 +130,10 @@ export function programToSeries({ series: legacy, program, from = null, paramete
       }
       // Never a slug another row's old id spells, so an alias can only ever name one item.
       const others = Object.keys(program.rows).filter((id) => id !== rowId);
-      const slug = ItemId.mint('series', row.title, new Set([...taken, ...others])).toString();
+      const keptSlug = kept.get(rowId);
+      const slug = keptSlug && !taken.has(keptSlug)
+        ? keptSlug
+        : ItemId.mint('series', row.title, new Set([...taken, ...others, ...reserved])).toString();
       taken.add(slug);
       if (slug !== rowId) aliases[rowId] = slug;
       const itemType = row.setup?.consumer?.id ?? null;
@@ -234,4 +240,34 @@ export function programToSeries({ series: legacy, program, from = null, paramete
   }
 
   return { series: seriesPlain, occurrences, aliases, diagnostics };
+}
+
+// What a date file holds that comes from the program (rewritten from it) — the rest is the date's own.
+const PROGRAM_OWNED = ['status', 'movedTo', 'note', 'presence'];
+
+/**
+ * A stored open date (plain) with the program's facts for it laid over
+ * (`facts`, a translated date, or null when the program has none): the status
+ * (skipped or not), move, note, presence and each item's selection come from
+ * the program; the date's own facts (one-off items, hidden items, placements,
+ * parameters, title, display start, launch) are kept.
+ */
+export function mergeProgramFacts(stored, facts) {
+  const merged = { ...stored };
+  for (const key of PROGRAM_OWNED) delete merged[key];
+  merged.status = facts?.status ?? 'planned';
+  for (const key of ['movedTo', 'note', 'presence']) if (facts?.[key] !== undefined) merged[key] = facts[key];
+  const changes = {};
+  for (const [itemId, change] of Object.entries(stored.itemChanges ?? {})) {
+    const { selection, ...own } = change;
+    if (Object.keys(own).length) changes[itemId] = own;
+  }
+  for (const [itemId, change] of Object.entries(facts?.itemChanges ?? {})) {
+    changes[itemId] = { ...(changes[itemId] ?? {}), selection: change.selection };
+  }
+  delete merged.itemChanges;
+  if (Object.keys(changes).length) merged.itemChanges = Object.fromEntries(Object.entries(changes).sort(([a], [b]) => a.localeCompare(b)));
+  // Field order as Occurrence.toPlain writes it.
+  const order = ['id', 'origin', 'basis', 'status', 'movedTo', 'title', 'note', 'displayStart', 'presence', 'itemChanges', 'oneOffItems', 'launchedAt', 'closed', 'held'];
+  return Object.fromEntries(order.filter((key) => merged[key] !== undefined).map((key) => [key, merged[key]]));
 }

@@ -1,0 +1,160 @@
+/**
+ * The cutover at the route (Phase 8): a date's own change, and its undo,
+ * reach the TV's written list at once, with no keep pass asked for by hand.
+ * Only an open meeting date of the series takes one.
+ */
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import express from 'express';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import yaml from 'js-yaml';
+import request from '../../../../../tests/_lib/memory-http/request.mjs';
+import { createTempDir, deleteDir, ensureDir, readTextFromPath, writeFile } from '#system/utils/FileIO.mjs';
+import { createAdminAgendasRouter } from './adminAgendas.mjs';
+import { YamlProgramStore } from '../adapters/YamlProgramStore.mjs';
+import { AgendaWriteLanes } from '../adapters/AgendaWriteLanes.mjs';
+import { YamlSeriesRepository } from '../adapters/yaml/YamlSeriesRepository.mjs';
+import { YamlOccurrenceRepository } from '../adapters/yaml/YamlOccurrenceRepository.mjs';
+import { YamlJournal } from '../adapters/yaml/YamlJournal.mjs';
+import { ApplyCommands } from '../application/usecases/ApplyCommands.mjs';
+import { Undo } from '../application/usecases/Undo.mjs';
+import { SeriesSerialization } from '../application/SeriesSerialization.mjs';
+import { OccurrenceWriter } from '../application/OccurrenceWriter.mjs';
+import { AgendaProgramService } from '../application/AgendaProgramService.mjs';
+import { SeriesColumns } from '../application/usecases/SeriesColumns.mjs';
+import { SyncSeriesFromProgram, SeriesSyncState } from '../application/usecases/SyncSeriesFromProgram.mjs';
+import { dateOwnCommandCheck } from '../application/dateOwnCommands.mjs';
+import { SwitchMaterializer } from '../application/usecases/SwitchMaterializer.mjs';
+import { YamlAgendaSettings } from '../adapters/yaml/YamlAgendaSettings.mjs';
+import { YamlAgendaHousekeeping } from '../adapters/housekeeping/YamlAgendaHousekeeping.mjs';
+import { writtenListFile } from '../testing/writtenListIds.mjs';
+
+const HOUSEHOLD = 'home';
+const BASE = '/api/v1/admin/content/agendas';
+const ids = { householdId: HOUSEHOLD, seriesId: 'series-a' };
+const series = {
+  schema: 'agenda-series/v2', household_id: HOUSEHOLD, series_id: 'series-a', revision: 0, title: 'Series A', status: 'active',
+  calendar: { frequency: 'weekly', timezone: 'UTC', meeting_day: 'sunday', rollover: '03:00' },
+};
+const span = { from: '2030-01-06', until: null };
+const program = {
+  schema: 'agenda-program/v1', household_id: HOUSEHOLD, series_id: 'series-a', revision: 1,
+  people: [{ id: 'p1', person: { kind: 'user', id: 'parent-1' } }],
+  sections: [{ uid: 'main', title: 'Main', rows: ['a', 'b'] }],
+  rows: {
+    a: { title: 'Item A', item: { input: 'app:item-a', action: 'Open' }, rule: { kind: 'repeat' }, span },
+    b: { title: 'Item B', item: { input: 'video:1', action: 'Play' }, rule: { kind: 'repeat' }, span },
+  },
+  occurrences: {},
+};
+const quiet = { info() {}, warn() {}, error() {}, debug() {} };
+
+let home;
+let app;
+let logs;
+const now = new Date('2030-01-03T12:00:00Z');
+const listTitles = () => {
+  const file = path.join(home, 'agendas', 'series', 'series-a', 'plans', writtenListFile('2030-01-06'));
+  return yaml.load(readTextFromPath(file)).list.sections.flatMap((section) => section.items.map((item) => item.title));
+};
+const post = (url, body) => request(app).post(`${BASE}${url}`).send(body);
+
+beforeEach(async () => {
+  home = await createTempDir(path.join(tmpdir(), 'agenda-cutover-route-'));
+  const pathForHousehold = () => home;
+  ensureDir(path.join(home, 'agendas', 'series', 'series-a', 'plans'));
+  writeFile(path.join(home, 'agendas', 'config.yml'), '# settings\nenabled: true\nmaterializer: series\n');
+  const settings = new YamlAgendaSettings({ pathForHousehold, logger: quiet });
+  const materializer = () => settings.materializer(HOUSEHOLD);
+  writeFile(path.join(home, 'agendas', 'series', 'series-a', 'series.yml'), yaml.dump(series));
+  const clock = () => now;
+  const store = new YamlProgramStore({ pathForHousehold, lanes: new AgendaWriteLanes() });
+  await store.writeProgram({ ...ids, document: program });
+  const seriesModel = new YamlSeriesRepository({ pathForHousehold });
+  const occurrences = new YamlOccurrenceRepository({ pathForHousehold });
+  const serialization = new SeriesSerialization();
+  const journal = new YamlJournal({ pathForHousehold, householdId: HOUSEHOLD, clock, logger: quiet });
+  const syncState = new SeriesSyncState();
+  logs = [];
+  const sync = new SyncSeriesFromProgram({ store, series: seriesModel, occurrences, serialization, state: syncState, logger: quiet });
+  const seriesColumns = new SeriesColumns({ series: seriesModel, occurrences, materializer, syncState, logger: quiet });
+  const writer = new OccurrenceWriter({
+    store, directory: { resolve: async () => ({ display: { name: 'Person', avatar: null }, active: true }) },
+    sequenceSource: { sequence: async () => ({ ids: [], title: 'None' }) }, clock, logger: quiet, seriesColumns,
+  });
+  const service = new AgendaProgramService({
+    store, writer, clock, logger: quiet, materializer, syncSeries: (input) => (materializer() === 'series' ? sync.execute(input) : null),
+  });
+  await service.writeLists({ ids, now });
+  const apply = new ApplyCommands({ series: seriesModel, occurrences, journal, clock, serialization, logger: quiet });
+  app = express();
+  app.use(express.json());
+  app.use((req, _res, next) => {
+    const roles = req.headers['x-test-roles'];
+    if (roles !== 'none') req.user = { sub: 'parent-1', roles: roles ? roles.split(',') : ['parent'] };
+    next();
+  });
+  app.use(BASE, createAdminAgendasRouter({
+    householdId: HOUSEHOLD, planning: {}, program: service, logger: quiet,
+    seriesCommands: {
+      materializer, apply, undo: new Undo({ series: seriesModel, occurrences, journal, serialization, applyCommands: apply }),
+      knowsOp: async (opId) => (await journal.find(opId)).length > 0,
+      accepts: dateOwnCommandCheck({ series: seriesModel, occurrences }),
+      changed: (scope) => service.rewriteLists(scope),
+      switchMaterializer: new SwitchMaterializer({
+        series: { activeIds: async () => ['series-a'] },
+        sync: (input) => sync.execute(input),
+        settings: { set: (input) => new YamlAgendaHousekeeping({ pathForHousehold, steps: [], clock, logger: { info: (event, data) => logs.push({ event, data }) } }).setSetting(input) },
+        rewrite: (input) => service.rewriteLists(input),
+        logger: quiet,
+      }),
+    },
+  }));
+});
+afterEach(() => deleteDir(home));
+
+describe('a date\'s own change at the route', () => {
+  it('hiding an item takes it off the TV list at once, and the undo puts it back', async () => {
+    expect(listTitles()).toEqual(['Item A', 'Item B']);
+    const hide = await post('/series-a/commands', { op_id: 'op-1', commands: [{ aggregate: 'series-a/2030-01-06', type: 'hide', itemId: 'item-a' }] });
+    expect(hide.status).toBe(200);
+    expect(listTitles()).toEqual(['Item B']);
+    const undo = await post('/series-a/commands/op-1/undo', {});
+    expect(undo.status).toBe(200);
+    expect(listTitles()).toEqual(['Item A', 'Item B']);
+  });
+
+  it('only an open meeting date of the series takes one', async () => {
+    const notAMeeting = await post('/series-a/commands', { op_id: 'op-2', commands: [{ aggregate: 'series-a/2030-01-07', type: 'hide', itemId: 'item-a' }] });
+    expect(notAMeeting).toMatchObject({ status: 409, body: { code: 'planned_in_program' } });
+    const wholeSeries = await post('/series-a/commands', { op_id: 'op-3', commands: [{ aggregate: 'series-a', type: 'renameSection', sectionId: 'main', title: 'x' }] });
+    expect(wholeSeries).toMatchObject({ status: 409, body: { code: 'planned_in_program' } });
+    const sequenced = await post('/series-a/commands', { op_id: 'op-4', commands: [{ aggregate: 'series-a/2030-01-06-2', type: 'hide', itemId: 'item-a' }] });
+    expect(sequenced).toMatchObject({ status: 409, body: { code: 'planned_in_program' } });
+    expect(listTitles()).toEqual(['Item A', 'Item B']);
+  });
+
+  it('the rollback is an admin action: the flag set (archived, logged) and the lists rewritten at once; and back again', async () => {
+    await post('/series-a/commands', { op_id: 'op-1', commands: [{ aggregate: 'series-a/2030-01-06', type: 'hide', itemId: 'item-a' }] });
+    expect(listTitles()).toEqual(['Item B']);
+    const back = await post('/settings/materializer', { materializer: 'legacy' });
+    expect(back).toMatchObject({ status: 200, body: { materializer: 'legacy', series: ['series-a'] } });
+    expect(readTextFromPath(path.join(home, 'agendas', 'config.yml'))).toBe('# settings\nenabled: true\nmaterializer: legacy\n');
+    expect(listTitles()).toEqual(['Item A', 'Item B']);
+    expect(logs.find((line) => line.event === 'agenda.settings.set').data).toMatchObject({ key: 'materializer', value: 'legacy' });
+    const again = await post('/settings/materializer', { materializer: 'series' });
+    expect(again.status).toBe(200);
+    expect(listTitles()).toEqual(['Item B']);
+    expect((await post('/settings/materializer', { materializer: 'other' })).status).toBe(422);
+  });
+
+  it('only a parent or a sysadmin may switch the materializer', async () => {
+    const as = (roles) => request(app).post(`${BASE}/settings/materializer`).set('x-test-roles', roles).send({ materializer: 'legacy' });
+    expect((await as('none')).status).toBe(401);
+    expect((await as('member')).status).toBe(403);
+    expect((await as('gaming-host')).status).toBe(403);
+    expect(readTextFromPath(path.join(home, 'agendas', 'config.yml'))).toContain('materializer: series');
+    expect((await as('parent')).status).toBe(200);
+    expect((await as('sysadmin')).status).toBe(200);
+  });
+});

@@ -86,7 +86,7 @@ export class AgendaContentAdapter {
     }
   }
   async getList(address, {viewer,participantLaunchVersion = null} = {}) {
-    const {seriesId, route, planId} = listAddress(address);
+    const {seriesId, route, planId, occurrence} = listAddress(address);
     const householdId = await this.resolveHousehold({viewer,seriesId});
     let programSeries;
     try {
@@ -95,13 +95,13 @@ export class AgendaContentAdapter {
       return this.unreadableSeries({householdId, seriesId, route}, error);
     }
     if (programSeries) {
-      const request = {householdId, seriesId, series:programSeries, route, planId, viewer, participantLaunchVersion};
+      const request = {householdId, seriesId, series:programSeries, route, planId, occurrence, viewer, participantLaunchVersion};
       const list = await this.programList(request);
       // The series' picture stands for every list of the series.
       return programSeries.image ? {...list, thumbnail: programSeries.image} : list;
     }
     const series = (await this.repository.readSeries({householdId,seriesId}))?.document;
-    if (!series) throw Object.assign(new Error('Agenda series unavailable'),{code:'not_found'});
+    if (!series || (route === 'plans' && !planId)) throw Object.assign(new Error('Agenda series unavailable'),{code:'not_found'});
     const currentWeek = weekOf({instant:this.clock(),timezone:series.calendar.timezone});
     const plans = (await this.repository.listPlans({householdId,seriesId})).map(result=>result.document);
     const nav = (id,title) => ({id,title,itemType:'container',actions:{list:{contentId:id}}});
@@ -336,7 +336,7 @@ export class AgendaContentAdapter {
     const dates = Object.keys(history.held).sort().reverse();
     const items = dates.map((date) => {
       const planId = history.held[date].plan_id;
-      return nav(AgendaContentId.forPlan(seriesId, planId).toString(), formatMeetingLabel(date));
+      return nav(listContentId(seriesId, planId).toString(), formatMeetingLabel(date));
     });
     const id = AgendaContentId.forWeeks(seriesId).toString();
     return {...commonFields(seriesId), id, title:`${series.title} — Past weeks`, items};
@@ -347,25 +347,33 @@ export class AgendaContentAdapter {
    * its meeting date. Anything but the current meeting's list is a preview.
    */
   async listById(request) {
-    const {householdId, seriesId, series, planId} = request;
+    const {householdId, seriesId, series, planId, occurrence: byDate} = request;
     const ids = {householdId, seriesId};
     const history = await this.programs.store.readHistory(ids);
+    if (!planId) {
+      return this.noWrittenList({seriesId, series, id: AgendaContentId.forOccurrence(byDate).toString(), date: byDate.date});
+    }
     const requested = AgendaContentId.forPlan(seriesId, planId);
     const listId = AgendaContentId.parse(requested.toString(), {aliases: history.aliases});
     const aliased = Object.hasOwn(history.aliases, planId) ? listId.occurrence?.date : undefined;
     const targetId = listId.occurrence?.legacyPlanId() ?? planId;
     const plan = await this.readWritten({...ids, planId:targetId});
     const date = plan?.meeting_on ?? aliased ?? heldDateOf(history, targetId);
-    const id = requested.toString();
     if (!plan) {
-      const notice = `No list for ${formatMeetingLabel(date) ?? 'that meeting'}.`;
-      const weeks = nav(AgendaContentId.forWeeks(seriesId).toString(), 'Past weeks');
-      return {...commonFields(seriesId), id, title:series.title, notice, items:[weeks]};
+      // A written list's id answers in its occurrence's spelling; a retired plan id as it was asked.
+      const id = (OccurrenceId.tryParse(planId, {seriesId}) ? listContentId(seriesId, planId) : requested).toString();
+      return this.noWrittenList({seriesId, series, id, date});
     }
     const current = await this.currentOrNull(ids);
     const isCurrent = Boolean(current) && Boolean(listId.occurrence?.equals(OccurrenceId.of(seriesId, current.date)));
     const label = isCurrent ? occurrenceLabel(current) : (formatMeetingLabel(date) ?? plan.week_of);
     return this.projectList({...request, plan, label, preview:!isCurrent});
+  }
+
+  noWrittenList({seriesId, series, id, date}) {
+    const notice = `No list for ${formatMeetingLabel(date) ?? 'that meeting'}.`;
+    const weeks = nav(AgendaContentId.forWeeks(seriesId).toString(), 'Past weeks');
+    return {...commonFields(seriesId), id, title:series.title, notice, items:[weeks]};
   }
 
   async currentOrNull(ids) {
@@ -379,17 +387,27 @@ export class AgendaContentAdapter {
 
 /**
  * `{seriesId, route, planId}` of a list address, with or without `agenda:`:
- * the series, `current`, `weeks`, or a list by plan id (`plans`). Anything
- * else is `not_found`.
+ * the series, `current`, `weeks`, or a list (`plans`): an occurrence by date
+ * (`<series>/<date>`, read by its written list's plan id) or by plan id (the
+ * spelling before Phase 8, and retired weekly plans). Anything else is `not_found`.
  */
 function listAddress(address) {
   const parsed = AgendaContentId.tryParse(String(address ?? ''), {local: true});
-  if (!parsed || (parsed.route === 'occurrence' && parsed.planId === undefined)) {
+  if (!parsed) {
     throw Object.assign(new Error('Invalid Agenda address'), {code:'not_found'});
   }
   if (parsed.route === 'series') return {seriesId: parsed.seriesId, route: undefined, planId: undefined};
   if (parsed.route === 'current' || parsed.route === 'weeks') return {seriesId: parsed.seriesId, route: parsed.route, planId: undefined};
-  return {seriesId: parsed.seriesId, route: 'plans', planId: parsed.planId};
+  if (parsed.planId !== undefined) return {seriesId: parsed.seriesId, route: 'plans', planId: parsed.planId};
+  // A further meeting of a day has no written list until the series cutover: it reads as a list not written.
+  const {occurrence} = parsed;
+  return {seriesId: parsed.seriesId, route: 'plans', planId: occurrence.sequence ? null : occurrence.legacyPlanId(), occurrence};
+}
+
+/** A list's content id: an occurrence in its own spelling, else the plan id. */
+function listContentId(seriesId, planId) {
+  const occurrence = OccurrenceId.tryParse(planId, {seriesId});
+  return occurrence ? AgendaContentId.forOccurrence(occurrence) : AgendaContentId.forPlan(seriesId, planId);
 }
 
 /** The meeting date history records for a held plan id. */

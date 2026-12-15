@@ -5,7 +5,6 @@ import {join} from 'node:path';
 import express from 'express';
 import request from '../../../../tests/_lib/memory-http/request.mjs';
 import {installParticipantRuntime} from './installedRuntime.mjs';
-import {hashValue} from '../../../../__capabilities/content-catalog/server/participant-launch.mjs';
 import {GamingApplication} from '../../../../__app_modules/games/party-games/server/application/runtime/GamingApplication.mjs';
 
 // Weekly-plan publication was retired (0ea977c22f): a series is planned as one program and its
@@ -49,8 +48,8 @@ it.each([
    expect(prepare).toHaveBeenCalledOnce();
   } else {
    expect(row.participantLaunches).toBeUndefined();expect(row.actions.open).toBeTruthy();
-   // A reference built by hand for the ineligible row (correct plan, revision and target) is still refused at launch.
-   const ref={schema:'participant-launch-ref/v1',provider:'agenda',ref:runtime.agenda.contextProvider.codec.encode({householdId:'h',planId:'s.occ-2026-11-16',itemUid:'game',revision:menu.revision,action:'open',targetDigest:hashValue({kind:'app',appId:'party-games',definitionId:id,surfaceId:'party-games'})})};
+   // A reference built by hand for the ineligible row (its occurrence, item and action) is still refused at launch.
+   const ref={schema:'participant-launch-ref/v1',provider:'agenda',ref:runtime.agenda.contextProvider.codec.encode({householdId:'h',occurrenceId:'s/2026-11-16',itemId:'game',action:'open'})};
    await expect(runtime.service.inspect({ref,action:'open',viewer})).rejects.toMatchObject({code:'not_participant_item'});
    expect(prepare).not.toHaveBeenCalled();
   }

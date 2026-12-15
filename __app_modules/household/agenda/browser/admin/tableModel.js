@@ -143,6 +143,69 @@ function cellFrom(entry) {
   };
 }
 
+/* ---------- a date's own changes (when the table says `dateChanges`) ---------- */
+
+/** The note a cell hidden on its date reads as. */
+export const HIDDEN_NOTE = 'Hidden on this date';
+
+/** The mark of an item one date alone has. */
+const ON_THIS_DATE_ONLY = Object.freeze({ key: 'date_only', text: 'On this date only' });
+
+/** Nothing on that date: an item one other date alone has. */
+const ABSENT_ON_DATE = Object.freeze({ absent: true });
+
+function openForChanges(column) {
+  return !column.held && !column.skipped;
+}
+
+/** The list uid of a one-off item: its id is the date's own, so the date makes it unique. */
+function oneOffUid(rowId, date) {
+  return `${rowId}--${date}`;
+}
+
+/** [{date, entry}] for each item one open date alone has, in date order. */
+function oneOffEntries(table) {
+  if (!table.dateChanges) {
+    return [];
+  }
+  return table.columns
+    .filter(openForChanges)
+    .flatMap((column) => column.rows.filter((entry) => entry.oneOff).map((entry) => ({ date: column.date, entry })));
+}
+
+/** A one-off item as a list row: shown with its date's value, locked as a row. */
+function oneOffItem({ date, entry }) {
+  const item = { uid: oneOffUid(entry.rowId, date), title: entry.title || '', locked: true, active: true };
+  if (entry.label) {
+    item.label = entry.label;
+  }
+  const input = itemInput(entry.item);
+  if (input) {
+    item.input = input;
+  }
+  item.action = itemActionLabel(entry.item);
+  return item;
+}
+
+/** The cell of a series row on an open date: what can be changed for that date alone. */
+function dateOwnCell(entry, column) {
+  if (entry.hidden) {
+    return {
+      value: '',
+      active: false,
+      locked: true,
+      note: HIDDEN_NOTE,
+      dateOwn: { kind: 'hidden', itemId: entry.itemId, row: entry.rowId, date: column.date },
+    };
+  }
+  return { ...cellFrom(entry), dateOwn: { kind: 'series', itemId: entry.itemId, row: entry.rowId, date: column.date } };
+}
+
+/** "Moved from Sun, Jan 11" for a meeting held on another day. */
+function movedFrom(column) {
+  return column.heldOn && column.heldOn !== column.date ? `Moved from ${formatMeetingLabel(column.date)}` : null;
+}
+
 /** A passed date with nothing held (before the list began) is not shown. */
 function isShown(column) {
   return !column.held || column.skipped || column.rows.length > 0;
@@ -151,20 +214,34 @@ function isShown(column) {
 /**
  * { list, columns, cellFor } for ListDraftEditor. Rows are the program's
  * rows shown on any of the dates; columns are the meeting dates.
+ *
+ * With `table.dateChanges` (the household reads its open dates from the
+ * series files) a date's own changes show too: an item one date alone has is
+ * a locked row whose cell is empty on every other date; a series row's cell
+ * on an open date carries `dateOwn` ({kind: 'series'|'hidden'|'oneOff',
+ * itemId, row?, title?, date}) for the host's cell menu, and a hidden one
+ * reads as hidden; a column carries its own start time and, when the meeting
+ * is held on another day, where it moved from. Without it nothing differs.
  */
 export function toListAndColumns(table) {
   const program = table.program;
   const currentDate = table.current.date;
   const currentColumn = table.columns.find((column) => column.date === currentDate);
+  const dateChanges = Boolean(table.dateChanges);
+  const oneOffs = oneOffEntries(table);
+  const sectionUids = new Set(program.sections.map((section) => section.uid));
+  const lastSection = program.sections[program.sections.length - 1]?.uid;
   const sections = program.sections.map((section) => {
     const rowIds = section.rows.filter((rowId) => program.rows[rowId] && shownInRange(table, rowId));
     const items = rowIds.map((rowId) => rowItem({ rowId, row: program.rows[rowId], currentColumn, currentDate }));
+    const own = oneOffs.filter(({ entry }) => (sectionUids.has(entry.section) ? entry.section : lastSection) === section.uid);
+    items.push(...own.map(oneOffItem));
     return { uid: section.uid, title: section.title || '', items };
   });
   const columns = table.columns.filter(isShown).map((column) => {
     const current = column.date === currentDate;
     const heldOn = column.heldOn || column.date;
-    return {
+    const shown = {
       key: column.date,
       heldOn,
       label: formatMeetingLabel(heldOn, { tonight: current && Boolean(table.current.isToday) }),
@@ -172,9 +249,30 @@ export function toListAndColumns(table) {
       readOnly: Boolean(column.held),
       skipped: Boolean(column.skipped),
     };
+    if (dateChanges && !column.held) {
+      Object.assign(shown, { dateChanges: true, displayStart: column.displayStart || null, movedFrom: movedFrom(column) });
+    }
+    return shown;
   });
   const byDate = new Map(table.columns.map((column) => [column.date, column]));
-  const cellFor = (item, column) => cellFrom(entryFor(byDate.get(column.key), item.uid));
+  const oneOffByUid = new Map(oneOffs.map((found) => [oneOffUid(found.entry.rowId, found.date), found]));
+  const cellFor = (item, column) => {
+    const once = oneOffByUid.get(item.uid);
+    if (once) {
+      if (once.date !== column.key) {
+        return ABSENT_ON_DATE;
+      }
+      const { entry } = once;
+      const dateOwn = { kind: 'oneOff', itemId: entry.itemId || entry.rowId, title: entry.title || '', date: once.date };
+      return { ...cellFrom(entry), marks: [ON_THIS_DATE_ONLY], locked: true, dateOwn };
+    }
+    const dated = byDate.get(column.key);
+    const entry = entryFor(dated, item.uid);
+    if (dateChanges && entry?.itemId && dated && openForChanges(dated)) {
+      return dateOwnCell(entry, dated);
+    }
+    return cellFrom(entry);
+  };
   return { list: { sections }, columns, cellFor };
 }
 
@@ -489,6 +587,17 @@ function sameEntry(left, right) {
   return JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
 }
 
+/** A changed cell keeps what only the date has: its series item id, and a hide wins. */
+function withDateOwn(changed, server) {
+  if (!changed || !server?.itemId) {
+    return changed;
+  }
+  if (server.hidden) {
+    return server;
+  }
+  return { ...changed, itemId: server.itemId };
+}
+
 /** One open column after the edits: the server's cells, except those the edits changed. */
 function mergeColumn({ column, before, after, program }) {
   if (after.skipped) {
@@ -499,11 +608,13 @@ function mergeColumn({ column, before, after, program }) {
     const server = entryFor(column, rowId);
     const old = entryFor(before, rowId);
     const changed = entryFor(after, rowId);
-    const entry = sameEntry(old, changed) ? server : changed;
+    const entry = sameEntry(old, changed) ? server : withDateOwn(changed, server);
     if (entry) {
       rows.push(entry);
     }
   }
+  // What the date alone has stays while the program's edits are pending.
+  rows.push(...(column.rows || []).filter((entry) => entry.oneOff));
   return { ...column, skipped: false, rows };
 }
 

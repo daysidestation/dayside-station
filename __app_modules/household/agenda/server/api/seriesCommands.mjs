@@ -20,7 +20,8 @@ const DATE = /^\d{4}-\d\d-\d\d$/;
 const MAX_COMMANDS = 200;
 const BASES = ['template', 'empty'];
 // Refusals that mean "something changed or is taken", not "the request is malformed".
-const CONFLICT = new Set(['date_taken', 'occurrence_closed', 'undo_conflict', 'stale_version', 'already_undone', 'undo_of_undo', 'op_failed', 'undo_incomplete', 'section_not_empty', 'materializer_legacy']);
+const SETTING_ROLES = new Set(['sysadmin', 'parent']);
+const CONFLICT = new Set(['date_taken', 'occurrence_closed', 'undo_conflict', 'stale_version', 'already_undone', 'undo_of_undo', 'op_failed', 'undo_incomplete', 'section_not_empty', 'materializer_legacy', 'planned_in_program', 'sync_failed']);
 
 /** The materializer in force: `series` only when the flag says so exactly. */
 export function materializerOf(config) {
@@ -59,21 +60,67 @@ export function installSeriesCommandRoutes({ router, householdId, commands, logg
     }
   });
   const whenSeries = (fn) => (req, res, next) => (active() ? route(fn)(req, res) : next());
+  // The planner's own commands (no `aggregate`) still go to the program, under either flag.
+  const seriesShaped = (body) => Array.isArray(body?.commands) && body.commands.length > 0
+    && body.commands.every((command) => typeof command?.aggregate === 'string');
+  // At the cutover the program still plans the series; only what a date alone has is changed here.
+  const refuseUnaccepted = async (list, scope) => {
+    if (typeof commands?.accepts !== 'function') return;
+    for (const command of list) {
+      if (!await commands.accepts(command, scope)) {
+        throw Object.assign(new Error('Change this in the planner table'), { code: 'planned_in_program' });
+      }
+    }
+  };
+  // A date's own change reaches the written lists (the TV) at once, not at the next keep pass.
+  const changed = async (scope) => {
+    if (typeof commands?.changed === 'function') await commands.changed(scope);
+  };
 
-  router.post('/:seriesId/commands', whenSeries(async ({ req, res, scope, use }) => {
+  router.post('/:seriesId/commands', (req, res, next) => (active() && seriesShaped(req.body) ? route(async ({ scope, use }) => {
     const body = bodyFields(req.body ?? {}, ['op_id', 'commands']);
-    const result = await use.apply.execute({ ...scope, opId: opIdOf(body.op_id), commands: commandsOf(body.commands) });
+    const list = commandsOf(body.commands);
+    const opId = opIdOf(body.op_id);
+    await refuseUnaccepted(list, scope);
+    const result = await use.apply.execute({ ...scope, opId, commands: list });
+    await changed(scope);
     res.json(answer(result));
-  }));
+  })(req, res) : next()));
 
-  router.post('/:seriesId/commands/:opId/undo', whenSeries(async ({ req, res, scope, use }) => {
+  // An undo is the series' when its journal knows the op; otherwise the program's.
+  const seriesOp = async (req) => active() && (typeof commands.knowsOp !== 'function' || await commands.knowsOp(req.params.opId));
+  router.post('/:seriesId/commands/:opId/undo', async (req, res, next) => {
+    let mine = false;
+    try {
+      mine = await seriesOp(req);
+    } catch (error) {
+      return next(error);
+    }
+    return mine ? route(undoRoute)(req, res) : next();
+  });
+  async function undoRoute({ req, res, scope, use }) {
     bodyFields(req.body ?? {}, ['op_id']);
     const result = await use.undo.execute({ ...scope, opId: opIdOf(req.params.opId) });
+    await changed(scope);
     res.json(answer(result));
+  }
+
+  // Where open dates are read from (Phase 8 rollback, and back), as an admin action, never a hand edit.
+  router.post('/settings/materializer', route(async ({ req, res, viewer }) => {
+    if (typeof commands?.switchMaterializer?.execute !== 'function') throw httpError('not_found', 'Not available');
+    // A household setting: a parent or a sysadmin, never a gaming host.
+    const roles = [...(req.roles || []), ...(req.user?.roles || [])].map(String);
+    if (!roles.some((role) => SETTING_ROLES.has(role))) throw httpError('authorization_denied', 'A parent or a sysadmin may change this');
+    const body = bodyFields(req.body ?? {}, ['materializer']);
+    if (!['series', 'legacy'].includes(body.materializer)) {
+      throw httpError('invalid_request', 'Invalid materializer', [{ field: 'materializer', message: 'series or legacy' }]);
+    }
+    res.json(await commands.switchMaterializer.execute({ householdId, to: body.materializer, actor: viewer.participant_id ?? null }));
   }));
 
   router.post('/:seriesId/occurrences', route(async ({ req, res, scope, use }) => {
     if (!active()) throw Object.assign(new Error('Meetings are still planned in the program'), { code: 'materializer_legacy' });
+    await refuseUnaccepted([{ type: 'addBonus', aggregate: scope.seriesId }], scope);
     const body = bodyFields(req.body ?? {}, ['op_id', 'date', 'basis']);
     if (typeof body.date !== 'string' || !DATE.test(body.date)) throw httpError('invalid_request', 'Invalid date', [{ field: 'date', message: 'YYYY-MM-DD required' }]);
     const basis = body.basis ?? 'template';

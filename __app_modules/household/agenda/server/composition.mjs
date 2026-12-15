@@ -30,11 +30,16 @@ import {CloseDueOccurrences} from './application/usecases/CloseDueOccurrences.mj
 import {MarkOccurrenceLaunched} from './application/usecases/MarkOccurrenceLaunched.mjs';
 import {CompareHeldValues} from './application/usecases/CompareHeldValues.mjs';
 import {CompareOccurrences} from './application/usecases/CompareOccurrences.mjs';
+import {SeriesColumns} from './application/usecases/SeriesColumns.mjs';
+import {dateChangeEntry} from './application/dateChangeEntries.mjs';
+import {dateOwnCommandCheck} from './application/dateOwnCommands.mjs';
+import {SwitchMaterializer} from './application/usecases/SwitchMaterializer.mjs';
+import {SyncSeriesFromProgram, SeriesSyncState} from './application/usecases/SyncSeriesFromProgram.mjs';
 import {YamlSeriesRepository} from './adapters/yaml/YamlSeriesRepository.mjs';
 import {YamlJournal} from './adapters/yaml/YamlJournal.mjs';
 import {ApplyCommands} from './application/usecases/ApplyCommands.mjs';
 import {Undo} from './application/usecases/Undo.mjs';
-import {materializerOf} from './api/seriesCommands.mjs';
+import {YamlAgendaSettings} from './adapters/yaml/YamlAgendaSettings.mjs';
 
 /** Used when the caller wires no content sequences: every `next` source is refused. */
 const noSequences = {
@@ -46,7 +51,7 @@ const noSequences = {
 /** The program model: one authored program per series, lists written per meeting date. */
 function createProgramRuntime({
   pathForHousehold, peopleDirectory, sequenceSource, clock, logger, ownership, playability, scheduler,
-  seriesRepository, occurrences, timezone,
+  seriesRepository, occurrences, timezone, seriesModel = null, materializer = () => 'legacy', parametersOf = null, journal = null, serialization = null,
 }) {
   if (!sequenceSource) {
     logger.warn?.('agenda.program.no_sequence_source', {reason: 'every "next" row will show as not playable'});
@@ -57,7 +62,20 @@ function createProgramRuntime({
     assertWritable: ownership?.assertAgendaWritable,
   });
   const sequences = sequenceSource || noSequences;
-  const writer = new OccurrenceWriter({store, directory: peopleDirectory, sequenceSource: sequences, clock, logger});
+  // Phase 8 cutover: under the series flag the open dates are read from the series files,
+  // which follow every program edit.
+  // A series whose last sync failed reads from the program until a sync succeeds; a sync runs
+  // in the lane the date commands run in.
+  const syncState = new SeriesSyncState();
+  const seriesColumns = seriesModel ? new SeriesColumns({series: seriesModel, occurrences, materializer, syncState, logger}) : null;
+  const sync = seriesModel ? new SyncSeriesFromProgram({store, series: seriesModel, occurrences, parametersOf, logger, serialization, state: syncState}) : null;
+  const syncSeries = sync ? (ids) => (materializer() === 'series' ? sync.execute(ids) : null) : null;
+  const writer = new OccurrenceWriter({store, directory: peopleDirectory, sequenceSource: sequences, clock, logger, seriesColumns});
+  const dateChanges = journal && seriesModel ? async (ids) => {
+    const aggregate = await seriesModel.get(ids);
+    const rows = new Map(Object.entries(aggregate.itemAliases ?? {}).map(([rowId, slug]) => [slug, rowId]));
+    return (await journal.dateChanges(ids)).map((record) => dateChangeEntry(record, (itemId) => rows.get(itemId) ?? null));
+  } : null;
   // The table marks content a source says is gone (cannot_play), as the daily job logs it.
   // The unplayable check's read deadline runs on the application scheduler.
   const after = scheduler ? (ms, task) => scheduler.after(ms, task) : null;
@@ -65,9 +83,9 @@ function createProgramRuntime({
   const heldComparison = new CompareHeldValues({occurrences, logger});
   // Side by side (Phase 8): each planner and screen read resolves its open dates again through the series model.
   const occurrenceComparison = new CompareOccurrences({logger, clock, timezone});
-  const service = new AgendaProgramService({store, writer, clock, logger, playability, after, seriesRepository, heldComparison, occurrenceComparison});
+  const service = new AgendaProgramService({store, writer, clock, logger, playability, after, seriesRepository, heldComparison, occurrenceComparison, syncSeries, materializer, dateChanges});
   const migration = new ProgramMigration({store, writer, clock, logger});
-  return {store, writer, service, migration};
+  return {store, writer, service, migration, syncSeries, sync};
 }
 
 /**
@@ -106,6 +124,7 @@ function startProgramJobs({enabled, scheduler, householdId, programRuntime, play
     closingNeedsStep: backfillClosedOccurrences.id,
     // At boot, before closing, every interrupted series-model op is finished (or ended failed), once the flag is `series`.
     resumeCommands, materializer,
+    syncSeries: programRuntime.syncSeries,
   });
   return jobs.start({scheduler});
 }
@@ -128,21 +147,48 @@ export function createAgendaRuntime({
   // The series model (Phase 8): `agendas/<series>.yml`, the op journal and the commands over them.
   // Screens and the planner still read the program until the materializer flag says `series`.
   const seriesModel = new YamlSeriesRepository({pathForHousehold, assertWritable: ownership?.assertAgendaWritable});
+  const agendaSettings = new YamlAgendaSettings({pathForHousehold, logger});
   const journal = new YamlJournal({pathForHousehold, householdId, clock, logger});
   const applyCommands = new ApplyCommands({series: seriesModel, occurrences, journal, clock, serialization, logger});
   const seriesCommands = {
-    materializer: () => materializerOf(configService.getHouseholdAppConfig?.(householdId, 'agenda')),
+    // Read from agendas/config.yml as it is now: the cutover step sets it while the app runs.
+    materializer: () => agendaSettings.materializer(householdId),
     apply: applyCommands,
     undo: new Undo({series: seriesModel, occurrences, journal, serialization, applyCommands}),
+    // An undo is the series' only when its journal knows the op; the planner's own ops are the program's.
+    knowsOp: async (opId) => (await journal.find(opId)).length > 0,
+    // At the cutover the program still plans the series: only what a date alone has is changed
+    // through these commands (Phase 9 moves the rest).
+    accepts: dateOwnCommandCheck({series: seriesModel, occurrences}),
+    // A date's own change rewrites the written lists at once (sync, then write), so the TV shows it.
+    changed: (ids) => programRuntime.service.rewriteLists(ids),
+    // The rollback (and its return) as an admin action: synced first when going to series, the
+    // setting archived and logged, then every list rewritten at once.
+    switchMaterializer: new SwitchMaterializer({
+      series: {activeIds: async () => {
+        const active = [];
+        for (const seriesId of await programRuntime.store.listSeriesIds({householdId})) {
+          const found = await programRuntime.store.readSeries({householdId, seriesId});
+          if (found?.document?.schema === 'agenda-series/v2' && found.document.status === 'active') active.push(seriesId);
+        }
+        return active;
+      }},
+      sync: (ids) => programRuntime.sync.execute(ids),
+      settings: {set: (input) => new YamlAgendaHousekeeping({pathForHousehold, steps: [], clock, logger}).setSetting(input)},
+      rewrite: (ids) => programRuntime.service.rewriteLists(ids),
+      logger,
+    }),
   };
   const programRuntime = createProgramRuntime({
     pathForHousehold, peopleDirectory, sequenceSource, clock, logger, ownership, playability, scheduler,
     seriesRepository: repository, occurrences, timezone: configService.getHouseholdTimezone?.(householdId) || undefined,
+    seriesModel, materializer: seriesCommands.materializer, parametersOf: (input) => catalog.legacyParameters(input), journal, serialization,
   });
   const markLaunched = new MarkOccurrenceLaunched({occurrences, clock, logger, serialization});
   // Until the launch context publishes ItemLaunched (Phase 9), the ledger reports each ready launch.
   const launchStore=new YamlAgendaLaunchLedger({pathForHousehold, logger, onReady: (input) => markLaunched.execute(input)});
-  const codec=new AgendaLaunchRefCodec();
+  // A ref names only actions some registered item type launches.
+  const codec=new AgendaLaunchRefCodec(typeof consumerRegistry.actions === 'function' ? {actions: () => consumerRegistry.actions()} : {});
   const authorized=viewer=>Boolean(viewer?.participant_id && viewer.householdId===householdId);
   const catalog = new ConsumerRegistryItemTypes({registry: consumerRegistry});
   const authorizeHost = async ({householdId: id, viewer}) => id === householdId && authorized(viewer);

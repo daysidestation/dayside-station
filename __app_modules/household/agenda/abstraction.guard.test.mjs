@@ -132,7 +132,6 @@ const STORAGE_ALLOWED = Object.freeze([
   { file: 'server/api/adminAgendas.mjs', word: 'plans/', reason: 'the retired weekly-plan read route (Phase 10)' },
   { file: 'server/domain/migrationValues.mjs', word: 'digest', reason: 'the series migration hash (Phase 10)' },
   { file: 'server/domain/programContract.mjs', word: 'digest', reason: "the written list's written_from.digest field (Phase 6)" },
-  { file: 'server/application/AgendaMenuProjector.mjs', word: 'digest', reason: "the launch ref's targetDigest; the ref becomes (occurrence, item, action) (Phase 8)" },
   { file: 'server/api/adminAgendas.mjs', word: 'digest', reason: "a meeting-day move's reviewed dry-run digest; ChangeRecurrence replaces it (Phase 7)" },
 ]);
 

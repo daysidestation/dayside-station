@@ -92,3 +92,17 @@ it('creates a series with a POST to the agendas', async () => {
   expect([url, options.method]).toEqual(['/api/v1/admin/content/agendas', 'POST']);
   expect(JSON.parse(options.body)).toEqual({ title: 'Game Night', meeting_day: 'friday' });
 });
+
+it('sends a date\'s own changes as one op of series commands, and undoes it with an empty body', async () => {
+  const fetcher = vi.fn(async () => Response.json({ op_id: 'op-9', replayed: false, results: [{}] }));
+  const client = createAgendaClient(fetcher);
+  const commands = [{ aggregate: 'series-a/2026-01-11', type: 'hide', itemId: 'story', hidden: true }];
+  await client.dateCommands('series-a', { op_id: 'op-9', commands });
+  await client.undoDateChange('series-a', 'op-9');
+  expect(fetcher.mock.calls.map(([url, options]) => [url, options.method])).toEqual([
+    ['/api/v1/admin/content/agendas/series-a/commands', 'POST'],
+    ['/api/v1/admin/content/agendas/series-a/commands/op-9/undo', 'POST'],
+  ]);
+  expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual({ op_id: 'op-9', commands });
+  expect(JSON.parse(fetcher.mock.calls[1][1].body)).toEqual({});
+});

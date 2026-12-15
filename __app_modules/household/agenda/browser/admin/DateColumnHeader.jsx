@@ -9,12 +9,14 @@ import { DatePicker } from '@mantine/dates';
 import '@mantine/dates/styles.css';
 import {
   IconCalendarOff, IconCalendarEvent, IconChevronLeft, IconChevronRight, IconDotsVertical, IconHistory,
-  IconArrowBackUp, IconUsers,
+  IconArrowBackUp, IconUsers, IconCalendarPlus, IconClock,
 } from '@tabler/icons-react';
 import { ActionMenu } from '../../../../../frontend/src/lib/ui/ActionMenu.jsx';
 import { addDays } from '../../portable/occurrences.mjs';
 import { formatMeetingLabel } from './tableModel.js';
 import { portrait } from './PlayersSection.jsx';
+import { startTimeText } from './commandWords.js';
+import { AddOneOffModal, StartTimeModal } from './DateOwnModals.jsx';
 
 // A meeting moves only to a day after the one before it and before the one after it.
 const MOVE_RANGE_DAYS = 6;
@@ -144,7 +146,7 @@ function UnusualPeople({ column, unusual, onOpen }) {
   );
 }
 
-function ColumnMenu({ column, seriesTitle, onCommand, onShowChanges, onAnotherDay, onWhosHere }) {
+function ColumnMenu({ column, seriesTitle, onCommand, onShowChanges, onAnotherDay, onWhosHere, onAddOneOff, onStartTime }) {
   const skip = () => onCommand({ type: 'skip-occurrence', date: column.key, skipped: true });
   return (
     <ActionMenu position="bottom-end" trigger={(
@@ -163,6 +165,16 @@ function ColumnMenu({ column, seriesTitle, onCommand, onShowChanges, onAnotherDa
       <Menu.Item leftSection={<IconCalendarEvent size={14} />} onClick={onAnotherDay}>
         Hold on another day…
       </Menu.Item>
+      {onAddOneOff && (
+        <Menu.Item leftSection={<IconCalendarPlus size={14} />} onClick={onAddOneOff}>
+          Add to this date only…
+        </Menu.Item>
+      )}
+      {onStartTime && (
+        <Menu.Item leftSection={<IconClock size={14} />} onClick={onStartTime}>
+          Start time…
+        </Menu.Item>
+      )}
       <Menu.Item leftSection={<IconHistory size={14} />} onClick={() => onShowChanges(column.key)}>
         Changes this week
       </Menu.Item>
@@ -190,13 +202,32 @@ function SkippedHeading({ column, seriesTitle, narrow, onRestore }) {
   );
 }
 
+/** Under the date, when the date has its own: its start time, and where it moved from. */
+function DateOwnLine({ column }) {
+  const parts = [];
+  if (column.displayStart) {
+    parts.push(`Starts ${startTimeText(column.displayStart)}`);
+  }
+  if (column.movedFrom) {
+    parts.push(column.movedFrom);
+  }
+  if (!parts.length) {
+    return null;
+  }
+  const text = parts.join(' · ');
+  return <Text size="xs" c="dimmed" lh={1.2} truncate title={text} data-date-own>{text}</Text>;
+}
+
 /**
  * One date's heading, with its menu and "another day" calendar. Keyed by the
  * date, so a step to another date closes anything left open on this one
  * instead of carrying it over to the next.
  */
-function DateHeading({ column, seriesTitle, narrow, unusual, onCommand, onShowChanges, onWhosHere }) {
+function DateHeading({ column, seriesTitle, narrow, unusual, onCommand, onShowChanges, onWhosHere, dateChanges }) {
   const [anotherDay, setAnotherDay] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [startTime, setStartTime] = useState(false);
+  const own = dateChanges && column.dateChanges ? dateChanges : null;
   const restore = () => onCommand({ type: 'skip-occurrence', date: column.key, skipped: false });
   const move = (heldOn) => onCommand({ type: 'move-occurrence', date: column.key, held_on: heldOn });
   if (column.skipped) {
@@ -205,7 +236,10 @@ function DateHeading({ column, seriesTitle, narrow, unusual, onCommand, onShowCh
   return (
     <>
       <Group gap={4} wrap="nowrap" justify="space-between" w="100%">
-        <Text size="xs" fw={600} c={column.current ? undefined : 'dimmed'} miw={0} truncate>{column.label}</Text>
+        <Stack gap={0} miw={0}>
+          <Text size="xs" fw={600} c={column.current ? undefined : 'dimmed'} miw={0} truncate>{column.label}</Text>
+          {own && <DateOwnLine column={column} />}
+        </Stack>
         {!column.readOnly && (
           <Group gap={2} wrap="nowrap" style={{ flexShrink: 0 }}>
             <UnusualPeople column={column} unusual={unusual} onOpen={() => onWhosHere?.(column.key)} />
@@ -216,12 +250,31 @@ function DateHeading({ column, seriesTitle, narrow, unusual, onCommand, onShowCh
               onShowChanges={onShowChanges}
               onAnotherDay={() => setAnotherDay(true)}
               onWhosHere={onWhosHere}
+              onAddOneOff={own ? () => setAdding(true) : null}
+              onStartTime={own ? () => setStartTime(true) : null}
             />
           </Group>
         )}
       </Group>
       {anotherDay && (
         <AnotherDayModal opened column={column} onClose={() => setAnotherDay(false)} onMove={move} />
+      )}
+      {own && adding && (
+        <AddOneOffModal
+          opened
+          label={column.label}
+          onClose={() => setAdding(false)}
+          onAdd={(item) => own.addOneOff(column.key, item)}
+        />
+      )}
+      {own && startTime && (
+        <StartTimeModal
+          opened
+          label={column.label}
+          value={column.displayStart}
+          onClose={() => setStartTime(false)}
+          onSave={(value) => own.setStartTime(column.key, value)}
+        />
       )}
     </>
   );
@@ -234,9 +287,13 @@ function DateHeading({ column, seriesTitle, narrow, unusual, onCommand, onShowCh
  * onCommand(command): a change to the meeting (skip, restore, another day)
  * unusual: the people that make the week unlike usual (whosHere.unusualPeople)
  * onWhosHere(date): opens "Who's here…" for the date
+ * dateChanges: {addOneOff(date, {title, target, action}), setStartTime(date, 'HH:MM'|null)},
+ *   only when the household reads its open dates from the series files (else null):
+ *   the ⋮ then offers "Add to this date only…" and "Start time…" on an open date,
+ *   and the heading shows the date's own start time and where it moved from
  */
 export default function DateColumnHeader({
-  column, seriesTitle, narrow = false, step, unusual, onCommand, onShowChanges, onWhosHere,
+  column, seriesTitle, narrow = false, step, unusual, onCommand, onShowChanges, onWhosHere, dateChanges = null,
 }) {
   const heading = (
     <DateHeading
@@ -248,6 +305,7 @@ export default function DateColumnHeader({
       onCommand={onCommand}
       onShowChanges={onShowChanges}
       onWhosHere={onWhosHere}
+      dateChanges={dateChanges}
     />
   );
   return step ? <Stepper step={step}>{heading}</Stepper> : heading;

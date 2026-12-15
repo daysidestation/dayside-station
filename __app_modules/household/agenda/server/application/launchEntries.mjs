@@ -4,6 +4,7 @@ import { ParticipantRef } from '../../portable/ParticipantRef.mjs';
 import { AgendaContentId, OccurrenceId } from '../domain/ids.mjs';
 
 const WRITTEN_LIST = 'agenda-plan/v2';
+const SCOPE_REVISION = 0;
 
 /**
  * One item of a written list as a launch entry: everything ResolveLaunchSource
@@ -50,10 +51,12 @@ export function launchEntryOf(plan, itemUid) {
     legacyParameters: binding ? {itemType: binding.consumer, parameters: binding.settings ?? {}, keyMap} : null,
     source: {ref: contentId, label: written ? formatMeetingLabel(plan.meeting_on) : `Week of ${plan.week_of}`},
     returnTo: {kind: 'content', content_id: contentId, item_uid: item.uid},
-    scope: {provider: 'agenda', id: written ? occurrence.legacyScopeId() : plan.plan_id, revision: plan.revision},
+    // The participant context's scope must carry a revision; an occurrence is not
+    // versioned, so it is always 0 (F2: no file revision reaches a launch or a client).
+    scope: {provider: 'agenda', id: written ? occurrence.legacyScopeId() : plan.plan_id, revision: SCOPE_REVISION},
     provenance: {
       household_id: plan.household_id, series_id: plan.series_id, plan_id: plan.plan_id,
-      item_uid: item.uid, source_revision: plan.revision, item: structuredClone(item),
+      item_uid: item.uid, item: structuredClone(item),
     },
   };
 }
@@ -76,7 +79,7 @@ export class WrittenListItems {
     const occurrence = OccurrenceId.parse(String(occurrenceId));
     const found = await this.repository.readPlan({householdId, planId: occurrence.legacyScopeId()});
     const plan = found?.document;
-    if (!plan || plan.household_id !== householdId || plan.schema !== WRITTEN_LIST || plan.series_id !== occurrence.seriesId) {
+    if (!plan || plan.household_id !== householdId || plan.schema !== WRITTEN_LIST || plan.series_id !== occurrence.seriesId || plan.meeting_on !== occurrence.date) {
       return null;
     }
     const entry = launchEntryOf(plan, itemId);

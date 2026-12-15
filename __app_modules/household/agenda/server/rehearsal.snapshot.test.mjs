@@ -28,6 +28,7 @@ import { createAgendaRuntime } from './composition.mjs';
 import { YamlAgendaHousekeeping } from './adapters/housekeeping/YamlAgendaHousekeeping.mjs';
 import backfillClosedOccurrences from './adapters/housekeeping/steps/2026-12-15-backfill-closed-occurrences.mjs';
 import writeSeriesFromProgram from './adapters/housekeeping/steps/2026-12-16-write-series-from-program.mjs';
+import materializerSeries from './adapters/housekeeping/steps/2026-12-16-materializer-series.mjs';
 import { YamlSeriesRepository } from './adapters/yaml/YamlSeriesRepository.mjs';
 import { resolveParticipants } from './application/resolveParticipants.mjs';
 import { writtenPlanId } from './testing/writtenListIds.mjs';
@@ -255,5 +256,39 @@ describe.skipIf(!SNAPSHOT)('Friday launch rehearsal on a snapshot', () => {
       await next.program.service.heldValues(ids);
       expect(lines.filter((line) => line.event === 'agenda.held.diff').map((line) => line.data)).toEqual([]);
     }
+  });
+
+  // Last, as it leaves the copy cut over.
+  it('the cutover (Phase 8): with the series files read, the planner and the written lists are as before, and nothing is rewritten', async () => {
+    const ids = { householdId, seriesId: SERIES };
+    const probe = compose(() => new Date());
+    const { current } = await probe.runtime.program.service.currentMeeting(ids);
+    const clock = () => wallClock(current.date, REHEARSAL_HOUR, timezone);
+    const before = compose(clock).runtime;
+    const legacyTable = await before.program.service.table(ids);
+    const lists = () => readdirSync(path.join(household, 'agendas', 'series', SERIES, 'plans')).filter((name) => name.endsWith('.yml')).sort()
+      .map((name) => [name, readFileSync(path.join(household, 'agendas', 'series', SERIES, 'plans', name), 'utf8')]);
+    await before.program.service.keepCurrent(ids);
+    const listsBefore = lists();
+
+    const lines = [];
+    const recording = { info: (event, data) => lines.push({ event, data }), warn: (event, data) => lines.push({ event, data }), error: (event, data) => lines.push({ event, data }), debug() {} };
+    const after = compose(clock, recording).runtime;
+    const steps = await new YamlAgendaHousekeeping({
+      pathForHousehold: () => household, steps: [writeSeriesFromProgram, materializerSeries], logger: recording,
+      occurrences: after.program.occurrences, seriesModel: new YamlSeriesRepository({ pathForHousehold: () => household }),
+      itemTypes: { legacyParameters: () => null },
+    }).runPending({ householdId });
+    expect(steps.ran.map((step) => step.outcome)).toEqual(['done', 'done']);
+    await after.program.service.syncFromProgram(ids);
+    const seriesTable = await after.program.service.table(ids);
+    expect(seriesTable.dateChanges).toBe(true);
+    // Under the flag each open row also names its series item (`itemId`), for the planner's date changes.
+    const withoutItemIds = (columns) => columns.map((column) => ({ ...column, rows: column.rows.map(({ itemId, ...row }) => row) }));
+    expect(withoutItemIds(seriesTable.columns)).toEqual(legacyTable.columns);
+    await after.program.service.keepCurrent(ids);
+    expect(lists()).toEqual(listsBefore);
+    const bad = lines.filter((line) => ['agenda.occurrence.series_read_failed', 'agenda.series.sync_failed', 'agenda.occurrence.diff'].includes(line.event));
+    expect(bad.map((line) => line.data)).toEqual([]);
   });
 });
