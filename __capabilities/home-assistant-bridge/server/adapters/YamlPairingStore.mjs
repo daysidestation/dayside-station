@@ -51,7 +51,7 @@ export class YamlPairingStore {
     };
   }
 
-  #write(document) { saveYamlToPathAtomic(this.#file(), document, { newFileMode: FILE_MODE }); }
+  #write(document) { saveYamlToPathAtomic(this.#file(), document, { newFileMode: FILE_MODE, preserveMode: true }); }
 
   async createCode({ now }) {
     const code = Array.from({ length: CODE_LENGTH }, () => ALPHABET[crypto.randomInt(ALPHABET.length)]).join('');

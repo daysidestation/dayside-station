@@ -92,9 +92,10 @@ describe('YamlPairingStore', () => {
     await storeIn(dir).createCode({ now: 0 });
     expect(readYaml(file)).toMatchObject({ version: 2, note: 'kept' });
   });
-  it('creates the file readable by its owner only', async () => {
+  it('creates the file readable by its owner only and keeps it so across writes', async () => {
     const dir = tempDir();
     await storeIn(dir).createCode({ now: 0 });
+    await storeIn(dir).createCode({ now: 1 });
     expect(fs.statSync(path.join(dir, 'pairings.yml')).mode & 0o777).toBe(0o600);
   });
 });
