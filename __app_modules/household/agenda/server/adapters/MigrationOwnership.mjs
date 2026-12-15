@@ -23,12 +23,74 @@ export function readOwnership(manifestPath, {
   if (value.phase.startsWith('backout-') && (!/^[a-f0-9]{64}$/.test(value.backoutHash) || typeof value.backoutPlanId !== 'string')) fail('ownership_unavailable');
   return value;
 }
+/** Phases after which the migration never changes again: ownership is settled for good. */
+const finishedPhases = new Set(['complete', 'retired']);
+
+/**
+ * A finished migration, read once at construction: it guards nothing and reads
+ * no file again. The manifest and its large review file may then be archived
+ * and deleted while this process runs. Its aliases keep the decision they had
+ * at boot, without a file read, until the process restarts.
+ */
+function finishedOwnership({ state, aliases, logger }) {
+  let transitioning = false;
+  const resourceAliases = new AgendaResourceAliases({
+    registrations: aliases,
+    authority: () => agendaPhases.has(state.phase)
+  });
+  logger?.info?.('agenda.ownership.retired', { seriesId: state.seriesId, phase: state.phase });
+  return {
+    aliases: resourceAliases,
+    read: () => structuredClone(state),
+    assertLegacyWritable({
+      kind,
+      id
+    }) {
+      if (!aliases.some(a => a.kind === kind && a.id === id)) return;
+      if (transitioning) fail('migration_busy');
+      if (resourceAliases.resolve({
+        kind,
+        id
+      })) fail('resource_moved');
+    },
+    assertAgendaWritable() {},
+    assertSharedWritable() {
+      if (transitioning) fail('migration_busy');
+    },
+    async withTransition(fn) {
+      if (transitioning) fail('migration_busy');
+      transitioning = true;
+      try {
+        return await fn();
+      } finally {
+        transitioning = false;
+      }
+    }
+  };
+}
+
+/** The manifest at boot, or null when it cannot be read (then every check reads it, as before). */
+function readAtBoot(manifestPath, { householdId, aliases, logger }) {
+  if (!manifestPath) return null;
+  try {
+    return readOwnership(manifestPath, { householdId, aliases });
+  } catch (error) {
+    logger?.warn?.('agenda.ownership.unreadable_at_boot', { code: error.code ?? null, message: error.message });
+    return null;
+  }
+}
+
 /** One live adapter, injected into the one alias object used by reads and writes. */
 export function createMigrationOwnership({
   manifestPath = null,
   aliases = [],
-  householdId
+  householdId,
+  logger = null
 }) {
+  const atBoot = readAtBoot(manifestPath, { householdId, aliases, logger });
+  if (atBoot && finishedPhases.has(atBoot.phase)) {
+    return finishedOwnership({ state: atBoot, aliases, logger });
+  }
   let transitioning = false;
   const read = () => readOwnership(manifestPath, {
     householdId,

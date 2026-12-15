@@ -7,7 +7,7 @@ const safe = value => {
   return value;
 };
 /** Resolve physical paths through owner configuration; HTTP manifests cannot choose destinations. */
-export function createConfiguredMigrationOwnership(configService) {
+export function createConfiguredMigrationOwnership(configService, {logger = null} = {}) {
   const householdId = configService.getDefaultHouseholdId();
   const migration = configService.getHouseholdAppConfig(householdId, 'agenda')?.migration;
   if (!migration) return createMigrationOwnership({
@@ -59,7 +59,8 @@ export function createConfiguredMigrationOwnership(configService) {
   const ownership = createMigrationOwnership({
     manifestPath,
     aliases,
-    householdId
+    householdId,
+    logger
   });
   ownership.configuration = {
     householdId,
