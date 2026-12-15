@@ -41,25 +41,9 @@ public class AutoplayTest {
     @Test public void theRowSaysWhatComesNext() {
         assertEquals("E38 · Old King Cole", Autoplay.next(38, "Old King Cole"));
         assertEquals("Old King Cole", Autoplay.next(0, "Old King Cole"));
-        assertEquals("Then: E38 · Old King Cole", Autoplay.row(true, Autoplay.next(38, "Old King Cole")));
-        assertEquals("Then: stop", Autoplay.row(false, Autoplay.next(38, "Old King Cole")));
         assertFalse("a screen cannot be told: no switch that does nothing", Autoplay.shown(true, true));
         assertFalse("nothing next: it stops either way", Autoplay.shown(false, false));
         assertTrue(Autoplay.shown(false, true));
-    }
-
-    /** Phone 397: an album's first frame had no row, 80 ms later the row came and the cover shrank by 48 dp. */
-    @org.junit.Test public void audioOnThisPhoneKeepsTheRowsRoomFromTheFirstFrameToTheLastTrack() {
-        Autoplay.Slot first = Autoplay.slot(false, false, false);   // no controller yet: nothing next known
-        Autoplay.Slot settled = Autoplay.slot(false, false, true);  // the album's next track
-        Autoplay.Slot last = Autoplay.slot(false, false, false);    // the album's last track
-        assertEquals(Autoplay.Slot.KEPT, first);
-        assertEquals(Autoplay.Slot.SHOWN, settled);
-        assertEquals("the deck's height never changes, so the cover is sized once", first.takesRoom(), settled.takesRoom());
-        assertEquals(settled.takesRoom(), last.takesRoom());
-        assertEquals("a screen has no row", Autoplay.Slot.NONE, Autoplay.slot(true, false, true));
-        assertEquals("a video's leftover takes the room", Autoplay.Slot.NONE, Autoplay.slot(false, true, false));
-        assertEquals(Autoplay.Slot.SHOWN, Autoplay.slot(false, true, true));
     }
 
     @Test public void offStopsOnTheLastFrameAndTheQueueStays() throws Exception {
@@ -76,15 +60,12 @@ public class AutoplayTest {
         assertTrue("no crossfade into the next", src("CrossfadeEngine.java").contains("if (main.getPauseAtEndOfMediaItems()) { releaseTail(); return; }"));
     }
 
-    @Test public void oneRowOnNowPlaying() throws Exception {
+    @Test public void autoplayIsHeldOnNext() throws Exception {
         String np = src("NowPlayingActivity.java");
-        assertTrue("over the bar, under any info block", np.contains("deck.addView(thenRow, new LinearLayout.LayoutParams(-1, -2));\n        deck.addView(controlZone"));
-        assertTrue("logged", np.contains("note(\"np.autoplay\", \"on\", on, \"scope\", scope, \"from\", \"row\")"));
-        assertTrue("the speed and quality wording", np.contains("sayBriefly(lexiconNow().scoped(SpeedSteps.VERB), 3000)"));
-        assertTrue("no Up next twice", np.contains("if (!thenSays && c != null && detailFace == NowPlayingFrame.Face.EPISODE"));
-        String row = src("ThenRow.java");
-        assertTrue("a 48 dp target, the whole row", row.contains("TARGET_DP = 48") && row.contains("setMinimumHeight(Math.round(TARGET_DP * d))")
-                && row.contains("toggle.setClickable(false)"));
+        assertTrue("a long press on Next flips it", np.contains("next.setOnLongClickListener(v -> nextHeld());"));
+        assertTrue("off wears a struck-through Next", np.contains("R.drawable.daylight_np_next_off"));
+        assertTrue("logged", np.contains("note(\"np.autoplay\", \"on\", on, \"scope\", scope, \"from\", \"next-hold\")"));
+        assertFalse("no row of its own on the deck", np.contains("ThenRow"));
     }
 
     /** Phone 389: a 4:3 cartoon took the height and the bottom row ran past the window. The media gives way. */

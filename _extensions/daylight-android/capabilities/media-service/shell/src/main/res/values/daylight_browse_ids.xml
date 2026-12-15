@@ -20,4 +20,6 @@
     <item name="daylight_rail_next" type="id" />
     <!-- A text block's "The reading is here" TalkBack action (ReadingView). -->
     <item name="daylight_text_reading_here" type="id" />
+    <!-- Now playing's Next: the glyph it wears (struck through while playback stops after this). -->
+    <item name="daylight_np_next_glyph" type="id" />
 </resources>

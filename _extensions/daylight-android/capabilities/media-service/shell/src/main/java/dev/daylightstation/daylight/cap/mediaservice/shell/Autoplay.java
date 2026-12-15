@@ -56,33 +56,11 @@ final class Autoplay {
         return t.isEmpty() ? "E" + episode : "E" + episode + ContextBlock.SEPARATOR + t;
     }
 
-    /** The row's words: "Then: E38 · Old King Cole" while on, "Then: stop" while off. */
-    static String row(boolean on, String next) {
-        return on && next != null && !next.isEmpty() ? "Then: " + next : "Then: stop";
-    }
-
     /**
      * Whether the row shows: on this phone only (a screen's player cannot be told to stop after an item, so no
      * switch that does nothing), and only when something follows (with nothing next, it stops either way).
      */
     static boolean shown(boolean remote, boolean hasNext) { return !remote && hasNext; }
-
-    /** How the row takes its place on the deck: shown, its 48 dp kept empty, or none. */
-    enum Slot {
-        SHOWN, KEPT, NONE;
-        /** Whether the deck gives the row its height (shown, or kept empty). */
-        boolean takesRoom() { return this != NONE; }
-    }
-
-    /**
-     * The row's slot (2026-12-12, phone 397: the row arrived 80 ms after an album's first frame and the cover
-     * shrank by its 48 dp). Audio on this phone keeps the slot from the first frame, whatever the queue says
-     * (and at an album's last track): the cover is sized once. A video's leftover takes the room instead.
-     */
-    static Slot slot(boolean remote, boolean video, boolean hasNext) {
-        if (shown(remote, hasNext)) return Slot.SHOWN;
-        return !remote && !video ? Slot.KEPT : Slot.NONE;
-    }
 
     // ── a queue item ────────────────────────────────────────────────────────
 

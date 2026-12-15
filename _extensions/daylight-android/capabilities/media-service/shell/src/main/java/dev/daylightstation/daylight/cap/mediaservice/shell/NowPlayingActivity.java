@@ -3480,9 +3480,7 @@ public class NowPlayingActivity extends Activity implements dev.daylightstation.
         if (!on) { infoBlock.fit(0); return; }
         MediaController c = controller;
         String next = "";
-        // The play-through row names what is next (ThenRow): the block never says it twice.
-        boolean thenSays = thenRow != null && thenRow.getVisibility() == View.VISIBLE;
-        if (!thenSays && c != null && detailFace == NowPlayingFrame.Face.EPISODE && c.getNextMediaItemIndex() != androidx.media3.common.C.INDEX_UNSET) {
+        if (c != null && detailFace == NowPlayingFrame.Face.EPISODE && c.getNextMediaItemIndex() != androidx.media3.common.C.INDEX_UNSET) {
             MediaItem n = c.getMediaItemAt(c.getNextMediaItemIndex());
             SeriesLine s = NodeItems.series(n);
             next = TitleInfo.upNext(s == null ? 0 : s.episode(), n.mediaMetadata.title == null ? "" : n.mediaMetadata.title.toString());
@@ -3508,26 +3506,36 @@ public class NowPlayingActivity extends Activity implements dev.daylightstation.
 
     private String posterAsked = "";
 
-    /** Play through, or stop after this (Autoplay, ThenRow). */
-    private ThenRow thenRow;
-
-    /** The row from the queue now: what is next and whether it plays on. GONE on a screen or with nothing next. */
+    /**
+     * Play through, or stop after this (Autoplay), on the Next button: a long press flips it, and while it is off
+     * the button wears a struck-through Next. On this phone only (a screen's player cannot be told to stop after
+     * an item) and only when something follows. A tap on Next still skips either way.
+     */
     private void paintThen() {
-        if (thenRow == null) return;
+        if (next == null) return;
         MediaController c = controller;
         MediaItem now = c == null || c.getMediaItemCount() == 0 ? null : c.getCurrentMediaItem();
         int nextAt = c == null ? androidx.media3.common.C.INDEX_UNSET : c.getNextMediaItemIndex();
-        boolean shown = now != null && Autoplay.shown(remote(), nextAt != androidx.media3.common.C.INDEX_UNSET);
-        String next = "";
-        if (shown) {
-            MediaItem n = c.getMediaItemAt(nextAt);
-            SeriesLine s = NodeItems.series(n);
-            next = Autoplay.next(s == null ? 0 : s.episode(), n.mediaMetadata.title == null ? "" : n.mediaMetadata.title.toString());
+        boolean can = now != null && Autoplay.shown(remote(), nextAt != androidx.media3.common.C.INDEX_UNSET);
+        boolean off = can && !Autoplay.onFor(Autoplay.prefs(this), now);
+        int glyph = off ? R.drawable.daylight_np_next_off : R.drawable.daylight_np_next;
+        if (!Integer.valueOf(glyph).equals(next.getTag(R.id.daylight_np_next_glyph))) {
+            next.setImageResource(glyph);
+            next.setTag(R.id.daylight_np_next_glyph, glyph);
         }
-        boolean on = Autoplay.onFor(Autoplay.prefs(this), now);
-        boolean was = thenRow.getVisibility() == View.VISIBLE;
-        thenRow.bind(Autoplay.slot(remote(), isVideo(), shown), on, Autoplay.row(on, next));
-        if (was != shown && infoBlock != null) fitDescription();
+        next.setLongClickable(can);
+        next.setContentDescription(off ? "Next. Stops after this; hold to play through" : can ? "Next. Hold to stop after this" : "Next");
+    }
+
+    /** Next held: flip play-through for this item's collection, and say which it is now. */
+    private boolean nextHeld() {
+        MediaController c = controller;
+        MediaItem now = c == null || c.getMediaItemCount() == 0 ? null : c.getCurrentMediaItem();
+        if (now == null || remote() || c.getNextMediaItemIndex() == androidx.media3.common.C.INDEX_UNSET) return false;
+        next.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+        boolean on = !Autoplay.onFor(Autoplay.prefs(this), now);
+        thenFlipped(on);
+        return true;
     }
 
     /** The row flipped: kept for the item's collection; the service applies it to the item playing now. */
@@ -3536,8 +3544,9 @@ public class NowPlayingActivity extends Activity implements dev.daylightstation.
         MediaItem now = c == null || c.getMediaItemCount() == 0 ? null : c.getCurrentMediaItem();
         String scope = Autoplay.keyOf(now);
         Autoplay.prefs(this).edit().putString(scope, on ? "on" : "off").apply();
-        note("np.autoplay", "on", on, "scope", scope, "from", "row");
-        sayBriefly(lexiconNow().scoped(SpeedSteps.VERB), 3000);
+        note("np.autoplay", "on", on, "scope", scope, "from", "next-hold");
+        // One line in the player's own status slot: what it does now, and that it is kept for the collection.
+        sayBriefly((on ? "Plays through" : "Stops after this") + " · " + lexiconNow().scoped(SpeedSteps.VERB).toLowerCase(java.util.Locale.ROOT), 3000);
         paintThen();
     }
 
@@ -4048,7 +4057,8 @@ public class NowPlayingActivity extends Activity implements dev.daylightstation.
             TitleLines l = TitleLines.of(true, chapterName, name == null ? "" : name.toString(), album, by, 0);
             boolean poems = NowPlayingFrame.audioKind(face, dev.daylightstation.daylight.shellkit.Lexicon.classify("",
                     namesTextKind(), namesMediaId())) == NowPlayingFrame.AudioKind.POEMS;
-            namesSection = poems ? l.by : "";
+            // A poem's remedy (its section in the book) is not shown: the book over the title says where it is.
+            namesSection = "";
             namesAlbum = l.album;
             placeByLine(BY_MUSIC);
             setNameLine(l.title, false);
@@ -8246,6 +8256,8 @@ public class NowPlayingActivity extends Activity implements dev.daylightstation.
         playPause = icon(R.drawable.daylight_np_play, "Play", 0, this::playPauseTapped);
         playPause.setPadding(dp(Space.XL), dp(Space.XL), dp(Space.XL), dp(Space.XL));
         next = icon(R.drawable.daylight_np_next, "Next", 0, this::nextTapped);
+        // Hold Next: stop after this, or play through again (paintThen shows which).
+        next.setOnLongClickListener(v -> nextHeld());
         // The transport's taps by what they do, whatever the words say (phone 377: TransportRow.tapControl).
         UiTelemetry.tag(prev, TransportRow.PREV);
         UiTelemetry.tag(next, TransportRow.NEXT);
@@ -8380,9 +8392,6 @@ public class NowPlayingActivity extends Activity implements dev.daylightstation.
         });
         // No gap of its own over it: the title block's spacing only (phone 387).
         leftoverBelow.addView(infoBlock, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP | Gravity.START));
-        // Play through, or stop after this (Autoplay, phone 389): one row over the bar, under any info block.
-        thenRow = new ThenRow(this, this::thenFlipped);
-        deck.addView(thenRow, new LinearLayout.LayoutParams(-1, -2));
         deck.addView(controlZone, new LinearLayout.LayoutParams(-1, -2));
 
         strip = buildStrip();
@@ -8432,7 +8441,6 @@ public class NowPlayingActivity extends Activity implements dev.daylightstation.
             parts.put("title", title);
             parts.put("artist", artistLine);
         }
-        parts.put("then", thenRow);
         parts.put("status", status);
         parts.put("bar", wave);
         parts.put("transport", transport);
@@ -8772,7 +8780,6 @@ public class NowPlayingActivity extends Activity implements dev.daylightstation.
         reserveBlock(faceNow());
         if (description != null) npStyle(description, NowPlayingFrame.SECONDARY_SP, t.inkMuted, false);
         if (infoBlock != null) infoBlock.style(t);
-        if (thenRow != null) thenRow.style(t);
         if (chapterLine != null) npStyle(chapterLine, NowPlayingFrame.META_SP, t.ink, false);
         if (rail != null) rail.setColors(t.ink, t.primary);
         npStyle(qualityLine, NowPlayingFrame.META_SP, t.inkMuted, false);

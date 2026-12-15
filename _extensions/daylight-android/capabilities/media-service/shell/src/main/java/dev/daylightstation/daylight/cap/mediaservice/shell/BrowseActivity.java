@@ -2504,7 +2504,14 @@ public final class BrowseActivity extends Activity {
         if (armActive() && !person) headerBox.addView(armedRow());
         if (video()) headerBox.addView(videoSummary());
         if (rest != null) headerBox.addView(rest);
-        if (person) headerBox.addView(personActions(set, cont, loading));
+        if (person) {
+            // With no summary beside the portrait, its actions take that empty column: the list starts
+            // a row higher (a book of poems, an author home knows nothing about).
+            boolean bare = !loading && (about == null || about.optString("summary", "").isEmpty());
+            View actions = personActions(set, cont, loading);
+            if (bare && side.getChildCount() <= 1) side.addView(actions, new LinearLayout.LayoutParams(-1, -2));
+            else headerBox.addView(actions);
+        }
         if (neighbours.pages()) headerBox.addView(neighbourLine());
         else if (neighboursPending) {
             // Now playing's album line asked for the artist's albums: their line's place is kept.
@@ -5155,7 +5162,7 @@ public final class BrowseActivity extends Activity {
         row.setTag(R.id.daylight_browse_row_id, id);
         // A dense list: one line, 48 dp (DetailLook.COMPACT_ROW_DP), not M3's 56.
         row.setMinimumHeight(dp(DetailLook.COMPACT_ROW_DP));
-        row.setPaddingRelative(row.getPaddingStart(), dp(Space.XS), row.getPaddingEnd(), dp(Space.XS));
+        row.setPaddingRelative(row.getPaddingStart(), 0, row.getPaddingEnd(), 0);
         row.setOnClickListener(v -> play(id, false, name, sub, cover, null, -1, MediaKind.spoken(kind), n.optString("textKind", "")));
         attachMenu(row, menu, n);
         UiTelemetry.tag(row, "browse.track");

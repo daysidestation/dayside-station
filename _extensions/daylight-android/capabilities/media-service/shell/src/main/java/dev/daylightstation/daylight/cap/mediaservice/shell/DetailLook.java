@@ -148,7 +148,7 @@ final class DetailLook {
     }
 
     /** The compact numbered row (a part, a track), in dp. */
-    static final int COMPACT_ROW_DP = 48;
+    static final int COMPACT_ROW_DP = 40;
 
     /**
      * What a page of {@code kind} reserves. {@code cached}: the page has a remembered answer
