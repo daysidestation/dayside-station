@@ -31,8 +31,14 @@ import java.util.Map;
  */
 final class AndroidSurfaces implements SurfaceSink {
     private final Context context;
+    /** games.location, read at each use so a change applies without a restart. */
+    private final java.util.function.Supplier<String> gamesLocation;
+    private volatile String lastFallback;
 
-    AndroidSurfaces(Context context) { this.context = context; }
+    AndroidSurfaces(Context context, java.util.function.Supplier<String> gamesLocation) {
+        this.context = context;
+        this.gamesLocation = gamesLocation;
+    }
 
     private ShortcutManager manager() { return context.getSystemService(ShortcutManager.class); }
 
@@ -134,17 +140,30 @@ final class AndroidSurfaces implements SurfaceSink {
     }
 
     /**
-     * Where downloaded games go (roms/<system>/ under it). Up to Android 10, this app's own
-     * external files folder. From Android 11 no other app may read that folder, RetroArch
-     * included, so the games go to Download/Dayside, in shared storage, where this app
-     * creates and deletes its own files without a permission and RetroArch (targetSdk 28,
-     * storage granted) reads them.
+     * Where downloaded games go (roms/<system>/ under it), by games.location (GamesLocation).
+     * internal: up to Android 10 this app's own external files folder; from Android 11 no
+     * other app may read that folder, RetroArch included, so Download/Dayside in shared
+     * storage, where this app creates and deletes its own files without a permission and
+     * RetroArch (targetSdk 28, storage granted) reads them. sdcard: this app's folder on the
+     * removable card, up to Android 10.
      */
     @Override public java.io.File gameFilesDir() {
-        if (android.os.Build.VERSION.SDK_INT >= 30) {
-            return new File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "Dayside");
+        File internal = android.os.Build.VERSION.SDK_INT >= 30
+                ? new File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "Dayside")
+                : context.getExternalFilesDir(null);
+        List<File> cards = new ArrayList<>();
+        for (File f : context.getExternalFilesDirs(null)) {
+            try {
+                if (f != null && android.os.Environment.isExternalStorageRemovable(f)
+                        && android.os.Environment.MEDIA_MOUNTED.equals(android.os.Environment.getExternalStorageState(f))) cards.add(f);
+            } catch (IllegalArgumentException notAVolume) { /* skipped */ }
         }
-        return context.getExternalFilesDir(null);
+        GamesLocation.Choice choice = GamesLocation.resolve(gamesLocation.get(), android.os.Build.VERSION.SDK_INT, internal, cards);
+        if (choice.fallback != null && !choice.fallback.equals(lastFallback)) {
+            android.util.Log.w("Dayside-Games", choice.fallback + "; using " + internal);
+        }
+        lastFallback = choice.fallback;
+        return choice.dir;
     }
 
     /** The RetroArch build installed here, in RetroArchGame.PACKAGES order; null when none is. */
@@ -185,6 +204,9 @@ final class AndroidSurfaces implements SurfaceSink {
     }
 
     /** The shell half's game launcher (not exported). By name: the payload cannot reference it. */
+    /** The games folder, for the shell's launcher (GameLaunchActivity reads the same name). */
+    static final String GAMES_DIR_EXTRA = "dev.daysidestation.dayside.GAMES_DIR";
+
     static final String GAME_LAUNCHER = "dev.daysidestation.dayside.cap.onetap.shell.GameLaunchActivity";
 
     /**
@@ -198,6 +220,9 @@ final class AndroidSurfaces implements SurfaceSink {
         String pkg = retroArch();
         Intent intent = new Intent(Intent.ACTION_MAIN).setClassName(context, GAME_LAUNCHER);
         for (Map.Entry<String, String> e : g.extras(pkg == null ? RetroArchGame.PACKAGE : pkg).entrySet()) intent.putExtra(e.getKey(), e.getValue());
+        // The shell's launcher finds the emulator config in the same folder the payload chose.
+        File games = gameFilesDir();
+        if (games != null) intent.putExtra(GAMES_DIR_EXTRA, games.getPath());
         return intent;
     }
 

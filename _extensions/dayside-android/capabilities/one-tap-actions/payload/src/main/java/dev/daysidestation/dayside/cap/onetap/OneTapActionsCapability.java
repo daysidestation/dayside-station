@@ -138,6 +138,9 @@ public final class OneTapActionsCapability implements Capability, ActionList {
         // start on it. Off where the emulator's own config is tuned by hand (the game tablet).
         core.settings().declare(RUNNER_CONFIG, SettingsRegistry.Type.BOOLEAN, false);
         core.settings().declare(KIOSK_RUNNER, SettingsRegistry.Type.BOOLEAN, false);
+        // Where downloaded games live: internal, or sdcard (this app's folder on the card, up
+        // to Android 10). See GamesLocation.
+        core.settings().declare(GamesLocation.SETTING, SettingsRegistry.Type.STRING, GamesLocation.INTERNAL, GamesLocation::problem);
         core.settings().declare(SHORTCUTS, SettingsRegistry.Type.STRING, "", value -> SurfacePlan.listProblem((String) value, SLOTS));
         core.settings().declare(TILES, SettingsRegistry.Type.STRING, "",
                 value -> SurfacePlan.listProblem((String) value, SurfacePlan.TILE_SLOTS));
@@ -225,7 +228,7 @@ public final class OneTapActionsCapability implements Capability, ActionList {
             Object context = core.shell().context();
             // A JVM test of the whole payload has no Android context: nothing to publish to.
             if (context == null) return;
-            sink = new AndroidSurfaces((Context) context);
+            sink = new AndroidSurfaces((Context) context, () -> (String) core.settings().get(GamesLocation.SETTING));
         }
         games.start();
         pinPort.attach(onPinConfirmed);

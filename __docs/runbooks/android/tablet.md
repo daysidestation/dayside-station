@@ -422,6 +422,10 @@ README, "`native-home`"). A game session needs the game downloaded in the Games 
 otherwise the start answers `409 game_not_on_device`. RetroArch runs with its kiosk keys
 (`games.kioskMode: true`): no menu, and quitting returns to the home.
 
+Downloaded games live on the SD card (`games.location: sdcard`, in the device file): the
+app's own folder there, `Android/data/dev.daysidestation.dayside.tablet/files` on the card.
+With the card out they fall back to internal storage, and the app logs why.
+
 From build 47, `GET /home` also says `state` (`locked`, `open`, `session`), who it is
 `open` for, the running `session` (`for`, `name`, `title`, `remainingMs`, `parentHere`) and
 what is in `front` (the Dayside screen, or `notOurs`: `game_in_front` / `not_in_front`).

@@ -89,7 +89,7 @@ public final class GameLaunchActivity extends Activity {
         }
         String packed = packedCore(from.getStringExtra("LIBRETRO"));
         if (packed != null) game.putExtra("LIBRETRO", packed);
-        java.io.File config = new java.io.File(gamesFolder(), CONFIG_FILE);
+        java.io.File config = new java.io.File(gamesFolder(from), CONFIG_FILE);
         if (config.isFile()) game.putExtra("CONFIGFILE", config.getPath());
         if (quitsOnLeaving(android.os.Build.VERSION.SDK_INT)) {
             // From Android 14 no app may end another app's process, and a game started into a
@@ -148,11 +148,20 @@ public final class GameLaunchActivity extends Activity {
         return f.isFile() ? f.getPath() : null;
     }
 
+    /** The payload's games folder, as it passes it (AndroidSurfaces.GAMES_DIR_EXTRA). */
+    static final String GAMES_DIR_EXTRA = "dev.daysidestation.dayside.GAMES_DIR";
+
     /**
-     * The games folder (the payload's AndroidSurfaces.gameFilesDir): Download/Dayside from
-     * Android 11, where RetroArch can read it; this app's external files folder before.
+     * The games folder the payload chose (games.location), when it passed one that exists;
+     * else the default: Download/Dayside from Android 11, where RetroArch can read it; this
+     * app's external files folder before.
      */
-    private java.io.File gamesFolder() {
+    private java.io.File gamesFolder(Intent from) {
+        String passed = from == null ? null : from.getStringExtra(GAMES_DIR_EXTRA);
+        if (passed != null) {
+            java.io.File dir = new java.io.File(passed);
+            if (dir.isDirectory()) return dir;
+        }
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             return new java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "Dayside");
         }
