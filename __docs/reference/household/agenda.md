@@ -494,8 +494,12 @@ Screens never sign in. For a program series (`server/adapters/AgendaContentAdapt
   (`agenda.program.keep_requested`; one pass per series however often it is asked, and at most one a minute,
   `agenda.program.keep_request_throttled` logged once), which writes it within seconds; with the job off,
   `agenda.screen.keep_unavailable` is logged instead. That menu carries `pendingList: true`, and the screen asks
-  for its address again after 5 s, 15 s, then every 30 s (paused while an activity runs), showing the current
-  list in place once it arrives. Rows with nothing to play (a choice never made, a row
+  for its address again after 5 s, 15 s, then every 30 s, showing the current list in place once it arrives
+  (focus stays on the row it was on). Asking pauses whenever anything else is on screen (an activity, a launch
+  dialog, an error) and resumes when that closes; the refresh after an activity also asks the address, not the
+  fallback's own list. After 10 minutes it warns once (`menu.pending_list.still_pending`) and asks every
+  5 minutes. The loop is `usePendingListRetry` (`__app_modules/media/media/browser/menu/pendingListRetry.js`),
+  run by the menu stack for the root and for agenda source menus. Rows with nothing to play (a choice never made, a row
   whose source failed) are left out of the menu; the file keeps them (`agenda.occurrence.rows_left_out`, once per
   list revision). A meeting standing in for a skipped one carries the skip notice.
 - **Fallback.** If the current meeting cannot be worked out, its list is missing or broken, or its menu would be
@@ -595,6 +599,9 @@ Server events reach the log store. Editor events carry `seriesId`, op ids, dates
 | `agenda.program.keep_request_throttled` | info | A screen asked again within a minute of the last requested pass; logged once until the next pass. |
 | `agenda.screen.keep_unavailable` | warn | A screen found its list missing and no job runs here to write it. |
 | `agenda.screen.keep_request_failed` | warn | Asking the job for a pass failed; the screen still got its fallback. |
+| `menu.pending_list.arrived` | info | (browser) A screen on a fallback got its current list; retry count. |
+| `menu.pending_list.retry_failed` | warn | (browser) Asking again for a pending list failed; the fallback stays and it asks again. |
+| `menu.pending_list.still_pending` | warn | (browser) A list was still pending after 10 minutes; logged once, then it asks every 5 minutes. |
 | `agenda.program.job_failed` | error | The job failed for a series. |
 | `agenda.program.migrated`, `rolled_back` | info | A migration or rollback finished. |
 | `agenda.program.migration_failed`, `restore_failed` | error | A migration failed and was undone, or could not be. |

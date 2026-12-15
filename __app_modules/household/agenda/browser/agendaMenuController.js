@@ -18,34 +18,46 @@ export function createAgendaMenuController(contentId, {fetcher=defaultFetch}={})
       return data;
     } catch(error) {getLogger().warn('agenda-menu.error',{contentId:id,code:error.code});throw error;}
   }
+  /** Navigations and refreshes in flight; a pending-list reload waits until there are none. */
+  let inflight=0;
+  async function tracked(id) {inflight++;try {return await fetchMenu(id);} finally {inflight--;}}
   return {
     async navigate(id) {
-      const request=++generation;const data=await fetchMenu(id);
+      const request=++generation;const data=await tracked(id);
       if (generation!==request) throw Object.assign(new Error('Superseded'),{code:'stale_menu_request'});
       if (!selectedMenu || isDatedPlan(data.id)) {selectedId=data.id || id;selectedMenu=data;}
       return data;
     },
+    /**
+     * Asks for the selected menu again and replaces it in place. While that
+     * menu is a fallback whose list is still being written (`pendingList`),
+     * it asks at the address the menu was opened with, not the fallback's own
+     * dated list, so the answer can still be pending and polling goes on.
+     */
     async refresh() {
-      const request=++generation;const id=selectedId,menu=selectedMenu;const data=await fetchMenu(id);
+      const request=++generation;const menu=selectedMenu,wasPending=!!menu?.pendingList;
+      const id=wasPending ? contentId : selectedId;const data=await tracked(id);
       if (generation!==request) throw Object.assign(new Error('Superseded'),{code:'stale_menu_request'});
       selectedId=data.id || id;
       if (!menu) selectedMenu=data;
-      else {if (menu.revision!=null && data.revision!=null && menu.revision!==data.revision && !data.notice) data.notice='This plan has been updated.';for (const key of Object.keys(menu)) delete menu[key];Object.assign(menu,data);}
+      else {if (!wasPending && menu.revision!=null && data.revision!=null && menu.revision!==data.revision && !data.notice) data.notice='This plan has been updated.';for (const key of Object.keys(menu)) delete menu[key];Object.assign(menu,data);}
       return data;
     },
     /**
      * A menu served while its list is still being written (`pendingList`) is
      * asked for again at the address it was opened with (not the fallback's
-     * own dated list). Once the answer is no longer pending it replaces the
-     * selected menu in place and returns it; otherwise, or when a navigation
-     * started meanwhile, it changes nothing and returns null.
+     * own dated list). Once the answer is no longer pending it replaces that
+     * menu in place and returns it; otherwise it changes nothing and returns
+     * null. `menu` defaults to the selected menu; a host passes its root.
+     * It never runs alongside a navigation or refresh (it skips the turn), and
+     * starts a new generation, so a request begun after it wins.
      */
-    async reloadPending() {
-      if (!selectedMenu?.pendingList) return null;
-      const request=generation, menu=selectedMenu;
+    async reloadPending(menu=selectedMenu) {
+      if (!menu?.pendingList || inflight) return null;
+      const request=++generation;
       const data=await fetchMenu(contentId);
-      if (generation!==request || selectedMenu!==menu || data.pendingList) return null;
-      selectedId=data.id || contentId;
+      if (generation!==request || !menu.pendingList || data.pendingList) return null;
+      if (menu===selectedMenu) selectedId=data.id || contentId;
       for (const key of Object.keys(menu)) delete menu[key];
       Object.assign(menu,data);
       return menu;
