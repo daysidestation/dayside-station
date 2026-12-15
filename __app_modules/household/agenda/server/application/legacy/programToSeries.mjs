@@ -1,6 +1,6 @@
 /**
- * The one-way translation of a legacy program series (`series.yml` v2 plus
- * `program.yml`) into the target model: one Series aggregate and the per-date
+ * The one-way translation of a legacy program series (the v2 series document
+ * plus its program) into the target model: one Series aggregate and the per-date
  * facts as Occurrences (Phase 8, C3). Pure: no I/O, no clock. Used twice:
  * on every planner and screen read, in memory, for the side-by-side check
  * (`agenda.occurrence.diff`), and by the data step that writes the files.
