@@ -644,7 +644,7 @@ export class AgendaProgramService {
     const dates = openDates({ calendar, lastHeldDate: state.lastHeldDate, current: date, through: date });
     const table = await this.openColumns({
       ids, program, held: state.held, sequences,
-      columns: resolveTable({ program, dates, held: state.held, sequences, history: state.history }),
+      columns: resolveTable({ program, dates, held: state.held, played: state.played, sequences, history: state.history }),
     });
     let column = table.find((entry) => entry.date === date);
     if (failed.length) {
@@ -1166,8 +1166,8 @@ export class AgendaProgramService {
         through: lastDate,
       });
       const { sequences } = await this.writer.loadSequences({ program, seriesId });
-      const { held, history } = heldState;
-      resolved = resolveTable({ program, dates: open, held, sequences, history });
+      const { held, played, history } = heldState;
+      resolved = resolveTable({ program, dates: open, held, played, sequences, history });
       const comparison = this.compareOpen(ids, { series, program, columns: resolved, held, sequences });
       onCompared?.(comparison);
       resolved = await this.openColumns({ ids, program, columns: resolved, held, sequences, bonuses: { from: dates[0], through: lastDate } });

@@ -165,6 +165,21 @@ describe('applyOptimistic', () => {
     expect(after('2026-01-11')).toBe('app:bank/person-1');
   });
 
+  it('a one-off on a held date moves no rotation in the re-resolved dates either', async () => {
+    const table = await loadTable();
+    // The held 28th played person-1 as a one-off; the 4th had a planned person.
+    const held = table.columns.find((column) => column.date === '2025-12-28');
+    held.rows.find((entry) => entry.rowId === 'featured').item.input = 'app:bank/person-1';
+    table.program.rows.featured.cells = {
+      '2025-12-28': { input: 'app:bank/person-1', once: true },
+      '2026-01-04': { input: 'app:bank/person-2' },
+    };
+    const next = applyOptimistic(table, [{ op_id: 'a', type: 'clear-cell', row: 'featured', date: '2026-01-04' }]);
+    const tonight = next.columns.find((column) => column.date === '2026-01-04');
+    // The one-off did not take person-1's turn: the rotation starts from its own place.
+    expect(itemInput(tonight.rows.find((entry) => entry.rowId === 'featured').item)).toBe('app:bank/person-1');
+  });
+
   it('a new row appears and a deleted row leaves', async () => {
     const table = await loadTable();
     const add = { op_id: 'a', type: 'add-row', rowId: 'row-new', section: 'main', date: '2026-01-04', row: {

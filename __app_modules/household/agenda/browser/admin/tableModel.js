@@ -594,20 +594,33 @@ function applyAll(program, commands, currentDate, calendar) {
   return next;
 }
 
-/** What the browser can know of the past: each row's input at the last held date shown. */
+/**
+ * What the browser can know of the past, from the held dates shown: where
+ * each row's rule stands (`held`: a `once` value moves nothing, as on the
+ * server) and what it last played (`played`, for `repeats_last`). The server
+ * also has each closed date's frozen cursor; the browser does not, and its
+ * answer replaces this guess.
+ */
 function heldInputs(table) {
   const held = {};
+  const played = {};
+  const rows = table.program?.rows || {};
   for (const column of table.columns) {
     if (!column.held || column.skipped) {
       continue;
     }
     for (const entry of column.rows || []) {
-      if (entry.state === 'on') {
-        held[entry.rowId] = itemInput(entry.item) || undefined;
+      if (entry.state !== 'on') {
+        continue;
+      }
+      const input = itemInput(entry.item) || undefined;
+      played[entry.rowId] = input;
+      if (!rows[entry.rowId]?.cells?.[column.date]?.once) {
+        held[entry.rowId] = input;
       }
     }
   }
-  return held;
+  return { held, played };
 }
 
 /** A walked row's order, as far as the dates shown reveal it. */
@@ -698,7 +711,7 @@ export function applyOptimistic(table, commands) {
   }
   const openDates = table.columns.filter((column) => !column.held).map((column) => column.date);
   const context = {
-    held: heldInputs(table),
+    ...heldInputs(table),
     sequences: visibleSequences(table, table.program),
     unplayable: unplayableInputs(table),
   };

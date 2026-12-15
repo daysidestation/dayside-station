@@ -327,7 +327,7 @@ export class OccurrenceWriter {
     const bonuses = { from: rolloverDate({ now, calendar }), through };
     const table = await this.openColumns({
       ids, program, held: heldState.held, sequences, bonuses,
-      columns: resolveTable({ program, dates, held: heldState.held, sequences, history: heldState.history }),
+      columns: resolveTable({ program, dates, held: heldState.held, played: heldState.played, sequences, history: heldState.history }),
     });
 
     const written = [];

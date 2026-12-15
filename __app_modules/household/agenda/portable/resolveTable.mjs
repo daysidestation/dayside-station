@@ -2,11 +2,14 @@
  * The table resolver: turns a program into one column per meeting date.
  * Pure and portable (server and browser run the same code): no clock, no I/O.
  *
- * resolveTable({ program, dates, held, sequences })
+ * resolveTable({ program, dates, held, played, sequences })
  *   -> [ { date, skipped, heldOn, rows: [ { rowId, state, item, source, flags } ] } ]
  *
  * `dates` are consecutive meeting dates, ascending, starting right after the
- * last held meeting. `held` maps a row id to the input it ended with there.
+ * last held meeting. `held` maps a row id to where its rule stood there: the
+ * value its rule last gave, which is not the value that played when that
+ * meeting played a `once` cell. `played` maps a row id to the value that
+ * actually played (for `repeats_last`); without it, `held` stands in.
  * `sequences` maps a row id to the ordered inputs its `next` rule walks.
  * A cell marked `once` plays on its date without moving the row's rule along.
  * `history` maps a row id to its inputs at the last held meetings, newest
@@ -204,19 +207,20 @@ function startingRecent(rowId, held, history) {
   return [];
 }
 
-function startingMemory(order, held, history) {
+function startingMemory(order, held, played, history) {
   const entries = order.map((rowId) => {
-    const memory = { last: held[rowId], shown: held[rowId], recent: startingRecent(rowId, held, history) };
+    const shown = played[rowId] !== undefined ? played[rowId] : held[rowId];
+    const memory = { last: held[rowId], shown, recent: startingRecent(rowId, held, history) };
     return [rowId, memory];
   });
   return Object.fromEntries(entries);
 }
 
 /** One column per date. */
-export function resolveTable({ program, dates, held = {}, sequences = {}, history = {}, unplayable }) {
+export function resolveTable({ program, dates, held = {}, played = {}, sequences = {}, history = {}, unplayable }) {
   const order = rowOrder(program);
   const people = standingPeople(program);
-  const memory = startingMemory(order, held, history);
+  const memory = startingMemory(order, held, played, history);
   return dates.map((date) => {
     const occurrence = program.occurrences?.[date] || {};
     if (occurrence.skipped) {

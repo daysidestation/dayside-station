@@ -87,7 +87,7 @@ function ruleAfter({ rows, rowId, date, input, cursor }) {
  * Per row, where its rule stands after the last held meeting that moved it
  * (`held`: the input it played there, or its frozen cursor; a `once` value
  * moves nothing), the input it played at the last held meeting it played in
- * (`played`, what the dual-write check compares), and every input it played,
+ * (`played`, what the dual-write check compares and `repeats_last` reads), and every input it played,
  * newest first (`history`).
  * `rows`: the program's rows, for their `once` cells; `cursors`: date (a bonus: its occurrence id) → row → cursor.
  */
@@ -121,7 +121,8 @@ function playedBy(columns, { rows = null, cursors = null } = {}) {
  * @returns {Promise<{
  *   lastHeldDate: string|null,
  *   columns: Array<{ date: string, planId: string, plan: object|null, items: Object<string, object> }>,
- *   held: Object<string, string>,      // row id -> input at the last meeting the row played
+ *   held: Object<string, string>,      // row id -> where its rule stands (a `once` value moves nothing)
+ *   played: Object<string, string>,    // row id -> input at the last meeting the row played
  *   history: Object<string, string[]>  // row id -> inputs it played, newest first
  * }>}
  */

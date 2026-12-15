@@ -139,7 +139,8 @@ order at the chosen entry. In the planner, a pick on an "In order from…" row i
 carries on as before on later dates. A `once` value stays a one-off after its date is held: the held state gives
 each row where its rule stands (the closed date file's frozen `cursor`, or with the old held history the value
 before a `once` cell), so the next date shows the same turn it showed while the `once` date was still open. The
-held values the dual-write check compares stay what each row played.
+held values the dual-write check compares, and the "same as last time" mark, stay what each row played. The
+planner's instant preview follows the same rule from the held dates it shows; the server's answer replaces it.
 
 **Someone away on "Everyone in turn".** The turn goes to the next person present in order, and the person away
 misses it; there is no make-up turn. So with A, B, C in turn, A played last and B away the next week, the weeks go
