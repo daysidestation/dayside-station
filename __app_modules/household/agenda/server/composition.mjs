@@ -3,6 +3,10 @@ import {AgendaMigrationStore} from './adapters/AgendaMigrationStore.mjs';
 import {createAgendaMigrationRouter} from './api/agendaMigration.mjs';
 import {AgendaPlanningService, AgendaParticipantContextProvider, createAgendaActivityValidator, AgendaLaunchRefCodec, YamlAgendaRepository, YamlAgendaLaunchLedger, createAdminAgendasRouter} from './agenda.mjs';
 import {AgendaContentAdapter, AgendaMenuProjector} from './content.mjs';
+import {ResolveLaunchSource} from './application/usecases/ResolveLaunchSource.mjs';
+import {WrittenListItems} from './application/launchEntries.mjs';
+import {ConsumerRegistryItemTypes} from './adapters/itemTypes/ConsumerRegistryItemTypes.mjs';
+import {PeopleDirectoryParticipants} from './adapters/launchSource/PeopleDirectoryParticipants.mjs';
 import {AgendaResourceAliases} from './AgendaResourceAliases.mjs';
 import {ParticipantSetupResolver} from '../../../../__capabilities/content-catalog/server/participant-launch.mjs';
 import {sharedAgendaWriteLanes} from './adapters/AgendaWriteLanes.mjs';
@@ -94,20 +98,28 @@ export function createAgendaRuntime({
   const launchStore=new YamlAgendaLaunchLedger({pathForHousehold});
   const codec=new AgendaLaunchRefCodec();
   const authorized=viewer=>Boolean(viewer?.participant_id && viewer.householdId===householdId);
+  const catalog = new ConsumerRegistryItemTypes({registry: consumerRegistry});
+  const authorizeHost = async ({householdId: id, viewer}) => id === householdId && authorized(viewer);
+  const launchSource = new ResolveLaunchSource({
+    items: new WrittenListItems({repository, programs: programRuntime.service}),
+    catalog,
+    directory: new PeopleDirectoryParticipants({directory: peopleDirectory}),
+    resolveTarget: gaming.resolveTarget,
+    authorize: authorizeHost,
+    logger,
+  });
   const contextProvider = new AgendaParticipantContextProvider({
     repository,
     store: launchStore,
     codec,
-    clock,
     directory: peopleDirectory,
-    authorize: async ({householdId: id, viewer}) => id === householdId && authorized(viewer),
-    resolveTarget: gaming.resolveTarget,
-    programs: programRuntime.service,
+    authorize: authorizeHost,
+    launchSource,
   });
   const setupResolver=new ParticipantSetupResolver({registry:consumerRegistry});
   const resourceAliases=gaming.resourceAliases ?? ownership?.aliases ?? new AgendaResourceAliases();
   const planning=new AgendaPlanningService({repository,clock,programStore:programRuntime.store,aliases:resourceAliases,logger,householdTimezone:configService.getHouseholdTimezone?.(householdId)});
-  const projector=new AgendaMenuProjector({listProjector,codec,resolveTarget:gaming.resolveTarget,registry:consumerRegistry,directory:peopleDirectory,logger});
+  const projector=new AgendaMenuProjector({listProjector,codec,resolveTarget:gaming.resolveTarget,catalog,logger});
   const programs={store:programRuntime.store,service:programRuntime.service};
   const resolveHousehold = async ({viewer, seriesId}) => {
     if (!authorized(viewer)) throw Object.assign(Error('Agenda authority required'), {code: 'authorization_denied'});

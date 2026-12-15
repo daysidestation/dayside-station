@@ -57,7 +57,6 @@ export function validateActivityPartyDefinition(definition) {
   if (definition?.competition === false) {
     if (definition.turn_selection !== 'seeded-rounds') errors.push('casual play requires turn_selection seeded-rounds');
     if (!Number.isInteger(definition.clues_per_turn) || definition.clues_per_turn < 1) errors.push('casual play requires positive clues_per_turn');
-    if (!Array.isArray(imageParticipants)) errors.push('casual play requires presentation.image_participants');
     if (typeof definition.guessing_music?.source !== 'string' || definition.guessing_music.source.trim() === '') errors.push('casual play requires guessing_music');
   }
   return { valid: errors.length === 0, errors };
@@ -97,8 +96,11 @@ export const activityPartyRuleModule = defineRuleModule({
         challenges: definition.challenges,
         turnOrder: turns.order,
         cluesPerTurn: definition.clues_per_turn,
-        imageParticipantIds: override ? Object.keys(override.by_participant).filter(id => override.by_participant[id] === 'image') : definition.presentation.image_participants,
-        readerParticipantIds: override ? Object.keys(override.by_participant).filter(id => override.by_participant[id] === 'reader') : definition.presentation.reader_participants || [],
+        // Who sees pictures or a reader comes with the launch (per-person parameters). A
+        // definition's own lists are read only to replay a game saved before launches carried
+        // them: its pinned definition still has them. New definitions do not need them.
+        imageParticipantIds: override ? Object.keys(override.by_participant).filter(id => override.by_participant[id] === 'image') : definition.presentation?.image_participants || [],
+        readerParticipantIds: override ? Object.keys(override.by_participant).filter(id => override.by_participant[id] === 'reader') : definition.presentation?.reader_participants || [],
         historyIds: setup.charades_history_ids,
         seed: turns.rngState,
       });

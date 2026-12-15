@@ -115,9 +115,9 @@ describe("Who's here", () => {
     fireEvent.click(await within(dialog).findByText('Add "Grandpa Joe" as a guest'));
     await waitFor(() => expect(sentCommands(server)).toHaveLength(1));
     const created = server.requests.find(([kind]) => kind === 'createGuest')[1];
-    expect(created).toEqual({ id: expect.stringMatching(/^guest_/), name: 'Grandpa Joe' });
+    expect(created).toEqual({ name: 'Grandpa Joe' });
     expect(sentCommands(server)[0]).toEqual(expect.objectContaining({
-      type: 'add-person', person: { kind: 'guest', id: created.id }, date: TONIGHT,
+      type: 'add-person', person: { kind: 'guest', id: 'grandpa-joe' }, date: TONIGHT,
     }));
     await waitFor(() => expect(personLine(dialog, 'Grandpa Joe')).toBeTruthy());
   });
@@ -146,9 +146,9 @@ describe("Who's here", () => {
   it('a guest whose create landed though the answer was lost is found and added, once', async () => {
     const server = plannerWith();
     const create = server.createGuest;
-    const ids = [];
+    const sent = [];
     server.createGuest = async (guest) => {
-      ids.push(guest.id);
+      sent.push(guest);
       await create(guest);
       throw Object.assign(new Error('Gateway timeout'), { status: 504 });
     };
@@ -156,19 +156,19 @@ describe("Who's here", () => {
     await search(dialog, 'Grandpa Joe');
     fireEvent.click(await within(dialog).findByText('Add "Grandpa Joe" as a guest'));
     await waitFor(() => expect(sentCommands(server)).toEqual([expect.objectContaining({
-      type: 'add-person', person: { kind: 'guest', id: ids[0] },
+      type: 'add-person', person: { kind: 'guest', id: 'grandpa-joe' },
     })]));
-    expect(ids).toHaveLength(1);
+    expect(sent).toEqual([{ name: 'Grandpa Joe' }]);
     expect(within(dialog).queryByRole('alert')).toBeNull();
   });
 
-  it('retries a create refused as stale with the same guest id', async () => {
+  it('retries a create refused as stale once, by name, never minting an id', async () => {
     const server = plannerWith();
     const create = server.createGuest;
-    const ids = [];
+    const sent = [];
     server.createGuest = async (guest) => {
-      ids.push(guest.id);
-      if (ids.length === 1) {
+      sent.push(guest);
+      if (sent.length === 1) {
         throw Object.assign(new Error('stale'), { status: 409, code: 'revision_conflict' });
       }
       return create(guest);
@@ -177,7 +177,8 @@ describe("Who's here", () => {
     await search(dialog, 'Grandpa Joe');
     fireEvent.click(await within(dialog).findByText('Add "Grandpa Joe" as a guest'));
     await waitFor(() => expect(sentCommands(server)).toHaveLength(1));
-    expect(ids).toEqual([ids[0], ids[0]]);
+    expect(sent).toEqual([{ name: 'Grandpa Joe' }, { name: 'Grandpa Joe' }]);
+    expect(sentCommands(server)[0].person).toEqual({ kind: 'guest', id: 'grandpa-joe' });
   });
 
   it('offers no new guest for an archived guest\'s name, and says they are archived', async () => {

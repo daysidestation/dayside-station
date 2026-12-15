@@ -276,6 +276,13 @@ describe('Activity Party rules', () => {
   });
 });
 
+it('a casual definition needs no people of its own: without launch modes everyone plays text', () => {
+ const { presentation, ...withoutPeople } = casualDefinition;
+ expect(activityPartyRuleModule.validateDefinition(withoutPeople)).toMatchObject({ valid: true });
+ const state = activityPartyRuleModule.createInitialState(withoutPeople, { seats: [{ id: 'a' }, { id: 'b' }], seed: 1, setup: {} });
+ expect(state.clue_presentations.length).toBeGreaterThan(0);
+ expect(state.clue_presentations.every(mode => mode === 'text')).toBe(true);
+});
 it('uses journaled presentation modes ahead of legacy definition arrays while preserving legacy replay', () => {
  const seats=[{id:'a'},{id:'b'}]; const args={seed:42,seats,setup:{}};
  const legacy=activityPartyRuleModule.createInitialState(casualDefinition,args);

@@ -11,7 +11,8 @@ const roster = [
 const definition = {experience:{id:'charades',version:1},rule_module:{id:'activity-party',version:1},competition:false,rounds:1,clues_per_turn:1,presentation:{image_participants:[]},challenges:[{id:'t',prompt:'word'},{id:'r',category:'early-reader',prompt:'run'},{id:'i',decoder:{image:'x'},prompt:'image'}]};
 const loaded = {definition,hash:'a'.repeat(64),artifacts:{rules_definition:{id:target.definitionId,hash:'b'.repeat(64)},content_pack:{id:target.definitionId,hash:'c'.repeat(64)}}};
 const manifest = {id:'charades',version:1,hash:'d'.repeat(64),surfaces:[{id:'party-games',authority_modes:['remote']}]};
-const settings = {schema:'party-games-participant-setup/v1',autostart:false,charades:{default_clue_mode:'text',clue_modes:{b:'reader',c:'image'}}};
+// The launch payload's parameters, keyed by each participant's key.
+const settings = {itemType:'party-games',schemaVersion:1,item:{autostart:false},perParticipant:{b:{clue_mode:'reader'},c:{clue_mode:'image'}}};
 async function fixture(participants=roster, override={}) {
  const context=await createParticipantContext({scope:{provider:'agenda',id:'plan',revision:1},participants});
  const definitions={getCurrent:vi.fn(async()=>structuredClone(loaded)),pin:vi.fn(async x=>x)};
@@ -33,7 +34,7 @@ describe('Party Games participant consumer',()=>{
  });
  it('honors selected order and rejects empty, unknown and missing pools without household fallback',async()=>{
   const {consumer}=await fixture(); const context=(await fixture([roster[2],roster[0]])).context;
-  const selected={...settings,charades:{default_clue_mode:'text',clue_modes:{c:'image'}}};
+  const selected={...settings,perParticipant:{c:{clue_mode:'image'}}};
   const prepared=await consumer.prepareSetup({target,settings:selected,participantContext:context,viewer:{role:'host'}});
   expect(prepared.setup.data.seats.map(x=>x.id)).toEqual(['anon:plan:slot','alex']);
   await expect(consumer.prepareSetup({target,settings,participantContext:context,viewer:{role:'host'}})).rejects.toThrow(/unknown/i);
@@ -52,7 +53,7 @@ describe('Party Games participant consumer',()=>{
   expect(executionPort.createReserved).toHaveBeenCalledOnce();
  });
  it('remaps only owned keys and drops deleted entries',async()=>{
-  const {consumer}=await fixture(); expect(consumer.remapParticipantKeys({settings,keyMap:{b:'new',c:null}}).charades.clue_modes).toEqual({new:'reader'});
+  const {consumer}=await fixture(); const legacy={schema:'party-games-participant-setup/v1',autostart:false,charades:{default_clue_mode:'text',clue_modes:{b:'reader',c:'image'}}}; expect(consumer.remapParticipantKeys({settings:legacy,keyMap:{b:'new',c:null}}).charades.clue_modes).toEqual({new:'reader'});
  });
 });
 
@@ -101,6 +102,20 @@ it('discovers resumable games only through a read-only port and fails closed whe
  executionPort.inspect.mockResolvedValue({header:{status:'complete'},state:{challenge_index:18}});
  // A finished game is never offered back (owner's rule): with auto-start it would open its result instead of a new game.
  expect(await consumer.findResumable({receipts,viewer:{role:'host'}})).toEqual([]);
+});
+it('declares its parameters and migrates the settings stored before them',async()=>{
+ const {consumer}=await fixture();
+ expect(consumer.schemaVersion).toBe(1);
+ expect(consumer.describe(target)).toMatchObject({parameterSchema:{perParticipant:{clue_mode:{type:'enum',values:['text','reader','image'],default:'text'}}},participants:{requirement:'optional',min:1,max:128},resumable:true});
+ const legacy={schemaVersion:0,item:{schema:'party-games-participant-setup/v1',autostart:true,charades:{default_clue_mode:'text',clue_modes:{'user:child-1':'reader'}}},perParticipant:{}};
+ expect(consumer.migrate(legacy,0)).toEqual({itemType:'party-games',schemaVersion:1,item:{autostart:true},perParticipant:{'user:child-1':{clue_mode:'reader'}}});
+ expect(consumer.migrate({schemaVersion:0,item:{}},0)).toEqual({itemType:'party-games',schemaVersion:1,item:{},perParticipant:{}});
+});
+it('an absent autostart asks for no confirmation; an absent clue mode is text',async()=>{
+ const {consumer,context}=await fixture();
+ const prepared=await consumer.prepareSetup({target,settings:{schemaVersion:1,item:{},perParticipant:{}},participantContext:context,viewer:{role:'host'}});
+ expect(prepared.confirmation).toBe('none');
+ expect(Object.values(prepared.setup.data.setup.charades_presentation.by_participant)).toEqual(['text','text','text']);
 });
 it('rejects incomplete settings at publication preparation',async()=>{
  const {consumer,context}=await fixture();

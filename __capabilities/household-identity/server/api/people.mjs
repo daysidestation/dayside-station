@@ -16,8 +16,11 @@ export function createPeopleRouter({householdId,directory,logger,references=null
   const identity=(result,id)=>{const guest=result.guests.find(entry=>entry.id===id);return {person:{kind:'guest',id:guest.id},display:{name:guest.name,avatar:guest.avatar ?? null},active:guest.active};};
   router.post('/guests',route(true,async(req,res,service)=>{
     const expectedRevision=revision(req);const input=bodyFields(req.body,['id','name','avatar']);
-    const result=await service.createGuest({householdId,input,expectedRevision});const entry=identity(result,input.id);
-    logger?.info?.('people.guest.created',{guestId:input.id});res.set('ETag',`"${result.revision}"`).status(201).json(entry);
+    // Without an id the directory mints one from the name, and a replay of an
+    // existing same-named guest answers 200 with it, even at a stale If-Match.
+    const result=await service.createGuest({householdId,input,expectedRevision});const id=result.id ?? input.id;const entry=identity(result,id);
+    const created=result.created!==false;
+    logger?.info?.(created?'people.guest.created':'people.guest.replayed',{guestId:id});res.set('ETag',`"${result.revision}"`).status(created?201:200).json(entry);
   }));
   router.put('/guests/:id',route(true,async(req,res,service)=>{
     const expectedRevision=revision(req);const input=bodyFields(req.body,['name','avatar']);const result=await service.updateGuest({householdId,id:req.params.id,input,expectedRevision});const entry=identity(result,req.params.id);

@@ -19,12 +19,12 @@ async function request(path, { method = 'GET', body, etag, signal } = {}) {
   return { document, etag: response.headers.get('ETag') };
 }
 
-const newGuestId = () => `guest_${crypto.randomUUID()}`;
-
 /**
  * The household people directory (users then guests, archived guests included
  * so a stored participant id still resolves to a name). `createGuest(name)`
- * adds a named guest and resolves to its directory entry.
+ * adds a named guest and resolves to its directory entry. The directory mints
+ * the id from the name and answers a repeat of an active guest's name with that
+ * guest, so the browser sends only the name and a retry is safe.
  */
 export default function usePeopleDirectory() {
   const [people, setPeople] = useState([]);
@@ -55,8 +55,7 @@ export default function usePeopleDirectory() {
   }, [load]);
 
   const createGuest = useCallback(async name => {
-    const id = newGuestId();
-    const send = () => request(`${PEOPLE}/guests`, { method: 'POST', body: { id, name }, etag: etag.current });
+    const send = () => request(`${PEOPLE}/guests`, { method: 'POST', body: { name }, etag: etag.current });
     const failed = (err, attempt) => {
       logger().warn('people.guest.create.failed', { message: err.message, status: err.status, code: err.code, attempt });
       return err;
@@ -67,7 +66,7 @@ export default function usePeopleDirectory() {
       result = await send();
     } catch (err) {
       if (err.code !== 'revision_conflict' && err.status !== 428) throw failed(err, 1);
-      // The directory moved on since it was read: refresh the revision once and retry with the same id.
+      // The directory moved on since it was read: refresh the revision once and retry; the directory answers a repeat with the same guest.
       try {
         await load();
         result = await send();
@@ -77,6 +76,7 @@ export default function usePeopleDirectory() {
     }
     etag.current = result.etag || etag.current;
     const entry = result.document;
+    const id = entry?.person?.id;
     setPeople(list => [...list.filter(p => !(p.person?.kind === 'guest' && p.person?.id === id)), entry]);
     logger().info('people.guest.created', { guestId: id });
     return entry;

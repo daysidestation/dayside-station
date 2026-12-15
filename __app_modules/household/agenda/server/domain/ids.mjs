@@ -2,3 +2,4 @@
 export { OccurrenceId, isCalendarDate, isSeriesId } from '../../portable/OccurrenceId.mjs';
 export { AgendaContentId } from '../../portable/AgendaContentId.mjs';
 export { ValidationError, isValidationError } from '../../portable/errors.mjs';
+export { ParticipantRef } from '../../portable/ParticipantRef.mjs';

@@ -1,0 +1,96 @@
+import { itemAction } from '../../portable/planEdits.mjs';
+import { formatMeetingLabel } from '../../portable/labels.mjs';
+import { ParticipantRef } from '../../portable/ParticipantRef.mjs';
+import { AgendaContentId, OccurrenceId } from '../domain/ids.mjs';
+
+const WRITTEN_LIST = 'agenda-plan/v2';
+
+/**
+ * One item of a written list as a launch entry: everything ResolveLaunchSource
+ * needs, in the agenda's own terms. The list's people are already the date's
+ * (standing, less the away, plus the added), so presence carries no deltas here.
+ * A nameless slot has no participant reference; it is left out and reported.
+ */
+export function launchEntryOf(plan, itemUid) {
+  const item = plan.list?.sections.flatMap((section) => section.items).find((entry) => entry.uid === itemUid);
+  if (!item) {
+    return null;
+  }
+  const binding = plan.activity_settings?.[itemUid] ?? null;
+  const refByEntry = new Map();
+  const unnamed = [];
+  for (const entry of plan.participants ?? []) {
+    if (entry.person) {
+      refByEntry.set(entry.id, ParticipantRef.fromPerson(entry.person).toString());
+    } else {
+      unnamed.push(entry.id);
+    }
+  }
+  const selection = binding?.participants;
+  const audience = selection?.mode === 'explicit'
+    ? {only: (selection.ids ?? []).filter((id) => refByEntry.has(id)).map((id) => refByEntry.get(id))}
+    : {all: true};
+  const keyMap = Object.fromEntries(refByEntry);
+  const written = plan.schema === WRITTEN_LIST;
+  const occurrence = written ? OccurrenceId.of(plan.series_id, plan.meeting_on) : null;
+  const contentId = written
+    ? AgendaContentId.forOccurrence(occurrence).toString()
+    : AgendaContentId.forPlan(plan.series_id, plan.plan_id).toString();
+  return {
+    householdId: plan.household_id,
+    seriesId: plan.series_id,
+    itemId: item.uid,
+    item,
+    action: itemAction(item),
+    binding,
+    standing: [...refByEntry.values()],
+    presence: {away: [], added: []},
+    unnamed,
+    audience,
+    legacyParameters: binding ? {itemType: binding.consumer, parameters: binding.settings ?? {}, keyMap} : null,
+    source: {ref: contentId, label: written ? formatMeetingLabel(plan.meeting_on) : `Week of ${plan.week_of}`},
+    returnTo: {kind: 'content', content_id: contentId, item_uid: item.uid},
+    scope: {provider: 'agenda', id: written ? occurrence.legacyScopeId() : plan.plan_id, revision: plan.revision},
+    provenance: {
+      household_id: plan.household_id, series_id: plan.series_id, plan_id: plan.plan_id,
+      item_uid: item.uid, source_revision: plan.revision, item: structuredClone(item),
+    },
+  };
+}
+
+/**
+ * The occurrence items source for ResolveLaunchSource while written lists are
+ * the agenda's storage: an occurrence's list is launchable while its meeting is
+ * the current one and its series is active.
+ */
+export class WrittenListItems {
+  constructor({repository, programs = null}) {
+    if (!repository?.readPlan || !repository?.readSeries) {
+      throw new Error('Agenda repository required');
+    }
+    Object.assign(this, {repository, programs});
+  }
+
+  async read({householdId, occurrenceId, itemId}) {
+    const occurrence = OccurrenceId.parse(String(occurrenceId));
+    const found = await this.repository.readPlan({householdId, planId: occurrence.legacyScopeId()});
+    const plan = found?.document;
+    if (!plan || plan.household_id !== householdId || plan.schema !== WRITTEN_LIST || plan.series_id !== occurrence.seriesId) {
+      return null;
+    }
+    const entry = launchEntryOf(plan, itemId);
+    if (!entry) {
+      return null;
+    }
+    return {...entry, launchable: await this.launchable(plan)};
+  }
+
+  async launchable(plan) {
+    const series = await this.repository.readSeries({householdId: plan.household_id, seriesId: plan.series_id});
+    if (!series || series.document.status !== 'active' || plan.status !== 'open' || !this.programs) {
+      return false;
+    }
+    const {current} = await this.programs.currentMeeting({householdId: plan.household_id, seriesId: plan.series_id});
+    return current.date === plan.meeting_on;
+  }
+}

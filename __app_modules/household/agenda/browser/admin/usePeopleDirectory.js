@@ -3,8 +3,9 @@
 // name), and a way to add a named guest.
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-function newGuestId() {
-  return `guest_${crypto.randomUUID()}`;
+/** The directory's name comparison for guests: trimmed, case ignored. */
+function sameName(a, b) {
+  return String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
 }
 
 /** A refusal that means the directory moved on since it was read. */
@@ -15,10 +16,11 @@ function isStale(error) {
 /**
  * { people, createGuest(name) }
  * people: [{person: {kind, id}, display: {name, avatar}, active}]
- * createGuest(name) resolves to the new guest's directory entry. After any
- * failure it reads the directory again and takes the guest if the create
- * landed; when the directory had only moved on, it retries once with the
- * same guest id.
+ * createGuest(name) resolves to the new guest's directory entry. The
+ * directory mints the id from the name and answers a repeat of the same name
+ * with the guest it already made, so the browser holds no id. After any
+ * failure it reads the directory again and takes an active guest of that name
+ * if the create landed; when the directory had only moved on, it retries once.
  */
 export function usePeopleDirectory(client) {
   const [people, setPeople] = useState([]);
@@ -40,18 +42,19 @@ export function usePeopleDirectory(client) {
   }, [client, load]);
 
   /** After a failed create: the directory read again, and the guest if it was made after all. */
-  const madeAfterAll = useCallback(async (guestId) => {
+  const madeAfterAll = useCallback(async (name) => {
     try {
       const entries = await load();
-      return entries.find((entry) => entry.person?.kind === 'guest' && entry.person.id === guestId) || null;
+      return entries.find((entry) => entry.person?.kind === 'guest' && entry.active !== false
+        && sameName(entry.display?.name, name)) || null;
     } catch {
       return null;
     }
   }, [load]);
 
   const createGuest = useCallback(async (name) => {
-    // One id for every attempt, so a create that landed is found, never made twice.
-    const guest = { id: newGuestId(), name };
+    // No id: the directory mints it, and a repeat of the name returns the same guest.
+    const guest = { name };
     const send = async () => {
       if (!etag.current) {
         await load();
@@ -62,7 +65,7 @@ export function usePeopleDirectory(client) {
     try {
       result = await send();
     } catch (error) {
-      const found = await madeAfterAll(guest.id);
+      const found = await madeAfterAll(name);
       if (found) {
         return found;
       }
@@ -72,7 +75,7 @@ export function usePeopleDirectory(client) {
       try {
         result = await send();
       } catch (retryError) {
-        const foundLater = await madeAfterAll(guest.id);
+        const foundLater = await madeAfterAll(name);
         if (foundLater) {
           return foundLater;
         }
@@ -80,7 +83,9 @@ export function usePeopleDirectory(client) {
       }
     }
     etag.current = result.etag || etag.current;
-    setPeople((previous) => [...previous, result.document]);
+    const entry = result.document;
+    const isEntry = (p) => p.person?.kind === 'guest' && p.person.id === entry?.person?.id;
+    setPeople((previous) => [...previous.filter((p) => !isEntry(p)), entry]);
     return result.document;
   }, [client, load, madeAfterAll]);
 
