@@ -50,7 +50,7 @@ const isTriggerTopic = topic => typeof topic === 'string' && topic.startsWith('t
  * @param {object} [deps.logger]
  * @param {number} [deps.refreshWindowMs]
  * @param {number} [deps.refreshTimeoutMs] - a state read that takes longer is logged and released
- * @returns {{router: import('express').Router, hub: StreamHub, dispose: () => void}}
+ * @returns {{router: import('express').Router, hub: StreamHub, inFlightReads: () => number, dispose: () => void}}
  */
 export function createHomeAssistantBridgeModule({
   configService, eventBus, householdId, stateGates, triggerDispatchService, getTriggerConfig, scheduler,
@@ -81,11 +81,10 @@ export function createHomeAssistantBridgeModule({
   };
 
   let disposed = false;
-  // Settles when the module is disposed, so a state read still in flight
-  // ends then and its deadline timer is cancelled with it.
+  // One ender per state read in flight, removed when the read settles:
+  // dispose ends them all, so each read's deadline timer is cancelled with it.
   const DISPOSED = Symbol('disposed');
-  let endInFlight = null;
-  const disposal = new Promise(resolve => { endInFlight = () => resolve(DISPOSED); });
+  const inFlight = new Set();
   // hid -> {cancel, running, dirty}: one refresh in flight per household;
   // events during it set `dirty`, which runs exactly one more after it.
   const refreshes = new Map();
@@ -104,15 +103,18 @@ export function createHomeAssistantBridgeModule({
   };
 
   /** bridge.state(hid); a REFRESH_TIMEOUT rejection after refreshTimeoutMs; DISPOSED on dispose. */
-  const stateWithin = hid => scheduler.withDeadline(
-    Promise.race([Promise.resolve().then(() => bridge.state(hid)), disposal]),
-    {
+  const stateWithin = (hid) => {
+    let end = null;
+    const ended = new Promise((resolve) => { end = () => resolve(DISPOSED); });
+    inFlight.add(end);
+    const read = Promise.race([Promise.resolve().then(() => bridge.state(hid)), ended]);
+    return scheduler.withDeadline(read, {
       milliseconds: refreshTimeoutMs,
       errorFactory: () => Object.assign(
         new Error(`State read took longer than ${refreshTimeoutMs} ms`), { code: 'REFRESH_TIMEOUT' },
       ),
-    },
-  );
+    }).finally(() => inFlight.delete(end));
+  };
 
   const refresh = async hid => {
     const state = await stateWithin(hid);
@@ -188,10 +190,13 @@ export function createHomeAssistantBridgeModule({
   return {
     router,
     hub,
+    /** State reads in flight now: diagnostics, and the tests' leak check. */
+    inFlightReads: () => inFlight.size,
     dispose() {
       if (disposed) return;
       disposed = true;
-      endInFlight();
+      for (const end of inFlight) end();
+      inFlight.clear();
       for (const unsubscribe of unsubscribes) unsubscribe?.();
       for (const entry of refreshes.values()) entry.cancel?.();
       refreshes.clear();

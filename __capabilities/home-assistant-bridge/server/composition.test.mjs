@@ -223,10 +223,24 @@ describe('home-assistant-bridge composition', () => {
     eventBus.publish('state-gates', gateEnvelope(1));
     await flush(); await scheduler.runWindow();
     expect(scheduler.pending(10_000)).toBe(1);
+    expect(module.inFlightReads()).toBe(1);
     module.dispose();
     await flush();
     expect(scheduler.pending(10_000)).toBe(0);
+    expect(module.inFlightReads()).toBe(0);
     expect(log.error).not.toHaveBeenCalled();
+  });
+
+  it('holds nothing for a state read once it has settled', async () => {
+    const { module, eventBus, scheduler } = setup();
+    for (const n of [1, 2, 3, 4]) {
+      eventBus.publish('state-gates', gateEnvelope(n));
+      await flush(); await scheduler.runWindow();
+      await flush();
+    }
+    expect(module.inFlightReads()).toBe(0);
+    expect(scheduler.pending(10_000)).toBe(0);
+    module.dispose();
   });
 
   it('does no work for a household with no Home Assistant connected', async () => {
