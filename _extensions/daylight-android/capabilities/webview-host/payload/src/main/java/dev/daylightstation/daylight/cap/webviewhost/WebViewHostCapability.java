@@ -426,17 +426,20 @@ public final class WebViewHostCapability implements Capability {
         core.components().watch(KioskHost.COMPONENT, instance -> {
             if (!running) return;
             if (instance instanceof KioskHost) {
-                ((KioskHost) instance).attach(session);
-                dog.onComponent(true);
+                // Each window its own binding: a window replaced before it was destroyed
+                // cannot tear down the session its successor now holds.
+                KioskHost h = (KioskHost) instance;
+                h.attach(session.controllerFor(h));
+                dog.onWindow(h);
             } else {
                 // The Activity was destroyed; it already detached the session (or is about to).
-                dog.onComponent(false);
+                dog.onWindow(null);
             }
         });
         if (!(core.components().get(KioskHost.COMPONENT) instanceof KioskHost)) {
             if ((Boolean) core.settings().get("webview.launchOnBoot")) session.bringToFront();
             // No window at start either: the watchdog starts one if none appears in its grace.
-            dog.onComponent(false);
+            dog.onWindow(null);
         }
     }
 

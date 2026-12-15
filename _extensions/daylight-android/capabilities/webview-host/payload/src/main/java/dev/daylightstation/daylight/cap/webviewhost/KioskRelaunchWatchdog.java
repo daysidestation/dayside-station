@@ -79,11 +79,32 @@ final class KioskRelaunchWatchdog {
     /** Cancels a pending relaunch. A run that was already handed to the scheduler does nothing. */
     synchronized void stop() {
         running = false;
+        lastWindow = null;
         cancelPending();
     }
 
     /** A loss is being counted or repaired. */
     synchronized boolean lossOpen() { return absentSince != 0; }
+
+    /** The window last published, or null after it was withdrawn. Guarded by this. */
+    private Object lastWindow;
+
+    /**
+     * The shell published this kiosk window, or withdrew it (null). A different window
+     * published over the last one with no withdrawal between (Android's HOME re-creating
+     * the kiosk while the display is on, before the old one is destroyed) never opens a
+     * loss: it is logged kiosk.activity.replaced, and closes a drill's chain.
+     */
+    synchronized void onWindow(Object window) {
+        Object last = lastWindow;
+        lastWindow = window;
+        if (window != null && last != null && last != window && running && absentSince == 0 && ops.couldBeKiosk()) {
+            drillId = ops.takeDrill();
+            ops.log("kiosk.activity.replaced", "info", data("absentMs", 0, "by", "system"));
+            drillId = null;
+        }
+        onComponent(window != null);
+    }
 
     /** The shell published a kiosk Activity (present) or withdrew it (gone). */
     synchronized void onComponent(boolean present) {

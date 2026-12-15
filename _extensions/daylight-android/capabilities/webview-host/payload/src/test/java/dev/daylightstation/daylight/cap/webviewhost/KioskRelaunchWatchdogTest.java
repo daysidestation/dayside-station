@@ -339,4 +339,56 @@ public class KioskRelaunchWatchdogTest {
         runNext();
         assertEquals(List.of("kiosk.activity.lost:warn", "kiosk.activity.relaunched:info", "kiosk.activity.recovered:info"), logs);
     }
+    // ── a window replaced by another with no gap (Android's HOME, display on) ──
+
+    private final Object windowA = new Object(), windowB = new Object();
+
+    @Test public void aWindowReplacedWithNoGapIsARecoveryNotALoss() throws Exception {
+        dog.onWindow(windowA);
+        dog.onWindow(windowB);
+        assertEquals(List.of("kiosk.activity.replaced:info"), logs);
+        assertEquals("system", logData.get(0).getString("by"));
+        assertTrue("nothing to relaunch", relaunched.isEmpty());
+        assertTrue(queued.isEmpty());
+        assertFalse(dog.lossOpen());
+    }
+
+    @Test public void theSameWindowReportedTwiceIsNotAReplacement() {
+        dog.onWindow(windowA);
+        dog.onWindow(windowA);
+        assertTrue(logs.isEmpty());
+    }
+
+    @Test public void aDrilledWindowReplacedWithNoGapClosesTheDrillsChain() throws Exception {
+        dog.onWindow(windowA);
+        drill = "drill-x";
+        dog.onWindow(windowB);
+        assertEquals(List.of("kiosk.activity.replaced:info"), logs);
+        assertTrue(logData.get(0).getBoolean("drill"));
+        assertEquals("drill-x", logData.get(0).getString("drillId"));
+        assertNull("the drill is consumed: the next loss is a real one", drill);
+    }
+
+    @Test public void aWindowAfterAGapTakesTheLossPathNotTheReplacedOne() {
+        dog.onWindow(windowA);
+        dog.onWindow(null);
+        assertEquals("the loss is being counted", 1, queued.size());
+        dog.onWindow(windowB);
+        assertTrue("came back inside the grace: quiet, as before", logs.isEmpty());
+        assertTrue(queued.isEmpty());
+    }
+
+    @Test public void aBuildThatCanNeverBeAKioskSaysNothingOfAReplacement() {
+        couldBeKiosk = false;
+        dog.onWindow(windowA);
+        dog.onWindow(windowB);
+        assertTrue(logs.isEmpty());
+    }
+
+    @Test public void aStoppedWatchdogSaysNothingOfAReplacement() {
+        dog.onWindow(windowA);
+        dog.stop();
+        dog.onWindow(windowB);
+        assertTrue(logs.isEmpty());
+    }
 }

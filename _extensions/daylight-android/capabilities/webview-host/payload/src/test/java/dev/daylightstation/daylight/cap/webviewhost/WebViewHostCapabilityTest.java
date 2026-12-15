@@ -301,6 +301,39 @@ public class WebViewHostCapabilityTest {
         assertEquals(0, real.events().subscribers());
     }
 
+    /**
+     * Android's HOME can publish a new kiosk window before the old one is destroyed. Each
+     * window is handed its own controller, so the old window's late stop and destroy reach
+     * a binding that is no longer the session's host (KioskWindowBindingTest), never the
+     * session itself; the same window reported twice is handed the same one.
+     */
+    @Test public void eachKioskWindowIsHandedItsOwnControllerAndTheSameWindowTheSameOne() throws Exception {
+        java.io.File dir = tmp.newFolder();
+        dev.daylightstation.daylight.core.testing.FakeContext ctx = new dev.daylightstation.daylight.core.testing.FakeContext(dir);
+        dev.daylightstation.daylight.core.testing.FakeShell shell = new dev.daylightstation.daylight.core.testing.FakeShell(dir);
+        shell.context = ctx;
+        FakeHost oldWindow = new FakeHost();
+        shell.components.put(dev.daylightstation.daylight.api.KioskHost.COMPONENT, oldWindow);
+        dev.daylightstation.daylight.core.CoreRuntime real = new dev.daylightstation.daylight.core.CoreRuntime(shell, "test", "p-test", new java.io.File(dir, "state"));
+        WebViewHostCapability kiosk = new WebViewHostCapability();
+        real.add(kiosk);
+        real.prepare(new JSONObject());
+        kiosk.start();
+
+        FakeHost newWindow = new FakeHost();
+        shell.components.put(dev.daylightstation.daylight.api.KioskHost.COMPONENT, newWindow);
+        real.onShellComponent(dev.daylightstation.daylight.api.KioskHost.COMPONENT, newWindow);
+        real.onShellComponent(dev.daylightstation.daylight.api.KioskHost.COMPONENT, newWindow);
+        assertEquals(1, oldWindow.attached.size());
+        assertEquals(2, newWindow.attached.size());
+        assertNotSame("the old window does not hold the new window's controller", oldWindow.attached.get(0), newWindow.attached.get(0));
+        assertSame(newWindow.attached.get(0), newWindow.attached.get(1));
+        assertFalse("neither is the session itself", oldWindow.attached.get(0) instanceof KioskSession);
+        kiosk.stop();
+        assertEquals("stop names the published window's own controller", 1, newWindow.detached.size());
+        assertSame(newWindow.attached.get(0), newWindow.detached.get(0));
+    }
+
     // ── PageOpener: what a link or a bookmark uses ────────────────────────────
 
     @Test public void offersToOpenAPageAndKeepsItForTheNextWindowWhenNoneIsUp() {

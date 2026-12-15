@@ -185,6 +185,18 @@ absentMs}`; `how` is `lockdown-recall`, `service-start` or `failed`, with
 `-unconfirmed` (warn) when no Activity appeared within 3 s),
 `kiosk.activity.relaunch-gave-up` (warn, once, at five in a row) and
 `kiosk.activity.recovered` (`{absentMs, attempts}`).
+**A window replaced with no gap.** With the display on, Android's HOME can create and
+publish a new kiosk window before the old one is destroyed, so the watchdog never
+sees the window gone. It logs `kiosk.activity.replaced` (`{absentMs:0, by:"system"}`)
+and opens no loss. Each window is handed its own binding to the session, and only
+the window that is the session's current host is heard. The old window's late
+stop, focus loss and destroy are dropped and logged as `kiosk.lifecycle.stale-ignored`
+(`{event, hasHost}`), so they cannot tear down the session the new window now holds.
+An older window that retries its attach cannot take the session back from the
+published one either. The new window's attach lets the old page go
+(`kiosk.lifecycle` `replaced`, `cause:"replaced-by-new-window"`) and comes back to
+the page it was on. After the kiosk closed its own window, it opens fresh instead
+(`kiosk.lifecycle` `closed`, `cause:"closed-by-kiosk"`).
 A `recovered` that arrives while a relaunch is still waiting to see its Activity is
 logged after that `relaunched`, so the chain always reads lost → relaunched → recovered.
 
@@ -210,14 +222,19 @@ screenOn, keyguardLocked}`), `kiosk.drill.refused` (`{reason}`) and
 `kiosk.activity.lost`, `relaunched` and `recovered`, each with `drill:true` and the
 `drillId`. When Android's own HOME re-creates the window before the watchdog's first
 look, the drill still ends with `kiosk.activity.recovered` (`attempts:0`,
-`by:"system"`); a real loss that comes back on its own stays silent. The backend
+`by:"system"`); a real loss that comes back on its own stays silent. When HOME
+publishes the new window before the old one is destroyed (the display on), there
+is no loss: the drill ends with `kiosk.lifecycle` `replaced`,
+`kiosk.activity.replaced` (with `drill:true` and the `drillId`) and the old window's
+`kiosk.lifecycle.stale-ignored` lines. The backend
 adds the household idle rule before it sends the action (see the device console
 reference).
 
 **Lifecycle lines.** `kiosk.lifecycle` records the kiosk window's lifecycle so a loss
 names its cause: `event` is `hidden`, `visible`, `focus-lost`, `destroyed` (warn),
 `detached` (a detach without a destroy, `cause:"replaced-or-fault"`: a payload swap
-or a payload fault) or `trim` (`trimLevel`, `trimName`; only RUNNING_LOW,
+or a payload fault), `replaced` (a newer window took the session while this one was
+still up), `closed` (the same, after the kiosk closed this window itself) or `trim` (`trimLevel`, `trimName`; only RUNNING_LOW,
 RUNNING_CRITICAL and BACKGROUND or above). Each carries `finishing` and
 `changingConfig` (on a destroy), `frontPackage`, `screenOn`, `keyguardLocked`,
 `ramFreeMb` and `uptimeSec`; what cannot be read is null. A window the kiosk closed

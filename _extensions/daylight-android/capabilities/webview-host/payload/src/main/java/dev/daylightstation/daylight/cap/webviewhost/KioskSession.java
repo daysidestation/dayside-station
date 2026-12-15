@@ -305,9 +305,58 @@ final class KioskSession implements KioskController, KioskSurface, dev.daylights
         return s.toString();
     }
 
+    // ── one binding per kiosk window ──────────────────────────────────────────
+
+    /** The binding handed to each window, so the same window is handed the same one. Guarded by itself. */
+    private final java.util.Map<KioskHost, KioskWindowBinding> bindings = new java.util.WeakHashMap<>();
+
+    private final KioskWindowBinding.Owner bindingOwner = new KioskWindowBinding.Owner() {
+        @Override public KioskHost currentHost() { return host; }
+        @Override public KioskHost publishedHost() {
+            Object p = core.components().get(KioskHost.COMPONENT);
+            return p instanceof KioskHost ? (KioskHost) p : null;
+        }
+        @Override public void stale(String event, KioskHost from) {
+            try {
+                JSONObject data = new JSONObject().put("event", event).put("hasHost", host != null);
+                note("stale window ignored: " + event);
+                dev.daylightstation.daylight.core.LogEvents.emit("kiosk.lifecycle.stale-ignored", "info", data);
+            } catch (Throwable ignored) { }
+        }
+    };
+
+    /**
+     * What a kiosk window is attached to: this session, heard only while that window is
+     * the session's host. Any thread.
+     */
+    KioskController controllerFor(KioskHost h) {
+        synchronized (bindings) {
+            KioskWindowBinding b = bindings.get(h);
+            if (b == null) { b = new KioskWindowBinding(h, this, bindingOwner); bindings.put(h, b); }
+            return b;
+        }
+    }
+
     // ── KioskController (main thread) ─────────────────────────────────────────
 
     @Override public void onHostAttached(KioskHost h) {
+        KioskHost was = host;
+        // A newer window took over before the old one went away (Android's HOME re-creating
+        // the kiosk while the display is on). The old window's page is let go here, and the
+        // new one comes back to the page it was on; the old window's own late stop and
+        // destroy are not heard (KioskWindowBinding).
+        if (was != null && was != h) {
+            // A window the session closed itself (Back, idle close) is not come back to:
+            // the new one opens as any fresh window does.
+            if (!closedOnPurpose) {
+                String url = restoreUrl();
+                if (url != null && !url.isEmpty()) pendingOpen.setRestore(url, System.currentTimeMillis());
+            }
+            KioskLifecycleLog.Facts f = lifecycleFacts();
+            f.cause = closedOnPurpose ? "closed-by-kiosk" : "replaced-by-new-window";
+            lifecycle(closedOnPurpose ? "closed" : "replaced", f);
+            releaseWindow();
+        }
         host = h;
         closedOnPurpose = false;
         drill.attached();
@@ -360,6 +409,11 @@ final class KioskSession implements KioskController, KioskSurface, dev.daylights
             else if (drill.recent(System.currentTimeMillis()) != null) f.cause = "drill";
             lifecycle(destroyed ? "destroyed" : "detached", f);
         }
+        releaseWindow();
+    }
+
+    /** Let go of the window's views and page. Main thread. */
+    private void releaseWindow() {
         cancelRetry();
         cancelDeadline();
         destroyWebView();
@@ -1536,7 +1590,7 @@ final class KioskSession implements KioskController, KioskSurface, dev.daylights
         // thread writes.
         Object published = core.components().get(KioskHost.COMPONENT);
         KioskHost h = published instanceof KioskHost ? (KioskHost) published : host;
-        if (h != null) try { h.detach(this); } catch (Throwable t) { note("detach failed: " + t); }
+        if (h != null) try { h.detach(controllerFor(h)); } catch (Throwable t) { note("detach failed: " + t); }
     }
 
     // ── the overlay layers (main thread) ──────────────────────────────────────
