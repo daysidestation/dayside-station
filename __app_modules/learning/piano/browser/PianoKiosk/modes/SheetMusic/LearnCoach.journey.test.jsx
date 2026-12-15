@@ -354,7 +354,11 @@ describe('real Learn journey',()=>{
    };
    const key=()=>page.evaluate(async()=>{window.__hold([72]);await new Promise(r=>setTimeout(r,80));window.__hold([]);await new Promise(r=>setTimeout(r,80));});
    const cardArmed=()=>page.locator('.piano-exercise-run__result[data-result-armed="true"]').waitFor({timeout:20000});
-   const takes=()=>page.evaluate(()=>window.__logs.filter(l=>l.event==='piano.learn.coach.take').length);
+   // Takes counted from here: openGold's walk to Silver logged one already, which made every count below one
+   // ahead, so a poll passed before the take it waits for had been logged.
+   const count=(event)=>page.evaluate((event)=>window.__logs.filter(l=>l.event===event).length,event);
+   const takesBefore=await count('piano.learn.coach.take');
+   const takes=async()=>(await count('piano.learn.coach.take'))-takesBefore;
    await playPartial();await page.locator('.piano-exercise-run__result').waitFor({timeout:20000});await cardArmed();
    expect(await page.locator('.piano-score-passage__trouble').count()).toBe(0);
    expect(await page.evaluate(()=>window.__logs.filter(l=>l.event==='piano.learn.trouble-spots.hold').length)).toBe(0);
@@ -368,8 +372,12 @@ describe('real Learn journey',()=>{
    await page.locator('.piano-learn-lab__heading strong').filter({hasText:'Without the beat'}).waitFor({timeout:15000});
    const countIns=await page.evaluate(()=>window.__logs.filter(l=>l.event==='piano.exercise-countdown-started').length);
    // (c) Two clean free takes return to the timed step it came from.
+   const runs=await count('piano.exercise-runtime-installed');
    await playFree(page,cleanTake);await expect.poll(takes,{timeout:20000}).toBe(3);
-   // A pass goes straight on to the next take of the step (no card to dismiss).
+   // A pass goes straight on to the next take of the step (no card to dismiss). The finished run keeps its
+   // data-armed through the pass hold, so wait for the next run to be installed before reading it: a take
+   // played into the gap loses its first notes and never ends.
+   await expect.poll(()=>count('piano.exercise-runtime-installed'),{timeout:20000}).toBeGreaterThan(runs);
    await armed(page);
    await playFree(page,cleanTake);await expect.poll(takes,{timeout:20000}).toBe(4);
    await page.locator('.piano-learn-lab__heading strong').filter({hasText:'Play at score tempo'}).waitFor({timeout:20000});

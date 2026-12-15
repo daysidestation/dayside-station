@@ -280,9 +280,12 @@ it('re-engraves Middle C at the current viewport width before choosing a new fit
       && !host.querySelector('.musicxml-renderer__progress');
    }, { selector: learnScoreViewport, width }, { timeout: 7000 });
    const geometry = await viewport.evaluate(captureStaffGeometry);
-   expect(geometry.staffCount).toBe(1);
-   expect(Math.min(geometry.leftGap, geometry.rightGap)).toBeGreaterThanOrEqual(0);
-   expect(Math.abs(geometry.leftGap - geometry.rightGap)).toBeLessThanOrEqual(0.05);
+   // Seen once off-centre under a loaded parallel sweep (2026-12-15) and never again in solo, throttled or
+   // sweep reruns: the message carries what is needed to read the next one.
+   const message = JSON.stringify({ width, geometry, fits: await logged(page, 'score.learn.size-fit'), layouts: (await logged(page, 'piano.score-passage-layout')).slice(-4) });
+   expect(geometry.staffCount, message).toBe(1);
+   expect(Math.min(geometry.leftGap, geometry.rightGap), message).toBeGreaterThanOrEqual(0);
+   expect(Math.abs(geometry.leftGap - geometry.rightGap), message).toBeLessThanOrEqual(0.05);
   }
   expect((await viewport.evaluate(captureStaffGeometry)).span).toBeGreaterThanOrEqual(0.8);
   expect(errors).toEqual([]);
