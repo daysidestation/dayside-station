@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { programToSeries } from './programToSeries.mjs';
 import { projectProgram } from './seriesToProgram.mjs';
+import { validateProgram } from '../programContract.mjs';
 import { goldenProgram, goldenSeries } from '../../testing/__fixtures__/goldenProgram.mjs';
 
 const FROM = '2030-01-13';
@@ -11,8 +12,10 @@ function written(program = goldenProgram(), from = FROM) {
   return { series: translated.series, dates: [...translated.occurrences.values()] };
 }
 
-function project({ series, dates, base = goldenProgram(), from = FROM }) {
-  return projectProgram({ legacy: goldenSeries(), base, series, dates, from });
+const sundays = (date) => new Date(`${date}T12:00:00Z`).getUTCDay() === 0;
+
+function project({ series, dates, base = goldenProgram(), from = FROM, isMeeting = sundays }) {
+  return projectProgram({ legacy: goldenSeries(), base, series, dates, from, isMeeting });
 }
 
 const clone = (value) => structuredClone(value);
@@ -94,4 +97,48 @@ describe('projectProgram: the program as the series files say it', () => {
     expect(program.rows['row-game'].setup.consumer).toEqual({ id: 'item-type-a', version: 1 });
     expect(diagnostics).toEqual([{ code: 'defaults_not_projected', rowId: 'row-game', itemId: 'game' }]);
   });
+
+  it('an item with no availability projects to a valid row with no dates (`on: []`)', () => {
+    const { series, dates } = written();
+    const next = clone(series);
+    next.items.find((item) => item.id === 'clip').availability = {};
+    const { program } = project({ series: next, dates });
+    expect(program.rows['row-clip'].on).toEqual([]);
+    expect(program.rows['row-clip'].span).toBeUndefined();
+    expect(validateProgram(program).valid).toBe(true);
+  });
+
+  it('a base row with `on: []` round-trips', () => {
+    const base = goldenProgram();
+    base.rows['row-clip'].on = [];
+    const { program } = project({ ...written(base), base });
+    expect(JSON.stringify(program)).toBe(JSON.stringify(base));
+  });
+
+  it('empty cells and facts on dates that are not meetings keep the base\'s', () => {
+    const base = goldenProgram();
+    base.rows['row-hymn'].cells = { ...base.rows['row-hymn'].cells, '2030-01-22': { input: 'hymn:3' }, '2030-01-27': { input: '' } };
+    base.occurrences = { '2030-01-23': { note: 'Tuesday' }, ...base.occurrences };
+    base.people[2].away = ['2030-01-20', '2030-01-22'];
+    const { program } = project({ ...written(base), base });
+    expect(JSON.stringify(program)).toBe(JSON.stringify(base));
+  });
+
+  it('a person\'s dates keep the base\'s order when they are the same dates', () => {
+    const base = goldenProgram();
+    base.people[1].on = ['2030-01-27', '2030-01-13'];
+    const { program } = project({ ...written(base), base });
+    expect(program.people[1].on).toEqual(['2030-01-27', '2030-01-13']);
+  });
+
+  it('a reorder of the standing people reorders their entries, the others keep their places', () => {
+    const { series, dates } = written();
+    const next = clone(series);
+    next.standing = [...next.standing].reverse();
+    const { program } = project({ series: next, dates });
+    const standingIds = program.people.filter((entry) => !entry.on).map((entry) => entry.id);
+    expect(standingIds).toEqual(['user-child-2', 'user-child-1', 'user-parent-1']);
+    expect(program.people[1].id).toBe('guest-guest-1');
+  });
 });
+

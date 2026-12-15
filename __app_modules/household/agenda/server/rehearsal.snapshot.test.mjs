@@ -420,7 +420,8 @@ describe.skipIf(!SNAPSHOT)('Friday launch rehearsal on a snapshot', () => {
     cpSync(path.join(SNAPSHOT, 'household'), household, { recursive: true });
     const ids = { householdId, seriesId: SERIES };
     const settings = readYaml(path.join(household, 'agendas', 'config.yml')) ?? {};
-    if (settings.materializer !== 'series' || settings.held_reads !== 'closed') return;
+    // The cutover needs the series reads on: a copy without them would pass this case vacuously.
+    expect(settings).toMatchObject({ materializer: 'series', held_reads: 'closed' });
     const coming = (await compose(() => new Date()).runtime.program.service.currentMeeting(ids)).current.date;
     const clock = () => wallClock(addDays(coming, -2), 12, timezone);
     const lines = [];
@@ -473,6 +474,7 @@ describe.skipIf(!SNAPSHOT)('Friday launch rehearsal on a snapshot', () => {
     app.use('/agendas', after.adminRouter);
     const back = await request(app).post('/agendas/settings/planner').send({ planner: 'program' });
     expect(back.status, JSON.stringify(back.body)).toBe(200);
+    expect(readdirSync(path.join(household, 'agendas', '_archive')).some((name) => name.startsWith('planner-'))).toBe(true);
     const rebuilt = readYaml(path.join(seriesDir, 'program.yml'));
     expect({ ...rebuilt, revision: 0 }).toEqual({ ...yaml.load(programBefore), revision: 0 });
     expect(lists()).toEqual(listsBefore);

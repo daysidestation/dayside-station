@@ -10,13 +10,16 @@
  * `from`, the first date whose facts come from the date files, is the day
  * after the last held meeting: the later of the held history's last date and
  * the last closed date file. A projection that cannot be read fails the read
- * (it is never the stale program). What the program shape cannot hold is
+ * (it is never the stale program), and so does one the program contract
+ * refuses (`projection_invalid`, logged `agenda.planner.projection_invalid`):
+ * no reader is ever handed a program the store would not write. What the program shape cannot hold is
  * logged once per distinct diagnostic as `agenda.planner.not_projected`.
  *
  * `raw` is the store itself, for the planner switch (its rollback writes the
  * projection as the program) and the cutover's last sync.
  */
 import { projectProgram } from '../domain/services/seriesToProgram.mjs';
+import { validateProgram } from '../domain/programContract.mjs';
 import { LocalDate } from '../domain/value-objects/LocalDate.mjs';
 import { programCalendar } from '../../portable/meetingDay.mjs';
 
@@ -46,6 +49,7 @@ export class SeriesProgramView {
       throw new Error('SeriesProgramView dependencies required');
     }
     Object.assign(this, { store, series, occurrences, planner, parametersOf, logger });
+    this.check = validateProgram;
   }
 
   /** The store, with the program read from the series under `planner: series`. */
@@ -84,8 +88,14 @@ export class SeriesProgramView {
     const result = projectProgram({
       legacy: { ...legacy, calendar: programCalendar(legacy.calendar, base) },
       base, series: aggregate.toPlain(), dates: open, from, parametersOf: this.parametersOf,
+      isMeeting: (date) => aggregate.recurrence.produces(date),
     });
     this.report(ids, result.diagnostics);
+    const validation = this.check(result.program);
+    if (!validation.valid) {
+      this.logger.error?.('agenda.planner.projection_invalid', { seriesId: ids.seriesId, errors: (validation.errors ?? []).slice(0, 5) });
+      throw Object.assign(new Error('The series files say a program the planner cannot show'), { code: 'projection_invalid' });
+    }
     return { ...result, legacy };
   }
 

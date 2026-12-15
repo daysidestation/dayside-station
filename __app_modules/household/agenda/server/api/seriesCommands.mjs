@@ -31,9 +31,16 @@
  * included: the series' structure (items, sections, standing people,
  * defaults), a meeting date's facts, and the meeting day (`changeRecurrence`,
  * `restoreRecurrence`; `checkRecurrence` refuses a change the program-shaped
- * readers cannot show yet). Nothing is translated for the program, which is no
+ * readers cannot show yet, and an unskip or undo that would put a meeting back
+ * on the old day before the new one starts). A change of meeting day carries
+ * the later dates' facts and the items' dates with the day (`carryMeetingDay`,
+ * in the same op). Nothing is translated for the program, which is no
  * longer written: the planner's own program bodies, their undo and
  * `PUT /calendar` answer 409 `planner_series`.
+ *
+ * `POST /settings/planner` to `series` is refused 409 `planner_ui_not_ready`
+ * until the planner's own screen sends series commands (`plannerUiReady()`);
+ * the rollback to `program` is always open.
  */
 import { bodyFields, handler, httpError, installed, viewerFor } from '#api/utils/participantHttp.mjs';
 
@@ -43,7 +50,7 @@ const MAX_COMMANDS = 200;
 const BASES = ['template', 'empty'];
 // Refusals that mean "something changed or is taken", not "the request is malformed".
 const SETTING_ROLES = new Set(['sysadmin', 'parent']);
-const CONFLICT = new Set(['date_taken', 'occurrence_closed', 'undo_conflict', 'stale_version', 'already_undone', 'undo_of_undo', 'op_failed', 'undo_incomplete', 'section_not_empty', 'materializer_legacy', 'held_reads_legacy', 'planned_in_program', 'sync_failed', 'program_refused', 'meeting_day_in_planner', 'planner_series', 'meeting_day_not_yet', 'recurrence_since_not_future']);
+const CONFLICT = new Set(['date_taken', 'occurrence_closed', 'undo_conflict', 'stale_version', 'already_undone', 'undo_of_undo', 'op_failed', 'undo_incomplete', 'section_not_empty', 'materializer_legacy', 'held_reads_legacy', 'planned_in_program', 'sync_failed', 'program_refused', 'meeting_day_in_planner', 'planner_series', 'meeting_day_not_yet', 'recurrence_since_not_future', 'planner_ui_not_ready', 'date_conflict']);
 
 /** The materializer in force: `series` only when the flag says so exactly. */
 export function materializerOf(config) {
@@ -110,7 +117,8 @@ export function installSeriesCommandRoutes({ router, householdId, commands, logg
     const opId = opIdOf(body.op_id);
     if (onSeries()) {
       if (typeof commands.checkRecurrence === 'function') await commands.checkRecurrence(list, scope);
-      const result = await use.apply.execute({ ...scope, opId, commands: list });
+      const batch = typeof commands.carryMeetingDay === 'function' ? await commands.carryMeetingDay(list, scope) : list;
+      const result = await use.apply.execute({ ...scope, opId, commands: batch });
       await changed(scope);
       res.json(answer(result));
       return;
@@ -156,6 +164,9 @@ export function installSeriesCommandRoutes({ router, householdId, commands, logg
   }
   async function undoRoute({ req, res, scope, use }) {
     bodyFields(req.body ?? {}, ['op_id']);
+    if (onSeries() && typeof commands.checkRecurrence === 'function' && typeof commands.inverseOf === 'function') {
+      await commands.checkRecurrence(await commands.inverseOf(req.params.opId), scope);
+    }
     const result = await use.undo.execute({ ...scope, opId: opIdOf(req.params.opId) });
     await changed(scope);
     res.json(answer(result));
@@ -194,6 +205,9 @@ export function installSeriesCommandRoutes({ router, householdId, commands, logg
     const body = bodyFields(req.body ?? {}, ['planner']);
     if (!['series', 'program'].includes(body.planner)) {
       throw httpError('invalid_request', 'Invalid planner', [{ field: 'planner', message: 'series or program' }]);
+    }
+    if (body.planner === 'series' && commands.plannerUiReady?.() !== true) {
+      throw Object.assign(new Error('The planner cannot plan the series yet: its screen still sends program changes'), { code: 'planner_ui_not_ready' });
     }
     res.json(await commands.switchPlanner.execute({ householdId, to: body.planner, actor: viewer.participant_id ?? null }));
   }));

@@ -30,6 +30,8 @@ import { dateOwnCommandCheck } from '../application/dateOwnCommands.mjs';
 import { SwitchPlanner } from '../application/usecases/SwitchPlanner.mjs';
 import { SeriesProgramView } from '../application/SeriesProgramView.mjs';
 import { meetingDayCheck } from '../application/meetingDayCheck.mjs';
+import { meetingDayCarry } from '../application/meetingDayCarry.mjs';
+import { meetingDayChange } from '../../portable/meetingDay.mjs';
 import { YamlAgendaSettings } from '../adapters/yaml/YamlAgendaSettings.mjs';
 import { YamlAgendaHousekeeping } from '../adapters/housekeeping/YamlAgendaHousekeeping.mjs';
 import { writtenListFile } from '../testing/writtenListIds.mjs';
@@ -63,6 +65,7 @@ let readOccurrence;
 let readProgram;
 let programBytes;
 let seriesModel;
+let uiReady;
 const listFile = (date) => path.join(home, 'agendas', 'series', 'series-a', 'plans', writtenListFile(date));
 const config = () => readTextFromPath(path.join(home, 'agendas', 'config.yml'));
 const now = new Date('2030-01-03T12:00:00Z');
@@ -94,6 +97,7 @@ beforeEach(async () => {
   const journal = new YamlJournal({ pathForHousehold, householdId: HOUSEHOLD, clock, logger: quiet });
   const syncState = new SeriesSyncState();
   logs = [];
+  uiReady = true;
   const sync = new SyncSeriesFromProgram({ store: raw, series: seriesModel, occurrences, serialization, state: syncState, logger: quiet });
   const seriesColumns = new SeriesColumns({ series: seriesModel, occurrences, materializer, syncState, logger: quiet });
   const heldState = new HeldStateReader({ store, repository: occurrences, heldReads, logger: quiet });
@@ -124,11 +128,15 @@ beforeEach(async () => {
       bonusMeetings: () => service.bonusMeetings(),
       changed: (scope) => service.rewriteLists(scope),
       checkRecurrence: meetingDayCheck({ series: seriesModel, occurrences, clock }),
+      carryMeetingDay: meetingDayCarry({ series: seriesModel, occurrences, clock }),
+      inverseOf: (opId) => journal.inverseOf(opId),
+      plannerUiReady: () => uiReady,
       switchPlanner: new SwitchPlanner({
         series: { activeIds: async () => ['series-a'] },
         sync: (input) => sync.execute(input),
         settings: { set: (input) => new YamlAgendaHousekeeping({ pathForHousehold, steps: [], clock, logger: { info: (event, data) => logs.push({ event, data }) } }).setSetting(input) },
         rewrite: (input) => service.rewriteLists(input),
+        archive: (input) => new YamlAgendaHousekeeping({ pathForHousehold, steps: [], clock, logger: quiet }).archiveSeriesFiles(input),
         planner, materializer, heldReads,
         project: (input) => view.project(input),
         store: raw, clock, logger: quiet,
@@ -227,9 +235,84 @@ describe('the planner on the series, at the route', () => {
     expect((await readProgram()).rows.a.title).toBe('First thing');
     expect((await readProgram()).revision).toBe(2);
     expect(readdirSync(path.join(home, 'agendas', 'series', 'series-a', '_backups')).some((name) => name.startsWith('pre-rollback-'))).toBe(true);
+    const archives = readdirSync(path.join(home, 'agendas', '_archive')).filter((name) => name.startsWith('planner-'));
+    expect(archives.length).toBeGreaterThan(0);
+    expect(existsSync(path.join(home, 'agendas', '_archive', archives[0], 'series-a.yml'))).toBe(true);
     const edit = await post('/series-a/commands', { commands: [{ op_id: 'p-2', type: 'update-row', row: 'b', changes: { title: 'Second thing' } }] });
     expect(edit.status).toBe(200);
     expect(listTitles()).toEqual(['First thing', 'Second thing']);
     expect((await post('/settings/planner', { planner: 'other' })).status).toBe(422);
   });
+
+  it('the switch to series waits for the planner\'s screen (409 planner_ui_not_ready); the rollback is always open', async () => {
+    uiReady = false;
+    const refused = await toSeries();
+    expect(refused.status).toBe(409);
+    expect(refused.body.code).toBe('planner_ui_not_ready');
+    expect(config()).not.toContain('planner: series');
+    expect((await post('/settings/planner', { planner: 'program' })).status).toBe(200);
+  });
+
+  it('the rollback of a series with an item that has no dates writes a valid program (the row with `on: []`)', async () => {
+    await toSeries();
+    await post('/series-a/commands', { op_id: 'op-4', commands: [command('series', 'changeItem', { itemId: 'item-a', change: { availability: {} } })] });
+    const back = await post('/settings/planner', { planner: 'program' });
+    expect(back.status).toBe(200);
+    expect((await readProgram()).rows.a.on).toEqual([]);
+    expect(listTitles()).toEqual(['Item B']);
+  });
+
+  it('a new meeting day carries the later dates\' picks, notes, skips, presence and one-date item dates with it; undo puts them back', async () => {
+    await toSeries();
+    const facts = await post('/series-a/commands', {
+      op_id: 'f-1',
+      commands: [
+        command('series-a/2030-01-13', 'changeItem', { itemId: 'item-b', change: { selection: { value: 'video:7', mode: 'once' } } }),
+        command('series-a/2030-01-13', 'setPresence', { ref: 'user:parent-1', state: 'away' }),
+        command('series-a/2030-01-20', 'setNote', { value: 'Bring snacks' }),
+        command('series-a/2030-01-27', 'skip'),
+        command('series', 'changeItem', { itemId: 'item-a', change: { availability: { span: { from: '2030-01-01' }, off: ['2030-01-20'] } } }),
+      ],
+    });
+    expect(facts.status).toBe(200);
+    const change = meetingDayChange({ now, calendar: series.calendar, meetingDay: 'saturday' });
+    expect(change).toMatchObject({ from: '2030-01-06', first: '2030-01-05', shift: -1 });
+    const moved = await post('/series-a/commands', { op_id: 'f-2', commands: [command('series', 'changeRecurrence', { rule: { frequency: 'weekly', day: 'saturday' }, since: change.first })] });
+    expect(moved.status).toBe(200);
+    const on = async (date) => (await readOccurrence(date)).toPlain();
+    expect((await on('2030-01-12')).itemChanges).toEqual({ 'item-b': { selection: { value: 'video:7', mode: 'once' } } });
+    expect((await on('2030-01-12')).presence).toEqual({ away: ['user:parent-1'] });
+    expect((await on('2030-01-19')).note).toBe('Bring snacks');
+    expect((await on('2030-01-26')).status).toBe('skipped');
+    for (const date of ['2030-01-13', '2030-01-20']) {
+      const old = await on(date);
+      expect(old).toMatchObject({ status: 'skipped' });
+      expect(old.itemChanges ?? old.note ?? old.presence ?? null).toBe(null);
+    }
+    expect((await seriesModel.get(ids)).toPlain().items.find((item) => item.id === 'item-a').availability.off).toEqual(['2030-01-19']);
+    expect(listTitles('2030-01-12')).toEqual(['Item A', 'Item B']);
+    const undo = await post('/series-a/commands/f-2/undo', {});
+    expect(undo.status).toBe(200);
+    expect((await on('2030-01-13')).itemChanges).toEqual({ 'item-b': { selection: { value: 'video:7', mode: 'once' } } });
+    expect((await on('2030-01-13')).status).toBe('planned');
+    expect((await on('2030-01-20')).note).toBe('Bring snacks');
+    expect((await on('2030-01-12')).itemChanges ?? null).toBe(null);
+    expect((await seriesModel.get(ids)).toPlain().items.find((item) => item.id === 'item-a').availability.off).toEqual(['2030-01-20']);
+  });
+
+  it('an unskip, or an undo, that would put a meeting back on the old day before the new one starts is refused', async () => {
+    await toSeries();
+    expect((await post('/series-a/commands', { op_id: 's-1', commands: [command('series-a/2030-01-06', 'skip')] })).status).toBe(200);
+    const change = meetingDayChange({ now, calendar: series.calendar, occurrences: { '2030-01-06': { skipped: true } }, meetingDay: 'tuesday' });
+    const moved = await post('/series-a/commands', { op_id: 's-2', commands: [command('series', 'changeRecurrence', { rule: { frequency: 'weekly', day: 'tuesday' }, since: '2030-01-08' })] });
+    expect(change.first).toBe('2030-01-08');
+    expect(moved.status).toBe(200);
+    const unskip = await post('/series-a/commands', { op_id: 's-3', commands: [command('series-a/2030-01-06', 'unskip')] });
+    expect(unskip.status).toBe(409);
+    expect(unskip.body).toMatchObject({ code: 'meeting_day_not_yet' });
+    const undo = await post('/series-a/commands/s-1/undo', {});
+    expect(undo.status).toBe(409);
+    expect(undo.body.code).toBe('meeting_day_not_yet');
+  });
 });
+

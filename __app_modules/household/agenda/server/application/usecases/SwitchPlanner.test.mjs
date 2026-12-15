@@ -14,6 +14,7 @@ function rig({ planner = 'program', materializer = 'series', heldReads = 'closed
     materializer: () => materializer,
     heldReads: () => heldReads,
     project: async () => ({ program, diagnostics: [] }),
+    archive: async ({ seriesId }) => { calls.push(['archive', seriesId]); return { archivedTo: '_archive/planner-x' }; },
     store: {
       backupSeries: async (_ids, { name }) => { calls.push(['backup', name]); return { name }; },
       writeProgram: async ({ document }) => calls.push(['writeProgram', document.revision]),
@@ -28,7 +29,7 @@ describe('SwitchPlanner', () => {
   it('to series: a last sync, then the setting, then the lists', async () => {
     const { use, calls } = rig();
     expect(await use.execute({ householdId: 'home', to: 'series' })).toEqual({ planner: 'series', series: ['series-a'] });
-    expect(calls).toEqual([['sync', 'series-a'], ['set', 'planner', 'series'], ['rewrite', 'series-a']]);
+    expect(calls).toEqual([['sync', 'series-a'], ['archive', 'series-a'], ['set', 'planner', 'series'], ['rewrite', 'series-a']]);
   });
 
   it('to series is refused before the series files are read, or while held reads are legacy', async () => {
@@ -42,15 +43,23 @@ describe('SwitchPlanner', () => {
     expect(calls).toEqual([['sync', 'series-a']]);
   });
 
+  it('an archive that fails leaves the setting as it was', async () => {
+    const { use, calls, state } = rig({ planner: 'series' });
+    use.archive = async () => { throw Object.assign(new Error('copy differs'), { code: 'archive_mismatch' }); };
+    await expect(use.execute({ householdId: 'home', to: 'program' })).rejects.toMatchObject({ code: 'archive_mismatch' });
+    expect(state.planner).toBe('series');
+    expect(calls).toEqual([]);
+  });
+
   it('the rollback backs the folder up and writes the projected program one revision on, before the setting', async () => {
     const { use, calls } = rig({ planner: 'series' });
     await use.execute({ householdId: 'home', to: 'program' });
-    expect(calls).toEqual([['backup', 'pre-rollback-2030-01-03'], ['writeProgram', 5], ['set', 'planner', 'program'], ['rewrite', 'series-a']]);
+    expect(calls).toEqual([['archive', 'series-a'], ['backup', 'pre-rollback-2030-01-03'], ['writeProgram', 5], ['set', 'planner', 'program'], ['rewrite', 'series-a']]);
   });
 
   it('a rollback when the program already plans rebuilds nothing', async () => {
     const { use, calls } = rig({ planner: 'program' });
     await use.execute({ householdId: 'home', to: 'program' });
-    expect(calls).toEqual([['set', 'planner', 'program'], ['rewrite', 'series-a']]);
+    expect(calls).toEqual([['archive', 'series-a'], ['set', 'planner', 'program'], ['rewrite', 'series-a']]);
   });
 });

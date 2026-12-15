@@ -39,6 +39,7 @@ import {ApplyPlannedInProgram} from './application/usecases/ApplyPlannedInProgra
 import {SwitchMaterializer} from './application/usecases/SwitchMaterializer.mjs';
 import {SwitchHeldReads} from './application/usecases/SwitchHeldReads.mjs';
 import {SwitchPlanner} from './application/usecases/SwitchPlanner.mjs';
+import {meetingDayCarry} from './application/meetingDayCarry.mjs';
 import {SeriesProgramView} from './application/SeriesProgramView.mjs';
 import {meetingDayCheck} from './application/meetingDayCheck.mjs';
 import {HeldStateReader} from './application/heldHistory.mjs';
@@ -192,6 +193,12 @@ export function createAgendaRuntime({
     planner,
     // Under `planner: series` a change of meeting day the program-shaped readers cannot show yet is refused.
     checkRecurrence: meetingDayCheck({series: seriesModel, occurrences, clock}),
+    // A new meeting day carries the later dates' facts and the items' dates with it, in the same op.
+    carryMeetingDay: meetingDayCarry({series: seriesModel, occurrences, clock}),
+    // An undo's inverses, checked like a change before the undo runs.
+    inverseOf: (opId) => journal.inverseOf(opId),
+    // The switch to `planner: series` waits for the planner's screen to send series commands (Phase 10, PR 1b).
+    plannerUiReady: () => false,
     // An undo is the series' only when its journal knows the op; the planner's own ops are the program's.
     knowsOp: async (opId) => (await journal.find(opId)).length > 0,
     // At the cutover the program still plans the series: only what a date alone has is changed
@@ -223,6 +230,8 @@ export function createAgendaRuntime({
         sync: (ids) => programRuntime.sync.execute(ids),
         settings: settingsWriter,
         rewrite: (ids) => programRuntime.service.rewriteLists(ids),
+        // The series file and its date folder, archived before either switch.
+        archive: (ids) => new YamlAgendaHousekeeping({pathForHousehold, steps: [], clock, logger}).archiveSeriesFiles(ids),
         planner,
         materializer: () => agendaSettings.materializer(householdId),
         heldReads,

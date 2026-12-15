@@ -12,7 +12,11 @@
  *   - `from`: the first date whose facts come from the date files (the day
  *     after the last held meeting), or null for every date;
  *   - `parametersOf`: as programToSeries takes it, so a base row's settings
- *     translate as they did when the series was written from it.
+ *     translate as they did when the series was written from it;
+ *   - `isMeeting(date)`: whether the series meets on a date (its recurrence).
+ *     A date it does not meet on is not the date files' business: whatever the
+ *     base says of it (a cell, a note, a person's date) is kept, and a date
+ *     file there (a date the meeting day moved off) is not read.
  * → `{program, calendar, diagnostics}`.
  *
  * What the series says the base says too is kept byte for byte: a row whose
@@ -20,7 +24,11 @@
  * person whose translation is the date's is the base's. Only what changed is
  * written from the series, field by field. Facts before `from` are the base's
  * (a held date is the closed files' business). What the program shape cannot
- * hold is reported, never thrown:
+ * hold is reported, never thrown. An item with no dates at all is a row with
+ * `on: []`, which the program contract accepts. Empty cells (no input) say
+ * nothing the series holds and are kept. A person's dates keep the base's
+ * order when they are the same dates; the standing people take the series'
+ * order in the places standing entries had. Reported:
  *   - `defaults_not_projected`: an item's default parameters changed; the row
  *     keeps its old settings (the series is what launches read);
  *   - `rule_not_projected`: the meeting-day rules cannot be said as one day and
@@ -98,6 +106,7 @@ function patchedRow({ base, item, was, entryIdOf, diagnostics }) {
     const availability = item.availability ?? {};
     if (availability.span) row.span = { from: availability.span.from, until: availability.span.until ?? null };
     if (availability.on?.length) row.on = [...availability.on];
+    else if (!availability.span) row.on = [];
     if (availability.off?.length) row.off = [...availability.off];
     if (availability.offFrom) row.off_from = availability.offFrom;
   }
@@ -133,7 +142,13 @@ function rowIds(series, base) {
   return ids;
 }
 
-function projectPeople({ base, series, dates, counts }) {
+/** `list`, or the base's own list when it holds the same dates (its order kept). */
+function sameDates(list, baseList) {
+  if (!list || !Array.isArray(baseList)) return list;
+  return same([...new Set(baseList)].sort(), list) && new Set(baseList).size === baseList.length ? [...baseList] : list;
+}
+
+function projectPeople({ base, series, dates, kept }) {
   const people = (base.people ?? []).map((entry) => clone(entry));
   const taken = new Set(people.map((entry) => entry.id));
   const byRef = new Map();
@@ -148,7 +163,7 @@ function projectPeople({ base, series, dates, counts }) {
     for (const ref of date.presence?.away ?? []) away.set(ref, [...(away.get(ref) ?? []), dateOfId(date.id)]);
     for (const ref of date.presence?.added ?? []) added.set(ref, [...(added.get(ref) ?? []), dateOfId(date.id)]);
   }
-  const keepPast = (list) => (list ?? []).filter((date) => !counts(date));
+  const keepPast = (list) => (list ?? []).filter(kept);
   const listed = (list) => (list.length ? [...new Set(list)].sort() : null);
   const out = [];
   const seen = new Set();
@@ -158,13 +173,13 @@ function projectPeople({ base, series, dates, counts }) {
     if (!ref) { place(entry); continue; }
     if (standing.has(ref)) {
       delete entry.on;
-      const list = listed([...keepPast(entry.away), ...(away.get(ref) ?? [])]);
+      const list = sameDates(listed([...keepPast(entry.away), ...(away.get(ref) ?? [])]), entry.away);
       if (list) entry.away = list;
       else delete entry.away;
       place(entry);
       continue;
     }
-    const list = listed([...keepPast(entry.on), ...(added.get(ref) ?? [])]);
+    const list = sameDates(listed([...keepPast(entry.on), ...(added.get(ref) ?? [])]), entry.on);
     if (!list) continue;
     delete entry.away;
     entry.on = list;
@@ -188,6 +203,11 @@ function projectPeople({ base, series, dates, counts }) {
     if (standing.has(ref) || out.some((entry) => refOfEntry(entry) === ref)) continue;
     fresh(ref, { on: listed(list) });
   }
+  // The standing people in the series' order, in the places standing entries hold.
+  const order = series.standing ?? [];
+  const slots = out.map((entry, index) => (standing.has(refOfEntry(entry)) && !entry.on ? index : -1)).filter((index) => index >= 0);
+  const ranked = slots.map((index) => out[index]).sort((a, b) => order.indexOf(refOfEntry(a)) - order.indexOf(refOfEntry(b)));
+  slots.forEach((index, n) => { out[index] = ranked[n]; });
   const entryIdOf = (ref) => out.find((entry) => refOfEntry(entry) === ref)?.id ?? null;
   return { people: out, entryIdOf };
 }
@@ -205,9 +225,11 @@ function projectCalendar({ legacy, series, diagnostics }) {
   return { calendar, meetingDay: { day: last.day, since: last.since ?? null } };
 }
 
-export function projectProgram({ legacy, base, series, dates = [], from = null, parametersOf = null }) {
+export function projectProgram({ legacy, base, series, dates = [], from = null, parametersOf = null, isMeeting = () => true }) {
   const diagnostics = [];
-  const counts = (date) => !from || date >= from;
+  // A date the date files govern: open (from `from` on) and a meeting; any other date is the base's.
+  const counts = (date) => (!from || date >= from) && isMeeting(date);
+  const kept = (date) => !counts(date);
   const ids = rowIds(series, base);
   // The base as the series was written from it, under the slugs the series gave its rows.
   const keep = Object.fromEntries([...ids].filter(([, rowId]) => base.rows?.[rowId]).map(([slug, rowId]) => [rowId, slug]));
@@ -217,7 +239,7 @@ export function projectProgram({ legacy, base, series, dates = [], from = null, 
   const wasItems = new Map(was.series.items.map((item) => [item.id, normal(item)]));
   const openDates = dates.filter((date) => counts(dateOfId(date.id)));
 
-  const { people, entryIdOf } = projectPeople({ base, series, dates: openDates, counts });
+  const { people, entryIdOf } = projectPeople({ base, series, dates: openDates, kept });
 
   // Rows: the series' items, the base row wherever the item is what the base said.
   const rows = {};
@@ -230,7 +252,8 @@ export function projectProgram({ legacy, base, series, dates = [], from = null, 
       ? clone(baseRow)
       : patchedRow({ base: baseRow, item, was: before, entryIdOf, diagnostics });
     if (row.cells) {
-      for (const date of Object.keys(row.cells)) if (counts(date)) delete row.cells[date];
+      // An empty cell says nothing a date file holds: it stays.
+      for (const [date, cell] of Object.entries(row.cells)) if (counts(date) && selectionOfCell(cell, row)) delete row.cells[date];
     }
     rows[rowId] = row;
   }

@@ -174,4 +174,17 @@ describe('the planner on the series', () => {
     await expect(service.undo({ ...ids, opId: 'op-0', undoOpId: 'op-0:undo' })).rejects.toMatchObject({ code: 'planner_series' });
     await expect(service.changeMeetingDay({ ...ids, meetingDay: 'monday', expectedEtag: '"x"' })).rejects.toMatchObject({ code: 'planner_series' });
   });
+
+  it('an item left with no dates still reads (a row with `on: []`); a projection the contract refuses fails the read, logged', async () => {
+    await onSeries();
+    planner = 'series';
+    await saveSeries({ type: 'changeItem', itemId: 'item-a', change: { availability: {} } });
+    const table = await service.table({ ...ids, from: '2030-01-06', count: 2 });
+    expect(table.program.rows.a.on).toEqual([]);
+    const view = new SeriesProgramView({ store: raw, series: seriesModel, occurrences, planner: () => 'series', logger });
+    view.check = () => ({ valid: false, errors: [{ path: 'rows.a', message: 'broken' }] });
+    await expect(view.readProgram(ids)).rejects.toMatchObject({ code: 'projection_invalid' });
+    expect(events('agenda.planner.projection_invalid')).toHaveLength(1);
+  });
 });
+
