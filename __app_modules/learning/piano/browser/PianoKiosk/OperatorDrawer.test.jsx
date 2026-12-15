@@ -144,6 +144,40 @@ describe('Piano maintenance', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Test note command sent.');
   });
 
+  it('test note asks the doctor to re-check, so a working piano closes its incident at once', () => {
+    const checkDoctor = vi.fn(() => true);
+    window.daylight = { piano: { maintenance: vi.fn(() => true), checkDoctor } };
+    try {
+      connection.health.output = { state: 'up', name: 'Piano' };
+      renderDrawer();
+      fireEvent.click(screen.getByRole('button', { name: 'Play test note' }));
+      expect(checkDoctor).toHaveBeenCalledTimes(1);
+      midi.sendNote.mockReturnValue(false);
+      fireEvent.click(screen.getByRole('button', { name: 'Play test note' }));
+      expect(checkDoctor).toHaveBeenCalledTimes(1);
+    } finally { delete window.daylight; }
+  });
+
+  it('logs Restart piano app to the tablet before the page reloads', () => {
+    const maintenance = vi.fn(() => true);
+    window.daylight = { piano: { maintenance } };
+    const realLocation = window.location;
+    const reload = vi.fn();
+    Object.defineProperty(window, 'location', { configurable: true, value: { ...realLocation, reload } });
+    try {
+      renderDrawer();
+      fireEvent.click(screen.getByRole('button', { name: 'Restart piano app' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Tap again to restart piano app' }));
+      expect(reload).toHaveBeenCalledTimes(1);
+      expect(maintenance).toHaveBeenCalledWith('action', { action: 'restart-app', state: 'pressed' });
+      const logged = maintenance.mock.calls.findIndex(([event, detail]) => event === 'action' && detail?.action === 'restart-app');
+      expect(maintenance.mock.invocationCallOrder[logged]).toBeLessThan(reload.mock.invocationCallOrder[0]);
+    } finally {
+      Object.defineProperty(window, 'location', { configurable: true, value: realLocation });
+      delete window.daylight;
+    }
+  });
+
   it('disables the test note without output', () => {
     renderDrawer();
     expect(screen.getByRole('button', { name: 'Play test note' })).toBeDisabled();

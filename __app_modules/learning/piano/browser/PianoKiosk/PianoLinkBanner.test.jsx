@@ -32,6 +32,12 @@ describe('PianoLinkBanner', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
+  it('says nothing while the doctor is still checking a failed probe', () => {
+    connection.doctor = { verdict: 'checking', advice: null };
+    const { container } = render(<PianoLinkBanner />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
   it('stays out of the way while ready or making the initial connection', () => {
     const { container, rerender } = render(<PianoLinkBanner />);
     expect(container).toBeEmptyDOMElement();

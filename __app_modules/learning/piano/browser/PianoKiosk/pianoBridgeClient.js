@@ -45,6 +45,16 @@ export async function readSpeaker() {
   return value && typeof value === 'object' ? value : null;
 }
 
+/**
+ * Ask the doctor to check now. A test note that went out is evidence the piano may be
+ * answering again; the check closes its incident at once instead of on the next minute.
+ * True when the check was queued.
+ */
+export async function requestDoctorCheck() {
+  const { available, value } = await callTool('checkDoctor');
+  return available && value === true;
+}
+
 /** Start an echo probe. True when it started; false when the tool is missing or refused. */
 export async function startProbe() {
   const { available, value } = await callTool('probe');
