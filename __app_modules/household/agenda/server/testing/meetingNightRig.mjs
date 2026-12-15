@@ -133,7 +133,7 @@ export async function createMeetingNightRig({
 
   const pathForHousehold = () => dir;
   const repository = new YamlAgendaRepository({ pathForHousehold, listCodec: EmbeddedListCodec });
-  const ledger = new YamlAgendaLaunchLedger({ repository, pathForHousehold });
+  const ledger = new YamlAgendaLaunchLedger({ pathForHousehold });
   const codec = new AgendaLaunchRefCodec();
   const directory = fakeDirectory(participants);
   const target = { kind: 'app', appId: CONSUMER.id, participantConsumer: { ...CONSUMER } };

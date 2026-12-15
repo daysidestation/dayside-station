@@ -91,7 +91,7 @@ export function createAgendaRuntime({
     pathForHousehold, peopleDirectory, sequenceSource, clock, logger, ownership, playability, scheduler,
     seriesRepository: repository,
   });
-  const launchStore=new YamlAgendaLaunchLedger({repository,pathForHousehold});
+  const launchStore=new YamlAgendaLaunchLedger({pathForHousehold});
   const codec=new AgendaLaunchRefCodec();
   const authorized=viewer=>Boolean(viewer?.participant_id && viewer.householdId===householdId);
   const contextProvider = new AgendaParticipantContextProvider({
