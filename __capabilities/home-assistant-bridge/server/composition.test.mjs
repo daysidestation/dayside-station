@@ -61,6 +61,7 @@ function fakeScheduler() {
     pending: (ms = 250) => [...pending].filter(entry => entry.ms === ms).length,
     runWindow: () => run(ms => ms === 250),
     runTimeouts: () => run(ms => ms !== 250),
+    runDelay: delay => run(ms => ms === delay),
   };
 }
 
@@ -86,6 +87,7 @@ afterEach(() => { if (directory) fs.rmSync(directory, { recursive: true, force: 
 function setup({ pattern = true, attach = true } = {}) {
   directory = fs.mkdtempSync(path.join(os.tmpdir(), 'ha-bridge-composition-'));
   let gateState = 'unsatisfied';
+  const clock = { t: 5_000 };
   const stateGates = {
     getCurrentGates: vi.fn(async () => ({
       currentRevision: 1,
@@ -108,12 +110,12 @@ function setup({ pattern = true, attach = true } = {}) {
     eventBus, householdId: 'home', stateGates,
     triggerDispatchService: { handleEvent: vi.fn(async () => ({ ok: true })) },
     getTriggerConfig: () => ({ nfc: { locations: { livingroom: {} }, tags: { '04a1': { global: { note: 'Tag' } } } } }),
-    scheduler, clock: { now: () => 5_000 }, logger: log,
+    scheduler, clock: { now: () => clock.t }, logger: log,
   });
   const res = fakeRes();
   const connect = (target = res) => module.hub.attach(target, { hid: 'home', pairingId: 'p1' });
   const detach = attach ? connect() : null;
-  return { module, eventBus, scheduler, stateGates, exposureLoad, res, log, connect, detach, setGate: s => { gateState = s; } };
+  return { module, eventBus, scheduler, stateGates, exposureLoad, res, log, connect, detach, setGate: s => { gateState = s; }, setNow: t => { clock.t = t; } };
 }
 
 const gateEnvelope = (n, gateId = GATE.id) => ({
@@ -223,11 +225,11 @@ describe('home-assistant-bridge composition', () => {
     eventBus.publish('state-gates', gateEnvelope(1));
     await flush(); await scheduler.runWindow();
     expect(scheduler.pending(10_000)).toBe(1);
-    expect(module.inFlightReads()).toBe(1);
+    expect(module.diagnostics.inFlightReads()).toBe(1);
     module.dispose();
     await flush();
     expect(scheduler.pending(10_000)).toBe(0);
-    expect(module.inFlightReads()).toBe(0);
+    expect(module.diagnostics.inFlightReads()).toBe(0);
     expect(log.error).not.toHaveBeenCalled();
   });
 
@@ -238,7 +240,7 @@ describe('home-assistant-bridge composition', () => {
       await flush(); await scheduler.runWindow();
       await flush();
     }
-    expect(module.inFlightReads()).toBe(0);
+    expect(module.diagnostics.inFlightReads()).toBe(0);
     expect(scheduler.pending(10_000)).toBe(0);
     module.dispose();
   });
@@ -308,5 +310,73 @@ describe('home-assistant-bridge composition', () => {
     expect(fs.existsSync(path.join(directory, 'home', 'home-assistant-bridge/pairings.yml'))).toBe(true);
     await request(app).get('/api/v1/home-assistant/state').set('Authorization', `Bearer ${paired.body.token}`).expect(200);
     module.dispose();
+  });
+
+  describe('boundary timer', () => {
+    // The fake evaluation's period ends at 10_000 and the clock starts at 5_000.
+    const refreshOnce = async ({ eventBus, scheduler }, n = 1) => {
+      eventBus.publish('state-gates', gateEnvelope(n));
+      await flush(); await scheduler.runWindow();
+      await flush();
+    };
+
+    it('arms one timer at the next period end, replaced on each refresh', async () => {
+      const ctx = setup();
+      await refreshOnce(ctx, 1);
+      expect(ctx.scheduler.pending(5_000)).toBe(1);
+      ctx.setNow(6_000);
+      await refreshOnce(ctx, 2);
+      expect(ctx.scheduler.pending(5_000)).toBe(0);
+      expect(ctx.scheduler.pending(4_000)).toBe(1);
+      expect(ctx.module.diagnostics.boundaryTimers()).toBe(1);
+      ctx.module.dispose();
+    });
+
+    it('refreshes when the period ends, with no state-gates event, and reports the gate unavailable', async () => {
+      const ctx = setup();
+      await refreshOnce(ctx);
+      expect(ctx.res.messages('state')[0].entities[GATE_UID]).toMatchObject({ available: true });
+      ctx.setNow(10_000);
+      await ctx.scheduler.runDelay(5_000);
+      expect(ctx.scheduler.pending()).toBe(1);
+      await ctx.scheduler.runWindow();
+      expect(ctx.stateGates.getCurrentGates).toHaveBeenCalledTimes(2);
+      const states = ctx.res.messages('state');
+      expect(states).toHaveLength(2);
+      expect(states[1].entities[GATE_UID]).toMatchObject({ on: false, available: false });
+      expect(ctx.module.diagnostics.boundaryTimers()).toBe(0);
+      ctx.module.dispose();
+    });
+
+    it('re-arms instead of refreshing when it fires before the boundary', async () => {
+      const ctx = setup();
+      await refreshOnce(ctx);
+      ctx.setNow(9_000);
+      await ctx.scheduler.runDelay(5_000);
+      expect(ctx.scheduler.pending()).toBe(0);
+      expect(ctx.scheduler.pending(1_000)).toBe(1);
+      ctx.module.dispose();
+    });
+
+    it('does nothing and drops the timer once the last client has gone', async () => {
+      const ctx = setup();
+      await refreshOnce(ctx);
+      ctx.detach();
+      ctx.setNow(10_000);
+      await ctx.scheduler.runDelay(5_000);
+      expect(ctx.scheduler.pending()).toBe(0);
+      expect(ctx.stateGates.getCurrentGates).toHaveBeenCalledTimes(1);
+      expect(ctx.module.diagnostics.boundaryTimers()).toBe(0);
+      ctx.module.dispose();
+    });
+
+    it('is cancelled on dispose', async () => {
+      const ctx = setup();
+      await refreshOnce(ctx);
+      expect(ctx.scheduler.pending(5_000)).toBe(1);
+      ctx.module.dispose();
+      expect(ctx.scheduler.pending(5_000)).toBe(0);
+      expect(ctx.module.diagnostics.boundaryTimers()).toBe(0);
+    });
   });
 });

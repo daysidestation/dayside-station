@@ -16,7 +16,7 @@
  *
  * @module home-assistant-bridge/application/HomeAssistantBridge
  */
-import { gateEntityState } from '../domain/entities.mjs';
+import { gateEntityState, nextGateChangeAt } from '../domain/entities.mjs';
 import { TriggerEvent } from '../../../device-dispatch/server/domain/TriggerEvent.mjs';
 import { canonicalizeNfcUid } from '../../../device-dispatch/server/domain/nfcUid.mjs';
 import { voiceKeyword } from '../../../device-dispatch/server/domain/services/VoiceResolver.mjs';
@@ -108,19 +108,37 @@ export class HomeAssistantBridge {
   }
 
   async state(hid) {
+    const { revision, entities } = await this.stateWithNextChange(hid);
+    return { revision, entities };
+  }
+
+  /**
+   * `state()` plus `nextChangeAt`: the earliest future instant (epoch ms) at
+   * which an exposed gate's entity can change on time alone (a validUntil, a
+   * period end, a newer period's start), or null. For the stream's timer;
+   * HA's /state does not carry it.
+   */
+  async stateWithNextChange(hid) {
     const exposure = await this.#exposure.load(hid);
     const { currentRevision = null, items = [] } = await this.#gates.getCurrentGates(hid);
     const evaluations = items.map(item => item.evaluation).filter(Boolean);
     const now = this.#now();
     const entities = {};
-    for (const g of exposure.gates) entities[g.uniqueId] = gateEntityState(evaluations, g.id, g.subject, now);
-    return { revision: currentRevision, entities };
+    let nextChangeAt = null;
+    for (const g of exposure.gates) {
+      entities[g.uniqueId] = gateEntityState(evaluations, g.id, g.subject, now);
+      const at = nextGateChangeAt(evaluations, g.id, g.subject, now);
+      if (at !== null && (nextChangeAt === null || at < nextChangeAt)) nextChangeAt = at;
+    }
+    return { revision: currentRevision, entities, nextChangeAt };
   }
 
   /**
    * Checks the press, then starts the dispatch without waiting for it: a
-   * wake-and-load can take 25 s, and HA's button call should not. The outcome
-   * reaches HA as the trigger's own event; a failure is logged here.
+   * wake-and-load can take 25 s, and HA's button call should not. HA gets
+   * the 202 and nothing more: a press from HA is not echoed back as the
+   * trigger's event (see loop safety above), and a dispatch failure is only
+   * logged here.
    *
    * @throws {MissingResourceError} TRIGGER_NOT_EXPOSED
    * @throws {AuthorizationError} TRIGGER_NOT_INBOUND

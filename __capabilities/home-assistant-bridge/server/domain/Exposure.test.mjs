@@ -74,5 +74,11 @@ describe('normalizeExposure', () => {
   it('allows the separator in a display name', () => {
     expect(normalizeExposure({ gates: [{ id: 'g.one', subject: { kind: 'household', id: 'home' }, name: 'A__B' }] }).gates[0].name).toBe('A__B');
   });
+  it('rejects a trigger type outside nfc, state, barcode and voice, naming the field', () => {
+    expect(rejection(() => normalizeExposure({ triggers: [{ location: 'hall', type: 'NFC', value: '04a1', name: 'Tag' }] })))
+      .toMatchObject({ code: 'INVALID_EXPOSURE', status: 400, field: 'triggers[0].type' });
+    for (const type of ['nfc', 'state', 'barcode', 'voice']) {
+      expect(normalizeExposure({ triggers: [{ location: 'hall', type, value: 'ab', name: 'T' }] }).triggers[0].type).toBe(type);
+    }
+  });
 });
-

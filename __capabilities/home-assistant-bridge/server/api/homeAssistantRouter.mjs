@@ -29,12 +29,14 @@
  * on the LAN. The control is the code itself: 8 characters, single use, valid
  * for 10 minutes, created by an admin.
  *
- * Mounting (Task 10): this router and the admin router share
- * /api/v1/home-assistant, this one first. Its error handler is scoped to its
- * own paths, so it never answers /admin/* errors. The permissionGate
- * exemption (device_routes) must list only the token paths below (/pair,
- * /manifest, /state, /stream, /triggers/*), never /admin: the admin routes
- * rely on the gate's admin session.
+ * Mounting: this router and the admin router share /api/v1/home-assistant,
+ * this one first (bridgeRouter.mjs). Its error handler is scoped to its own
+ * paths, so it never answers /admin/* errors. In the permission gate only
+ * `home-assistant/admin/*` is mapped (admin-only, see
+ * withHomeAssistantBridgeAuthenticationConfiguration); the token routes here
+ * are left unmapped, with no `device_routes` exemption, because HA sends no
+ * fleet device header. So `requirePairing` is the only control on them: any
+ * route added here, except /pair, must sit behind it.
  *
  * @module home-assistant-bridge/api/homeAssistantRouter
  */

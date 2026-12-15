@@ -16,6 +16,14 @@
  *     outbound trigger becomes a `trigger` message. Presses that came from HA
  *     are dropped by the bridge, so an HA automation cannot loop.
  *
+ * Time alone can change a gate entity: a period ends, a `validUntil` passes.
+ * State-gates re-evaluates at those boundaries and publishes, but the stream
+ * does not rely on it: each refresh also arms one timer per household (from
+ * `scheduler.after`, replacing the last) for the earliest future boundary
+ * among the exposed gates, and the timer schedules a refresh. It is cancelled
+ * on dispose and when the household's last client is found gone. It is armed
+ * by a refresh, so the first one comes from a gate event.
+ *
  * A household with no stream attached costs nothing: its events are dropped
  * before any read, and what was last sent is forgotten, so the first refresh
  * after a client attaches carries every exposed entity.
@@ -23,8 +31,8 @@
  * A trigger broadcast names no household, so with several households each one
  * that exposes the trigger hears it.
  *
- * Timing comes from the injected scheduler (`after`, `every`); errors in a
- * refresh or translation are logged and swallowed.
+ * Timing comes from the injected scheduler (`after`, `every`, `withDeadline`);
+ * errors in a refresh or translation are logged and swallowed.
  *
  * @module home-assistant-bridge/composition
  */
@@ -35,6 +43,8 @@ import { HomeAssistantBridge } from './application/HomeAssistantBridge.mjs';
 import { StreamHub } from './application/StreamHub.mjs';
 import { createHomeAssistantBridgeRouter } from './api/bridgeRouter.mjs';
 
+// setTimeout fires at once past 2^31-1 ms; a later boundary re-arms on fire.
+const MAX_TIMER_MS = 2_147_000_000;
 const isTriggerTopic = topic => typeof topic === 'string' && topic.startsWith('trigger:');
 
 /**
@@ -45,12 +55,14 @@ const isTriggerTopic = topic => typeof topic === 'string' && topic.startsWith('t
  * @param {{getCurrentGates: Function, listSubjects: Function}} deps.stateGates - state-gates operations
  * @param {{handleEvent: Function}} deps.triggerDispatchService
  * @param {() => object} deps.getTriggerConfig - the live trigger registry
- * @param {{after: Function, every: Function}} deps.scheduler - IApplicationScheduler
+ * @param {{after: Function, every: Function, withDeadline: Function}} deps.scheduler - IApplicationScheduler:
+ *   `after` for the refresh window, the boundary timer and (via `withDeadline`) the read timeout;
+ *   `every` for the stream's keep-alive ping
  * @param {{now: () => number}} [deps.clock]
  * @param {object} [deps.logger]
  * @param {number} [deps.refreshWindowMs]
  * @param {number} [deps.refreshTimeoutMs] - a state read that takes longer is logged and released
- * @returns {{router: import('express').Router, hub: StreamHub, inFlightReads: () => number, dispose: () => void}}
+ * @returns {{router: import('express').Router, hub: StreamHub, diagnostics: {inFlightReads: () => number, boundaryTimers: () => number}, dispose: () => void}}
  */
 export function createHomeAssistantBridgeModule({
   configService, eventBus, householdId, stateGates, triggerDispatchService, getTriggerConfig, scheduler,
@@ -62,7 +74,7 @@ export function createHomeAssistantBridgeModule({
   if (typeof eventBus?.subscribe !== 'function') throw new TypeError('createHomeAssistantBridgeModule requires eventBus.subscribe');
   const log = logger.child?.({ module: 'home-assistant-bridge' }) ?? logger;
   const now = () => clock.now();
-  const exposure = new HouseholdExposureStore({ configService });
+  const exposure = new HouseholdExposureStore({ configService, logger: log });
   const bridge = new HomeAssistantBridge({ exposure, gates: stateGates, triggers: triggerDispatchService, now, logger: log });
   const hub = new StreamHub({ scheduler });
 
@@ -89,6 +101,11 @@ export function createHomeAssistantBridgeModule({
   // events during it set `dirty`, which runs exactly one more after it.
   const refreshes = new Map();
   const lastSent = new Map(); // hid -> {uniqueId: JSON of the state sent}
+  const boundaries = new Map(); // hid -> cancel of the one boundary timer
+  const clearBoundary = hid => {
+    boundaries.get(hid)?.();
+    boundaries.delete(hid);
+  };
   const refreshOf = hid => {
     let entry = refreshes.get(hid);
     if (!entry) refreshes.set(hid, entry = { cancel: null, running: false, dirty: false });
@@ -99,6 +116,7 @@ export function createHomeAssistantBridgeModule({
   const listening = hid => {
     if (hub.hasClients(hid)) return true;
     lastSent.delete(hid);
+    clearBoundary(hid);
     return false;
   };
 
@@ -107,7 +125,7 @@ export function createHomeAssistantBridgeModule({
     let end = null;
     const ended = new Promise((resolve) => { end = () => resolve(DISPOSED); });
     inFlight.add(end);
-    const read = Promise.race([Promise.resolve().then(() => bridge.state(hid)), ended]);
+    const read = Promise.race([Promise.resolve().then(() => bridge.stateWithNextChange(hid)), ended]);
     return scheduler.withDeadline(read, {
       milliseconds: refreshTimeoutMs,
       errorFactory: () => Object.assign(
@@ -119,7 +137,8 @@ export function createHomeAssistantBridgeModule({
   const refresh = async hid => {
     const state = await stateWithin(hid);
     if (state === DISPOSED || disposed || !listening(hid)) return;
-    const { entities } = state;
+    const { entities, nextChangeAt } = state;
+    armBoundary(hid, nextChangeAt);
     const previous = lastSent.get(hid) ?? {};
     const next = {};
     const changed = {};
@@ -129,6 +148,19 @@ export function createHomeAssistantBridgeModule({
     }
     lastSent.set(hid, next);
     if (Object.keys(changed).length) hub.send({ type: 'state', entities: changed }, { hid });
+  };
+
+  // One timer per household for the next time-based change; on fire, a refresh.
+  const armBoundary = (hid, at) => {
+    clearBoundary(hid);
+    if (disposed || typeof at !== 'number' || !Number.isFinite(at)) return;
+    const delay = Math.min(MAX_TIMER_MS, Math.max(0, at - now()));
+    boundaries.set(hid, scheduler.after(delay, () => {
+      boundaries.delete(hid);
+      if (disposed || !listening(hid)) return;
+      if (now() < at) { armBoundary(hid, at); return; }
+      scheduleRefresh(hid);
+    }));
   };
 
   const scheduleRefresh = hid => {
@@ -190,8 +222,11 @@ export function createHomeAssistantBridgeModule({
   return {
     router,
     hub,
-    /** State reads in flight now: diagnostics, and the tests' leak check. */
-    inFlightReads: () => inFlight.size,
+    /** Counts for diagnostics and the tests' leak checks; not part of the bridge's behaviour. */
+    diagnostics: Object.freeze({
+      inFlightReads: () => inFlight.size,
+      boundaryTimers: () => boundaries.size,
+    }),
     dispose() {
       if (disposed) return;
       disposed = true;
@@ -200,6 +235,8 @@ export function createHomeAssistantBridgeModule({
       for (const unsubscribe of unsubscribes) unsubscribe?.();
       for (const entry of refreshes.values()) entry.cancel?.();
       refreshes.clear();
+      for (const cancel of boundaries.values()) cancel();
+      boundaries.clear();
       lastSent.clear();
       hub.close();
     },

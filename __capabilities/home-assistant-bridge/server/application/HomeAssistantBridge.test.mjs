@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { HomeAssistantBridge } from './HomeAssistantBridge.mjs';
-import { normalizeExposure } from '../domain/Exposure.mjs';
+import { normalizeExposure, readExposure } from '../domain/Exposure.mjs';
 import { TriggerEvent } from '../../../device-dispatch/server/domain/TriggerEvent.mjs';
 import { MissingResourceError, AuthorizationError, SemanticApplicationError } from '#apps/common/errors/SemanticErrors.mjs';
 
@@ -22,11 +22,11 @@ const evaluation = (gateId, state, subject = learner) => ({
   state, reasons: [], validUntil: 86_400_000, householdRevision: 9,
 });
 
-function make({ raw = RAW, items, now, handleEvent: fire, logger } = {}) {
+function make({ raw = RAW, items, now, handleEvent: fire, logger, read = normalizeExposure } = {}) {
   const clock = { t: 1_000 };
   const handleEvent = vi.fn(fire ?? (async event => ({ ok: true, location: event.location, value: event.value })));
   const bridge = new HomeAssistantBridge({
-    exposure: { load: async () => normalizeExposure(raw) },
+    exposure: { load: async () => read(raw) },
     gates: {
       getCurrentGates: async () => ({
         currentRevision: 9,
@@ -67,6 +67,33 @@ describe('HomeAssistantBridge.state', () => {
     expect(Object.keys(s.entities)).toEqual(['gate__chores.done__learner__user_4', 'gate__gone.gate__learner__user_4']);
     expect(s.entities['gate__chores.done__learner__user_4']).toMatchObject({ on: true, available: true });
     expect(s.entities['gate__gone.gate__learner__user_4']).toMatchObject({ on: false, available: false });
+  });
+});
+
+describe('HomeAssistantBridge.stateWithNextChange', () => {
+  it('is state() plus the earliest time-based change among exposed gates only', async () => {
+    const soon = { ...evaluation('other.gate', 'satisfied'), validUntil: 2_000 };
+    const { bridge } = make({ items: [evaluation('chores.done', 'satisfied'), soon] });
+    const read = await bridge.stateWithNextChange('home');
+    expect(read.nextChangeAt).toBe(86_400_000);
+    expect({ revision: read.revision, entities: read.entities }).toEqual(await bridge.state('home'));
+    expect(await bridge.state('home')).not.toHaveProperty('nextChangeAt');
+  });
+  it('reports an exposed gate whose period has ended as unavailable', async () => {
+    const { bridge } = make({ now: () => 86_400_000 });
+    const s = await bridge.state('home');
+    expect(s.entities['gate__chores.done__learner__user_4']).toMatchObject({ available: false });
+  });
+});
+
+describe('HomeAssistantBridge with entries the file could not supply', () => {
+  it('shows HA the same manifest and state, without the invalid list', async () => {
+    const bad = { ...RAW, gates: [...RAW.gates, { id: 'no.subject', name: 'Broken' }] };
+    const tolerant = make({ raw: bad, read: readExposure });
+    const clean = make();
+    expect(readExposure(bad).invalid).toHaveLength(1);
+    expect(await tolerant.bridge.manifest('home')).toEqual(await clean.bridge.manifest('home'));
+    expect(await tolerant.bridge.state('home')).toEqual(await clean.bridge.state('home'));
   });
 });
 

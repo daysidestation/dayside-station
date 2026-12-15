@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 import { createHomeAssistantAdminRouter } from './adminRouter.mjs';
+import { HouseholdExposureStore } from '../adapters/HouseholdExposureStore.mjs';
 
 const ADMIN = { sub: 'user_4', roles: ['admin'] };
 const invalid = () => Object.assign(new Error('triggers[0].name is required'), {
@@ -60,6 +61,22 @@ describe('HA admin router: exposure', () => {
     const { app, deps } = make();
     expect((await request(app).get('/admin/exposure').expect(200)).body).toEqual({ gates: [], triggers: [] });
     expect(deps.exposure.load).toHaveBeenCalledWith('home');
+  });
+
+  it('still reads a file with a bad hand edit, and lists what it skipped', async () => {
+    const exposure = new HouseholdExposureStore({
+      configService: {
+        reloadHouseholdAppConfig: () => ({ triggers: [
+          { location: 'hall', type: 'nfc', value: 1001, name: 'Tag' },
+          { location: 'hall', type: 'barcode', name: 'No value' },
+        ] }),
+        getHouseholdAppConfigPath: () => null,
+      },
+    });
+    const { app } = make({ overrides: { exposure } });
+    const body = (await request(app).get('/admin/exposure').expect(200)).body;
+    expect(body.triggers.map(t => t.value)).toEqual(['1001']);
+    expect(body.invalid).toEqual([{ index: 1, kind: 'trigger', field: 'triggers[1].value', reason: 'triggers[1].value is required' }]);
   });
 
   it('answers 400 to invalid exposure and tells no one', async () => {

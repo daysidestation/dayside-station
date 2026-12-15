@@ -7,7 +7,7 @@ import { createHomeAssistantAdminRouter } from './adminRouter.mjs';
 const TOKEN = 'tok-1';
 const PAIRING = { id: 'p1', label: 'HA' };
 
-/** Both routers at one prefix, HA router first: the order Task 10 mounts them in. */
+/** Both routers at one prefix, HA router first: the order bridgeRouter.mjs mounts them in. */
 function app() {
   const store = {
     verify: vi.fn(async token => (token === TOKEN ? PAIRING : null)), touch: vi.fn(async () => {}),
