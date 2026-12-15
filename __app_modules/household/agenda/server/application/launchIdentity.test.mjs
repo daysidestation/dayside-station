@@ -138,7 +138,7 @@ describe('ids on the wire', () => {
       const row = menu.items[0];
       const ref = row.participantLaunches.open.ref;
       const source = await rig.provider.resolve(ref, { viewer: {} });
-      const plan = (await rig.repository.readPlan({ householdId: 'home', planId: rig.codec.decode(ref).planId })).document;
+      const plan = (await rig.repository.readPlan({ householdId: 'home', planId: rig.occurrence.legacyScopeId() })).document;
       const anonymous = await resolveParticipants({
         plan: { ...plan, participants: [{ id: 'slot-1', anonymous: true, display: { name: 'Guest' } }] },
         directory: { resolve: async () => null },
@@ -146,14 +146,14 @@ describe('ids on the wire', () => {
       await rig.begin({ row, intent: 'open', requestId: 'pin-1' });
       expect({
         sourceId: menu.id,
-        refPlanId: rig.codec.decode(ref).planId,
+        refOccurrenceId: rig.codec.decode(ref).occurrenceId,
         scopeId: source.scope.id,
         returnTo: source.returnTo.content_id,
         anonymous: anonymous[0].runtimeId,
         ledger: readDirectory(path.join(rig.dir, 'agendas', 'runtime')).map((name) => `runtime/${name}`),
       }).toEqual({
         sourceId: 'agenda:series-a/plans/occ-2030-01-06',
-        refPlanId: 'series-a.occ-2030-01-06',
+        refOccurrenceId: 'series-a/2030-01-06',
         scopeId: 'series-a.occ-2030-01-06',
         returnTo: 'agenda:series-a/plans/occ-2030-01-06',
         anonymous: 'anon:series-a.occ-2030-01-06:slot-1',

@@ -8,10 +8,12 @@ const WRITTEN_LIST = 'agenda-plan/v2';
 
 const fail = (code, message) => { throw Object.assign(new Error(message), {code}); };
 
-/** The plan id a launch reference and its scope carry: a written list's series-qualified occurrence id. */
-function launchPlanId(plan) {
-  if (plan.schema !== WRITTEN_LIST) return plan.plan_id;
-  return OccurrenceId.of(plan.series_id, plan.meeting_on).legacyScopeId();
+/** A decoded reference's occurrence, and the legacy plan id its written list is read by. */
+function occurrenceOf(decoded) {
+  const occurrence = OccurrenceId.parse(decoded.occurrenceId);
+  // A further meeting of a day has no written list (and no legacy scope) until the series cutover.
+  if (occurrence.sequence) fail('launch_not_found', 'Plan unavailable');
+  return {occurrence, planId: occurrence.legacyScopeId()};
 }
 
 /**
@@ -26,7 +28,6 @@ export function providerSource({entry, launch}) {
     return {key: ref, participant_id: participant.runtimeId(), identity: {kind: participant.kind, id: participant.id}, display};
   });
   return {
-    sourceRevision: entry.scope.revision,
     scope: entry.scope,
     roster,
     selector: {schema: 'participant-selector/v1', mode: 'all'},
@@ -59,25 +60,26 @@ export class AgendaParticipantContextProvider {
   async authorizeAccess(ref, {viewer, action}) {
     const decoded = this.codec.decode(ref);
     if (decoded.action !== action) fail('invalid_participant_launch_ref', 'Action mismatch');
-    const found = await this.repository.readPlan({householdId:decoded.householdId, planId:decoded.planId});
+    const {occurrence, planId} = occurrenceOf(decoded);
+    const found = await this.repository.readPlan({householdId:decoded.householdId, planId});
     const plan = found?.document;
-    if (!plan || plan.household_id !== decoded.householdId || launchPlanId(plan) !== decoded.planId) {
+    if (!plan || plan.household_id !== decoded.householdId || plan.schema !== WRITTEN_LIST || plan.series_id !== occurrence.seriesId || plan.meeting_on !== occurrence.date) {
       fail('launch_not_found', 'Plan unavailable');
     }
-    if (!await this.authorize({householdId:decoded.householdId, seriesId:plan.series_id, planId:decoded.planId, itemUid:decoded.itemUid, action, viewer})) {
+    if (!await this.authorize({householdId:decoded.householdId, seriesId:plan.series_id, planId, itemUid:decoded.itemId, action, viewer})) {
       fail('authorization_denied', 'Agenda authority required');
     }
-    return {store:this.store, scope_key:JSON.stringify([decoded.householdId, plan.series_id, decoded.planId, decoded.itemUid, action])};
+    // The ledger scope keeps its legacy spelling, so a v1 and a v2 reference to one item share one ledger.
+    return {store:this.store, scope_key:JSON.stringify([decoded.householdId, plan.series_id, planId, decoded.itemId, action])};
   }
 
   async resolve(ref, {viewer}) {
     const data = this.codec.decode(ref);
-    const occurrenceId = OccurrenceId.tryParse(data.planId);
-    if (!occurrenceId) fail('launch_not_found', 'Plan unavailable');
-    const found = await this.repository.readPlan({householdId:data.householdId, planId:data.planId});
+    const {occurrence, planId} = occurrenceOf(data);
+    const found = await this.repository.readPlan({householdId:data.householdId, planId});
     if (found?.document) this.repository.assertWritable?.({householdId:data.householdId, seriesId:found.document.series_id});
-    const launch = await this.launchSource.execute({householdId:data.householdId, occurrenceId, itemId:data.itemUid, action:data.action, viewer});
-    return providerSource({entry: launchEntryOf(found.document, data.itemUid), launch});
+    const launch = await this.launchSource.execute({householdId:data.householdId, occurrenceId:occurrence, itemId:data.itemId, action:data.action, viewer});
+    return providerSource({entry: launchEntryOf(found.document, data.itemId), launch});
   }
 
   /** Everyone on a list resolves (the planner's check, not the launch's: a launch drops who does not). */

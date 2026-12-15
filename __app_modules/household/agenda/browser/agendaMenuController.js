@@ -43,7 +43,7 @@ export function createAgendaMenuController(contentId, {fetcher=defaultFetch}={})
       if (generation!==request) throw Object.assign(new Error('Superseded'),{code:'stale_menu_request'});
       selectedId=data.id || id;
       if (!menu) selectedMenu=data;
-      else {if (!wasPending && menu.revision!=null && data.revision!=null && menu.revision!==data.revision && !data.notice) data.notice='This plan has been updated.';for (const key of Object.keys(menu)) delete menu[key];Object.assign(menu,data);}
+      else {for (const key of Object.keys(menu)) delete menu[key];Object.assign(menu,data);}
       return data;
     },
     /**

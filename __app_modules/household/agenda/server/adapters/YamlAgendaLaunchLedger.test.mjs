@@ -44,12 +44,13 @@ it('keeps frozen inputs through concurrent open, failed creation, cancellation, 
   const registry=new ParticipantConsumerRegistry();registry.register({consumer});
   const {provider}=agendaLaunchWiring({repository:repo,store,codec,registry,directory,authorize:async({viewer})=>viewer.household==='home',resolveTarget:async()=>{resolveCount++;return structuredClone(target);},programs:{currentMeeting:async()=>({current:{date:'2026-11-15'}})}});
   const service=new ParticipantLaunchService({registry,providers:[provider],resolveDirectTarget:async({target})=>target,logger:{info(){}}});
-  const ref={schema:'participant-launch-ref/v1',provider:'agenda',ref:codec.encode({householdId:'home',planId:launchPlanId,itemUid:'item',revision:2,action:'open',targetDigest:hashValue(target)})};
+  const ref={schema:'participant-launch-ref/v1',provider:'agenda',ref:codec.encode({householdId:'home',occurrenceId:'series-a/2026-11-15',itemId:'item',action:'open'})};
   const input={ref,action:'open',viewer:{household:'home'},intent:'open'};
   await expect(service.begin({...input,requestId:'a'})).rejects.toThrow('crash');
   const ready=await service.begin({...input,requestId:'b'}); expect(beginCount).toBe(2);
   expect(capturedMetadata).toEqual([0,1].map(()=>({schema:'participant-execution-metadata/v1',source_ref:ref,source_label:'Sun Nov 15',return_to:{kind:'content',content_id:contentId,item_uid:'item'}})));
-  const newerRef={schema:'participant-launch-ref/v1',provider:'agenda',ref:codec.encode({householdId:'home',planId:launchPlanId,itemUid:'item',revision:3,action:'open',targetDigest:hashValue({...target,definitionId:'new'})})};
+  // A v1 ref (another revision and target digest) from a menu opened before the deploy reaches the same launch.
+  const newerRef={schema:'participant-launch-ref/v1',provider:'agenda',ref:`agl_${Buffer.from(JSON.stringify(['agenda-launch-ref/v1','home',launchPlanId,'item',3,'open',hashValue({...target,definitionId:'new'})])).toString('base64url')}`};
   const oldThroughNew=await service.resume({ref:newerRef,action:'open',launchId:ready.launch_id,viewer:{household:'home'}});expect(oldThroughNew.output.data.definition_id).toBe('old');
   name='New'; plan.status='held'; const before=resolveCount;
   const retry=await service.begin({...input,requestId:'a'});expect(retry.launch_id).toBe(ready.launch_id);expect(resolveCount).toBe(before);
