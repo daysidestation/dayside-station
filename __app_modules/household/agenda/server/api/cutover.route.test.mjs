@@ -115,7 +115,7 @@ beforeEach(async () => {
       accepts: dateOwnCommandCheck({ series: seriesModel, occurrences, bonusMeetings: () => service.bonusMeetings() }),
       bonusMeetings: () => service.bonusMeetings(),
       changed: (scope) => service.rewriteLists(scope),
-      plannedInProgram: new ApplyPlannedInProgram({ store, program: service, series: seriesModel }),
+      plannedInProgram: new ApplyPlannedInProgram({ store, program: service, series: seriesModel, occurrences }),
       switchMaterializer: new SwitchMaterializer({
         series: { activeIds: async () => ['series-a'] },
         sync: (input) => sync.execute(input),

@@ -186,7 +186,7 @@ export function createAgendaRuntime({
     // What the program still plans (Phase 9): applied as the program's own command, so the sync never overwrites it.
     // (Built on first use: the program runtime is composed below.)
     get plannedInProgram() {
-      plannedInProgram ??= new ApplyPlannedInProgram({store: programRuntime.store, program: programRuntime.service, series: seriesModel});
+      plannedInProgram ??= new ApplyPlannedInProgram({store: programRuntime.store, program: programRuntime.service, series: seriesModel, occurrences});
       return plannedInProgram;
     },
     // A bonus meeting (Phase 9) needs the series files and the closed held reads.

@@ -362,6 +362,9 @@ its undo is the op `<opId>:undo`. After every op the open lists are written agai
   carries it into the date file, and it is never overwritten. It answers `planned_in: 'program'`; its undo
   (`POST …/commands/:opId/undo` with no `op_id`) is the program's undo, as the op `<opId>:undo`; "Changes this
   week" lists it as a planner edit. The program's refusal answers 409 `program_refused` with its `reason`.
+  A repeat of the op answers as a replay. A move onto the day of an open bonus meeting answers 409 `date_taken`; a
+  closed date 409 `occurrence_closed`; a bonus meeting's presence 409 `planned_in_program` (its people are the
+  meeting dates').
   `changeRecurrence` and `restoreRecurrence` answer 409 `meeting_day_in_planner` (use `PUT /:seriesId/calendar`).
   Anything else, and a batch of more than one such command, answers 409 `planned_in_program`.
 - **A bonus meeting.** `POST /:seriesId/occurrences` with `{op_id, date, basis}` adds a meeting on `date` (today or
