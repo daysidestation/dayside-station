@@ -7,6 +7,7 @@ import { SeriesSerialization } from '../SeriesSerialization.mjs';
 import { memoryOccurrences } from '../../testing/occurrenceFakes.mjs';
 import { fixedClock, memoryJournal, memorySeries } from '../../testing/commandFakes.mjs';
 import { Occurrence } from '../../domain/entities/Occurrence.mjs';
+import { OccurrenceResolver } from '../../domain/services/OccurrenceResolver.mjs';
 import { OccurrenceId } from '../../domain/ids.mjs';
 import { LocalDate } from '../../domain/value-objects/LocalDate.mjs';
 import { UNSET } from '../../domain/value-objects/ParameterSet.mjs';
@@ -36,7 +37,9 @@ function rig({ now = '2030-01-02T12:00:00Z' } = {}) {
   const journal = memoryJournal();
   const clock = fixedClock(now);
   const serialization = new SeriesSerialization();
-  const deps = { series, occurrences, journal, clock, serialization };
+  const logged = [];
+  const logger = { info: () => {}, warn: (event, fields) => logged.push({ event, ...fields }), error: (event, fields) => logged.push({ event, ...fields }) };
+  const deps = { series, occurrences, journal, clock, serialization, logger };
   const apply = new ApplyCommands(deps);
   const undo = new Undo({ ...deps, applyCommands: apply });
   const changeRecurrence = new ChangeRecurrence({ ...deps, applyCommands: apply });
@@ -44,7 +47,19 @@ function rig({ now = '2030-01-02T12:00:00Z' } = {}) {
   const run = (opId, commands) => apply.execute({ householdId: household, seriesId: 'series-a', opId, commands });
   const read = async (date, sequence = 0) => occurrences.get({ householdId: household, occurrenceId: OccurrenceId.of('series-a', date, sequence) });
   const readSeries = () => series.get({ householdId: household, seriesId: 'series-a' });
-  return { series, occurrences, journal, clock, apply, undo, changeRecurrence, promote, run, read, readSeries };
+  /** Makes the next `count` occurrence saves fail, as a crash between the journal and the save would. */
+  const failSaves = (count = 1) => {
+    const realSave = occurrences.save;
+    let left = count;
+    occurrences.save = async (input) => {
+      if (left > 0) {
+        left -= 1;
+        throw new Error('power cut');
+      }
+      return realSave(input);
+    };
+  };
+  return { series, occurrences, journal, clock, apply, undo, changeRecurrence, promote, run, read, readSeries, failSaves, logged };
 }
 
 const D1 = 'series-a/2030-01-06';
@@ -135,6 +150,79 @@ describe('ApplyCommands', () => {
   });
 });
 
+describe('ApplyCommands: interrupted ops (review of PR #30)', () => {
+  const resume = (r) => r.apply.resume({ householdId: household, seriesId: 'series-a' });
+
+  it('an interrupted bonus is written when the op resumes', async () => {
+    const r = rig();
+    r.failSaves();
+    await expect(r.run('op-1', [{ type: 'addBonus', date: '2030-01-09', basis: 'empty' }])).rejects.toThrow('power cut');
+    await resume(r);
+    expect((await r.read('2030-01-09')).toPlain()).toMatchObject({ origin: 'extra', basis: 'empty', status: 'planned' });
+    expect(await r.journal.unfinished()).toEqual([]);
+  });
+
+  it('a group counts as landed only when every fragment it touched matches', async () => {
+    const r = rig();
+    r.failSaves();
+    await expect(r.run('op-1', [
+      { aggregate: D1, type: 'addItem', item: { title: 'Quiz' } },
+      { aggregate: D1, type: 'setNote', value: null },
+    ])).rejects.toThrow('power cut');
+    await resume(r);
+    expect((await r.read('2030-01-06')).oneOffItems.map((item) => String(item.id))).toEqual(['once-quiz']);
+  });
+
+  it('an op refused on resume is recorded failed, logged, and does not stop the ops after it', async () => {
+    const r = rig();
+    r.failSaves();
+    await expect(r.run('op-1', [{ aggregate: D1, type: 'move', to: '2030-01-08' }])).rejects.toThrow('power cut');
+    await r.run('op-2', [{ aggregate: D2, type: 'move', to: '2030-01-08' }]);
+    r.failSaves();
+    await expect(r.run('op-3', [{ aggregate: D2, type: 'setTitle', value: 'Later' }])).rejects.toThrow('power cut');
+    expect(await r.journal.unfinished()).toEqual(['op-1', 'op-3']);
+    expect(await resume(r)).toEqual(['op-3']);
+    expect(await r.journal.unfinished()).toEqual([]);
+    expect((await r.read('2030-01-13')).title).toBe('Later');
+    expect((await r.read('2030-01-06')).movedTo).toBe(null);
+    expect(r.logged).toContainEqual(expect.objectContaining({ event: 'agenda.command.op_failed', opId: 'op-1', code: 'date_taken' }));
+    expect(r.journal.records.filter((record) => record.opId === 'op-1').at(-1)).toMatchObject({ state: 'failed', error: { code: 'date_taken' } });
+    // A later retry of the same op id gets the same refusal, and the next boot has nothing to do.
+    await expect(r.run('op-1', [])).rejects.toThrow(code('date_taken'));
+    expect(await resume(r)).toEqual([]);
+  });
+
+  it('a date moved back onto its own day is refused while another meeting was moved there', async () => {
+    const r = rig();
+    await r.run('op-1', [{ aggregate: D1, type: 'move', to: '2030-01-08' }]);
+    await r.run('op-2', [{ aggregate: D2, type: 'move', to: '2030-01-06' }]);
+    await expect(r.run('op-3', [{ aggregate: D1, type: 'move', to: '2030-01-06' }])).rejects.toThrow(code('date_taken'));
+  });
+
+  it('a command can name the bonus an earlier command of the batch added', async () => {
+    const r = rig();
+    const out = await r.run('op-1', [
+      { type: 'addBonus', date: '2030-01-06', basis: 'empty' },
+      { aggregate: { bonusOf: 0 }, type: 'addItem', item: { title: 'Quiz' } },
+    ]);
+    expect(out.results).toEqual([{ occurrenceId: 'series-a/2030-01-06-1' }, { itemId: 'once-quiz' }]);
+    expect((await r.read('2030-01-06', 1)).oneOffItems.map((item) => String(item.id))).toEqual(['once-quiz']);
+    expect((await r.read('2030-01-06')).oneOffItems).toEqual([]);
+    await expect(r.run('op-2', [{ aggregate: { bonusOf: 0 }, type: 'skip' }])).rejects.toThrow(code('invalid_command'));
+  });
+
+  it("a date's parameters are stamped with the item's type, so a later type change flags them", async () => {
+    const r = rig();
+    await r.run('op-1', [{ aggregate: D1, type: 'changeItem', itemId: 'item-b', change: { parameters: { item: { rounds: 9 } } } }]);
+    expect((await r.read('2030-01-06')).itemChanges.get('item-b').parameters.itemType).toBe('item-type-a');
+    await r.run('op-1b', [{ aggregate: 'series', type: 'changeItem', itemId: 'item-b', change: { itemType: 'item-type-c' } }]);
+    const resolved = OccurrenceResolver.resolve({ series: await r.readSeries(), occurrence: await r.read('2030-01-06') });
+    expect(resolved.diagnostics).toContainEqual(expect.objectContaining({ code: 'parameters_ignored', itemId: 'item-b', field: 'parameters' }));
+    await r.run('op-2', [{ aggregate: D1, type: 'addItem', item: { title: 'Quiz', itemType: 'item-type-b', parameters: { item: { rounds: 1 } } } }]);
+    expect((await r.read('2030-01-06')).oneOffItems[0].parameters.itemType).toBe('item-type-b');
+  });
+});
+
 describe('Undo', () => {
   const ops = [
     [D1, { type: 'addItem', item: { title: 'Quiz', target: 'quiz:1' } }],
@@ -179,13 +267,20 @@ describe('Undo', () => {
     expect((await r.read('2030-01-09')).toPlain()).toMatchObject({ origin: 'extra', status: 'skipped' });
   });
 
-  it('undo is itself idempotent by op id', async () => {
+  it('undoing an op already undone is refused, and nothing is written', async () => {
     const r = rig();
     await r.run('op-1', [{ aggregate: D1, type: 'setTitle', value: 'Special' }]);
     await r.undo.execute({ householdId: household, seriesId: 'series-a', opId: 'op-1' });
     const saves = r.occurrences.saves.length;
-    expect(await r.undo.execute({ householdId: household, seriesId: 'series-a', opId: 'op-1' })).toMatchObject({ replayed: true });
+    await expect(r.undo.execute({ householdId: household, seriesId: 'series-a', opId: 'op-1' })).rejects.toThrow(code('already_undone'));
     expect(r.occurrences.saves).toHaveLength(saves);
+  });
+
+  it('an undo cannot itself be undone (no redo)', async () => {
+    const r = rig();
+    await r.run('op-1', [{ aggregate: D1, type: 'setTitle', value: 'Special' }]);
+    await r.undo.execute({ householdId: household, seriesId: 'series-a', opId: 'op-1' });
+    await expect(r.undo.execute({ householdId: household, seriesId: 'series-a', opId: 'op-1:undo' })).rejects.toThrow(code('undo_of_undo'));
   });
 
   it('undo into a closed date is rejected', async () => {

@@ -126,7 +126,13 @@ describe('AgendaCalendar.collides (S5)', () => {
     expect(collides([skipped, occurrence], { kind: 'unskip', occurrence: skipped })).toMatchObject({ code: 'date_taken', occurrenceId: id('2030-01-06') });
   });
 
-  it('moving back to its own date is never a collision', () => {
+  it('moving back to its own date is refused while another meeting was moved there', () => {
+    const a = moved('2030-01-06', '2030-01-08');
+    const b = moved('2030-01-13', '2030-01-06');
+    expect(collides([a, b], { kind: 'move', occurrence: a, to: d('2030-01-06') })).toMatchObject({ code: 'date_taken', occurrenceId: id('2030-01-13') });
+  });
+
+  it('moving back to its own date is otherwise no collision', () => {
     const occurrence = moved('2030-01-06', '2030-01-09');
     expect(collides([occurrence], { kind: 'move', occurrence, to: d('2030-01-06') })).toBe(null);
   });

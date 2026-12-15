@@ -14,13 +14,22 @@
  * A repeated op id replays: nothing is written and the first results are
  * returned, so a retried `addItem` gets the id it minted the first time (O2).
  * An op interrupted after its pending records is finished from them by a
- * retry or by `resume` at boot: an aggregate whose fragments already show the
- * op landed is only journaled; any other is applied again from the recorded
- * commands.
+ * retry or by `resume` at boot: an aggregate on which every fragment the op
+ * touched already reads as recorded is only journaled; any other is read
+ * again as stored (nothing is assumed about it) and its commands applied
+ * again. A command refused then (a date taken since, a closed date) ends the
+ * op: its unfinished commands are journaled `failed` with the refusal, the op
+ * is logged, and a later retry of that op id gets the same refusal. `resume`
+ * goes on with the next op.
+ *
+ * A command may name the occurrence an earlier `addBonus` of the same batch
+ * created: `aggregate: {bonusOf: <index of the addBonus>}`. A date's
+ * parameters are stamped with the item's type when they are written, so a
+ * later type change is reported rather than misapplied (O8).
  */
 import { AgendaCalendar } from '../../domain/services/AgendaCalendar.mjs';
 import { Occurrence } from '../../domain/entities/Occurrence.mjs';
-import { OccurrenceId, ValidationError } from '../../domain/ids.mjs';
+import { OccurrenceId, ValidationError, isValidationError } from '../../domain/ids.mjs';
 import { LocalDate, localDateOf } from '../../domain/value-objects/LocalDate.mjs';
 import { isSeriesRepository } from '../ports/ISeriesRepository.mjs';
 import { isOccurrenceRepository } from '../ports/IOccurrenceRepository.mjs';
@@ -52,11 +61,11 @@ export function latestByIndex(records) {
 }
 
 export class ApplyCommands {
-  constructor({ series, occurrences, journal, clock, serialization }) {
+  constructor({ series, occurrences, journal, clock, serialization, logger = console }) {
     if (!isSeriesRepository(series) || !isOccurrenceRepository(occurrences) || !isJournal(journal) || !isClock(clock) || typeof serialization?.run !== 'function') {
       throw new Error('ApplyCommands dependencies required');
     }
-    Object.assign(this, { series, occurrences, journal, clock, serialization });
+    Object.assign(this, { series, occurrences, journal, clock, serialization, logger });
   }
 
   /** `{householdId, seriesId, opId, commands}` → `{opId, replayed, results}`. */
@@ -64,15 +73,25 @@ export class ApplyCommands {
     return this.serialization.run({ householdId: input.householdId, seriesId: input.seriesId }, () => this.applyWithin(input));
   }
 
-  /** Finishes every interrupted op of a series (at boot). Returns the op ids finished. */
+  /**
+   * Finishes every interrupted op of a series (at boot), oldest first. One
+   * that fails is logged and left (a refused one is journaled `failed` and
+   * never tried again); the rest still run. Returns the op ids finished.
+   */
   resume({ householdId, seriesId }) {
     return this.serialization.run({ householdId, seriesId }, async () => {
       const finished = [];
       for (const opId of await this.journal.unfinished()) {
         const records = await this.journal.find(opId);
         if (!records.some((record) => record.seriesId === seriesId && record.householdId === householdId)) continue;
-        await this.applyWithin({ householdId, seriesId, opId, commands: [] });
-        finished.push(opId);
+        try {
+          await this.applyWithin({ householdId, seriesId, opId, commands: [] });
+          finished.push(opId);
+        } catch (error) {
+          if (!isValidationError(error)) {
+            this.logger.error?.('agenda.command.resume_failed', { seriesId, opId, code: error.code ?? null, message: error.message });
+          }
+        }
       }
       return finished;
     });
@@ -88,7 +107,7 @@ export class ApplyCommands {
     const now = this.clock();
     const session = await this.#session({ householdId, seriesId, now });
     await this.#prepare(session, commands);
-    const applied = commands.map((command, index) => ({ index, ...this.#applyOne(session, command) }));
+    const applied = commands.map((command, index) => ({ index, ...this.#applyOne(session, command, index) }));
     for (const entry of applied) {
       const target = session.loaded.get(entry.aggregate);
       await this.journal.append({
@@ -117,6 +136,8 @@ export class ApplyCommands {
   /** Replays a finished op, or finishes an interrupted one from its records. */
   async #finish({ householdId, seriesId, opId, records }) {
     const latest = latestByIndex(records);
+    const failed = latest.find((record) => record.state === 'failed');
+    if (failed) throw refuse(failed.error?.code ?? 'op_failed', failed.error?.message ?? 'This change was refused', failed.error?.field ?? 'opId', failed.error?.value ?? opId);
     const pending = latest.filter((record) => record.state === 'pending');
     if (pending.length) {
       const now = this.clock();
@@ -124,17 +145,22 @@ export class ApplyCommands {
       const groups = new Map();
       for (const record of pending) groups.set(record.aggregate, [...(groups.get(record.aggregate) ?? []), record]);
       for (const [aggregate, group] of groups) {
-        let target = await this.#load(session, aggregate, group[0].command);
-        const last = group.at(-1);
-        const landed = stableJson(target.aggregate.fragment(last.fragment.key)) === stableJson(last.fragment.value);
+        let target = await this.#load(session, aggregate);
+        const landed = group.every((record) => stableJson(target.aggregate.fragment(record.fragment.key)) === stableJson(record.fragment.value));
         let resultingVersion = target.version;
         const done = [];
         if (landed) {
           for (const record of group) done.push({ ...record, inverse: record.inverse, result: record.result });
         } else {
-          for (const record of group) {
-            const out = this.#applyOne(session, record.command);
-            done.push({ ...record, inverse: out.inverse, result: out.result });
+          try {
+            for (const record of group) {
+              const out = this.#applyOne(session, record.command, record.index);
+              done.push({ ...record, inverse: out.inverse, result: out.result });
+            }
+          } catch (error) {
+            if (!isValidationError(error)) throw error;
+            await this.#fail({ opId, seriesId, pending: latestByIndex(await this.journal.find(opId)).filter((record) => record.state === 'pending'), error });
+            throw error;
           }
           target = session.loaded.get(aggregate);
           resultingVersion = await this.#save({ householdId, target });
@@ -153,22 +179,27 @@ export class ApplyCommands {
     return { opId, replayed: true, results: latest.map((record) => record.result) };
   }
 
+  /** Ends a refused op: each unfinished command journaled `failed` with the refusal, and the op logged. */
+  async #fail({ opId, seriesId, pending, error }) {
+    const refusal = { code: error.code ?? null, message: error.message, field: error.field ?? null, value: error.value ?? null };
+    for (const record of pending) await this.journal.append({ ...record, state: 'failed', error: refusal });
+    this.logger.warn?.('agenda.command.op_failed', { seriesId, opId, code: refusal.code, field: refusal.field, commands: pending.length });
+  }
+
   async #session({ householdId, seriesId, now }) {
     const series = await this.series.get({ householdId, seriesId });
     const today = localDateOf(now, series.recurrence.timezone);
     const open = await this.occurrences.listOpen({ householdId, seriesId });
     const loaded = new Map();
     loaded.set(SERIES, { kind: SERIES, aggregate: series, version: series.version, touched: false });
-    return { householdId, seriesId, now, today, series, open, loaded };
+    return { householdId, seriesId, now, today, series, open, loaded, bonuses: new Map() };
   }
 
-  async #load(session, aggregate, command) {
+  /** The aggregate as stored (a missing date reads as planned); never anything assumed about it. */
+  async #load(session, aggregate) {
     if (session.loaded.has(aggregate)) return session.loaded.get(aggregate);
     const occurrenceId = OccurrenceId.parse(aggregate, { seriesId: session.seriesId });
-    let occurrence = await this.occurrences.get({ householdId: session.householdId, occurrenceId });
-    if (command?.type === 'addBonus' && occurrence.isDefault() && occurrence.origin !== 'extra') {
-      occurrence = Occurrence.extra(occurrenceId, { basis: command.basis ?? 'template' });
-    }
+    const occurrence = await this.occurrences.get({ householdId: session.householdId, occurrenceId });
     const target = { kind: 'occurrence', aggregate: occurrence, version: occurrence.version };
     session.loaded.set(aggregate, target);
     return target;
@@ -181,16 +212,51 @@ export class ApplyCommands {
     return [...byId.values()];
   }
 
+  /** The aggregate key a command names: `series`, an occurrence id, or the bonus an earlier command added. */
+  #aggregateOf(session, command, index) {
+    const named = command.aggregate;
+    if (named === SERIES) return SERIES;
+    if (named && typeof named === 'object') {
+      const created = Number.isInteger(named.bonusOf) && named.bonusOf < index ? session.bonuses.get(named.bonusOf) : undefined;
+      if (!created) throw refuse('invalid_command', 'A command can only name a bonus added earlier in the same change', 'aggregate', named);
+      return created;
+    }
+    return OccurrenceId.parse(String(named), { seriesId: session.seriesId }).toString();
+  }
+
+  /** A date's parameters, stamped with the type of the item they are for when they carry none. */
+  #stamped(session, target, body) {
+    const parameters = body.change?.parameters;
+    if (body.type !== 'changeItem' || !parameters || typeof parameters !== 'object' || parameters.itemType || typeof parameters.toPlain === 'function') return body;
+    const itemId = String(body.itemId);
+    let itemType = null;
+    let schemaVersion = 0;
+    const oneOff = target.aggregate.oneOffItems.find((item) => item.id.toString() === itemId);
+    if (oneOff) itemType = oneOff.itemType;
+    else {
+      const template = session.series.item(session.series.canonicalItemId(itemId));
+      itemType = template?.itemType ?? null;
+      if (itemType && template.defaults.itemType === itemType) schemaVersion = template.defaults.schemaVersion;
+    }
+    if (!itemType) return body;
+    return { ...body, change: { ...body.change, parameters: { schemaVersion, ...parameters, itemType } } };
+  }
+
   /** Applies one command in memory; returns `{aggregate, command, inverse, fragment, result}`. */
-  #applyOne(session, command) {
+  #applyOne(session, command, index) {
     if (!command || typeof command !== 'object') throw refuse('invalid_command', 'Invalid command', 'command', command);
     const ctx = { today: session.today };
-    if (command.type === 'addBonus') return this.#addBonus(session, command);
-    const aggregate = command.aggregate === SERIES ? SERIES : OccurrenceId.parse(String(command.aggregate), { seriesId: session.seriesId }).toString();
-    const body = { ...command };
+    if (command.type === 'addBonus') {
+      const out = this.#addBonus(session, command);
+      session.bonuses.set(index, out.aggregate);
+      return out;
+    }
+    const aggregate = this.#aggregateOf(session, command, index);
+    let body = { ...command };
     delete body.aggregate;
     const target = session.loaded.get(aggregate);
     if (!target) throw new Error(`aggregate ${aggregate} not loaded`);
+    if (target.kind === 'occurrence') body = this.#stamped(session, target, body);
     if (target.kind === 'occurrence' && SCHEDULE_CHANGES.has(body.type)) {
       const change = body.type === 'move'
         ? { kind: 'move', occurrence: target.aggregate, to: LocalDate.from(body.to) }
@@ -211,8 +277,12 @@ export class ApplyCommands {
       : AgendaCalendar.nextSequence({ seriesId: session.seriesId, recurrence: session.series.recurrence, stored: this.#stored(session), date });
     const aggregate = id.toString();
     const basis = command.basis ?? 'template';
+    const existing = session.loaded.get(aggregate);
+    if (existing && !existing.aggregate.isDefault()) {
+      throw refuse('date_taken', 'Another meeting already has that id', 'occurrence', aggregate);
+    }
     const occurrence = Occurrence.extra(id, { basis });
-    session.loaded.set(aggregate, { kind: 'occurrence', aggregate: occurrence, version: 0, touched: true });
+    session.loaded.set(aggregate, { kind: 'occurrence', aggregate: occurrence, version: existing?.version ?? 0, touched: true });
     return {
       aggregate,
       command: { type: 'addBonus', date: date.toString(), basis, occurrenceId: aggregate },
@@ -227,8 +297,8 @@ export class ApplyCommands {
     for (const command of commands) {
       if (command?.type === 'addBonus' && !command.occurrenceId) continue;
       const aggregate = command?.type === 'addBonus' ? command.occurrenceId : command?.aggregate;
-      if (aggregate === SERIES) continue;
-      await this.#load(session, OccurrenceId.parse(String(aggregate), { seriesId: session.seriesId }).toString(), command);
+      if (aggregate === SERIES || (aggregate && typeof aggregate === 'object')) continue;
+      await this.#load(session, OccurrenceId.parse(String(aggregate), { seriesId: session.seriesId }).toString());
     }
   }
 

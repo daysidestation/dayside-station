@@ -1,8 +1,10 @@
 /**
  * Undoes an op by applying its journaled inverses, last command first, as a
- * new op (`<opId>:undo`, so a repeated undo replays) (O9). It is refused:
+ * new op `<opId>:undo` (O9). It is refused:
  *
- *   - for an op the journal does not have, or one still unfinished;
+ *   - for an op the journal does not have, or one still unfinished or refused;
+ *   - for an op already undone (`already_undone`), and for an undo itself:
+ *     there is no redo (`undo_of_undo`); make the change again instead;
  *   - when the op touched a closed date (C4, S4): the past is frozen;
  *   - as a conflict, when a fragment the op touched has changed since (the
  *     later change would be lost).
@@ -34,8 +36,14 @@ export class Undo {
   /** `{householdId, seriesId, opId}` → the undo op's result. */
   execute({ householdId, seriesId, opId }) {
     return this.serialization.run({ householdId, seriesId }, async () => {
+      if (String(opId).endsWith(UNDO_SUFFIX)) throw refuse('undo_of_undo', 'An undo cannot be undone; make the change again', 'opId', opId);
       const undoOpId = `${opId}${UNDO_SUFFIX}`;
-      if ((await this.journal.find(undoOpId)).length) return this.applyCommands.applyWithin({ householdId, seriesId, opId: undoOpId });
+      const undone = latestByIndex(await this.journal.find(undoOpId));
+      if (undone.length && undone.every((record) => record.state === 'applied')) {
+        throw refuse('already_undone', 'This change has already been undone', 'opId', opId);
+      }
+      // An undo interrupted part-way is finished (or its refusal repeated).
+      if (undone.length) return this.applyCommands.applyWithin({ householdId, seriesId, opId: undoOpId });
       const latest = latestByIndex(await this.journal.find(opId));
       if (!latest.length) throw refuse('undo_unknown_op', 'Nothing to undo for this op', 'opId', opId);
       if (latest.some((record) => record.state !== 'applied')) throw refuse('undo_incomplete', 'This change has not finished; try again shortly', 'opId', opId);

@@ -5,7 +5,9 @@
  * leave), then `applied` (with its inverse and the aggregate's new version).
  * An op whose records are all applied is done, and a repeated op id replays
  * it without writing; an op with a pending record was interrupted and is
- * resumed from its records (`unfinished`).
+ * resumed from its records (`unfinished`). An op refused while it was being
+ * finished has its unfinished commands recorded `failed` (with the refusal
+ * as `error`): it is ended, never resumed again.
  *
  * Record: `{opId, index, aggregate ('series' | an occurrence id), state,
  *   command, inverse, fragment {key, value}, expectedVersion, resultingVersion?, result}`.
@@ -16,7 +18,7 @@
  * @property {(opId: string) => Promise<object[]>} find  every record of the op, in the order appended
  * @property {(record: object) => Promise<void>} append
  * @property {(opId: string) => Promise<object[]>} inverseOf  the applied records' inverses, last command first
- * @property {() => Promise<string[]>} unfinished  op ids with a pending record and no applied one for it
+ * @property {() => Promise<string[]>} unfinished  op ids whose latest record for some command is pending (never one ended failed)
  */
 
 /** Whether `value` implements IJournal. */

@@ -163,7 +163,7 @@ export const AgendaCalendar = Object.freeze({
     if (change.kind === 'move') {
       const to = LocalDate.from(change.to);
       if (to.compare(localDateOf(now, recurrence.timezone)) < 0) return { code: 'move_into_past', message: 'A meeting cannot move into the past' };
-      if (to.toString() === occurrence.id.date) return null;
+      // Moving back to its own date is checked too: another meeting may have been moved there meanwhile.
       const taken = plannedOn({ seriesId, recurrence, stored: others, date: to, now, except: occurrence.id });
       return taken.length ? { code: 'date_taken', message: 'Another meeting is on that date', occurrenceId: taken[0].occurrenceId } : null;
     }

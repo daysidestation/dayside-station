@@ -265,6 +265,12 @@ describe('ids and merging (O2, O8)', () => {
     expect(itemIds(resolved)).toEqual(['item-c']);
   });
 
+  it('a describe that throws falls back to the raw item and is reported', () => {
+    const resolved = resolve({ series: series(), occurrence: Occurrence.planned(id('2030-01-06')), describe: () => { throw new Error('registry down'); } });
+    expect(item(resolved, 'item-b')).toMatchObject({ launchability: 'plain', target: 'game:1' });
+    expect(resolved.diagnostics).toContainEqual(expect.objectContaining({ code: 'describe_failed', itemId: 'item-b' }));
+  });
+
   it('the resolver never throws on what a date names', () => {
     const occurrence = Occurrence.fromPlain({
       id: 'series-a/2030-01-06', origin: 'recurring', status: 'planned',

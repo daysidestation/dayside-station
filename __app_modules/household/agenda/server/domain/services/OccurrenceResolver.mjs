@@ -13,7 +13,8 @@
  *   - `display`: ref string → display, from the directory; a ref it does not
  *     know is dropped with a diagnostic (H6);
  *   - `describe(item)`: the item type's descriptor or null; launchability is
- *     derived from it, never from a name (H4);
+ *     derived from it, never from a name (H4). One that throws is reported
+ *     (`describe_failed`) and the item resolves without it;
  *   - `sequences`: item id → the ordered entries of a `next` rule's container;
  *   - `recent`: item id → recent values, newest first (for `used_recently`).
  *
@@ -22,7 +23,9 @@
  *     undoing the delete restores it); a renamed one is found by its alias;
  *   - retitled: the id is stable and the change follows;
  *   - target or type changed: a `once` selection still wins; parameters
- *     written for another item type are ignored and reported;
+ *     written for another item type are ignored and reported. Parameters are
+ *     stamped with their item type when written (ApplyCommands, OneOffItem),
+ *     so untagged ones are only ever the series' own;
  *   - reordered: placements follow their anchors; a missing anchor puts the
  *     item at the end of its section, reported;
  *   - a default changed: keys the date overrode stick, the rest follow;
@@ -51,9 +54,15 @@ function displayOf(display, ref) {
   return { known: value !== undefined && value !== null, value: value ?? null };
 }
 
-function launchabilityOf(entry, describe) {
+function launchabilityOf(entry, describe, diagnostics) {
   if (!entry.target && !entry.itemType) return 'none';
-  const descriptor = describe ? describe(entry) : null;
+  let descriptor = null;
+  try {
+    descriptor = describe ? describe(entry) : null;
+  } catch (error) {
+    // The type could not be described: the item resolves as it is, without a participant launch.
+    diagnostics.push({ code: 'describe_failed', itemId: entry.itemId, message: error?.message ?? null });
+  }
   if (descriptor?.participants) return 'participant';
   return entry.target ? 'plain' : 'none';
 }
@@ -224,7 +233,7 @@ export const OccurrenceResolver = Object.freeze({
             audience,
             parameters: parametersFor({ itemId: key, itemType: template.itemType, defaults: template.defaults, override: change?.parameters ?? null, audience, known, diagnostics }),
           };
-          entry.launchability = launchabilityOf(entry, describe);
+          entry.launchability = launchabilityOf(entry, describe, diagnostics);
           if (change?.placement) pending.push({ entry, placement: change.placement });
           else target.entries.push(entry);
         }
@@ -251,7 +260,7 @@ export const OccurrenceResolver = Object.freeze({
         audience,
         parameters: parametersFor({ itemId: key, itemType: oneOff.itemType, defaults: null, override: oneOff.parameters, audience, known, diagnostics }),
       };
-      entry.launchability = launchabilityOf(entry, describe);
+      entry.launchability = launchabilityOf(entry, describe, diagnostics);
       pending.push({ entry, placement: oneOff.placement });
     }
 

@@ -11,6 +11,13 @@ import { ParameterSet } from '../value-objects/ParameterSet.mjs';
 import { Placement } from '../value-objects/Placement.mjs';
 import { assertFields, invalidItem, optionalText, title } from './itemFields.mjs';
 
+/** Parameters tagged with the item's type when written without one, so a later type change is seen (O8). */
+function stamped(parameters, itemType) {
+  const set = ParameterSet.from(parameters);
+  if (set.itemType || !itemType) return set;
+  return ParameterSet.from({ ...set.toPlain(), itemType });
+}
+
 export const ONE_OFF_FIELDS = Object.freeze(['title', 'label', 'target', 'action', 'itemType', 'audience', 'parameters', 'placement']);
 
 export class OneOffItem {
@@ -37,7 +44,7 @@ export class OneOffItem {
       action: optionalText(input.action, 'item.action'),
       itemType,
       audience: AudienceSelector.from(input.audience),
-      parameters: input.parameters ? ParameterSet.from(input.parameters) : ParameterSet.empty({ itemType: itemType ?? undefined }),
+      parameters: input.parameters ? stamped(input.parameters, itemType) : ParameterSet.empty({ itemType: itemType ?? undefined }),
       placement: input.placement ? Placement.from(input.placement) : Placement.end(),
     });
   }
