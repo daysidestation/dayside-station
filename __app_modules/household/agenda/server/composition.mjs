@@ -35,6 +35,7 @@ import {CompareOccurrences} from './application/usecases/CompareOccurrences.mjs'
 import {SeriesColumns} from './application/usecases/SeriesColumns.mjs';
 import {dateChangeEntry} from './application/dateChangeEntries.mjs';
 import {dateOwnCommandCheck} from './application/dateOwnCommands.mjs';
+import {ApplyPlannedInProgram} from './application/usecases/ApplyPlannedInProgram.mjs';
 import {SwitchMaterializer} from './application/usecases/SwitchMaterializer.mjs';
 import {SwitchHeldReads} from './application/usecases/SwitchHeldReads.mjs';
 import {HeldStateReader} from './application/heldHistory.mjs';
@@ -171,6 +172,7 @@ export function createAgendaRuntime({
     return active;
   }};
   const settingsWriter = {set: (input) => new YamlAgendaHousekeeping({pathForHousehold, steps: [], clock, logger}).setSetting(input)};
+  let plannedInProgram = null;
   const seriesCommands = {
     // Read from agendas/config.yml as it is now: the cutover step sets it while the app runs.
     materializer: () => agendaSettings.materializer(householdId),
@@ -181,6 +183,12 @@ export function createAgendaRuntime({
     // At the cutover the program still plans the series: only what a date alone has is changed
     // through these commands, and all of a bonus meeting (Phase 9 moves the rest).
     accepts: dateOwnCommandCheck({series: seriesModel, occurrences, bonusMeetings: () => seriesCommands.bonusMeetings()}),
+    // What the program still plans (Phase 9): applied as the program's own command, so the sync never overwrites it.
+    // (Built on first use: the program runtime is composed below.)
+    get plannedInProgram() {
+      plannedInProgram ??= new ApplyPlannedInProgram({store: programRuntime.store, program: programRuntime.service, series: seriesModel});
+      return plannedInProgram;
+    },
     // A bonus meeting (Phase 9) needs the series files and the closed held reads.
     bonusMeetings: () => seriesCommands.materializer() === 'series' && heldReads() === 'closed',
     // A date's own change rewrites the written lists at once (sync, then write), so the TV shows it.

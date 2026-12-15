@@ -162,6 +162,41 @@ function openForChanges(column) {
  * A column's key: its meeting date, or a bonus meeting's own id
  * (`<series>/<date>[-<n>]`, Phase 9), so two meetings on one date are two columns.
  */
+/**
+ * Where an item can be placed on one date (a date's own `place`): the start
+ * of each section, or after each other item shown that date, in the date's
+ * order. `{choices: [{value, label, placement: {section, after}}], current}`,
+ * `current` the value of where it is now (null when not found).
+ */
+export function placementChoices(table, key, itemId) {
+  const column = table.columns.find((entry) => columnKey(entry) === key);
+  if (!column) {
+    return { choices: [], current: null };
+  }
+  const sections = table.program.sections;
+  const sectionOf = (entry) => sections.find((section) => section.rows.includes(entry.rowId))?.uid
+    ?? (sections.some((section) => section.uid === entry.section) ? entry.section : sections[sections.length - 1]?.uid);
+  const titleOf = (entry) => entry.title || table.program.rows[entry.rowId]?.title || 'an item';
+  const shown = column.rows.filter((entry) => entry.itemId && !entry.hidden);
+  const choices = [];
+  let current = null;
+  sections.forEach((section, index) => {
+    const start = { section: section.uid, after: 'start' };
+    const name = section.title || (sections.length > 1 ? `section ${index + 1}` : '');
+    choices.push({ value: `${section.uid}:start`, label: name ? `At the start of ${name}` : 'At the start', placement: start });
+    let previous = 'start';
+    for (const entry of shown.filter((candidate) => sectionOf(candidate) === section.uid)) {
+      if (entry.itemId === itemId) {
+        current = `${section.uid}:${previous}`;
+        continue;
+      }
+      choices.push({ value: `${section.uid}:${entry.itemId}`, label: `After ${titleOf(entry)}`, placement: { section: section.uid, after: entry.itemId } });
+      previous = entry.itemId;
+    }
+  });
+  return { choices, current };
+}
+
 export function columnKey(column) {
   return column.occurrenceId || column.date;
 }

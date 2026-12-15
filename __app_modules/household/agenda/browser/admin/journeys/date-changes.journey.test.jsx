@@ -200,3 +200,26 @@ describe('a date\'s own changes', () => {
     expect(document.querySelector(`[data-column-heading="${NEXT}"]`).textContent).not.toContain('Moved');
   });
 });
+
+describe('a date\'s own place for an item (Phase 9)', () => {
+  it('places an item after another on one date only, as its own command', async () => {
+    const { client } = renderPlanner({ fixture: withDateChanges() });
+    await waitForTable();
+    await openCellMenu(NEXT, 'Game');
+    await chooseMenuItem('Place on this date…');
+    const dialog = await screen.findByRole('dialog', { name: `Place Game on ${NEXT_LABEL}` });
+    fireEvent.click(within(dialog).getByRole('textbox', { name: 'Comes' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'After Review', hidden: true }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Place' }));
+    await waitFor(() => expect(dateOps(client)[0].commands).toEqual([
+      { aggregate: `series-a/${NEXT}`, type: 'place', itemId: 'item-game', placement: { section: 'main', after: 'item-review' } },
+    ]));
+    expect(await screen.findByText(`Moved Game on ${NEXT_LABEL}`)).toBeTruthy();
+    // Opened again, it says where the item comes now.
+    await openCellMenu(NEXT, 'Game');
+    await chooseMenuItem('Place on this date…');
+    const again = await screen.findByRole('dialog', { name: `Place Game on ${NEXT_LABEL}` });
+    await waitFor(() => expect(within(again).getByRole('textbox', { name: 'Comes' }).value).toBe('After Review'));
+    expectOwnerWords();
+  });
+});
