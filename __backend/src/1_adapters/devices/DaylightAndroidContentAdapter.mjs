@@ -32,6 +32,26 @@ const MIC_CAPABILITY = 'mic-bridge';
  * The request has to outlast that, or a slow page reads as a dead device.
  */
 const LOAD_REQUEST_TIMEOUT_MS = 30_000;
+/**
+ * `POST /kiosk/foreground` may wake the display (2 s), start a kiosk window that is
+ * gone (8 s) and recall it (5 s) before it answers: above the client's 10 s default.
+ */
+const FOREGROUND_TIMEOUT_MS = 20_000;
+/** The app's reason when no kiosk window exists, from builds before `kioskActivity`. */
+const NO_KIOSK_WINDOW_REASON = 'no kiosk activity';
+
+/**
+ * Whether the kiosk window exists: 'present', 'missing' or 'unknown'. The app's own
+ * `kioskActivity` field when it has one; an older build's readiness words otherwise.
+ * @param {Object|undefined} data - the `/kiosk/status` body
+ */
+function kioskWindowOf(data) {
+  if (data?.kioskActivity === true) return 'present';
+  if (data?.kioskActivity === false) return 'missing';
+  if (data?.ready === true) return 'present';
+  if (data?.ready === false && data?.reason === NO_KIOSK_WINDOW_REASON) return 'missing';
+  return 'unknown';
+}
 const MAX_LOAD_ATTEMPTS = 3;
 /**
  * Async verification: poll `lastLoad` for a little longer than the device
@@ -143,7 +163,7 @@ export class DaylightAndroidContentAdapter extends IContentControl {
 
       // The route answers after the app has verified it is in front, so one
       // request is enough; there is no foreground-and-poll loop.
-      const foreground = await this.#post('/kiosk/foreground');
+      const foreground = await this.#post('/kiosk/foreground', {}, { timeout: FOREGROUND_TIMEOUT_MS });
       // 409 with one of these words is not a refusal: the kiosk window is not
       // up. The prepare goes on, because the load that follows is queued by
       // the device and shown when the window attaches.
@@ -413,6 +433,25 @@ export class DaylightAndroidContentAdapter extends IContentControl {
   }
 
   /**
+   * Bring the kiosk window to the front. The app wakes the display, starts the
+   * window when it is gone (at the page it was on), and answers once it is up:
+   * `attached`, `screenOn` and `relaunched` say what it found and did.
+   * @returns {Promise<{ok: boolean, attached?: boolean, screenOn?: boolean|null, relaunched?: boolean, kioskInForeground?: boolean, error?: string, deviceCode?: string}>}
+   */
+  async foreground() {
+    try {
+      const result = await this.#post('/kiosk/foreground', {}, { timeout: FOREGROUND_TIMEOUT_MS });
+      if (!result.ok) {
+        return { ok: false, error: result.error, ...(result.deviceCode ? { deviceCode: result.deviceCode } : {}) };
+      }
+      const { attached, screenOn, relaunched, kioskInForeground } = result.data ?? {};
+      return { ok: true, attached, screenOn, relaunched, kioskInForeground };
+    } catch (error) {
+      return { ok: false, error: error.message };
+    }
+  }
+
+  /**
    * Turn the display on. Display only; the WebView keeps running.
    * @returns {Promise<{ok: boolean, error?: string}>}
    */
@@ -452,11 +491,16 @@ export class DaylightAndroidContentAdapter extends IContentControl {
       ]);
 
       if (!kiosk.ok) {
-        return { ready: false, provider: PROVIDER, error: kiosk.error };
+        return { ready: false, provider: PROVIDER, kioskWindow: 'unknown', error: kiosk.error };
       }
       return {
         ready: kiosk.data?.ready === true,
         provider: PROVIDER,
+        // Whether the kiosk window exists at all, apart from the page in it. Callers
+        // read this, never the app's readiness words.
+        kioskWindow: kioskWindowOf(kiosk.data),
+        kioskInForeground: kiosk.data?.kioskInForeground,
+        rendererAlive: kiosk.data?.rendererAlive,
         currentUrl: kiosk.data?.currentUrl,
         screenOn: kiosk.data?.screenOn,
         // Whether the page has its `window.daylight` bridge. 'unavailable'
@@ -468,7 +512,7 @@ export class DaylightAndroidContentAdapter extends IContentControl {
         appVersion: core.ok ? (core.data?.appVersion ?? core.data?.payloadVersion) : undefined,
       };
     } catch (error) {
-      return { ready: false, provider: PROVIDER, error: error.message };
+      return { ready: false, provider: PROVIDER, kioskWindow: 'unknown', error: error.message };
     }
   }
 

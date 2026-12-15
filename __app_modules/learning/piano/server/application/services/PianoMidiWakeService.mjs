@@ -27,6 +27,10 @@
  */
 
 const DEFAULT_COOLDOWN_MS = 8000;
+/** Reads in a row that must say "no window" before it counts: a window can be mid-restart. */
+const MISSING_AFTER_READS = 2;
+/** How long screen pokes stop once the window is reported missing and asked back. */
+const MISSING_HOLD_MS = 60_000;
 
 export class PianoMidiWakeService {
   #prepareWake;
@@ -36,6 +40,10 @@ export class PianoMidiWakeService {
   #waking;       // in-flight guard so a burst can't stack setScreen calls
   #screenOverride; // shared ScreenOverrideService; note-ons are muted while its window is 'off'
   #lastRelay;    // in-flight wake-suppress relay promise (test seam)
+  #lastWake;     // in-flight wake promise (test seam)
+  #missingReads = 0;        // consecutive status reads that said the kiosk window is gone
+  #missingSince = null;     // ms the missing episode was reported, or null (none)
+  #missingHoldUntil = 0;    // no screen pokes before this while missing
 
   /**
    * @param {Object} opts
@@ -106,6 +114,9 @@ export class PianoMidiWakeService {
   /** Test seam: await the in-flight wake-suppress relay. */
   _relayDone() { return this.#lastRelay ?? Promise.resolve(); }
 
+  /** Test seam: await the in-flight wake (screen poke, status read, escalation). */
+  _wakeDone() { return this.#lastWake ?? Promise.resolve(); }
+
   /** Test seam: exercise the note-on handler without a live WS. */
   _handleNoteOnForTest() { return this.#onNoteOn(); }
 
@@ -129,7 +140,7 @@ export class PianoMidiWakeService {
     if (this.#waking) return;
     this.#lastWakeAt = now;
     this.#waking = true;
-    Promise.resolve(this.#wake()).finally(() => { this.#waking = false; });
+    this.#lastWake = Promise.resolve(this.#wake()).finally(() => { this.#waking = false; });
   }
 
   /** @private */
@@ -139,6 +150,78 @@ export class PianoMidiWakeService {
       this.#logger.warn?.('piano-midi-wake.no-device', { deviceId: this.#deviceId });
       return;
     }
+    // The kiosk window is gone: waking the display shows nothing (its keep-screen-on
+    // flag left with the window, so the display drops straight back off). Inside the
+    // hold, only look whether it came back.
+    if (this.#missingSince !== null && this.#clock.now() < this.#missingHoldUntil) {
+      await this.#checkKiosk(device);
+      if (this.#missingSince !== null) return;
+    } else if (this.#missingSince !== null) {
+      // The hold ran out and the window was not seen back: ask once more.
+      if (await this.#checkKiosk(device) !== 'ready') { await this.#bringKioskBack(device); return; }
+    }
+    await this.#poke(device);
+    await this.#checkKiosk(device);
+  }
+
+  /**
+   * Read whether the kiosk window exists, and act on the answer: 'ready', 'missing'
+   * (the app says no kiosk window) or 'unknown' (anything else, a failed read
+   * included — never counted as missing).
+   * @private
+   */
+  async #checkKiosk(device) {
+    let verdict = 'unknown';
+    if (typeof device.getStatus === 'function') {
+      try {
+        // The content adapter's normalised kioskWindow: 'present' | 'missing' | 'unknown'.
+        const window = (await device.getStatus())?.kioskWindow;
+        if (window === 'present') verdict = 'ready';
+        else if (window === 'missing') verdict = 'missing';
+      } catch { /* unknown */ }
+    }
+    if (verdict === 'ready') {
+      if (this.#missingSince !== null) {
+        this.#logger.info?.('piano-midi-wake.kiosk-recovered', {
+          deviceId: this.#deviceId, missingMs: this.#clock.now() - this.#missingSince,
+        });
+      }
+      this.#missingReads = 0;
+      this.#missingSince = null;
+      this.#missingHoldUntil = 0;
+    } else if (verdict === 'unknown' && this.#missingSince === null) {
+      // Not knowing breaks the run: missing, unknown, missing is not two in a row.
+      this.#missingReads = 0;
+    } else if (verdict === 'missing' && this.#missingSince === null) {
+      this.#missingReads += 1;
+      if (this.#missingReads >= MISSING_AFTER_READS) {
+        this.#missingSince = this.#clock.now();
+        this.#logger.warn?.('piano-midi-wake.kiosk-missing', { deviceId: this.#deviceId, reads: this.#missingReads });
+        await this.#bringKioskBack(device);
+      }
+    }
+    return verdict;
+  }
+
+  /** Ask the tablet to start its kiosk window again, and hold the pokes meanwhile. @private */
+  async #bringKioskBack(device) {
+    this.#missingHoldUntil = this.#clock.now() + MISSING_HOLD_MS;
+    if (typeof device.foregroundKiosk !== 'function') return;
+    try {
+      const res = await device.foregroundKiosk();
+      this.#logger.info?.('piano-midi-wake.kiosk-foreground', {
+        deviceId: this.#deviceId, ok: res?.ok !== false, attached: res?.attached,
+        relaunched: res?.relaunched, screenOn: res?.screenOn, error: res?.error,
+      });
+    } catch (err) {
+      this.#logger.warn?.('piano-midi-wake.kiosk-foreground', {
+        deviceId: this.#deviceId, ok: false, error: String(err?.message ?? err),
+      });
+    }
+  }
+
+  /** @private */
+  async #poke(device) {
     try {
       const res = await device.setScreen(true);
       if (res?.ok === false) {

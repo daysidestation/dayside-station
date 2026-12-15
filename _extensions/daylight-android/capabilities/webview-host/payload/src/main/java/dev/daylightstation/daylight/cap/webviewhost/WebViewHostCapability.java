@@ -16,8 +16,15 @@ import dev.daylightstation.daylight.core.SettingsRegistry;
 import dev.daylightstation.daylight.core.SettingsRegistry.Type;
 import dev.daylightstation.daylight.core.spi.KioskSurface;
 import dev.daylightstation.daylight.core.spi.LockdownControl;
+import dev.daylightstation.daylight.core.spi.ScreenControl;
 
 import org.json.JSONObject;
+
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 
 /**
  * The kiosk: a fullscreen WebView in the shell's KioskActivity, the window.daylight
@@ -29,6 +36,11 @@ public final class WebViewHostCapability implements Capability {
     private volatile Context context;
     private volatile ConnectivityManager connectivity;
     private volatile boolean running;
+    /** How long a relaunch waits to see an Activity appear before calling itself unconfirmed. */
+    static final long RELAUNCH_CONFIRM_MS = 3_000;
+    /** Starts a destroyed kiosk Activity again. Null until a real start. */
+    private volatile KioskRelaunchWatchdog relaunch;
+    private volatile ScheduledExecutorService relaunchExec;
 
     private final EventBus.Listener toPage = (topic, detail) -> {
         // "key" is for a capability whose accessibility key filter sees keys before the Activity does.
@@ -114,6 +126,11 @@ public final class WebViewHostCapability implements Capability {
         if ("portal".equals(core.deviceId())) core.services().provide(dev.daylightstation.daylight.core.spi.PortalKeyboard.class,
                 session::keyboardTarget);
         core.services().provide(KioskSurface.class, session);
+        // In each heartbeat: whether the kiosk window exists, is in front, and has a live renderer.
+        core.status().add(dev.daylightstation.daylight.core.StatusBoard.Surface.HEARTBEAT, name(), o -> o
+                .put("kioskActivity", session.hasActivity())
+                .put("kioskInForeground", session.inForeground())
+                .put("rendererAlive", session.rendererAlive()));
         if ("piano".equals(core.deviceId())) core.services().provide(dev.daylightstation.daylight.core.spi.PianoPageWitness.class, session.pianoWitness);
         core.services().provide(dev.daylightstation.daylight.core.spi.PageOpener.class, session);
 
@@ -195,23 +212,83 @@ public final class WebViewHostCapability implements Capability {
                 .put("loadId", r.loadId == null ? JSONObject.NULL : r.loadId);
     }
 
-    /** ok only after the kiosk Activity is seen resumed. */
+    /**
+     * Wakes the display, starts a kiosk Activity when none is attached (at the page it was
+     * on), then brings it to the front. ok once it is in front, or attached behind a display
+     * that could not be woken (screenOn false says which). See {@link KioskForeground}.
+     */
     private Router.Response foreground() throws Exception {
-        LockdownControl lockdown = core.services().find(LockdownControl.class);
-        boolean inFront = session.inForeground();
-        if (!inFront) {
-            if (lockdown != null) {
-                inFront = lockdown.recall(5000);        // uses the accessibility-context start, which works from the background
-            } else if (session.bringToFront()) {
-                inFront = MainThread.waitFor(session::inForeground, 5000);
+        final LockdownControl lockdown = core.services().find(LockdownControl.class);
+        final ScreenControl screen = core.services().find(ScreenControl.class);
+        KioskForeground.Outcome r = KioskForeground.run(new KioskForeground.Ops() {
+            @Override public Boolean screenOn() {
+                if (screen != null) return screen.isOn();
+                Context c = context;
+                return c == null ? null : DeviceFacts.screenOn(c);
             }
-        }
+            @Override public boolean wake(long waitMs) {
+                if (screen != null) return screen.setOn(true, waitMs);
+                return Boolean.TRUE.equals(screenOn());
+            }
+            @Override public boolean attached() { return session.attached(); }
+            @Override public boolean relaunch() { return relaunchKiosk(session.restoreUrl(), 0) != null; }
+            @Override public boolean waitAttached(long waitMs) { return MainThread.waitFor(session::attached, waitMs); }
+            @Override public boolean inForeground() { return session.inForeground(); }
+            @Override public boolean recall(long waitMs) {
+                // lockdown uses the accessibility-context start, which works from the background
+                if (lockdown != null) return lockdown.recall(waitMs);
+                return session.bringToFront() && MainThread.waitFor(session::inForeground, waitMs);
+            }
+        });
         String front = session.frontPackage(), frontActivity = session.frontActivity();
-        JSONObject o = inFront ? Replies.ok() : Replies.err("not_in_foreground");
-        // 409: the kiosk could not be brought to the front in the state the device is in.
-        return Router.Response.json(inFront ? 200 : 409, o.put("kioskInForeground", inFront)
+        JSONObject o = r.ok ? Replies.ok() : Replies.err(r.error);
+        // 409: the kiosk could not be brought up in the state the device is in.
+        return Router.Response.json(r.ok ? 200 : 409, o.put("kioskInForeground", r.inFront)
+                .put("attached", r.attached)
+                .put("screenOn", r.screenOn == null ? JSONObject.NULL : r.screenOn)
+                .put("relaunched", r.relaunched)
                 .put("foreground", front == null ? JSONObject.NULL : front)
                 .put("foregroundActivity", frontActivity == null ? JSONObject.NULL : frontActivity));
+    }
+
+    /**
+     * Start the kiosk Activity to open url (null: the start page). Through lockdown's
+     * recall when lockdown is in the build (the accessibility-context start works from the
+     * background), else from the service context. Returns how it was asked, or null when
+     * it could not be. Never clears web storage or the cache.
+     */
+    private String relaunchKiosk(String url, long confirmMs) {
+        session.restoreOnNextAttach(url);
+        LockdownControl lockdown = core.services().find(LockdownControl.class);
+        String how = null;
+        if (lockdown != null) {
+            try {
+                // recall answers whether the kiosk is RESUMED, which a dark display never
+                // allows; what is confirmed below is that an Activity appeared.
+                lockdown.recall(0);
+                how = "lockdown-recall";
+            } catch (RuntimeException e) { how = null; }
+        }
+        if (how == null) how = session.bringToFront() ? "service-start" : null;
+        if (how == null || confirmMs <= 0) return how;
+        boolean appeared = MainThread.waitFor(() -> core.components().get(KioskHost.COMPONENT) instanceof KioskHost, confirmMs);
+        return appeared ? how : how + "-unconfirmed";
+    }
+
+    /**
+     * The kiosk is this device's front: it starts the window itself (webview.launchOnBoot),
+     * or lockdown holds the device to it. Not the phone, and not a device whose window
+     * opens only for a cast. Lockdown released (a person using Settings) is not held.
+     */
+    /** Whether a lost kiosk window is watched at all: launchOnBoot, or lockdown in the build. */
+    static boolean couldBeKiosk(boolean launchOnBoot, boolean lockdownInBuild) {
+        return launchOnBoot || lockdownInBuild;
+    }
+
+    private boolean isKiosk() {
+        if ((Boolean) core.settings().get("webview.launchOnBoot")) return true;
+        LockdownControl lockdown = core.services().find(LockdownControl.class);
+        return lockdown != null && lockdown.locked();
     }
 
     /**
@@ -231,20 +308,71 @@ public final class WebViewHostCapability implements Capability {
             cm.registerDefaultNetworkCallback(network);
             connectivity = cm;
         }
+        final ScheduledExecutorService exec = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "kiosk-relaunch");
+            t.setDaemon(true);
+            return t;
+        });
+        relaunchExec = exec;
+        final KioskRelaunchWatchdog dog = new KioskRelaunchWatchdog(new KioskRelaunchWatchdog.Ops() {
+            @Override public boolean isKiosk() { return WebViewHostCapability.this.isKiosk(); }
+            @Override public boolean couldBeKiosk() {
+                return WebViewHostCapability.couldBeKiosk((Boolean) core.settings().get("webview.launchOnBoot"),
+                        core.services().find(LockdownControl.class) != null);
+            }
+            @Override public boolean closedOnPurpose() { return session.closedOnPurpose(); }
+            @Override public KioskRelaunchPolicy.Hold hold(long absentSinceMs) {
+                LockdownControl lockdown = core.services().find(LockdownControl.class);
+                ScreenControl screen = core.services().find(ScreenControl.class);
+                Context c = context;
+                Boolean on = screen != null ? Boolean.valueOf(screen.isOn()) : session.displayOn();
+                return KioskRelaunchPolicy.hold(lockdown == null ? null : lockdown.front(),
+                        c == null ? null : c.getPackageName(), session.lastLaunched(), session.lastLaunchAt(),
+                        session.lastResumedAt(), on, session.keyguardShowing(), absentSinceMs, System.currentTimeMillis());
+            }
+            @Override public void clearRestore() { session.clearRestore(); }
+            @Override public String restoreUrl() { return session.restoreUrl(); }
+            @Override public String relaunch(String url) { return relaunchKiosk(url, RELAUNCH_CONFIRM_MS); }
+            @Override public void log(String msg, String level, JSONObject data) {
+                try { core.shell().note("KIOSK", msg + " " + data); } catch (Throwable ignored) { }
+                dev.daylightstation.daylight.core.LogEvents.emit(msg, level, data);
+            }
+        }, (r, delayMs) -> {
+            try {
+                ScheduledFuture<?> f = exec.schedule(r, delayMs, TimeUnit.MILLISECONDS);
+                return () -> f.cancel(false);
+            } catch (RejectedExecutionException stopped) {
+                return () -> { };
+            }
+        }, System::currentTimeMillis);
+        relaunch = dog;
+        dog.start();
         // Hears the Activity that already exists (a payload swap leaves it up) and any later one.
         core.components().watch(KioskHost.COMPONENT, instance -> {
-            // A null instance means the Activity was destroyed; it already detached the session.
-            if (running && instance instanceof KioskHost) ((KioskHost) instance).attach(session);
+            if (!running) return;
+            if (instance instanceof KioskHost) {
+                ((KioskHost) instance).attach(session);
+                dog.onComponent(true);
+            } else {
+                // The Activity was destroyed; it already detached the session (or is about to).
+                dog.onComponent(false);
+            }
         });
-        if (!(core.components().get(KioskHost.COMPONENT) instanceof KioskHost)
-                && (Boolean) core.settings().get("webview.launchOnBoot")) {
-            session.bringToFront();
+        if (!(core.components().get(KioskHost.COMPONENT) instanceof KioskHost)) {
+            if ((Boolean) core.settings().get("webview.launchOnBoot")) session.bringToFront();
+            // No window at start either: the watchdog starts one if none appears in its grace.
+            dog.onComponent(false);
         }
     }
 
     /** May be called twice, and while start() is still running. Does not wait on the main thread. */
     @Override public void stop() {
         running = false;
+        KioskRelaunchWatchdog dog = relaunch;
+        if (dog != null) dog.stop();
+        ScheduledExecutorService exec = relaunchExec;
+        relaunchExec = null;
+        if (exec != null) exec.shutdownNow();
         try { if (core != null) core.events().unsubscribe(toPage); } catch (Throwable ignored) { }
         ConnectivityManager cm = connectivity;
         connectivity = null;
