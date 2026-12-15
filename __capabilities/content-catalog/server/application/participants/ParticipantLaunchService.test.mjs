@@ -187,3 +187,20 @@ describe('plain rows (Phase 9): one launch path for every row', () => {
   expect(warnings).toEqual([{event:'participant.launch.item_launched_failed',data:{provider:'agenda',code:'io'}}]);
  });
 });
+
+it('a participant launch tells its source ItemLaunched once, when it first comes back ready, and not on a reused result', async () => {
+ const {hashValue}=await import('./ParticipantSetupResolver.mjs');
+ const target={kind:'app',appId:'fake',participantConsumer:{id:'fake',version:1}};
+ const consumer={id:'fake',version:1,targets:[{action:'open',kind:'app',appId:'fake'}],describe:()=>({participantRequirement:'required',minParticipants:1,maxParticipants:5,selectorSupport:['all']}),prepareSetup:async()=>({schema:'participant-prepared-setup/v1',consumer:{id:'fake',version:1},setup:{schema:'fake/v1',data:{}},preview:{schema:'preview/v1',data:{}},artifacts:[],confirmation:'none'}),begin:async({snapshot})=>({schema:'participant-launch-result/v1',kind:'ready',launch_id:snapshot.launch_id,consumer:snapshot.consumer,snapshot_hash:snapshot.snapshot_hash,participant_context:snapshot.participant_context,output:{schema:'fake/v1',data:{}}})};
+ const registry=new ParticipantConsumerRegistry();registry.register({consumer});let saved;
+ const store={reserve:async(_,build)=>{if(saved?.result) return {kind:'reserved',reused:true,snapshot:saved.snapshot,executionKey:'key',result:saved.result};const value=await build([]);const base={...value.snapshot,launch_id:'one'};saved={snapshot:{...base,snapshot_hash:hashValue(base)},provenance:value.provenance};return {kind:'reserved',snapshot:saved.snapshot,executionKey:'key'};},complete:async({result})=>{saved.result=result;return result;},readRetained:async()=>({snapshot:saved.snapshot,receipt:{launch_id:'one',snapshot_hash:saved.snapshot.snapshot_hash,result:saved.result}})};
+ const launched=[];
+ const source={scope:{provider:'agenda',id:'p',revision:0},roster:[participant],selector:{schema:'participant-selector/v1',mode:'all'},target,action:'open',consumer:{id:'fake',version:1},settings:{}};
+ const provider={id:'agenda',authorizeAccess:async()=>({store,scope_key:'scope'}),resolve:async()=>source,itemLaunched:async(ref)=>{launched.push(ref);}};
+ const service=new ParticipantLaunchService({registry,providers:[provider],resolveDirectTarget:async()=>target,logger:{info(){}}});
+ const ref={schema:'participant-launch-ref/v1',provider:'agenda',ref:'opaque'};
+ expect((await service.begin({ref,action:'open',requestId:'r1',intent:'new',viewer:{}})).kind).toBe('ready');
+ expect((await service.begin({ref,action:'open',requestId:'r1',intent:'new',viewer:{}})).kind).toBe('ready');
+ await new Promise(resolve=>setTimeout(resolve,0));
+ expect(launched).toEqual(['opaque']);
+});

@@ -171,3 +171,14 @@ it('a launch reference names the occurrence, the item and the action; the menu c
   const rewritten = await projector.project({plan:{...plan,revision:8},viewer:{}});
   expect(rewritten.items[0].participantLaunches.open.ref).toBe(ref);
 });
+
+it('a row whose item type cannot be told (an ambiguous declaration) is left plain, with no launch reference', async () => {
+  const warned=[];
+  const plan = {schema:'agenda-plan/v2',household_id:'house',series_id:'series-a',plan_id:writtenPlanId('2026-11-15'),meeting_on:'2026-11-15',revision:1,title:'Week',list:{sections:[{items:[{uid:'a',title:'Game',open:{app:'game'}}]}]},activity_settings:{}};
+  const catalog={describe:()=>{throw Object.assign(Error('Ambiguous target capabilities'),{code:'invalid_participant_registration'});}};
+  const projector = new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec:new AgendaLaunchRefCodec(),resolveTarget:async ()=>({kind:'app',id:'game'}),catalog,logger:{warn:(event,data)=>warned.push([event,data])}});
+  const row=(await projector.project({plan,viewer:{}})).items[0];
+  expect(row.participantLaunches).toBeUndefined();
+  expect(row.actions.open).toBeDefined();
+  expect(warned.map(([event])=>event)).toEqual(['agenda.projection.target_unavailable']);
+});

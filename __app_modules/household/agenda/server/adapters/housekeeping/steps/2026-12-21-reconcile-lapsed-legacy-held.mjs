@@ -13,7 +13,11 @@
  * aggregate allows). A lapsed file is archived and verified before it is
  * rewritten, and keeps the instant it closed at; a missing one is created at
  * its closing time. A held, skipped or open date file is left as it is (an
- * open one is the closing job's). A second run writes nothing.
+ * open one is the closing job's), and a date the program skipped is not
+ * counted, as the planner never counts it. A held list that cannot be read is
+ * held with nothing shown, as the backfill and the planner read it (logged).
+ * A second run writes nothing. A step id runs once: running it again before the
+ * held read switch takes a new step id over this same code.
  */
 import { Occurrence } from '../../../domain/entities/Occurrence.mjs';
 import { LocalDate } from '../../../domain/value-objects/LocalDate.mjs';

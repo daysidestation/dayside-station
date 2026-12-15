@@ -170,7 +170,8 @@ export function MenuStack({ rootMenu, initialFocusUid, playerRef, MENU_TIMEOUT =
   const handleSelect = useCallback((selection, {passedThrough = false} = {}) => {
     if (!selection || selection.disabled) return;
     notifyNavigationIntent?.();
-    if (returnPolicy === 'return-to-selected' && selection.uid) {
+    // A passed-through row was selected (and its position kept) when it was first chosen.
+    if (!passedThrough && returnPolicy === 'return-to-selected' && selection.uid) {
       const menu = currentContent?.type === 'menu' ? currentContent.props.list : rootMenu;
       const index = menu?.items?.findIndex(item => item.uid === selection.uid) ?? -1;
       if (index >= 0) setSelectionAtDepth(depth, index, selection.uid);
@@ -350,7 +351,7 @@ export function MenuStack({ rootMenu, initialFocusUid, playerRef, MENU_TIMEOUT =
 
   switch (type) {
     case 'participant-launch':
-      return <ParticipantLaunchHost key={`${props.ref.ref}:${props.attempt || 0}`} refValue={props.ref} action={props.action} client={participantClient} onClose={pop} requireConfirmation={props.requireConfirmation} canLaunch={consumer => participantRegistry.supports(consumer)} resolvePreview={options => participantRegistry.resolvePreview?.(options)}
+      return <ParticipantLaunchHost key={`${props.ref.ref}:${props.attempt || 0}`} refValue={props.ref} action={props.action} client={participantClient} onClose={pop} requireConfirmation={props.requireConfirmation} autoRecover={!props.attempt} canLaunch={consumer => participantRegistry.supports(consumer)} resolvePreview={options => participantRegistry.resolvePreview?.(options)}
         onConflict={async () => {
           if (!refreshParticipant && !sourceController) { pop(); return; }
           const originatingContent = currentContent;

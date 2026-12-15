@@ -227,7 +227,7 @@ export async function createMeetingNightRig({
     repository, store: ledger, codec, directory, authorize, launchSource, onLaunched,
   });
   const projector = new AgendaMenuProjector({
-    listProjector: new ListMenuProjector(), codec, resolveTarget, logger,
+    listProjector: new ListMenuProjector(), codec, resolveTarget, catalog, logger,
   });
   const service = new ParticipantLaunchService({
     registry, providers: [provider], resolveDirectTarget: async ({ target: value }) => value, logger,

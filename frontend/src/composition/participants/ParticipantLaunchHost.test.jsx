@@ -229,3 +229,15 @@ it('a plain row refreshed after a conflict still goes straight through', async (
  await waitFor(()=>expect(passthrough).toHaveBeenCalledTimes(1));
  expect(screen.queryByRole('button',{name:'Start'})).toBeNull();
 });
+
+it('a stale menu refreshes itself once on a conflict, then asks', async () => {
+ const inspect=vi.fn().mockRejectedValue(Object.assign(new Error('This meeting is closed'),{code:'agenda_not_launchable'}));
+ const onConflict=vi.fn().mockResolvedValue();
+ const {unmount}=render(<ParticipantLaunchHost refValue={{schema:'participant-launch-ref/v1',provider:'agenda',ref:'x'}} action="play" client={{inspect,begin:vi.fn()}} autoRecover onConflict={onConflict} onClose={()=>{}}/>);
+ await waitFor(()=>expect(onConflict).toHaveBeenCalledTimes(1));
+ unmount();
+ // The refreshed host (autoRecover off) asks rather than refreshing again.
+ render(<ParticipantLaunchHost refValue={{schema:'participant-launch-ref/v1',provider:'agenda',ref:'y'}} action="play" client={{inspect,begin:vi.fn()}} onConflict={onConflict} onClose={()=>{}}/>);
+ expect(await screen.findByRole('button',{name:'Refresh'})).toBeTruthy();
+ expect(onConflict).toHaveBeenCalledTimes(1);
+});

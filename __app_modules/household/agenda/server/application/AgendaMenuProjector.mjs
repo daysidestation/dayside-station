@@ -39,9 +39,10 @@ function menuTitle({plan, label, preview}) {
  * surface's ordinary action, which the row keeps. No row carries people.
  */
 export class AgendaMenuProjector {
-  constructor({listProjector, codec, resolveTarget, logger = console}) {
-    if (!listProjector?.project || !codec?.encode || typeof resolveTarget !== 'function') throw new Error('Agenda projection dependencies required');
-    Object.assign(this, {listProjector, codec, resolveTarget, logger});
+  /** `catalog` (IItemTypeCatalog, optional): a target whose item type cannot be told is left plain. */
+  constructor({listProjector, codec, resolveTarget, catalog = null, logger = console}) {
+    if (!listProjector?.project || !codec?.encode || typeof resolveTarget !== 'function' || (catalog !== null && typeof catalog?.describe !== 'function')) throw new Error('Agenda projection dependencies required');
+    Object.assign(this, {listProjector, codec, resolveTarget, catalog, logger});
   }
 
   /**
@@ -61,8 +62,10 @@ export class AgendaMenuProjector {
         disable(row); continue;
       }
       try {
-        // The row's target must resolve to launch; which way it launches (plain or with people) is the launch's.
-        await this.resolveTarget({item,action,viewer});
+        // The row's target must resolve, and its item type be told (an ambiguous or stale declaration
+        // throws), for the row to launch; which way it launches (plain or with people) is the launch's.
+        const target = await this.resolveTarget({item,action,viewer});
+        this.catalog?.describe(target, action);
       } catch (error) {
         // The row still plays its ordinary action; nothing is seated on it.
         this.logger.warn?.('agenda.projection.target_unavailable', {itemUid:item.uid, planId:plan.plan_id, code:error.code || 'target_unavailable'});

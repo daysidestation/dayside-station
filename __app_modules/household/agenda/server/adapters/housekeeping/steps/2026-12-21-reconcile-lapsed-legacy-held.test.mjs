@@ -122,3 +122,12 @@ it('fails, writing nothing, when the history is malformed', async () => {
   expect(harness.read(file(DATES.lapsed))).toBe(lapsedBefore);
   expect(harness.exists(file(DATES.missing))).toBe(false);
 });
+
+it('a date skipped in the program is not reconciled, even when its file lapsed', async () => {
+  await seeded();
+  harness.write('series/series-a/program.yml', yaml.dump({ ...program, occurrences: { [DATES.lapsed]: { skipped: true } } }));
+  const before = harness.read(file(DATES.lapsed));
+  const result = await harness.run();
+  expect(result.rewritten).toEqual([]);
+  expect(harness.read(file(DATES.lapsed))).toBe(before);
+});

@@ -8,7 +8,7 @@ const noPreview = () => null;
 const conflictCodes = ['setup_conflict','revision_conflict','agenda_not_launchable','invalid_participant_launch_ref'];
 
 /** Presents server-owned summaries and choices without interpreting consumer setup. */
-export function ParticipantLaunchHost({ refValue, action, client = participantLaunchClient, onReady, onPassthrough, onClose, onConflict, requireConfirmation = false, canLaunch = allowConsumer, resolvePreview = noPreview, requestIdFactory = () => crypto.randomUUID() }) {
+export function ParticipantLaunchHost({ refValue, action, client = participantLaunchClient, onReady, onPassthrough, onClose, onConflict, requireConfirmation = false, autoRecover = false, canLaunch = allowConsumer, resolvePreview = noPreview, requestIdFactory = () => crypto.randomUUID() }) {
   const [state, setState] = useState({ phase: 'loading' });
   const id = useRef(null);
   const busy = useRef(null);
@@ -20,6 +20,9 @@ export function ParticipantLaunchHost({ refValue, action, client = participantLa
   const inspectedConsumer = useRef(null);
   const autoStart = useRef(false);
   const fellBack = useRef(false);
+  const plainRow = useRef(false);
+  const recovered = useRef(false);
+  const recoverRef = useRef(() => {});
   const execute = useCallback(async (operation, input) => {
     const requestGeneration = generation.current;
     if (busy.current === requestGeneration) return;
@@ -34,6 +37,7 @@ export function ParticipantLaunchHost({ refValue, action, client = participantLa
       if (operation === 'inspect') {
         // A plain row (passthrough, no item type) has no consumer to check: it goes straight to the surface.
         const plain = result.passthrough === true && result.consumer === null;
+        plainRow.current = plain;
         if (result.schema !== 'participant-launch-options/v1' || !result.ready || !['required','none'].includes(result.confirmation) || (!plain && !callbacks.current.canLaunch(result.consumer))) throw new Error('Launch unavailable');
         inspectedConsumer.current = result.consumer;
         setState({ phase: 'options', options: result });
@@ -55,11 +59,24 @@ export function ParticipantLaunchHost({ refValue, action, client = participantLa
         setState(s => ({...s, phase: 'auto', step: {op: 'new'}}));
         return;
       }
+      // A plain row the launch could not record still plays its own action: it never strands a hymn.
+      if (operation === 'begin' && plainRow.current && callbacks.current.onPassthrough) {
+        getLogger().warn('participant-launch.plain-fallback', {code: error.code || 'launch_error'});
+        callbacks.current.onPassthrough({schema:'participant-launch-result/v1', kind:'passthrough', action, target:null}, null);
+        return;
+      }
       const conflict=conflictCodes.includes(error.code);
       getLogger().warn('participant-launch.error',{operation,code:conflict ? error.code : 'launch_error'});
+      // A menu gone stale (rolled over, edited) refreshes itself once before asking anyone. A conflict
+      // after someone reviewed a setup still asks: what they confirmed has changed.
+      if (conflict && operation === 'inspect' && autoRecover && !recovered.current && callbacks.current.onConflict) {
+        recovered.current = true;
+        recoverRef.current();
+        return;
+      }
       setState({ phase: conflict ? 'conflict' : 'error', message: error.message });
     } finally { if (busy.current === requestGeneration) busy.current = null; }
-  }, [client]);
+  }, [client, action, autoRecover]);
   useEffect(() => { execute('inspect', { ref: refValue, action }); }, [refValue, action, execute]);
   const recover = async () => {
     setState({phase:'loading'});
@@ -68,6 +85,7 @@ export function ParticipantLaunchHost({ refValue, action, client = participantLa
       await callbacks.current.onConflict();
     } catch (error) { setState({phase:'conflict',message:error.message}); }
   };
+  recoverRef.current = recover;
   const options = state.options;
   const Preview = options?.consumer_summary != null ? resolvePreview(options) : null;
   const previewUnavailable = options?.consumer_summary != null && !Preview;
