@@ -46,6 +46,9 @@ const noSequences = {
 };
 
 /** The program model: one authored program per series, lists written per meeting date. */
+// What only a date has (Phase 8 cutover): its own items, hidden items, placements, title and start time.
+const DATE_OWN_COMMANDS = new Set(['addItem', 'removeItem', 'hide', 'place', 'setTitle', 'setDisplayStart']);
+
 function createProgramRuntime({
   pathForHousehold, peopleDirectory, sequenceSource, clock, logger, ownership, playability, scheduler,
   seriesRepository, occurrences, timezone, seriesModel = null, materializer = () => 'legacy', parametersOf = null,
@@ -144,6 +147,11 @@ export function createAgendaRuntime({
     materializer: () => agendaSettings.materializer(householdId),
     apply: applyCommands,
     undo: new Undo({series: seriesModel, occurrences, journal, serialization, applyCommands}),
+    // An undo is the series' only when its journal knows the op; the planner's own ops are the program's.
+    knowsOp: async (opId) => (await journal.find(opId)).length > 0,
+    // At the cutover the program still plans the series: only what a date alone has is changed
+    // through these commands (Phase 9 moves the rest).
+    accepts: (command) => DATE_OWN_COMMANDS.has(command?.type) && String(command?.aggregate ?? '').includes('/'),
   };
   const programRuntime = createProgramRuntime({
     pathForHousehold, peopleDirectory, sequenceSource, clock, logger, ownership, playability, scheduler,
