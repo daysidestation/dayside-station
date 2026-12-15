@@ -9,11 +9,19 @@ import ExposureTriggersTable from './ExposureTriggersTable.jsx';
 import PairingsSection from './PairingsSection.jsx';
 import PreviewSection from './PreviewSection.jsx';
 import { useExposureAutosave } from './useExposureAutosave.js';
-import { BRIDGE_API, CANDIDATE_PARTS, gateGroups, memberNames, triggerGroups } from './haBridgeModel.js';
+import {
+  BRIDGE_API, CANDIDATE_PARTS, gateGroups, memberNames, triggerGroups, uniqueIdOf,
+} from './haBridgeModel.js';
 import './HomeAssistantBridge.scss';
 
 const HOUSEHOLD_PATH = '/api/v1/admin/household';
 const STATUS_TEXT = { saving: 'Saving…', saved: 'Saved' };
+
+function connectionSummary(pairings, connected) {
+  if (!pairings?.length) return 'Not paired yet.';
+  const instances = pairings.length === 1 ? 'instance' : 'instances';
+  return `${connected} of ${pairings.length} paired ${instances} connected.`;
+}
 
 function SectionTitle({ title, note }) {
   return (
@@ -31,7 +39,8 @@ function CandidateNotice({ errors }) {
     <div key={part} className="ha-bridge__notice" role="note">
       <IconAlertTriangle size={14} aria-hidden="true" />
       <Text size="xs" c="inherit">
-        {CANDIDATE_PARTS[part] ?? part} could not be loaded ({code}). What is already shown to Home Assistant stays listed.
+        {CANDIDATE_PARTS[part] ?? part} could not be loaded ({code}).
+        {' '}What is already shown to Home Assistant stays listed.
       </Text>
     </div>
   ));
@@ -57,9 +66,19 @@ export default function HomeAssistantBridge() {
   const pairings = pairingsRead.data;
   const connected = (pairings ?? []).filter(pairing => pairing.connected).length;
 
+  // Learner names first: a default gate name is never built from an id.
+  const namesReady = Boolean(householdRead.data) || Boolean(householdRead.error);
+
+  /** A preview id's name as the page shows it now, else as loaded; null if neither knows it. */
   const nameOf = (uniqueId) => {
-    const all = [...(exposureRead.data?.gates ?? []), ...(exposureRead.data?.triggers ?? [])];
-    return all.find(entry => entry.uniqueId === uniqueId)?.name ?? uniqueId;
+    const current = [
+      ...(exposure?.gates ?? []).map(gate => [uniqueIdOf('gate', gate), gate.name]),
+      ...(exposure?.triggers ?? []).map(trigger => [uniqueIdOf('trigger', trigger), trigger.name]),
+    ];
+    const live = current.find(([id]) => id === uniqueId);
+    if (live) return live[1];
+    const loaded = [...(exposureRead.data?.gates ?? []), ...(exposureRead.data?.triggers ?? [])];
+    return loaded.find(entry => entry.uniqueId === uniqueId)?.name ?? null;
   };
 
   let body;
@@ -71,12 +90,16 @@ export default function HomeAssistantBridge() {
     body = (
       <>
         {candidatesRead.error && !candidates && (
-          <ErrorState error={candidatesRead.error} label="The gates and triggers to choose from" onRetry={candidatesRead.reload} />
+          <ErrorState
+            error={candidatesRead.error}
+            label="The gates and triggers to choose from"
+            onRetry={candidatesRead.reload}
+          />
         )}
         <CandidateNotice errors={candidates?.errors} />
         <section aria-label="State gates">
           <SectionTitle title="State gates" note="Read-only sensors: on when the gate is satisfied" />
-          <ExposureGatesTable groups={gates} change={change} />
+          <ExposureGatesTable groups={gates} change={change} ready={namesReady} />
         </section>
         <section aria-label="Triggers">
           <SectionTitle title="Triggers" />
@@ -100,9 +123,7 @@ export default function HomeAssistantBridge() {
         <div>
           <Text size="lg" fw={700}>Dayside Station in Home Assistant</Text>
           <Text size="xs" c="dimmed">
-            {pairings?.length
-              ? `${connected} of ${pairings.length} paired ${pairings.length === 1 ? 'instance' : 'instances'} connected. Changes save as you make them.`
-              : 'Not paired yet. Changes save as you make them.'}
+            {connectionSummary(pairings, connected)} Changes save as you make them.
           </Text>
         </div>
         <Text size="xs" c="dimmed" aria-live="polite">{STATUS_TEXT[status] ?? ''}</Text>

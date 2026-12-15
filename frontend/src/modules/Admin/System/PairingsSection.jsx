@@ -58,25 +58,40 @@ function PairingCode({ code, expiresAt, onExpired }) {
 }
 
 function PairingRow({ pairing, now, onRevoke }) {
+  const label = pairing.label || 'Home Assistant';
+  const menuTrigger = (
+    <ActionIcon variant="subtle" size="sm" color="gray" aria-label={`Actions for ${label}`}>
+      <IconDotsVertical size={14} />
+    </ActionIcon>
+  );
   return (
     <div className="ha-bridge__row">
       <div className="col-icon">
         <span className={`ha-bridge__dot${pairing.connected ? ' ha-bridge__dot--on' : ''}`} aria-hidden="true" />
       </div>
-      <div className="col-name"><Text size="sm" truncate>{pairing.label || 'Home Assistant'}</Text></div>
-      <div className="col-when"><Text size="xs" c="dimmed">{seenText(pairing, now)}</Text></div>
-      <div className="col-when"><Text size="xs" c="dimmed">Paired {DATE.format(pairing.createdAt)}</Text></div>
+      <div className="col-name">
+        <Text size="sm" truncate>{label}</Text>
+      </div>
+      <div className="col-when">
+        <Text size="xs" c="dimmed">{seenText(pairing, now)}</Text>
+      </div>
+      <div className="col-when">
+        <Text size="xs" c="dimmed">Paired {DATE.format(pairing.createdAt)}</Text>
+      </div>
       <div className="col-menu">
-        <ActionMenu position="bottom-end" trigger={(
-          <ActionIcon variant="subtle" size="sm" color="gray" aria-label={`Actions for ${pairing.label || 'Home Assistant'}`}>
-            <IconDotsVertical size={14} />
-          </ActionIcon>
-        )}>
-          <Menu.Item color="red" leftSection={<IconPlugConnectedX size={14} />} onClick={() => onRevoke(pairing)}>Revoke</Menu.Item>
+        <ActionMenu position="bottom-end" trigger={menuTrigger}>
+          <Menu.Item color="red" leftSection={<IconPlugConnectedX size={14} />} onClick={() => onRevoke(pairing)}>
+            Revoke
+          </Menu.Item>
         </ActionMenu>
       </div>
     </div>
   );
+}
+
+function revokeMessage(pairing) {
+  const label = pairing?.label || 'Home Assistant';
+  return `${label} is disconnected and its token stops working. Pair it again with a new code.`;
 }
 
 /** Home Assistant instances paired with this household, and pairing another. */
@@ -117,7 +132,13 @@ export default function PairingsSection({ pairings, reload }) {
       <div className="ha-bridge__section-title">
         <Text size="sm" fw={600}>Connections</Text>
         <div className="ha-bridge__group-actions">
-          <Button size="compact-xs" variant="light" leftSection={<IconKey size={14} />} loading={creating} onClick={createCode}>
+          <Button
+            size="compact-xs"
+            variant="light"
+            leftSection={<IconKey size={14} />}
+            loading={creating}
+            onClick={createCode}
+          >
             Create pairing code
           </Button>
         </div>
@@ -141,7 +162,7 @@ export default function PairingsSection({ pairings, reload }) {
         onConfirm={revoke}
         loading={busy}
         title="Revoke this Home Assistant?"
-        message={`${revoking?.label || 'Home Assistant'} is disconnected and its token stops working. Pair it again with a new code.`}
+        message={revokeMessage(revoking)}
         confirmLabel="Revoke"
       />
     </section>

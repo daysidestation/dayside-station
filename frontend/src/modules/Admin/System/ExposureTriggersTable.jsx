@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ActionIcon, Autocomplete, Button, Menu, Select, Switch, Text, TextInput } from '@mantine/core';
 import {
   IconBarcode, IconDotsVertical, IconMicrophone, IconNfc, IconPlus, IconToggleRight, IconTrash,
@@ -10,6 +10,8 @@ import { entityId, triggerKey } from './haBridgeModel.js';
 const TYPE_ICONS = { nfc: IconNfc, state: IconToggleRight, barcode: IconBarcode, voice: IconMicrophone };
 const TYPE_LABELS = { nfc: 'NFC tag', state: 'State', barcode: 'Barcode', voice: 'Voice' };
 const MANUAL_TYPES = ['barcode', 'voice', 'nfc', 'state'].map(value => ({ value, label: TYPE_LABELS[value] }));
+/** How long a row already listed stays marked after someone tries to add it again. */
+const FLASH_MS = 2000;
 
 function entityHint(entry, name) {
   const ids = [];
@@ -18,19 +20,54 @@ function entityHint(entry, name) {
   return ids.length ? ids.join('  ·  ') : null;
 }
 
-function TriggerRow({ row, onDirection, onRename, onRemove }) {
-  const on = Boolean(row.entry);
-  const name = row.entry?.name ?? row.defaultName;
-  const Icon = TYPE_ICONS[row.type] ?? IconNfc;
+function RowMenu({ row, onRemove }) {
+  const trigger = (
+    <ActionIcon variant="subtle" size="sm" color="gray" aria-label={`Actions for ${row.label}`}>
+      <IconDotsVertical size={14} />
+    </ActionIcon>
+  );
   return (
-    <div className={`ha-bridge__row${on ? '' : ' ha-bridge__row--off'}`} data-testid={`trigger-row-${row.key}`}>
-      <div className="col-icon" title={TYPE_LABELS[row.type] ?? row.type}><Icon size={16} aria-hidden="true" /></div>
+    <ActionMenu position="bottom-end" trigger={trigger}>
+      <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={() => onRemove(row)}>
+        Remove
+      </Menu.Item>
+    </ActionMenu>
+  );
+}
+
+function TriggerRow({ row, flash, onDirection, onRename, onRemove }) {
+  const ref = useRef(null);
+  const on = Boolean(row.entry);
+  const Icon = TYPE_ICONS[row.type] ?? IconNfc;
+  const typeLabel = TYPE_LABELS[row.type] ?? row.type;
+
+  useEffect(() => {
+    if (flash) ref.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  }, [flash]);
+
+  const classes = ['ha-bridge__row', !on && 'ha-bridge__row--off', flash && 'ha-bridge__row--flash'];
+  return (
+    <div
+      ref={ref}
+      className={classes.filter(Boolean).join(' ')}
+      data-testid={`trigger-row-${row.key}`}
+      data-flash={flash ? 'true' : undefined}
+    >
+      <div className="col-icon" title={typeLabel}>
+        <Icon size={16} aria-hidden="true" />
+      </div>
       <div className="col-subject ha-bridge__subject">
         <Text size="sm" truncate>{row.label}</Text>
-        {row.manual && <Text size="xs" c="dimmed" truncate>{TYPE_LABELS[row.type] ?? row.type}</Text>}
+        {row.manual && <Text size="xs" c="dimmed" truncate>{typeLabel}</Text>}
       </div>
       <div className="col-name">
-        <InlineName value={name} disabled={!on} hint={entityHint(row.entry, name)} onCommit={next => onRename(row, next)} />
+        {on && (
+          <InlineName
+            value={row.entry.name}
+            hint={entityHint(row.entry, row.entry.name)}
+            onCommit={next => onRename(row, next)}
+          />
+        )}
       </div>
       <div className="col-direction">
         <Switch
@@ -49,15 +86,7 @@ function TriggerRow({ row, onDirection, onRename, onRemove }) {
         />
       </div>
       <div className="col-menu">
-        {row.manual && (
-          <ActionMenu position="bottom-end" trigger={(
-            <ActionIcon variant="subtle" size="sm" color="gray" aria-label={`Actions for ${row.label}`}>
-              <IconDotsVertical size={14} />
-            </ActionIcon>
-          )}>
-            <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={() => onRemove(row)}>Remove</Menu.Item>
-          </ActionMenu>
-        )}
+        {row.manual && <RowMenu row={row} onRemove={onRemove} />}
       </div>
     </div>
   );
@@ -75,8 +104,24 @@ function AddTriggerRow({ locations, onAdd, onCancel }) {
   };
   return (
     <div className="ha-bridge__add-row">
-      <Select size="xs" w={120} aria-label="Trigger type" data={MANUAL_TYPES} value={type} onChange={next => setType(next ?? 'barcode')} allowDeselect={false} />
-      <Autocomplete size="xs" w={160} aria-label="Location" placeholder="Location" data={locations} value={location} onChange={setLocation} />
+      <Select
+        size="xs"
+        w={120}
+        aria-label="Trigger type"
+        data={MANUAL_TYPES}
+        value={type}
+        onChange={next => setType(next ?? 'barcode')}
+        allowDeselect={false}
+      />
+      <Autocomplete
+        size="xs"
+        w={160}
+        aria-label="Location"
+        placeholder="Location"
+        data={locations}
+        value={location}
+        onChange={setLocation}
+      />
       <TextInput
         size="xs"
         style={{ flex: 1 }}
@@ -94,16 +139,31 @@ function AddTriggerRow({ locations, onAdd, onCancel }) {
 
 /**
  * Triggers by location. "Press from HA" makes a button in Home Assistant;
- * "Event to HA" sends each firing to Home Assistant as an event.
+ * "Event to HA" sends each firing to Home Assistant as an event. A trigger
+ * that is off has no name yet: it gets its default when first turned on.
  */
 export default function ExposureTriggersTable({ groups, change }) {
   const [adding, setAdding] = useState(false);
+  const [flashKey, setFlashKey] = useState(null);
   const same = row => trigger => triggerKey(trigger) === row.key;
+
+  useEffect(() => {
+    if (!flashKey) return undefined;
+    const timer = setTimeout(() => setFlashKey(null), FLASH_MS);
+    return () => clearTimeout(timer);
+  }, [flashKey]);
 
   const onDirection = (row, direction, value) => change((current) => {
     const existing = current.triggers.find(same(row));
     if (!existing) {
-      const entry = { location: row.location, type: row.type, value: row.value, name: row.defaultName, inbound: false, outbound: false };
+      const entry = {
+        location: row.location,
+        type: row.type,
+        value: row.value,
+        name: row.defaultName,
+        inbound: false,
+        outbound: false,
+      };
       return { ...current, triggers: [...current.triggers, { ...entry, [direction]: value }] };
     }
     const next = { ...existing, [direction]: value };
@@ -119,13 +179,19 @@ export default function ExposureTriggersTable({ groups, change }) {
     ...current,
     triggers: current.triggers.map(trigger => (same(row)(trigger) ? { ...trigger, name } : trigger)),
   }));
-  const onRemove = row => change(current => ({ ...current, triggers: current.triggers.filter(trigger => !same(row)(trigger)) }));
+  const onRemove = row => change(current => ({
+    ...current,
+    triggers: current.triggers.filter(trigger => !same(row)(trigger)),
+  }));
   const onAdd = ({ type, location, value }) => {
-    change(current => ({
-      ...current,
-      triggers: [...current.triggers, { location, type, value, name: value, inbound: false, outbound: true }],
-    }));
+    const key = triggerKey({ location, type, value });
     setAdding(false);
+    if (groups.some(group => group.rows.some(row => row.key === key))) {
+      setFlashKey(key);
+      return;
+    }
+    const entry = { location, type, value, name: value, inbound: false, outbound: true };
+    change(current => ({ ...current, triggers: [...current.triggers, entry] }));
   };
 
   const locations = groups.map(group => group.location);
@@ -141,18 +207,35 @@ export default function ExposureTriggersTable({ groups, change }) {
       </div>
       {groups.map(group => (
         <React.Fragment key={group.location}>
-          <div className="ha-bridge__group"><Text size="sm" fw={600}>{group.label}</Text></div>
+          <div className="ha-bridge__group">
+            <Text size="sm" fw={600}>{group.label}</Text>
+          </div>
           {group.rows.map(row => (
-            <TriggerRow key={row.key} row={row} onDirection={onDirection} onRename={onRename} onRemove={onRemove} />
+            <TriggerRow
+              key={row.key}
+              row={row}
+              flash={row.key === flashKey}
+              onDirection={onDirection}
+              onRename={onRename}
+              onRemove={onRemove}
+            />
           ))}
         </React.Fragment>
       ))}
-      {!groups.length && !adding && <Text size="sm" c="dimmed" p={8}>No NFC tags or states are configured.</Text>}
+      {!groups.length && !adding && (
+        <Text size="sm" c="dimmed" p={8}>No NFC tags or states are configured.</Text>
+      )}
       {adding ? (
         <AddTriggerRow locations={locations} onAdd={onAdd} onCancel={() => setAdding(false)} />
       ) : (
         <div className="ha-bridge__add-row">
-          <Button size="compact-xs" variant="subtle" color="gray" leftSection={<IconPlus size={14} />} onClick={() => setAdding(true)}>
+          <Button
+            size="compact-xs"
+            variant="subtle"
+            color="gray"
+            leftSection={<IconPlus size={14} />}
+            onClick={() => setAdding(true)}
+          >
             Add a barcode or voice trigger
           </Button>
         </div>

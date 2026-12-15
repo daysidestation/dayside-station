@@ -64,6 +64,8 @@ const renderPage = () => render(
 
 const puts = () => api.mock.calls.filter(([path, , method]) => path === `${BASE}/exposure` && method === 'PUT');
 
+const expand = gate => fireEvent.click(screen.getByRole('button', { name: `Show subjects for ${gate}` }));
+
 async function settle() {
   await act(async () => { vi.advanceTimersByTime(SAVE_DELAY_MS + 50); });
   await act(async () => {});
@@ -87,16 +89,19 @@ describe('HomeAssistantBridge', () => {
   it('shows an empty preview and offers every candidate when nothing is exposed', () => {
     renderPage();
     expect(screen.getByText(/Home Assistant sees nothing yet/)).toBeInTheDocument();
+    expand('Homework done');
+    expand('Quiet hours');
     expect(screen.getByRole('switch', { name: 'Show Homework done for Avery' })).not.toBeChecked();
     expect(screen.getByRole('switch', { name: 'Show Homework done for Blake' })).not.toBeChecked();
     expect(screen.getByRole('switch', { name: 'Show Quiet hours for Household' })).not.toBeChecked();
-    expect(screen.getAllByText('Story time').length).toBeGreaterThan(0);
+    expect(screen.getByText('Story time')).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'Home Assistant can press Story time' })).not.toBeChecked();
     expect(screen.getByRole('switch', { name: 'Story time sends events to Home Assistant' })).not.toBeChecked();
   });
 
   it('shows learners by name with their photo, never their id', () => {
     renderPage();
+    expand('Homework done');
     expect(screen.getAllByText('Avery').length).toBeGreaterThan(0);
     expect(screen.queryByText('learner-a')).toBeNull();
     const photo = screen.getAllByRole('img', { name: 'Avery' })[0];
@@ -105,6 +110,7 @@ describe('HomeAssistantBridge', () => {
 
   it('persists a gate the moment it is turned on, with its subject and name', async () => {
     renderPage();
+    expand('Homework done');
     fireEvent.click(screen.getByRole('switch', { name: 'Show Homework done for Avery' }));
     expect(screen.getByRole('switch', { name: 'Show Homework done for Avery' })).toBeChecked();
     expect(puts()).toHaveLength(0);
@@ -125,6 +131,7 @@ describe('HomeAssistantBridge', () => {
       return body;
     });
     renderPage();
+    expand('Homework done');
     const toggle = screen.getByRole('switch', { name: 'Show Homework done for Avery' });
     fireEvent.click(toggle);
     await settle();
@@ -199,7 +206,7 @@ describe('HomeAssistantBridge', () => {
     serve({ [`${BASE}/candidates`]: { ...CANDIDATES, gates: [], errors: [{ part: 'gates', code: 'POLICY_UNAVAILABLE' }] } });
     renderPage();
     expect(screen.getByText(/State gates could not be loaded/)).toBeInTheDocument();
-    expect(screen.getAllByText('Story time').length).toBeGreaterThan(0);
+    expect(screen.getByText('Story time')).toBeInTheDocument();
   });
 
   it('keeps an exposed gate that is no longer in the policy, so it can be turned off', async () => {
@@ -231,5 +238,104 @@ describe('HomeAssistantBridge', () => {
     fireEvent.click(screen.getByRole('button', { name: /What Home Assistant sees/ }));
     expect(screen.getByText('button.dayside_station_story_time')).toBeInTheDocument();
     expect(screen.getByText(/not in the state gates policy/)).toBeInTheDocument();
+  });
+
+  it('names a skipped entry from the current exposure, never by its unique id', async () => {
+    serve({
+      [`${BASE}/exposure`]: {
+        gates: [{ id: 'old.gate', subject: { kind: 'household', id: 'house-a' }, name: 'Old gate', uniqueId: 'gate__old.gate__household__house-a' }],
+        triggers: [],
+      },
+      [`${BASE}/preview`]: {
+        device: { name: 'Dayside Station' },
+        entities: [],
+        skipped: [{ uniqueId: 'gate__old.gate__household__house-a', reason: 'GATE_NOT_IN_POLICY' }],
+      },
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: 'Rename Old gate' }));
+    const input = screen.getByRole('textbox', { name: 'Name in Home Assistant' });
+    fireEvent.change(input, { target: { value: 'Retired gate' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    const skipped = screen.getByTestId('preview-skipped-gate__old.gate__household__house-a');
+    expect(within(skipped).getByText('Retired gate')).toBeInTheDocument();
+    expect(within(skipped).queryByText('gate__old.gate__household__house-a')).toBeNull();
+  });
+
+  it('holds gate switches until learner names have loaded, so no default name is built from an id', () => {
+    serve({ [HOUSEHOLD]: undefined });
+    renderPage();
+    expand('Homework done');
+    for (const toggle of screen.getAllByRole('switch', { name: /^Show Homework done for/ })) expect(toggle).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Add Homework done for each learner' })).toBeDisabled();
+  });
+
+  it('folds a gate nobody uses to its header line, and keeps gates in use open', () => {
+    serve({ [`${BASE}/exposure`]: {
+      gates: [{ id: 'school.homework_done', subject: { kind: 'learner', id: 'learner-a' }, name: 'Avery homework done', uniqueId: 'gate__x' }],
+      triggers: [],
+    } });
+    renderPage();
+    expect(screen.getByRole('switch', { name: 'Show Homework done for Avery' })).toBeChecked();
+    expect(screen.queryByRole('switch', { name: 'Show Quiet hours for Household' })).toBeNull();
+    expect(screen.getByText('Quiet hours')).toBeInTheDocument();
+    expand('Quiet hours');
+    expect(screen.getByRole('switch', { name: 'Show Quiet hours for Household' })).not.toBeChecked();
+  });
+
+  it('leaves the name cell empty for a trigger that is off', () => {
+    renderPage();
+    const row = screen.getByTestId('trigger-row-den|nfc|04a1b2');
+    expect(within(row).getAllByText('Story time')).toHaveLength(1);
+  });
+
+  describe('typed triggers', () => {
+    const openAdd = () => fireEvent.click(screen.getByRole('button', { name: 'Add a barcode or voice trigger' }));
+    const fill = ({ type, location, value }) => {
+      if (type) {
+        fireEvent.click(screen.getByRole('textbox', { name: 'Trigger type' }));
+        fireEvent.click(screen.getByRole('option', { name: type }));
+      }
+      fireEvent.change(screen.getByRole('textbox', { name: 'Location' }), { target: { value: location } });
+      fireEvent.change(screen.getByRole('textbox', { name: 'Value' }), { target: { value } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    };
+
+    it('adds a typed trigger that sends events and cannot be pressed until asked', async () => {
+      renderPage();
+      openAdd();
+      fill({ type: 'Voice', location: 'kitchen', value: 'play jazz' });
+      await settle();
+      expect(puts()[0][1].triggers).toEqual([
+        { location: 'kitchen', type: 'voice', value: 'play jazz', name: 'play jazz', inbound: false, outbound: true },
+      ]);
+      expect(screen.getByRole('switch', { name: 'Home Assistant can press play jazz' })).not.toBeChecked();
+      expect(screen.getByRole('switch', { name: 'play jazz sends events to Home Assistant' })).toBeChecked();
+    });
+
+    it('removes a typed trigger from its row menu', async () => {
+      serve({ [`${BASE}/exposure`]: {
+        gates: [],
+        triggers: [{ location: 'kitchen', type: 'barcode', value: '0123', name: 'Cereal', inbound: false, outbound: true, uniqueId: 'trigger__k' }],
+      } });
+      renderPage();
+      fireEvent.click(screen.getByRole('button', { name: 'Actions for Cereal' }));
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove' }));
+      await settle();
+      expect(puts()[0][1].triggers).toEqual([]);
+    });
+
+    it('points at a trigger already listed instead of adding it twice', async () => {
+      serve({ [`${BASE}/exposure`]: {
+        gates: [],
+        triggers: [{ location: 'kitchen', type: 'barcode', value: '0123', name: 'Cereal', inbound: false, outbound: true, uniqueId: 'trigger__k' }],
+      } });
+      renderPage();
+      openAdd();
+      fill({ location: 'kitchen', value: '0123' });
+      await settle();
+      expect(puts()).toHaveLength(0);
+      expect(screen.getByTestId('trigger-row-kitchen|barcode|0123')).toHaveAttribute('data-flash', 'true');
+    });
   });
 });

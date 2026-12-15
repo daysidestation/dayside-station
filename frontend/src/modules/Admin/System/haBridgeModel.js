@@ -67,6 +67,17 @@ export function canonicalValue(type, value) {
 
 export const triggerKey = t => `${t.location}|${t.type}|${canonicalValue(t.type, t.value)}`;
 
+/**
+ * The unique id the server derives for an exposed entry (Exposure.mjs:
+ * kind and parts joined by `__`), so a preview row can be named from what
+ * is on screen now. Voice values are compared as typed; the server's
+ * keyword form may differ, and such a row falls back to the loaded name.
+ */
+export function uniqueIdOf(kind, entry) {
+  if (kind === 'gate') return ['gate', entry.id, entry.subject.kind, entry.subject.id].join('__');
+  return ['trigger', entry.location, entry.type, canonicalValue(entry.type, entry.value)].join('__');
+}
+
 /** The exposure as PUT takes it: no derived ids. */
 export function exposureBody(exposure) {
   return {

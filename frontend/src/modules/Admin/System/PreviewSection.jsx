@@ -10,6 +10,43 @@ function summary(entities, skipped) {
   return parts.join(' · ');
 }
 
+function EntityRow({ entity }) {
+  return (
+    <div className="ha-bridge__row" title={entity.uniqueId}>
+      <div className="col-kind">
+        <Text size="xs" c="dimmed">{PLATFORM_LABELS[entity.platform] ?? entity.platform}</Text>
+      </div>
+      <div className="col-subject">
+        <Text size="sm" truncate>{entity.name}</Text>
+      </div>
+      <div className="col-name">
+        <Text size="xs" c="dimmed" ff="monospace" truncate>{entityId(entity.platform, entity.name)}</Text>
+      </div>
+    </div>
+  );
+}
+
+/** A skipped entry, named from what is on the page now; its id only on hover. */
+function SkippedRow({ skip, name }) {
+  return (
+    <div
+      className="ha-bridge__row ha-bridge__row--off"
+      title={skip.uniqueId}
+      data-testid={`preview-skipped-${skip.uniqueId}`}
+    >
+      <div className="col-kind">
+        <Text size="xs" c="dimmed">Skipped</Text>
+      </div>
+      <div className="col-subject">
+        <Text size="sm" truncate>{name ?? 'An entry no longer listed'}</Text>
+      </div>
+      <div className="col-name">
+        <Text size="xs" c="yellow" truncate>{SKIP_REASONS[skip.reason] ?? skip.reason}</Text>
+      </div>
+    </div>
+  );
+}
+
 /** The manifest Home Assistant would read now: secondary, so folded away. */
 export default function PreviewSection({ preview, nameOf }) {
   const [open, setOpen] = useState(false);
@@ -18,7 +55,11 @@ export default function PreviewSection({ preview, nameOf }) {
   const Chevron = open ? IconChevronDown : IconChevronRight;
   return (
     <section aria-label="What Home Assistant sees">
-      <UnstyledButton className="ha-bridge__disclosure" aria-expanded={open} onClick={() => setOpen(value => !value)}>
+      <UnstyledButton
+        className="ha-bridge__section-title ha-bridge__disclosure"
+        aria-expanded={open}
+        onClick={() => setOpen(value => !value)}
+      >
         <Chevron size={14} aria-hidden="true" />
         <Text size="sm" fw={600}>What Home Assistant sees</Text>
         <Text size="xs" c="dimmed">{summary(entities, skipped)}</Text>
@@ -29,22 +70,10 @@ export default function PreviewSection({ preview, nameOf }) {
       <Collapse in={open}>
         <div className="ha-bridge__table">
           {entities.map(entity => (
-            <div key={`${entity.platform}:${entity.uniqueId}`} className="ha-bridge__row" title={entity.uniqueId}>
-              <div className="col-direction" style={{ justifyContent: 'flex-start' }}>
-                <Text size="xs" c="dimmed">{PLATFORM_LABELS[entity.platform] ?? entity.platform}</Text>
-              </div>
-              <div className="col-subject"><Text size="sm" truncate>{entity.name}</Text></div>
-              <div className="col-name"><Text size="xs" c="dimmed" ff="monospace" truncate>{entityId(entity.platform, entity.name)}</Text></div>
-            </div>
+            <EntityRow key={`${entity.platform}:${entity.uniqueId}`} entity={entity} />
           ))}
           {skipped.map(skip => (
-            <div key={`skip:${skip.uniqueId}`} className="ha-bridge__row ha-bridge__row--off" title={skip.uniqueId}>
-              <div className="col-direction" style={{ justifyContent: 'flex-start' }}>
-                <Text size="xs" c="dimmed">Skipped</Text>
-              </div>
-              <div className="col-subject"><Text size="sm" truncate>{nameOf(skip.uniqueId)}</Text></div>
-              <div className="col-name"><Text size="xs" c="yellow" truncate>{SKIP_REASONS[skip.reason] ?? skip.reason}</Text></div>
-            </div>
+            <SkippedRow key={`skip:${skip.uniqueId}`} skip={skip} name={nameOf(skip.uniqueId)} />
           ))}
         </div>
       </Collapse>

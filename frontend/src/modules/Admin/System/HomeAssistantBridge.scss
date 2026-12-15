@@ -69,6 +69,13 @@
       border-left-color: var(--ds-accent);
     }
 
+    &--flash {
+      border-left-color: var(--ds-accent);
+      background: var(--ds-surface-alt);
+      outline: 1px solid var(--ds-accent);
+      outline-offset: -1px;
+    }
+
     &--off .ha-bridge__subject,
     &--off .ha-bridge__name { opacity: 0.55; }
   }
@@ -79,12 +86,14 @@
   .col-subject { width: 200px; flex: 0 0 200px; min-width: 0; }
   .col-name { flex: 1 1 auto; min-width: 0; }
   .col-direction { width: 96px; flex: 0 0 96px; display: flex; justify-content: center; }
+  .col-kind { width: 96px; flex: 0 0 96px; }
   .col-when { width: 136px; flex: 0 0 136px; }
   .col-menu { width: 32px; flex: 0 0 32px; display: flex; justify-content: center; }
 
   // Cells centre their one line; a truncated child may shrink.
   .col-subject,
   .col-name,
+  .col-kind,
   .col-when {
     display: flex;
     align-items: center;
@@ -148,13 +157,13 @@
     &--on { background: var(--ds-success); }
   }
 
+  // The preview heading reads as a section title, open or closed: no fill.
   &__disclosure {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 4px 8px;
-    border-radius: var(--mantine-radius-sm);
+    width: 100%;
+    cursor: pointer;
+    background: transparent;
 
-    &:hover { background: var(--mantine-color-default-hover); }
+    &:focus-visible { outline: 2px solid var(--ds-accent); outline-offset: 2px; }
   }
 }
+
