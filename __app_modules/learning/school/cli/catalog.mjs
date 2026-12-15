@@ -48,6 +48,7 @@ import { parseArgv } from "../../../../tools/cli/_argv.mjs";
 import { getConfigService } from "../../../../tools/cli/_bootstrap.mjs";
 import { YamlCurriculumDatastore } from "../server/adapters/persistence/YamlCurriculumDatastore.mjs";
 import { YamlSchoolDatastore } from "../server/adapters/persistence/YamlSchoolDatastore.mjs";
+import { checkCourseBanks } from './courseBanks.mjs';
 import { ValidateCatalog } from "../server/application/usecases/ValidateCatalog.mjs";
 
 /**
@@ -76,6 +77,11 @@ const HELP = `school-catalog — validate the published curriculum catalog
 
 Usage:
   school.mjs catalog validate [--data-dir <path>] [--render-probe]
+  school.mjs catalog banks <subject/course> [--data-dir <path>]
+
+validate resolves courses, lessons, documents and manifests, and the bank each
+lesson names. banks opens one course's question banks and checks every
+question, which validate does not.
 
 Flags:
   --data-dir <path>  data directory to validate (default: $DAYSIDE_BASE_PATH/data)
@@ -201,12 +207,35 @@ async function cmdValidate({ dataDirFlag, renderProbe }) {
   return result.ok ? EXIT_OK : EXIT_FAIL;
 }
 
+function cmdBanks({ target, dataDirFlag }) {
+  const [subject, course, extra] = String(target || '').split('/');
+  if (!subject || !course || extra !== undefined) {
+    process.stderr.write('Usage: school.mjs catalog banks <subject/course> [--data-dir <path>]\n');
+    return EXIT_USAGE;
+  }
+  if (dataDirFlag === true) {
+    process.stderr.write('ERROR: --data-dir needs a path\n');
+    return EXIT_USAGE;
+  }
+  const dataDir = dataDirFlag ? path.resolve(dataDirFlag)
+    : process.env.DAYSIDE_BASE_PATH ? path.join(process.env.DAYSIDE_BASE_PATH, 'data') : path.join(process.cwd(), 'data');
+  const result = checkCourseBanks(path.join(dataDir, 'content', 'school', subject, course), { subject, course });
+  process.stdout.write(`${subject}/${course}: ${result.banks} bank(s)${result.invalid ? ` (${result.invalid} invalid, their questions not counted)` : ''}, ${result.questions} question(s)\n`);
+  if (result.errors.length) {
+    process.stdout.write(`${result.errors.map((e) => `  - ${e}`).join('\n')}\n\nFAILED\n`);
+    return EXIT_FAIL;
+  }
+  process.stdout.write('OK\n');
+  return EXIT_OK;
+}
+
 export async function main(argv = process.argv.slice(2)) {
-  const { subcommand, flags, help } = parseArgv(argv);
+  const { subcommand, positional, flags, help } = parseArgv(argv);
   if (help || !subcommand) {
     process.stdout.write(HELP);
     return help ? EXIT_OK : EXIT_USAGE;
   }
+  if (subcommand === 'banks') return cmdBanks({ target: positional[0], dataDirFlag: flags['data-dir'] });
   if (subcommand !== 'validate') {
     process.stderr.write(`Unknown command: ${subcommand}\n\n`);
     process.stdout.write(HELP);

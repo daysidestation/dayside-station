@@ -261,6 +261,15 @@ know which one your content belongs to (admin advocacy #17):
 `school:certify` does NOT cover the lifecycle curriculum; run the
 school-catalog CLI before mounting new works.
 
+`catalog validate` resolves each lesson's bank but does not open its
+questions. `node tools/cli/school.mjs catalog banks <subject/course>` runs
+every bank in one course through `validateQuestionBank` and checks the
+compact-lesson seams (`lesson.bank` equals the bank id, `subject` is the
+shelf and one of the nine, `courseId` is the folder, `reviewState` is set).
+The `course-authoring` agent skill (`.agents/skills/course-authoring`, linked
+from `.claude/skills`) runs both, plus `decoys audit`, before a course is
+promoted.
+
 ## Related
 
 - Banks bind to a unit by carrying `unit:` (a unitId, or `plex:<ratingKey>` for
