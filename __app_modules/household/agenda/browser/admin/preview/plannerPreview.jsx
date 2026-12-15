@@ -23,6 +23,7 @@ import AgendaTable from '../AgendaTable.jsx';
 import { createFakeServer } from '../journeys/fakeServer.js';
 import { WEEKDAYS } from '../../../portable/occurrences.mjs';
 import { ListDraftEditor } from '../../../../../../__capabilities/content-catalog/browser/list-editor.jsx';
+import { createParameterEditorRegistry } from '../../../../../../frontend/src/composition/participants/ParameterEditor.js';
 
 /* ---------- invented content ---------- */
 
@@ -253,14 +254,13 @@ function GamePanel({ participants }) {
   return <div>Playing: {participants.map((person) => person.display.name).join(', ')}</div>;
 }
 
-const EDITORS = {
-  games: {
-    consumer: GAME_CONSUMER,
-    Panel: GamePanel,
-    defaultSettings: () => ({}),
-    remapParticipantKeys: ({ settings }) => settings,
-  },
-};
+const EDITORS = createParameterEditorRegistry([{
+  itemType: GAME_CONSUMER,
+  Panel: GamePanel,
+  defaultSettings: () => ({}),
+  remapParticipantKeys: ({ settings }) => settings,
+  parametersOf: () => ({ item: {}, perParticipant: {} }),
+}]);
 
 /* ---------- a plain list in the same table ---------- */
 

@@ -1,5 +1,6 @@
 import { isParticipantCharades } from '../../../portable/participantEligibility.mjs';
 import { remapParticipantKeys } from '../../../portable/participantSettings.mjs';
+import { PARAMETER_SCHEMA_VERSION, parameterSchema, migrateParameters } from '../../../portable/parameters.mjs';
 import { validateParticipantContext } from '../../../../../../__capabilities/household-identity/portable/participants.mjs';
 import { createCharadesChallengeOrder } from '../../../../../../__capabilities/gaming/portable/rulesets/activity-party/index.mjs';
 
@@ -10,28 +11,8 @@ const clone = value => structuredClone(value);
 function fail(code,message) { throw Object.assign(new Error(message),{code}); }
 function validTarget(target) { if (!target || !validId(target.definitionId) || target.surfaceId !== 'party-games') fail('invalid_target','Invalid Party Games target'); }
 function host(viewer) { if (viewer?.role !== 'host') fail('authorization_denied','Host authority is required'); }
-/** The per-person and item parameters a launch carries; nothing else in them is read. */
-export const PARAMETER_SCHEMA_VERSION = 1;
-export const parameterSchema = Object.freeze({
- item: {autostart: {type: 'boolean', default: true}, default_clue_mode: {type: 'enum', values: modes, default: 'text'}},
- // No default of its own: a person with no mode plays the item's default_clue_mode.
- perParticipant: {clue_mode: {type: 'enum', values: modes}},
-});
+export { PARAMETER_SCHEMA_VERSION, parameterSchema, migrateParameters } from '../../../portable/parameters.mjs';
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-/**
- * Parameters stored before this item type had a schema version (version 0) are the
- * old settings document: `autostart` and `charades.clue_modes` keyed by participant.
- * The caller has already re-keyed them by participant reference.
- */
-export function migrateParameters(parameters, from) {
- if (from !== 0) fail('invalid_session_setup', `Cannot migrate parameters from version ${from}`);
- const legacy = isRecord(parameters?.item) ? parameters.item : {};
- const item = typeof legacy.autostart === 'boolean' ? {autostart: legacy.autostart} : {};
- if (modes.includes(legacy.charades?.default_clue_mode)) item.default_clue_mode = legacy.charades.default_clue_mode;
- const modesByKey = isRecord(legacy.charades?.clue_modes) ? legacy.charades.clue_modes : {};
- const perParticipant = Object.fromEntries(Object.entries(modesByKey).map(([key, mode]) => [key, {clue_mode: mode}]));
- return {itemType: ref.id, schemaVersion: PARAMETER_SCHEMA_VERSION, item, perParticipant};
-}
 function parametersValue(parameters) {
  const valid = isRecord(parameters) && parameters.schemaVersion === PARAMETER_SCHEMA_VERSION
   && isRecord(parameters.item) && isRecord(parameters.perParticipant)

@@ -50,3 +50,22 @@ export function preservesScreenPath(subPath, routes = {}) {
   const configured = routes?.[subPath]?.persistPath;
   return typeof configured === 'boolean' ? configured : LEGACY_PERSISTENT_PATHS.has(subPath);
 }
+
+/**
+ * Where an app opened from a screen route returns to: the nearest enclosing
+ * route that does not itself open an app (`a/b/app` → `a/b`), else the screen
+ * root. The host supplies it to the app, so no app knows a screen's routes.
+ */
+export function appRouteReturnPath(pathname, hasApp, routes = {}) {
+  const match = String(pathname || '').match(/^(\/screens?\/[^/]+)\/(.+)$/);
+  if (!match) return null;
+  const [, base, suffix] = match;
+  const segments = suffix.split('/').filter(Boolean);
+  if (!routes?.[segments.join('/')]?.app) return base;
+  for (let length = segments.length - 1; length > 0; length -= 1) {
+    const prefix = segments.slice(0, length).join('/');
+    const route = routes?.[prefix];
+    if (!(route?.app && hasApp(route.app)) && !(length === 1 && hasApp(prefix))) return `${base}/${prefix}`;
+  }
+  return base;
+}

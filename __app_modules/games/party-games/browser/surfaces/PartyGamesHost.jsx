@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useWebSocketStatus, useWebSocketSubscription } from '@/hooks/useWebSocket.js';
 import { fetchSession, sendRuleCommand } from "../../../../../__capabilities/gaming/browser/platform/api/sessionClient.js";
-import { printHostPacket, restartJeopardySession } from "../app/sessionClient.js";
+import { printHostPacket, restartSession } from "../app/sessionClient.js";
 import { sendJeopardyCommand } from "../experiences/jeopardy/jeopardyClient.js";
 import { HostButton } from "./hostPresenterRegistry.jsx";
 import { PARTY_GAMES_HOST_REGISTRY } from "./hostPresenterRegistry.js";
@@ -88,7 +88,7 @@ export default function PartyGamesHost() {
     const token = identity.current;
     inFlight.current = true; setPending(true);
     try {
-      const replacement = await restartJeopardySession(sessionId);
+      const replacement = await restartSession(sessionId);
       if (identity.current !== token) return;
       logger.info('party-games.host.restarted', { sessionId, replacementSessionId: replacement.header.session_id });
       follows(sessionId, replacement.header.session_id);

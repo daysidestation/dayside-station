@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Avatar, Button, Checkbox, CloseButton, Group, Modal, NativeSelect, Select, Stack, Text, TextInput } from '@mantine/core';
+import { Avatar, Button, CloseButton, Group, Modal, NativeSelect, Select, Stack, Text, TextInput } from '@mantine/core';
 import { DaylightMediaPath } from '../../../../../frontend/src/lib/api.mjs';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
 import usePeopleDirectory from './usePeopleDirectory.js';
@@ -58,7 +58,11 @@ function NewGuestModal({ opened, onClose, onCreate }) {
   </Modal>;
 }
 
-/** Modal body editing a Charades list item's params: {autostart, participants, clue_modes}. */
+/**
+ * Modal body editing a Charades list item's params: the people whose clue modes
+ * are preset in the game's lobby ({participants, clue_modes}). The game always
+ * opens its lobby; players are picked there.
+ */
 export default function CharadesItemParams({ value, onChange }) {
   const logger = useMemo(() => getLogger().child({ component: 'charades-item-params' }), []);
   const { people, loading, error, createGuest } = usePeopleDirectory();
@@ -159,8 +163,6 @@ export default function CharadesItemParams({ value, onChange }) {
         </Group>)}
       </div>
     </Stack>}
-    <Checkbox size="xs" label="Start automatically" checked={params.autostart === true}
-      onChange={e => onChange(emit(params, { autostart: e.currentTarget.checked }))} />
     <NewGuestModal opened={guestOpen} onClose={() => setGuestOpen(false)} onCreate={createAndSelect} />
   </Stack>;
 }

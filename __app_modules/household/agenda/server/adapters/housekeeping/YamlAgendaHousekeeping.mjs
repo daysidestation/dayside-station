@@ -44,6 +44,45 @@ const STEP_ID = /^\d{4}-\d\d-\d\d-[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const DEFINITION_FOLDER = 'gaming/games';
 const DEFINITION_FILE = 'rules.yml';
 const DEFINITION_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9_:.-]{0,127}$/;
+
+/**
+ * `text` with the whole lines of each removed block-map pair cut out, so every
+ * other byte (indentation, aligned comments) is kept; or null when that cannot be
+ * done safely (a flow map, a pair sharing a line), in which case the caller writes
+ * the edited document. The cut text must parse to exactly the edited document.
+ */
+function spliced(text, removedPaths, edited) {
+  const original = YAML.parseDocument(text, { uniqueKeys: true });
+  const cuts = [];
+  for (const keys of removedPaths) {
+    const parent = keys.length > 1 ? original.getIn(keys.slice(0, -1), true) : original.contents;
+    if (!YAML.isMap(parent) || parent.flow) return null;
+    const pair = parent.items.find((item) => YAML.isScalar(item.key) && item.key.value === keys.at(-1));
+    const start = pair?.key?.range?.[0];
+    const end = (pair?.value ?? pair?.key)?.range?.[2];
+    if (!Number.isInteger(start) || !Number.isInteger(end)) return null;
+    const lineStart = text.lastIndexOf('\n', start - 1) + 1;
+    if (text.slice(lineStart, start).trim()) return null;
+    const newline = text.indexOf('\n', Math.max(end - 1, start));
+    cuts.push([lineStart, newline < 0 ? text.length : newline + 1]);
+  }
+  // A map emptied by its removals is cut whole, and its keys' own cuts sit inside
+  // that range: merge overlapping ranges so no byte is cut twice.
+  cuts.sort((a, b) => a[0] - b[0]);
+  const merged = [];
+  for (const [from, to] of cuts) {
+    const last = merged.at(-1);
+    if (last && from < last[1]) last[1] = Math.max(last[1], to);
+    else merged.push([from, to]);
+  }
+  let out = text;
+  for (const [from, to] of merged.reverse()) out = out.slice(0, from) + out.slice(to);
+  try {
+    return JSON.stringify(YAML.parse(out)) === JSON.stringify(edited.toJS()) ? out : null;
+  } catch {
+    return null;
+  }
+}
 const LIST_FILE = '.yml';
 
 const failure = (code, message, extra = {}) => Object.assign(new Error(message), { code, ...extra });
@@ -527,6 +566,38 @@ export class YamlAgendaHousekeeping {
         if (JSON.stringify(next) === JSON.stringify(document)) return null;
         archiveAt(full, rel, rel, { rewrite: true });
         writeFileAtomic(full, YAML.stringify(next), { preserveMode: true });
+        result.rewritten.push(rel);
+        log('rewrite', rel, Buffer.byteLength(text));
+        return { rewritten: rel };
+      },
+      /**
+       * Remove the key paths (`[['a', 'b'], …]`) that the file has, keeping every
+       * comment and the rest of its text (a YAML document edit, not a re-dump). A
+       * map left empty by a removal goes too. Archived first; null (nothing written)
+       * when the file has none of the paths. A malformed file throws, untouched.
+       */
+      removeYamlPaths: (rel, paths) => {
+        const full = resolve(rel);
+        const text = readTextFromPath(full);
+        parse(rel, text);
+        const document = YAML.parseDocument(text, { uniqueKeys: true });
+        if (document.errors.length) throw failure('invalid_document', 'Malformed YAML', { field: rel });
+        const removedPairs = [];
+        for (const keys of paths) {
+          if (!Array.isArray(keys) || !keys.length || !document.hasIn(keys)) continue;
+          let target = keys;
+          document.deleteIn(keys);
+          for (let depth = keys.length - 1; depth > 0; depth -= 1) {
+            const parent = document.getIn(keys.slice(0, depth), true);
+            if (!YAML.isMap(parent) || parent.items.length) break;
+            document.deleteIn(keys.slice(0, depth));
+            target = keys.slice(0, depth);
+          }
+          removedPairs.push(target);
+        }
+        if (!removedPairs.length) return null;
+        archiveAt(full, rel, rel, { rewrite: true });
+        writeFileAtomic(full, spliced(text, removedPairs, document) ?? document.toString(), { preserveMode: true });
         result.rewritten.push(rel);
         log('rewrite', rel, Buffer.byteLength(text));
         return { rewritten: rel };

@@ -7,7 +7,7 @@ import PartyGamesHost from './PartyGamesHost.jsx';
 import { JeopardyHost } from './hostPresenterRegistry.jsx';
 import { fetchSession } from '../../../../../__capabilities/gaming/browser/platform/api/sessionClient.js';
 import { sendJeopardyCommand } from '../experiences/jeopardy/jeopardyClient.js';
-import { restartJeopardySession } from '../app/sessionClient.js';
+import { restartSession } from '../app/sessionClient.js';
 vi.mock('@/hooks/useWebSocket.js', () => ({
   useWebSocketSubscription: (_, fn) => { socket.handler = fn; },
   useWebSocketStatus: () => ({ connected: socket.connected })
@@ -21,7 +21,7 @@ vi.mock('../experiences/jeopardy/jeopardyClient.js', () => ({
 }));
 vi.mock('../app/sessionClient.js', () => ({
   printHostPacket: vi.fn(),
-  restartJeopardySession: vi.fn()
+  restartSession: vi.fn()
 }));
 const socket = vi.hoisted(() => ({ handler: null, connected: true }));
 const clue = {
@@ -112,7 +112,7 @@ it('failed_command_can_refresh_without_replaying', async () => {
   await waitFor(() => expect(sendJeopardyCommand).toHaveBeenCalledTimes(2));
 });
 it('restart confirms, cancels and follows the fresh session route', async () => {
-  restartJeopardySession.mockResolvedValue({
+  restartSession.mockResolvedValue({
     ...session(),
     header: {
       ...session().header,
@@ -127,7 +127,7 @@ it('restart confirms, cancels and follows the fresh session route', async () => 
   fireEvent.click(screen.getByRole('button', {
     name: 'Cancel'
   }));
-  expect(restartJeopardySession).not.toHaveBeenCalled();
+  expect(restartSession).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', {
     name: 'Restart game'
   }));
@@ -135,7 +135,7 @@ it('restart confirms, cancels and follows the fresh session route', async () => 
     name: 'Confirm restart'
   }));
   await waitFor(() => expect(fetchSession).toHaveBeenCalledWith('game:new'));
-  expect(restartJeopardySession).toHaveBeenCalledTimes(1);
+  expect(restartSession).toHaveBeenCalledTimes(1);
 });
 it('host_shows_scripture_and_final_prompt only in allowed phases', () => {
   for (const phase of ['clue', 'final-category', 'final-wager', 'final-clue', 'final-judging']) {
@@ -261,7 +261,7 @@ it.each(['round-intro', 'board', 'clue', 'judging', 'wager', 'final-category', '
 });
 it('rapid restart confirmation sends once and does not replay on Retry', async () => {
   let rejectRestart;
-  restartJeopardySession.mockImplementation(() => new Promise((_resolve, reject) => {
+  restartSession.mockImplementation(() => new Promise((_resolve, reject) => {
     rejectRestart = reject;
   }));
   mount();
@@ -275,13 +275,13 @@ it('rapid restart confirmation sends once and does not replay on Retry', async (
     confirm.click();
     confirm.click();
   });
-  expect(restartJeopardySession).toHaveBeenCalledTimes(1);
+  expect(restartSession).toHaveBeenCalledTimes(1);
   await act(async () => rejectRestart(new Error('restart offline')));
   fireEvent.click(await screen.findByRole('button', {
     name: 'Retry'
   }));
   await waitFor(() => expect(fetchSession).toHaveBeenCalledTimes(2));
-  expect(restartJeopardySession).toHaveBeenCalledTimes(1);
+  expect(restartSession).toHaveBeenCalledTimes(1);
 });
 
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
@@ -301,7 +301,7 @@ it.each(['success', 'failure'])('ignores old deferred refresh %s after restart n
 });
 it('follows restart WebSocket before a rejected HTTP acknowledgement without undoing new route', async () => {
   const post = deferred();
-  restartJeopardySession.mockImplementation(() => post.promise);
+  restartSession.mockImplementation(() => post.promise);
   fetchSession.mockImplementation(async id => identified(id, id === 'game:one' ? 'round-intro' : 'board'));
   mount();
   fireEvent.click(await screen.findByRole('button', { name: 'Restart game' }));

@@ -73,3 +73,18 @@ it('uses explicit route persistence before legacy compatibility defaults', async
   expect(preservesScreenPath('meeting',{meeting:{persistPath:true}})).toBe(true);
   expect(preservesScreenPath('meeting',{})).toBe(false);
 });
+
+describe('appRouteReturnPath (the host supplies where an app route returns to)', () => {
+  const routes = { 'menu-a/app-x': { app: 'party-games', appPath: 'game:x' }, 'menu-a/app-x/test': { app: 'party-games', appPath: 'game:x?history=disabled' }, 'party-games': { app: 'party-games' } };
+  it('returns a nested configured app route to the nearest enclosing route that is not an app', async () => {
+    const { appRouteReturnPath } = await import('./screenAppPath.js');
+    expect(appRouteReturnPath('/screens/room-a/menu-a/app-x', hasApp, routes)).toBe('/screens/room-a/menu-a');
+    expect(appRouteReturnPath('/screens/room-a/menu-a/app-x/test', hasApp, routes)).toBe('/screens/room-a/menu-a');
+  });
+  it('returns an app opened by its own route to the screen root', async () => {
+    const { appRouteReturnPath } = await import('./screenAppPath.js');
+    expect(appRouteReturnPath('/screens/room-a/party-games/game:x', hasApp, routes)).toBe('/screens/room-a');
+    expect(appRouteReturnPath('/screen/room-a/weekly-review', hasApp, routes)).toBe('/screen/room-a');
+    expect(appRouteReturnPath('/tv', hasApp, routes)).toBeNull();
+  });
+});

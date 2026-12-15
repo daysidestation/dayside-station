@@ -4,6 +4,7 @@ import "./AppContainer.scss";
 import { getApp } from "../../lib/appRegistry.js";
 import { getChildLogger } from "../../lib/logging/singleton.js";
 import { PreviewContext } from "./PreviewContext.js";
+import { itemExperienceProps } from "../../composition/participants/ItemExperience.js";
 
 export function parseAppInput(open) {
   const raw = open?.app || open?.open || open;
@@ -12,10 +13,15 @@ export function parseAppInput(open) {
   return {app: slash < 0 ? raw : raw.slice(0, slash), param: (slash < 0 ? null : raw.slice(slash + 1)) || open?.param || null};
 }
 
-export function participantPropsForApp(entry, result) {
+/**
+ * The one prop an app registered for a launch's item type receives: the
+ * ItemExperience mount props `{payload, runtimeRef, onComplete, onExit}`.
+ */
+export function itemLaunchPropsForApp(entry, result, {onExit} = {}) {
   const registration = entry?.participantLaunch;
-  if (result?.schema !== 'participant-launch-result/v1' || result.kind !== 'ready' || !registration || registration.consumer?.id !== result.consumer?.id || registration.consumer?.version !== result.consumer?.version || registration.outputSchema !== result.output?.schema) return {};
-  return {participantLaunch: result};
+  if (!registration || registration.consumer?.id !== result?.consumer?.id || registration.consumer?.version !== result?.consumer?.version || registration.outputSchema !== result?.output?.schema) return {};
+  try { return {itemLaunch: itemExperienceProps(result, {onExit})}; }
+  catch { return {}; }
 }
 
 // True when `value` can be handed to an app as its `params` prop.
@@ -57,6 +63,7 @@ export default function AppContainer({ open, clear, participantLaunch, preview =
   const entry = getApp(app);
 
   const Component = useMemo(() => entry ? lazy(entry.component) : null, [entry]);
+  const launchProps = useMemo(() => itemLaunchPropsForApp(entry, participantLaunch, {onExit: clear}), [entry, participantLaunch, clear]);
 
   if (!entry) {
     return (
@@ -67,7 +74,7 @@ export default function AppContainer({ open, clear, participantLaunch, preview =
     );
   }
 
-  const appProps = { clear, ...participantPropsForApp(entry, participantLaunch), ...appPropsFromOpen(entry, open) };
+  const appProps = { clear, ...launchProps, ...appPropsFromOpen(entry, open) };
 
   const activityId = app === 'school' ? 'school:workspace' : `app:${app}`;
   return (

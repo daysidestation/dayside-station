@@ -84,7 +84,33 @@ describe('GamingApplication mounted launch authority', () => {
       setup: { charades_history_policy: 'disabled', charades_history_ids: ['spoofed'] },
     });
     expect(clueHistory.list).not.toHaveBeenCalled();
-    expect(coordinator.create.mock.calls[0][0].setup).toEqual({ charades_history_policy: 'disabled' });
+    expect(coordinator.create.mock.calls[0][0].setup).toEqual({ history_policy: 'disabled', charades_history_policy: 'disabled' });
+  });
+
+  it('reads the generic history_policy and journals both names for one week', async () => {
+    const clueHistory = { list: vi.fn(async () => [{ clue_id: 'rabbit' }]) };
+    const { application, coordinator } = fixture({
+      clueHistory,
+      manifestOverride: { id: 'charades' },
+      definitionOverride: { definition: { ...mounted.definition, experience: { id: 'charades', version: 2 } } },
+    });
+    await application.createSession({
+      definitionId: 'charades:fhe', participants: [], viewer: { role: 'host' }, surfaceId: 'piano',
+      setup: { history_policy: 'disabled' },
+    });
+    expect(clueHistory.list).not.toHaveBeenCalled();
+    expect(coordinator.create.mock.calls[0][0].setup).toEqual({ history_policy: 'disabled', charades_history_policy: 'disabled' });
+  });
+
+  it('refuses two history policy names that disagree', async () => {
+    const { application } = fixture({
+      manifestOverride: { id: 'charades' },
+      definitionOverride: { definition: { ...mounted.definition, experience: { id: 'charades', version: 2 } } },
+    });
+    await expect(application.createSession({
+      definitionId: 'charades:fhe', participants: [], viewer: { role: 'host' }, surfaceId: 'piano',
+      setup: { history_policy: 'disabled', charades_history_policy: 'recorded' },
+    })).rejects.toMatchObject({ code: 'invalid_session_setup' });
   });
 
   it('does not query Charades history for another experience', async () => {

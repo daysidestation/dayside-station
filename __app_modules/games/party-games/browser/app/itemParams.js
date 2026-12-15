@@ -1,43 +1,34 @@
 // A list item that opens Party Games may carry `params`, a plain object this
-// app owns. Charades reads three keys:
-//   autostart: boolean            seat the participants without the setup screen
-//   participants: [id, ...]       household-member and named-guest ids, in order
-//   clue_modes: { id: mode }      reader | image; absent ids get text
-// Malformed values are dropped so the catalog and URL defaults still apply.
-const MODES = ['text', 'reader', 'image'];
+// app owns. One key is read:
+//   clue_modes: { id: mode }      a person's presentation; it seeds the lobby's pick
+// Players are picked in the lobby (or come seated with a launch), so `autostart`
+// and `participants` are no longer read. Malformed values are dropped.
 
-export function launchFromParams(params) {
-  const out = {};
-  if (typeof params?.autostart === 'boolean') out.autostart = params.autostart;
-  if (Array.isArray(params?.participants) && params.participants.length
-    && params.participants.every(id => typeof id === 'string' && id)) out.participants = [...params.participants];
-  return out;
-}
-
-// The ids the server checks a Charades presentation against
-// (gamingSessionSetup.mjs): seat ids when seats exist, else participant ids.
-// createSession sends participants only as seat members, so with no seats
-// there are no participants either and the list is empty.
+// The ids the server checks a presentation against (gamingSessionSetup.mjs):
+// seat ids when seats exist, else participant ids. createSession sends
+// participants only as seat members, so with no seats the list is empty.
 export function seatedParticipantIds(seats = []) {
   return seats.map(seat => String(seat.id));
 }
 
-// Clue modes keyed by id, keeping only the recognised modes.
+// Modes keyed by id, keeping only string values (the experience's own modes are
+// checked in presentationFor).
 export function validClueModes(params) {
   const modes = params?.clue_modes;
   if (!modes || typeof modes !== 'object' || Array.isArray(modes)) return {};
-  return Object.fromEntries(Object.entries(modes).filter(([, mode]) => MODES.includes(mode)));
+  return Object.fromEntries(Object.entries(modes).filter(([, mode]) => typeof mode === 'string'));
 }
 
-// A `charades-presentation/v1` setup override covering exactly `seatedIds`,
-// or null so the rules.yml presentation applies. That happens when the item
-// names no valid clue mode for anyone seated, e.g. TeamSetup's team_N seats:
-// an all-text override would replace the authored image/reader presentation.
-export function presentationFor(params, seatedIds) {
-  const modes = validClueModes(params);
-  if (!seatedIds.some(id => Object.hasOwn(modes, id))) return null;
+// The presentation override (the session setup's per-person shape, its schema
+// named by the experience's manifest) covering exactly `seatedIds`: each seat's mode when it is
+// one of the experience's `modes`, else its default. Every new session of an
+// experience that presents per person carries one, so a definition's own
+// presentation lists are read only to replay a pinned game.
+export function presentationFor(modes, seatedIds, { modes: known = [], default: fallback, schema } = {}) {
+  const allowed = new Set(known.map(mode => mode.id));
+  const chosen = modes && typeof modes === 'object' ? modes : {};
   return {
-    schema: 'charades-presentation/v1',
-    by_participant: Object.fromEntries(seatedIds.map(id => [id, modes[id] || 'text'])),
+    schema,
+    by_participant: Object.fromEntries(seatedIds.map(id => [id, allowed.has(chosen[id]) ? chosen[id] : fallback])),
   };
 }

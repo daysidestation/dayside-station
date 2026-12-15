@@ -13,27 +13,27 @@ vi.mock('../playback.mjs',()=>({default:()=>null,PlayerOverlayLoading:()=>null})
 it('routes a selected display result to the registered consumer with explicit context',async()=>{
  const ref={schema:'participant-launch-ref/v1',provider:'agenda',ref:'x'};
  const context={schema:'participant-context/v1',participants:[]};
- const client={inspect:vi.fn().mockResolvedValue({schema:'participant-launch-options/v1',ready:true,consumer:{id:'neutral',version:1},confirmation:'required',setup_hash:'hash',choices:[]}),begin:vi.fn().mockResolvedValue({schema:'participant-launch-result/v1',kind:'ready',consumer:{id:'neutral',version:1},participant_context:context,output:{schema:'neutral/v1',data:{}}})};
- const Adapter=({participantLaunch})=><div>Context: {participantLaunch.participant_context.schema}</div>;
- const registry=createParticipantBrowserRegistry([{consumer:{id:'neutral',version:1},outputSchema:'neutral/v1',render:Adapter}]);
+ const client={inspect:vi.fn().mockResolvedValue({schema:'participant-launch-options/v1',ready:true,consumer:{id:'neutral',version:1},confirmation:'required',setup_hash:'hash',choices:[]}),begin:vi.fn().mockResolvedValue({schema:'participant-launch-result/v1',kind:'ready',launch_id:'l1',consumer:{id:'neutral',version:1},participant_context:context,runtime_ref:{provider:'runtime-a',id:'run-1'},output:{schema:'neutral/v1',data:{}}})};
+ const Adapter=({payload,runtimeRef})=><div>Runtime: {runtimeRef.id} with {payload.participants.length}</div>;
+ const registry=createParticipantBrowserRegistry([{consumer:{id:'neutral',version:1},outputSchema:'neutral/v1',mount:Adapter}]);
  const root={title:'Week',items:[{uid:'row',label:'Display',display:{contentId:'fake:x'},participantLaunches:{display:ref}}]};
  render(<MenuNavigationProvider><ScreenOverlayProvider><MenuStack rootMenu={root} participantClient={client} participantRegistry={registry}/></ScreenOverlayProvider></MenuNavigationProvider>);
  fireEvent.click(await screen.findByText('Display'));
  fireEvent.click(await screen.findByRole('button',{name:'Start'}));
- expect(await screen.findByText('Context: participant-context/v1')).toBeTruthy();
+ expect(await screen.findByText('Runtime: run-1 with 0')).toBeTruthy();
  await waitFor(()=>expect(client.begin).toHaveBeenCalledTimes(1));
 });
 
 it('routes an app action through its registered adapter without spreading selection fields',async()=>{
  const ref={schema:'participant-launch-ref/v1',provider:'agenda',ref:'x'};
- const client={inspect:vi.fn().mockResolvedValue({schema:'participant-launch-options/v1',ready:true,consumer:{id:'neutral',version:1},confirmation:'required',setup_hash:'h',choices:[]}),begin:vi.fn().mockResolvedValue({schema:'participant-launch-result/v1',kind:'ready',consumer:{id:'neutral',version:1},participant_context:null,output:{schema:'neutral/v1',data:{}}})};
+ const client={inspect:vi.fn().mockResolvedValue({schema:'participant-launch-options/v1',ready:true,consumer:{id:'neutral',version:1},confirmation:'required',setup_hash:'h',choices:[]}),begin:vi.fn().mockResolvedValue({schema:'participant-launch-result/v1',kind:'ready',launch_id:'l1',consumer:{id:'neutral',version:1},participant_context:null,runtime_ref:{provider:'runtime-a',id:'run-1'},output:{schema:'neutral/v1',data:{}}})};
  const Adapter=props=><div>Adapter props: {Object.keys(props).sort().join(',')}</div>;
- const registry=createParticipantBrowserRegistry([{consumer:{id:'neutral',version:1},outputSchema:'neutral/v1',render:Adapter}]);
+ const registry=createParticipantBrowserRegistry([{consumer:{id:'neutral',version:1},outputSchema:'neutral/v1',mount:Adapter}]);
  const root={title:'Week',items:[{label:'Open neutral',open:{app:'neutral'},extraSecret:'not-forwarded',participantLaunches:{open:ref}}]};
  render(<MenuNavigationProvider><ScreenOverlayProvider><MenuStack rootMenu={root} participantClient={client} participantRegistry={registry}/></ScreenOverlayProvider></MenuNavigationProvider>);
  fireEvent.click(await screen.findByText('Open neutral'));
  fireEvent.click(await screen.findByRole('button',{name:'Start'}));
- expect(await screen.findByText('Adapter props: clear,participantLaunch')).toBeTruthy();
+ expect(await screen.findByText('Adapter props: onComplete,onExit,payload,runtimeRef')).toBeTruthy();
 });
 
 it('does not push a menu after Retry was cancelled with Back',async()=>{
@@ -66,8 +66,8 @@ it('opens a dated source frame, launches and returns there, then backs to the ca
  const ref={schema:'participant-launch-ref/v1',provider:'agenda',ref:'x'};const row={uid:'item',label:'Activity',display:{contentId:'neutral:one'},participantLaunches:{display:ref}};
  const menu={id:'agenda:neutral/plans/p',title:'Dated',revision:1,navigationPolicy:'return-to-selected',items:[row]};
  const fetcher=vi.fn().mockImplementation(async()=>({ok:true,json:async()=>structuredClone(menu)}));vi.stubGlobal('fetch',fetcher);
- const client={inspect:vi.fn().mockResolvedValue({schema:'participant-launch-options/v1',ready:true,consumer:{id:'neutral',version:1},confirmation:'required',setup_hash:'h',choices:[]}),begin:vi.fn().mockResolvedValue({schema:'participant-launch-result/v1',kind:'ready',consumer:{id:'neutral',version:1},output:{schema:'neutral/v1',data:{}},return_to:{kind:'content',content_id:'agenda:neutral/plans/p',item_uid:'item'}})};
- const registry=createParticipantBrowserRegistry([{consumer:{id:'neutral',version:1},outputSchema:'neutral/v1',render:({clear})=><button onClick={clear}>Close activity</button>}]);
+ const client={inspect:vi.fn().mockResolvedValue({schema:'participant-launch-options/v1',ready:true,consumer:{id:'neutral',version:1},confirmation:'required',setup_hash:'h',choices:[]}),begin:vi.fn().mockResolvedValue({schema:'participant-launch-result/v1',kind:'ready',launch_id:'l1',runtime_ref:{provider:'runtime-a',id:'run-1'},consumer:{id:'neutral',version:1},output:{schema:'neutral/v1',data:{}},return_to:{kind:'content',content_id:'agenda:neutral/plans/p',item_uid:'item'}})};
+ const registry=createParticipantBrowserRegistry([{consumer:{id:'neutral',version:1},outputSchema:'neutral/v1',mount:({onExit})=><button onClick={onExit}>Close activity</button>}]);
  try {
   render(<MenuNavigationProvider><ScreenOverlayProvider><MenuStack rootMenu={{title:'Caller',items:[{label:'Open week',list:{contentId:'agenda:neutral/current'}}]}} resolveMenuSource={resolveMenuSource} participantClient={client} participantRegistry={registry}/></ScreenOverlayProvider></MenuNavigationProvider>);
   fireEvent.click(await screen.findByText('Open week'));fireEvent.click(await screen.findByText('Activity'));fireEvent.click(await screen.findByRole('button',{name:'Start'}));fireEvent.click(await screen.findByText('Close activity'));
@@ -103,8 +103,8 @@ it('ignores a late dated refresh failure after a later activity begins',async()=
  const ref={schema:'participant-launch-ref/v1',provider:'agenda',ref:'x'},row={uid:'item',label:'Activity',display:{contentId:'neutral:one'},participantLaunches:{display:ref}};
  const menu={id:'agenda:neutral/plans/p',title:'Dated',navigationPolicy:'return-to-selected',items:[row]};
  const fetcher=vi.fn().mockResolvedValueOnce({ok:true,json:async()=>structuredClone(menu)}).mockImplementationOnce(()=>new Promise((_,reject)=>{rejectRefresh=reject;}));vi.stubGlobal('fetch',fetcher);
- const client={inspect:vi.fn().mockResolvedValue({schema:'participant-launch-options/v1',ready:true,consumer:{id:'neutral',version:1},confirmation:'required',setup_hash:'h',choices:[]}),begin:vi.fn().mockResolvedValue({schema:'participant-launch-result/v1',kind:'ready',consumer:{id:'neutral',version:1},output:{schema:'neutral/v1',data:{}},return_to:{kind:'content',content_id:'agenda:neutral/plans/p',item_uid:'item'}})};
- const registry=createParticipantBrowserRegistry([{consumer:{id:'neutral',version:1},outputSchema:'neutral/v1',render:({clear})=><button onClick={clear}>Close activity</button>}]);
+ const client={inspect:vi.fn().mockResolvedValue({schema:'participant-launch-options/v1',ready:true,consumer:{id:'neutral',version:1},confirmation:'required',setup_hash:'h',choices:[]}),begin:vi.fn().mockResolvedValue({schema:'participant-launch-result/v1',kind:'ready',launch_id:'l1',runtime_ref:{provider:'runtime-a',id:'run-1'},consumer:{id:'neutral',version:1},output:{schema:'neutral/v1',data:{}},return_to:{kind:'content',content_id:'agenda:neutral/plans/p',item_uid:'item'}})};
+ const registry=createParticipantBrowserRegistry([{consumer:{id:'neutral',version:1},outputSchema:'neutral/v1',mount:({onExit})=><button onClick={onExit}>Close activity</button>}]);
  try {
   render(<MenuNavigationProvider><ScreenOverlayProvider><MenuStack rootMenu={{title:'Caller',items:[{label:'Open week',list:{contentId:'agenda:neutral/current'}}]}} resolveMenuSource={resolveMenuSource} participantClient={client} participantRegistry={registry}/></ScreenOverlayProvider></MenuNavigationProvider>);
   fireEvent.click(await screen.findByText('Open week'));fireEvent.click(await screen.findByText('Activity'));fireEvent.click(await screen.findByRole('button',{name:'Start'}));fireEvent.click(await screen.findByText('Close activity'));await waitFor(()=>expect(fetcher).toHaveBeenCalledTimes(2));

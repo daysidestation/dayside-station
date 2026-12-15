@@ -1,8 +1,10 @@
-import { TEAM_COLORS } from "../../../../../__capabilities/gaming/browser/platform/ui/teamColors.js";
+import { frozenPresenter, shellFor } from "./experienceShell.js";
 
 // Outer shell flow: loading → set-picker → team-setup → buzzer-bind → playing
 // → results. Game-agnostic — knows nothing about
-// what happens inside 'playing' (the mounted game owns that).
+// what happens inside 'playing' (the mounted game owns that). What differs per
+// experience comes from its manifest entry (`experiences`, see
+// experienceRegistry.js), never from its name.
 
 export const initialFlowState = {
   phase: 'loading',
@@ -19,6 +21,8 @@ export const initialFlowState = {
   presenterId: null,
   hostMode: 'human',
   seats: [],
+  seatPresentation: null,
+  experiences: {},
   buzzerBindings: null,
   sessionId: null,
   result: null,
@@ -42,8 +46,8 @@ function selectSet(state, set) {
   };
 }
 
-// Explicit support is versioned: a retired catalog cannot choose a presenter.
-const FROZEN_EXPERIENCES = Object.freeze({ 'charades:1': 'charades-stage' });
+// A frozen launch mounts only the presenter whose manifest names that exact
+// experience version: a retired catalog cannot choose a presenter.
 function attachSession(state, sets, session, requestedDefinition) {
   const diagnosticDefinitionId = session?.diagnostic?.definition_id || requestedDefinition;
   const experienceId = session?.header?.experience?.id;
@@ -51,7 +55,7 @@ function attachSession(state, sets, session, requestedDefinition) {
   const ref = session?.header?.experience;
   const declared = session?.definition?.experience;
   const presenter = ref && declared && ref.id === declared.id && ref.version === declared.version
-    ? FROZEN_EXPERIENCES[`${ref.id}:${ref.version}`] : null;
+    ? frozenPresenter(state.experiences, ref) : null;
   const mounted = frozen && presenter ? {
     game:ref.id, setId:session.header.artifacts?.content_pack?.id || null,
     definitionId:session.header.artifacts?.rules_definition?.id,
@@ -76,43 +80,13 @@ function attachSession(state, sets, session, requestedDefinition) {
 }
 
 function needsBuzzerBinding(state) {
-  return state.game !== 'jeopardy' && state.inputProfile?.gamepad === 'host-and-buzzer';
-}
-
-function selectConfiguredSet(state, set, overrides = {}) {
-  const launch = { ...set?.launch, ...overrides };
-  if (!launch.autostart) return selectSet(state, set);
-  const ids = launch.participants;
-  let error;
-  if (!set) error = 'Configured game is not available';
-  else if ((set.setupProfile?.kind || set.setup) !== 'individuals') error = 'Automatic participant setup requires an individual game';
-  else if (!Array.isArray(ids) || !ids.length || new Set(ids).size !== ids.length) error = 'Automatic setup requires distinct participant IDs';
-  const participants = [...(state.config?.household_members || []), ...(state.config?.named_guests || [])];
-  const known = new Map();
-  for (const participant of participants) {
-    if (known.has(participant.id)) {
-      error ||= `Duplicate participant identity: ${participant.id}`;
-      break;
-    }
-    known.set(participant.id, participant);
-  }
-  if (!error) {
-    const unknown = ids.find(id => !known.has(id));
-    if (unknown) error = `Unknown configured participant: ${unknown}`;
-  }
-  if (error) return { ...state, phase: 'loading', error };
-  const seats = ids.map((id, index) => ({
-    id, name: known.get(id).name, members: [known.get(id)],
-    color: TEAM_COLORS[index % TEAM_COLORS.length], slot: `slot_${index + 1}`,
-  }));
-  const selected = selectSet(state, set);
-  return { ...selected, seats, phase: needsBuzzerBinding(selected) ? 'buzzer-bind' : 'playing' };
+  return !shellFor(state.experiences, { presenterId: state.presenterId }).bindsOwnBuzzers && state.inputProfile?.gamepad === 'host-and-buzzer';
 }
 
 export function flowReducer(state, action) {
   switch (action.type) {
     case 'BOOT_LOADED': {
-      const next = { ...state, config: action.config, sets: action.sets, error: null };
+      const next = { ...state, config: action.config, sets: action.sets, experiences: action.experiences ?? state.experiences, error: null };
       const requestedSet = action.sets.find((set) => set.valid && (action.requestedDefinition
         ? set.definitionId === action.requestedDefinition
         : action.requestedGame && set.game === action.requestedGame));
@@ -122,7 +96,8 @@ export function flowReducer(state, action) {
         return { ...selectSet(next, mounted), phase: 'playing', ...action.resetSetup, sessionId: null, result: null, error: null };
       }
       if (action.attachedSession || action.diagnosticSession) return attachSession(next, action.sets, action.attachedSession || action.diagnosticSession, action.requestedDefinition);
-      if (requestedSet || action.launch?.autostart) return selectConfiguredSet(next, requestedSet, action.launch);
+      // A requested game opens its lobby: players are picked there (or come seated in a launch).
+      if (requestedSet) return selectSet(next, requestedSet);
       return { ...next, phase: 'set-picker' };
     }
     case 'SESSION_RESTARTING':
@@ -130,14 +105,11 @@ export function flowReducer(state, action) {
     case 'BOOT_FAILED':
       return { ...state, error: action.error };
     case 'PICK_SET':
-      return selectConfiguredSet(state, {
-        ...action,
-        presenter_id: action.presenterId,
-      });
+      return selectSet(state, { ...action, presenter_id: action.presenterId });
     case 'PLAYERS_CONFIRMED':
     case 'TEAMS_CONFIRMED': {
       const seats = action.seats || action.teams || [];
-      return { ...state, phase: needsBuzzerBinding(state) ? 'buzzer-bind' : 'playing', seats };
+      return { ...state, phase: needsBuzzerBinding(state) ? 'buzzer-bind' : 'playing', seats, seatPresentation: action.presentation ?? null };
     }
     case 'SET_HOST_MODE':
       return { ...state, hostMode: action.hostMode };
@@ -148,7 +120,7 @@ export function flowReducer(state, action) {
     case 'GAME_FINISHED':
       return { ...state, phase: 'results', result: action.result || null };
     case 'PLAY_AGAIN':
-      return { ...state, phase: 'set-picker', game: null, setId: null, definitionId: null, presenterId: null, setupProfile: { kind: 'none' }, theme: null, inputProfile: null, lifecycleCapabilities: [], buzzerBindings: null, sessionId: null, result: null };
+      return { ...state, phase: 'set-picker', game: null, setId: null, definitionId: null, presenterId: null, setupProfile: { kind: 'none' }, theme: null, inputProfile: null, lifecycleCapabilities: [], seatPresentation: null, buzzerBindings: null, sessionId: null, result: null };
     default:
       return state;
   }

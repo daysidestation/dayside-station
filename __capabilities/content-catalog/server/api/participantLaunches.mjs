@@ -1,5 +1,8 @@
 import express from 'express';
-import {bodyFields,handler,installed,screenOrUserViewerFor} from '#api/utils/participantHttp.mjs';
+import {bodyFields,handler,httpError,installed,screenOrUserViewerFor} from '#api/utils/participantHttp.mjs';
+
+// A launch id as any launch store mints one: a short opaque token.
+const LAUNCH_ID=/^[A-Za-z0-9_:.-]{1,128}$/;
 
 export function createParticipantLaunchesRouter({householdId,service,logger}={}) {
   const router=express.Router();
@@ -11,6 +14,19 @@ export function createParticipantLaunchesRouter({householdId,service,logger}={})
     const result=await installed(service)[name]({...body,viewer});
     if (name==='begin' || name==='resume') logger?.info?.('participant.launch.http',{operation:name,kind:result.kind});
     res.json(result);
+  },{hideForbidden:true}));
+  // A host surface reports a launch's end here (the item experience's onComplete).
+  // Until the launch context completes launches (CompleteLaunch, Phase 9) this only
+  // logs that it arrived: the result body is the item type's and is never logged.
+  router.post('/complete',handler(logger,async(req,res)=>{
+    screenOrUserViewerFor(req,householdId);
+    const body=bodyFields(req.body,['launch_id','result']);
+    if (typeof body.launch_id!=='string' || !LAUNCH_ID.test(body.launch_id)) {
+      if (typeof body.launch_id==='string' && body.launch_id) logger?.warn?.('participant.launch.complete_rejected',{launchId:body.launch_id.slice(0,32),length:body.launch_id.length});
+      throw httpError('invalid_request','Launch id required',[{field:'launch_id',message:'Launch id required'}]);
+    }
+    logger?.info?.('participant.launch.complete_received',{launchId:body.launch_id});
+    res.status(202).json({accepted:true});
   },{hideForbidden:true}));
   return router;
 }

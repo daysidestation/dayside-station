@@ -123,19 +123,13 @@ it('resumes the requested definition and authoritative casual mode among multipl
 });
 
 
-it('autostarts the ordered explicit member and named guest roster and rejects ambiguous identities', () => {
-  const member = { id: 'member', name: 'Member' };
-  const guest = { id: 'guest:visitor', person: { kind: 'guest', id: 'visitor' }, name: 'Visitor', avatar: '/api/v1/static/users/portrait' };
-  const set = { valid: true, game: 'charades', definitionId: 'charades:one', setup: 'individuals', launch: { autostart: true, participants: [guest.id, member.id] } };
-  const run = config => flowReducer(initialFlowState, { type: 'BOOT_LOADED', config, sets: [set], requestedDefinition: set.definitionId });
-  const state = run({ household_members: [member], named_guests: [guest] });
-  expect(state.phase).toBe('playing');
-  expect(state.seats.map(seat => seat.members[0])).toEqual([guest, member]);
-  expect(run({ household_members: [member] }).error).toMatch(/Unknown configured participant/);
-  expect(run({ household_members: [member, guest], named_guests: [guest] }).error).toMatch(/duplicate|ambiguous/i);
-  expect(run({ household_members: [member, member], named_guests: [guest] }).error).toMatch(/duplicate|ambiguous/i);
-  const duplicate = { ...set, launch: { autostart: true, participants: [member.id, member.id] } };
-  expect(flowReducer(initialFlowState, { type: 'BOOT_LOADED', config: { household_members: [member] }, sets: [duplicate], requestedDefinition: duplicate.definitionId }).error).toMatch(/distinct/);
+it('a definition that asks to autostart opens its lobby: a game outside an agenda picks its players there', () => {
+  const set = { valid: true, game: 'game-x', definitionId: 'game-x:one', setup: 'individuals', launch: { autostart: true, participants: ['parent-1'] } };
+  const config = { household_members: [{ id: 'parent-1', name: 'Parent 1' }] };
+  const state = flowReducer(initialFlowState, { type: 'BOOT_LOADED', config, sets: [set], requestedDefinition: set.definitionId, launch: { autostart: true, participants: ['parent-1'] } });
+  expect(state).toMatchObject({ phase: 'team-setup', definitionId: 'game-x:one', seats: [] });
+  const picked = flowReducer(boot(), { type: 'PICK_SET', setId: 'one', game: 'game-x', definitionId: 'game-x:one', setup: 'individuals', launch: { autostart: true, participants: ['parent-1'] } });
+  expect(picked.phase).toBe('team-setup');
 });
 it('fails closed for an unsupported frozen experience version',()=>{
  const session={header:{session_id:'game:old',experience:{id:'charades',version:99},artifacts:{rules_definition:{id:'charades:old'}},launch:{participant_launch:{schema:'participant-session-attachment/v1'}},seats:[]},definition:{experience:{id:'charades',version:99}},state:{}};
@@ -143,11 +137,31 @@ it('fails closed for an unsupported frozen experience version',()=>{
  expect(state.error).toMatch(/not mounted/i);expect(state.sessionId).toBeNull();expect(state.phase).toBe('loading');
 });
 
-it('item params participants replace the definition launch participants', () => {
-  const member = { id: 'parent-1', name: 'Parent 1' };
-  const other = { id: 'user-x', name: 'User X' };
-  const set = { valid: true, game: 'charades', definitionId: 'charades:one', setup: 'individuals', launch: { autostart: true, participants: ['user-x'] } };
-  const state = flowReducer(initialFlowState, { type: 'BOOT_LOADED', config: { household_members: [member, other] }, sets: [set], requestedDefinition: set.definitionId, launch: { participants: ['parent-1'] } });
-  expect(state.phase).toBe('playing');
-  expect(state.seats.map(seat => seat.id)).toEqual(['parent-1']);
+// An invented experience entry switches each shell branch the reducer owns.
+const INVENTED = {
+  'presenter-x': { games: ['game-x'], frozenExperiences: ['game-x:3'], shell: { layout: 'board', bindsOwnBuzzers: true } },
+  'presenter-y': { shell: { layout: 'stage' } },
+};
+
+it('an experience that binds its own buzzers skips the shell bind step; another does not', () => {
+  const base = flowReducer(initialFlowState, { type: 'BOOT_LOADED', config: CONFIG, sets: SETS, experiences: INVENTED });
+  const own = flowReducer(base, { type: 'PICK_SET', setId: 'x', presenterId: 'presenter-x', setup: 'teams', input_profile: { gamepad: 'host-and-buzzer' } });
+  expect(flowReducer(own, { type: 'PLAYERS_CONFIRMED', seats: TEAMS }).phase).toBe('playing');
+  const shell = flowReducer(base, { type: 'PICK_SET', setId: 'y', presenterId: 'presenter-y', setup: 'teams', input_profile: { gamepad: 'host-and-buzzer' } });
+  expect(flowReducer(shell, { type: 'PLAYERS_CONFIRMED', seats: TEAMS }).phase).toBe('buzzer-bind');
+});
+
+it('a frozen launch mounts the presenter its manifest declares for that experience version', () => {
+  const session = { header: { session_id: 'game:frozen', experience: { id: 'game-x', version: 3 }, artifacts: { rules_definition: { id: 'game-x:one' }, content_pack: { id: 'pack' } }, launch: { participant_launch: { schema: 'participant-session-attachment/v1' } }, seats: TEAMS }, definition: { experience: { id: 'game-x', version: 3 }, competition: false }, state: {} };
+  const state = flowReducer(initialFlowState, { type: 'BOOT_LOADED', config: CONFIG, sets: [], attachedSession: session, experiences: INVENTED });
+  expect(state).toMatchObject({ phase: 'playing', presenterId: 'presenter-x', sessionId: 'game:frozen' });
+  const unknown = flowReducer(initialFlowState, { type: 'BOOT_LOADED', config: CONFIG, sets: [], attachedSession: session, experiences: { 'presenter-y': INVENTED['presenter-y'] } });
+  expect(unknown.error).toMatch(/not mounted/i);
+});
+
+it('lobby clue modes ride with the confirmed players and survive into a reset', () => {
+  let s = flowReducer(boot(), { type: 'PICK_SET', setId: 'one', definitionId: 'game-x:one', setup: 'individuals' });
+  s = flowReducer(s, { type: 'PLAYERS_CONFIRMED', seats: TEAMS, presentation: { team_1: 'image' } });
+  expect(s).toMatchObject({ phase: 'playing', seatPresentation: { team_1: 'image' } });
+  expect(flowReducer(s, { type: 'PLAY_AGAIN' }).seatPresentation).toBeNull();
 });

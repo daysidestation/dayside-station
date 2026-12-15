@@ -69,3 +69,30 @@ it('returns to Start after a deliberate team edit so repeated Enter cannot keep 
  fireEvent.keyDown(window,{key:'Enter',repeat:true});expect(onConfirm).not.toHaveBeenCalled();
  fireEvent.keyDown(window,{key:'Enter'});expect(onConfirm.mock.calls[0][0]).toHaveLength(3);
 });
+
+describe('TeamSetup lobby presentation (per-person modes from the experience manifest)', () => {
+  const presentation = { label: 'Clues', modes: [{ id: 'mode-a', label: 'Mode A' }, { id: 'mode-b', label: 'Mode B' }, { id: 'mode-c', label: 'Mode C' }], default: 'mode-a' };
+  it('lets each chosen player cycle a mode and confirms the picks with the seats', () => {
+    const onConfirm = vi.fn();
+    render(<TeamSetup config={config} setupKind="individuals" selectAll presentation={presentation} initialPresentation={{ b: 'mode-c' }} onConfirm={onConfirm} />);
+    const a = screen.getByRole('button', { name: 'A clues: Mode A' });
+    fireEvent.click(a);
+    expect(screen.getByRole('button', { name: 'A clues: Mode B' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'B clues: Mode C' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'B clues: Mode C' }));
+    expect(screen.getByRole('button', { name: 'B clues: Mode A' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Start with 2 players' }));
+    expect(onConfirm).toHaveBeenCalledWith(expect.any(Array), { presentation: { a: 'mode-b', b: 'mode-a' } });
+  });
+  it('labels the mode row with the manifest label, as a group the TV can read', () => {
+    render(<TeamSetup config={config} setupKind="individuals" selectAll presentation={presentation} onConfirm={() => {}} />);
+    const group = screen.getByRole('group', { name: 'Clues' });
+    expect(screen.getByText('Clues', { selector: '.gp-teamsetup__rowlabel' })).toBeTruthy();
+    expect(group.querySelectorAll('button')).toHaveLength(2);
+    expect(group.querySelector('.gp-chip__value')?.textContent).toBe('Mode A');
+  });
+  it('shows no mode picker for an experience without per-person presentation', () => {
+    render(<TeamSetup config={config} setupKind="individuals" selectAll onConfirm={() => {}} />);
+    expect(screen.queryByRole('button', { name: /clues:/ })).toBeNull();
+  });
+});

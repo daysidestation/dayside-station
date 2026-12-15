@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  legacyRulesPeople, launchesDefinition, mergeLegacyParameters, createLegacyPeopleItemTypes,
+  legacyRulesPeople, launchesDefinition, mergeLegacyParameters, createLegacyPeopleItemTypes, legacyPresentationPaths,
 } from './legacyRulesPeople.mjs';
 
 const rules = () => ({
@@ -100,5 +100,22 @@ describe('mergeLegacyParameters', () => {
     expect(port.mergeLegacyParameters({ itemType: { id: 'party-games', version: 1 }, parameters: {}, perParticipant: { a: { clue_mode: 'image' } } }))
       .toEqual({ charades: { clue_modes: { a: 'image' } } });
     expect(port.legacyDefinitionPeople({ definitionId: 'game-a', document: rules() }).perParticipant['user:child-1']).toEqual({ clue_mode: 'image' });
+  });
+});
+
+describe('legacyPresentationPaths', () => {
+  it('names the clue-mode lists a rules document still carries, and nothing else', () => {
+    expect(legacyPresentationPaths({ definitionId: 'game-a', document: { presentation: { image_participants: ['child-1'], reader_participants: [], other: 1 } } }))
+      .toEqual([['presentation', 'image_participants'], ['presentation', 'reader_participants']]);
+    expect(legacyPresentationPaths({ definitionId: 'game-a', document: { rounds: 2 } })).toEqual([]);
+    expect(legacyPresentationPaths({ definitionId: 'game-a', document: { presentation: { other: 1 } } })).toEqual([]);
+  });
+  it('refuses a malformed document', () => {
+    expect(() => legacyPresentationPaths({ definitionId: 'game-a', document: { presentation: [] } })).toThrow(expect.objectContaining({ code: 'invalid_document' }));
+    expect(() => legacyPresentationPaths({ definitionId: 'game-a', document: null })).toThrow(expect.objectContaining({ code: 'invalid_document' }));
+  });
+  it('is offered on the housekeeping port', () => {
+    expect(createLegacyPeopleItemTypes().legacyPresentationPaths({ definitionId: 'game-a', document: { presentation: { reader_participants: ['x'] } } }))
+      .toEqual([['presentation', 'reader_participants']]);
   });
 });

@@ -18,6 +18,10 @@ export function createParticipantLaunchClient(fetcher = (...args) => fetch(...ar
       throw error;
     }
   }
-  return Object.fromEntries(['inspect', 'begin', 'resume'].map(operation => [operation, input => request(operation, input)]));
+  return {
+    ...Object.fromEntries(['inspect', 'begin', 'resume'].map(operation => [operation, input => request(operation, input)])),
+    /** An item experience finished: the launch API records it (CompleteLaunch). */
+    complete: (launchId, result) => request('complete', { launch_id: launchId, result }),
+  };
 }
 export const participantLaunchClient = createParticipantLaunchClient();

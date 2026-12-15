@@ -4,6 +4,7 @@
 import React, { useEffect, useState } from 'react';
 import { Avatar, Checkbox, Combobox, Group, Radio, Stack, Text, TextInput, useCombobox } from '@mantine/core';
 import { DaylightMediaPath } from '../../../../../frontend/src/lib/api.mjs';
+import { parameterFlags } from './parameterFlags.js';
 
 /** The participant selection an activity starts with, from what it supports. */
 export function defaultParticipants(descriptor) {
@@ -22,14 +23,12 @@ export function newSetup({ action, descriptor, editor }) {
   };
 }
 
-/** The editor registered for the descriptor's consumer, when its version matches. */
+/** The parameter editor registered for the descriptor's item type (id and version), or null. */
 export function editorFor(descriptor, editors) {
-  const editor = descriptor && editors?.[descriptor.editorKey];
-  if (!editor || !descriptor.consumer) {
+  if (!descriptor?.consumer || typeof editors?.resolve !== 'function') {
     return null;
   }
-  const same = editor.consumer.id === descriptor.consumer.id && editor.consumer.version === descriptor.consumer.version;
-  return same ? editor : null;
+  return editors.resolve(descriptor.consumer);
 }
 
 /** Whether a saved setup was made for another version of the activity: its players need setting again. */
@@ -119,7 +118,7 @@ function PersonSearch({ candidates, onAdd, disabled }) {
  */
 export default function PlayersSection({
   setup, people, descriptor, editor, onChange, readOnly = false, everyoneLabel = 'Everyone', name,
-  candidates, onAddPerson,
+  candidates, onAddPerson, known,
 }) {
   const [remapError, setRemapError] = useState(null);
   useEffect(() => setRemapError(null), [setup.settings]);
@@ -158,10 +157,19 @@ export default function PlayersSection({
   };
   const Panel = editor.Panel;
   const group = `selection-${name}`;
+  const flags = parameterFlags({ descriptor, editor, setup, people, known });
+  const flagged = [...flags.degraded, ...flags.dropped];
 
   return (
     <Stack gap={6}>
       {remapError && <Text size="xs" c="red" role="alert">{remapError.field}: {remapError.message}</Text>}
+      {flagged.length > 0 && (
+        <Stack gap={2} role="status" aria-label="Settings to check">
+          {flagged.map((flag) => (
+            <Text size="xs" c="orange" key={`${flag.person || ''}:${flag.field || flag.key}`}>{flag.text}</Text>
+          ))}
+        </Stack>
+      )}
       <Group gap="md" align="center">
         <Radio
           size="xs"

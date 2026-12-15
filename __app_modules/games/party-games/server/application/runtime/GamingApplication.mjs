@@ -58,11 +58,18 @@ export class GamingApplication {
     const launch = await this.getLaunchDescriptor(request.definitionId, { surfaceId: request.surfaceId, authorityMode: 'remote' });
     const manifest = this.manifestStore.get(launch.experience.id, launch.experience.version);
     const { setup } = prepareGamingSessionSetup({ manifest, request, partyGamesCatalog: this.partyGamesCatalog });
-    const historyDisabled = setup.charades_history_policy === 'disabled';
-    if (setup.charades_history_policy != null && (!historyDisabled || manifest.id !== 'charades')) {
-      throw new GamingKernelError('invalid_session_setup', 'Charades history policy is invalid');
+    // `history_policy` is the generic name; the old `charades_history_policy` is
+    // read too, and both are journaled, until every client sends the generic one.
+    const policies = [setup.history_policy, setup.charades_history_policy].filter(value => value != null);
+    const historyDisabled = policies.length > 0 && policies.every(value => value === 'disabled');
+    if (policies.length && (!historyDisabled || manifest.id !== 'charades')) {
+      throw new GamingKernelError('invalid_session_setup', 'History policy is invalid');
     }
-    if (historyDisabled) delete setup.charades_history_ids;
+    if (historyDisabled) {
+      delete setup.charades_history_ids;
+      setup.history_policy = 'disabled';
+      setup.charades_history_policy = 'disabled';
+    }
     else if (manifest.id === 'charades' && this.clueHistory) {
       const history = await this.clueHistory.list(request.definitionId);
       setup.charades_history_ids = history.map(entry => String(entry.clue_id));

@@ -87,8 +87,10 @@ export const activityPartyRuleModule = defineRuleModule({
   createInitialState(definition, { seed, participants = [], seats = [], setup = {} }) {
     const performers = seats.length ? seats : participants.map((participant) => ({ id: participant.id || participant.user_id, participant_id: participant.id || participant.user_id }));
     if (definition.competition === false) {
+      // `history_policy` is the generic name; `charades_history_policy` is still read
+      // (and carried) for sessions journaled before it.
       const historyPolicy = Object.hasOwn(setup, 'charades_history_ids')
-        ? 'recorded' : setup.charades_history_policy === 'disabled' ? 'disabled' : null;
+        ? 'recorded' : (setup.history_policy ?? setup.charades_history_policy) === 'disabled' ? 'disabled' : null;
       const turns = createSeededRoundOrder(performers, definition.rounds, seed);
       const override = setup.charades_presentation;
       if (override !== undefined && (override?.schema !== 'charades-presentation/v1' || !override.by_participant || typeof override.by_participant !== 'object' || Array.isArray(override.by_participant) || performers.some(p => !['text','reader','image'].includes(override.by_participant[p.id])) || Object.keys(override.by_participant).some(id => !performers.some(p => String(p.id) === id)))) throw new Error('Invalid Charades presentation override');
@@ -96,9 +98,11 @@ export const activityPartyRuleModule = defineRuleModule({
         challenges: definition.challenges,
         turnOrder: turns.order,
         cluesPerTurn: definition.clues_per_turn,
-        // Who sees pictures or a reader comes with the launch (per-person parameters). A
-        // definition's own lists are read only to replay a game saved before launches carried
-        // them: its pinned definition still has them. New definitions do not need them.
+        // Who sees pictures or a reader comes with the session: an agenda launch (per-person
+        // parameters) and a lobby start (its clue-mode picker) both send the override. A
+        // definition's own lists are replay-only: they are read only for a game journaled
+        // before sessions carried an override, whose pinned definition still has them.
+        // Live rules files no longer carry them (data step strip-presentation-lists).
         imageParticipantIds: override ? Object.keys(override.by_participant).filter(id => override.by_participant[id] === 'image') : definition.presentation?.image_participants || [],
         readerParticipantIds: override ? Object.keys(override.by_participant).filter(id => override.by_participant[id] === 'reader') : definition.presentation?.reader_participants || [],
         historyIds: setup.charades_history_ids,
@@ -114,7 +118,7 @@ export const activityPartyRuleModule = defineRuleModule({
         verifier_id: null, pending_outcome: null, deadline: null,
         remaining_ms: definition.timer_ms, scores: {},
         host: setup.host || { mode: 'human' }, revealed_hints: 0,
-        ...(historyPolicy ? { charades_history_policy: historyPolicy } : {}),
+        ...(historyPolicy ? { history_policy: historyPolicy, charades_history_policy: historyPolicy } : {}),
         ...(historyPolicy === 'recorded' ? { clue_history_events: true } : {}),
       };
     }

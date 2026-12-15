@@ -5,8 +5,9 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { IconAlertTriangle, IconArrowsShuffle, IconListNumbers } from '@tabler/icons-react';
 import OverTimeSection from './OverTimeSection.jsx';
 import PlayersSection, { editorFor, newSetup, setupOutdated } from './PlayersSection.jsx';
+import { hasParameterFlags, parameterFlags } from './parameterFlags.js';
 import { itemActionLabel, itemInput } from './tableModel.js';
-import { addPersonCommand, addablePeople, peopleOn } from './whosHere.js';
+import { addPersonCommand, addablePeople, displayOf, peopleOn } from './whosHere.js';
 
 const FILLS_ITSELF = {
   rotate: { icon: IconArrowsShuffle, label: 'Takes turns by itself' },
@@ -68,10 +69,12 @@ function useDescriptors(client, program) {
  */
 function usePeople(program, directory, plannedDate) {
   return useMemo(() => {
-    const here = peopleOn(program, directory, plannedDate).filter((person) => !person.away);
-    const people = here.map((person) => ({ ...person.entry, display: person.display }));
+    const listed = peopleOn(program, directory, plannedDate);
+    const people = listed.filter((person) => !person.away).map((person) => ({ ...person.entry, display: person.display }));
+    // Everyone the planner can name, away or not, so a flag can say who it is about.
+    const known = (program?.people || []).map((entry) => ({ ...entry, display: displayOf(entry, directory) }));
     const candidates = addablePeople(program, directory, plannedDate);
-    return { people, candidates };
+    return { people, known, candidates };
   }, [program, directory, plannedDate]);
 }
 
@@ -85,7 +88,7 @@ export function useRowSettings({
   client, seriesId, program, directory, editors, onRowChange, plannedDate, onCommands,
 }) {
   const descriptors = useDescriptors(client, program);
-  const { people, candidates } = usePeople(program, directory, plannedDate);
+  const { people, known, candidates } = usePeople(program, directory, plannedDate);
 
   // A guest for the date being planned; chosen players gain them too.
   const addPerson = useCallback((rowId, setup, entry) => {
@@ -111,12 +114,16 @@ export function useRowSettings({
     if (fills) {
       marks.push({ key: 'over-time', ...fills });
     }
-    if (setupOutdated(row.setup, descriptors[item.uid])) {
+    const descriptor = descriptors[item.uid];
+    if (setupOutdated(row.setup, descriptor)) {
       const label = `${row.label || row.title} needs its players set again`;
       marks.push({ key: 'players', icon: IconAlertTriangle, label });
+    } else if (row.setup && hasParameterFlags(parameterFlags({ descriptor, editor: editorFor(descriptor, editors), setup: row.setup, people, known }))) {
+      const label = `${row.label || row.title} has settings to check`;
+      marks.push({ key: 'settings', icon: IconAlertTriangle, label });
     }
     return marks;
-  }, [program, descriptors]);
+  }, [program, descriptors, editors, people, known]);
 
   const paramSectionsFor = useCallback((item) => {
     const row = program?.rows[item.uid];
@@ -153,13 +160,14 @@ export function useRowSettings({
             name={item.uid}
             onChange={(next) => onRowChange(item.uid, { setup: next })}
             candidates={candidates}
+            known={known}
             onAddPerson={onCommands && plannedDate ? (entry) => addPerson(item.uid, setup, entry) : undefined}
           />
         ),
       });
     }
     return sections;
-  }, [program, descriptors, editors, people, candidates, addPerson, checkRule, onRowChange, onCommands, plannedDate]);
+  }, [program, descriptors, editors, people, known, candidates, addPerson, checkRule, onRowChange, onCommands, plannedDate]);
 
   return { indicatorsFor, paramSectionsFor };
 }

@@ -13,7 +13,8 @@ import { useBuzzers } from "../interaction/useBuzzers.js";
 import TitleCard from "../../../../../__capabilities/gaming/browser/platform/ui/TitleCard.jsx";
 import PartyGamesResults from "../ui/PartyGamesResults.jsx";
 import { EXPERIENCE_REGISTRY } from "./experienceRegistry.js";
-import { launchFromParams, presentationFor, seatedParticipantIds, validClueModes } from "./itemParams.js";
+import { presentationFor, seatedParticipantIds, validClueModes } from "./itemParams.js";
+import { experienceFor, historyPolicyOf, shellFor } from "./experienceShell.js";
 import "./PartyGamesApp.scss";
 import { useScopedRemoteControls } from "../../../../../__capabilities/screen-host/browser/input.mjs";
 import getLogger from '@/lib/logging/Logger.js';
@@ -65,7 +66,24 @@ function BuzzerBind({ seats, onDone, onBack }) {
   );
 }
 
-export default function PartyGamesApp({ dismiss, clear, definitionId, param, appPath, participantLaunch, params }) {
+// The app's own canonical routes (the screen route `<screen>/party-games/<definition>`
+// and `/app/party-games/...`). Any other route is the host's, which names the return.
+const OWN_SCREEN_ROUTE = /^\/screens?\/[^/]+\/party-games(?:\/|$)/;
+const OWN_APP_ROUTE = /^\/app\/party-games(?:\/|$)/;
+
+/** The return route a host put in the URL (same origin, path only), or null. */
+function hostReturnRoute() {
+  const saved = new URLSearchParams(window.location.search).get('return_to');
+  if (!saved?.startsWith('/')) return null;
+  try {
+    const target = new URL(saved, window.location.origin);
+    if (target.origin === window.location.origin) return `${target.pathname}${target.search}${target.hash}`;
+  } catch { /* An invalid return target falls back to the screen root. */ }
+  return null;
+}
+
+// Also an ItemExperience: `itemLaunch` is {payload, runtimeRef, onComplete, onExit}.
+export default function PartyGamesApp({ dismiss, clear, definitionId, param, appPath, itemLaunch, params }) {
   // Mounted as a screen widget (gets `dismiss`) or via /app/:appId (gets `clear`).
   const shellExit = dismiss || clear;
   const rootRef = useRef(null);
@@ -74,19 +92,15 @@ export default function PartyGamesApp({ dismiss, clear, definitionId, param, app
   const completedSession = useRef(null);
   const currentSession = useRef(null);
   const [sourceAttachment, setSourceAttachment] = useState(null);
-  // List item params (see itemParams.js). The agenda path launches from its
-  // own participant output, so item params never apply to it.
-  const itemParams = useRef(participantLaunch ? null : params || null);
+  // List item params (see itemParams.js). A launch brings its own people and
+  // settings, so item params never apply to it.
+  const itemParams = useRef(itemLaunch ? null : params || null);
   const [launch] = useState(() => {
-    const raw = participantLaunch?.output?.data?.definition_id || definitionId || param || appPath || '';
+    const raw = definitionId || param || appPath || '';
     const queryIndex = raw.indexOf('?');
-    const query = new URLSearchParams(participantLaunch ? '' : (queryIndex < 0 ? window.location.search : raw.slice(queryIndex + 1)));
+    const query = new URLSearchParams(itemLaunch ? '' : (queryIndex < 0 ? window.location.search : raw.slice(queryIndex + 1)));
     return {
       definition: queryIndex < 0 ? raw : raw.slice(0, queryIndex),
-      // Item params first, so an explicit URL query still wins.
-      ...launchFromParams(itemParams.current),
-      ...(query.has('autostart') ? { autostart: query.get('autostart') === 'true' } : {}),
-      ...(query.has('participants') ? { participants: query.get('participants').split(',').map(id => id.trim()).filter(Boolean) } : {}),
       ...(query.get('history') === 'disabled' ? { historyPolicy: 'disabled' } : {}),
     };
   });
@@ -96,29 +110,25 @@ export default function PartyGamesApp({ dismiss, clear, definitionId, param, app
   const requestedGame = requestedDefinition ? null : requested;
   // A direct-route mount has no originating menu stack beneath its overlay.
   // Capture that fact before the durable URL effect changes menu launches too.
-  const [friendlyPath] = useState(() => /^\/screens?\/[^/]+\/fhe\/charades(?:\/test)?$/.test(window.location.pathname)
-    ? window.location.pathname : null);
-  const [needsDocumentReturn] = useState(() => Boolean(friendlyPath)
-    || /^\/screens?\/[^/]+\/party-games(?:\/|$)/.test(window.location.pathname));
-  const [returnTo] = useState(() => {
-    const params = new URLSearchParams(window.location.search);
-    const saved = params.get('return_to');
-    if (saved?.startsWith('/')) {
-      try {
-        const target = new URL(saved, window.location.origin);
-        if (target.origin === window.location.origin) return `${target.pathname}${target.search}${target.hash}`;
-      } catch { /* An invalid return target falls back to the screen root. */ }
-    }
-    if (friendlyPath) return friendlyPath.replace(/\/charades(?:\/test)?$/, '');
-    return window.location.pathname.replace(/\/party-games(?:\/.*)?$/, '') || '/';
+  // A host route that opened this app (it supplies the return route) stays the
+  // durable URL; the app's own route is rewritten to name the game.
+  const [mountRoute] = useState(() => {
+    const ownRoute = OWN_SCREEN_ROUTE.test(window.location.pathname);
+    const hostRoute = !ownRoute && /^\/screens?\/[^/]+\/.+/.test(window.location.pathname) && Boolean(hostReturnRoute());
+    return { ownRoute, hostRoute, friendlyPath: hostRoute ? window.location.pathname : null };
   });
+  const { friendlyPath } = mountRoute;
+  const needsDocumentReturn = mountRoute.ownRoute || mountRoute.hostRoute;
+  // Without a host return route, return to where the app was opened (less its own route).
+  const [returnTo] = useState(() => hostReturnRoute()
+    || window.location.pathname.replace(/\/party-games(?:\/.*)?$/, '') || '/');
   const effectiveReturnTo = sourceAttachment?.returnTo ? contentReturnUrl(sourceAttachment.returnTo, window.location.pathname) : returnTo;
   const restoreLocation = useCallback(() => {
     window.history.replaceState({}, '', effectiveReturnTo);
   }, [effectiveReturnTo]);
   const exit = useCallback(() => {
     audioRef.current?.stopAll('app-exit');
-    if (needsDocumentReturn || (sourceAttachment && /^\/app\/party-games(?:\/|$)/.test(window.location.pathname))) {
+    if (needsDocumentReturn || (sourceAttachment && OWN_APP_ROUTE.test(window.location.pathname))) {
       window.location.replace(effectiveReturnTo);
       return;
     }
@@ -127,10 +137,9 @@ export default function PartyGamesApp({ dismiss, clear, definitionId, param, app
   const [attachment, setAttachment] = useState(() => {
     const params = new URLSearchParams(window.location.search);
     // Embedded previews must not inherit a previous game's ambient URL attachment.
-    const directRoute = /^\/screens?\/[^/]+\/(?:party-games(?:\/|$)|fhe\/charades(?:\/test)?$)/.test(window.location.pathname)
-      || /^\/app\/party-games(?:\/|$)/.test(window.location.pathname);
-    const diagnosticSessionId = !participantLaunch && directRoute ? params.get('diagnostic_session') : null;
-    const explicitSessionId = participantLaunch?.output?.data?.session_id || (directRoute ? params.get('session') : null);
+    const directRoute = mountRoute.ownRoute || mountRoute.hostRoute || OWN_APP_ROUTE.test(window.location.pathname);
+    const diagnosticSessionId = !itemLaunch && directRoute ? params.get('diagnostic_session') : null;
+    const explicitSessionId = itemLaunch?.runtimeRef.id || (directRoute ? params.get('session') : null);
     let savedSessionId = null;
     if (!diagnosticSessionId && !explicitSessionId && requestedDefinition) {
       try { savedSessionId = window.localStorage.getItem(activeSessionKey(requestedDefinition)); }
@@ -153,11 +162,9 @@ export default function PartyGamesApp({ dismiss, clear, definitionId, param, app
     const applied = itemParams.current;
     if (!applied || paramsLogged.current) return;
     paramsLogged.current = true;
-    // Effective launch values: the URL query may have overridden the item.
+    // Item clue modes seed the lobby's picks; people are picked in the lobby.
     logger.info('party-games.item-params-applied', {
       definitionId: launch.definition,
-      autostart: launch.autostart ?? null,
-      participantCount: launch.participants?.length ?? 0,
       clueModeCount: Object.keys(validClueModes(applied)).length,
     });
   }, [launch, logger]);
@@ -255,14 +262,12 @@ export default function PartyGamesApp({ dismiss, clear, definitionId, param, app
       .then(({ config, sets, catalogUnavailable, attachedSession }) => {
         if (!cancelled) {
           if (catalogUnavailable && attachment.savedSession) throw new Error('Current game catalog unavailable');
-          const explicitDefinition = (definitionId || param || appPath || '').split('?')[0];
-          if (participantLaunch && explicitDefinition.includes(':') && explicitDefinition !== participantLaunch.output?.data?.definition_id) throw new Error('Attached session belongs to a different game definition');
           const attachedDefinition = attachedSession?.diagnostic?.definition_id || attachedSession?.header?.artifacts?.rules_definition?.id;
           if (requestedDefinition && attachedDefinition && attachedDefinition !== requestedDefinition) throw new Error('Attached session belongs to a different game definition');
-          if (participantLaunch || attachedSession?.header?.launch?.participant_launch) {
-            const ambientSession = /^\/screens?\/[^/]+\/party-games(?:\/|$)|^\/app\/party-games(?:\/|$)/.test(window.location.pathname) ? new URLSearchParams(window.location.search).get('session') : null;
-            if (participantLaunch && ambientSession && ambientSession !== attachment.sessionId) throw new Error('Attached session identity does not match');
-            const resolved = participantSessionAttachment({participantLaunch, explicitSession:attachment.sessionId, sessionHeader:attachedSession?.header});
+          if (itemLaunch || attachedSession?.header?.launch?.participant_launch) {
+            const ambientSession = OWN_SCREEN_ROUTE.test(window.location.pathname) || OWN_APP_ROUTE.test(window.location.pathname) ? new URLSearchParams(window.location.search).get('session') : null;
+            if (itemLaunch && ambientSession && ambientSession !== attachment.sessionId) throw new Error('Attached session identity does not match');
+            const resolved = participantSessionAttachment({itemLaunch, explicitSession:attachment.sessionId, sessionHeader:attachedSession?.header});
             if (resolved.returnTo && !contentReturnUrl(resolved.returnTo, window.location.pathname)) throw new Error('Invalid saved return target');
             setSourceAttachment(resolved);
           }
@@ -271,23 +276,12 @@ export default function PartyGamesApp({ dismiss, clear, definitionId, param, app
             return;
           }
           const configuredSet = sets.find(set => set.definitionId === requestedDefinition);
-          // Judge a saved roster against the roster this mount would seat:
-          // the catalog launch with item params and the URL query over it.
-          const configuredAutostart = { ...configuredSet?.launch, ...launch }.autostart;
-          if (attachedSession && attachment.savedSession && !attachment.diagnosticSessionId && configuredSet && configuredAutostart && !canResumeSavedSession(attachedSession, configuredSet, launch)) {
-            logger.info('party-games.configured-roster-changed', {sessionId: attachedSession.header?.session_id, definitionId: requestedDefinition});
-            try { window.localStorage.removeItem(activeSessionKey(requestedDefinition)); } catch { /* URL recovery remains available. */ }
-            const url = new URL(window.location.href); url.searchParams.delete('session');
-            window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
-            setAttachment(value => ({...value, sessionId: null, savedSession: false}));
-            return;
-          }
-          if (attachedSession && attachment.savedSession && !canResumeSavedSession(attachedSession, configuredSet, launch)) {
+          if (attachedSession && attachment.savedSession && !canResumeSavedSession(attachedSession, configuredSet)) {
             throw new Error('Saved session uses an older team setup');
           }
-          if (attachedSession && !participantLaunch && !attachedSession.header?.launch?.participant_launch) {
+          if (attachedSession && !itemLaunch && !attachedSession.header?.launch?.participant_launch) {
             const expectedPolicy = launch.historyPolicy === 'disabled' ? 'disabled' : 'recorded';
-            const actualPolicy = attachedSession.state?.charades_history_policy;
+            const actualPolicy = historyPolicyOf(EXPERIENCE_REGISTRY, attachedSession.state);
             const mismatch = expectedPolicy === 'disabled' ? actualPolicy !== 'disabled' : actualPolicy === 'disabled';
             if (mismatch) {
               throw new Error(`Attached session history policy does not match the ${expectedPolicy} route`);
@@ -298,7 +292,7 @@ export default function PartyGamesApp({ dismiss, clear, definitionId, param, app
             resumed: true,
             source: attachment.savedSession ? 'saved' : 'url',
           });
-          dispatchFlow({ type: 'BOOT_LOADED', config, sets, attachedSession, requestedDefinition, requestedGame, launch, resetSetup: attachment.resetSetup });
+          dispatchFlow({ type: 'BOOT_LOADED', config, sets, attachedSession, requestedDefinition, requestedGame, resetSetup: attachment.resetSetup, experiences: EXPERIENCE_REGISTRY });
         }
       })
       .catch((err) => {
@@ -315,7 +309,7 @@ export default function PartyGamesApp({ dismiss, clear, definitionId, param, app
   }, [attachment, bootAttempt, requestedDefinition, requestedGame, launch, logger]);
 
   useEffect(() => {
-    if (!flow.definitionId || participantLaunch || sourceAttachment) return;
+    if (!flow.definitionId || itemLaunch || sourceAttachment) return;
     const key = activeSessionKey(flow.definitionId);
     try {
       if (flow.phase === 'playing' && flow.sessionId) window.localStorage.setItem(key, flow.sessionId);
@@ -333,14 +327,15 @@ export default function PartyGamesApp({ dismiss, clear, definitionId, param, app
   // Reuse the pending creation during StrictMode effect replay; obsolete flows
   // cancel their attachment even if the HTTP response arrives later.
   useEffect(() => {
-    if (participantLaunch || sourceAttachment || flow.phase !== 'playing' || flow.sessionId) return;
-    // Item clue modes become a presentation covering exactly the seated ids
-    // (the server rejects a missed seat or an extra id), or null when no seat
-    // has a mode, so team seats keep the rules.yml presentation.
-    const presentation = flow.game === 'charades' ? presentationFor(itemParams.current, seatedParticipantIds(flow.seats)) : null;
+    if (itemLaunch || sourceAttachment || flow.phase !== 'playing' || flow.sessionId) return;
+    // An experience that presents per person gets a presentation covering exactly
+    // the seated ids (the server rejects a missed seat or an extra id): the modes
+    // picked in the lobby, else the item's, else the experience's default.
+    const perPerson = shellFor(flow.experiences, { presenterId: flow.presenterId, game: flow.game }).perParticipantPresentation;
+    const presentation = perPerson ? presentationFor({ ...validClueModes(itemParams.current), ...flow.seatPresentation }, seatedParticipantIds(flow.seats), perPerson) : null;
     const key = JSON.stringify([flow.definitionId, flow.seats, flow.hostMode, flow.setupProfile, launch.historyPolicy, presentation]);
     if (!creation.current || creation.current.key !== key) {
-      creation.current = { key, promise: createSession({ definitionId: flow.definitionId, seats: flow.seats, hostMode: flow.hostMode, setupProfile: flow.setupProfile, historyPolicy: launch.historyPolicy, presentation }) };
+      creation.current = { key, promise: createSession({ definitionId: flow.definitionId, seats: flow.seats, hostMode: flow.hostMode, setupProfile: flow.setupProfile, historyPolicy: launch.historyPolicy, presentation, presentationField: perPerson?.setupField ?? null }) };
     }
     let cancelled = false;
     creation.current.promise.then(session => {
@@ -350,18 +345,17 @@ export default function PartyGamesApp({ dismiss, clear, definitionId, param, app
       }
     }).catch(error => { if (!cancelled) { creation.current = null; dispatchFlow({ type:'BOOT_FAILED', error:error.message }); } });
     return () => { cancelled = true; };
-  }, [flow.phase, flow.sessionId, flow.definitionId, flow.seats, flow.hostMode, flow.setupProfile, launch.historyPolicy, logger]);
+  }, [flow.phase, flow.sessionId, flow.definitionId, flow.seats, flow.seatPresentation, flow.experiences, flow.presenterId, flow.game, flow.hostMode, flow.setupProfile, launch.historyPolicy, logger]);
 
   useLayoutEffect(() => {
     if (!flow.definitionId || !['team-setup', 'buzzer-bind', 'playing', 'results'].includes(flow.phase)) return;
     const screenBase = window.location.pathname.match(/^(\/screens?\/[^/]+)/)?.[1];
-    if (!screenBase && !/^\/app\/party-games(?:\/|$)/.test(window.location.pathname)) return;
+    if (!screenBase && !OWN_APP_ROUTE.test(window.location.pathname)) return;
     const location = new URL(window.location.href);
     if (screenBase) location.pathname = friendlyPath || `${screenBase}/party-games/${flow.definitionId}`;
     location.searchParams.set('return_to', effectiveReturnTo);
-    if (sourceAttachment) { location.searchParams.delete('participants'); location.searchParams.delete('autostart'); }
-    if (!sourceAttachment && launch.autostart !== undefined) location.searchParams.set('autostart', String(launch.autostart));
-    if (!sourceAttachment && launch.participants) location.searchParams.set('participants', launch.participants.join(','));
+    // Seating is picked in the lobby or comes with a launch; old roster links lose it.
+    location.searchParams.delete('participants'); location.searchParams.delete('autostart');
     location.searchParams.delete('session'); location.searchParams.delete('diagnostic_session');
     if (flow.sessionId) location.searchParams.set(flow.sessionId.startsWith('diagnostic:') ? 'diagnostic_session' : 'session', flow.sessionId);
     window.history.replaceState({}, '', `${location.pathname}${location.search}`);
@@ -383,7 +377,7 @@ export default function PartyGamesApp({ dismiss, clear, definitionId, param, app
     location.searchParams.delete('session'); location.searchParams.delete('diagnostic_session');
     window.history.replaceState({}, '', `${location.pathname}${location.search}${location.hash}`);
     const resetSetup = flow.definitionId ? {
-      definitionId: flow.definitionId, seats: flow.seats, hostMode: flow.hostMode,
+      definitionId: flow.definitionId, seats: flow.seats, seatPresentation: flow.seatPresentation, hostMode: flow.hostMode,
       buzzerBindings: flow.buzzerBindings ?? loadBuzzerBindings(sourceId),
     } : attachment.resetSetup;
     if (sourceId) forgetBuzzerBindings(sourceId);
@@ -402,14 +396,19 @@ export default function PartyGamesApp({ dismiss, clear, definitionId, param, app
     if (!sessionId || currentSession.current !== sessionId || completedSession.current === sessionId) return;
     completedSession.current = sessionId;
     dispatchFlow({ type: 'GAME_FINISHED', result });
-  }, [flow.sessionId]);
+    itemLaunch?.onComplete(result);
+  }, [flow.sessionId, itemLaunch]);
 
-  const isJeopardy = flow.presenterId === 'jeopardy-board';
-  const canForceReset = !participantLaunch && !sourceAttachment && (flow.game === 'charades' || requestedGame === 'charades' || requestedDefinition?.startsWith('charades:'));
+  // What the shell does differently comes from the experience's manifest entry.
+  const experienceLookup = { presenterId: flow.presenterId, game: flow.game || requestedGame, definitionId: flow.definitionId || requestedDefinition };
+  const shell = shellFor(EXPERIENCE_REGISTRY, experienceLookup);
+  const resetTitle = shell.forceReset?.label;
+  const isBoard = shell.layout === 'board';
+  const canForceReset = !itemLaunch && !sourceAttachment && Boolean(shell.forceReset) && Boolean(experienceFor(EXPERIENCE_REGISTRY, experienceLookup));
   const Game = EXPERIENCE_REGISTRY[flow.presenterId]?.component;
 
   return (
-    <div ref={rootRef} className="party-games-container"><PartyStage className={`party-games${isJeopardy ? ' party-games--jeopardy' : ''}`} theme={flow.theme?.id} phase={flow.phase}>
+    <div ref={rootRef} className="party-games-container"><PartyStage className={`party-games${isBoard ? ' party-games--board' : ''}`} theme={flow.theme?.id} phase={flow.phase}>
 
       {flow.error && <div className="party-games__error" role="alert"><strong>Party Games needs attention</strong><span>{flow.error}</span><div><GameButton onClick={() => {
         // A session created after boot has no initial URL attachment. Recover the
@@ -421,7 +420,7 @@ export default function PartyGamesApp({ dismiss, clear, definitionId, param, app
         }
         setBootAttempt((value) => value + 1);
       }}>Retry</GameButton><GameButton tone="quiet" onClick={exit}>Exit</GameButton></div></div>}
-      {!connected && <div className="party-games__ws-warn" role="status"><strong>Controllers offline</strong><span>{isJeopardy ? 'Host controls are unavailable. Reconnecting…' : 'Keyboard and on-screen controls still work.'}</span></div>}
+      {!connected && <div className="party-games__ws-warn" role="status"><strong>Controllers offline</strong><span>{isBoard ? 'Host controls are unavailable. Reconnecting…' : 'Keyboard and on-screen controls still work.'}</span></div>}
 
       {flow.phase === 'loading' && <TitleCard title="Party Games" subtitle="Loading…" />}
 
@@ -441,7 +440,10 @@ export default function PartyGamesApp({ dismiss, clear, definitionId, param, app
       {flow.phase === 'team-setup' && (
         <div className="party-games__team-and-host">
           {(flow.setupProfile.host_modes || []).length > 0 && <fieldset className="party-games__host-mode"><legend>Host</legend>{flow.setupProfile.host_modes.map((mode) => <button key={mode} type="button" aria-pressed={flow.hostMode === mode} onClick={() => dispatchFlow({ type: 'SET_HOST_MODE', hostMode: mode })}>{mode.replace('-', ' ')}</button>)}</fieldset>}
-          <TeamSetup selectAll={flow.competition === false} config={flow.config} anonymousTeams={flow.setupProfile.anonymous_teams} setupKind={flow.setupProfile.kind} onConfirm={(seats) => { logger.info('party-games.teams-confirmed', { count: seats.length, anonymous: Boolean(flow.setupProfile.anonymous_teams) }); dispatchFlow({ type: 'PLAYERS_CONFIRMED', seats }); }} />
+          <TeamSetup selectAll={flow.competition === false} config={flow.config} anonymousTeams={flow.setupProfile.anonymous_teams} setupKind={flow.setupProfile.kind}
+            presentation={shellFor(flow.experiences, { presenterId: flow.presenterId, game: flow.game }).perParticipantPresentation || null}
+            initialPresentation={validClueModes(itemParams.current)}
+            onConfirm={(seats, choices = {}) => { logger.info('party-games.teams-confirmed', { count: seats.length, anonymous: Boolean(flow.setupProfile.anonymous_teams), presentationCount: Object.keys(choices.presentation || {}).length }); dispatchFlow({ type: 'PLAYERS_CONFIRMED', seats, presentation: choices.presentation || null }); }} />
         </div>
       )}
 
@@ -467,7 +469,7 @@ export default function PartyGamesApp({ dismiss, clear, definitionId, param, app
               registerRemoteAction={registerRemoteAction}
               onComplete={onComplete}
             /></div>
-            {flow.competition !== false && !isJeopardy && <div className="party-games__companion-rail"><HostQr sessionId={flow.sessionId} /></div>}
+            {flow.competition !== false && !isBoard && <div className="party-games__companion-rail"><HostQr sessionId={flow.sessionId} /></div>}
           </div>
           {flow.competition !== false && <EffectOverlay sessionId={flow.sessionId} />}
         </>
@@ -484,7 +486,7 @@ export default function PartyGamesApp({ dismiss, clear, definitionId, param, app
       )}
       {confirmReset && (
         <div className="party-games__confirm-exit" role="dialog" aria-modal="true" aria-labelledby="party-games-reset-title">
-          <h2 id="party-games-reset-title">Reset Charades?</h2>
+          <h2 id="party-games-reset-title">{`Reset ${resetTitle}?`}</h2>
           <p>Discard this game's progress and start fresh with the same players?</p>
           <div>
             <GameButton tone="primary" autoFocus onClick={() => setConfirmReset(false)}>Keep playing</GameButton>
@@ -504,7 +506,7 @@ export default function PartyGamesApp({ dismiss, clear, definitionId, param, app
       )}
 
       {flow.phase === 'results' && (
-        <PartyGamesResults allowPlayAgain={!isJeopardy && !participantLaunch && !sourceAttachment} competition={flow.competition} seats={flow.seats} result={flow.result}
+        <PartyGamesResults allowPlayAgain={!isBoard && !itemLaunch && !sourceAttachment} competition={flow.competition} seats={flow.seats} result={flow.result}
           onPlayAgain={playAgain}
           onExit={exit} />
       )}
