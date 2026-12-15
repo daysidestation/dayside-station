@@ -8,7 +8,7 @@ import { ActionIcon, Alert, Button, Group, Menu, Stack, Text, UnstyledButton } f
 import { notifications } from '@mantine/notifications';
 import { useMediaQuery } from '@mantine/hooks';
 import {
-  IconCalendarEvent, IconCalendarMinus, IconCalendarPlus, IconCalendarRepeat, IconDotsVertical, IconEye, IconEyeOff, IconHistory, IconPhoto,
+  IconArrowsSort, IconCalendarEvent, IconCalendarMinus, IconCalendarPlus, IconCalendarRepeat, IconDotsVertical, IconEye, IconEyeOff, IconHistory, IconPhoto,
 } from '@tabler/icons-react';
 import { ListDraftEditor, fetchContentMetadata } from '../../../../../__capabilities/content-catalog/browser/list-editor.jsx';
 import { ActionMenu } from '../../../../../frontend/src/lib/ui/ActionMenu.jsx';
@@ -17,7 +17,7 @@ import { agendaClient } from './agendaClient.js';
 import { useSeriesBreadcrumb } from './agendaBreadcrumbs.js';
 import { useProgramOutbox } from './useProgramOutbox.js';
 import {
-  FLAG_TEXT, applyOptimistic, beforeOf, formatMeetingLabel, toCommands, toListAndColumns,
+  FLAG_TEXT, applyOptimistic, beforeOf, formatMeetingLabel, placementChoices, toCommands, toListAndColumns,
 } from './tableModel.js';
 import { describeChange, describeRefusal } from './commandWords.js';
 import { addDays } from '../../portable/occurrences.mjs';
@@ -27,7 +27,7 @@ import MeetingDayModal from './MeetingDayModal.jsx';
 import { SeriesAvatar, SeriesPictureModal } from './SeriesPicture.jsx';
 import { useRowSettings } from './useRowSettings.jsx';
 import { dateOfKey, useDateChanges } from './useDateChanges.jsx';
-import { AddMeetingModal } from './DateOwnModals.jsx';
+import { AddMeetingModal, PlaceModal } from './DateOwnModals.jsx';
 import { usePeopleDirectory } from './usePeopleDirectory.js';
 import { personName, unusualPeople } from './whosHere.js';
 import WhosHereModal from './WhosHereModal.jsx';
@@ -225,13 +225,14 @@ function undoToastId(opId) {
  * menu (cells re-render by content) still reaches the current handlers.
  */
 function dateOwnMenu(dateOwn, actions) {
+  const place = { key: 'place', label: 'Place on this date…', icon: IconArrowsSort, onClick: () => actions.current?.placing(dateOwn) };
   if (dateOwn.kind === 'oneOff') {
-    return [{ key: 'remove', label: 'Remove from this date', icon: IconCalendarMinus, onClick: () => actions.current?.remove(dateOwn) }];
+    return [{ key: 'remove', label: 'Remove from this date', icon: IconCalendarMinus, onClick: () => actions.current?.remove(dateOwn) }, place];
   }
   if (dateOwn.kind === 'hidden') {
     return [{ key: 'show', label: 'Show on this date', icon: IconEye, onClick: () => actions.current?.hide(dateOwn, false) }];
   }
-  return [{ key: 'hide', label: 'Hide on this date', icon: IconEyeOff, onClick: () => actions.current?.hide(dateOwn, true) }];
+  return [{ key: 'hide', label: 'Hide on this date', icon: IconEyeOff, onClick: () => actions.current?.hide(dateOwn, true) }, place];
 }
 
 /**
@@ -453,8 +454,10 @@ export default function AgendaTable({
   const dateChanges = useDateChanges({
     client, seriesId, enabled: Boolean(table?.dateChanges), words, read, log,
   });
+  // `placing` opens the place dialog for a cell's item (the menu reaches it through the ref).
+  const [placing, setPlacing] = useState(null);
   const dateChangesRef = useRef(dateChanges);
-  dateChangesRef.current = dateChanges;
+  dateChangesRef.current = dateChanges && { ...dateChanges, placing: setPlacing };
   const modelCellFor = model?.cellFor;
   const cellFor = useCallback((item, column) => {
     const cell = modelCellFor(item, column);
@@ -590,6 +593,21 @@ export default function AgendaTable({
         onRestoreDateChange={dateChanges?.undo}
         onClose={() => setChangesDate(null)}
       />
+      {placing && dateChanges && (() => {
+        const { choices, current } = placementChoices(table, placing.date, placing.itemId);
+        const column = model.columns.find((entry) => entry.key === placing.date);
+        return (
+          <PlaceModal
+            opened
+            label={column?.label ?? placing.date}
+            title={placing.title || table.program.rows[placing.row]?.title || 'this item'}
+            choices={choices}
+            current={current}
+            onClose={() => setPlacing(null)}
+            onPlace={(placement) => dateChanges.place(placing, placement)}
+          />
+        );
+      })()}
       {addingMeeting && (
         <AddMeetingModal
           opened

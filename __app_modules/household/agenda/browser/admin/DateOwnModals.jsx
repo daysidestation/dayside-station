@@ -2,10 +2,11 @@
 // date column's ⋮ when the household reads its open dates from the series
 // files: something on that date only (a title and what it plays, through the
 // row editor's content picker), the date's own start time and title; and,
-// from the table's ⋮, a bonus meeting on any day (Phase 9).
+// from the table's ⋮, a bonus meeting on any day (Phase 9); and, from a
+// cell's ⋮, where an item comes on that date (its place in the TV's list).
 import React, { useState } from 'react';
 import {
-  Box, Button, Group, Modal, SegmentedControl, Stack, Text, TextInput, UnstyledButton,
+  Box, Button, Group, Modal, SegmentedControl, Select, Stack, Text, TextInput, UnstyledButton,
 } from '@mantine/core';
 import { DatePicker, TimeInput } from '@mantine/dates';
 import '@mantine/dates/styles.css';
@@ -115,6 +116,43 @@ export function StartTimeModal({ opened, label, value, onClose, onSave }) {
  * "Title for Sun, Jan 11": the meeting's own name, shown in its heading, or
  * none. onSave(text | null).
  */
+/**
+ * Where `title` comes on one date: `choices` from tableModel's
+ * placementChoices; `onPlace(placement)` with the one picked.
+ */
+export function PlaceModal({ opened, label, title, choices, current, onClose, onPlace }) {
+  const [value, setValue] = useState(current);
+  const picked = choices.find((choice) => choice.value === value);
+  return (
+    <Modal opened={opened} onClose={onClose} title={`Place ${title} on ${label}`} size="sm">
+      <Stack gap="sm">
+        <Select
+          label="Comes"
+          data={choices.map((choice) => ({ value: choice.value, label: choice.label }))}
+          value={value}
+          onChange={setValue}
+          allowDeselect={false}
+          comboboxProps={{ withinPortal: true }}
+          data-autofocus
+        />
+        <Text size="xs" c="dimmed">For this meeting only. The table keeps its order; the TV list follows this.</Text>
+        <Group justify="flex-end" gap="xs">
+          <Button variant="default" onClick={onClose}>Cancel</Button>
+          <Button
+            onClick={() => {
+              onPlace(picked.placement);
+              onClose();
+            }}
+            disabled={!picked || value === current}
+          >
+            Place
+          </Button>
+        </Group>
+      </Stack>
+    </Modal>
+  );
+}
+
 export function TitleModal({ opened, label, value, onClose, onSave }) {
   const [title, setTitle] = useState(value || '');
   const trimmed = title.trim();

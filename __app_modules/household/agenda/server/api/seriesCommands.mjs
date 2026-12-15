@@ -16,6 +16,15 @@
  * `held_reads_legacy` (409). A bonus answers 201 with its occurrence id
  * (`results[0].occurrenceId`), and its list is written at once.
  * No answer carries a file version or revision.
+ *
+ * What the program still plans (Phase 9): a single command the series would
+ * otherwise refuse `planned_in_program` — a meeting date's skip, unskip, move,
+ * note, presence or selection, or a series item's title or label — is applied
+ * as the program's own command under the same op id (ApplyPlannedInProgram),
+ * so the next sync carries it into the series files instead of overwriting it.
+ * Its answer says `planned_in: 'program'`; its undo (with no `op_id` in the
+ * body) is the program's, as the op `<opId>:undo`. A change of the meeting day
+ * is refused `meeting_day_in_planner` (it has its own route).
  */
 import { bodyFields, handler, httpError, installed, viewerFor } from '#api/utils/participantHttp.mjs';
 
@@ -25,7 +34,7 @@ const MAX_COMMANDS = 200;
 const BASES = ['template', 'empty'];
 // Refusals that mean "something changed or is taken", not "the request is malformed".
 const SETTING_ROLES = new Set(['sysadmin', 'parent']);
-const CONFLICT = new Set(['date_taken', 'occurrence_closed', 'undo_conflict', 'stale_version', 'already_undone', 'undo_of_undo', 'op_failed', 'undo_incomplete', 'section_not_empty', 'materializer_legacy', 'held_reads_legacy', 'planned_in_program', 'sync_failed']);
+const CONFLICT = new Set(['date_taken', 'occurrence_closed', 'undo_conflict', 'stale_version', 'already_undone', 'undo_of_undo', 'op_failed', 'undo_incomplete', 'section_not_empty', 'materializer_legacy', 'held_reads_legacy', 'planned_in_program', 'sync_failed', 'program_refused', 'meeting_day_in_planner']);
 
 /** The materializer in force: `series` only when the flag says so exactly. */
 export function materializerOf(config) {
@@ -60,7 +69,11 @@ export function installSeriesCommandRoutes({ router, householdId, commands, logg
     } catch (error) {
       if (!CONFLICT.has(error.code)) throw error;
       logger?.warn?.('agenda.http.refused', { code: error.code, status: 409, field: error.field ?? null, path: req.baseUrl + req.path });
-      res.status(409).json({ code: error.code, message: error.message, ...(error.field ? { errors: [{ field: error.field, message: error.message }] } : {}) });
+      res.status(409).json({
+        code: error.code, message: error.message,
+        ...(error.reason ? { reason: error.reason } : {}),
+        ...(error.field ? { errors: [{ field: error.field, message: error.message }] } : {}),
+      });
     }
   });
   const whenSeries = (fn) => (req, res, next) => (active() ? route(fn)(req, res) : next());
@@ -68,10 +81,10 @@ export function installSeriesCommandRoutes({ router, householdId, commands, logg
   const seriesShaped = (body) => Array.isArray(body?.commands) && body.commands.length > 0
     && body.commands.every((command) => typeof command?.aggregate === 'string');
   // At the cutover the program still plans the series; only what a date alone has is changed here.
+  const accepted = async (command, scope) => typeof commands?.accepts !== 'function' || commands.accepts(command, scope);
   const refuseUnaccepted = async (list, scope) => {
-    if (typeof commands?.accepts !== 'function') return;
     for (const command of list) {
-      if (!await commands.accepts(command, scope)) {
+      if (!await accepted(command, scope)) {
         throw Object.assign(new Error('Change this in the planner table'), { code: 'planned_in_program' });
       }
     }
@@ -81,10 +94,17 @@ export function installSeriesCommandRoutes({ router, householdId, commands, logg
     if (typeof commands?.changed === 'function') await commands.changed(scope);
   };
 
-  router.post('/:seriesId/commands', (req, res, next) => (active() && seriesShaped(req.body) ? route(async ({ scope, use }) => {
+  router.post('/:seriesId/commands', (req, res, next) => (active() && seriesShaped(req.body) ? route(async ({ scope, use, viewer }) => {
     const body = bodyFields(req.body ?? {}, ['op_id', 'commands']);
     const list = commandsOf(body.commands);
     const opId = opIdOf(body.op_id);
+    const planned = commands.plannedInProgram;
+    if (planned && list.length === 1 && !await accepted(list[0], scope)) {
+      const device = req.get('X-Dayside-Client') || null;
+      const result = await planned.execute({ ...scope, opId, command: list[0], actor: viewer.participant_id ?? null, device });
+      res.json({ ...answer(result), planned_in: 'program' });
+      return;
+    }
     await refuseUnaccepted(list, scope);
     const result = await use.apply.execute({ ...scope, opId, commands: list });
     await changed(scope);
@@ -100,8 +120,23 @@ export function installSeriesCommandRoutes({ router, householdId, commands, logg
     } catch (error) {
       return next(error);
     }
-    return mine ? route(undoRoute)(req, res) : next();
+    if (mine) return route(undoRoute)(req, res);
+    // A command the program planned for the series route (no op id of its own in the body): the program's undo.
+    let planned = false;
+    try {
+      planned = active() && Boolean(commands.plannedInProgram) && req.body?.op_id === undefined
+        && await commands.plannedInProgram.knows({ householdId, seriesId: req.params.seriesId, opId: req.params.opId });
+    } catch (error) {
+      return next(error);
+    }
+    return planned ? route(plannedUndoRoute)(req, res) : next();
   });
+  async function plannedUndoRoute({ req, res, scope, viewer }) {
+    const opId = opIdOf(req.params.opId);
+    const device = req.get('X-Dayside-Client') || null;
+    const result = await commands.plannedInProgram.undo({ ...scope, opId, actor: viewer.participant_id ?? null, device });
+    res.json({ ...answer(result), planned_in: 'program' });
+  }
   async function undoRoute({ req, res, scope, use }) {
     bodyFields(req.body ?? {}, ['op_id']);
     const result = await use.undo.execute({ ...scope, opId: opIdOf(req.params.opId) });

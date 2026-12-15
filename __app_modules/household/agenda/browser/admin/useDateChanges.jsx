@@ -45,7 +45,7 @@ function toastBody(text, onUndo) {
 }
 
 /**
- * { addOneOff, setStartTime, setTitle, hide, remove, cancelMeeting,
+ * { addOneOff, setStartTime, setTitle, hide, remove, place, cancelMeeting,
  * restoreMeeting, addMeeting, undo } for one series, or null
  * when the table does not offer a date's own changes. `words` are the
  * planner's (commandWords); `read()` reads the table again.
@@ -111,6 +111,7 @@ export function useDateChanges({ client, seriesId, enabled, words, read, log }) 
     return {
       addOneOff: (key, item) => send(key, { type: 'addItem', item }, { title: item.title }),
       remove: ({ date, itemId, title }) => send(date, { type: 'removeItem', itemId }, { title }),
+      place: ({ date, itemId, row, title }, placement) => send(date, { type: 'place', itemId, placement }, { row, title }),
       hide: ({ date, itemId, row }, hidden) => send(date, { type: 'hide', itemId, hidden }, { row, hidden }),
       setStartTime: (key, value) => send(key, { type: 'setDisplayStart', value }, { value }),
       setTitle: (key, value) => send(key, { type: 'setTitle', value }, { value }),

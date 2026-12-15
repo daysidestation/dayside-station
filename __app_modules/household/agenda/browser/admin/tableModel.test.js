@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  applyOptimistic, beforeOf, formatMeetingLabel, itemInput, rowChanges, toCommands, toListAndColumns,
+  applyOptimistic, beforeOf, formatMeetingLabel, itemInput, placementChoices, rowChanges, toCommands, toListAndColumns,
 } from './tableModel.js';
 import { createFakeServer } from './journeys/fakeServer.js';
 import { applyCommand } from '../../portable/programCommands.mjs';
@@ -262,5 +262,39 @@ describe('cannot be played', () => {
     const opening = list.sections[0].items[0];
     const date = columns.find((column) => column.key === '2026-01-18');
     expect(cellFor(opening, date).marks.map((mark) => mark.key)).toContain('cannot_play');
+  });
+});
+
+describe('placementChoices (a date\'s own place for an item)', () => {
+  const table = {
+    program: {
+      sections: [{ uid: 'open', title: 'Opening', rows: ['song', 'game'] }, { uid: 'close', title: '', rows: ['prayer'] }],
+      rows: { song: { title: 'Song' }, game: { title: 'Game' }, prayer: { title: 'Prayer' } },
+    },
+    columns: [{
+      date: '2026-01-11',
+      rows: [
+        { rowId: 'game', itemId: 'game' },
+        { rowId: 'film', itemId: 'film', oneOff: true, title: 'Film', section: 'open' },
+        { rowId: 'song', itemId: 'song' },
+        { rowId: 'gone', itemId: 'gone', hidden: true },
+        { rowId: 'prayer', itemId: 'prayer' },
+      ],
+    }],
+  };
+
+  it('offers the start of each section and a place after each other item, in the date\'s order, with where it is now', () => {
+    const { choices, current } = placementChoices(table, '2026-01-11', 'film');
+    expect(choices.map((choice) => choice.label)).toEqual([
+      'At the start of Opening', 'After Game', 'After Song', 'At the start of section 2', 'After Prayer',
+    ]);
+    expect(choices[1].placement).toEqual({ section: 'open', after: 'game' });
+    expect(choices[0].placement).toEqual({ section: 'open', after: 'start' });
+    expect(choices.find((choice) => choice.value === current).label).toBe('After Game');
+  });
+
+  it('an item first in its section is at its start; an unknown column offers nothing', () => {
+    expect(placementChoices(table, '2026-01-11', 'game').current).toBe('open:start');
+    expect(placementChoices(table, '2026-01-18', 'game')).toEqual({ choices: [], current: null });
   });
 });

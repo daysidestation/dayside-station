@@ -351,8 +351,22 @@ its undo is the op `<opId>:undo`. After every op the open lists are written agai
 
 - **A date's own change.** `POST /:seriesId/commands` with `{op_id, commands: [{aggregate, type, ...}]}`, each
   command naming `<series>/<date>`. On a meeting date only what that date alone has is accepted: `addItem`,
-  `removeItem`, `hide`, `place`, `setTitle`, `setDisplayStart`. Anything else answers 409 `planned_in_program`:
-  the planner still plans it. Commands without an `aggregate` are the planner's and go to the program.
+  `removeItem`, `hide`, `place`, `setTitle`, `setDisplayStart`. Commands without an `aggregate` are the planner's
+  and go to the program.
+- **What the program still plans.** Until the planner leaves the program (Phase 10), the program owns a meeting
+  date's skip, move, note, presence and selections, and the series items' titles and labels; the sync rewrites
+  them into the series files after every program write. So a single such command at this route (`skip`,
+  `unskip`, `move`, `setNote`, `setPresence`, `changeItem` with only a `selection` on `<series>/<date>`, or
+  `changeItem` with only a `title` and/or `label` on `series`) is applied as the program's own command under the
+  same op id (`server/application/plannedInProgram.mjs`): the program journals it with its inverse, the sync
+  carries it into the date file, and it is never overwritten. It answers `planned_in: 'program'`; its undo
+  (`POST …/commands/:opId/undo` with no `op_id`) is the program's undo, as the op `<opId>:undo`; "Changes this
+  week" lists it as a planner edit. The program's refusal answers 409 `program_refused` with its `reason`.
+  A repeat of the op answers as a replay. A move onto the day of an open bonus meeting answers 409 `date_taken`; a
+  closed date 409 `occurrence_closed`; a bonus meeting's presence 409 `planned_in_program` (its people are the
+  meeting dates').
+  `changeRecurrence` and `restoreRecurrence` answer 409 `meeting_day_in_planner` (use `PUT /:seriesId/calendar`).
+  Anything else, and a batch of more than one such command, answers 409 `planned_in_program`.
 - **A bonus meeting.** `POST /:seriesId/occurrences` with `{op_id, date, basis}` adds a meeting on `date` (today or
   later, else `bonus_into_past`), on any day. On a day that already has a meeting it is a further meeting that
   day, `<series>/<date>-<n>`. `basis` is `template` (the default: a copy of the series' items, so it walks the
@@ -491,7 +505,9 @@ with one Input column per meeting date. The table's date-column props (`columns`
   An unchecked row stays in its place, dimmed.
 - Row settings, players and "Over time" open from the Config column and ⋮, through the list parameters modal.
 - With the series files read (`materializer: series`), a date column's ⋮ adds "Add to this date only…", "Start
-  time…" and "Title…" (the date's own), and the heading shows the date's own title and start time.
+  time…" and "Title…" (the date's own), and the heading shows the date's own title and start time. A cell's ⋮ (on
+  a phone, the row's ⋮) adds "Place on this date…": where the item comes in that date's TV list (the start of a
+  section, or after another item). The table keeps its own order.
 - Where bonus meetings can be added (also `held_reads: closed`) the series ⋮ offers "Add a meeting…": a day and
   "A copy of the next meeting" or "Empty". A bonus is a column of its own (keyed by its id, so a second meeting on
   a meeting date is a second column), headed by its title or "Extra meeting". Its cells are locked; its ⋮ offers

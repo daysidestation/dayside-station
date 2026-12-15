@@ -154,7 +154,7 @@ export function createFakeServer({
 
   function dateOf(date) {
     if (!state.dates[date]) {
-      state.dates[date] = { oneOffs: [], hidden: new Set(), displayStart: null, title: null };
+      state.dates[date] = { oneOffs: [], hidden: new Set(), displayStart: null, title: null, placed: new Map() };
     }
     return state.dates[date];
   }
@@ -189,6 +189,16 @@ export function createFakeServer({
         ...(once.label ? { label: once.label } : {}),
         section: once.section,
       });
+    }
+    // A date's own place: the item moved after the one named (or to its section's start).
+    for (const [itemId, placement] of own?.placed ?? []) {
+      const index = rows.findIndex((row) => row.itemId === itemId);
+      if (index < 0) continue;
+      const [moved] = rows.splice(index, 1);
+      const anchor = placement.after === 'start'
+        ? rows.findIndex((row) => (state.program.sections.find((section) => section.rows.includes(row.rowId))?.uid ?? row.section) === placement.section)
+        : rows.findIndex((row) => row.itemId === placement.after) + 1;
+      rows.splice(anchor < 0 ? rows.length : anchor, 0, moved);
     }
     return { ...column, rows, ...extra };
   }
@@ -240,6 +250,12 @@ export function createFakeServer({
       const was = own.displayStart;
       own.displayStart = command.value ?? null;
       return { inverse: { aggregate, type: 'setDisplayStart', value: was }, result: {} };
+    }
+    if (command.type === 'place') {
+      own.placed ??= new Map();
+      const was = own.placed.get(command.itemId) ?? null;
+      own.placed.set(command.itemId, command.placement);
+      return { inverse: { aggregate, type: 'place', itemId: command.itemId, placement: was ?? { section: command.placement.section, after: 'end' } }, result: {} };
     }
     if (command.type === 'setTitle') {
       const was = own.title;
