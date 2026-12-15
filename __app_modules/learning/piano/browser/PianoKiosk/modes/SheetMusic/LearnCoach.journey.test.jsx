@@ -75,6 +75,10 @@ async function open(viewport={width:1280,height:800}){
 const SKIPPING={ default:'open' };
 const click=async(page,name)=>{await page.getByRole('button',{name,exact:true}).click({timeout:30000});};
 const armed=async(page)=>{await page.locator('.piano-exercise-run[data-armed="true"]').waitFor({timeout:15000});await page.waitForTimeout(600);};
+// The newest installed run, armed on screen: its attempt id is on the run element, so a run that has just
+// ended (still armed through its pass hold) is never mistaken for it, and no settle margin is leaned on.
+const armedAttempt=async(page)=>{const attempt=await page.evaluate(()=>window.__logs.filter(l=>l.event==='piano.exercise-runtime-installed').at(-1)?.data.assessmentId);
+ await page.locator(`.piano-exercise-run[data-armed="true"][data-attempt="${attempt}"]`).waitFor({timeout:15000});};
 // Open the passage (a tap on the path's target token, the one with the play disc), then tap a set of the drill to run that step.
 const openPassage=async(page)=>{await page.locator('.piano-passage-path__token[data-target]').click({timeout:30000});await armed(page);};
 const openStep=async(page,step)=>{await openPassage(page);await page.locator('button.drill-cluster').and(page.getByRole('button',{name:STEP_NAMES[step],exact:true})).click();await page.locator('.piano-learn-lab__heading strong').filter({hasText:STEP_NAMES[step]}).waitFor();await armed(page);};
@@ -375,10 +379,10 @@ describe('real Learn journey',()=>{
    const runs=await count('piano.exercise-runtime-installed');
    await playFree(page,cleanTake);await expect.poll(takes,{timeout:20000}).toBe(3);
    // A pass goes straight on to the next take of the step (no card to dismiss). The finished run keeps its
-   // data-armed through the pass hold, so wait for the next run to be installed before reading it: a take
+   // data-armed through the pass hold, so wait for the next run's attempt to be armed on screen: a take
    // played into the gap loses its first notes and never ends.
    await expect.poll(()=>count('piano.exercise-runtime-installed'),{timeout:20000}).toBeGreaterThan(runs);
-   await armed(page);
+   await armedAttempt(page);
    await playFree(page,cleanTake);await expect.poll(takes,{timeout:20000}).toBe(4);
    await page.locator('.piano-learn-lab__heading strong').filter({hasText:'Play at score tempo'}).waitFor({timeout:20000});
    // No count-in ran during the no-beat takes (free play, no clock).

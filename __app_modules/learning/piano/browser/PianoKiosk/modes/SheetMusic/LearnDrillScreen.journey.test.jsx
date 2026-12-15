@@ -273,15 +273,18 @@ it('re-engraves Middle C at the current viewport width before choosing a new fit
   await viewport.locator('g.staffline').first().waitFor();
   for (const width of [560, 1280]) {
    await page.setViewportSize({ width, height: 800 });
+   // The svg is width:100%, so it reaches the new width at once, while the re-engrave waits out the renderer's
+   // 120 ms resize debounce: wait for an engraving made AT the new width (the player names the width of a
+   // fresh layout) and centred on it, or the old engraving is measured (the one off-centre failure, 2026-12-15).
    await page.waitForFunction(({ selector, width }) => {
     const host = document.querySelector(selector);
     const svg = host?.querySelector('svg');
     return Math.abs((svg?.getBoundingClientRect().width ?? 0) - (width - 16)) < 1
+      && Math.abs(Number(host.dataset.engravingWidth ?? 0) - (width - 16)) < 1
+      && host.style.getPropertyValue('--page-shift-x') !== ''
       && !host.querySelector('.musicxml-renderer__progress');
    }, { selector: learnScoreViewport, width }, { timeout: 7000 });
    const geometry = await viewport.evaluate(captureStaffGeometry);
-   // Seen once off-centre under a loaded parallel sweep (2026-12-15) and never again in solo, throttled or
-   // sweep reruns: the message carries what is needed to read the next one.
    const message = JSON.stringify({ width, geometry, fits: await logged(page, 'score.learn.size-fit'), layouts: (await logged(page, 'piano.score-passage-layout')).slice(-4) });
    expect(geometry.staffCount, message).toBe(1);
    expect(Math.min(geometry.leftGap, geometry.rightGap), message).toBeGreaterThanOrEqual(0);
