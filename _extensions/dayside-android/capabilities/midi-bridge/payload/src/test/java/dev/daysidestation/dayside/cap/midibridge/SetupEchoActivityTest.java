@@ -62,7 +62,12 @@ public class SetupEchoActivityTest {
         try { receiver.onSend(d, 0, d.length, System.nanoTime()); } catch (Exception e) { throw new AssertionError(e); }
     }
 
-    private void pageSendsSetup() { for (int[] m : SETUP) link.wroteForTest(bytes(m)); }
+    /** What reached the piano: the write path's own port send. */
+    private final java.util.List<byte[]> wire = new java.util.ArrayList<>();
+
+    private void write(byte[] b) { assertTrue(link.writeForTest(wire::add, b)); }
+
+    private void pageSendsSetup() { for (int[] m : SETUP) write(bytes(m)); }
 
     private DoctorCheck minuteLater() {
         env.now += PianoDoctor.INTERVAL_MS;
@@ -80,6 +85,7 @@ public class SetupEchoActivityTest {
         assertEquals("ok", c.verdict);
         assertEquals("the page's own setup coming back is not someone playing", 0, c.bytesInSinceLast);
         assertEquals("the next check reads idle too", 0, minuteLater().bytesInSinceLast);
+        assertEquals("the setup did go out on the wire", SETUP.length, wire.size());
     }
 
     @Test public void aSetupEchoUnderRunningStatusSplitAcrossChunksReadsIdle() {
@@ -110,7 +116,7 @@ public class SetupEchoActivityTest {
 
     @Test public void eachSendExcusesOneEchoOnly() {
         doctor.tick();
-        link.wroteForTest(bytes(0xB0, 0x07, 0x7F));
+        write(bytes(0xB0, 0x07, 0x7F));
         midi(0xB0, 0x07, 0x7F);   // the echo
         midi(0xB0, 0x07, 0x7F);   // the same message again: the page sent it once
         assertEquals(3, minuteLater().bytesInSinceLast);

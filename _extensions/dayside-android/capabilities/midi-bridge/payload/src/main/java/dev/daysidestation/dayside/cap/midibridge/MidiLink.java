@@ -299,11 +299,18 @@ public class MidiLink {
         }
     }
 
+    /** Puts bytes on a port: the write port's send, or a test's sink. */
+    interface Wire { void send(byte[] bytes) throws IOException; }
+
     private synchronized boolean writeNow(MidiInputPort port, byte[] bytes) {
+        return writeTo(b -> port.send(b, 0, b.length), bytes);
+    }
+
+    private synchronized boolean writeTo(Wire wire, byte[] bytes) {
         try {
             // Before the send, so an echo can never arrive ahead of its record.
             wrote(bytes);
-            port.send(bytes, 0, bytes.length);
+            wire.send(bytes);
             return true;
         } catch (Throwable t) {
             // A flap between the null-check and the send lands here. Mark the path
@@ -434,8 +441,8 @@ public class MidiLink {
     /** Test seam: the receiver the read port is connected to, without a MidiDevice. */
     MidiReceiver receiverForTest() { return new PianoMidiReceiver(); }
 
-    /** Test seam: {@code bytes} reached the write port, as a send hands them over. */
-    void wroteForTest(byte[] bytes) { wrote(bytes); }
+    /** Test seam: the write path itself, with {@code wire} standing in for the open write port. */
+    boolean writeForTest(Wire wire, byte[] bytes) { return writeTo(wire, bytes); }
 
     private void wrote(byte[] bytes) { controlEchoes.written(bytes, System.currentTimeMillis()); }
 
