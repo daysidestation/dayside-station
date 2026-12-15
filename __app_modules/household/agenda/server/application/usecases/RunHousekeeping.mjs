@@ -14,6 +14,17 @@ export class RunHousekeeping {
     this.logger = logger;
   }
 
+  /** Whether `stepId` is recorded as completed; false (logged) when that cannot be told. Never throws. */
+  async completed({ householdId, stepId }) {
+    if (typeof this.housekeeping.completed !== 'function') return false;
+    try {
+      return (await this.housekeeping.completed({ householdId, stepId })) === true;
+    } catch (error) {
+      this.logger.warn?.('agenda.housekeeping.ledger_unreadable', { stepId, code: error.code ?? null, message: error.message });
+      return false;
+    }
+  }
+
   async execute({ householdId, reason = null }) {
     try {
       const { ran = [], expired = [] } = await this.housekeeping.runPending({ householdId });

@@ -192,6 +192,13 @@ export class YamlAgendaHousekeeping {
     return this.running;
   }
 
+  /** Whether `stepId` is recorded as completed (done or noop) in the household's ledger. */
+  async completed({ householdId, stepId }) {
+    const root = path.join(this.pathForHousehold(householdId), 'agendas');
+    if (!getStats(root)?.isDirectory()) return false;
+    return Boolean(this.readLedger(root).steps[stepId]);
+  }
+
   async pass({ householdId }) {
     const root = path.join(this.pathForHousehold(householdId), 'agendas');
     if (!getStats(root)?.isDirectory()) return { ran: [], expired: [] };

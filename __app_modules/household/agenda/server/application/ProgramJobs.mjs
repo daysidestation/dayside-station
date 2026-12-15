@@ -30,9 +30,14 @@ function itemsOf(plan) {
 export class ProgramJobs {
   /** `housekeeping` (a RunHousekeeping) runs before each pass: data steps, then archive expiry. */
   /** `scheduler` may be given here or to `start`; `request` needs one. */
+  /**
+   * `closingNeedsStep`: a housekeeping step closing waits on (the backfill of
+   * closed dates). Until the housekeeping records it completed, nothing is
+   * closed, so catch-up never closes a past the step has not written yet.
+   */
   constructor({
     householdId, store, service, clock = () => new Date(), logger = console, playability = null, housekeeping = null,
-    scheduler = null, closing = null,
+    scheduler = null, closing = null, closingNeedsStep = null,
   }) {
     if (!householdId || !store || typeof service?.keepCurrent !== 'function') {
       throw new Error('ProgramJobs requires a household, a program store and the program service');
@@ -45,6 +50,9 @@ export class ProgramJobs {
     this.playability = playability;
     this.housekeeping = housekeeping;
     this.closing = closing;
+    this.closingNeedsStep = closingNeedsStep;
+    // series ids whose held-back closing is already logged, until it runs
+    this.closingHeldBack = new Set();
     // The one pending wake at the next closing time: {at, cancel}.
     this.wake = null;
     // series id -> the rollover date it was last kept for
@@ -195,6 +203,9 @@ export class ProgramJobs {
     if (!this.closing) {
       return;
     }
+    if (!(await this.closingReady(ids))) {
+      return;
+    }
     try {
       const result = await this.closing.execute(ids);
       if (result.closed.length || result.deferred.length || result.waiting.length) {
@@ -217,6 +228,25 @@ export class ProgramJobs {
         message: error.message,
       });
     }
+  }
+
+  /** Whether the step closing needs is completed; logs a held-back series once until it is. */
+  async closingReady(ids) {
+    if (!this.closingNeedsStep) {
+      return true;
+    }
+    const stepId = this.closingNeedsStep;
+    const ready = typeof this.housekeeping?.completed === 'function'
+      && await this.housekeeping.completed({ householdId: ids.householdId, stepId });
+    if (ready) {
+      this.closingHeldBack.delete(ids.seriesId);
+      return true;
+    }
+    if (!this.closingHeldBack.has(ids.seriesId)) {
+      this.closingHeldBack.add(ids.seriesId);
+      this.logger.warn?.('agenda.occurrence.close_held_back', { seriesId: ids.seriesId, reason: 'step_pending', stepId });
+    }
+    return false;
   }
 
   /** Wake for a pass just after `instant`, unless an earlier wake is still pending. */

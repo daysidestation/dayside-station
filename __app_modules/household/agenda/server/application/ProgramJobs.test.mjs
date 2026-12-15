@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { ProgramJobs } from './ProgramJobs.mjs';
+import { RunHousekeeping } from './usecases/RunHousekeeping.mjs';
 
 const calendar = { frequency: 'weekly', timezone: 'UTC', meeting_day: 'wednesday', rollover: '03:00' };
 const series = { schema: 'agenda-series/v2', status: 'active', calendar };
@@ -225,7 +226,7 @@ describe('ProgramJobs.request when scheduling fails or repeats', () => {
 });
 
 describe('ProgramJobs closing', () => {
-  function closingJobs({ now, results = [], keepFails = false, closeFails = false } = {}) {
+  function closingJobs({ now, results = [], keepFails = false, closeFails = false, housekeeping = null, closingNeedsStep = null } = {}) {
     const order = [];
     const logs = [];
     const scheduled = [];
@@ -250,7 +251,7 @@ describe('ProgramJobs closing', () => {
       after: (ms, task) => { const entry = { ms, task, cancelled: false }; scheduled.push(entry); return () => { entry.cancelled = true; }; },
       every: () => () => {},
     };
-    const jobs = new ProgramJobs({ householdId: 'h', store, service, logger, closing, clock: () => clock.now });
+    const jobs = new ProgramJobs({ householdId: 'h', store, service, logger, closing, clock: () => clock.now, housekeeping, closingNeedsStep });
     return { jobs, order, logs, scheduled, scheduler, clock };
   }
 
@@ -298,4 +299,39 @@ describe('ProgramJobs closing', () => {
     await jobs.run('boot');
     expect(logs.find((line) => line.event === 'agenda.occurrence.close_pass').data).toMatchObject({ seriesId: 'one', reason: 'boot', closed: 1, deferred: [], waiting: [] });
   });
+
+  it('a failed backfill holds closing back until a later pass backfills; nothing is closed from an empty past', async () => {
+    const STEP = 'backfill-step';
+    const done = new Set();
+    let attempts = 0;
+    const port = {
+      runPending: async () => {
+        attempts += 1;
+        if (attempts < 3) return { ran: [{ stepId: STEP, outcome: 'failed', code: 'invalid_document' }], expired: [] };
+        done.add(STEP);
+        return { ran: [{ stepId: STEP, outcome: 'done', written: ['one/20260107.yml'] }], expired: [] };
+      },
+      completed: async ({ householdId, stepId }) => householdId === 'h' && done.has(stepId),
+    };
+    const silent = { info() {}, warn() {}, error() {} };
+    const { jobs, order, logs } = closingJobs({
+      now: new Date('2026-01-07T12:00:00Z'), housekeeping: new RunHousekeeping({ housekeeping: port, logger: silent }), closingNeedsStep: STEP,
+    });
+    await jobs.run('boot');
+    await jobs.run('daily');
+    expect(order).toEqual(['keep']);
+    expect(logs.filter((line) => line.event === 'agenda.occurrence.close_held_back')).toEqual([
+      { event: 'agenda.occurrence.close_held_back', data: { seriesId: 'one', reason: 'step_pending', stepId: STEP } },
+    ]);
+    // The third pass reruns the step, which now succeeds; closing follows it.
+    await jobs.run('daily');
+    expect(order).toEqual(['keep', 'close:h:one']);
+  });
+
+  it('closing waits when it needs a step and no housekeeping can say the step is done', async () => {
+    const { jobs, order } = closingJobs({ now: new Date('2026-01-07T12:00:00Z'), closingNeedsStep: 'backfill-step' });
+    await jobs.run('boot');
+    expect(order).toEqual(['keep']);
+  });
 });
+

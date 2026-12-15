@@ -29,3 +29,11 @@ export const HOLD_DEFER_MAX_MS = 3 * 60 * 60 * 1000;
  * froze is what the meeting would show then, not what it showed.
  */
 export const HOLD_LATE_AFTER_MS = 60 * 60 * 1000;
+
+/**
+ * How long a launched date may wait for what it showed before the wait is
+ * logged as a warning (once per date). A wait holds back every later date, and
+ * the keep pass that ends it runs at the same rollover, so an hour of waiting
+ * means that pass is failing, not slow.
+ */
+export const CLOSE_WAITING_WARN_AFTER_MS = 60 * 60 * 1000;

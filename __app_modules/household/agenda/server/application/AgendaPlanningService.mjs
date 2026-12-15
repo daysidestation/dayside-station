@@ -1,5 +1,5 @@
 import { WEEKDAYS } from '../../portable/occurrences.mjs';
-import { isSeriesId } from '../domain/ids.mjs';
+import { isSeriesId, RESERVED_SERIES_IDS } from '../domain/ids.mjs';
 import { isSeriesImage, validateProgram } from '../domain/programContract.mjs';
 
 const fail=(code,message,errors)=>Object.assign(new Error(message),{code,...(errors ? {errors} : {})});
@@ -40,7 +40,7 @@ export class AgendaPlanningService {
     const errors=[];
     if (!name || name.length>MAX_TITLE) errors.push({field:'title',message:`1 to ${MAX_TITLE} characters`});
     if (!WEEKDAYS.includes(meetingDay)) errors.push({field:'meeting_day',message:'A day of the week'});
-    if (seriesId!==null && !isSeriesId(seriesId)) errors.push({field:'series_id',message:'Lower-case letters, digits and "-"'});
+    if (seriesId!==null && !isSeriesId(seriesId)) errors.push({field:'series_id',message:RESERVED_SERIES_IDS.has(seriesId) ? 'This name is kept for the agendas folder' : 'Lower-case letters, digits and "-"'});
     if (!Array.isArray(people)) errors.push({field:'people',message:'A list of people'});
     if (errors.length) throw fail('invalid_request','Invalid series',errors);
     const taken=new Set(await this.programStore.listSeriesIds({householdId}));
@@ -48,7 +48,7 @@ export class AgendaPlanningService {
     if (id===null) {
       const base=slugOf(name);
       id=base;
-      for (let n=2; taken.has(id); n+=1) id=`${base}-${n}`;
+      for (let n=2; taken.has(id) || RESERVED_SERIES_IDS.has(id); n+=1) id=`${base}-${n}`;
     }
     const ids={householdId,seriesId:id};
     const now=new Date(this.clock()).toISOString();

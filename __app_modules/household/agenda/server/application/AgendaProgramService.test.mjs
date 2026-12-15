@@ -365,9 +365,10 @@ describe('table', () => {
     service = new AgendaProgramService({ store, writer, clock: () => now, logger, heldComparison });
     await service.table({ ...ids, from: '2025-12-24', count: 4 });
     expect(await service.heldValues(ids)).toEqual({ a: 'app:game', r: 'x:2' });
+    // The dates the old history holds go too, so a date held in one and not the other shows (not only values).
     expect(compared).toEqual([
-      { ...ids, legacy: { a: 'app:game', r: 'x:2' } },
-      { ...ids, legacy: { a: 'app:game', r: 'x:2' } },
+      { ...ids, legacy: { a: 'app:game', r: 'x:2' }, legacyHeldDates: ['2025-12-31'] },
+      { ...ids, legacy: { a: 'app:game', r: 'x:2' }, legacyHeldDates: ['2025-12-31'] },
     ]);
   });
 

@@ -57,6 +57,13 @@ it('takes a chosen id, and refuses one already in use', async () => {
   expect((await repo.readSeries({ householdId: 'home', seriesId: 'chosen' })).document.title).toBe('A');
 });
 
+it('never names a series after a folder the agendas folder keeps for itself', async () => {
+  await expect(service.createSeries({ householdId: 'home', title: 'A', meetingDay: 'monday', seriesId: 'runtime' }))
+    .rejects.toMatchObject({ code: 'invalid_request', errors: [{ field: 'series_id' }] });
+  const named = await service.createSeries({ householdId: 'home', title: 'Series', meetingDay: 'monday' });
+  expect(named.document.series_id).toBe('series-2');
+});
+
 it('refuses a missing title, an unknown day or an unsafe id', async () => {
   await expect(service.createSeries({ householdId: 'home', title: '  ', meetingDay: 'someday', seriesId: '../x' }))
     .rejects.toMatchObject({

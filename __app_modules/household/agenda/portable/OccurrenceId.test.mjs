@@ -1,9 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { OccurrenceId } from './OccurrenceId.mjs';
+import { OccurrenceId, isSeriesId } from './OccurrenceId.mjs';
+import { AgendaContentId } from './AgendaContentId.mjs';
 
 const first = OccurrenceId.of('series-a', '2030-01-06');
 
 describe('OccurrenceId', () => {
+  it('a series id is never a folder the agendas folder keeps for itself (series, runtime, migrations)', () => {
+    for (const reserved of ['series', 'runtime', 'migrations']) {
+      expect(isSeriesId(reserved)).toBe(false);
+      expect(() => OccurrenceId.of(reserved, '2030-01-06')).toThrow(/Invalid series id/);
+      expect(() => AgendaContentId.forCurrent(reserved)).toThrow();
+    }
+    expect(isSeriesId('series-a')).toBe(true);
+  });
+
   it.each([
     ['series-a/2030-01-06', {}],
     ['series-a.occ-2030-01-06', {}],

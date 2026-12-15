@@ -25,6 +25,8 @@ import {
 import { PeopleDirectory } from '../../../../__capabilities/household-identity/server/public.mjs';
 import { YamlNamedGuestStore } from '../../../../__capabilities/household-identity/server/adapters/index.mjs';
 import { createAgendaRuntime } from './composition.mjs';
+import { YamlAgendaHousekeeping } from './adapters/housekeeping/YamlAgendaHousekeeping.mjs';
+import backfillClosedOccurrences from './adapters/housekeeping/steps/2026-12-15-backfill-closed-occurrences.mjs';
 import { resolveParticipants } from './application/resolveParticipants.mjs';
 import { writtenPlanId } from './testing/writtenListIds.mjs';
 import { AgendaContentId, OccurrenceId } from './domain/ids.mjs';
@@ -197,6 +199,11 @@ describe.skipIf(!SNAPSHOT)('Friday launch rehearsal on a snapshot', () => {
     const lines = [];
     const recording = { info: (event, data) => lines.push({ event, data }), warn: (event, data) => lines.push({ event, data }), error: (event, data) => lines.push({ event, data }), debug() {} };
     const next = compose(() => new Date(closesAt.getTime() + 60 * 1000), recording).runtime;
+    // As a deploy runs it: housekeeping (the backfill of the held past) before the keep pass and the close.
+    const backfill = await new YamlAgendaHousekeeping({
+      pathForHousehold: () => household, steps: [backfillClosedOccurrences], logger: silent, occurrences: next.program.occurrences,
+    }).runPending({ householdId });
+    expect(backfill.ran.map((step) => step.outcome)).not.toContain('failed');
     await next.program.service.keepCurrent(ids);
     const closed = await next.program.closing.execute(ids);
     const outcome = launchable.length ? 'held' : 'lapsed';

@@ -19,6 +19,7 @@ import {PersonReferences} from './application/PersonReferences.mjs';
 import {RunHousekeeping} from './application/usecases/RunHousekeeping.mjs';
 import {YamlAgendaHousekeeping} from './adapters/housekeeping/YamlAgendaHousekeeping.mjs';
 import {housekeepingSteps} from './adapters/housekeeping/steps/index.mjs';
+import backfillClosedOccurrences from './adapters/housekeeping/steps/2026-12-15-backfill-closed-occurrences.mjs';
 import {DirectoryGuests} from './adapters/housekeeping/DirectoryGuests.mjs';
 import {YamlOccurrenceRepository} from './adapters/yaml/YamlOccurrenceRepository.mjs';
 import {WrittenListSchedule} from './adapters/writtenList/WrittenListSchedule.mjs';
@@ -93,6 +94,8 @@ function startProgramJobs({enabled, scheduler, householdId, programRuntime, play
     playability,
     housekeeping,
     closing,
+    // Nothing closes until the past is backfilled: catch-up must never lapse a date the backfill would hold.
+    closingNeedsStep: backfillClosedOccurrences.id,
   });
   return jobs.start({scheduler});
 }

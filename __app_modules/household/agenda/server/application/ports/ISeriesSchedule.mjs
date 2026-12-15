@@ -9,6 +9,7 @@
  * @property {boolean} active
  * @property {import('../../domain/value-objects/Recurrence.mjs').Recurrence} recurrence
  * @property {Map<string, {skipped?: boolean, movedTo?: string|null}>} facts
+ * @property {string|null} [heldThrough]  the last date the old held history holds (YYYY-MM-DD), while it is kept
  *
  * @typedef {Object} ISeriesSchedule
  * @property {(input: {householdId: string, seriesId: string}) => Promise<SeriesSchedule|null>} read

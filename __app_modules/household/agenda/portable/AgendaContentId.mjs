@@ -12,7 +12,7 @@
  * Today an occurrence is written `agenda:<series>/plans/occ-<date>` (`forOccurrence`).
  */
 import { ValidationError } from './errors.mjs';
-import { OccurrenceId, SERIES_ID, isCalendarDate } from './OccurrenceId.mjs';
+import { OccurrenceId, isCalendarDate, isSeriesId } from './OccurrenceId.mjs';
 
 const PREFIX = 'agenda:';
 const PLAN_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
@@ -49,7 +49,7 @@ export class AgendaContentId {
     else throw invalid(text);
     const parts = body.split('/');
     const [seriesId, segment, planId] = parts;
-    if (!SERIES_ID.test(seriesId ?? '')) throw invalid(text, 'Invalid series id');
+    if (!isSeriesId(seriesId)) throw invalid(text, 'Invalid series id');
     if (parts.length === 1) return new AgendaContentId(seriesId, 'series');
     if (parts.length === 2 && (segment === 'current' || segment === 'weeks')) {
       return new AgendaContentId(seriesId, segment);
@@ -94,14 +94,14 @@ export class AgendaContentId {
 
   /** A list by plan id. A written list's id (`occ-<date>`) comes back as its occurrence. */
   static forPlan(seriesId, planId) {
-    if (!SERIES_ID.test(seriesId ?? '')) throw invalid(seriesId, 'Invalid series id');
+    if (!isSeriesId(seriesId)) throw invalid(seriesId, 'Invalid series id');
     if (typeof planId !== 'string' || !PLAN_ID.test(planId)) throw invalid(planId, 'Invalid plan id');
     const written = OccurrenceId.tryParse(planId, { seriesId });
     return new AgendaContentId(seriesId, written ? 'occurrence' : 'plan', written, planId);
   }
 
   static #forRoute(seriesId, route) {
-    if (!SERIES_ID.test(seriesId ?? '')) throw invalid(seriesId, 'Invalid series id');
+    if (!isSeriesId(seriesId)) throw invalid(seriesId, 'Invalid series id');
     return new AgendaContentId(seriesId, route);
   }
 

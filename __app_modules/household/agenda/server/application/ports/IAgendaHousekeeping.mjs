@@ -14,6 +14,8 @@
  * @typedef {Object} IAgendaHousekeeping
  * @property {(input: {householdId: string}) => Promise<{ran: StepResult[], expired: string[]}>} runPending
  *   Runs every step not yet recorded as completed, then expires archives past their retention.
+ * @property {(input: {householdId: string, stepId: string}) => Promise<boolean>} [completed]
+ *   Whether a step is recorded as completed; work that needs a step's data waits on it.
  */
 
 /** Whether `value` implements IAgendaHousekeeping. */

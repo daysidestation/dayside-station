@@ -50,10 +50,10 @@ export function memoryOccurrences() {
 }
 
 /** An ISeriesSchedule for one series. */
-export function fixedSchedule({ recurrence, facts = {}, active = true }) {
+export function fixedSchedule({ recurrence, facts = {}, active = true, heldThrough = null }) {
   return {
     async read() {
-      return { active, recurrence: Recurrence.from(recurrence), facts: new Map(Object.entries(facts)) };
+      return { active, recurrence: Recurrence.from(recurrence), facts: new Map(Object.entries(facts)), heldThrough };
     },
   };
 }

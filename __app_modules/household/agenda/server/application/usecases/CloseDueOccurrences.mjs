@@ -23,7 +23,7 @@ import { Occurrence } from '../../domain/entities/Occurrence.mjs';
 import { OccurrenceId } from '../../domain/ids.mjs';
 import { LocalDate, localDateOf } from '../../domain/value-objects/LocalDate.mjs';
 import { occurrenceHeld } from '../../domain/events/OccurrenceHeld.mjs';
-import { HOLD_DEFER_MAX_MS, HOLD_LATE_AFTER_MS } from '../../domain/agendaPolicy.mjs';
+import { CLOSE_WAITING_WARN_AFTER_MS, HOLD_DEFER_MAX_MS, HOLD_LATE_AFTER_MS } from '../../domain/agendaPolicy.mjs';
 import { isOccurrenceRepository } from '../ports/IOccurrenceRepository.mjs';
 import { isLaunchActivity } from '../ports/ILaunchActivity.mjs';
 import { isOccurrenceContents } from '../ports/IOccurrenceContents.mjs';
@@ -56,6 +56,8 @@ export class CloseDueOccurrences {
       throw new Error('CloseDueOccurrences dependencies required');
     }
     Object.assign(this, { schedule, occurrences, launchActivity, contents, presentation, directory, clock, events, logger, serialization });
+    // occurrence ids whose long wait is already logged as a warning
+    this.waitWarned = new Set();
   }
 
   /** `{householdId, seriesId}` → `{closed: [{occurrenceId, outcome, heldLate}], deferred, waiting, nextClosesAt}`. */
@@ -71,7 +73,13 @@ export class CloseDueOccurrences {
 
     const closed = await this.occurrences.listClosed({ householdId, seriesId });
     const closedIds = new Set(closed.map((occurrence) => occurrence.id.toString()));
-    const after = closed.map((occurrence) => LocalDate.parse(occurrence.id.date)).sort((a, b) => a.compare(b)).at(-1) ?? null;
+    // Catch-up starts after the last closed date, and never before the last date
+    // the old held history holds (interim, while it is kept): a past with no date
+    // files yet is the backfill's, never lapsed here. A stored open date (a launch)
+    // still closes wherever it falls.
+    const heldThrough = schedule.heldThrough ? LocalDate.parse(schedule.heldThrough) : null;
+    const after = [...closed.map((occurrence) => LocalDate.parse(occurrence.id.date)), heldThrough]
+      .filter(Boolean).sort((a, b) => a.compare(b)).at(-1) ?? null;
     const floor = after ? after.addDays(1) : recurrence.startsOn;
 
     const byId = new Map();
@@ -110,7 +118,9 @@ export class CloseDueOccurrences {
         snapshot = await this.freeze({ householdId, occurrence, now, on, heldLate, held });
         if (!snapshot) {
           result.waiting.push(key);
-          this.logger.info?.('agenda.occurrence.close_waiting', fields);
+          const longWait = overdue > CLOSE_WAITING_WARN_AFTER_MS && !this.waitWarned.has(key);
+          if (longWait) this.waitWarned.add(key);
+          this.logger[longWait ? 'warn' : 'info']?.('agenda.occurrence.close_waiting', { ...fields, overdueMs: overdue });
           break;
         }
       }
@@ -124,6 +134,7 @@ export class CloseDueOccurrences {
         break;
       }
       byId.delete(key);
+      this.waitWarned.delete(key);
       result.closed.push({ occurrenceId: key, outcome, heldLate });
       this.logger.info?.('agenda.occurrence.closed', { ...fields, outcome, heldLate, closedOn: on.toString() });
       if (outcome === 'held') {

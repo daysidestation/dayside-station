@@ -36,7 +36,7 @@ function contentsFor(date, { value = 'song:2', once = false } = {}) {
   };
 }
 
-function rig({ now = after(60 * 1000), facts = {}, contents = contentsFor('2030-01-06') } = {}) {
+function rig({ now = after(60 * 1000), facts = {}, contents = contentsFor('2030-01-06'), heldThrough = null } = {}) {
   const clock = { now };
   const occurrences = memoryOccurrences();
   const activity = launchActivity();
@@ -44,7 +44,7 @@ function rig({ now = after(60 * 1000), facts = {}, contents = contentsFor('2030-
   const published = [];
   const serialization = new SeriesSerialization();
   const deps = {
-    schedule: fixedSchedule({ recurrence, facts }),
+    schedule: fixedSchedule({ recurrence, facts, heldThrough }),
     occurrences,
     launchActivity: activity,
     contents: fixedContents(contents),
@@ -169,6 +169,44 @@ describe('CloseDueOccurrences', () => {
     expect(logger.events('agenda.occurrence.close_waiting')).toHaveLength(1);
     deps.contents.byId['series-a/2030-01-06'] = contentsFor('2030-01-06')['series-a/2030-01-06'];
     expect((await close.execute(ids)).closed.map((entry) => entry.outcome)).toEqual(['held', 'lapsed']);
+  });
+
+  it('catch-up never lapses a date the old held history holds: with no date files it starts after the last one', async () => {
+    // The backfill has not written anything yet; the old history holds the 6th and the 13th.
+    const { close, clock, occurrences } = rig({ heldThrough: '2030-01-13' });
+    clock.now = new Date('2030-01-28T12:00:00Z');
+    const result = await close.execute(ids);
+    expect(result.closed.map((entry) => [entry.occurrenceId, entry.outcome])).toEqual([
+      ['series-a/2030-01-20', 'lapsed'], ['series-a/2030-01-27', 'lapsed'],
+    ]);
+    expect((await occurrences.get({ occurrenceId: id('2030-01-06') })).isClosed).toBe(false);
+    expect((await occurrences.get({ occurrenceId: id('2030-01-13') })).isClosed).toBe(false);
+  });
+
+  it('a date the old history holds past the last date file is not lapsed; a launched one still closes held', async () => {
+    const { close, mark, clock, occurrences } = rig({ heldThrough: '2030-01-20', contents: contentsFor('2030-01-20') });
+    const before = Occurrence.planned(id('2030-01-06'));
+    before.close('lapsed', { at: CLOSES, on: LocalDate.parse('2030-01-07') });
+    occurrences.put(before);
+    await mark.execute({ householdId: HOUSEHOLD, occurrenceId: id('2030-01-20'), at: new Date('2030-01-21T01:00:00Z') });
+    clock.now = new Date('2030-01-28T12:00:00Z');
+    const result = await close.execute(ids);
+    expect(result.closed.map((entry) => [entry.occurrenceId, entry.outcome])).toEqual([
+      ['series-a/2030-01-20', 'held'], ['series-a/2030-01-27', 'lapsed'],
+    ]);
+    expect((await occurrences.get({ occurrenceId: id('2030-01-13') })).isClosed).toBe(false);
+  });
+
+  it('a close waiting on its contents logs at info, then warns once when it has waited an hour', async () => {
+    const { close, mark, clock, logger } = rig({ contents: {} });
+    await mark.execute({ householdId: HOUSEHOLD, occurrenceId: id('2030-01-06'), at: new Date('2030-01-07T01:00:00Z') });
+    clock.now = after(10 * 60 * 1000);
+    await close.execute(ids);
+    clock.now = after(61 * 60 * 1000);
+    await close.execute(ids);
+    clock.now = after(90 * 60 * 1000);
+    await close.execute(ids);
+    expect(logger.events('agenda.occurrence.close_waiting').map((line) => line.level)).toEqual(['info', 'warn', 'info']);
   });
 
   it('a once value leaves the cursor where the last held date put it', async () => {

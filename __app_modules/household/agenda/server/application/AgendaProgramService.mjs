@@ -247,13 +247,13 @@ export class AgendaProgramService {
     this.heldComparison = heldComparison;
   }
 
-  /** Compare held values with the closed occurrences; a failure is logged and never fails the read. */
-  async compareHeld(ids, legacy) {
+  /** Compare held values and held dates with the closed occurrences; a failure is logged and never fails the read. */
+  async compareHeld(ids, state) {
     if (!this.heldComparison) {
       return;
     }
     try {
-      await this.heldComparison.execute({ ...ids, legacy });
+      await this.heldComparison.execute({ ...ids, legacy: state.held, legacyHeldDates: state.columns.map((column) => column.date) });
     } catch (error) {
       this.logger.warn?.('agenda.held.compare_failed', {
         seriesId: ids.seriesId,
@@ -974,7 +974,7 @@ export class AgendaProgramService {
 
     const start = from ?? addDays(current.date, -7 * HELD_COLUMNS_BEFORE);
     const storedState = await readHeldState({ store: this.store, ...ids, occurrences: program.occurrences });
-    await this.compareHeld(ids, storedState.held);
+    await this.compareHeld(ids, storedState);
     const { state: heldState, pending } = await this.pendingHolds({
       ids, series, program, state: storedState, currentDate: current.date, now,
     });
@@ -1089,7 +1089,7 @@ export class AgendaProgramService {
   async heldValues({ householdId, seriesId }) {
     const { program } = await this.loadSeries({ householdId, seriesId });
     const state = await readHeldState({ store: this.store, householdId, seriesId, occurrences: program.occurrences });
-    await this.compareHeld({ householdId, seriesId }, state.held);
+    await this.compareHeld({ householdId, seriesId }, state);
     return state.held;
   }
 }
