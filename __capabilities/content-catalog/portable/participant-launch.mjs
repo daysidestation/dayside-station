@@ -1,7 +1,9 @@
 const id = value => typeof value === 'string' && value.trim() === value && value.length > 0 && value.length <= 256;
 const opaqueRef = value => typeof value === 'string' && value.trim() === value && value.length > 0 && value.length <= 2048;
 const obj = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-const actions = ['open','play','queue','display'];
+/** Every action a launch takes: a plain row passes any of them through; an item type launches some. */
+export const LAUNCH_ACTIONS = Object.freeze(['open','play','queue','display']);
+const actions = LAUNCH_ACTIONS;
 function fail(field) { const error = new Error(`Invalid ${field}`); error.code = 'invalid_participant_launch'; error.field = field; throw error; }
 /** A typed, opaque source handle, never an authorization grant. */
 export function validateParticipantLaunchRef(ref) {

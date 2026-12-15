@@ -3,18 +3,19 @@ import {AgendaMenuProjector} from './AgendaMenuProjector.mjs';
 import {ListMenuProjector} from '../../../../../__capabilities/content-catalog/server/list-menu-projector.mjs';
 import {AgendaLaunchRefCodec} from '../adapters/AgendaLaunchRefCodec.mjs';
 import { writtenPlanId } from '../testing/writtenListIds.mjs';
-import { itemTypesOf } from '../testing/launchWiring.mjs';
 
 it('projects authored order and isolates typed launch references by list', async () => {
   const plan = {schema:'agenda-plan/v2',household_id:'house',series_id:'series-a',plan_id:writtenPlanId('2026-11-15'),meeting_on:'2026-11-15',revision:1,title:'Week',list:{sections:[{items:[{uid:'a',title:'Game',open:{app:'game'}},{uid:'b',title:'Clip',play:{contentId:'files:clip'}},{uid:'hidden',title:'Hidden',active:false,play:{contentId:'files:x'}}]}]},activity_settings:{a:{action:'open',consumer:{id:'game',version:1}}}};
   const cachedTarget = {kind:'app',id:'same-global-content'};
   const beforeTarget = structuredClone(cachedTarget);
-  const projector = new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec:new AgendaLaunchRefCodec(),resolveTarget:async ()=>cachedTarget,catalog:itemTypesOf(({action})=>action==='open'?{id:'game',version:1}:null)});
+  const projector = new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec:new AgendaLaunchRefCodec(),resolveTarget:async ()=>cachedTarget});
   const first=await projector.project({plan,viewer:{},participantLaunchVersion:1});
   const second=await projector.project({plan:{...plan,series_id:'series-b'},viewer:{},participantLaunchVersion:1});
   expect(first.items.map(i=>i.metadata.uid)).toEqual(['a','b']);
   expect(first.items[0].participantLaunches.open.ref).not.toEqual(second.items[0].participantLaunches.open.ref);
-  expect(first.items[1].participantLaunches).toBeUndefined();
+  // A plain row launches the same way: its ref names its own action, and it keeps that action.
+  expect(first.items[1].participantLaunches.play.provider).toBe('agenda');
+  expect(first.items[1].actions.play).toBeDefined();
   expect(cachedTarget).toEqual(beforeTarget);
   // One launch path: an older device protocol gets the same launch reference.
   const older=(await projector.project({plan,viewer:{},participantLaunchVersion:null})).items[0];
@@ -24,7 +25,7 @@ it('projects authored order and isolates typed launch references by list', async
 
 it('a stand-in list (not the current meeting) gets no launch references: its rows play their ordinary action', async () => {
   const plan = {schema:'agenda-plan/v2',household_id:'house',series_id:'series-a',plan_id:writtenPlanId('2026-11-15'),meeting_on:'2026-11-15',revision:1,title:'Week',list:{sections:[{items:[{uid:'a',title:'Game',open:{app:'game'}}]}]},activity_settings:{}};
-  const projector = new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec:new AgendaLaunchRefCodec(),resolveTarget:async ()=>({kind:'app',id:'game'}),catalog:itemTypesOf(()=>({id:'game',version:1}))});
+  const projector = new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec:new AgendaLaunchRefCodec(),resolveTarget:async ()=>({kind:'app',id:'game'})});
   const row=(await projector.project({plan,viewer:{},launchable:false})).items[0];
   expect(row.participantLaunches).toBeUndefined();
   expect(row.actions.open).toBeDefined();
@@ -32,7 +33,7 @@ it('a stand-in list (not the current meeting) gets no launch references: its row
 
 it('gives a weekly plan (retired) no launch references: its rows play their ordinary action', async () => {
   const plan = {household_id:'house',series_id:'series-a',plan_id:'p1',revision:1,week_of:'2026-11-09',title:'Week',list:{sections:[{items:[{uid:'a',title:'Game',open:{app:'game'}}]}]},activity_settings:{a:{action:'open',consumer:{id:'game',version:1}}}};
-  const projector = new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec:new AgendaLaunchRefCodec(),resolveTarget:async ()=>({kind:'app',id:'game'}),catalog:itemTypesOf(()=>({id:'game',version:1}))});
+  const projector = new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec:new AgendaLaunchRefCodec(),resolveTarget:async ()=>({kind:'app',id:'game'})});
   const row=(await projector.project({plan,viewer:{},participantLaunchVersion:1})).items[0];
   expect(row.participantLaunches).toBeUndefined();
   expect(row.disabled).toBeUndefined();
@@ -40,17 +41,18 @@ it('gives a weekly plan (retired) no launch references: its rows play their ordi
   expect(row.actions.open.params).toBeUndefined();
 });
 
-it('gives a participant item a launch reference without any setup, keeps plain items plain, and leaves the cache untouched', async () => {
+it('gives every row a launch reference without any setup, a plain row keeping its ordinary action, and leaves the cache untouched', async () => {
  const cached = {uid:'same',title:'Media',play:{contentId:'files:42'},image:'/art.jpg'};
  const plan={schema:'agenda-plan/v2',household_id:'h',series_id:'series-a',plan_id:writtenPlanId('2026-11-15'),meeting_on:'2026-11-15',revision:1,title:'Gather',list:{sections:[{items:[{uid:'aware',title:'Game',open:{app:'game'}},cached]}]},activity_settings:{}};
  const before=structuredClone(plan);
- const projector=new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec:new AgendaLaunchRefCodec(),resolveTarget:async({item})=>({kind:'app',id:item.uid}),catalog:itemTypesOf(({target})=>target.id==='aware'?{id:'game',version:1}:null)});
+ const projector=new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec:new AgendaLaunchRefCodec(),resolveTarget:async({item})=>({kind:'app',id:item.uid})});
  const menu=await projector.project({plan,viewer:{},participantLaunchVersion:1});
  expect(menu.items[0].disabled).toBeUndefined();
  expect(menu.items[0].actions.open).toBeDefined();
  expect(menu.items[0].participantLaunches.open.provider).toBe('agenda');
  expect(menu.items[1].actions.play).toBeDefined();
- expect(menu.items[1].participantLaunches).toBeUndefined();
+ expect(menu.items[1].participantLaunches.play.provider).toBe('agenda');
+ expect(menu.items[1].actions.play.params).toBeUndefined();
  expect(menu.items[1].thumbnail).toBe('/art.jpg');
  expect(plan).toEqual(before);
  const preview=await projector.project({plan,viewer:{},preview:true,participantLaunchVersion:1});
@@ -59,7 +61,7 @@ it('gives a participant item a launch reference without any setup, keeps plain i
 
 it('keeps ordinary list navigation and Android actions available in a current plan', async () => {
  const plan={household_id:'h',series_id:'s',plan_id:'p',revision:1,week_of:'2026-11-09',title:'Gather',list:{sections:[{items:[{uid:'nav',title:'Folder',list:{contentId:'files:folder'}},{uid:'android',title:'App',android:{package:'org.test',activity:'Main'}}]}]},activity_settings:{}};
- const projector=new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec:new AgendaLaunchRefCodec(),resolveTarget:async()=>{throw Error('no target');},catalog:itemTypesOf(()=>null)});
+ const projector=new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec:new AgendaLaunchRefCodec(),resolveTarget:async()=>{throw Error('no target');}});
  const result=await projector.project({plan,participantLaunchVersion:1});
  expect(result.items[0].actions.list).toBeDefined();
  expect(result.items[1].android.package).toBe('org.test');
@@ -68,7 +70,7 @@ it('keeps ordinary list navigation and Android actions available in a current pl
 it('never greys an activity for a viewer without host authority: it plays as a plain open', async () => {
  const plan={household_id:'h',series_id:'s',plan_id:'p',revision:1,week_of:'2026-11-09',title:'Series A',list:{sections:[{items:[{uid:'charades',title:'Charades',open:{app:'party-games/charades:fhe'}}]}]},activity_settings:{charades:{action:'open',consumer:{id:'party-games',version:1}}}};
  const warned=[];
- const projector=new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec:new AgendaLaunchRefCodec(),logger:{warn:(e,d)=>warned.push([e,d])},resolveTarget:async()=>{throw Object.assign(Error('Household host authority required'),{code:'authorization_denied'});},catalog:itemTypesOf(()=>({id:'party-games',version:1}))});
+ const projector=new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec:new AgendaLaunchRefCodec(),logger:{warn:(e,d)=>warned.push([e,d])},resolveTarget:async()=>{throw Object.assign(Error('Household host authority required'),{code:'authorization_denied'});}});
  const row=(await projector.project({plan,viewer:{role:'participant'},participantLaunchVersion:1})).items[0];
  expect(row.disabled).toBeUndefined();
  expect(row.actions.open).toBeDefined();
@@ -91,7 +93,6 @@ it('titles a list written for a meeting date by the series title and the meeting
     listProjector: new ListMenuProjector(),
     codec: new AgendaLaunchRefCodec(),
     resolveTarget: async () => ({}),
-    catalog: itemTypesOf(() => null),
   });
   const tonight = await projector.project({plan, viewer: {}, label: 'Tonight'});
   expect(tonight.title).toBe('Together · Tonight');
@@ -109,17 +110,17 @@ describe('no row carries a participant list (one launch path)', () => {
   const planWith = (settings, item = {uid:'a',title:'Game',open:{app:'item-type-a/x'}}, roster = people) => ({schema:'agenda-plan/v2',household_id:'h',series_id:'series-a',plan_id:writtenPlanId('2030-01-06'),meeting_on:'2030-01-06',revision:1,title:'A',participants:roster,list:{sections:[{items:[item,{uid:'b',title:'Clip',play:{contentId:'files:clip'}}]}]},activity_settings:settings});
   const bound = (participants = {mode:'plan'}) => ({a:{action:'open',participants,consumer}});
   const make = ({resolveTarget = async ({item}) => (item.open ? {kind:'app',appId:'item-type-a'} : {kind:'content'}), logger = {warn(){}}} = {}) =>
-    new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec:new AgendaLaunchRefCodec(),resolveTarget,catalog:itemTypesOf(({target})=>target.appId==='item-type-a'?consumer:null),logger});
+    new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec:new AgendaLaunchRefCodec(),resolveTarget,logger});
   const launchOnly = (row) => {
     expect(row.participantLaunches.open.provider).toBe('agenda');
     expect(row.actions.open).toBeDefined();
     expect(row.actions.open.params).toBeUndefined();
   };
 
-  it('an older device protocol gets the launch reference, and the plain row stays plain', async () => {
+  it('an older device protocol gets the launch reference, and the plain row launches through it too', async () => {
     const menu = await make().project({plan:planWith(bound()),viewer:{},participantLaunchVersion:null});
     launchOnly(menu.items[0]);
-    expect(menu.items[1].participantLaunches).toBeUndefined();
+    expect(menu.items[1].participantLaunches.play.provider).toBe('agenda');
     expect(menu.items[1].actions.open).toBeUndefined();
     expect(menu.items[1].actions.play.params).toBeUndefined();
   });
@@ -161,7 +162,7 @@ describe('no row carries a participant list (one launch path)', () => {
 it('a launch reference names the occurrence, the item and the action; the menu carries no list revision (F2)', async () => {
   const plan = {schema:'agenda-plan/v2',household_id:'house',series_id:'series-a',plan_id:writtenPlanId('2026-11-15'),meeting_on:'2026-11-15',revision:7,title:'Week',list:{sections:[{items:[{uid:'a',title:'Game',open:{app:'game'}}]}]},activity_settings:{a:{action:'open',consumer:{id:'game',version:1}}}};
   const codec = new AgendaLaunchRefCodec();
-  const projector = new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec,resolveTarget:async ()=>({kind:'app',id:'game'}),catalog:itemTypesOf(()=>({id:'game',version:1}))});
+  const projector = new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec,resolveTarget:async ()=>({kind:'app',id:'game'})});
   const menu = await projector.project({plan,viewer:{}});
   expect(menu).not.toHaveProperty('revision');
   const ref = menu.items[0].participantLaunches.open.ref;

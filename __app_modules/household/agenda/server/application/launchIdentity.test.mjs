@@ -91,7 +91,6 @@ beforeEach(() => {
     listProjector: new ListMenuProjector(),
     codec,
     resolveTarget: async () => structuredClone(target),
-    catalog: wiring.catalog,
     logger: { warn() {} },
   });
 });

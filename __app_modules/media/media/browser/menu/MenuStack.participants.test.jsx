@@ -150,3 +150,20 @@ it.each([['show','show-view'],['season','season-view'],[undefined,'plex-menu']])
  render(<MenuNavigationProvider><ScreenOverlayProvider><Probe/><MenuStack rootMenu={{title:'Caller',items:[{label:'Plex',type,list:{contentId:'plex:123'}}]}} resolveMenuSource={async()=>null}/></ScreenOverlayProvider></MenuNavigationProvider>);
  fireEvent.click(await screen.findByText('Plex'));await waitFor(()=>expect(screen.getByTestId('stack-type')).toHaveTextContent(expected));
 });
+
+it('a plain row launches through the launch and then plays its own ordinary action, with no dialog', async () => {
+ const ref={schema:'participant-launch-ref/v1',provider:'agenda',ref:'plain'};
+ const client={
+  inspect:vi.fn().mockResolvedValue({schema:'participant-launch-options/v1',consumer:null,ready:true,confirmation:'none',passthrough:true,choices:[]}),
+  begin:vi.fn().mockResolvedValue({schema:'participant-launch-result/v1',kind:'passthrough',action:'display',target:{kind:'content',id:'fake:x'}}),
+ };
+ const registry=createParticipantBrowserRegistry([]);
+ const onActivityStart=vi.fn();
+ const root={title:'Week',items:[{uid:'row',label:'Plain display',display:{contentId:'fake:x'},participantLaunches:{display:ref}}]};
+ render(<MenuNavigationProvider><ScreenOverlayProvider><MenuStack rootMenu={root} participantClient={client} participantRegistry={registry} onActivityStart={onActivityStart}/></ScreenOverlayProvider></MenuNavigationProvider>);
+ fireEvent.click(await screen.findByText('Plain display'));
+ expect(await screen.findByText('Ordinary display')).toBeTruthy();
+ expect(client.begin).toHaveBeenCalledTimes(1);
+ expect(onActivityStart).toHaveBeenCalledTimes(1);
+ expect(screen.queryByRole('button',{name:'Start'})).toBeNull();
+});

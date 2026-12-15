@@ -206,3 +206,17 @@ it('starts a new game, once and with no dialog, when the game it tried to resume
   expect(begin).toHaveBeenCalledWith(expect.objectContaining({ intent: 'new' }));
   expect(container.textContent).toBe('');
 });
+
+it('a plain row goes straight through: no dialog, no consumer check, its target handed to the surface', async () => {
+ const inspect=vi.fn().mockResolvedValue({schema:'participant-launch-options/v1',consumer:null,ready:true,confirmation:'none',passthrough:true,choices:[]});
+ const target={kind:'content',id:'hymn:1'};
+ const begin=vi.fn().mockResolvedValue({schema:'participant-launch-result/v1',kind:'passthrough',action:'play',target});
+ const canLaunch=vi.fn(()=>false);
+ const passthrough=vi.fn();
+ const {container}=render(<ParticipantLaunchHost refValue={{schema:'participant-launch-ref/v1',provider:'agenda',ref:'x'}} action="play" client={{inspect,begin}} canLaunch={canLaunch} onPassthrough={passthrough} onClose={()=>{}} requestIdFactory={()=>'r1'}/>);
+ await waitFor(()=>expect(passthrough).toHaveBeenCalledTimes(1));
+ expect(passthrough.mock.calls[0]).toEqual([{schema:'participant-launch-result/v1',kind:'passthrough',action:'play',target},null]);
+ expect(begin).toHaveBeenCalledWith(expect.objectContaining({intent:'open',requestId:'r1',action:'play'}));
+ expect(canLaunch).not.toHaveBeenCalled();
+ expect(container.textContent).toBe('');
+});

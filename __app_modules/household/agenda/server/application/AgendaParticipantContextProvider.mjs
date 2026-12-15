@@ -23,6 +23,10 @@ function occurrenceOf(decoded) {
  * settings. Renamed and reshaped with the launch context (Phase 9).
  */
 export function providerSource({entry, launch}) {
+  // A plain row seats nobody: its target passes through to the surface's ordinary action.
+  if (launch.plain) {
+    return {plain: true, action: launch.action, target: launch.target, returnTo: launch.returnTo, sourceLabel: launch.source.label};
+  }
   const roster = launch.participants.map(({ref, display}) => {
     const participant = ParticipantRef.parse(ref);
     return {key: ref, participant_id: participant.runtimeId(), identity: {kind: participant.kind, id: participant.id}, display};
@@ -50,11 +54,25 @@ export function providerSource({entry, launch}) {
 export class AgendaParticipantContextProvider {
   id = 'agenda';
 
-  constructor({repository, store, codec, authorize, launchSource, directory = null}) {
-    if (!repository || !store || !codec || typeof authorize !== 'function' || !launchSource?.execute || !launchSource?.resolveEntry) {
+  /**
+   * `onLaunched({householdId, occurrenceId})` handles the launch context's ItemLaunched for an
+   * occurrence's item (MarkOccurrenceLaunched), for a plain row and a participant row alike.
+   */
+  constructor({repository, store, codec, authorize, launchSource, directory = null, onLaunched = null}) {
+    if (!repository || !store || !codec || typeof authorize !== 'function' || !launchSource?.execute || !launchSource?.resolveEntry || (onLaunched !== null && typeof onLaunched !== 'function')) {
       throw Error('Agenda provider dependencies required');
     }
-    Object.assign(this, {repository, store, codec, authorize, launchSource, directory});
+    Object.assign(this, {repository, store, codec, authorize, launchSource, directory, onLaunched});
+  }
+
+  /** ItemLaunched: the ref's occurrence records that one of its items was launched. */
+  async itemLaunched(ref) {
+    if (!this.onLaunched) return;
+    const decoded = this.codec.decode(ref);
+    const occurrenceId = OccurrenceId.parse(decoded.occurrenceId);
+    // A further meeting of a day has no written list to launch from until the series cutover.
+    if (occurrenceId.sequence) return;
+    await this.onLaunched({householdId: decoded.householdId, occurrenceId});
   }
 
   async authorizeAccess(ref, {viewer, action}) {

@@ -32,7 +32,9 @@ export function ParticipantLaunchHost({ refValue, action, client = participantLa
       if (generation.current !== requestGeneration) return;
       getLogger().info('participant-launch.result',{operation,kind:operation === 'inspect' ? 'options' : ['ready','passthrough','resume_available'].includes(result.kind) ? result.kind : 'invalid'});
       if (operation === 'inspect') {
-        if (result.schema !== 'participant-launch-options/v1' || !result.ready || !['required','none'].includes(result.confirmation) || !callbacks.current.canLaunch(result.consumer)) throw new Error('Launch unavailable');
+        // A plain row (passthrough, no item type) has no consumer to check: it goes straight to the surface.
+        const plain = result.passthrough === true && result.consumer === null;
+        if (result.schema !== 'participant-launch-options/v1' || !result.ready || !['required','none'].includes(result.confirmation) || (!plain && !callbacks.current.canLaunch(result.consumer))) throw new Error('Launch unavailable');
         inspectedConsumer.current = result.consumer;
         setState({ phase: 'options', options: result });
       } else if (result.schema === 'participant-launch-result/v1' && result.kind === 'ready') {
