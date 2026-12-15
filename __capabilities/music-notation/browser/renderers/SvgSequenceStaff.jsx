@@ -634,8 +634,15 @@ export function SvgSequenceStaff({
   }, [columns, viewBoxY, viewBoxH]);
 
   const viewBox = `0 ${viewBoxY} ${viewBoxW} ${viewBoxH}`;
+
   const staffLineYs = [0, 1, 2, 3, 4].map((i) => BOTTOM_LINE_Y - i * LINE_SPACING);
   const showCursor = columns.length > 0 && cursorIndex >= 0 && cursorIndex < columns.length;
+  /** The cursor lane as drawn, stroke included — a pinned marker keeps clear of it. */
+  const laneX = (laidColumns[cursorIndex]?.colX ?? firstColumnX + cursorIndex * COLUMN_W) - COLUMN_W / 2;
+  const lane = showCursor ? {
+    left: laneX - LANE_STROKE / 2, right: laneX + COLUMN_W + LANE_STROKE / 2,
+    top: cursorBand.y - LANE_STROKE / 2, bottom: cursorBand.y + cursorBand.height + LANE_STROKE / 2,
+  } : null;
 
   return (
     <div
@@ -693,7 +700,7 @@ export function SvgSequenceStaff({
             <rect
               className={`sequence-staff__cursor${windowOpen === true ? ' is-window-open' : windowOpen === false ? ' is-window-closed' : ''}`}
               data-cursor-index={cursorIndex}
-              x={(laidColumns[cursorIndex]?.colX ?? firstColumnX + cursorIndex * COLUMN_W) - COLUMN_W / 2}
+              x={laneX}
               y={cursorBand.y}
               width={COLUMN_W}
               height={cursorBand.height}
@@ -798,14 +805,14 @@ export function SvgSequenceStaff({
               nothing here remembers a past mistake (rule 4). */}
           {heldGhosts.map((ghost) => (
             <Ghost key={`ghost-${ghost.midi}`} ghost={ghost} x={(laidColumns[cursorColumn]?.colX ?? ghostX - GHOST_DX) + GHOST_DX} column={laidColumns[cursorColumn]}
-              bandTop={viewBoxY} bandBottom={viewBoxY + viewBoxH} />
+              bandTop={viewBoxY} bandBottom={viewBoxY + viewBoxH} lane={lane} />
           ))}
           {/* Judged runs: a RECORDED wrong note, red, at the pitch played and
               beside the entry it was charged to. Same geometry as the live
               ghost; the colour is the verdict. */}
           {laidColumns.flatMap((col) => col.wrongs.map((ghost) => (
             <Ghost key={`wrong-${col.index}-${ghost.midi}`} ghost={ghost} x={col.colX + GHOST_DX} column={col} wrong entryIndex={col.index}
-              bandTop={viewBoxY} bandBottom={viewBoxY + viewBoxH} />
+              bandTop={viewBoxY} bandBottom={viewBoxY + viewBoxH} lane={lane} />
           )))}
         </svg>
       </div>
@@ -880,6 +887,10 @@ const MARKER_W = 14;
 const MARKER_H = 11;
 /** Air between a pinned marker's apex and the edge of the box. */
 const MARKER_INSET = 3;
+/** Air between a pinned marker and the cursor lane's outline. */
+const MARKER_LANE_AIR = 2;
+/** The cursor lane's stroke width (SvgSequenceStaff.scss `.sequence-staff__cursor`). */
+const LANE_STROKE = 1;
 
 /**
  * Whether a ghost's glyph — its head, and its accidental when it draws one —
@@ -897,17 +908,27 @@ function ghostOffBand(ghost, top, bottom) {
 
 /**
  * A wrong note too far off for the box, pinned at its edge in its own column:
- * a solid red triangle pointing the way the pitch lies. No ledger ladder and
- * no accidental — the red key on the keyboard footer already names the pitch.
+ * a solid triangle pointing the way the pitch lies — the verdict's red for a
+ * recorded wrong, the live ghost's ink for a key still held. No ledger ladder
+ * and no accidental — the red key on the keyboard footer already names the
+ * pitch. It never touches the cursor lane: where the two would meet, the
+ * marker steps right of the lane's outline (it already stands right of the
+ * column's centre, and left of it is the owed note).
  */
-function GhostMarker({ midi, x, direction, edge, entryIndex, wrong }) {
+function GhostMarker({ midi, x, direction, edge, entryIndex, wrong, lane = null }) {
   const apex = direction === 'up' ? edge + MARKER_INSET : edge - MARKER_INSET;
   const base = direction === 'up' ? apex + MARKER_H : apex - MARKER_H;
-  const points = `${x},${apex} ${x - MARKER_W / 2},${base} ${x + MARKER_W / 2},${base}`;
+  const top = Math.min(apex, base);
+  const bottom = Math.max(apex, base);
+  const meetsLane = lane
+    && x + MARKER_W / 2 > lane.left - MARKER_LANE_AIR && x - MARKER_W / 2 < lane.right + MARKER_LANE_AIR
+    && bottom > lane.top - MARKER_LANE_AIR && top < lane.bottom + MARKER_LANE_AIR;
+  const mx = meetsLane ? lane.right + MARKER_LANE_AIR + MARKER_W / 2 : x;
+  const points = `${mx},${apex} ${mx - MARKER_W / 2},${base} ${mx + MARKER_W / 2},${base}`;
   return (
     <g className={`sequence-staff__ghost${wrong ? ' sequence-staff__ghost--wrong' : ''}`} data-entry-index={entryIndex}>
       <polygon className="sequence-staff__ghost-marker" data-midi={midi} data-direction={direction}
-        points={points} fill={MARKER_FILL} />
+        points={points} fill={wrong ? MARKER_FILL : GHOST_INK.head.fill} />
     </g>
   );
 }
@@ -917,10 +938,10 @@ function GhostMarker({ midi, x, direction, edge, entryIndex, wrong }) {
  * accidental. `wrong` is a recorded verdict (red, painted by class); without it
  * this is the live "you are here" ghost in GHOST_INK.
  */
-function Ghost({ ghost, x, column = null, wrong = false, entryIndex, bandTop = -Infinity, bandBottom = Infinity }) {
+function Ghost({ ghost, x, column = null, wrong = false, entryIndex, bandTop = -Infinity, bandBottom = Infinity, lane = null }) {
   const y = yOf(ghost.position);
   const off = ghostOffBand(ghost, bandTop, bandBottom);
-  if (off) return <GhostMarker midi={ghost.midi} x={x} direction={off} edge={off === 'up' ? bandTop : bandBottom} entryIndex={entryIndex} wrong={wrong} />;
+  if (off) return <GhostMarker midi={ghost.midi} x={x} direction={off} edge={off === 'up' ? bandTop : bandBottom} entryIndex={entryIndex} wrong={wrong} lane={lane} />;
   return (
     <g className={`sequence-staff__ghost${wrong ? ' sequence-staff__ghost--wrong' : ''}`} data-entry-index={entryIndex}>
       {ledgerLineYs(ghost.position, BOTTOM_LINE_Y, STEP_SIZE).map((ly, li) => (

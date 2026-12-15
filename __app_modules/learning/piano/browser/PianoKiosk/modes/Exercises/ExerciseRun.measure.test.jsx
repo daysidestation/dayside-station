@@ -1409,11 +1409,16 @@ describe('wrong notes on the staff, in real Chromium at 1920x1200 and 1920x1080'
       }));
       const plain = await frame();
       expect(plain.aspect).not.toBe('');
-      const expectPinned = async (midi, direction, label) => {
+      const expectPinned = async (midi, direction, fill, label) => {
         expect(await frame(), `${label}: the staff moved for a wrong note`).toEqual(plain);
         const markers = await probe.all('.sequence-staff__ghost-marker');
         expect(markers.map((m) => m.midi), label).toEqual([String(midi)]);
-        expect(await probe.prop('.sequence-staff__ghost-marker', 'fill'), label).toBe('rgb(200, 40, 40)');
+        expect(await probe.prop('.sequence-staff__ghost-marker', 'fill'), label).toBe(fill);
+        const lane = await probe.one('.sequence-staff__cursor');
+        const m = markers[0];
+        const apart = m.left >= lane.right || m.right <= lane.left
+          || m.top >= lane.bottom || m.bottom <= lane.top;
+        expect(apart, `${label}: the marker ${say(m)} touches the cursor lane ${say(lane)}`).toBe(true);
         expect(await page.evaluate(() => document.querySelector('.sequence-staff__ghost-marker').dataset.direction)).toBe(direction);
         const svg = await probe.one('.action-staff__notation-svg');
         const paper = await probe.one('.sequence-staff');
@@ -1422,13 +1427,16 @@ describe('wrong notes on the staff, in real Chromium at 1920x1200 and 1920x1080'
         expect(await probe.count('.sequence-staff__ghost-ledger'), `${label}: a ledger ladder was drawn`).toBe(0);
       };
       await probe.hold([91]);
-      await expectPinned(91, 'up', `held G6 at ${name}`);
+      // Judged on note-on, so even while held this is the recorded wrong — red,
+      // exactly as a near held key is drawn in this run. (An unjudged live
+      // ghost's marker takes the ghost's ink: SvgSequenceStaff.test.jsx.)
+      await expectPinned(91, 'up', 'rgb(200, 40, 40)', `held G6 at ${name}`);
       if (shots) await page.screenshot({ path: `${shots}/far-ghost-g6-held-${name}.png` });
       await probe.hold([]);
-      await expectPinned(91, 'up', `recorded G6 at ${name}`);
+      await expectPinned(91, 'up', 'rgb(200, 40, 40)', `recorded G6 at ${name}`);
       if (shots) await page.screenshot({ path: `${shots}/far-ghost-g6-recorded-${name}.png` });
       await probe.press(43);
-      await expectPinned(43, 'down', `recorded G2 at ${name}`);
+      await expectPinned(43, 'down', 'rgb(200, 40, 40)', `recorded G2 at ${name}`);
       if (shots) await page.screenshot({ path: `${shots}/far-ghost-g2-recorded-${name}.png` });
       // The right note answers it; nothing was ever moved, so nothing moves back.
       await probe.press(67);

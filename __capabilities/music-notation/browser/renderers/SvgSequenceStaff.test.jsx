@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render } from '@testing-library/react';
 import { SvgSequenceStaff, classifyHeldPitch, sequenceStaffViewBox } from "./SvgSequenceStaff.jsx";
-import { ACCIDENTAL_WIDTH, NOTEHEAD_RX } from "./staffGlyphs.jsx";
+import { ACCIDENTAL_WIDTH, GHOST_INK, NOTEHEAD_RX } from "./staffGlyphs.jsx";
 
 // jsdom sees SVG STRUCTURE, never layout: element counts, classes, and the
 // `data-` attributes the component publishes so vertical truth is assertable
@@ -1066,7 +1066,18 @@ describe('SvgSequenceStaff — the box follows its notes', () => {
     const marker = container.querySelector(`.sequence-staff__ghost-marker[data-midi="${midi}"]`);
     expect(marker).toBeTruthy();
     expect(marker.getAttribute('data-direction')).toBe(direction);
-    expect(marker.getAttribute('fill')).toBe('rgb(200, 40, 40)');
+    // A held key is "you are here" and takes the live ghost's ink; a recorded
+    // wrong is the verdict's red.
+    expect(marker.getAttribute('fill')).toBe(_label.startsWith('a held') ? GHOST_INK.head.fill : 'rgb(200, 40, 40)');
+    // Clear of the cursor lane — stroke and all — by about two units.
+    const lane = container.querySelector('.sequence-staff__cursor');
+    const [lx, ly, lw, lh] = ['x', 'y', 'width', 'height'].map((a) => Number(lane.getAttribute(a)));
+    const mx = markerPoints(marker).map(([px]) => px);
+    const my = markerPoints(marker).map(([, py]) => py);
+    const STROKE = 0.5;
+    const apart = Math.min(...mx) >= lx + lw + STROKE + 2 || Math.max(...mx) <= lx - STROKE - 2
+      || Math.min(...my) >= ly + lh + STROKE + 2 || Math.max(...my) <= ly - STROKE - 2;
+    expect(apart, `marker ${marker.getAttribute('points')} touches the lane ${[lx, ly, lw, lh]}`).toBe(true);
     const [, y, , h] = box(container);
     const points = markerPoints(marker);
     for (const [, py] of points) {
