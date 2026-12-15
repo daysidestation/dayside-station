@@ -460,6 +460,24 @@ describe('SvgSequenceStaff', () => {
       expect(accX + ACCIDENTAL_WIDTH / 2).toBeLessThanOrEqual(owedLeft);
     });
 
+    // A ledger line is not ink a ghost's accidental can collide with: the
+    // sharp sits over the ledger's stub, as an engraver's does. Counting it
+    // nudged the played middle C about three units left (and back on release)
+    // for a plain D# ghost beside an owed D in C major.
+    it.each([
+      ['a live ghost', { activeNotes: new Map([[63, { velocity: 80 }]]) }],
+      ['a recorded wrong', { verdicts: new Map([[1, new Map([[63, { state: 'wrong', midi: 63 }]])]]) }],
+    ])('%s beside an owed D after middle C moves no column', (_label, props) => {
+      const { container } = render(
+        <SvgSequenceStaff notes={notes(60, 62, 64)} cursorIndex={1} {...props} />
+      );
+      const plain = render(<SvgSequenceStaff notes={notes(60, 62, 64)} cursorIndex={1} />).container;
+      for (const index of [0, 1, 2]) {
+        const cx = (root) => root.querySelector(`[data-sequence-index="${index}"] .action-staff__note`).getAttribute('cx');
+        expect(cx(container), `column ${index}`).toBe(cx(plain));
+      }
+    });
+
     // The tight chromatic case: the owed note carries an accidental of its
     // own near the ghost's height, so the ghost's accidental must stand one
     // column further left — and at the house column pitch that ran it into
@@ -481,7 +499,7 @@ describe('SvgSequenceStaff', () => {
       const prev = container.querySelector('[data-sequence-index="1"]');
       const prevRight = Math.max(
         ...[...prev.querySelectorAll('.action-staff__note')].map((h) => Number(h.getAttribute('cx')) + NOTEHEAD_RX),
-        ...[...prev.querySelectorAll('line')].map((l) => Math.max(Number(l.getAttribute('x1')), Number(l.getAttribute('x2')))),
+        ...[...prev.querySelectorAll('.action-staff__stem')].map((l) => Math.max(Number(l.getAttribute('x1')), Number(l.getAttribute('x2')))),
       );
       expect(ghostLeft).toBeGreaterThanOrEqual(prevRight);
       // The owed note and the music ahead of it stay where they were.
@@ -1012,6 +1030,50 @@ describe('SvgSequenceStaff — the box follows its notes', () => {
       const asked = sequenceStaffViewBox(midis.length, { ...opts, notes: notes(...midis) });
       expect([asked.width, asked.height]).toEqual([w, h]);
       expect(container.querySelector('.sequence-staff').style.aspectRatio.replace(/\s/g, '')).toBe(`${w}/${h}`);
+    }
+  });
+
+  // A wrong note is shown at the pitch actually played, however far off that
+  // is — so the box holds it too, or a ghost four ledger lines over a C major
+  // ask is clipped at the top of the card.
+  it.each([
+    ['a live ghost', { activeNotes: new Map([[91, { velocity: 80 }]]) }],
+    ['a recorded wrong', { verdicts: new Map([[1, new Map([[91, { state: 'wrong', midi: 91 }]])]]) }],
+  ])('%s far above the ask grows the box to hold it', (_label, props) => {
+    const { container } = render(<SvgSequenceStaff notes={notes(60, 62, 64)} cursorIndex={1} {...props} />);
+    const ghost = container.querySelector('[data-midi="91"]:is(.sequence-note-wrong-ghost, .sequence-note-wrong-verdict)');
+    expect(ghost).toBeTruthy();
+    const [, y, , h] = box(container);
+    expect(y).toBeLessThanOrEqual(Number(ghost.getAttribute('cy')) - RY - 2);
+    expect(y + h).toBe(132);
+  });
+
+  it('a live ghost far below the ask grows the box downward, and the sharp it carries too', () => {
+    const { container } = render(
+      <SvgSequenceStaff notes={notes(60, 62, 64)} cursorIndex={1} activeNotes={new Map([[42, { velocity: 80 }]])} />
+    );
+    const ghost = container.querySelector('.sequence-note-wrong-ghost[data-midi="42"]');
+    const [, y, , h] = box(container);
+    expect(y).toBe(0);
+    // An accidental reaches half its height (26) either side of the head.
+    expect(y + h).toBeGreaterThanOrEqual(Number(ghost.getAttribute('cy')) + 13);
+  });
+
+  it('a ghost inside the ask\'s own box changes nothing', () => {
+    const { container } = render(
+      <SvgSequenceStaff notes={notes(60, 62, 64)} cursorIndex={1} activeNotes={new Map([[63, { velocity: 80 }]])} />
+    );
+    expect(box(container)).toEqual(box(render(<SvgSequenceStaff notes={notes(60, 62, 64)} cursorIndex={1} />).container));
+  });
+
+  // The host caps the staff's width at `aspect × row height`; the staff hands
+  // it the aspect of the box it actually draws, ghost and all, so the two can
+  // never disagree while a far ghost is up.
+  it('publishes the aspect of the box it draws as --staff-aspect, ghost included', () => {
+    for (const active of [null, new Map([[91, { velocity: 80 }]])]) {
+      const { container } = render(<SvgSequenceStaff notes={notes(60, 62, 64)} cursorIndex={1} activeNotes={active} />);
+      const [, , w, h] = box(container);
+      expect(Number(container.querySelector('.sequence-staff').style.getPropertyValue('--staff-aspect'))).toBeCloseTo(w / h, 6);
     }
   });
 });

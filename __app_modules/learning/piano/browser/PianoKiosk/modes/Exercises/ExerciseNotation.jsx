@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AbcRenderer } from "../../../../../../../__capabilities/music-notation/browser/renderers/AbcRenderer.jsx";
-import { SvgSequenceStaff, sequenceStaffViewBox } from "../../../../../../../__capabilities/music-notation/browser/renderers/SvgSequenceStaff.jsx";
+import { SvgSequenceStaff } from "../../../../../../../__capabilities/music-notation/browser/renderers/SvgSequenceStaff.jsx";
 import { handForPitch, instanceToAbc } from './exerciseAbc.js';
 import { getStaffPositionOnClef } from "../../../../../../../__capabilities/music-notation/browser/model/pitch.js";
 import { attemptUnderWay, partitionHeldPitches } from "../../../../../../../__capabilities/music-notation/browser/model/heldPitch.js";
@@ -326,13 +326,9 @@ export function ExercisePreview({ instance }) {
   // component exists to fill a hole, not to restyle what was already drawn.
   if (!staffNotes) return <ExerciseNotation instance={instance} />;
   if (!staffNotes.length) return null;
-  const viewBox = sequenceStaffViewBox(staffNotes.length, {
-    notes: staffNotes, clef: clefForInstance(instance), accidental: accidentalForKey(instanceKeySignature(instance)),
-  });
   return (
     <div
       className="piano-exercises__preview-staff"
-      style={{ '--staff-aspect': viewBox.width / viewBox.height }}
     >
       <SvgSequenceStaff
         notes={staffNotes}

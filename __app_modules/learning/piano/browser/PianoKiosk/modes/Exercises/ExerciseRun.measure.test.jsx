@@ -974,8 +974,8 @@ describe('the exercise run, per tier, in a real layout engine at 1280x800', () =
     // `aspect x row height` on a `container-type: size` wrapper, so the derived
     // height can never exceed the row and be cropped by the card's
     // `overflow: hidden`. No committed test asserted any of this before.
-    expect(await probe.prop('.piano-exercise-run__sequence', '--staff-aspect'),
-      'the host did not publish the staff aspect the cap is computed from').not.toBe('');
+    expect(await probe.prop('.sequence-staff', '--staff-aspect'),
+      'the staff did not publish the aspect the cap is computed from').not.toBe('');
     // The cap governs the BORDER box (`box-sizing: border-box`), so that is the
     // number it must hold for. Asserting `contentHeight` here would be the loose
     // check — slack by exactly the 6px of chrome the card carries, which is the
@@ -1026,7 +1026,7 @@ describe('the exercise run, per tier, in a real layout engine at 1280x800', () =
 
     const container = await probe.one('.piano-exercise-run__sequence');
     const staff = await probe.one('.sequence-staff');
-    const aspect = Number(await probe.prop('.piano-exercise-run__sequence', '--staff-aspect'));
+    const aspect = Number(await probe.prop('.sequence-staff', '--staff-aspect'));
     expect(Number.isFinite(aspect) && aspect > 0, 'the staff aspect was not published').toBe(true);
 
     const uncapped = container.width / aspect;
@@ -1381,6 +1381,54 @@ describe('wrong notes on the staff, in real Chromium at 1920x1200 and 1920x1080'
     expect(await probe.count('.sequence-note-wrong-verdict')).toBe(0);
     expectNoPageErrors();
   }, 60000);
+
+  // A wrong note is drawn at the pitch played, however far off. With the
+  // cursor on G4, a G6 is four ledger lines up and a G2 far below the treble
+  // staff — both past the ask's own box, and both still inside the judge's
+  // two-octave window, so both are judged and drawn. The box grows for each
+  // while it is on show, and the row still holds it.
+  for (const [name, viewport] of [['1920x1200', GROOVE_KIOSK], ['1920x1080', OFFICE_SCREEN]]) {
+    it(`a wrong note far outside the ask is shown whole at ${name}`, async () => {
+      await openStage(css, js, viewport);
+      await page.evaluate(PROBE);
+      await page.evaluate((arg) => window.__stage.mountRun(arg), {
+        instance: SCALE, props: { tier: 2, ask: 'Play C major, right hand.', intent: 'practice', practiceMode: 'free' },
+      });
+      await page.waitForFunction((needle) => document.body.innerText.includes(needle), FREE_READY, { timeout: 30_000 });
+      for (const midi of [60, 62, 64, 65]) await probe.press(midi);
+      const shots = process.env.GHOST_SHOT_DIR;
+      const expectShown = async (selector, midi, label) => {
+        const ghosts = await probe.all(selector);
+        expect(ghosts.map((g) => g.midi), label).toEqual([String(midi)]);
+        const svg = await probe.one('.action-staff__notation-svg');
+        const paper = await probe.one('.sequence-staff');
+        const row = await probe.one('.piano-exercise-run__sequence');
+        expect(inside(ghosts[0], svg), `${label}: ${say(ghosts[0])} is outside the staff's visible box ${say(svg)}`).toBe(true);
+        expect(inside(ghosts[0], paper), `${label}: ${say(ghosts[0])} is off the paper ${say(paper)}`).toBe(true);
+        expect(inside(paper, row), `${label}: the staff ${say(paper)} overflows its row ${say(row)}`).toBe(true);
+        for (const head of await probe.all('.action-staff__note')) {
+          expect(inside(head, svg), `${label}: notehead ${head.midi} ${say(head)} left the box`).toBe(true);
+        }
+      };
+      await probe.hold([91]);
+      await probe.hold([91]);
+      // Judged on note-on, so the held key already draws as the recorded wrong.
+      await expectShown('.sequence-note-wrong-ghost, .sequence-note-wrong-verdict', 91, `held G6 at ${name}`);
+      if (shots) await page.screenshot({ path: `${shots}/far-ghost-g6-held-${name}.png` });
+      await probe.hold([]);
+      await expectShown('.sequence-note-wrong-verdict', 91, `recorded G6 at ${name}`);
+      await probe.press(43);
+      await expectShown('.sequence-note-wrong-verdict', 43, `recorded G2 at ${name}`);
+      if (shots) await page.screenshot({ path: `${shots}/far-ghost-g2-recorded-${name}.png` });
+      // The right note answers it, and the box is the ask's own again.
+      await probe.press(67);
+      expect(await probe.count('.sequence-note-wrong-verdict')).toBe(0);
+      const [, , , h] = (await page.evaluate(() => document.querySelector('.action-staff__notation-svg').getAttribute('viewBox'))).split(' ').map(Number);
+      expect(h, 'the box did not return to the ask\'s own').toBe(132);
+      if (shots) await page.screenshot({ path: `${shots}/far-ghost-answered-${name}.png` });
+      expectNoPageErrors();
+    }, 60000);
+  }
 });
 
 /* -------------------------------------------------------------------------- */

@@ -159,17 +159,17 @@ const RIGHT_PAD = 30;
 const MIN_VIEWBOX_W = 100;
 
 /**
- * The viewBox a sequence of `entryCount` columns needs. Exported so a host can
- * size its box to the same aspect — the staff lines stretch to fill while the
- * notation scales uniformly and centres, so the two only agree at this ratio
- * (the STAFF_ASPECT lesson from SvgStaffRenderer).
+ * The viewBox a sequence of `entryCount` columns needs. The staff lines stretch
+ * to fill while the notation scales uniformly and centres, so the two only
+ * agree at this ratio (the STAFF_ASPECT lesson from SvgStaffRenderer); the
+ * staff publishes it on itself as `--staff-aspect` for its host's width cap.
  */
-export function sequenceStaffViewBox(entryCount = 0, { keySignature = null, notes = null, clef = null, accidental = 'sharp' } = {}) {
+export function sequenceStaffViewBox(entryCount = 0, { keySignature = null, notes = null, clef = null, accidental = 'sharp', ghosts = [] } = {}) {
   const width = Math.max(
     MIN_VIEWBOX_W,
     FIRST_COLUMN_X + keySignatureWidth(keySignature) + Math.max(0, entryCount - 1) * COLUMN_W + RIGHT_PAD
   );
-  const { top, bottom } = notes ? sequenceInkBand(notes, { clef, accidental, keySignature }) : { top: 0, bottom: VIEWBOX_H };
+  const { top, bottom } = notes ? sequenceInkBand(notes, { clef, accidental, keySignature, ghosts }) : { top: 0, bottom: VIEWBOX_H };
   return { width, height: bottom - top, top };
 }
 
@@ -187,11 +187,16 @@ const INK_MARGIN = 3.5;
  * of G major up to G6 is four ledger lines over a treble staff: its top notes
  * sat outside the viewBox and the paper's `overflow: hidden` took them, while
  * the row the staff stood in had room to spare above and below (2026-12-14).
- * Hosts size the staff from this same band (`sequenceStaffViewBox` with
- * `notes`), so a taller box is a narrower aspect and the host's width cap fits
- * it to the row by layout — the music is not shrunk to fit a box that is wrong.
+ * The staff publishes the aspect of this band as `--staff-aspect` on its own
+ * root, so a taller box is a narrower aspect and the host's width cap fits it
+ * to the row by layout — the music is not shrunk to fit a box that is wrong.
+ *
+ * `ghosts` are the wrong notes on show, `{ midi, accidental }` each: a ghost
+ * is drawn at the pitch actually played, however far off, so the band holds
+ * its head and its accidental too (no stem — a ghost has none). Only a ghost
+ * past the ask's own band changes anything, and only while it is up.
  */
-export function sequenceInkBand(notes, { clef = null, accidental = 'sharp', keySignature = null } = {}) {
+export function sequenceInkBand(notes, { clef = null, accidental = 'sharp', keySignature = null, ghosts = [] } = {}) {
   const entries = (notes ?? []).map((entry) => ({ midis: entryMidis(entry), accidental: entry?.accidental ?? accidental }))
     .filter((entry) => entry.midis.length);
   let top = 0;
@@ -215,6 +220,14 @@ export function sequenceInkBand(notes, { clef = null, accidental = 'sharp', keyS
     });
     top = Math.min(top, inkTop - INK_MARGIN);
     bottom = Math.max(bottom, inkBottom + INK_MARGIN);
+  }
+  for (const ghost of ghosts) {
+    if (!Number.isFinite(ghost?.midi)) continue;
+    const head = getStaffPositionOnClef(ghost.midi, activeClef, ghost.accidental ?? accidental);
+    const y = yOf(head.position);
+    const reach = inkForHead(head, keySignature, activeClef) ? Math.max(NOTEHEAD_RY, ACCIDENTAL_HEIGHT / 2) : NOTEHEAD_RY;
+    top = Math.min(top, y - reach - INK_MARGIN);
+    bottom = Math.max(bottom, y + reach + INK_MARGIN);
   }
   return { top, bottom };
 }
@@ -440,7 +453,7 @@ export function SvgSequenceStaff({
           ? [...(recorded?.values() ?? [])].filter((v) => v.state === 'wrong' && Number.isFinite(v.midi))
             .map((v) => {
               const head = getStaffPositionOnClef(v.midi, activeClef, entry.accidental);
-              return { midi: v.midi, ...head, ink: inkForHead(head, keySignature, activeClef) };
+              return { midi: v.midi, accidental: entry.accidental, ...head, ink: inkForHead(head, keySignature, activeClef) };
             })
           : [];
         return { index, heads: drawn, colX, state, stemState, stemUp, stemLen: LINE_SPACING * stemLengthUnits(outerPos, dir), wrongs };
@@ -616,8 +629,14 @@ export function SvgSequenceStaff({
    * ledger line. Constant for the whole ask, so the lane slides sideways as the
    * cursor advances and never changes shape underneath it.
    */
+  // The wrong notes on show — the held ghost and the recorded wrong — are
+  // part of the ink, so a far one grows the box for as long as it is up.
+  const shownGhosts = useMemo(() => [
+    ...heldGhosts.map((ghost) => ({ midi: ghost.midi, accidental })),
+    ...columns.flatMap((col) => col.wrongs.map((ghost) => ({ midi: ghost.midi, accidental: ghost.accidental }))),
+  ], [heldGhosts, columns, accidental]);
   const { width: viewBoxW, height: viewBoxH, top: viewBoxY } = sequenceStaffViewBox(columns.length, {
-    keySignature, notes, clef: activeClef, accidental,
+    keySignature, notes, clef: activeClef, accidental, ghosts: shownGhosts,
   });
   const cursorBand = useMemo(() => {
     const ys = columns.flatMap((col) => col.heads.map((head) => yOf(head.position)));
@@ -635,7 +654,7 @@ export function SvgSequenceStaff({
     <div
       className="sequence-staff"
       data-clef={activeClef}
-      style={{ aspectRatio: `${viewBoxW} / ${viewBoxH}` }}
+      style={{ aspectRatio: `${viewBoxW} / ${viewBoxH}`, '--staff-aspect': viewBoxW / viewBoxH }}
     >
       <div className="action-staff__staff-area">
         {/* Staff lines stretch to fill the box; the notation scales uniformly
@@ -816,16 +835,18 @@ function columnStem(col) {
     : { x: col.colX - 8, top: Math.min(...ys), bottom: Math.max(...ys) + col.stemLen };
 }
 
-/** The rightmost ink a column draws between `top` and `bottom`: heads, ledgers, stem. */
+/**
+ * The rightmost ink a column draws between `top` and `bottom`: heads and stem.
+ * Not its ledger lines: an accidental may sit over a ledger's stub, as an
+ * engraver's does, and counting them nudged a played middle C left for a
+ * plain D# ghost beside an owed D.
+ */
 function columnInkRight(col, top, bottom) {
   const within = (a, b) => b >= top && a <= bottom;
   let right = -Infinity;
   for (const head of col.heads) {
     const y = yOf(head.position);
     if (within(y - NOTEHEAD_RY, y + NOTEHEAD_RY)) right = Math.max(right, col.colX + head.offset + NOTEHEAD_RX);
-    for (const ly of ledgerLineYs(head.position, BOTTOM_LINE_Y, STEP_SIZE)) {
-      if (within(ly, ly)) right = Math.max(right, col.colX + 14);
-    }
   }
   const stem = columnStem(col);
   if (within(stem.top, stem.bottom)) right = Math.max(right, stem.x + 0.5);
