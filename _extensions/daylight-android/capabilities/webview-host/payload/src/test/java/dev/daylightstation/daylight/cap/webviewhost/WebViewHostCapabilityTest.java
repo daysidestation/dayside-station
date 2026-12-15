@@ -157,6 +157,18 @@ public class WebViewHostCapabilityTest {
         assertTrue(r.isNull("foreground"));
     }
 
+    @Test public void theHeartbeatSaysWhetherTheKioskIsUp() throws Exception {
+        JSONObject beat = core.status().collect(dev.daylightstation.daylight.core.StatusBoard.Surface.HEARTBEAT, new JSONObject());
+        assertFalse(beat.getBoolean("kioskInForeground"));
+        assertFalse(beat.getBoolean("rendererAlive"));
+        assertFalse(beat.getBoolean("kioskActivity"));
+    }
+
+    @Test public void statusSaysWhetherAKioskActivityExists() throws Exception {
+        JSONObject s = TestCore.get(core, "/kiosk/status");
+        assertFalse("its own field, so no caller has to read the reason text", s.getBoolean("kioskActivity"));
+    }
+
     @Test public void aRendererResetWithNoKioskActivityIsNotOk() throws Exception {
         JSONObject r = post("/kiosk/renderer/reset", null);
         assertEquals(409, r.getInt("_status"));

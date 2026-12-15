@@ -36,6 +36,8 @@ public final class WebViewHostCapability implements Capability {
     private volatile Context context;
     private volatile ConnectivityManager connectivity;
     private volatile boolean running;
+    /** How long a relaunch waits to see an Activity appear before calling itself unconfirmed. */
+    static final long RELAUNCH_CONFIRM_MS = 3_000;
     /** Starts a destroyed kiosk Activity again. Null until a real start. */
     private volatile KioskRelaunchWatchdog relaunch;
     private volatile ScheduledExecutorService relaunchExec;
@@ -124,6 +126,11 @@ public final class WebViewHostCapability implements Capability {
         if ("portal".equals(core.deviceId())) core.services().provide(dev.daylightstation.daylight.core.spi.PortalKeyboard.class,
                 session::keyboardTarget);
         core.services().provide(KioskSurface.class, session);
+        // In each heartbeat: whether the kiosk window exists, is in front, and has a live renderer.
+        core.status().add(dev.daylightstation.daylight.core.StatusBoard.Surface.HEARTBEAT, name(), o -> o
+                .put("kioskActivity", session.hasActivity())
+                .put("kioskInForeground", session.inForeground())
+                .put("rendererAlive", session.rendererAlive()));
         if ("piano".equals(core.deviceId())) core.services().provide(dev.daylightstation.daylight.core.spi.PianoPageWitness.class, session.pianoWitness);
         core.services().provide(dev.daylightstation.daylight.core.spi.PageOpener.class, session);
 
@@ -224,7 +231,7 @@ public final class WebViewHostCapability implements Capability {
                 return Boolean.TRUE.equals(screenOn());
             }
             @Override public boolean attached() { return session.attached(); }
-            @Override public boolean relaunch() { return relaunchKiosk(session.restoreUrl()) != null; }
+            @Override public boolean relaunch() { return relaunchKiosk(session.restoreUrl(), 0) != null; }
             @Override public boolean waitAttached(long waitMs) { return MainThread.waitFor(session::attached, waitMs); }
             @Override public boolean inForeground() { return session.inForeground(); }
             @Override public boolean recall(long waitMs) {
@@ -250,13 +257,22 @@ public final class WebViewHostCapability implements Capability {
      * background), else from the service context. Returns how it was asked, or null when
      * it could not be. Never clears web storage or the cache.
      */
-    private String relaunchKiosk(String url) {
+    private String relaunchKiosk(String url, long confirmMs) {
         session.restoreOnNextAttach(url);
         LockdownControl lockdown = core.services().find(LockdownControl.class);
+        String how = null;
         if (lockdown != null) {
-            try { lockdown.recall(0); return "lockdown-recall"; } catch (RuntimeException e) { /* fall through */ }
+            try {
+                // recall answers whether the kiosk is RESUMED, which a dark display never
+                // allows; what is confirmed below is that an Activity appeared.
+                lockdown.recall(0);
+                how = "lockdown-recall";
+            } catch (RuntimeException e) { how = null; }
         }
-        return session.bringToFront() ? "service-start" : null;
+        if (how == null) how = session.bringToFront() ? "service-start" : null;
+        if (how == null || confirmMs <= 0) return how;
+        boolean appeared = MainThread.waitFor(() -> core.components().get(KioskHost.COMPONENT) instanceof KioskHost, confirmMs);
+        return appeared ? how : how + "-unconfirmed";
     }
 
     /**
@@ -298,13 +314,13 @@ public final class WebViewHostCapability implements Capability {
             @Override public boolean closedOnPurpose() { return session.closedOnPurpose(); }
             @Override public boolean otherAppInFront() {
                 LockdownControl lockdown = core.services().find(LockdownControl.class);
-                String front = lockdown == null ? null : lockdown.front();
                 Context c = context;
-                // Unknown (a dark display, the keyguard) is not "another app".
-                return front != null && c != null && !front.equals(c.getPackageName());
+                return KioskRelaunchPolicy.deferForApp(lockdown == null ? null : lockdown.front(),
+                        c == null ? null : c.getPackageName(), session.lastLaunched(), session.lastLaunchAt(),
+                        session.lastResumedAt(), System.currentTimeMillis());
             }
             @Override public String restoreUrl() { return session.restoreUrl(); }
-            @Override public String relaunch(String url) { return relaunchKiosk(url); }
+            @Override public String relaunch(String url) { return relaunchKiosk(url, RELAUNCH_CONFIRM_MS); }
             @Override public void log(String msg, String level, JSONObject data) {
                 try { core.shell().note("KIOSK", msg + " " + data); } catch (Throwable ignored) { }
                 dev.daylightstation.daylight.core.LogEvents.emit(msg, level, data);

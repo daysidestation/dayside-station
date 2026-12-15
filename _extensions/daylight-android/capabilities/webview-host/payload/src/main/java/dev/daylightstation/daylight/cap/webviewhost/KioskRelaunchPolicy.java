@@ -17,6 +17,8 @@ final class KioskRelaunchPolicy {
     /** The gap once {@link #GIVE_UP_AFTER} relaunches in a row have not brought it back. */
     static final long BACKOFF_MAX_MS = 300_000;
     static final int GIVE_UP_AFTER = 5;
+    /** How long after the kiosk launched an app an unknown front is taken to be that app. */
+    static final long LAUNCH_HOLD_MS = 2 * 60 * 60_000L;
 
     static final class Decision {
         final boolean relaunch;
@@ -43,7 +45,9 @@ final class KioskRelaunchPolicy {
      */
     static Decision decide(boolean kiosk, boolean running, boolean present, long absentSinceMs,
                            int attemptsInRow, long lastAttemptMs, long nowMs) {
-        if (!kiosk) return new Decision(false, -1, "not a kiosk");
+        // Not a kiosk at this moment (a timed unlock is open): look again, since the lock
+        // can come back while the window is still gone.
+        if (!kiosk) return new Decision(false, MIN_GAP_MS, "not a kiosk");
         if (!running) return new Decision(false, -1, "stopped");
         if (present) return new Decision(false, -1, "present");
         long absent = nowMs - absentSinceMs;
@@ -54,6 +58,17 @@ final class KioskRelaunchPolicy {
         long since = nowMs - lastAttemptMs;
         if (since < gap) return new Decision(false, gap - since, backedOff ? "backed off" : "paced");
         return new Decision(true, gap, "still absent");
+    }
+
+    /**
+     * Hold the relaunch: another app is known to be in front (a game the kiosk allows),
+     * or the front is unknown and the kiosk launched an app after it was last in front.
+     * Unknown with nothing launched is the dark display or the keyguard: not held.
+     */
+    static boolean deferForApp(String front, String ownPackage, String lastLaunched, long lastLaunchAtMs,
+                               long lastResumedAtMs, long nowMs) {
+        if (front != null) return !front.equals(ownPackage);
+        return lastLaunched != null && lastLaunchAtMs > lastResumedAtMs && nowMs - lastLaunchAtMs <= LAUNCH_HOLD_MS;
     }
 
     /** True exactly once: when the relaunches in a row reach the give-up count. */

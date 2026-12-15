@@ -164,14 +164,20 @@ display or the keyguard, and the keep-screen-on flag left with the window. On a
 kiosk (`webview.launchOnBoot`, or lockdown locked) the app starts it again once it
 has been gone 5 s, the time a configuration change takes to re-create it by itself.
 It opens the page it was on when that page is on the start URL's origin, else the
-start page, unless a load asked for meanwhile is already waiting; web storage and
-the cache are never cleared. Relaunches are at most one per 30 s, and every 5 min
-after five in a row. Nothing is started while lockdown sees another app in front (a
-game the kiosk allows), or after the kiosk closed its own window (Back, idle close).
+start page, unless a link or load asked for meanwhile is waiting; the page is kept
+for the next window however late it attaches. Web storage and the cache are never
+cleared. Relaunches are at most one per 30 s, and every 5 min after five in a row.
+While the device is not a kiosk at that moment (a timed unlock is open) it looks
+again every 30 s, so a lock that comes back with the window still gone is repaired.
+Nothing is started while lockdown sees another app in front (a game the kiosk
+allows), or while the front is unknown within two hours of the kiosk launching an
+app it has not been back in front since, or after the kiosk closed its own window
+(Back, idle close).
 A kiosk stopped behind another app is never touched. The display is not consulted:
 the page must exist before the next wake. Log store lines: `kiosk.activity.lost`
 (warn, `{absentMs}`, once per loss), `kiosk.activity.relaunched` (`{attempt, how,
-absentMs}`; `how` is `lockdown-recall`, `service-start` or `failed`),
+absentMs}`; `how` is `lockdown-recall`, `service-start` or `failed`, with
+`-unconfirmed` (warn) when no Activity appeared within 3 s),
 `kiosk.activity.relaunch-gave-up` (warn, once, at five in a row) and
 `kiosk.activity.recovered` (`{absentMs, attempts}`).
 
@@ -183,6 +189,12 @@ RUNNING_CRITICAL and BACKGROUND or above). Each carries `finishing` and
 `changingConfig` (on a destroy), `frontPackage`, `screenOn`, `keyguardLocked`,
 `ramFreeMb` and `uptimeSec`; what cannot be read is null. A window the kiosk closed
 itself has `cause:"closed-by-kiosk"`.
+
+`GET /kiosk/status` has `kioskActivity` (a kiosk Activity exists, whatever its
+page is doing). Each heartbeat carries `kioskActivity`, `kioskInForeground` and
+`rendererAlive`. The backend's content adapter reads `kioskActivity` into
+`kioskWindow` (`present`, `missing`, `unknown`); callers read that, not the
+readiness `reason`. Its foreground request waits 20 s for the answer.
 
 **The page bridge.** `window.daylight` is given only to frames of an allowed
 origin (`webview.bridgeOrigins`, or the start URL's origin when that is empty). The

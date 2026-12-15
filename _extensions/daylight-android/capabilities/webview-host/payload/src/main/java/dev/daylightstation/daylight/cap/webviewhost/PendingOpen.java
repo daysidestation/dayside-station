@@ -32,13 +32,19 @@ final class PendingOpen {
     }
 
     /**
-     * The page a relaunched kiosk comes back to. Kept only when nothing else is waiting:
-     * a load that was asked for while no window was up is the newer wish. True when kept.
+     * The page a relaunched kiosk comes back to, in place of the start page. Not a link:
+     * it has no expiry and waits for the next attach, however late. A link or load
+     * waiting in the other slot still comes first. Null clears it.
      */
-    synchronized boolean setUnlessPending(String url, String loadId, long nowMs) {
-        if (pending != null && nowMs - pending.setAt <= KEEP_MS) return false;
-        pending = new Request(url, loadId, nowMs, false, false);
-        return true;
+    private String restore;
+
+    synchronized void setRestore(String url) { restore = url; }
+
+    /** The restore page, once: the attach that reads it consumes it. */
+    synchronized String takeRestore() {
+        String r = restore;
+        restore = null;
+        return r;
     }
 
     /** Consume the complete launch together, including where it came from. */

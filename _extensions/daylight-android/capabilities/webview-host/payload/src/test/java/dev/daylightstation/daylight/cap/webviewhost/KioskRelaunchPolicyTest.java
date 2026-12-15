@@ -31,10 +31,11 @@ public class KioskRelaunchPolicyTest {
         assertEquals("nothing to wait for", -1, d.waitMs);
     }
 
-    @Test public void notAKioskNeverRelaunches() {
+    @Test public void notAKioskRightNowLooksAgainLater() {
+        // A timed unlock can be open when the window dies; the lock comes back later.
         KioskRelaunchPolicy.Decision d = decide(false, true, false, T0, 0, 0, T0 + 3_600_000);
         assertFalse(d.relaunch);
-        assertEquals(-1, d.waitMs);
+        assertEquals(KioskRelaunchPolicy.MIN_GAP_MS, d.waitMs);
     }
 
     @Test public void stoppedNeverRelaunches() {
@@ -73,5 +74,22 @@ public class KioskRelaunchPolicyTest {
         assertEquals(start, KioskRelaunchPolicy.restoreUrl(null, start));
         assertEquals("about:blank is not a page to come back to", start, KioskRelaunchPolicy.restoreUrl("about:blank", start));
         assertNull("no start URL: nothing to restore", KioskRelaunchPolicy.restoreUrl("https://kiosk.example/a", ""));
+    }
+
+    @Test public void anotherAppKnownInFrontDefers() {
+        assertTrue(KioskRelaunchPolicy.deferForApp("org.example.game", "own.pkg", null, 0, 0, T0));
+        assertFalse(KioskRelaunchPolicy.deferForApp("own.pkg", "own.pkg", null, 0, 0, T0));
+    }
+
+    @Test public void anUnknownFrontRightAfterTheKioskLaunchedAGameDefers() {
+        long launched = T0 - 60_000, resumedBefore = T0 - 120_000;
+        assertTrue("a game it launched may be what is in front",
+                KioskRelaunchPolicy.deferForApp(null, "own.pkg", "org.example.game", launched, resumedBefore, T0));
+        assertFalse("the kiosk was back in front after that launch: the game is over",
+                KioskRelaunchPolicy.deferForApp(null, "own.pkg", "org.example.game", launched, launched + 5_000, T0));
+        assertFalse("a launch long ago says nothing about now",
+                KioskRelaunchPolicy.deferForApp(null, "own.pkg", "org.example.game", T0 - KioskRelaunchPolicy.LAUNCH_HOLD_MS - 1, 0, T0));
+        assertFalse("nothing launched: unknown is the dark display or the keyguard",
+                KioskRelaunchPolicy.deferForApp(null, "own.pkg", null, 0, 0, T0));
     }
 }

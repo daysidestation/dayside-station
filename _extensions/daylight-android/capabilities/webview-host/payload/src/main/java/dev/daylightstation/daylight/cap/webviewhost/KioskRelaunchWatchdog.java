@@ -26,7 +26,10 @@ final class KioskRelaunchWatchdog {
         boolean otherAppInFront();
         /** The page to come back to, read when the window is lost. Null: the start page. */
         String restoreUrl();
-        /** Start the kiosk Activity to open url. Returns how it was asked, or null when it could not be. */
+        /**
+         * Start the kiosk Activity to open url. Returns how, ending "-unconfirmed" when no
+         * Activity was seen to appear, or null when it could not be asked at all.
+         */
         String relaunch(String url);
         void log(String msg, String level, JSONObject data);
     }
@@ -119,7 +122,8 @@ final class KioskRelaunchWatchdog {
         // Outside the lock: the start may take a moment, and the component callback must not wait on it.
         String how = null;
         try { how = ops.relaunch(launchUrl); } catch (RuntimeException e) { how = null; }
-        ops.log("kiosk.activity.relaunched", how == null ? "warn" : "info",
+        boolean took = how != null && !how.endsWith("-unconfirmed");
+        ops.log("kiosk.activity.relaunched", took ? "info" : "warn",
                 data("attempt", attempt, "how", how == null ? "failed" : how, "absentMs", absentMs));
     }
 

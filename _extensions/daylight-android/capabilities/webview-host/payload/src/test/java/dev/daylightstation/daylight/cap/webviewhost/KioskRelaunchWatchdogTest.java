@@ -19,6 +19,7 @@ public class KioskRelaunchWatchdogTest {
     private final List<JSONObject> logData = new ArrayList<>();
     private boolean kiosk = true, closedOnPurpose, present, otherApp;
     private String url = "https://kiosk.example/piano/playalong";
+    private String how = "test";
     private KioskRelaunchWatchdog dog;
 
     @Before public void setUp() {
@@ -27,7 +28,7 @@ public class KioskRelaunchWatchdogTest {
             @Override public boolean closedOnPurpose() { return closedOnPurpose; }
             @Override public boolean otherAppInFront() { return otherApp; }
             @Override public String restoreUrl() { return url; }
-            @Override public String relaunch(String u) { relaunched.add(u); return "test"; }
+            @Override public String relaunch(String u) { relaunched.add(u); return how; }
             @Override public void log(String msg, String level, JSONObject data) { logs.add(msg + ":" + level); logData.add(data); }
         };
         KioskRelaunchWatchdog.Scheduler scheduler = (r, delayMs) -> {
@@ -103,11 +104,25 @@ public class KioskRelaunchWatchdogTest {
         assertTrue(relaunched.isEmpty());
     }
 
-    @Test public void notAKioskIsNeverRelaunched() {
-        kiosk = false;
+    @Test public void notAKioskWhileTheWindowDiesButOneWhenTheLockReturns() {
+        kiosk = false;                 // a timed unlock is open
         lost();
-        if (!queued.isEmpty()) runNext();
+        runNext();
         assertTrue(relaunched.isEmpty());
+        assertEquals("it keeps looking", Long.valueOf(KioskRelaunchPolicy.MIN_GAP_MS), delays.get(delays.size() - 1));
+        runNext();
+        assertTrue(relaunched.isEmpty());
+        kiosk = true;                  // the lock re-engaged, display dark
+        runNext();
+        assertEquals(1, relaunched.size());
+    }
+
+    @Test public void aRelaunchThatDidNotTakeIsLoggedAsSuch() throws Exception {
+        how = "lockdown-recall-unconfirmed";
+        lost();
+        runNext();
+        assertEquals("kiosk.activity.relaunched:warn", logs.get(logs.size() - 1));
+        assertEquals("lockdown-recall-unconfirmed", logData.get(logData.size() - 1).getString("how"));
     }
 
     @Test public void aWindowTheKioskClosedOnPurposeIsNotReopened() {
