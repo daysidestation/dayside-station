@@ -136,7 +136,10 @@ Resolution (`portable/resolveTable.mjs`) walks forward from the last held meetin
 played there. "Last played" means the last date the row was on: a skipped date, or a date where the row was
 unchecked, does not move a rotation or a sequence along. A chosen cell on a "Take turns" row re-anchors the turn
 order at the chosen entry. In the planner, a pick on an "In order from…" row is saved with `once`, so the order
-carries on as before on later dates.
+carries on as before on later dates. A `once` value stays a one-off after its date is held: the held state gives
+each row where its rule stands (the closed date file's frozen `cursor`, or with the old held history the value
+before a `once` cell), so the next date shows the same turn it showed while the `once` date was still open. The
+held values the dual-write check compares stay what each row played.
 
 **Someone away on "Everyone in turn".** The turn goes to the next person present in order, and the person away
 misses it; there is no make-up turn. So with A, B, C in turn, A played last and B away the next week, the weeks go

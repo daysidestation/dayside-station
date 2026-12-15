@@ -318,6 +318,7 @@ export class OccurrenceWriter {
       householdId,
       seriesId,
       occurrences: program.occurrences,
+      rows: program.rows,
     });
     const through = next ?? current.date;
     const dates = openDates({ calendar, lastHeldDate: heldState.lastHeldDate, current: current.date, through });
