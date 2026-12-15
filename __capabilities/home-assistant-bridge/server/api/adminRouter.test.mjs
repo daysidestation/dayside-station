@@ -9,16 +9,19 @@ const invalid = () => Object.assign(new Error('triggers[0].name is required'), {
 });
 
 function make({ user = ADMIN, overrides = {} } = {}) {
+  const stores = {
+    home: {
+      list: vi.fn(async () => [{ id: 'p1', label: 'HA', createdAt: 1, lastSeenAt: 2 }, { id: 'p2', label: 'HA 2', createdAt: 3, lastSeenAt: null }]),
+      createCode: vi.fn(async () => ({ code: 'ABCD-1234', expiresAt: 600_000 })),
+      revoke: vi.fn(async id => id === 'p1'),
+    },
+  };
   const deps = {
     exposure: {
       load: vi.fn(async () => ({ gates: [], triggers: [] })),
       save: vi.fn(async (_hid, raw) => { if (!raw?.ok) throw invalid(); return { gates: [], triggers: [] }; }),
     },
-    pairings: {
-      list: vi.fn(async () => [{ id: 'p1', label: 'HA', createdAt: 1, lastSeenAt: 2 }, { id: 'p2', label: 'HA 2', createdAt: 3, lastSeenAt: null }]),
-      createCode: vi.fn(async () => ({ code: 'ABCD-1234', expiresAt: 600_000 })),
-      revoke: vi.fn(async id => id === 'p1'),
-    },
+    pairingsFor: vi.fn(hid => stores[hid] ?? (stores[hid] = { list: vi.fn(async () => []), createCode: vi.fn(), revoke: vi.fn(async () => false) })),
     hub: { send: vi.fn(() => 'E.1'), isConnected: vi.fn(id => id === 'p1'), disconnect: vi.fn(() => 1) },
     bridge: { manifest: vi.fn(async hid => ({ hid, entities: [] })) },
     gates: {
@@ -33,9 +36,10 @@ function make({ user = ADMIN, overrides = {} } = {}) {
   };
   const app = express();
   app.use(express.json());
-  app.use((req, _res, next) => { req.householdId = 'home'; if (user) req.user = user; next(); });
+  app.use((req, _res, next) => { req.householdId = req.get('x-test-hid') ?? 'home'; if (user) req.user = user; next(); });
   app.use(createHomeAssistantAdminRouter(deps));
-  return { app, deps };
+  deps.pairings = stores.home;
+  return { app, deps, stores };
 }
 
 describe('HA admin router: access', () => {
@@ -102,6 +106,16 @@ describe('HA admin router: pairings', () => {
       { id: 'p1', label: 'HA', createdAt: 1, lastSeenAt: 2, connected: true },
       { id: 'p2', label: 'HA 2', createdAt: 3, lastSeenAt: null, connected: false },
     ]);
+  });
+
+  it('lists, creates codes for and revokes only the request household\'s pairings', async () => {
+    const { app, deps, stores } = make();
+    expect((await request(app).get('/admin/pairings').set('x-test-hid', 'home2').expect(200)).body).toEqual([]);
+    await request(app).delete('/admin/pairings/p1').set('x-test-hid', 'home2').expect(404);
+    expect(stores.home.list).not.toHaveBeenCalled();
+    expect(stores.home.revoke).not.toHaveBeenCalled();
+    expect(deps.hub.disconnect).not.toHaveBeenCalled();
+    expect(deps.pairingsFor).toHaveBeenCalledWith('home2');
   });
 
   it('creates a pairing code at the injected time, uncached', async () => {

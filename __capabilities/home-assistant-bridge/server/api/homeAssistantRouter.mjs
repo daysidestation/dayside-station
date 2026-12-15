@@ -11,8 +11,11 @@
  *
  * Every route but /pair needs `Authorization: Bearer <token>` from a pairing;
  * a missing or unknown token gets 401 HA_TOKEN_INVALID. The check is per
- * route, so the admin router can share the mount. A pairing's lastSeenAt is
- * touched at most once a minute. /pair allows 5 attempts a minute per IP.
+ * route, so the admin router can share the mount. Pairings are per
+ * household: /pair redeems into, and the bearer is checked against, only the
+ * request household's store, so a token from one household is 401 in another.
+ * A pairing's lastSeenAt is touched at most once a minute. /pair allows 5
+ * attempts a minute per IP.
  *
  * @module home-assistant-bridge/api/homeAssistantRouter
  */
@@ -33,13 +36,14 @@ const retryAfterSeconds = ms => String(Math.max(1, Math.ceil(ms / 1000)));
 /**
  * @param {object} deps
  * @param {{manifest: Function, state: Function, fireTrigger: Function}} deps.bridge - HomeAssistantBridge
- * @param {{redeem: Function, verify: Function, touch: Function}} deps.pairings - YamlPairingStore
+ * @param {(hid: string) => {redeem: Function, verify: Function, touch: Function}} deps.pairingsFor - the household's YamlPairingStore
  * @param {{attach: Function}} deps.hub - StreamHub
  * @param {() => number} deps.now - epoch ms
  * @param {object} [deps.logger]
  */
-export function createHomeAssistantRouter({ bridge, pairings, hub, now, logger = null }) {
-  if (!bridge || !pairings || !hub) throw new TypeError('createHomeAssistantRouter requires bridge, pairings and hub');
+export function createHomeAssistantRouter({ bridge, pairingsFor, hub, now, logger = null }) {
+  if (!bridge || !hub) throw new TypeError('createHomeAssistantRouter requires bridge and hub');
+  if (typeof pairingsFor !== 'function') throw new TypeError('createHomeAssistantRouter requires pairingsFor');
   if (typeof now !== 'function') throw new TypeError('createHomeAssistantRouter requires now');
   const router = express.Router();
   const lastTouch = new Map();
@@ -47,6 +51,7 @@ export function createHomeAssistantRouter({ bridge, pairings, hub, now, logger =
 
   const requirePairing = asyncHandler(async (req, res, next) => {
     const token = bearerToken(req);
+    const pairings = pairingsFor(req.householdId);
     const pairing = token ? await pairings.verify(token) : null;
     if (!pairing) {
       res.status(401).json({ error: 'Home Assistant token is missing or not valid', code: 'HA_TOKEN_INVALID' });
@@ -54,9 +59,10 @@ export function createHomeAssistantRouter({ bridge, pairings, hub, now, logger =
     }
     req.haPairing = pairing;
     const at = now();
-    const last = lastTouch.get(pairing.id);
+    const touchKey = `${req.householdId}\u0000${pairing.id}`;
+    const last = lastTouch.get(touchKey);
     if (last === undefined || at - last >= TOUCH_INTERVAL_MS) {
-      lastTouch.set(pairing.id, at);
+      lastTouch.set(touchKey, at);
       try {
         await pairings.touch(pairing.id, at);
       } catch (error) {
@@ -87,7 +93,7 @@ export function createHomeAssistantRouter({ bridge, pairings, hub, now, logger =
       return;
     }
     try {
-      const { token, pairingId } = await pairings.redeem({ code: req.body?.code, label: req.body?.label, now: now() });
+      const { token, pairingId } = await pairingsFor(req.householdId).redeem({ code: req.body?.code, label: req.body?.label, now: now() });
       res.json({ token, pairingId });
     } catch (error) {
       if (error?.code !== 'PAIRING_CODE_INVALID') throw error;

@@ -13,7 +13,8 @@
  *   DELETE /admin/pairings/:id    revoke and drop its streams → 204
  *
  * The permission gate enforces the admin session; this router also refuses a
- * caller without an admin role, the way device-trust double-checks.
+ * caller without an admin role, the way device-trust double-checks. Pairings
+ * are per household: every pairing route uses the request household's store.
  *
  * @module home-assistant-bridge/api/adminRouter
  */
@@ -27,7 +28,7 @@ const isAdmin = (req) => (req.roles ?? req.user?.roles ?? []).some(role => ADMIN
 /**
  * @param {object} deps
  * @param {{load: Function, save: Function}} deps.exposure - HouseholdExposureStore
- * @param {{list: Function, createCode: Function, revoke: Function}} deps.pairings - YamlPairingStore
+ * @param {(hid: string) => {list: Function, createCode: Function, revoke: Function}} deps.pairingsFor - the household's YamlPairingStore
  * @param {{send: Function, isConnected: Function, disconnect: Function}} deps.hub - StreamHub
  * @param {{manifest: Function}} deps.bridge - HomeAssistantBridge
  * @param {{getCurrentGates: Function}} deps.gates - state-gates operations
@@ -35,9 +36,9 @@ const isAdmin = (req) => (req.roles ?? req.user?.roles ?? []).some(role => ADMIN
  * @param {(hid: string) => Promise<Array>|Array} deps.listSubjects - [{kind, id}]
  * @param {() => number} deps.now - epoch ms
  */
-export function createHomeAssistantAdminRouter({ exposure, pairings, hub, bridge, gates, listTriggers, listSubjects, now }) {
-  if (!exposure || !pairings || !hub || !bridge || typeof gates?.getCurrentGates !== 'function') {
-    throw new TypeError('createHomeAssistantAdminRouter requires exposure, pairings, hub, bridge and gates');
+export function createHomeAssistantAdminRouter({ exposure, pairingsFor, hub, bridge, gates, listTriggers, listSubjects, now }) {
+  if (!exposure || typeof pairingsFor !== 'function' || !hub || !bridge || typeof gates?.getCurrentGates !== 'function') {
+    throw new TypeError('createHomeAssistantAdminRouter requires exposure, pairingsFor, hub, bridge and gates');
   }
   if (typeof listTriggers !== 'function' || typeof listSubjects !== 'function' || typeof now !== 'function') {
     throw new TypeError('createHomeAssistantAdminRouter requires listTriggers, listSubjects and now');
@@ -75,21 +76,22 @@ export function createHomeAssistantAdminRouter({ exposure, pairings, hub, bridge
     res.json(await bridge.manifest(req.householdId));
   }));
 
-  router.get('/admin/pairings', asyncHandler(async (_req, res) => {
-    const list = await pairings.list();
+  router.get('/admin/pairings', asyncHandler(async (req, res) => {
+    const list = await pairingsFor(req.householdId).list();
     res.json(list.map(p => ({ ...p, connected: hub.isConnected(p.id) })));
   }));
 
-  router.post('/admin/pairings/code', asyncHandler(async (_req, res) => {
-    res.json(await pairings.createCode({ now: now() }));
+  router.post('/admin/pairings/code', asyncHandler(async (req, res) => {
+    res.json(await pairingsFor(req.householdId).createCode({ now: now() }));
   }));
 
   router.delete('/admin/pairings/:id', asyncHandler(async (req, res) => {
     const id = req.params.id;
-    if (!(await pairings.revoke(id))) {
+    if (!(await pairingsFor(req.householdId).revoke(id))) {
       res.status(404).json({ error: 'No such pairing', code: 'PAIRING_UNKNOWN' });
       return;
     }
+    // Pairing ids are random UUIDs, so one id names one household's pairing.
     hub.disconnect(id);
     res.status(204).end();
   }));

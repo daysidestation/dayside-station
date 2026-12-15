@@ -10,15 +10,13 @@ function named(name, message, extra = {}) {
   return Object.assign(new Error(message), { name, ...extra });
 }
 
+function emptyStore() {
+  return { verify: vi.fn(async () => null), touch: vi.fn(async () => {}), redeem: vi.fn(async () => { throw named('AuthorizationError', 'Pairing code is not valid', { code: 'PAIRING_CODE_INVALID' }); }) };
+}
+
 function make({ bridge = {}, pairings = {}, hub = {}, clock = { t: 1_000_000 } } = {}) {
-  const deps = {
-    bridge: {
-      manifest: vi.fn(async hid => ({ hid, gates: [], triggers: [] })),
-      state: vi.fn(async hid => ({ hid, gates: {} })),
-      fireTrigger: vi.fn(async () => ({ accepted: true })),
-      ...bridge,
-    },
-    pairings: {
+  const stores = {
+    home: {
       verify: vi.fn(async token => (token === TOKEN ? PAIRING : null)),
       touch: vi.fn(async () => {}),
       redeem: vi.fn(async ({ code }) => {
@@ -27,6 +25,15 @@ function make({ bridge = {}, pairings = {}, hub = {}, clock = { t: 1_000_000 } }
       }),
       ...pairings,
     },
+  };
+  const deps = {
+    bridge: {
+      manifest: vi.fn(async hid => ({ hid, gates: [], triggers: [] })),
+      state: vi.fn(async hid => ({ hid, gates: {} })),
+      fireTrigger: vi.fn(async () => ({ accepted: true })),
+      ...bridge,
+    },
+    pairingsFor: vi.fn(hid => stores[hid] ?? (stores[hid] = emptyStore())),
     hub: {
       attach: vi.fn((res) => { res.status(200).end(); return () => {}; }),
       ...hub,
@@ -35,9 +42,10 @@ function make({ bridge = {}, pairings = {}, hub = {}, clock = { t: 1_000_000 } }
   };
   const app = express();
   app.use(express.json());
-  app.use((req, _res, next) => { req.householdId = 'home'; next(); });
+  app.use((req, _res, next) => { req.householdId = req.get('x-test-hid') ?? 'home'; next(); });
   app.use(createHomeAssistantRouter(deps));
-  return { app, deps, clock };
+  deps.pairings = stores.home;
+  return { app, deps, clock, stores };
 }
 const auth = { Authorization: `Bearer ${TOKEN}` };
 
@@ -50,6 +58,15 @@ describe('HA router: bearer auth', () => {
     expect(bad.body.code).toBe('HA_TOKEN_INVALID');
     expect(deps.bridge.manifest).not.toHaveBeenCalled();
     expect(deps.bridge.state).not.toHaveBeenCalled();
+  });
+
+  it('verifies a token only against the request household\'s pairings', async () => {
+    const { app, deps, stores } = make();
+    const r = await request(app).get('/manifest').set(auth).set('x-test-hid', 'home2').expect(401);
+    expect(r.body.code).toBe('HA_TOKEN_INVALID');
+    expect(deps.pairingsFor).toHaveBeenCalledWith('home2');
+    expect(stores.home.verify).not.toHaveBeenCalled();
+    expect(deps.bridge.manifest).not.toHaveBeenCalled();
   });
 
   it('touches the pairing at most once a minute', async () => {
@@ -132,6 +149,13 @@ describe('HA router: pairing', () => {
     const r = await request(app).post('/pair').send({ code: 'GOOD', label: 'Home Assistant' }).expect(200);
     expect(r.body).toEqual({ token: TOKEN, pairingId: 'p1' });
     expect(deps.pairings.redeem).toHaveBeenCalledWith({ code: 'GOOD', label: 'Home Assistant', now: 1_000_000 });
+  });
+
+  it('redeems into the request household\'s pairings', async () => {
+    const { app, stores } = make();
+    await request(app).post('/pair').set('x-test-hid', 'home2').send({ code: 'GOOD', label: 'x' }).expect(401);
+    expect(stores.home2.redeem).toHaveBeenCalledTimes(1);
+    expect(stores.home.redeem).not.toHaveBeenCalled();
   });
 
   it('answers 401 on a bad code', async () => {
