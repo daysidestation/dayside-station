@@ -75,7 +75,7 @@ function createProgramRuntime({
  * household's `agenda.program_jobs`), so a dev backend on a shared data tree
  * writes nothing in the background. Returns { booted, stop, request } or null.
  */
-function startProgramJobs({enabled, scheduler, householdId, programRuntime, playability, clock, logger, pathForHousehold, ownership, itemTypes, people, occurrences, closing, resumeCommands}) {
+function startProgramJobs({enabled, scheduler, householdId, programRuntime, playability, clock, logger, pathForHousehold, ownership, itemTypes, people, occurrences, closing, resumeCommands, seriesModel}) {
   if (enabled !== true || !scheduler) {
     logger.info?.('agenda.program.jobs_off', {reason: enabled === true ? 'no scheduler' : 'program_jobs is not on'});
     return null;
@@ -88,8 +88,8 @@ function startProgramJobs({enabled, scheduler, householdId, programRuntime, play
       facts: {migrationSettledAtBoot: ownership ? ownership.settledAtBoot === true : true},
       // Steps that change program people write through the store, ask item types about their parameters, and create guests in the directory.
       programStore: programRuntime.store, itemTypes, people, listDigest: contentDigest,
-      // The backfill writes closed occurrences through their repository.
-      occurrences,
+      // The backfill writes closed occurrences through their repository; the Phase 8 step writes series files.
+      occurrences, seriesModel,
     }),
     logger,
   });
@@ -212,7 +212,8 @@ export function createAgendaRuntime({
     logger,
     pathForHousehold,
     ownership,
-    itemTypes: {...housekeepingItemTypes, rekeyLegacyParameters: (input) => catalog.rekeyLegacyParameters(input)},
+    itemTypes: {...housekeepingItemTypes, rekeyLegacyParameters: (input) => catalog.rekeyLegacyParameters(input), legacyParameters: (input) => catalog.legacyParameters(input)},
+    seriesModel,
     people: typeof peopleDirectory.createGuest === 'function' && typeof peopleDirectory.revision === 'function' ? new DirectoryGuests({directory: peopleDirectory}) : null,
     resumeCommands: (ids) => applyCommands.resume(ids),
   });

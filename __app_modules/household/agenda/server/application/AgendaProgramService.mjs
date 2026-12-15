@@ -264,22 +264,27 @@ export class AgendaProgramService {
 
   /**
    * The screen side of the side-by-side check: the written list a screen was
-   * served, against the series model's resolution of its date. Once per list
-   * revision; read only, and a failure is only logged.
+   * served (`date`, at list `revision`), read as stored, against the series
+   * model's resolution of its date. Once per list revision; read only, and a
+   * failure is only logged.
    */
-  async compareMenu(ids, plan) {
-    if (!this.occurrenceComparison || plan?.schema !== 'agenda-plan/v2') {
+  async compareMenu(ids, { date, revision }) {
+    if (!this.occurrenceComparison || typeof date !== 'string') {
       return;
     }
-    const key = `${ids.householdId}|${ids.seriesId}|${plan.meeting_on}|${plan.revision}`;
+    const key = `${ids.householdId}|${ids.seriesId}|${date}|${revision}`;
     if (this.menuCompared.has(key)) {
       return;
     }
     this.menuCompared.add(key);
     try {
+      const plan = (await this.store.readOccurrence({ ...ids, date }))?.document;
+      if (!plan) {
+        return;
+      }
       let comparison = null;
-      await this.readTable({ ids, from: plan.meeting_on, count: 1, onCompared: (result) => { comparison = result; } });
-      const compared = comparison?.byDate?.get(plan.meeting_on);
+      await this.readTable({ ids, from: date, count: 1, onCompared: (result) => { comparison = result; } });
+      const compared = comparison?.byDate?.get(date);
       if (compared) {
         this.occurrenceComparison.compareWritten({ ...ids, plan, aggregate: comparison.series, compared });
       }

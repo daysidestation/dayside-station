@@ -103,8 +103,8 @@ describe('the side-by-side check on the screen menu', () => {
     await setUp();
     await service.keepCurrent(ids);
     const plan = yaml.load(readFileSync(listFile('2030-01-06'), 'utf8'));
-    await service.compareMenu(ids, plan);
-    await service.compareMenu(ids, plan);
+    await service.compareMenu(ids, { date: '2030-01-06', revision: plan.revision });
+    await service.compareMenu(ids, { date: '2030-01-06', revision: plan.revision });
     const menu = events('agenda.occurrence.same').filter((entry) => entry.data.surface === 'menu');
     expect(menu.map((entry) => entry.data.date)).toEqual(['2030-01-06']);
     expect(events('agenda.occurrence.diff')).toEqual([]);
@@ -114,9 +114,10 @@ describe('the side-by-side check on the screen menu', () => {
     await setUp();
     await service.keepCurrent(ids);
     const plan = yaml.load(readFileSync(listFile('2030-01-06'), 'utf8'));
-    plan.revision += 1;
     plan.list.sections[0].items[0].input = 'app:other';
-    await service.compareMenu(ids, plan);
+    // A stale list as stored (as if written before a program edit); the store's read is the menu's source.
+    writeFileSync(listFile('2030-01-06'), yaml.dump(plan));
+    await service.compareMenu(ids, { date: '2030-01-06', revision: plan.revision });
     const diffs = events('agenda.occurrence.diff');
     expect(diffs).toHaveLength(1);
     expect(diffs[0].data).toMatchObject({ surface: 'menu', date: '2030-01-06', changed: [{ itemId: 'item-a', field: 'target', legacy: 'app:other', series: 'app:item-a' }] });

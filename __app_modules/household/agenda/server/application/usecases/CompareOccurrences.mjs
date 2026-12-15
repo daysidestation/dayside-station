@@ -19,7 +19,7 @@
 import { Series } from '../../domain/entities/Series.mjs';
 import { Occurrence } from '../../domain/entities/Occurrence.mjs';
 import { OccurrenceId } from '../../domain/ids.mjs';
-import { programToSeries } from '../legacy/programToSeries.mjs';
+import { programToSeries } from '../../domain/services/programToSeries.mjs';
 import { ResolveOccurrence } from './ResolveOccurrence.mjs';
 import { personPresent } from '../../../portable/presence.mjs';
 

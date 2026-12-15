@@ -31,9 +31,9 @@
  *   row_never_listed, cell_fields_dropped, option_dropped, person_unnamed,
  *   date_not_a_meeting, parameters_unavailable.
  */
-import { ParticipantRef } from '../../domain/ids.mjs';
-import { ItemId } from '../../domain/value-objects/ItemId.mjs';
-import { Recurrence } from '../../domain/value-objects/Recurrence.mjs';
+import { ParticipantRef } from '../ids.mjs';
+import { ItemId } from '../value-objects/ItemId.mjs';
+import { Recurrence } from '../value-objects/Recurrence.mjs';
 
 const MIDNIGHT = '00:00';
 const CELL_FLAGS = new Set(['once', 'carry']);

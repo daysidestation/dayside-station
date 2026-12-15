@@ -222,7 +222,7 @@ export class AgendaContentAdapter {
     }
     const label = occurrenceLabel(meeting.current);
     const menu = await this.projectList({...request, plan, label, preview:false});
-    this.compareWithSeries(ids, plan);
+    this.compareWithSeries(ids, {date, revision: plan.revision});
     if (!menu.items.length) {
       return this.fallbackList({...request, date, error:null, reason:'nothing_to_show', tried:date});
     }
@@ -234,12 +234,12 @@ export class AgendaContentAdapter {
   }
 
   /** The side-by-side check of the list served (Phase 8), off the request path: never awaited, never thrown. */
-  compareWithSeries(ids, plan) {
+  compareWithSeries(ids, list) {
     const compare = this.programs.service.compareMenu;
     if (typeof compare !== 'function') {
       return;
     }
-    Promise.resolve().then(() => compare.call(this.programs.service, ids, plan)).catch(() => {});
+    Promise.resolve().then(() => compare.call(this.programs.service, ids, list)).catch(() => {});
   }
 
   /** Asks the job for the missing list; a failure to ask never costs the screen its menu. */
