@@ -69,6 +69,12 @@ const payload = (bandHeight, title = MEDLEY) => ({
 async function compileSheet() {
   const sass = await import('sass-embedded');
   const sheets = [
+    // The Garamonds' @font-face blocks. In the app, builtins.js loads the
+    // classical theme (which @uses this sheet) before christmas, which only
+    // names the families. Without it the inlining below matched nothing and
+    // every measurement was taken in whatever fonts the HOST had installed,
+    // so the tight 960 cases passed on one machine and failed on another.
+    path.join(HERE, '../themes/_classical-fonts.scss'),
     path.join(CAP, 'SurroundFrame.scss'),
     path.join(HERE, '../themes/christmas.scss'),
     path.join(HERE, 'ClipBand.scss'),
@@ -256,6 +262,19 @@ describe('the clip band, measured: a medley sets inside the room under the pictu
   // suite runs in parallel; the close is cleanup, not a test.
   afterAll(async () => {
     await browser?.close();
+  }, 60000);
+
+  // Every width below is only meaningful in the shipped type. The sheet must
+  // carry the Garamonds itself (inlined), never borrow a host install.
+  it('measures in the shipped Garamonds, inlined, not a host font', async () => {
+    expect(css).toMatch(/font-family:\s*"Cormorant Garamond"[^}]*url\("data:font\/woff2;base64,/);
+    expect(css).toMatch(/font-family:\s*"EB Garamond"[^}]*url\("data:font\/woff2;base64,/);
+    expect(css).not.toMatch(/url\("\/fonts\/surround\//);
+    await layout(page, css, { width: 1280, height: 720, data: payload('fill') });
+    const loaded = await page.evaluate(() => [...document.fonts]
+      .filter((f) => f.status === 'loaded')
+      .map((f) => f.family.replace(/"/g, '')));
+    expect(loaded).toEqual(expect.arrayContaining(['Cormorant Garamond', 'EB Garamond']));
   }, 60000);
 
   const cases = FLEET.flatMap((screen) => [64, 'fill'].map((bandHeight) => ({ ...screen, bandHeight })));

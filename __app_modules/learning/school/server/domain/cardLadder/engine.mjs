@@ -8,13 +8,13 @@
  * summary shows once and then the practice menu (spec §6); only a practice
  * Quiz me grades, exactly like a round's verify.
  */
-import { isDeepStrictEqual } from 'node:util';
 import { DomainInvariantError, ValidationError } from '#domains/core/errors/index.mjs';
 import { hashString, seededShuffle } from "./checkItem.mjs";
 import { PILES, TYPED_TASKS, applyGraded, applySort, emptyWordV3, introduce, isDue, isExcluded, markMatched, readyForSignOff } from "./mastery.mjs";
 import { channelFor, cueFor, pickMeaningChoices, pickTermChoices } from "./choices.mjs";
 import { ESTIMATE_MS, extraNewWords, newAllowance, planNextRound } from "./rounds.mjs";
 import { answersMatch } from "./scriptRules.mjs";
+import { sameRecord } from "./sameRecord.mjs";
 import { drillSteps, matchBoard, tilesFor } from "./drill.mjs";
 import { PRACTICE_MODES, VERIFY_TASKS, buildPractice } from "./practice.mjs";
 import { SEE_AND_TYPE_PRACTICE_MODES, SEE_AND_TYPE_TASK, isSeeAndType } from "./seeAndType.mjs";
@@ -1150,7 +1150,7 @@ export function respond(inputCtx, itemId, response = {}, { at, verdict = null, p
     const writes = [];
     for (const [wordId, after] of Object.entries(out.status.words)) {
       const before = inputCtx.status.words[wordId] ?? null;
-      if (!isDeepStrictEqual(before, after)) writes.push({ wordId, before, after });
+      if (!sameRecord(before, after)) writes.push({ wordId, before, after });
     }
     if (writes.length) recoveryDay(out.dayFile).pendingWordWrites[itemId] = writes;
   }

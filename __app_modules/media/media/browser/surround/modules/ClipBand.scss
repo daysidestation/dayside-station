@@ -89,6 +89,10 @@
   align-items: center;
   gap: 0.8em;
   font-size: 0.9rem;
+  /* An explicit leading, like the title's: `normal` is the FONT's, and EB
+     Garamond's is ~1.32 (19px of a 52px band on the Shield for one line of
+     digits), which left no size at which a title and the clock both fit. */
+  line-height: 1.12;
   font-variant-numeric: tabular-nums;
   color: var(--ink-soft, #b9b29c); // data-color: christmas palette fallback (the theme publishes the custom property)
 }
