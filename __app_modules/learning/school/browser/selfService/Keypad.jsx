@@ -39,6 +39,9 @@ import Icon from "../home/icons/Icon.jsx";
 import useArmedAction from "../../../../../frontend/src/lib/identity/useArmedAction.js";
 import useTapFire from "./useTapFire.js";
 import { schoolLog } from "../schoolLog.js";
+import {
+  WAITING_SENTENCE, PAUSED_SENTENCE, STILL_TRYING_SENTENCE, STILL_TRYING_AFTER_MS, STILL_TRYING_EVERY_MS,
+} from "./useSelfService.js";
 
 const DIGITS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
 
@@ -142,6 +145,16 @@ const ABANDONED_ENTRY_MS = 60_000;
  * @param {(engaged: boolean) => void} [props.onEngagedChange] - the pad is
  *   mid-interaction in a way a CLOCK cannot see: a code partly typed, or a
  *   refusal still playing. Recency alone would call both of those idle.
+ * @param {string|null} [props.heldCode] - a code submitted during an outage
+ *   that the hook is still holding (useSelfService's `WAITING_SENTENCE`). Shown
+ *   in the slots so the child sees their digits were kept.
+ * @param {'retrying'|'paused'|null} [props.waiting] - 'retrying': the hook is
+ *   still re-asking; the digit keys rest and only Clear works. 'paused': the
+ *   window ran out; Try again sends the held code again.
+ * @param {(reason: string) => void} [props.onDropHeld] - Clear on a held code,
+ *   or a paused hold left untouched (see ABANDONED_ENTRY_MS).
+ * @param {number} [props.rejectToken] - bump to play the refusal for a HELD
+ *   code that came back refused, long after `onSubmit` returned.
  */
 export default function Keypad({
   length = 6,
@@ -158,7 +171,12 @@ export default function Keypad({
   onEngagedChange = null,
   onEntryStart = null,
   clearToken = 0,
+  heldCode = null,
+  waiting = null,
+  onDropHeld = null,
+  rejectToken = 0,
 }) {
+  const retrying = waiting === 'retrying';
   const [entry, setEntry] = useState('');
   const [screenOffFailure, setScreenOffFailure] = useState(null);
   const [activityEpoch, setActivityEpoch] = useState(0);
@@ -205,10 +223,10 @@ export default function Keypad({
   // cover a resolve in flight and the scan ceremony, which overlays the keypad.
   useEffect(() => {
     const ms = Number(screenOffTimeoutSeconds) * 1000;
-    if (!Number.isFinite(ms) || ms <= 0 || busy || screenOffSuppressed) return undefined;
+    if (!Number.isFinite(ms) || ms <= 0 || busy || retrying || screenOffSuppressed) return undefined;
     const timer = setTimeout(() => turnScreenOff('idle'), ms);
     return () => clearTimeout(timer);
-  }, [activityEpoch, busy, screenOffSuppressed, screenOffTimeoutSeconds, turnScreenOff]);
+  }, [activityEpoch, busy, retrying, screenOffSuppressed, screenOffTimeoutSeconds, turnScreenOff]);
 
   const requestScreenOff = useCallback(() => {
     if (!screenOffArmed) schoolLog.selfService('screen-off.armed', { source: 'manual' });
@@ -282,6 +300,9 @@ export default function Keypad({
   onEntryStartRef.current = onEntryStart;
 
   const press = useCallback((digit) => {
+    // The keys rest while a held code is being re-asked — the on-screen ones
+    // are disabled, and a hardware keyboard must not let go of it either.
+    if (retrying) return;
     if (isStray()) {
       schoolLog.selfService('keypad.stray-press', { key: 'digit' });
       return;
@@ -291,7 +312,7 @@ export default function Keypad({
     if (entry.length === 0) onEntryStartRef.current?.();
     setEntry((current) => (current.length >= length ? current : current + digit));
     schoolLog.selfService('keypad.digit-pressed', {});
-  }, [entry.length, isStray, length, reject, stopReject]);
+  }, [entry.length, isStray, length, reject, retrying, stopReject]);
 
   /**
    * Clear wipes the entry; Clear on an ALREADY-EMPTY entry refreshes the panel.
@@ -307,6 +328,8 @@ export default function Keypad({
    */
   const clearEntry = useCallback(() => {
     if (reject) { schoolLog.selfService('keypad.reject-cancelled', { byKey: 'clear' }); stopReject(); return; }
+    // A held code is "something to clear" too — never a reload.
+    if (!entry && heldCode) { schoolLog.selfService('keypad.clear', { entryLength: 0, held: true }); onDropHeld?.('clear'); return; }
     // Clear itself is never held back — "start over" has to work the instant
     // it is asked for. Its RELOAD branch is: inside the stray window the entry
     // is empty because `submit` just emptied it, not because the screen is
@@ -315,8 +338,9 @@ export default function Keypad({
     if (!entry && onReload && !isStray()) { schoolLog.selfService('keypad.clear-reload', {}); onReload(); return; }
     schoolLog.selfService('keypad.clear', { entryLength: entry.length });
     setEntry('');
-  }, [entry, isStray, onReload, reject, stopReject]);
+  }, [entry, heldCode, isStray, onDropHeld, onReload, reject, stopReject]);
   const backspace = useCallback(() => {
+    if (retrying) return;
     if (isStray()) {
       schoolLog.selfService('keypad.stray-press', { key: 'backspace' });
       return;
@@ -325,14 +349,28 @@ export default function Keypad({
     stopReject();
     setEntry((c) => c.slice(0, -1));
     schoolLog.selfService('keypad.backspace', {});
-  }, [isStray, reject, stopReject]);
+  }, [isStray, reject, retrying, stopReject]);
+
+  // The sign of life on a long wait (STILL_TRYING_SENTENCE): after a quiet
+  // first stretch, the band alternates between the two sentences.
+  const [stillTrying, setStillTrying] = useState(false);
+  useEffect(() => {
+    setStillTrying(false);
+    if (!retrying) return undefined;
+    let interval = null;
+    const first = setTimeout(() => {
+      setStillTrying(true);
+      interval = setInterval(() => setStillTrying((on) => !on), STILL_TRYING_EVERY_MS);
+    }, STILL_TRYING_AFTER_MS);
+    return () => { clearTimeout(first); clearInterval(interval); };
+  }, [retrying]);
 
   const handleRetry = useCallback(() => {
-    if (busy || !onRetry) return;
+    if (busy || retrying || !onRetry) return;
     restoreRetryFocus.current = document.activeElement === retryRef.current;
     schoolLog.selfService('keypad.retry', {});
     onRetry();
-  }, [busy, onRetry]);
+  }, [busy, onRetry, retrying]);
 
   useEffect(() => {
     if (degraded || !restoreRetryFocus.current) return;
@@ -402,6 +440,16 @@ export default function Keypad({
   // re-cancel) the settle timer on every unrelated re-render that changes its
   // identity (e.g. `busy` flipping), which is exactly the "re-render
   // re-triggers it" failure mode to avoid.
+  // A HELD code's refusal: the server came back and said the code is wrong,
+  // long after `submit` above returned. Same drama as a refusal on the spot.
+  const rejectAt = useRef(rejectToken);
+  useEffect(() => {
+    if (rejectAt.current === rejectToken) return;
+    rejectAt.current = rejectToken;
+    armStrayGuard();
+    playReject();
+  }, [armStrayGuard, playReject, rejectToken]);
+
   const submitRef = useRef(submit);
   useEffect(() => { submitRef.current = submit; }, [submit]);
 
@@ -432,7 +480,7 @@ export default function Keypad({
     setEntry('');
   }, [clearToken]);
 
-  const engaged = entry.length > 0 || reject !== null;
+  const engaged = entry.length > 0 || reject !== null || Boolean(heldCode);
   const onEngagedRef = useRef(onEngagedChange);
   onEngagedRef.current = onEngagedChange;
   useEffect(() => {
@@ -455,16 +503,28 @@ export default function Keypad({
     return () => clearTimeout(timer);
   }, [activityEpoch, entry]);
 
+  // A PAUSED held code is an abandoned entry by the same measure: the panel
+  // has stopped asking, so nothing but a touch keeps it there.
+  const heldPaused = waiting === 'paused' && Boolean(heldCode) && !entry;
+  const onDropHeldRef = useRef(onDropHeld);
+  onDropHeldRef.current = onDropHeld;
+  useEffect(() => {
+    if (!heldPaused) return undefined;
+    const timer = setTimeout(() => onDropHeldRef.current?.('abandoned'), ABANDONED_ENTRY_MS);
+    return () => clearTimeout(timer);
+  }, [activityEpoch, heldPaused]);
+
   // A child-fixable refusal's sentence. The first digit of the next code is a
   // new attempt: `onEntryStart` has the hook drop the words for good, and the
   // empty-pad check covers a caller that does not wire it.
-  const refusalWords = !degraded && entry.length === 0
+  const showHeld = !reject && entry.length === 0 && Boolean(heldCode);
+  const refusalWords = !degraded && !waiting && entry.length === 0
     ? (message || (reject ? 'That code did not work. Type it again.' : null))
     : null;
 
   const cells = reject
     ? Array.from({ length }, (_, i) => (i < reject.shown ? letters[i] : null))
-    : Array.from({ length }, (_, i) => entry[i] ?? null);
+    : Array.from({ length }, (_, i) => (showHeld ? heldCode : entry)[i] ?? null);
 
   return (
     <section
@@ -496,7 +556,7 @@ export default function Keypad({
             className={`school-selfservice__entry${reject ? ' is-rejected' : ''}${reject?.phase === 'shake' ? ' is-shaking' : ''}`}
             style={{ '--keypad-slots': length }}
             data-testid="selfservice-entry"
-            data-state={reject ? 'rejected' : 'entry'}
+            data-state={reject ? 'rejected' : showHeld ? 'held' : 'entry'}
             aria-live={reject ? 'off' : 'polite'}
           >
             {cells.map((char, i) => (
@@ -511,26 +571,31 @@ export default function Keypad({
         <div className="school-selfservice__pad">
           {DIGITS.map((digit) => (
             <SchoolButton variant="plain" key={digit}
-              className="school-selfservice__key" disabled={busy} {...tap(() => press(digit))}>
+              className="school-selfservice__key" disabled={busy || retrying} {...tap(() => press(digit))}>
               {digit}
             </SchoolButton>
           ))}
           <SchoolButton variant="plain" className="school-selfservice__key school-selfservice__key--clear"
             disabled={busy} {...tap(clearEntry)}>Clear</SchoolButton>
           <SchoolButton variant="plain" className="school-selfservice__key"
-            disabled={busy} {...tap(() => press('0'))}>0</SchoolButton>
+            disabled={busy || retrying} {...tap(() => press('0'))}>0</SchoolButton>
           <SchoolButton variant="plain" className="school-selfservice__key school-selfservice__key--back"
-            disabled={busy} {...tap(backspace)}>Backspace</SchoolButton>
+            disabled={busy || retrying} {...tap(backspace)}>Backspace</SchoolButton>
         </div>
 
         {/* The anchored pad stays put as feedback grows underneath it. */}
         <div className="school-selfservice__status">
           <div role="status">
-            {busy ? <p className="school-keypad__checking">{degraded ? 'Checking the same code…' : 'Checking code…'}</p>
+            {/* A held code never says anything alarming: it is waiting, not
+                failing (useSelfService's WAITING_SENTENCE). Checked before
+                `busy` so a re-ask never blinks the band to "Checking code…". */}
+            {retrying ? <p className="school-keypad__checking is-waiting">{stillTrying ? STILL_TRYING_SENTENCE : WAITING_SENTENCE}</p>
+              : waiting === 'paused' ? <p className="school-selfservice__message is-paused">{PAUSED_SENTENCE}</p>
+              : busy ? <p className="school-keypad__checking">{degraded ? 'Checking the same code…' : 'Checking code…'}</p>
               : message && degraded && <p className="school-selfservice__message is-degraded">{message}</p>}
             {refusalWords && <p className="school-selfservice__message is-refusal">{refusalWords}</p>}
           </div>
-          {degraded && onRetry && (
+          {((degraded && !waiting) || waiting === 'paused') && onRetry && (
             <SchoolButton ref={retryRef} variant="secondary" className="school-selfservice__retry"
               aria-disabled={busy || undefined} {...tap(handleRetry)}>Try again</SchoolButton>
           )}

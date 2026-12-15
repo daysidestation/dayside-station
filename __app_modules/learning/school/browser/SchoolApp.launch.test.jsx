@@ -5,7 +5,7 @@ import { schoolApi } from "./schoolApi.js";
 import { HmacSchoolBookGrantIssuer } from "../server/adapters/actions/HmacSchoolBookGrantIssuer.mjs";
 import { HmacSchoolGratitudeGrantIssuer } from '../server/adapters/actions/HmacSchoolGratitudeGrantIssuer.mjs';
 import { createSchoolGratitudeRouter } from '../server/api/schoolGratitude.mjs';
-import { DEFAULT_IDLE_TIMEOUT_SECONDS } from "./selfService/useSelfService.js";
+import { DEFAULT_IDLE_TIMEOUT_SECONDS, DEGRADED_SENTENCE, WAITING_SENTENCE } from "./selfService/useSelfService.js";
 
 // Capture the WS subscribers, KEYED BY TOPIC, so these tests can push
 // `school.launch` messages straight through the REAL useSchoolLaunch hook and
@@ -682,6 +682,26 @@ describe('SchoolApp — the reading code at the locked panel opens the shelf', (
     }
     await waitFor(() => expect(actMock).toHaveBeenCalledWith({ code: '123456', action: 'program' }));
   }
+
+  it('a code typed while the server restarts is held on the pad, then opens when it is back', async () => {
+    // A deploy's restart: the proxy answers 502 until the app is up again.
+    resolveMock
+      .mockResolvedValueOnce({ ok: false, status: 502, data: null })
+      .mockResolvedValue({ ok: true, status: 200, data: { ...READING_CARD, presentation: { ...READING_CARD.presentation, confirmIdentity: false } } });
+    actMock.mockResolvedValue({
+      ok: true, status: 200,
+      data: { outcome: 'mount', sentence: 'Opening it here on the screen.', effect: MOUNT_EFFECT },
+    });
+    render(<SchoolApp mode="locked" />);
+    await screen.findByTestId('selfservice-keypad');
+    for (const d of '123456') jab(d);
+    expect(await screen.findByText(WAITING_SENTENCE)).toBeInTheDocument();
+    expect(screen.getByTestId('selfservice-entry')).toHaveTextContent('123456');
+    expect(screen.queryByText(DEGRADED_SENTENCE)).toBeNull();
+    // The first re-ask is 2s out; the server is back by then.
+    await waitFor(() => expect(actMock).toHaveBeenCalledWith({ code: '123456', action: 'program' }), { timeout: 4000 });
+    expect(resolveMock).toHaveBeenCalledTimes(2);
+  });
 
   it('resolve → act → mount: the shelf, with the grant, and no second Done over it', async () => {
     await typeCodeAndOpen();
