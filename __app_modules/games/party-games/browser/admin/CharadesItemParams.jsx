@@ -120,6 +120,8 @@ export default function CharadesItemParams({ value, onChange }) {
   const createAndSelect = async name => {
     const entry = await createGuest(name);
     if (!entry?.person?.id) throw new Error('The people directory did not return the new guest');
+    // The directory answers a name with the guest it already has: one already selected is already here.
+    if (participants.includes(entry.person.id)) throw new Error(`${name} is already here`);
     add(entry.person.id);
   };
 

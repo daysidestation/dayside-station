@@ -1,6 +1,14 @@
 const fail = (code, message, errors) => Object.assign(new Error(message), {code, ...(errors ? {errors} : {})});
 const ID = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,121}$/;
 const display = guest => ({ name: guest.name, avatar: guest.avatar ?? null });
+/** A guest's display name as compared for idempotent creates: trimmed, case ignored. */
+export const sameGuestName = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
+const SLUG_MAX = 64;
+/** The id the directory mints for a named guest: lowercase, non-alphanumerics to '-', trimmed, at most 64; 'guest' if empty. */
+export function guestSlug(name) {
+  const slug = String(name ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, SLUG_MAX).replace(/-+$/, '');
+  return slug || 'guest';
+}
 const guestEntry = guest => ({ person: { kind: 'guest', id: guest.id }, display: display(guest), active: guest.active });
 export function validateNamedGuest(guest) {
   if (typeof guest.id !== 'string' || !ID.test(guest.id) || typeof guest.name !== 'string' || !guest.name.trim() || typeof guest.active !== 'boolean') throw fail('invalid_guest','Invalid guest identity',[{field:typeof guest.id !== 'string' || !ID.test(guest.id) ? 'id' : 'name',message:'Invalid value'}]);
@@ -27,12 +35,36 @@ export class PeopleDirectory {
     if (!person || !['user', 'guest'].includes(person.kind)) return null;
     return (this.list({ householdId, includeArchived: true })).find(entry => entry.person.kind === person.kind && entry.person.id === person.id) || null;
   }
+  /**
+   * Add a named guest. Resolves to the store document plus `id` (the guest's)
+   * and `created` (false when nothing was written).
+   *
+   * Without `input.id` the directory mints the id: the slug of the name, or
+   * the first of `slug-2`, `slug-3`, ... not held by another name or an archived
+   * guest. An active guest already holding that id under the same name (trimmed,
+   * case ignored) is returned as it is, whatever `expectedRevision` says, so a
+   * create whose answer was lost can simply be sent again.
+   *
+   * An explicit `input.id` (older browser bundles still send one) is created
+   * exactly as given, and refused if taken.
+   */
   async createGuest({ householdId, input, expectedRevision }) {
     const doc = this.guestStore.read(householdId);
-    const guest = { id: input?.id, name: input?.name, avatar: input?.avatar ?? null, active: true };
+    const minted = input?.id === undefined;
+    const guest = { id: minted ? 'guest' : input?.id, name: input?.name, avatar: input?.avatar ?? null, active: true };
     validateNamedGuest(guest);
-    if (doc.guests.some(g => g.id === guest.id)) throw fail('revision_conflict','Guest identity already exists');
-    return this.guestStore.write(householdId, expectedRevision, [...doc.guests, guest]);
+    if (minted) {
+      const base = guestSlug(guest.name);
+      for (let n = 1; ; n += 1) {
+        const id = n === 1 ? base : `${base}-${n}`;
+        const holder = doc.guests.find(g => g.id === id);
+        if (!holder) { guest.id = id; break; }
+        if (holder.active && sameGuestName(holder.name, guest.name)) return { ...doc, id, created: false };
+      }
+      validateNamedGuest(guest);
+    } else if (doc.guests.some(g => g.id === guest.id)) throw fail('revision_conflict','Guest identity already exists');
+    const written = await this.guestStore.write(householdId, expectedRevision, [...doc.guests, guest]);
+    return { ...written, id: guest.id, created: true };
   }
   async updateGuest({ householdId, id, input, expectedRevision }) {
     const doc = this.guestStore.read(householdId);

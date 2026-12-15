@@ -10,29 +10,51 @@ const clone = value => structuredClone(value);
 function fail(code,message) { throw Object.assign(new Error(message),{code}); }
 function validTarget(target) { if (!target || !validId(target.definitionId) || target.surfaceId !== 'party-games') fail('invalid_target','Invalid Party Games target'); }
 function host(viewer) { if (viewer?.role !== 'host') fail('authorization_denied','Host authority is required'); }
-function settingsValue(settings) {
- const validClueModes = settings?.charades?.clue_modes;
- const validSettings = settings?.schema === 'party-games-participant-setup/v1'
-  && typeof settings.autostart === 'boolean'
-  && modes.includes(settings.charades?.default_clue_mode)
-  && validClueModes && typeof validClueModes === 'object'
-  && !Array.isArray(validClueModes)
-  && Object.values(validClueModes).every(mode => modes.includes(mode));
- if (!validSettings) fail('invalid_session_setup','Invalid Party Games settings');
- return settings;
+/** The per-person and item parameters a launch carries; nothing else in them is read. */
+export const PARAMETER_SCHEMA_VERSION = 1;
+export const parameterSchema = Object.freeze({
+ item: {autostart: {type: 'boolean', default: true}, default_clue_mode: {type: 'enum', values: modes, default: 'text'}},
+ // No default of its own: a person with no mode plays the item's default_clue_mode.
+ perParticipant: {clue_mode: {type: 'enum', values: modes}},
+});
+const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+/**
+ * Parameters stored before this item type had a schema version (version 0) are the
+ * old settings document: `autostart` and `charades.clue_modes` keyed by participant.
+ * The caller has already re-keyed them by participant reference.
+ */
+export function migrateParameters(parameters, from) {
+ if (from !== 0) fail('invalid_session_setup', `Cannot migrate parameters from version ${from}`);
+ const legacy = isRecord(parameters?.item) ? parameters.item : {};
+ const item = typeof legacy.autostart === 'boolean' ? {autostart: legacy.autostart} : {};
+ if (modes.includes(legacy.charades?.default_clue_mode)) item.default_clue_mode = legacy.charades.default_clue_mode;
+ const modesByKey = isRecord(legacy.charades?.clue_modes) ? legacy.charades.clue_modes : {};
+ const perParticipant = Object.fromEntries(Object.entries(modesByKey).map(([key, mode]) => [key, {clue_mode: mode}]));
+ return {itemType: ref.id, schemaVersion: PARAMETER_SCHEMA_VERSION, item, perParticipant};
 }
-export function buildPartyGameSetup({target,settings,participantContext,definition,clueHistoryIds}) {
- validTarget(target); settingsValue(settings); validateParticipantContext(participantContext);
+function parametersValue(parameters) {
+ const valid = isRecord(parameters) && parameters.schemaVersion === PARAMETER_SCHEMA_VERSION
+  && isRecord(parameters.item) && isRecord(parameters.perParticipant)
+  && (parameters.item.autostart === undefined || typeof parameters.item.autostart === 'boolean')
+  && (parameters.item.default_clue_mode === undefined || modes.includes(parameters.item.default_clue_mode))
+  && Object.values(parameters.perParticipant).every(entry => isRecord(entry) && (entry.clue_mode === undefined || modes.includes(entry.clue_mode)));
+ if (!valid) fail('invalid_session_setup', 'Invalid Party Games parameters');
+ return parameters;
+}
+/** `parameters` is the launch payload's: `perParticipant` is keyed by each participant's `key`. */
+export function buildPartyGameSetup({target,parameters,participantContext,definition,clueHistoryIds}) {
+ validTarget(target); parametersValue(parameters); validateParticipantContext(participantContext);
  if (!participantContext.participants.length) fail('invalid_session_setup','Participants are required');
  if (!isParticipantCharades(definition)) fail('invalid_session_setup','Target must be casual Charades');
  const keys = new Set(participantContext.participants.map(p=>p.key));
- for (const key of Object.keys(settings.charades.clue_modes)) if (!keys.has(key)) fail('invalid_session_setup',`Unknown participant key ${key}`);
+ for (const key of Object.keys(parameters.perParticipant)) if (!keys.has(key)) fail('invalid_session_setup',`Unknown participant key ${key}`);
  const participants = participantContext.participants.map(p=>{
   if (!validId(p.participant_id)) fail('invalid_session_setup','Invalid gaming participant ID');
   return {id:p.participant_id,participant_id:p.participant_id,name:p.display.name,avatar:clone(p.display.avatar),identity:clone(p.identity)};
  });
  const seats = participants.map(p=>({id:p.id,participant_id:p.id,name:p.name,avatar:clone(p.avatar),members:[clone(p)]}));
- const by_participant = Object.fromEntries(participantContext.participants.map(p=>[p.participant_id,Object.hasOwn(settings.charades.clue_modes,p.key) ? settings.charades.clue_modes[p.key] : settings.charades.default_clue_mode]));
+ const fallback = parameters.item.default_clue_mode ?? parameterSchema.item.default_clue_mode.default;
+ const by_participant = Object.fromEntries(participantContext.participants.map(p=>[p.participant_id,parameters.perParticipant[p.key]?.clue_mode ?? fallback]));
  const imageParticipantIds=Object.keys(by_participant).filter(id=>by_participant[id]==='image');
  const readerParticipantIds=Object.keys(by_participant).filter(id=>by_participant[id]==='reader');
  createCharadesChallengeOrder({challenges:definition.challenges,turnOrder:seats.map(s=>s.id),cluesPerTurn:1,imageParticipantIds,readerParticipantIds,seed:1});
@@ -72,7 +94,9 @@ export function resumeLabel(header) {
 export class PartyGamesParticipantConsumer {
  id='party-games'; version=1; targets=[{action:'open',kind:'app',appId:'party-games'}];
  constructor({definitions,clueHistory,executionPort,manifestStore}) { if (!definitions || !executionPort || !manifestStore) throw new Error('Definition and execution ports are required'); Object.assign(this,{definitions,clueHistory,executionPort,manifestStore}); }
- describe(target) { validTarget(target); return {participantRequirement:'optional',minParticipants:1,maxParticipants:128,selectorSupport:['all','explicit'],settingsSchema:'party-games-participant-setup/v1',editorKey:'party-games'}; }
+ schemaVersion=PARAMETER_SCHEMA_VERSION;
+ describe(target) { validTarget(target); return {participantRequirement:'optional',minParticipants:1,maxParticipants:128,selectorSupport:['all','explicit'],settingsSchema:'party-games-participant-setup/v1',editorKey:'party-games',parameterSchema:clone(parameterSchema),participants:{requirement:'optional',min:1,max:128},resumable:true}; }
+ migrate(parameters, from) { return migrateParameters(parameters, from); }
  async prepareSetup({target,settings,participantContext,viewer}) {
   host(viewer); validTarget(target);
   const loaded=await this.definitions.getCurrent(target.definitionId); if (!loaded) fail('definition_not_found','Definition unavailable');
@@ -81,8 +105,8 @@ export class PartyGamesParticipantConsumer {
   const surface=manifest?.surfaces?.find(entry=>entry.id===target.surfaceId);
   if (!manifest || !/^[a-f0-9]{64}$/.test(manifest.hash || '') || !surface?.authority_modes?.includes('remote')) fail('prepared_artifact_unavailable','Experience manifest or surface unavailable');
   const history=await this.clueHistory?.list(target.definitionId) ?? [];
-  const data=buildPartyGameSetup({target,settings,participantContext,definition:loaded.definition,clueHistoryIds:history.map(x=>String(x.clue_id))});
-  return {schema:'participant-prepared-setup/v1',consumer:clone(ref),setup:{schema:'party-games-frozen-setup/v1',data:{...data,pinnedArtifacts:{hash:loaded.hash,artifacts:clone(loaded.artifacts),manifest:clone(manifest),surface:clone(surface)}}},artifacts,preview:{schema:'party-games-preview/v2',data:{participants:data.participants.map(({id,name,avatar})=>({name,avatar,clue_mode:data.setup.charades_presentation.by_participant[id]}))}},confirmation:settings.autostart?'none':'required'};
+  const data=buildPartyGameSetup({target,parameters:settings,participantContext,definition:loaded.definition,clueHistoryIds:history.map(x=>String(x.clue_id))});
+  return {schema:'participant-prepared-setup/v1',consumer:clone(ref),setup:{schema:'party-games-frozen-setup/v1',data:{...data,pinnedArtifacts:{hash:loaded.hash,artifacts:clone(loaded.artifacts),manifest:clone(manifest),surface:clone(surface)}}},artifacts,preview:{schema:'party-games-preview/v2',data:{participants:data.participants.map(({id,name,avatar})=>({name,avatar,clue_mode:data.setup.charades_presentation.by_participant[id]}))}},confirmation:(settings.item.autostart ?? parameterSchema.item.autostart.default)?'none':'required'};
  }
  async retainPrepared({prepared,viewer}) {
   host(viewer); const expected=prepared.setup.data.pinnedArtifacts; const definitionId=prepared.artifacts.find(x=>x.role==='definition_bundle')?.id;

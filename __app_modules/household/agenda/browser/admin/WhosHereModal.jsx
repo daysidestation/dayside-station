@@ -5,7 +5,7 @@
 import React, { useState } from 'react';
 import { Avatar, Button, Combobox, Group, Modal, Stack, Text, TextInput, useCombobox } from '@mantine/core';
 import { portrait } from './PlayersSection.jsx';
-import { addPersonCommand, addablePeople, peopleOn } from './whosHere.js';
+import { addPersonCommand, addablePeople, peopleOn, samePerson } from './whosHere.js';
 
 const MATCHES_SHOWN = 8;
 const NEW_GUEST = 'new-guest';
@@ -169,6 +169,12 @@ export default function WhosHereModal({ date, dateLabel, program, directory, onC
     setError('');
     try {
       const entry = await createGuest(name);
+      // The directory answers a name with the guest it already has: if that guest
+      // is on the list, they are already here (this planner's directory was stale).
+      if (people.some((person) => samePerson(person.entry.person, entry.person))) {
+        setError(`${name} is already here`);
+        return false;
+      }
       add(entry);
       return true;
     } catch {

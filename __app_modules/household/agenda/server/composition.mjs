@@ -3,11 +3,15 @@ import {AgendaMigrationStore} from './adapters/AgendaMigrationStore.mjs';
 import {createAgendaMigrationRouter} from './api/agendaMigration.mjs';
 import {AgendaPlanningService, AgendaParticipantContextProvider, createAgendaActivityValidator, AgendaLaunchRefCodec, YamlAgendaRepository, YamlAgendaLaunchLedger, createAdminAgendasRouter} from './agenda.mjs';
 import {AgendaContentAdapter, AgendaMenuProjector} from './content.mjs';
+import {ResolveLaunchSource} from './application/usecases/ResolveLaunchSource.mjs';
+import {WrittenListItems} from './application/launchEntries.mjs';
+import {ConsumerRegistryItemTypes} from './adapters/itemTypes/ConsumerRegistryItemTypes.mjs';
+import {PeopleDirectoryParticipants} from './adapters/launchSource/PeopleDirectoryParticipants.mjs';
 import {AgendaResourceAliases} from './AgendaResourceAliases.mjs';
 import {ParticipantSetupResolver} from '../../../../__capabilities/content-catalog/server/participant-launch.mjs';
 import {sharedAgendaWriteLanes} from './adapters/AgendaWriteLanes.mjs';
 import {YamlProgramStore} from './adapters/YamlProgramStore.mjs';
-import {OccurrenceWriter} from './application/OccurrenceWriter.mjs';
+import {OccurrenceWriter, contentDigest} from './application/OccurrenceWriter.mjs';
 import {AgendaProgramService} from './application/AgendaProgramService.mjs';
 import {ProgramMigration} from './application/ProgramMigration.mjs';
 import {ProgramJobs} from './application/ProgramJobs.mjs';
@@ -15,6 +19,7 @@ import {PersonReferences} from './application/PersonReferences.mjs';
 import {RunHousekeeping} from './application/usecases/RunHousekeeping.mjs';
 import {YamlAgendaHousekeeping} from './adapters/housekeeping/YamlAgendaHousekeeping.mjs';
 import {housekeepingSteps} from './adapters/housekeeping/steps/index.mjs';
+import {DirectoryGuests} from './adapters/housekeeping/DirectoryGuests.mjs';
 
 /** Used when the caller wires no content sequences: every `next` source is refused. */
 const noSequences = {
@@ -51,7 +56,7 @@ function createProgramRuntime({
  * household's `agenda.program_jobs`), so a dev backend on a shared data tree
  * writes nothing in the background. Returns { booted, stop, request } or null.
  */
-function startProgramJobs({enabled, scheduler, householdId, programRuntime, playability, clock, logger, pathForHousehold, ownership}) {
+function startProgramJobs({enabled, scheduler, householdId, programRuntime, playability, clock, logger, pathForHousehold, ownership, itemTypes, people}) {
   if (enabled !== true || !scheduler) {
     logger.info?.('agenda.program.jobs_off', {reason: enabled === true ? 'no scheduler' : 'program_jobs is not on'});
     return null;
@@ -62,6 +67,8 @@ function startProgramJobs({enabled, scheduler, householdId, programRuntime, play
       pathForHousehold, steps: housekeepingSteps, clock, logger,
       // With no migration guard there is no manifest to keep; otherwise only a guard that settled it at boot lets it go.
       facts: {migrationSettledAtBoot: ownership ? ownership.settledAtBoot === true : true},
+      // Steps that change program people write through the store, ask item types about their parameters, and create guests in the directory.
+      programStore: programRuntime.store, itemTypes, people, listDigest: contentDigest,
     }),
     logger,
   });
@@ -82,6 +89,8 @@ export function createAgendaRuntime({
   configService, peopleDirectory, listCodec, listProjector, consumerRegistry, gaming, logger,
   clock = () => new Date(), ownership, sequenceSource,
   scheduler = null, programJobs = false, playability = null, dataRoot = 'household',
+  // The item types' answers about people their old definitions named, for housekeeping (composition root supplies them).
+  housekeepingItemTypes = null,
 }) {
   if (!configService || !peopleDirectory || !listCodec || !listProjector || !consumerRegistry || !gaming?.resolveTarget || !gaming?.resolveItemImage || !logger) throw Error('Agenda runtime dependencies required');
   const householdId=configService.getDefaultHouseholdId();
@@ -94,20 +103,28 @@ export function createAgendaRuntime({
   const launchStore=new YamlAgendaLaunchLedger({pathForHousehold});
   const codec=new AgendaLaunchRefCodec();
   const authorized=viewer=>Boolean(viewer?.participant_id && viewer.householdId===householdId);
+  const catalog = new ConsumerRegistryItemTypes({registry: consumerRegistry});
+  const authorizeHost = async ({householdId: id, viewer}) => id === householdId && authorized(viewer);
+  const launchSource = new ResolveLaunchSource({
+    items: new WrittenListItems({repository, programs: programRuntime.service}),
+    catalog,
+    directory: new PeopleDirectoryParticipants({directory: peopleDirectory}),
+    resolveTarget: gaming.resolveTarget,
+    authorize: authorizeHost,
+    logger,
+  });
   const contextProvider = new AgendaParticipantContextProvider({
     repository,
     store: launchStore,
     codec,
-    clock,
     directory: peopleDirectory,
-    authorize: async ({householdId: id, viewer}) => id === householdId && authorized(viewer),
-    resolveTarget: gaming.resolveTarget,
-    programs: programRuntime.service,
+    authorize: authorizeHost,
+    launchSource,
   });
   const setupResolver=new ParticipantSetupResolver({registry:consumerRegistry});
   const resourceAliases=gaming.resourceAliases ?? ownership?.aliases ?? new AgendaResourceAliases();
   const planning=new AgendaPlanningService({repository,clock,programStore:programRuntime.store,aliases:resourceAliases,logger,householdTimezone:configService.getHouseholdTimezone?.(householdId)});
-  const projector=new AgendaMenuProjector({listProjector,codec,resolveTarget:gaming.resolveTarget,registry:consumerRegistry,directory:peopleDirectory,logger});
+  const projector=new AgendaMenuProjector({listProjector,codec,resolveTarget:gaming.resolveTarget,catalog,logger});
   const programs={store:programRuntime.store,service:programRuntime.service};
   const resolveHousehold = async ({viewer, seriesId}) => {
     if (!authorized(viewer)) throw Object.assign(Error('Agenda authority required'), {code: 'authorization_denied'});
@@ -140,6 +157,8 @@ export function createAgendaRuntime({
     logger,
     pathForHousehold,
     ownership,
+    itemTypes: {...housekeepingItemTypes, rekeyLegacyParameters: (input) => catalog.rekeyLegacyParameters(input)},
+    people: typeof peopleDirectory.createGuest === 'function' && typeof peopleDirectory.revision === 'function' ? new DirectoryGuests({directory: peopleDirectory}) : null,
   });
   programRuntime.jobs = jobs;
   // Identity asks this before purging a guest; identity never imports Agenda.

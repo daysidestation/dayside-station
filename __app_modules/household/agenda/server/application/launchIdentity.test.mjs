@@ -5,17 +5,24 @@ import path from 'node:path';
 import yaml from 'js-yaml';
 import { EmbeddedListCodec } from '../../../../../__capabilities/content-catalog/server/list-codec.mjs';
 import { ListMenuProjector } from '../../../../../__capabilities/content-catalog/server/list-menu-projector.mjs';
-import { hashValue } from '../../../../../__capabilities/content-catalog/server/participant-launch.mjs';
 import { YamlAgendaRepository } from '../adapters/YamlAgendaRepository.mjs';
 import { AgendaLaunchRefCodec } from '../adapters/AgendaLaunchRefCodec.mjs';
 import { AgendaMenuProjector } from './AgendaMenuProjector.mjs';
-import { AgendaParticipantContextProvider } from './AgendaParticipantContextProvider.mjs';
+import { ParticipantConsumerRegistry } from '../../../../../__capabilities/content-catalog/server/participant-launch.mjs';
+import { agendaLaunchWiring } from '../testing/launchWiring.mjs';
 import { writtenPlanId, writtenListFile } from '../testing/writtenListIds.mjs';
 import { AgendaContentId, OccurrenceId } from '../domain/ids.mjs';
 
 const DATE = '2026-12-13';
-const target = { kind: 'app', appId: 'fake' };
 const consumer = { id: 'fake', version: 1 };
+const target = { kind: 'app', appId: 'fake', participantConsumer: consumer };
+const fakeItemType = {
+  ...consumer,
+  targets: [{ action: 'open', kind: 'app', appId: 'fake' }],
+  describe: () => ({ participantRequirement: 'optional', minParticipants: 1, maxParticipants: 8, selectorSupport: ['all'] }),
+  prepareSetup: async () => { throw new Error('not prepared here'); },
+  begin: async () => { throw new Error('not begun here'); },
+};
 
 function writtenList(seriesId, title) {
   const item = { uid: 'row-a', title: `${title} game`, input: 'app:fake', action: 'Open' };
@@ -36,7 +43,7 @@ function writtenList(seriesId, title) {
     status: 'open',
     written_from: { program_revision: 1, digest: 'sha256:x' },
     title,
-    participants: [],
+    participants: [{ id: 'e1', person: { kind: 'user', id: 'parent-1' }, display: { name: 'Parent 1', avatar: null } }],
     list: { sections: [{ uid: 's', items: [item] }] },
     activity_settings: { 'row-a': setup },
   };
@@ -69,22 +76,23 @@ beforeEach(() => {
   install('second', 'Second');
   repository = new YamlAgendaRepository({ pathForHousehold: () => dir, listCodec: EmbeddedListCodec });
   const codec = new AgendaLaunchRefCodec();
+  const registry = new ParticipantConsumerRegistry();
+  registry.register({ consumer: fakeItemType });
+  const wiring = agendaLaunchWiring({
+    repository,
+    codec,
+    registry,
+    resolveTarget: async () => structuredClone(target),
+    directory: { resolve: async () => ({ active: true, display: { name: 'Parent 1', avatar: null } }) },
+    programs: { currentMeeting: async () => ({ current: { date: DATE } }) },
+  });
+  provider = wiring.provider;
   projector = new AgendaMenuProjector({
     listProjector: new ListMenuProjector(),
     codec,
-    resolveTarget: async () => target,
-    registry: { resolve: () => consumer },
+    resolveTarget: async () => structuredClone(target),
+    catalog: wiring.catalog,
     logger: { warn() {} },
-  });
-  provider = new AgendaParticipantContextProvider({
-    repository,
-    store: {},
-    codec,
-    clock: () => new Date('2026-12-10T00:00:00Z'),
-    directory: { resolve: async () => null },
-    authorize: async () => true,
-    resolveTarget: async () => target,
-    programs: { currentMeeting: async () => ({ current: { date: DATE } }) },
   });
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));

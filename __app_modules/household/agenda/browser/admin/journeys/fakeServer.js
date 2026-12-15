@@ -187,7 +187,14 @@ export function createFakeServer({
     async createGuest(guest) {
       requests.push(['createGuest', guest]);
       guardOnline();
-      const entry = { person: { kind: 'guest', id: guest.id }, display: { name: guest.name, avatar: null }, active: true };
+      // As the directory: no id means a slug of the name, and a repeat of an
+      // active guest's name answers with that guest.
+      const slug = String(guest.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'guest';
+      const id = guest.id ?? slug;
+      const same = state.people.find((p) => p.person.kind === 'guest' && p.person.id === id && p.active
+        && p.display.name.trim().toLowerCase() === String(guest.name).trim().toLowerCase());
+      if (same) return envelope(same);
+      const entry = { person: { kind: 'guest', id }, display: { name: guest.name, avatar: null }, active: true };
       state.people.push(entry);
       return envelope(entry);
     },

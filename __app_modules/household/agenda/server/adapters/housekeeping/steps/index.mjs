@@ -4,6 +4,9 @@ import removeOrphanLaunchLedgers from './2026-12-14-remove-orphan-launch-ledgers
 import removeDeadRequestReceipts from './2026-12-14-remove-dead-request-receipts.mjs';
 import removeDeleteme from './2026-12-14-remove-deleteme.mjs';
 import retireSeriesMigration from './2026-12-14-retire-series-migration.mjs';
+import rosterRefsToParticipantRefs from './2026-12-15-roster-refs-to-participant-refs.mjs';
+import movePeopleOutOfDefinitions from './2026-12-15-move-people-out-of-game-rules.mjs';
+import anonymousSlotsToGuests from './2026-12-15-anonymous-slots-to-guests.mjs';
 
 export const housekeepingSteps = Object.freeze([
   removeAcceptanceTestSeries,
@@ -11,4 +14,7 @@ export const housekeepingSteps = Object.freeze([
   removeDeadRequestReceipts,
   removeDeleteme,
   retireSeriesMigration,
+  rosterRefsToParticipantRefs,
+  movePeopleOutOfDefinitions,
+  anonymousSlotsToGuests,
 ]);

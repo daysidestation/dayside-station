@@ -21,6 +21,10 @@ import { YamlAgendaLaunchLedger } from '../adapters/YamlAgendaLaunchLedger.mjs';
 import { AgendaLaunchRefCodec } from '../adapters/AgendaLaunchRefCodec.mjs';
 import { AgendaParticipantContextProvider } from '../application/AgendaParticipantContextProvider.mjs';
 import { AgendaMenuProjector } from '../application/AgendaMenuProjector.mjs';
+import { ResolveLaunchSource } from '../application/usecases/ResolveLaunchSource.mjs';
+import { WrittenListItems } from '../application/launchEntries.mjs';
+import { ConsumerRegistryItemTypes } from '../adapters/itemTypes/ConsumerRegistryItemTypes.mjs';
+import { PeopleDirectoryParticipants } from '../adapters/launchSource/PeopleDirectoryParticipants.mjs';
 import { WEEKDAYS, currentOccurrence } from '../../portable/occurrences.mjs';
 import { AgendaContentAdapter } from '../adapters/AgendaContentAdapter.mjs';
 import { AgendaContentId, OccurrenceId } from '../domain/ids.mjs';
@@ -42,6 +46,7 @@ const entryIdOf = (index) => `entry-${index + 1}`;
 
 function fakeDirectory(participants) {
   const known = new Set(participants);
+  // `participants` here is who the directory still knows.
   return {
     async resolve({ person }) {
       const ref = `${person.kind}:${person.id}`;
@@ -117,6 +122,8 @@ export async function createMeetingNightRig({
   occurrences = {},
   now = `${date}T18:00:00Z`,
   anonymous = [],
+  known = participants,
+  plainTarget = false,
 } = {}) {
   const occurrence = OccurrenceId.of(SERIES, date);
   const dir = await createTempDir(path.join(tmpdir(), 'agenda-meeting-night-'));
@@ -135,19 +142,24 @@ export async function createMeetingNightRig({
   const repository = new YamlAgendaRepository({ pathForHousehold, listCodec: EmbeddedListCodec });
   const ledger = new YamlAgendaLaunchLedger({ pathForHousehold });
   const codec = new AgendaLaunchRefCodec();
-  const directory = fakeDirectory(participants);
+  const directory = fakeDirectory(known);
   const target = { kind: 'app', appId: CONSUMER.id, participantConsumer: { ...CONSUMER } };
-  const resolveTarget = async () => structuredClone(target);
+  // A plain target: an app no item type claims.
+  const resolveTarget = async () => (plainTarget ? { kind: 'app', appId: 'plain-app' } : structuredClone(target));
   const { consumer, state } = fakeConsumer();
   const registry = new ParticipantConsumerRegistry();
   registry.register({ consumer });
+  const catalog = new ConsumerRegistryItemTypes({ registry });
+  const authorize = async () => true;
+  const launchSource = new ResolveLaunchSource({
+    items: new WrittenListItems({ repository, programs: { currentMeeting } }),
+    catalog, directory: new PeopleDirectoryParticipants({ directory }), resolveTarget, authorize, logger,
+  });
   const provider = new AgendaParticipantContextProvider({
-    repository, store: ledger, codec, clock, directory,
-    authorize: async () => true, resolveTarget,
-    programs: { currentMeeting },
+    repository, store: ledger, codec, directory, authorize, launchSource,
   });
   const projector = new AgendaMenuProjector({
-    listProjector: new ListMenuProjector(), codec, resolveTarget, registry, directory, logger,
+    listProjector: new ListMenuProjector(), codec, resolveTarget, catalog, logger,
   });
   const service = new ParticipantLaunchService({
     registry, providers: [provider], resolveDirectTarget: async ({ target: value }) => value, logger,
@@ -165,7 +177,7 @@ export async function createMeetingNightRig({
   });
 
   return {
-    dir, repository, ledger, provider, projector, service, codec, consumerState: state,
+    dir, repository, ledger, provider, projector, service, codec, launchSource, consumerState: state,
     seriesId: SERIES,
     occurrence,
     occurrenceContentId: AgendaContentId.forOccurrence(occurrence).toString(),

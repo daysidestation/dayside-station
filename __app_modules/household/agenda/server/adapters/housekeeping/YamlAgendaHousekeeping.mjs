@@ -8,24 +8,43 @@
  *   deletes nothing, logs `agenda.housekeeping.archive_mismatch` and fails the
  *   step, which is retried on the next pass. An archive left by a run that
  *   crashed mid-delete is accepted when it still holds every remaining file.
+ * - A rewrite archives the file first too. An archive already there (a run that
+ *   stopped after archiving, before or during the rewrite) is accepted when the
+ *   newest one is byte-identical to the live file; otherwise the live file, which
+ *   the step would still change, is archived BESIDE it as `<name>.1`, `.2`, …
+ *   (verified byte for byte), and only then rewritten. No archive is ever
+ *   replaced, so the true original survives, and nothing is written over a live
+ *   file without a verified archive.
  * - A completed step is recorded in `_housekeeping.yml` and never runs again;
  *   a step re-run after a crash finds less to do and finishes.
  * - Archives older than ARCHIVE_RETENTION_DAYS (dated by the step's record)
  *   are expired on each pass.
+ * - Steps that change what the planner owns go through the program store's
+ *   own writes (`ctx.programs`), so its digest and revisions stay its own; a
+ *   step outside `agendas/` may touch only DEFINITION_FILE files
+ *   (`ctx.householdFiles`), archived under `_archive/<step-id>/` as well.
  */
 import path from 'node:path';
 import yaml from 'js-yaml';
+import YAML from 'yaml';
 import {
-  copyDirectoryOnce, copyFileOnce, deleteDir, deleteFileStrict, getStats, readDirectory,
-  readTextFromPath, saveYamlToPathAtomic,
+  copyDirectoryOnce, copyFileOnce, deleteDir, deleteFile, deleteFileStrict, getStats, readBinaryFromPath,
+  readDirectory, readTextFromPath, renameFile, saveYamlToPathAtomic, writeFileAtomic,
 } from '#system/utils/FileIO.mjs';
 import { ARCHIVE_RETENTION_DAYS } from '../../domain/agendaPolicy.mjs';
+import { OccurrenceId } from '../../domain/ids.mjs';
 
 const LEDGER = '_housekeeping.yml';
 const ARCHIVE = '_archive';
 const LEDGER_SCHEMA = 'agenda-housekeeping/v1';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const STEP_ID = /^\d{4}-\d\d-\d\d-[a-z0-9]+(?:-[a-z0-9]+)*$/;
+// The only household files outside `agendas/` a step may read or rewrite: an
+// item type's definition document that once named people.
+const DEFINITION_FOLDER = 'gaming/games';
+const DEFINITION_FILE = 'rules.yml';
+const DEFINITION_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9_:.-]{0,127}$/;
+const LIST_FILE = '.yml';
 
 const failure = (code, message, extra = {}) => Object.assign(new Error(message), { code, ...extra });
 
@@ -70,6 +89,16 @@ function sameInventory(a, b) {
   return Boolean(a && b && a.size === b.size && covers(b, a));
 }
 
+/** Whether two files hold the same bytes. */
+function sameBytes(a, b) {
+  try {
+    return readBinaryFromPath(a).equals(readBinaryFromPath(b));
+  } catch (error) {
+    if (error.code === 'ENOENT') return false;
+    throw error;
+  }
+}
+
 const totalBytes = (files) => [...files.values()].reduce((sum, size) => sum + Math.max(size, 0), 0);
 
 export class YamlAgendaHousekeeping {
@@ -81,8 +110,15 @@ export class YamlAgendaHousekeeping {
    * @param {object} [deps.logger]
    * @param {{copyDirectory?: Function, copyFile?: Function}} [deps.io]  archive copies (tests inject faults)
    * @param {object} [deps.facts]  what this process knows that a step may need (`migrationSettledAtBoot`)
+   * @param {object} [deps.programStore]  the program store (YamlProgramStore): `ctx.programs` writes through it
+   * @param {object} [deps.itemTypes]  item-type port for legacy parameters (`ctx.itemTypes`)
+   * @param {{createGuest: Function}} [deps.people]  the people directory's guest creation (`ctx.people`)
+   * @param {(list: object) => string} [deps.listDigest]  a written list's content digest, as the list writer computes it
    */
-  constructor({ pathForHousehold, steps, clock = () => new Date(), logger = console, io = {}, facts = {} }) {
+  constructor({
+    pathForHousehold, steps, clock = () => new Date(), logger = console, io = {}, facts = {},
+    programStore = null, itemTypes = null, people = null, listDigest = null,
+  }) {
     if (typeof pathForHousehold !== 'function' || !Array.isArray(steps)) {
       throw new Error('YamlAgendaHousekeeping requires pathForHousehold and steps');
     }
@@ -100,6 +136,10 @@ export class YamlAgendaHousekeeping {
     this.copyDirectory = io.copyDirectory ?? copyDirectoryOnce;
     this.copyFile = io.copyFile ?? copyFileOnce;
     this.facts = Object.freeze({ ...facts });
+    this.programStore = programStore;
+    this.itemTypes = itemTypes;
+    this.people = people;
+    this.listDigest = listDigest;
     this.running = null;
   }
 
@@ -118,7 +158,7 @@ export class YamlAgendaHousekeeping {
     const ran = [];
     for (const step of this.steps) {
       if (ledger.steps[step.id]) continue;
-      const result = await this.runStep(root, step);
+      const result = await this.runStep(root, step, householdId);
       ran.push(result);
       if (result.outcome !== 'failed') {
         ledger.steps[step.id] = {
@@ -152,9 +192,9 @@ export class YamlAgendaHousekeeping {
     saveYamlToPathAtomic(path.join(root, LEDGER), ledger, { durable: true });
   }
 
-  async runStep(root, step) {
+  async runStep(root, step, householdId) {
     const result = { stepId: step.id, archived: [], deleted: [], rewritten: [] };
-    const ctx = this.context(root, step.id, result);
+    const ctx = this.context(root, step.id, result, householdId);
     try {
       const outcome = (await step.run(ctx))?.outcome;
       const done = outcome === 'done' || result.deleted.length > 0 || result.rewritten.length > 0;
@@ -172,7 +212,7 @@ export class YamlAgendaHousekeeping {
   }
 
   /** The primitives a step may use, each scoped to `root`. */
-  context(root, stepId, result) {
+  context(root, stepId, result, householdId) {
     const resolve = (rel) => {
       if (typeof rel !== 'string' || !rel || path.isAbsolute(rel) || rel.split(/[\\/]/).some((part) => part === '..' || part === '')) {
         throw failure('path_refused', 'Housekeeping path escapes the agendas root', { field: 'path' });
@@ -186,11 +226,53 @@ export class YamlAgendaHousekeeping {
     };
     const log = (action, rel, bytes) => this.logger.info?.('agenda.housekeeping.step', { stepId, action, path: rel, bytes });
 
-    const archive = (rel) => {
-      const source = resolve(rel);
+    const mismatch = (rel, files, copied) => {
+      this.logger.error?.('agenda.housekeeping.archive_mismatch', { stepId, path: rel, files, copied });
+      return failure('archive_mismatch', 'Archive copy does not match the original', { field: rel });
+    };
+    /** The archives of one file, oldest first: `<name>`, then `<name>.1`, `<name>.2`, … */
+    const archivesOf = (destination) => {
+      const found = [];
+      for (let n = 0; getStats(n ? `${destination}.${n}` : destination); n += 1) found.push(n ? `${destination}.${n}` : destination);
+      return found;
+    };
+    /**
+     * Archive the live file beside the archives a run that stopped before its
+     * rewrite left: staged, verified byte for byte, then renamed to the next free
+     * number. An earlier archive is never replaced.
+     */
+    const rearchive = (source, destination, rel, bytes) => {
+      const next = `${destination}.${archivesOf(destination).length}`;
+      const staged = `${destination}.rearchive-${process.pid}-${Date.now()}`;
+      try {
+        this.copyFile(source, staged);
+        if (!sameBytes(source, staged)) throw mismatch(rel, 1, getStats(staged) ? 1 : 0);
+        if (getStats(next)) throw mismatch(rel, 1, 0);
+        renameFile(staged, next, { durable: true });
+      } finally {
+        if (getStats(staged)) deleteFile(staged);
+      }
+      log('rearchive', rel, bytes);
+    };
+
+    /**
+     * Copy `source` to `_archive/<step-id>/<archiveRel>` and verify the copy; `rel` is what the step names.
+     * `rewrite`: the caller is about to rewrite this file (so it still has its pre-step shape).
+     */
+    const archiveAt = (source, archiveRel, rel, { rewrite = false } = {}) => {
       const original = inventory(source);
       if (!original) return null;
-      const destination = path.join(root, ARCHIVE, stepId, rel);
+      const destination = path.join(root, ARCHIVE, stepId, archiveRel);
+      const archivedTo = `${ARCHIVE}/${stepId}/${archiveRel}`;
+      if (rewrite && original.has('') && original.size === 1 && getStats(destination)) {
+        // An earlier run archived this file and stopped before (or during) its
+        // rewrite. Accept the newest archive when it is the same bytes as the live
+        // file, else archive the live file beside the earlier ones.
+        if (!sameBytes(source, archivesOf(destination).at(-1))) rearchive(source, destination, rel, totalBytes(original));
+        result.archived.push(rel);
+        log('archive', rel, totalBytes(original));
+        return { archivedTo, bytes: totalBytes(original), files: 1 };
+      }
       // An archive already there was made, whole, by an earlier run of this step
       // (the copy is staged and renamed into place) that then crashed part-way
       // through the delete. It must still hold everything that remains; a fresh
@@ -202,18 +284,25 @@ export class YamlAgendaHousekeeping {
       }
       const copy = inventory(destination);
       if (!(existed ? covers(copy, original) : sameInventory(original, copy))) {
-        this.logger.error?.('agenda.housekeeping.archive_mismatch', { stepId, path: rel, files: original.size, copied: copy?.size ?? 0 });
-        throw failure('archive_mismatch', 'Archive copy does not match the original', { field: rel });
+        throw mismatch(rel, original.size, copy?.size ?? 0);
       }
-      const archivedTo = `${ARCHIVE}/${stepId}/${rel}`;
       result.archived.push(rel);
       log('archive', rel, totalBytes(original));
       return { archivedTo, bytes: totalBytes(original), files: original.size };
     };
+    const archive = (rel) => archiveAt(resolve(rel), rel, rel);
+    const archiveForRewrite = (rel) => archiveAt(resolve(rel), rel, rel, { rewrite: true });
 
     return {
       stepId,
+      householdId,
       log: this.logger,
+      /** One line for something a step leaves as it is on purpose: `agenda.housekeeping.skip`. */
+      skip: (rel, reason, fields = {}) => this.logger.warn?.('agenda.housekeeping.skip', { stepId, path: rel, reason, ...fields }),
+      itemTypes: this.itemTypes,
+      people: this.people,
+      programs: this.programStore ? this.programContext({ householdId, stepId, result, archive: archiveForRewrite, log }) : null,
+      householdFiles: this.householdFiles({ householdId, stepId, result, archiveAt, log }),
       exists: (rel) => Boolean(getStats(resolve(rel))),
       /** Entries directly under `rel`: [{name, directory}]; [] when it does not exist. */
       list: (rel) => entriesOf(resolve(rel)).map((entry) => ({ name: entry.name, directory: entry.isDirectory() })),
@@ -278,12 +367,171 @@ export class YamlAgendaHousekeeping {
         }
         const next = fn(structuredClone(document));
         if (JSON.stringify(next) === JSON.stringify(document)) return null;
-        archive(rel);
+        archiveForRewrite(rel);
         saveYamlToPathAtomic(full, next, { durable: true });
         result.rewritten.push(rel);
         log('rewrite', rel, Buffer.byteLength(text));
         return { rewritten: rel };
       },
+    };
+  }
+
+  /**
+   * The program store, for one household: strict reads, and rewrites that
+   * archive the file first and then go through the store's own write, which
+   * records program.digest (so the planner sees no hand edit) and bumps the
+   * revision. A caller holds the series lane (`inLane`) across its read and write.
+   */
+  programContext({ householdId, stepId, result, archive, log }) {
+    const store = this.programStore;
+    const ids = (seriesId) => ({ householdId, seriesId });
+    const seriesRel = (seriesId, ...parts) => ['series', seriesId, ...parts].join('/');
+    const listRel = (seriesId, date) => seriesRel(seriesId, 'plans', `${OccurrenceId.of(seriesId, date).legacyPlanId()}${LIST_FILE}`);
+    const located = (rel) => (error) => {
+      if (error.code === 'invalid_document' && !error.field) error.field = rel;
+      throw error;
+    };
+    const readStrict = (rel) => {
+      let text;
+      try {
+        text = readTextFromPath(path.join(this.pathForHousehold(householdId), 'agendas', rel));
+      } catch (error) {
+        if (error.code === 'ENOENT') return null;
+        throw error;
+      }
+      try {
+        return yaml.load(text);
+      } catch {
+        throw failure('invalid_document', 'Malformed YAML', { field: rel });
+      }
+    };
+    const bytesOf = (rel) => getStats(path.join(this.pathForHousehold(householdId), 'agendas', rel))?.size ?? 0;
+    return {
+      seriesIds: () => store.listSeriesIds({ householdId }),
+      inLane: (seriesId, fn) => store.withSeriesLane(ids(seriesId), fn),
+      programPath: (seriesId) => seriesRel(seriesId, 'program.yml'),
+      listPath: (seriesId, date) => listRel(seriesId, date),
+      /** The program, validated; null when the series has none. A malformed one throws. */
+      read: async (seriesId) => (await store.readProgram(ids(seriesId)).catch(located(seriesRel(seriesId, 'program.yml'))))?.document ?? null,
+      /**
+       * Every open written list of the series: [{date, path, document}]. Held
+       * lists are history and are not returned. A list file that is not YAML, or
+       * an open one that is not a valid list, throws.
+       */
+      openLists: async (seriesId) => {
+        const open = [];
+        for (const entry of await store.listOccurrences(ids(seriesId))) {
+          const rel = listRel(seriesId, entry.date);
+          if (entry.broken) {
+            const raw = readStrict(rel);
+            if (raw?.status === 'open') throw failure('invalid_document', 'Invalid open list', { field: rel });
+            continue;
+          }
+          if (entry.document.status === 'open') open.push({ date: entry.date, path: rel, document: entry.document });
+        }
+        return open;
+      },
+      /** Archive program.yml (and its digest), then write `document` at the next revision. */
+      writeProgram: async (seriesId, document) => {
+        const rel = seriesRel(seriesId, 'program.yml');
+        const current = await store.readProgram(ids(seriesId)).catch(located(rel));
+        if (!current) throw failure('not_found', 'Program not found', { field: rel });
+        const next = { ...document, revision: current.document.revision + 1 };
+        archive(rel);
+        archive(seriesRel(seriesId, 'program.digest'));
+        const bytes = bytesOf(rel);
+        await store.writeProgram({ ...ids(seriesId), document: next });
+        result.rewritten.push(rel);
+        log('rewrite', rel, bytes);
+        return next;
+      },
+      /**
+       * Archive an open list, then write `document` at the next revision, with
+       * its content digest recomputed so the writer does not read it as a hand edit.
+       */
+      writeList: async (seriesId, document, { programRevision } = {}) => {
+        const rel = listRel(seriesId, document.meeting_on);
+        if (typeof this.listDigest !== 'function') throw failure('port_unavailable', 'List digest unavailable', { field: 'listDigest' });
+        const current = await store.readOccurrence({ ...ids(seriesId), date: document.meeting_on }).catch(located(rel));
+        if (current?.document.status !== 'open') throw failure('invalid_document', 'Only an open list is rewritten', { field: rel });
+        const next = {
+          ...document,
+          revision: current.document.revision + 1,
+          written_from: {
+            program_revision: programRevision ?? current.document.written_from.program_revision,
+            digest: '',
+          },
+        };
+        next.written_from.digest = this.listDigest(next);
+        archive(rel);
+        const bytes = bytesOf(rel);
+        await store.writeOccurrence({ ...ids(seriesId), plan: next });
+        result.rewritten.push(rel);
+        log('rewrite', rel, bytes);
+        return next;
+      },
+      stepId,
+    };
+  }
+
+  /**
+   * Household files outside `agendas/`, for exactly `gaming/games/<id>/DEFINITION_FILE`:
+   * list the ids, read strictly, rewrite atomically after archiving to
+   * `_archive/<step-id>/gaming/games/<id>/DEFINITION_FILE`. Any other path is refused.
+   */
+  householdFiles({ householdId, stepId, result, archiveAt, log }) {
+    const home = () => this.pathForHousehold(householdId);
+    const resolve = (rel) => {
+      const parts = typeof rel === 'string' ? rel.split('/') : [];
+      const folder = DEFINITION_FOLDER.split('/');
+      const allowed = parts.length === folder.length + 2
+        && folder.every((part, index) => parts[index] === part)
+        && DEFINITION_SEGMENT.test(parts[folder.length])
+        && parts[folder.length + 1] === DEFINITION_FILE;
+      if (!allowed) throw failure('path_refused', 'Housekeeping may not touch this household file', { field: 'path' });
+      return path.join(home(), ...parts);
+    };
+    const parse = (rel, text) => {
+      try {
+        return YAML.parse(text, { uniqueKeys: true });
+      } catch {
+        throw failure('invalid_document', 'Malformed YAML', { field: rel });
+      }
+    };
+    return {
+      /** `gaming/games/<id>/DEFINITION_FILE` for every definition folder that has one. */
+      definitionPaths: () => entriesOf(path.join(home(), DEFINITION_FOLDER))
+        .filter((entry) => entry.isDirectory() && DEFINITION_SEGMENT.test(entry.name))
+        .map((entry) => [DEFINITION_FOLDER, entry.name, DEFINITION_FILE].join('/'))
+        .filter((rel) => getStats(resolve(rel))?.isFile())
+        .sort(),
+      /** The id of the definition a path names. */
+      definitionId: (rel) => { resolve(rel); return rel.split('/').at(-2); },
+      readYaml: (rel) => {
+        const full = resolve(rel);
+        let text;
+        try {
+          text = readTextFromPath(full);
+        } catch (error) {
+          if (error.code === 'ENOENT') return null;
+          throw error;
+        }
+        return parse(rel, text);
+      },
+      /** Rewrite with `fn(document)`; null (nothing written) when `fn` changes nothing. */
+      rewriteYaml: (rel, fn) => {
+        const full = resolve(rel);
+        const text = readTextFromPath(full);
+        const document = parse(rel, text);
+        const next = fn(structuredClone(document));
+        if (JSON.stringify(next) === JSON.stringify(document)) return null;
+        archiveAt(full, rel, rel, { rewrite: true });
+        writeFileAtomic(full, YAML.stringify(next), { preserveMode: true });
+        result.rewritten.push(rel);
+        log('rewrite', rel, Buffer.byteLength(text));
+        return { rewritten: rel };
+      },
+      stepId,
     };
   }
 

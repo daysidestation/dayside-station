@@ -66,10 +66,10 @@ describe('meeting night', () => {
   it('after a refused begin, the next open admits a fresh launch', async () => {
     rig = await createMeetingNightRig({});
     const row = (await rig.menu({ participantLaunchVersion: 1 })).items[0];
-    const resolveDraft = rig.provider.resolveDraft.bind(rig.provider);
+    const resolve = rig.provider.resolve.bind(rig.provider);
     let wrongOnce = true;
-    rig.provider.resolveDraft = async (input) => {
-      const source = await resolveDraft(input);
+    rig.provider.resolve = async (...input) => {
+      const source = await resolve(...input);
       if (!wrongOnce) return source;
       wrongOnce = false;
       const nextWeek = AgendaContentId.forOccurrence(OccurrenceId.of(rig.seriesId, '2030-01-13')).toString();
@@ -98,14 +98,26 @@ describe('meeting night', () => {
     expect(rig.ledgerScopes()).toEqual([`runtime/${rig.occurrence.legacyScopeId()}`]);
   });
 
-  it('a nameless seat launches with the rest, its runtime id scoped by the occurrence', async () => {
-    rig = await createMeetingNightRig({ anonymous: ['slot-1'] });
-    const row = (await rig.menu({ participantLaunchVersion: 1 })).items[0];
+  it('a nameless seat is left out and logged; the rest launch (anonymous slots become guests)', async () => {
+    const lines = [];
+    const logger = { info() {}, warn: (event, data) => lines.push([event, data]), error() {}, debug() {} };
+    rig = await createMeetingNightRig({ anonymous: ['slot-1'], logger });
+    const row = (await rig.menu()).items[0];
     const result = await rig.begin({ row, intent: 'open', requestId: 'r1' });
     expect(result.kind).toBe('ready');
-    const seat = result.participant_context.participants.find((p) => p.identity.kind === 'anonymous');
-    expect(seat.identity).toEqual({ kind: 'anonymous', scope_id: rig.occurrence.legacyAnonymousScope(), slot_id: 'slot-1' });
-    expect(seat.participant_id).toBe(`anon:${rig.occurrence.legacyAnonymousScope()}:slot-1`);
+    expect(result.participant_context.participants.map((p) => p.participant_id)).toEqual(['parent-1', 'child-1', 'guest:guest-1']);
+    expect(lines.filter(([event]) => event === 'agenda.participant.unnamed')).toHaveLength(1);
+  });
+
+  it('a person the directory no longer knows is dropped with a warning and the item still launches (Review Focus 1)', async () => {
+    const lines = [];
+    const logger = { info() {}, warn: (event, data) => lines.push([event, data]), error() {}, debug() {} };
+    rig = await createMeetingNightRig({ logger, known: ['user:parent-1', 'user:child-1'] });
+    const row = (await rig.menu()).items[0];
+    const result = await rig.begin({ row, intent: 'open', requestId: 'r1' });
+    expect(result.kind).toBe('ready');
+    expect(result.participant_context.participants.map((p) => p.participant_id)).toEqual(['parent-1', 'child-1']);
+    expect(lines).toContainEqual(['agenda.participant.unresolved', expect.objectContaining({ ref: 'guest:guest-1' })]);
   });
 
   it('the ready log names the launch scope, so a deploy can compare ledger spellings', async () => {
@@ -129,11 +141,22 @@ describe('meeting night', () => {
     await expect(rig.list(`${seriesId}.x/current`)).rejects.toMatchObject({ code: 'not_found' });
   });
 
-  it('plain fallback seats the occurrence participants, never a fixed list (F5)', async () => {
+  it('no row ever carries a fixed participant list; every host surface gets the one launch path (F5, final)', async () => {
     rig = await createMeetingNightRig({});
-    const row = (await rig.menu({ participantLaunchVersion: null })).items[0];   // device_protocol
+    for (const participantLaunchVersion of [1, null]) {
+      const row = (await rig.menu({ participantLaunchVersion })).items[0];
+      expect(row.participantLaunches?.open?.provider).toBe('agenda');
+      // What the screen receives: no people ride on the ordinary action.
+      expect(toListItem(row).open?.params?.participants).toBeUndefined();
+      const result = await rig.begin({ row, intent: 'open', requestId: `r-${participantLaunchVersion}` });
+      expect(result.participant_context.participants.map((p) => p.participant_id)).toEqual(['parent-1', 'child-1', 'guest:guest-1']);
+    }
+  });
+
+  it('a plain item gets no launch reference and plays its ordinary action', async () => {
+    rig = await createMeetingNightRig({ items: [{ uid: 'row-b', title: 'Item B', input: 'app:plain-app', action: 'Open', binding: null }], plainTarget: true });
+    const row = (await rig.menu()).items[0];
     expect(row.participantLaunches).toBeUndefined();
-    // What the screen receives: the open action's params, which the item type reads.
-    expect(toListItem(row).open.params.participants).toEqual(['parent-1', 'child-1', 'guest:guest-1']);
+    expect(toListItem(row).open).toBeTruthy();
   });
 });

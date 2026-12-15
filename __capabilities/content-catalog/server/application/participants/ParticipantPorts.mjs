@@ -24,6 +24,19 @@
  * @typedef {{id:string,version:number,targets:ActionTargetMatcher[],describe:(target:object)=>ParticipantConsumerDescriptor,resolveDefaultContext?:(target:object,viewer:unknown)=>Promise<object|null>,prepareSetup:(input:{target:object,participantContext:object|null,settings:unknown,viewer:unknown})=>Promise<PreparedParticipantSetup>,retainPrepared?:(input:{prepared:PreparedParticipantSetup,viewer:unknown})=>Promise<void>,findResumable?:(input:{receipts:readonly LaunchReceipt[],viewer:unknown})=>Promise<Array<{launch_id:string,runtime_ref:RuntimeRef,label:string}>>,resume?:(input:{snapshot:ParticipantLaunchSnapshot,receipt:LaunchReceipt,viewer:unknown})=>Promise<ReadyResult>,begin:(input:{snapshot:ParticipantLaunchSnapshot,executionKey:string,viewer:unknown})=>Promise<ReadyResult>,remapParticipantKeys?:(input:{settings:unknown,keyMap:Record<string,string|null>})=>unknown}} IParticipantConsumer
  * @typedef {{readRetained:(input:{scopeKey:string,launchId:string})=>Promise<RetainedLaunch|null>,inspect:<T>(scopeKey:string,build:(existing:readonly LaunchReceipt[])=>Promise<T>)=>Promise<T>,reserve:(input:ReservationInput,build:(existing:readonly LaunchReceipt[])=>Promise<SnapshotBuild|{reuse_launch_id:string,setup_hash:string}|Extract<ParticipantLaunchResult,{kind:'resume_available'|'passthrough'}>>)=>Promise<ReservedLaunch|Extract<ParticipantLaunchResult,{kind:'resume_available'|'passthrough'}>>,complete:(input:{scopeKey:string,launchId:string,executionKey:string,snapshotHash:string,result:ReadyResult})=>Promise<ReadyResult>}} IParticipantLaunchStore
  *
+ * The item-type contract (a consumer implements it; nothing names a type):
+ * @typedef {{type:'enum',values:Array<string|number>,default?:string|number}|{type:'integer',min?:number,max?:number,default?:number}|{type:'boolean',default?:boolean}|{type:'string',maxLength?:number,default?:string}} ParameterField
+ * @typedef {{item?:Record<string,ParameterField>,perParticipant?:Record<string,ParameterField>}} ParameterSchema
+ * @typedef {{parameterSchema:ParameterSchema,participants:{requirement:'required'|'optional'|'none',min:number,max:number},resumable:boolean}} ItemTypeDescription
+ * @typedef {{id:string,schemaVersion:number,describe:(target:object)=>ItemTypeDescription,migrate:(parameters:object,fromVersion:number)=>object}} ItemTypeDescriptor
+ *
+ * The launch payload a source hands the launch (published here, not by any source). It names
+ * no agenda: `source.ref` is opaque, `returnTo` is a domain ref the host surface maps to a route.
+ * `participants[].ref` is a participant reference (`user:<id>` | `guest:<id>`); `parameters` is
+ * `{itemType, schemaVersion, item, perParticipant}` with `perParticipant` keyed by those refs.
+ * @typedef {{ref:string,display:{name:string,avatar:unknown}}} LaunchParticipant
+ * @typedef {{source:{ref:string,label:string},participants:LaunchParticipant[],parameters:{itemType:string,schemaVersion:number,item:object,perParticipant:Record<string,object>},returnTo:SafeReturnTarget}} LaunchPayload
+ *
  * Providers may supply optional serializable, provider-owned provenance. The service validates
  * returnTo and writes it to provenance.return_to, overriding any provider value there.
  * inspect is read-only. reserve performs idempotency lookup before its callback,

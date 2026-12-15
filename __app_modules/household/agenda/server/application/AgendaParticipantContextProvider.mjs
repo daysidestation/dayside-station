@@ -1,57 +1,59 @@
-import { hashValue } from '../../../../../__capabilities/content-catalog/server/participant-launch.mjs';
 import { itemAction } from '../../portable/planEdits.mjs';
-import { weekOf } from '../domain/calendar.mjs';
-import { anonymousScope, resolveParticipants } from './resolveParticipants.mjs';
-import { formatMeetingLabel } from '../../portable/labels.mjs';
-import { AgendaContentId, OccurrenceId } from '../domain/ids.mjs';
+import { ParticipantRef } from '../../portable/ParticipantRef.mjs';
+import { resolveParticipants } from './resolveParticipants.mjs';
+import { launchEntryOf } from './launchEntries.mjs';
+import { OccurrenceId } from '../domain/ids.mjs';
 
 const WRITTEN_LIST = 'agenda-plan/v2';
 
 const fail = (code, message) => { throw Object.assign(new Error(message), {code}); };
 
-/**
- * The plan id a launch reference and its scope carry: a written list's
- * series-qualified occurrence id (`<series>.occ-<date>`), a weekly plan's own id.
- */
+/** The plan id a launch reference and its scope carry: a written list's series-qualified occurrence id. */
 function launchPlanId(plan) {
   if (plan.schema !== WRITTEN_LIST) return plan.plan_id;
   return OccurrenceId.of(plan.series_id, plan.meeting_on).legacyScopeId();
 }
 
-/** Where a launch returns to: the list's content id. */
-function listContentId(plan) {
-  if (plan.schema !== WRITTEN_LIST) return AgendaContentId.forPlan(plan.series_id, plan.plan_id).toString();
-  return AgendaContentId.forOccurrence(OccurrenceId.of(plan.series_id, plan.meeting_on)).toString();
+/**
+ * The launch capability's view of one resolved launch source: its people as a
+ * roster keyed by participant reference, every one selected, and its parameters
+ * (`perParticipant` keyed by the same references) where the capability passes
+ * settings. Renamed and reshaped with the launch context (Phase 9).
+ */
+export function providerSource({entry, launch}) {
+  const roster = launch.participants.map(({ref, display}) => {
+    const participant = ParticipantRef.parse(ref);
+    return {key: ref, participant_id: participant.runtimeId(), identity: {kind: participant.kind, id: participant.id}, display};
+  });
+  return {
+    sourceRevision: entry.scope.revision,
+    scope: entry.scope,
+    roster,
+    selector: {schema: 'participant-selector/v1', mode: 'all'},
+    action: launch.action,
+    target: launch.target,
+    consumer: launch.itemType,
+    settings: launch.parameters,
+    returnTo: launch.returnTo,
+    sourceLabel: launch.source.label,
+    provenance: entry.provenance,
+  };
 }
 
-/** Authorizes retained scope separately from live source resolution. */
+/**
+ * ILaunchSource for the launch capability (a thin adapter): it authorises the
+ * retained scope, and resolves a launch reference through ResolveLaunchSource.
+ * Staleness is semantic: the item must still be on the current list with the same
+ * action; a planner edit between menu and tap does not refuse the tap.
+ */
 export class AgendaParticipantContextProvider {
   id = 'agenda';
 
-  /** `programs.currentMeeting(ids)` decides which written list (v2) is launchable; absent, none is. */
-  constructor({repository, store, codec, clock, directory, authorize, resolveTarget, programs = null}) {
-    if (!repository || !store || !codec || typeof clock !== 'function' || !directory ||
-        typeof authorize !== 'function' || typeof resolveTarget !== 'function') {
+  constructor({repository, store, codec, authorize, launchSource, directory = null}) {
+    if (!repository || !store || !codec || typeof authorize !== 'function' || !launchSource?.execute || !launchSource?.resolveEntry) {
       throw Error('Agenda provider dependencies required');
     }
-    Object.assign(this, {repository, store, codec, clock, directory, authorize, resolveTarget, programs});
-  }
-
-  /** A weekly plan launches in its own week once published; a written list while its meeting is current. */
-  async launchable({plan, series}) {
-    if (!series || series.document.status !== 'active') {
-      return false;
-    }
-    if (plan.schema !== WRITTEN_LIST) {
-      const week = weekOf({instant:this.clock(), timezone:plan.calendar.timezone});
-      return plan.state === 'published' && plan.week_of === week;
-    }
-    if (plan.status !== 'open' || !this.programs) {
-      return false;
-    }
-    const ids = {householdId:plan.household_id, seriesId:plan.series_id};
-    const {current} = await this.programs.currentMeeting(ids);
-    return current.date === plan.meeting_on;
+    Object.assign(this, {repository, store, codec, authorize, launchSource, directory});
   }
 
   async authorizeAccess(ref, {viewer, action}) {
@@ -70,63 +72,29 @@ export class AgendaParticipantContextProvider {
 
   async resolve(ref, {viewer}) {
     const data = this.codec.decode(ref);
+    const occurrenceId = OccurrenceId.tryParse(data.planId);
+    if (!occurrenceId) fail('launch_not_found', 'Plan unavailable');
     const found = await this.repository.readPlan({householdId:data.householdId, planId:data.planId});
-    const plan = found?.document;
-    if (!plan || plan.household_id !== data.householdId || launchPlanId(plan) !== data.planId) {
-      fail('launch_not_found', 'Plan unavailable');
-    }
-    this.repository.assertWritable?.({householdId:data.householdId,seriesId:plan.series_id});
-    if (plan.revision !== data.revision) fail('revision_conflict', 'Plan changed');
-    const series = await this.repository.readSeries({householdId:data.householdId, seriesId:plan.series_id});
-    if (!await this.launchable({plan, series})) {
-      fail('agenda_not_launchable', 'Plan is not launchable');
-    }
-    const source = await this.resolveDraft({plan, itemUid:data.itemUid, viewer});
-    if (source.action !== data.action || hashValue(source.target) !== data.targetDigest) {
-      fail('revision_conflict', 'Activity target changed');
-    }
-    return source;
+    if (found?.document) this.repository.assertWritable?.({householdId:data.householdId, seriesId:found.document.series_id});
+    const launch = await this.launchSource.execute({householdId:data.householdId, occurrenceId, itemId:data.itemUid, action:data.action, viewer});
+    return providerSource({entry: launchEntryOf(found.document, data.itemUid), launch});
   }
 
-  async validateRoster(plan) { return resolveParticipants({plan,directory:this.directory}); }
+  /** Everyone on a list resolves (the planner's check, not the launch's: a launch drops who does not). */
+  async validateRoster(plan) { return resolveParticipants({plan, directory:this.directory}); }
 
-  /** Caller has already enforced Admin authority and structural validation. */
+  /** A draft's item, resolved the way a launch resolves it. Admin authority and structure are already checked. */
   async resolveDraft({plan, itemUid, viewer}) {
-    const item = plan.list.sections.flatMap(section => section.items).find(entry => entry.uid === itemUid);
-    const binding = plan.activity_settings[itemUid];
-    if (!item || !binding || itemAction(item) !== binding.action) {
+    const entry = launchEntryOf(plan, itemUid);
+    if (!entry || !entry.binding || itemAction(entry.item) !== entry.binding.action) {
       fail('invalid_participant_launch_ref', 'Activity binding unavailable');
     }
-    const target = await this.resolveTarget({item, action:binding.action, viewer});
-    const entries = await resolveParticipants({plan, directory:this.directory});
-    const roster = entries.map(entry => ({
-      key:entry.id,
-      participant_id:entry.runtimeId,
-      identity:entry.person ? {kind:entry.person.kind, id:entry.person.id} :
-        {kind:'anonymous', scope_id:anonymousScope(plan), slot_id:entry.id},
-      display:entry.display,
-    }));
-    const selector = binding.participants.mode === 'plan' ?
-      {schema:'participant-selector/v1', mode:'all'} :
-      {schema:'participant-selector/v1', mode:'explicit', keys:binding.participants.ids};
-    const returnTo = {kind:'content', content_id:listContentId(plan), item_uid:item.uid};
-    const provenance = {
-      household_id:plan.household_id, series_id:plan.series_id, plan_id:plan.plan_id,
-      item_uid:item.uid, source_revision:plan.revision, item:structuredClone(item),
-    };
-    const scope = {provider:'agenda', id:launchPlanId(plan), revision:plan.revision};
-    return {sourceRevision:plan.revision, scope,
-      roster, selector, action:binding.action, target, consumer:binding.consumer,
-      settings:binding.settings, returnTo, sourceLabel:sourceLabel(plan), provenance};
+    const launch = await this.launchSource.resolveEntry({entry, action: entry.binding.action, viewer});
+    return providerSource({entry, launch});
   }
-}
 
-/** "Sun Dec 6" for a written list; "Week of <first day>" for a weekly plan. */
-function sourceLabel(plan) {
-  if (plan.schema === WRITTEN_LIST) {
-    return formatMeetingLabel(plan.meeting_on);
-  }
-  return `Week of ${plan.week_of}`;
+  /** A draft item's target, as the launch would resolve it (the planner's setup check). */
+  resolveTarget(input) { return this.launchSource.resolveTarget(input); }
 }
 
 /** Adapter for AgendaPlanningService's Admin-only activity validation port. */
@@ -161,6 +129,7 @@ export function createAgendaActivityValidator({provider, setupResolver}) {
         if (sourceField === 'participants' || sourceField?.startsWith('participants.')) field = sourceField;
         else if (sourceField === 'selector') field = `activity_settings.${itemUid}.participants`;
         else if (sourceField === 'selector.keys' || sourceField?.startsWith('selector.keys.')) field = `activity_settings.${itemUid}.participants.ids${sourceField.slice('selector.keys'.length)}`;
+        else if (sourceField === 'audience') field = `activity_settings.${itemUid}.participants`;
         else if (sourceField === 'selector.mode') field = `activity_settings.${itemUid}.participants.mode`;
         else field = `activity_settings.${itemUid}${sourceField ? `.${sourceField}` : ''}`;
         errors.push({field, message:error.message, code:error.code});
