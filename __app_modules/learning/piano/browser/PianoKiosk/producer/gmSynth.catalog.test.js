@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { dirname, join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import yaml from 'js-yaml';
@@ -22,10 +21,12 @@ const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, '..', '..', '..', '..', '..', '..');
 
 // The npm dist has no module exports — extract the constructor Function-scope
-// style, same as gmSynth.js / the fetch script.
-const require = createRequire(import.meta.url);
-const distPath = require.resolve('webaudiofont'); // package main = npm/dist/WebAudioFontPlayer.js
-const source = readFileSync(distPath, 'utf8');
+// style, same as gmSynth.js / the fetch script. Loaded through the same Vite
+// `?raw` import gmSynth.js uses, so it resolves wherever the app's does:
+// webaudiofont is a frontend dependency, out of reach of a Node
+// require.resolve from this file (that only worked where an untracked
+// browser/node_modules symlink happened to exist, never in a fresh worktree).
+const { default: source } = await import('webaudiofont/npm/dist/WebAudioFontPlayer.js?raw');
 const WebAudioFontPlayer = new Function(`${source}\n;return WebAudioFontPlayer;`)();
 const loader = new WebAudioFontPlayer().loader;
 
