@@ -1382,13 +1382,14 @@ describe('wrong notes on the staff, in real Chromium at 1920x1200 and 1920x1080'
     expectNoPageErrors();
   }, 60000);
 
-  // A wrong note is drawn at the pitch played, however far off. With the
-  // cursor on G4, a G6 is four ledger lines up and a G2 far below the treble
-  // staff — both past the ask's own box, and both still inside the judge's
-  // two-octave window, so both are judged and drawn. The box grows for each
-  // while it is on show, and the row still holds it.
+  // A wrong note far outside the ask must not move the music. With the cursor
+  // on G4, a G6 is four ledger lines up and a G2 far below the treble staff —
+  // both past the ask's box, both inside the judge's two-octave window. The
+  // box and the aspect stay the ask's own; the far note is pinned at the
+  // box's edge in its column as a solid red marker, and the footer's red key
+  // names it.
   for (const [name, viewport] of [['1920x1200', GROOVE_KIOSK], ['1920x1080', OFFICE_SCREEN]]) {
-    it(`a wrong note far outside the ask is shown whole at ${name}`, async () => {
+    it(`a wrong note far outside the ask is pinned at the edge, and the staff does not move, at ${name}`, async () => {
       await openStage(css, js, viewport);
       await page.evaluate(PROBE);
       await page.evaluate((arg) => window.__stage.mountRun(arg), {
@@ -1397,35 +1398,43 @@ describe('wrong notes on the staff, in real Chromium at 1920x1200 and 1920x1080'
       await page.waitForFunction((needle) => document.body.innerText.includes(needle), FREE_READY, { timeout: 30_000 });
       for (const midi of [60, 62, 64, 65]) await probe.press(midi);
       const shots = process.env.GHOST_SHOT_DIR;
-      const expectShown = async (selector, midi, label) => {
-        const ghosts = await probe.all(selector);
-        expect(ghosts.map((g) => g.midi), label).toEqual([String(midi)]);
+      if (shots) await page.screenshot({ path: `${shots}/c-major-plain-${name}.png` });
+      const frame = () => page.evaluate(() => ({
+        viewBox: document.querySelector('.action-staff__notation-svg').getAttribute('viewBox'),
+        aspect: getComputedStyle(document.querySelector('.sequence-staff')).getPropertyValue('--staff-aspect').trim(),
+        heads: [...document.querySelectorAll('.action-staff__note')].map((h) => {
+          const r = h.getBoundingClientRect();
+          return `${r.x.toFixed(1)},${r.y.toFixed(1)},${r.width.toFixed(1)}`;
+        }).join(' '),
+      }));
+      const plain = await frame();
+      expect(plain.aspect).not.toBe('');
+      const expectPinned = async (midi, direction, label) => {
+        expect(await frame(), `${label}: the staff moved for a wrong note`).toEqual(plain);
+        const markers = await probe.all('.sequence-staff__ghost-marker');
+        expect(markers.map((m) => m.midi), label).toEqual([String(midi)]);
+        expect(await probe.prop('.sequence-staff__ghost-marker', 'fill'), label).toBe('rgb(200, 40, 40)');
+        expect(await page.evaluate(() => document.querySelector('.sequence-staff__ghost-marker').dataset.direction)).toBe(direction);
         const svg = await probe.one('.action-staff__notation-svg');
         const paper = await probe.one('.sequence-staff');
-        const row = await probe.one('.piano-exercise-run__sequence');
-        expect(inside(ghosts[0], svg), `${label}: ${say(ghosts[0])} is outside the staff's visible box ${say(svg)}`).toBe(true);
-        expect(inside(ghosts[0], paper), `${label}: ${say(ghosts[0])} is off the paper ${say(paper)}`).toBe(true);
-        expect(inside(paper, row), `${label}: the staff ${say(paper)} overflows its row ${say(row)}`).toBe(true);
-        for (const head of await probe.all('.action-staff__note')) {
-          expect(inside(head, svg), `${label}: notehead ${head.midi} ${say(head)} left the box`).toBe(true);
-        }
+        expect(inside(markers[0], svg), `${label}: the marker ${say(markers[0])} is outside the staff's box ${say(svg)}`).toBe(true);
+        expect(inside(markers[0], paper), `${label}: the marker ${say(markers[0])} is off the paper ${say(paper)}`).toBe(true);
+        expect(await probe.count('.sequence-staff__ghost-ledger'), `${label}: a ledger ladder was drawn`).toBe(0);
       };
       await probe.hold([91]);
-      await probe.hold([91]);
-      // Judged on note-on, so the held key already draws as the recorded wrong.
-      await expectShown('.sequence-note-wrong-ghost, .sequence-note-wrong-verdict', 91, `held G6 at ${name}`);
+      await expectPinned(91, 'up', `held G6 at ${name}`);
       if (shots) await page.screenshot({ path: `${shots}/far-ghost-g6-held-${name}.png` });
       await probe.hold([]);
-      await expectShown('.sequence-note-wrong-verdict', 91, `recorded G6 at ${name}`);
+      await expectPinned(91, 'up', `recorded G6 at ${name}`);
+      if (shots) await page.screenshot({ path: `${shots}/far-ghost-g6-recorded-${name}.png` });
       await probe.press(43);
-      await expectShown('.sequence-note-wrong-verdict', 43, `recorded G2 at ${name}`);
+      await expectPinned(43, 'down', `recorded G2 at ${name}`);
       if (shots) await page.screenshot({ path: `${shots}/far-ghost-g2-recorded-${name}.png` });
-      // The right note answers it, and the box is the ask's own again.
+      // The right note answers it; nothing was ever moved, so nothing moves back.
       await probe.press(67);
-      expect(await probe.count('.sequence-note-wrong-verdict')).toBe(0);
-      const [, , , h] = (await page.evaluate(() => document.querySelector('.action-staff__notation-svg').getAttribute('viewBox'))).split(' ').map(Number);
-      expect(h, 'the box did not return to the ask\'s own').toBe(132);
-      if (shots) await page.screenshot({ path: `${shots}/far-ghost-answered-${name}.png` });
+      expect(await probe.count('.sequence-staff__ghost-marker')).toBe(0);
+      const after = await frame();
+      expect([after.viewBox, after.aspect]).toEqual([plain.viewBox, plain.aspect]);
       expectNoPageErrors();
     }, 60000);
   }

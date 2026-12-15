@@ -164,12 +164,12 @@ const MIN_VIEWBOX_W = 100;
  * agree at this ratio (the STAFF_ASPECT lesson from SvgStaffRenderer); the
  * staff publishes it on itself as `--staff-aspect` for its host's width cap.
  */
-export function sequenceStaffViewBox(entryCount = 0, { keySignature = null, notes = null, clef = null, accidental = 'sharp', ghosts = [] } = {}) {
+export function sequenceStaffViewBox(entryCount = 0, { keySignature = null, notes = null, clef = null, accidental = 'sharp' } = {}) {
   const width = Math.max(
     MIN_VIEWBOX_W,
     FIRST_COLUMN_X + keySignatureWidth(keySignature) + Math.max(0, entryCount - 1) * COLUMN_W + RIGHT_PAD
   );
-  const { top, bottom } = notes ? sequenceInkBand(notes, { clef, accidental, keySignature, ghosts }) : { top: 0, bottom: VIEWBOX_H };
+  const { top, bottom } = notes ? sequenceInkBand(notes, { clef, accidental, keySignature }) : { top: 0, bottom: VIEWBOX_H };
   return { width, height: bottom - top, top };
 }
 
@@ -191,12 +191,12 @@ const INK_MARGIN = 3.5;
  * root, so a taller box is a narrower aspect and the host's width cap fits it
  * to the row by layout — the music is not shrunk to fit a box that is wrong.
  *
- * `ghosts` are the wrong notes on show, `{ midi, accidental }` each: a ghost
- * is drawn at the pitch actually played, however far off, so the band holds
- * its head and its accidental too (no stem — a ghost has none). Only a ghost
- * past the ask's own band changes anything, and only while it is up.
+ * The band follows the ASK only, never a wrong note: growing it for a far
+ * ghost shrank the whole staff 20-30% on one wrong key and pulsed it on a far
+ * held key. A ghost that would fall outside is pinned at the edge as a marker
+ * instead (`ghostOffBand`).
  */
-export function sequenceInkBand(notes, { clef = null, accidental = 'sharp', keySignature = null, ghosts = [] } = {}) {
+export function sequenceInkBand(notes, { clef = null, accidental = 'sharp', keySignature = null } = {}) {
   const entries = (notes ?? []).map((entry) => ({ midis: entryMidis(entry), accidental: entry?.accidental ?? accidental }))
     .filter((entry) => entry.midis.length);
   let top = 0;
@@ -220,14 +220,6 @@ export function sequenceInkBand(notes, { clef = null, accidental = 'sharp', keyS
     });
     top = Math.min(top, inkTop - INK_MARGIN);
     bottom = Math.max(bottom, inkBottom + INK_MARGIN);
-  }
-  for (const ghost of ghosts) {
-    if (!Number.isFinite(ghost?.midi)) continue;
-    const head = getStaffPositionOnClef(ghost.midi, activeClef, ghost.accidental ?? accidental);
-    const y = yOf(head.position);
-    const reach = inkForHead(head, keySignature, activeClef) ? Math.max(NOTEHEAD_RY, ACCIDENTAL_HEIGHT / 2) : NOTEHEAD_RY;
-    top = Math.min(top, y - reach - INK_MARGIN);
-    bottom = Math.max(bottom, y + reach + INK_MARGIN);
   }
   return { top, bottom };
 }
@@ -586,11 +578,15 @@ export function SvgSequenceStaff({
    * music ahead of it do not move — that is what the child is reading — and
    * the block steps back the moment the ghost goes.
    */
+  const { width: viewBoxW, height: viewBoxH, top: viewBoxY } = sequenceStaffViewBox(columns.length, {
+    keySignature, notes, clef: activeClef, accidental,
+  });
   const laidColumns = useMemo(() => {
     const spots = [
       ...heldGhosts.map((ghost) => ({ column: columns[cursorColumn], x: ghostX, ghost })),
       ...columns.flatMap((col) => col.wrongs.map((ghost) => ({ column: col, x: col.colX + GHOST_DX, ghost }))),
-    ].filter((spot) => spot.column && spot.ghost.ink);
+    // A ghost pinned as a marker draws no accidental, so it needs no room.
+    ].filter((spot) => spot.column && spot.ghost.ink && !ghostOffBand(spot.ghost, viewBoxY, viewBoxY + viewBoxH));
     if (!spots.length) return columns;
     const shiftBefore = new Map();
     for (const { column, x, ghost } of spots) {
@@ -613,7 +609,7 @@ export function SvgSequenceStaff({
       const shift = Math.min(room, Math.max(0, ...[...shiftBefore].filter(([at]) => col.index < at).map(([, by]) => by)));
       return shift > 0 ? { ...col, colX: col.colX - shift } : col;
     });
-  }, [columns, heldGhosts, cursorColumn, ghostX, signature, signatureX, activeClef]);
+  }, [columns, heldGhosts, cursorColumn, ghostX, signature, signatureX, activeClef, viewBoxY, viewBoxH]);
 
   /**
    * The band the cursor lane covers: the staff, plus however far this ask's own
@@ -629,15 +625,6 @@ export function SvgSequenceStaff({
    * ledger line. Constant for the whole ask, so the lane slides sideways as the
    * cursor advances and never changes shape underneath it.
    */
-  // The wrong notes on show — the held ghost and the recorded wrong — are
-  // part of the ink, so a far one grows the box for as long as it is up.
-  const shownGhosts = useMemo(() => [
-    ...heldGhosts.map((ghost) => ({ midi: ghost.midi, accidental })),
-    ...columns.flatMap((col) => col.wrongs.map((ghost) => ({ midi: ghost.midi, accidental: ghost.accidental }))),
-  ], [heldGhosts, columns, accidental]);
-  const { width: viewBoxW, height: viewBoxH, top: viewBoxY } = sequenceStaffViewBox(columns.length, {
-    keySignature, notes, clef: activeClef, accidental, ghosts: shownGhosts,
-  });
   const cursorBand = useMemo(() => {
     const ys = columns.flatMap((col) => col.heads.map((head) => yOf(head.position)));
     const clearance = NOTEHEAD_RY + 4;
@@ -810,13 +797,15 @@ export function SvgSequenceStaff({
               of `activeNotes`, so it is gone the instant the key is released —
               nothing here remembers a past mistake (rule 4). */}
           {heldGhosts.map((ghost) => (
-            <Ghost key={`ghost-${ghost.midi}`} ghost={ghost} x={(laidColumns[cursorColumn]?.colX ?? ghostX - GHOST_DX) + GHOST_DX} column={laidColumns[cursorColumn]} />
+            <Ghost key={`ghost-${ghost.midi}`} ghost={ghost} x={(laidColumns[cursorColumn]?.colX ?? ghostX - GHOST_DX) + GHOST_DX} column={laidColumns[cursorColumn]}
+              bandTop={viewBoxY} bandBottom={viewBoxY + viewBoxH} />
           ))}
           {/* Judged runs: a RECORDED wrong note, red, at the pitch played and
               beside the entry it was charged to. Same geometry as the live
               ghost; the colour is the verdict. */}
           {laidColumns.flatMap((col) => col.wrongs.map((ghost) => (
-            <Ghost key={`wrong-${col.index}-${ghost.midi}`} ghost={ghost} x={col.colX + GHOST_DX} column={col} wrong entryIndex={col.index} />
+            <Ghost key={`wrong-${col.index}-${ghost.midi}`} ghost={ghost} x={col.colX + GHOST_DX} column={col} wrong entryIndex={col.index}
+              bandTop={viewBoxY} bandBottom={viewBoxY + viewBoxH} />
           )))}
         </svg>
       </div>
@@ -885,13 +874,53 @@ function ghostAccidentalX(column, x, y) {
   return left - ACCIDENTAL_GAP - ACCIDENTAL_WIDTH / 2;
 }
 
+/** The solid red every wrong note on the staff is drawn in. */
+const MARKER_FILL = 'rgb(200, 40, 40)';
+const MARKER_W = 14;
+const MARKER_H = 11;
+/** Air between a pinned marker's apex and the edge of the box. */
+const MARKER_INSET = 3;
+
+/**
+ * Whether a ghost's glyph — its head, and its accidental when it draws one —
+ * would cross the edge of the band `[top, bottom]`: 'up' or 'down', else null.
+ * The band follows the ask, never the wrong note, so the staff never shrinks
+ * or pulses for one stray key.
+ */
+function ghostOffBand(ghost, top, bottom) {
+  const y = yOf(ghost.position);
+  const reach = ghost.ink ? Math.max(NOTEHEAD_RY, ACCIDENTAL_HEIGHT / 2) : NOTEHEAD_RY;
+  if (y - reach < top) return 'up';
+  if (y + reach > bottom) return 'down';
+  return null;
+}
+
+/**
+ * A wrong note too far off for the box, pinned at its edge in its own column:
+ * a solid red triangle pointing the way the pitch lies. No ledger ladder and
+ * no accidental — the red key on the keyboard footer already names the pitch.
+ */
+function GhostMarker({ midi, x, direction, edge, entryIndex, wrong }) {
+  const apex = direction === 'up' ? edge + MARKER_INSET : edge - MARKER_INSET;
+  const base = direction === 'up' ? apex + MARKER_H : apex - MARKER_H;
+  const points = `${x},${apex} ${x - MARKER_W / 2},${base} ${x + MARKER_W / 2},${base}`;
+  return (
+    <g className={`sequence-staff__ghost${wrong ? ' sequence-staff__ghost--wrong' : ''}`} data-entry-index={entryIndex}>
+      <polygon className="sequence-staff__ghost-marker" data-midi={midi} data-direction={direction}
+        points={points} fill={MARKER_FILL} />
+    </g>
+  );
+}
+
 /**
  * One ghost notehead at the pitch actually played, with its ledger lines and
  * accidental. `wrong` is a recorded verdict (red, painted by class); without it
  * this is the live "you are here" ghost in GHOST_INK.
  */
-function Ghost({ ghost, x, column = null, wrong = false, entryIndex }) {
+function Ghost({ ghost, x, column = null, wrong = false, entryIndex, bandTop = -Infinity, bandBottom = Infinity }) {
   const y = yOf(ghost.position);
+  const off = ghostOffBand(ghost, bandTop, bandBottom);
+  if (off) return <GhostMarker midi={ghost.midi} x={x} direction={off} edge={off === 'up' ? bandTop : bandBottom} entryIndex={entryIndex} wrong={wrong} />;
   return (
     <g className={`sequence-staff__ghost${wrong ? ' sequence-staff__ghost--wrong' : ''}`} data-entry-index={entryIndex}>
       {ledgerLineYs(ghost.position, BOTTOM_LINE_Y, STEP_SIZE).map((ly, li) => (
