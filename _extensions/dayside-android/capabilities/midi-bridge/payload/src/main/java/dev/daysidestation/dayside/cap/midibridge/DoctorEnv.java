@@ -75,6 +75,7 @@ final class DoctorEnv implements PianoDoctor.Env {
 
     /** The piano's own bytes: the doctor's probe echoes are not someone playing. */
     @Override public long bytesIn() { MidiLink l = link.get(); return l == null ? 0 : l.midiInPianoBytes(); }
+    @Override public long allBytesIn() { MidiLink l = link.get(); return l == null ? 0 : l.midiInBytes(); }
 
     @Override public String echo() {
         MidiLink l = link.get();

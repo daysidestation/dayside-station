@@ -55,7 +55,10 @@ public class PianoDoctorTest {
         java.util.function.LongSupplier bytesFrom;
         /** When set, runs after a probe that echoed: its echo landing on a real link's read port. */
         Runnable echoLands;
+        /** When set, allBytesIn() reads this instead of {@link #bytes}: a real link's count with echoes. */
+        java.util.function.LongSupplier allBytesFrom;
         @Override public long bytesIn() { return bytesFrom != null ? bytesFrom.getAsLong() : bytes; }
+        @Override public long allBytesIn() { return allBytesFrom != null ? allBytesFrom.getAsLong() : bytes; }
         @Override public String echo() {
             if (usbOut >= 0 && linked) { usbOut++; if (!silentPiano) usbIn++; }
             String r = echoNow();

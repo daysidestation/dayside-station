@@ -33,6 +33,7 @@ public class ProbeEchoActivityTest {
         receiver = link.receiverForTest();
         DoctorEnv real = new DoctorEnv(null, null, null, () -> link);
         env.bytesFrom = real::bytesIn;
+        env.allBytesFrom = real::allBytesIn;
         // The piano echoes the probe on channel 1: note-on then its note-off, 6 bytes.
         env.echoLands = () -> midi(0x90, Loopback.PROBE_NOTE, Loopback.PROBE_VELOCITY, 0x80, Loopback.PROBE_NOTE, 0);
     }
@@ -83,5 +84,24 @@ public class ProbeEchoActivityTest {
         env.silentPiano = true;             // now it takes the probe and sends nothing back
         DoctorCheck c = minuteLater();
         assertEquals("piano-silent", c.rawVerdict);
+    }
+
+    @Test public void anEchoAfterARepairStillClosesTheIncidentWithinSeconds() throws Exception {
+        // A healed link in an empty room: nobody presses a key, but a probe's echo comes back
+        // (the backend's own /loopback after its repair). That is the piano answering.
+        env.autoFix = false;
+        env.echo = DoctorCheck.ECHO_TIMEOUT;   // the link is one-way: probes are lost
+        env.now += doctor.tick();              // a suspicion
+        doctor.tick();                         // confirmed
+        assertNotNull("ble-zombie confirmed", doctor.incident());
+        long next = doctor.tick();             // the evidence poll: nothing new yet
+        assertEquals(PianoDoctor.FAST_MS, next);
+        env.now += next;
+        env.echo = DoctorCheck.ECHO_OK;        // the repair worked
+        midi(0x90, Loopback.PROBE_NOTE, Loopback.PROBE_VELOCITY, 0x80, Loopback.PROBE_NOTE, 0);
+        doctor.tick();
+        assertNull("closed on the echo, not on the next minute", doctor.incident());
+        assertEquals("evidence", lines.last("piano.doctor.check").getString("source"));
+        assertEquals("the echo is still not someone playing", 0, doctor.latest().bytesInSinceLast);
     }
 }

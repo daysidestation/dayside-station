@@ -41,6 +41,11 @@ final class PianoDoctor {
          * would show every idle check as someone playing, and hide a piano gone silent.
          */
         long bytesIn();
+        /**
+         * Every MIDI byte received since the link started, probe echoes included. Only for
+         * "has the piano answered anything": an echo after a repair is the link working.
+         */
+        long allBytesIn();
         /** One echo probe: ok, timeout or not-sent. */
         String echo();
         /** The piano page, or null when the kiosk has none. */
@@ -141,7 +146,7 @@ final class PianoDoctor {
     private String runVerdict;
     private int runLength;
     private long lastFullAt;
-    /** MIDI bytes counted at the end of the last full check, after its probe's echo. */
+    /** All MIDI bytes (echoes included) counted at the end of the last full check, after its probe's echo. */
     private long bytesAfterProbe = -1;
     /** The raw verdict of the last check, to see something come back from away. */
     private String lastRawVerdict;
@@ -235,7 +240,7 @@ final class PianoDoctor {
         c.rawVerdict = DoctorCheck.verdictOf(c);
         c.verdict = judge(c, bytes, mono, asked);
         lastFullAt = c.atMs;
-        bytesAfterProbe = env.bytesIn();
+        bytesAfterProbe = env.allBytesIn();
         try { observe(c); } catch (JSONException e) { throw new IllegalStateException(e); }
         latest = c;
         return c;
@@ -430,8 +435,9 @@ final class PianoDoctor {
             // Between full checks, look only for MIDI from the piano: real traffic is the piano
             // answering, and it closes the incident at once rather than on the next minute.
             // Traffic the last check already saw alongside its failure is not new evidence.
+            // An echo is: a probe after a repair (the backend's own) coming back with no key pressed.
             if (last.bytesInSinceLast > 0) return INTERVAL_MS - (now - lastFullAt);
-            if (env.bytesIn() <= bytesAfterProbe) return Math.min(FAST_MS, INTERVAL_MS - (now - lastFullAt));
+            if (env.allBytesIn() <= bytesAfterProbe) return Math.min(FAST_MS, INTERVAL_MS - (now - lastFullAt));
             return nextWait(check("evidence"));
         }
         DoctorCheck c = check("timer");
