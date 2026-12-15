@@ -387,7 +387,7 @@ export class TriggerDispatchService {
     } catch (err) {
       const code = err instanceof UnknownModalityError ? 'UNKNOWN_MODALITY' : 'INVALID_INTENT';
       this.#logger.error?.('trigger.fired', { location, modality, value: normalizedValue, error: err.message, dispatchId });
-      this.#emit(location, modality, { location, modality, value: normalizedValue, dispatchId, ok: false, error: err.message });
+      this.#emit(location, modality, { location, modality, value: normalizedValue, dispatchId, ok: false, error: err.message, ...TriggerDispatchService.#who(event) });
       return { ok: false, code, error: err.message, location, modality, value: normalizedValue, dispatchId };
     }
 
@@ -416,7 +416,7 @@ export class TriggerDispatchService {
     if (refusal) {
       this.#debounce.delete(debounceKey);
       this.#logger.info?.('trigger.fired', { ...baseLog, ok: false, code: refusal.code, ...(refusal.require ? { require: refusal.require } : {}) });
-      this.#emit(location, modality, { location, modality, value: normalizedValue, registered: true, dispatchId, ok: false, code: refusal.code });
+      this.#emit(location, modality, { location, modality, value: normalizedValue, registered: true, dispatchId, ok: false, code: refusal.code, ...TriggerDispatchService.#who(event) });
       return {
         ok: false, code: refusal.code, error: refusal.code === 'CONDITION_NOT_MET' ? 'Condition not met' : `Requires ${refusal.require}`,
         ...(refusal.require ? { require: refusal.require } : {}),
@@ -461,10 +461,15 @@ export class TriggerDispatchService {
     const logAction = response.expression?.action ?? response.op ?? response.command ?? response.action ?? response.kind;
     const target = response.target ?? null;
     const summary = { location, modality, value: normalizedValue, action: logAction, target, dispatchId };
+    // The trigger.fired broadcasts name the event's transport and actor, so a
+    // listener that fired the trigger itself (the Home Assistant bridge) tells
+    // its own press from a tap and does not echo it. Broadcasts only: the
+    // returned result keeps its shape.
+    const who = TriggerDispatchService.#who(event);
 
     if (options.dryRun) {
       this.#logger.info?.('trigger.fired', { ...baseLog, action: logAction, target, dryRun: true });
-      this.#emit(location, modality, { ...summary, dryRun: true });
+      this.#emit(location, modality, { ...summary, ...who, dryRun: true });
       return { ok: true, dryRun: true, ...summary, ...phoneFields, response };
     }
 
@@ -511,7 +516,7 @@ export class TriggerDispatchService {
         ? { phoneOutcome: classifyPhoneOutcome(response, dispatchResult) }
         : {};
       this.#logger.info?.('trigger.fired', { ...baseLog, action: logAction, target, ok: true, ...phoneOutcome, elapsedMs });
-      this.#emit(location, modality, { ...summary, ok: true, ...phoneOutcome });
+      this.#emit(location, modality, { ...summary, ...who, ok: true, ...phoneOutcome });
       return { ok: true, ...summary, ...phoneFields, ...phoneOutcome, dispatch: dispatchResult, elapsedMs };
     } catch (err) {
       const elapsedMs = this.#clock() - startedAt;
@@ -520,12 +525,12 @@ export class TriggerDispatchService {
       this.#debounce.delete(debounceKey);
       const code = (err instanceof UnknownResponseKindError || err instanceof UnknownActionError) ? 'UNKNOWN_ACTION' : 'DISPATCH_FAILED';
       this.#logger.error?.('trigger.fired', { ...baseLog, action: logAction, target, ok: false, error: err.message, code, elapsedMs });
-      this.#emit(location, modality, { ...summary, ok: false, error: err.message });
+      this.#emit(location, modality, { ...summary, ...who, ok: false, error: err.message });
       return { ok: false, code, error: err.message, ...summary, ...phoneFields, elapsedMs };
     }
   }
 
-  /** The actor and transport of an event, for its log lines; empty for an event without them. */
+  /** The actor and transport of an event, for its log lines and trigger.fired broadcasts; empty for an event without them. */
   static #who(event) {
     const out = {};
     const actor = event?.meta?.actor;

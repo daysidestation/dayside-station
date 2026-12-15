@@ -1228,3 +1228,45 @@ describe('TriggerDispatchService.handleTrigger — re-read on an NFC miss', () =
     expect(tagWriter.refreshNfcTags).not.toHaveBeenCalled();
   });
 });
+
+// --- appended: trigger events carry transport and actor ---
+describe('TriggerDispatchService trigger events name their transport', () => {
+  function make(registry, { wake, binding } = {}) {
+    const sent = [];
+    const svc = new TriggerDispatchService({
+      ...TEST_RUNTIME,
+      config: registry,
+      contentIdResolver: { resolve: () => true },
+      wakeAndLoadService: { execute: wake || (async () => ({ ok: true })) },
+      haGateway: { callService: async () => 'ok' },
+      deviceService: { get: () => ({ loadContent: async () => 'ok', clearContent: async () => 'ok' }) },
+      broadcast: (msg) => sent.push(msg),
+      logger: { info() {}, warn() {}, error() {}, debug() {} },
+      clock: () => 1000,
+    });
+    return { svc, sent };
+  }
+  const registry = { nfc: { locations: { livingroom: { target: 'livingroom-tv', action: 'queue' } }, tags: { 'aa': { global: { plex: '456598' }, overrides: {} } } }, state: { locations: {} } };
+  const fired = sent => sent.filter(m => m.type === 'trigger.fired');
+
+  it('a successful fire broadcasts the event transport', async () => {
+    const { svc, sent } = make(registry);
+    const res = await svc.handleEvent(TriggerEvent.create({ source: 'nfc', location: 'livingroom', value: 'aa', meta: { transport: 'home-assistant' } }), {});
+    expect(res.ok).toBe(true);
+    expect(fired(sent)).toHaveLength(1);
+    expect(fired(sent)[0]).toMatchObject({ topic: 'trigger:livingroom:nfc', ok: true, value: 'aa', action: 'queue', transport: 'home-assistant' });
+  });
+
+  it('a dispatch failure broadcasts the event transport and actor', async () => {
+    const { svc, sent } = make(registry, { wake: async () => { throw new Error('tv off'); } });
+    await svc.handleEvent(TriggerEvent.create({ source: 'nfc', location: 'livingroom', value: 'aa', meta: { transport: 'phone', actor: { userId: 'user_4', deviceId: 'phone-1' } } }), {});
+    expect(fired(sent)[0]).toMatchObject({ ok: false, transport: 'phone', actor: { userId: 'user_4', deviceId: 'phone-1' } });
+  });
+
+  it('an event without meta broadcasts no transport or actor key', async () => {
+    const { svc, sent } = make(registry);
+    await svc.handleTrigger('livingroom', 'nfc', 'aa', {});
+    expect(fired(sent)[0]).not.toHaveProperty('transport');
+    expect(fired(sent)[0]).not.toHaveProperty('actor');
+  });
+});
