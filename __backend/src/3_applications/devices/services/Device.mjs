@@ -242,6 +242,19 @@ export class Device {
   }
 
   /**
+   * Bring the device's kiosk window to the front, starting it again when it is
+   * gone. Only a content control that has a kiosk window can.
+   * @returns {Promise<Object>}
+   */
+  async foregroundKiosk() {
+    if (typeof this.#contentControl?.foreground !== 'function') {
+      return { ok: false, error: 'Kiosk foreground not supported for this device' };
+    }
+    this.#logger.info?.('device.foregroundKiosk', { id: this.#id });
+    return this.#contentControl.foreground();
+  }
+
+  /**
    * Read the device's real content-control status
    * (`{ ready, screenOn, currentUrl, ... }`).
    *

@@ -973,6 +973,33 @@ and `piano.link.panel.advanced`.
 
 ---
 
+## 7g. The kiosk window vanishes while the app lives on (2026-12-14)
+
+The kiosk Activity can be destroyed with the app process still running: the bridge,
+MIDI and heartbeat carry on, while `/console/status` reads `ready:false`,
+`reason:"no kiosk activity"`, `rendererAlive:false` with `rendererLosses:0`. Every
+played note then woke a display that dropped straight back off, because the
+keep-screen-on flag went with the window.
+
+**It repairs itself now.** The app starts the window again after 5 s, at the page it
+was on, and never clears storage (see the kiosk reference, "A destroyed kiosk
+Activity is started again"). Look for `kiosk.activity.lost` →
+`kiosk.activity.relaunched` → `kiosk.activity.recovered`, then `frontend-start`.
+The line before the loss, `kiosk.lifecycle` with `event:"destroyed"`, carries the
+cause candidates: `finishing`, `changingConfig`, `ramFreeMb`, and any `trim` lines
+just before it.
+
+**The backend backs it up.** When the MIDI wake reads `no kiosk activity` on two
+wakes in a row it logs `piano-midi-wake.kiosk-missing` (warn, once per episode),
+asks the console's foreground action once (`piano-midi-wake.kiosk-foreground`),
+and stops poking the screen for 60 s; it asks again if the window is still gone
+after that. `piano-midi-wake.kiosk-recovered` ends the episode. A status read that
+fails never counts as missing.
+
+**By hand:** the console's **Foreground** action now wakes the display and starts the
+window when it is gone (200 with `attached:true`; `screenOn:false` when the display
+could not be woken). `restart-app` is no longer needed for this.
+
 ## 8. Still open
 
 - ~~**Nothing alerts.**~~ Closed 2026-09-30 by the backend bridge supervisor (§7a). It

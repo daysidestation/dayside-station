@@ -612,6 +612,36 @@ describe('DaylightAndroidContentAdapter', () => {
       await expect(adapter.getStatus()).resolves.toMatchObject({ ready: false, provider: 'daylight-android' });
     });
 
+    it('passes on why the kiosk is not ready, so a missing window can be told from a slow page', async () => {
+      const { adapter } = makeAdapter({ 'GET /kiosk/status': ok({ ready: false, reason: 'no kiosk activity', screenOn: false }) });
+      await expect(adapter.getStatus()).resolves.toMatchObject({ ready: false, reason: 'no kiosk activity' });
+    });
+  });
+
+  describe('foreground', () => {
+    it('asks the kiosk to come to the front and passes on what it says', async () => {
+      const { adapter, rest } = makeAdapter({
+        'POST /kiosk/foreground': ok({ kioskInForeground: false, attached: true, screenOn: false, relaunched: true }),
+      });
+      await expect(adapter.foreground()).resolves.toMatchObject({
+        ok: true, attached: true, screenOn: false, relaunched: true, kioskInForeground: false,
+      });
+      expect(routes(rest)).toEqual(['POST /kiosk/foreground']);
+    });
+
+    it('is not ok, with the device code, when the kiosk could not be brought up', async () => {
+      const { adapter } = makeAdapter({
+        'POST /kiosk/foreground': { ok: false, code: 'CONFLICT', deviceCode: 'no_kiosk_activity', error: 'no_kiosk_activity' },
+      });
+      await expect(adapter.foreground()).resolves.toMatchObject({ ok: false, error: 'no_kiosk_activity', deviceCode: 'no_kiosk_activity' });
+    });
+
+    it('is not ok when the client throws', async () => {
+      const { adapter, rest } = makeAdapter();
+      rest.post.mockRejectedValue(new Error('boom'));
+      await expect(adapter.foreground()).resolves.toEqual({ ok: false, error: 'boom' });
+    });
+
     it('is not ready, with the error, when the device does not answer', async () => {
       const { adapter } = makeAdapter({ 'GET /kiosk/status': fail('UNREACHABLE', 'connect ECONNREFUSED') });
       await expect(adapter.getStatus()).resolves.toEqual({

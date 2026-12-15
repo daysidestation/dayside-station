@@ -81,3 +81,88 @@ test('resumeWake clears the off override and relays a cleared deadline to the de
   await Promise.resolve();
   assert.deepEqual(screenCalls, [true]);
 });
+
+// ── a kiosk window that is gone: escalate instead of waking a dark screen forever ──
+
+const MISSING = { ready: false, reason: 'no kiosk activity', screenOn: false };
+const READY = { ready: true, screenOn: true };
+
+/** A tablet whose kiosk status is scripted, one answer per read (the last repeats). */
+function makeKioskService(statuses) {
+  const calls = [];
+  const logs = [];
+  let i = 0;
+  const device = {
+    setScreen: (on) => { calls.push(`screen ${on}`); return Promise.resolve({ ok: true }); },
+    getStatus: () => {
+      calls.push('status');
+      const s = statuses[Math.min(i++, statuses.length - 1)];
+      return s instanceof Error ? Promise.reject(s) : Promise.resolve(s);
+    },
+    foregroundKiosk: () => { calls.push('foreground'); return Promise.resolve({ ok: true, attached: true, relaunched: true }); },
+  };
+  const logger = {
+    info: (event, data) => logs.push(['info', event, data]),
+    warn: (event, data) => logs.push(['warn', event, data]),
+  };
+  const made = makeService({ deviceService: { get: () => device }, logger });
+  const note = async () => { made.svc._handleNoteOnForTest(); await made.svc._wakeDone(); };
+  const events = (name) => logs.filter(([, e]) => e === name);
+  return { ...made, calls, logs, note, events };
+}
+
+test('a kiosk window missing on two wakes in a row is reported once and brought back once', async () => {
+  const k = makeKioskService([MISSING, MISSING]);
+  await k.note();
+  assert.equal(k.events('piano-midi-wake.kiosk-missing').length, 0, 'one read is not enough: a window can be mid-restart');
+  k.advance(9_000);
+  await k.note();
+  assert.equal(k.events('piano-midi-wake.kiosk-missing').length, 1);
+  assert.equal(k.events('piano-midi-wake.kiosk-missing')[0][0], 'warn');
+  assert.equal(k.calls.filter((c) => c === 'foreground').length, 1);
+});
+
+test('while the window is missing the screen is not poked again for 60 s', async () => {
+  const k = makeKioskService([MISSING]);
+  await k.note();
+  k.advance(9_000);
+  await k.note();
+  const pokes = () => k.calls.filter((c) => c === 'screen true').length;
+  assert.equal(pokes(), 2);
+  for (let t = 0; t < 5; t++) { k.advance(9_000); await k.note(); }
+  assert.equal(pokes(), 2, 'no pokes inside the hold');
+  assert.equal(k.events('piano-midi-wake.kiosk-missing').length, 1, 'said once per episode');
+  k.advance(20_000);   // past 60 s since the escalation
+  await k.note();
+  assert.equal(k.calls.filter((c) => c === 'foreground').length, 2, 'still missing after the hold: asked again');
+  assert.equal(k.events('piano-midi-wake.kiosk-missing').length, 1, 'still the same episode');
+});
+
+test('a window that comes back is reported recovered, and normal wakes resume', async () => {
+  const k = makeKioskService([MISSING, MISSING, READY]);
+  await k.note();
+  k.advance(9_000);
+  await k.note();
+  k.advance(9_000);
+  await k.note();      // inside the hold: the read says ready
+  assert.equal(k.events('piano-midi-wake.kiosk-recovered').length, 1);
+  const before = k.calls.filter((c) => c === 'screen true').length;
+  k.advance(9_000);
+  await k.note();
+  assert.equal(k.calls.filter((c) => c === 'screen true').length, before + 1, 'wakes again as normal');
+  assert.equal(k.calls.filter((c) => c === 'foreground').length, 1);
+});
+
+test('a status read that fails is unknown, never missing', async () => {
+  const k = makeKioskService([new Error('timeout'), { ready: false, provider: 'daylight-android', error: 'connect ECONNREFUSED' }, new Error('timeout')]);
+  for (let t = 0; t < 3; t++) { await k.note(); k.advance(9_000); }
+  assert.equal(k.events('piano-midi-wake.kiosk-missing').length, 0);
+  assert.equal(k.calls.filter((c) => c === 'foreground').length, 0);
+  assert.equal(k.calls.filter((c) => c === 'screen true').length, 3);
+});
+
+test('a page that is not ready for another reason is not a missing window', async () => {
+  const k = makeKioskService([{ ready: false, reason: 'loading' }]);
+  for (let t = 0; t < 3; t++) { await k.note(); k.advance(9_000); }
+  assert.equal(k.events('piano-midi-wake.kiosk-missing').length, 0);
+});

@@ -413,6 +413,25 @@ export class DaylightAndroidContentAdapter extends IContentControl {
   }
 
   /**
+   * Bring the kiosk window to the front. The app wakes the display, starts the
+   * window when it is gone (at the page it was on), and answers once it is up:
+   * `attached`, `screenOn` and `relaunched` say what it found and did.
+   * @returns {Promise<{ok: boolean, attached?: boolean, screenOn?: boolean|null, relaunched?: boolean, kioskInForeground?: boolean, error?: string, deviceCode?: string}>}
+   */
+  async foreground() {
+    try {
+      const result = await this.#post('/kiosk/foreground');
+      if (!result.ok) {
+        return { ok: false, error: result.error, ...(result.deviceCode ? { deviceCode: result.deviceCode } : {}) };
+      }
+      const { attached, screenOn, relaunched, kioskInForeground } = result.data ?? {};
+      return { ok: true, attached, screenOn, relaunched, kioskInForeground };
+    } catch (error) {
+      return { ok: false, error: error.message };
+    }
+  }
+
+  /**
    * Turn the display on. Display only; the WebView keeps running.
    * @returns {Promise<{ok: boolean, error?: string}>}
    */
@@ -457,6 +476,9 @@ export class DaylightAndroidContentAdapter extends IContentControl {
       return {
         ready: kiosk.data?.ready === true,
         provider: PROVIDER,
+        // The app's own reason when not ready: 'no kiosk activity' is a window that
+        // is gone, which is not the same as a page still loading.
+        reason: kiosk.data?.reason ?? undefined,
         currentUrl: kiosk.data?.currentUrl,
         screenOn: kiosk.data?.screenOn,
         // Whether the page has its `window.daylight` bridge. 'unavailable'
