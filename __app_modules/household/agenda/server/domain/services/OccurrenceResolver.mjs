@@ -33,6 +33,9 @@
  *   - someone added becomes standing: harmless (sets);
  *   - a held date: never affected; it resolves to what it froze.
  *
+ * An item listed but off on a date still shows the value its rule gives
+ * there, as the legacy planner did; it plays nothing and moves no cursor.
+ *
  * Items on a date are listed by the occurrence's own date (its id date), so a
  * moved meeting keeps its items.
  */
@@ -205,7 +208,8 @@ export const OccurrenceResolver = Object.freeze({
             value = change.selection.value;
             source = change.selection.mode;
             if (usedRecently(template.rule, value, recent[key])) flags = ['used_recently'];
-          } else if (state === 'on') {
+          } else {
+            // An item listed off still shows what its rule would give (greyed in the planner); only an `on` one moves its cursor.
             const evaluated = evaluateRule(template.rule, { cursor: cursors[key]?.cursor ?? null, itemValue: template.target, people: turns, sequence: sequences[key] ?? [] });
             if (evaluated.off) state = 'off';
             else {
