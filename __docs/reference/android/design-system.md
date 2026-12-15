@@ -89,6 +89,8 @@ home uses four kinds:
 | Flat list items (Browse library, Player rows, screens) | 320 dp | 3 | 1 | 3 |
 | Game tiles | 180 dp | 6 | 2 | 5 |
 | Playlist covers | 104 dp | 8 | 3 | 8 |
+| A browse level's posters and covers (`LevelShape`) | 100 dp | 8 | 3 | 8 |
+| A browse level's text cells (`LevelShape`) | 156 dp | 4 | 2 | 4 |
 
 
 ### `SystemShelf`: groups that share rows
@@ -644,7 +646,16 @@ On the system:
   720 dp column. Covered rows are two-line `ListItem`s (56 dp cover, 72 dp tall) in an
   `AdaptiveGrid` of list items (320 dp, up to three: one column on a phone, two on the
   tablet in portrait, three in landscape); search headings, Try again and the offline links
-  span the grid. A page of numbered parts (an album's tracks, a book's parts) stays one
+  span the grid. A browse level (a shelf, a library, Movies, Shows: not a detail page, a text
+  page or search) takes its shape from its rows (`LevelShape`, owner 2026-12-15: "grid instead
+  of list"): films, shows, seasons or tall art are 2:3 posters three across a phone; rows with
+  art of their own are square covers three across; anything else (authors, plain lists, rows
+  that all share one picture) is two columns of compact text cells (title on one line, the row's
+  line under it when there is one, at least 48 dp, no cover). Cells sit inside the page margins,
+  8 dp apart (12 dp between rows of art); the title is up to two lines under the art and a
+  watched film's check is a 22 dp badge on the poster's corner. More spans the grid, and a grid
+  level asks its next page as More nears the screen. Its status words float over the list's top
+  as a pill and take no room, so nothing over the first row is reserved for them. A page of numbered parts (an album's tracks, a book's parts) stays one
   column of 48 dp one-line items. Recent searches are `ListItem`s with the search icon. No
   `Shelf`: Browse is lookup, and a sideways row would hide results. The header, the play
   paths and the neighbours' prefetch are unchanged.

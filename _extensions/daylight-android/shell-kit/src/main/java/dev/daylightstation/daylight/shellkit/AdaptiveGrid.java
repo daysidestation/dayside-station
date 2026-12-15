@@ -31,6 +31,14 @@ public class AdaptiveGrid extends ViewGroup {
         this.rowGapPx = px(gutter);
     }
 
+    /** Items at least {@code minItemDp} wide, at most {@code maxColumns} across (a list that changes its shape once its rows are known). */
+    public AdaptiveGrid itemWidth(int minItemDp, int maxColumns) {
+        this.minItemPx = px(minItemDp);
+        this.maxColumns = Math.max(1, maxColumns);
+        requestLayout();
+        return this;
+    }
+
     /** The space between columns. */
     public AdaptiveGrid gutter(int dp) { gutterPx = px(dp); requestLayout(); return this; }
 

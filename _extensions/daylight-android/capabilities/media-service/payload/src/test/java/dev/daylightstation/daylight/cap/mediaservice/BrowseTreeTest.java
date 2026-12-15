@@ -82,6 +82,15 @@ public class BrowseTreeTest {
         assertTrue(BrowseTree.listsItself("plex:1", "plex:1"));
     }
 
+    /** Home's art shape rides with the row: the phone's level grid draws tall art as posters. */
+    @Test public void aRowCarriesHomesArtShape() throws Exception {
+        JSONObject response = new JSONObject("{\"items\":[{\"id\":\"plex:8019\",\"title\":\"60 Minutes\",\"itemType\":\"container\","
+                + "\"art\":{\"url\":\"/x\",\"shape\":\"tall\"}},{\"id\":\"plex:8020\",\"title\":\"Plain\",\"itemType\":\"container\"}]}");
+        List<MediaNode> nodes = BrowseTree.fromList(response, "shelf:documentaries", backend).nodes;
+        assertEquals("tall", nodes.get(0).toJson().getString("artShape"));
+        assertFalse(nodes.get(1).toJson().has("artShape"));
+    }
+
     /** The list route turns a string of digits into a number, a title among them. */
     @Test public void aTitleThatArrivesAsANumberIsStillATitle() throws Exception {
         JSONObject response = new JSONObject("{\"items\":[{\"id\":\"plex:10\",\"title\":1984,\"itemType\":\"container\"}]}");

@@ -9,7 +9,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 
-/** The Library page's views (phone 395; the maths is LibraryTiles'): columns of tiles, a square, a mosaic. */
+/** The Library page's views (phone 395; the maths is LibraryTiles'): columns of tiles, a square, a mosaic; a level's
+ * poster or cover frame (Ratio). */
 final class LibraryViews {
     private LibraryViews() { }
 
@@ -57,6 +58,16 @@ final class LibraryViews {
                 }
                 y += rh + gap;
             }
+        }
+    }
+
+    /** A frame as wide as it is given and {@code ratio} times as tall (a level's poster, 1.5; a cover, 1). */
+    static final class Ratio extends FrameLayout {
+        private final float ratio;
+        Ratio(Context c, float ratio) { super(c); this.ratio = ratio; }
+        @Override protected void onMeasure(int w, int h) {
+            int width = MeasureSpec.getSize(w);
+            super.onMeasure(w, MeasureSpec.makeMeasureSpec(Math.round(width * ratio), MeasureSpec.EXACTLY));
         }
     }
 

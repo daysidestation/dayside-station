@@ -3821,10 +3821,15 @@ One screen, `BrowseActivity` (not exported), in three modes:
   replays it, so reopening one offline says Needs a connection. A level already drawn in this
   visit stays under "Offline · showing the last answer · Retry". A mark (Mark watched) makes the
   payload's held video levels stale at once.
-- **A level**: rows of a fixed 64 dp height, flat (no card behind them; covers carry
-  their own 8 dp radius), the last answer drawn at once from the phone and updated in
-  place row by row, fixed placeholders the first time; a long level ends in **More**,
-  which appends the next 50 in place. A level of 40 rows or more gets an **A–Z** strip,
+- **A level**: a grid shaped by its rows (`LevelShape`, owner 2026-12-15): posters three
+  across for films, shows and seasons (or home's `art.shape` "tall", which the payload passes
+  as `artShape`), square covers three across for rows with their own art, two columns of
+  compact text cells for people and plain lists; a detail page, a text page and search keep
+  their rows. The last answer is drawn at once from the phone and updated in place cell by
+  cell, fixed placeholders the first time; a long level ends in **More**, which appends the
+  next 50 in place and is asked on its own as it nears the screen. Status words ("Loading
+  Movies…", "This is empty.", the failure lines) float over the list's top as a pill, so the
+  first row sits 8 dp under the bar. Logged as `browse.level_shape {shape, kind, rows}`. A level of 40 rows or more gets an **A–Z** strip,
   letters in A–Z order whatever order the level comes in. A playlist is read through the
   list catalog (`a:0|<id>`), as the car reads it.
 

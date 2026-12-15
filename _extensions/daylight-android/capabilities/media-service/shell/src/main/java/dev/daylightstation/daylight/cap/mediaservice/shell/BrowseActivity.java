@@ -158,6 +158,10 @@ public final class BrowseActivity extends Activity {
     private String playingShown = "";
     private LinearLayout azStrip;
     private ScrollView scroller;
+    /** Over the list's top edge: a browse level's status words as a pill (browseLevel). */
+    private android.widget.FrameLayout statusSlot;
+    /** How this browse level lays out its rows (LevelShape); plain rows until its rows are known. */
+    private LevelShape.Shape shape = LevelShape.Shape.ROWS;
     /**
      * A season's or a show's page (2026-12-11): the header (poster, title, facts, description, the split
      * button) is a fixed panel over the list, and only the list scrolls, in {@link #scroller}. Capped at
@@ -368,7 +372,7 @@ public final class BrowseActivity extends Activity {
         // The window class's side margins; a detail page reads as one column (720 dp), a list
         // page grows to the page's widest (1440 dp), centred past it.
         scroller.addView(MaxWidthFrame.centred(this, column, pageMaxDp()));
-        scroller.setOnScrollChangeListener((v, x, y, ox, oy) -> { focusScrolled(y, oy); nextTextPageIfNear(); collapseTitle(); });
+        scroller.setOnScrollChangeListener((v, x, y, ox, oy) -> { focusScrolled(y, oy); nextPageIfNear(); collapseTitle(); });
         holdUntilPositioned();
         panelColumn = new LinearLayout(this);
         panelColumn.setOrientation(LinearLayout.VERTICAL);
@@ -387,7 +391,15 @@ public final class BrowseActivity extends Activity {
         panelFoot.setOrientation(LinearLayout.VERTICAL);
         panelFoot.setVisibility(View.GONE);
         page.addView(panelFoot, new LinearLayout.LayoutParams(-1, -2));
-        page.addView(scroller, new LinearLayout.LayoutParams(-1, 0, 1));
+        // The list and what floats over it: a browse level's status words (they take no room, so the rows
+        // never move when words come or go).
+        android.widget.FrameLayout listFrame = new android.widget.FrameLayout(this);
+        listFrame.addView(scroller, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        statusSlot = new android.widget.FrameLayout(this);
+        android.widget.FrameLayout.LayoutParams slotLp = new android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        slotLp.topMargin = dp(Space.S);
+        listFrame.addView(statusSlot, slotLp);
+        page.addView(listFrame, new LinearLayout.LayoutParams(-1, 0, 1));
         // The mini player: its list ends above it, so the last row is never under it.
         mini = dev.daylightstation.daylight.shellkit.MiniPlayer.attach(this, "Browse");
         page.addView(mini.view(), new LinearLayout.LayoutParams(-1, -2));
@@ -740,6 +752,12 @@ public final class BrowseActivity extends Activity {
     /** The Hymns page: the Hymn number field over rows "5 · High on the Mountain Top · 4 min". */
     private boolean hymnPage() { return "level".equals(mode) && HymnNumber.PAGE.equals(parent); }
 
+    /**
+     * A level of the library that is a list of things, not one thing's page: a shelf, a library, Movies, Shows.
+     * Its rows take a grid's shape (LevelShape) and its status words float over the list.
+     */
+    private boolean browseLevel() { return "level".equals(mode) && parent != null && !detail() && !textPage(); }
+
     /** A Movies or Shows page or level (Phase B1): library-movies, library-shows, show, season, movie, episode. */
     private boolean video() { return "level".equals(mode) && MediaKind.isVideo(kind); }
 
@@ -770,6 +788,8 @@ public final class BrowseActivity extends Activity {
         frameDrawn = 0;
         watchFrame();
         column.removeAllViews();
+        statusSlot.removeAllViews();
+        shape = LevelShape.Shape.ROWS;
         rows.clear();
         rowViews.clear();
         about = null;
@@ -841,6 +861,21 @@ public final class BrowseActivity extends Activity {
                 countLine = null;
             }
             fillHeader();
+        } else if (browseLevel()) {
+            // The words float over the list's top as a pill: no band reserved over the rows for them, and
+            // nothing moves when they come or go (owner, 2026-12-15: 40 dp of empty space over the first row).
+            fillHeader();
+            status.setMaxLines(2);
+            status.setPadding(dp(12), dp(6), dp(12), dp(6));
+            status.setBackground(t.round(t.surface, Radius.SMALL));
+            status.setElevation(dp(2));
+            status.setVisibility(View.GONE);
+            status.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+                @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+                @Override public void afterTextChanged(Editable e) { status.setVisibility(e.length() == 0 ? View.GONE : View.VISIBLE); }
+            });
+            statusSlot.addView(status);
         } else {
             fillHeader();
             status.setMinHeight(dp(20));
@@ -866,6 +901,9 @@ public final class BrowseActivity extends Activity {
             resultsLp.setMarginEnd(-dp(ListItem.FLAT_INSET_DP));
         }
         column.addView(results, resultsLp);
+        // A level that pages itself looks for its More row after every layout of the rows (a first page that does
+        // not fill two screens asks the next at once).
+        results.addOnLayoutChangeListener((v, l, tp, r, b, ol, ot, or, ob) -> { if (pagesItself()) scroller.post(this::nextPageIfNear); });
         if (MODE_LIBRARY.equals(mode)) {
             // The Library's tiles (phone 395), drawn in place of the rows when home answers with shelves.
             shelvesBox = new LinearLayout(this);
@@ -1655,6 +1693,42 @@ public final class BrowseActivity extends Activity {
         draw(items == null ? new JSONArray() : items, offline ? causeOf(answer, "") : null, false);
     }
 
+    /** The kind a row of this page opens as: its own, else the page's child kind. */
+    private String rowKindOf(JSONObject n) {
+        String k = MediaKind.normal(n.optString("kind", ""));
+        return k.isEmpty() ? childKind(kind, n.optString("id")) : k;
+    }
+
+    /**
+     * A browse level's rows take the shape their kinds and art call for (LevelShape): posters, covers or two columns
+     * of text, in the page's margins; plain rows (into the margins) otherwise. A change of shape draws every row again.
+     */
+    private void applyShape() {
+        if (!browseLevel() || textBook()) return;
+        List<String> kinds = new ArrayList<>(rows.size());
+        for (JSONObject r : rows) kinds.add(rowKindOf(r));
+        LevelShape.Shape next = LevelShape.of(rows, kinds);
+        if (next == shape) return;
+        shape = next;
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) results.getLayoutParams();
+        if (LevelShape.grid(shape)) {
+            results.itemWidth(LevelShape.minDp(shape), LevelShape.maxColumns(shape)).gutter(LevelShape.GAP_DP)
+                    .rowGap(shape == LevelShape.Shape.TEXT ? 0 : LevelShape.ART_ROW_GAP_DP);
+            lp.setMarginStart(0);
+            lp.setMarginEnd(0);
+        } else {
+            results.itemWidth(ROW_MIN_DP, ROW_MAX_COLUMNS).gutter(WindowClass.of(this).gutterDp()).rowGap(0);
+            lp.setMarginStart(-dp(ListItem.FLAT_INSET_DP));
+            lp.setMarginEnd(-dp(ListItem.FLAT_INSET_DP));
+        }
+        results.setLayoutParams(lp);
+        clearResults();
+        try {
+            UiTelemetry.event("Browse", "browse.level_shape", new JSONObject().put("shape", shape.name().toLowerCase(java.util.Locale.ROOT))
+                    .put("kind", kind).put("rows", rows.size()));
+        } catch (org.json.JSONException ignored) { }
+    }
+
     /**
      * The level's rows. Rows are kept by id: an answer equal to what shows changes nothing,
      * and a changed one updates only its own rows (the A–Z strip and a press in progress stay).
@@ -1692,11 +1766,11 @@ public final class BrowseActivity extends Activity {
             }
             showArmed();
         }
+        applyShape();
         if (!keyed.show(rows) && !append) return;   // the same answer: nothing is redrawn
         if (textPage()) {
             // A text level comes a page at a time: the next is asked as its More row nears the screen,
             // and a hymn number typed before its page came is looked for again.
-            scroller.post(this::nextTextPageIfNear);
             if (append && pendingHymn != null) { String typed = pendingHymn; pendingHymn = null; main.post(() -> scrollToHymn(typed)); }
         }
         rowViews.clear();
@@ -1758,6 +1832,19 @@ public final class BrowseActivity extends Activity {
         final String vk = n.optString("kind", "movie");
         final boolean still = "episode".equals(vk), watched = n.optBoolean("watched");
         boolean playing = isPlayingRow(n);
+        if (LevelShape.grid(shape)) {
+            View cell = levelCell(n, name, line, n.optString("artUrl", ""), dev.daylightstation.daylight.shellkit.CoverGlyph.of(vk), playing,
+                    watched && !"show".equals(vk) && !"season".equals(vk));
+            cell.setOnClickListener(v -> {
+                if (MediaKind.videoTap(vk) != MediaKind.Tap.OPEN) return;
+                UiTelemetry.tag(cell, "browse.open");
+                openDetail(n, vk, null);
+            });
+            attachMenu(cell, MediaKind.videoRowMenu(vk), n);
+            UiTelemetry.tag(cell, "browse.video_row");
+            cell.setContentDescription(n.optString("spoken", name) + (playing ? ", playing" : ""));
+            return cell;
+        }
         ImageView img = new ImageView(this);
         img.setScaleType(ImageView.ScaleType.CENTER_CROP);
         img.setClipToOutline(true);
@@ -2118,7 +2205,11 @@ public final class BrowseActivity extends Activity {
         // The Library has no header line (phone 395): its group headings say what it holds.
         if (MODE_LIBRARY.equals(mode)) return;
         if (hymnPage()) headerBox.addView(hymnField(), new LinearLayout.LayoutParams(-1, -2));
-        if (!detail()) return;
+        if (!detail()) {
+            // A level with nothing over its rows reserves nothing either.
+            if (headerBox.getChildCount() == 0) headerBox.setPadding(0, 0, 0, 0);
+            return;
+        }
         if (videoLeafPage()) { itemHeader(); return; }
         if (video()) { seasonHeader(); return; }
         boolean person = MediaKind.aboutPerson(kind);
@@ -4641,6 +4732,26 @@ public final class BrowseActivity extends Activity {
         String pageArtist = pageArtist();
         final String line = id.startsWith("m:") ? "" : searchText ? TextRows.line(n) : textRow ? sub : RowLine.of(pageKind, n, pageArtist, bookOf(n));
         boolean playing = isPlayingRow(n);
+        if (searchGroup == null && LevelShape.grid(shape)) {
+            String more = id.startsWith("m:") ? n.optString("title", "More") : null;
+            View cell = more != null ? moreCell(more) : levelCell(n, name, line, cover, dev.daylightstation.daylight.shellkit.CoverGlyph.of(browsable
+                    ? (MediaKind.hasBooks(pageKind) ? "book" : rowKindOf(n)) : MediaKind.spoken(pageKind) ? "book" : "track"), playing, false);
+            cell.setTag(R.id.daylight_browse_row_id, id);
+            if (playable && !browsable) attachMenu(cell, menu, n);
+            MediaKind.Tap cellTap = id.startsWith("m:") ? MediaKind.Tap.OPEN : MediaKind.rowTap(pageKind, browsable, playable);
+            cell.setOnClickListener(v -> {
+                if (id.startsWith("m:")) { loadMore(n); return; }
+                if (cellTap == MediaKind.Tap.OPEN) {
+                    UiTelemetry.tag(cell, "browse.open");
+                    openDetail(n, rowKindOf(n), null);
+                } else if (cellTap == MediaKind.Tap.PLAY_FROM_HERE) {
+                    play(id, false, name, sub, cover, null, -1, MediaKind.spoken(kind) || MediaKind.spoken(rowKind), n.optString("textKind", ""));
+                }
+            });
+            UiTelemetry.tag(cell, browsable ? "browse.row" : "browse.track");
+            cell.setContentDescription(more != null ? more : name + (line.isEmpty() ? "" : ", " + line) + (playing ? ", playing" : ""));
+            return cell;
+        }
         ImageView img = new ImageView(this);
         img.setScaleType(ImageView.ScaleType.CENTER_CROP);
         img.setClipToOutline(true);
@@ -4742,6 +4853,84 @@ public final class BrowseActivity extends Activity {
         return row;
     }
 
+    /**
+     * A browse level's row as a grid cell (LevelShape). Posters and covers: the art (2:3 or square, rounded,
+     * centre-cropped; the kind's glyph until it loads), the title in up to two lines and the row's line under it,
+     * a watched film's check as a small badge on the poster's corner. Text: the title on one line and the line
+     * under it when there is one, no cover. The row's tap, menu, TalkBack words and tags are the caller's.
+     */
+    private View levelCell(JSONObject n, String name, String line, String cover, dev.daylightstation.daylight.shellkit.CoverGlyph.Kind glyph,
+                           boolean playing, boolean watched) {
+        LinearLayout cell = new LinearLayout(this);
+        cell.setOrientation(LinearLayout.VERTICAL);
+        cell.setTag(R.id.daylight_browse_row_id, n.optString("id"));
+        final float corner = t.radius(Radius.SMALL);
+        if (shape == LevelShape.Shape.TEXT) {
+            cell.setGravity(Gravity.CENTER_VERTICAL);
+            cell.setMinimumHeight(dp(LevelShape.TEXT_MIN_HEIGHT_DP));
+            cell.setPadding(0, dp(Space.XS), 0, dp(Space.XS));
+            TextView title = t.text(this, name, Type.BODY, t.ink, playing);
+            title.setSingleLine(true);
+            title.setEllipsize(TextUtils.TruncateAt.END);
+            cell.addView(title);
+            if (!line.isEmpty()) {
+                TextView under = t.text(this, line, Type.CAPTION, t.inkMuted, false);
+                under.setSingleLine(true);
+                under.setEllipsize(TextUtils.TruncateAt.END);
+                cell.addView(under);
+            }
+            cell.setBackground(t.pressable(null));
+        } else {
+            LibraryViews.Ratio frame = new LibraryViews.Ratio(this, LevelShape.artRatio(shape));
+            frame.setClipToOutline(true);
+            frame.setOutlineProvider(new android.view.ViewOutlineProvider() {
+                @Override public void getOutline(View v, android.graphics.Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), corner); }
+            });
+            ImageView img = new ImageView(this);
+            img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            dev.daylightstation.daylight.shellkit.CoverGlyph.behind(img, t, glyph, dp(LevelShape.ART_MIN_DP), corner);
+            frame.addView(img, new android.widget.FrameLayout.LayoutParams(-1, -1));
+            loadCover(img, cover, 360);
+            if (watched) {
+                ImageView check = new ImageView(this);
+                check.setImageResource(dev.daylightstation.daylight.shellkit.R.drawable.daylight_ic_check);
+                check.setImageTintList(ColorStateList.valueOf(t.onPrimary));
+                check.setBackground(DaylightTheme.round(t.primary, dp(11)));
+                check.setPadding(dp(3), dp(3), dp(3), dp(3));
+                android.widget.FrameLayout.LayoutParams at = new android.widget.FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP | Gravity.END);
+                at.setMargins(0, dp(4), dp(4), 0);
+                frame.addView(check, at);
+            }
+            cell.addView(frame, new LinearLayout.LayoutParams(-1, -2));
+            TextView title = t.text(this, name, Type.LABEL, t.ink, playing);
+            title.setMaxLines(2);
+            title.setEllipsize(TextUtils.TruncateAt.END);
+            title.setPadding(0, dp(LibraryTiles.TEXT_GAP_DP), 0, 0);
+            cell.addView(title);
+            if (!line.isEmpty()) {
+                TextView under = t.text(this, line, Type.CAPTION, t.inkMuted, false);
+                under.setSingleLine(true);
+                under.setEllipsize(TextUtils.TruncateAt.END);
+                cell.addView(under);
+            }
+            // The ripple and the long-press tint keep to the art's rounded shape.
+            cell.setForeground(t.pressable(DaylightTheme.round(0x00000000, corner)));
+        }
+        for (int i = 0; i < cell.getChildCount(); i++) cell.getChildAt(i).setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        cell.setLayoutParams(new AdaptiveGrid.LayoutParams(false));
+        return cell;
+    }
+
+    /** A grid level's More row: the words across the whole width, a touch target tall. */
+    private View moreCell(String words) {
+        TextView more = t.text(this, words, Type.LABEL, t.ink, true);
+        more.setGravity(Gravity.CENTER);
+        more.setMinHeight(dp(48));
+        more.setBackground(t.pressable(DaylightTheme.round(0x00000000, t.radius(Radius.SMALL))));
+        more.setLayoutParams(new AdaptiveGrid.LayoutParams(true));
+        return more;
+    }
+
     // ── the text library (readalong spec 8.2) ───────────────────────────────
 
     /** The page kind a count line is said in: a text page counts its chapters, talks, poems or hymns. */
@@ -4755,15 +4944,20 @@ public final class BrowseActivity extends Activity {
         return kind;
     }
 
-    /** A text level's next page once its More row is within a screen of being shown (spec 8.2: a level of 176 chapters is one grid). */
-    private void nextTextPageIfNear() {
-        if (isFinishing() || !textPage() || rows.isEmpty()) return;
+    /** A level that asks its next page as its More row nears the screen: a text level, and a browse level drawn as a grid. */
+    private boolean pagesItself() { return textPage() || (browseLevel() && LevelShape.grid(shape)); }
+
+    /** The next page once the More row is within two screens of being shown (spec 8.2: a level of 176 chapters is one grid). */
+    private void nextPageIfNear() {
+        if (isFinishing() || !pagesItself() || rows.isEmpty()) return;
         JSONObject last = rows.get(rows.size() - 1);
         String id = last.optString("id");
         if (!id.startsWith("m:")) return;
         for (int c = results.getChildCount() - 1; c >= 0; c--) {
             View v = results.getChildAt(c);
             if (!id.equals(v.getTag(R.id.daylight_browse_row_id))) continue;
+            // Not laid out yet: the grid's next layout asks again (a row at 0 would read as on screen).
+            if (v.getHeight() == 0) return;
             int top = results.getTop() + v.getTop();
             if (top < scroller.getScrollY() + 2 * scroller.getHeight()) loadMore(last);
             return;

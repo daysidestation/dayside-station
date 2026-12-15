@@ -346,6 +346,10 @@ final class BrowseTree {
             String artist = Json.first(Json.str(item, "artist"), Json.str(item, "grandparentTitle"));
             if (!artist.isEmpty()) f.put("artist", artist);
             if (ownArt(item)) f.put("ownArt", true);
+            // Home's word for the picture's shape (tall, square, landscape): the phone's grid draws posters for tall art.
+            JSONObject pic = item.optJSONObject("art");
+            String shape = pic == null ? "" : Json.str(pic, "shape");
+            if (!shape.isEmpty()) f.put("artShape", shape);
             return f.length() == 0 ? null : f;
         } catch (JSONException impossible) {
             return null;
