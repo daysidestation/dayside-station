@@ -161,7 +161,8 @@ export function createAgendaRuntime({
   const markLaunched = new MarkOccurrenceLaunched({occurrences, clock, logger, serialization});
   // Until the launch context publishes ItemLaunched (Phase 9), the ledger reports each ready launch.
   const launchStore=new YamlAgendaLaunchLedger({pathForHousehold, logger, onReady: (input) => markLaunched.execute(input)});
-  const codec=new AgendaLaunchRefCodec();
+  // A ref names only actions some registered item type launches.
+  const codec=new AgendaLaunchRefCodec(typeof consumerRegistry.actions === 'function' ? {actions: () => consumerRegistry.actions()} : {});
   const authorized=viewer=>Boolean(viewer?.participant_id && viewer.householdId===householdId);
   const catalog = new ConsumerRegistryItemTypes({registry: consumerRegistry});
   const authorizeHost = async ({householdId: id, viewer}) => id === householdId && authorized(viewer);

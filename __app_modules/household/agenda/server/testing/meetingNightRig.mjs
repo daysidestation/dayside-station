@@ -31,6 +31,12 @@ import { AgendaContentId, OccurrenceId } from '../domain/ids.mjs';
 import { YamlOccurrenceRepository } from '../adapters/yaml/YamlOccurrenceRepository.mjs';
 import { MarkOccurrenceLaunched } from '../application/usecases/MarkOccurrenceLaunched.mjs';
 import { SeriesSerialization } from '../application/SeriesSerialization.mjs';
+import { YamlProgramStore } from '../adapters/YamlProgramStore.mjs';
+import { AgendaWriteLanes } from '../adapters/AgendaWriteLanes.mjs';
+import { YamlSeriesRepository } from '../adapters/yaml/YamlSeriesRepository.mjs';
+import { OccurrenceWriter } from '../application/OccurrenceWriter.mjs';
+import { SeriesColumns } from '../application/usecases/SeriesColumns.mjs';
+import { SyncSeriesFromProgram } from '../application/usecases/SyncSeriesFromProgram.mjs';
 
 const HOUSEHOLD = 'home';
 const SERIES = 'series-a';
@@ -87,6 +93,28 @@ function fakeConsumer() {
   return { consumer, state };
 }
 
+/** The same meeting as a program (Phase 8 cutover: the series files are written from it). */
+function programOf({ date, participants, anonymous = [], items, occurrences }) {
+  const rows = {};
+  for (const item of items) {
+    rows[item.uid] = {
+      title: item.title, item: { input: item.input, action: item.action }, rule: { kind: 'repeat' }, span: { from: date, until: null },
+      ...(item.binding === null ? {} : { setup: {
+        schema: 'agenda-activity-setup/v1', action: 'open',
+        participants: item.binding?.participants ?? { mode: 'plan' }, consumer: item.binding?.consumer ?? { ...CONSUMER }, settings: {},
+      } }),
+    };
+  }
+  return {
+    schema: 'agenda-program/v1', household_id: HOUSEHOLD, series_id: SERIES, revision: 1,
+    people: participants.map((ref, index) => ({ id: entryIdOf(index), person: { kind: ref.slice(0, ref.indexOf(':')), id: ref.slice(ref.indexOf(':') + 1) } }))
+      .concat(anonymous.map((slot) => ({ id: slot, name: displayName(`slot:${slot}`) }))),
+    sections: [{ uid: 'section-a', rows: items.map((item) => item.uid) }],
+    rows,
+    occurrences,
+  };
+}
+
 function writtenList({ date, participants, anonymous = [], items }) {
   const list = { sections: [{ uid: 'section-a', items: items.map(({ binding, ...item }) => item) }] };
   const settings = {};
@@ -127,6 +155,7 @@ export async function createMeetingNightRig({
   anonymous = [],
   known = participants,
   plainTarget = false,
+  fromSeries = false,
 } = {}) {
   const occurrence = OccurrenceId.of(SERIES, date);
   const dir = await createTempDir(path.join(tmpdir(), 'agenda-meeting-night-'));
@@ -137,8 +166,34 @@ export async function createMeetingNightRig({
     status: 'active', calendar: { frequency: 'weekly', timezone: 'UTC', meeting_day: WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()], rollover: '03:00' },
   };
   writeFile(path.join(folder, 'series.yml'), yaml.dump(series));
-  writeFile(path.join(folder, 'plans', `${occurrence.legacyPlanId()}.yml`), yaml.dump(writtenList({ date, participants, anonymous, items })));
   const clock = () => new Date(now);
+  // `fromSeries`: the household is cut over (Phase 8): the program is synced into the series
+  // files and the written list is written from them, as the job does.
+  let writeFromSeries = null;
+  if (fromSeries) {
+    writeFile(path.join(dir, 'agendas', 'config.yml'), 'enabled: true\nmaterializer: series\n');
+    const store = new YamlProgramStore({ pathForHousehold: () => dir, lanes: new AgendaWriteLanes() });
+    await store.writeProgram({ householdId: HOUSEHOLD, seriesId: SERIES, document: programOf({ date, participants, anonymous, items, occurrences }) });
+    const seriesModel = new YamlSeriesRepository({ pathForHousehold: () => dir });
+    const dates = new YamlOccurrenceRepository({ pathForHousehold: () => dir });
+    const sync = new SyncSeriesFromProgram({ store, series: seriesModel, occurrences: dates, logger });
+    const seriesColumns = new SeriesColumns({ series: seriesModel, occurrences: dates, materializer: () => 'series', logger });
+    const writer = new OccurrenceWriter({
+      store, directory: fakeDirectory(known), sequenceSource: { sequence: async () => ({ ids: [], title: 'None' }) }, clock, logger, seriesColumns,
+    });
+    await sync.execute({ householdId: HOUSEHOLD, seriesId: SERIES });
+    writeFromSeries = async (...commands) => {
+      if (commands.length) {
+        const found = await dates.get({ householdId: HOUSEHOLD, occurrenceId: occurrence });
+        for (const command of commands) found.apply(command);
+        await dates.save({ householdId: HOUSEHOLD, occurrence: found, expectedVersion: found.version });
+      }
+      await writer.writeOpen({ householdId: HOUSEHOLD, seriesId: SERIES, now: clock() });
+    };
+    await writeFromSeries();
+  } else {
+    writeFile(path.join(folder, 'plans', `${occurrence.legacyPlanId()}.yml`), yaml.dump(writtenList({ date, participants, anonymous, items })));
+  }
   const currentMeeting = async () => ({ series, current: currentOccurrence({ now: clock(), calendar: series.calendar, occurrences }), skipped: null });
 
   const pathForHousehold = () => dir;
@@ -190,6 +245,8 @@ export async function createMeetingNightRig({
 
   return {
     dir, repository, ledger, provider, projector, service, codec, launchSource, consumerState: state, occurrenceRepository, content,
+    /** `fromSeries` only: apply date commands to the date file, then rewrite the list from the series files. */
+    seriesChange: (...commands) => writeFromSeries(...commands),
     /** Every occurrence a ready launch has marked so far, settled. */
     launchesMarked: () => Promise.all(marking),
     seriesId: SERIES,

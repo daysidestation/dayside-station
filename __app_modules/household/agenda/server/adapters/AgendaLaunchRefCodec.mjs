@@ -43,9 +43,14 @@ function unpack(ref) {
 }
 
 class AgendaLaunchRefCodec {
+  /** `actions`: the actions the registered item types launch (the consumer registry's); all four by default. */
+  constructor({ actions = () => ACTIONS } = {}) {
+    this.actions = actions;
+  }
+
   encode(tuple) {
     const { householdId, occurrenceId, itemId, action, ...rest } = tuple ?? {};
-    if (Object.keys(rest).length || ![householdId, itemId].every(safe) || !ACTIONS.includes(action)) return invalid();
+    if (Object.keys(rest).length || ![householdId, itemId].every(safe) || !this.actions().includes(action)) return invalid();
     return pack([V2, householdId, occurrenceOf(occurrenceId), itemId, action]);
   }
 
@@ -66,7 +71,7 @@ class AgendaLaunchRefCodec {
   #decodeV1(ref, values) {
     const [, householdId, planId, itemUid, revision, action, targetDigest] = values;
     const wellFormed = [householdId, planId, itemUid].every(safe) && Number.isSafeInteger(revision) && revision >= 0
-      && ACTIONS.includes(action) && typeof targetDigest === "string" && /^[a-f0-9]{64}$/.test(targetDigest);
+      && this.actions().includes(action) && typeof targetDigest === "string" && /^[a-f0-9]{64}$/.test(targetDigest);
     if (!wellFormed || pack(values) !== ref) return invalid();
     return { householdId, occurrenceId: occurrenceOf(planId), itemId: itemUid, action };
   }

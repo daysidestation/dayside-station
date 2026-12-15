@@ -52,3 +52,12 @@ it('bounds the largest valid tuple and rejects oversized or noncanonical provide
  const spaced=`agl_${Buffer.from(JSON.stringify(['agenda-launch-ref/v2','home','series-a/2030-01-06','item','open'],null,1)).toString('base64url')}`;
  for(const bad of ['agl_'+ 'A'.repeat(2045),ref+'A',spaced])expect(()=>codec.decode(bad)).toThrow(expect.objectContaining({code:'invalid_participant_launch_ref'}));
 });
+
+it('takes its actions from the item types registered: an action none launches is no ref',()=>{
+  const codec=new AgendaLaunchRefCodec({actions:()=>['open']});
+  const ref=codec.encode({householdId:'home',occurrenceId:'series-a/2030-01-06',itemId:'item-a',action:'open'});
+  expect(codec.decode(ref).action).toBe('open');
+  expect(()=>codec.encode({householdId:'home',occurrenceId:'series-a/2030-01-06',itemId:'item-a',action:'play'})).toThrow(expect.objectContaining({code:'invalid_participant_launch_ref'}));
+  const played=new AgendaLaunchRefCodec().encode({householdId:'home',occurrenceId:'series-a/2030-01-06',itemId:'item-a',action:'play'});
+  expect(()=>codec.decode(played)).toThrow(expect.objectContaining({code:'invalid_participant_launch_ref'}));
+});
