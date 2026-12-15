@@ -75,7 +75,7 @@ describe("a child's page on the tablet", () => {
     expect(screen.getByText('Kid C wants to play chess')).toBeTruthy();
     await act(async () => { fireEvent.click(join); });
     const posted = calls.find(([url]) => url.endsWith('/live/live-1/join'));
-    expect(JSON.parse(posted[1].body)).toEqual({ player: { id: 'kid-a', name: 'Kid A' }, deviceId: null });
+    expect(JSON.parse(posted[1].body)).toEqual({ player: { id: 'kid-a', name: 'Kid A' }, deviceId: 'tablet' });
   });
 
   it('keeps Join closed until school is done', async () => {

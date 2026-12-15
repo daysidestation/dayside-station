@@ -148,4 +148,22 @@ describe('the tablet side of a live chess game', () => {
       vi.useRealTimers();
     }
   });
+
+  it("starts this child's idle clock when their turn arrives, however long the partner took", () => {
+    vi.useFakeTimers();
+    try {
+      const act = vi.fn(async () => ({ error: null }));
+      const theirs = playing({ fen: AFTER_E4, turn: 'b' });
+      const view = render(<ChessPartner playerId="kid-b" live={liveWith([theirs], act)} />);
+      vi.advanceTimersByTime(PARTNER_IDLE_MS + 60_000); // a long turn at the piano, untouched here
+      const mine = playing({ fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2', turn: 'w', revision: 4,
+        moves: [{ ply: 0, by: 'kid-b', color: 'w', from: 'e2', to: 'e4', san: 'e4' }, { ply: 1, by: 'kid-a', color: 'b', from: 'e7', to: 'e5', san: 'e5' }] });
+      view.rerender(<ChessPartner playerId="kid-b" live={liveWith([mine], act)} />);
+      const before = act.mock.calls.filter(([what]) => what === 'presence').length;
+      vi.advanceTimersByTime(60_000);
+      expect(act.mock.calls.filter(([what]) => what === 'presence').length).toBeGreaterThan(before + 3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

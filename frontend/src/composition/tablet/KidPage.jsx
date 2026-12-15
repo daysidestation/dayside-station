@@ -90,10 +90,16 @@ function writePutAway(set) {
   catch { /* a page that cannot store shows the result again; nothing else */ }
 }
 
-/** Which device this page runs on, when its address says (`?device=`); null otherwise. */
+/**
+ * Which device this page runs on: its address's `?device=` when it has one,
+ * else the tablet, whose composition this page is (the native home opens
+ * `/tablet/kid/<id>` with no query). The server meters a guest's game time
+ * against it.
+ */
+const TABLET_DEVICE = 'tablet';
 const deviceFromAddress = () => {
-  try { return new URLSearchParams(globalThis.location?.search ?? '').get('device') || null; }
-  catch { return null; }
+  try { return new URLSearchParams(globalThis.location?.search ?? '').get('device') || TABLET_DEVICE; }
+  catch { return TABLET_DEVICE; }
 };
 
 /**

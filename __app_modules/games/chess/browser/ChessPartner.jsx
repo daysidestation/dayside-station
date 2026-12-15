@@ -85,6 +85,11 @@ export default function ChessPartner({
       window.removeEventListener('keydown', seen, true);
     };
   }, []);
+  // A move arriving starts this child's clock afresh: idle is measured from the
+  // later of their last touch and the moment the turn became theirs, so a long
+  // turn at the piano never makes them "away" the instant their move comes.
+  const plies = game?.moves?.length ?? 0;
+  useEffect(() => { lastInputRef.current = Date.now(); }, [game?.id, plies]);
   const gameRef = useRef(game);
   gameRef.current = game;
   const present = useCallback(() => (
