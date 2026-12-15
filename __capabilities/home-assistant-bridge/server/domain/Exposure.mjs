@@ -5,8 +5,12 @@
  * value, name, inbound, outbound}]}`) and derives the stable unique ids HA
  * keys its entities on. Absent config exposes nothing.
  *
+ * NFC values are canonicalized the way device-dispatch keys tags (separators
+ * dropped, lowercase), so `04:A1` and `04a1` are one entity.
+ *
  * @module home-assistant-bridge/domain/Exposure
  */
+import { canonicalizeNfcUid } from '../../../device-dispatch/server/domain/nfcUid.mjs';
 
 const SEP = '__';
 
@@ -34,6 +38,12 @@ function entries(list, field) {
   });
   return list;
 }
+function triggerValue(type, value, field) {
+  if (type !== 'nfc') return value.toLowerCase();
+  const uid = canonicalizeNfcUid(value);
+  if (!uid) throw invalid(`${field} is not an nfc uid`, field);
+  return uid;
+}
 export function uniqueIdFor(kind, parts) { return [kind, ...parts].join(SEP); }
 
 function dedupe(items) {
@@ -50,7 +60,7 @@ export function normalizeExposure(raw) {
   const triggers = entries(raw?.triggers, 'triggers').map((t, i) => {
     const location = idPart(t.location, `triggers[${i}].location`);
     const type = idPart(t.type, `triggers[${i}].type`);
-    const value = idPart(t.value, `triggers[${i}].value`).toLowerCase();
+    const value = triggerValue(type, idPart(t.value, `triggers[${i}].value`), `triggers[${i}].value`);
     return {
       location, type, value, name: text(t.name, `triggers[${i}].name`),
       inbound: t.inbound === true, outbound: t.outbound === true,

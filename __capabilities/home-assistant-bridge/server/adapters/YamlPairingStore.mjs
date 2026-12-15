@@ -5,7 +5,7 @@
  *
  * A pairing code is 8 characters, valid 10 minutes and single use; redeeming
  * it returns a bearer token. Only SHA-256 hashes of codes and tokens reach
- * disk, in a file created owner-only (0600). Every call reads `<base>.yml`
+ * disk, in a file kept owner-only (0600) after every write. Every call reads `<base>.yml`
  * again (the exact file it writes, never a `.yaml` sibling) and writes with
  * `saveYamlToPathAtomic`, keeping top-level keys it does not know, following
  * YamlDeviceKeyStore. A document that is not a mapping throws rather than
@@ -17,7 +17,7 @@
  * @module home-assistant-bridge/adapters/YamlPairingStore
  */
 import crypto from 'node:crypto';
-import { loadYaml, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
+import { loadYaml, saveYamlToPathAtomic, getStats, changeModeAsync } from '#system/utils/FileIO.mjs';
 
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const CODE_LENGTH = 8;
@@ -51,14 +51,19 @@ export class YamlPairingStore {
     };
   }
 
-  #write(document) { saveYamlToPathAtomic(this.#file(), document, { newFileMode: FILE_MODE, preserveMode: true }); }
+  /** Owner-only after every write, so a file someone created wider is tightened. */
+  async #write(document) {
+    const file = this.#file();
+    saveYamlToPathAtomic(file, document, { newFileMode: FILE_MODE, preserveMode: true });
+    if (((getStats(file)?.mode ?? 0) & 0o777) !== FILE_MODE) await changeModeAsync(file, FILE_MODE);
+  }
 
   async createCode({ now }) {
     const code = Array.from({ length: CODE_LENGTH }, () => ALPHABET[crypto.randomInt(ALPHABET.length)]).join('');
     const data = this.#read();
     for (const [h, entry] of Object.entries(data.codes)) if (!(entry?.expiresAt > now)) delete data.codes[h];
     data.codes[hash(code)] = { expiresAt: now + CODE_TTL_MS };
-    this.#write(data);
+    await this.#write(data);
     return { code, expiresAt: now + CODE_TTL_MS };
   }
 
@@ -71,7 +76,7 @@ export class YamlPairingStore {
     const token = crypto.randomBytes(32).toString('base64url');
     const pairingId = crypto.randomUUID();
     data.pairings[pairingId] = { tokenHash: hash(token), label: String(label || 'Home Assistant').slice(0, 80), createdAt: now, lastSeenAt: null };
-    this.#write(data);
+    await this.#write(data);
     return { pairingId, token };
   }
 
@@ -91,7 +96,7 @@ export class YamlPairingStore {
     const data = this.#read();
     if (!isMapping(data.pairings[pairingId])) return;
     data.pairings[pairingId].lastSeenAt = now;
-    this.#write(data);
+    await this.#write(data);
   }
 
   async list() {
@@ -103,7 +108,7 @@ export class YamlPairingStore {
     const data = this.#read();
     if (!Object.hasOwn(data.pairings, pairingId)) return false;
     delete data.pairings[pairingId];
-    this.#write(data);
+    await this.#write(data);
     return true;
   }
 }

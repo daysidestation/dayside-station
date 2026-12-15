@@ -31,6 +31,21 @@ describe('normalizeExposure', () => {
   ])('rejects malformed config as a 400 validation error when %s', (_label, raw, field) => {
     expect(rejection(() => normalizeExposure(raw))).toMatchObject({ name: 'ValidationError', code: 'INVALID_EXPOSURE', status: 400, field });
   });
+  it('canonicalizes an nfc uid, so one tag spelled two ways is one entity', () => {
+    const { triggers } = normalizeExposure({ triggers: [
+      { location: 'livingroom', type: 'nfc', value: '04:A1', name: 'Tag' },
+      { location: 'livingroom', type: 'nfc', value: '04a1', name: 'Same tag' },
+      { location: 'livingroom', type: 'barcode', value: 'AB-12', name: 'Code' },
+    ] });
+    expect(triggers.map(t => [t.value, t.uniqueId])).toEqual([
+      ['04a1', 'trigger__livingroom__nfc__04a1'],
+      ['ab-12', 'trigger__livingroom__barcode__ab-12'],
+    ]);
+  });
+  it('refuses an nfc uid that is only separators', () => {
+    expect(() => normalizeExposure({ triggers: [{ location: 'livingroom', type: 'nfc', value: ':-:', name: 'T' }] }))
+      .toThrow(expect.objectContaining({ code: 'INVALID_EXPOSURE', field: 'triggers[0].value' }));
+  });
   it('names the field on a missing value', () => {
     expect(rejection(() => normalizeExposure({ gates: [{ id: 'g.one', name: 'One' }] }))).toMatchObject({ name: 'ValidationError', field: 'gates[0].subject.kind' });
   });

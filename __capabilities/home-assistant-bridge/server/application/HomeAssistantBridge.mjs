@@ -19,24 +19,33 @@
 import { gateEntityState } from '../domain/entities.mjs';
 import { TriggerEvent } from '../../../device-dispatch/server/domain/TriggerEvent.mjs';
 import { canonicalizeNfcUid } from '../../../device-dispatch/server/domain/nfcUid.mjs';
+import { voiceKeyword } from '../../../device-dispatch/server/domain/services/VoiceResolver.mjs';
+import { MissingResourceError, AuthorizationError, SemanticApplicationError } from '#apps/common/errors/SemanticErrors.mjs';
 
 export const TRANSPORT = 'home-assistant';
 const RATE_LIMIT_MS = 2_000;
 const REFRESH_GATES = Object.freeze({ type: 'refresh', scope: 'gates' });
 
-const failure = (name, code, status, message, extra = {}) => Object.assign(new Error(message), { name, code, status, ...extra });
+const NO_LOGGER = Object.freeze({});
+
+/** A press within the per-trigger window. Transport-neutral; the router answers 429. */
+export class TriggerRateLimitedError extends SemanticApplicationError {
+  constructor(retryAfterMs) {
+    super('Trigger was pressed less than 2 s ago', { code: 'TRIGGER_RATE_LIMITED' });
+    this.name = 'RateLimitError';
+    this.retryAfterMs = retryAfterMs;
+  }
+}
 const sameSubject = (a, b) => a?.kind === b?.kind && a?.id === b?.id;
 
 /**
  * A trigger value in the form device-dispatch broadcasts it: NFC uids lose
- * their separators, everything else folds case (TriggerDispatchService does
- * the same). Voice values are also folded to keywords there ("Play Jazz" →
- * play_jazz); `voiceKeyword` is not a public device-dispatch entry, so a voice
- * trigger matches only when it is exposed in keyword form, which is how the
- * voice registry names it anyway.
+ * their separators, voice values become keywords ("Play Jazz" → play_jazz),
+ * everything else folds case. Mirrors the top of TriggerDispatchService.
  */
 function dispatchValue(type, value) {
   if (type === 'nfc') return canonicalizeNfcUid(value);
+  if (type === 'voice') return voiceKeyword(value);
   return String(value ?? '').toLowerCase();
 }
 
@@ -59,7 +68,7 @@ function parseTriggerTopic(topic) {
 }
 
 export class HomeAssistantBridge {
-  #exposure; #gates; #triggers; #now;
+  #exposure; #gates; #triggers; #now; #logger;
   #lastPress = new Map();
 
   /**
@@ -68,8 +77,9 @@ export class HomeAssistantBridge {
    * @param {{getCurrentGates(hid): Promise<object>}} deps.gates - state-gates query
    * @param {{handleEvent(event, options?): Promise<object>}} deps.triggers - device-dispatch
    * @param {() => number} deps.now - epoch ms
+   * @param {{error?: Function}} [deps.logger]
    */
-  constructor({ exposure, gates, triggers, now }) {
+  constructor({ exposure, gates, triggers, now, logger }) {
     if (typeof exposure?.load !== 'function') throw new TypeError('HomeAssistantBridge requires exposure.load');
     if (typeof gates?.getCurrentGates !== 'function') throw new TypeError('HomeAssistantBridge requires gates.getCurrentGates');
     if (typeof triggers?.handleEvent !== 'function') throw new TypeError('HomeAssistantBridge requires triggers.handleEvent');
@@ -78,6 +88,7 @@ export class HomeAssistantBridge {
     this.#gates = gates;
     this.#triggers = triggers;
     this.#now = now;
+    this.#logger = logger ?? NO_LOGGER;
   }
 
   async manifest(hid) {
@@ -106,23 +117,39 @@ export class HomeAssistantBridge {
     return { revision: currentRevision, entities };
   }
 
+  /**
+   * Checks the press, then starts the dispatch without waiting for it: a
+   * wake-and-load can take 25 s, and HA's button call should not. The outcome
+   * reaches HA as the trigger's own event; a failure is logged here.
+   *
+   * @throws {MissingResourceError} TRIGGER_NOT_EXPOSED
+   * @throws {AuthorizationError} TRIGGER_NOT_INBOUND
+   * @throws {TriggerRateLimitedError} TRIGGER_RATE_LIMITED, with retryAfterMs
+   * @returns {Promise<{accepted: true}>}
+   */
   async fireTrigger(hid, uniqueId) {
     const exposure = await this.#exposure.load(hid);
     const t = exposure.triggers.find(item => item.uniqueId === uniqueId);
-    if (!t) throw failure('NotFoundError', 'TRIGGER_NOT_EXPOSED', 404, 'Trigger is not exposed to Home Assistant');
-    if (!t.inbound) throw failure('ForbiddenError', 'TRIGGER_NOT_INBOUND', 403, 'Trigger does not accept presses from Home Assistant');
+    if (!t) throw new MissingResourceError('Trigger is not exposed to Home Assistant', { code: 'TRIGGER_NOT_EXPOSED' });
+    if (!t.inbound) throw new AuthorizationError('Trigger does not accept presses from Home Assistant', { code: 'TRIGGER_NOT_INBOUND' });
 
     const now = this.#now();
     for (const [key, at] of this.#lastPress) if (now - at >= RATE_LIMIT_MS) this.#lastPress.delete(key);
     const key = `${hid}\u0000${uniqueId}`;
     const last = this.#lastPress.get(key);
-    if (last !== undefined && now - last < RATE_LIMIT_MS) {
-      throw failure('RateLimitError', 'TRIGGER_RATE_LIMITED', 429, 'Trigger was pressed less than 2 s ago', { retryAfterMs: RATE_LIMIT_MS - (now - last) });
-    }
+    if (last !== undefined && now - last < RATE_LIMIT_MS) throw new TriggerRateLimitedError(RATE_LIMIT_MS - (now - last));
     this.#lastPress.set(key, now);
 
     const event = TriggerEvent.create({ source: t.type, location: t.location, value: t.value, meta: { transport: TRANSPORT } });
-    return this.#triggers.handleEvent(event, {});
+    const failed = error => this.#logger.error?.('home-assistant-bridge.trigger.failed', {
+      householdId: hid, uniqueId, location: t.location, type: t.type, error: error?.message ?? String(error),
+    });
+    try {
+      Promise.resolve(this.#triggers.handleEvent(event, {})).catch(failed);
+    } catch (error) {
+      failed(error);
+    }
+    return { accepted: true };
   }
 
   async translateGateEvent(hid, envelope) {

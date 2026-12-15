@@ -15,15 +15,14 @@
  * resumes from (so a replay cut short is asked for again).
  *
  * A `: ping` comment every 25 s keeps proxies from closing an idle stream; the
- * timer runs only while a client is attached and never holds the process open.
+ * timer (from the injected scheduler's `every`) runs only while a client is
+ * attached.
  * A client whose unsent buffer passes 1 MB, or whose write throws, is dropped.
  *
  * In memory, one per process.
  *
  * @module home-assistant-bridge/application/StreamHub
  */
-import crypto from 'node:crypto';
-
 const HEADERS = Object.freeze({
   'Content-Type': 'text/event-stream',
   'Cache-Control': 'no-cache',
@@ -46,12 +45,20 @@ export class StreamHub {
   #epoch;
   #households = new Map();
   #clients = new Set();
-  #timer = null;
+  #scheduler;
+  #cancelPing = null;
   #bufferSize;
   #pingMs;
 
-  constructor({ epoch, bufferSize = 200, pingMs = 25_000 } = {}) {
-    this.#epoch = epoch ?? `${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}`;
+  /**
+   * @param {object} deps
+   * @param {{every(ms: number, task: Function): Function}} deps.scheduler - IApplicationScheduler
+   * @param {string} [deps.epoch] - fixed for this hub; a fresh random one by default
+   */
+  constructor({ scheduler, epoch, bufferSize = 200, pingMs = 25_000 } = {}) {
+    if (typeof scheduler?.every !== 'function') throw new TypeError('StreamHub requires scheduler.every');
+    this.#scheduler = scheduler;
+    this.#epoch = epoch ?? Math.random().toString(36).slice(2, 10);
     this.#bufferSize = bufferSize;
     this.#pingMs = pingMs;
   }
@@ -152,16 +159,15 @@ export class StreamHub {
   }
 
   #startPing() {
-    if (this.#timer || !this.#clients.size) return;
-    this.#timer = setInterval(() => {
+    if (this.#cancelPing || !this.#clients.size) return;
+    this.#cancelPing = this.#scheduler.every(this.#pingMs, () => {
       for (const client of [...this.#clients]) this.#write(client, ': ping\n\n');
-    }, this.#pingMs);
-    this.#timer.unref?.();
+    });
   }
 
   #stopPing() {
-    if (this.#timer) clearInterval(this.#timer);
-    this.#timer = null;
+    this.#cancelPing?.();
+    this.#cancelPing = null;
   }
 }
 export default StreamHub;

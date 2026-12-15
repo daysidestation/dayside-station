@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { HomeAssistantBridge } from './HomeAssistantBridge.mjs';
 import { normalizeExposure } from '../domain/Exposure.mjs';
 import { TriggerEvent } from '../../../device-dispatch/server/domain/TriggerEvent.mjs';
+import { MissingResourceError, AuthorizationError, SemanticApplicationError } from '#apps/common/errors/SemanticErrors.mjs';
 
 const learner = { kind: 'learner', id: 'user_4' };
 const RAW = {
@@ -13,6 +14,7 @@ const RAW = {
     { location: 'livingroom', type: 'nfc', value: '04:A1', name: 'Story card', inbound: true, outbound: true },
     { location: 'livingroom', type: 'barcode', value: 'XYZ', name: 'Scan only', inbound: false, outbound: true },
     { location: 'home', type: 'state', value: 'bedtime', name: 'Bedtime', inbound: true, outbound: false },
+    { location: 'kitchen', type: 'voice', value: 'play_jazz', name: 'Jazz', inbound: false, outbound: true },
   ],
 };
 const evaluation = (gateId, state, subject = learner) => ({
@@ -20,9 +22,9 @@ const evaluation = (gateId, state, subject = learner) => ({
   state, reasons: [], validUntil: 86_400_000, householdRevision: 9,
 });
 
-function make({ raw = RAW, items, now } = {}) {
+function make({ raw = RAW, items, now, handleEvent: fire, logger } = {}) {
   const clock = { t: 1_000 };
-  const handleEvent = vi.fn(async event => ({ ok: true, location: event.location, value: event.value }));
+  const handleEvent = vi.fn(fire ?? (async event => ({ ok: true, location: event.location, value: event.value })));
   const bridge = new HomeAssistantBridge({
     exposure: { load: async () => normalizeExposure(raw) },
     gates: {
@@ -34,10 +36,11 @@ function make({ raw = RAW, items, now } = {}) {
     },
     triggers: { handleEvent },
     now: now ?? (() => clock.t),
+    logger,
   });
   return { bridge, handleEvent, clock };
 }
-const NFC_ID = 'trigger__livingroom__nfc__04:a1';
+const NFC_ID = 'trigger__livingroom__nfc__04a1';
 
 describe('HomeAssistantBridge.manifest', () => {
   it('lists only exposed items and skips a gate missing from the policy', async () => {
@@ -50,6 +53,7 @@ describe('HomeAssistantBridge.manifest', () => {
       ['button', 'trigger__home__state__bedtime'],
       ['event', NFC_ID],
       ['event', 'trigger__livingroom__barcode__xyz'],
+      ['event', 'trigger__kitchen__voice__play_jazz'],
     ]);
     expect(m.skipped).toEqual([{ uniqueId: 'gate__gone.gate__learner__user_4', reason: 'GATE_NOT_IN_POLICY' }]);
   });
@@ -69,32 +73,53 @@ describe('HomeAssistantBridge.state', () => {
 describe('HomeAssistantBridge.fireTrigger', () => {
   it('rejects an id that is not exposed with 404 and fires nothing', async () => {
     const { bridge, handleEvent } = make();
-    await expect(bridge.fireTrigger('home', 'trigger__livingroom__nfc__ffff')).rejects.toMatchObject({ status: 404, code: 'TRIGGER_NOT_EXPOSED' });
-    await expect(bridge.fireTrigger('home', 'gate__chores.done__learner__user_4')).rejects.toMatchObject({ status: 404 });
+    const missing = bridge.fireTrigger('home', 'trigger__livingroom__nfc__ffff');
+    await expect(missing).rejects.toBeInstanceOf(MissingResourceError);
+    await expect(missing).rejects.toMatchObject({ name: 'NotFoundError', code: 'TRIGGER_NOT_EXPOSED' });
+    await expect(bridge.fireTrigger('home', 'gate__chores.done__learner__user_4')).rejects.toMatchObject({ code: 'TRIGGER_NOT_EXPOSED' });
     expect(handleEvent).not.toHaveBeenCalled();
   });
 
   it('rejects an exposed trigger without inbound with 403', async () => {
     const { bridge, handleEvent } = make();
-    await expect(bridge.fireTrigger('home', 'trigger__livingroom__barcode__xyz')).rejects.toMatchObject({ status: 403, code: 'TRIGGER_NOT_INBOUND' });
+    const refused = bridge.fireTrigger('home', 'trigger__livingroom__barcode__xyz');
+    await expect(refused).rejects.toBeInstanceOf(AuthorizationError);
+    await expect(refused).rejects.toMatchObject({ name: 'AuthorizationError', code: 'TRIGGER_NOT_INBOUND' });
     expect(handleEvent).not.toHaveBeenCalled();
   });
 
-  it('fires a TriggerEvent that names the home-assistant transport and returns its result', async () => {
-    const { bridge, handleEvent } = make();
-    const result = await bridge.fireTrigger('home', NFC_ID);
-    expect(result).toEqual({ ok: true, location: 'livingroom', value: '04:a1' });
+  it('starts a TriggerEvent that names the home-assistant transport and accepts without waiting', async () => {
+    const { bridge, handleEvent } = make({ handleEvent: () => new Promise(() => {}) });
+    expect(await bridge.fireTrigger('home', NFC_ID)).toEqual({ accepted: true });
     const [event] = handleEvent.mock.calls[0];
     expect(event).toBeInstanceOf(TriggerEvent);
     expect({ source: event.source, location: event.location, value: event.value, meta: event.meta })
-      .toEqual({ source: 'nfc', location: 'livingroom', value: '04:a1', meta: { transport: 'home-assistant' } });
+      .toEqual({ source: 'nfc', location: 'livingroom', value: '04a1', meta: { transport: 'home-assistant' } });
+  });
+
+  it('logs a dispatch that rejects or throws instead of throwing it', async () => {
+    const logger = { error: vi.fn(), warn: vi.fn(), info: vi.fn() };
+    const rejecting = make({ handleEvent: async () => { throw new Error('tv off'); }, logger });
+    expect(await rejecting.bridge.fireTrigger('home', NFC_ID)).toEqual({ accepted: true });
+    await vi.waitFor(() => expect(logger.error).toHaveBeenCalledWith('home-assistant-bridge.trigger.failed', expect.objectContaining({ uniqueId: NFC_ID, error: 'tv off' })));
+    const throwing = make({ handleEvent: () => { throw new Error('boom'); }, logger });
+    expect(await throwing.bridge.fireTrigger('home', NFC_ID)).toEqual({ accepted: true });
+    await vi.waitFor(() => expect(logger.error).toHaveBeenCalledWith('home-assistant-bridge.trigger.failed', expect.objectContaining({ error: 'boom' })));
+  });
+
+  it('works without a logger', async () => {
+    const { bridge } = make({ handleEvent: async () => { throw new Error('tv off'); } });
+    expect(await bridge.fireTrigger('home', NFC_ID)).toEqual({ accepted: true });
+    await new Promise(resolve => setTimeout(resolve, 0));
   });
 
   it('refuses a second press of the same trigger within 2 s with 429, and allows it at 2001 ms', async () => {
     const { bridge, handleEvent, clock } = make();
     await bridge.fireTrigger('home', NFC_ID);
     clock.t += 1_999;
-    await expect(bridge.fireTrigger('home', NFC_ID)).rejects.toMatchObject({ status: 429, code: 'TRIGGER_RATE_LIMITED' });
+    const limited = bridge.fireTrigger('home', NFC_ID);
+    await expect(limited).rejects.toBeInstanceOf(SemanticApplicationError);
+    await expect(limited).rejects.toMatchObject({ name: 'RateLimitError', code: 'TRIGGER_RATE_LIMITED', retryAfterMs: 1 });
     await bridge.fireTrigger('home', 'trigger__home__state__bedtime');
     clock.t += 2;
     await bridge.fireTrigger('home', NFC_ID);
@@ -122,6 +147,12 @@ describe('HomeAssistantBridge.translateTriggerEvent', () => {
     expect(await bridge.translateTriggerEvent('home', 'trigger:livingroom:nfc', fired({ type: 'trigger.noted' }))).toBeNull();
     expect(await bridge.translateTriggerEvent('home', 'trigger:livingroom:nfc', fired({ transport: 'home-assistant' }))).toBeNull();
     expect(await bridge.translateTriggerEvent('home', 'state-gates', fired())).toBeNull();
+  });
+
+  it('matches a voice trigger by keyword, the form device-dispatch broadcasts', async () => {
+    const { bridge } = make({ raw: { triggers: [{ location: 'kitchen', type: 'voice', value: 'Play Jazz', name: 'Jazz', outbound: true }] } });
+    expect(await bridge.translateTriggerEvent('home', 'trigger:kitchen:voice', fired({ location: 'kitchen', modality: 'voice', value: 'play_jazz' })))
+      .toMatchObject({ uniqueId: 'trigger__kitchen__voice__play jazz', data: { value: 'play_jazz' } });
   });
 
   it('still forwards a press from another transport', async () => {
@@ -156,6 +187,8 @@ describe('HomeAssistantBridge.translateGateEvent', () => {
     expect(await bridge.translateGateEvent('home', envelope('GateStateChanged', { gateId: 'chores.done', subject: other }))).toBeNull();
     expect(await bridge.translateGateEvent('home', envelope('StateObservation', { observationKind: 'entitlement', current: { capabilityId: 'chores.done', subject: learner } }))).toBeNull();
     expect(await bridge.translateGateEvent('home', envelope('GateStateChanged', { gateId: 'chores.done', subject: learner }, 'elsewhere'))).toBeNull();
+    expect(await bridge.translateGateEvent('home', envelope('GateStateChanged', { gateId: 'chores.done', subject: learner }, 'home2'))).toBeNull();
+    expect(await bridge.translateGateEvent('home', envelope('PolicyGraphActivated', { policyRevision: 3 }, 'home2'))).toBeNull();
     expect(await bridge.translateGateEvent('home', { ...envelope('GateStateChanged', { gateId: 'chores.done', subject: learner }), transitionId: undefined })).toBeNull();
     expect(await bridge.translateGateEvent('home', null)).toBeNull();
   });

@@ -92,6 +92,14 @@ describe('YamlPairingStore', () => {
     await storeIn(dir).createCode({ now: 0 });
     expect(readYaml(file)).toMatchObject({ version: 2, note: 'kept' });
   });
+  it('tightens a file that already exists with wider permissions', async () => {
+    const dir = tempDir();
+    const file = path.join(dir, 'pairings.yml');
+    fs.writeFileSync(file, 'pairings: {}\n', { mode: 0o644 });
+    fs.chmodSync(file, 0o644);
+    await storeIn(dir).createCode({ now: 0 });
+    expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+  });
   it('creates the file readable by its owner only and keeps it so across writes', async () => {
     const dir = tempDir();
     await storeIn(dir).createCode({ now: 0 });

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { StreamHub } from './StreamHub.mjs';
+import { NodeApplicationScheduler } from '#adapters/scheduling/NodeApplicationScheduler.mjs';
 
 function fakeRes() {
   const listeners = {};
@@ -16,12 +17,13 @@ function fakeRes() {
 }
 const H = { hid: 'home' };
 const REFRESH = { type: 'refresh', scope: 'gates' };
+const scheduler = new NodeApplicationScheduler();
 /** The `n` of every message id written after the hello. */
 const ns = res => [...res.text().matchAll(/^id: E\.(\d+)\nevent: (?!hello|resync)/gm)].map(m => Number(m[1]));
 
 describe('StreamHub', () => {
   let hub;
-  beforeEach(() => { vi.useFakeTimers(); hub = new StreamHub({ epoch: 'E' }); });
+  beforeEach(() => { vi.useFakeTimers(); hub = new StreamHub({ scheduler, epoch: 'E' }); });
   afterEach(() => { hub.close(); vi.useRealTimers(); });
 
   it('writes the SSE headers and a hello whose id is the current cursor', () => {
@@ -57,6 +59,10 @@ describe('StreamHub', () => {
     expect(ns(other)).toEqual([1]);
   });
 
+  it('requires a scheduler', () => {
+    expect(() => new StreamHub({ epoch: 'E' })).toThrow(TypeError);
+  });
+
   it('refuses a message without a household or with an event type that could break the frame', () => {
     expect(() => hub.send(REFRESH)).toThrow(TypeError);
     expect(() => hub.send({ type: 'refresh\ndata: x' }, H)).toThrow(TypeError);
@@ -82,11 +88,11 @@ describe('StreamHub', () => {
   });
 
   it('sends resync for an id from an earlier boot, even when that boot\'s count is lower', () => {
-    const a = new StreamHub();
+    const a = new StreamHub({ scheduler });
     for (let i = 0; i < 10; i += 1) a.send(REFRESH, H);
     const fromA = a.send(REFRESH, H);
     a.close();
-    const b = new StreamHub();
+    const b = new StreamHub({ scheduler });
     for (let i = 0; i < 60; i += 1) b.send(REFRESH, H);
     const res = fakeRes();
     b.attach(res, { hid: 'home', pairingId: 'p1', lastEventId: fromA });
