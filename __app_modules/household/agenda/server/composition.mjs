@@ -31,6 +31,7 @@ import {MarkOccurrenceLaunched} from './application/usecases/MarkOccurrenceLaunc
 import {CompareHeldValues} from './application/usecases/CompareHeldValues.mjs';
 import {CompareOccurrences} from './application/usecases/CompareOccurrences.mjs';
 import {SeriesColumns} from './application/usecases/SeriesColumns.mjs';
+import {dateChangeEntry} from './application/dateChangeEntries.mjs';
 import {SyncSeriesFromProgram} from './application/usecases/SyncSeriesFromProgram.mjs';
 import {YamlSeriesRepository} from './adapters/yaml/YamlSeriesRepository.mjs';
 import {YamlJournal} from './adapters/yaml/YamlJournal.mjs';
@@ -51,7 +52,7 @@ const DATE_OWN_COMMANDS = new Set(['addItem', 'removeItem', 'hide', 'place', 'se
 
 function createProgramRuntime({
   pathForHousehold, peopleDirectory, sequenceSource, clock, logger, ownership, playability, scheduler,
-  seriesRepository, occurrences, timezone, seriesModel = null, materializer = () => 'legacy', parametersOf = null,
+  seriesRepository, occurrences, timezone, seriesModel = null, materializer = () => 'legacy', parametersOf = null, journal = null,
 }) {
   if (!sequenceSource) {
     logger.warn?.('agenda.program.no_sequence_source', {reason: 'every "next" row will show as not playable'});
@@ -68,6 +69,11 @@ function createProgramRuntime({
   const sync = seriesModel ? new SyncSeriesFromProgram({store, series: seriesModel, occurrences, parametersOf, logger}) : null;
   const syncSeries = sync ? (ids) => (materializer() === 'series' ? sync.execute(ids) : null) : null;
   const writer = new OccurrenceWriter({store, directory: peopleDirectory, sequenceSource: sequences, clock, logger, seriesColumns});
+  const dateChanges = journal && seriesModel ? async (ids) => {
+    const aggregate = await seriesModel.get(ids);
+    const rows = new Map(Object.entries(aggregate.itemAliases ?? {}).map(([rowId, slug]) => [slug, rowId]));
+    return (await journal.dateChanges(ids)).map((record) => dateChangeEntry(record, (itemId) => rows.get(itemId) ?? null));
+  } : null;
   // The table marks content a source says is gone (cannot_play), as the daily job logs it.
   // The unplayable check's read deadline runs on the application scheduler.
   const after = scheduler ? (ms, task) => scheduler.after(ms, task) : null;
@@ -75,7 +81,7 @@ function createProgramRuntime({
   const heldComparison = new CompareHeldValues({occurrences, logger});
   // Side by side (Phase 8): each planner and screen read resolves its open dates again through the series model.
   const occurrenceComparison = new CompareOccurrences({logger, clock, timezone});
-  const service = new AgendaProgramService({store, writer, clock, logger, playability, after, seriesRepository, heldComparison, occurrenceComparison, syncSeries, materializer});
+  const service = new AgendaProgramService({store, writer, clock, logger, playability, after, seriesRepository, heldComparison, occurrenceComparison, syncSeries, materializer, dateChanges});
   const migration = new ProgramMigration({store, writer, clock, logger});
   return {store, writer, service, migration, syncSeries};
 }
@@ -156,7 +162,7 @@ export function createAgendaRuntime({
   const programRuntime = createProgramRuntime({
     pathForHousehold, peopleDirectory, sequenceSource, clock, logger, ownership, playability, scheduler,
     seriesRepository: repository, occurrences, timezone: configService.getHouseholdTimezone?.(householdId) || undefined,
-    seriesModel, materializer: seriesCommands.materializer, parametersOf: (input) => catalog.legacyParameters(input),
+    seriesModel, materializer: seriesCommands.materializer, parametersOf: (input) => catalog.legacyParameters(input), journal,
   });
   const markLaunched = new MarkOccurrenceLaunched({occurrences, clock, logger, serialization});
   // Until the launch context publishes ItemLaunched (Phase 9), the ledger reports each ready launch.

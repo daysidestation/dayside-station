@@ -86,6 +86,7 @@ beforeEach(() => {
   service = new AgendaProgramService({
     store, writer, clock, logger, occurrenceComparison: new CompareOccurrences({ logger }),
     syncSeries: (input) => (flag === 'series' ? sync.execute(input) : null),
+    dateChanges: async ({ date }) => [{ op_id: 'd1', at: '2099-01-01T00:00:00.000Z', type: 'hide', aggregate: `series-a/${date}`, target: { date } }],
     materializer: () => flag,
   });
 });
@@ -149,5 +150,13 @@ describe('the cutover to the series files', () => {
     const [, column] = (await service.table({ ...ids, from: '2030-01-06', count: 2 })).columns;
     expect(column.rows.find((row) => row.rowId === 'p').item.input).toBe('song:9');
     expect(column.rows.find((row) => row.oneOff).title).toBe('Visitor talk');
+  });
+
+  it('"Changes this week" lists a date\'s own changes beside the planner\'s, under the series flag only', async () => {
+    await setUp();
+    await service.applyCommands({ ...ids, commands: [{ op_id: 'op-1', type: 'set-cell', row: 'p', date: '2030-01-13', value: { input: 'song:9' } }] });
+    expect((await service.readJournal({ ...ids, date: '2030-01-13', limit: 10 })).map((entry) => entry.op_id)).toEqual(['op-1']);
+    flag = 'series';
+    expect((await service.readJournal({ ...ids, date: '2030-01-13', limit: 10 })).map((entry) => entry.op_id)).toEqual(['d1', 'op-1']);
   });
 });

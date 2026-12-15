@@ -13,6 +13,7 @@
  * lane and write nothing: only keepCurrent (the job) and commands settle a
  * meeting-day change or hold passed meetings.
  */
+import { mergeJournal } from './dateChangeEntries.mjs';
 import { UnplayableInputs } from './UnplayableInputs.mjs';
 import { sha256Text } from '#system/utils/sha256.mjs';
 import { currentOccurrence, meetingDatesFrom, addDays, rolloverDate } from '../../portable/occurrences.mjs';
@@ -233,7 +234,7 @@ export class AgendaProgramService {
   constructor({
     store, writer, clock = () => new Date(), logger = console, playability = null, after = null,
     seriesRepository = null, heldComparison = null, occurrenceComparison = null, syncSeries = null,
-    materializer = () => 'legacy',
+    materializer = () => 'legacy', dateChanges = null,
   }) {
     if (!store || typeof writer?.writeOpen !== 'function') {
       throw new Error('AgendaProgramService requires a store and an occurrence writer');
@@ -247,6 +248,8 @@ export class AgendaProgramService {
     // Phase 8 cutover: the series files follow each program edit (only under the series flag).
     this.syncSeries = syncSeries;
     this.materializer = materializer;
+    // A date's own changes (series commands), listed beside the planner's in "Changes this week".
+    this.dateChanges = dateChanges;
     // The dual write's check (CompareHeldValues): the closed occurrences against what this service holds.
     this.heldComparison = heldComparison;
     // The side-by-side check (Phase 8, CompareOccurrences): open dates resolved again through the series model.
@@ -1149,7 +1152,16 @@ export class AgendaProgramService {
   /** Journal entries, newest first, optionally only those touching one meeting date. */
   async readJournal({ householdId, seriesId, date, limit }) {
     await this.loadSeries({ householdId, seriesId });
-    return this.store.readJournal({ householdId, seriesId, date, limit });
+    const program = await this.store.readJournal({ householdId, seriesId, date, limit });
+    if (!date || !this.dateChanges || this.materializer() !== 'series') {
+      return program;
+    }
+    try {
+      return mergeJournal(program, await this.dateChanges({ householdId, seriesId, date }), limit);
+    } catch (error) {
+      this.logger.warn?.('agenda.journal.date_changes_unreadable', { seriesId, date, code: error.code ?? null, message: error.message });
+      return program;
+    }
   }
 
   /** Whether `within` can be walked in order, for a row's "next" setting. Throws not_sequenceable. */
