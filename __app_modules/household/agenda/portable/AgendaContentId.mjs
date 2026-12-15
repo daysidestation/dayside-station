@@ -5,11 +5,10 @@
  *   agenda:<series>                 the series (its current list)
  *   agenda:<series>/current         the current list
  *   agenda:<series>/weeks           past weeks
- *   agenda:<series>/plans/<planId>  a list by plan id: a written list (`occ-<date>`),
+ *   agenda:<series>/<date>[-<n>]    an occurrence by date (`forOccurrence`, Phase 8)
+ *   agenda:<series>/plans/<planId>  a list by plan id: a written list (`occ-<date>`,
+ *                                   the spelling before Phase 8, still read),
  *                                   or a retired weekly plan (`ap_…`, `migration-…`)
- *   agenda:<series>/<date>[-<n>]    an occurrence by date (read now; written from Phase 8)
- *
- * Today an occurrence is written `agenda:<series>/plans/occ-<date>` (`forOccurrence`).
  */
 import { ValidationError } from './errors.mjs';
 import { OccurrenceId, isCalendarDate, isSeriesId } from './OccurrenceId.mjs';
@@ -82,10 +81,10 @@ export class AgendaContentId {
     }
   }
 
-  /** An occurrence's list, in today's spelling: `agenda:<series>/plans/occ-<date>`. */
+  /** An occurrence's list: `agenda:<series>/<date>[-<n>]`. */
   static forOccurrence(occurrenceId) {
     if (!(occurrenceId instanceof OccurrenceId)) throw invalid(occurrenceId, 'Occurrence id required');
-    return new AgendaContentId(occurrenceId.seriesId, 'occurrence', occurrenceId, occurrenceId.legacyPlanId());
+    return new AgendaContentId(occurrenceId.seriesId, 'occurrence', occurrenceId);
   }
 
   static forSeries(seriesId) { return AgendaContentId.#forRoute(seriesId, 'series'); }
@@ -113,7 +112,7 @@ export class AgendaContentId {
   /** The plan id the content id was spelled with (`plans/<planId>`), else undefined. */
   get planId() { return this.#planId ?? undefined; }
 
-  /** The id without `agenda:`: `<series>/plans/occ-2030-01-06`. Safe in a URL path. */
+  /** The id without `agenda:`: `<series>/2030-01-06`. Safe in a URL path. */
   path() {
     const series = encodeURIComponent(this.#series);
     switch (this.#route) {

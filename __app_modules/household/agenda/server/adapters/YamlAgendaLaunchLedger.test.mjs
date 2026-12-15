@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {YamlAgendaRepository} from './YamlAgendaRepository.mjs';
 import {YamlAgendaLaunchLedger} from './YamlAgendaLaunchLedger.mjs';
+import {AgendaContentId,OccurrenceId} from '../domain/ids.mjs';
 /** A ledger written before reservations checked their return target: replace one launch's target on disk. */
 function plantReturnTarget(store,scopeKey,launchId,returnTo){
  const file=store.file(scopeKey); const doc=yaml.load(readFileSync(file,'utf8'));
@@ -37,7 +38,7 @@ it('keeps frozen inputs through concurrent open, failed creation, cancellation, 
   const repo=new YamlAgendaRepository({pathForHousehold:()=>dir}); const store=new YamlAgendaLaunchLedger({repository:repo,pathForHousehold:()=>dir});
   const target={kind:'app',appId:'fake',definitionId:'old',participantConsumer:{id:'fake',version:1}};
   const plan={schema:'agenda-plan/v2',household_id:'home',series_id:'series-a',plan_id:writtenPlanId('2026-11-15'),meeting_on:'2026-11-15',revision:2,status:'open',title:'Together',participants:[{id:'one',person:{kind:'user',id:'parent-1'},display:{name:'Saved',avatar:null}}],list:{sections:[{uid:'s',items:[{uid:'item',open:'fake'}]}]},activity_settings:{item:{action:'open',participants:{mode:'plan'},consumer:{id:'fake',version:1},settings:{}}}};
-  const launchPlanId='series-a.'+writtenPlanId('2026-11-15'); const contentId='agenda:series-a/plans/'+writtenPlanId('2026-11-15');
+  const launchPlanId='series-a.'+writtenPlanId('2026-11-15'); const contentId=AgendaContentId.forOccurrence(OccurrenceId.of('series-a','2026-11-15')).toString();
   repo.readPlan=async()=>({document:plan}); repo.readSeries=async()=>({document:{status:'active'}}); const codec=new AgendaLaunchRefCodec(); let resolveCount=0, beginCount=0, failOnce=true, capturedMetadata=[];
   let name='Old'; const directory={resolve:async()=>({active:true,display:{name,avatar:null}})};
   const consumer={id:'fake',version:1,targets:[{action:'open',kind:'app',appId:'fake'}],describe:()=>({participantRequirement:'required',minParticipants:1,maxParticipants:3,selectorSupport:['all','explicit']}),prepareSetup:async()=>({schema:'participant-prepared-setup/v1',consumer:{id:'fake',version:1},setup:{schema:'fake/v1',data:{}},preview:{schema:'preview/v1',data:{}},artifacts:[],confirmation:'none'}),begin:async({snapshot,executionMetadata})=>{capturedMetadata.push(executionMetadata);beginCount++; if(failOnce){failOnce=false;throw Error('crash');} return {schema:'participant-launch-result/v1',kind:'ready',launch_id:snapshot.launch_id,consumer:snapshot.consumer,snapshot_hash:snapshot.snapshot_hash,participant_context:snapshot.participant_context,output:{schema:'fake-result/v1',data:{definition_id:snapshot.target.definitionId}},runtime_ref:{provider:'fake',id:snapshot.launch_id}};},findResumable:async()=>[],resume:async({receipt})=>receipt.result};
@@ -196,7 +197,7 @@ it('a retained-path failure names its launch scope', async () => {
 
 it('a reservation whose return target names another occurrence is refused before anything is written', async () => {
  const {fileExists}=await import('#system/utils/FileIO.mjs');
- const {AgendaContentId,OccurrenceId}=await import('../domain/ids.mjs');
+
  const dir=mkdtempSync(path.join(tmpdir(),'agenda-ledger-refuse-')); try {
   const repo=new YamlAgendaRepository({pathForHousehold:()=>dir});
   const store=new YamlAgendaLaunchLedger({repository:repo,pathForHousehold:()=>dir});

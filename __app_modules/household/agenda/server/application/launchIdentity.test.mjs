@@ -152,10 +152,10 @@ describe('ids on the wire', () => {
         anonymous: anonymous[0].runtimeId,
         ledger: readDirectory(path.join(rig.dir, 'agendas', 'runtime')).map((name) => `runtime/${name}`),
       }).toEqual({
-        sourceId: 'agenda:series-a/plans/occ-2030-01-06',
+        sourceId: 'agenda:series-a/2030-01-06',
         refOccurrenceId: 'series-a/2030-01-06',
         scopeId: 'series-a.occ-2030-01-06',
-        returnTo: 'agenda:series-a/plans/occ-2030-01-06',
+        returnTo: 'agenda:series-a/2030-01-06',
         anonymous: 'anon:series-a.occ-2030-01-06:slot-1',
         ledger: ['runtime/series-a.occ-2030-01-06'],
       });

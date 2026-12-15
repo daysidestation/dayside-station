@@ -1,7 +1,9 @@
 import {buildHeaders} from '../../../../frontend/src/lib/api.mjs';
 import {getLogger} from '../../../../frontend/src/lib/logging/Logger.js';
+import {AgendaContentId} from '../portable/AgendaContentId.mjs';
 
-const isDatedPlan = id => /^agenda:[^/]+\/plans\/[^/]+$/.test(id || '');
+/** A list of one meeting (or a retired plan), in either spelling: not the series, its current list or its weeks. */
+const isDatedPlan = id => ['occurrence','plan'].includes(AgendaContentId.tryParse(id || '')?.route);
 const defaultFetch = (...args) => fetch(...args);
 
 /** A source-local menu frame; no participant context is propagated to ordinary actions. */
