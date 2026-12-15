@@ -142,6 +142,26 @@ final class RowLine {
     }
 
     /**
+     * Whether a page's playable rows all wear one picture: each row's art is the page's own
+     * ({@code pageArt}) or the same as every other's. Then a cover on every row says nothing,
+     * and they read as a tracklist. False with fewer than two playable rows or any row without art.
+     */
+    static boolean oneCover(java.util.List<JSONObject> rows, String pageArt) {
+        String shared = null;
+        int n = 0;
+        for (JSONObject r : rows) {
+            if (!r.optString("id").startsWith("p:")) continue;
+            String art = r.optString("artUrl", "");
+            if (art.isEmpty()) return false;
+            n++;
+            if (art.equals(pageArt)) continue;
+            if (shared == null) shared = art;
+            else if (!shared.equals(art)) return false;
+        }
+        return n >= 2;
+    }
+
+    /**
      * The number a book's part shows in place of a cover: its place among the page's
      * playable rows (1-based), or 0 when it is not one.
      */

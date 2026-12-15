@@ -106,4 +106,23 @@ public class RowLineTest {
         assertEquals("", RowLine.same(java.util.Arrays.asList("A", "A", "B")));
         assertEquals("a row without a line: no shared line", "", RowLine.same(java.util.Arrays.asList("A", "", "A", "A")));
     }
+
+    @Test public void rowsThatAllWearOneCoverReadAsATracklist() throws Exception {
+        java.util.List<JSONObject> same = java.util.Arrays.asList(
+                new JSONObject().put("id", "p:1").put("artUrl", "/c.jpg"),
+                new JSONObject().put("id", "p:2").put("artUrl", "/c.jpg"));
+        assertTrue(RowLine.oneCover(same, ""));
+        java.util.List<JSONObject> page = java.util.Arrays.asList(
+                new JSONObject().put("id", "p:1").put("artUrl", "/page.jpg"),
+                new JSONObject().put("id", "p:2").put("artUrl", "/c.jpg"),
+                new JSONObject().put("id", "c:3").put("artUrl", "/other.jpg"));
+        assertTrue("the page's own cover, or one other; containers don't count", RowLine.oneCover(page, "/page.jpg"));
+        java.util.List<JSONObject> mixed = java.util.Arrays.asList(
+                new JSONObject().put("id", "p:1").put("artUrl", "/a.jpg"),
+                new JSONObject().put("id", "p:2").put("artUrl", "/b.jpg"));
+        assertFalse(RowLine.oneCover(mixed, ""));
+        assertFalse("one row is not a list", RowLine.oneCover(same.subList(0, 1), ""));
+        assertFalse("a row without art", RowLine.oneCover(java.util.Arrays.asList(
+                new JSONObject().put("id", "p:1").put("artUrl", "/c.jpg"), new JSONObject().put("id", "p:2")), ""));
+    }
 }

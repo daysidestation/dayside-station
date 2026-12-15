@@ -5037,7 +5037,7 @@ public final class BrowseActivity extends Activity {
                 : textRow ? MediaKind.textRowMenu(rowKind) : MediaKind.rowMenu(pageKind);
         // An album's tracks, a book's parts, a series' lectures: one compact numbered line each
         // (2026-11-27), no cover again on every row (a compilation's own art too).
-        int part = playable && !browsable && !textRow && isPartPage(pageKind) ? RowLine.partNumber(rows, id) : 0;
+        int part = playable && !browsable && ((!textRow && isPartPage(pageKind)) || (searchGroup == null && oneCoverPage())) ? RowLine.partNumber(rows, id) : 0;
         if (part > 0) return compactRow(n, part, pageKind, menu);
         String pageArtist = pageArtist();
         final String line = id.startsWith("m:") ? "" : searchText ? TextRows.line(n) : textRow ? sub
@@ -5675,6 +5675,23 @@ public final class BrowseActivity extends Activity {
     });
 
     /** A page whose playable rows are a book's parts, a series' lectures or an album's tracks (numbered, not covered). */
+    /** Rows counted when oneCover was last asked, and its answer (rows only grow as pages load). */
+    private int oneCoverRows = -1;
+    private boolean oneCoverWas;
+
+    /**
+     * An item's page whose playable rows all wear its cover (a book of poems, a collection of talks):
+     * one cover in the header, then a compact numbered list (RowLine.oneCover).
+     */
+    private boolean oneCoverPage() {
+        if (!detail()) return false;
+        if (rows.size() != oneCoverRows) {
+            oneCoverRows = rows.size();
+            oneCoverWas = RowLine.oneCover(rows, art);
+        }
+        return oneCoverWas;
+    }
+
     private static boolean isPartPage(String pageKind) {
         String k = MediaKind.normal(pageKind);
         // An album's tracks too: the album's cover on every row said nothing (2026-11-27), and a
