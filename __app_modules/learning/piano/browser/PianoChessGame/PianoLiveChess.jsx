@@ -1,7 +1,7 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import ProfileAvatar from '../../../../../frontend/src/lib/identity/ProfileAvatar.jsx';
 import getLogger from '../../../../../frontend/src/lib/logging/Logger.js';
-import { partnerOf, seatOf, useLiveChessGames, useLivePresence } from '../../../../games/chess/browser/live.mjs';
+import { mayEnd, partnerOf, seatOf, useLiveChessGames, useLivePresence } from '../../../../games/chess/browser/live.mjs';
 import { GameButton } from '../game-platform/chrome/index.js';
 import { readKioskDeviceId } from '../PianoKiosk/kioskDeviceIdentity.js';
 import MatchGateContext from '../PianoKiosk/modes/Games/MatchGateContext.js';
@@ -73,11 +73,20 @@ export function PianoLiveChess(props) {
 
   useEffect(() => { if (hostId && !vsComputer) offer(); }, [hostId, offer, vsComputer]);
 
-  // A game the server no longer has while it was being played: put it back.
+  // A game the server no longer has (a restart): an offer is made again, a game
+  // being played is put back from this screen's copy. A put-back that fails is
+  // tried again on a later read.
   const restoredRef = useRef(null);
   useEffect(() => {
     const seen = lastSeenRef.current;
-    if (!ready || !gameId || fresh || !seen || seen.id !== gameId || seen.state !== 'playing') return;
+    if (!ready || !gameId || fresh || !seen || seen.id !== gameId) return;
+    if (seen.state === 'open') {
+      logger().warn('chess.live.offer-lost', { gameId });
+      setGameId(null);
+      offer();
+      return;
+    }
+    if (seen.state !== 'playing') return;
     if (restoredRef.current === gameId) return;
     restoredRef.current = gameId;
     const guest = seen.host.id === hostId ? seen.guest : seen.host;
@@ -92,8 +101,11 @@ export function PianoLiveChess(props) {
         hostColor: seatOf(seen, hostId)?.color ?? 'w',
         moves: seen.moves.map((m) => ({ from: m.from, to: m.to, ...(m.promotion ? { promotion: m.promotion } : {}) })),
       },
-    }).then((answer) => { if (answer.game) merge(answer.game); });
-  }, [api, deviceId, fresh, gameId, hostId, hostName, merge, ready]);
+    }).then((answer) => {
+      if (answer.game) merge(answer.game);
+      else globalThis.setTimeout(() => { if (restoredRef.current === gameId) restoredRef.current = null; }, 10_000);
+    });
+  }, [api, deviceId, fresh, gameId, hostId, hostName, merge, offer, ready]);
 
   // Present while at the piano: a key or a touch, within the last two minutes,
   // on this player's own move. Waiting on the tablet needs neither.
@@ -158,6 +170,9 @@ export function PianoLiveChess(props) {
       partner: partner ? { id: partner.id, name: partner.name, away: Boolean(partner.away) } : null,
       sendMove: (body) => act('move', game.id, { by: hostId, ...body }),
       resign: () => act('resign', game.id, { by: hostId }),
+      // The partner has been away long enough that this player may end the game.
+      mayEnd: mayEnd(game, hostId),
+      end: () => act('end', game.id, { by: hostId }),
       newGame: () => { setGameId(null); offer(); },
     };
   }, [act, game, hostId, offer]);

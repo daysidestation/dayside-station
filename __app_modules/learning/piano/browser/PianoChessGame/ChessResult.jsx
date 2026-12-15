@@ -52,8 +52,10 @@ function outcomeLine(outcome, result, opponentName) {
   // How a live game against a friend on the tablet can end besides the board.
   if (outcome === 'resigned') return result === 'win' ? `${opponentName} resigned.` : 'You resigned.';
   if (outcome === 'left') return 'The game was left before the end.';
-  if (outcome === 'abandoned') return 'The game was ended while one player was away.';
-  if (outcome === 'out_of_time') return 'Game time is up for today.';
+  if (outcome === 'abandoned') return result === 'draw' ? 'Ended while one player was away. Nobody won.' : 'The game was ended while one player was away.';
+  // The server ends a live game when the friend on the tablet runs out; the
+  // piano player's own time is the host's lock, which never reaches this card.
+  if (outcome === 'out_of_time') return `${opponentName} is out of game time for today.`;
   if (outcome === 'checkmate') return result === 'win' ? `Checkmate — ${opponentName} is trapped.` : 'Checkmate.';
   if (outcome === 'stalemate') return 'Stalemate — no legal move, and no check.';
   if (outcome === 'insufficient_material') return 'Neither side has enough pieces left to checkmate.';

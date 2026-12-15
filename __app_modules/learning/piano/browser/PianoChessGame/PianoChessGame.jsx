@@ -842,7 +842,9 @@ export function PianoChessGame({
    */
   const attemptTakeback = useCallback(async () => {
     if (liveRef.current) {
-      setToast({ text: 'No takebacks in a game with a friend.', seq: `takeback-${Date.now()}` });
+      if (liveRef.current.game?.state === 'playing') {
+        setToast({ text: 'No takebacks in a game with a friend.', seq: `takeback-${Date.now()}` });
+      }
       return;
     }
     const current = gameRef.current;
@@ -914,6 +916,7 @@ export function PianoChessGame({
     onTakeback: attemptTakeback,
     onRestart: restart,
     interceptEscape,
+    isOver: live ? () => liveRef.current?.game?.state === 'ended' : null,
     logger: logger(),
     doubleWindowMs: DOUBLE_WINDOW_MS,
     cursorTickMs: CURSOR_TICK_MS,
@@ -1156,6 +1159,13 @@ export function PianoChessGame({
                   {live ? 'Resign' : 'New game'}
                 </GameButton>
               )}
+              {/* Never walled in by a friend who walked off: once they have been
+                  away long enough, the game can be ended with no winner. */}
+              {live?.mayEnd && !liveOver && (
+                <GameButton variant="primary" className="piano-chess__end" onClick={() => live.end?.()}>
+                  End game
+                </GameButton>
+              )}
               {settingsTrigger}
             </>
           )}
@@ -1370,14 +1380,14 @@ export function PianoChessGame({
               the first questions anyone asks on sitting down, answered nowhere
               on the screen. The turn chip carries a state class as well as its
               words, so "am I up?" is answerable without reading. */}
-          <ChessClock
+          {!live && <ChessClock
             history={game.history}
             startedAt={startedAt}
             turn={game.status?.turn}
             timing={timing}
             gameOver={!!game.status?.game_over}
             playerColor={playerColor}
-          />
+          />}
           <section className="piano-chess__identity">
             <span className="piano-chess__identity-player">
               <ProfileAvatar id={playerAvatarId} name={displayName} size={64} />

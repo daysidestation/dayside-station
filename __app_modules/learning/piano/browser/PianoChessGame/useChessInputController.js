@@ -22,6 +22,9 @@ export function useChessInputController({
   // sheet's "keep playing"), so it neither cancels a selection nor arms a
   // takeback behind the question.
   interceptEscape = null,
+  // True when the game is over though the board is not (a live game the server
+  // ended: resigned, left...), so the octave on its result card starts the next.
+  isOver = null,
   logger,
   doubleWindowMs,
   cursorTickMs,
@@ -40,6 +43,8 @@ export function useChessInputController({
   legalMapRef.current = { fen: game.game.fen, map: legalMap };
   const interceptEscapeRef = useRef(interceptEscape);
   interceptEscapeRef.current = interceptEscape;
+  const isOverRef = useRef(isOver);
+  isOverRef.current = isOver;
   const armedAtRef = useRef(armedAt);
   armedAtRef.current = armedAt;
   const anyNotesHeld = heldNotes.length > 0;
@@ -93,7 +98,7 @@ export function useChessInputController({
         const at = Date.now();
         if (interceptEscapeRef.current?.()) {
           setArmedAt(0);
-        } else if (current.status?.game_over) {
+        } else if (current.status?.game_over || isOverRef.current?.()) {
           onRestart();
         } else if (current.origin) {
           cancelSelection();

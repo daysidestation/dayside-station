@@ -37,6 +37,7 @@ vi.mock('./chessApi.js', () => ({
 import { PianoChessGame } from './PianoChessGame.jsx';
 import { archiveGame, fetchResumableGame, requestOpponentMove, saveGameRecord } from './chessApi.js';
 import { DEFAULT_CHORD_SCHEME, squareToChord } from './chordAddress.js';
+import MatchGateContext from '../PianoKiosk/modes/Games/MatchGateContext.js';
 
 const notesFor = (square) => squareToChord(square, DEFAULT_CHORD_SCHEME).pitch_classes.map((pc) => 60 + pc);
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -157,5 +158,38 @@ describe('chess with a friend on the tablet', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(100); });
     expect(view.container.querySelector('[data-square="e4"] img, [data-square="e4"] [data-piece]')).toBeTruthy();
     expect(screen.getByText('Waiting for you')).toBeTruthy();
+  });
+
+  it('offers End game once the friend has been away long enough, and ends it on the server', async () => {
+    const live = liveWith(snapshot(), { mayEnd: true, end: vi.fn(async () => {}) });
+    render(<PianoChessGame live={live} currentUser="kid-a" gameConfig={{ addressing: { shuffle: 'never' } }} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'End game' })); });
+    expect(live.end).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts the next game from an octave on the result of a game the server ended, with no takeback toast', async () => {
+    const live = liveWith(snapshot({ state: 'ended', result: { reason: 'resigned', winner: 'w', by: 'kid-b' } }));
+    const element = () => <PianoChessGame live={live} currentUser="kid-a" gameConfig={{ addressing: { shuffle: 'never' } }} />;
+    const { play } = harness(element);
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    await play([60, 72]);
+    expect(live.newGame).toHaveBeenCalled();
+    expect(screen.queryByText('No takebacks in a game with a friend.')).toBeNull();
+  });
+
+  it('hands a rematch to an armed match gate instead of offering again itself', async () => {
+    const live = liveWith(snapshot({ state: 'ended', result: { reason: 'resigned', winner: 'w', by: 'kid-b' } }));
+    const gate = { armed: true, requestRematch: vi.fn(), registerCompletion: vi.fn() };
+    render(
+      <MatchGateContext.Provider value={gate}>
+        <PianoChessGame live={live} currentUser="kid-a" gameConfig={{ addressing: { shuffle: 'never' } }} />
+      </MatchGateContext.Provider>,
+    );
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    fireEvent.click(screen.getByRole('button', { name: 'New game' }));
+    expect(gate.requestRematch).toHaveBeenCalledTimes(1);
+    expect(live.newGame).not.toHaveBeenCalled();
+    expect(gate.registerCompletion).not.toHaveBeenCalled();
   });
 });

@@ -146,4 +146,15 @@ describe('chess with a friend, at the piano', () => {
       moves: [{ from: 'e2', to: 'e4' }],
     });
   }, 10000);
+
+  it('offers again when the server lost an offer nobody had joined', async () => {
+    const srv = server(open());
+    render(<PianoLiveChess currentUser="kid-a" playerName="Kid A" />);
+    await screen.findByText('Waiting for a friend');
+    const offers = () => srv.calls.filter(([m, url]) => m === 'POST' && url.endsWith('/chess/live')).length;
+    const before = offers();
+    srv.game = null;
+    await act(async () => { await new Promise((r) => { setTimeout(r, 5200); }); });
+    expect(offers()).toBeGreaterThan(before);
+  }, 10000);
 });
