@@ -355,7 +355,7 @@ export class AgendaProgramService {
       return;
     }
     try {
-      await this.heldComparison.execute({ ...ids, legacy: state.held, legacyHeldDates: state.columns.map((column) => column.date) });
+      await this.heldComparison.execute({ ...ids, legacy: state.played ?? state.held, legacyHeldDates: state.columns.map((column) => column.date) });
     } catch (error) {
       this.logger.warn?.('agenda.held.compare_failed', {
         seriesId: ids.seriesId,
@@ -372,9 +372,10 @@ export class AgendaProgramService {
    */
   async readHeld(ids, program) {
     const occurrences = program.occurrences;
-    const legacy = await this.heldState.legacy({ ...ids, occurrences });
+    const rows = program.rows;
+    const legacy = await this.heldState.legacy({ ...ids, occurrences, rows });
     await this.compareHeld(ids, legacy);
-    return this.heldState.mode() === 'closed' ? this.heldState.read({ ...ids, occurrences }) : legacy;
+    return this.heldState.mode() === 'closed' ? this.heldState.read({ ...ids, occurrences, rows }) : legacy;
   }
 
   /* ---------- reading ---------- */
@@ -558,7 +559,7 @@ export class AgendaProgramService {
       let plan = open ? { ...open, status: 'held' } : null;
       if (!plan) {
         if (!state || heldBetween(history, state.lastHeldDate, date)) {
-          state = await this.heldState.read({ ...ids, occurrences, before: date });
+          state = await this.heldState.read({ ...ids, occurrences, rows: program.rows, before: date });
         }
         plan = await this.resolveMissed({ ids, series, program, date, now, state });
       }
@@ -567,7 +568,7 @@ export class AgendaProgramService {
       }
       await this.holdPlan({ ids, history, plan, backfilled: !open });
       if (state) {
-        state = withHeldMeeting(state, { date, plan, rows: history.held[date].rows });
+        state = withHeldMeeting(state, { date, plan, rows: history.held[date].rows, programRows: program.rows });
       }
       done.push(date);
     }
@@ -643,7 +644,7 @@ export class AgendaProgramService {
     const dates = openDates({ calendar, lastHeldDate: state.lastHeldDate, current: date, through: date });
     const table = await this.openColumns({
       ids, program, held: state.held, sequences,
-      columns: resolveTable({ program, dates, held: state.held, sequences, history: state.history }),
+      columns: resolveTable({ program, dates, held: state.held, played: state.played, sequences, history: state.history }),
     });
     let column = table.find((entry) => entry.date === date);
     if (failed.length) {
@@ -1165,8 +1166,8 @@ export class AgendaProgramService {
         through: lastDate,
       });
       const { sequences } = await this.writer.loadSequences({ program, seriesId });
-      const { held, history } = heldState;
-      resolved = resolveTable({ program, dates: open, held, sequences, history });
+      const { held, played, history } = heldState;
+      resolved = resolveTable({ program, dates: open, held, played, sequences, history });
       const comparison = this.compareOpen(ids, { series, program, columns: resolved, held, sequences });
       onCompared?.(comparison);
       resolved = await this.openColumns({ ids, program, columns: resolved, held, sequences, bonuses: { from: dates[0], through: lastDate } });
@@ -1240,10 +1241,10 @@ export class AgendaProgramService {
       if (!plan) {
         const before = following
           ? held
-          : await this.heldState.read({ ...ids, occurrences, before: date });
+          : await this.heldState.read({ ...ids, occurrences, rows: program.rows, before: date });
         ({ plan, waiting } = await this.missedPlan({ ids, series, program, date, now, state: before }));
       }
-      const meeting = { date, plan, rows: historyEntry(plan).rows };
+      const meeting = { date, plan, rows: historyEntry(plan).rows, programRows: program.rows };
       const empty = { lastHeldDate: null, columns: [], held: {}, history: {} };
       pending.set(date, withHeldMeeting(empty, meeting).columns[0]);
       if (following && !waiting) {
@@ -1281,6 +1282,6 @@ export class AgendaProgramService {
   async heldValues({ householdId, seriesId }) {
     const { program } = await this.loadSeries({ householdId, seriesId });
     const state = await this.readHeld({ householdId, seriesId }, program);
-    return state.held;
+    return state.played ?? state.held;
   }
 }

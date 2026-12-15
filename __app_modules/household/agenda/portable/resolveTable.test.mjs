@@ -315,4 +315,13 @@ describe('repeats_last', () => {
     const finished = resolveTable({ program: sequence, dates, held: { n: 's:1' }, sequences: { n: ['s:1'] } });
     expect(finished[0].rows[0].flags).toEqual(['sequence_finished', 'repeats_last']);
   });
+  it('compares with what last played, not with where the rule stands, after a one-off', () => {
+    const cells = { '2026-01-04': { input: 'x:9', once: true } };
+    const program = base({ r: { item: {}, rule: { kind: 'rotate', values: ['x:1', 'x:2'] }, span, cells } });
+    // The held meeting played a one-off x:9; the rule still stands at x:1.
+    const table = resolveTable({ program, dates, held: { r: 'x:1' }, played: { r: 'x:9' } });
+    expect(table[0].rows[0].item.input).toBe('x:9');
+    expect(table[0].rows[0].flags).toContain('repeats_last');
+    expect(table[1].rows[0].item.input).toBe('x:2');
+  });
 });

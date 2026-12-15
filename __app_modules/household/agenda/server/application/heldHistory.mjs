@@ -41,7 +41,7 @@ function playedInput(item) {
  * The held state with one more meeting held after the last: what
  * readHeldState would return once `plan` is in history, without reading it again.
  */
-export function withHeldMeeting(state, { date, plan, rows }) {
+export function withHeldMeeting(state, { date, plan, rows, programRows = null }) {
   const byUid = itemsByUid(plan);
   const items = {};
   for (const [rowId, uid] of Object.entries(rows)) {
@@ -50,22 +50,50 @@ export function withHeldMeeting(state, { date, plan, rows }) {
     }
   }
   const held = { ...state.held };
+  const played = { ...(state.played ?? state.held) };
   const history = { ...state.history };
   for (const [rowId, item] of Object.entries(items)) {
     const input = playedInput(item);
     if (input === undefined) {
       continue;
     }
-    held[rowId] = input;
+    played[rowId] = input;
+    const position = ruleAfter({ rows: programRows, rowId, date, input });
+    if (position !== undefined) {
+      held[rowId] = position;
+    }
     history[rowId] = [input, ...(history[rowId] || [])];
   }
   const columns = [...state.columns, { date, planId: plan.plan_id, plan, items }];
-  return { lastHeldDate: date, columns, held, history };
+  return { lastHeldDate: date, columns, held, played, history };
 }
 
-/** Per row, the input at the last column it played in (`held`) and every input it played, newest first (`history`). */
-function playedBy(columns) {
+/**
+ * Where a row's rule stands after a held meeting that played `input`: the
+ * cursor the date file froze (a closed date, H9), else the input, unless the
+ * program marks that date's value `once` (it shows, and moves no rule; the
+ * resolver treats an open date the same way). `undefined` moves nothing.
+ */
+function ruleAfter({ rows, rowId, date, input, cursor }) {
+  // A `repeat` row's frozen cursor is its last carried value, not where it stands: it plays its own value.
+  const repeats = rows ? (rows[rowId]?.rule?.kind ?? 'repeat') === 'repeat' : false;
+  if (cursor !== undefined && cursor !== null && !repeats) {
+    return cursor;
+  }
+  return rows?.[rowId]?.cells?.[date]?.once ? undefined : input;
+}
+
+/**
+ * Per row, where its rule stands after the last held meeting that moved it
+ * (`held`: the input it played there, or its frozen cursor; a `once` value
+ * moves nothing), the input it played at the last held meeting it played in
+ * (`played`, what the dual-write check compares and `repeats_last` reads), and every input it played,
+ * newest first (`history`).
+ * `rows`: the program's rows, for their `once` cells; `cursors`: date (a bonus: its occurrence id) → row → cursor.
+ */
+function playedBy(columns, { rows = null, cursors = null } = {}) {
   const held = {};
+  const played = {};
   const history = {};
   for (const column of [...columns].reverse()) {
     for (const [rowId, item] of Object.entries(column.items)) {
@@ -73,25 +101,32 @@ function playedBy(columns) {
       if (input === undefined) {
         continue;
       }
+      if (!(rowId in played)) {
+        played[rowId] = input;
+      }
       if (!(rowId in held)) {
-        held[rowId] = input;
+        const position = ruleAfter({ rows, rowId, date: column.date, input, cursor: cursors?.[column.occurrenceId ?? column.date]?.[rowId] });
+        if (position !== undefined) {
+          held[rowId] = position;
+        }
       }
       history[rowId] = history[rowId] || [];
       history[rowId].push(input);
     }
   }
-  return { held, history };
+  return { held, played, history };
 }
 
 /**
  * @returns {Promise<{
  *   lastHeldDate: string|null,
  *   columns: Array<{ date: string, planId: string, plan: object|null, items: Object<string, object> }>,
- *   held: Object<string, string>,      // row id -> input at the last meeting the row played
+ *   held: Object<string, string>,      // row id -> where its rule stands (a `once` value moves nothing)
+ *   played: Object<string, string>,    // row id -> input at the last meeting the row played
  *   history: Object<string, string[]>  // row id -> inputs it played, newest first
  * }>}
  */
-export async function readHeldState({ store, householdId, seriesId, occurrences = {}, before = null }) {
+export async function readHeldState({ store, householdId, seriesId, occurrences = {}, rows = null, before = null }) {
   const ids = { householdId, seriesId };
   const record = await store.readHistory(ids);
   // A skipped meeting was never played, whatever a file says.
@@ -115,7 +150,7 @@ export async function readHeldState({ store, householdId, seriesId, occurrences 
   }
 
   const lastHeldDate = dates.length ? dates[dates.length - 1] : null;
-  return { lastHeldDate, columns, ...playedBy(columns) };
+  return { lastHeldDate, columns, ...playedBy(columns, { rows }) };
 }
 
 
@@ -152,7 +187,7 @@ function closedItems(record) {
  * meetings met (a same-day bonus after its day's meeting); its column carries
  * its `occurrenceId` and `bonus: true`, and a program skip never reaches it.
  */
-export async function readClosedHeldState({ repository, householdId, seriesId, occurrences = {}, before = null, onInvalid = null }) {
+export async function readClosedHeldState({ repository, householdId, seriesId, occurrences = {}, rows = null, before = null, onInvalid = null }) {
   const invalid = [];
   const closed = await repository.listClosed({ householdId, seriesId, invalid });
   if (invalid.length) {
@@ -174,7 +209,16 @@ export async function readClosedHeldState({ repository, householdId, seriesId, o
   // which may fall before a moved meeting date still open (held on a later day), so it sets no floor.
   const recurring = counted.filter((occurrence) => !bonus(occurrence));
   const lastHeldDate = recurring.length ? recurring[recurring.length - 1].id.date : null;
-  return { lastHeldDate, columns, ...playedBy(columns) };
+  // Keyed as the columns are: a bonus by its occurrence id (it may share its date with that day's meeting).
+  const cursors = Object.fromEntries(counted.filter((occurrence) => occurrence.status === 'held')
+    .map((occurrence) => [bonus(occurrence) ? occurrence.id.toString() : occurrence.id.date, cursorsOf(occurrence.held)]));
+  return { lastHeldDate, columns, ...playedBy(columns, { rows, cursors }) };
+}
+
+/** Per item, the rule cursor a held date froze (H9). */
+function cursorsOf(record) {
+  const played = record?.played ?? {};
+  return Object.fromEntries(Object.entries(played).map(([itemId, entry]) => [itemId, entry?.cursor ?? null]));
 }
 
 export const HELD_READS = Object.freeze(['legacy', 'closed']);
