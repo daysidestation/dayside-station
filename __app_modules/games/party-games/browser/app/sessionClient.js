@@ -27,7 +27,7 @@ export async function fetchBoot({ diagnosticSessionId = null, sessionId = null, 
   return { config, sets, catalogUnavailable:Boolean(profile.error || catalog?.error || invalidCatalog), attachedSession, diagnosticSession: diagnosticSessionId ? attachedSession : null };
 }
 
-export function createSession({ definitionId, seats = [], teams = null, hostMode = 'human', setupProfile = {}, historyPolicy = null, presentation = null }) {
+export function createSession({ definitionId, seats = [], teams = null, hostMode = 'human', setupProfile = {}, historyPolicy = null, presentation = null, presentationField = null }) {
   const resolvedSeats = teams || seats;
   const participants = resolvedSeats.flatMap((seat) => seat.members || []);
   const setup = {
@@ -38,7 +38,8 @@ export function createSession({ definitionId, seats = [], teams = null, hostMode
       ? { verifier_id: resolvedSeats[1]?.members?.[0]?.id || resolvedSeats[1]?.members?.[0]?.user_id || null }
       : {}),
     ...(historyPolicy === 'disabled' ? { history_policy: 'disabled' } : {}),
-    ...(presentation ? { charades_presentation: presentation } : {}),
+    // The setup field a per-person presentation goes in is the manifest's to name.
+    ...(presentation && presentationField ? { [presentationField]: presentation } : {}),
   };
   return DaylightAPI('api/v1/gaming/sessions', {
     definition_id: definitionId,
@@ -56,4 +57,4 @@ export function canResumeSavedSession(session, set) {
   return !revision || session?.state?.set?.party_games?.setup_revision === revision;
 }
 
-export function restartJeopardySession(sessionId) { return DaylightAPI(`api/v1/gaming/sessions/${encodeURIComponent(sessionId)}/restart`, {}, 'POST'); }
+export function restartSession(sessionId) { return DaylightAPI(`api/v1/gaming/sessions/${encodeURIComponent(sessionId)}/restart`, {}, 'POST'); }

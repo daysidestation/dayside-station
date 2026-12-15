@@ -63,7 +63,7 @@ it('requires saved sessions to match current setup revision while preserving ord
  expect(canResumeSavedSession({state:{}},{setupProfile:{}})).toBe(true);
 });
 
-it('restarts through the dedicated authenticated session endpoint', async () => { const { restartJeopardySession } = await import('./sessionClient.js'); await restartJeopardySession('diagnostic:one'); expect(DaylightAPI).toHaveBeenLastCalledWith('api/v1/gaming/sessions/diagnostic%3Aone/restart', {}, 'POST'); });
+it('restarts through the dedicated authenticated session endpoint', async () => { const { restartSession } = await import('./sessionClient.js'); await restartSession('diagnostic:one'); expect(DaylightAPI).toHaveBeenLastCalledWith('api/v1/gaming/sessions/diagnostic%3Aone/restart', {}, 'POST'); });
 
 
 it('sends a named guest seat and its runtime participant identity in a fresh session', async () => {
@@ -92,15 +92,15 @@ it('keeps a legacy explicit session catalog failure as an error',async()=>{
  await expect(fetchBoot({sessionId:'game:legacy'})).rejects.toThrow('catalog unavailable');
 });
 
-it('sends a Charades presentation override in the captured setup', async () => {
+it('sends a presentation override under the setup field the manifest names', async () => {
   DaylightAPI.mockReset();
   DaylightAPI.mockResolvedValueOnce({ header: { session_id: 'game:fhe' } });
   const seats = [{ id: 'learner-a', members: [{ id: 'learner-a' }] }];
-  const presentation = { schema: 'charades-presentation/v1', by_participant: { 'learner-a': 'reader' } };
-  await createSession({ definitionId: 'charades:fhe', seats, setupProfile: { kind: 'individuals' }, presentation });
-  expect(DaylightAPI.mock.calls[0][1].setup).toEqual({ seats, charades_presentation: presentation });
+  const presentation = { schema: 'per-person-test/v1', by_participant: { 'learner-a': 'reader' } };
+  await createSession({ definitionId: 'game-x:one', seats, setupProfile: { kind: 'individuals' }, presentation, presentationField: 'test_presentation' });
+  expect(DaylightAPI.mock.calls[0][1].setup).toEqual({ seats, test_presentation: presentation });
   DaylightAPI.mockResolvedValueOnce({ header: { session_id: 'game:plain' } });
-  await createSession({ definitionId: 'charades:fhe', seats, setupProfile: { kind: 'individuals' } });
-  expect(DaylightAPI.mock.calls[1][1].setup).not.toHaveProperty('charades_presentation');
+  await createSession({ definitionId: 'game-x:one', seats, setupProfile: { kind: 'individuals' } });
+  expect(DaylightAPI.mock.calls[1][1].setup).toEqual({ seats });
 });
 

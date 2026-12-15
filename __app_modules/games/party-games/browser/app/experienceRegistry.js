@@ -28,6 +28,9 @@ export const EXPERIENCE_REGISTRY = {
         label: 'Clues',
         modes: [{ id: 'text', label: 'Words' }, { id: 'reader', label: 'Read to me' }, { id: 'image', label: 'Pictures' }],
         default: 'text',
+        // The session setup field the picks go in, and the shape's schema.
+        setupField: 'charades_presentation',
+        schema: 'charades-presentation/v1',
       },
     },
   },

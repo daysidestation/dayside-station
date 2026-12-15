@@ -19,16 +19,16 @@ export function validClueModes(params) {
   return Object.fromEntries(Object.entries(modes).filter(([, mode]) => typeof mode === 'string'));
 }
 
-// The presentation override (`charades-presentation/v1`, the session setup's
-// per-person shape) covering exactly `seatedIds`: each seat's mode when it is
+// The presentation override (the session setup's per-person shape, its schema
+// named by the experience's manifest) covering exactly `seatedIds`: each seat's mode when it is
 // one of the experience's `modes`, else its default. Every new session of an
 // experience that presents per person carries one, so a definition's own
 // presentation lists are read only to replay a pinned game.
-export function presentationFor(modes, seatedIds, { modes: known = [], default: fallback } = {}) {
+export function presentationFor(modes, seatedIds, { modes: known = [], default: fallback, schema } = {}) {
   const allowed = new Set(known.map(mode => mode.id));
   const chosen = modes && typeof modes === 'object' ? modes : {};
   return {
-    schema: 'charades-presentation/v1',
+    schema,
     by_participant: Object.fromEntries(seatedIds.map(id => [id, allowed.has(chosen[id]) ? chosen[id] : fallback])),
   };
 }

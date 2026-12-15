@@ -84,6 +84,13 @@ describe('TeamSetup lobby presentation (per-person modes from the experience man
     fireEvent.click(screen.getByRole('button', { name: 'Start with 2 players' }));
     expect(onConfirm).toHaveBeenCalledWith(expect.any(Array), { presentation: { a: 'mode-b', b: 'mode-a' } });
   });
+  it('labels the mode row with the manifest label, as a group the TV can read', () => {
+    render(<TeamSetup config={config} setupKind="individuals" selectAll presentation={presentation} onConfirm={() => {}} />);
+    const group = screen.getByRole('group', { name: 'Clues' });
+    expect(screen.getByText('Clues', { selector: '.gp-teamsetup__rowlabel' })).toBeTruthy();
+    expect(group.querySelectorAll('button')).toHaveLength(2);
+    expect(group.querySelector('.gp-chip__value')?.textContent).toBe('Mode A');
+  });
   it('shows no mode picker for an experience without per-person presentation', () => {
     render(<TeamSetup config={config} setupKind="individuals" selectAll onConfirm={() => {}} />);
     expect(screen.queryByRole('button', { name: /clues:/ })).toBeNull();

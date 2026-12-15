@@ -66,9 +66,17 @@ function spliced(text, removedPaths, edited) {
     const newline = text.indexOf('\n', Math.max(end - 1, start));
     cuts.push([lineStart, newline < 0 ? text.length : newline + 1]);
   }
-  cuts.sort((a, b) => b[0] - a[0]);
+  // A map emptied by its removals is cut whole, and its keys' own cuts sit inside
+  // that range: merge overlapping ranges so no byte is cut twice.
+  cuts.sort((a, b) => a[0] - b[0]);
+  const merged = [];
+  for (const [from, to] of cuts) {
+    const last = merged.at(-1);
+    if (last && from < last[1]) last[1] = Math.max(last[1], to);
+    else merged.push([from, to]);
+  }
   let out = text;
-  for (const [from, to] of cuts) out = out.slice(0, from) + out.slice(to);
+  for (const [from, to] of merged.reverse()) out = out.slice(0, from) + out.slice(to);
   try {
     return JSON.stringify(YAML.parse(out)) === JSON.stringify(edited.toJS()) ? out : null;
   } catch {

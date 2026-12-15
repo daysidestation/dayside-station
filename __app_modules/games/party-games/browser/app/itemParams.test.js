@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import * as itemParams from './itemParams.js';
 import { presentationFor, seatedParticipantIds, validClueModes } from './itemParams.js';
 
-const PER_PERSON = { modes: [{ id: 'mode-a' }, { id: 'mode-b' }, { id: 'mode-c' }], default: 'mode-a' };
+const PER_PERSON = { modes: [{ id: 'mode-a' }, { id: 'mode-b' }, { id: 'mode-c' }], default: 'mode-a', schema: 'per-person-test/v1' };
 
 describe('item params and lobby presentation', () => {
   it('reads no seating from item params: players are picked in the lobby', () => {
@@ -10,7 +10,7 @@ describe('item params and lobby presentation', () => {
   });
   it('builds a presentation covering every seated id, with the default for anyone unpicked', () => {
     expect(presentationFor({ 'learner-a': 'mode-b', 'learner-b': 'mode-c', ghost: 'mode-c' }, ['adult-a', 'learner-a', 'learner-b'], PER_PERSON))
-      .toEqual({ schema: 'charades-presentation/v1', by_participant: { 'adult-a': 'mode-a', 'learner-a': 'mode-b', 'learner-b': 'mode-c' } });
+      .toEqual({ schema: 'per-person-test/v1', by_participant: { 'adult-a': 'mode-a', 'learner-a': 'mode-b', 'learner-b': 'mode-c' } });
   });
   it('treats a mode the experience does not declare as the default', () => {
     expect(presentationFor({ 'learner-a': 'video' }, ['learner-a'], PER_PERSON).by_participant).toEqual({ 'learner-a': 'mode-a' });

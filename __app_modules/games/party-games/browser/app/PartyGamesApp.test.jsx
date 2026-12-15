@@ -66,9 +66,14 @@ it('traverses setup and neutral results using only remote controls and clears se
  await screen.findByRole('button',{name:'Start with 2 players'});
  fireEvent.keyDown(window,{key:'ArrowRight'}); expect(screen.getByRole('button',{name:'Alice'})).toHaveFocus();
  fireEvent.keyDown(window,{key:'Enter'}); expect(screen.getByRole('button',{name:'Start with 1 players'})).toBeEnabled();
- // Bob, + Guest, Bob's clue mode, then Start.
- for(let i=0;i<4;i++) fireEvent.keyDown(window,{key:'ArrowRight'});
+ // Bob, + Guest, then Bob's clue mode: the remote cycles it with Enter.
+ for(let i=0;i<3;i++) fireEvent.keyDown(window,{key:'ArrowRight'});
+ expect(screen.getByRole('button',{name:'Bob clues: Words'})).toHaveFocus();
+ fireEvent.keyDown(window,{key:'Enter'});
+ expect(screen.getByRole('button',{name:'Bob clues: Read to me'})).toHaveFocus();
+ fireEvent.keyDown(window,{key:'ArrowRight'});
  fireEvent.keyDown(window,{key:'Enter'}); await screen.findByRole('button',{name:'Complete session-one'});
+ expect(createSession.mock.calls[0][0].presentation).toEqual({schema:'charades-presentation/v1',by_participant:{b:'reader'}});
  fireEvent.keyDown(window,{key:'Enter'}); await screen.findByTestId('results');
  expect(screen.queryByText(/wins|score committed/i)).toBeNull();
  fireEvent.keyDown(window,{key:'ArrowRight'}); fireEvent.keyDown(window,{key:'Enter'});
@@ -165,7 +170,7 @@ it('the lobby\'s clue modes go to the new session as its presentation', async()=
  fireEvent.click(screen.getByRole('button',{name:'Bob clues: Read to me'}));
  fireEvent.click(screen.getByRole('button',{name:'Start with 2 players'}));
  await screen.findByRole('button',{name:'Complete session-one'});
- expect(createSession.mock.calls[0][0].presentation).toEqual({schema:'charades-presentation/v1',by_participant:{a:'text',b:'image'}});
+ expect(createSession.mock.calls[0][0]).toMatchObject({presentationField:'charades_presentation',presentation:{schema:'charades-presentation/v1',by_participant:{a:'text',b:'image'}}});
 });
 it('keeps the saved session roster authoritative over automatic launch parameters',async()=>{
  window.history.replaceState({},'','/screens/living-room/party-games/charades:family?session=saved&autostart=true&participants=missing');

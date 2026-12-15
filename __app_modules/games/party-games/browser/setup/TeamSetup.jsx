@@ -57,7 +57,7 @@ export function TeamSetup({ config, setupKind = 'teams', selectAll = false, anon
         <button type="button" className={`gp-chip${mode === 'teams' ? ' is-active' : ''}`} aria-pressed={mode === 'teams'} onClick={() => setMode('teams')}>Teams</button>
       </div>}
 
-      {mode === 'individuals' && <div className="gp-teamsetup__individuals" aria-label="Individual players">
+      {mode === 'individuals' && <div className={`gp-teamsetup__individuals${presentation && individuals.length > 0 ? ' gp-teamsetup__individuals--with-presentation' : ''}`} aria-label="Individual players">
         {members.map((member) => {
           const selected = individuals.some((candidate) => candidate.id === member.id);
           return <button key={member.id} type="button" className={`gp-chip gp-chip--member${selected ? ' is-active' : ''}`} aria-pressed={selected} onClick={() => setIndividuals((current) => selected ? current.filter((candidate) => candidate.id !== member.id) : [...current, member])}><MemberAvatar member={member} size={26} />{member.name}</button>;
@@ -68,14 +68,18 @@ export function TeamSetup({ config, setupKind = 'teams', selectAll = false, anon
         })}>+ Guest</button>
       </div>}
 
-      {mode === 'individuals' && presentation && individuals.length > 0 && <div className="gp-teamsetup__individuals gp-teamsetup__presentation" aria-label={presentation.label}>
-        {individuals.map((member) => (
-          <button key={`mode-${member.id}`} type="button" className="gp-chip gp-chip--member"
-            aria-label={`${member.name} ${presentation.label.toLowerCase()}: ${labelOf(modeOf(member.id))}`}
-            onClick={() => nextMode(member.id)}>
-            <MemberAvatar member={member} size={26} />{member.name}: {labelOf(modeOf(member.id))}
-          </button>
-        ))}
+      {mode === 'individuals' && presentation && individuals.length > 0 && <div className="gp-teamsetup__presentation" role="group" aria-labelledby="gp-teamsetup-presentation-label">
+        <div id="gp-teamsetup-presentation-label" className="gp-teamsetup__rowlabel">{presentation.label}</div>
+        <div className="gp-teamsetup__presentation-chips">
+          {individuals.map((member) => (
+            <button key={`mode-${member.id}`} type="button" className="gp-chip gp-chip--member gp-chip--mode"
+              aria-label={`${member.name} ${presentation.label.toLowerCase()}: ${labelOf(modeOf(member.id))}`}
+              onClick={() => nextMode(member.id)}>
+              <MemberAvatar member={member} size={26} />{member.name}
+              <span className="gp-chip__value">{labelOf(modeOf(member.id))}</span>
+            </button>
+          ))}
+        </div>
       </div>}
 
       {mode === 'teams' && <>

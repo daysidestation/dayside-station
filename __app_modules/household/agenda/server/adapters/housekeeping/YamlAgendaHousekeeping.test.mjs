@@ -274,6 +274,16 @@ describe('YamlAgendaHousekeeping', () => {
     expect(readFileSync(path.join(root, '_archive/2030-01-06-remove-paths/gaming/games/game-a/rules.yml'), 'utf8')).toBe(original);
   });
 
+  it('removing every key of a map cuts the map\'s lines byte for byte, with no rewrite of the rest', async () => {
+    const definition = path.join(home, 'gaming/games/game-a/rules.yml');
+    mkdirSync(path.dirname(definition), { recursive: true });
+    // Odd spacing that a document rewrite would normalise: only a pure line cut keeps it.
+    writeFileSync(definition, 'rounds:   2    # aligned\nnamed:\n  # who\n  a:   [x]\n  b:\n    - y\nkept:\n    c:    1\n');
+    const step = { id: '2030-01-06-overlap', describe: 'test', run: (ctx) => { ctx.householdFiles.removeYamlPaths('gaming/games/game-a/rules.yml', [['named', 'a'], ['named', 'b']]); return { outcome: 'done' }; } };
+    await runner([step]).runPending({ householdId: 'h' });
+    expect(readFileSync(definition, 'utf8')).toBe('rounds:   2    # aligned\nkept:\n    c:    1\n');
+  });
+
   it('refuses to remove paths from a malformed definition file and leaves it as it was', async () => {
     const definition = path.join(home, 'gaming/games/game-a/rules.yml');
     mkdirSync(path.dirname(definition), { recursive: true });

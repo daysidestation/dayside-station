@@ -39,3 +39,15 @@ it('refuses a completion without a launch id, and an unknown field',async()=>{
  expect((await request(app({})).post('/launches/complete').send({launch_id:'pl_1',extra:1})).status).toBe(422);
 });
 it('refuses a completion from an unauthenticated caller',async()=>{expect((await request(app({},null)).post('/launches/complete').send({launch_id:'pl_1'})).status).toBe(401);});
+it('refuses a malformed or oversized launch id and logs it only truncated',async()=>{
+ const lines=[];const app=express();app.use(express.json());app.use((req,_res,next)=>{req.user={sub:'alice',roles:['parent']};next();});
+ app.use('/launches',createParticipantLaunchesRouter({householdId:'home',service:{},logger:{info:(event,fields)=>lines.push(['info',event,fields]),warn:(event,fields)=>lines.push(['warn',event,fields]),error(){}}}));
+ const long='x'.repeat(5000);
+ expect((await request(app).post('/launches/complete').send({launch_id:long})).status).toBe(422);
+ expect((await request(app).post('/launches/complete').send({launch_id:'bad id\n<script>'})).status).toBe(422);
+ expect((await request(app).post('/launches/complete').send({launch_id:42})).status).toBe(422);
+ expect(lines.filter(([level])=>level==='info')).toEqual([]);
+ const rejected=lines.filter(([,event])=>event==='participant.launch.complete_rejected');
+ expect(rejected).toEqual([['warn','participant.launch.complete_rejected',{launchId:'x'.repeat(32),length:5000}],['warn','participant.launch.complete_rejected',{launchId:'bad id\n<script>',length:15}]]);
+ expect(JSON.stringify(lines)).not.toContain('x'.repeat(33));
+});

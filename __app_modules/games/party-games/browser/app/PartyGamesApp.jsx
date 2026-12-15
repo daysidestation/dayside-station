@@ -335,7 +335,7 @@ export default function PartyGamesApp({ dismiss, clear, definitionId, param, app
     const presentation = perPerson ? presentationFor({ ...validClueModes(itemParams.current), ...flow.seatPresentation }, seatedParticipantIds(flow.seats), perPerson) : null;
     const key = JSON.stringify([flow.definitionId, flow.seats, flow.hostMode, flow.setupProfile, launch.historyPolicy, presentation]);
     if (!creation.current || creation.current.key !== key) {
-      creation.current = { key, promise: createSession({ definitionId: flow.definitionId, seats: flow.seats, hostMode: flow.hostMode, setupProfile: flow.setupProfile, historyPolicy: launch.historyPolicy, presentation }) };
+      creation.current = { key, promise: createSession({ definitionId: flow.definitionId, seats: flow.seats, hostMode: flow.hostMode, setupProfile: flow.setupProfile, historyPolicy: launch.historyPolicy, presentation, presentationField: perPerson?.setupField ?? null }) };
     }
     let cancelled = false;
     creation.current.promise.then(session => {
