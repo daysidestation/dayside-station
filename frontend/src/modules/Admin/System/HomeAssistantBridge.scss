@@ -1,0 +1,160 @@
+// Home Assistant bridge page. The rows follow the admin Lists table
+// (content-catalog ContentLists.scss): 44px one-line rows, hairline
+// separators, alternating surfaces, an accent edge on hover.
+
+.ha-bridge {
+  width: 100%;
+  max-width: 1000px;
+
+  &__header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  &__section-title {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 0 8px 4px;
+  }
+
+  &__notice {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 8px;
+    color: var(--ds-warning);
+  }
+
+  &__table {
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid var(--ds-border);
+  }
+
+  &__head,
+  &__row,
+  &__group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 8px;
+  }
+
+  &__head {
+    height: 28px;
+    border-bottom: 1px solid var(--ds-border);
+  }
+
+  &__group {
+    height: 36px;
+    border-bottom: 1px solid var(--ds-border);
+    background: transparent;
+  }
+
+  &__row {
+    height: 44px;
+    background: var(--ds-surface);
+    border-bottom: 1px solid var(--ds-border);
+    border-left: 3px solid transparent;
+    padding-left: 5px;
+    transition: background-color var(--ds-motion-fast), border-color var(--ds-motion-fast);
+
+    &:nth-child(even) { background: var(--ds-surface-alt); }
+
+    &:hover {
+      background: var(--mantine-color-default-hover);
+      border-left-color: var(--ds-accent);
+    }
+
+    &--off .ha-bridge__subject,
+    &--off .ha-bridge__name { opacity: 0.55; }
+  }
+
+  // Columns
+  .col-switch { width: 40px; flex: 0 0 40px; display: flex; justify-content: center; }
+  .col-icon { width: 28px; flex: 0 0 28px; display: flex; justify-content: center; color: var(--ds-text-low); }
+  .col-subject { width: 200px; flex: 0 0 200px; min-width: 0; }
+  .col-name { flex: 1 1 auto; min-width: 0; }
+  .col-direction { width: 96px; flex: 0 0 96px; display: flex; justify-content: center; }
+  .col-when { width: 136px; flex: 0 0 136px; }
+  .col-menu { width: 32px; flex: 0 0 32px; display: flex; justify-content: center; }
+
+  // Cells centre their one line; a truncated child may shrink.
+  .col-subject,
+  .col-name,
+  .col-when {
+    display: flex;
+    align-items: center;
+
+    > * { min-width: 0; }
+  }
+
+  &__subject {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  &__editable {
+    cursor: text;
+    padding: 2px 4px;
+    border-radius: 2px;
+    max-width: 100%;
+    text-align: left;
+
+    &:hover { background: var(--mantine-color-default-hover); }
+  }
+
+  &__group-actions {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  &__add-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px;
+  }
+
+  &__code {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 12px 16px;
+    border: 1px solid var(--ds-accent);
+    border-radius: var(--mantine-radius-sm);
+  }
+
+  &__code-value {
+    font-family: var(--mantine-font-family-monospace);
+    font-size: 24px;
+    letter-spacing: 0.08em;
+  }
+
+  &__dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex: 0 0 8px;
+    background: var(--ds-text-low);
+
+    &--on { background: var(--ds-success); }
+  }
+
+  &__disclosure {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 8px;
+    border-radius: var(--mantine-radius-sm);
+
+    &:hover { background: var(--mantine-color-default-hover); }
+  }
+}

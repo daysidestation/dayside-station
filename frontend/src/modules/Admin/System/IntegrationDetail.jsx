@@ -47,6 +47,9 @@ function ReconnectButton({ provider }) {
   );
 }
 
+/** The Home Assistant integration's provider id; its bridge page is linked from here. */
+const HOME_ASSISTANT_PROVIDER = 'homeassistant';
+
 /**
  * Display row with label and value.
  */
@@ -144,6 +147,12 @@ function ProviderDetail({ provider }) {
           >
             {error.message || 'An error occurred'}
           </Alert>
+        )}
+
+        {provider === HOME_ASSISTANT_PROVIDER && (
+          <Anchor component={Link} to="/admin/system/integrations/home-assistant/bridge" size="sm">
+            Dayside Station in Home Assistant
+          </Anchor>
         )}
 
         {/* Service Info */}
