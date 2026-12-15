@@ -26,6 +26,8 @@ import { PeopleDirectory } from '../../../../__capabilities/household-identity/s
 import { YamlNamedGuestStore } from '../../../../__capabilities/household-identity/server/adapters/index.mjs';
 import { createAgendaRuntime } from './composition.mjs';
 import { resolveParticipants } from './application/resolveParticipants.mjs';
+import { writtenPlanId } from './testing/writtenListIds.mjs';
+import { AgendaContentId } from './domain/ids.mjs';
 
 const SNAPSHOT = process.env.AGENDA_REHEARSAL_SNAPSHOT;
 const SERIES = process.env.AGENDA_REHEARSAL_SERIES;
@@ -141,9 +143,9 @@ describe.skipIf(!SNAPSHOT)('Friday launch rehearsal on a snapshot', () => {
     const { runtime, registry, bindings, peopleDirectory } = compose(clock);
 
     const viewer = { participant_id: 'rehearsal-host', householdId, role: 'host' };
-    const menu = await runtime.contentAdapter.getList(`agenda:${SERIES}/current`, { viewer, participantLaunchVersion: 1 });
+    const menu = await runtime.contentAdapter.getList(AgendaContentId.forCurrent(SERIES).toString(), { viewer, participantLaunchVersion: 1 });
     expect(menu.items.length).toBeGreaterThan(0);
-    const written = (await runtime.repository.readPlanInSeries({ ...ids, planId: `occ-${current.date}` }))?.document;
+    const written = (await runtime.repository.readPlanInSeries({ ...ids, planId: writtenPlanId(current.date) }))?.document;
     expect(written, `no written list for the coming meeting ${current.date}`).toBeTruthy();
 
     // Consumers come from what the occurrence binds; the copy's item types decide which targets declare one.
@@ -159,7 +161,7 @@ describe.skipIf(!SNAPSHOT)('Friday launch rehearsal on a snapshot', () => {
     for (const [key, appIds] of appsByConsumer) registry.register({ consumer: fakeConsumer(JSON.parse(key), appIds) });
 
     // Re-project now that the registry knows the consumers.
-    const live = await runtime.contentAdapter.getList(`agenda:${SERIES}/current`, { viewer, participantLaunchVersion: 1 });
+    const live = await runtime.contentAdapter.getList(AgendaContentId.forCurrent(SERIES).toString(), { viewer, participantLaunchVersion: 1 });
     expect(live.items.every((row) => !row.disabled), 'a row is greyed out').toBe(true);
     const launchable = live.items.filter((row) => row.participantLaunches);
     expect(launchable.length).toBe(Object.keys(written.activity_settings).filter((uid) => appOf(items.get(uid) ?? {})).length);

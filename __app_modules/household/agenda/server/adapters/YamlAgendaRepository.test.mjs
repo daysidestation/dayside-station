@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { YamlAgendaRepository } from './YamlAgendaRepository.mjs';
+import { writtenPlanId, writtenListFile } from '../testing/writtenListIds.mjs';
 
 const series = {schema:'agenda-series/v1',series_id:'family',household_id:'home',revision:0,title:'Together',calendar:{frequency:'weekly',timezone:'America/Los_Angeles',week_starts_on:'monday',default_day:'monday'},status:'active',defaults:{participants:[],list:{title:'Together',sections:[{uid:'s',items:[{uid:'i',title:'Song',play:{contentId:'files:song'}}]}]},activity_settings:{}}};
 let dir, repo;
@@ -125,7 +126,7 @@ describe('a series planned as one program', () => {
     schema: 'agenda-plan/v2',
     household_id: 'home',
     series_id: 'family',
-    plan_id: `occ-${date}`,
+    plan_id: writtenPlanId(date),
     meeting_on: date,
     revision: 1,
     status: 'open',
@@ -150,14 +151,14 @@ describe('a series planned as one program', () => {
     writeFileSync(path.join(seriesDir(), 'plans', 'ap_weekly.yml'), JSON.stringify(weekly.document));
     writeFileSync(path.join(seriesDir(), 'series.yml'), JSON.stringify(seriesV2));
     for (const date of ['2026-11-20', '2026-11-27']) {
-      writeFileSync(path.join(seriesDir(), 'plans', `occ-${date}.yml`), JSON.stringify(writtenList(date)));
+      writeFileSync(path.join(seriesDir(), 'plans', writtenListFile(date)), JSON.stringify(writtenList(date)));
     }
     expect((await repo.readSeries({ householdId: 'home', seriesId: 'family' })).document.schema).toBe('agenda-series/v2');
     const plans = await repo.listPlans({ householdId: 'home', seriesId: 'family' });
     expect(plans.map((plan) => plan.document.plan_id).sort()).toEqual(
-      ['occ-2026-11-20', 'occ-2026-11-27', weekly.document.plan_id].sort(),
+      [writtenPlanId('2026-11-20'), writtenPlanId('2026-11-27'), weekly.document.plan_id].sort(),
     );
-    const read = await repo.readPlanInSeries({ householdId: 'home', seriesId: 'family', planId: 'occ-2026-11-20' });
+    const read = await repo.readPlanInSeries({ householdId: 'home', seriesId: 'family', planId: writtenPlanId('2026-11-20') });
     expect(read.document.meeting_on).toBe('2026-11-20');
     expect((await repo.readPlan({ householdId: 'home', planId: 'ap_weekly' })).document.state).toBe('published');
     await expect(repo.readPlanInSeries({ householdId: 'home', seriesId: 'family', planId: '../x' })).rejects.toMatchObject({ code: 'invalid_id' });

@@ -7,6 +7,7 @@ import { YamlProgramStore } from '../adapters/YamlProgramStore.mjs';
 import { AgendaWriteLanes } from '../adapters/AgendaWriteLanes.mjs';
 import { validateWrittenPlan } from '../domain/programContract.mjs';
 import { OccurrenceWriter, buildWrittenPlan, contentDigest } from './OccurrenceWriter.mjs';
+import { writtenPlanId, writtenListFile } from '../testing/writtenListIds.mjs';
 
 const ids = { householdId: 'home', seriesId: 'midweek' };
 const span = { from: '2025-12-31', until: null };
@@ -105,7 +106,7 @@ describe('writeOpen', () => {
     for (const date of result.written) {
       const plan = await occurrence(date);
       expect(validateWrittenPlan(plan)).toEqual({ valid: true, errors: [] });
-      const expected = { plan_id: `occ-${date}`, meeting_on: date, status: 'open', revision: 1, title: 'Midweek' };
+      const expected = { plan_id: writtenPlanId(date), meeting_on: date, status: 'open', revision: 1, title: 'Midweek' };
       expect(plan).toMatchObject(expected);
       expect(plan.written_from).toEqual({ program_revision: 4, digest: contentDigest(plan) });
       expect(plan.list.metadata).toEqual({ fixed_order: true });
@@ -115,7 +116,7 @@ describe('writeOpen', () => {
 
   it('does not rewrite an unchanged program, and keeps the revision', async () => {
     await writer.writeOpen(ids);
-    const file = path.join(seriesDir(), 'plans', 'occ-2026-01-07.yml');
+    const file = path.join(seriesDir(), 'plans', writtenListFile('2026-01-07'));
     const before = readFileSync(file, 'utf8');
     const again = await writer.writeOpen(ids);
     expect(again.written).toEqual([]);
@@ -200,7 +201,7 @@ describe('writeOpen', () => {
 
   it('rewrites a hand-edited list from the program and says so', async () => {
     await writer.writeOpen(ids);
-    const file = path.join(seriesDir(), 'plans', 'occ-2026-01-07.yml');
+    const file = path.join(seriesDir(), 'plans', writtenListFile('2026-01-07'));
     writeFileSync(file, readFileSync(file, 'utf8').replace('src:song/1', 'src:song/9'));
     const result = await writer.writeOpen(ids);
     expect(result.written).toEqual(['2026-01-07']);

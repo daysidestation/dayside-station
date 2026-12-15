@@ -7,6 +7,7 @@ import { YamlProgramStore } from '../adapters/YamlProgramStore.mjs';
 import { AgendaWriteLanes } from '../adapters/AgendaWriteLanes.mjs';
 import { OccurrenceWriter } from './OccurrenceWriter.mjs';
 import { AgendaProgramService } from './AgendaProgramService.mjs';
+import { writtenPlanId, writtenListFile } from '../testing/writtenListIds.mjs';
 
 const ids = { householdId: 'home', seriesId: 'midweek' };
 const span = { from: '2025-12-31', until: null };
@@ -243,11 +244,11 @@ describe('freezing', () => {
     await apply([setCell('op-1', 'b', '2026-01-14', 'src:song/2')]);
     now = new Date('2026-01-08T20:00:00Z');
     await apply([setCell('op-2', 'b', '2026-01-21', 'src:song/3')]);
-    const frozenFile = path.join(seriesDir(), 'plans', 'occ-2026-01-07.yml');
+    const frozenFile = path.join(seriesDir(), 'plans', writtenListFile('2026-01-07'));
     const frozen = yaml.load(readFileSync(frozenFile, 'utf8'));
     expect(frozen.status).toBe('held');
     const history = await store.readHistory(ids);
-    expect(history.held['2026-01-07']).toEqual({ plan_id: 'occ-2026-01-07', rows: { a: 'a', b: 'b', r: 'r' } });
+    expect(history.held['2026-01-07']).toEqual({ plan_id: writtenPlanId('2026-01-07'), rows: { a: 'a', b: 'b', r: 'r' } });
     expect(events('agenda.occurrence.held')).toHaveLength(1);
     const bytes = readFileSync(frozenFile, 'utf8');
     await apply([setCell('op-3', 'a', '2026-01-21', 'app:other')]);
@@ -424,7 +425,7 @@ describe('skipping the current meeting', () => {
 
 describe('a list file broken by hand', () => {
   const breakList = (date) => {
-    writeFileSync(path.join(seriesDir(), 'plans', `occ-${date}.yml`), 'schema: agenda-plan/v2\nlist: [');
+    writeFileSync(path.join(seriesDir(), 'plans', writtenListFile(date)), 'schema: agenda-plan/v2\nlist: [');
   };
 
   it('is rewritten from the program and never blocks a command or the table', async () => {
@@ -455,8 +456,8 @@ describe('a list file broken by hand', () => {
     await apply([setCell('op-2', 'b', '2026-01-21', 'src:song/3')]);
     await apply([setCell('op-3', 'b', '2026-01-28', 'src:song/4')]);
     await service.table(ids);
-    expect(existsSync(path.join(seriesDir(), 'plans', 'occ-2026-01-07.yml'))).toBe(false);
-    expect(existsSync(path.join(seriesDir(), 'plans', '_broken', 'occ-2026-01-07.yml'))).toBe(true);
+    expect(existsSync(path.join(seriesDir(), 'plans', writtenListFile('2026-01-07')))).toBe(false);
+    expect(existsSync(path.join(seriesDir(), 'plans', '_broken', writtenListFile('2026-01-07')))).toBe(true);
     const reports = events('agenda.plan.external_write').filter((entry) => entry.data.date === '2026-01-07');
     expect(reports).toHaveLength(1);
   });
@@ -534,7 +535,7 @@ describe('a crash part way through saving', () => {
     await store.writeHistory({ ...ids, history: { held: {}, aliases: {} } });
     await apply([setCell('op-3', 'b', '2026-01-28', 'src:song/4')]);
     const held = (await store.readHistory(ids)).held['2026-01-07'];
-    expect(held).toEqual({ plan_id: 'occ-2026-01-07', rows: { a: 'a', b: 'b', r: 'r' } });
+    expect(held).toEqual({ plan_id: writtenPlanId('2026-01-07'), rows: { a: 'a', b: 'b', r: 'r' } });
     expect(events('agenda.occurrence.history_repaired')).toHaveLength(1);
   });
 
@@ -589,7 +590,7 @@ describe('meetings that passed while nobody opened the planner', () => {
     await apply([setCell('op-1', 'b', '2026-01-14', 'src:song/2')]);
     now = new Date('2026-01-22T20:00:00Z');
     await apply([setCell('op-2', 'b', '2026-02-04', 'src:song/3')]);
-    rmSync(path.join(seriesDir(), 'plans', 'occ-2026-01-14.yml'));
+    rmSync(path.join(seriesDir(), 'plans', writtenListFile('2026-01-14')));
     const history = await store.readHistory(ids);
     delete history.held['2026-01-14'];
     await store.writeHistory({ ...ids, history });

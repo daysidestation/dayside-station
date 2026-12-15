@@ -13,6 +13,7 @@ import { YamlAgendaRepository } from '../adapters/YamlAgendaRepository.mjs';
 import { AgendaWriteLanes } from '../adapters/AgendaWriteLanes.mjs';
 import { OccurrenceWriter } from './OccurrenceWriter.mjs';
 import { ProgramMigration, reviewDigestOf } from './ProgramMigration.mjs';
+import { writtenPlanId, writtenListFile } from '../testing/writtenListIds.mjs';
 
 const fixtures = path.join(path.dirname(fileURLToPath(import.meta.url)), '__fixtures__', 'program-migration');
 const ids = { householdId: 'home', seriesId: 'together' };
@@ -87,7 +88,7 @@ describe('ProgramMigration.apply', () => {
     expect(series.schema).toBe('agenda-series/v2');
     expect(existsSync(path.join(seriesDir(), 'program.yml'))).toBe(true);
     expect(existsSync(planFile('plan-d'))).toBe(false);
-    expect(existsSync(path.join(seriesDir(), 'plans', 'occ-2026-12-13.yml'))).toBe(true);
+    expect(existsSync(path.join(seriesDir(), 'plans', writtenListFile('2026-12-13')))).toBe(true);
     const migrated = logs.find((entry) => entry.event === 'agenda.program.migrated');
     expect(migrated.data).toEqual({ seriesId: 'together', held: 3, converted: 1 });
   });
@@ -241,6 +242,6 @@ describe('ProgramMigration.apply', () => {
     const repository = new YamlAgendaRepository({ pathForHousehold: () => dir, listCodec: EmbeddedListCodec });
     const plans = await repository.listPlans(ids);
     const planIds = plans.map((plan) => plan.document.plan_id).sort();
-    expect(planIds).toEqual(['occ-2026-12-13', 'occ-2026-12-20', 'plan-a', 'plan-b', 'plan-c']);
+    expect(planIds).toEqual([writtenPlanId('2026-12-13'), writtenPlanId('2026-12-20'), 'plan-a', 'plan-b', 'plan-c']);
   });
 });

@@ -2,6 +2,7 @@ import {it,expect,describe} from 'vitest';
 import {AgendaMenuProjector} from './AgendaMenuProjector.mjs';
 import {ListMenuProjector} from '../../../../../__capabilities/content-catalog/server/list-menu-projector.mjs';
 import {AgendaLaunchRefCodec} from '../adapters/AgendaLaunchRefCodec.mjs';
+import { writtenPlanId } from '../testing/writtenListIds.mjs';
 
 it('projects authored order and isolates typed launch references by plan', async () => {
   const plan = {household_id:'house',series_id:'series',plan_id:'p1',revision:1,week_of:'2026-11-09',title:'Week',list:{sections:[{items:[{uid:'a',title:'Game',open:{app:'game'}},{uid:'b',title:'Clip',play:{contentId:'files:clip'}},{uid:'hidden',title:'Hidden',active:false,play:{contentId:'files:x'}}]}]},activity_settings:{a:{action:'open',consumer:{id:'game',version:1}}}};
@@ -57,7 +58,7 @@ it('titles a list written for a meeting date by the series title and the meeting
   const plan = {
     household_id: 'h',
     series_id: 's',
-    plan_id: 'occ-2026-12-13',
+    plan_id: writtenPlanId('2026-12-13'),
     revision: 1,
     meeting_on: '2026-12-13',
     title: 'Together',
@@ -85,7 +86,7 @@ describe('plain fallback seats the occurrence participants (F5)', () => {
   let archived = new Set();
   const directory = {resolve: async ({person}) => ({display:{name:person.id,avatar:null},active:!archived.has(person.id)})};
   const consumer = {id:'item-type-a',version:1};
-  const planWith = (settings, item = {uid:'a',title:'Game',open:{app:'item-type-a/x'}}, roster = people) => ({household_id:'h',series_id:'series-a',plan_id:'occ-2030-01-06',meeting_on:'2030-01-06',revision:1,title:'A',participants:roster,list:{sections:[{items:[item,{uid:'b',title:'Clip',play:{contentId:'files:clip'}}]}]},activity_settings:settings});
+  const planWith = (settings, item = {uid:'a',title:'Game',open:{app:'item-type-a/x'}}, roster = people) => ({household_id:'h',series_id:'series-a',plan_id:writtenPlanId('2030-01-06'),meeting_on:'2030-01-06',revision:1,title:'A',participants:roster,list:{sections:[{items:[item,{uid:'b',title:'Clip',play:{contentId:'files:clip'}}]}]},activity_settings:settings});
   const bound = (participants = {mode:'plan'}) => ({a:{action:'open',participants,consumer}});
   const make = ({resolveTarget = async () => ({kind:'app',appId:'item-type-a'}), registry = {resolve:({target})=>target.appId==='item-type-a'?consumer:null}, logger = {warn(){}}} = {}) =>
     new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec:new AgendaLaunchRefCodec(),resolveTarget,registry,directory,logger});
@@ -124,7 +125,7 @@ describe('plain fallback seats the occurrence participants (F5)', () => {
     const menu = await projector.project({plan:planWith(bound()),viewer:{},participantLaunchVersion:null});
     expect(menu.items[0].actions.open).toBeDefined();
     expect(menu.items[0].actions.open.params).toBeUndefined();
-    expect(warned).toContainEqual(['agenda.projection.participants_unresolved',{planId:'occ-2030-01-06',code:'invalid_participant_context',field:'participants.0.person'}]);
+    expect(warned).toContainEqual(['agenda.projection.participants_unresolved',{planId:writtenPlanId('2030-01-06'),code:'invalid_participant_context',field:'participants.0.person'}]);
   });
 
   it('an anonymous seat among the chosen leaves the participants param off', async () => {
@@ -134,7 +135,7 @@ describe('plain fallback seats the occurrence participants (F5)', () => {
     const menu = await projector.project({plan:planWith(bound(),undefined,roster),viewer:{},participantLaunchVersion:null});
     expect(menu.items[0].actions.open).toBeDefined();
     expect(menu.items[0].actions.open.params).toBeUndefined();
-    expect(info).toContainEqual(['agenda.projection.participants_not_seated',{planId:'occ-2030-01-06',uid:'a',reason:'anonymous'}]);
+    expect(info).toContainEqual(['agenda.projection.participants_not_seated',{planId:writtenPlanId('2030-01-06'),uid:'a',reason:'anonymous'}]);
     const explicit = await make().project({plan:planWith(bound({mode:'explicit',ids:['e1','e2']}),undefined,roster),viewer:{},participantLaunchVersion:null});
     expect(explicit.items[0].actions.open.params.participants).toEqual(['parent-1','child-1']);
   });

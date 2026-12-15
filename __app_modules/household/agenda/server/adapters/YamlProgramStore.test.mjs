@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { YamlProgramStore } from './YamlProgramStore.mjs';
 import { AgendaWriteLanes, sharedAgendaWriteLanes } from './AgendaWriteLanes.mjs';
+import { writtenPlanId, writtenListFile } from '../testing/writtenListIds.mjs';
 
 const ids = { householdId: 'home', seriesId: 'group' };
 const program = () => ({
@@ -25,7 +26,7 @@ const program = () => ({
 });
 const written = (date, extra = {}) => ({
   schema: 'agenda-plan/v2',
-  plan_id: `occ-${date}`,
+  plan_id: writtenPlanId(date),
   series_id: 'group',
   household_id: 'home',
   meeting_on: date,
@@ -206,11 +207,11 @@ describe('history and occurrences', () => {
       await store.moveOccurrenceAside({ ...ids, date: '2026-01-11', folder: '_broken' });
     }
     const aside = readdirSync(path.join(seriesDir(), 'plans', '_broken')).sort();
-    expect(aside).toEqual(['occ-2026-01-11.1.yml', 'occ-2026-01-11.2.yml', 'occ-2026-01-11.yml']);
+    expect(aside).toEqual([1, 2].map((n) => `${writtenPlanId('2026-01-11')}.${n}.yml`).concat(writtenListFile('2026-01-11')));
   });
   it('lists a broken list file as broken instead of failing the whole series', async () => {
     await store.writeOccurrence({ ...ids, plan: written('2026-01-11') });
-    writeFileSync(path.join(seriesDir(), 'plans', 'occ-2026-01-18.yml'), 'list: [');
+    writeFileSync(path.join(seriesDir(), 'plans', writtenListFile('2026-01-18')), 'list: [');
     const listed = await store.listOccurrences(ids);
     expect(listed.map((entry) => [entry.date, Boolean(entry.document), entry.broken ?? false])).toEqual([
       ['2026-01-11', true, false],
@@ -218,7 +219,7 @@ describe('history and occurrences', () => {
     ]);
   });
   it('refuses an occurrence whose id does not match its date', async () => {
-    await expect(store.writeOccurrence({ ...ids, plan: { ...written('2026-01-11'), plan_id: 'occ-2026-01-18' } }))
+    await expect(store.writeOccurrence({ ...ids, plan: { ...written('2026-01-11'), plan_id: writtenPlanId('2026-01-18') } }))
       .rejects.toMatchObject({ code: 'invalid_document' });
   });
   it('reads any plan file by id, without judging its schema', async () => {
@@ -228,7 +229,7 @@ describe('history and occurrences', () => {
     expect((await store.readPlanFile({ ...ids, planId: 'old-1' })).plan_id).toBe('old-1');
     expect(await store.readPlanFile({ ...ids, planId: 'missing' })).toBeNull();
     const listed = await store.listPlanFiles(ids);
-    expect(listed.map((entry) => entry.planId)).toEqual(['occ-2026-01-11', 'old-1']);
+    expect(listed.map((entry) => entry.planId)).toEqual([writtenPlanId('2026-01-11'), 'old-1']);
   });
 });
 

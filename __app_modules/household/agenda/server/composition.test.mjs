@@ -9,6 +9,7 @@ import {createAgendaRuntime} from './composition.mjs';
 import {ListMenuProjector} from '../../../../__capabilities/content-catalog/server/list-menu-projector.mjs';
 import {EmbeddedListCodec as ListConfigCodec} from '../../../../__capabilities/content-catalog/server/list-codec.mjs';
 import {ParticipantConsumerRegistry} from '../../../../__capabilities/content-catalog/server/participant-launch.mjs';
+import { writtenListFile } from './testing/writtenListIds.mjs';
 
 it('installs the actual scoped Agenda admin router with shared provider and source', async () => {
  const dir=mkdtempSync(join(tmpdir(),'agenda-composition-'));
@@ -153,7 +154,7 @@ describe('the jobs that keep program series written', () => {
     const runtime = runtimeWith({ programJobs: true });
     await runtime.program.jobs.booted;
     const written = readdirSync(join(seriesDir('midweek'), 'plans')).sort();
-    expect(written).toEqual(['occ-2026-01-07.yml', 'occ-2026-01-14.yml']);
+    expect(written).toEqual([writtenListFile('2026-01-07'), writtenListFile('2026-01-14')]);
     expect(ticks).toHaveLength(1);
     const ran = logs.filter((entry) => entry.event === 'agenda.program.job_ran');
     expect(ran.map((entry) => entry.data.seriesId)).toEqual(['midweek']);

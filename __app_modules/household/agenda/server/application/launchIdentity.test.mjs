@@ -10,6 +10,8 @@ import { YamlAgendaRepository } from '../adapters/YamlAgendaRepository.mjs';
 import { AgendaLaunchRefCodec } from '../adapters/AgendaLaunchRefCodec.mjs';
 import { AgendaMenuProjector } from './AgendaMenuProjector.mjs';
 import { AgendaParticipantContextProvider } from './AgendaParticipantContextProvider.mjs';
+import { writtenPlanId, writtenListFile } from '../testing/writtenListIds.mjs';
+import { AgendaContentId, OccurrenceId } from '../domain/ids.mjs';
 
 const DATE = '2026-12-13';
 const target = { kind: 'app', appId: 'fake' };
@@ -28,7 +30,7 @@ function writtenList(seriesId, title) {
     schema: 'agenda-plan/v2',
     household_id: 'home',
     series_id: seriesId,
-    plan_id: `occ-${DATE}`,
+    plan_id: writtenPlanId(DATE),
     meeting_on: DATE,
     revision: 1,
     status: 'open',
@@ -58,7 +60,7 @@ function install(seriesId, title) {
     calendar: { frequency: 'weekly', timezone: 'UTC', meeting_day: 'sunday', rollover: '03:00' },
   };
   writeFileSync(path.join(folder, 'series.yml'), yaml.dump(series));
-  writeFileSync(path.join(folder, 'plans', `occ-${DATE}.yml`), yaml.dump(writtenList(seriesId, title)));
+  writeFileSync(path.join(folder, 'plans', writtenListFile(DATE)), yaml.dump(writtenList(seriesId, title)));
 }
 
 beforeEach(() => {
@@ -88,7 +90,7 @@ beforeEach(() => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 async function launchRefOf(seriesId) {
-  const plan = (await repository.readPlanInSeries({ householdId: 'home', seriesId, planId: `occ-${DATE}` })).document;
+  const plan = (await repository.readPlanInSeries({ householdId: 'home', seriesId, planId: writtenPlanId(DATE) })).document;
   const menu = await projector.project({ plan, viewer: {}, participantLaunchVersion: 1, label: 'Sun Dec 13' });
   return menu.items[0].participantLaunches.open.ref;
 }
@@ -102,7 +104,7 @@ describe('two program series meeting on the same date', () => {
       const source = await provider.resolve(ref, { viewer: {} });
       expect(source.provenance.series_id).toBe(seriesId);
       expect(source.provenance.item.title).toBe(`${title} game`);
-      expect(source.returnTo.content_id).toBe(`agenda:${seriesId}/plans/occ-${DATE}`);
+      expect(source.returnTo.content_id).toBe(AgendaContentId.forOccurrence(OccurrenceId.of(seriesId, DATE)).toString());
     }
   });
 
@@ -113,7 +115,7 @@ describe('two program series meeting on the same date', () => {
   });
 
   it('never error on a lookup by the bare date id', async () => {
-    await expect(repository.readPlan({ householdId: 'home', planId: `occ-${DATE}` })).resolves.toBeNull();
+    await expect(repository.readPlan({ householdId: 'home', planId: writtenPlanId(DATE) })).resolves.toBeNull();
   });
 });
 

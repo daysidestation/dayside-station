@@ -6,6 +6,7 @@ import yaml from 'js-yaml';
 import { YamlProgramStore } from '../adapters/YamlProgramStore.mjs';
 import { AgendaWriteLanes } from '../adapters/AgendaWriteLanes.mjs';
 import { PersonReferences } from './PersonReferences.mjs';
+import { writtenPlanId } from '../testing/writtenListIds.mjs';
 
 const guest = (id) => ({ kind: 'guest', id });
 const span = { from: '2025-12-31', until: null };
@@ -54,7 +55,7 @@ describe('person references', () => {
     expect(await find('visitor')).toEqual([{ seriesId: 'midweek', where: 'program' }]);
     expect(await find('template-only')).toEqual([{ seriesId: 'weekly', where: 'template' }]);
     expect(await find('on-list')).toEqual([{ seriesId: 'weekly', where: 'list', planId: 'ap_1' }]);
-    expect(await find('next')).toEqual([{ seriesId: 'midweek', where: 'list', planId: 'occ-2026-01-14' }]);
+    expect(await find('next')).toEqual([{ seriesId: 'midweek', where: 'list', planId: writtenPlanId('2026-01-14') }]);
   });
 
   it('does not count held or archived lists, or a user with the same id', async () => {
