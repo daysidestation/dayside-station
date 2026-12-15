@@ -6,12 +6,15 @@ page says *how good* the result has to be, how to check it, and the mistakes tha
 coming back.
 
 It was written from about 75 corrections the owner made during one stretch of phone
-playback work (2026-12). Each rule below exists because it was broken at least once.
+playback work (2026-12), and extended with the browse and information-architecture rules
+from the owner's review of the phone Library (2026-12-15, §2.10 and §2.11). Each rule
+below exists because it was broken at least once.
 
 Contents:
 
 1. [Expectations](#1-expectations): how the work is done
-2. [Style rules](#2-style-rules): what a good screen looks like
+2. [Style rules](#2-style-rules): what a good screen looks like, including how
+   browsing is organised (§2.10) and how rare actions and tools are reached (§2.11)
 3. [Media types](#3-media-types): one layout does not fit all
 4. [Exit criteria](#4-exit-criteria): the checklist before a build goes out
 5. [Common mistakes](#5-common-mistakes): with the real examples
@@ -72,9 +75,11 @@ Contents:
   the title, the short time left and the bar inside it; the detail is on the long press.
   No More row: the grid pages. A sideways pager never takes a vertical drag.
 - **A library is a tile, not a row.** The Library page is the household's libraries as square
-  tiles under a few group headings (what you do with them: watch, listen, read, learn), with
-  the household's own lists as a lighter band at the foot. A tile with no art of its own shows
-  its newest covers, never an empty box; a page that the groups explain has no header line.
+  tiles under a few group headings (what you do with them: watch, listen, read, learn). The
+  household's own lists (playlists, programs, watchlists, custom lists) lead the page as the
+  same square tiles (§2.10). A tile with no art of its own shows its newest covers, never an
+  empty box; a page that the groups explain has no header line, and the first heading sits
+  right under the bar.
 - **One rounding for time left.** Every "N min left" is whole minutes rounded down, from
   whichever source: two places showing one item never say 44 and 43. Under a minute is
   "<1 min left" ("<1m left" on a small card), never "Under a minute", which a caption cut.
@@ -206,6 +211,67 @@ Keep these apart, everywhere:
 - A video's full-screen scale (Fit, Fill, Original) is remembered the same way, per
   collection or show, and said the same way ("Remembered for this show").
 
+### 2.10 Browsing and information architecture
+
+How the household's media is organised on screen. The test for every browse level: does
+it reflect how the household thinks about this media (by subject, by its own curation, in
+each kind's natural order), or how the files happen to be stored?
+
+- **Curated before mechanical.** What someone chose leads: the household's own lists,
+  then collections, playlists, programs and songbooks. A flat A–Z list is the fallback,
+  never the front door. "An alphabetical list is always less useful than a list of
+  curated categories."
+- **Curation has to be substantial to lead.** A level opens on its collections only when
+  there are enough of them to be a way in (five or more, `LEADING_COLLECTIONS_MIN`).
+  Talks, with one collection, opens on all its talks; the one collection is a tab after it.
+- **Group by purpose and subject, not by storage or media type.** Cooking sits under
+  Learn. Gospel & Church gathers church series, films, documentaries, General Conference,
+  hymns and Primary songs, video and music together. Move gathers fitness video and fitness
+  audio. A shelf can be one Plex collection or artist (`plex:item:<id>`), so where a file is
+  stored never decides where it is found.
+- **The household's layout is config.** Groups, shelves and their order live in
+  `library.yml`, not in code. A new grouping is a config change.
+- **Each kind keeps its own unit and order.** Hymns by hymn number in their songbook, not a
+  merged A–Z of every song. Seasons by their own names. Poems in book order. A collection by
+  year, with other orders one tap away (year, newest, title, recently added, rating). The
+  default order belongs to the server (ListOrder in the content catalogue), for every
+  source; the screen only shows it and offers the others.
+- **Facets are peer views with their size.** A large library is tabs the user swipes
+  between (Collections, all items, Genres, Decades). Each tab says its count first
+  ("35 Genres"), so the size of each way in is read at a glance.
+- **The data decides the shape.** Posters only where the items have art. Names without
+  pictures (genres, decades) are a two-column text list, never a grid of empty tiles. A page
+  whose items all share one cover (an album, a songbook, a book of poems) is that cover once
+  and a compact numbered list, with no picture per row.
+- **Grids over lists.** Three or four across, or two columns, before one column of small
+  thumbnails.
+- **Partitions are visible.** Each group has a heading with a hairline rail running to the
+  edge, with space above it and none above the first. Tiles are centred with their labels
+  centred under them, two lines allowed (hyphenated) so no label is cut. Rows are balanced
+  and spaced around: six tiles are 3 + 3, never 4 + 2; five are 3 + 2.
+- **Every fact once, in its strongest place.** The season count is on the show's poster,
+  not in the by-line as well. A subtitle that only repeats the shelf ("Audiobooks" under
+  every author, "Films" under every library) is deleted, not shrunk.
+- **Never blank, never a lone "More".** The bar always says where you are, or, before the
+  page has a title, where Back goes (muted). A level with nothing to show says so plainly;
+  it is never a page holding only a "More" row.
+
+### 2.11 Rare actions, feedback and tools
+
+- **Fold a rare action into the control it changes.** Don't add a row that sits on screen
+  all the time for something used now and then. "Stop after this" is a hold on Next: Next's
+  glyph is struck through while it is on, and its spoken label says how to change it. Search
+  in a level is an icon in the bar; tapping it turns the bar into the search field, and Back
+  closes it. There is never a second search bar under the bar. The folded action is still
+  listed under ⋮ (§2.5).
+- **Feedback appears away from the finger.** A confirmation shows where the user is not
+  touching: on Now Playing, the status line above the seek bar, never a toast over the
+  transport. A loading notice never sits on a search field, a tab row or a tile row. It is
+  brief (about 3 seconds) and goes by itself.
+- **Tools are scoped to the level.** Search searches this shelf, not everything. A long
+  A–Z level gets a vertical drag rail on the right edge, not a horizontal strip at the top.
+  A numbered songbook can be opened at a number.
+
 ## 3. Media types
 
 Most layout bugs came from designing one type and assuming the rest. Every screen that
@@ -266,6 +332,16 @@ the report.
 - [ ] Every long-press option is also reachable from a visible ⋮.
 - [ ] Every notice and card can be swiped away and covers no control.
 
+**Browsing (§2.10, §2.11)**
+
+- [ ] Curated groupings lead; A–Z only as a fallback or inside a group.
+- [ ] Shelves are grouped by purpose, set in `library.yml`.
+- [ ] Each kind in its natural order; a collection by year, with the other orders offered.
+- [ ] Posters only where there is art; names-only levels are a two-column list; a shared
+      cover is shown once over a numbered list.
+- [ ] Group headings with rails; rows balanced; labels centred and uncut.
+- [ ] No second search bar; no notice over a field, tab row or control.
+
 **Stability**
 
 - [ ] No layout shift between loading and loaded (compare the two screenshots).
@@ -304,6 +380,16 @@ The mistakes behind most corrections, with the case that taught each one.
 | A narrow cover in a wide slot | Posters and squares in a 16:9 slot left a ragged gutter before the text on every other row | §2.2 |
 | Drawing half a list | Home drew Continue from the audio read alone for a frame, then again with video, and logged both | §2.7 |
 | Agents colliding | Two agents rewriting the same activity; work lost | §1 |
+| A–Z as the front door | Movies opened on 3,652 titles; Hymns & Songs merged three songbooks into one 652-song list | §2.10 |
+| Leading with one collection | Talks opened on a Collections tab holding a single collection | §2.10 |
+| Organised by media type | Hymns under Listen, church films under Watch, fitness audio nowhere near Fitness | §2.10 |
+| Empty poster grids | Genres and Decades drawn as rows of blank poster tiles | §2.10 |
+| A cover on every track | Each hymn and poem repeated the album's cover in its own row | §2.10 |
+| Lopsided rows | Six tiles laid out 4 + 2; "Documentaries" cut to "Documentari" | §2.10 |
+| A permanent row for a rare action | A "Then:" row on Now Playing, naming something that was not playing | §2.11 |
+| Feedback under the thumb | A toast over the transport buttons; "Loading…" over the search field | §2.11 |
+| Two search bars | A level's own search field under a bar that already had a title | §2.11 |
+| Sort hidden in an id | `?sort=` smuggled into a Plex id and handled in the adapter with a second metadata call | §2.10 |
 
 ## 6. FAQ
 
@@ -326,7 +412,17 @@ somewhere else. Switching which device you're looking at is the header ▾. Ther
 separate Cast button. See §2.4.
 
 **Can I hide an option behind a long-press to save space?**
-Only as a shortcut. The same option must be in a visible ⋮.
+Only as a shortcut on the control it changes, with that control's look showing the state
+(the struck Next). The same option must be in a visible ⋮.
+
+**This library has a couple of collections. Should it open on them?**
+Only with five or more. Fewer, and it opens on all its items with the collections as a
+tab after them (§2.10).
+
+**Where does a list's order come from?**
+The server: ListOrder in the content catalogue, applied by the list service for every
+source. A collection defaults to year. The screen shows the order it was given and offers
+the others; it never sorts on its own.
 
 **How do I prove there's no layout shift?**
 Screenshot at the first frame (or record) and again once loaded, then compare element
