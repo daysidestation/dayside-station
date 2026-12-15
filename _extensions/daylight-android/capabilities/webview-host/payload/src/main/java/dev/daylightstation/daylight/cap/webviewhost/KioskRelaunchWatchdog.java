@@ -17,6 +17,11 @@ final class KioskRelaunchWatchdog {
     interface Ops {
         /** The kiosk is this device's front: webview.launchOnBoot, or lockdown holding the device. */
         boolean isKiosk();
+        /**
+         * The build could ever be a kiosk (webview.launchOnBoot, or lockdown in the build).
+         * False on the phone: its window is swiped away all the time, and nothing watches.
+         */
+        boolean couldBeKiosk();
         /** The session itself closed the window (Back, idle close): not a loss. */
         boolean closedOnPurpose();
         /** Why a due relaunch is held back right now (see KioskRelaunchPolicy.hold), or null. */
@@ -79,6 +84,7 @@ final class KioskRelaunchWatchdog {
         }
         if (absentSince != 0) return;           // already counting
         if (ops.closedOnPurpose()) return;
+        if (!ops.couldBeKiosk()) return;
         absentSince = clock.getAsLong();
         url = ops.restoreUrl();
         schedule(KioskRelaunchPolicy.GRACE_MS);
@@ -91,6 +97,7 @@ final class KioskRelaunchWatchdog {
         synchronized (this) {
             pending = null;
             if (!running || absentSince == 0) return;
+            if (!ops.couldBeKiosk()) { reset(); return; }
             long now = clock.getAsLong();
             KioskRelaunchPolicy.Decision d = KioskRelaunchPolicy.decide(ops.isKiosk(), running, false,
                     absentSince, attempts, lastAttempt, now);

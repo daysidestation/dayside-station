@@ -169,6 +169,8 @@ for the next window up to 10 min, and forgotten once a window is back. Web stora
 and the cache are never cleared. Relaunches are at most one per 30 s, and every 5 min after five in a row.
 While the device is not a kiosk at that moment (a timed unlock is open) it looks
 again every 30 s, so a lock that comes back with the window still gone is repaired.
+A build with no `lockdown` and `webview.launchOnBoot` false (the phone) is not
+watched at all.
 Nothing is started while lockdown sees another app in front (a game the kiosk
 allows), for as long as it is there. An unknown front holds the relaunch only after
 the kiosk launched an app it has not been back in front since, only while the

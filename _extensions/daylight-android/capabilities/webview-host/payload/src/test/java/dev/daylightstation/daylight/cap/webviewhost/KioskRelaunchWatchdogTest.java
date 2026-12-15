@@ -17,7 +17,7 @@ public class KioskRelaunchWatchdogTest {
     private final List<String> relaunched = new ArrayList<>();
     private final List<String> logs = new ArrayList<>();
     private final List<JSONObject> logData = new ArrayList<>();
-    private boolean kiosk = true, closedOnPurpose, present;
+    private boolean kiosk = true, closedOnPurpose, present, couldBeKiosk = true;
     private int restoresCleared;
     // What the device says, for the real hold policy.
     private String front, launched;
@@ -30,6 +30,7 @@ public class KioskRelaunchWatchdogTest {
     @Before public void setUp() {
         KioskRelaunchWatchdog.Ops ops = new KioskRelaunchWatchdog.Ops() {
             @Override public boolean isKiosk() { return kiosk; }
+            @Override public boolean couldBeKiosk() { return couldBeKiosk; }
             @Override public boolean closedOnPurpose() { return closedOnPurpose; }
             @Override public KioskRelaunchPolicy.Hold hold(long absentSinceMs) {
                 return KioskRelaunchPolicy.hold(front, "own.pkg", launched, launchedAt, resumedAt, screenOn, keyguard, absentSinceMs, now);
@@ -222,5 +223,27 @@ public class KioskRelaunchWatchdogTest {
         lost();
         runNext();
         assertEquals("a new loss says its hold again", 2, logs.stream().filter(l -> l.startsWith("kiosk.activity.relaunch-held")).count());
+    }
+
+    @Test public void aBuildThatCanNeverBeAKioskDoesNotWatchAtAll() {
+        // The phone: no lockdown in the build, webview.launchOnBoot false. Its window is
+        // swiped away all the time; nothing is scheduled, now or every 30 s after.
+        kiosk = false;
+        couldBeKiosk = false;
+        lost();
+        assertTrue(queued.isEmpty());
+        assertTrue(relaunched.isEmpty());
+        assertTrue(logs.isEmpty());
+    }
+
+    @Test public void aLookAlreadyPendingStopsWhenTheDeviceCanNoLongerBeAKiosk() {
+        kiosk = false;                  // a timed unlock: looking again every 30 s
+        lost();
+        runNext();
+        assertFalse(queued.isEmpty());
+        couldBeKiosk = false;           // webview.launchOnBoot turned off, no lockdown in the build
+        runNext();
+        assertTrue("it stops looking", queued.isEmpty());
+        assertTrue(relaunched.isEmpty());
     }
 }

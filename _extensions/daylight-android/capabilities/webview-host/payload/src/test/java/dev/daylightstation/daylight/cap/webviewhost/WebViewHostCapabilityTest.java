@@ -157,6 +157,13 @@ public class WebViewHostCapabilityTest {
         assertTrue(r.isNull("foreground"));
     }
 
+    @Test public void onlyALaunchOnBootOrLockdownBuildIsWatchedForALostWindow() {
+        assertFalse("no lockdown in this build and launchOnBoot false: the phone's case",
+                WebViewHostCapability.couldBeKiosk(false, false));
+        assertTrue(WebViewHostCapability.couldBeKiosk(true, false));
+        assertTrue("lockdown in the build, even while unlocked", WebViewHostCapability.couldBeKiosk(false, true));
+    }
+
     @Test public void theHeartbeatSaysWhetherTheKioskIsUp() throws Exception {
         JSONObject beat = core.status().collect(dev.daylightstation.daylight.core.StatusBoard.Surface.HEARTBEAT, new JSONObject());
         assertFalse(beat.getBoolean("kioskInForeground"));

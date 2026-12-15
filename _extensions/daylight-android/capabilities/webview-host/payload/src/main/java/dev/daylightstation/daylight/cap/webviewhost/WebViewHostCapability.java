@@ -280,6 +280,11 @@ public final class WebViewHostCapability implements Capability {
      * or lockdown holds the device to it. Not the phone, and not a device whose window
      * opens only for a cast. Lockdown released (a person using Settings) is not held.
      */
+    /** Whether a lost kiosk window is watched at all: launchOnBoot, or lockdown in the build. */
+    static boolean couldBeKiosk(boolean launchOnBoot, boolean lockdownInBuild) {
+        return launchOnBoot || lockdownInBuild;
+    }
+
     private boolean isKiosk() {
         if ((Boolean) core.settings().get("webview.launchOnBoot")) return true;
         LockdownControl lockdown = core.services().find(LockdownControl.class);
@@ -311,6 +316,10 @@ public final class WebViewHostCapability implements Capability {
         relaunchExec = exec;
         final KioskRelaunchWatchdog dog = new KioskRelaunchWatchdog(new KioskRelaunchWatchdog.Ops() {
             @Override public boolean isKiosk() { return WebViewHostCapability.this.isKiosk(); }
+            @Override public boolean couldBeKiosk() {
+                return WebViewHostCapability.couldBeKiosk((Boolean) core.settings().get("webview.launchOnBoot"),
+                        core.services().find(LockdownControl.class) != null);
+            }
             @Override public boolean closedOnPurpose() { return session.closedOnPurpose(); }
             @Override public KioskRelaunchPolicy.Hold hold(long absentSinceMs) {
                 LockdownControl lockdown = core.services().find(LockdownControl.class);
