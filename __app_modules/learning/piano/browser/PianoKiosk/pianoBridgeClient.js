@@ -1,7 +1,7 @@
 import { pagePiano } from './bridgeMidiOut.js';
 
 /**
- * The piano doctor, in the Dayside app on the tablet. It checks each layer between
+ * The piano doctor, in the Dayside Station app on the tablet. It checks each layer between
  * the piano and this page and fixes only the one that failed. The page asks it to
  * check or fix and reads its verdict; everything else happens natively.
  */

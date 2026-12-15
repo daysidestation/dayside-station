@@ -2,7 +2,7 @@
  * ReadTimeline: a user's stays (named with household places where they match)
  * and, when asked, the trail between them, for a window.
  *
- * `execute` answers Dayside's own shape (the location API); `history` answers
+ * `execute` answers Dayside Station's own shape (the location API); `history` answers
  * the published location history contract (Life's day view, the lifelog
  * harvest). Any failure to read is `unavailable`; a user without a store account
  * is `unconfigured`.

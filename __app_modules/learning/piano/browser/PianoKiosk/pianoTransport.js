@@ -1,4 +1,4 @@
-// pianoTransport.js — the page's door to the Dayside app's sequencer and recorder
+// pianoTransport.js — the page's door to the Dayside Station app's sequencer and recorder
 // (window.daylight.piano.seq). Playback and capture run on the app's clock; the page
 // only sends commands and draws what the app says it is doing.
 //

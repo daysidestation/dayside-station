@@ -72,8 +72,8 @@ const CONFLICT_WORDS = Object.freeze({
   not_in_foreground: 'the kiosk is not in front',
   update_in_progress: 'an update is already running',
   not_ready: 'the device is not ready yet',
-  game_in_front: 'a game (RetroArch) is in front, and only Dayside\'s own screens can be captured',
-  not_in_front: 'no Dayside screen is in front (the screen is off, or another app is open)',
+  game_in_front: 'a game (RetroArch) is in front, and only Dayside Station\'s own screens can be captured',
+  not_in_front: 'no Dayside Station screen is in front (the screen is off, or another app is open)',
 });
 
 /** What an operator is told when a build has no session routes. */
@@ -392,9 +392,9 @@ function homeSummary(home) {
   }
   const front = home.front && typeof home.front === 'object' ? home.front : {};
   let foregroundPackage = null;
-  if (front.activity) foregroundPackage = `Dayside · ${screenName(front.activity)}`;
+  if (front.activity) foregroundPackage = `Dayside Station · ${screenName(front.activity)}`;
   else if (front.notOurs === 'game_in_front') foregroundPackage = 'RetroArch (a game)';
-  else if (front.notOurs === 'not_in_front') foregroundPackage = 'Not Dayside (screen off or another app)';
+  else if (front.notOurs === 'not_in_front') foregroundPackage = 'Not Dayside Station (screen off or another app)';
   return {
     lockState,
     lockDetail: notes.filter(Boolean).join(' · ') || null,

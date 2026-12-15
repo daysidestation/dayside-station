@@ -21,7 +21,7 @@ function indexAt(rows, pos) {
 /**
  * useStudioPlayback — a transport for a recorded take.
  *
- * The SOUND is played by the Dayside app's sequencer (pianoTransport): the page
+ * The SOUND is played by the Dayside Station app's sequencer (pianoTransport): the page
  * loads the take once and sends play/pause/seek/speed. Notes leave on the app's
  * clock, so nothing the page does (a long frame, a re-render, a GC pause) can move
  * one. The page used to fire every note from requestAnimationFrame, which is why

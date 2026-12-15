@@ -1,6 +1,6 @@
 /**
  * GeoPulse as the household location store. The only file that knows GeoPulse
- * URLs, headers and JSON; everything above it speaks Dayside's words (a
+ * URLs, headers and JSON; everything above it speaks Dayside Station's words (a
  * user, a source, a stay, a named place).
  *
  * Two port implementations share one connection:
@@ -140,7 +140,7 @@ export class GeoPulseConnection {
   }
 }
 
-/** One Dayside point as a GeoPulse Home Assistant ingest item. */
+/** One Dayside Station point as a GeoPulse Home Assistant ingest item. */
 export function toIngestItem(sourceId, point) {
   return {
     device_id: sourceId,
@@ -251,7 +251,7 @@ function toStay(stay) {
   });
 }
 
-/** GeoPulse reads its `to` as inclusive; Dayside windows exclude their end. */
+/** GeoPulse reads its `to` as inclusive; Dayside Station windows exclude their end. */
 const inclusiveEnd = (to) => new Date(Date.parse(to) - 1).toISOString();
 
 /** A place as a GeoPulse area favorite's bounds and name. */

@@ -12,7 +12,7 @@ function fixture(provider) {
   return {actuator, httpClient};
 }
 describe('Portal input lock selection at startup', () => {
-  it('sends ordered commands and timed shutdown reconciliation to Dayside Android', async () => {
+  it('sends ordered commands and timed shutdown reconciliation to Dayside Station Android', async () => {
     const {actuator,httpClient} = fixture('daylight-android');
     let revision = 0;
     httpClient.post.mockImplementation(async (url,body,config) => {

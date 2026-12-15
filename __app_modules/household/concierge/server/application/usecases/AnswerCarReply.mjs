@@ -1,5 +1,5 @@
 /**
- * AnswerCarReply: a spoken reply to a Dayside message in the car (Android Auto),
+ * AnswerCarReply: a spoken reply to a Dayside Station message in the car (Android Auto),
  * answered by the household agent in the same conversation.
  *
  * The reply arrives as a notification press with action CAR_REPLY, proven by the
@@ -100,7 +100,7 @@ export class AnswerCarReply {
   async #speak({ username, deviceId, text }) {
     try {
       await this.#send({
-        title: 'Dayside',
+        title: 'Dayside Station',
         body: text,
         category: 'household_alert',
         urgency: 'high',

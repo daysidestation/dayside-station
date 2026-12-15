@@ -60,7 +60,7 @@ The composition factory's `browserBaseUrl` argument overrides this environment
 setting. The gateway accepts only the fixed service hostname, localhost, or
 private/loopback IP literals; arbitrary private DNS names are not accepted.
 
-Publish no sidecar host port. Mount no Dayside data or credential files and
+Publish no sidecar host port. Mount no Dayside Station data or credential files and
 pass no account credentials in its environment. Preserve `pwuser`, read-only
 root, tmpfs storage, dropped capabilities, no-new-privileges, init, and resource
 limits. Chromium needs outbound HTTPS, so this bridge is not Docker

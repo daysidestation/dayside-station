@@ -1,4 +1,4 @@
-// Shared Dayside shell cache. User-specific API/media responses are never
+// Shared Dayside Station shell cache. User-specific API/media responses are never
 // cached here; Feed offline editions live in user-scoped IndexedDB.
 //
 // v2: v1 wrote nothing at runtime. It cloned each response inside the async

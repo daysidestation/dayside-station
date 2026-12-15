@@ -6,6 +6,6 @@ export default {
   libraryTypes: ['audiobook'],
   adapter: () => import('./LibbyAdapter.mjs'),
   configSchema: {
-    username: { type: 'string', required: true, description: 'Dayside user whose libby user auth supplies the JWT' },
+    username: { type: 'string', required: true, description: 'Dayside Station user whose libby user auth supplies the JWT' },
   },
 };

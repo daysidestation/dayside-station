@@ -9,7 +9,7 @@ import getLogger from '../../../../../../../frontend/src/lib/logging/Logger.js';
 export const DEMO_LEAD_MS = 400;
 const NO_NOTES = new Map();
 /**
- * The demonstration plays on the Dayside app's clock only when the app can stop it
+ * The demonstration plays on the Dayside Station app's clock only when the app can stop it
  * without releasing a key the child is holding (seq.stop {keep}, app 49+); otherwise it
  * keeps the page's lookahead, where the page releases the demonstration's notes itself.
  */

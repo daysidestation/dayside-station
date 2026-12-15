@@ -26,7 +26,7 @@ if (!userId || !attemptIds.length || !reason) {
 }
 
 const base = process.env.DAYLIGHT_BASE_PATH;
-if (!base) throw new Error('DAYLIGHT_BASE_PATH must identify the Dayside data root');
+if (!base) throw new Error('DAYLIGHT_BASE_PATH must identify the Dayside Station data root');
 const store = new YamlPianoAttemptStore({ usersDir: path.join(base, 'data', 'users') });
 
 const known = new Map(store.listRecent(userId, { limit: 100000, includeVoided: true }).map((a) => [a.attempt_id, a]));

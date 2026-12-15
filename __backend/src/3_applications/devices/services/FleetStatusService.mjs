@@ -1,6 +1,6 @@
 /**
  * The household's own hardware and services that are neither a screen nor a
- * speaker (the server machine, the Dayside app on it, the playback hub, the
+ * speaker (the server machine, the Dayside Station app on it, the playback hub, the
  * ESP relays and readers, the e-ink panels, the garage sensor bridge), each with
  * whether it is up and when it was last heard from, and for each a drill-down:
  * what it is and its recent log events. Read by the phone's Devices tab (Other)

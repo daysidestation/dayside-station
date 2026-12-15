@@ -127,7 +127,7 @@ ${trackpoints.join('\n')}
         </Track>
       </Lap>
       <Creator xsi:type="Device_t">
-        <Name>Daylight Station (reconstructed)</Name>
+        <Name>Dayside Station (reconstructed)</Name>
       </Creator>
     </Activity>
   </Activities>
@@ -170,7 +170,7 @@ ${trackpoints.join('\n')}
     activityId: activity.id,
     type: activity.type || 'Workout',
     sufferScore: activity.suffer_score || 0,
-    deviceName: activity.device_name || 'Daylight Station (reconstructed)',
+    deviceName: activity.device_name || 'Dayside Station (reconstructed)',
   };
   if (!session.participants[primaryUserId].strava) {
     session.participants[primaryUserId].strava = {};

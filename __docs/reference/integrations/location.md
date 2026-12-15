@@ -1,6 +1,6 @@
 # Location
 
-The household's location service. Phones send their positions to Dayside; Dayside
+The household's location service. Phones send their positions to Dayside Station; Dayside Station
 keeps them in a self-hosted location store (GeoPulse today) and answers everything
 else (the Life day view, the lifelog, the gap watch) from there. The phone never
 talks to the store and never holds its credentials.
@@ -173,7 +173,7 @@ kind home is always `home`.
 places are copied to the store 60 seconds after the last edit, and at most once
 every 10 minutes, because each change makes the store rebuild that user's
 timeline. Twenty edits in a minute cost one rebuild. A store outage tries again
-later. Only copies Dayside made are changed or deleted: their store ids are
+later. Only copies Dayside Station made are changed or deleted: their store ids are
 kept per user in the places file, and a deleted place (or a user taken off a
 place) leaves its copy's id in `retired` until the store has deleted it.
 
