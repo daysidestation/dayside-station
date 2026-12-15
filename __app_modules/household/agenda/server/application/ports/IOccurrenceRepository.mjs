@@ -10,9 +10,9 @@
  * @property {(input: {householdId: string, occurrenceId: import('../../domain/ids.mjs').OccurrenceId}) => Promise<import('../../domain/entities/Occurrence.mjs').Occurrence>} get
  * @property {(input: {householdId: string, occurrence: import('../../domain/entities/Occurrence.mjs').Occurrence, expectedVersion: number}) => Promise<number>} save
  *   Saves and returns the new version.
- * @property {(input: {householdId: string, seriesId: string}) => Promise<import('../../domain/entities/Occurrence.mjs').Occurrence[]>} listOpen
+ * @property {(input: {householdId: string, seriesId: string, invalid?: object[]}) => Promise<import('../../domain/entities/Occurrence.mjs').Occurrence[]>} listOpen  With `invalid`, an unreadable date is skipped and named there; without it, reads are strict.
  *   The stored occurrences not yet closed (S9: small and future-only).
- * @property {(input: {householdId: string, seriesId: string, heldOn?: {from?: string, through?: string}}) => Promise<import('../../domain/entities/Occurrence.mjs').Occurrence[]>} listClosed
+ * @property {(input: {householdId: string, seriesId: string, heldOn?: {from?: string, through?: string}, invalid?: object[]}) => Promise<import('../../domain/entities/Occurrence.mjs').Occurrence[]>} listClosed
  *   Closed occurrences whose closing local date is in the range (S9), whatever date their id names.
  * @property {(input: {householdId: string, seriesId: string, before?: string}) => Promise<import('../../domain/entities/Occurrence.mjs').Occurrence|null>} latestHeld
  *   The held occurrence that met last, before a local date when given (H9).

@@ -58,6 +58,7 @@ export class CloseDueOccurrences {
     Object.assign(this, { schedule, occurrences, launchActivity, contents, presentation, directory, clock, events, logger, serialization });
     // occurrence ids whose long wait is already logged as a warning
     this.waitWarned = new Set();
+    this.invalidWarned = new Set();
   }
 
   /** `{householdId, seriesId}` → `{closed: [{occurrenceId, outcome, heldLate}], deferred, waiting, nextClosesAt}`. */
@@ -71,7 +72,9 @@ export class CloseDueOccurrences {
     const { recurrence, facts } = schedule;
     const now = this.clock();
 
-    const closed = await this.occurrences.listClosed({ householdId, seriesId });
+    // One unreadable date file is skipped and logged, never left to stop the others closing.
+    const invalid = [];
+    const closed = await this.occurrences.listClosed({ householdId, seriesId, invalid });
     const closedIds = new Set(closed.map((occurrence) => occurrence.id.toString()));
     // Catch-up starts after the last closed date, and never before the last date
     // the old held history holds (interim, while it is kept): a past with no date
@@ -83,12 +86,19 @@ export class CloseDueOccurrences {
     const floor = after ? after.addDays(1) : recurrence.startsOn;
 
     const byId = new Map();
-    for (const occurrence of await this.occurrences.listOpen({ householdId, seriesId })) {
+    for (const occurrence of await this.occurrences.listOpen({ householdId, seriesId, invalid: [] })) {
       byId.set(occurrence.id.toString(), withFacts(occurrence, facts.get(occurrence.id.date)));
+    }
+    const unreadable = new Set(invalid.map((entry) => entry.occurrenceId));
+    for (const entry of invalid) {
+      // Warned once per file, then at debug, so a broken file does not repeat at warn every pass.
+      const level = this.invalidWarned.has(entry.occurrenceId) ? 'debug' : 'warn';
+      this.invalidWarned.add(entry.occurrenceId);
+      this.logger[level]?.('agenda.occurrence.invalid_skipped', { seriesId, occurrenceId: entry.occurrenceId, code: entry.code, file: entry.field ?? null, message: entry.message });
     }
     for (const [date, fact] of facts) {
       const id = OccurrenceId.of(seriesId, date);
-      if (!floor || LocalDate.parse(date).compare(floor) < 0 || byId.has(id.toString()) || closedIds.has(id.toString())) continue;
+      if (!floor || LocalDate.parse(date).compare(floor) < 0 || byId.has(id.toString()) || closedIds.has(id.toString()) || unreadable.has(id.toString())) continue;
       byId.set(id.toString(), withFacts(Occurrence.planned(id), fact));
     }
 
@@ -97,6 +107,7 @@ export class CloseDueOccurrences {
     const due = AgendaCalendar.due({ seriesId, recurrence, stored: [...byId.values()], after, now });
     for (const entry of due) {
       const key = entry.occurrenceId.toString();
+      if (unreadable.has(key)) continue;
       const occurrence = byId.get(key) ?? Occurrence.planned(entry.occurrenceId);
       const outcome = occurrence.outcomeAtClose();
       const overdue = now.getTime() - entry.closesAt.getTime();

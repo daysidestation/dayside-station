@@ -9,7 +9,9 @@
  * expected version is not the stored one is refused (`stale_version`) and
  * nothing is written (C4). Reads are strict: a malformed file throws
  * `invalid_document` naming the file and is never read as missing, so a save
- * over it fails too (Review Focus 5). A missing file is `Occurrence.planned`
+ * over it fails too (Review Focus 5). A listing given an `invalid` array is
+ * the one exception: it skips such a file and names it there, so one broken
+ * date cannot stop the others closing. A missing file is `Occurrence.planned`
  * at version 0 (M4); an open occurrence still at its default is not written
  * (O12). Saves are atomic; held files are never removed.
  */
@@ -107,8 +109,8 @@ export class YamlOccurrenceRepository {
     });
   }
 
-  /** Every stored occurrence of a series, oldest date first. */
-  list(householdId, seriesId) {
+  /** Every stored occurrence of a series, oldest date first. With `invalid`, an unreadable file is skipped and named there. */
+  list(householdId, seriesId, invalid = null) {
     const dir = this.seriesDir(householdId, seriesId);
     let names;
     try {
@@ -123,18 +125,23 @@ export class YamlOccurrenceRepository {
       if (!match) continue;
       const id = OccurrenceId.tryParse(`${seriesId}/${match[1]}-${match[2]}-${match[3]}${match[4] ? `-${match[4]}` : ''}`);
       if (!id) continue;
-      found.push(this.readStored({ file: path.join(dir, name), rel: `${seriesId}/${name}` }, id));
+      try {
+        found.push(this.readStored({ file: path.join(dir, name), rel: `${seriesId}/${name}` }, id));
+      } catch (error) {
+        if (!Array.isArray(invalid) || error.code !== 'invalid_document') throw error;
+        invalid.push({ occurrenceId: id.toString(), code: error.code, field: error.field, message: error.message });
+      }
     }
     return found;
   }
 
-  async listOpen({ householdId, seriesId }) {
-    return this.list(householdId, seriesId).filter((occurrence) => !occurrence.isClosed);
+  async listOpen({ householdId, seriesId, invalid = null }) {
+    return this.list(householdId, seriesId, invalid).filter((occurrence) => !occurrence.isClosed);
   }
 
-  async listClosed({ householdId, seriesId, heldOn = {} }) {
+  async listClosed({ householdId, seriesId, heldOn = {}, invalid = null }) {
     const { from = null, through = null } = heldOn ?? {};
-    return this.list(householdId, seriesId)
+    return this.list(householdId, seriesId, invalid)
       .filter((occurrence) => occurrence.isClosed)
       .filter(({ closed }) => (!from || closed.on.compare(from) >= 0) && (!through || closed.on.compare(through) <= 0));
   }

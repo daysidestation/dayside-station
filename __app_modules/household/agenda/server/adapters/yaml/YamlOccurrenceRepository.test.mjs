@@ -83,6 +83,21 @@ describe('YamlOccurrenceRepository', () => {
     expect(readTextFromPath(file('20300106'))).toBe(broken);
   });
 
+  it('a listing that collects the invalid skips a malformed file and names it', async () => {
+    ensureDir(path.dirname(file('20300106')));
+    writeFile(file('20300106'), 'schema: agenda-occurrence/v1\nversion: 2\nid: [unclosed\n');
+    const later = Occurrence.planned(id('2030-01-13'));
+    later.markLaunched(new Date('2030-01-13T20:00:00Z'));
+    await repository.save({ householdId: HOUSEHOLD, occurrence: later, expectedVersion: 0 });
+    const invalid = [];
+    const open = await repository.listOpen({ householdId: HOUSEHOLD, seriesId: 'series-a', invalid });
+    expect(open.map((occurrence) => occurrence.id.toString())).toEqual(['series-a/2030-01-13']);
+    expect(invalid).toEqual([expect.objectContaining({ occurrenceId: 'series-a/2030-01-06', code: 'invalid_document', field: 'series-a/20300106.yml' })]);
+    const closedInvalid = [];
+    expect(await repository.listClosed({ householdId: HOUSEHOLD, seriesId: 'series-a', invalid: closedInvalid })).toEqual([]);
+    expect(closedInvalid).toHaveLength(1);
+  });
+
   it('a well-formed file that is not an occurrence of its own date also fails', async () => {
     ensureDir(path.dirname(file('20300106')));
     writeFile(file('20300106'), 'schema: agenda-occurrence/v1\nversion: 1\nid: series-a/2030-01-13\nstatus: planned\n');

@@ -44,3 +44,27 @@ export function latestPlayed(occurrences) {
 export function heldValues(occurrences) {
   return Object.fromEntries(Object.entries(latestPlayed(occurrences)).map(([itemId, entry]) => [itemId, entry.value]));
 }
+
+/**
+ * The `played` map a date closing with `outcome` keeps, from what it resolved
+ * to (`OccurrenceResolver`) and the cursors it continued from (owner ruling,
+ * H9, O5, O13): only a held date counts, and in it only the series items that
+ * were on (not hidden, not off) and had a value. One-off items never count,
+ * so an extra meeting from nothing moves nothing, and one from the series
+ * moves what it played. The cursor follows the value, except that a `once`
+ * value leaves it where it was, and a `repeat` item's cursor only moves when
+ * a value is carried (its own value is not a position).
+ */
+export function playedAtClose({ resolved, previous = {}, outcome }) {
+  if (outcome !== 'held') return {};
+  const played = {};
+  for (const item of resolved.items) {
+    if (item.scope !== 'series' || item.state !== 'on' || item.value === undefined || item.value === null) continue;
+    const before = previous[item.itemId]?.cursor ?? null;
+    let cursor = item.value;
+    if (item.source === 'once') cursor = before;
+    else if (item.source === 'rule' && item.ruleKind === 'repeat') cursor = before;
+    played[item.itemId] = { value: item.value, cursor };
+  }
+  return played;
+}

@@ -6,11 +6,20 @@ import { Recurrence } from '../domain/value-objects/Recurrence.mjs';
 export function memoryOccurrences() {
   const stored = new Map();
   const saves = [];
+  const corrupted = new Set();
+  const invalidDocument = (key) => Object.assign(new Error('Malformed occurrence file'), { code: 'invalid_document', field: key });
   const read = (key) => {
+    if (corrupted.has(key)) throw invalidDocument(key);
     const entry = stored.get(key);
     return entry ? Occurrence.fromPlain(structuredClone(entry.plain), { version: entry.version }) : null;
   };
-  const all = (seriesId) => [...stored.keys()].filter((key) => key.startsWith(`${seriesId}/`)).map(read);
+  const all = (seriesId, invalid) => [...new Set([...stored.keys(), ...corrupted])].sort()
+    .filter((key) => key.startsWith(`${seriesId}/`))
+    .flatMap((key) => {
+      if (!corrupted.has(key) || !Array.isArray(invalid)) return [read(key)];
+      invalid.push({ occurrenceId: key, code: 'invalid_document', field: key, message: 'Malformed occurrence file' });
+      return [];
+    });
   return {
     stored,
     saves,
@@ -19,6 +28,7 @@ export function memoryOccurrences() {
     },
     async save({ occurrence, expectedVersion }) {
       const key = occurrence.id.toString();
+      if (corrupted.has(key)) throw invalidDocument(key);
       const current = stored.get(key)?.version ?? 0;
       if (current !== expectedVersion) {
         throw Object.assign(new Error('This meeting changed since it was read'), { code: 'stale_version', field: key });
@@ -28,17 +38,21 @@ export function memoryOccurrences() {
       saves.push({ key, version, status: occurrence.status });
       return version;
     },
-    async listOpen({ seriesId }) {
-      return all(seriesId).filter((occurrence) => !occurrence.isClosed);
+    async listOpen({ seriesId, invalid }) {
+      return all(seriesId, invalid).filter((occurrence) => !occurrence.isClosed);
     },
-    async listClosed({ seriesId, heldOn = {} }) {
-      return all(seriesId).filter((occurrence) => occurrence.isClosed)
+    async listClosed({ seriesId, heldOn = {}, invalid }) {
+      return all(seriesId, invalid).filter((occurrence) => occurrence.isClosed)
         .filter(({ closed }) => (!heldOn.from || closed.on.compare(heldOn.from) >= 0) && (!heldOn.through || closed.on.compare(heldOn.through) <= 0));
     },
     async latestHeld({ seriesId, before }) {
       const held = all(seriesId).filter((occurrence) => occurrence.status === 'held' && (!before || occurrence.effectiveDate.compare(before) < 0));
       held.sort((a, b) => a.effectiveDate.compare(b.effectiveDate));
       return held.at(-1) ?? null;
+    },
+    /** Make a date's file unreadable, as a hand-broken file would be. */
+    corrupt(occurrenceId) {
+      corrupted.add(occurrenceId.toString());
     },
     /** Store an occurrence as if saved earlier. */
     put(occurrence) {
