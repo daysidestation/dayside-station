@@ -1359,6 +1359,10 @@ function SchoolShell({ clear, mode = null, idleTimeoutSeconds = null, screenOffT
                 onEngagedChange={onKeypadEngagedChange}
                 onEntryStart={selfService.startEntry}
                 clearToken={keypadClearToken}
+                heldCode={selfService.heldCode}
+                waiting={selfService.waiting}
+                onDropHeld={selfService.dropHeld}
+                rejectToken={selfService.rejectToken}
               />
               <SchoolActivityFrame layout="board" className="school-lock-split__board" header={
                 <BoardHeader>

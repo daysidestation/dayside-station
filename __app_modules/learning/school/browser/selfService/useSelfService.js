@@ -67,6 +67,42 @@ export const DEGRADED_SENTENCE = "The school computer isn't answering. Tell a gr
 export const TRY_AGAIN_SENTENCE = 'Try again.';
 
 /**
+ * A CODE TYPED DURING AN OUTAGE IS HELD, NOT REFUSED.
+ *
+ * A deploy takes the app away for under a minute, and in that window the
+ * reverse proxy answers `/resolve` with a 502 (or the request never completes
+ * at all). Nothing is wrong with the child's code: the request simply never
+ * reached the school computer. Showing the outage sentence there taught a
+ * child that typing the code was pointless, and he gave up twice.
+ *
+ * So a transport failure or a 5xx keeps the digits on the pad and says only
+ * `WAITING_SENTENCE` — calm, no error words, no button to work out — while the
+ * hook asks again on a backoff. The first answer the server gives is treated
+ * exactly as if the child had just pressed submit: a card opens, an unknown
+ * code plays its refusal. Past `OUTAGE_HOLD_MS` the panel stops asking and
+ * says `PAUSED_SENTENCE`, still holding the digits, with a Try again that
+ * sends them once more.
+ *
+ * A 4xx is NOT held. The server answered; it is either a code problem (which
+ * arrives as a 200 anyway) or a deployment with the routers unmounted, and
+ * waiting will not change either. Those keep the degraded sentence.
+ */
+export const WAITING_SENTENCE = 'One moment…';
+export const PAUSED_SENTENCE = 'Try again in a minute.';
+/** Waits before each re-ask: 2s, 4s, 8s, then every `OUTAGE_RETRY_EVERY_MS`. */
+export const OUTAGE_RETRY_DELAYS_MS = Object.freeze([2000, 4000, 8000]);
+export const OUTAGE_RETRY_EVERY_MS = 10_000;
+/** How long a held code keeps being re-asked before the panel pauses. */
+export const OUTAGE_HOLD_MS = 120_000;
+
+/** No response at all (status 0) or a 5xx: the request never got an answer. */
+const isTransientFailure = (res) => {
+  if (res?.ok) return false;
+  const status = Number(res?.status);
+  return !(status >= 400 && status < 500);
+};
+
+/**
  * The panel's OWN last-resort words, for the case `/act` answered without any.
  * `RunSelfServiceAction#report` promises that never happens ("A blank sentence
  * is the one thing a panel may never show"), so this should be unreachable —
@@ -278,6 +314,15 @@ export function useSelfService({
   // whenever the panel is not asking — the LaunchCard reads it as "draw no
   // clock", so the indicator can never be left over on another view.
   const [confirmRemainingMs, setConfirmRemainingMs] = useState(null);
+  // The outage hold (see `WAITING_SENTENCE`). `heldCode` is the code the pad
+  // keeps showing; `waiting` is 'retrying' while the hook is still asking and
+  // 'paused' once the window has run out. `rejectToken` bumps when a HELD code
+  // finally comes back refused, so the keypad can play the refusal it would
+  // have played had the server answered the first time.
+  const [heldCode, setHeldCode] = useState(null);
+  const [waiting, setWaiting] = useState(null);
+  const [rejectToken, setRejectToken] = useState(0);
+  const holdRef = useRef(null);
   // The code stays valid across an exit or a timeout — nothing here revokes
   // it, so the child can simply type it again.
   const codeRef = useRef(null);
@@ -289,7 +334,14 @@ export function useSelfService({
   // Rule 4. Bumped by every return-to-lock; an in-flight request whose
   // generation has moved on drops its answer on the floor.
   const genRef = useRef(0);
-  useEffect(() => { resumeMountAcknowledgements(); return () => { genRef.current += 1; }; }, []);
+  useEffect(() => {
+    resumeMountAcknowledgements();
+    return () => {
+      genRef.current += 1;
+      clearTimeout(holdRef.current?.timer);
+      holdRef.current = null;
+    };
+  }, []);
   // The double-tap guard has to be a REF, not the `busy` state. Two taps on a
   // wall panel land as two synchronous handler calls in the same React batch,
   // so both read the same stale `busy === false` and both fire. Only a ref
@@ -310,9 +362,18 @@ export function useSelfService({
     setBusy(false);
   }, []);
 
+  /** Let go of a held code: no more re-asking, nothing left on the pad. */
+  const releaseHold = useCallback(() => {
+    clearTimeout(holdRef.current?.timer);
+    holdRef.current = null;
+    setHeldCode(null);
+    setWaiting(null);
+  }, []);
+
   const toLock = useCallback(() => {
     onCancelLaunch?.();
     genRef.current += 1;
+    releaseHold();
     workRef.current = false;
     setView('keypad');
     setCard(null);
@@ -326,7 +387,7 @@ export function useSelfService({
     // out — claimed nobody, and must not be claimable later either. Cleared
     // with everything else the card was holding.
     pendingLearnerRef.current = null;
-  }, [onCancelLaunch]);
+  }, [onCancelLaunch, releaseHold]);
 
 
   /** Land on words with a Done. The ending every non-mounting path shares. */
@@ -464,32 +525,16 @@ export function useSelfService({
   }, [beginWork, endWork, onLaunch, say, toLock, schoolApi]);
 
   /**
-   * @returns {Promise<{resolved: boolean, sentence: string|null, skipped?: boolean, degraded?: boolean}>}
-   * — `confirmPrint` needs to tell three cases apart: a card opened, the
-   * resolve failed, and `skipped` (a second tap that never made a request at
-   * all, which must change nothing on screen).
-   *
-   * The KEYPAD reads `degraded` off this too, and it has to come back on the
-   * verdict rather than be read off the hook's state: the keypad's own await
-   * resumes in the microtask right after this one, with no guarantee React has
-   * flushed `setDegraded` yet, so a stale read would play the wrong-code
-   * animation over a backend outage — telling a child their good code was
-   * wrong, which is the one thing rule 1 exists to prevent.
+   * Everything after `/resolve` answers — shared by a fresh submit and by a
+   * held code whose server has come back, so the second really does behave as
+   * if the child had just pressed submit. `origin` is 'submit' or 'held'.
    */
-  const submit = useCallback(async (code) => {
-    if (!code) return { resolved: false, sentence: null };
-    if (!beginWork()) return { resolved: false, sentence: null, skipped: true };
-    const gen = genRef.current;
-    lastTriedRef.current = code;
-    const res = await schoolApi.selfServiceResolve(code, deviceId);
-    if (genRef.current !== gen) return { resolved: false, sentence: null, skipped: true }; // rule 4
-    endWork();
-
+  const applyAnswer = useCallback(async (code, res, origin) => {
     // Rule 1: a transport/lifecycle failure is NOT a wrong code.
     if (!res.ok || !res.data) {
       setDegraded(true);
       setMessage(DEGRADED_SENTENCE);
-      schoolLog.selfServiceError('resolve.failed', { status: res.status });
+      schoolLog.selfServiceError('resolve.failed', { status: res.status, ...(origin === 'held' ? { held: true } : {}) });
       return { resolved: false, sentence: DEGRADED_SENTENCE, degraded: true };
     }
     // `ok` is the ONLY thing separating a REFUSAL (bad code — stay on the
@@ -509,6 +554,9 @@ export function useSelfService({
         });
       } else {
         schoolLog.selfService('code.rejected', { status: res.status, reason: res.data.reason ?? null });
+        // A held code's refusal arrives after the keypad's own await has long
+        // returned, so it cannot read the verdict: tell it to play the refusal.
+        if (origin === 'held') setRejectToken((n) => n + 1);
       }
       return { resolved: false, sentence: res.data.sentence || TRY_AGAIN_SENTENCE, degraded: faulted };
     }
@@ -550,10 +598,127 @@ export function useSelfService({
       : res.data.actions?.find(action => action.kind === 'program' && action.target === 'book-log');
     if (readingAction) await runAction(readingAction);
     return { resolved: true, sentence: null, degraded: false };
-  }, [beginWork, claim, endWork, deviceId, runAction, schoolApi]);
+  }, [claim, runAction]);
 
-  /** The degraded retry — the same code, not a fresh typing exercise. */
-  const retry = useCallback(() => submit(lastTriedRef.current), [submit]);
+
+  /**
+   * One re-ask of the held code. Runs on the hold's timer, never on a tap, so
+   * it takes the work slot WITHOUT flipping `busy`: the pad must stay on
+   * "One moment…" rather than blinking to "Checking code…" every few seconds.
+   */
+  const askHeldRef = useRef(null);
+  const scheduleHeld = useCallback((hold) => {
+    const elapsed = Date.now() - hold.startedAt;
+    if (elapsed >= OUTAGE_HOLD_MS) {
+      hold.timer = null;
+      setWaiting('paused');
+      schoolLog.selfService('resolve.hold-paused', { attempts: hold.attempt, waitedMs: elapsed });
+      return;
+    }
+    const delay = Math.min(OUTAGE_RETRY_DELAYS_MS[hold.attempt] ?? OUTAGE_RETRY_EVERY_MS, OUTAGE_HOLD_MS - elapsed);
+    hold.attempt += 1;
+    hold.timer = setTimeout(() => askHeldRef.current?.(hold), delay);
+  }, []);
+
+  const askHeld = useCallback(async (hold) => {
+    if (holdRef.current !== hold) return;
+    if (workRef.current) { hold.timer = setTimeout(() => askHeldRef.current?.(hold), 1000); return; }
+    workRef.current = true;
+    const gen = genRef.current;
+    let res;
+    try {
+      res = await schoolApi.selfServiceResolve(hold.code, deviceId);
+    } finally {
+      workRef.current = false;
+    }
+    if (genRef.current !== gen || holdRef.current !== hold) return; // let go meanwhile
+    if (isTransientFailure(res)) {
+      schoolLog.selfService('resolve.held-retry', { attempt: hold.attempt, status: res?.status ?? null });
+      scheduleHeld(hold);
+      return;
+    }
+    holdRef.current = null;
+    setHeldCode(null);
+    setWaiting(null);
+    schoolLog.selfService('resolve.recovered', { attempts: hold.attempt, waitedMs: Date.now() - hold.startedAt });
+    await applyAnswer(hold.code, res, 'held');
+  }, [applyAnswer, deviceId, scheduleHeld, schoolApi]);
+  askHeldRef.current = askHeld;
+
+  /** Start holding `code` through an outage (see `WAITING_SENTENCE`). */
+  const holdCode = useCallback((code) => {
+    clearTimeout(holdRef.current?.timer);
+    const hold = { code, startedAt: Date.now(), attempt: 0, timer: null };
+    holdRef.current = hold;
+    setHeldCode(code);
+    setWaiting('retrying');
+    setDegraded(false);
+    setMessage(null);
+    scheduleHeld(hold);
+  }, [scheduleHeld]);
+
+  /**
+   * @param {string} code
+   * @param {{hold?: boolean}} [opts] - `hold` (the keypad's submit) keeps the
+   *   code through an outage. The print recompute passes `false`: its answer
+   *   lands on a card, where a held keypad would be invisible.
+   */
+  const resolveCode = useCallback(async (code, { hold = true } = {}) => {
+    if (!code) return { resolved: false, sentence: null };
+    if (!beginWork()) return { resolved: false, sentence: null, skipped: true };
+    const gen = genRef.current;
+    lastTriedRef.current = code;
+    const res = await schoolApi.selfServiceResolve(code, deviceId);
+    if (genRef.current !== gen) return { resolved: false, sentence: null, skipped: true }; // rule 4
+    endWork();
+    if (hold && isTransientFailure(res)) {
+      schoolLog.selfServiceError('resolve.failed', { status: res?.status ?? null, holding: true });
+      holdCode(code);
+      return { resolved: false, sentence: null, degraded: true, held: true };
+    }
+    return applyAnswer(code, res, 'submit');
+  }, [applyAnswer, beginWork, deviceId, endWork, holdCode, schoolApi]);
+
+  /**
+   * @returns {Promise<{resolved: boolean, sentence: string|null, skipped?: boolean, degraded?: boolean, held?: boolean}>}
+   * — `confirmPrint` needs to tell three cases apart: a card opened, the
+   * resolve failed, and `skipped` (a second tap that never made a request at
+   * all, which must change nothing on screen).
+   *
+   * The KEYPAD reads `degraded` off this too, and it has to come back on the
+   * verdict rather than be read off the hook's state: the keypad's own await
+   * resumes in the microtask right after this one, with no guarantee React has
+   * flushed `setDegraded` yet, so a stale read would play the wrong-code
+   * animation over a backend outage — telling a child their good code was
+   * wrong, which is the one thing rule 1 exists to prevent. A held code comes
+   * back `degraded` for the same reason: no animation.
+   */
+  const submit = useCallback((code) => resolveCode(code), [resolveCode]);
+
+  /**
+   * The degraded retry — the same code, not a fresh typing exercise. From a
+   * PAUSED hold it re-opens the window on the held code in place, so the pad
+   * goes straight back to "One moment…" with the digits still showing.
+   */
+  const retry = useCallback(() => {
+    const hold = holdRef.current;
+    if (hold) {
+      if (hold.timer) return undefined;   // still asking on its own
+      schoolLog.selfService('resolve.hold-retried', { attempts: hold.attempt });
+      hold.startedAt = Date.now();
+      hold.attempt = 0;
+      setWaiting('retrying');
+      return askHeld(hold);
+    }
+    return submit(lastTriedRef.current);
+  }, [askHeld, submit]);
+
+  /** Clear, or the first digit of a different code: the held one is let go. */
+  const dropHeld = useCallback((reason = 'clear') => {
+    if (!holdRef.current) return;
+    schoolLog.selfService('resolve.hold-dropped', { reason, attempts: holdRef.current.attempt });
+    releaseHold();
+  }, [releaseHold]);
 
   /**
    * "Yes, that's me." The claim that `submit` held back.
@@ -607,14 +772,14 @@ export function useSelfService({
     schoolLog.selfService('print.retried', {});
     // NOTE: the work lock is taken by `submit`, not here — taking it in both
     // would deadlock the recompute against itself.
-    const { resolved, skipped, sentence: said } = await submit(codeRef.current);
+    const { resolved, skipped, sentence: said } = await resolveCode(codeRef.current, { hold: false });
     if (skipped) return;
     if (genRef.current !== gen) return; // rule 4
     // A recompute that failed must not strand the child on a confirm whose
     // question has already been answered: `message`/`degraded` are keypad-only
     // state and would be invisible from here.
     if (!resolved) say(said ?? DEGRADED_SENTENCE);
-  }, [say, submit, toLock]);
+  }, [say, resolveCode, toLock]);
 
   // Keep the timer stable when the host replaces its cancel callback.
   const lockRef = useRef(toLock);
@@ -722,9 +887,11 @@ if (view === 'keypad') return undefined;
    * message stays: its retry button is the way out, and typing is not.
    */
   const startEntry = useCallback(() => {
+    // A different code has begun: a held one that had paused is let go.
+    if (holdRef.current) dropHeld('new-entry');
     if (degraded) return;
     setMessage(null);
-  }, [degraded]);
+  }, [degraded, dropHeld]);
 
   /**
    * THE TOUCH EQUIVALENT OF THAT ESCAPE KEY.
@@ -751,6 +918,8 @@ if (view === 'keypad') return undefined;
     confirmRemainingMs,
     confirmTotalMs: confirmRemainingMs === null ? null : Number(printConfirmTimeoutMs),
     submit, retry, runAction, confirmPrint, confirmIdentity, denyIdentity, exit: toLock, reload, startEntry,
+    // The outage hold (see `WAITING_SENTENCE`).
+    heldCode, waiting, dropHeld, rejectToken,
   };
 }
 

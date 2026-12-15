@@ -184,9 +184,11 @@ describe('unknown code → NONONO, through the real hook', () => {
     expect(JSON.stringify(rejected)).not.toContain('123456');
   });
 
+  // A 5xx or no answer at all is HELD instead (outageHold.integration.test.jsx);
+  // a 4xx — the routers never mounted — still gets the outage words.
   it('a backend outage gets words and a retry, never the animation', async () => {
     global.fetch = vi.fn().mockResolvedValue({
-      ok: false, status: 503, json: async () => null,
+      ok: false, status: 404, json: async () => null,
     });
     render(<Panel />);
     typeCode('123456');

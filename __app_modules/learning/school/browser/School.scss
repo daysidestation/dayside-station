@@ -1851,6 +1851,7 @@
 .school-keypad__scan { width: 100%; }
 .school-keypad__power { display: grid; justify-items: center; width: 100%; }
 .school-keypad__checking { margin: 0; color: var(--ds-text-mid); text-align: center; }
+.school-keypad__checking.is-waiting { color: var(--school-fg); font-weight: 650; }
 @container school-keypad (max-width: 24rem) {
   .school-selfservice .school-keypad { padding-block-start: clamp(0.75rem, 5vh, 2rem); }
 }
@@ -1935,6 +1936,9 @@
   color: var(--school-warn); text-align: center;
   line-height: 1.25; white-space: normal; overflow-wrap: anywhere;
   &.is-degraded { color: var(--school-danger); }
+  // A code held through an outage that is still not answered: a pause, not a
+  // fault, so it reads in the panel's own ink rather than a warning colour.
+  &.is-paused { color: var(--school-fg); }
   // An old sheet or a spent code is a whole sentence with an instruction in
   // it, and never shares the band with a retry button — two lines fit.
   &.is-refusal { white-space: normal; }
