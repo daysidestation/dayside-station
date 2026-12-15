@@ -140,5 +140,16 @@ describe('projectProgram: the program as the series files say it', () => {
     expect(standingIds).toEqual(['user-child-2', 'user-child-1', 'user-parent-1']);
     expect(program.people[1].id).toBe('guest-guest-1');
   });
+
+  it('rule_not_projected only when a middle rule still holds open dates, once per rule', () => {
+    const { series, dates } = written();
+    const rules = (extra) => { const next = clone(series); next.recurrence.rules.push(...extra); return project({ series: next, dates }).diagnostics.filter((entry) => entry.code === 'rule_not_projected'); };
+    // A middle rule whose dates are all held (before `from`), or one superseded before it began: nothing lost.
+    expect(rules([{ frequency: 'weekly', day: 'monday', since: '2030-01-01' }, { frequency: 'weekly', day: 'tuesday', since: '2030-01-08' }])).toEqual([]);
+    expect(rules([{ frequency: 'weekly', day: 'monday', since: '2030-02-10' }, { frequency: 'weekly', day: 'tuesday', since: '2030-02-10' }])).toEqual([]);
+    // A middle rule in force on open dates is lost: one diagnostic naming it.
+    expect(rules([{ frequency: 'weekly', day: 'monday', since: '2030-01-20' }, { frequency: 'weekly', day: 'tuesday', since: '2030-02-10' }]))
+      .toEqual([{ code: 'rule_not_projected', day: 'monday', since: '2030-01-20' }]);
+  });
 });
 

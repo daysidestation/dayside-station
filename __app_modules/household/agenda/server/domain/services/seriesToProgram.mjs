@@ -31,8 +31,9 @@
  * order in the places standing entries had. Reported:
  *   - `defaults_not_projected`: an item's default parameters changed; the row
  *     keeps its old settings (the series is what launches read);
- *   - `rule_not_projected`: the meeting-day rules cannot be said as one day and
- *     a `since` (only the last rule is).
+ *   - `rule_not_projected`: a meeting-day rule between the first and the last
+ *     is in force on an open date; the program says only the first rule's day
+ *     and the last one from its `since`. Once per such rule.
  */
 import { ItemId } from '../value-objects/ItemId.mjs';
 import { TemplateItem } from '../entities/TemplateItem.mjs';
@@ -212,12 +213,19 @@ function projectPeople({ base, series, dates, kept }) {
   return { people: out, entryIdOf };
 }
 
-function projectCalendar({ legacy, series, diagnostics }) {
+function projectCalendar({ legacy, series, diagnostics, from }) {
   const calendar = { ...legacy.calendar };
   const rules = series.recurrence?.rules ?? [];
   const last = rules.at(-1);
   if (!last) return { calendar, meetingDay: null };
-  if (rules.length > 1 && rules.slice(0, -1).some((rule) => rule.since)) diagnostics.push({ code: 'rule_not_projected', rules: rules.length });
+  // The program says the first rule's day (its calendar) and the last one from its since: a rule between them is
+  // lost only when it is in force on an open date (from `from` on). One diagnostic per such rule.
+  for (let index = 1; index < rules.length - 1; index += 1) {
+    const rule = rules[index];
+    const until = rules[index + 1].since;
+    if (!rule.since || !until || until <= rule.since || (from && until <= from)) continue;
+    diagnostics.push({ code: 'rule_not_projected', day: rule.day, since: rule.since });
+  }
   if (last.day === calendar.meeting_day && (last.since ?? undefined) === (calendar.since ?? undefined)) return { calendar, meetingDay: null };
   calendar.meeting_day = last.day;
   if (last.since) calendar.since = last.since;
@@ -314,7 +322,7 @@ export function projectProgram({ legacy, base, series, dates = [], from = null, 
     occurrences[day] = old && same(translated(old), translated(entry)) ? clone(old) : entry;
   }
 
-  const { calendar, meetingDay } = projectCalendar({ legacy, series, diagnostics });
+  const { calendar, meetingDay } = projectCalendar({ legacy, series, diagnostics, from });
   // Rows in the base's key order, new ones after.
   const ordered = {};
   for (const rowId of Object.keys(base.rows ?? {})) if (rows[rowId]) ordered[rowId] = rows[rowId];

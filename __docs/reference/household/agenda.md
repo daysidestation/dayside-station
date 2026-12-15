@@ -430,7 +430,10 @@ its undo is the op `<opId>:undo`. After every op the open lists are written agai
   (`recurrence_since_not_future`). Once the day has changed, an `unskip` of an old-day date before `since`, or an
   undo whose inverses would unskip one without restoring the recurrence, answers 409 `meeting_day_not_yet` (the
   undo of the day change itself goes through; only the undo route grants that). A posted `restoreRecurrence` answers
-  409 `restore_recurrence_is_undo`: a meeting day is put back only by undoing its change. A retried op replays without being
+  409 `restore_recurrence_is_undo`: a meeting day is put back only by undoing its change. An `unskip` posted in the
+  same batch as a `changeRecurrence` answers 409 `meeting_day_not_yet`. `rule_not_projected` is logged once per
+  meeting-day rule between the first and the last that is in force on an open date (the program shape says only
+  the first rule's day and the last from its `since`). A retried op replays without being
   checked or carried again. Within a day change and its undo only, a stored date put back to its default is
   removed, so the undo leaves no planned date files behind (versions still advance); every other save, and
   everything under `planner: program`, writes it as before. After the change the open lists of dates no longer meetings are set

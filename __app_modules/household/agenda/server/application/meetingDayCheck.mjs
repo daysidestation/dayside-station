@@ -36,6 +36,12 @@ export function meetingDayCheck({ series, occurrences, clock = () => new Date() 
     const restores = undo === true && commands.some((command) => command?.type === 'restoreRecurrence');
     const unskips = restores ? [] : commands.filter((command) => command?.type === 'unskip' && typeof command.aggregate === 'string' && command.aggregate !== 'series');
     if (!changes.length && !unskips.length) return;
+    // An unskip posted with a change of day could put an old-day meeting back before the new one starts.
+    if (!undo && changes.length && unskips.length) {
+      throw Object.assign(new Error('Change the meeting day on its own, then unskip a date'), {
+        code: 'meeting_day_not_yet', field: 'aggregate', value: unskips[0].aggregate,
+      });
+    }
     const aggregate = await series.get({ householdId, seriesId });
     const recurrence = aggregate.recurrence;
     const today = rolloverDate({ now: clock(), calendar: { timezone: recurrence.timezone, rollover: recurrence.rolloverTime } });

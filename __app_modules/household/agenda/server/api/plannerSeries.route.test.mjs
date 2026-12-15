@@ -472,5 +472,15 @@ describe('the planner on the series, at the route', () => {
     // Only the undo route grants it.
     await expect(check([command('series', 'restoreRecurrence', { recurrence }), command('series-a/2030-01-13', 'unskip')], ids, { undo: true })).resolves.toBeUndefined();
   });
+
+  it('an unskip posted with a change of meeting day is refused', async () => {
+    await toSeries();
+    expect((await post('/series-a/commands', { op_id: 'z-1', commands: [command('series-a/2030-01-06', 'skip')] })).status).toBe(200);
+    const both = await post('/series-a/commands', { op_id: 'z-2', commands: [command('series', 'changeRecurrence', { rule: { frequency: 'weekly', day: 'tuesday' }, since: '2030-01-08' }), command('series-a/2030-01-06', 'unskip')] });
+    expect(both.status).toBe(409);
+    expect(both.body.code).toBe('meeting_day_not_yet');
+    expect((await plainOn('2030-01-06')).status).toBe('skipped');
+    expect((await seriesModel.get(ids)).toPlain().recurrence.rules).toHaveLength(1);
+  });
 });
 
