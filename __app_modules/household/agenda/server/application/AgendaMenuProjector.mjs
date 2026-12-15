@@ -1,6 +1,5 @@
 import { itemAction } from '../../portable/planEdits.mjs';
 import { AgendaContentId, OccurrenceId } from '../domain/ids.mjs';
-import { launchabilityOf } from './ports/IItemTypeCatalog.mjs';
 
 const WRITTEN_LIST = 'agenda-plan/v2';
 
@@ -33,14 +32,16 @@ function menuTitle({plan, label, preview}) {
 }
 
 /**
- * Projects launch references onto a list's rows. One path (H4): a row whose
- * target an item type takes participants for carries one launch reference, for
- * every host surface alike; the launch seats the date's people with their
- * settings. A plain row keeps its ordinary action. No row carries people.
+ * Projects launch references onto a list's rows. One path (H4): every row of a
+ * current written list carries one launch reference, for every host surface
+ * alike. The launch seats the date's people with their settings where an item
+ * type takes participants, and passes a plain row's target through to the
+ * surface's ordinary action, which the row keeps. No row carries people.
  */
 export class AgendaMenuProjector {
-  constructor({listProjector, codec, resolveTarget, catalog, logger = console}) {
-    if (!listProjector?.project || !codec?.encode || typeof resolveTarget !== 'function' || !catalog?.describe) throw new Error('Agenda projection dependencies required');
+  /** `catalog` (IItemTypeCatalog, optional): a target whose item type cannot be told is left plain. */
+  constructor({listProjector, codec, resolveTarget, catalog = null, logger = console}) {
+    if (!listProjector?.project || !codec?.encode || typeof resolveTarget !== 'function' || (catalog !== null && typeof catalog?.describe !== 'function')) throw new Error('Agenda projection dependencies required');
     Object.assign(this, {listProjector, codec, resolveTarget, catalog, logger});
   }
 
@@ -60,17 +61,18 @@ export class AgendaMenuProjector {
         if ((item.list || item.android) && !plan.activity_settings?.[item.uid]) continue;
         disable(row); continue;
       }
-      let target, description;
       try {
-        target = await this.resolveTarget({item,action,viewer});
-        description = this.catalog.describe(target, action);
+        // The row's target must resolve, and its item type be told (an ambiguous or stale declaration
+        // throws), for the row to launch; which way it launches (plain or with people) is the launch's.
+        const target = await this.resolveTarget({item,action,viewer});
+        this.catalog?.describe(target, action);
       } catch (error) {
         // The row still plays its ordinary action; nothing is seated on it.
         this.logger.warn?.('agenda.projection.target_unavailable', {itemUid:item.uid, planId:plan.plan_id, code:error.code || 'target_unavailable'});
         continue;
       }
       // A weekly plan (retired) is not an occurrence, so it is no launch source.
-      if (!launchable || launchabilityOf(description) !== 'participant' || !occurrence) continue;
+      if (!launchable || !occurrence) continue;
       // (occurrence, item, action) only (F2): a background rewrite of the list leaves the reference as it was.
       const ref = this.codec.encode({householdId: plan.household_id, occurrenceId: occurrence, itemId: item.uid, action});
       row.participantLaunches = {[action]: {schema:'participant-launch-ref/v1', provider:'agenda', ref}};

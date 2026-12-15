@@ -37,6 +37,11 @@
  * @typedef {{ref:string,display:{name:string,avatar:unknown}}} LaunchParticipant
  * @typedef {{source:{ref:string,label:string},participants:LaunchParticipant[],parameters:{itemType:string,schemaVersion:number,item:object,perParticipant:Record<string,object>},returnTo:SafeReturnTarget}} LaunchPayload
  *
+ * A provider may resolve a ref to a plain row, `{plain:true,action,target,returnTo,sourceLabel?}`:
+ * no item type takes participants for its target, so begin passes the target through to the
+ * surface's ordinary action, admitting nothing. A provider may implement `itemLaunched(ref)`
+ * (ItemLaunched): it is told, never awaited, when a ref's launch passes through or comes back ready.
+ *
  * Providers may supply optional serializable, provider-owned provenance. The service validates
  * returnTo and writes it to provenance.return_to, overriding any provider value there.
  * inspect is read-only. reserve performs idempotency lookup before its callback,

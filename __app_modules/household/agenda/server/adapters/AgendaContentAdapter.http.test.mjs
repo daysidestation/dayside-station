@@ -9,14 +9,13 @@ import {ListMenuProjector} from '../../../../../__capabilities/content-catalog/s
 import {AgendaMenuProjector} from '../application/AgendaMenuProjector.mjs';
 import {AgendaContentAdapter} from './AgendaContentAdapter.mjs';
 import {AgendaLaunchRefCodec} from './AgendaLaunchRefCodec.mjs';
-import {itemTypesOf} from '../testing/launchWiring.mjs';
 import {writtenPlanId} from '../testing/writtenListIds.mjs';
 
 it('transports viewer, protocol, notices and privacy through real registered list path; a weekly plan carries no launch references', async () => {
  const plan={household_id:'h',series_id:'s',plan_id:'p',revision:1,week_of:'2026-11-09',title:'Gather',state:'published',list:{sections:[{items:[{uid:'game',title:'Game',open:{app:'game'}}]}]},activity_settings:{game:{action:'open',consumer:{id:'game',version:1}}}};
  const repo={readSeries:async()=>({document:{title:'Gather',status:'active',calendar:{timezone:'America/Los_Angeles'}}}),listPlans:async()=>[{document:plan}]};
  let targetUnavailable=false;
- const projector=new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec:new AgendaLaunchRefCodec(),resolveTarget:async()=>{if (targetUnavailable) throw Error('unavailable'); return {kind:'app',id:'game'};},logger:{warn(){}},catalog:itemTypesOf(()=>({id:'game',version:1}))});
+ const projector=new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec:new AgendaLaunchRefCodec(),resolveTarget:async()=>{if (targetUnavailable) throw Error('unavailable'); return {kind:'app',id:'game'};},logger:{warn(){}}});
  const source=new AgendaContentAdapter({repository:repo,projector,clock:()=>new Date('2026-11-15T23:00:00Z'),resolveHousehold:({viewer})=>viewer.householdId});
  const registry=new ContentSourceRegistry(); registry.register(source);
  const gateway=new RegistryContentCatalogGateway({registry});
@@ -74,7 +73,7 @@ it('transports launch references of a written list through the real list path, w
   service:{currentMeeting:async()=>({series,current:{date:'2030-01-06',heldOn:'2030-01-06',isToday:true},skipped:null})},
  };
  let targetUnavailable=false;
- const projector=new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec:new AgendaLaunchRefCodec(),resolveTarget:async()=>{if (targetUnavailable) throw Error('unavailable'); return {kind:'app',id:'game'};},logger:{warn(){}},catalog:itemTypesOf(()=>({id:'game',version:1}))});
+ const projector=new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec:new AgendaLaunchRefCodec(),resolveTarget:async()=>{if (targetUnavailable) throw Error('unavailable'); return {kind:'app',id:'game'};},logger:{warn(){}}});
  const source=new AgendaContentAdapter({repository:{readPlanInSeries:async()=>({document:structuredClone(plan)})},projector,programs,logger:{info(){},warn(){}},clock:()=>new Date('2030-01-06T18:00:00Z'),resolveHousehold:async()=>'h',requestKeep:()=>{}});
  const registry=new ContentSourceRegistry(); registry.register(source);
  const gateway=new RegistryContentCatalogGateway({registry});
@@ -135,7 +134,7 @@ it('tells the screen through the real list path that its list is on its way', as
   store:{readSeries:async()=>({document:series}),listOccurrences:async()=>[]},
   service:{currentMeeting:async()=>({series,current:{date:'2030-01-06',heldOn:'2030-01-06',isToday:true},skipped:null})},
  };
- const projector=new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec:new AgendaLaunchRefCodec(),resolveTarget:async()=>null,logger:{warn(){}},catalog:itemTypesOf(()=>null)});
+ const projector=new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec:new AgendaLaunchRefCodec(),resolveTarget:async()=>null,logger:{warn(){}}});
  const source=new AgendaContentAdapter({repository:{readPlanInSeries:async()=>null},projector,programs,logger:{info(){},warn(){}},clock:()=>new Date('2030-01-06T18:00:00Z'),resolveHousehold:async()=>'h',requestKeep:ids=>asked.push(ids)});
  const registry=new ContentSourceRegistry(); registry.register(source);
  const gateway=new RegistryContentCatalogGateway({registry});

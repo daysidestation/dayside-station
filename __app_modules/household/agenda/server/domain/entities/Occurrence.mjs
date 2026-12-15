@@ -164,6 +164,7 @@ export class Occurrence {
       closedFacts = { at: instantOrNull(closed.at, 'closed.at'), on: LocalDate.parse(closed.on) };
       if (!closedFacts.at) throw invalid('closed.at', closed.at);
       if (closed.backfilled === true) closedFacts.backfilled = true;
+      if (closed.reconciled === true) closedFacts.reconciled = true;
     }
     if ((status === 'held') !== Boolean(plain.held) || (status === 'held' && !closed)) throw invalid('held', plain.held ?? null);
     const movedTo = plain.movedTo ? LocalDate.parse(plain.movedTo) : null;
@@ -406,8 +407,10 @@ export class Occurrence {
    * Close as `outcome` at instant `at`, local date `on`. `held` needs the
    * frozen `snapshot` (a HeldRecord). Idempotent: closing a closed occurrence
    * with its own outcome returns false and changes nothing. Returns true when it changed.
+   * `backfilled` marks a record written from the held history (Phase 6); `reconciled`, a
+   * lapsed date corrected to held from that history (Phase 9).
    */
-  close(outcome, { at, on, snapshot = null, backfilled = false } = {}) {
+  close(outcome, { at, on, snapshot = null, backfilled = false, reconciled = false } = {}) {
     if (!CLOSED.has(outcome)) throw new ValidationError('Invalid outcome', { code: 'invalid_close', field: 'outcome', value: outcome });
     if (this.isClosed) {
       if (outcome === this.#status) return false;
@@ -420,7 +423,7 @@ export class Occurrence {
     }
     const closedAt = instantOrNull(at, 'closed.at');
     if (!closedAt) throw invalid('closed.at', at);
-    this.#closed = { at: closedAt, on: LocalDate.from(on), ...(backfilled ? { backfilled: true } : {}) };
+    this.#closed = { at: closedAt, on: LocalDate.from(on), ...(backfilled ? { backfilled: true } : {}), ...(reconciled ? { reconciled: true } : {}) };
     this.#status = outcome;
     this.#held = outcome === 'held' ? snapshot : null;
     return true;
@@ -447,6 +450,7 @@ export class Occurrence {
     if (this.#closed) {
       plain.closed = { at: this.#closed.at.toISOString(), on: this.#closed.on.toString() };
       if (this.#closed.backfilled) plain.closed.backfilled = true;
+      if (this.#closed.reconciled) plain.closed.reconciled = true;
     }
     if (this.#held) plain.held = this.#held.toPlain();
     return plain;

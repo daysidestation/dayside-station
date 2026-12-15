@@ -59,6 +59,14 @@ describe('Occurrence', () => {
     expect(() => occurrence.close('lapsed', { at: closedAt, on: LocalDate.parse('2030-01-07') })).toThrow(expect.objectContaining({ code: 'occurrence_closed' }));
   });
 
+  it('a reconciled correction is marked, and the mark survives a round trip', () => {
+    const occurrence = Occurrence.planned(id);
+    occurrence.close('lapsed', { at: closedAt, on: LocalDate.parse('2030-01-07') });
+    occurrence.close('held', { ...closeInput(), reconciled: true });
+    expect(occurrence.toPlain().closed).toEqual({ at: closedAt.toISOString(), on: '2030-01-07', reconciled: true });
+    expect(Occurrence.fromPlain(occurrence.toPlain()).toPlain().closed.reconciled).toBe(true);
+  });
+
   it('close is idempotent', () => {
     const occurrence = Occurrence.planned(id);
     occurrence.markLaunched(new Date('2030-01-07T02:00:00Z'));

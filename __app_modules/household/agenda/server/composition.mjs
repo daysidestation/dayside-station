@@ -8,7 +8,7 @@ import {WrittenListItems} from './application/launchEntries.mjs';
 import {ConsumerRegistryItemTypes} from './adapters/itemTypes/ConsumerRegistryItemTypes.mjs';
 import {PeopleDirectoryParticipants} from './adapters/launchSource/PeopleDirectoryParticipants.mjs';
 import {AgendaResourceAliases} from './AgendaResourceAliases.mjs';
-import {ParticipantSetupResolver} from '../../../../__capabilities/content-catalog/server/participant-launch.mjs';
+import {LAUNCH_ACTIONS, ParticipantSetupResolver} from '../../../../__capabilities/content-catalog/server/participant-launch.mjs';
 import {sharedAgendaWriteLanes} from './adapters/AgendaWriteLanes.mjs';
 import {YamlProgramStore} from './adapters/YamlProgramStore.mjs';
 import {OccurrenceWriter, contentDigest} from './application/OccurrenceWriter.mjs';
@@ -185,10 +185,9 @@ export function createAgendaRuntime({
     seriesModel, materializer: seriesCommands.materializer, parametersOf: (input) => catalog.legacyParameters(input), journal, serialization,
   });
   const markLaunched = new MarkOccurrenceLaunched({occurrences, clock, logger, serialization});
-  // Until the launch context publishes ItemLaunched (Phase 9), the ledger reports each ready launch.
-  const launchStore=new YamlAgendaLaunchLedger({pathForHousehold, logger, onReady: (input) => markLaunched.execute(input)});
-  // A ref names only actions some registered item type launches.
-  const codec=new AgendaLaunchRefCodec(typeof consumerRegistry.actions === 'function' ? {actions: () => consumerRegistry.actions()} : {});
+  const launchStore=new YamlAgendaLaunchLedger({pathForHousehold, logger});
+  // A ref names only actions a launch takes: every row launches (a plain row passes its action through).
+  const codec=new AgendaLaunchRefCodec({actions: () => LAUNCH_ACTIONS});
   const authorized=viewer=>Boolean(viewer?.participant_id && viewer.householdId===householdId);
   const catalog = new ConsumerRegistryItemTypes({registry: consumerRegistry});
   const authorizeHost = async ({householdId: id, viewer}) => id === householdId && authorized(viewer);
@@ -207,6 +206,8 @@ export function createAgendaRuntime({
     directory: peopleDirectory,
     authorize: authorizeHost,
     launchSource,
+    // The launch context's ItemLaunched (a plain row or a ready launch) marks the date launched.
+    onLaunched: (input) => markLaunched.execute(input),
   });
   const setupResolver=new ParticipantSetupResolver({registry:consumerRegistry});
   const resourceAliases=gaming.resourceAliases ?? ownership?.aliases ?? new AgendaResourceAliases();

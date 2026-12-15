@@ -12,6 +12,7 @@ import {createParticipantLaunchesRouter} from '../../../../__capabilities/conten
 import {createContentTargetResolver,createParticipantTargetResolver} from '../../../../__backend/src/5_composition/participants/targetResolver.mjs';
 import {agendaLaunchWiring} from '../../../../__app_modules/household/agenda/server/testing/launchWiring.mjs';
 import {writtenPlanId} from '../../../../__app_modules/household/agenda/server/testing/writtenListIds.mjs';
+import {AgendaContentId,OccurrenceId} from '../../../../__app_modules/household/agenda/server/domain/ids.mjs';
 import {YamlAgendaRepository} from '../../../../__app_modules/household/agenda/server/adapters/YamlAgendaRepository.mjs';
 import {YamlAgendaLaunchLedger} from '../../../../__app_modules/household/agenda/server/adapters/YamlAgendaLaunchLedger.mjs';
 import {AgendaLaunchRefCodec} from '../../../../__app_modules/household/agenda/server/adapters/AgendaLaunchRefCodec.mjs';
@@ -44,14 +45,14 @@ it('retains isolated participant context for the same content across lists and s
   const programs={currentMeeting:async()=>({current:{date:now<new Date('2026-11-20T00:00:00Z') ? DATE : '2026-11-23'}})};
   const resolveTarget=({item,action,viewer})=>resolve({target:{kind:'authored-action',value:item[action]},action,viewer});
   const {provider,catalog:itemTypes}=agendaLaunchWiring({repository:repo,store,codec,registry,directory,programs,resolveTarget,authorize:async({viewer})=>viewer.householdId==='home'});
-  const projector=new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec,resolveTarget,catalog:itemTypes,logger:{warn(){}}});
+  const projector=new AgendaMenuProjector({listProjector:new ListMenuProjector(),codec,resolveTarget,logger:{warn(){}}});
   const first=plans[launchId('series-a')];
   const projectedPlan={...first,list:{sections:[{uid:'s',items:[...first.list.sections[0].items,{uid:'ordinary',title:'Ordinary',display:{contentId:'neutral:ordinary'}}]}]}};
   const projection=await projector.project({plan:projectedPlan,viewer:{householdId:'home'},participantLaunchVersion:1});
-  expect(projection.items[0].participantLaunches.display.provider).toBe('agenda');expect(projection.items[1].participantLaunches).toBeUndefined();expect(projection.items[1].actions.display).toBeDefined();
+  expect(projection.items[0].participantLaunches.display.provider).toBe('agenda');expect(projection.items[1].participantLaunches.display.provider).toBe('agenda');expect(projection.items[1].actions.display).toBeDefined();
   const service=new ParticipantLaunchService({registry,providers:[provider],resolveDirectTarget:resolve,logger:{info(){}}});
   const app=express();app.use(express.json());app.use((req,_res,next)=>{req.user={sub:'user',roles:['parent']};next();});app.use('/launches',createParticipantLaunchesRouter({householdId:'home',service,logger:{info(){},warn(){},error(){}}}));
-  const ref=id=>({schema:'participant-launch-ref/v1',provider:'agenda',ref:codec.encode({householdId:'home',planId:launchId(id),itemUid:'item',revision:1,action:'display',targetDigest:hashValue(target)})});
+  const ref=id=>({schema:'participant-launch-ref/v1',provider:'agenda',ref:codec.encode({householdId:'home',occurrenceId:OccurrenceId.of(id,DATE),itemId:'item',action:'display'})});
   const inspect=id=>request(app).post('/launches/inspect').send({ref:ref(id),action:'display'});
   const one=await inspect('series-a');expect(one.status).toBe(200);expect(one.body).toMatchObject({schema:'participant-launch-options/v1',consumer:{id:'display-test',version:1},confirmation:'required',consumer_summary:{schema:'display-preview/v1',data:{count:1}},choices:[]});expect(one.body.setup_hash).toMatch(/^[a-f0-9]{64}$/);
   const begin=await request(app).post('/launches/begin').send({ref:ref('series-a'),action:'display',requestId:'first-request',intent:'new',expectedSetupHash:one.body.setup_hash});expect(begin.status).toBe(200);expect(begin.body.participant_context.participants[0].display.name).toBe('One');
@@ -65,7 +66,7 @@ it('retains isolated participant context for the same content across lists and s
   const second=await request(app).post('/launches/begin').send({ref:ref('series-b'),action:'display',requestId:'second-request',intent:'new',expectedSetupHash:two.body.setup_hash});expect(second.status).toBe(200);expect(second.body.participant_context.participants[0].display.name).toBe('Two');expect(second.body.launch_id).not.toBe(begin.body.launch_id);
   // Advance only the existing injected clock; the real provider and ledger remain in use.
   now=new Date('2026-11-24T00:00:00Z');
-  const resumed=await request(app).post('/launches/resume').send({ref:ref('series-a'),action:'display',launchId:begin.body.launch_id});expect(resumed.status).toBe(200);expect(resumed.body.launch_id).toBe(begin.body.launch_id);expect(resumed.body.snapshot_hash).toBe(begin.body.snapshot_hash);expect(resumed.body.participant_context.participants[0].display.name).toBe('One');expect(resumed.body.return_to).toEqual({kind:'content',content_id:`agenda:series-a/plans/${writtenPlanId(DATE,'series-a')}`,item_uid:'item'});
+  const resumed=await request(app).post('/launches/resume').send({ref:ref('series-a'),action:'display',launchId:begin.body.launch_id});expect(resumed.status).toBe(200);expect(resumed.body.launch_id).toBe(begin.body.launch_id);expect(resumed.body.snapshot_hash).toBe(begin.body.snapshot_hash);expect(resumed.body.participant_context.participants[0].display.name).toBe('One');expect(resumed.body.return_to).toEqual({kind:'content',content_id:AgendaContentId.forOccurrence(OccurrenceId.of('series-a',DATE)).toString(),item_uid:'item'});
   const expired=await request(app).post('/launches/begin').send({ref:ref('series-a'),action:'display',requestId:'after-rollover',intent:'new',expectedSetupHash:one.body.setup_hash});expect(expired.status).toBe(409);expect(expired.body.code).toBe('agenda_not_launchable');
 
  } finally {rmSync(dir,{recursive:true,force:true});}

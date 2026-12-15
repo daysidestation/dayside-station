@@ -1,4 +1,4 @@
-import {it,expect} from 'vitest';
+import {describe,it,expect} from 'vitest';
 import {ParticipantLaunchService} from './ParticipantLaunchService.mjs';
 import {ParticipantConsumerRegistry} from './ParticipantConsumerRegistry.mjs';
 const participant={key:'a',participant_id:'anon:p:a',identity:{kind:'anonymous',scope_id:'p',slot_id:'a'},display:{name:'Saved',avatar:null}};
@@ -143,4 +143,64 @@ it('offers resumable choices newest first: the preferred launch, then the rest n
   const choices = await service.findChoices([{ launch_id: 'newest', consumer: ref }, { launch_id: 'oldest', consumer: ref }, { launch_id: 'middle', consumer: ref }], {}, ['a']);
   expect(seen).toEqual(['newest', 'middle', 'oldest']);
   expect(choices.map(c => c.launch_id)).toEqual(['newest', 'middle', 'oldest']);
+});
+
+describe('plain rows (Phase 9): one launch path for every row', () => {
+ const plainTarget={kind:'content',source:'hymns',id:'hymn:1'};
+ const ref={schema:'participant-launch-ref/v1',provider:'agenda',ref:'opaque'};
+ function setup({target=plainTarget,action='play',itemLaunched}={}) {
+  const writes=[],launched=[],warnings=[];
+  const consumer={id:'fake',version:1,targets:[{action:'open',kind:'app',appId:'fake'}],describe:()=>({participantRequirement:'required',minParticipants:1,maxParticipants:5,selectorSupport:['all']}),prepareSetup:async()=>{throw Error('unexpected')},begin:async()=>{throw Error('unexpected')}};
+  const registry=new ParticipantConsumerRegistry();registry.register({consumer});
+  const store={inspect:async(_k,build)=>build([]),reserve:async(_i,build)=>{const value=await build([]);if(value.kind!=='passthrough') writes.push(value);return value;}};
+  const source={plain:true,action,target,returnTo:{kind:'content',content_id:'agenda:series-a/2030-01-06',item_uid:'row-a'}};
+  const provider={id:'agenda',authorizeAccess:async()=>({store,scope_key:'scope'}),resolve:async()=>source,itemLaunched:itemLaunched??(async(value)=>{launched.push(value);})};
+  const service=new ParticipantLaunchService({registry,providers:[provider],resolveDirectTarget:async x=>x.target,logger:{info(){},warn:(event,data)=>warnings.push({event,data})}});
+  return {service,writes,launched,warnings};
+ }
+ const settle=()=>new Promise(resolve=>setTimeout(resolve,0));
+
+ it('a plain row launches through BeginLaunch and plays the same target', async () => {
+  const {service,writes,launched}=setup();
+  const options=await service.inspect({ref,action:'play',viewer:{}});
+  expect(options).toEqual({schema:'participant-launch-options/v1',consumer:null,ready:true,confirmation:'none',passthrough:true,choices:[]});
+  const result=await service.begin({ref,action:'play',requestId:'r1',intent:'open',viewer:{}});
+  expect(result).toEqual({schema:'participant-launch-result/v1',kind:'passthrough',action:'play',target:plainTarget});
+  await settle();
+  // ItemLaunched reaches the source once; nothing is admitted to the store.
+  expect(launched).toEqual(['opaque']);
+  expect(writes).toEqual([]);
+ });
+
+ it('a source cannot call a row plain when an item type takes participants for its target', async () => {
+  const {service,launched}=setup({target:{kind:'app',appId:'fake',participantConsumer:{id:'fake',version:1}},action:'open'});
+  await expect(service.begin({ref:{...ref},action:'open',requestId:'r1',intent:'open',viewer:{}})).rejects.toMatchObject({code:'invalid_participant_launch'});
+  await settle();
+  expect(launched).toEqual([]);
+ });
+
+ it('a source that fails to record the launch never stops the row playing', async () => {
+  const {service,warnings}=setup({itemLaunched:async()=>{throw Object.assign(Error('disk full'),{code:'io'});}});
+  const result=await service.begin({ref,action:'play',requestId:'r1',intent:'open',viewer:{}});
+  expect(result.kind).toBe('passthrough');
+  await settle();
+  expect(warnings).toEqual([{event:'participant.launch.item_launched_failed',data:{provider:'agenda',code:'io'}}]);
+ });
+});
+
+it('a participant launch tells its source ItemLaunched once, when it first comes back ready, and not on a reused result', async () => {
+ const {hashValue}=await import('./ParticipantSetupResolver.mjs');
+ const target={kind:'app',appId:'fake',participantConsumer:{id:'fake',version:1}};
+ const consumer={id:'fake',version:1,targets:[{action:'open',kind:'app',appId:'fake'}],describe:()=>({participantRequirement:'required',minParticipants:1,maxParticipants:5,selectorSupport:['all']}),prepareSetup:async()=>({schema:'participant-prepared-setup/v1',consumer:{id:'fake',version:1},setup:{schema:'fake/v1',data:{}},preview:{schema:'preview/v1',data:{}},artifacts:[],confirmation:'none'}),begin:async({snapshot})=>({schema:'participant-launch-result/v1',kind:'ready',launch_id:snapshot.launch_id,consumer:snapshot.consumer,snapshot_hash:snapshot.snapshot_hash,participant_context:snapshot.participant_context,output:{schema:'fake/v1',data:{}}})};
+ const registry=new ParticipantConsumerRegistry();registry.register({consumer});let saved;
+ const store={reserve:async(_,build)=>{if(saved?.result) return {kind:'reserved',reused:true,snapshot:saved.snapshot,executionKey:'key',result:saved.result};const value=await build([]);const base={...value.snapshot,launch_id:'one'};saved={snapshot:{...base,snapshot_hash:hashValue(base)},provenance:value.provenance};return {kind:'reserved',snapshot:saved.snapshot,executionKey:'key'};},complete:async({result})=>{saved.result=result;return result;},readRetained:async()=>({snapshot:saved.snapshot,receipt:{launch_id:'one',snapshot_hash:saved.snapshot.snapshot_hash,result:saved.result}})};
+ const launched=[];
+ const source={scope:{provider:'agenda',id:'p',revision:0},roster:[participant],selector:{schema:'participant-selector/v1',mode:'all'},target,action:'open',consumer:{id:'fake',version:1},settings:{}};
+ const provider={id:'agenda',authorizeAccess:async()=>({store,scope_key:'scope'}),resolve:async()=>source,itemLaunched:async(ref)=>{launched.push(ref);}};
+ const service=new ParticipantLaunchService({registry,providers:[provider],resolveDirectTarget:async()=>target,logger:{info(){}}});
+ const ref={schema:'participant-launch-ref/v1',provider:'agenda',ref:'opaque'};
+ expect((await service.begin({ref,action:'open',requestId:'r1',intent:'new',viewer:{}})).kind).toBe('ready');
+ expect((await service.begin({ref,action:'open',requestId:'r1',intent:'new',viewer:{}})).kind).toBe('ready');
+ await new Promise(resolve=>setTimeout(resolve,0));
+ expect(launched).toEqual(['opaque']);
 });

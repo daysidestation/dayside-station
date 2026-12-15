@@ -177,11 +177,28 @@ describe('meeting night', () => {
     }
   });
 
-  it('a plain item gets no launch reference and plays its ordinary action', async () => {
+  it('a plain row launches through BeginLaunch and plays the same target', async () => {
     rig = await createMeetingNightRig({ items: [{ uid: 'row-b', title: 'Item B', input: 'app:plain-app', action: 'Open', binding: null }], plainTarget: true });
     const row = (await rig.menu()).items[0];
-    expect(row.participantLaunches).toBeUndefined();
+    // One launch path: the plain row carries a launch reference like any other row, and keeps its ordinary action.
+    expect(row.participantLaunches?.open?.provider).toBe('agenda');
     expect(toListItem(row).open).toBeTruthy();
+    expect(toListItem(row).open?.params?.participants).toBeUndefined();
+    expect(await rig.inspect({ row })).toMatchObject({ ready: true, confirmation: 'none', passthrough: true, consumer: null });
+    const result = await rig.begin({ row, intent: 'open', requestId: 'r1' });
+    expect(result).toEqual({ schema: 'participant-launch-result/v1', kind: 'passthrough', action: 'open', target: { kind: 'app', appId: 'plain-app' } });
+    // Nothing is admitted to the ledger for a plain row.
+    expect(rig.ledgerLaunchIds()).toEqual([]);
+  });
+
+  it('a night where only plain rows played closes held', async () => {
+    rig = await createMeetingNightRig({ items: [{ uid: 'row-b', title: 'Item B', input: 'app:plain-app', action: 'Open', binding: null }], plainTarget: true });
+    const row = (await rig.menu()).items[0];
+    await rig.begin({ row, intent: 'open', requestId: 'r1' });
+    await rig.launchesMarked();
+    const marked = await rig.occurrenceRepository.get({ householdId: 'home', occurrenceId: rig.occurrence });
+    expect(marked.launchedAt).not.toBeNull();
+    expect(marked.outcomeAtClose()).toBe('held');
   });
 
   it('a ready launch marks its occurrence launched in its own date file, so the date holds after a redeploy', async () => {

@@ -3,6 +3,7 @@ import {AgendaLaunchRefCodec} from '../adapters/AgendaLaunchRefCodec.mjs';
 import {hashValue, ParticipantConsumerRegistry} from '../../../../../__capabilities/content-catalog/server/participant-launch.mjs';
 import { writtenPlanId } from '../testing/writtenListIds.mjs';
 import { agendaLaunchWiring } from '../testing/launchWiring.mjs';
+import { AgendaContentId, OccurrenceId } from '../domain/ids.mjs';
 
 const DATE = '2026-12-13';
 const SERIES = 'series-a';
@@ -41,12 +42,12 @@ function writtenList({action='open', participants=structuredClone(people), bindi
 const known = new Set(['user:parent-1','user:child-1']);
 const directoryOf = (names = {}) => ({resolve:async({person})=>{const ref=`${person.kind}:${person.id}`;return known.has(ref)?{active:true,display:{name:names[ref] ?? ref,avatar:null}}:null;}});
 
-function providerFor({plan, target = appTarget, currentDate = DATE, series = {status:'active'}, directory = directoryOf(), registry = registryOf(), store = {}, logger = {warn(){},info(){}}, authorize = async()=>true}) {
+function providerFor({plan, target = appTarget, currentDate = DATE, series = {status:'active'}, directory = directoryOf(), registry = registryOf(), store = {}, logger = {warn(){},info(){}}, authorize = async()=>true, onLaunched = null}) {
  const repository={readPlan:async()=>(plan ? {document:plan} : null),readSeries:async()=>({document:series})};
  return agendaLaunchWiring({
   repository, store, codec:new AgendaLaunchRefCodec(), registry, directory, authorize, logger,
   resolveTarget:async()=>structuredClone(target),
-  programs:{currentMeeting:async()=>({current:{date:currentDate}})},
+  programs:{currentMeeting:async()=>({current:{date:currentDate}})}, onLaunched,
  }).provider;
 }
 const codec = new AgendaLaunchRefCodec();
@@ -237,4 +238,26 @@ it('the launch source carries no list revision: the scope is the occurrence, unv
  expect(source).not.toHaveProperty('sourceRevision');
  expect(source.scope).toEqual({provider:'agenda',id:LAUNCH_PLAN_ID,revision:0});
  expect(JSON.stringify(source.provenance)).not.toMatch(/revision/);
+});
+
+describe('plain rows (Phase 9)', () => {
+  const plainTarget = {kind:'app',appId:'plain-app'};
+  it('a plain row resolves as a plain launch: its target and return, nobody seated', async () => {
+    const plan = writtenList({binding:null});
+    const source = await providerFor({plan, target:plainTarget}).resolve(refFor(), {viewer:{}});
+    expect(source).toEqual({
+      plain:true, action:'open', target:plainTarget,
+      returnTo:{kind:'content',content_id:AgendaContentId.forOccurrence(OccurrenceId.of(SERIES, DATE)).toString(),item_uid:'item'},
+      sourceLabel:expect.any(String),
+    });
+  });
+
+  it('ItemLaunched marks the ref\'s occurrence, and a further meeting of a day marks nothing', async () => {
+    const marked = [];
+    const provider = providerFor({plan:writtenList({binding:null}), target:plainTarget, onLaunched:async(input)=>{marked.push(input);}});
+    await provider.itemLaunched(refFor());
+    expect(marked.map(({householdId, occurrenceId}) => [householdId, occurrenceId.toString()])).toEqual([['home', OCCURRENCE]]);
+    await provider.itemLaunched(codec.encode({householdId:'home',occurrenceId:`${OCCURRENCE}-1`,itemId:'item',action:'open'}));
+    expect(marked).toHaveLength(1);
+  });
 });

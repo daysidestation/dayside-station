@@ -14,7 +14,7 @@ import {
 import { EmbeddedListCodec } from '../../../../../__capabilities/content-catalog/server/list-codec.mjs';
 import { ListMenuProjector } from '../../../../../__capabilities/content-catalog/server/list-menu-projector.mjs';
 import {
-  ParticipantConsumerRegistry, ParticipantLaunchService,
+  LAUNCH_ACTIONS, ParticipantConsumerRegistry, ParticipantLaunchService,
 } from '../../../../../__capabilities/content-catalog/server/participant-launch.mjs';
 import { YamlAgendaRepository } from '../adapters/YamlAgendaRepository.mjs';
 import { YamlAgendaLaunchLedger } from '../adapters/YamlAgendaLaunchLedger.mjs';
@@ -202,13 +202,14 @@ export async function createMeetingNightRig({
   const occurrenceRepository = new YamlOccurrenceRepository({ pathForHousehold });
   const markLaunched = new MarkOccurrenceLaunched({ occurrences: occurrenceRepository, clock, logger, serialization: new SeriesSerialization() });
   const marking = [];
-  const onReady = (input) => {
+  // ItemLaunched (a plain row or a ready launch) marks the date, as composition wires it.
+  const onLaunched = (input) => {
     const marked = markLaunched.execute(input);
     marking.push(marked);
     return marked;
   };
-  const ledger = new YamlAgendaLaunchLedger({ pathForHousehold, onReady, logger });
-  const codec = new AgendaLaunchRefCodec();
+  const ledger = new YamlAgendaLaunchLedger({ pathForHousehold, logger });
+  const codec = new AgendaLaunchRefCodec({ actions: () => LAUNCH_ACTIONS });
   const directory = fakeDirectory(known);
   const target = { kind: 'app', appId: CONSUMER.id, participantConsumer: { ...CONSUMER } };
   // A plain target: an app no item type claims.
@@ -223,7 +224,7 @@ export async function createMeetingNightRig({
     catalog, directory: new PeopleDirectoryParticipants({ directory }), resolveTarget, authorize, logger,
   });
   const provider = new AgendaParticipantContextProvider({
-    repository, store: ledger, codec, directory, authorize, launchSource,
+    repository, store: ledger, codec, directory, authorize, launchSource, onLaunched,
   });
   const projector = new AgendaMenuProjector({
     listProjector: new ListMenuProjector(), codec, resolveTarget, catalog, logger,
@@ -247,8 +248,8 @@ export async function createMeetingNightRig({
     dir, repository, ledger, provider, projector, service, codec, launchSource, consumerState: state, occurrenceRepository, content,
     /** `fromSeries` only: apply date commands to the date file, then rewrite the list from the series files. */
     seriesChange: (...commands) => writeFromSeries(...commands),
-    /** Every occurrence a ready launch has marked so far, settled. */
-    launchesMarked: () => Promise.all(marking),
+    /** Every occurrence a launch has marked so far, settled (ItemLaunched is not awaited by the launch). */
+    launchesMarked: async () => { await new Promise((resolve) => setTimeout(resolve, 0)); return Promise.all(marking); },
     seriesId: SERIES,
     occurrence,
     occurrenceContentId: AgendaContentId.forOccurrence(occurrence).toString(),
@@ -282,10 +283,14 @@ export async function createMeetingNightRig({
     ledgerScopes() {
       try { return readDirectory(path.join(dir, 'agendas', 'runtime')).map((name) => `runtime/${name}`); } catch { return []; }
     },
-    begin({ row, intent = 'open', requestId }) {
-      const ref = row.participantLaunches?.open;
+    begin({ row, intent = 'open', requestId, action = 'open' }) {
+      const ref = row.participantLaunches?.[action];
       if (!ref) throw new Error('row has no participant launch');
-      return service.begin({ ref, action: 'open', requestId, intent, viewer });
+      return service.begin({ ref, action, requestId, intent, viewer });
+    },
+    /** What a screen asks before it begins (the host's first call). */
+    inspect({ row, action = 'open' }) {
+      return service.inspect({ ref: row.participantLaunches?.[action], action, viewer });
     },
     /** Every launch id admitted in this rig's ledgers. */
     ledgerLaunchIds() {

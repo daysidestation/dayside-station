@@ -22,7 +22,6 @@ import { EmbeddedListCodec } from '../../../../../__capabilities/content-catalog
 import { ListMenuProjector } from '../../../../../__capabilities/content-catalog/server/list-menu-projector.mjs';
 import { treeFingerprint } from '../testing/treeFingerprint.mjs';
 import { writtenListFile } from '../testing/writtenListIds.mjs';
-import { itemTypesOf } from '../testing/launchWiring.mjs';
 
 const ids = { householdId: 'home', seriesId: 'series-a' };
 // Meets on Sundays (2030-01-06 is one); a meeting date has passed at 03:00 UTC the day after.
@@ -191,7 +190,6 @@ describe('the screen menu', () => {
       listProjector: new ListMenuProjector(),
       codec: new AgendaLaunchRefCodec(),
       resolveTarget: async () => ({ kind: 'content' }),
-      catalog: itemTypesOf(() => null),
       logger,
     });
     const adapter = new AgendaContentAdapter({

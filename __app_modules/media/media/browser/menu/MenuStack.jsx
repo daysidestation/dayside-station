@@ -167,10 +167,11 @@ export function MenuStack({ rootMenu, initialFocusUid, playerRef, MENU_TIMEOUT =
    * For Plex items without known type, PlexMenuRouter will determine the view.
    * For items with type already set (from season/show responses), route directly.
    */
-  const handleSelect = useCallback((selection) => {
+  const handleSelect = useCallback((selection, {passedThrough = false} = {}) => {
     if (!selection || selection.disabled) return;
     notifyNavigationIntent?.();
-    if (returnPolicy === 'return-to-selected' && selection.uid) {
+    // A passed-through row was selected (and its position kept) when it was first chosen.
+    if (!passedThrough && returnPolicy === 'return-to-selected' && selection.uid) {
       const menu = currentContent?.type === 'menu' ? currentContent.props.list : rootMenu;
       const index = menu?.items?.findIndex(item => item.uid === selection.uid) ?? -1;
       if (index >= 0) setSelectionAtDepth(depth, index, selection.uid);
@@ -178,10 +179,13 @@ export function MenuStack({ rootMenu, initialFocusUid, playerRef, MENU_TIMEOUT =
     const action = selection.list || selection.menu ? null : ['play','queue','display','open'].find(key => selection[key]);
     const startsActivity = action || selection.launch || selection.android;
     if (startsActivity) {navigationGeneration.current += 1;pendingNavigation.current=false;}
-    if (startsActivity) (sourceController?.activityStart || onActivityStart)?.(currentContent?.type === 'menu' ? currentContent.props.list : rootMenu);
-    if (action && Object.hasOwn(selection, 'participantLaunches')) {
+    // A row a launch passed through (a plain row) already started its activity: it now takes the
+    // launch's place on the stack and plays its ordinary action.
+    const place = passedThrough ? replace : push;
+    if (startsActivity && !passedThrough) (sourceController?.activityStart || onActivityStart)?.(currentContent?.type === 'menu' ? currentContent.props.list : rootMenu);
+    if (action && !passedThrough && Object.hasOwn(selection, 'participantLaunches')) {
       let intercepted = true;
-      dispatchParticipantAction({selection, action, onOrdinaryAction: () => { intercepted = false; }, onInvalid: () => setNavigationError({kind:'invalid_participant'}), onPresentation: ({ref, action: selectedAction}) => push({type:'participant-launch', props:{ref, action:selectedAction, uid:selection.uid}})});
+      dispatchParticipantAction({selection, action, onOrdinaryAction: () => { intercepted = false; }, onInvalid: () => setNavigationError({kind:'invalid_participant'}), onPresentation: ({ref, action: selectedAction}) => push({type:'participant-launch', props:{ref, action:selectedAction, uid:selection.uid, selection}})});
       if (intercepted) return;
     }
 
@@ -226,19 +230,20 @@ export function MenuStack({ rootMenu, initialFocusUid, playerRef, MENU_TIMEOUT =
         source: 'menu-selection',
         intentTs: Date.now()
       });
-      push({ type: 'player', props: threadShaderIntoContent(selection) });
+      place({ type: 'player', props: threadShaderIntoContent(selection) });
     } else if (selection.display) {
       const sceneId = artSceneIdFromDisplay(selection.display);
       if (sceneId) {
         // ArtMode scene — hand off to the central display:content handler.
         getActionBus().emit('display:content', { id: sceneId });
+        if (passedThrough) pop();
       } else {
         // Generic content — map contentId to id for the Displayer component.
         const display = { ...selection.display, id: selection.display.contentId || selection.display.id };
-        push({ type: 'display', props: { ...selection, display } });
+        place({ type: 'display', props: { ...selection, display } });
       }
     } else if (selection.open) {
-      push({ type: 'app', props: selection });
+      place({ type: 'app', props: selection });
     } else if (selection.launch) {
       const logger = getLogger();
       logger.info('launch.intent', {
@@ -249,7 +254,7 @@ export function MenuStack({ rootMenu, initialFocusUid, playerRef, MENU_TIMEOUT =
         source: 'menu-selection',
         intentTs: Date.now()
       });
-      push({ type: 'launch', props: selection });
+      place({ type: 'launch', props: selection });
     } else if (selection.android) {
       const logger = getLogger();
       logger.info('android-launch.intent', {
@@ -259,10 +264,10 @@ export function MenuStack({ rootMenu, initialFocusUid, playerRef, MENU_TIMEOUT =
         source: 'menu-selection',
         intentTs: Date.now()
       });
-      push({ type: 'android-launch', props: selection });
+      place({ type: 'android-launch', props: selection });
     }
     // If none of the above, it might be a leaf action - let parent handle
-  }, [push, loadContentMenu, resolveMenuSource, sourceController, onActivityStart, currentContent, rootMenu, depth, setSelectionAtDepth, returnPolicy, pushOrdinaryList, notifyNavigationIntent]);
+  }, [push, replace, pop, loadContentMenu, resolveMenuSource, sourceController, onActivityStart, currentContent, rootMenu, depth, setSelectionAtDepth, returnPolicy, pushOrdinaryList, notifyNavigationIntent]);
 
   /**
    * Clear function for Player/AppContainer to pop back
@@ -346,7 +351,7 @@ export function MenuStack({ rootMenu, initialFocusUid, playerRef, MENU_TIMEOUT =
 
   switch (type) {
     case 'participant-launch':
-      return <ParticipantLaunchHost key={`${props.ref.ref}:${props.attempt || 0}`} refValue={props.ref} action={props.action} client={participantClient} onClose={pop} requireConfirmation={props.requireConfirmation} canLaunch={consumer => participantRegistry.supports(consumer)} resolvePreview={options => participantRegistry.resolvePreview?.(options)}
+      return <ParticipantLaunchHost key={`${props.ref.ref}:${props.attempt || 0}`} refValue={props.ref} action={props.action} client={participantClient} onClose={pop} requireConfirmation={props.requireConfirmation} autoRecover={!props.attempt} canLaunch={consumer => participantRegistry.supports(consumer)} resolvePreview={options => participantRegistry.resolvePreview?.(options)}
         onConflict={async () => {
           if (!refreshParticipant && !sourceController) { pop(); return; }
           const originatingContent = currentContent;
@@ -356,6 +361,12 @@ export function MenuStack({ rootMenu, initialFocusUid, playerRef, MENU_TIMEOUT =
           replace({type:'participant-launch',props:{...props,ref,requireConfirmation:true,attempt:(props.attempt || 0)+1}});
         }}
         onPassthrough={(result, consumer) => {
+          // A plain row: the launch recorded it and handed back its own action; play it as the menu would.
+          if (consumer === null && props.selection && result.action === props.action) {
+            const {participantLaunches, ...row} = props.selection;
+            handleSelect(row, {passedThrough: true});
+            return;
+          }
           const Adapter = participantRegistry.resolvePassthrough(consumer);
           if (!Adapter || result.action !== props.action) throw new Error('This activity is unavailable on this device');
           replace({type:'participant-passthrough', props:{Adapter, action:result.action, target:result.target}});

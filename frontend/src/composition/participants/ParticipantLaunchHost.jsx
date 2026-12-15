@@ -8,7 +8,7 @@ const noPreview = () => null;
 const conflictCodes = ['setup_conflict','revision_conflict','agenda_not_launchable','invalid_participant_launch_ref'];
 
 /** Presents server-owned summaries and choices without interpreting consumer setup. */
-export function ParticipantLaunchHost({ refValue, action, client = participantLaunchClient, onReady, onPassthrough, onClose, onConflict, requireConfirmation = false, canLaunch = allowConsumer, resolvePreview = noPreview, requestIdFactory = () => crypto.randomUUID() }) {
+export function ParticipantLaunchHost({ refValue, action, client = participantLaunchClient, onReady, onPassthrough, onClose, onConflict, requireConfirmation = false, autoRecover = false, canLaunch = allowConsumer, resolvePreview = noPreview, requestIdFactory = () => crypto.randomUUID() }) {
   const [state, setState] = useState({ phase: 'loading' });
   const id = useRef(null);
   const busy = useRef(null);
@@ -20,6 +20,9 @@ export function ParticipantLaunchHost({ refValue, action, client = participantLa
   const inspectedConsumer = useRef(null);
   const autoStart = useRef(false);
   const fellBack = useRef(false);
+  const plainRow = useRef(false);
+  const recovered = useRef(false);
+  const recoverRef = useRef(() => {});
   const execute = useCallback(async (operation, input) => {
     const requestGeneration = generation.current;
     if (busy.current === requestGeneration) return;
@@ -32,7 +35,10 @@ export function ParticipantLaunchHost({ refValue, action, client = participantLa
       if (generation.current !== requestGeneration) return;
       getLogger().info('participant-launch.result',{operation,kind:operation === 'inspect' ? 'options' : ['ready','passthrough','resume_available'].includes(result.kind) ? result.kind : 'invalid'});
       if (operation === 'inspect') {
-        if (result.schema !== 'participant-launch-options/v1' || !result.ready || !['required','none'].includes(result.confirmation) || !callbacks.current.canLaunch(result.consumer)) throw new Error('Launch unavailable');
+        // A plain row (passthrough, no item type) has no consumer to check: it goes straight to the surface.
+        const plain = result.passthrough === true && result.consumer === null;
+        plainRow.current = plain;
+        if (result.schema !== 'participant-launch-options/v1' || !result.ready || !['required','none'].includes(result.confirmation) || (!plain && !callbacks.current.canLaunch(result.consumer))) throw new Error('Launch unavailable');
         inspectedConsumer.current = result.consumer;
         setState({ phase: 'options', options: result });
       } else if (result.schema === 'participant-launch-result/v1' && result.kind === 'ready') {
@@ -53,11 +59,24 @@ export function ParticipantLaunchHost({ refValue, action, client = participantLa
         setState(s => ({...s, phase: 'auto', step: {op: 'new'}}));
         return;
       }
+      // A plain row the launch could not record still plays its own action: it never strands a hymn.
+      if (operation === 'begin' && plainRow.current && callbacks.current.onPassthrough) {
+        getLogger().warn('participant-launch.plain-fallback', {code: error.code || 'launch_error'});
+        callbacks.current.onPassthrough({schema:'participant-launch-result/v1', kind:'passthrough', action, target:null}, null);
+        return;
+      }
       const conflict=conflictCodes.includes(error.code);
       getLogger().warn('participant-launch.error',{operation,code:conflict ? error.code : 'launch_error'});
+      // A menu gone stale (rolled over, edited) refreshes itself once before asking anyone. A conflict
+      // after someone reviewed a setup still asks: what they confirmed has changed.
+      if (conflict && operation === 'inspect' && autoRecover && !recovered.current && callbacks.current.onConflict) {
+        recovered.current = true;
+        recoverRef.current();
+        return;
+      }
       setState({ phase: conflict ? 'conflict' : 'error', message: error.message });
     } finally { if (busy.current === requestGeneration) busy.current = null; }
-  }, [client]);
+  }, [client, action, autoRecover]);
   useEffect(() => { execute('inspect', { ref: refValue, action }); }, [refValue, action, execute]);
   const recover = async () => {
     setState({phase:'loading'});
@@ -66,21 +85,24 @@ export function ParticipantLaunchHost({ refValue, action, client = participantLa
       await callbacks.current.onConflict();
     } catch (error) { setState({phase:'conflict',message:error.message}); }
   };
+  recoverRef.current = recover;
   const options = state.options;
   const Preview = options?.consumer_summary != null ? resolvePreview(options) : null;
   const previewUnavailable = options?.consumer_summary != null && !Preview;
+  // A plain row has nothing to confirm (nobody is seated), even after a refresh asked for confirmation.
+  const confirm = requireConfirmation && !(options?.passthrough === true && options?.consumer === null);
   const begin = useCallback((intent) => {
     if (!id.current || intent === 'new') id.current = requestIdFactory();
     execute('begin', { ref: refValue, action, requestId: id.current, intent, expectedSetupHash: options?.setup_hash });
   }, [action, execute, options, refValue, requestIdFactory]);
   useEffect(() => {
-    if (state.phase !== 'options' || options.confirmation !== 'none' || requireConfirmation || previewUnavailable) return;
+    if (state.phase !== 'options' || options.confirmation !== 'none' || confirm || previewUnavailable) return;
     autoStart.current = true;
     // Starting an activity goes straight in: the newest game still under way resumes (the
     // consumer only offers games clearly in progress), otherwise a new one opens.
     if (options.choices?.length) execute('resume', {ref:refValue, action, launchId:options.choices[0].launch_id});
     else begin('open');
-  }, [state.phase, options, begin, execute, refValue, action, requireConfirmation, previewUnavailable]);
+  }, [state.phase, options, begin, execute, refValue, action, confirm, previewUnavailable]);
   useEffect(() => {
     if (state.phase !== 'auto') return;
     if (state.step?.op === 'resume') execute('resume', {ref:refValue, action, launchId:state.step.launchId});
@@ -89,7 +111,7 @@ export function ParticipantLaunchHost({ refValue, action, client = participantLa
   const cancel=()=>{getLogger().info('participant-launch.cancel',{phase:state.phase});onClose?.();};
   // Starting an activity shows nothing of its own: the activity's title card is the first thing on
   // screen. A dialog appears only for an error, a conflict, or an activity that needs confirming.
-  const autoStarting = state.phase === 'options' && options?.confirmation === 'none' && !requireConfirmation && !previewUnavailable;
+  const autoStarting = state.phase === 'options' && options?.confirmation === 'none' && !confirm && !previewUnavailable;
   if (autoStarting || state.phase === 'auto' || (state.phase === 'loading' && (!inspectedConsumer.current || autoStart.current))) return null;
   return <TVActionDialog label="Activity launch" focusKey={state.phase} onBack={cancel}>
     {state.phase === 'conflict' && <><p>{state.message}</p><button onClick={recover}>Refresh</button></>}
