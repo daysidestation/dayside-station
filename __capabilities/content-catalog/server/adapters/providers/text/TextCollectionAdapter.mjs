@@ -427,6 +427,16 @@ export class TextCollectionAdapter {
       } catch (error) {
         this.#logger?.warn?.('text.browse.hymn-lengths-failed', { error: String(error?.message ?? error) });
       }
+      // Every other songbook's lengths too (Primary, sacred): a book queued whole on a screen reads them
+      // from this cache, not from each song's audio.
+      try {
+        const books = ((await singalong.getList?.(''))?.items ?? [])
+          .map((item) => String(item?.id ?? '').replace(/^singalong:/, ''))
+          .filter((book) => book && book !== 'hymn' && !book.includes('/'));
+        for (const book of books) await singalong.songDurations(book);
+      } catch (error) {
+        this.#logger?.warn?.('text.browse.song-lengths-failed', { error: String(error?.message ?? error) });
+      }
     }
     this.#logger?.info?.('text.browse.warmed', { levels: built, hymnLengths, ms: Math.round(this.#now() - started) });
     return { entries: built };

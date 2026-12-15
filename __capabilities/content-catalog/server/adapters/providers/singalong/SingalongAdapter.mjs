@@ -12,7 +12,8 @@ import {
   listYamlFiles,
   loadYamlFromPathAsync,
   fileSignature,
-  confirmAbsent
+  confirmAbsent,
+  saveYamlToPathAtomic
 } from '#system/utils/FileIO.mjs';
 import { PlayableItem } from "../../../domain/capabilities/Playable.mjs";
 import { textMetadata } from "../../../domain/text/textMetadata.mjs";
@@ -70,6 +71,12 @@ function withNameMatch(item) {
  * ID format: singalong:{collection}/{number}
  * Examples: singalong:hymn/123, singalong:primary/1
  */
+/**
+ * A songbook's index (index.yml beside its manifest): each song's audio file (relative to the book's media
+ * folder) and length. Requests read it and never the audio; the boot warm-up reads only what it is missing.
+ */
+const SONG_INDEX_FILE = 'index.yml';
+
 /** A songbook's cover, by name in its folder, before its icon.svg. */
 const COVER_FILES = Object.freeze(['cover.jpg', 'cover.jpeg', 'cover.png', 'cover.webp']);
 
@@ -97,6 +104,48 @@ export class SingalongAdapter {
     this.probeDuration = typeof probeDuration === 'function' ? probeDuration : probeMediaSeconds;
     /** `<collection>/<number>` → seconds, read by songDurations. */
     this._songDurations = new Map();
+    /** collection → Map(number → {media, seconds}): its index.yml, read once. */
+    this._songIndexes = new Map();
+  }
+
+  /** A songbook's index.yml as number → {media (absolute), seconds}; empty when there is none. Read once. */
+  _songIndex(collection) {
+    if (this._songIndexes.has(collection)) return this._songIndexes.get(collection);
+    const songs = new Map();
+    try {
+      const doc = loadContainedYaml(path.join(this.dataPath, collection), 'index');
+      const mediaDir = path.join(this.mediaPath, collection);
+      for (const [n, entry] of Object.entries(doc?.songs ?? {})) {
+        const number = Number(n);
+        if (!(number > 0) || !entry || typeof entry.media !== 'string') continue;
+        const media = path.join(mediaDir, entry.media);
+        if (!media.startsWith(mediaDir + path.sep)) continue;
+        songs.set(number, { media, seconds: Number(entry.seconds) > 0 ? Number(entry.seconds) : 0 });
+        if (Number(entry.seconds) > 0) this._songDurations.set(`${collection}/${number}`, Number(entry.seconds));
+      }
+    } catch (error) {
+      this.logger?.warn?.('singalong.index.unreadable', { collection, error: String(error?.message ?? error) });
+    }
+    this._songIndexes.set(collection, songs);
+    return songs;
+  }
+
+  /** Writes a songbook's index.yml from what is known (atomic; a failed write is logged and changes nothing). */
+  _saveSongIndex(collection, songs) {
+    const mediaDir = path.join(this.mediaPath, collection);
+    const out = {};
+    for (const number of [...songs.keys()].sort((a, b) => a - b)) {
+      const { media, seconds } = songs.get(number);
+      out[number] = { media: path.relative(mediaDir, media), ...(seconds > 0 ? { seconds } : {}) };
+    }
+    try {
+      saveYamlToPathAtomic(path.join(this.dataPath, collection, SONG_INDEX_FILE), {
+        note: 'Written by Dayside from the audio files: each song\'s audio and length. Rebuilt at boot when a song is missing.',
+        songs: out,
+      });
+    } catch (error) {
+      this.logger?.warn?.('singalong.index.write-failed', { collection, error: String(error?.message ?? error) });
+    }
   }
 
   get source() {
@@ -162,17 +211,23 @@ export class SingalongAdapter {
 
     if (!metadata) return null;
 
-    // Find media file - search preferred subdirectories if configured
-    const mediaFile = this._findPreferredMedia(
+    // The song's audio and length from the book's index.yml; a song it lacks is looked for on disk.
+    const indexed = this._songIndex(collection).get(Number(metadata.number || itemId));
+    const mediaFile = indexed?.media ?? this._findPreferredMedia(
       collection, manifest, metadata.number || itemId
     );
 
-    // Get duration from YAML metadata, or read from media file
-    let duration = metadata.duration || 0;
+    // Duration: the YAML's, else the length read once and kept (songDurations' cache, warmed at boot),
+    // else read from the media file and kept. A book queued whole read every song's audio each time:
+    // 412 hymns took 27-37 s, past a screen's 10 s queue wait.
+    const number = Number(metadata.number || itemId);
+    const durationKey = Number.isFinite(number) && number > 0 ? `${collection}/${number}` : null;
+    let duration = metadata.duration || indexed?.seconds || (durationKey ? this._songDurations.get(durationKey) : 0) || 0;
     if (!duration && mediaFile) {
       try {
         const meta = await parseFile(mediaFile, { duration: true });
         duration = parseInt(meta?.format?.duration) || 0;
+        if (duration > 0 && durationKey) this._songDurations.set(durationKey, duration);
       } catch {
         // Ignore metadata parsing errors
       }
@@ -544,21 +599,32 @@ export class SingalongAdapter {
   async songDurations(collection, { limit = 4 } = {}) {
     const manifest = this._loadManifest(collection);
     const songs = await this.songEntries(collection);
+    const index = this._songIndex(collection);
     const read = new Map();
+    let changed = false;
     await mapBounded(songs, async (song) => {
       const key = `${collection}/${song.number}`;
-      if (this._songDurations.has(key)) {
-        read.set(key, this._songDurations.get(key));
+      const known = index.get(song.number);
+      // The index answers while its audio file is still there: no audio is opened.
+      if (known && known.seconds > 0 && fileExists(known.media)) {
+        this._songDurations.set(key, known.seconds);
+        read.set(key, known.seconds);
         return;
       }
       const file = this._findPreferredMedia(collection, manifest, song.number);
-      if (!file) return;
+      if (!file) {
+        if (known) { index.delete(song.number); changed = true; }
+        return;
+      }
       const seconds = await this.probeDuration(file);
-      // A probe that read nothing is not kept: the next warm-up reads it again.
+      index.set(song.number, { media: file, seconds: seconds > 0 ? seconds : 0 });
+      changed = true;
+      // A probe that read nothing is not kept as a length: the next warm-up reads it again.
       if (!(seconds > 0)) return;
       this._songDurations.set(key, seconds);
       read.set(key, seconds);
     }, { limit });
+    if (changed) this._saveSongIndex(collection, index);
     return read;
   }
 
