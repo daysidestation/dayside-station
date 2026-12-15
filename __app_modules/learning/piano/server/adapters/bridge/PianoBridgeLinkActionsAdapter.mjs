@@ -68,8 +68,8 @@ export class PianoBridgeLinkActionsAdapter {
   /**
    * Is the piano in use? Keys reached the bridge since the doctor's last check, or the
    * app is playing a take. Unknown reads as busy: a disruptive rung must not guess.
-   * `playing` is the take alone (null when unread), for a caller that cannot use the byte count.
-   * @returns {Promise<{busy:boolean, known:boolean, doctorFixing:boolean, verdict:string|null, playing:boolean|null}>}
+   * The tablet leaves its doctor's own probe echoes out of the byte count, so an empty room reads 0.
+   * @returns {Promise<{busy:boolean, known:boolean, doctorFixing:boolean, verdict:string|null}>}
    */
   async activity() {
     try {
@@ -82,10 +82,10 @@ export class PianoBridgeLinkActionsAdapter {
       const doctorFixing = doctor?.fixing != null;
       // The doctor's latest verdict, e.g. `piano-silent`: the piano takes the probe and sends nothing back.
       const verdict = typeof doctor?.check?.verdict === 'string' ? doctor.check.verdict : null;
-      if (typeof bytes !== 'number') return { busy: true, known: false, doctorFixing, verdict, playing: null };
-      return { busy: bytes > 0 || playing !== false, known: true, doctorFixing, verdict, playing };
+      if (typeof bytes !== 'number') return { busy: true, known: false, doctorFixing, verdict };
+      return { busy: bytes > 0 || playing !== false, known: true, doctorFixing, verdict };
     } catch {
-      return { busy: true, known: false, doctorFixing: false, verdict: null, playing: null };
+      return { busy: true, known: false, doctorFixing: false, verdict: null };
     }
   }
 

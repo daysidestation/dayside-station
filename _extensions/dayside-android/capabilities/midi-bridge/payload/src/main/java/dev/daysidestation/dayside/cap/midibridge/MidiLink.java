@@ -110,6 +110,13 @@ public class MidiLink {
     // surfaced in the receiver (2026-08-23).
     private final java.util.ArrayDeque<String> midiInTap = new java.util.ArrayDeque<>(64);
     private volatile long midiInChunks = 0, midiInBytes = 0, midiInRunningStatusUses = 0;
+    /**
+     * Of {@link #midiInBytes}, those that were not the loopback probe coming back. The doctor
+     * reads it as "the piano sent something": its own probe's echo lands after it reads the
+     * count, so counting it made every idle check look like someone playing. Written once per
+     * chunk, so a reader never sees half a chunk.
+     */
+    private volatile long midiInPianoBytes = 0;
 
     /** The connector half of the old startBleMidi(). */
     public synchronized void start() {
@@ -371,6 +378,13 @@ public class MidiLink {
     /** MIDI bytes the read port has delivered since this link started. */
     public long midiInBytes() { return midiInBytes; }
 
+    /**
+     * MIDI bytes the read port has delivered since this link started, less the loopback
+     * probe's echoes (note {@link Loopback#PROBE_NOTE}, which no key can play). Real notes
+     * are never taken out, whatever chunk or running status they share with an echo.
+     */
+    public long midiInPianoBytes() { return midiInPianoBytes; }
+
     public String getMidiWriteLastError() { return midiWriteLastError; }
 
     /** The port-retry executor, created on first use. Shared by the read and write
@@ -462,10 +476,17 @@ public class MidiLink {
 
         @Override
         public void onSend(byte[] data, int offset, int count, long timestamp) {
-            int i = offset;
-            int end = offset + count;
             // Tap first, before any parsing decision can hide a byte.
             tapMidiIn(data, offset, count);
+            int[] probeBytes = { 0 };
+            try { parse(data, offset, count, timestamp, probeBytes); }
+            finally { midiInPianoBytes += count - probeBytes[0]; }
+        }
+
+        /** @param probeBytes [0] counts up the bytes that were the loopback probe's echo. */
+        private void parse(byte[] data, int offset, int count, long timestamp, int[] probeBytes) {
+            int i = offset;
+            int end = offset + count;
             // Epoch ms of this MIDI event, from the receiver's nanoTime-based timestamp.
             // Sampled once per chunk: every message in one BLE packet shares `timestamp`.
             long t = MidiWire.midiEventEpochMs(timestamp, System.currentTimeMillis(), System.nanoTime());
@@ -501,7 +522,7 @@ public class MidiLink {
                     int vel = data[d + 1] & 0x7F;
                     // Loopback probe coming back from the piano: record the echo and
                     // swallow it — it must never light a key on screen or wake the display.
-                    if (loopback != null && loopback.onInboundNote(status, note, vel)) { i = d + 2; continue; }
+                    if (loopback != null && loopback.onInboundNote(status, note, vel)) { probeBytes[0] += d + 2 - i; i = d + 2; continue; }
                     if (vel == 0) {
                         // An echo's note-off closes nothing a person is holding: drop it with its note-on.
                         if (ledger != null && ledger.onNoteOff(note, t)) { i = d + 2; continue; }
@@ -520,7 +541,7 @@ public class MidiLink {
                     i = d + 2;
                 } else if (type == 0x80 && d + 1 < end) { // note off
                     int note = data[d] & 0x7F;
-                    if (loopback != null && note == Loopback.PROBE_NOTE) { i = d + 2; continue; }
+                    if (loopback != null && note == Loopback.PROBE_NOTE) { probeBytes[0] += d + 2 - i; i = d + 2; continue; }
                     if (ledger != null && ledger.onNoteOff(note, t)) { i = d + 2; continue; }
                     if (rec != null) rec.onMessage(status, note, data[d + 1] & 0x7F, t, timed);
                     handleNoteOff(note, t);

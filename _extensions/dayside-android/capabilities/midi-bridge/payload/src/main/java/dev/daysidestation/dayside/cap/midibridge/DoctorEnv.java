@@ -73,7 +73,8 @@ final class DoctorEnv implements PianoDoctor.Env {
     @Override public int bleReconnects() { return ble().optInt("reconnects", 0); }
     @Override public long bleUptimeS() { return ble().optLong("connectedSeconds", 0); }
 
-    @Override public long bytesIn() { MidiLink l = link.get(); return l == null ? 0 : l.midiInBytes(); }
+    /** The piano's own bytes: the doctor's probe echoes are not someone playing. */
+    @Override public long bytesIn() { MidiLink l = link.get(); return l == null ? 0 : l.midiInPianoBytes(); }
 
     @Override public String echo() {
         MidiLink l = link.get();

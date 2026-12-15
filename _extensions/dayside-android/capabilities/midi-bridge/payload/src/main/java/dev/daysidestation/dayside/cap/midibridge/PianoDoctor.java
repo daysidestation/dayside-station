@@ -35,7 +35,11 @@ final class PianoDoctor {
         boolean bleConnected();
         int bleReconnects();
         long bleUptimeS();
-        /** MIDI bytes received since the link started, counting up. */
+        /**
+         * MIDI bytes received since the link started, counting up, not counting the doctor's
+         * own probe echoes: an echo lands after a check has read the count, so counting it
+         * would show every idle check as someone playing, and hide a piano gone silent.
+         */
         long bytesIn();
         /** One echo probe: ok, timeout or not-sent. */
         String echo();
@@ -214,7 +218,7 @@ final class PianoDoctor {
         c.bleConnected = env.bleConnected();
         c.bleReconnects = env.bleReconnects();
         c.bleUptimeS = env.bleUptimeS();
-        // Read before the probe, so the probe's own echo is not counted as traffic.
+        // Read before this check's probe. Echoes (this probe's, or a late one) never count: bytesIn() leaves them out.
         long bytes = env.bytesIn();
         c.bytesInSinceLast = lastBytesIn < 0 || bytes < lastBytesIn ? 0 : bytes - lastBytesIn;
         lastBytesIn = bytes;
