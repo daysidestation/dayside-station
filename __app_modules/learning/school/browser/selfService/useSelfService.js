@@ -88,6 +88,16 @@ export const TRY_AGAIN_SENTENCE = 'Try again.';
  * waiting will not change either. Those keep the degraded sentence.
  */
 export const WAITING_SENTENCE = 'One moment…';
+/**
+ * The quiet sign of life. A child looking at the same two words for a minute
+ * cannot tell a panel that is still trying from one that froze; past
+ * `STILL_TRYING_AFTER_MS` the band alternates between the two sentences every
+ * `STILL_TRYING_EVERY_MS`. Text only — no spinner, no fading — per the kiosk
+ * standard (no in-between states, no animated filter or opacity).
+ */
+export const STILL_TRYING_SENTENCE = 'Still trying…';
+export const STILL_TRYING_AFTER_MS = 10_000;
+export const STILL_TRYING_EVERY_MS = 5_000;
 export const PAUSED_SENTENCE = 'Try again in a minute.';
 /** Waits before each re-ask: 2s, 4s, 8s, then every `OUTAGE_RETRY_EVERY_MS`. */
 export const OUTAGE_RETRY_DELAYS_MS = Object.freeze([2000, 4000, 8000]);
@@ -323,6 +333,8 @@ export function useSelfService({
   const [waiting, setWaiting] = useState(null);
   const [rejectToken, setRejectToken] = useState(0);
   const holdRef = useRef(null);
+  // The hold whose re-ask currently owns the work slot, if any.
+  const heldSlotRef = useRef(null);
   // The code stays valid across an exit or a timeout — nothing here revokes
   // it, so the child can simply type it again.
   const codeRef = useRef(null);
@@ -365,6 +377,14 @@ export function useSelfService({
   /** Let go of a held code: no more re-asking, nothing left on the pad. */
   const releaseHold = useCallback(() => {
     clearTimeout(holdRef.current?.timer);
+    // A re-ask in flight holds the work slot. The hold it belongs to is being
+    // let go, so the slot goes with it — otherwise the next code typed comes
+    // back `skipped` and is silently lost. The abandoned re-ask's own
+    // `finally` sees it no longer owns the slot and leaves it alone.
+    if (heldSlotRef.current && heldSlotRef.current === holdRef.current) {
+      heldSlotRef.current = null;
+      workRef.current = false;
+    }
     holdRef.current = null;
     setHeldCode(null);
     setWaiting(null);
@@ -621,15 +641,26 @@ export function useSelfService({
   }, []);
 
   const askHeld = useCallback(async (hold) => {
-    if (holdRef.current !== hold) return;
+    if (holdRef.current !== hold || hold.inFlight) return;
     if (workRef.current) { hold.timer = setTimeout(() => askHeldRef.current?.(hold), 1000); return; }
     workRef.current = true;
+    heldSlotRef.current = hold;
+    hold.inFlight = true;
+    hold.timer = null;
     const gen = genRef.current;
     let res;
     try {
       res = await schoolApi.selfServiceResolve(hold.code, deviceId);
+    } catch {
+      // `schoolApi` promises never to throw; one that does is still "no
+      // answer", and must not end the hold with the pad stuck on its words.
+      res = { ok: false, status: 0, data: null };
     } finally {
-      workRef.current = false;
+      hold.inFlight = false;
+      if (heldSlotRef.current === hold) {
+        heldSlotRef.current = null;
+        workRef.current = false;
+      }
     }
     if (genRef.current !== gen || holdRef.current !== hold) return; // let go meanwhile
     if (isTransientFailure(res)) {
@@ -648,7 +679,7 @@ export function useSelfService({
   /** Start holding `code` through an outage (see `WAITING_SENTENCE`). */
   const holdCode = useCallback((code) => {
     clearTimeout(holdRef.current?.timer);
-    const hold = { code, startedAt: Date.now(), attempt: 0, timer: null };
+    const hold = { code, startedAt: Date.now(), attempt: 0, timer: null, inFlight: false };
     holdRef.current = hold;
     setHeldCode(code);
     setWaiting('retrying');
@@ -703,7 +734,9 @@ export function useSelfService({
   const retry = useCallback(() => {
     const hold = holdRef.current;
     if (hold) {
-      if (hold.timer) return undefined;   // still asking on its own
+      // Still asking on its own, or a re-ask is already out: a second tap
+      // must not fork a second retry chain.
+      if (hold.timer || hold.inFlight) return undefined;
       schoolLog.selfService('resolve.hold-retried', { attempts: hold.attempt });
       hold.startedAt = Date.now();
       hold.attempt = 0;

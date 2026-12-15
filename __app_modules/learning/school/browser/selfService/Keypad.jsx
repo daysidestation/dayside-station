@@ -39,7 +39,9 @@ import Icon from "../home/icons/Icon.jsx";
 import useArmedAction from "../../../../../frontend/src/lib/identity/useArmedAction.js";
 import useTapFire from "./useTapFire.js";
 import { schoolLog } from "../schoolLog.js";
-import { WAITING_SENTENCE, PAUSED_SENTENCE } from "./useSelfService.js";
+import {
+  WAITING_SENTENCE, PAUSED_SENTENCE, STILL_TRYING_SENTENCE, STILL_TRYING_AFTER_MS, STILL_TRYING_EVERY_MS,
+} from "./useSelfService.js";
 
 const DIGITS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
 
@@ -298,6 +300,9 @@ export default function Keypad({
   onEntryStartRef.current = onEntryStart;
 
   const press = useCallback((digit) => {
+    // The keys rest while a held code is being re-asked — the on-screen ones
+    // are disabled, and a hardware keyboard must not let go of it either.
+    if (retrying) return;
     if (isStray()) {
       schoolLog.selfService('keypad.stray-press', { key: 'digit' });
       return;
@@ -307,7 +312,7 @@ export default function Keypad({
     if (entry.length === 0) onEntryStartRef.current?.();
     setEntry((current) => (current.length >= length ? current : current + digit));
     schoolLog.selfService('keypad.digit-pressed', {});
-  }, [entry.length, isStray, length, reject, stopReject]);
+  }, [entry.length, isStray, length, reject, retrying, stopReject]);
 
   /**
    * Clear wipes the entry; Clear on an ALREADY-EMPTY entry refreshes the panel.
@@ -335,6 +340,7 @@ export default function Keypad({
     setEntry('');
   }, [entry, heldCode, isStray, onDropHeld, onReload, reject, stopReject]);
   const backspace = useCallback(() => {
+    if (retrying) return;
     if (isStray()) {
       schoolLog.selfService('keypad.stray-press', { key: 'backspace' });
       return;
@@ -343,7 +349,21 @@ export default function Keypad({
     stopReject();
     setEntry((c) => c.slice(0, -1));
     schoolLog.selfService('keypad.backspace', {});
-  }, [isStray, reject, stopReject]);
+  }, [isStray, reject, retrying, stopReject]);
+
+  // The sign of life on a long wait (STILL_TRYING_SENTENCE): after a quiet
+  // first stretch, the band alternates between the two sentences.
+  const [stillTrying, setStillTrying] = useState(false);
+  useEffect(() => {
+    setStillTrying(false);
+    if (!retrying) return undefined;
+    let interval = null;
+    const first = setTimeout(() => {
+      setStillTrying(true);
+      interval = setInterval(() => setStillTrying((on) => !on), STILL_TRYING_EVERY_MS);
+    }, STILL_TRYING_AFTER_MS);
+    return () => { clearTimeout(first); clearInterval(interval); };
+  }, [retrying]);
 
   const handleRetry = useCallback(() => {
     if (busy || retrying || !onRetry) return;
@@ -569,7 +589,7 @@ export default function Keypad({
             {/* A held code never says anything alarming: it is waiting, not
                 failing (useSelfService's WAITING_SENTENCE). Checked before
                 `busy` so a re-ask never blinks the band to "Checking code…". */}
-            {retrying ? <p className="school-keypad__checking is-waiting">{WAITING_SENTENCE}</p>
+            {retrying ? <p className="school-keypad__checking is-waiting">{stillTrying ? STILL_TRYING_SENTENCE : WAITING_SENTENCE}</p>
               : waiting === 'paused' ? <p className="school-selfservice__message is-paused">{PAUSED_SENTENCE}</p>
               : busy ? <p className="school-keypad__checking">{degraded ? 'Checking the same code…' : 'Checking code…'}</p>
               : message && degraded && <p className="school-selfservice__message is-degraded">{message}</p>}

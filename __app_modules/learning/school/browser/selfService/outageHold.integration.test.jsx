@@ -15,7 +15,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import Keypad, { REJECT_WORD } from './Keypad.jsx';
 import {
-  useSelfService, DEGRADED_SENTENCE, WAITING_SENTENCE, PAUSED_SENTENCE, OUTAGE_HOLD_MS,
+  useSelfService, DEGRADED_SENTENCE, WAITING_SENTENCE, STILL_TRYING_SENTENCE, PAUSED_SENTENCE, OUTAGE_HOLD_MS,
 } from './useSelfService.js';
 
 vi.mock('../../../../../frontend/src/lib/kioskBridge.js', () => ({ screenOff: vi.fn() }));
@@ -205,6 +205,79 @@ describe('a code typed during an outage', () => {
     expect(entryText()).toBe('');
     await advance(30_000);
     expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('Clear during an in-flight re-ask frees the slot: the next code resolves', async () => {
+    let answerReask;
+    global.fetch = vi.fn()
+      .mockResolvedValueOnce(BAD_GATEWAY())
+      .mockImplementationOnce(() => new Promise((r) => { answerReask = r; }))
+      .mockResolvedValue(OK_CARD());
+    render(<Panel />);
+    typeCode('123456');
+    await advance(300 + 50);
+    await advance(2000);                       // the re-ask goes out and hangs
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+    jab('Clear');
+    await advance(800);                        // past the stray-press window
+    typeCode('654321');
+    await advance(300 + 50);
+    expect(sentCodes().at(-1)).toBe('654321');
+    expect(screen.getByTestId('card-open')).toBeInTheDocument();
+    // The abandoned re-ask landing late changes nothing.
+    await act(async () => { answerReask(BAD_GATEWAY()); });
+    expect(screen.getByTestId('card-open')).toBeInTheDocument();
+  });
+
+  it('a hardware-keyboard digit or Backspace does not let go of a code being retried', async () => {
+    global.fetch = vi.fn().mockResolvedValue(BAD_GATEWAY());
+    render(<Panel />);
+    typeCode('123456');
+    await advance(300 + 50);
+    await advance(800);
+    await act(async () => { fireEvent.keyDown(window, { key: '7' }); });
+    await act(async () => { fireEvent.keyDown(window, { key: 'Backspace' }); });
+    await advance(0);
+    expect(entryText()).toBe('123456');
+    expect(screen.getByText(WAITING_SENTENCE)).toBeInTheDocument();
+    await advance(2000);
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('a double tap on Try again after the pause starts one re-ask, not two chains', async () => {
+    global.fetch = vi.fn().mockResolvedValue(BAD_GATEWAY());
+    const { result } = { result: { current: null } };
+    function Probe() { const s = useSelfService({ idleTimeoutSeconds: 0 }); result.current = s; return null; }
+    render(<Probe />);
+    await act(async () => { await result.current.submit('123456'); });
+    await advance(OUTAGE_HOLD_MS + 1000);
+    expect(result.current.waiting).toBe('paused');
+    let release;
+    global.fetch.mockImplementation(() => new Promise((r) => { release = r; }));
+    const before = global.fetch.mock.calls.length;
+    await act(async () => { result.current.retry(); result.current.retry(); });
+    expect(global.fetch.mock.calls.length).toBe(before + 1);
+    await act(async () => { release(BAD_GATEWAY()); });
+    global.fetch.mockResolvedValue(BAD_GATEWAY());
+    await advance(2000);
+    expect(global.fetch.mock.calls.length).toBe(before + 2);   // one chain: +2s
+    await advance(3999);
+    expect(global.fetch.mock.calls.length).toBe(before + 2);
+  });
+
+  it('shows a quiet sign of life: "Still trying…" alternates in after 10s', async () => {
+    global.fetch = vi.fn().mockResolvedValue(BAD_GATEWAY());
+    render(<Panel />);
+    typeCode('123456');
+    await advance(300 + 50);
+    await advance(9000);
+    expect(screen.getByText(WAITING_SENTENCE)).toBeInTheDocument();
+    await advance(1500);
+    expect(screen.getByText(STILL_TRYING_SENTENCE)).toBeInTheDocument();
+    await advance(5000);
+    expect(screen.getByText(WAITING_SENTENCE)).toBeInTheDocument();
+    await advance(5000);
+    expect(screen.getByText(STILL_TRYING_SENTENCE)).toBeInTheDocument();
   });
 
   it('stops retrying when the panel goes away', async () => {
