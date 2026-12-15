@@ -13,8 +13,15 @@ import './ChessResignSheet.scss';
  * Opaque card on a solid-edged frame, no scrim: translucent layers over the
  * board are the documented frame-cost trap on the kiosk tablet.
  */
-export default function ChessResignSheet({ plies = 0, onConfirm, onCancel }) {
+export default function ChessResignSheet({ plies = 0, live = false, onConfirm, onCancel }) {
   const moves = Math.ceil(plies / 2);
+  // Against a friend, giving up is a resignation: the friend wins it.
+  const title = live ? 'Resign this game?' : 'Start a new game?';
+  const body = live
+    ? 'Your friend on the tablet wins this game.'
+    : (moves > 0
+      ? `This game stops here, after ${moves} ${moves === 1 ? 'move' : 'moves'}. It won't count as a win or a loss.`
+      : "This game stops here. It won't count as a win or a loss.");
   return (
     <div className="chess-resign">
       <div
@@ -23,18 +30,18 @@ export default function ChessResignSheet({ plies = 0, onConfirm, onCancel }) {
         aria-modal="true"
         aria-labelledby="chess-resign-title"
       >
-        <h2 id="chess-resign-title" className="chess-resign__title">Start a new game?</h2>
-        <p className="chess-resign__body">
-          {moves > 0
-            ? `This game stops here, after ${moves} ${moves === 1 ? 'move' : 'moves'}. It won't count as a win or a loss.`
-            : "This game stops here. It won't count as a win or a loss."}
-        </p>
+        <h2 id="chess-resign-title" className="chess-resign__title">{title}</h2>
+        <p className="chess-resign__body">{body}</p>
         <div className="chess-resign__actions">
-          <GameButton variant="primary" className="chess-resign__yes" onClick={onConfirm}>Yes, new game</GameButton>
+          <GameButton variant="primary" className="chess-resign__yes" onClick={onConfirm}>
+            {live ? 'Yes, resign' : 'Yes, new game'}
+          </GameButton>
           <GameButton variant="ghost" className="chess-resign__no" onClick={onCancel}>Keep playing</GameButton>
         </div>
         <p className="chess-resign__keys">
-          At the piano: six keys in a row again for a new game, or an octave to keep playing.
+          {live
+            ? 'At the piano: six keys in a row again to resign, or an octave to keep playing.'
+            : 'At the piano: six keys in a row again for a new game, or an octave to keep playing.'}
         </p>
       </div>
     </div>

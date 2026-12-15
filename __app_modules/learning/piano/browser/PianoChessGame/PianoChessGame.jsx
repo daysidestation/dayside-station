@@ -45,6 +45,7 @@ import {
 } from './chessGameState.js';
 import { managedAddressingAt } from '../game-platform/addressing/managedAddressing.js';
 import { useChessAuthority } from './useChessAuthority.js';
+import { useLiveChessBoard } from './useLiveChessBoard.js';
 import {
   checkTakeback, playerMoveCount, takebackNote, takebackRefusalMessage, willStillCount,
 } from './takebackBudget.js';
@@ -130,6 +131,27 @@ const CHESS_ADDRESSING_CLIENT = Object.freeze({ writeConfig: saveChessConfig });
 const CHESS_PERSISTENCE_GATEWAY = Object.freeze({
   archiveGame, beaconArchive, saveGameRecord, saveGameProgress, beaconProgress,
 });
+/**
+ * A live game against a player on the tablet files nothing here: the server
+ * holds it and records the day for both players, and it never touches the
+ * ladder, the archive or this screen's resume slot (owner, 2026-12-15).
+ */
+const LIVE_PERSISTENCE_GATEWAY = Object.freeze({
+  archiveGame: async () => null,
+  beaconArchive: () => false,
+  saveGameRecord: async () => null,
+  saveGameProgress: async () => null,
+  beaconProgress: () => false,
+});
+const NO_BEST_MOVE = async () => null;
+/** The live game's result as this screen's result card reads it. */
+export function liveResultFor(liveGame, playerColor) {
+  const result = liveGame?.state === 'ended' ? liveGame.result : null;
+  if (!result) return null;
+  const outcome = result.reason;
+  if (!result.winner) return { result: 'draw', outcome };
+  return { result: result.winner === playerColor ? 'win' : 'loss', outcome };
+}
 
 export function PianoChessGame({
   gameConfig = null,
@@ -152,7 +174,14 @@ export function PianoChessGame({
   // The host's "leave this game" (Games.jsx / PianoVisualizer pass it). The
   // result card's Done button calls it; absent, the card offers New game only.
   onDeactivate = null,
+  // A live game against a player on the tablet (PianoLiveChess): the server's
+  // board, the partner, and the calls that act on it. Absent, this is the game
+  // against the computer, exactly as it always was.
+  //   { game, partner: { id, name, away }, sendMove(body), resign(), newGame() }
+  live = null,
 }) {
+  const liveRef = useRef(live);
+  liveRef.current = live;
   const {
     lockedUser,
     currentUserId,
@@ -165,6 +194,10 @@ export function PianoChessGame({
   } = useChessSessionIdentity({ currentUser, playerName, initialSeed: seed });
 
   const authorityUserId = lockedUser || 'household';
+  const localAuthority = useChessAuthority({
+    userId: authorityUserId, initialFen: fen ?? INITIAL_FEN, seed: gameSeed, playerColor, enabled: !live,
+  });
+  const liveAuthority = useLiveChessBoard({ game: live?.game ?? null, sendMove: live?.sendMove });
   const {
     session: chessSession,
     ready: chessAuthorityReady,
@@ -172,9 +205,10 @@ export function PianoChessGame({
     takeback: commitChessTakeback,
     reset: resetChessAuthority,
     abandon: abandonChessAuthority,
-  } = useChessAuthority({
-    userId: authorityUserId, initialFen: fen ?? INITIAL_FEN, seed: gameSeed, playerColor,
-  });
+  } = live ? liveAuthority : localAuthority;
+  // Ended on the server (resigned, left, time up...) even with pieces on the board.
+  const liveResult = live ? liveResultFor(live.game, playerColor) : null;
+  const liveOver = Boolean(live) && live.game?.state === 'ended';
 
   const playedPliesRef = useRef(0);
   useEffect(() => {
@@ -465,7 +499,8 @@ export function PianoChessGame({
     gameId,
     userId: lockedUser,
     gesture,
-    requestBestMove,
+    // No best-move hint against a friend.
+    requestBestMove: live ? NO_BEST_MOVE : requestBestMove,
     logger: logger(),
     openingMs: OPENING_MS,
     replayHoldMs: REPLAY_HOLD_MS,
@@ -536,12 +571,25 @@ export function PianoChessGame({
     playCue(last?.captured ? 'capture' : 'move');
   }, []);
 
+  // A partner's move from the tablet sounds the way the computer's reply does.
+  const heardPliesRef = useRef(null);
+  useEffect(() => {
+    if (!live) return;
+    const plies = game.history.length;
+    if (heardPliesRef.current !== null && plies > heardPliesRef.current && game.history.at(-1)?.color !== playerColor) {
+      announce(game);
+    }
+    heardPliesRef.current = plies;
+  }, [announce, game, live, playerColor]);
+
   // Read through a ref: the resign sheet is declared further down, and while it
   // is up a chord is an answer to its question, never a move.
   const resignOpenRef = useRef(false);
   const handleSquare = useCallback((square) => {
     if (!chessAuthorityReady) return;
     if (resignOpenRef.current) return;
+    // A live game the server has ended takes no more moves.
+    if (liveRef.current && liveRef.current.game?.state !== 'playing') return;
     // The clock reads move timestamps rather than running its own counter, so
     // "now" is stamped at the moment the move lands and everything downstream —
     // the clock face, the archived think times, the post-game timing analysis —
@@ -610,6 +658,8 @@ export function PianoChessGame({
     dialogueRef,
     showTerminalSpeech,
   } = useChessOpponentTurn({
+    // The partner on the tablet moves, not the computer.
+    disabled: Boolean(live),
     game,
     gameRef,
     gameId,
@@ -646,7 +696,9 @@ export function PianoChessGame({
   } = useChessPersistenceLifecycle({
     game,
     gameId,
-    userId: lockedUser,
+    // No player to file for in a live game: nothing is saved, and the match
+    // gate's completion comes from the server's record of the day instead.
+    userId: live ? null : lockedUser,
     rungId,
     ladderLevel,
     // The rung this game is being filed against, and whether it is known yet.
@@ -662,7 +714,7 @@ export function PianoChessGame({
     commentary: dialogueRef,
     timingLedgerRef,
     logger: logger(),
-    gateway: CHESS_PERSISTENCE_GATEWAY,
+    gateway: live ? LIVE_PERSISTENCE_GATEWAY : CHESS_PERSISTENCE_GATEWAY,
   });
 
   // Who, if anyone, owns the boundary between one game and the next. Read
@@ -684,6 +736,11 @@ export function PianoChessGame({
     const gate = matchGateRef.current;
     if (gate?.armed) {
       gate.requestRematch();
+      return;
+    }
+    // A live game's next game is a new offer to the tablet.
+    if (liveRef.current) {
+      liveRef.current.newGame?.();
       return;
     }
     const nextSession = beginNextGame();
@@ -737,6 +794,12 @@ export function PianoChessGame({
   const resign = useCallback(async (source) => {
     const current = gameRef.current;
     if (current.status?.game_over) return;
+    // A live game is resigned on the server; its ended board brings the result.
+    if (liveRef.current) {
+      logger().info('chess.live.resigned', { gameId: liveRef.current.game?.id ?? null, plies: current.history.length, source });
+      await liveRef.current.resign?.();
+      return;
+    }
     logger().info('chess.game.resigned', { gameId, plies: current.history.length, source });
     archiveResignedGame();
     const gate = matchGateRef.current;
@@ -778,6 +841,12 @@ export function PianoChessGame({
    * different sentences, and only one of them is true.
    */
   const attemptTakeback = useCallback(async () => {
+    if (liveRef.current) {
+      if (liveRef.current.game?.state === 'playing') {
+        setToast({ text: 'No takebacks in a game with a friend.', seq: `takeback-${Date.now()}` });
+      }
+      return;
+    }
     const current = gameRef.current;
     const used = helpUsedRef.current.takebacks;
     const since = lastTakebackAtRef.current === null
@@ -826,7 +895,7 @@ export function PianoChessGame({
   const settledGesture = useSettledGesture(gesture);
   const resignControl = useChessResignControl({
     gesture: settledGesture,
-    enabled: !game.status?.game_over,
+    enabled: !game.status?.game_over && !liveOver,
     onConfirm: resign,
     logger: logger(),
     gameId,
@@ -847,6 +916,7 @@ export function PianoChessGame({
     onTakeback: attemptTakeback,
     onRestart: restart,
     interceptEscape,
+    isOver: live ? () => liveRef.current?.game?.state === 'ended' : null,
     logger: logger(),
     doubleWindowMs: DOUBLE_WINDOW_MS,
     cursorTickMs: CURSOR_TICK_MS,
@@ -1022,10 +1092,12 @@ export function PianoChessGame({
   } = buildChessRailViewModel({
     game,
     playerColor,
-    opponent: opponentProfile,
-    opponentThinking,
+    opponent: live ? { name: live.partner?.name || 'Your friend' } : opponentProfile,
+    opponentThinking: live
+      ? !liveOver && !game.status?.game_over && game.status?.turn !== playerColor
+      : opponentThinking,
     opponentStalled,
-    finishedResult: finishedRecord?.result ?? null,
+    finishedResult: live ? liveResult?.result ?? null : finishedRecord?.result ?? null,
     cursor,
     cursorChord,
     movableSources: sources,
@@ -1033,14 +1105,21 @@ export function PianoChessGame({
     introSeen: chessConfig?.seen_intro === true,
     reading,
     takebackArmed,
-    matchCounts,
-    demotionArmed,
+    // A live game never touches the ladder, so it has no standing to show.
+    matchCounts: live ? null : matchCounts,
+    demotionArmed: live ? false : demotionArmed,
   });
   // Before the player's config is in, `seen_intro` reads false and the
   // vocabulary is the fallback, so neither the walkthrough nor the prompt can
   // be trusted to describe the board they are about to get.
   const onboardCopy = addressingReady ? railOnboardCopy : null;
-  const prompt = addressingReady ? railPrompt : SETTING_UP_PROMPT;
+  // Against a friend the wait has a name, and a reason when they stepped away.
+  const partnerTurn = live && !liveOver && !game.status?.game_over && game.status?.turn !== playerColor;
+  const livePrompt = liveOver ? 'Game over.'
+    : partnerTurn
+      ? (live.partner?.away ? `${live.partner?.name || 'Your friend'} stepped away.` : `${live.partner?.name || 'Your friend'} is thinking.`)
+      : null;
+  const prompt = livePrompt ?? (addressingReady ? railPrompt : SETTING_UP_PROMPT);
   return (
     <BoardGameFrame
       gameId="chess"
@@ -1063,21 +1142,30 @@ export function PianoChessGame({
                   finished game that produced no record to show a card for — two
                   identical buttons on screen at once is an ambiguity, not a
                   convenience. */}
-              {game.status?.game_over && !finishedRecord && (
+              {game.status?.game_over && !finishedRecord && !liveResult && (
                 <GameButton variant="ghost" className="piano-chess__cancel" onClick={restart}>
                   Play again
                 </GameButton>
               )}
               {/* THE WAY OUT OF A GAME IN PROGRESS. Always on screen while a
                   game is live, and it only ever ASKS — see ChessResignSheet. */}
-              {!game.status?.game_over && (
+              {!game.status?.game_over && !liveOver && !live?.mayEnd && (
                 <GameButton
                   variant="ghost"
                   className="piano-chess__resign"
                   onClick={() => resignControl.show('touch')}
                   aria-haspopup="dialog"
                 >
-                  New game
+                  {live ? 'Resign' : 'New game'}
+                </GameButton>
+              )}
+              {/* Never walled in by a friend who walked off: once they have been
+                  away long enough, the game can be ended with no winner. It takes
+                  Resign's place (the row holds no more); the Resign gesture
+                  card still asks. */}
+              {live?.mayEnd && !liveOver && (
+                <GameButton variant="primary" className="piano-chess__end" onClick={() => live.end?.()}>
+                  End game
                 </GameButton>
               )}
               {settingsTrigger}
@@ -1196,7 +1284,7 @@ export function PianoChessGame({
                two gestures stay on screen rather than clipping off the foot. */
             compact={!!onboardCopy}
             gestures={[
-              {
+              ...[{
                 id: 'octave',
                 pressed: [0, 12],
                 title: 'Put it back',
@@ -1238,11 +1326,11 @@ export function PianoChessGame({
               {
                 id: 'newgame',
                 pressed: [0, 1, 2, 3, 4, 5],
-                title: 'New game',
+                title: live ? 'Resign' : 'New game',
                 note: 'asks first',
                 active: resignControl.open,
-                muted: !!game.status?.game_over,
-              },
+                muted: !!game.status?.game_over || liveOver,
+              }].filter((card) => !live || (card.id !== 'best' && card.id !== 'takeback')),
             ]}
           />
         </GameRail>
@@ -1294,14 +1382,14 @@ export function PianoChessGame({
               the first questions anyone asks on sitting down, answered nowhere
               on the screen. The turn chip carries a state class as well as its
               words, so "am I up?" is answerable without reading. */}
-          <ChessClock
+          {!live && <ChessClock
             history={game.history}
             startedAt={startedAt}
             turn={game.status?.turn}
             timing={timing}
             gameOver={!!game.status?.game_over}
             playerColor={playerColor}
-          />
+          />}
           <section className="piano-chess__identity">
             <span className="piano-chess__identity-player">
               <ProfileAvatar id={playerAvatarId} name={displayName} size={64} />
@@ -1319,8 +1407,20 @@ export function PianoChessGame({
               (a guest, or before it resolves) the rail still has to say what
               strength is on the other side of the board, so it falls back to
               the rung the settings panel sets. */}
-          <GameSlot label="Opponent" className="piano-chess__opponent">
-            {ladderOpponent ? (
+          <GameSlot label={live ? 'Playing on the tablet' : 'Opponent'} className="piano-chess__opponent">
+            {live ? (
+              <p className="piano-chess__partner">
+                <ProfileAvatar id={live.partner?.id} name={live.partner?.name} size={64} />
+                <span className="piano-chess__partner-text">
+                  <span className="piano-chess__opponent-rung-name">{live.partner?.name}</span>
+                  <span className="pg-opponent__status">
+                    {liveOver || game.status?.game_over ? 'Good game!'
+                      : live.partner?.away ? 'Stepped away'
+                        : game.status?.turn === playerColor ? 'Waiting for you' : 'Thinking...'}
+                  </span>
+                </span>
+              </p>
+            ) : ladderOpponent ? (
               <OpponentPanel
                 opponent={opponentProfile}
                 level={ladderLevel}
@@ -1444,9 +1544,9 @@ export function PianoChessGame({
           />
         ),
       } : null}
-      opening={opening && !game.status?.game_over ? (
+      opening={opening && !game.status?.game_over && !liveOver ? (
         <BoardGameOpening
-          opponent={{ name: opponentProfile?.name || rung?.label || 'the engine' }}
+          opponent={{ name: live ? (live.partner?.name || 'your friend') : (opponentProfile?.name || rung?.label || 'the engine') }}
           playerLabel={playerColor === 'w' ? 'White' : 'Black'}
           turnLabel={playerColor === 'w' ? 'Your move' : 'They open'}
           className="chess-opening"
@@ -1455,11 +1555,23 @@ export function PianoChessGame({
         />
       ) : null}
 
-      result={resignControl.open && !game.status?.game_over ? (
+      result={resignControl.open && !game.status?.game_over && !liveOver ? (
         <ChessResignSheet
           plies={game.history.length}
+          live={Boolean(live)}
           onConfirm={() => resignControl.confirm('touch')}
           onCancel={() => resignControl.cancel('touch')}
+        />
+      ) : liveResult ? (
+        <ChessResult
+          result={liveResult.result}
+          outcome={liveResult.outcome}
+          opponent={{ id: live.partner?.id, name: live.partner?.name || 'your friend' }}
+          level={null}
+          record={null}
+          friend
+          onPlayAgain={restart}
+          onDone={onDeactivate}
         />
       ) : game.status?.game_over && finishedRecord ? (
         <ChessResult

@@ -291,7 +291,7 @@ function AuthorizedGameHost({ earlyPass = null }) {
   // once. Both dimensions are absent by default, which reads as "everyone,
   // everywhere", so an unscoped block behaves exactly as it always did.
   const gateEnabled = entry?.exerciseGate === true
-    && gateAppliesTo(config.gameGate, { learnerId, gameId });
+    && gateAppliesTo(config.gameGate, { learnerId, gameId: entry?.gateAs ?? gameId });
   const learnerGateConfig = gateConfigForLearner(config.gameGate, learnerId);
   const dayProgressRequired = learnerGateConfig?.dailyEscalation?.enabled === true;
   const [gatePending, setGatePending] = useState(gateEnabled);
@@ -537,7 +537,7 @@ function AuthorizedGameHost({ earlyPass = null }) {
                 key={matchId}
                 activeNotes={activeNotes}
                 noteHistory={noteHistory}
-                gameConfig={config.games?.[gameId]}
+                gameConfig={config.games?.[gameId] ?? (entry.gateAs ? config.games?.[entry.gateAs] : undefined)}
                 addressingPolicy={addressingPolicy}
                 subRoute={subRoute ?? null}
                 onSubRoute={goSubRoute}

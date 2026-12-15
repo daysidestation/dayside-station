@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { LAUNCHER_NOTES, buildLauncherSlots, slotForNote } from './launcherNotes.js';
-import { getGameEntry, getGameIds } from '../../gameRegistry.js';
+import { getLauncherGames } from '../../gameRegistry.js';
 
 const game = (id, status = 'released') => ({ id, label: id.toUpperCase(), icon: `game-${id}`, status });
 
@@ -91,8 +91,7 @@ describe('buildLauncherSlots', () => {
 
 describe('the registry on the launcher', () => {
   it('binds every released game, ten of them, with 2048 on E5', () => {
-    const games = getGameIds().map((id) => ({ id, ...getGameEntry(id) }));
-    const { slots, dropped } = buildLauncherSlots(games);
+    const { slots, dropped } = buildLauncherSlots(getLauncherGames());
     expect(dropped).toEqual([]);
     expect(slots).toHaveLength(10);
     expect(slots.at(-1)).toMatchObject({ gameId: 'tiles-2048', note: 76, noteName: 'E5' });

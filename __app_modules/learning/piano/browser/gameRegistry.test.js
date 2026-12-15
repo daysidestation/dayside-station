@@ -13,10 +13,11 @@ describe('piano game registry ordering', () => {
     });
   });
 
-  it('registers 2048 last, so no game already on the launcher changes key', () => {
+  it('registers 2048 last on the launcher, so no game already on it changes key', () => {
     const gameIds = getGameIds();
+    const launcher = gameIds.filter((id) => !getGameEntry(id).officeHidden);
 
-    expect(gameIds.at(-1)).toBe('tiles-2048');
+    expect(launcher.at(-1)).toBe('tiles-2048');
     expect(gameIds[7]).toBe('connect-four');
     expect(getGameEntry('tiles-2048')).toMatchObject({
       label: '2048',
@@ -26,6 +27,18 @@ describe('piano game registry ordering', () => {
       exerciseGate: true,
       layout: 'replace',
     });
+  });
+});
+
+describe('chess with a friend', () => {
+  it('is a released game on the tablet, gated like Chess, after every launcher game and off the office launcher', () => {
+    const gameIds = getGameIds();
+    expect(gameIds.at(-1)).toBe('chess-live');
+    expect(getGameEntry('chess-live')).toMatchObject({
+      label: 'Chess with a friend', icon: 'game-chess', status: 'released',
+      exerciseGate: true, gateAs: 'chess', officeHidden: true, layout: 'replace',
+    });
+    expect(getGameEntry('chess-live').menuHidden).toBeUndefined();
   });
 });
 
