@@ -170,10 +170,12 @@ public class BrowseTreeTest {
         assertEquals("p:plex:5", nodes.get(1).id);
     }
 
-    @Test public void aLongContainerIsShownAPageAtATimeWithAWayToTheRest() {
+    @Test public void aLongContainerIsShownAPageAtATimeWithAWayToTheRest() throws Exception {
         java.util.List<MediaNode> fifty = new java.util.ArrayList<>();
         for (int i = 0; i < 50; i++) fifty.add(new MediaNode("p:plex:" + i + "|plex:9", "Track " + i, "", null, false, true));
         List<MediaNode> first = BrowseTree.paged(new BrowseTree.Level(fifty, 50, 120), "plex:9", 0, 50);
+        assertEquals("the More row carries the level's size (the phone's level search)", 120, first.get(50).toJson().getInt("total"));
+        assertFalse(BrowseTree.paged(new BrowseTree.Level(fifty, 50, -1), "plex:9", 0, 50).get(50).toJson().has("total"));
         assertEquals(51, first.size());
         MediaNode more = first.get(50);
         assertEquals("m:50|plex:9", more.id);

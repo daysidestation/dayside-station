@@ -68,7 +68,11 @@ public class LetterIndexTest {
         assertEquals("m:0|shelf:audiobooks", LetterIndex.earlierRow("c:shelf:audiobooks", 20).getString("id"));
         List<JSONObject> r = rows("Abe", "Bambi");
         assertFalse("all loaded: the rail is the rows'", LetterIndex.wholeLevel(r, 0));
-        r.add(new JSONObject().put("id", "m:50|shelf:movies").put("title", "More"));
+        assertEquals(-1, LetterIndex.totalOf(r));
+        assertFalse(LetterIndex.more(r, 0));
+        r.add(new JSONObject().put("id", "m:50|shelf:movies").put("title", "More").put("total", 3652));
+        assertEquals(3652, LetterIndex.totalOf(r));
+        assertTrue(LetterIndex.more(r, 0));
         assertTrue(LetterIndex.wholeLevel(r, 0));
         assertTrue("a window past the start", LetterIndex.wholeLevel(rows("Abe", "Bambi"), 500));
         assertFalse("not in title order: no whole-level rail", LetterIndex.wholeLevel(rows("Bambi", "Abe", "Zed", "Cat"), 500));

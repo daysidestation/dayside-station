@@ -867,7 +867,12 @@ final class BrowseTree {
             String title = level.total >= 0
                     ? "More (" + (next + 1) + " to " + Math.min(next + pageSize, level.total) + " of " + level.total + ")"
                     : "More";
-            out.add(new MediaNode(MediaId.more(contentId, next), title, "", null, true, false));
+            MediaNode moreRow = new MediaNode(MediaId.more(contentId, next), title, "", null, true, false);
+            // The level's size rides with its More row: the phone searches a level of up to 1,000 whole.
+            if (level.total >= 0) {
+                try { moreRow.facts = new JSONObject().put("total", level.total); } catch (JSONException impossible) { }
+            }
+            out.add(moreRow);
         }
         return out;
     }

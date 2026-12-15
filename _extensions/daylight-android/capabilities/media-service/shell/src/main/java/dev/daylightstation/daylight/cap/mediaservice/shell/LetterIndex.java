@@ -102,14 +102,28 @@ final class LetterIndex {
         return Math.max(0, Math.min(LETTERS.length() - 1, i));
     }
 
+    /** The level's size as its More row says it (the payload's {@code total}), or -1 when there is no More row or it does not say. */
+    static int totalOf(List<JSONObject> rows) {
+        for (int i = rows.size() - 1; i >= 0; i--) {
+            JSONObject r = rows.get(i);
+            if (r.optString("id").startsWith("m:") && !r.optBoolean("earlier")) return r.optInt("total", -1);
+        }
+        return -1;
+    }
+
+    /** Whether the level has titles not loaded: a More row, or a window that starts past its first title. */
+    static boolean more(List<JSONObject> rows, int windowStart) {
+        if (windowStart > 0) return true;
+        for (JSONObject r : rows) if (r.optString("id").startsWith("m:")) return true;
+        return false;
+    }
+
     /**
      * Whether the index covers the whole level: it reads in title order and more of it is not loaded (a More row,
      * or a window that starts past its first title).
      */
     static boolean wholeLevel(List<JSONObject> rows, int windowStart) {
-        boolean more = windowStart > 0;
-        for (JSONObject r : rows) if (r.optString("id").startsWith("m:")) more = true;
-        return more && sorted(rows);
+        return more(rows, windowStart) && sorted(rows);
     }
 
     /** The page id that reads a level from title {@code skip}: "m:&lt;skip&gt;|&lt;content id&gt;" (the payload's More id). */

@@ -1129,7 +1129,7 @@ book is a page with a **number grid** of chapters (`ChapterGrid`: 56 dp cells, f
 to 90 %, ringed while started; a cell plays that chapter with the rest of the book queued after
 it). A conference lists its talks (under session headings only when home sends `session`); a tap
 plays the talk with the rest of the conference queued. Hymns are rows "5 · High on the Mountain
-Top · 4 min" under a **Hymn number** field that scrolls to the typed number, loading later pages
+Top · 4 min" under a **Hymn number** field (now the songbook's search field, below) that scrolls to the typed number, loading later pages
 as needed (`HymnNumber`); a hymn plays alone. **Songbooks** (2026-12-15): the Hymns & Songs
 shelf lists its songbooks (`singalong:hymn`, `singalong:primary`, `singalong:sacred`) as albums,
 and a songbook opens as one: its cover once in the header, the Hymn number field under it, and
@@ -3856,6 +3856,20 @@ One screen, `BrowseActivity` (not exported), in three modes:
   start with. None on a detail page or the Hymns page. TalkBack offers "Jump to A" and the rest
   as actions on the rail. The horizontal strip of letters over the list is gone. Logged as
   `browse.az_seek {letter, skip}`.
+- **Searching one level** (owner, 2026-12-15: "enter hymns and songs, search for something,
+  then see results"; `LevelSearch`): a browse level and a songbook have a search field at the
+  top ("Search Audiobooks"; a songbook's says "Hymn number or title"). Words find titles of this
+  level only, every word anywhere in the title, accents and "&" folded, 250 ms after typing
+  stops. A level all loaded is searched as it is; one of up to 1,000 titles (the size rides
+  with its More row as `total`), or one not in title order, is read whole once, a page at a
+  time, and kept for the next words; a longer one in title order is searched by a title's
+  start through the payload's `seek` (as the A–Z rail), reading up to four pages from where it
+  lands and keeping the titles that start with the words ("tolk" finds Tolkien among 11,000
+  authors). The results are the level's own cells; the status says "12 found", "Nothing here
+  matches “x”" or "No title starts with “x”". On a songbook a number scrolls to that song at
+  once (the old Hymn number field). Clearing the field puts the level back as it was (a fresh
+  answer from home that came meanwhile included). The rail hides while a search is shown.
+  Logged as `browse.level_search {way: loaded|whole|prefix, found}`.
 
 **Media kinds.** Every page, row, menu, search group and Now playing control is chosen
 by the item's kind (`MediaKind`). The kind comes from home: each audio library's kind is

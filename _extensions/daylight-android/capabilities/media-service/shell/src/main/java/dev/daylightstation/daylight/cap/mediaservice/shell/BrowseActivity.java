@@ -823,6 +823,10 @@ public final class BrowseActivity extends Activity {
         windowStart = 0;
         windowLetter = 0;
         sameLine = "";
+        levelField = null;
+        beforeSearch = null;
+        wholeLevel = null;
+        searchGen++;
         rail.setVisibility(View.GONE);
         rows.clear();
         rowViews.clear();
@@ -1718,6 +1722,14 @@ public final class BrowseActivity extends Activity {
         // A video level is never kept: its marks and places are only true now, and offline it says it needs a connection.
         if (!offline && videoLevelKind() == null) prefs().edit().putString(cacheKey(), items == null ? "[]" : items.toString()).apply();
         status.setOnClickListener(null);
+        if (beforeSearch != null) {
+            // A search is on screen: home's fresh answer is what the level goes back to when it ends.
+            beforeSearch = new ArrayList<>();
+            for (int i = 0; items != null && i < items.length(); i++) if (items.optJSONObject(i) != null) beforeSearch.add(items.optJSONObject(i));
+            beforeWindow = 0;
+            wholeLevel = null;
+            return;
+        }
         draw(items == null ? new JSONArray() : items, offline ? causeOf(answer, "") : null, false);
     }
 
@@ -1951,11 +1963,11 @@ public final class BrowseActivity extends Activity {
      * or more (a text page too), the letters its loaded rows start with. None on a detail page or the Hymns page.
      */
     private void drawRail() {
-        boolean whole = browseLevel() && LetterIndex.wholeLevel(rows, windowStart);
+        boolean whole = browseLevel() && beforeSearch == null && LetterIndex.wholeLevel(rows, windowStart);
         boolean[] present = LetterIndex.present(rows);
         int letters = 0;
         for (boolean b : present) if (b) letters++;
-        boolean loadedOnly = "level".equals(mode) && !detail() && !songbook() && !whole && rows.size() >= LetterIndex.MIN_ROWS && letters >= 3;
+        boolean loadedOnly = "level".equals(mode) && beforeSearch == null && !detail() && !songbook() && !whole && rows.size() >= LetterIndex.MIN_ROWS && letters >= 3;
         railWhole = whole;
         boolean show = whole || loadedOnly;
         if (show) {
@@ -2373,7 +2385,7 @@ public final class BrowseActivity extends Activity {
         headerBox.setPadding(0, dp(8), 0, dp(4));
         // The Library has no header line (phone 395): its group headings say what it holds.
         if (MODE_LIBRARY.equals(mode)) return;
-        if (songbook() && !detail()) headerBox.addView(hymnField(), new LinearLayout.LayoutParams(-1, -2));
+        if ((browseLevel() || songbook()) && !detail()) headerBox.addView(levelField(), new LinearLayout.LayoutParams(-1, -2));
         if (!detail()) {
             // A level with nothing over its rows reserves nothing either.
             if (headerBox.getChildCount() == 0) headerBox.setPadding(0, 0, 0, 0);
@@ -2412,8 +2424,8 @@ public final class BrowseActivity extends Activity {
         // A person's side is the portrait's height exactly: what arrives later moves nothing below it.
         top.addView(side, new LinearLayout.LayoutParams(0, person ? dp(COVER_DP) : -2, 1));
         headerBox.addView(top);
-        // A songbook's page (one cover over its numbered songs): the Hymn number field under the header.
-        if (songbook()) headerBox.addView(hymnField(), new LinearLayout.LayoutParams(-1, -2));
+        // A songbook's page (one cover over its numbered songs): its search field (a number, or words of a title) under the header.
+        if (songbook()) headerBox.addView(levelField(), new LinearLayout.LayoutParams(-1, -2));
         if (armActive() && !person) headerBox.addView(armedRow());
         if (video()) headerBox.addView(videoSummary());
         if (rest != null) headerBox.addView(rest);
@@ -5188,29 +5200,155 @@ public final class BrowseActivity extends Activity {
         return cell;
     }
 
-    /** A songbook's Hymn number field: numbers only; what is typed scrolls to that hymn. */
-    private View hymnField() {
+    // ── searching one level (LevelSearch, owner 2026-12-15) ─────────────────
+
+    /** This page's search field (one per page: the header is drawn again around it, so what is typed stays). */
+    private EditText levelField;
+    /** The rows as they were before a search (null while not searching), and the window they were read from. */
+    private List<JSONObject> beforeSearch;
+    private int beforeWindow;
+    /** A small level read whole for its search, kept for the next words. */
+    private List<JSONObject> wholeLevel;
+    private int searchGen;
+    private final Runnable levelSearchNow = () -> searchLevel(levelField == null ? "" : levelField.getText().toString());
+
+    /**
+     * The search field of a browse level or a songbook: words find titles of this level only (LevelSearch); on a
+     * songbook a number goes to that song (the Hymn number field, HymnNumber).
+     */
+    private View levelField() {
+        if (levelField != null) {
+            if (levelField.getParent() instanceof ViewGroup) ((ViewGroup) levelField.getParent()).removeView(levelField);
+            return levelField;
+        }
         EditText f = new EditText(this);
         t.style(f, Type.BODY, t.ink, false);
-        f.setHint("Hymn number");
-        f.setInputType(InputType.TYPE_CLASS_NUMBER);
+        f.setHintTextColor(t.inkMuted);
+        String hint = songbook() ? "Hymn number or title" : "Search " + (title.isEmpty() ? "here" : title);
+        f.setHint(hint);
+        f.setContentDescription(hint);
+        f.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         f.setSingleLine(true);
-        f.setImeOptions(EditorInfo.IME_ACTION_GO);
-        f.setContentDescription("Hymn number");
+        f.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        f.setCompoundDrawablesRelativeWithIntrinsicBounds(dev.daylightstation.daylight.shellkit.R.drawable.daylight_ic_search, 0, 0, 0);
+        f.setCompoundDrawablePadding(dp(Space.S));
+        if (f.getCompoundDrawablesRelative()[0] != null) f.getCompoundDrawablesRelative()[0].setTint(t.inkMuted);
+        f.setBackground(t.round(t.surface, Radius.SMALL));
+        f.setPadding(dp(12), dp(10), dp(12), dp(10));
         f.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
-            @Override public void afterTextChanged(Editable e) { scrollToHymn(e.toString()); }
+            @Override public void afterTextChanged(Editable e) {
+                main.removeCallbacks(levelSearchNow);
+                // A number scrolls at once (as the Hymn number field did); words wait for a pause.
+                if (songbook() && LevelSearch.isNumber(e.toString())) levelSearchNow.run();
+                else main.postDelayed(levelSearchNow, LevelSearch.DEBOUNCE_MS);
+            }
         });
         f.setOnEditorActionListener((v, actionId, e) -> {
-            boolean found = scrollToHymn(v.getText().toString());
-            try { UiTelemetry.event("Browse", "browse.hymn_number", new JSONObject().put("found", found)); } catch (Exception never) { }
+            main.removeCallbacks(levelSearchNow);
+            searchLevel(v.getText().toString());
             android.view.inputmethod.InputMethodManager im = getSystemService(android.view.inputmethod.InputMethodManager.class);
             if (im != null) im.hideSoftInputFromWindow(v.getWindowToken(), 0);
             return true;
         });
-        UiTelemetry.tag(f, "browse.hymn_number");
+        UiTelemetry.tag(f, "browse.level_search");
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.bottomMargin = dp(Space.S);
+        f.setLayoutParams(lp);
+        levelField = f;
         return f;
+    }
+
+    /** Searches this level for what is typed (LevelSearch); nothing typed puts the level back as it was. */
+    private void searchLevel(String raw) {
+        final String q = raw == null ? "" : raw.trim();
+        if (songbook() && LevelSearch.isNumber(q)) {
+            endSearch();
+            boolean found = scrollToHymn(q);
+            try { UiTelemetry.event("Browse", "browse.hymn_number", new JSONObject().put("found", found)); } catch (Exception never) { }
+            return;
+        }
+        if (q.isEmpty()) { endSearch(); return; }
+        if (beforeSearch == null) { beforeSearch = new ArrayList<>(rows); beforeWindow = windowStart; }
+        final int mine = ++searchGen;
+        final LevelSearch.Way way = LevelSearch.way(LetterIndex.more(beforeSearch, beforeWindow), LetterIndex.totalOf(beforeSearch),
+                LetterIndex.sorted(beforeSearch));
+        if (way == LevelSearch.Way.LOADED) { showFound(LevelSearch.found(beforeSearch, q), q, way); return; }
+        if (way == LevelSearch.Way.WHOLE && wholeLevel != null) { showFound(LevelSearch.found(wholeLevel, q), q, way); return; }
+        status.setText("Searching " + (title.isEmpty() ? "" : title + " ") + "for “" + q + "”…");
+        final String asked = parent;
+        final String videoKind = videoLevelKind();
+        io.execute(() -> {
+            List<JSONObject> got = new ArrayList<>();
+            boolean failed = false;
+            try {
+                if (way == LevelSearch.Way.WHOLE) {
+                    for (int skip = 0; skip < LevelSearch.SMALL && mine == searchGen; skip += LetterIndex.PAGE) {
+                        if (!readPage(asked, skip, videoKind, got)) break;
+                    }
+                } else {
+                    JSONObject at = new JSONObject(media.seek(asked, q, WAIT_MS));
+                    int skip = at.optBoolean("ok") ? at.optInt("skip", -1) : -1;
+                    if (skip < 0) failed = true;
+                    for (int page = 0; !failed && page < LevelSearch.PREFIX_PAGES && mine == searchGen; page++) {
+                        List<JSONObject> one = new ArrayList<>();
+                        boolean more = readPage(asked, skip + page * LetterIndex.PAGE, videoKind, one);
+                        boolean past = false;
+                        for (JSONObject r : one) { if (LevelSearch.startsWith(r, q)) got.add(r); else past = true; }
+                        if (past || !more) break;
+                    }
+                }
+            } catch (Exception notNow) {
+                failed = true;
+                Log.w(TAG, "level search failed: " + notNow.getClass().getSimpleName());
+            }
+            final boolean miss = failed;
+            main.post(() -> {
+                if (mine != searchGen || isFinishing() || !same(asked, parent) || beforeSearch == null) return;
+                if (miss) { status.setText(dev.daylightstation.daylight.shellkit.FailureWords.line(dev.daylightstation.daylight.shellkit.FailureWords.Cause.HOME_SLOW)); return; }
+                if (way == LevelSearch.Way.WHOLE) { wholeLevel = got; showFound(LevelSearch.found(got, q), q, way); }
+                else showFound(got, q, way);
+            });
+        });
+    }
+
+    /** One page of a level from title {@code skip} into {@code into} (its titles only); whether the level goes on past it. */
+    private boolean readPage(String levelId, int skip, String videoKind, List<JSONObject> into) throws Exception {
+        JSONObject a = new JSONObject(media.browse(LetterIndex.pageId(levelId, skip), 0, LetterIndex.PAGE, WAIT_MS, videoKind));
+        if (!a.optBoolean("ok")) throw new java.io.IOException("not answered");
+        JSONArray items = a.optJSONArray("items");
+        boolean more = false;
+        for (int i = 0; items != null && i < items.length(); i++) {
+            JSONObject n = items.optJSONObject(i);
+            if (n == null) continue;
+            if (n.optString("id").startsWith("m:")) more = true;
+            else if (LetterIndex.content(n)) into.add(n);
+        }
+        return more;
+    }
+
+    /** The titles a search found, in the level's own cells; the status line says how many. */
+    private void showFound(List<JSONObject> found, String q, LevelSearch.Way way) {
+        JSONArray arr = new JSONArray();
+        for (JSONObject r : found) arr.put(r);
+        windowStart = 0;
+        draw(arr, null, false);
+        status.setText(LevelSearch.words(found.size(), q, way));
+        try { UiTelemetry.event("Browse", "browse.level_search", new JSONObject().put("way", way.name().toLowerCase(java.util.Locale.ROOT)).put("found", found.size())); }
+        catch (org.json.JSONException ignored) { }
+    }
+
+    /** The level back as it was before its search. */
+    private void endSearch() {
+        searchGen++;
+        if (beforeSearch == null) return;
+        List<JSONObject> back = beforeSearch;
+        beforeSearch = null;
+        windowStart = beforeWindow;
+        JSONArray arr = new JSONArray();
+        for (JSONObject r : back) arr.put(r);
+        draw(arr, null, false);
     }
 
     /** A hymn asked for while its page was still loading: looked for again once that page lands. */
