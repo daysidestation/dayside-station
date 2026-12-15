@@ -1,5 +1,5 @@
 #!/bin/sh
-# Install /usr/local/bin/dscli that wraps `docker exec daylight-station ...`.
+# Install /usr/local/bin/dscli that wraps `docker exec dayside-station ...`.
 # Run with: sudo sh cli/install-host-wrapper.sh
 #
 # After installation, `dscli` is callable from anywhere on the host:

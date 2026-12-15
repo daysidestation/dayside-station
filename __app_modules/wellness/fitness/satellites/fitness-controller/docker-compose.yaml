@@ -2,7 +2,7 @@ version: '3.8'
 
 services:
   fitness-controller:
-    image: kckern/daylight-station-fitness:latest
+    image: kckern/dayside-station-fitness:latest
     container_name: dayside-fitness
     restart: unless-stopped
     privileged: true  # Required for USB device access

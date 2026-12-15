@@ -18,10 +18,10 @@ describe('host wrapper install', () => {
     expect(text).toMatch(/id -u.*-ne 0/);
   });
 
-  it('template references docker exec daylight-station', async () => {
+  it('template references docker exec dayside-station', async () => {
     const text = await fs.readFile(path.join(root, 'tools/cli/scripts/host-wrapper-template.sh'), 'utf8');
     expect(text.startsWith('#!/bin/sh')).toBe(true);
-    expect(text).toMatch(/docker exec.*daylight-station/);
+    expect(text).toMatch(/docker exec.*dayside-station/);
     expect(text).toMatch(/cli\/dscli\.mjs/);
   });
 

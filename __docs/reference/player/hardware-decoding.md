@@ -122,8 +122,8 @@ the codec is the isolated variable:
 Find codec/fps for a candidate:
 
 ```bash
-TOKEN=$(sudo docker exec daylight-station sh -c 'cat data/household/auth/plex.yml' | awk '/token/{print $2}' | tr -d '"')
-sudo docker exec daylight-station sh -c "curl -s 'http://plex:10002/library/metadata/<RATINGKEY>?X-Plex-Token=$TOKEN'" \
+TOKEN=$(sudo docker exec dayside-station sh -c 'cat data/household/auth/plex.yml' | awk '/token/{print $2}' | tr -d '"')
+sudo docker exec dayside-station sh -c "curl -s 'http://plex:10002/library/metadata/<RATINGKEY>?X-Plex-Token=$TOKEN'" \
   | grep -oE '(videoCodec|frameRate|width|height|bitrate)="[^"]*"'
 ```
 
@@ -137,12 +137,12 @@ sudo docker exec daylight-station sh -c "curl -s 'http://plex:10002/library/meta
 | `videoDecision` + HW flags | copy vs transcode; HW requested vs full-pipeline | Plex session status |
 | Segment fetch time | ~150ms=copy, ~1.5s=encode-bound, ~12ms=cached | `dash.fragment-loaded` logs |
 | Buffer depth | Never exceeding ~1 segment = encode-bound | `dash.buffer-level` logs |
-| Stall count / `proxy.timeout` | The user-visible failure | `daylight-station` logs |
+| Stall count / `proxy.timeout` | The user-visible failure | `dayside-station` logs |
 
 Read Plex's live transcode decision + speed + hardware flags:
 
 ```bash
-sudo docker exec daylight-station sh -c "curl -s 'http://plex:10002/status/sessions?X-Plex-Token=$TOKEN'" \
+sudo docker exec dayside-station sh -c "curl -s 'http://plex:10002/status/sessions?X-Plex-Token=$TOKEN'" \
   | grep -oE '(videoDecision|transcodeHwRequested|transcodeHwFullPipeline|speed|videoCodec)="[^"]*"'
 # transcodeHwFullPipeline="1" = both decode+encode on GPU.
 # transcodeHwRequested="1" transcodeHwFullPipeline="0" = HW encode only, SW decode
@@ -181,7 +181,7 @@ For each source, **twice** (HW accel OFF, then ON in Plex settings):
 1. Restart Plex clean (kills stuck sessions): user runs the restart.
 2. Cast the source to `livingroom-tv` (`?queue=plex:<id>`) and let it run ~2 min.
 3. Sample `docker stats plex`, `radeontop`, and the session status 3–4× mid-play.
-4. Grep `daylight-station` logs for `proxy.timeout`, `dash.buffer-stalled`, segment
+4. Grep `dayside-station` logs for `proxy.timeout`, `dash.buffer-stalled`, segment
    fetch times.
 5. Record the row.
 

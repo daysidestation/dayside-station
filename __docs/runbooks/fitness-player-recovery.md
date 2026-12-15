@@ -7,7 +7,7 @@
 Inspect the most recent fitness session log:
 
 ```bash
-sudo docker exec daylight-station sh -c 'ls -t media/logs/fitness | head -1 | xargs -I {} tail -n 200 media/logs/fitness/{}'
+sudo docker exec dayside-station sh -c 'ls -t media/logs/fitness | head -1 | xargs -I {} tail -n 200 media/logs/fitness/{}'
 ```
 
 Look for the pattern of events below.
@@ -46,7 +46,7 @@ If you see Sequence A repeatedly for the same episode within minutes, Plex itsel
 
 **Action:** The proxy may have cached a bad response. Restart the app:
 ```bash
-sudo docker restart daylight-station
+sudo docker restart dayside-station
 ```
 
 ## Architecture pointer

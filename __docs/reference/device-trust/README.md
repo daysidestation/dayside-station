@@ -169,9 +169,9 @@ On the prod host, inside the container (the data directory is found as the app f
 `--keys <file>` overrides):
 
 ```bash
-sudo docker exec daylight-station node tools/cli/device-keys.cli.mjs list [device]
-sudo docker exec daylight-station node tools/cli/device-keys.cli.mjs confirm <device> <keyId> [--by <name>]
-sudo docker exec daylight-station node tools/cli/device-keys.cli.mjs revoke <device> <keyId> [--reason <text>]
+sudo docker exec dayside-station node tools/cli/device-keys.cli.mjs list [device]
+sudo docker exec dayside-station node tools/cli/device-keys.cli.mjs confirm <device> <keyId> [--by <name>]
+sudo docker exec dayside-station node tools/cli/device-keys.cli.mjs revoke <device> <keyId> [--reason <text>]
 ```
 
 `list` prints one line per key: device, key id, purpose, status, security level and

@@ -14,8 +14,8 @@
 //   household/hardware/devices.yml        <device>.content_control.fallback (adb host/port)
 //
 // Run where adb and the data volume both exist — inside the container:
-//   sudo docker exec daylight-station node tools/cli/retroarch-overrides.cli.mjs plan
-//   sudo docker exec daylight-station node tools/cli/retroarch-overrides.cli.mjs sync
+//   sudo docker exec dayside-station node tools/cli/retroarch-overrides.cli.mjs plan
+//   sudo docker exec dayside-station node tools/cli/retroarch-overrides.cli.mjs sync
 // Flags: --data <dir> (default ./data), --force (sync even if RetroArch is running)
 
 import { readFileSync } from 'node:fs';

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build the kckern/daylight-station:latest image with build metadata baked
+# Build the kckern/dayside-station:latest image with build metadata baked
 # into /build.txt (served at GET /build.txt): local build time + GitHub
 # commit URL for the exact commit being built.
 set -euo pipefail
@@ -14,7 +14,7 @@ if ! docker info >/dev/null 2>&1; then
 fi
 
 exec $DOCKER build -f tools/docker/Dockerfile \
-  -t kckern/daylight-station:latest \
+  -t kckern/dayside-station:latest \
   --build-arg BUILD_TIME="$BUILD_TIME" \
   --build-arg COMMIT_HASH="$COMMIT_HASH" \
   .

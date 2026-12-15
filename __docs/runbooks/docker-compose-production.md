@@ -8,8 +8,8 @@ The production container must use these mount paths:
 version: '3'
 services:
   daysidestation:
-    image: kckern/daylight-station:latest
-    container_name: daylight-station
+    image: kckern/dayside-station:latest
+    container_name: dayside-station
     environment:
       - NODE_ENV=production
     ports:
@@ -24,7 +24,7 @@ services:
 ## Deploy Command
 
 ```bash
-ssh {env.prod_host} 'docker stop daylight-station && docker rm daylight-station && docker run -d --name daylight-station --restart unless-stopped --network kckern-net -p 3111:3111 -v /media/{user}/DockerDrive/Dropbox/Apps/DaylightStation/data:/usr/src/app/data -v /media/{user}/DockerDrive/Dropbox/Apps/DaylightStation/media:/usr/src/app/media -v /media/{user}/DockerDrive/dayside-logs:/usr/src/app/logs -v /media/{user}/Media/Archives:/usr/src/app/archives kckern/daylight-station:latest'
+ssh {env.prod_host} 'docker stop dayside-station && docker rm dayside-station && docker run -d --name dayside-station --restart unless-stopped --network kckern-net -p 3111:3111 -v /media/{user}/DockerDrive/Dropbox/Apps/DaylightStation/data:/usr/src/app/data -v /media/{user}/DockerDrive/Dropbox/Apps/DaylightStation/media:/usr/src/app/media -v /media/{user}/DockerDrive/dayside-logs:/usr/src/app/logs -v /media/{user}/Media/Archives:/usr/src/app/archives kckern/dayside-station:latest'
 ```
 
 ## Critical Notes
@@ -45,7 +45,7 @@ ssh {env.prod_host} 'docker ps | grep dayside'
 curl -s http://{env.prod_host}:3111/api/v1/info | jq '.logging'
 
 # Check mounts
-ssh {env.prod_host} 'docker exec daylight-station ls -la /usr/src/app/data/system/'
+ssh {env.prod_host} 'docker exec dayside-station ls -la /usr/src/app/data/system/'
 ```
 
 ## Build Metadata
@@ -54,7 +54,7 @@ Each deployed image contains a `/build.txt` file with build information:
 
 ```bash
 # Check build info
-ssh {env.prod_host} 'docker exec daylight-station cat /build.txt'
+ssh {env.prod_host} 'docker exec dayside-station cat /build.txt'
 ```
 
 Example output:

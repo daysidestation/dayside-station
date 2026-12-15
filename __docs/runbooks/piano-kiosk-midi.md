@@ -242,7 +242,7 @@ the day). Parking the page does help once the cache is fresh (§4c).
 tablet doctor and a person at the CLI all acted on the same link: JamCorder resets
 every few minutes, a tablet reboot nobody at the CLI asked for (17:29), and Bluetooth
 toggles at 17:53 from the app. Each one tore down a link that was trying to settle.
-Before working by hand, look at `docker logs daylight-station | grep piano.link` and
+Before working by hand, look at `docker logs dayside-station | grep piano.link` and
 `dd get /doctor` to see what else is running.
 
 **What the app may do without ADB.** The app is device owner, but `/debug/exec`

@@ -80,5 +80,5 @@ cached 502).
 ## Access
 
 The `claude`/`ds` account cannot do any of this: sudo is scoped to
-`docker exec daylight-station` and `docker exec plex`, with no exec, restart or
+`docker exec dayside-station` and `docker exec plex`, with no exec, restart or
 config write for `domains`, and the NPM data volume is root-owned.

@@ -3,7 +3,7 @@
  *
  * Drives /school/teacher headless against WHATEVER server the configured
  * app port serves (reuseExistingServer — on this host that's the live
- * daylight-station container, not a test fixture). Assertions are anchored
+ * dayside-station container, not a test fixture). Assertions are anchored
  * to the LIVE roster/teachers reads, never hardcoded fixture data: if the
  * roster fetch fails, the test fails loudly rather than passing vacuously.
  *

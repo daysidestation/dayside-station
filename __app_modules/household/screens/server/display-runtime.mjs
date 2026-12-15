@@ -8,7 +8,7 @@ const { EinkPanelService } = await import("./application/eink/EinkPanelService.m
   const { loadImage: decodeEinkImage } = await import('#rendering/canvas/index.mjs');
   // Self-fetch base for panel data sources comes from household config, never a
   // literal — same source the MediaBundle uses (see bootstrap.mjs). Internal
-  // host (e.g. http://daylight-station:3111) so the round-trip stays on-LAN.
+  // host (e.g. http://dayside-station:3111) so the round-trip stays on-LAN.
   const einkDevices = configService.getHouseholdDevices(householdId) || {};
   const einkPanelService = new EinkPanelService({
     panelStore: new DataServiceEinkPanelStore({ dataService }),

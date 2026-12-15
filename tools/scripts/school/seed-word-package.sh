@@ -30,7 +30,7 @@ if [ $# -ne 1 ] || [ ! -f "$1/lexicon.yml" ]; then
   echo "usage: $0 <seed-dir containing lexicon.yml and deck .yml files>" >&2
   exit 2
 fi
-C="${CONTAINER:-daylight-station}"
+C="${CONTAINER:-dayside-station}"
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 SEED="$(cd "$1" && pwd)"
 DECK_ROOT="data/content/school/learning-catalog/flashcard-decks"

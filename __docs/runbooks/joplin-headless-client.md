@@ -16,8 +16,8 @@ sudo). Background: `__docs/reference/integrations/joplin.md`.
 | Backend config | `data/household/auth/joplin.yml`: `data_api_url` = `http://{docker_gateway}:{joplin_forward_port}`, `data_api_token` = the profile's `api.token` |
 
 `{docker_gateway}` is the host's address on a docker network the
-`daylight-station` container is attached to (`sudo docker inspect
-daylight-station`, `.NetworkSettings.Networks.*.Gateway`). The forwarder binds
+`dayside-station` container is attached to (`sudo docker inspect
+dayside-station`, `.NetworkSettings.Networks.*.Gateway`). The forwarder binds
 only that address. It refuses `0.0.0.0`, so the Data API is never exposed on
 the LAN.
 
@@ -48,7 +48,7 @@ systemctl --user start dayside-joplin-sync.service      # sync now
 journalctl --user -u dayside-joplin-sync --since -1h
 
 # From inside the backend container: should print "JoplinClipperServer"
-sudo docker exec daylight-station sh -c \
+sudo docker exec dayside-station sh -c \
   'node -e "fetch(\"http://{docker_gateway}:{joplin_forward_port}/ping\").then(r=>r.text()).then(console.log)"'
 ```
 

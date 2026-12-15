@@ -13,7 +13,7 @@
  * writes a single merged YAML at <date>/<latestSessionId>.yml, then deletes
  * the now-superfluous source files.
  *
- * Must run where the data volume is readable — inside the daylight-station
+ * Must run where the data volume is readable — inside the dayside-station
  * container, or on a host with DAYSIDE_BASE_PATH pointing at the data tree.
  *
  * @module cli/lib/fitness/merge

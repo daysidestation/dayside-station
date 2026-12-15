@@ -2,7 +2,7 @@
 
 Dayside Station develops on `main` and releases by tagging it. There is no
 long-lived release branch. Each release tag publishes a server image to
-`ghcr.io/daysidestation/daylight-station`, and a nightly job publishes `main`
+`ghcr.io/daysidestation/dayside-station`, and a nightly job publishes `main`
 to the beta channel. A push to `main` does not publish anything by itself.
 
 ## Versions and channels
@@ -32,7 +32,7 @@ not match `vYYYY.M.PATCH` or `vYYYY.M.PATCH-beta.N`. Run it by hand with an
 empty tag to test-build a branch without pushing.
 
 The first publish creates the package as private. Make it public once, under
-the organization's **Packages → daylight-station → Package settings → Change
+the organization's **Packages → dayside-station → Package settings → Change
 visibility**, or no one can pull it without signing in.
 
 ## Cut a beta

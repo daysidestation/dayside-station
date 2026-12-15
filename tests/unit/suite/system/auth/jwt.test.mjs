@@ -8,7 +8,7 @@ describe('JWT utilities', () => {
     const token = signToken(
       { sub: 'user_1', hid: 'default', roles: ['sysadmin'] },
       TEST_SECRET,
-      { issuer: 'daylight-station', expiresIn: '10y', algorithm: 'HS256' }
+      { issuer: 'dayside-station', expiresIn: '10y', algorithm: 'HS256' }
     );
     expect(typeof token).toBe('string');
     expect(token.split('.')).toHaveLength(3);
@@ -18,10 +18,10 @@ describe('JWT utilities', () => {
     const token = signToken(
       { sub: 'user_1', hid: 'default', roles: ['sysadmin'] },
       TEST_SECRET,
-      { issuer: 'daylight-station', expiresIn: '10y', algorithm: 'HS256' }
+      { issuer: 'dayside-station', expiresIn: '10y', algorithm: 'HS256' }
     );
     const payload = verifyToken(token, TEST_SECRET, {
-      issuer: 'daylight-station',
+      issuer: 'dayside-station',
       algorithms: ['HS256']
     });
     expect(payload.sub).toBe('user_1');
@@ -31,7 +31,7 @@ describe('JWT utilities', () => {
 
   it('returns null for invalid token', () => {
     const payload = verifyToken('garbage.token.here', TEST_SECRET, {
-      issuer: 'daylight-station',
+      issuer: 'dayside-station',
       algorithms: ['HS256']
     });
     expect(payload).toBeNull();
@@ -41,10 +41,10 @@ describe('JWT utilities', () => {
     const token = signToken(
       { sub: 'user_1', hid: 'default', roles: ['sysadmin'] },
       TEST_SECRET,
-      { issuer: 'daylight-station', expiresIn: '10y', algorithm: 'HS256' }
+      { issuer: 'dayside-station', expiresIn: '10y', algorithm: 'HS256' }
     );
     const payload = verifyToken(token, 'wrong-secret', {
-      issuer: 'daylight-station',
+      issuer: 'dayside-station',
       algorithms: ['HS256']
     });
     expect(payload).toBeNull();

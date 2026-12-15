@@ -1273,7 +1273,7 @@ test('Health Coach restores its tab transcript when local thread writes are unav
   await page.addInitScript(() => {
     const setItem = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
-      if (this === localStorage && key.startsWith('daylight-station:agent-thread:')) {
+      if (this === localStorage && key.startsWith('dayside-station:agent-thread:')) {
         throw new DOMException('Fixture storage quota', 'QuotaExceededError');
       }
       return setItem.call(this, key, value);

@@ -3,7 +3,7 @@ import { signToken } from '#system/auth/jwt.mjs';
 import { tokenResolver, SESSION_COOKIE } from './tokenResolver.mjs';
 
 const SECRET = 'test-secret';
-const CONFIG = { issuer: 'daylight-station', algorithm: 'HS256' };
+const CONFIG = { issuer: 'dayside-station', algorithm: 'HS256' };
 const token = (roles = ['admin']) => signToken({ sub: 'kckern', hid: 'default', roles }, SECRET,
   { issuer: CONFIG.issuer, algorithm: CONFIG.algorithm, expiresIn: '1h' });
 

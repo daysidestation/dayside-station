@@ -1,6 +1,6 @@
 name: Release image
 
-# Publishes the server image to ghcr.io/daysidestation/daylight-station for
+# Publishes the server image to ghcr.io/daysidestation/dayside-station for
 # named releases, and a nightly beta of main. Pushes to main do not build an
 # image by themselves.
 #
@@ -40,7 +40,7 @@ permissions:
   packages: write
 
 env:
-  IMAGE: ghcr.io/daysidestation/daylight-station
+  IMAGE: ghcr.io/daysidestation/dayside-station
 
 jobs:
   publish:

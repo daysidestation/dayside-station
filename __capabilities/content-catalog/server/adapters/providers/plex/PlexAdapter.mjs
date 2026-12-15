@@ -158,7 +158,7 @@ function fnv1aHex(str) {
  * stays unique per request (see `_generateSessionIds`), which is what Plex uses
  * to separate concurrent streams.
  */
-export const API_CLIENT_IDENTIFIER = 'api-daylight-station';
+export const API_CLIENT_IDENTIFIER = 'api-dayside-station';
 
 export function sanitizePlexSessionId(raw) {
   if (typeof raw !== 'string') return null;

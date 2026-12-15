@@ -359,7 +359,7 @@ which rungs are live.
 3. Append the public half to that user's `~/.ssh/authorized_keys`:
    `restrict,from="172.16.0.0/12",command="/home/<user>/bin/media-source-heal.sh" ssh-ed25519 AAAA… dayside-media-heal`
 4. Verify as the backend's user:
-   `docker exec daylight-station su node -s /bin/sh -c 'cd /usr/src/app && ssh -i <key> -o UserKnownHostsFile=<known_hosts> <user>@<gateway> <base64 path>'`
+   `docker exec dayside-station su node -s /bin/sh -c 'cd /usr/src/app && ssh -i <key> -o UserKnownHostsFile=<known_hosts> <user>@<gateway> <base64 path>'`
    prints one JSON line, and any other command prints `{"ok":false,…}`.
 
 ## Refusal recovery gaps closed (2026-10-07)

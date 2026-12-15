@@ -299,7 +299,7 @@ Configs are **read fresh on every `/panel` request** — `EinkPanelService.#load
 the YAML each time. So editing content is a pure data change:
 
 1. Edit `data/household/screens/<panelId>.yml` (on {env.prod_host}, write via
-   `sudo docker exec daylight-station sh -c "cat > data/household/screens/<id>.yml << 'EOF' … EOF"`
+   `sudo docker exec dayside-station sh -c "cat > data/household/screens/<id>.yml << 'EOF' … EOF"`
    — **never `sed -i`** on YAML; write the whole file).
 2. Re-fetch `/panel` to preview. **No Docker rebuild, no backend restart needed.**
 3. On the physical panel, press any button (or wait for the `refresh.interval`) to pull the
@@ -343,10 +343,10 @@ Widget or framework changes need a rebuild (config changes do not). On {env.prod
 
 ```bash
 cd /opt/Code/DaylightStation
-sudo docker build -f tools/docker/Dockerfile -t kckern/daylight-station:latest \
+sudo docker build -f tools/docker/Dockerfile -t kckern/dayside-station:latest \
   --build-arg BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
   --build-arg COMMIT_HASH="$(git rev-parse --short HEAD)" .
-sudo docker stop daylight-station && sudo docker rm daylight-station && sudo deploy-dayside
+sudo docker stop dayside-station && sudo docker rm dayside-station && sudo deploy-dayside
 ```
 
 ---
@@ -357,9 +357,9 @@ Prove the **device** (not you) fetched, then confirm the **image**, then the **p
 
 ```bash
 # 1) Fetch happened: render-count delta with no request from you
-before=$(sudo docker logs daylight-station 2>&1 | grep -c eink.panel.rendered)
+before=$(sudo docker logs dayside-station 2>&1 | grep -c eink.panel.rendered)
 #   …reset/wake the device…; sleep 18
-after=$(sudo docker logs daylight-station 2>&1 | grep -c eink.panel.rendered)
+after=$(sudo docker logs dayside-station 2>&1 | grep -c eink.panel.rendered)
 #   after > before  ⇒  the device pulled a frame
 
 # 2) Image is correct: read the PNG the endpoint returns
@@ -378,7 +378,7 @@ A wake that polls `/config` and finds the hash unchanged logs **only** `eink.pan
 (no `rendered`) — that's the battery-saving common case, not a stuck panel.
 
 ```bash
-sudo docker logs daylight-station 2>&1 | grep '"module":"eink"' | tail -10
+sudo docker logs dayside-station 2>&1 | grep '"module":"eink"' | tail -10
 ```
 
 ---
@@ -387,7 +387,7 @@ sudo docker logs daylight-station 2>&1 | grep '"module":"eink"' | tail -10
 
 | Symptom | Cause | Fix |
 |---------|-------|-----|
-| Weather (any data widget) shows "No weather data" / empty | The self-fetch base URL for panel data sources is unreachable, so `DataResolver` fetches fail and are silently swallowed (`Promise.allSettled`). Widgets that need no fetch (header, placeholder) render fine, masking it. | The base URL is injected from household config — `devices.yml` → `daysideHostInternal` (e.g. `http://daylight-station:3111`), with `daysideHost` as fallback (resolved in `app.mjs`, the same source MediaBundle uses). If data widgets are blank, confirm `daysideHostInternal` is set and resolvable from inside the container. **(Was previously broken by a hardcoded `localhost:3112` in `app.mjs` — fixed 2026-06-18.)** |
+| Weather (any data widget) shows "No weather data" / empty | The self-fetch base URL for panel data sources is unreachable, so `DataResolver` fetches fail and are silently swallowed (`Promise.allSettled`). Widgets that need no fetch (header, placeholder) render fine, masking it. | The base URL is injected from household config — `devices.yml` → `daysideHostInternal` (e.g. `http://dayside-station:3111`), with `daysideHost` as fallback (resolved in `app.mjs`, the same source MediaBundle uses). If data widgets are blank, confirm `daysideHostInternal` is set and resolvable from inside the container. **(Was previously broken by a hardcoded `localhost:3112` in `app.mjs` — fixed 2026-06-18.)** |
 | Config edit didn't show on the panel | Panel only re-evaluates on wake (button press, or the `refresh` schedule/`interval` cadence — 15 min in active hours, 4 h overnight by default) | Press any button to force a `/config` poll; or shorten the `refresh` window |
 | Panel woke but the image didn't change | `/config`'s `image_hash` matched the cached one, so the panel skipped `/panel` by design (no pixel-affecting input changed) | Expected. To force a redraw of identical content, bump `RENDERER_VERSION` (`__backend/src/1_rendering/eink/index.mjs`) and redeploy |
 | All panels reset to page 1 after a deploy | View index is in-memory (`#viewIndex`), wiped on backend restart | Expected — ephemeral by design |

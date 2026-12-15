@@ -251,7 +251,7 @@ mosquitto_pub -h localhost -t "dayside/scanner/barcode" \
 
 ```bash
 # Container logs (production)
-sudo docker logs daylight-station 2>&1 | grep barcode
+sudo docker logs dayside-station 2>&1 | grep barcode
 
 # Key log events:
 # barcode.mqtt.scan        — adapter received and parsed a barcode

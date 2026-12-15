@@ -115,7 +115,7 @@ describe('AgentChatSurface — basic rendering', () => {
   });
 
   it('stops writing the transcript when its conversation owner leaves', () => {
-    const threadKey = 'daylight-station:agent-thread:fixture:persist-probe';
+    const threadKey = 'dayside-station:agent-thread:fixture:persist-probe';
     const transcriptKey = 'agent-session:fixture:persist-probe:fixture-thread';
     localStorage.setItem(threadKey, 'fixture-thread');
     try {

@@ -9,7 +9,7 @@ describe('createDefaultAuthenticationConfiguration', () => {
     expect(config.roles.kiosk.apps).toContain('tv');
     expect(config.household_roles.default).toEqual(['kiosk']);
     expect(config.jwt).toEqual({
-      issuer: 'daylight-station',
+      issuer: 'dayside-station',
       expiry: '10y',
       algorithm: 'HS256',
       secret: 'test-secret',

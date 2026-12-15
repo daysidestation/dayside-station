@@ -45,7 +45,7 @@ curl -s http://localhost:3111/api/v1/auth/setup-status
 # {"needsSetup":true}
 ```
 
-If `ping` does not answer, read `docker compose logs daylight-station`. A configuration problem is printed as `Config validation failed:` followed by each error and the files that were checked.
+If `ping` does not answer, read `docker compose logs dayside-station`. A configuration problem is printed as `Config validation failed:` followed by each error and the files that were checked.
 
 ## 3. Set the administrator's password
 

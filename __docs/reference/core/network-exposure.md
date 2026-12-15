@@ -144,9 +144,9 @@ A reverse proxy routes requests to the correct container based on domain name.
 ```
 Internet → Reverse Proxy (port 443) → Docker Container (port 3111)
                 │
-                ├── app.example.com → daylight-station:3111
+                ├── app.example.com → dayside-station:3111
                 ├── other.example.com → other-app:8080
-                └── local.example.com → daylight-station:3111 (LAN only)
+                └── local.example.com → dayside-station:3111 (LAN only)
 ```
 
 **Benefits:**

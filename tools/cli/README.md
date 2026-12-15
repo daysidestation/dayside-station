@@ -112,7 +112,7 @@ sudo sh tools/cli/scripts/install-host-wrapper.sh
 dscli --help
 ```
 
-The wrapper is a one-line `exec sudo docker exec -i daylight-station node /usr/src/app/cli/dscli.mjs "$@"`. It assumes `docker exec daylight-station` is sudo-allowed (see `/etc/sudoers.d/claude` on prod hosts).
+The wrapper is a one-line `exec sudo docker exec -i dayside-station node /usr/src/app/cli/dscli.mjs "$@"`. It assumes `docker exec dayside-station` is sudo-allowed (see `/etc/sudoers.d/claude` on prod hosts).
 
 ## Concierge transcripts
 

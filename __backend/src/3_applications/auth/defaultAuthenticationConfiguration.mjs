@@ -24,7 +24,7 @@ export function createDefaultAuthenticationConfiguration(jwtSecret) {
       'state-gates': ['state-gates/*', 'entitlements/*'],
     },
     jwt: {
-      issuer: 'daylight-station',
+      issuer: 'dayside-station',
       expiry: '10y',
       algorithm: 'HS256',
       secret: jwtSecret,

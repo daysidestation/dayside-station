@@ -272,13 +272,13 @@ Set up the libraries and accounts your routines will use, then connect them in D
 
 Create `data` and `media` directories in your checkout. Before starting, configure `data/system/config/system.yml`, your household in `data/household/household.yml`, and the admin’s `profile.yml` in their user directory under `data/users/`. [System configuration](__docs/reference/core/configuration.md#system-configuration) · [Household and user profiles](__docs/reference/core/configuration.md#household-configuration)
 
-The server image is published to `ghcr.io/daysidestation/daylight-station` for `linux/amd64`. The `beta` channel is built nightly from `main`, and `stable` starts with the first stable release. Until then, put `DAYSIDE_CHANNEL=beta` in a `.env` file beside the Compose file. Put the [Compose file](tools/docker/compose.yaml) in the directory that holds `data` and `media`, then start it:
+The server image is published to `ghcr.io/daysidestation/dayside-station` for `linux/amd64`. The `beta` channel is built nightly from `main`, and `stable` starts with the first stable release. Until then, put `DAYSIDE_CHANNEL=beta` in a `.env` file beside the Compose file. Put the [Compose file](tools/docker/compose.yaml) in the directory that holds `data` and `media`, then start it:
 
 ```sh
 docker compose up -d
 ```
 
-On other architectures, build the image from a checkout under the same name first: `docker build -f tools/docker/Dockerfile -t ghcr.io/daysidestation/daylight-station:beta .` The [installation guide](__docs/runbooks/installation.md) has the full procedure. Open `/admin` on your server at port `3111` and pick a [starting point](#find-your-starting-point) to connect your first service. [Installation guide](__docs/runbooks/installation.md) · [Releases and channels](__docs/runbooks/releasing.md)
+On other architectures, build the image from a checkout under the same name first: `docker build -f tools/docker/Dockerfile -t ghcr.io/daysidestation/dayside-station:beta .` The [installation guide](__docs/runbooks/installation.md) has the full procedure. Open `/admin` on your server at port `3111` and pick a [starting point](#find-your-starting-point) to connect your first service. [Installation guide](__docs/runbooks/installation.md) · [Releases and channels](__docs/runbooks/releasing.md)
 
 ## Architecture and builds
 

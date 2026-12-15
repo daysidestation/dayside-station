@@ -37,7 +37,7 @@ curl -s -X PATCH "http://localhost:$PORT/api/v1/feedback/<app>/<id>" \
 ```
 
 The audio lives at `media/audio/feedback/<app>/<id>.webm` (read via `sudo docker exec
-daylight-station sh -c 'cat ...'` if you need to re-listen; usually the transcript is
+dayside-station sh -c 'cat ...'` if you need to re-listen; usually the transcript is
 enough). The item's `logs.recent` is a snapshot of the client log events around the
 report; `logs.appLogDir` points at the persisted session log for deeper detail.
 

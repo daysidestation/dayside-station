@@ -4,12 +4,12 @@ import { extractRoutines, matchRoutines, routinesTargeting, parseLoadQuery, vali
 // Shapes copied from the household's Home Assistant config (_includes/):
 // rest_commands are a merged map, scripts are named by file, automations a list.
 const restCommands = {
-  device_livingroom_tv: { url: 'http://daylight-station:3111/api/v1/device/livingroom-tv/{{ action }}', method: 'GET' },
-  device_office_tv: { url: 'http://daylight-station:3111/api/v1/device/office-tv/{{ action }}' },
-  office_program: { url: 'http://daylight-station:3111/api/v1/device/office-tv/load?queue=office-program' },
-  hymn: { url: 'http://daylight-station:3111/api/v1/device/livingroom-tv/load?hymn={{ hymn_num }}' },
-  tv_off: { url: 'http://daylight-station:3111/api/v1/device/livingroom-tv/off' },
-  doorbell: { url: 'http://daylight-station:3111/api/v1/camera/doorbell/event' },
+  device_livingroom_tv: { url: 'http://dayside-station:3111/api/v1/device/livingroom-tv/{{ action }}', method: 'GET' },
+  device_office_tv: { url: 'http://dayside-station:3111/api/v1/device/office-tv/{{ action }}' },
+  office_program: { url: 'http://dayside-station:3111/api/v1/device/office-tv/load?queue=office-program' },
+  hymn: { url: 'http://dayside-station:3111/api/v1/device/livingroom-tv/load?hymn={{ hymn_num }}' },
+  tv_off: { url: 'http://dayside-station:3111/api/v1/device/livingroom-tv/off' },
+  doorbell: { url: 'http://dayside-station:3111/api/v1/camera/doorbell/event' },
 };
 const scripts = {
   livingroom_tv_sequence: {

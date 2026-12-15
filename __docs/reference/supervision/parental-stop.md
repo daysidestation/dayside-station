@@ -85,7 +85,7 @@ through Dropbox and each backend builds its gate once at boot. A running prod
 keeps writing after the config changes, so starting the new writer while prod
 runs makes two writers. In this order:
 
-1. Stop the prod backend (the `daylight-station` container).
+1. Stop the prod backend (the `dayside-station` container).
 2. In the shared data tree, set the same `writer` block in the supervision
    config and in `shutdown/config.yml`, naming the new writer's `DAYSIDE_ENV`
    (and `writer_host` if more than one backend shares that env).

@@ -29,7 +29,7 @@ import { hostname } from 'os';
 // Config resolution
 // ============================================================================
 
-const CONTAINER = 'daylight-station';
+const CONTAINER = 'dayside-station';
 
 function dockerRead(filePath) {
   try {

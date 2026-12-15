@@ -69,16 +69,16 @@ grep '"source":"frontend"' dev.log | jq -r '.event' | sort | uniq -c | sort -rn
 
 ```bash
 # Recent logs (last 100 lines)
-docker logs daylight-station --tail 100 | grep '"source":"frontend"'
+docker logs dayside-station --tail 100 | grep '"source":"frontend"'
 
 # Follow logs in real-time
-docker logs daylight-station -f | grep --line-buffered '"source":"frontend"'
+docker logs dayside-station -f | grep --line-buffered '"source":"frontend"'
 
 # Count frontend logs
-docker logs daylight-station 2>&1 | grep -c '"source":"frontend"'
+docker logs dayside-station 2>&1 | grep -c '"source":"frontend"'
 
 # Frontend errors only
-docker logs daylight-station 2>&1 | grep '"source":"frontend"' | grep '"level":"error"'
+docker logs dayside-station 2>&1 | grep '"source":"frontend"' | grep '"level":"error"'
 ```
 
 ## Common Events

@@ -17,7 +17,7 @@ import { parseSSE } from "../../../../frontend/src/lib/sse/parseSSE.js";
 // Thread ID helpers — stable localStorage-backed key per (agentId, userId)
 // ---------------------------------------------------------------------------
 
-const THREAD_PREFIX = 'daylight-station:agent-thread:';
+const THREAD_PREFIX = 'dayside-station:agent-thread:';
 
 const threadPreference = (agentId, userId) => browserPreference(`${THREAD_PREFIX}${agentId}:${userId}`, null, value => value || null);
 

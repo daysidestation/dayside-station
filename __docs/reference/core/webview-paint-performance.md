@@ -89,7 +89,7 @@ The `useMenuPerfMonitor` hook writes structured logs to `media/logs/screens/{ses
 
 Analyze with:
 ```bash
-sudo docker exec daylight-station sh -c 'cat media/logs/screens/*.jsonl' | \
+sudo docker exec dayside-station sh -c 'cat media/logs/screens/*.jsonl' | \
   python3 -c "import sys,json; [print(json.loads(l)['event'], json.loads(l)['data']) for l in sys.stdin if l.strip()]"
 ```
 

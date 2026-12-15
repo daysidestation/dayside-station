@@ -13,15 +13,15 @@
 # with the first stable release; until then set DAYSIDE_CHANNEL=beta in `.env`,
 # or build the image from a checkout under the same name:
 #
-#   docker build -f tools/docker/Dockerfile -t ghcr.io/daysidestation/daylight-station:beta .
+#   docker build -f tools/docker/Dockerfile -t ghcr.io/daysidestation/dayside-station:beta .
 
-name: daylight-station
+name: dayside-station
 
 services:
-  daylight-station:
-    image: ghcr.io/daysidestation/daylight-station:${DAYSIDE_CHANNEL:-stable}
-    container_name: daylight-station
-    hostname: daylight-station
+  dayside-station:
+    image: ghcr.io/daysidestation/dayside-station:${DAYSIDE_CHANNEL:-stable}
+    container_name: dayside-station
+    hostname: dayside-station
     ports:
       - "${DAYSIDE_PORT:-3111}:3111"
     volumes:

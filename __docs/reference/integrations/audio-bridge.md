@@ -298,10 +298,10 @@ scp ~/.android/adbkey ~/.android/adbkey.pub {env.prod_host}:/tmp/
 ssh {env.prod_host} '
   cp /tmp/adbkey /media/{user}/DockerDrive/Dropbox/Apps/DaylightStation/data/system/adb-keys/adbkey
   cp /tmp/adbkey.pub /media/{user}/DockerDrive/Dropbox/Apps/DaylightStation/data/system/adb-keys/adbkey.pub
-  docker cp /tmp/adbkey daylight-station:/home/node/.android/adbkey
-  docker cp /tmp/adbkey.pub daylight-station:/home/node/.android/adbkey.pub
-  docker exec -u root daylight-station chown node:node /home/node/.android/adbkey /home/node/.android/adbkey.pub
-  docker exec -u root daylight-station chmod 600 /home/node/.android/adbkey
+  docker cp /tmp/adbkey dayside-station:/home/node/.android/adbkey
+  docker cp /tmp/adbkey.pub dayside-station:/home/node/.android/adbkey.pub
+  docker exec -u root dayside-station chown node:node /home/node/.android/adbkey /home/node/.android/adbkey.pub
+  docker exec -u root dayside-station chmod 600 /home/node/.android/adbkey
 '
 ```
 

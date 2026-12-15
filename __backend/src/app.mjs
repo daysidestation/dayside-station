@@ -695,7 +695,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   authService.ensureAuthenticationConfiguration();
   const authConfig = withApprovalsAuthenticationConfiguration(withDeviceTrustAuthenticationConfiguration(withLocationAuthenticationConfiguration(withStateGatesAuthenticationConfiguration(dataService.system.read('config/auth') || {}))));
   const jwtSecret = authConfig?.jwt?.secret || '';
-  const jwtConfig = authConfig?.jwt || { issuer: 'daylight-station', expiry: '10y', algorithm: 'HS256' };
+  const jwtConfig = authConfig?.jwt || { issuer: 'dayside-station', expiry: '10y', algorithm: 'HS256' };
 
   // 0. Request logging, ahead of the auth pipeline on purpose: a request the
   // permission gate rejects is still a request, and a 403 storm is a signal we

@@ -10,7 +10,7 @@
 import { execSync } from 'child_process';
 import { findPeak, windowDb, decayTimeMs } from "./metrics.mjs";
 
-const CONTAINER = 'daylight-station';
+const CONTAINER = 'dayside-station';
 const APP = '/usr/src/app';
 const SR = 48000;
 const TAIL_FROM_MS = 400;

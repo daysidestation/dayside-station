@@ -15,7 +15,7 @@ To join Dayside Station to that network without editing the downloaded `compose.
 
 ```yaml
 services:
-  daylight-station:
+  dayside-station:
     networks:
       - default
       - services
@@ -33,7 +33,7 @@ If `docker inspect` shows `"host"` as a service's network (common for Plex and H
 Run every test `curl` below from inside the Dayside Station container, so it resolves names the way Dayside Station does. The image includes `curl`:
 
 ```bash
-docker exec daylight-station curl -s <url>
+docker exec dayside-station curl -s <url>
 ```
 
 ## Where the settings go
@@ -47,7 +47,7 @@ docker exec daylight-station curl -s <url>
 Notes on these files:
 
 - In `services.yml`, each service maps an environment name to a full URL, including the scheme and port. The container always runs with the environment name `docker`, so use that key. A `default:` key is used when no `docker:` key exists.
-- The server reads `services.yml`, the auth files and `integrations.yml` once, at boot. **Restart Dayside Station after changing any of them**: `docker compose restart daylight-station`. `POST /api/v1/system/reload` does not cover these files.
+- The server reads `services.yml`, the auth files and `integrations.yml` once, at boot. **Restart Dayside Station after changing any of them**: `docker compose restart dayside-station`. `POST /api/v1/system/reload` does not cover these files.
 - Keep the auth files readable only by their owner (`chmod 600`). They hold live credentials.
 
 All the `services.yml` entries from this checklist together look like this (keep only the services the user runs):
@@ -85,7 +85,7 @@ Look for the right `url` and `hasAuth: true`. Know what this list does and does 
 After the restart, the boot log records which `integrations.yml` services were connected:
 
 ```bash
-docker compose logs daylight-station | grep integrations.loaded
+docker compose logs dayside-station | grep integrations.loaded
 ```
 
 `integrations.yml` with every service in this checklist:
@@ -136,7 +136,7 @@ media:
 **Prove it.**
 
 ```bash
-docker exec daylight-station curl -s -o /dev/null -w '%{http_code}\n' \
+docker exec dayside-station curl -s -o /dev/null -w '%{http_code}\n' \
   -H "X-Plex-Token: $TOKEN" http://plex:32400/library/sections
 ```
 
@@ -175,7 +175,7 @@ audiobooks:
 **Prove it.**
 
 ```bash
-docker exec daylight-station curl -s \
+docker exec dayside-station curl -s \
   -H "Authorization: Bearer $TOKEN" http://audiobookshelf:80/api/me
 ```
 
@@ -216,7 +216,7 @@ gallery:
 **Prove it.**
 
 ```bash
-docker exec daylight-station curl -s \
+docker exec dayside-station curl -s \
   -H "x-api-key: $KEY" http://immich_server:2283/api/users/me
 ```
 
@@ -257,7 +257,7 @@ home_automation:
 **Prove it.**
 
 ```bash
-docker exec daylight-station curl -s \
+docker exec dayside-station curl -s \
   -H "Authorization: Bearer $TOKEN" http://homeassistant:8123/api/
 ```
 
@@ -291,7 +291,7 @@ token: <the API key>
 **Prove it.**
 
 ```bash
-docker exec daylight-station curl -s -o /dev/null -w '%{http_code}\n' \
+docker exec dayside-station curl -s -o /dev/null -w '%{http_code}\n' \
   -H "X-API-Key: $KEY" http://komga:25600/api/v1/libraries
 ```
 

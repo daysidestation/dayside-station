@@ -20,7 +20,7 @@ Copy this structure to `.claude/settings.local.json` under an `env` key:
       "api": 3119
     },
     "docker": {
-      "container": "daylight-station"
+      "container": "dayside-station"
     }
   }
 }

@@ -331,7 +331,7 @@ share the config file, the scheduler surfacing and the router.
 
 **Home Assistant side** (in HA's version-controlled `_includes/`):
 `rest_commands/office_paper.yaml` defines `rest_command.office_paper`
-(`POST http://daylight-station:3111/api/v1/newsreporter/office-paper/deliver`,
+(`POST http://dayside-station:3111/api/v1/newsreporter/office-paper/deliver`,
 body `{"trigger":"ha"}`), and `automations/office_paper_delivery.yaml`
 (`automation.office_paper_print_on_arrival`) calls it when
 `binary_sensor.office_presence_sensor_presence` has been on for 5 minutes

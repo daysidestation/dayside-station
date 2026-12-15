@@ -4,14 +4,14 @@
 // Usage: node tools/cli/piano-effect-audit/analyze.cli.mjs <runId>
 //
 // Reads media/logs/piano/effect-audit/<runId>/{manifest.json,*.webm} from inside
-// the daylight-station container, decodes each clip with ffmpeg, computes
+// the dayside-station container, decodes each clip with ffmpeg, computes
 // reverb/chorus/timbre metrics, and writes report/verdict.md + report/metrics.json.
 
 import { execSync } from 'child_process';
 import { decayTimeMs, findPeak, windowDb } from "./metrics.mjs";
 import { verdict } from "./verdict.mjs";
 
-const CONTAINER = 'daylight-station';
+const CONTAINER = 'dayside-station';
 const APP = '/usr/src/app';
 const SR = 48000;
 

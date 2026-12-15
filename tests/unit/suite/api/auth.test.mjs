@@ -17,7 +17,7 @@ describe('Auth Router', () => {
     const router = createAuthRouter({
       authService: mockAuthService,
       jwtSecret: 'test-secret',
-      jwtConfig: { issuer: 'daylight-station', expiry: '10y', algorithm: 'HS256' },
+      jwtConfig: { issuer: 'dayside-station', expiry: '10y', algorithm: 'HS256' },
       authPublicContext: { get: vi.fn() },
       logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }
     });
@@ -37,7 +37,7 @@ describe('POST /auth/token with a session store', () => {
     const router = createAuthRouter({
       authService: { needsSetup: vi.fn(), login: vi.fn(async () => user), getAuthConfig: vi.fn() },
       jwtSecret: 'test-secret',
-      jwtConfig: { issuer: 'daylight-station', expiry: '10y', algorithm: 'HS256' },
+      jwtConfig: { issuer: 'dayside-station', expiry: '10y', algorithm: 'HS256' },
       authPublicContext: { get: vi.fn() },
       sessionStore: { create: vi.fn(() => ({ id: 'sid-1' })), revoke: vi.fn(), list: vi.fn(() => []) },
       logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() },

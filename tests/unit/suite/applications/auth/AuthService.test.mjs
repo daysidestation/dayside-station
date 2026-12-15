@@ -128,7 +128,7 @@ describe('AuthService', () => {
         roles: { sysadmin: { apps: ['*'] } },
         household_roles: { default: [] },
         app_routes: { admin: ['admin/*'] },
-        jwt: { issuer: 'daylight-station', expiry: '10y', algorithm: 'HS256', secret: 'existing-secret' },
+        jwt: { issuer: 'dayside-station', expiry: '10y', algorithm: 'HS256', secret: 'existing-secret' },
       };
       mockDataService.system.read.mockReturnValue(complete);
       service.ensureAuthenticationConfiguration();
@@ -185,7 +185,7 @@ describe('AuthService', () => {
       const existing = {
         roles: { sysadmin: { apps: ['*'] }, custom: { apps: ['x'] } },
         app_routes: { admin: ['admin/*'], x: ['x/*'] },
-        jwt: { issuer: 'daylight-station', expiry: '10y', algorithm: 'HS256', secret: 'boot-secret' },
+        jwt: { issuer: 'dayside-station', expiry: '10y', algorithm: 'HS256', secret: 'boot-secret' },
       };
       mockDataService.system.read.mockImplementation((path) => (path === 'config/auth' ? existing : null));
       await service.setup({ username: 'admin', password: 'test-password', householdName: 'Test' });

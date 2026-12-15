@@ -10,7 +10,7 @@ describe('HomeAssistantRoutineFileSource', () => {
     dir = mkdtempSync(join(tmpdir(), 'ha-includes-'));
     for (const d of ['rest_commands', 'scripts', 'automations']) mkdirSync(join(dir, d));
     writeFileSync(join(dir, 'rest_commands', 'devices.yaml'),
-      'device_livingroom_tv:\n  url: http://daylight-station:3111/api/v1/device/livingroom-tv/{{ action }}\n  method: GET\n');
+      'device_livingroom_tv:\n  url: http://dayside-station:3111/api/v1/device/livingroom-tv/{{ action }}\n  method: GET\n');
     writeFileSync(join(dir, 'rest_commands', 'secret.yaml'), 'other:\n  url: !secret other_url\n');
     writeFileSync(join(dir, 'scripts', 'livingroom_tv_sequence.yaml'),
       "alias: Living Room TV Sequence\nsequence:\n- service: rest_command.device_livingroom_tv\n  data:\n    action: \"load?{{ query | default('queue=music') }}\"\n");

@@ -35,7 +35,7 @@ function capturingLogger() {
 
 // The real bearer verification app.mjs mounts on /api/v1, with a fixture
 // secret and session list: the route sees exactly what production hands it.
-const JWT = { secret: 'fixture-secret', config: { issuer: 'daylight-station', expiry: '1h', algorithm: 'HS256' } };
+const JWT = { secret: 'fixture-secret', config: { issuer: 'dayside-station', expiry: '1h', algorithm: 'HS256' } };
 const LIVE_SESSIONS = new Set(['session-live']);
 const sessionToken = ({ sub = 'user_1', sid = 'session-live', secret = JWT.secret, issuer = JWT.config.issuer } = {}) =>
   signToken({ sub, hid: 'default', roles: [], ...(sid ? { sid } : {}) }, secret, { issuer, expiresIn: '1h', algorithm: 'HS256' });

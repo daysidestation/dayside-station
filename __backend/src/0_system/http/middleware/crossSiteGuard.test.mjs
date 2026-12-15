@@ -183,11 +183,11 @@ describe('crossSiteGuard', () => {
     it('honours X-Forwarded-Host only when trust proxy trusts the peer', async () => {
       // supertest connects from loopback.
       const trusted = await request(build({ trustProxy: 'loopback' })).post('/api/v1/admin/thing')
-        .set('Host', 'daylight-station:3111').set('X-Forwarded-Host', HOST).set('Origin', `https://${HOST}`);
+        .set('Host', 'dayside-station:3111').set('X-Forwarded-Host', HOST).set('Origin', `https://${HOST}`);
       expect(trusted.status).toBe(200);
 
       const untrusted = await request(build()).post('/api/v1/admin/thing')
-        .set('Host', 'daylight-station:3111').set('X-Forwarded-Host', HOST).set('Origin', `https://${HOST}`);
+        .set('Host', 'dayside-station:3111').set('X-Forwarded-Host', HOST).set('Origin', `https://${HOST}`);
       expect(untrusted.status).toBe(403);
     });
   });
@@ -272,7 +272,7 @@ describe('webSocketOriginRefusal', () => {
   });
 
   it('honours X-Forwarded-Host only from a loopback or private peer (the reverse proxy), like trust proxy', () => {
-    const proxied = (ip) => ({ ...upgrade({ host: 'daylight-station:3111', 'x-forwarded-host': HOST, origin: `https://${HOST}` }), socket: { remoteAddress: ip } });
+    const proxied = (ip) => ({ ...upgrade({ host: 'dayside-station:3111', 'x-forwarded-host': HOST, origin: `https://${HOST}` }), socket: { remoteAddress: ip } });
     for (const ip of ['127.0.0.1', '::1', '::ffff:127.0.0.1', '10.20.30.5', '172.30.40.2', '192.168.1.4', 'fd00::1', 'fe80::1']) {
       expect(webSocketOriginRefusal(proxied(ip)), ip).toBeNull();
     }
@@ -282,7 +282,7 @@ describe('webSocketOriginRefusal', () => {
   });
 
   it('accepts Sec-Fetch-Site: same-origin; any other value falls through to the host match', () => {
-    expect(webSocketOriginRefusal(upgrade({ host: 'daylight-station:3111', origin: `https://${HOST}`, 'sec-fetch-site': 'same-origin' }))).toBeNull();
+    expect(webSocketOriginRefusal(upgrade({ host: 'dayside-station:3111', origin: `https://${HOST}`, 'sec-fetch-site': 'same-origin' }))).toBeNull();
     expect(webSocketOriginRefusal(upgrade({ host: HOST, origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' }))).toBe('origin-mismatch');
     expect(webSocketOriginRefusal(upgrade({ host: HOST, origin: 'https://other.example.test', 'sec-fetch-site': 'same-site' }))).toBe('origin-mismatch');
     // A browser that calls the app's own page same-site (scheme or alias quirks) still connects when the host matches.

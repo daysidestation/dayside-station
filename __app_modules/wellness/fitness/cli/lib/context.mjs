@@ -25,7 +25,7 @@ let cached = null;
  * Build (once per process) the context object handed to every subcommand.
  *
  * Path resolution order, matching the pre-consolidation scripts:
- *   1. `/usr/src/app` when running inside the daylight-station container
+ *   1. `/usr/src/app` when running inside the dayside-station container
  *   2. `DAYSIDE_BASE_PATH` from the environment or `.env`
  *   3. the repo root
  *

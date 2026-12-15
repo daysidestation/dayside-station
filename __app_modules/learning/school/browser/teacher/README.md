@@ -214,7 +214,7 @@ the homeserver, on a feature branch that is often unpushed.
 ```bash
 # Which tree built the running container?
 ssh {env.prod_host} 'cd /opt/Code/DaylightStation && git worktree list'
-ssh {env.prod_host} 'docker exec daylight-station md5sum \
+ssh {env.prod_host} 'docker exec dayside-station md5sum \
   /usr/src/app/frontend/src/modules/School/teacher/panels/RosterStrip.jsx'
 md5 -q frontend/src/modules/School/teacher/panels/RosterStrip.jsx   # compare
 

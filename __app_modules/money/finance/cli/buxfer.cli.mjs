@@ -64,7 +64,7 @@ import { readBuxferCredsDirect } from './access.mjs';
 // Config: credentials from the secrets provider; other data files from the container
 // ============================================================================
 
-const CONTAINER = 'daylight-station';
+const CONTAINER = 'dayside-station';
 const BUXFER_API = 'https://www.buxfer.com/api';
 
 function dockerRead(filePath) {

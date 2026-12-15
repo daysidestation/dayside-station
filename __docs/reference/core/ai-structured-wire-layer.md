@@ -252,7 +252,7 @@ control group for the `toon` rows.
 (`__app_modules/wellness/nutribot/cli/ai-wire-ab.lib.mjs`). Run it inside the container:
 
 ```bash
-sudo docker exec daylight-station node tools/cli/ai-wire-ab.cli.mjs \
+sudo docker exec dayside-station node tools/cli/ai-wire-ab.cli.mjs \
   --texts-b64 "$(printf '%s\n' 'two eggs and toast' 'a bowl of oatmeal' | base64 -w0)" --runs 3
 ```
 

@@ -48,7 +48,7 @@ axios.defaults.timeout = 30000;
 // falling back to the repo's .env); the credential goes through the secrets provider
 // ============================================================================
 
-const CONTAINER = 'daylight-station';
+const CONTAINER = 'dayside-station';
 
 function localDataDir() {
     if (process.env.DAYSIDE_DATA_PATH) return process.env.DAYSIDE_DATA_PATH;

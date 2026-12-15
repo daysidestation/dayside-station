@@ -466,7 +466,7 @@ export class ConfigService {
       });
     }
     const folderName = household._folderName || hid;
-    const basePath = path.join(os.tmpdir(), 'daylight-station', 'cache', folderName);
+    const basePath = path.join(os.tmpdir(), 'dayside-station', 'cache', folderName);
     return relativePath ? path.join(basePath, relativePath) : basePath;
   }
 

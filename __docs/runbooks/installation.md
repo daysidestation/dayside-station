@@ -58,12 +58,12 @@ From that output, note:
 ```bash
 mkdir -p ~/dayside && cd ~/dayside
 mkdir -p data media
-curl -fLO https://raw.githubusercontent.com/daysidestation/daylight-station/main/tools/docker/compose.yaml
+curl -fLO https://raw.githubusercontent.com/daysidestation/dayside-station/main/tools/docker/compose.yaml
 ```
 
 After the first stable release, the same file is attached to every release as `https://github.com/daysidestation/dayside-station/releases/latest/download/compose.yaml`.
 
-**Option B: add it to an existing stack.** Copy the `daylight-station` service block from [`tools/docker/compose.yaml`](../../tools/docker/compose.yaml) into their Compose file. The volume paths `./data` and `./media` are relative to that Compose file, so either create `data/` and `media/` beside it or change the paths to a folder of your choice. Keep `container_name: daylight-station`; the commands in this guide use it.
+**Option B: add it to an existing stack.** Copy the `dayside-station` service block from [`tools/docker/compose.yaml`](../../tools/docker/compose.yaml) into their Compose file. The volume paths `./data` and `./media` are relative to that Compose file, so either create `data/` and `media/` beside it or change the paths to a folder of your choice. Keep `container_name: dayside-station`; the commands in this guide use it.
 
 The rest of this guide calls the folder holding the Compose file the *project folder*.
 
@@ -123,7 +123,7 @@ The first boot can take up to 6 minutes. The image's health check allows a 360-s
 
 ```bash
 for i in $(seq 1 45); do
-  s=$(docker inspect --format '{{.State.Health.Status}}' daylight-station)
+  s=$(docker inspect --format '{{.State.Health.Status}}' dayside-station)
   echo "$s"; [ "$s" = healthy ] && break; sleep 10
 done
 ```
@@ -157,7 +157,7 @@ For each service the human wants connected, follow its section of the [integrati
 The server reads these files only at boot. After adding or changing them, restart:
 
 ```bash
-docker compose restart daylight-station
+docker compose restart dayside-station
 ```
 
 Then wait for `healthy` again as in step 5, and confirm with `curl -s http://localhost:3111/api/v1/admin/integrations`.
@@ -166,7 +166,7 @@ Then wait for `healthy` again as in step 5, and confirm with `curl -s http://loc
 
 Check:
 
-- [ ] `docker inspect --format '{{.State.Health.Status}}' daylight-station` prints `healthy`.
+- [ ] `docker inspect --format '{{.State.Health.Status}}' dayside-station` prints `healthy`.
 - [ ] `curl -s http://localhost:3111/api/v1/ping` returns `{"ok":true,...}`.
 - [ ] `curl -s http://localhost:3111/api/v1/auth/setup-status` returns `{"needsSetup":false}`.
 - [ ] The human signed in at `/admin`.
@@ -203,15 +203,15 @@ Any browser on the LAN can show a Dayside Station screen at a room route such as
 ## Troubleshooting
 
 - **`starting` or `unhealthy` in the first 6 minutes.** Normal on first boot; keep waiting.
-- **Logs.** `docker logs daylight-station --tail 100` (or `docker compose logs daylight-station`). A configuration problem prints `Config validation failed:` followed by each error and the files that were checked.
+- **Logs.** `docker logs dayside-station --tail 100` (or `docker compose logs dayside-station`). A configuration problem prints `Config validation failed:` followed by each error and the files that were checked.
 - **Every route answers 500 "Application not configured".** `data/system/config/system.yml` is missing. Redo step 4.
 - **The container exits at boot.** Usually `household.yml` names a user with no `data/users/<username>/profile.yml`, or `head` is not one of `users`. The log says which.
 - <a id="pull-denied"></a>**`docker compose pull` fails with "denied" or "manifest unknown".** The image is not available to pull: the package may still be private, no nightly may have run yet, the channel may be `stable` (no stable release yet), or the host is ARM. Build the image from a checkout under the same name, then run `docker compose up -d` without pulling:
 
   ```bash
   git clone https://github.com/daysidestation/dayside-station.git
-  cd daylight-station
-  docker build -f tools/docker/Dockerfile -t ghcr.io/daysidestation/daylight-station:beta .
+  cd dayside-station
+  docker build -f tools/docker/Dockerfile -t ghcr.io/daysidestation/dayside-station:beta .
   ```
 
 - **Port already in use.** Set another `DAYSIDE_PORT` in `.env` and run `docker compose up -d` again.

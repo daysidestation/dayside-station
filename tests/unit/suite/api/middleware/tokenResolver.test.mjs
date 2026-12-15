@@ -13,7 +13,7 @@ function callNext(middleware, req, res) {
 }
 
 const SECRET = 'a'.repeat(128);
-const JWT_CONFIG = { issuer: 'daylight-station', algorithm: 'HS256' };
+const JWT_CONFIG = { issuer: 'dayside-station', algorithm: 'HS256' };
 
 function mockReq(authHeader = null, existingRoles = []) {
   return {
