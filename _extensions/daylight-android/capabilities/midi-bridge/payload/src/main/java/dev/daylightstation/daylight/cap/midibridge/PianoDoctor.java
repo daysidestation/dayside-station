@@ -144,6 +144,8 @@ final class PianoDoctor {
     /** When the piano or the router came back from away (monotonic), and whether its boot grace runs. */
     private long backAt;
     private boolean inGrace;
+    /** The MIDI switch was off since the last check: the next check starts a boot grace. */
+    private boolean resumed;
     /** When the current run of failing raw verdicts began (monotonic); -1 while checks pass. */
     private long failingSince = -1;
     /** The last verdict that was a judgement, not {@code checking}. */
@@ -152,6 +154,8 @@ final class PianoDoctor {
     /** A failed probe not yet confirmed, and when it was seen (monotonic); null when none. */
     private String suspectVerdict;
     private long suspectSince;
+    /** The check that raised the suspicion. */
+    private DoctorCheck suspectCheck;
 
     PianoDoctor(Env env, Sink sink) {
         this(env, sink, new RepairLease(env::now, sink));
@@ -251,7 +255,8 @@ final class PianoDoctor {
     private String judge(DoctorCheck c, long bytes, long mono, boolean asked) {
         String raw = c.rawVerdict;
         boolean ok = DoctorCheck.OK.equals(raw), away = awayVerdict(raw);
-        if (lastRawVerdict != null && awayVerdict(lastRawVerdict) && !away) { backAt = mono; bytesAtBack = bytes; inGrace = true; }
+        if (!away && (resumed || (lastRawVerdict != null && awayVerdict(lastRawVerdict)))) { backAt = mono; bytesAtBack = bytes; inGrace = true; }
+        resumed = false;
         lastRawVerdict = raw;
         if (inGrace) {
             if (bytes < bytesAtBack) bytesAtBack = bytes;   // the link restarted its count
@@ -266,14 +271,30 @@ final class PianoDoctor {
         if (open != null && !awayVerdict(open.lastVerdict)) return settle(c, raw, false, mono);   // already confirmed
         // A suspicion stands until a check passes, however late the next check runs (a tablet
         // asleep holds the scheduler): two failing checks in a row confirm it.
+        // Sooner than CONFIRM_MS after it is the same blip seen twice (two taps of a test note), not a second check.
+        if (suspectVerdict != null && mono - suspectSince < CONFIRM_MS) return DoctorCheck.CHECKING;
         if (suspectVerdict != null) return settle(c, raw, false, mono);
         suspectVerdict = raw;
         suspectSince = mono;
+        suspectCheck = c;
         return DoctorCheck.CHECKING;
     }
 
     /** A suspicion is waiting for its confirming check. */
     boolean suspectPending() { return suspectVerdict != null; }
+
+    /** This check raised the waiting suspicion (it was not a repeat inside the same blip). */
+    boolean suspectRaisedBy(DoctorCheck c) { return suspectVerdict != null && suspectCheck == c; }
+
+    /**
+     * The MIDI switch is off: the doctor does not run. A waiting suspicion is dropped, and the
+     * next start is treated like the piano coming back: its first failures get the boot grace.
+     */
+    void paused() {
+        suspectVerdict = null;
+        suspectCheck = null;
+        resumed = true;
+    }
 
     /**
      * The confirming check for a suspicion raised between timer ticks (by the page): run
@@ -285,6 +306,7 @@ final class PianoDoctor {
     private String settle(DoctorCheck c, String raw, boolean ok, long mono) {
         String held = suspectVerdict;
         suspectVerdict = null;
+        suspectCheck = null;
         if (held != null && ok) {
             try { emit("piano.doctor.suspect.cleared", "info", data().put("rawVerdict", held).put("heldMs", mono - suspectSince)); }
             catch (JSONException e) { throw new IllegalStateException(e); }

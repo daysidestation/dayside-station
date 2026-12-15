@@ -714,4 +714,48 @@ public class PianoDoctorTest {
         assertTrue(env.rungs.isEmpty());
         assertEquals(0, judgedOpens());
     }
+
+    @Test public void twoTapsInsideOneBlipAreOneFailure() throws Exception {
+        env.now += doctor.tick();
+        env.echo = DoctorCheck.ECHO_TIMEOUT;
+        assertEquals("checking", doctor.check("page").verdict);
+        env.now += 1_000;                      // the second tap, a second later
+        assertEquals("checking", doctor.check("page").verdict);
+        assertNull("not a confirmation: too soon after the suspicion", doctor.incident());
+        env.echo = DoctorCheck.ECHO_OK;
+        env.now += PianoDoctor.CONFIRM_MS;
+        assertEquals("ok", doctor.confirmSuspect().verdict);
+        assertEquals(0, lines.count("piano.doctor.incident.opened"));
+    }
+
+    @Test public void aSuspicionPendingWhenThePianoPowersOffIsDropped() throws Exception {
+        env.now += doctor.tick();
+        env.echo = DoctorCheck.ECHO_TIMEOUT;
+        env.now += doctor.tick();
+        assertTrue(doctor.suspectPending());
+        env.pianoOnUsb = false;
+        env.now += doctor.tick();
+        assertFalse(doctor.suspectPending());
+        env.now += PianoDoctor.FAST_MS;
+        env.pianoOnUsb = true;                 // back on, the probe still failing: booting
+        env.now += doctor.tick();
+        env.now += doctor.tick();
+        assertEquals("a fresh start, inside the grace", "checking", doctor.latest().verdict);
+        assertEquals(0, judgedOpens());
+    }
+
+    @Test public void aSuspicionPendingWhenTheMidiSwitchGoesOffIsDroppedAndTheNextStartHasGrace() throws Exception {
+        env.now += doctor.tick();
+        env.echo = DoctorCheck.ECHO_TIMEOUT;
+        env.now += doctor.tick();
+        assertTrue(doctor.suspectPending());
+        doctor.paused();                       // the MIDI switch went off
+        assertFalse(doctor.suspectPending());
+        assertNull(doctor.confirmSuspect());
+        env.now += 10 * 60_000L;               // switched on again later; the link still failing at first
+        env.now += doctor.tick();
+        env.now += doctor.tick();
+        assertEquals("not a confirmation of the old suspicion: a fresh start with grace", "checking", doctor.latest().verdict);
+        assertEquals(0, lines.count("piano.doctor.incident.opened"));
+    }
 }

@@ -320,11 +320,7 @@ public final class MidiBridgeCapability implements Capability {
         core.services().provide(PianoDoctorAccess.class, new PianoDoctorAccess() {
             @Override public JSONObject summary() { PianoDoctor d = doctor; return d == null ? null : d.summary(); }
             @Override public boolean requestCheck(String source) {
-                return request(d -> {
-                    d.check(source);
-                    // A failure the page's check saw is a suspicion: confirm it once, a few seconds on.
-                    if (d.suspectPending()) confirmLater(d);
-                });
+                return request(d -> pageCheck(d, source, (ms, job) -> confirmLater(d, ms, job)));
             }
             @Override public boolean requestFix(String source, String from, boolean confirm) {
                 PianoDoctor d = doctor;
@@ -463,22 +459,38 @@ public final class MidiBridgeCapability implements Capability {
         try {
             t.schedule(() -> {
                 long next = PianoDoctor.INTERVAL_MS;
-                try { if (config.bluetoothMidiEnabled() && link != null) next = d.tick(); }
+                try {
+                    if (config.bluetoothMidiEnabled() && link != null) next = d.tick();
+                    else d.paused();   // a suspicion does not outlive the switch; the next start has grace
+                }
                 catch (Throwable e) { Diag.log(TAG, "doctor tick failed: " + e); }
                 if (doctor == d) scheduleTick(t, d, next);
             }, delayMs, TimeUnit.MILLISECONDS);
         } catch (RejectedExecutionException stopped) { }
     }
 
-    /** One confirming check on the doctor thread, {@link PianoDoctor#CONFIRM_MS} from now. Not a second tick loop. */
-    private void confirmLater(PianoDoctor d) {
+    /** Runs a job once, later. The doctor thread in the app; a recorder in the tests. */
+    interface Later { void after(long ms, Runnable job); }
+
+    /**
+     * A check the page asked for (a test note's re-check). A failure it sees is a suspicion,
+     * and only the check that raised it schedules the confirming check: exactly one,
+     * {@link PianoDoctor#CONFIRM_MS} later. A second tap inside the same blip schedules nothing.
+     */
+    static void pageCheck(PianoDoctor d, String source, Later later) {
+        DoctorCheck c = d.check(source);
+        if (d.suspectRaisedBy(c)) later.after(PianoDoctor.CONFIRM_MS, d::confirmSuspect);
+    }
+
+    /** One job on the doctor thread after {@code ms}, while this doctor still runs. Not a second tick loop. */
+    private void confirmLater(PianoDoctor d, long ms, Runnable job) {
         ScheduledExecutorService t = doctorThread;
         if (t == null) return;
         try {
             t.schedule(() -> {
-                try { if (doctor == d && config.bluetoothMidiEnabled() && link != null) d.confirmSuspect(); }
+                try { if (doctor == d && config.bluetoothMidiEnabled() && link != null) job.run(); }
                 catch (Throwable e) { Diag.log(TAG, "doctor confirm failed: " + e); }
-            }, PianoDoctor.CONFIRM_MS, TimeUnit.MILLISECONDS);
+            }, ms, TimeUnit.MILLISECONDS);
         } catch (RejectedExecutionException stopped) { }
     }
 

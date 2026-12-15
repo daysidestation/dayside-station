@@ -61,6 +61,11 @@ const LEASE_OWNER = Object.freeze({ link: 'backend-link', speaker: 'backend-spea
 const PERSON_BACKOFF_MS = 2 * 60_000;
 /** The tablet doctor's verdict for a piano that takes writes on USB and sends nothing back. */
 const PIANO_SILENT = 'piano-silent';
+/**
+ * The tablet doctor's verdict while a failure is unconfirmed: the piano has just come back and
+ * is still booting, or one probe failed and a second check will confirm it. Not a reading to act on.
+ */
+const DOCTOR_CHECKING = 'checking';
 /** A rung's own calls beyond its settle/off wait: radio-on settle, reconnects, request time. */
 const RUNG_OVERHEAD_MS = 20_000;
 
@@ -385,6 +390,11 @@ export class PianoBridgeSupervisorService {
       if (activity.doctorFixing) {
         // The tablet is repairing its own link; judge after it finishes.
         this.#logger.debug?.('piano.link.doctor-fixing', { deviceId: this.#deviceId });
+        return;
+      }
+      if (activity.verdict === DOCTOR_CHECKING) {
+        // The doctor has not judged the piano yet (booting, or one failed probe): judge after it does.
+        this.#logger.debug?.('piano.link.doctor-checking', { deviceId: this.#deviceId });
         return;
       }
       busy = !!activity.busy;
