@@ -95,4 +95,23 @@ describe("a child's page on the tablet", () => {
     expect(screen.getByText('You play White')).toBeTruthy();
     await waitFor(() => expect(activity).toHaveBeenCalledWith('command'));
   });
+
+  it('reads the games once per poll, not once per render, with the default fetch', async () => {
+    const { fetchImpl, calls } = server({ games: [offer], entitlement: granted() });
+    const saved = globalThis.fetch;
+    globalThis.fetch = fetchImpl;
+    try {
+      render(
+        <MemoryRouter initialEntries={['/tablet/kid/kid-a']}>
+          <Routes><Route path="/tablet/kid/:userId" element={<KidPage />} /></Routes>
+        </MemoryRouter>,
+      );
+      await screen.findByRole('button', { name: 'Join' });
+      await new Promise((r) => { setTimeout(r, 300); });
+      expect(calls.filter(([url]) => url === '/api/v1/piano-games/chess/live').length).toBeLessThanOrEqual(2);
+      expect(calls.filter(([url]) => url.startsWith('/api/v1/entitlements')).length).toBe(1);
+    } finally {
+      globalThis.fetch = saved;
+    }
+  });
 });

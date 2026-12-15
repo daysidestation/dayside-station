@@ -62,6 +62,12 @@ function SchoolToday({ userId }) {
   return <TodaySections sections={sections} title={tally} />;
 }
 
+/**
+ * One function for the page's life: every read below is keyed on it, and a
+ * fresh `fetch.bind` per render would re-run them all on every render.
+ */
+const defaultFetch = (...args) => globalThis.fetch(...args);
+
 /** The tablet's page window stays open while a live game is on (webview.closeIdleSec). */
 const keepWindowOpen = () => reportActivity('command');
 
@@ -74,7 +80,7 @@ const keepWindowOpen = () => reportActivity('command');
  * page. Back or two idle minutes close the page (the tablet's page window); a
  * game in progress holds it open.
  */
-export default function KidPage({ fetchImpl = globalThis.fetch?.bind(globalThis) }) {
+export default function KidPage({ fetchImpl = defaultFetch }) {
   const { userId } = useParams();
   const person = useRosterEntry(userId, fetchImpl);
   const name = person?.group_label || person?.name || '';
