@@ -531,6 +531,36 @@ export class YamlAgendaHousekeeping {
         log('rewrite', rel, Buffer.byteLength(text));
         return { rewritten: rel };
       },
+      /**
+       * Remove the key paths (`[['a', 'b'], …]`) that the file has, keeping every
+       * comment and the rest of its text (a YAML document edit, not a re-dump). A
+       * map left empty by a removal goes too. Archived first; null (nothing written)
+       * when the file has none of the paths. A malformed file throws, untouched.
+       */
+      removeYamlPaths: (rel, paths) => {
+        const full = resolve(rel);
+        const text = readTextFromPath(full);
+        parse(rel, text);
+        const document = YAML.parseDocument(text, { uniqueKeys: true });
+        if (document.errors.length) throw failure('invalid_document', 'Malformed YAML', { field: rel });
+        let removed = false;
+        for (const keys of paths) {
+          if (!Array.isArray(keys) || !keys.length || !document.hasIn(keys)) continue;
+          document.deleteIn(keys);
+          removed = true;
+          for (let depth = keys.length - 1; depth > 0; depth -= 1) {
+            const parent = document.getIn(keys.slice(0, depth), true);
+            if (!YAML.isMap(parent) || parent.items.length) break;
+            document.deleteIn(keys.slice(0, depth));
+          }
+        }
+        if (!removed) return null;
+        archiveAt(full, rel, rel, { rewrite: true });
+        writeFileAtomic(full, document.toString(), { preserveMode: true });
+        result.rewritten.push(rel);
+        log('rewrite', rel, Buffer.byteLength(text));
+        return { rewritten: rel };
+      },
       stepId,
     };
   }

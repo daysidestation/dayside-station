@@ -7,6 +7,7 @@ import retireSeriesMigration from './2026-12-14-retire-series-migration.mjs';
 import rosterRefsToParticipantRefs from './2026-12-15-roster-refs-to-participant-refs.mjs';
 import movePeopleOutOfDefinitions from './2026-12-15-move-people-out-of-game-rules.mjs';
 import anonymousSlotsToGuests from './2026-12-15-anonymous-slots-to-guests.mjs';
+import stripPresentationLists from './2026-12-15-strip-presentation-lists-from-game-rules.mjs';
 
 export const housekeepingSteps = Object.freeze([
   removeAcceptanceTestSeries,
@@ -17,4 +18,5 @@ export const housekeepingSteps = Object.freeze([
   rosterRefsToParticipantRefs,
   movePeopleOutOfDefinitions,
   anonymousSlotsToGuests,
+  stripPresentationLists,
 ]);

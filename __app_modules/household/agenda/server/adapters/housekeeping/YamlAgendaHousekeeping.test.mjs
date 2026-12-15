@@ -247,6 +247,43 @@ describe('YamlAgendaHousekeeping', () => {
     expect(readFileSync(path.join(root, '_archive/2030-01-06-definitions/gaming/games/game-a/rules.yml'), 'utf8')).toBe('rounds: 2\nnamed: [a]\n');
   });
 
+  it('removes key paths from a definition file and keeps its comments, archiving first', async () => {
+    const definition = path.join(home, 'gaming/games/game-a/rules.yml');
+    mkdirSync(path.dirname(definition), { recursive: true });
+    const original = '# header comment\nrounds: 2 # inline\nnamed:\n  # who\n  a: [x]\n  b: [y]\nkept:\n  c: 1\n';
+    writeFileSync(definition, original);
+    const outcomes = [];
+    const step = {
+      id: '2030-01-06-remove-paths', describe: 'test',
+      run: (ctx) => {
+        const files = ctx.householdFiles;
+        outcomes.push(files.removeYamlPaths('gaming/games/game-a/rules.yml', [['named', 'a'], ['named', 'b'], ['kept', 'missing']]));
+        outcomes.push(files.removeYamlPaths('gaming/games/game-a/rules.yml', [['named', 'a']]));
+        try { files.removeYamlPaths('gaming/rules.yml', [['x']]); } catch (error) { outcomes.push(error.code); }
+        return { outcome: 'done' };
+      },
+    };
+    const { ran } = await runner([step]).runPending({ householdId: 'h' });
+    expect(outcomes).toEqual([{ rewritten: 'gaming/games/game-a/rules.yml' }, null, 'path_refused']);
+    expect(ran[0]).toMatchObject({ rewritten: ['gaming/games/game-a/rules.yml'], archived: ['gaming/games/game-a/rules.yml'] });
+    const after = readFileSync(definition, 'utf8');
+    expect(after).toContain('# header comment');
+    expect(after).toContain('rounds: 2 # inline');
+    expect(after).not.toContain('named');
+    expect(after).toContain('kept:\n  c: 1');
+    expect(readFileSync(path.join(root, '_archive/2030-01-06-remove-paths/gaming/games/game-a/rules.yml'), 'utf8')).toBe(original);
+  });
+
+  it('refuses to remove paths from a malformed definition file and leaves it as it was', async () => {
+    const definition = path.join(home, 'gaming/games/game-a/rules.yml');
+    mkdirSync(path.dirname(definition), { recursive: true });
+    writeFileSync(definition, 'named: [a\n');
+    const step = { id: '2030-01-06-malformed', describe: 'test', run: (ctx) => { ctx.householdFiles.removeYamlPaths('gaming/games/game-a/rules.yml', [['named']]); return { outcome: 'done' }; } };
+    await runner([step]).runPending({ householdId: 'h' });
+    expect(readFileSync(definition, 'utf8')).toBe('named: [a\n');
+    expect(existsSync(path.join(root, '_archive/2030-01-06-malformed'))).toBe(false);
+  });
+
   it('gives no program access without a program store', async () => {
     let seen;
     const step = { id: '2030-01-06-programs', describe: 'test', run: (ctx) => { seen = ctx; return { outcome: 'noop' }; } };

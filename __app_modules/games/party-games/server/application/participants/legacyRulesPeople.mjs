@@ -5,8 +5,9 @@
  * `launch: {autostart, participants: [bare user ids]}` seated a fixed roster, and
  * `presentation: {image_participants, reader_participants}` gave some of them a
  * clue mode. Those choices now belong to whoever launches the game (an agenda
- * item's per-person settings). The fixed roster (`launch.*`) leaves the rules; the
- * presentation lists stay, because the game lobby still reads them. These helpers
+ * item's per-person settings, or the lobby's clue-mode picker). The fixed roster
+ * (`launch.*`) left the rules first; the presentation lists leave next, once the
+ * lobby picks clue modes itself (`legacyPresentationPaths`). These helpers
  * are pure: a data step asks them what a rules document names, what it looks like
  * without its fixed roster, whether an item
  * launches the game, and how to add the clue modes to a stored settings blob
@@ -77,6 +78,23 @@ export function legacyRulesPeople({ definitionId, rules }) {
   return { perParticipant, stripped };
 }
 
+/**
+ * The key paths of the clue-mode lists a rules document still carries
+ * (`[['presentation', 'image_participants'], …]`), so a data step can remove them.
+ * Every session now carries its own clue modes (a launch's per-person parameters,
+ * or the lobby's picker), and the ruleset reads a definition's lists only to replay
+ * a game journaled before that, from its pinned definition. A malformed
+ * `presentation` throws `invalid_document`, so the caller changes nothing.
+ */
+export function legacyPresentationPaths({ definitionId, document }) {
+  if (typeof definitionId !== 'string' || !definitionId) throw invalid('definitionId');
+  if (!isRecord(document)) throw invalid('rules', 'Rules must be an object');
+  const { presentation } = document;
+  if (presentation === undefined) return [];
+  if (!isRecord(presentation)) throw invalid('presentation');
+  return Object.keys(MODE_LISTS).filter((key) => Object.hasOwn(presentation, key)).map((key) => ['presentation', key]);
+}
+
 /** Whether an authored item launches Party Games definition `definitionId`. */
 export function launchesDefinition(item, definitionId) {
   if (!isRecord(item) || typeof definitionId !== 'string' || !definitionId) return false;
@@ -121,6 +139,7 @@ export function mergeLegacyParameters(settings, perParticipantByKey) {
 export function createLegacyPeopleItemTypes() {
   return Object.freeze({
     legacyDefinitionPeople: ({ definitionId, document }) => legacyRulesPeople({ definitionId, rules: document }),
+    legacyPresentationPaths: ({ definitionId, document }) => legacyPresentationPaths({ definitionId, document }),
     launchesDefinition: (item, definitionId) => launchesDefinition(item, definitionId),
     mergeLegacyParameters: ({ itemType, parameters, perParticipant }) => (
       itemType?.id === CONSUMER_ID ? mergeLegacyParameters(parameters, perParticipant) : structuredClone(parameters)
