@@ -118,15 +118,17 @@ interface MediaApi {
     default JSONObject carryOn(int limit) throws Exception { throw new Refused("carry-on", 404); }
     /**
      * GET /api/v1/library?surface=phone: the Library page as shelves ({groups:[{title, shelves:[{key, title, word,
-     * kind, art, covers, count}]}], lists:[{id, title, icon}]}). A home older than the route answers 404 (Refused):
-     * the phone draws the old library rows.
+     * kind, art, covers, count}]}]}). A home older than the route answers 404 (Refused): the phone draws the old
+     * library rows.
      */
     default JSONObject librarySurface(String surface) throws Exception { throw new Refused("library", 404); }
     /**
      * GET /api/v1/library/shelf/&lt;key&gt;?page=&amp;take= (page from 1; skip=&amp;take= when the skip is not a whole
-     * page): a shelf's contents across its sources, in the list route's item format.
+     * page): a shelf's contents across its sources, in the list route's item format. A shelf in panels (a Plex
+     * library: Collections, Movies, Genres, Decades) also answers {@code panels:[{key, title, count}]}, and
+     * {@code &amp;panel=<key>} pages that panel ({@code panel} null: home's first).
      */
-    default JSONObject libraryShelf(String key, int take, int skip) throws Exception { throw new Refused("shelf", 404); }
+    default JSONObject libraryShelf(String key, String panel, int take, int skip) throws Exception { throw new Refused("shelf", 404); }
     /**
      * POST /api/v1/media-source/check {contentId}: asks home whether a media file is readable and, if
      * not, to repair it (ops:docs media-source-healing). {state: readable|unreadable|missing|unknown, steps}.

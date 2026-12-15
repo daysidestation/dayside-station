@@ -658,7 +658,11 @@ On the system:
   as a pill and take no room, so nothing over the first row is reserved for them. A long
   level's A–Z index is a 24 dp rail of letters on the list's right edge (caption size, ink;
   muted where no row leads), with a 64 dp accent bubble of the letter under the finger while
-  it drags; no horizontal strip of letters over the list. A page of numbered parts (an album's tracks, a book's parts) stays one
+  it drags; no horizontal strip of letters over the list. A shelf in panels (a Plex library's
+  Collections, Movies, Genres, Decades) has a 48 dp row of tabs under the bar, fixed over the
+  list: each tab its title and count in label type, the shown one in ink over a 3 dp accent
+  line, the others muted, a hairline under the row; a tap or a sideways swipe on the list
+  slides to the next panel. A page of numbered parts (an album's tracks, a book's parts) stays one
   column of 48 dp one-line items. Recent searches are `ListItem`s with the search icon. No
   `Shelf`: Browse is lookup, and a sideways row would hide results. The header, the play
   paths and the neighbours' prefetch are unchanged.

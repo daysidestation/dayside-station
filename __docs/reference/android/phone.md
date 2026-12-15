@@ -3870,6 +3870,21 @@ One screen, `BrowseActivity` (not exported), in three modes:
   once (the old Hymn number field). Clearing the field puts the level back as it was (a fresh
   answer from home that came meanwhile included). The rail hides while a search is shown.
   Logged as `browse.level_search {way: loaded|whole|prefix, found}`.
+- **A shelf in panels** (owner, 2026-12-15; `ShelfPanels`): home's shelf route answers a Plex
+  library's shelf with `panels: [{key, title, count}]` (Collections 188, Movies 3652, Genres 35,
+  Decades 14) and pages one with `&panel=<key>` (none: home's first). The payload makes each
+  panel its own level, `c:shelf:<key>/<panel>` (`LibraryShelves.panels`, `panelOf`), and every
+  browse of the shelf or a panel carries the tabs as `panels: [{id, key, title, count}]`. The
+  phone draws them as a row of tabs under the bar, fixed over the list ("Collections 188", the
+  shown one in ink over a 3 dp accent line). A tap on a tab or a sideways swipe on the list shows
+  the next panel (the list slides out and the panel's slides in; past either end a swipe is
+  nothing). Each panel is its own paged level in the level's grid shape: collections and movies
+  as posters or covers, genres and decades as two columns of text ("Comedy", "412 movies"). A
+  collection, genre or decade opens as a Movies (or Shows) level of its own; its id
+  (`plex:library/sections/6/all?genre=4493`) reaches the list route percent-encoded
+  (`…/all%3Fgenre%3D4493/expand`). The shelf opens on the panel last shown; the last tabs draw at
+  once so the list does not move when the answer comes. A shelf with no panels has no tab row.
+  Logged as `browse.panel {panel, how: tap|swipe}`.
 
 **Media kinds.** Every page, row, menu, search group and Now playing control is chosen
 by the item's kind (`MediaKind`). The kind comes from home: each audio library's kind is

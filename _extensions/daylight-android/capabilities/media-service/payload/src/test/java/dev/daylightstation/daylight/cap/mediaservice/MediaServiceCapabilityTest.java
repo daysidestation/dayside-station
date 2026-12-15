@@ -1275,6 +1275,33 @@ public class MediaServiceCapabilityTest {
         assertEquals(400, cap.call(new JSONObject().put("op", "shelf").put("key", "")).status);
     }
 
+    /**
+     * A Plex shelf in panels: the browse reply carries the tabs, a panel is its own level by the shelf route's panel,
+     * and a genre on a Movies level is a level of films (its kind is the level's), not dropped as not a film.
+     */
+    @Test public void aShelfsPanelsRideWithItsLevelAndAGenreOpensAsFilms() throws Exception {
+        String panels = "\"panels\":[{\"key\":\"movies\",\"title\":\"Movies\",\"count\":2},{\"key\":\"genres\",\"title\":\"Genres\",\"count\":1}]";
+        api.responses.put("libraryShelf movies 50 0", "{" + panels + ",\"total\":1,\"items\":[{\"id\":\"plex:101\",\"title\":\"Sample Film\","
+                + "\"itemType\":\"leaf\",\"type\":\"movie\",\"play\":{\"contentId\":\"plex:101\"}}]}");
+        api.responses.put("libraryShelf movies/genres 50 0", "{" + panels + ",\"total\":1,\"items\":[{\"id\":\"plex:library/sections/6/all?genre=4493\","
+                + "\"title\":\"Comedy\",\"itemType\":\"container\",\"childCount\":412}]}");
+        JSONObject shelf = cap.call(new JSONObject().put("op", "browse").put("parent", "c:shelf:movies").put("kind", "library-movies")).body;
+        assertEquals(2, shelf.getJSONArray("panels").length());
+        assertEquals("c:shelf:movies/genres", shelf.getJSONArray("panels").getJSONObject(1).getString("id"));
+        JSONObject genres = cap.call(new JSONObject().put("op", "browse").put("parent", "c:shelf:movies/genres").put("kind", "library-movies")).body;
+        assertTrue(api.calls.contains("libraryShelf movies/genres 50 0"));
+        assertEquals(2, genres.getJSONArray("panels").length());
+        JSONObject comedy = genres.getJSONArray("items").getJSONObject(0);
+        assertEquals("c:plex:library/sections/6/all?genre=4493", comedy.getString("id"));
+        assertEquals("library-movies", comedy.getString("kind"));
+        assertTrue(comedy.getBoolean("browsable"));
+        assertEquals(412, comedy.getInt("trackCount"));
+        assertEquals("412 movies", comedy.getString("subtitle"));
+        // A shelf with no panels says none.
+        api.responses.put("libraryShelf songs 50 0", "{\"items\":[{\"id\":\"plex:10\",\"title\":\"An Album\",\"itemType\":\"container\"}]}");
+        assertFalse(cap.call(new JSONObject().put("op", "browse").put("parent", "c:shelf:songs")).body.has("panels"));
+    }
+
     @Test public void aVideoLevelIsAskedAsVideoAndTheAudioLevelOfTheSameIdStaysAudio() throws Exception {
         api.responses.put("list plex:library/sections/3/all 50 0", "{\"total\":1,\"items\":[{\"id\":\"plex:101\",\"title\":\"Sample Film\","
                 + "\"itemType\":\"leaf\",\"type\":\"movie\",\"year\":2011,\"duration\":6120,\"play\":{\"contentId\":\"plex:101\"}}]}");

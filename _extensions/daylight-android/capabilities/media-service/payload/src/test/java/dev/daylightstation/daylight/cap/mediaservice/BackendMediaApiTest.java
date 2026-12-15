@@ -49,6 +49,20 @@ public class BackendMediaApiTest {
         assertEquals("https://kiosk.example/api/v1/list/plex/696308/expand?take=50&skip=100", gets.get(0));
     }
 
+    /** A genre's level is a Plex path with a query in its last segment: it reaches the list route percent-encoded, not as the route's own query. */
+    @Test public void aGenresIdIsEncodedIntoThePath() throws Exception {
+        api.list("plex:library/sections/6/all?genre=4493", 50, 0);
+        assertEquals("https://kiosk.example/api/v1/list/plex/library/sections/6/all%3Fgenre%3D4493/expand?take=50&skip=0", gets.get(0));
+    }
+
+    /** One panel of a shelf is asked by the shelf route's panel; the shelf itself is home's first panel. */
+    @Test public void aShelfPanelIsAskedByName() throws Exception {
+        api.libraryShelf("movies", "genres", 50, 0);
+        api.libraryShelf("movies", null, 50, 50);
+        assertEquals("https://kiosk.example/api/v1/library/shelf/movies?page=1&take=50&panel=genres", gets.get(0));
+        assertEquals("https://kiosk.example/api/v1/library/shelf/movies?page=2&take=50", gets.get(1));
+    }
+
     @Test public void thePlayRequestDisablesResumeOnlyWhenAsked() throws Exception {
         api.play("plex:99", true);
         api.play("plex:99", false);

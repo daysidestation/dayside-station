@@ -130,7 +130,12 @@ final class BrowseTree {
             String id = Json.str(item, "id");
             String title = Json.first(Json.str(item, "title"), Json.str(item, "label"));
             String kind = VideoRows.kindOf(item);
-            if (!ContentId.valid(id) || title.isEmpty() || kind == null || listsItself(id, parentContentId)) continue;
+            if (!ContentId.valid(id) || title.isEmpty() || listsItself(id, parentContentId)) continue;
+            if (kind == null) {
+                // A library's collection, genre or decade (a shelf's panels): a level of the same films or shows.
+                if (groups(item, levelKind)) out.add(group(item, id, title, levelKind, backend));
+                continue;
+            }
             boolean container = "show".equals(kind) || "season".equals(kind);
             String line = VideoRows.line(kind, item);
             String art = art(backend, Json.str(item, "thumbnail"));
@@ -187,6 +192,31 @@ final class BrowseTree {
         }
         int total = response != null && response.opt("total") instanceof Number ? response.optInt("total", -1) : -1;
         return new Level(out, received, total);
+    }
+
+    /** Whether a video level's row is a group of its films or shows (a collection, a genre, a decade): a container that is not a show or a season, on a library level. */
+    private static boolean groups(JSONObject item, String levelKind) {
+        return ("library-movies".equals(levelKind) || "library-shows".equals(levelKind)) && "container".equals(Json.str(item, "itemType"));
+    }
+
+    /**
+     * A collection's, genre's or decade's row on a Movies or Shows level: it opens as a level of that kind (its kind is
+     * the level's), with its own art when it has some and its count as its line ("412 movies", "1 show").
+     */
+    private static MediaNode group(JSONObject item, String id, String title, String levelKind, Backend backend) {
+        int count = item.optInt("childCount", item.optInt("leafCount", 0));
+        String word = "library-shows".equals(levelKind) ? (count == 1 ? " show" : " shows") : (count == 1 ? " movie" : " movies");
+        MediaNode n = new MediaNode(MediaId.container(id), title, count > 0 ? count + word : "", art(backend, Json.str(item, "thumbnail")), true, false);
+        try {
+            JSONObject f = new JSONObject().put("kind", levelKind);
+            if (count > 0) f.put("trackCount", count);
+            if (n.artUrl != null) f.put("ownArt", true);
+            JSONObject pic = item.optJSONObject("art");
+            String shape = pic == null ? "" : Json.str(pic, "shape");
+            if (!shape.isEmpty()) f.put("artShape", shape);
+            n.facts = f;
+        } catch (JSONException impossible) { }
+        return n;
     }
 
     /** The content-id prefix of home's text library (readalong P12): {@code text:scripture/bom}, {@code text:hymn}. */

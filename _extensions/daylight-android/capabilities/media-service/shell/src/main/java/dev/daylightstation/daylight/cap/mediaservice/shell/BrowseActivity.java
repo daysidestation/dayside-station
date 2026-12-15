@@ -292,6 +292,7 @@ public final class BrowseActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         if (field != null) out.putString("typed", field.getText().toString());
+        if (shelfRoot != null && parent != null) out.putString("panel", parent);
     }
 
     @Override protected void onCreate(Bundle saved) {
@@ -301,6 +302,12 @@ public final class BrowseActivity extends Activity {
         Intent in = getIntent();
         mode = in.getStringExtra("mode");
         parent = in.getStringExtra("parent");
+        // A shelf in panels opens on the panel last shown (ShelfPanels); the page restores the one it showed.
+        shelfRoot = ShelfPanels.root(parent);
+        if (shelfRoot != null) {
+            String shown = saved == null ? null : saved.getString("panel");
+            parent = ShelfPanels.opening(parent, shown != null ? shown : prefs().getString(ShelfPanels.rememberKey(shelfRoot), null));
+        }
         kind = MediaKind.normal(nz(in.getStringExtra("kind")));
         title = nz(in.getStringExtra("title"));
         subtitle = nz(in.getStringExtra("subtitle"));
@@ -403,6 +410,20 @@ public final class BrowseActivity extends Activity {
         panelFoot.setOrientation(LinearLayout.VERTICAL);
         panelFoot.setVisibility(View.GONE);
         page.addView(panelFoot, new LinearLayout.LayoutParams(-1, -2));
+        // A shelf's panels (Collections 188 · Movies 3652 · Genres 35 · Decades 14): tabs under the bar, fixed over the list.
+        panelTabs = new android.widget.HorizontalScrollView(this);
+        panelTabs.setHorizontalScrollBarEnabled(false);
+        panelTabs.setFillViewport(true);
+        panelStrip = new LinearLayout(this);
+        panelStrip.setOrientation(LinearLayout.HORIZONTAL);
+        panelStrip.setPaddingRelative(dp(Space.S), 0, dp(Space.S), 0);
+        panelTabs.addView(panelStrip, new android.widget.FrameLayout.LayoutParams(-2, dp(48)));
+        panelTabs.setVisibility(View.GONE);
+        page.addView(panelTabs, new LinearLayout.LayoutParams(-1, dp(48)));
+        panelRule = new View(this);
+        panelRule.setBackgroundColor(t.outline);
+        panelRule.setVisibility(View.GONE);
+        page.addView(panelRule, new LinearLayout.LayoutParams(-1, Math.max(1, dp(1) / 2)));
         // The list and what floats over it: a browse level's status words (they take no room, so the rows
         // never move when words come or go).
         android.widget.FrameLayout listFrame = new android.widget.FrameLayout(this);
@@ -435,9 +456,16 @@ public final class BrowseActivity extends Activity {
         dev.daylightstation.daylight.shellkit.NavClearance.apply(page, page.getPaddingBottom());
         swipe = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
             @Override public boolean onFling(MotionEvent a, MotionEvent b, float vx, float vy) {
-                if (a == null || b == null || !neighbours.pages()) return false;
+                if (a == null || b == null || (!neighbours.pages() && !panelsShown())) return false;
                 float dx = b.getX() - a.getX(), dy = b.getY() - a.getY();
                 if (Math.abs(dx) < dp(64) || Math.abs(dx) < Math.abs(dy) * 1.6f) return false;
+                if (panelsShown()) {
+                    // A shelf's panels: the next or the previous tab; past either end the swipe is nothing.
+                    int to = ShelfPanels.step(panels, ShelfPanels.indexOf(panels, parent), dx < 0 ? 1 : -1);
+                    if (to < 0) return false;
+                    showPanel(to, dx < 0 ? 1 : -1, "swipe");
+                    return true;
+                }
                 page(dx < 0 ? 1 : -1);
                 return true;
             }
@@ -685,7 +713,7 @@ public final class BrowseActivity extends Activity {
         if (e.getActionMasked() == MotionEvent.ACTION_DOWN && focusLayout != null) stopFocus("touched");
         // A drag that starts on a list row is the row's (RowSwipe); the header and anywhere else page to the neighbours.
         if (e.getActionMasked() == MotionEvent.ACTION_DOWN) rowGesture = RowSwipe.owner(onRow(e), neighbours.pages()) == RowSwipe.Owner.ROW;
-        if (!rowGesture && detail() && neighbours.pages() && swipe != null && swipe.onTouchEvent(e)) {
+        if (!rowGesture && ((detail() && neighbours.pages()) || panelsShown()) && swipe != null && swipe.onTouchEvent(e)) {
             MotionEvent cancel = MotionEvent.obtain(e);
             cancel.setAction(MotionEvent.ACTION_CANCEL);
             super.dispatchTouchEvent(cancel);
@@ -828,6 +856,7 @@ public final class BrowseActivity extends Activity {
         wholeLevel = null;
         searchGen++;
         rail.setVisibility(View.GONE);
+        drawPanels(shelfRoot == null ? null : keptTabs());
         rows.clear();
         rowViews.clear();
         about = null;
@@ -1678,6 +1707,12 @@ public final class BrowseActivity extends Activity {
             JSONArray legacy = answer.optJSONArray("items");
             UiTelemetry.event("Browse", "browse.library", new JSONObject(java.util.Map.of(
                     "source", "legacy", "groups", 0, "shelves", legacy == null ? 0 : legacy.length())));
+        }
+        if (answer != null && answer.optBoolean("ok", false) && shelfRoot != null) {
+            JSONArray tabs = answer.optJSONArray("panels");
+            drawPanels(tabs);
+            if (tabs != null) prefs().edit().putString(ShelfPanels.tabsKey(shelfRoot), tabs.toString()).apply();
+            else prefs().edit().remove(ShelfPanels.tabsKey(shelfRoot)).apply();
         }
         if (answer == null || !answer.optBoolean("ok", false)) {
             // Why home did not answer, in its own words (offline, not answering, not found,
@@ -5198,6 +5233,108 @@ public final class BrowseActivity extends Activity {
         UiTelemetry.tag(cell, "browse.chapter");
         cell.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(ChapterGrid.CELL_DP)));
         return cell;
+    }
+
+    // ── a shelf's panels (ShelfPanels, owner 2026-12-15) ─────────────────────
+
+    /** The shelf this level is or is a panel of ("c:shelf:movies"), or null. */
+    private String shelfRoot;
+    /** The shelf's tabs as drawn (null: none). */
+    private JSONArray panels;
+    private android.widget.HorizontalScrollView panelTabs;
+    private LinearLayout panelStrip;
+    private View panelRule;
+    private String panelsDrawn = "";
+
+    private boolean panelsShown() { return panels != null && "level".equals(mode) && !detail(); }
+
+    /** The shelf's tabs home gave last time, drawn with the page so the list never moves when the answer comes. */
+    private JSONArray keptTabs() {
+        try {
+            String kept = prefs().getString(ShelfPanels.tabsKey(shelfRoot), "");
+            return kept.isEmpty() ? null : new JSONArray(kept);
+        } catch (org.json.JSONException unreadable) {
+            return null;
+        }
+    }
+
+    /** The tab row: each panel's title and count, the shown one in ink over an accent line; none when home gives none. */
+    private void drawPanels(JSONArray tabs) {
+        int at = ShelfPanels.indexOf(tabs, parent);
+        if (tabs == null || tabs.length() < 2 || at < 0) {
+            panels = null;
+            panelsDrawn = "";
+            panelStrip.removeAllViews();
+            panelTabs.setVisibility(View.GONE);
+            panelRule.setVisibility(View.GONE);
+            return;
+        }
+        panels = tabs;
+        String drawn = tabs.toString() + "|" + at;
+        if (drawn.equals(panelsDrawn)) return;
+        panelsDrawn = drawn;
+        panelStrip.removeAllViews();
+        for (int i = 0; i < tabs.length(); i++) {
+            JSONObject p = tabs.optJSONObject(i);
+            if (p == null) continue;
+            final int index = i;
+            boolean on = i == at;
+            LinearLayout tab = new LinearLayout(this);
+            tab.setOrientation(LinearLayout.VERTICAL);
+            tab.setGravity(Gravity.CENTER_HORIZONTAL);
+            tab.setBackground(t.pressable(null));
+            TextView name = t.text(this, ShelfPanels.label(p), Type.LABEL, on ? t.ink : t.inkMuted, on);
+            name.setSingleLine(true);
+            name.setGravity(Gravity.CENTER);
+            name.setPadding(dp(12), 0, dp(12), 0);
+            tab.addView(name, new LinearLayout.LayoutParams(-2, 0, 1));
+            View line = new View(this);
+            line.setBackground(DaylightTheme.round(on ? t.primary : android.graphics.Color.TRANSPARENT, dp(2)));
+            LinearLayout.LayoutParams lineLp = new LinearLayout.LayoutParams(-1, dp(3));
+            lineLp.setMarginStart(dp(8));
+            lineLp.setMarginEnd(dp(8));
+            tab.addView(line, lineLp);
+            tab.setContentDescription(ShelfPanels.label(p) + (on ? ", selected" : ""));
+            tab.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+                @Override public void onInitializeAccessibilityNodeInfo(View host, android.view.accessibility.AccessibilityNodeInfo info) {
+                    super.onInitializeAccessibilityNodeInfo(host, info);
+                    info.setSelected(index == ShelfPanels.indexOf(panels, parent));
+                    info.setClassName("android.widget.TabWidget");
+                }
+            });
+            tab.setOnClickListener(v -> {
+                int now = ShelfPanels.indexOf(panels, parent);
+                if (index != now) showPanel(index, index > now ? 1 : -1, "tap");
+            });
+            UiTelemetry.tag(tab, "browse.panel_tab");
+            panelStrip.addView(tab, new LinearLayout.LayoutParams(-2, -1));
+        }
+        panelTabs.setVisibility(View.VISIBLE);
+        panelRule.setVisibility(View.VISIBLE);
+        final View shown = panelStrip.getChildAt(at);
+        if (shown != null) panelTabs.post(() -> panelTabs.smoothScrollTo(Math.max(0, shown.getLeft() - dp(24)), 0));
+    }
+
+    /** Shows the shelf's panel {@code index}: the list slides out the way of the swipe and the panel's level slides in. */
+    private void showPanel(int index, int direction, String how) {
+        JSONObject p = panels == null ? null : panels.optJSONObject(index);
+        if (p == null) return;
+        final String to = p.optString("id");
+        try { UiTelemetry.event("Browse", "browse.panel", new JSONObject().put("panel", p.optString("key")).put("how", how)); }
+        catch (org.json.JSONException ignored) { }
+        prefs().edit().putString(ShelfPanels.rememberKey(shelfRoot), to).apply();
+        float w = scroller.getWidth();
+        column.animate().cancel();
+        column.animate().translationX(direction > 0 ? -w : w).alpha(0f).setDuration(120).withEndAction(() -> {
+            parent = to;
+            ++generation;
+            buildPage();
+            startLevel();
+            scroller.scrollTo(0, 0);
+            column.setTranslationX(direction > 0 ? w : -w);
+            column.animate().translationX(0).alpha(1f).setDuration(160).start();
+            scroller.announceForAccessibility(ShelfPanels.label(p));
+        }).start();
     }
 
     // ── searching one level (LevelSearch, owner 2026-12-15) ─────────────────

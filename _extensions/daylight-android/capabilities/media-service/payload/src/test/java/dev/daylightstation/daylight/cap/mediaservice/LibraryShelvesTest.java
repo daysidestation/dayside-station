@@ -54,8 +54,27 @@ public class LibraryShelvesTest {
         assertEquals("films", LibraryShelves.keyOf("shelf:films"));
         assertNull(LibraryShelves.keyOf("plex:5"));
         assertNull(LibraryShelves.keyOf("shelf:"));
+        assertEquals("a panel's id is its shelf's", "movies", LibraryShelves.keyOf("shelf:movies/genres"));
+        assertEquals("genres", LibraryShelves.panelOf("shelf:movies/genres"));
+        assertNull("the shelf itself is home's first panel", LibraryShelves.panelOf("shelf:movies"));
+        assertNull(LibraryShelves.panelOf("plex:5"));
         assertEquals("page=1&take=50", LibraryShelves.pageQuery(50, 0));
         assertEquals("page=3&take=50", LibraryShelves.pageQuery(50, 100));
         assertEquals("skip=25&take=50", LibraryShelves.pageQuery(50, 25));
+    }
+
+    /** A Plex shelf's panels become the phone's tabs: one level each, in home's order; one panel alone is no tabs. */
+    @Test public void aShelfsPanelsAreItsTabs() throws Exception {
+        JSONObject answer = new JSONObject("{\"panels\":[{\"key\":\"collections\",\"title\":\"Collections\",\"count\":188},"
+                + "{\"key\":\"movies\",\"title\":\"Movies\",\"count\":3652},{\"key\":\"genres\",\"title\":\"Genres\",\"count\":35},"
+                + "{\"key\":\"bad/key\",\"title\":\"Bad\"},{\"key\":\"decades\",\"title\":\"Decades\"}],\"items\":[]}");
+        org.json.JSONArray tabs = LibraryShelves.panels(answer, "movies");
+        assertEquals(4, tabs.length());
+        assertEquals("c:shelf:movies/collections", tabs.getJSONObject(0).getString("id"));
+        assertEquals(188, tabs.getJSONObject(0).getInt("count"));
+        assertEquals("Genres", tabs.getJSONObject(2).getString("title"));
+        assertFalse("no count, none said", tabs.getJSONObject(3).has("count"));
+        assertNull(LibraryShelves.panels(new JSONObject("{\"panels\":[{\"key\":\"a\",\"title\":\"A\"}]}"), "movies"));
+        assertNull(LibraryShelves.panels(new JSONObject("{\"items\":[]}"), "movies"));
     }
 }

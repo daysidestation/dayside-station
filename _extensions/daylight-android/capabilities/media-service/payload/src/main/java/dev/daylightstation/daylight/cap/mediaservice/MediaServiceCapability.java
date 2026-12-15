@@ -1280,6 +1280,10 @@ public final class MediaServiceCapability implements Capability {
         JSONObject reply = Replies.ok().put("parent", parent).put("items", items);
         // A text level's whole, for a page that shows a part of it (the book header, Resume).
         if (textSummary != null) reply.put("level", textSummary);
+        // A shelf in panels (Collections, Movies, Genres, Decades): the phone's tabs over it.
+        String shelf = id.kind == MediaId.Kind.CONTAINER ? LibraryShelves.keyOf(id.contentId) : null;
+        JSONArray panels = shelf == null ? null : shelfPanels.get(shelf);
+        if (panels != null) reply.put("panels", panels);
         return new Outcome(200, reply);
     }
 
@@ -1372,11 +1376,22 @@ public final class MediaServiceCapability implements Capability {
         return new Outcome(200, Replies.ok().put("skip", skip).put("total", total));
     }
 
-    /** A container's page from home: a Library shelf ("shelf:<key>") by the shelf route, any other by the list route. */
+    /**
+     * A container's page from home: a Library shelf ("shelf:<key>", or one panel of it, "shelf:<key>/<panel>") by the
+     * shelf route, any other by the list route. A shelf's panels are noted for the browse reply (shelfPanels).
+     */
     private JSONObject listOrShelf(String contentId, int take, int skip) throws Exception {
         String shelf = LibraryShelves.keyOf(contentId);
-        return shelf != null ? api.libraryShelf(shelf, take, skip) : api.list(contentId, take, skip);
+        if (shelf == null) return api.list(contentId, take, skip);
+        JSONObject answer = api.libraryShelf(shelf, LibraryShelves.panelOf(contentId), take, skip);
+        JSONArray panels = LibraryShelves.panels(answer, shelf);
+        if (panels != null) shelfPanels.put(shelf, panels);
+        else shelfPanels.remove(shelf);
+        return answer;
     }
+
+    /** Each shelf's panels as home last listed them, by shelf key: a browse of the shelf or any of its panels carries them. */
+    private final java.util.Map<String, JSONArray> shelfPanels = new java.util.concurrent.ConcurrentHashMap<>();
 
     /** A long part (20 min or more) makes a collection a book: "parts", resumed, finished. */
     static final long BOOK_PART_MS = 20 * 60_000L;

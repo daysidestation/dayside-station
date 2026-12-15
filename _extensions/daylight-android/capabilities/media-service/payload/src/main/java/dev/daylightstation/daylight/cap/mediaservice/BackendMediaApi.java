@@ -245,8 +245,9 @@ final class BackendMediaApi implements MediaApi {
         return get("library", "/api/v1/library?surface=" + ContentPath.encode(surface == null || surface.isEmpty() ? "phone" : surface));
     }
 
-    @Override public JSONObject libraryShelf(String key, int take, int skip) throws Exception {
-        return get("shelf", "/api/v1/library/shelf/" + ContentPath.encode(key) + "?" + LibraryShelves.pageQuery(take, skip));
+    @Override public JSONObject libraryShelf(String key, String panel, int take, int skip) throws Exception {
+        return get("shelf", "/api/v1/library/shelf/" + ContentPath.encode(key) + "?" + LibraryShelves.pageQuery(take, skip)
+                + (panel == null || panel.isEmpty() ? "" : "&panel=" + ContentPath.encode(panel)));
     }
 
     @Override public JSONObject carryOn(int limit) throws Exception {

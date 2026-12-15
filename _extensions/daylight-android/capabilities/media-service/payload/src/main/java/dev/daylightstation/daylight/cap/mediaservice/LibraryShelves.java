@@ -23,9 +23,42 @@ final class LibraryShelves {
     /** "shelf:films" for the key "films". */
     static String contentId(String key) { return SHELF + key; }
 
-    /** The shelf key of a "shelf:" content id, or null for any other id. */
+    /** The shelf key of a "shelf:" content id ("shelf:movies/genres" is "movies"), or null for any other id. */
     static String keyOf(String contentId) {
-        return contentId != null && contentId.startsWith(SHELF) && contentId.length() > SHELF.length() ? contentId.substring(SHELF.length()) : null;
+        if (contentId == null || !contentId.startsWith(SHELF) || contentId.length() == SHELF.length()) return null;
+        String rest = contentId.substring(SHELF.length());
+        int slash = rest.indexOf('/');
+        return slash < 0 ? rest : slash == 0 ? null : rest.substring(0, slash);
+    }
+
+    /** The panel of a shelf's content id ("shelf:movies/genres" is "genres"), or null for the shelf itself (home's first panel). */
+    static String panelOf(String contentId) {
+        if (keyOf(contentId) == null) return null;
+        String rest = contentId.substring(SHELF.length());
+        int slash = rest.indexOf('/');
+        return slash < 0 || slash == rest.length() - 1 ? null : rest.substring(slash + 1);
+    }
+
+    /** "shelf:movies/genres": one panel of a shelf, browsed as its own level. */
+    static String panelId(String key, String panel) { return SHELF + key + "/" + panel; }
+
+    /**
+     * A shelf answer's panels (a Plex library: Collections 188, Movies 3652, Genres 35, Decades 14) as the phone's tabs:
+     * {@code [{id: "c:shelf:<key>/<panel>", key, title, count}]}, in home's order; null when home sends fewer than two.
+     */
+    static JSONArray panels(JSONObject answer, String key) throws JSONException {
+        JSONArray in = answer == null ? null : answer.optJSONArray("panels");
+        JSONArray out = new JSONArray();
+        for (int i = 0; in != null && i < in.length(); i++) {
+            JSONObject p = in.optJSONObject(i);
+            if (p == null) continue;
+            String k = Json.str(p, "key"), title = Json.str(p, "title");
+            if (k.isEmpty() || title.isEmpty() || k.contains("/") || !ContentId.valid(panelId(key, k))) continue;
+            JSONObject tab = new JSONObject().put("id", MediaId.container(panelId(key, k))).put("key", k).put("title", title);
+            if (p.opt("count") instanceof Number) tab.put("count", p.optInt("count"));
+            out.put(tab);
+        }
+        return out.length() < 2 ? null : out;
     }
 
     /** The shelf route's query: "page=2&take=50" on a whole page, else "skip=..&take=.." (home reads both). */
