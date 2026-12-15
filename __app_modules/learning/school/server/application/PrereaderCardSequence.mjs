@@ -14,9 +14,13 @@
  *      living-room reader, a piano lesson) is named, with where (`elsewhere`)
  *      — no paper, nothing launched;
  *   3. otherwise work already under way is pointed at again (`waiting`): a
- *      sheet he holds but has not scanned back (no reprint: a fresh copy of
- *      the page he is coloring is waste), or gratitude mid-break / awaiting
- *      its verdict (reopening it shows the same screen);
+ *      sheet he holds but has not scanned back, printed today and inside the
+ *      launcher's reprint cooldown (no reprint: a fresh copy of the page he
+ *      is coloring is waste), or gratitude mid-break / awaiting its verdict
+ *      (reopening it shows the same screen). A held sheet from an earlier
+ *      study day, or past the cooldown, is NOT waited on: it is desk work in
+ *      step 1 again (`sheet`, `reprint: true`), and the launcher reprints it.
+ *      Waiting on it forever blocked a child for two days (2026-12-10);
  *   4. otherwise the day is done (`done`).
  *
  * "OWED TODAY" IS THE AGENDA'S ANSWER: `programAskedOn` (the entry's schedule,
@@ -89,7 +93,7 @@ export class PrereaderCardSequence {
    * read at all (the caller falls back to the ordinary card).
    *
    * @returns {Promise<null | Array<
-   *   {kind: 'sheet', programId: string, corpusId: string, label: string}
+   *   {kind: 'sheet', programId: string, corpusId: string, label: string, reprint?: true}
    *   | {kind: 'screen', programId: string, corpusId: string|null, label: string}
    *   | {kind: 'elsewhere', programId: string, label: string, locationHint: string|null}
    *   | {kind: 'waiting', programId: string, corpusId: string|null, label: string, reason: 'sheet-in-hand'|'under-way'}
@@ -116,10 +120,14 @@ export class PrereaderCardSequence {
         if (!status || status.error || status.enrolled === false || status.doneToday) continue;
         const label = entry.title ?? launcher.label ?? programId;
         if (programId === PRINTED_ACTIVITY_PROGRAM_ID && corpusId) {
-          const held = typeof launcher.hasOpenSheet === 'function'
-            && await launcher.hasOpenSheet({ userId: learnerId, corpusId });
-          if (held) waiting.push({ kind: 'waiting', programId, corpusId, label, reason: 'sheet-in-hand' });
-          else desk.push({ kind: 'sheet', programId, corpusId, label });
+          const held = typeof launcher.heldSheet === 'function'
+            ? await launcher.heldSheet({ userId: learnerId, corpusId })
+            : null;
+          // A sheet held past the launcher's reprint cooldown, or since an
+          // earlier study day, is desk work again: the tap reprints it.
+          if (!held) desk.push({ kind: 'sheet', programId, corpusId, label });
+          else if (held.reprintDue) desk.push({ kind: 'sheet', programId, corpusId, label, reprint: true });
+          else waiting.push({ kind: 'waiting', programId, corpusId, label, reason: 'sheet-in-hand' });
         } else if (launcher.surface === 'portal' && typeof launcher.launch === 'function') {
           if (status.waiting === true) waiting.push({ kind: 'waiting', programId, corpusId, label, reason: 'under-way' });
           else desk.push({ kind: 'screen', programId, corpusId, label });

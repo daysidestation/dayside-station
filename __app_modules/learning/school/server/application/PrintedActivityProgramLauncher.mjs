@@ -203,18 +203,43 @@ export class PrintedActivityProgramLauncher {
   }
 
   /**
-   * Whether the learner holds a printed, not yet scanned sheet in this corpus
-   * (an open issuance). The pre-reader card sequence moves past a sheet that
-   * is already in hand. Never throws: an unreadable log answers false, so the
-   * tap offers the sheet again rather than skipping work.
+   * The printed, not yet scanned sheet this learner holds in this corpus (an
+   * open issuance), or null when none is open.
+   *
+   * `reprintDue` says whether a card tap should reprint it (`launch()`'s
+   * lost-sheet path) rather than tell the child to keep going: true once its
+   * last print (`lastPrintedAt`, else `issuedAt`) fell on an earlier study day
+   * or is older than the reprint cooldown. A page that came out today, moments
+   * ago, is the one being colored; a page from an earlier day that was never
+   * scanned back is most likely lost, and waiting on it blocked a child for two
+   * days (2026-12-10). An unparseable time is due: `launch()` cannot apply its
+   * cooldown to it either.
+   *
+   * Never throws: an unreadable log answers null, so the tap offers the sheet
+   * and `launch()` decides on its own read.
+   *
+   * @returns {Promise<null | {issuanceId: string|null, reprintDue: boolean}>}
    */
-  async hasOpenSheet({ userId, corpusId }) {
+  async heldSheet({ userId, corpusId }) {
     try {
       const rows = await this.#store.listForLearner(userId) ?? [];
-      return rows.some((r) => r?.corpusId === corpusId && r.completedAt == null && r.voidedAt == null);
+      const opens = rows.filter((r) => r?.corpusId === corpusId && r.completedAt == null && r.voidedAt == null);
+      if (!opens.length) return null;
+      // The same pick as `launch()`: the most recently issued open sheet.
+      const sheet = opens.reduce((a, b) => (String(b.issuedAt ?? '') >= String(a.issuedAt ?? '') ? b : a));
+      const lastPrintedAt = sheet.lastPrintedAt ?? sheet.issuedAt ?? null;
+      const last = typeof lastPrintedAt === 'string' ? Date.parse(lastPrintedAt) : NaN;
+      const now = this.#clock().getTime();
+      let reprintDue = true;
+      if (Number.isFinite(last)) {
+        const today = studyDayForInstant(now, { timezone: this.#timezone });
+        const printedOn = studyDayForInstant(last, { timezone: this.#timezone });
+        reprintDue = printedOn < today || now - last >= this.#reprintCooldownMs;
+      }
+      return { issuanceId: sheet.issuanceId ?? null, reprintDue };
     } catch (err) {
       this.#log('warn', 'school.printed-activity.open-sheet-unreadable', { userId, corpusId, error: errText(err) });
-      return false;
+      return null;
     }
   }
 

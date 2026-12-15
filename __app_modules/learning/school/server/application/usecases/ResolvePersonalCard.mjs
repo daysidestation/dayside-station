@@ -290,7 +290,8 @@ export class ResolvePersonalCard {
         const outcome = this.#cardTapSheets
           ? await attempt(() => this.#cardTapSheets.launch({ learnerId, corpusId: step.corpusId }))
           : { decision: 'failed', message: null };
-        log(step, { decision: outcome?.decision ?? null, code: outcome?.code ?? null, error: outcome?.error ?? null });
+        // `reprint`: a held sheet past its cooldown or from an earlier day (see PrereaderCardSequence).
+        log(step, { decision: outcome?.decision ?? null, code: outcome?.code ?? null, error: outcome?.error ?? null, reprint: step.reprint === true });
         if (outcome?.decision === 'dispatched') {
           return { status: 'activity_printed', learnerId, offers: [], printed: true, message: outcome.message ?? 'Printing your page.' };
         }
