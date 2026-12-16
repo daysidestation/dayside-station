@@ -44,11 +44,13 @@ export function createAgendaClient(fetcher) {
       const path = `${seriesPath(id)}/commands/${encode(opId)}/undo`;
       return request(path, { method: 'POST', body: { op_id: undoOpId }, keepalive });
     },
-    // A date's own changes (only when the table says `dateChanges`): one op of
-    // series commands, each naming `<series>/<date>`; and its undo (empty body).
-    dateCommands: (id, { op_id: opId, commands }) => request(`${seriesPath(id)}/commands`, {
+    // One op of series commands, each naming its aggregate (`series` or `<series>/<date>`):
+    // a date's own change (when the table says `dateChanges`), or any planner edit
+    // when the table says `planner: 'series'`, with the planner's words for it (`said`).
+    dateCommands: (id, { op_id: opId, commands, said }, { keepalive = false } = {}) => request(`${seriesPath(id)}/commands`, {
       method: 'POST',
-      body: { op_id: opId, commands },
+      body: { op_id: opId, commands, ...(said ? { said } : {}) },
+      keepalive,
     }),
     // A bonus meeting (only when the table says `bonusMeetings`): a meeting on
     // `date`, a copy of the next meeting (`template`) or `empty`. Its undo is a date change's.
@@ -56,10 +58,10 @@ export function createAgendaClient(fetcher) {
       method: 'POST',
       body: { op_id: opId, date, basis },
     }),
-    undoDateChange: (id, opId) => request(`${seriesPath(id)}/commands/${encode(opId)}/undo`, { method: 'POST', body: {} }),
+    undoDateChange: (id, opId, { keepalive = false } = {}) => request(`${seriesPath(id)}/commands/${encode(opId)}/undo`, { method: 'POST', body: {}, keepalive }),
     journal: (id, { date, signal } = {}) => request(`${seriesPath(id)}/journal${query({ date })}`, { signal }),
     checkRule: (id, within) => request(`${seriesPath(id)}/rules/check`, { method: 'POST', body: { within } }),
-    // `etag` is the series ETag the table carries (`series.etag`).
+    // `etag` is the series ETag the table carries (`series.etag`; under `planner: program` only).
     changeMeetingDay: (id, meetingDay, etag) => request(`${seriesPath(id)}/calendar`, {
       method: 'PUT',
       body: { meeting_day: meetingDay },

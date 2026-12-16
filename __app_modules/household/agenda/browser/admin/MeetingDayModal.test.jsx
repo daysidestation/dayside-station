@@ -19,7 +19,7 @@ const table = {
 };
 
 function renderModal({
-  now = thursdayEvening, client = { changeMeetingDay: vi.fn(async () => ({})) }, pendingChanges = false,
+  now = thursdayEvening, client = { changeMeetingDay: vi.fn(async () => ({})) }, pendingChanges = false, shown = table,
 } = {}) {
   const onSaved = vi.fn();
   const onClose = vi.fn();
@@ -27,7 +27,7 @@ function renderModal({
     <MantineProvider env="test">
       <MeetingDayModal
         opened
-        table={table}
+        table={shown}
         client={client}
         seriesId="weekly"
         onSaved={onSaved}
@@ -95,5 +95,36 @@ describe('MeetingDayModal', () => {
     await choose('Sunday');
     expect(screen.getByText(/The meeting is tonight/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  });
+
+  describe('on the series (planner: series)', () => {
+    const { etag, ...series } = table.series;
+    const onSeries = { ...table, series, planner: 'series' };
+
+    it('sends one changeRecurrence from the first new-day date, with no ETag', async () => {
+      const client = { dateCommands: vi.fn(async () => ({})), changeMeetingDay: vi.fn() };
+      const { onSaved } = renderModal({ client, shown: onSeries });
+      await choose('Sunday');
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(onSaved).toHaveBeenCalled());
+      expect(client.dateCommands).toHaveBeenCalledWith('weekly', {
+        op_id: expect.any(String),
+        commands: [{ aggregate: 'series', type: 'changeRecurrence', rule: { frequency: 'weekly', day: 'sunday' }, since: '2026-12-13' }],
+        said: { type: 'meeting-day', day: 'sunday' },
+      });
+      expect(client.changeMeetingDay).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['meeting_day_not_yet', 'old day is still planned'],
+      ['date_conflict', 'already has its own changes'],
+    ])('says why the server refused it (%s)', async (code, words) => {
+      const client = { dateCommands: vi.fn(async () => { throw Object.assign(new Error('refused'), { status: 409, code }); }) };
+      const { onSaved } = renderModal({ client, shown: onSeries });
+      await choose('Sunday');
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(words);
+      expect(onSaved).not.toHaveBeenCalled();
+    });
   });
 });

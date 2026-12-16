@@ -23,7 +23,7 @@ export class ItemTypeRegistry {
     if (authorizeDirectAccess !== undefined && typeof authorizeDirectAccess !== 'function') fail('Invalid direct authorization');
     if (!retainedOnly && typeof consumer.resolveDefaultContext === 'function' && typeof authorizeDirectAccess !== 'function') fail('Direct defaults require store authority');
     if ((typeof consumer.findResumable === 'function') !== (typeof consumer.resume === 'function')) fail('Resume methods must be paired');
-    for (const optional of ['findResumable','resume','retainPrepared','resolveDefaultContext','remapParticipantKeys']) if (consumer[optional] !== undefined && typeof consumer[optional] !== 'function') fail(`Invalid ${optional}`);
+    for (const optional of ['findResumable','resume','retainPrepared','resolveDefaultContext','remapParticipantKeys','settingsOf']) if (consumer[optional] !== undefined && typeof consumer[optional] !== 'function') fail(`Invalid ${optional}`);
     const versionKey = JSON.stringify([consumer.id,consumer.version]);
     if (this.#versions.has(versionKey)) fail('Duplicate consumer version');
     const entries = consumer.targets.map(m => { validateMatcher(m); return [matchKey(m),{...m}]; });
@@ -39,6 +39,11 @@ export class ItemTypeRegistry {
   /** The ItemLauncher of an exact item type version (the same object `get` returns). */
   launcher(ref) { return this.get(ref); }
   get({id,version} = {}) { return this.#versions.get(JSON.stringify([id,version]))?.consumer ?? null; }
+  /** The version of an item type that new setups are made for: the highest one registered to launch (not retained only), or null. */
+  current(id) {
+    const launched = [...this.#matchers.values()].map(({consumer}) => consumer).filter(consumer => consumer.id === id);
+    return launched.reduce((best, consumer) => (!best || consumer.version > best.version ? consumer : best), null);
+  }
   /** Returns the registered consumer only when the resolved server target independently declares it. */
   resolve({action,target} = {}) {
     if (!actions.includes(action) || !target || typeof target !== 'object') return null;

@@ -16,6 +16,7 @@ import { getChildLogger } from '../../../../../frontend/src/lib/logging/singleto
 import { agendaClient } from './agendaClient.js';
 import { useSeriesBreadcrumb } from './agendaBreadcrumbs.js';
 import { useProgramOutbox } from './useProgramOutbox.js';
+import { toSeriesEdits } from './seriesEdits.js';
 import {
   FLAG_TEXT, applyOptimistic, beforeOf, formatMeetingLabel, placementChoices, toCommands, toListAndColumns,
 } from './tableModel.js';
@@ -337,6 +338,8 @@ export default function AgendaTable({
   }, [serverTable, overlay.commands]);
   const tableRef = useRef(table);
   tableRef.current = table;
+  // Edits on the series that sent nothing (they changed nothing): their undo sends nothing either.
+  const sentNothing = useRef(new Set());
   const directory = usePeopleDirectory(client);
   const words = useWords(table, directory.people);
   const wordsRef = useRef(words);
@@ -351,7 +354,11 @@ export default function AgendaTable({
       return;
     }
     const restore = replacedBy.current.get(opId);
-    const command = outbox.enqueue({ type: 'undo', undoes: opId, ...(restore ? { restore } : {}) });
+    // On the series (Phase 10) an edit is an op of the series journal, undone there.
+    const onSeries = tableRef.current?.planner === 'series';
+    // An edit that sent nothing (it changed nothing) is undone without asking the server.
+    const nothing = onSeries && sentNothing.current.has(opId);
+    const command = outbox.enqueue({ type: 'undo', undoes: opId, ...(restore ? { restore } : {}), ...(onSeries ? { onSeries } : {}), ...(nothing ? { nothing } : {}) });
     overlay.add([command]);
   }, [outbox, overlay]);
 
@@ -406,7 +413,13 @@ export default function AgendaTable({
     if (!outbox) {
       return;
     }
-    const queued = commands.map((command) => outbox.enqueue(command, { typed: isTyped(command) }));
+    // On the series each edit is queued with the series commands it makes, worked out now (seriesEdits.js).
+    const shown = tableRef.current;
+    const edits = shown?.planner === 'series' ? toSeriesEdits(shown, commands, { editors }) : commands;
+    for (const edit of edits) {
+      if (Array.isArray(edit.series) && !edit.series.length) sentNothing.current.add(edit.op_id);
+    }
+    const queued = edits.map((command) => outbox.enqueue(command, { typed: isTyped(command) }));
     if (!queued.length) {
       return;
     }
@@ -423,7 +436,7 @@ export default function AgendaTable({
       queued.slice().reverse().forEach((command) => undo(command.op_id));
     };
     notifications.show({ id, message: undoMessage(text, onUndo), autoClose: UNDO_TOAST_MS });
-  }, [outbox, overlay, undo]);
+  }, [outbox, overlay, undo, editors]);
 
   const onEdit = useCallback((edit) => {
     if (!table) {
@@ -621,6 +634,7 @@ export default function AgendaTable({
         client={client}
         seriesId={seriesId}
         series={table.series}
+        onSeries={table.planner === 'series'}
         onSaved={read}
         onClose={() => setPictureOpen(false)}
       />

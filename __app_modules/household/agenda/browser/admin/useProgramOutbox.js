@@ -55,12 +55,13 @@ function merge(total, result) {
   };
 }
 
-/** Runs of ordinary commands go in one request; an undo goes on its own, in order. */
+/** Runs of ordinary commands go in one request; an undo goes on its own, in order; series and program edits never mix. */
 function batches(commands) {
   const runs = [];
   for (const command of commands) {
     const last = runs[runs.length - 1];
-    if (command.type !== UNDO && last && last[0].type !== UNDO) {
+    const sameKind = last && onSeries(last[0]) === onSeries(command);
+    if (command.type !== UNDO && last && last[0].type !== UNDO && sameKind) {
       last.push(command);
     } else {
       runs.push([command]);
@@ -70,15 +71,58 @@ function batches(commands) {
 }
 
 /**
+ * One edit of the planner on the series (Phase 10, `planner: series`): the
+ * series commands it was translated to when it was made (`command.series`),
+ * sent as one op under its own op id, with its words (`command.said`); an
+ * undo of one (`onSeries`) is the series' undo of that op. An edit with
+ * nothing to send is applied at once. One translated before the switch, or
+ * one the browser could not apply (`refusal`), is refused here, as the server
+ * would refuse it.
+ */
+async function sendOnSeries(client, seriesId, command, keepalive) {
+  if (command.type === UNDO) {
+    // The undo of an edit that sent nothing has nothing to undo.
+    if (command.nothing === true) {
+      return { applied: [command.op_id] };
+    }
+    await client.undoDateChange(seriesId, command.undoes, { keepalive });
+    return { applied: [command.op_id] };
+  }
+  if (command.refusal || !Array.isArray(command.series)) {
+    return { rejected: [{ op_id: command.op_id, code: command.refusal || 'planner_series' }] };
+  }
+  if (command.series.length) {
+    await client.dateCommands(seriesId, { op_id: command.op_id, commands: command.series, said: command.said }, { keepalive });
+  }
+  return { applied: [command.op_id] };
+}
+
+function onSeries(command) {
+  return command.type === UNDO ? command.onSeries === true : Array.isArray(command.series) || Boolean(command.refusal);
+}
+
+/**
  * send(commands) for the outbox. A refusal is reported per command so the
  * command leaves the queue; anything else throws, and the outbox keeps the
- * batch and tries again (a 401/403 throws marked `signIn`).
+ * batch and tries again (a 401/403 throws marked `signIn`). An edit made on
+ * the series goes alone, as its own op (sendOnSeries).
  */
 export function programSender(client, seriesId) {
   return async function send(commands, { keepalive = false } = {}) {
     let total = { revision: null, applied: [], rejected: [], overwrote: [] };
     for (const run of batches(commands)) {
       try {
+        if (onSeries(run[0])) {
+          for (const command of run) {
+            try {
+              total = merge(total, await sendOnSeries(client, seriesId, command, keepalive));
+            } catch (error) {
+              if (!isRefusal(error)) throw error;
+              total = merge(total, { rejected: refused([command], error) });
+            }
+          }
+          continue;
+        }
         let response;
         if (run[0].type === UNDO) {
           response = await client.undo(seriesId, run[0].undoes, run[0].op_id, { keepalive });

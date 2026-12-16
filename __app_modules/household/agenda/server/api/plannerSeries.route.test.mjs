@@ -259,7 +259,7 @@ describe('the planner on the series, at the route', () => {
 
   it('the rollback of a series with an item that has no dates writes a valid program (the row with `on: []`)', async () => {
     await toSeries();
-    await post('/series-a/commands', { op_id: 'op-4', commands: [command('series', 'changeItem', { itemId: 'item-a', change: { availability: {} } })] });
+    await post('/series-a/commands', { op_id: 'op-4', commands: [command('series', 'changeItem', { itemId: 'item-a', change: { availability: { on: [] } } })] });
     const back = await post('/settings/planner', { planner: 'program' });
     expect(back.status).toBe(200);
     expect((await readProgram()).rows.a.on).toEqual([]);

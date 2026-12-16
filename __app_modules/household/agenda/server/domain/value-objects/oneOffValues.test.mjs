@@ -66,6 +66,16 @@ describe('Availability', () => {
     expect(Availability.from(availability.toPlain()).toPlain()).toEqual(availability.toPlain());
   });
 
+  it('on no date when its dates are an empty list and it has no span (an item unticked on every date)', () => {
+    const none = Availability.from({ on: [] });
+    expect(none.stateOn(LocalDate.parse('2030-01-06'))).toBe('absent');
+    expect(none.toPlain()).toEqual({ on: [] });
+    expect(Availability.from(none.toPlain()).stateOn(LocalDate.parse('2030-02-03'))).toBe('absent');
+    // No `on` at all is still every date; an empty list beside a span says nothing more than the span.
+    expect(Availability.from({}).stateOn(LocalDate.parse('2030-01-06'))).toBe('on');
+    expect(Availability.from({ span: { from: '2030-01-06' }, on: [] }).toPlain()).toEqual({ span: { from: '2030-01-06' } });
+  });
+
   it('only on its dates when it has dates and no span', () => {
     const availability = Availability.from({ on: ['2030-01-06'] });
     expect(availability.stateOn(LocalDate.parse('2030-01-06'))).toBe('on');

@@ -5,6 +5,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Button, Group, Modal, Select, Stack, Text } from '@mantine/core';
 import { meetingDayChange } from '../../portable/meetingDay.mjs';
 import { DAY_OPTIONS } from './dayLabels.js';
+import { newDateOpId } from './useDateChanges.jsx';
 
 const MONTH_DAY = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' });
 const WEEKDAY = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short' });
@@ -14,8 +15,10 @@ const REFUSALS = {
   revision_conflict: 'The series changed on another device. Close this and try again.',
   meeting_not_held: 'A past meeting is still being filled in. Try again later.',
   meeting_day_too_far: 'That would move the next meeting more than six days. Choose a nearer day.',
-  date_conflict: 'Two plans would land on the same date. Clear one of them, then try again.',
+  date_conflict: 'A new meeting date already has its own changes. Clear them, then try again.',
   series_archived: 'This series is archived.',
+  meeting_day_not_yet: 'A meeting on the old day is still planned before the new day starts. Change the day once it is over.',
+  planner_series: 'The planner changed. Close this and reload the page.',
 };
 
 function asDate(date) {
@@ -93,7 +96,14 @@ export default function MeetingDayModal({
     setSaving(true);
     setError('');
     try {
-      await client.changeMeetingDay(seriesId, day, table.series.etag);
+      if (table.planner === 'series') {
+        // On the series (Phase 10): one series command from the first new-day date; the server moves what was planned with it.
+        const rule = { frequency: table.series.calendar.frequency || 'weekly', day };
+        const commands = [{ aggregate: 'series', type: 'changeRecurrence', rule, since: change.first }];
+        await client.dateCommands(seriesId, { op_id: newDateOpId(), commands, said: { type: 'meeting-day', day } });
+      } else {
+        await client.changeMeetingDay(seriesId, day, table.series.etag);
+      }
       onSaved?.();
       onClose();
     } catch (failure) {

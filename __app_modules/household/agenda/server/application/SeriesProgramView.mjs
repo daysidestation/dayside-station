@@ -42,13 +42,13 @@ export class SeriesProgramView {
   /**
    * `store`: the program store; `series`: ISeriesRepository; `occurrences`:
    * IOccurrenceRepository; `planner()`: 'series' | 'program'; `parametersOf`:
-   * as programToSeries takes it.
+   * as programToSeries takes it; `settingsOf`: its inverse (projectProgram).
    */
-  constructor({ store, series, occurrences, planner, parametersOf = null, logger = console }) {
+  constructor({ store, series, occurrences, planner, parametersOf = null, settingsOf = null, consumerOf = null, logger = console }) {
     if (!store?.readProgram || !series?.get || !occurrences?.listOpen || typeof planner !== 'function') {
       throw new Error('SeriesProgramView dependencies required');
     }
-    Object.assign(this, { store, series, occurrences, planner, parametersOf, logger });
+    Object.assign(this, { store, series, occurrences, planner, parametersOf, settingsOf, consumerOf, logger });
     this.check = validateProgram;
   }
 
@@ -74,29 +74,99 @@ export class SeriesProgramView {
     return this.planner() === 'series';
   }
 
-  /** `{program, calendar, diagnostics}` for a series, or null when it has no program or no series file. */
-  async project(ids) {
+  /**
+   * `{program, calendar, diagnostics, repaired}` for a series, or null when it
+   * has no program or no series file. `pending` (`{series, occurrences}`): the
+   * series and changed dates as an op not yet written would leave them.
+   *
+   * Never handed out invalid, and never thrown (a reader, the rollback included,
+   * always gets a program the store would write): a row the program contract
+   * refuses is the base row again, or left out when the base has none; anything
+   * else refused is the base program. Each is logged `agenda.planner.projection_invalid`
+   * and named in `repaired`.
+   */
+  async project(ids, { pending = null, report = true } = {}) {
     const legacy = (await this.store.readSeries(ids))?.document;
     const base = (await this.store.readProgram(ids))?.document;
     if (legacy?.schema !== PROGRAM_SERIES || !base) return null;
-    if (!await this.series.exists(ids)) return null;
-    const aggregate = await this.series.get(ids);
+    if (!pending?.series && !await this.series.exists(ids)) return null;
+    const aggregate = pending?.series ?? await this.series.get(ids);
     const from = await this.firstOpenDate(ids);
-    const open = (await this.occurrences.listOpen({ householdId: ids.householdId, seriesId: ids.seriesId }))
+    const stored = await this.occurrences.listOpen({ householdId: ids.householdId, seriesId: ids.seriesId });
+    const byId = new Map(stored.map((occurrence) => [occurrence.id.toString(), occurrence]));
+    for (const occurrence of pending?.occurrences ?? []) {
+      if (occurrence.isClosed) byId.delete(occurrence.id.toString());
+      else byId.set(occurrence.id.toString(), occurrence);
+    }
+    const open = [...byId.values()]
       .filter((occurrence) => occurrence.origin !== 'extra' && (!from || occurrence.id.date >= from))
       .map((occurrence) => occurrence.toPlain());
     const result = projectProgram({
       legacy: { ...legacy, calendar: programCalendar(legacy.calendar, base) },
-      base, series: aggregate.toPlain(), dates: open, from, parametersOf: this.parametersOf,
-      isMeeting: (date) => aggregate.recurrence.produces(date),
+      base, series: aggregate.toPlain(), dates: open, from, parametersOf: this.parametersOf, settingsOf: this.settingsOf,
+      consumerOf: this.consumerOf, isMeeting: (date) => aggregate.recurrence.produces(date),
     });
-    this.report(ids, result.diagnostics);
-    const validation = this.check(result.program);
-    if (!validation.valid) {
-      this.logger.error?.('agenda.planner.projection_invalid', { seriesId: ids.seriesId, errors: (validation.errors ?? []).slice(0, 5) });
-      throw Object.assign(new Error('The series files say a program the planner cannot show'), { code: 'projection_invalid' });
+    if (report) this.report(ids, result.diagnostics);
+    const repaired = this.repair(result, base);
+    if (repaired.length && report) {
+      this.logger.error?.('agenda.planner.projection_invalid', { seriesId: ids.seriesId, repaired, errors: (this.check(result.unrepaired).errors ?? []).slice(0, 5) });
     }
-    return { ...result, legacy };
+    const { unrepaired, ...shown } = result;
+    return { ...shown, repaired, legacy };
+  }
+
+  /**
+   * Makes `result.program` one the contract accepts, in place: refused rows are
+   * the base's again (or dropped), and a program still refused is the base.
+   * `result.unrepaired` keeps what was projected. → what was repaired.
+   */
+  repair(result, base) {
+    result.unrepaired = result.program;
+    const first = this.check(result.program);
+    if (first.valid) return [];
+    const program = structuredClone(result.program);
+    const rowIds = [...new Set((first.errors ?? []).map((error) => /^rows\.([^.]+)/.exec(error.field ?? '')?.[1]).filter(Boolean))];
+    const others = (first.errors ?? []).filter((error) => !/^rows\./.test(error.field ?? ''));
+    const repaired = [];
+    if (!others.length) {
+      for (const rowId of rowIds) {
+        if (base.rows?.[rowId]) {
+          program.rows[rowId] = structuredClone(base.rows[rowId]);
+          repaired.push({ rowId, as: 'base_row' });
+        } else {
+          delete program.rows[rowId];
+          for (const section of program.sections ?? []) section.rows = section.rows.filter((id) => id !== rowId);
+          repaired.push({ rowId, as: 'left_out' });
+        }
+      }
+      if (this.check(program).valid) {
+        result.program = program;
+        return repaired;
+      }
+    }
+    result.program = structuredClone(base);
+    return [{ rowId: null, as: 'base_program' }];
+  }
+
+  /**
+   * ApplyCommands' `beforeCommit` under `planner: series`: refuses (409
+   * `projection_invalid`) an op after which the program could not show what the
+   * series says: a row it would have to repair, or a setup or defaults it could
+   * not project (`setup_not_projected`, `defaults_not_projected`), that it did
+   * not before. Compared row by row and item by item, so a series already being
+   * repaired still refuses a second row breaking; an op may always mend.
+   */
+  async checkPending({ householdId, seriesId, series, occurrences }) {
+    if (!this.active()) return;
+    const ids = { householdId, seriesId };
+    const after = await this.project(ids, { pending: { series, occurrences }, report: false });
+    if (!after) return;
+    const added = [...problemsOf(after)];
+    if (!added.length) return;
+    const before = problemsOf(await this.project(ids, { report: false }));
+    const newly = added.filter((problem) => !before.has(problem));
+    if (!newly.length) return;
+    throw Object.assign(new Error('The planner could not show that change: it is not saved'), { code: 'projection_invalid', problems: newly });
   }
 
   /** The day after the last held meeting (held history or closed date file), or null. */
@@ -139,4 +209,16 @@ export class SeriesProgramView {
       this.logger.warn?.('agenda.planner.not_projected', { seriesId: ids.seriesId, ...entry });
     }
   }
+}
+
+// What the planner could not show of a projection, each named once: a repaired row, or an item it could not project.
+const UNSHOWN = new Set(['setup_not_projected', 'defaults_not_projected', 'availability_not_projected']);
+function problemsOf(projected) {
+  const problems = new Set();
+  if (!projected) return problems;
+  for (const entry of projected.repaired ?? []) problems.add(`repaired:${entry.rowId ?? '*'}`);
+  for (const entry of projected.diagnostics ?? []) {
+    if (UNSHOWN.has(entry.code)) problems.add(`${entry.code}:${entry.itemId ?? entry.rowId}`);
+  }
+  return problems;
 }

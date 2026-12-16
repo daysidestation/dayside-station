@@ -98,14 +98,45 @@ describe('projectProgram: the program as the series files say it', () => {
     expect(diagnostics).toEqual([{ code: 'defaults_not_projected', rowId: 'row-game', itemId: 'game' }]);
   });
 
-  it('an item with no availability projects to a valid row with no dates (`on: []`)', () => {
+  it('an item on no date (`{on: []}`) projects to a valid row with no dates (`on: []`)', () => {
     const { series, dates } = written();
     const next = clone(series);
-    next.items.find((item) => item.id === 'clip').availability = {};
+    next.items.find((item) => item.id === 'clip').availability = { on: [] };
     const { program } = project({ series: next, dates });
     expect(program.rows['row-clip'].on).toEqual([]);
     expect(program.rows['row-clip'].span).toBeUndefined();
     expect(validateProgram(program).valid).toBe(true);
+  });
+
+  it('an item with no availability (on every date) projects to a span from the first open date, never to no dates', () => {
+    const { series, dates } = written();
+    const next = clone(series);
+    next.items.find((item) => item.id === 'clip').availability = {};
+    const { program, diagnostics } = project({ series: next, dates });
+    expect(program.rows['row-clip'].on).toBeUndefined();
+    expect(program.rows['row-clip'].span).toEqual({ from: FROM, until: null });
+    expect(validateProgram(program).valid).toBe(true);
+    expect(diagnostics.filter((entry) => entry.code === 'availability_not_projected')).toEqual([]);
+  });
+
+  it('an item on every date with nowhere to start (no held history, no open date files, no base row start) is reported and shown with no dates', () => {
+    const base = goldenProgram();
+    for (const row of Object.values(base.rows)) {
+      delete row.span;
+      delete row.off;
+      delete row.off_from;
+      row.on = [];
+    }
+    const { series } = written(base, null);
+    const next = clone(series);
+    next.items.push({ id: 'always', title: 'Always', target: 'video:9', action: 'Play', rule: { kind: 'repeat' }, availability: {} });
+    next.sections[0].items.push('always');
+    const { program, diagnostics } = project({ series: next, dates: [], base, from: null });
+    expect(diagnostics).toContainEqual(expect.objectContaining({ code: 'availability_not_projected', itemId: 'always' }));
+    expect(program.rows.always).toMatchObject({ on: [] });
+    expect(program.rows.always.span).toBeUndefined();
+    // Given somewhere to start, the same item is a span from there.
+    expect(project({ series: next, dates: [], base, from: '2030-01-13' }).program.rows.always.span).toEqual({ from: '2030-01-13', until: null });
   });
 
   it('a base row with `on: []` round-trips', () => {

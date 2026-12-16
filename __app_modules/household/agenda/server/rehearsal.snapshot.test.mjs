@@ -49,6 +49,8 @@ import { writtenPlanId } from './testing/writtenListIds.mjs';
 import { AgendaContentId, OccurrenceId } from './domain/ids.mjs';
 import { LocalDate, instantOf } from './domain/value-objects/LocalDate.mjs';
 import { addDays } from '../portable/occurrences.mjs';
+import { applyCommand } from '../portable/programCommands.mjs';
+import { seriesCommandsFor } from '../portable/seriesCommandsFor.mjs';
 
 const SNAPSHOT = process.env.AGENDA_REHEARSAL_SNAPSHOT;
 const SERIES = process.env.AGENDA_REHEARSAL_SERIES;
@@ -432,7 +434,7 @@ describe.skipIf(!SNAPSHOT)('Friday launch rehearsal on a snapshot', () => {
     const programBytes = () => readFileSync(path.join(seriesDir, 'program.yml'), 'utf8');
     // Tokens aside (the program's revision, the series ETag, the program itself, which is compared on its own).
     const withoutTokens = (table) => {
-      const { revision, program, series: { etag, ...series }, ...rest } = table;
+      const { revision, program, planner: _planner, itemIds, series: { etag, ...series }, ...rest } = table;
       return { ...rest, series };
     };
 
@@ -461,17 +463,38 @@ describe.skipIf(!SNAPSHOT)('Friday launch rehearsal on a snapshot', () => {
     const after = compose(clock, recording).runtime;
     const tableAfter = await after.program.service.table(ids);
     expect(withoutTokens(tableAfter)).toEqual(withoutTokens(tableBefore));
-    expect(tableAfter.program).toEqual(tableBefore.program);
+    expect(tableAfter.program).toEqual((({ revision, ...rest }) => rest)(tableBefore.program));
     await after.program.service.keepCurrent(ids);
     await after.program.service.rewriteLists(ids);
     expect(lists()).toEqual(listsBefore);
     expect(programBytes()).toBe(programBefore);
 
-    // The rollback, as the admin action: the program rebuilt from the series files says what it said.
+    // What reading the table costs on the series (the projection runs on every read).
+    const started = performance.now();
+    for (let i = 0; i < 5; i += 1) await after.program.service.table(ids);
+    const tableMs = (performance.now() - started) / 5;
+
     const app = express();
     app.use(express.json());
     app.use((req, _res, next) => { req.user = { sub: 'rehearsal-host', roles: ['parent'] }; next(); });
     app.use('/agendas', after.adminRouter);
+
+    // A planner edit as the planner's screen sends it (PR 1b): a note on the coming meeting, as series commands
+    // with its words; it lands in the date file and the table, and its undo puts the lists back as they were.
+    const shown = (await request(app).get(`/agendas/${SERIES}/table`)).body;
+    const note = { op_id: 'op-rehearsal-note', type: 'set-note', date: coming, note: 'Rehearsal note' };
+    const edited = applyCommand(shown.program, note, { currentDate: shown.current.date, calendar: shown.series.calendar }).program;
+    const commands = seriesCommandsFor({ before: shown.program, after: edited, seriesId: SERIES, from: shown.current.date, itemIds: shown.itemIds });
+    expect(commands).toEqual([{ aggregate: `${SERIES}/${coming}`, type: 'setNote', value: 'Rehearsal note' }]);
+    const sent = await request(app).post(`/agendas/${SERIES}/commands`).set('X-Dayside-Client', 'rehearsal').send({ op_id: note.op_id, commands, said: { type: 'set-note', date: coming } });
+    expect(sent.status, JSON.stringify(sent.body)).toBe(200);
+    expect((await request(app).get(`/agendas/${SERIES}/table`)).body.program.occurrences[coming]?.note).toBe('Rehearsal note');
+    const journal = (await request(app).get(`/agendas/${SERIES}/journal`).query({ date: coming })).body.entries;
+    expect(journal.find((entry) => entry.op_id === note.op_id)).toMatchObject({ said: { type: 'set-note' }, device: 'rehearsal' });
+    expect((await request(app).post(`/agendas/${SERIES}/commands/${note.op_id}/undo`).send({})).status).toBe(200);
+    expect(lists()).toEqual(listsBefore);
+
+    // The rollback, as the admin action: the program rebuilt from the series files says what it said.
     const back = await request(app).post('/agendas/settings/planner').send({ planner: 'program' });
     expect(back.status, JSON.stringify(back.body)).toBe(200);
     expect(readdirSync(path.join(household, 'agendas', '_archive')).some((name) => name.startsWith('planner-'))).toBe(true);
@@ -479,10 +502,10 @@ describe.skipIf(!SNAPSHOT)('Friday launch rehearsal on a snapshot', () => {
     expect({ ...rebuilt, revision: 0 }).toEqual({ ...yaml.load(programBefore), revision: 0 });
     expect(lists()).toEqual(listsBefore);
 
-    const bad = lines.filter((line) => ['agenda.occurrence.diff', 'agenda.held.diff', 'agenda.series.sync_failed', 'agenda.occurrence.series_read_failed', 'agenda.occurrence.write_failed'].includes(line.event));
+    const bad = lines.filter((line) => ['agenda.occurrence.diff', 'agenda.held.diff', 'agenda.series.sync_failed', 'agenda.occurrence.series_read_failed', 'agenda.occurrence.write_failed', 'agenda.planner.projection_invalid', 'agenda.housekeeping.still_pending'].includes(line.event));
     expect(bad.map((line) => ({ event: line.event, ...line.data }))).toEqual([]);
     if (process.env.AGENDA_REHEARSAL_REPORT) {
-      writeFileSync(`${process.env.AGENDA_REHEARSAL_REPORT}.planner.json`, JSON.stringify({ notProjected: lines.filter((line) => line.event === 'agenda.planner.not_projected').map((line) => line.data) }, null, 1));
+      writeFileSync(`${process.env.AGENDA_REHEARSAL_REPORT}.planner.json`, JSON.stringify({ tableMs, notProjected: lines.filter((line) => line.event === 'agenda.planner.not_projected').map((line) => line.data) }, null, 1));
     }
   });
 

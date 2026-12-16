@@ -27,14 +27,16 @@ export function SeriesAvatar({ image, title, size = 32 }) {
 
 /**
  * The image picker for the series. Each pick is saved at once (the picker
- * stays open to show it); `series.etag` is the planner's, and each answer's
- * ETag is used for the next pick.
+ * stays open to show it); `series.etag` is the planner's (read from the
+ * series when the table has none), and each answer's ETag is used for the next pick.
  */
-export function SeriesPictureModal({ opened, onClose, client, seriesId, series, onSaved }) {
+export function SeriesPictureModal({ opened, onClose, client, seriesId, series, onSaved, onSeries = false }) {
   const etag = useRef(null);
   const save = async (image) => {
     try {
-      const result = await client.setSeriesImage(seriesId, image, etag.current ?? series.etag);
+      // On the series (Phase 10) the table carries no ETag: the series document is read for it.
+      const expected = etag.current ?? (onSeries ? (await client.series(seriesId)).etag : series.etag);
+      const result = await client.setSeriesImage(seriesId, image, expected);
       etag.current = result.etag;
     } catch (error) {
       etag.current = null;

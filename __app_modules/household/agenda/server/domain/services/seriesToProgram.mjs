@@ -17,6 +17,15 @@
  *     A date it does not meet on is not the date files' business: whatever the
  *     base says of it (a cell, a note, a person's date) is kept, and a date
  *     file there (a date the meeting day moved off) is not read.
+ *   - `settingsOf({itemType, parameters, settings, keyMap})`: its inverse, the
+ *     row settings an item's default parameters are (the item type's; `keyMap`
+ *     is people entry id → ref), or null when the type cannot say them.
+ *   - `consumerOf(itemType)`: the item type's current `{id, version}` (the
+ *     catalog's), or null. A row that gains an item type (a new row, a type
+ *     turned on or changed) gets a whole setup: the row item's action, that
+ *     version, and settings (`{}`, or its defaults as `settingsOf` writes them).
+ *     A type the catalog does not know, or a row with no action, gets no setup
+ *     (`setup_not_projected`): the base row's setup is kept when it had one.
  * → `{program, calendar, diagnostics}`.
  *
  * What the series says the base says too is kept byte for byte: a row whose
@@ -29,8 +38,9 @@
  * nothing the series holds and are kept. A person's dates keep the base's
  * order when they are the same dates; the standing people take the series'
  * order in the places standing entries had. Reported:
- *   - `defaults_not_projected`: an item's default parameters changed; the row
- *     keeps its old settings (the series is what launches read);
+ *   - `defaults_not_projected`: an item's default parameters changed and its
+ *     type cannot write them as settings (`settingsOf`); the row keeps its old
+ *     ones (the series is what launches read);
  *   - `rule_not_projected`: a meeting-day rule between the first and the last
  *     is in force on an open date; the program says only the first rule's day
  *     and the last one from its `since`. Once per such rule.
@@ -38,6 +48,7 @@
 import { ItemId } from '../value-objects/ItemId.mjs';
 import { TemplateItem } from '../entities/TemplateItem.mjs';
 import { ParticipantRef } from '../ids.mjs';
+import { writtenItemAction } from '../programContract.mjs';
 import { availabilityOf, programToSeries, ruleOf } from './programToSeries.mjs';
 
 const SETUP_SCHEMA = 'agenda-activity-setup/v1';
@@ -86,7 +97,7 @@ function selectionOfCell(cell, row) {
 }
 
 /** The base row patched, field by field, to say what `item` says where `was` (its old translation) differs. */
-function patchedRow({ base, item, was, entryIdOf, diagnostics }) {
+function patchedRow({ base, item, was, entryIdOf, keyMap, settingsOf, consumerOf, diagnostics, everyFrom = null }) {
   const row = clone(base) ?? {};
   const changed = (key) => !same(was?.[key], item[key]);
   if (!base || changed('title')) row.title = item.title;
@@ -107,7 +118,16 @@ function patchedRow({ base, item, was, entryIdOf, diagnostics }) {
     const availability = item.availability ?? {};
     if (availability.span) row.span = { from: availability.span.from, until: availability.span.until ?? null };
     if (availability.on?.length) row.on = [...availability.on];
-    else if (!availability.span) row.on = [];
+    else if (!availability.span && Array.isArray(availability.on)) row.on = [];
+    else if (!availability.span) {
+      // On every date (no span, no `on` list): a span from the first open date says the same of every date the
+      // planner and the TV read. With no open date to start from it cannot be said, and is reported.
+      if (everyFrom) row.span = { from: everyFrom, until: null };
+      else {
+        diagnostics.push({ code: 'availability_not_projected', rowId: null, itemId: item.id });
+        row.on = [];
+      }
+    }
     if (availability.off?.length) row.off = [...availability.off];
     if (availability.offFrom) row.off_from = availability.offFrom;
   }
@@ -115,9 +135,18 @@ function patchedRow({ base, item, was, entryIdOf, diagnostics }) {
     if (!item.itemType) {
       delete row.setup;
     } else {
-      const setup = row.setup?.consumer?.id === item.itemType
-        ? clone(row.setup)
-        : { schema: SETUP_SCHEMA, participants: { mode: 'plan' }, consumer: { id: item.itemType } };
+      const consumer = row.setup?.consumer?.id === item.itemType ? null : (typeof consumerOf === 'function' ? consumerOf(item.itemType) : null);
+      const action = writtenItemAction(row.item);
+      if (row.setup?.consumer?.id !== item.itemType && (!consumer || !action)) {
+        // Not a setup the program can hold: the row keeps what it had (a base row's setup), never a broken one.
+        diagnostics.push({ code: 'setup_not_projected', rowId: null, itemId: item.id, itemType: item.itemType });
+        if (base?.setup) row.setup = clone(base.setup);
+        else delete row.setup;
+        return withSettings({ row, item, base, changed, settingsOf, keyMap, diagnostics });
+      }
+      const setup = consumer
+        ? { schema: SETUP_SCHEMA, action, participants: { mode: 'plan' }, consumer: { id: consumer.id, version: consumer.version }, settings: {} }
+        : clone(row.setup);
       const only = item.audience?.only;
       if (only) {
         setup.participants = { mode: 'explicit', ids: only.map(entryIdOf).filter(Boolean) };
@@ -127,7 +156,25 @@ function patchedRow({ base, item, was, entryIdOf, diagnostics }) {
       row.setup = setup;
     }
   }
-  if (base && changed('defaults')) diagnostics.push({ code: 'defaults_not_projected', rowId: null, itemId: item.id });
+  return withSettings({ row, item, base, changed, settingsOf, keyMap, diagnostics });
+}
+
+/** Settings: the item type writes the defaults as the row's settings, over what the row had. */
+function withSettings({ row, item, base, changed, settingsOf, keyMap, diagnostics }) {
+  const hasDefaults = Object.keys(item.defaults?.item ?? {}).length || Object.keys(item.defaults?.perParticipant ?? {}).length;
+  // Defaults cleared (a type change with none to say): the row's settings are empty, whatever the type reads.
+  if (row.setup && !hasDefaults && base && changed('defaults')) {
+    row.setup = { ...row.setup, settings: {} };
+    return row;
+  }
+  const fresh = row.setup && row.setup !== base?.setup && !same(row.setup?.consumer, base?.setup?.consumer);
+  if (row.setup && ((base && changed('defaults')) || ((!base || fresh) && hasDefaults))) {
+    const settings = typeof settingsOf === 'function'
+      ? settingsOf({ itemType: row.setup.consumer, parameters: item.defaults, settings: row.setup.settings ?? {}, keyMap })
+      : null;
+    if (settings) row.setup = { ...row.setup, settings };
+    else diagnostics.push({ code: 'defaults_not_projected', rowId: null, itemId: item.id });
+  }
   return row;
 }
 
@@ -233,7 +280,7 @@ function projectCalendar({ legacy, series, diagnostics, from }) {
   return { calendar, meetingDay: { day: last.day, since: last.since ?? null } };
 }
 
-export function projectProgram({ legacy, base, series, dates = [], from = null, parametersOf = null, isMeeting = () => true }) {
+export function projectProgram({ legacy, base, series, dates = [], from = null, parametersOf = null, settingsOf = null, consumerOf = null, isMeeting = () => true }) {
   const diagnostics = [];
   // A date the date files govern: open (from `from` on) and a meeting; any other date is the base's.
   const counts = (date) => (!from || date >= from) && isMeeting(date);
@@ -246,8 +293,13 @@ export function projectProgram({ legacy, base, series, dates = [], from = null, 
   const normal = (item) => { try { return TemplateItem.from(item).toPlain(); } catch { return item; } };
   const wasItems = new Map(was.series.items.map((item) => [item.id, normal(item)]));
   const openDates = dates.filter((date) => counts(dateOfId(date.id)));
+  // Where an item on every date starts, as a program row: the first open date, else (no history, no date files)
+  // the earliest date a base row starts on; every date a reader asks of is on or after it.
+  const baseStarts = Object.values(base.rows ?? {}).flatMap((row) => [row.span?.from, ...(row.on ?? [])]).filter(Boolean);
+  const everyFrom = from ?? [...openDates.map((date) => dateOfId(date.id)), ...baseStarts].sort()[0] ?? null;
 
   const { people, entryIdOf } = projectPeople({ base, series, dates: openDates, kept });
+  const keyMap = Object.fromEntries(people.map((entry) => [entry.id, refOfEntry(entry)]).filter(([, ref]) => ref));
 
   // Rows: the series' items, the base row wherever the item is what the base said.
   const rows = {};
@@ -258,7 +310,7 @@ export function projectProgram({ legacy, base, series, dates = [], from = null, 
     const before = wasItems.get(item.id) ?? null;
     const row = baseRow && same(before, item)
       ? clone(baseRow)
-      : patchedRow({ base: baseRow, item, was: before, entryIdOf, diagnostics });
+      : patchedRow({ base: baseRow, item, was: before, entryIdOf, keyMap, settingsOf, consumerOf, diagnostics, everyFrom });
     if (row.cells) {
       // An empty cell says nothing a date file holds: it stays.
       for (const [date, cell] of Object.entries(row.cells)) if (counts(date) && selectionOfCell(cell, row)) delete row.cells[date];

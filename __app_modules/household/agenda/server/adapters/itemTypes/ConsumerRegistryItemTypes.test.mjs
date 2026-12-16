@@ -21,3 +21,45 @@ describe('ConsumerRegistryItemTypes.legacyParameters', () => {
     expect(new ConsumerRegistryItemTypes({ registry }).legacyParameters({ itemType: { id: 'nope', version: 1 }, settings: {}, keyMap: {} })).toBeNull();
   });
 });
+
+describe('ConsumerRegistryItemTypes.legacySettings', () => {
+  const writer = {
+    ...consumer,
+    // As a real remapper does: a key mapped to null is dropped.
+    remapParticipantKeys: ({ settings, keyMap }) => ({ ...settings, modes: Object.fromEntries(Object.entries(settings.modes).filter(([key]) => keyMap[key] !== null).map(([key, value]) => [keyMap[key] ?? key, value])) }),
+    settingsOf: ({ parameters, settings }) => ({ ...settings, modes: Object.fromEntries(Object.entries(parameters.perParticipant).map(([ref, values]) => [ref, values.mode])) }),
+  };
+  const catalog = new ConsumerRegistryItemTypes({ registry: { resolve: () => null, get: () => writer } });
+
+  it('writes the type\'s settings for the parameters, keyed by people entries; a ref with no entry is dropped', () => {
+    const out = catalog.legacySettings({
+      itemType: { id: 'item-type-a', version: 1 },
+      parameters: { item: {}, perParticipant: { 'user:child-1': { mode: 'reader' }, 'user:gone': { mode: 'text' } } },
+      settings: { modes: { 'user-child-1': 'image' } },
+      keyMap: { 'user-child-1': 'user:child-1' },
+    });
+    expect(out).toEqual({ modes: { 'user-child-1': 'reader' } });
+  });
+
+  it('is null for a type that cannot write its settings', () => {
+    expect(new ConsumerRegistryItemTypes({ registry }).legacySettings({ itemType: { id: 'item-type-a', version: 1 }, parameters: {}, settings: {}, keyMap: {} })).toBeNull();
+  });
+});
+
+describe('ConsumerRegistryItemTypes.consumerOf', () => {
+  const launcher = (version, extra = {}) => ({
+    id: 'item-type-b', version, targets: [{ action: 'open', kind: 'app', appId: `app-${version}` }],
+    describe: () => ({}), prepareSetup: async () => ({}), begin: async () => ({}), ...extra,
+  });
+
+  it('is the version the registry launches for a type (a retained older one is not), or null', async () => {
+    const { ItemTypeRegistry } = await import('../../../../../../__capabilities/content-catalog/server/application/participants/ItemTypeRegistry.mjs');
+    const real = new ItemTypeRegistry();
+    real.register({ consumer: launcher(1), retainedOnly: true });
+    real.register({ consumer: launcher(2) });
+    const types = new ConsumerRegistryItemTypes({ registry: real });
+    expect(types.consumerOf('item-type-b')).toEqual({ id: 'item-type-b', version: 2 });
+    expect(types.consumerOf('nobody')).toBeNull();
+    expect(new ConsumerRegistryItemTypes({ registry }).consumerOf('item-type-a')).toBeNull();
+  });
+});

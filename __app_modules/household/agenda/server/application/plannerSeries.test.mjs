@@ -109,7 +109,8 @@ const titles = (plan) => plan.list.sections.flatMap((section) => section.items.m
 
 const programBytes = () => readFileSync(path.join(seriesDir(), 'program.yml'), 'utf8');
 const withoutTokens = (table) => {
-  const { revision, series: { etag, ...seriesFields }, program: shown, ...rest } = table;
+  // Under `planner: series` the table carries no revision and no ETag, and says which planner it is and each row's item.
+  const { revision, planner: _planner, itemIds, series: { etag, ...seriesFields }, program: shown, ...rest } = table;
   return { ...rest, series: seriesFields };
 };
 async function onSeries() {
@@ -133,7 +134,7 @@ describe('the planner on the series', () => {
     planner = 'series';
     const after = await service.table({ ...ids, from: '2030-01-06', count: 5 });
     expect(withoutTokens(after)).toEqual(withoutTokens(before));
-    expect(after.program).toEqual(before.program);
+    expect(after.program).toEqual((({ revision, ...rest }) => rest)(before.program));
     await service.keepCurrent(ids);
     expect(readFileSync(listFile('2030-01-06'), 'utf8')).toBe(list);
     expect(programBytes()).toBe(bytes);
@@ -175,16 +176,21 @@ describe('the planner on the series', () => {
     await expect(service.changeMeetingDay({ ...ids, meetingDay: 'monday', expectedEtag: '"x"' })).rejects.toMatchObject({ code: 'planner_series' });
   });
 
-  it('an item left with no dates still reads (a row with `on: []`); a projection the contract refuses fails the read, logged', async () => {
+  it('an item left with no dates still reads (a row with `on: []`); a row the contract refuses reads as the base row, logged', async () => {
     await onSeries();
     planner = 'series';
-    await saveSeries({ type: 'changeItem', itemId: 'item-a', change: { availability: {} } });
+    await saveSeries({ type: 'changeItem', itemId: 'item-a', change: { availability: { on: [] } } });
     const table = await service.table({ ...ids, from: '2030-01-06', count: 2 });
     expect(table.program.rows.a.on).toEqual([]);
     const view = new SeriesProgramView({ store: raw, series: seriesModel, occurrences, planner: () => 'series', logger });
-    view.check = () => ({ valid: false, errors: [{ path: 'rows.a', message: 'broken' }] });
-    await expect(view.readProgram(ids)).rejects.toMatchObject({ code: 'projection_invalid' });
+    // Refuses the projected row a (no dates) and nothing else: the read is never refused, it shows the base row.
+    view.check = (document) => (document.rows?.a?.on?.length === 0
+      ? { valid: false, errors: [{ field: 'rows.a.on', message: 'broken' }] }
+      : { valid: true, errors: [] });
+    const read = await view.readProgram(ids);
+    expect(read.document.rows.a.on).toBeUndefined();
     expect(events('agenda.planner.projection_invalid')).toHaveLength(1);
+    expect(events('agenda.planner.projection_invalid')[0].data).toMatchObject({ repaired: [{ rowId: 'a', as: 'base_row' }] });
   });
 });
 

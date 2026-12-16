@@ -17,14 +17,13 @@
  * (`results[0].occurrenceId`), and its list is written at once.
  * No answer carries a file version or revision.
  *
- * What the program still plans (Phase 9): a single command the series would
- * otherwise refuse `planned_in_program` — a meeting date's skip, unskip, move,
- * note, presence or selection, or a series item's title or label — is applied
- * as the program's own command under the same op id (ApplyPlannedInProgram),
- * so the next sync carries it into the series files instead of overwriting it.
- * Its answer says `planned_in: 'program'`; its undo (with no `op_id` in the
- * body) is the program's, as the op `<opId>:undo`. A change of the meeting day
- * is refused `meeting_day_in_planner` (it has its own route).
+ * While the program plans the series (`planner: program`, before the Phase 10
+ * cutover and after its rollback), only what a date alone has, and all of a
+ * bonus meeting, is changed here; anything else is refused `planned_in_program`
+ * (the planner changes it, as a program command). The Phase 9 translator that
+ * applied such a command to the program is gone with Phase 10: the planner
+ * never sent one. An op made while the series was planned is not undone then
+ * (`planner_program`): the next sync would put it back.
  *
  * The planner on the series (Phase 10, `planner: series`): every series
  * command is applied straight to the series files, a batch of several
@@ -51,7 +50,7 @@ const BASES = ['template', 'empty'];
 // Refusals that mean "something changed or is taken", not "the request is malformed".
 const SETTING_ROLES = new Set(['sysadmin', 'parent']);
 const RECURRENCE = new Set(['changeRecurrence', 'restoreRecurrence']);
-const CONFLICT = new Set(['date_taken', 'occurrence_closed', 'undo_conflict', 'stale_version', 'already_undone', 'undo_of_undo', 'op_failed', 'undo_incomplete', 'section_not_empty', 'materializer_legacy', 'held_reads_legacy', 'planned_in_program', 'sync_failed', 'program_refused', 'meeting_day_in_planner', 'planner_series', 'meeting_day_not_yet', 'recurrence_since_not_future', 'planner_ui_not_ready', 'date_conflict', 'meeting_tonight', 'restore_recurrence_is_undo']);
+const CONFLICT = new Set(['projection_invalid', 'date_taken', 'occurrence_closed', 'undo_conflict', 'stale_version', 'already_undone', 'undo_of_undo', 'op_failed', 'undo_incomplete', 'section_not_empty', 'materializer_legacy', 'held_reads_legacy', 'planned_in_program', 'sync_failed', 'program_refused', 'meeting_day_in_planner', 'planner_series', 'meeting_day_not_yet', 'recurrence_since_not_future', 'planner_ui_not_ready', 'date_conflict', 'meeting_tonight', 'restore_recurrence_is_undo', 'planner_program']);
 
 /** The materializer in force: `series` only when the flag says so exactly. */
 export function materializerOf(config) {
@@ -63,6 +62,21 @@ function opIdOf(value) {
     throw httpError('invalid_request', 'Invalid op id', [{ field: 'op_id', message: 'Invalid value' }]);
   }
   return value;
+}
+
+const SAID_BYTES = 4096;
+
+/** The planner's own words for an op (display only, journaled beside it), or null. */
+function saidOf(value) {
+  if (value === undefined || value === null) return null;
+  const valid = typeof value === 'object' && !Array.isArray(value) && typeof value.type === 'string' && JSON.stringify(value).length <= SAID_BYTES;
+  if (!valid) throw httpError('invalid_request', 'Invalid description', [{ field: 'said', message: 'A small object with a type' }]);
+  return value;
+}
+
+/** Who made a change and from where, and the planner's words for it: journaled for "Changes this week". */
+function metaOf(req, viewer, said = null) {
+  return { actor: viewer.participant_id ?? null, device: req.get('X-Dayside-Client') || null, ...(said ? { said } : {}) };
 }
 
 function commandsOf(value) {
@@ -113,13 +127,14 @@ export function installSeriesCommandRoutes({ router, householdId, commands, logg
   };
 
   router.post('/:seriesId/commands', (req, res, next) => (active() && seriesShaped(req.body) ? route(async ({ scope, use, viewer }) => {
-    const body = bodyFields(req.body ?? {}, ['op_id', 'commands']);
+    const body = bodyFields(req.body ?? {}, ['op_id', 'commands', 'said']);
     const list = commandsOf(body.commands);
     const opId = opIdOf(body.op_id);
     // A recurrence is restored only by an undo (its journaled inverse), never posted: it would skip every check.
     if (list.some((command) => command?.type === 'restoreRecurrence')) {
       throw Object.assign(new Error('A meeting day is put back by undoing its change'), { code: 'restore_recurrence_is_undo', field: 'commands' });
     }
+    const meta = metaOf(req, viewer, saidOf(body.said));
     if (onSeries()) {
       // A retried op replays as it was applied: nothing is checked or carried again.
       const retried = typeof commands.knowsOp === 'function' && await commands.knowsOp(opId);
@@ -127,20 +142,13 @@ export function installSeriesCommandRoutes({ router, householdId, commands, logg
       const batch = !retried && typeof commands.carryMeetingDay === 'function' ? await commands.carryMeetingDay(list, scope) : list;
       // A carried meeting day removes the old dates it leaves at their default (only here, under the series planner).
       const removeDefaults = batch.some((command) => RECURRENCE.has(command?.type));
-      const result = await use.apply.execute({ ...scope, opId, commands: batch, ...(removeDefaults ? { removeDefaults } : {}) });
+      const result = await use.apply.execute({ ...scope, opId, commands: batch, ...(removeDefaults ? { removeDefaults } : {}), meta });
       await changed(scope);
       res.json(answer(result));
       return;
     }
-    const planned = commands.plannedInProgram;
-    if (planned && list.length === 1 && !await accepted(list[0], scope)) {
-      const device = req.get('X-Dayside-Client') || null;
-      const result = await planned.execute({ ...scope, opId, command: list[0], actor: viewer.participant_id ?? null, device });
-      res.json({ ...answer(result), planned_in: 'program' });
-      return;
-    }
     await refuseUnaccepted(list, scope);
-    const result = await use.apply.execute({ ...scope, opId, commands: list });
+    const result = await use.apply.execute({ ...scope, opId, commands: list, meta });
     await changed(scope);
     res.json(answer(result));
   })(req, res) : next()));
@@ -154,33 +162,29 @@ export function installSeriesCommandRoutes({ router, householdId, commands, logg
     } catch (error) {
       return next(error);
     }
-    if (mine) return route(undoRoute)(req, res);
-    // A command the program planned for the series route (no op id of its own in the body): the program's undo.
-    let planned = false;
-    try {
-      planned = !onSeries() && active() && Boolean(commands.plannedInProgram) && req.body?.op_id === undefined
-        && await commands.plannedInProgram.knows({ householdId, seriesId: req.params.seriesId, opId: req.params.opId });
-    } catch (error) {
-      return next(error);
-    }
-    return planned ? route(plannedUndoRoute)(req, res) : next();
+    return mine ? route(undoRoute)(req, res) : next();
   });
-  async function plannedUndoRoute({ req, res, scope, viewer }) {
-    const opId = opIdOf(req.params.opId);
-    const device = req.get('X-Dayside-Client') || null;
-    const result = await commands.plannedInProgram.undo({ ...scope, opId, actor: viewer.participant_id ?? null, device });
-    res.json({ ...answer(result), planned_in: 'program' });
-  }
-  async function undoRoute({ req, res, scope, use }) {
+  async function undoRoute({ req, res, scope, use, viewer }) {
     bodyFields(req.body ?? {}, ['op_id']);
+    const opId = opIdOf(req.params.opId);
     let removeDefaults = false;
     if (onSeries() && typeof commands.inverseOf === 'function') {
-      const inverses = await commands.inverseOf(req.params.opId);
+      const inverses = await commands.inverseOf(opId);
       if (typeof commands.checkRecurrence === 'function') await commands.checkRecurrence(inverses, scope, { undo: true });
       // The undo of a carried meeting day leaves no planned date files behind.
       removeDefaults = inverses.some((command) => RECURRENCE.has(command?.type));
     }
-    const result = await use.undo.execute({ ...scope, opId: opIdOf(req.params.opId), ...(removeDefaults ? { removeDefaults } : {}) });
+    // After a rollback to the program, the program plans again: undoing what the
+    // series planner changed would be overwritten by the next sync. Only a date's
+    // own change (what the sync keeps) is undone here.
+    if (!onSeries() && typeof commands.commandsOf === 'function' && typeof commands.accepts === 'function') {
+      for (const command of await commands.commandsOf(opId)) {
+        if (!await commands.accepts(command, scope)) {
+          throw Object.assign(new Error('This change was made while the planner planned the series, so it can no longer be undone: change it back by hand'), { code: 'planner_program' });
+        }
+      }
+    }
+    const result = await use.undo.execute({ ...scope, opId, ...(removeDefaults ? { removeDefaults } : {}), meta: metaOf(req, viewer) });
     await changed(scope);
     res.json(answer(result));
   }
