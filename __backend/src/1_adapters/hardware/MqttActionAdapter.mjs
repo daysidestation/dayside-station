@@ -1,7 +1,14 @@
 import mqtt from 'mqtt';
+import { MqttSubscriptionState } from './MqttSubscriptionState.mjs';
 
 /** Subscribes to configured Zigbee2MQTT action topics for playback hub controls. */
 export class MqttActionAdapter {
+  #subscriptions = new MqttSubscriptionState();
+
+  subscriptionStatus() {
+    return this.#subscriptions.snapshot(this.#topics, this.#client?.connected && !this.#stopping);
+  }
+
   #brokerUrl;
   #topics;
   #controller;
@@ -26,7 +33,9 @@ export class MqttActionAdapter {
     this.#stopping = false;
     this.#client = this.#connect(this.#brokerUrl, { reconnectPeriod: 5000, connectTimeout: 10000, resubscribe: false });
     this.#client.on('connect', () => {
-      this.#client.subscribe(this.#topics, { qos: 0 }, error => {
+      const acknowledge = this.#subscriptions.begin();
+      this.#client.subscribe(this.#topics, { qos: 0 }, (error, grants) => {
+        acknowledge(error, grants);
         if (error) this.#logger.error?.('playback-hub.dial.subscribe_failed', { error: error.message });
         else this.#logger.info?.('playback-hub.dial.subscribed', { topics: this.#topics });
       });

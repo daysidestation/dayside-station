@@ -196,6 +196,7 @@ const ACTIONS = {
 };
 
 export default {
+  actions: Object.freeze(Object.keys(ACTIONS)),
   name: 'content',
   description: 'Content search across media sources',
   requiresBackend: false,

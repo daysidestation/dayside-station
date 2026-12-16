@@ -1,6 +1,14 @@
 // __backend/src/4_api/middleware/permissionGate.mjs
 import { routePathWithin, canonicalRoutePath } from '#system/http/routePath.mjs';
 
+// The scoped guard has already decided this one application request from
+// live grants. Its decision cannot authorize another app or a later request.
+const scopedAdmissions = new WeakMap();
+
+export function admitScopedApplication(req, app) {
+  scopedAdmissions.set(req, { app, method: req.method, url: req.originalUrl, identity: req.authIdentity });
+}
+
 export function expandRolesToApps(userRoles, roleDefinitions) {
   const apps = new Set();
   for (const role of userRoles) {
@@ -73,6 +81,11 @@ function carriesDeviceCredential(req) {
 export function permissionGate({ roles, appRoutes, deviceRoutes = [], logger }) {
   return (req, res, next) => {
     const app = resolveRouteApp(req.path, appRoutes);
+
+    const admitted = scopedAdmissions.get(req);
+    scopedAdmissions.delete(req);
+    if (admitted && admitted.app === app && admitted.method === req.method
+        && admitted.url === req.originalUrl && admitted.identity === req.authIdentity) return next();
 
     // Unmapped routes are unrestricted
     if (!app) return next();

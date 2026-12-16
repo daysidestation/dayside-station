@@ -3,11 +3,13 @@ import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { AccessService } from '#apps/auth/AccessService.mjs';
 import { createFoundationActionCatalog, foundationGrants } from '#apps/auth/ActionCatalog.mjs';
+import { createDefaultAuthenticationConfiguration } from '#apps/auth/defaultAuthenticationConfiguration.mjs';
+import { permissionGate } from '#api/middleware/permissionGate.mjs';
 import { sensitiveBrowserAccess } from '#api/middleware/sensitiveBrowserAccess.mjs';
 import { createAccessGuard } from '#api/middleware/accessGuard.mjs';
 import { createStrongSignInCheck } from '#composition/access/strongSignIn.mjs';
 
-function mounted(action, { granted = true, required = true, ageClass = 'adult' } = {}) {
+function mounted(action, { granted = true, required = true, ageClass = 'adult', enforcing = true } = {}) {
   const catalog = createFoundationActionCatalog();
   const member = { active: true, householdId: 'a', personId: 'owner', accountId: 'acct', ageClass, roles: ['owner'], revision: 1 };
   const grants = granted ? [...foundationGrants(), {
@@ -38,6 +40,8 @@ function mounted(action, { granted = true, required = true, ageClass = 'adult' }
   const installed = express();
   installed.use((req, _res, next) => {
     req.householdId = 'a';
+    req.roles = ['owner'];
+    req.user = { sub: 'owner' };
     if (!req.get('signed-out')) req.authIdentity = {
       session: { id: 'sid' }, householdId: 'a', actor: { kind: 'account', id: 'acct' },
       evidence: [{ kind: 'session', ref: 'sid', expiresAt: 100 }],
@@ -46,8 +50,10 @@ function mounted(action, { granted = true, required = true, ageClass = 'adult' }
   });
   installed.use(sensitiveBrowserAccess({
     scopedAuth: { catalog, accessService, routes: { enabledFor: () => true, isCurrent: () => true } },
-    browserCutover: { surface: () => ({ enabledFor: () => true, captureAvailability: () => () => {} }) },
+    browserCutover: { surface: () => ({ enabledFor: () => enforcing, captureAvailability: () => () => {} }) },
   }));
+  const defaults = createDefaultAuthenticationConfiguration('fixture');
+  installed.use(permissionGate({ roles: defaults.roles, appRoutes: defaults.app_routes }));
   installed.use((_req, res) => { read(); res.sendStatus(200); });
   return { installed, read, sessionStore, accountFactors, get: () => request(app).get('/private') };
 }
@@ -78,6 +84,8 @@ describe('sensitive human operations', () => {
   });
   it.each([
     ['admin.enter', 'get', '/admin/access-policy'],
+    ['admin.enter', 'get', '/pressure-mats/devices'],
+    ['admin.enter', 'get', '/home-assistant/admin/settings'],
     ['finance.enter', 'get', '/finance/view'],
     ['finance.full.read', 'get', '/cost/dashboard'],
     ['finance.transaction.write', 'post', '/finance/transactions/tx'],
@@ -91,6 +99,14 @@ describe('sensitive human operations', () => {
     await send().expect(200);
     expect(read).toHaveBeenCalledOnce();
     await request(installed).get('/finance/unknown').expect(503);
+  });
+  it('keeps legacy restrictions before cutover and on unrelated applications', async () => {
+    const legacy = mounted('admin.enter', { enforcing: false });
+    await request(legacy.installed).get('/admin/access-policy').expect(403);
+    const active = mounted('admin.enter');
+    active.sessionStore.resolve.mockReturnValue({ authMethod: 'passkey', factorRevision: 3 });
+    await request(active.installed).get('/config/household').expect(403);
+    expect(active.read).not.toHaveBeenCalled();
   });
   it('preserves password access before adoption', async () => {
     await mounted('admin.enter', { required: false }).get().expect(200);

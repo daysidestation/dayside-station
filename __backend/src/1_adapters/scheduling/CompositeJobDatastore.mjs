@@ -14,6 +14,14 @@ import { IJobDatastore } from '#apps/scheduling/ports/IJobDatastore.mjs';
  */
 export class CompositeJobDatastore extends IJobDatastore {
   #stores;
+  #loadedIds = null;
+  #generation = 0;
+
+  // A synchronous inventory reader must never infer an empty scheduler from
+  // an unavailable source, or publish the outcome of an older parallel load.
+  loadedJobIds() {
+    return this.#stores.some(store => store.inventoryAvailable === false) ? null : this.#loadedIds;
+  }
   #logger;
 
   /**
@@ -32,6 +40,8 @@ export class CompositeJobDatastore extends IJobDatastore {
    * @returns {Promise<import('#domains/scheduling/entities/Job.mjs').Job[]>}
    */
   async loadJobs() {
+    const generation = ++this.#generation;
+    this.#loadedIds = null;
     const merged = [];
     const seen = new Set();
     const allJobs = await Promise.all(this.#stores.map((s) => s.loadJobs()));
@@ -44,6 +54,9 @@ export class CompositeJobDatastore extends IJobDatastore {
         seen.add(job.id);
         merged.push(job);
       }
+    }
+    if (generation === this.#generation && allJobs.every(Array.isArray)) {
+      this.#loadedIds = Object.freeze(merged.map(job => job.id));
     }
     return merged;
   }

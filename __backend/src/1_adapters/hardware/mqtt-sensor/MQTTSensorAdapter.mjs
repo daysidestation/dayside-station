@@ -13,6 +13,7 @@
  */
 
 import mqtt from 'mqtt';
+import { MqttSubscriptionState } from '../MqttSubscriptionState.mjs';
 import path from 'path';
 import { createAppendWriteStream } from '#system/utils/FileIO.mjs';
 
@@ -59,6 +60,12 @@ const DEFAULTS = {
 };
 
 export class MQTTSensorAdapter {
+  #subscriptions = new MqttSubscriptionState();
+
+  subscriptionStatus() {
+    return this.#subscriptions.snapshot(this.#sensorTopicMap.keys(), this.isConnected() && !this.#isShuttingDown);
+  }
+
   #host;
   #port;
   #client;
@@ -380,11 +387,13 @@ export class MQTTSensorAdapter {
 
     this.#client.on('connect', () => {
       if (!isCurrent()) return;
+      const acknowledge = this.#subscriptions.begin();
       this.#logger.info?.('mqtt.connected', { broker: brokerUrl });
       this.#reconnectAttempts = 0;
 
       this.#sensorTopicMap.forEach((equipConfig, topic) => {
-        client.subscribe(topic, (err) => {
+        client.subscribe(topic, (err, grants) => {
+          acknowledge(err, grants);
           if (err) {
             this.#logger.error?.('mqtt.subscribe.failed', {
               topic,

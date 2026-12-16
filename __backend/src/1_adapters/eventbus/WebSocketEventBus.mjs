@@ -917,6 +917,16 @@ export class WebSocketEventBus {
     return Array.from(this.#subscribers.keys());
   }
 
+  surfaceInventory() {
+    if (!this.#running) return { mounted: [], opaque: [] };
+    const path = this.#wss.options.path;
+    if (!path) throw new Error('Unknown WebSocket upgrade path');
+    return {
+      mounted: [{ channel: 'ws', surfaceId: 'unattributed-ws', operation: 'upgrade ' + path }],
+      opaque: [{ channel: 'ws', parentPath: path, reason: 'legacy_topic_dispatch' }],
+    };
+  }
+
   /**
    * Get event bus metrics
    * @returns {Object}

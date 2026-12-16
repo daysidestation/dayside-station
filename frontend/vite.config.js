@@ -127,7 +127,8 @@ export default defineConfig(({ mode }) => {
       }
     },
     resolve: {
-      dedupe: ['react','react-dom'],
+      // Browser apps live outside frontend and share its installed dependencies.
+      dedupe: Object.keys(createRequire(import.meta.url)('./package.json').dependencies),
       alias: {
         react: path.resolve(__dirname,'node_modules/react'),
         'react-dom': path.resolve(__dirname,'node_modules/react-dom'),

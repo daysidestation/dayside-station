@@ -26,6 +26,12 @@ export class YamlJobDatastore extends IJobDatastore {
   // once, and re-reported only after jobs have been found and lost again.
   #missingReported = false;
 
+  // loadJobs tolerates missing or unreadable configuration for normal polling.
+  // The inventory must distinguish that fallback from a configured empty list.
+  get inventoryAvailable() {
+    return this.#jobsCache !== null;
+  }
+
   constructor({ dataService, logger = console }) {
     super();
     if (!dataService) {

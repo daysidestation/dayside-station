@@ -800,6 +800,7 @@ const ACTIONS = {
 };
 
 export default {
+  actions: Object.freeze(Object.keys(ACTIONS)),
   name: 'health',
   description: 'Health analytics: aggregate, compare, summarize-change, conditional, correlate, trajectory, regime-change, anomalies, sustained, periods, analyze (Plans 1-4)',
   requiresBackend: false,

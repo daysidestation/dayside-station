@@ -205,6 +205,7 @@ const ACTIONS = {
 };
 
 export default {
+  actions: Object.freeze(Object.keys(ACTIONS)),
   name: 'concierge',
   description: 'Agent satellite + transcript inspection',
   requiresBackend: false,

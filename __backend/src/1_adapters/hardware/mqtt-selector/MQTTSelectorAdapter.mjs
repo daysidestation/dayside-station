@@ -12,6 +12,7 @@
  */
 
 import mqtt from 'mqtt';
+import { MqttSubscriptionState } from '../MqttSubscriptionState.mjs';
 
 const DEFAULTS = {
   RECONNECT_INTERVAL_MS: 5000,
@@ -21,6 +22,12 @@ const DEFAULTS = {
 };
 
 export class MQTTSelectorAdapter {
+  #subscriptions = new MqttSubscriptionState();
+
+  subscriptionStatus() {
+    return this.#subscriptions.snapshot(this.#topicMap.keys(), this.isConnected() && !this.#isShuttingDown);
+  }
+
   #host;
   #port;
   #client;
@@ -188,10 +195,12 @@ export class MQTTSelectorAdapter {
     this.#client = this.#connect(brokerUrl, { reconnectPeriod: 0, connectTimeout: 10000 });
 
     this.#client.on('connect', () => {
+      const acknowledge = this.#subscriptions.begin();
       this.#logger.info?.('selector.mqtt.connected', { broker: brokerUrl });
       this.#reconnectAttempts = 0;
       this.#topicMap.forEach((_entry, topic) => {
-        this.#client.subscribe(topic, (err) => {
+        this.#client.subscribe(topic, (err, grants) => {
+          acknowledge(err, grants);
           if (err) {
             this.#logger.error?.('selector.mqtt.subscribe.failed', { topic, error: err.message });
           } else {

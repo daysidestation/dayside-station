@@ -1,0 +1,95 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createRequire } from 'node:module';
+import express from 'express';
+import request from 'supertest';
+import { expect, it } from 'vitest';
+import { createScopedAuthRuntime } from '#composition/access/scopedAuth.mjs';
+import { createDefaultAuthenticationConfiguration } from '#apps/auth/defaultAuthenticationConfiguration.mjs';
+import { foundationGrants } from '#apps/auth/ActionCatalog.mjs';
+import { createAuthRouter } from '#api/v1/routers/auth.mjs';
+import { tokenResolver } from '#api/middleware/tokenResolver.mjs';
+import { sensitiveBrowserAccess } from '#api/middleware/sensitiveBrowserAccess.mjs';
+import { permissionGate } from '#api/middleware/permissionGate.mjs';
+import { hashPassword } from '#system/auth/password.mjs';
+
+function store() {
+  const files = new Map();
+  return {
+    readStrictEntry: key => ({ found: files.has(key), value: structuredClone(files.get(key)) }),
+    read: key => files.get(key),
+    writeAtomic: (key, value) => { files.set(key, structuredClone(value)); return true; },
+  };
+}
+
+it('keeps scoped login, verified step-up and legacy cookie login isolated on a shared server', async ({ onTestFinished }) => {
+  const { TOTP, Secret } = createRequire(new URL('../../../../__backend/src/app.mjs', import.meta.url))('otpauth');
+  const directory = mkdtempSync(join(tmpdir(), 'mixed-browser-auth-'));
+  onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
+  const origin = 'https://home.example';
+  const config = createDefaultAuthenticationConfiguration('fixture-signing-key');
+  config.iam = { factors: { enabled: true, origins: { [origin]: 'home.example' }, directory } };
+  const dataService = { household: store(), system: store(), user: store() };
+  dataService.system.writeAtomic('config/auth', config);
+  dataService.household.writeAtomic('auth/memberships', {
+    schema: 'household-memberships/v1', revision: 1, householdId: 'home',
+    members: [{ personId: 'sam', householdId: 'home', accountId: 'adult', alias: 'sam', storageKey: 'sam',
+      roles: ['owner'], active: true, ageClass: 'adult', revision: 1 }],
+  });
+  dataService.household.writeAtomic('auth/access', { schema: 'household-access/v1', revision: 1, grants: foundationGrants() });
+  let now = Date.now();
+  const browserCutover = {
+    requiresFactor: () => true,
+    surface: () => ({ enabledFor: req => req.householdId === 'home', captureAvailability: () => () => {} }),
+  };
+  const scopedAuth = createScopedAuthRuntime({
+    configService: { getAllHouseholdIds: () => ['home'], householdExists: id => id === 'home' },
+    dataService, enabledHouseholds: ['home'], logger: {}, browserCutover, clock: () => now,
+  });
+  const { sessionStore, accountFactors } = scopedAuth;
+  const credentials = { username: 'sam', password: 'fixture-password' };
+  scopedAuth.accounts.seedCredential('adult', await hashPassword(credentials.password));
+  const app = express();
+  app.use(express.json(), (req, _res, next) => {
+    req.householdId = req.hostname.split('.')[0];
+    req.householdBinding = { mapped: true };
+    next();
+  });
+  const signing = { jwtSecret: config.jwt.secret, jwtConfig: config.jwt, sessionStore };
+  app.use('/api/v1', tokenResolver({ ...signing, scopedSessions: scopedAuth.tokenOptions }));
+  app.use('/api/v1', sensitiveBrowserAccess({ scopedAuth, browserCutover }));
+  app.use('/api/v1', permissionGate({ roles: config.roles, appRoutes: config.app_routes }));
+  app.use('/api/v1/auth', createAuthRouter({
+    ...signing, scopedAuth: scopedAuth.routes, logger: { info() {} },
+    authService: { login: async () => ({ username: 'old', householdId: 'legacy', roles: ['admin'] }) },
+  }));
+  app.get('/api/v1/admin/private', (req, res) => res.json({ person: req.user.sub }));
+  const post = (path, body, cookie = '', host = 'home.example') => request(app).post('/api/v1/auth/' + path)
+    .set('Host', host).set('Origin', 'https://' + host).set('Cookie', cookie).send(body);
+  const get = (path, cookie, host = 'home.example') => request(app).get('/api/v1/' + path).set('Host', host).set('Cookie', cookie);
+  const cookie = res => res.headers['set-cookie'][0].split(';')[0];
+  const legacy = cookie(await post('token', credentials, '', 'legacy.example').expect(200));
+  await get('admin/private', legacy, 'legacy.example').expect(200, { person: 'old' });
+  await get('admin/private', legacy).expect(401);
+  const weak = cookie(await post('session', credentials).expect(204));
+  await get('admin/private', weak).expect(403, { code: 'strong_sign_in_required' });
+  expect((await get('auth/me', weak).expect(200)).body.stepUpApps).toEqual(['admin']);
+  const { claim } = await accountFactors.issueClaim({ accountId: 'adult', householdId: 'home' });
+  const setup = await post('factors/enroll/options', { method: 'totp', claim }).expect(200);
+  const otp = new TOTP({ secret: Secret.fromBase32(setup.body.options.secret) });
+  await post('factors/enroll/finish', {
+    ceremonyId: setup.body.ceremonyId, response: otp.generate({ timestamp: now }),
+  }, cookie(setup)).expect(204);
+  now += 30000;
+  const purpose = 'step-up';
+  const begin = await post('factors/session/options', { method: 'totp', purpose, password: credentials.password }, weak).expect(200);
+  const strong = cookie(await post('factors/session/finish', {
+    purpose, ceremonyId: begin.body.ceremonyId, response: otp.generate({ timestamp: now }),
+  }, weak).expect(204));
+  expect((await get('auth/me', strong).expect(200)).body.apps).toEqual(['admin']);
+  await get('admin/private', strong).expect(200, { person: 'sam' });
+  await get('admin/private', weak).expect(401);
+  await get('admin/private', strong, 'legacy.example').expect(401);
+  await get('admin/private', legacy, 'legacy.example').expect(200, { person: 'old' });
+}, 20000);

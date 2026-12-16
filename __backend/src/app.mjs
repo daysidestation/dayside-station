@@ -49,6 +49,7 @@ import {createMediaMemoryValidator} from "../../__app_modules/media/media/server
 import { createMediaApiRuntime, mountHouseholdPlaylists } from "../../__app_modules/media/media/server/composition/api-runtime.mjs";
 import { createHomelineLease, createHomelineVolumeHoldStore } from "../../__app_modules/household/homeline/server/composition.mjs";
 import { createAmbientScheduler, createAmbienceRuntime, startAmbienceReceiver, YamlAmbienceCatalog } from "../../__app_modules/household/screens/server/ambient-runtime.mjs";
+import { inspectBrokerInputs } from '#composition/access/brokerInventory.mjs';
 import { MqttActionAdapter } from '#adapters/hardware/MqttActionAdapter.mjs';
 import { createNutribotDestinationResolver } from "../../__app_modules/wellness/nutribot/server/composition/destinations.mjs";
 import { createHealthMentionsApi, createHealthScanRuntime, createHealthNutritionLookup, startHealthScaleObservation, registerHealthMaintenance } from "../../__app_modules/wellness/health/server/composition/app-runtime.mjs";
@@ -345,6 +346,7 @@ import { normalizeWindows } from "../../__app_modules/household/screens/server/w
 import { loadArtmodeConfig } from "../../__app_modules/media/art/server/adapters/artmodeConfig.mjs";
 import { YamlJobDatastore } from '#adapters/scheduling/YamlJobDatastore.mjs';
 import { YamlStateDatastore } from '#adapters/scheduling/YamlStateDatastore.mjs';
+import { inspectInstalledCli, inspectRuntimeJobs } from './5_composition/access/workloadSurfaceInventory.mjs';
 import { CompositeJobDatastore } from '#adapters/scheduling/CompositeJobDatastore.mjs';
 import { createApplicationScheduledJobs } from '#composition/modules/applicationScheduledJobs.mjs';
 import { Scheduler } from "./0_system/scheduling/Scheduler.mjs";
@@ -937,6 +939,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     // may not open the bus. __docs/reference/core/network-exposure.md.
     allowedOrigins,
   });
+
+  registerRuntimeSurfaceInventory?.('ws', () => eventBus.surfaceInventory());
 
   // DoNow's household-level composition module isn't constructed until well
   // after this point (it needs `wakeAndLoadService`/home-automation/playback-
@@ -5705,17 +5709,42 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
 
   process.on('SIGTERM', () => stateGatesModule.dispose());
 
+  if (registerRuntimeSurfaceInventory) {
+    const cli = await inspectInstalledCli(scopedAuthRuntime?.catalog);
+    registerRuntimeSurfaceInventory('cli', () => cli);
+    registerRuntimeSurfaceInventory('job', () => inspectRuntimeJobs({
+      catalog: scopedAuthRuntime?.catalog, store: compositeJobStore,
+      agents: agentsServices.scheduler, ambient: enableScheduler,
+    }));
+  }
   accessObservation?.recordScheduledJobs(agentsServices.scheduler?.list?.() ?? []);
 
   // Start only once the application has finished booting, so a later startup
   // failure cannot leave a live remote receiver behind.
+  let ambienceReceiver;
   if (enableMqtt && ambienceRemote && mqttUrl) {
-    const ambienceLifecycle = await startAmbienceReceiver({ server, logger: ambienceLogger, createReceiver: () => new MqttActionAdapter({
-      brokerUrl: mqttUrl, topics: [ambienceRemote.controller.mqtt_topic], controller: ambienceRemote, logger: ambienceLogger,
-    }) });
+    const ambienceLifecycle = await startAmbienceReceiver({
+      server, logger: ambienceLogger,
+      createReceiver() {
+        ambienceReceiver = new MqttActionAdapter({
+          brokerUrl: mqttUrl, topics: [ambienceRemote.controller.mqtt_topic], controller: ambienceRemote, logger: ambienceLogger,
+        });
+        return ambienceReceiver;
+      },
+    });
     // A host with an awaited shutdown coordinator can drain the MQTT client.
     app.locals.stopAmbienceReceiver = ambienceLifecycle.stop;
   }
+
+  registerRuntimeSurfaceInventory?.('mqtt', () => {
+    const inputs = [];
+    if (enableMqtt) {
+      if (mqtt.host || hardwareAdapters.mqttAdapter) inputs.push(hardwareAdapters.mqttAdapter);
+      if (hardwareAdapters.selectorAdapter) inputs.push(hardwareAdapters.selectorAdapter);
+      if (ambienceRemote && mqttUrl) inputs.push(ambienceReceiver);
+    }
+    return inspectBrokerInputs(householdId, inputs);
+  });
 
   return app;
 }

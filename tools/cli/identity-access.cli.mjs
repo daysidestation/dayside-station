@@ -9,6 +9,8 @@ const inspect = new Set(['preflight', 'surface-inventory']);
 const enroll = new Set(['confirm-adult', 'bootstrap-owner', 'recover-owner', 'factor-enrollment', 'recover-factor']);
 const cutover = new Set(['preview', 'activate', 'rollback']);
 
+export const operatorCommands = Object.freeze([...inspect, 'import-memberships', ...enroll, ...cutover]);
+
 export async function main(argv, { env = process.env, output = process.stdout, errors = process.stderr, createInventory, fetchImpl = globalThis.fetch } = {}) {
   try {
     const { positionals, values } = parseArgs({
@@ -22,7 +24,7 @@ export async function main(argv, { env = process.env, output = process.stdout, e
       },
     });
     const [command] = positionals;
-    if (positionals.length === 1 && (inspect.has(command) || command === 'import-memberships' || enroll.has(command) || cutover.has(command))) {
+    if (positionals.length === 1 && operatorCommands.includes(command)) {
       const input = operatorInput(command, values);
       const operator = await readIdentityOperator(env, fetchImpl);
       const report = await operator(command, input);

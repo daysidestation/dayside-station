@@ -341,6 +341,7 @@ const ACTIONS = {
 };
 
 export default {
+  actions: Object.freeze(Object.keys(ACTIONS)),
   name: 'ha',
   description: 'Home Assistant entity state and listing',
   requiresBackend: false,

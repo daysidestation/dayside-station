@@ -184,6 +184,7 @@ const ACTIONS = {
 };
 
 export default {
+  actions: Object.freeze(Object.keys(ACTIONS)),
   name: 'finance',
   description: 'Finance operations via Buxfer',
   requiresBackend: false,

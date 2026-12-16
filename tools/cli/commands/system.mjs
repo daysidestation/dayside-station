@@ -159,6 +159,7 @@ const ACTIONS = {
 };
 
 export default {
+  actions: Object.freeze(Object.keys(ACTIONS)),
   name: 'system',
   description: 'System operations: health, config',
   requiresBackend: false,  // per-action; actionHealth checks its own backend

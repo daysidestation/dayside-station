@@ -8,17 +8,10 @@
  * See ops:docs/superpowers/specs/2026-05-02-dscli-design.md for the full contract.
  */
 
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { KNOWN_SUBCOMMANDS, loadCommand } from './_commands.mjs';
 import { parseArgv } from './_argv.mjs';
 import { printError, EXIT_OK, EXIT_FAIL, EXIT_USAGE } from './_output.mjs';
 import * as bootstrap from './_bootstrap.mjs';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const COMMANDS_DIR = path.join(__dirname, 'commands');
-
-// Subcommands wired up so far. Add to this list as new command modules land.
-const KNOWN_SUBCOMMANDS = ['system', 'ha', 'content', 'memory', 'finance', 'concierge', 'health'];
 
 function printTopLevelHelp(stdout) {
   stdout.write([
@@ -68,7 +61,7 @@ async function main() {
   // Dynamic import scopes startup cost to only the command being run.
   let mod;
   try {
-    mod = await import(path.join(COMMANDS_DIR, `${parsed.subcommand}.mjs`));
+    mod = await loadCommand(parsed.subcommand);
   } catch (err) {
     printError(process.stderr, { error: 'subcommand_load_failed', subcommand: parsed.subcommand, message: err.message });
     process.exit(EXIT_FAIL);

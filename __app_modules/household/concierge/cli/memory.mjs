@@ -168,6 +168,7 @@ const ACTIONS = {
 };
 
 export default {
+  actions: Object.freeze(Object.keys(ACTIONS)),
   name: 'memory',
   description: 'Read concierge memory state',
   requiresBackend: false,

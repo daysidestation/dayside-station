@@ -1,3 +1,4 @@
+import { admitScopedApplication } from './permissionGate.mjs';
 import { Router } from 'express';
 import { accessErrorStatus } from '../utils/accessErrorStatus.mjs';
 
@@ -23,6 +24,7 @@ export function sensitiveBrowserAccess({ scopedAuth, browserCutover }) {
       }, () => {
         current();
         if (!scopedAuth.routes.isCurrent(identity)) return res.status(401).json({ code: 'unauthenticated' });
+        admitScopedApplication(req, id);
         return next();
       });
     } catch (error) {
@@ -31,7 +33,7 @@ export function sensitiveBrowserAccess({ scopedAuth, browserCutover }) {
       return res.status(status).json({ code: error.code });
     }
   };
-  router.use('/admin', guard(admin, 'admin.enter'));
+  router.use(['/admin', '/pressure-mats', '/home-assistant/admin'], guard(admin, 'admin.enter'));
   for (const { channel, surfaceId, action, operation } of scopedAuth.catalog.surfaces()) {
     if (channel !== 'http' || surfaceId !== 'finance-household') continue;
     const [method, path] = operation.split(' ');
