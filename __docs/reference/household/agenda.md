@@ -553,7 +553,9 @@ options are copied into the series file by `2026-12-31-remove-program-files`, on
 unless the series already holds one of them; an option removed by hand stays removed).
 
 All of these steps keep their archives indefinitely (`retain: 'forever'`): the archive is the only copy of the
-legacy files. To restore one by hand, copy it back from `_archive/2026-12-31-*/` to the same path under `agendas/`.
+legacy files. So do two earlier steps whose archive is the only copy of household data: `2026-12-14-retire-series-migration`
+(the pre-migration originals) and `2026-12-15-strip-presentation-lists-from-game-rules` (the presentation lists it
+stripped from the game rules). To restore one by hand, copy it back from `_archive/2026-12-31-*/` to the same path under `agendas/`.
 
 ### Housekeeping outside `agendas/`
 

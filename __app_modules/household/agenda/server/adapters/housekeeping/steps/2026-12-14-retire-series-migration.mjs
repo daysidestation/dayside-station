@@ -14,6 +14,8 @@ const FINISHED = new Set(['complete', 'retired']);
  */
 export default {
   id: '2026-12-14-retire-series-migration',
+  // Its archive is the only copy of the pre-migration originals: kept indefinitely.
+  retain: 'forever',
   describe: 'Retire the finished series migration: config key, then migrations/',
   run(ctx) {
     const config = ctx.readYaml('config.yml');

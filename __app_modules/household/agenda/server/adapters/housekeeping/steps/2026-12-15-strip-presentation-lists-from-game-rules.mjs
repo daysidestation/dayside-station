@@ -14,6 +14,8 @@ function unavailable(field) {
  */
 export default {
   id: '2026-12-15-strip-presentation-lists-from-game-rules',
+  // Its archive is the only copy of the presentation lists it stripped: kept indefinitely.
+  retain: 'forever',
   describe: 'Remove per-person lists that item definitions no longer need',
   async run(ctx) {
     const files = ctx.householdFiles;
