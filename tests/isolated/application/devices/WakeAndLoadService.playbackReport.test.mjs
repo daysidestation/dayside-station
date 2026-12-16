@@ -59,7 +59,8 @@ describe('WakeAndLoadService playbackReport', () => {
     const pending = service({ ack: false }).execute('tv', { 'play-next': 'plex:1', op: 'play-next' });
     await vi.runAllTimersAsync();
     const result = await pending;
-    expect(result).toMatchObject({ ok: true, commandAcknowledged: false });
+    // Still watched: an unacknowledged load keeps its playback report.
+    expect(result).toMatchObject({ ok: true, commandAcknowledged: false, playbackReport: 'watched' });
   });
 
   test('a load with no concrete item to match says no report will follow', async () => {
