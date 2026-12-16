@@ -113,7 +113,6 @@ const STORAGE_WORDS = Object.freeze({
 const ABOVE_ADAPTERS = ['server/domain', 'server/application', 'server/api'];
 const STORAGE_ALLOWED = Object.freeze([
   { file: 'server/application/OccurrenceLists.mjs', word: 'digest', reason: "a computed list's content digest (written_from.digest), kept while the list shape is the interchange shape" },
-  { file: 'server/domain/programContract.mjs', word: 'digest', reason: "the written list's written_from.digest field (Phase 6)" },
 ]);
 
 describe(`storage words above adapters: ${STORAGE_ALLOWED.length} allowed`, () => {

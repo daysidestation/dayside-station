@@ -42,21 +42,11 @@ const EXEMPT = new Set([
   '__app_modules/household/agenda/legacyReaders.guard.test.mjs',
 ]);
 
-/** Shrink-only: legacy code that goes with the legacy files. Each entry must still match. */
-const LEGACY = Object.freeze([
-  {
-    path: '__app_modules/household/agenda/server/adapters/housekeeping/steps/2026-12-14-remove-orphan-launch-ledgers.mjs',
-    pattern: 'plans path template',
-    reason: 'a shipped data step reads the legacy plans/ folder by storage path; it never runs again once done',
-    removedIn: 'Phase 10',
-  },
-  {
-    path: '__app_modules/household/agenda/server/AgendaResourceAliases.mjs',
-    pattern: 'agenda content id template',
-    reason: "the series migration's alias registry, matched against its manifest's looser ids",
-    removedIn: 'Phase 10',
-  },
-]);
+/**
+ * Legacy code that went with the legacy files. Phase 10 emptied it (PR 3
+ * deleted the last one-way steps and the alias registry); it stays empty.
+ */
+const LEGACY = Object.freeze([]);
 
 /**
  * Shrink-only: text that matches a pattern but is not an agenda id, or is one
@@ -144,12 +134,15 @@ describe('no agenda id is built by hand', () => {
     expect(found).toEqual([]);
   });
 
+  it('allows no legacy code any more: the LEGACY list is empty', () => {
+    expect(LEGACY).toEqual([]);
+  });
+
   it(`every allowlisted entry still exists and still matches (${allowed.length} allowed)`, () => {
     const stale = allowed.filter((entry) => {
       const full = path.join(repo, entry.path);
       return !existsSync(full) || !PATTERNS[entry.pattern]?.test(readFileSync(full, 'utf8'));
     });
     expect(stale).toEqual([]);
-    expect(LEGACY.every((entry) => entry.removedIn === 'Phase 10')).toBe(true);
   });
 });

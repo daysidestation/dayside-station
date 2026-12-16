@@ -28,7 +28,6 @@ const KNOWN = {
   '__app_modules/games/party-games/server/adapters/persistence/readClueBank.mjs': ['charades'],
   '__app_modules/games/party-games/server/adapters/persistence/YamlCharadesClueHistory.mjs': ['charades'],
   '__app_modules/games/party-games/server/application/participants/PartyGamesParticipantConsumer.mjs': ['charades'],
-  '__app_modules/games/party-games/server/application/participants/legacyRulesPeople.mjs': ['charades'],
 };
 
 function discoveredNames() {

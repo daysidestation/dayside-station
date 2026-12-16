@@ -14,7 +14,6 @@ import { createTriageRuntime } from '../../__app_modules/personal/triage/server/
 import { GoogleGmailClientFactory } from '#adapters/google/GoogleGmailClientFactory.mjs';
 import { InMemoryReleasedStreamSessions } from '#adapters/proxy/InMemoryReleasedStreamSessions.mjs';
 import {createWorkRuntime,resolveWorkHarvestScope} from '../../__app_modules/personal/work/server/runtime.mjs';
-import {AgendaResourceAliases} from '../../__app_modules/household/agenda/server/composition.mjs';
 import {installParticipantRuntime} from './5_composition/participants/installedRuntime.mjs';
 import {screenOrUserViewerFor} from './4_api/utils/participantHttp.mjs';
 import {createPianoBoardGameDayRuntime} from '../../__app_modules/learning/piano/server/composition/board-game-day.mjs';
@@ -1321,7 +1320,6 @@ export async function createApp({ server, logger, configPaths, configExists, ena
 
   const {playLedger,loadOriginHints}=await createMediaPlayLedger({configService,householdId,rootLogger,eventBus});
 
-  const agendaResourceAliases=new AgendaResourceAliases();
   // Playback risk memory: start rungs the client quality ladder learned, keyed
   // by the transcode policy version (a bump forgets them). Store and player
   // config are read once here; the play path reads the in-memory snapshot.
@@ -1342,7 +1340,6 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   });
   const { routers: contentRouters, services: contentServices } = createApiRouters({
     playbackRiskMemory,
-    resourceAliases:agendaResourceAliases,
     registry: contentRegistry,
     viewerForRequest: req => { try { return screenOrUserViewerFor(req,householdId); } catch { return null; } },
     sequenceStore,
@@ -2202,7 +2199,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const { gamingRouter } = createPartyGamesHttpRuntime({ gamingModule, gamingAssetCatalog, mediaBasePath, contentPath, rootLogger });
 
   v1Routers.gaming = gamingRouter;
-  const participantRuntime=installParticipantRuntime({enabled:configService.getHouseholdAppConfig(householdId,'agenda')?.enabled === true,configService,peopleDirectory,contentRegistry,contentServices,gaming:{gamingApplication:gamingModule.gamingApplication,definitions:gamingDefinitionStore,manifestStore:gamingManifestStore,clueHistory:gamingModule.clueHistory},logger:rootLogger.child({module:'agenda'}),resourceAliases:agendaResourceAliases,dataRoot:configPaths?.dataRoot === 'shadow' ? 'shadow' : 'household'});
+  const participantRuntime=installParticipantRuntime({enabled:configService.getHouseholdAppConfig(householdId,'agenda')?.enabled === true,configService,peopleDirectory,contentRegistry,contentServices,gaming:{gamingApplication:gamingModule.gamingApplication,definitions:gamingDefinitionStore,manifestStore:gamingManifestStore,clueHistory:gamingModule.clueHistory},logger:rootLogger.child({module:'agenda'}),dataRoot:configPaths?.dataRoot === 'shadow' ? 'shadow' : 'household'});
   v1Routers.participantLaunches=participantRuntime.participantRouter;
   const { GetPublicPresentationCatalog } = await import("./3_applications/presentation/GetPublicPresentationCatalog.mjs");
   v1Routers.presentation = createPresentationRouter({
@@ -5283,7 +5280,6 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   v1Routers.admin = createAdminRouter({
     contentSegmentsRouter,
     shutdownDiagnostics:{householdId,read:()=>shutdownService.diagnostics()},
-    resourceAliases:agendaResourceAliases,
     agendaRouter:participantRuntime.agenda.adminRouter,
     healthCoachAdminRouter,
     economyAdminRouter: economyApi.market.adminRouter,

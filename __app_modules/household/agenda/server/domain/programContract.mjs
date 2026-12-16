@@ -1,7 +1,7 @@
 /**
- * Contracts for the program model: the v2 series (identity and calendar),
- * the program (the one authored document) and the written list for one
- * meeting date. Each validator returns { valid, errors: [{ field, message }] }.
+ * The contract of the program shape (computed from the series file on every
+ * read), and the action an item of a list performs. The validator returns
+ * { valid, errors: [{ field, message }] }.
  */
 import { WEEKDAYS } from '../../portable/occurrences.mjs';
 import { itemActions } from '../../portable/planEdits.mjs';
@@ -9,14 +9,8 @@ import { itemActions } from '../../portable/planEdits.mjs';
 const RULE_KINDS = ['repeat', 'rotate', 'next', 'pick'];
 const WHEN_EMPTY = ['hold', 'off'];
 const PERSON_KINDS = ['user', 'guest'];
-const SERIES_STATUSES = ['active', 'archived'];
-const PLAN_STATUSES = ['open', 'held'];
 const CELL_FLAGS = ['once', 'carry'];
-const ROLLOVER = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-const SERIES_FIELDS = [
-  'schema', 'household_id', 'series_id', 'revision', 'title', 'status', 'calendar', 'image', 'created_at', 'updated_at',
-];
 // The series' picture, as the Lists image picker gives it: a media path or a web address.
 const SERIES_IMAGE = /^(\/media\/|https?:\/\/)\S{1,2040}$/;
 
@@ -24,8 +18,6 @@ const SERIES_IMAGE = /^(\/media\/|https?:\/\/)\S{1,2040}$/;
 export function isSeriesImage(value) {
   return typeof value === 'string' && SERIES_IMAGE.test(value);
 }
-// `since`: set when the meeting day changed, the first meeting on this day.
-const CALENDAR_FIELDS = ['frequency', 'timezone', 'meeting_day', 'rollover', 'since'];
 const PROGRAM_FIELDS = [
   'schema', 'household_id', 'series_id', 'revision', 'metadata', 'people', 'sections', 'rows', 'occurrences',
   'applied_ops', 'meeting_day', 'created_at', 'updated_at',
@@ -35,11 +27,6 @@ const SECTION_FIELDS = ['uid', 'title', 'rows'];
 const ROW_FIELDS = ['title', 'label', 'item', 'rule', 'span', 'off_from', 'on', 'off', 'cells', 'setup'];
 const OCCURRENCE_FIELDS = ['skipped', 'held_on', 'note'];
 const SETUP_FIELDS = ['schema', 'action', 'participants', 'consumer', 'settings'];
-const WRITTEN_FIELDS = [
-  'schema', 'plan_id', 'series_id', 'household_id', 'meeting_on', 'revision', 'status', 'written_from',
-  'title', 'participants', 'list', 'activity_settings', 'created_at', 'updated_at',
-];
-const PARTICIPANT_FIELDS = ['id', 'person', 'anonymous', 'display'];
 
 function isObject(value) {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -58,18 +45,6 @@ export function isDate(value) {
     return false;
   }
   return parsed.toISOString().slice(0, 10) === value;
-}
-
-function isTimezone(value) {
-  if (!isText(value)) {
-    return false;
-  }
-  try {
-    new Intl.DateTimeFormat('en', { timeZone: value });
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 function isDateList(value) {
@@ -137,33 +112,6 @@ function checkSetup(setup, path, errors) {
     errors.need(isText(consumer.id) && versionOk, `${path}.consumer`);
   }
   errors.need(isObject(setup.settings), `${path}.settings`);
-}
-
-/* ---------- series ---------- */
-
-export function validateSeriesV2(series) {
-  const errors = new Errors();
-  if (!errors.fields(series, SERIES_FIELDS, 'series')) {
-    return errors.result();
-  }
-  errors.need(series.schema === 'agenda-series/v2', 'schema');
-  checkIdentity(series, errors);
-  errors.need(isText(series.title), 'title');
-  errors.need(SERIES_STATUSES.includes(series.status), 'status');
-  if (series.image !== undefined) {
-    errors.need(isSeriesImage(series.image), 'image', 'A media path or web address');
-  }
-  if (errors.fields(series.calendar, CALENDAR_FIELDS, 'calendar')) {
-    const calendar = series.calendar;
-    errors.need(calendar.frequency === 'weekly', 'calendar.frequency');
-    errors.need(isTimezone(calendar.timezone), 'calendar.timezone');
-    errors.need(WEEKDAYS.includes(calendar.meeting_day), 'calendar.meeting_day');
-    errors.need(typeof calendar.rollover === 'string' && ROLLOVER.test(calendar.rollover), 'calendar.rollover');
-    if (calendar.since !== undefined) {
-      errors.need(isDate(calendar.since), 'calendar.since');
-    }
-  }
-  return errors.result();
 }
 
 /* ---------- program ---------- */
@@ -393,7 +341,7 @@ export function validateProgram(program) {
   return errors.result();
 }
 
-/* ---------- written list ---------- */
+/* ---------- an item's action ---------- */
 
 /**
  * The action an item performs, in either encoding: a list-style `action`
@@ -409,106 +357,4 @@ export function writtenItemAction(item) {
     return distinct[0];
   }
   return null;
-}
-
-function checkParticipants(participants, errors) {
-  const ids = new Set();
-  if (!Array.isArray(participants)) {
-    errors.add('participants');
-    return ids;
-  }
-  const identities = new Set();
-  participants.forEach((entry, index) => {
-    const path = `participants.${index}`;
-    if (!errors.fields(entry, PARTICIPANT_FIELDS, path)) {
-      return;
-    }
-    errors.need(isText(entry.id) && !ids.has(entry.id), `${path}.id`);
-    ids.add(entry.id);
-    if (entry.person) {
-      if (errors.fields(entry.person, ['kind', 'id'], `${path}.person`)) {
-        const key = `${entry.person.kind}:${entry.person.id}`;
-        const valid = PERSON_KINDS.includes(entry.person.kind) && isText(entry.person.id) && !identities.has(key);
-        errors.need(valid && !entry.anonymous, `${path}.person`);
-        identities.add(key);
-      }
-    } else {
-      errors.need(entry.anonymous === true, `${path}.anonymous`);
-    }
-    if (errors.fields(entry.display, ['name', 'avatar'], `${path}.display`)) {
-      const display = entry.display;
-      errors.need(isText(display.name) && Object.hasOwn(display, 'avatar'), `${path}.display`);
-    }
-  });
-  return ids;
-}
-
-function checkList(list, errors) {
-  const items = new Map();
-  if (!isObject(list) || !Array.isArray(list.sections)) {
-    errors.add('list.sections');
-    return items;
-  }
-  const uids = new Set();
-  list.sections.forEach((section, sectionIndex) => {
-    const path = `list.sections.${sectionIndex}`;
-    errors.need(isText(section?.uid) && !uids.has(section?.uid), `${path}.uid`);
-    uids.add(section?.uid);
-    if (!Array.isArray(section?.items)) {
-      errors.add(`${path}.items`);
-      return;
-    }
-    section.items.forEach((item, itemIndex) => {
-      const itemPath = `${path}.items.${itemIndex}`;
-      errors.need(isText(item?.uid) && !uids.has(item?.uid), `${itemPath}.uid`);
-      uids.add(item?.uid);
-      items.set(item?.uid, item);
-      const actionCount = itemActions(item).length + Number(Boolean(item?.list)) + Number(Boolean(item?.android));
-      errors.need(actionCount <= 1, `${itemPath}.action`);
-    });
-  });
-  return items;
-}
-
-function checkActivitySettings(settings, items, roster, errors) {
-  if (!isObject(settings)) {
-    errors.add('activity_settings', 'Object required');
-    return;
-  }
-  for (const [uid, setup] of Object.entries(settings)) {
-    const path = `activity_settings.${uid}`;
-    checkSetup(setup, path, errors);
-    if (!isObject(setup)) {
-      continue;
-    }
-    const item = items.get(uid);
-    errors.need(Boolean(item) && writtenItemAction(item) === setup.action, `${path}.action`);
-    if (setup.participants?.mode === 'explicit' && Array.isArray(setup.participants.ids)) {
-      const known = setup.participants.ids.every((id) => roster.has(id));
-      errors.need(known, `${path}.participants.ids`);
-    }
-  }
-}
-
-export function validateWrittenPlan(plan) {
-  const errors = new Errors();
-  if (!errors.fields(plan, WRITTEN_FIELDS, 'plan')) {
-    return errors.result();
-  }
-  errors.need(plan.schema === 'agenda-plan/v2', 'schema');
-  checkIdentity(plan, errors);
-  errors.need(isText(plan.plan_id), 'plan_id');
-  errors.need(isText(plan.title), 'title');
-  errors.need(isDate(plan.meeting_on), 'meeting_on');
-  errors.need(PLAN_STATUSES.includes(plan.status), 'status');
-  if (errors.fields(plan.written_from, ['program_revision', 'digest'], 'written_from')) {
-    const source = plan.written_from;
-    const revisionOk = Number.isInteger(source.program_revision) && source.program_revision >= 0;
-    errors.need(revisionOk, 'written_from.program_revision');
-    errors.need(isText(source.digest), 'written_from.digest');
-  }
-  const roster = checkParticipants(plan.participants, errors);
-  const items = checkList(plan.list, errors);
-  checkActivitySettings(plan.activity_settings, items, roster, errors);
-  return errors.result();
 }

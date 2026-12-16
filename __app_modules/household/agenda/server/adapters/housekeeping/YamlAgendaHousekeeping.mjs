@@ -20,11 +20,13 @@
  * - Archives older than ARCHIVE_RETENTION_DAYS (dated by the step's record)
  *   are expired on each pass, except a step's that declares `retain: 'forever'`
  *   (recorded in its ledger entry, so it holds after its code is gone).
- * - Steps that change what the planner owns go through the program store's
- *   own writes (`ctx.programs`), so its digest and revisions stay its own; a
- *   step outside `agendas/` may touch only DEFINITION_FILE files and the
+ * - A step outside `agendas/` may touch only DEFINITION_FILE files and the
  *   experience manifests in MANIFEST_FOLDER (`ctx.householdFiles`), archived
  *   under `_archive/<step-id>/` as well.
+ * - A ledger entry whose step has no code any more (a one-way step deleted
+ *   once every household recorded it) is a step done and gone: it is kept as
+ *   written, never re-run and never reported, and its archive still expires by
+ *   the date it carries (unless the entry says `retain: 'forever'`).
  */
 import path from 'node:path';
 import yaml from 'js-yaml';
@@ -34,7 +36,6 @@ import {
   readDirectory, readTextFromPath, renameFile, saveYamlToPathAtomic, writeFileAtomic,
 } from '#system/utils/FileIO.mjs';
 import { ARCHIVE_RETENTION_DAYS } from '../../domain/agendaPolicy.mjs';
-import { OccurrenceId } from '../../domain/ids.mjs';
 
 const LEDGER = '_housekeeping.yml';
 // A step pending this long is warned of once.
@@ -180,19 +181,13 @@ export class YamlAgendaHousekeeping {
    * @param {() => Date} [deps.clock]
    * @param {object} [deps.logger]
    * @param {{copyDirectory?: Function, copyFile?: Function}} [deps.io]  archive copies (tests inject faults)
-   * @param {object} [deps.facts]  what this process knows that a step may need (`migrationSettledAtBoot`)
-   * @param {object} [deps.programStore]  the program store (YamlProgramStore): `ctx.programs` writes through it
-   * @param {object} [deps.itemTypes]  item-type port for legacy parameters (`ctx.itemTypes`)
-   * @param {{createGuest: Function}} [deps.people]  the people directory's guest creation (`ctx.people`)
-   * @param {(list: object) => string} [deps.listDigest]  a written list's content digest, as the list writer computes it
-   * @param {object} [deps.occurrences]  the occurrence repository (YamlOccurrenceRepository): `ctx.occurrences` creates date files through it
-   * @param {object} [deps.seriesModel]  the series repository (YamlSeriesRepository): `ctx.seriesModel` creates and updates series files through it
+   * @param {object} [deps.itemTypes]  the item types' answers a step asks (`ctx.itemTypes`)
+   * @param {object} [deps.seriesModel]  the series repository (YamlSeriesRepository): `ctx.seriesModel` updates series files through it
    * @param {object} [deps.serialization]  the per-series lock the planner's saves take (SeriesSerialization): `ctx.seriesModel.update` holds it
    */
   constructor({
-    pathForHousehold, steps, clock = () => new Date(), logger = console, io = {}, facts = {},
-    programStore = null, itemTypes = null, people = null, listDigest = null, occurrences = null, seriesModel = null,
-    serialization = null,
+    pathForHousehold, steps, clock = () => new Date(), logger = console, io = {}, itemTypes = null,
+    seriesModel = null, serialization = null,
   }) {
     if (typeof pathForHousehold !== 'function' || !Array.isArray(steps)) {
       throw new Error('YamlAgendaHousekeeping requires pathForHousehold and steps');
@@ -211,52 +206,10 @@ export class YamlAgendaHousekeeping {
     this.logger = logger;
     this.copyDirectory = io.copyDirectory ?? copyDirectoryOnce;
     this.copyFile = io.copyFile ?? copyFileOnce;
-    this.facts = Object.freeze({ ...facts });
-    this.programStore = programStore;
     this.itemTypes = itemTypes;
-    this.people = people;
-    this.listDigest = listDigest;
-    this.occurrences = occurrences;
     this.seriesModel = seriesModel;
     this.serialization = serialization;
     this.running = null;
-  }
-
-  /**
-   * Set one agenda setting (`agendas/config.yml`) by hand — the materializer
-   * switch (Phase 8 rollback) — through the steps' own `setYamlKey`: comments
-   * kept, the old file archived under `_archive/settings-<stamp>/`, logged as
-   * `agenda.settings.set`. `{changed, archivedTo}`.
-   */
-  async setSetting({ householdId, key, value, actor = null }) {
-    const root = path.join(this.pathForHousehold(householdId), 'agendas');
-    const stamp = this.clock().toISOString().replace(/[-:T]/g, '').slice(0, 14);
-    const stepId = `settings-${stamp}`;
-    const result = { stepId, archived: [], deleted: [], rewritten: [], written: [] };
-    const ctx = this.context(root, stepId, result, householdId);
-    const done = ctx.setYamlKey('config.yml', key, value);
-    if (!done) return { changed: false, archivedTo: null };
-    this.logger.info?.('agenda.settings.set', { key, value, actor });
-    return { changed: true, archivedTo: `_archive/${stepId}/config.yml` };
-  }
-
-  /**
-   * Archive a series' own files before a switch changes who writes them (the
-   * planner switch, both ways): the series file `<series>.yml` and its date
-   * folder `<series>/`, copied and verified under `_archive/<reason>-<stamp>/`.
-   * Deletes nothing. `{archivedTo, archived}`.
-   */
-  async archiveSeriesFiles({ householdId, seriesId, reason = 'planner' }) {
-    const root = path.join(this.pathForHousehold(householdId), 'agendas');
-    const stamp = this.clock().toISOString().replace(/[-:T]/g, '').slice(0, 14);
-    // A second switch within the same second archives beside the first, never over it.
-    let stepId = `${reason}-${stamp}`;
-    for (let n = 1; getStats(path.join(root, ARCHIVE, stepId)); n += 1) stepId = `${reason}-${stamp}.${n}`;
-    const result = { stepId, archived: [], deleted: [], rewritten: [], written: [] };
-    const ctx = this.context(root, stepId, result, householdId);
-    ctx.archive(`${seriesId}.yml`);
-    ctx.archive(seriesId);
-    return { archivedTo: `_archive/${stepId}`, archived: result.archived };
   }
 
   /** One pass at a time; a call while a pass runs shares it. */
@@ -510,9 +463,6 @@ export class YamlAgendaHousekeeping {
       /** One line for something a step leaves as it is on purpose: `agenda.housekeeping.skip`. */
       skip: (rel, reason, fields = {}) => this.logger.warn?.('agenda.housekeeping.skip', { stepId, path: rel, reason, ...fields }),
       itemTypes: this.itemTypes,
-      people: this.people,
-      programs: this.programStore ? this.programContext({ householdId, stepId, result, archive: archiveForRewrite, log }) : null,
-      occurrences: this.occurrences ? this.occurrenceContext({ householdId, result, log, archive: archiveForRewrite }) : null,
       seriesModel: this.seriesModel ? this.seriesContext({ householdId, result, log, archive: archiveForRewrite }) : null,
       /** Shared by the steps of one pass. */
       passMemo,
@@ -558,7 +508,6 @@ export class YamlAgendaHousekeeping {
           throw failure('invalid_document', 'Malformed JSON', { field: rel });
         }
       },
-      facts: this.facts,
       archive,
       /** Archive, verify, then delete `rel`. Null when it is already gone. */
       remove: (rel) => {
@@ -618,38 +567,8 @@ export class YamlAgendaHousekeeping {
   }
 
   /**
-   * The occurrence repository, for one household, for steps that only add date
-   * files: `get(occurrenceId)`, and `create(occurrence)`, which writes a date
-   * that has no file yet (a file already there refuses it as stale, so nothing
-   * is ever overwritten) and records it as written.
-   */
-  occurrenceContext({ householdId, result, log, archive }) {
-    const repository = this.occurrences;
-    return {
-      get: (occurrenceId) => repository.get({ householdId, occurrenceId }),
-      /** Rewrite a date that has a file, at the version it was read at: archived first. */
-      update: async (occurrence) => {
-        const rel = `${occurrence.id.seriesId}/${occurrence.id.fileStem()}${LIST_FILE}`;
-        archive(rel);
-        await repository.save({ householdId, occurrence, expectedVersion: occurrence.version });
-        result.rewritten.push(rel);
-        log('rewrite', rel, null);
-        return rel;
-      },
-      create: async (occurrence) => {
-        await repository.save({ householdId, occurrence, expectedVersion: 0 });
-        const rel = `${occurrence.id.seriesId}/${occurrence.id.fileStem()}${LIST_FILE}`;
-        result.written.push(rel);
-        log('write', rel, null);
-        return rel;
-      },
-    };
-  }
-
-  /**
    * The series repository, for one household: `exists(seriesId)`, `get(seriesId)` (a strict read),
-   * `create(series)`, which writes a series that has no file yet (a file already there refuses it as
-   * stale, so nothing is ever overwritten) and records it as written, and `update(seriesId, change)`:
+   * and `update(seriesId, change)`:
    * under the series lock the planner's saves take, `change(series)` answers the next Series (or null
    * for no change), the file is archived, and the repository saves it at the read version (a version
    * bump; a save in between refuses it as stale).
@@ -671,111 +590,6 @@ export class YamlAgendaHousekeeping {
       }),
       exists: (seriesId) => repository.exists({ householdId, seriesId }),
       get: (seriesId) => repository.get({ householdId, seriesId }),
-      create: async (series) => {
-        await repository.save({ householdId, series, expectedVersion: 0 });
-        const rel = `${series.id}${LIST_FILE}`;
-        result.written.push(rel);
-        log('write', rel, null);
-        return rel;
-      },
-    };
-  }
-
-  /**
-   * The program store, for one household: strict reads, and rewrites that
-   * archive the file first and then go through the store's own write, which
-   * records program.digest (so the planner sees no hand edit) and bumps the
-   * revision. A caller holds the series lane (`inLane`) across its read and write.
-   */
-  programContext({ householdId, stepId, result, archive, log }) {
-    const store = this.programStore;
-    const ids = (seriesId) => ({ householdId, seriesId });
-    const seriesRel = (seriesId, ...parts) => ['series', seriesId, ...parts].join('/');
-    const listRel = (seriesId, date) => seriesRel(seriesId, 'plans', `${OccurrenceId.of(seriesId, date).legacyPlanId()}${LIST_FILE}`);
-    const located = (rel) => (error) => {
-      if (error.code === 'invalid_document' && !error.field) error.field = rel;
-      throw error;
-    };
-    const readStrict = (rel) => {
-      let text;
-      try {
-        text = readTextFromPath(path.join(this.pathForHousehold(householdId), 'agendas', rel));
-      } catch (error) {
-        if (error.code === 'ENOENT') return null;
-        throw error;
-      }
-      try {
-        return yaml.load(text);
-      } catch {
-        throw failure('invalid_document', 'Malformed YAML', { field: rel });
-      }
-    };
-    const bytesOf = (rel) => getStats(path.join(this.pathForHousehold(householdId), 'agendas', rel))?.size ?? 0;
-    return {
-      seriesIds: () => store.listSeriesIds({ householdId }),
-      inLane: (seriesId, fn) => store.withSeriesLane(ids(seriesId), fn),
-      programPath: (seriesId) => seriesRel(seriesId, 'program.yml'),
-      listPath: (seriesId, date) => listRel(seriesId, date),
-      /** The program, validated; null when the series has none. A malformed one throws. */
-      read: async (seriesId) => (await store.readProgram(ids(seriesId)).catch(located(seriesRel(seriesId, 'program.yml'))))?.document ?? null,
-      /**
-       * Every open written list of the series: [{date, path, document}]. Held
-       * lists are history and are not returned. A list file that is not YAML, or
-       * an open one that is not a valid list, throws.
-       */
-      openLists: async (seriesId) => {
-        const open = [];
-        for (const entry of await store.listOccurrences(ids(seriesId))) {
-          const rel = listRel(seriesId, entry.date);
-          if (entry.broken) {
-            const raw = readStrict(rel);
-            if (raw?.status === 'open') throw failure('invalid_document', 'Invalid open list', { field: rel });
-            continue;
-          }
-          if (entry.document.status === 'open') open.push({ date: entry.date, path: rel, document: entry.document });
-        }
-        return open;
-      },
-      /** Archive program.yml (and its digest), then write `document` at the next revision. */
-      writeProgram: async (seriesId, document) => {
-        const rel = seriesRel(seriesId, 'program.yml');
-        const current = await store.readProgram(ids(seriesId)).catch(located(rel));
-        if (!current) throw failure('not_found', 'Program not found', { field: rel });
-        const next = { ...document, revision: current.document.revision + 1 };
-        archive(rel);
-        archive(seriesRel(seriesId, 'program.digest'));
-        const bytes = bytesOf(rel);
-        await store.writeProgram({ ...ids(seriesId), document: next });
-        result.rewritten.push(rel);
-        log('rewrite', rel, bytes);
-        return next;
-      },
-      /**
-       * Archive an open list, then write `document` at the next revision, with
-       * its content digest recomputed so the writer does not read it as a hand edit.
-       */
-      writeList: async (seriesId, document, { programRevision } = {}) => {
-        const rel = listRel(seriesId, document.meeting_on);
-        if (typeof this.listDigest !== 'function') throw failure('port_unavailable', 'List digest unavailable', { field: 'listDigest' });
-        const current = await store.readOccurrence({ ...ids(seriesId), date: document.meeting_on }).catch(located(rel));
-        if (current?.document.status !== 'open') throw failure('invalid_document', 'Only an open list is rewritten', { field: rel });
-        const next = {
-          ...document,
-          revision: current.document.revision + 1,
-          written_from: {
-            program_revision: programRevision ?? current.document.written_from.program_revision,
-            digest: '',
-          },
-        };
-        next.written_from.digest = this.listDigest(next);
-        archive(rel);
-        const bytes = bytesOf(rel);
-        await store.writeOccurrence({ ...ids(seriesId), plan: next });
-        result.rewritten.push(rel);
-        log('rewrite', rel, bytes);
-        return next;
-      },
-      stepId,
     };
   }
 

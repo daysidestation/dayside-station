@@ -1,7 +1,6 @@
 import { it, expect, afterEach } from 'vitest';
 import step from './2026-12-15-capabilities-into-game-manifests.mjs';
-import { programStepRig } from '../programStepRig.mjs';
-import { contentDigest } from '../../../application/OccurrenceLists.mjs';
+import { stepRig } from '../stepRig.mjs';
 
 const MANIFEST_A = 'gaming/manifests/game-a.yml';
 const MANIFEST_B = 'gaming/manifests/game-b.yml';
@@ -45,7 +44,7 @@ let rig;
 afterEach(() => rig.cleanup());
 
 async function seeded(files, ports = itemTypes()) {
-  rig = await programStepRig(step, { listDigest: contentDigest, itemTypes: ports });
+  rig = await stepRig(step, { itemTypes: ports });
   for (const [rel, text] of Object.entries(files)) rig.write(rel, text);
 }
 
@@ -151,7 +150,7 @@ it('may touch only the manifest folder\'s manifests among household files', asyn
       return { outcome: 'noop' };
     },
   };
-  rig = await programStepRig(probe, { listDigest: contentDigest });
+  rig = await stepRig(probe);
   rig.write('gaming/games.yml', 'id: x\n');
   await rig.run();
   expect(refused).toEqual(Array(6).fill('path_refused'));

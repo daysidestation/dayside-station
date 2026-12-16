@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { validateProgram, validateSeriesV2, validateWrittenPlan } from './programContract.mjs';
-import { writtenPlanId } from '../testing/writtenListIds.mjs';
+import { validateProgram, writtenItemAction } from './programContract.mjs';
 
 const program = () => ({
   schema: 'agenda-program/v1',
@@ -18,31 +17,6 @@ const program = () => ({
     },
   },
   occurrences: {},
-});
-
-const series = () => ({
-  schema: 'agenda-series/v2',
-  household_id: 'h',
-  series_id: 's',
-  revision: 0,
-  title: 'T',
-  status: 'active',
-  calendar: { frequency: 'weekly', timezone: 'America/Los_Angeles', meeting_day: 'wednesday', rollover: '03:00' },
-});
-
-const writtenPlan = () => ({
-  schema: 'agenda-plan/v2',
-  plan_id: writtenPlanId('2026-01-04'),
-  series_id: 's',
-  household_id: 'h',
-  meeting_on: '2026-01-04',
-  revision: 1,
-  status: 'open',
-  written_from: { program_revision: 3, digest: 'sha256:x' },
-  title: 'T',
-  participants: [],
-  list: { title: 'T', sections: [{ uid: 'main', items: [] }] },
-  activity_settings: {},
 });
 
 const setup = (action = 'open') => ({
@@ -158,60 +132,12 @@ describe('validateProgram', () => {
   });
 });
 
-describe('validateSeriesV2', () => {
-  it('accepts any weekday and requires a rollover time', () => {
-    const doc = series();
-    expect(validateSeriesV2(doc).valid).toBe(true);
-    doc.calendar.meeting_day = 'someday';
-    expect(validateSeriesV2(doc).valid).toBe(false);
-    const noRollover = series();
-    delete noRollover.calendar.rollover;
-    expect(validateSeriesV2(noRollover).valid).toBe(false);
-    const badRollover = series();
-    badRollover.calendar.rollover = '25:00';
-    expect(validateSeriesV2(badRollover).valid).toBe(false);
-  });
-  it('has no defaults', () => {
-    expect(validateSeriesV2({ ...series(), defaults: {} }).valid).toBe(false);
+describe('writtenItemAction', () => {
+  it('reads the action in either encoding, and null when there is none or two', () => {
+    expect(writtenItemAction({ input: 'app:game', action: 'Open' })).toBe('open');
+    expect(writtenItemAction({ open: 'app:other' })).toBe('open');
+    expect(writtenItemAction({ play: 'src:item/1', action: 'Play' })).toBe('play');
+    expect(writtenItemAction({ title: 'nothing' })).toBeNull();
+    expect(writtenItemAction({ open: 'app:a', action: 'Play' })).toBeNull();
   });
 });
-
-describe('validateWrittenPlan', () => {
-  it('requires meeting_on and status, and has no state', () => {
-    const plan = writtenPlan();
-    expect(validateWrittenPlan(plan).valid).toBe(true);
-    expect(validateWrittenPlan({ ...plan, state: 'published' }).valid).toBe(false);
-    expect(validateWrittenPlan({ ...plan, status: 'draft' }).valid).toBe(false);
-    const noDate = writtenPlan();
-    delete noDate.meeting_on;
-    expect(validateWrittenPlan(noDate).valid).toBe(false);
-  });
-  it('binds activity settings to an item with the same action, in either encoding', () => {
-    const plan = writtenPlan();
-    plan.list.sections[0].items = [
-      { uid: 'row-a', title: 'A', input: 'app:game', action: 'Open', active: true },
-      { uid: 'row-b', title: 'B', open: 'app:other', active: true },
-    ];
-    plan.activity_settings = { 'row-a': setup('open'), 'row-b': setup('open') };
-    expect(validateWrittenPlan(plan).valid).toBe(true);
-    plan.activity_settings['row-a'] = setup('play');
-    expect(validateWrittenPlan(plan).valid).toBe(false);
-  });
-  it('refuses settings for an item that is not in the list, and duplicate uids', () => {
-    const plan = writtenPlan();
-    plan.activity_settings = { ghost: setup() };
-    expect(validateWrittenPlan(plan).valid).toBe(false);
-    const duplicate = writtenPlan();
-    duplicate.list.sections[0].items = [{ uid: 'row-a', title: 'A' }, { uid: 'row-a', title: 'B' }];
-    expect(validateWrittenPlan(duplicate).valid).toBe(false);
-  });
-  it('requires a display for each participant', () => {
-    const plan = writtenPlan();
-    const display = { name: 'One', avatar: null };
-    plan.participants = [{ id: 'p1', person: { kind: 'user', id: 'person-1' }, display }];
-    expect(validateWrittenPlan(plan).valid).toBe(true);
-    delete plan.participants[0].display;
-    expect(validateWrittenPlan(plan).valid).toBe(false);
-  });
-});
-

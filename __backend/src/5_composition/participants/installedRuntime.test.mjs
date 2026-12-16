@@ -76,24 +76,6 @@ it('exposes the installed Agenda source through the real list router while prese
  } finally {rmSync(dir,{recursive:true,force:true});}
 });
 
-it('uses one live ownership decision for legacy list reads and writes', async () => {
- const {AgendaResourceAliases}=await import('../../../../__app_modules/household/agenda/server/composition.mjs');
- const {createAdminContentRouter}=await import('../../../../__capabilities/content-catalog/server/api/admin/content.mjs');
- const {createListRouter}=await import('../../../../__capabilities/content-catalog/server/api/list.mjs');
- let owned=false,writes=0;
- const aliases=new AgendaResourceAliases({registrations:[{kind:'menu',id:'fhe',owner:'agenda',canonicalContentId:'agenda:fhe',adminUrl:'/admin/content/agendas/fhe'}],authority:()=>{if(owned==='bad')throw Error('authority');return owned;}});
- const browse={browse:async args=>({kind:'found',items:[],compoundId:`${args.source}:${args.localId}`,sourceResult:{privateResponse:args.source==='agenda'},containerInfo:{title:args.source}})};
- const service={replaceContents(){writes++;return {ok:true}}};
- const app=express();app.use(express.json());app.use('/list',createListRouter({listBrowse:browse,resourceAliases:aliases,logger:{info(){},warn(){},error(){}}}));app.use('/admin',createAdminContentRouter({householdContext:{resolve:()=> 'h'},listManagementService:service,resourceAliases:aliases,logger:{info(){},warn(){},error(){}}}));
- expect((await request(app).put('/admin/lists/menus/fhe').send({items:[]})).status).toBe(200);expect(writes).toBe(1);
- owned=true;
- const read=await request(app).get('/list/menu/fhe');expect(read.body.id || read.body.source).toBeTruthy();expect(read.headers['cache-control']).toBe('private, no-store');
- const blocked=await request(app).put('/admin/lists/menus/fhe').send({items:[]});expect(blocked.status).toBe(409);expect(blocked.body.code).toBe('resource_moved');expect(writes).toBe(1);
- expect((await request(app).put('/admin/lists/menus/other').send({items:[]})).status).toBe(200);
- owned='bad';expect((await request(app).put('/admin/lists/menus/fhe').send({items:[]})).status).toBe(503);expect(writes).toBe(2);owned=false;
- expect((await request(app).put('/admin/lists/menus/fhe').send({items:[]})).status).toBe(200);
-});
-
 it('reports disabled feature without registering a source or creating data', async () => {
  const dir=mkdtempSync(join(tmpdir(),'disabled-agenda-'));
  try {
@@ -115,18 +97,6 @@ it('serves the admin people directory when Agenda is disabled', async () => {
  expect(response.status).toBe(200);expect(response.body).toEqual({people});expect(response.headers.etag).toBe('"7"');
  expect(calls).toEqual([{householdId:'h',query:'',includeArchived:false}]);
  expect((await request(app).get('/agendas')).status).toBe(503);
-});
-
-it('serves exact ownership lookup without requiring auth for unrelated lists', async () => {
- const {AgendaResourceAliases}=await import('../../../../__app_modules/household/agenda/server/composition.mjs');
- const {createListRouter}=await import('../../../../__capabilities/content-catalog/server/api/list.mjs');
- let mode=false;const aliases=new AgendaResourceAliases({registrations:[{kind:'menu',id:'fhe',owner:'agenda',canonicalContentId:'agenda:fhe',adminUrl:'/admin/content/agendas/fhe'}],authority:()=>{if(mode==='bad')throw Error('bad');return mode;}});
- const app=express();app.use('/list',createListRouter({resourceAliases:aliases,viewerForRequest:req=>req.get('x-test-auth')?{participant_id:'host',householdId:'h'}:null,logger:{info(){},warn(){},error(){}}}));
- expect((await request(app).get('/list/_ownership/menu/other')).body).toEqual({alias:null});
- expect((await request(app).get('/list/_ownership/menu/fhe')).body).toEqual({alias:null});mode=true;
- expect((await request(app).get('/list/_ownership/menu/fhe')).status).toBe(401);
- expect((await request(app).get('/list/_ownership/menu/fhe').set('x-test-auth','yes')).body).toEqual({alias:{owner:'agenda',canonicalContentId:'agenda:fhe'}});
- mode='bad';expect((await request(app).get('/list/_ownership/menu/fhe')).status).toBe(503);
 });
 
 it('projects codec-normalized ordinary list and media actions using real source capabilities', async () => {
@@ -186,44 +156,6 @@ it('authorizes and canonicalizes direct Party Games targets with no launch-store
   expect(readdirSync(dir)).toEqual([]);
   await expect(runtime.service.inspect({target,action:'open',viewer:{...viewer,householdId:'foreign'}})).rejects.toMatchObject({code:'authorization_denied'});
  } finally {rmSync(dir,{recursive:true,force:true});}
-});
-
-it('negotiates participant references on exact legacy aliases through the installed source',async()=>{
- const {AgendaResourceAliases}=await import('../../../../__app_modules/household/agenda/server/composition.mjs');
- const {ContentSourceRegistry}=await import('../../../../__capabilities/content-catalog/server/adapters/ContentSourceRegistry.mjs');
- const {RegistryContentCatalogGateway}=await import('../../../../__capabilities/content-catalog/server/adapters/RegistryContentCatalogGateway.mjs');
- const {ListBrowseService}=await import('../../../../__capabilities/content-catalog/server/application/services/ListBrowseService.mjs');
- const {createListRouter}=await import('../../../../__capabilities/content-catalog/server/api/list.mjs');
- const dir=mkdtempSync(join(tmpdir(),'agenda-protocol-'));
- try {
-  const aliases=new AgendaResourceAliases({registrations:[{kind:'menu',id:'fhe',owner:'agenda',canonicalContentId:'agenda:s',adminUrl:'/admin/content/agendas/s'}],authority:()=>true});
-  const registry=new ContentSourceRegistry(),logger={info(){},warn(){},error(){}};
-  const runtime=installParticipantRuntime({enabled:true,resourceAliases:aliases,configService:programConfig(dir),peopleDirectory:{resolve:()=>null},contentRegistry:registry,contentServices:{contentIdResolver:{resolve:()=>null},contentCatalog:{getItem:async()=>null,capabilities:()=>[]}},gaming:{gamingApplication:{getLaunchDescriptor:async id=>({definition_id:id,surface:{id:'party-games'},participantConsumer:{id:'party-games',version:1}})},definitions:{},manifestStore:{}},logger,clock:()=>new Date('2026-11-17T00:00:00Z')});
-  const gateway=new RegistryContentCatalogGateway({registry});const browse=new ListBrowseService({contentCatalog:gateway,contentIdResolver:{resolve:id=>gateway.resolve(id)}});
-  const app=express();app.use(express.json());app.use((req,_res,next)=>{req.user={sub:'host',roles:['parent']};next();});app.use('/agendas',runtime.agenda.adminRouter);app.use('/list',createListRouter({listBrowse:browse,resourceAliases:aliases,viewerForRequest:()=>({participant_id:'host',role:'host',householdId:'h'}),logger}));
-  expect((await request(app).post('/agendas').send({title:'Together',meeting_day:'monday',series_id:'s'})).status).toBe(201);
-  const added=await addItems(app,'op-game',[{id:'game',title:'Game',target:'app:party-games/charades:test',action:'open',itemType:'party-games'}]);
-  expect(added.status,JSON.stringify(added.body)).toBe(200);expect(added.body.results).toEqual([{itemId:'game'}]);
-  const supported=await request(app).get('/list/menu/fhe').set('X-Dayside-Participant-Launch-Version','1');expect(supported.status).toBe(200);expect(supported.body.items[0].participantLaunches.open.schema).toBe('participant-launch-ref/v1');expect(supported.headers['cache-control']).toBe('private, no-store');
-  // One launch path: an older device gets the same reference.
-  const old=await request(app).get('/list/menu/fhe');expect(old.status).toBe(200);expect(old.body.items[0].disabled).toBeUndefined();expect(old.body.items[0].open).toBeDefined();expect(old.body.items[0].participantLaunches).toEqual(supported.body.items[0].participantLaunches);
- } finally {rmSync(dir,{recursive:true,force:true});}
-});
-
-it('guards normalized create names at the real list mutation boundary', async () => {
- const {AgendaResourceAliases}=await import('../../../../__app_modules/household/agenda/server/composition.mjs');
- const {createAdminContentRouter}=await import('../../../../__capabilities/content-catalog/server/api/admin/content.mjs');
- const {ListManagementService}=await import('../../../../__capabilities/content-catalog/server/application/services/ListManagementService.mjs');
- const calls=[];const service=new ListManagementService({listStore:{createList:(...args)=>{calls.push(args);return true;}},logger:{info(){}}});
- const aliases=new AgendaResourceAliases({registrations:[{kind:'menu',id:'fhe',owner:'agenda',canonicalContentId:'agenda:fhe',adminUrl:'/admin/content/agendas/fhe'}],authority:()=>true});
- const app=express();app.use(express.json());app.use('/admin',createAdminContentRouter({householdContext:{resolve:()=> 'h'},listManagementService:service,resourceAliases:aliases,logger:{info(){},warn(){},error(){}}}));
- for (const name of ['FHE',' FHE ','F.H.E.']) {
-  const response=await request(app).post('/admin/lists/menus').send({name});
-  expect(response.status).toBe(409);expect(response.body.code).toBe('resource_moved');
- }
- expect(calls).toEqual([]);
- expect((await request(app).post('/admin/lists/menus').send({name:'Other List'})).status).toBe(201);
- expect(calls).toEqual([['menus','other-list','h']]);
 });
 
 it('hands the people router Agenda\'s reference check for guest purges', async () => {

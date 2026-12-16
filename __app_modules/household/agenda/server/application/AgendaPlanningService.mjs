@@ -30,12 +30,12 @@ function refOf(entry) {
  * ETag a change must name.
  */
 export class AgendaPlanningService {
-  /** `series`: ISeriesRepository (with `list` and `purge`); `aliases`: the legacy list aliases a purge must not orphan. */
-  constructor({series,clock,logger,householdTimezone,aliases=null}) {
+  /** `series`: ISeriesRepository (with `list` and `purge`). */
+  constructor({series,clock,logger,householdTimezone}) {
     if (!series?.get || !series?.list || typeof clock !== 'function' || !logger) {
       throw new Error('Series repository, clock and logger required');
     }
-    Object.assign(this,{series,clock,logger,householdTimezone,aliases});
+    Object.assign(this,{series,clock,logger,householdTimezone});
   }
 
   /** `{document, etag}` of a series, or null when it has no file or no meeting day. */
@@ -134,17 +134,13 @@ export class AgendaPlanningService {
    * mistyped id away.
    */
   async purgeSeries({householdId,seriesId,confirmTitle}) {
-    // Fail closed: without the alias check a purge could orphan an alias, so it is refused rather than run without it.
-    if (typeof this.aliases?.registrationsFor!=='function' || typeof this.series.purge!=='function') {
+    if (typeof this.series.purge!=='function') {
       throw fail('feature_unavailable','Series purge is not installed');
     }
     const stamp=new Date(this.clock()).toISOString().replace(/[-:]/g,'').replace(/\.\d+Z$/,'Z');
     const check=series=>{
       if (series.status!=='archived') throw fail('not_archived','Archive the series before purging it');
       if (typeof confirmTitle!=='string' || confirmTitle!==series.title) throw fail('title_mismatch','The confirmation does not match the series title');
-      // A legacy list alias still names this series: purging would leave it pointing at nothing.
-      const registered=this.aliases.registrationsFor(seriesId);
-      if (registered.length) throw Object.assign(fail('alias_registered','A list alias still points at this series'),{aliases:registered});
     };
     const result=await this.series.purge({householdId,seriesId,stamp,check});
     this.logger.info?.('agenda.series.purged',{householdId,seriesId,purgedTo:result.purgedTo,durable:result.durable});
