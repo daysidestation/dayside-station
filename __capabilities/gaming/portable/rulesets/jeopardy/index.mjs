@@ -111,6 +111,8 @@ export const jeopardyRuleModule = defineRuleModule({
   id: 'jeopardy', version: 1, validateDefinition: validateJeopardyDefinition,
   // A host may restart a game: a fresh session from the same definition and seats.
   restartable: true,
+  // Its own refusal codes: unready buzzers refuse the start of play.
+  errors: { buzzers_not_ready: { status: 422, refusal: 'start' } },
   createInitialState(definition, { seats = [], setup = {} }) {
     const teams = setup.teams || seats;
     const teamIds = teams.map((team) => team.id);

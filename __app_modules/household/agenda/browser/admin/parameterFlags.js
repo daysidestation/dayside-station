@@ -12,7 +12,7 @@ const ITEM = 'parameters.item.';
 const PEOPLE = 'parameters.perParticipant.';
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
-/** `clue_mode` → `Clue mode`. */
+/** `some_field` → `Some field`. */
 function labelOf(key) {
   const words = String(key).replace(/[_-]+/g, ' ').trim();
   return words.charAt(0).toUpperCase() + words.slice(1);

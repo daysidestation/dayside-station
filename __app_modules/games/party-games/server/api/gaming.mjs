@@ -2,7 +2,7 @@ import express from 'express';
 import { splatPath } from '#api/utils/wildcard.mjs';
 import { sendLocalFileResource } from '#system/http/streamFile.mjs';
 
-const STATUS = { definition_not_found: 404, experience_not_found: 404, session_not_found: 404, revision_conflict: 409, idempotency_conflict: 409, session_terminal: 409, authorization_denied: 403, journal_corrupt: 500, invalid_contract: 400, invalid_definition: 422, invalid_session_setup: 422, experience_manifest_invalid: 422, surface_required: 422, surface_incompatible: 422, authority_incompatible: 422, rule_rejected: 422, illegal_command: 422, invalid_wager: 422, buzzers_not_ready: 422, invalid_buzzer_report: 422, invalid_dice_notation: 422, no_selection_candidates: 422, verifier_required: 422 };
+const STATUS = { definition_not_found: 404, experience_not_found: 404, session_not_found: 404, revision_conflict: 409, idempotency_conflict: 409, session_terminal: 409, authorization_denied: 403, journal_corrupt: 500, invalid_contract: 400, invalid_definition: 422, invalid_session_setup: 422, experience_manifest_invalid: 422, surface_required: 422, surface_incompatible: 422, authority_incompatible: 422, rule_rejected: 422, illegal_command: 422, invalid_wager: 422, buzzers_not_ready: 422, invalid_buzzer_report: 422, no_selection_candidates: 422, verifier_required: 422 };
 
 const HOST_ROLES = new Set(['sysadmin', 'parent', 'gaming-host']);
 
@@ -27,7 +27,12 @@ function requireHost(req) {
   return viewer;
 }
 
-export function createGamingRouter({ gamingApplication, gamingDiagnostics = null, gamingSessionRestarts = null, gamingMediaService = null, broadcastEvent = null, logger = null, sendFileResource = sendLocalFileResource }) {
+/**
+ * `ruleErrors`: the error codes rule modules declare for themselves (see
+ * ruleModuleErrors), `{ <code>: { status, refusal?, ruleset } }`. A declared start
+ * refusal is logged as `gaming.start.refused` with the session's experience id.
+ */
+export function createGamingRouter({ gamingApplication, gamingDiagnostics = null, gamingSessionRestarts = null, gamingMediaService = null, broadcastEvent = null, logger = null, sendFileResource = sendLocalFileResource, ruleErrors = {} }) {
   if (!gamingApplication) throw new Error('createGamingRouter: gamingApplication required');
   const router = express.Router();
   const applicationFor = (sessionId) => {
@@ -44,11 +49,23 @@ export function createGamingRouter({ gamingApplication, gamingDiagnostics = null
     sessionId: result.header.session_id, rulesetId: result.header.ruleset.id,
     revision: result.header.revision, ts: Date.now(),
   });
+  // Best effort: the refusal is logged even when the session cannot be read.
+  const experienceOf = async (req) => {
+    const sessionId = req.params?.sessionId;
+    if (!sessionId) return null;
+    try { return (await applicationFor(sessionId).inspectSession(sessionId, authenticatedGamingViewer(req)))?.header?.experience?.id ?? null; }
+    catch { return null; }
+  };
+  const declaredError = (code) => (code && Object.hasOwn(ruleErrors, code) ? ruleErrors[code] : null);
   const handle = (operation) => async (req, res) => {
     try { await operation(req, res); }
     catch (error) {
-      const status = Number(error.status) || STATUS[error.code] || 500;
-      logger?.[status >= 500 ? 'error' : 'warn']?.(error.code === 'buzzers_not_ready' ? 'jeopardy.start-refused' : 'gaming.api.error', { code: error.code || 'internal_error', status, message: error.message });
+      const declared = declaredError(error.code);
+      const status = Number(error.status) || STATUS[error.code] || Number(declared?.status) || 500;
+      const fields = { code: error.code || 'internal_error', status, message: error.message };
+      const level = status >= 500 ? 'error' : 'warn';
+      if (declared?.refusal === 'start') logger?.[level]?.('gaming.start.refused', { experienceId: await experienceOf(req), ruleset: declared.ruleset, ...fields });
+      else logger?.[level]?.('gaming.api.error', fields);
       res.status(status).json({ error: error.code || 'internal_error', message: status >= 500 ? 'Gaming request failed' : error.message, ...(error.details ? { details: error.details } : {}) });
     }
   };

@@ -16,6 +16,8 @@ import { fileURLToPath } from 'node:url';
  *    compared or looked up, or built into a regular expression.
  * 2. The code that reads capabilities does not name an experience at all, even in a
  *    setup field or schema id built on a name (`name_field`, `name-thing/v1`).
+ * 3. No server file names an experience at all, as a whole word: not in a log event,
+ *    an error code, a file name or a message. There is no allowlist.
  *
  * A name may still appear as vocabulary: a registry key, a module path (a ruleset a
  * file builds on), a stored settings key, a log event, an experience's own folder.
@@ -130,6 +132,20 @@ describe('party games names no experience for behaviour', () => {
       for (const file of sources(path.join(here, folder))) {
         for (const hit of branchesOn(readFileSync(file, 'utf8'), names)) hits.push(`${rel(file)}: ${hit}`);
       }
+    }
+    expect(hits).toEqual([]);
+  });
+
+  it('no server file names an experience at all (no allowlist)', () => {
+    // A name as a whole word: `-`, `_`, `.` and `/` separate words. A module path is a
+    // dependency (a ruleset the composition wires), not a name the server acts on.
+    const word = (name) => new RegExp(`(?<![A-Za-z0-9])${escape(name)}(?![A-Za-z0-9])`, 'i');
+    const hits = [];
+    for (const file of sources(path.join(here, 'server'))) {
+      const text = readFileSync(file, 'utf8').replace(/\bfrom\s+(['"])[^'"]*\1/g, 'from ""').replace(/\bimport\(\s*(['"])[^'"]*\1/g, 'import(""');
+      text.split('\n').forEach((line, index) => {
+        for (const name of names) if (word(name).test(line)) hits.push(`${rel(file)}:${index + 1}: ${name}`);
+      });
     }
     expect(hits).toEqual([]);
   });

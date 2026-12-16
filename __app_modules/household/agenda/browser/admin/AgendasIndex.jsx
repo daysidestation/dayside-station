@@ -12,12 +12,13 @@ import { IndexCard } from '../../../../../__capabilities/content-catalog/browser
 import { currentOccurrence } from '../../portable/occurrences.mjs';
 import { occurrenceLabel } from '../../portable/labels.mjs';
 import { agendaClient } from './agendaClient.js';
+import { agendaPages } from '../../portable/agendaRoutes.mjs';
 import NewAgendaModal from './NewAgendaModal.jsx';
 import { dayLabel } from './dayLabels.js';
 import { SeriesAvatar } from './SeriesPicture.jsx';
 
 function seriesPath(document) {
-  return `/admin/content/agendas/${encodeURIComponent(document.series_id)}`;
+  return agendaPages.series(document.series_id);
 }
 
 function isArchived({ document }) {

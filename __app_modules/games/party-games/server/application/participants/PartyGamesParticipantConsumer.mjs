@@ -94,7 +94,7 @@ export class PartyGamesParticipantConsumer {
   const surface=manifest?.surfaces?.find(entry=>entry.id===target.surfaceId);
   if (!manifest || !/^[a-f0-9]{64}$/.test(manifest.hash || '') || !surface?.authority_modes?.includes('remote')) fail('prepared_artifact_unavailable','Experience manifest or surface unavailable');
   const capabilities=this.capabilitiesOf(manifest);
-  const history=capabilities.clue_history ? await this.clueHistory?.list(target.definitionId) ?? [] : [];
+  const history=capabilities.clue_history ? await this.clueHistory?.list(manifest.id,target.definitionId) ?? [] : [];
   const data=buildPartyGameSetup({target,parameters:settings,participantContext,definition:loaded.definition,clueHistoryIds:history.map(x=>String(x.clue_id)),capabilities});
   return {schema:'participant-prepared-setup/v1',consumer:clone(ref),setup:{schema:'party-games-frozen-setup/v1',data:{...data,pinnedArtifacts:{hash:loaded.hash,artifacts:clone(loaded.artifacts),manifest:clone(manifest),surface:clone(surface)}}},artifacts,preview:{schema:'party-games-preview/v2',data:{participants:data.participants.map(({id,name,avatar})=>({name,avatar,clue_mode:data.setup[capabilities.per_participant_presentation.setup_field].by_participant[id]}))}},confirmation:(settings.item.autostart ?? parameterSchema.item.autostart.default)?'none':'required'};
  }

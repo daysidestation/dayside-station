@@ -189,9 +189,9 @@ Assistant is set up and any listening reader declares a hook.
 | Each key press | `digit` (with the new `digit_count`) |
 | Hangup before the dial completed | `on_hook` if set, else `clear` |
 | Dial completed (INVITE sent) | `submitted`; the confirmation deadline starts |
-| The dial resolved to `play` content | `loading` |
+| The dial resolved to content (`play`, `queue` or `play-next`) | `loading` |
 | The item was found (a direct dial that passed policy, or a listed code when feedback is on) | `connecting` |
-| Playback confirmed on the selected target, or a command executed | `success` |
+| The selected target confirmed the content (§7), or a command executed | `success` |
 | Not resolved, condition not met, refused, delivery failed, playback failed or timed out, or the deadline passed | `failure` |
 | `cue_duration_ms` after `success` or `failure` | `clear` |
 
@@ -203,11 +203,8 @@ arrives first wins. A late playback report cannot overwrite it. A dispatch
 result that reports cancellation sends `clear` and neither terminal cue. A dry
 run sends no cues.
 
-The indicator tracks `play` only (`loading`, `connecting`, `success`). On a
-screen, `queue` and `play-next` are delivered but never confirmed to the
-indicator, so it shows `failure` at the deadline. On a Playback Hub speaker,
-`queue` plays like `play` but is still not tracked, and `play-next` is refused
-(`no-queue`). Keep phone bindings on `play`.
+All three content actions are tracked (`loading`, `connecting`, then a
+terminal cue). What counts as confirmation depends on the action (§7).
 
 ## 7. Confirming playback
 
@@ -221,8 +218,38 @@ the dispatch ID attached:
   counts as failure. The hub's acknowledgement of the command, or a report for
   another dispatch ID, does not count.
 - **Screen:** the wake-and-load `playback` step for the same target and dispatch
-  ID. `confirmed` counts as success and `timeout` as failure (`failed` and
-  `cancelled` are also treated as failure if reported).
+  ID (or its `queue` step, see below). `confirmed` counts as success and
+  `timeout` as failure (`failed` and `cancelled` are also treated as failure
+  if reported). A screen also says whether a handler on it **acknowledged**
+  the request. A page that loaded, or a command broadcast that nobody
+  answered, is delivered but not acknowledged.
+
+What confirms a delivery depends on what the action does:
+
+| Action | Success when | Failure when |
+|---|---|---|
+| `play` | the target reports this dispatch started | the target reports it failed or timed out, or the deadline passes first |
+| `queue` | the same as `play`: a `queue` dial replaces what plays and starts it, on a screen and on a hub speaker | the same as `play` |
+| `play-next` | the target acknowledges it (`phoneOutcome` is `delivered` with `accepted: true`), or reports it started. It lines the item up behind what is playing, so no start may follow, and a later playback timeout does not overturn the success. Without an acknowledgement there is no evidence, so it waits for a start like `play` | the delivery fails or is refused, the target reports a failure first, or (unacknowledged) the deadline passes first |
+
+A confirmed `queue` step (the step a screen uses for an Add) also counts as
+success. A phone dial is never turned into an Add today, so this is a
+safeguard; a `play-next` lined up on deck is confirmed by its
+acknowledgement, not by a `queue` step.
+
+When the target says no playback report will follow (`playbackReport: none`
+in `phoneOutcome`) and it acknowledged the request, the acknowledgement is
+the confirmation and the indicator shows `success` at once instead of
+failing at the deadline. A screen says no report will follow when nothing
+watches the load: a paused load, a screen whose state cannot be observed, or
+a request with no concrete item to match. An unacknowledged delivery of that
+kind has no evidence either way and fails at the deadline.
+
+**`play-next` on a Playback Hub speaker is refused** with reason `no-queue`
+and shows `failure` at once. A speaker plays one thing at a time and has no
+queue, and playing the item now would cut off what is playing, which is not
+what "next" means. Nothing plays, so the failure is true; the indicator does
+not wait out the deadline. Bind speaker numbers to `play` or `queue`.
 
 If no confirmation arrives within `confirmation_timeout_ms` (default 120 s)
 after submission, the attempt fails. A command has no playback to confirm.
@@ -232,9 +259,9 @@ The dispatch result carries `phoneOutcome`:
 
 | `status` | Meaning |
 |---|---|
-| `delivered` | content was handed to the target; success waits for confirmation |
+| `delivered` | content was handed to the target; success follows the action's confirmation above. `accepted: true` when the target acknowledged it; `playbackReport: none` when no playback report will follow |
 | `executed` | a command ran |
-| `refused` | with a `reason`: `target_unavailable`, `not_found`, `cannot_check`, `lookup_failed`, `not_allowed`, `policy_failed`, `no_policy_gate`, `policy_unavailable`, `invalid_control`, `unsupported_control`, `cancelled`, or the reason given by another content interceptor's claim or by the target's own refusal (`delivery_failed` when none is given) |
+| `refused` | with a `reason`: `target_unavailable`, `not_found`, `cannot_check`, `lookup_failed`, `not_allowed`, `policy_failed`, `no_policy_gate`, `policy_unavailable`, `invalid_control`, `unsupported_control`, `cancelled`, `no-queue` (a `play-next` on a hub speaker), or the reason given by another content interceptor's claim or by the target's own refusal (`delivery_failed` when none is given) |
 
 A refusal after resolution arrives inside an `ok: true` result, so when `ok`
 is true, read `phoneOutcome`. Results with `ok: false` carry no
@@ -361,6 +388,7 @@ does not identify the caller.
 
 - **Phone input:** `__backend/src/1_adapters/hardware/phone-dial/PhoneDialAdapter.mjs`, started by `__capabilities/device-dispatch/server/composition/phoneDial.mjs`
 - **Config and resolution:** `__capabilities/device-dispatch/server/adapters/parsers/phoneParser.mjs`, `domain/services/PhoneResolver.mjs`
-- **Policy, delivery, controls:** `application/MediaPolicyInterceptor.mjs`, `application/responseHandlers.mjs`, `application/TriggerDispatchService.mjs`, `composition/phoneControls.mjs` (all under `__capabilities/device-dispatch/server/`); the gate is `MediaPolicyGate` in `__capabilities/content-catalog/server/application/`
-- **Indicator:** `__capabilities/device-dispatch/server/application/PhoneFeedbackService.mjs`, wired in `__backend/src/app.mjs`
+- **Policy, delivery, controls:** `application/MediaPolicyInterceptor.mjs`, `application/responseHandlers.mjs`, `application/TriggerDispatchService.mjs`, `composition/phoneControls.mjs` (all under `__capabilities/device-dispatch/server/`); the gate is `MediaPolicyGate` in `__capabilities/content-catalog/server/application/`; hub speaker loads (including the `no-queue` refusal) in `__backend/src/3_applications/devices/services/HubSpeakerLoad.mjs`, and `playbackReport` / `commandAcknowledged` in `WakeAndLoadService.mjs` beside it
+- **Indicator:** `__capabilities/device-dispatch/server/application/PhoneFeedbackService.mjs` (per-action confirmation), wired in `__backend/src/app.mjs`; screen progress and hub status are mapped to indicator reports by `phoneProgressPhase` and `phoneHubProgress` in `composition/phoneDial.mjs`
+- **Tests:** `PhoneFeedbackService.test.mjs` (indicator cues), `TriggerDispatchService.phone.test.mjs` (dial dispatch, controls and the indicator end to end, plus `phoneProgressPhase` and `phoneHubProgress`), `PhoneListeningBook.test.mjs`, all under `__capabilities/device-dispatch/server/application/`; `composition/phoneControls.test.mjs` and `adapters/parsers/phoneParser.test.mjs` beside those files; `playbackReport` and `commandAcknowledged` in `tests/isolated/application/devices/WakeAndLoadService.playbackReport.test.mjs`; the hub `no-queue` refusal in `WakeAndLoadService.hubSpeaker.test.mjs`
 - **Listening book:** `__capabilities/device-dispatch/server/application/PhoneListeningBook.mjs`, `__capabilities/content-catalog/server/adapters/RegistryPhoneCatalog.mjs`, `__backend/src/5_composition/modules/printableSheets.mjs`, the `dial-number` cell in `__backend/src/1_rendering/pdf/cellRenderers.mjs`

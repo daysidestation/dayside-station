@@ -70,7 +70,7 @@ describe('GamingApplication mounted launch authority', () => {
     await application.createSession({
       definitionId: 'game-c:set', participants: [], viewer: { role: 'host' }, surfaceId: 'piano',
     });
-    expect(clueHistory.list).toHaveBeenCalledWith('game-c:set');
+    expect(clueHistory.list).toHaveBeenCalledWith('experience-c', 'game-c:set');
     expect(coordinator.create).toHaveBeenCalledWith(expect.objectContaining({
       setup: expect.objectContaining({ played_ids: ['rabbit', 'duck'] }),
     }));
@@ -121,7 +121,7 @@ describe('GamingApplication mounted launch authority', () => {
   });
 
   it('records a committed casual turn exactly once through an idempotent key', async () => {
-    const clueHistory = { list: vi.fn(), append: vi.fn(async (_definitionId, entry) => entry) };
+    const clueHistory = { list: vi.fn(), append: vi.fn(async (_experienceId, _definitionId, entry) => entry) };
     const dispatchedView = {
       header: {
         session_id: 'session:1', revision: 3, status: 'active', experience: { id: 'experience-c', version: 2 },
@@ -138,7 +138,7 @@ describe('GamingApplication mounted launch authority', () => {
     await application.dispatch('session:1', envelope, { role: 'host' });
     await application.dispatch('session:1', envelope, { role: 'host' });
     expect(clueHistory.append).toHaveBeenCalledTimes(2);
-    expect(clueHistory.append).toHaveBeenLastCalledWith('game-c:set', {
+    expect(clueHistory.append).toHaveBeenLastCalledWith('experience-c', 'game-c:set', {
       key: 'session:1:0:0', clue_id: 'rabbit', session_id: 'session:1',
       challenge_index: 0, clue_index: 0, presentation: 'image',
       played_at: '2026-09-20T12:00:00.000Z',
@@ -146,7 +146,7 @@ describe('GamingApplication mounted launch authority', () => {
   });
 
   it('uses committed event identity when a delayed duplicate returns later state', async () => {
-    const clueHistory = { append: vi.fn(async (_definitionId, entry) => entry) };
+    const clueHistory = { append: vi.fn(async (_experienceId, _definitionId, entry) => entry) };
     const dispatchedView = {
       header: { session_id: 'session:1', revision: 8, status: 'active', experience: { id: 'experience-c', version: 2 }, artifacts: { rules_definition: { id: 'game-c:set' } } },
       state: { competition: false, challenge_index: 1, clue_index: 0, clue_presentation: 'text', challenge: { id: 'unplayed-next-clue' } },
@@ -156,7 +156,7 @@ describe('GamingApplication mounted launch authority', () => {
     };
     const { application } = historyFixture({ clueHistory, dispatchedView });
     await application.dispatch('session:1', { command: { type: 'challenge.finish' } }, { role: 'host' });
-    expect(clueHistory.append).toHaveBeenCalledWith('game-c:set', {
+    expect(clueHistory.append).toHaveBeenCalledWith('experience-c', 'game-c:set', {
       key: 'session:1:0:0', clue_id: 'rabbit', session_id: 'session:1',
       challenge_index: 0, clue_index: 0, presentation: 'image',
       played_at: '2026-09-20T12:00:00.000Z',

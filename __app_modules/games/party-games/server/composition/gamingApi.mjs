@@ -22,9 +22,10 @@ import { OncePerSessionPrintPolicy } from "../application/effects/OncePerSession
 import { GamingEffectService } from "../application/effects/GamingEffectService.mjs";
 import { GamingObservability } from "../application/effects/GamingObservability.mjs";
 import { YamlDrawingCheckpointRepository } from "../adapters/persistence/YamlDrawingCheckpointRepository.mjs";
-import { YamlCharadesClueHistory } from "../adapters/persistence/YamlCharadesClueHistory.mjs";
+import { YamlClueHistory } from "../adapters/persistence/YamlClueHistory.mjs";
 import { createGamingIdentitySource } from "../application/GamingIdentityPolicy.mjs";
 import { createExperienceCapabilities } from "../application/runtime/experienceCapabilities.mjs";
+import { ruleModuleErrors } from "../application/runtime/ruleModuleErrors.mjs";
 
 export function createGamingApiModule({ definitionStore, manifestStore, snapshotsDir, journalsDir, effectsDir, drawingCheckpointsDir, historyDir, restartsDir, partyGamesCatalog = null, aiGateway = null, aiConfig = {}, printer = null, broadcastEvent = null, logger = null, autoPrint = false, clock = { now: () => new Date() } }) {
   const rulesets = [cardBattleRuleModule, jeopardyRuleModule, activityPartyRuleModule, diceRuleModule, selectorRuleModule, checkersRuleModule, chessRuleModule, connectFourRuleModule];
@@ -36,7 +37,8 @@ export function createGamingApiModule({ definitionStore, manifestStore, snapshot
   });
   const effectStore = effectsDir ? new YamlGamingEffectStore({ effectsDir }) : null;
   const drawingCheckpoints = drawingCheckpointsDir ? new YamlDrawingCheckpointRepository({ checkpointsDir: drawingCheckpointsDir }) : null;
-  const clueHistory = historyDir ? new YamlCharadesClueHistory({ file: path.join(historyDir, 'charades.yml') }) : null;
+  // One file per experience that declares clue history: <historyDir>/<experience id>.yml.
+  const clueHistory = historyDir ? new YamlClueHistory({ historyDir }) : null;
   const observability = new GamingObservability({ logger, auditStore: effectStore });
   const effects = new GamingEffectService({
     aiPolicy: aiGateway ? new NewestWinsAiPolicy({
@@ -69,5 +71,7 @@ export function createGamingApiModule({ definitionStore, manifestStore, snapshot
     // A rule module declares whether its sessions restart.
     restartable: restartableRulesets(rulesets),
   });
-  return { gamingApplication, gamingDiagnostics, gamingSessionRestarts, coordinator, runtime, snapshots, journal, effects, observability, drawingCheckpoints, clueHistory };
+  // The error codes the rule modules declare for themselves, for the router.
+  const ruleErrors = ruleModuleErrors(rulesets);
+  return { gamingApplication, gamingDiagnostics, gamingSessionRestarts, ruleErrors, coordinator, runtime, snapshots, journal, effects, observability, drawingCheckpoints, clueHistory };
 }

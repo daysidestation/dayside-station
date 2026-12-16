@@ -695,5 +695,14 @@ function classifyPhoneOutcome(response, result) {
   if (result?.refused || result?.ok === false || result?.claimed || result?.ok !== true) {
     return { status: 'refused', reason: result?.reason ?? result?.refusal ?? result?.code ?? 'delivery_failed' };
   }
-  return { status: response.kind === 'phone-control' ? 'executed' : 'delivered' };
+  if (response.kind === 'phone-control') return { status: 'executed' };
+  // Delivered. `accepted`: the target itself acknowledged the request (not
+  // just a page loaded or a broadcast sent). `playbackReport: none`: no
+  // playback report will follow. Together they let the indicator confirm an
+  // action whose result the target cannot report, without a false failure.
+  return {
+    status: 'delivered',
+    ...(result.commandAcknowledged === true ? { accepted: true } : {}),
+    ...(result.playbackReport === 'none' ? { playbackReport: 'none' } : {}),
+  };
 }

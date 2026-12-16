@@ -6,8 +6,10 @@ import { applyCommand } from '../../portable/programCommands.mjs';
 import { resolveTable } from '../../portable/resolveTable.mjs';
 import { rowState } from '../../portable/presence.mjs';
 import { addDays, meetingDatesFrom } from '../../portable/occurrences.mjs';
+import { LIST_ITEM_ACTION_KEYS } from '../../../../../__capabilities/content-catalog/portable/content-actions.mjs';
 
-const ACTION_KEYS = ['play', 'queue', 'list', 'display', 'launch', 'open'];
+// A row's item is a list item: its target keys, in the order a list reads them.
+const ACTION_KEYS = LIST_ITEM_ACTION_KEYS;
 const DEFAULT_ACTION = 'Play';
 const NEW_ROW_TITLE = 'New item';
 

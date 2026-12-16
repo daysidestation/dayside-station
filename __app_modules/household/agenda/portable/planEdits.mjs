@@ -1,4 +1,5 @@
 import { applyListEdit, cloneListValue } from '../../../../__capabilities/content-catalog/portable/list-structure.mjs';
+import { LAUNCH_ACTIONS } from '../../../../__capabilities/content-catalog/portable/participant-launch.mjs';
 
 function fail(field, message) {
   const error = new Error(message);
@@ -26,9 +27,9 @@ export function remapSetup(setup, participantKeyMap, itemUidMap, remapActivitySe
   return next;
 }
 
-const ACTIONS = ['open', 'play', 'queue', 'display'];
+// A plan item's actions are the actions a launch takes (content-catalog's vocabulary).
 export function itemActions(item) {
-  return ACTIONS.filter(action => Boolean(item?.[action]));
+  return LAUNCH_ACTIONS.filter(action => Boolean(item?.[action]));
 }
 
 /** Return the single effective action, or null for a missing or ambiguous action. */

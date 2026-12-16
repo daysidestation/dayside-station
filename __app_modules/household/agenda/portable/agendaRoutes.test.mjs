@@ -1,0 +1,22 @@
+import { describe, expect, it } from 'vitest';
+import { AGENDA_ADMIN_API, AGENDA_ADMIN_PAGES, agendaApi, agendaPages } from './agendaRoutes.mjs';
+
+describe('the agenda route table', () => {
+  it('pins the admin page URLs', () => {
+    expect(AGENDA_ADMIN_PAGES).toBe('/admin/content/agendas');
+    expect(agendaPages.index()).toBe('/admin/content/agendas');
+    expect(agendaPages.series('series-a')).toBe('/admin/content/agendas/series-a');
+    expect(agendaPages.series('a b/c')).toBe('/admin/content/agendas/a%20b%2Fc');
+    expect(agendaPages.planner('series-a')).toBe('/admin/content/agendas/series-a');
+    expect(agendaPages.planner('series-a', '2026-01-04')).toBe('/admin/content/agendas/series-a?date=2026-01-04');
+    expect(agendaPages.plan('series-a', '2026-01-04')).toBe('/admin/content/agendas/series-a/plans/2026-01-04');
+    expect(() => agendaPages.plan('series-a', '../x')).toThrow();
+  });
+
+  it('pins the admin API URLs', () => {
+    expect(AGENDA_ADMIN_API).toBe('/api/v1/admin/content/agendas');
+    expect(agendaApi.index()).toBe('/api/v1/admin/content/agendas');
+    expect(agendaApi.series('series-a')).toBe('/api/v1/admin/content/agendas/series-a');
+    expect(agendaApi.plan('series-a', '2026-01-04')).toBe('/api/v1/admin/content/agendas/series-a/plans/2026-01-04');
+  });
+});

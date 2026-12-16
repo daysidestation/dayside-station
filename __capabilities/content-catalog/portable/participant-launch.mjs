@@ -26,3 +26,12 @@ export function canonicalJson(value) {
   if (obj(value) && Object.getPrototypeOf(value) === Object.prototype) return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(',')}}`;
   fail('value');
 }
+
+/** The participant-launch API (server/api/participantLaunches.mjs, mounted at this path). */
+export const PARTICIPANT_LAUNCH_API = '/api/v1/participant-launches';
+export const PARTICIPANT_LAUNCH_OPERATIONS = Object.freeze(['inspect','begin','resume','describe','complete']);
+/** The route of one launch operation (`describe` → `/api/v1/participant-launches/describe`). */
+export function participantLaunchPath(operation) {
+  if (!PARTICIPANT_LAUNCH_OPERATIONS.includes(operation)) throw Object.assign(new Error(`Unknown participant launch operation: ${operation}`), {code:'invalid_participant_launch'});
+  return `${PARTICIPANT_LAUNCH_API}/${operation}`;
+}

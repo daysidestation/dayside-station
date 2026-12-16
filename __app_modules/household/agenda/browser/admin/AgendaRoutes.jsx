@@ -8,6 +8,7 @@ import { Alert, Text } from '@mantine/core';
 import { addDays, meetingDatesFrom } from '../../portable/occurrences.mjs';
 import { OccurrenceId } from '../../portable/OccurrenceId.mjs';
 import { agendaClient } from './agendaClient.js';
+import { agendaPages } from '../../portable/agendaRoutes.mjs';
 import AgendaTable from './AgendaTable.jsx';
 
 const WEEKLY = 'series_not_migrated';
@@ -80,8 +81,7 @@ function WeeklyRetired() {
 }
 
 function plannerPath(seriesId, date) {
-  const base = `/admin/content/agendas/${encodeURIComponent(seriesId)}`;
-  return date ? `${base}?date=${encodeURIComponent(date)}` : base;
+  return agendaPages.planner(seriesId, date);
 }
 
 /** content/agendas/:seriesId */

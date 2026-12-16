@@ -30,6 +30,8 @@ describe('Party Games participant consumer',()=>{
   expect(prepared.setup.data.seats[1].members[0]).toMatchObject({id:'guest:visitor',name:'Visitor',avatar:{kind:'user-avatar',userId:'visitor'}});
   expect(prepared.setup.data.setup.charades_presentation.by_participant).toEqual({alex:'text','guest:visitor':'reader','anon:plan:slot':'image'});
   expect(prepared.setup.data.setup.charades_history_ids).toEqual(['t']);
+  // Clue history is read for the manifest's own experience id and the target definition.
+  expect(consumer.clueHistory.list).toHaveBeenCalledWith(manifest.id,target.definitionId);
   expect(definitions.pin).not.toHaveBeenCalled();
   await consumer.retainPrepared({prepared,viewer:{role:'host'}}); expect(definitions.pin).toHaveBeenCalledOnce();
  });

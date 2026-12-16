@@ -152,7 +152,7 @@ import { createTriggerApiRouter } from "../../__capabilities/device-dispatch/ser
 import { createPhoneNfcTapIngress } from "../../__capabilities/device-dispatch/server/composition/phoneNfcTaps.mjs";
 import { MediaPolicyInterceptor } from "../../__capabilities/device-dispatch/server/application/MediaPolicyInterceptor.mjs";
 import { MediaPolicyGate, RegistryMediaPolicyCatalog } from "../../__capabilities/content-catalog/server/media-policy.mjs";
-import { startPhoneDialInputs } from "../../__capabilities/device-dispatch/server/composition/phoneDial.mjs";
+import { startPhoneDialInputs, phoneProgressPhase, phoneHubProgress } from "../../__capabilities/device-dispatch/server/composition/phoneDial.mjs";
 import { createPhoneTargetAccess } from "../../__capabilities/device-dispatch/server/composition/phoneControls.mjs";
 import { PhoneFeedbackService } from "../../__capabilities/device-dispatch/server/application/PhoneFeedbackService.mjs";
 import { HUB_SPEAKER_ID_PREFIX, hubSpeakerColor } from '#apps/devices/services/HubSpeakerLoad.mjs';
@@ -2478,7 +2478,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   }
 
   // Party Games buzzers ride the same MQTT selector adapter as fitness selectors.
-  const handlePartyGamesBuzz = makeBuzzerSelectHandler(broadcastEvent, gamingModule.observability);
+  const handlePartyGamesBuzz = makeBuzzerSelectHandler(broadcastEvent, gamingModule.observability, undefined, { inputSource: 'mqtt-selector' });
 
   // A mixed installation must never bridge a household topic through the ambient broker.
   const legacyMqtt = !scopedAuthRuntime;
@@ -3802,17 +3802,12 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     const inputs = startPhoneDialInputs({ triggerConfig, triggerDispatchService, phoneFeedback, logger: phoneLogger });
     if (inputs.length) {
       const stopWakeObserver = phoneFeedback && devicePresenceGateway.subscribeWakeProgress((target, event) => {
-        if (event.step !== 'playback') return;
-        const phase = { confirmed: 'started', failed: 'failed', timeout: 'timeout', cancelled: 'failed' }[event.status];
+        const phase = phoneProgressPhase(event);
         if (phase) phoneFeedback.handleProgress(target, { dispatchId: event.dispatchId, phase });
       });
       const stopHubObserver = phoneFeedback && eventBus.subscribe('playback-hub:status', ({ data } = {}) => {
-        for (const slot of data?.devices ?? []) {
-          if (slot?.color && slot.dispatchId && slot.dispatchPhase) {
-            phoneFeedback.handleProgress(HUB_SPEAKER_ID_PREFIX + slot.color, {
-              dispatchId: slot.dispatchId, phase: slot.dispatchPhase,
-            });
-          }
+        for (const { target, dispatchId, phase } of phoneHubProgress(data, HUB_SPEAKER_ID_PREFIX)) {
+          phoneFeedback.handleProgress(target, { dispatchId, phase });
         }
       });
       process.once('SIGTERM', () => {

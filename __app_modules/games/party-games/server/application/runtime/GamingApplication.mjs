@@ -78,7 +78,7 @@ export class GamingApplication {
       if (legacyPolicyField) setup[legacyPolicyField] = 'disabled';
     }
     else if (historyField && this.clueHistory) {
-      const history = await this.clueHistory.list(request.definitionId);
+      const history = await this.clueHistory.list(manifest.id, request.definitionId);
       setup[historyField] = history.map(entry => String(entry.clue_id));
     }
     const result = await this.coordinator.create({
@@ -130,7 +130,7 @@ export class GamingApplication {
         if (this.#recordsClueHistory(result.header?.experience)) {
           const challengeIndex = Number(finished.event.challenge_index);
           const clueIndex = Number(finished.event.clue_index);
-          await this.clueHistory.append(definitionId, {
+          await this.clueHistory.append(result.header.experience.id, definitionId, {
             key: `${sessionId}:${challengeIndex}:${clueIndex}`,
             clue_id: String(finished.event.clue_id),
             session_id: sessionId,
