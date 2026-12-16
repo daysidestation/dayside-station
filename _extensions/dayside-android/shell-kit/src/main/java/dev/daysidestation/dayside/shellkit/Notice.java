@@ -66,6 +66,7 @@ public final class Notice {
         final Window window;
         Window.Callback before, mine;
         final ViewTreeObserver.OnWindowFocusChangeListener focus;
+        ViewTreeObserver.OnGlobalLayoutListener relayout;
         final Runnable tick = () -> SLOT.tick(android.os.SystemClock.elapsedRealtime());
 
         Shown(Activity a, FrameLayout host, String screen, String text, String action, Runnable then) {
@@ -107,6 +108,15 @@ public final class Notice {
             lp.leftMargin = side;
             lp.rightMargin = side;
             host.addView(pill, lp);
+            // Placed again whenever the screen lays out while it shows: a notice shown as a screen opens
+            // ("Playing Hymns" on Now playing) is measured before the controls have a size, and sat over them.
+            relayout = () -> {
+                if (pill.getParent() != host || host.getHeight() == 0) return;
+                int margin = host.getHeight() - NoticeRules.place(host.getWidth(), clearTop(a, host), host.getWidth(), d)[3];
+                FrameLayout.LayoutParams now = (FrameLayout.LayoutParams) pill.getLayoutParams();
+                if (now.bottomMargin != margin) { now.bottomMargin = margin; pill.setLayoutParams(now); }
+            };
+            host.getViewTreeObserver().addOnGlobalLayoutListener(relayout);
             pill.setAlpha(0f);
             pill.animate().alpha(1f).setDuration(120).start();
             pill.announceForAccessibility(action == null ? text : text + ". " + action);
@@ -145,6 +155,7 @@ public final class Notice {
             MAIN.removeCallbacks(tick);
             if (window != null && mine != null && window.getCallback() == mine) window.setCallback(before);
             try { pill.getViewTreeObserver().removeOnWindowFocusChangeListener(focus); } catch (RuntimeException gone) { /* detached */ }
+            try { if (relayout != null) host.getViewTreeObserver().removeOnGlobalLayoutListener(relayout); } catch (RuntimeException gone) { /* detached */ }
             pill.animate().cancel();
             pill.animate().alpha(0f).setDuration(how == NoticeRules.How.REPLACED ? 0 : 150)
                     .withEndAction(() -> { if (pill.getParent() == host) host.removeView(pill); }).start();
