@@ -1,0 +1,46 @@
+import { canonicalRoutePath, routePathWithin } from '#system/http/routePath.mjs';
+import { resolveRouteApp } from './permissionGate.mjs';
+import { accessErrorStatus } from '../utils/accessErrorStatus.mjs';
+
+export function liveBrowserAccess({ policy, appRoutes = {}, logger }) {
+  const apps = { admin: appRoutes.admin ?? [], finance: appRoutes.finance ?? [] };
+  function actionFor(req) {
+    const path = canonicalRoutePath(req.path);
+    if (routePathWithin(path, '/auth/sessions')) return 'access.sessions.manage';
+    if (req.method === 'POST' && path === '/auth/invite') return 'access.invite.manage';
+    const app = resolveRouteApp(path, apps);
+    if (app === 'admin' || ['/admin', '/pressure-mats', '/home-assistant/admin'].some(prefix => routePathWithin(path, prefix))) return 'admin.enter';
+    if (app === 'finance' || routePathWithin(path, '/finance') || routePathWithin(path, '/cost')) return 'finance.enter';
+    return null;
+  }
+  return async (req, res, next) => {
+    const action = actionFor(req);
+    const context = canonicalRoutePath(req.path) === '/auth/context';
+    if (!action && !context) return next();
+    try {
+      if (!policy.enabled()) return next();
+      res.set('Cache-Control', 'private, no-store');
+      if (context) {
+        const apps = [];
+        if (req.user) {
+          for (const app of ['admin', 'finance']) {
+            try {
+              await policy.run({ action: app + '.enter', user: req.user, householdId: req.householdId }, () => apps.push(app));
+            } catch (error) {
+              if (error.code === 'unauthenticated') break;
+              if (error.code !== 'forbidden') throw error;
+            }
+          }
+        }
+        req.browserAccess = { signedIn: Boolean(req.user?.sid), apps };
+        return next();
+      }
+      await policy.run({ action, user: req.user, householdId: req.householdId }, () => next());
+    } catch (error) {
+      if (res.headersSent) return next(error);
+      const status = accessErrorStatus(error) ?? 503;
+      if (status === 503) logger?.error?.('access.live.unavailable', { action });
+      return res.status(status).json({ code: status === 503 ? 'policy_adapter_unavailable' : error.code });
+    }
+  };
+}

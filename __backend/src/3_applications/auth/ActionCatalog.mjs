@@ -118,6 +118,70 @@ export function createFoundationActionCatalog() {
     { id: 'access.sessions.manage', scope: 'household', authority: 'admin', ...browser },
     { id: 'access.sessions.self', scope: 'person', relationship: 'subject', ...browser },
   ]);
+  // Explicit browser entry inventory. New routes remain visible as unclassified
+  // until their enclosing AuthGate and policy have been checked.
+  for (const [surfaceId, action, operations] of [
+    ['finance-household', 'finance.enter', ['/budget', '/finances']],
+    ['admin', 'admin.enter', [
+      '/admin/*',
+      '/admin/test/combobox',
+      '/admin/content/lists/:type',
+      '/admin/content/lists/:type/:name',
+      '/admin/content/agendas',
+      '/admin/content/agendas/:seriesId',
+      '/admin/content/agendas/:seriesId/weeks/:weekOf',
+      '/admin/content/agendas/:seriesId/plans/:planId',
+      '/admin/content/games',
+      '/admin/content/games/:consoleId',
+      '/admin/content/art',
+      '/admin/content/sheet-music',
+      '/admin/content/sheet-music/view/*',
+      '/admin/content/filter',
+      '/admin/content/filter/:ratingKey/:rowId?',
+      '/admin/content/segments',
+      '/admin/content/segments/edit',
+      '/admin/apps/:appId',
+      '/admin/household/members',
+      '/admin/household/members/:username',
+      '/admin/household/sessions',
+      '/admin/household/devices',
+      '/admin/household/devices/:deviceId/console',
+      '/admin/household/devices/:deviceId',
+      '/admin/economy',
+      '/admin/economy/kids',
+      '/admin/economy/kids/:id',
+      '/admin/economy/waiting',
+      '/admin/economy/ledger',
+      '/admin/economy/settings',
+      '/admin/economy/settings/:area',
+      '/admin/economy/corrections',
+      '/admin/economy/why',
+      '/admin/economy/rollout',
+      '/admin/agents',
+      '/admin/agents/health-coach',
+      '/admin/agents/:agentId',
+      '/admin/playback-hub',
+      '/admin/school/virtual-console',
+      '/admin/school/review',
+      '/admin/school/sessions',
+      '/admin/school/planning',
+      '/admin/system/integrations',
+      '/admin/system/integrations/homeassistant/bridge',
+      '/admin/system/integrations/:provider',
+      '/admin/system/scheduler',
+      '/admin/system/scheduler/:jobId',
+      '/admin/system/config',
+      '/admin/system/config/*',
+      '/admin/system/notifications',
+      'nested:/admin/*',
+    ]],
+  ]) {
+    const projectionId = action + '.browser';
+    catalog.registerProjection({ id: projectionId, action, audience: 'actor' });
+    for (const operation of operations) {
+      catalog.registerSurface({ surfaceId, channel: 'spa', operation, action, owner: surfaceId, kind: 'data', projectionId });
+    }
+  }
   catalog.registerProjection({ id: 'access.sessions.self', action: 'access.sessions.self', audience: 'actor' });
   catalog.registerProjection({ id: 'access.sessions.household', action: 'access.sessions.manage', audience: 'actor' });
   for (const [path, action, projectionId] of [

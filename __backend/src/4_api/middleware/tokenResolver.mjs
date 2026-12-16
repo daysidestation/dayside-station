@@ -96,6 +96,7 @@ export function tokenResolver({ jwtSecret, jwtConfig, sessionStore = null, scope
 
     req.user = {
       sub: payload.sub,
+      expiresAt: payload.exp * 1000,
       hid: payload.hid,
       sid: payload.sid ?? null,
       roles: payload.roles || []

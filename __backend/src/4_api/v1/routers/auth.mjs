@@ -192,6 +192,7 @@ export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublic
       householdId: context.householdId,
       householdName: context.householdName,
       authMethod: 'password',
+      ...(req.browserAccess && { browserAccess: req.browserAccess }),
       isLocal: req.isLocal || false,
       needsSetup,
       setupAdmin: context.setupAdmin
