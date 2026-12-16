@@ -16,7 +16,7 @@ beforeEach(() => {
 });
 it.each(['session=jeremiah-session', 'diagnostic_session=jeremiah-diagnostic'])(
   'ignores unrelated admin preview URL attachment %s', async query => {
-    window.history.replaceState({}, '', `/admin/content/lists/menus/fhe?${query}`);
+    window.history.replaceState({}, '', `/admin/content/lists/menus/menu-a?${query}`);
     render(<PartyGamesApp definitionId="jeopardy:practice-isaiah" />);
     await waitFor(() => expect(fetchBoot).toHaveBeenCalled());
     expect(fetchBoot).toHaveBeenCalledWith({ diagnosticSessionId: null, sessionId: null });

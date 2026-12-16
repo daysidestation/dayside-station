@@ -29,7 +29,7 @@ describe('party-games session client', () => {
 
   it('marks test sessions as history-disabled in captured setup', async () => {
     DaysideAPI.mockResolvedValueOnce({ header: { session_id: 'game:test' } });
-    await createSession({ definitionId: 'charades:fhe', historyPolicy: 'disabled' });
+    await createSession({ definitionId: 'charades:menu-a', historyPolicy: 'disabled' });
     expect(DaysideAPI.mock.calls[0][1].setup).toMatchObject({ history_policy: 'disabled' });
     expect(DaysideAPI.mock.calls[0][1].setup).not.toHaveProperty('charades_history_policy');
   });
@@ -94,7 +94,7 @@ it('keeps a legacy explicit session catalog failure as an error',async()=>{
 
 it('sends a presentation override under the setup field the manifest names', async () => {
   DaysideAPI.mockReset();
-  DaysideAPI.mockResolvedValueOnce({ header: { session_id: 'game:fhe' } });
+  DaysideAPI.mockResolvedValueOnce({ header: { session_id: 'game:x' } });
   const seats = [{ id: 'learner-a', members: [{ id: 'learner-a' }] }];
   const presentation = { schema: 'per-person-test/v1', by_participant: { 'learner-a': 'reader' } };
   await createSession({ definitionId: 'game-x:one', seats, setupProfile: { kind: 'individuals' }, presentation, presentationField: 'test_presentation' });

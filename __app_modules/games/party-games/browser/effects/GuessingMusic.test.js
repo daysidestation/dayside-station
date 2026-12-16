@@ -75,7 +75,7 @@ describe('GuessingMusic lifecycle', () => {
         random: () => 0,
         storage,
       });
-      service.start({source:'plex:535255', order:'shuffle', repeat:'after-cycle', memory:'session'}, {sessionId:'fhe-session'});
+      service.start({source:'plex:535255', order:'shuffle', repeat:'after-cycle', memory:'session'}, {sessionId:'series-session'});
       await flush();
       heard.push(audio.src);
       service.stop();
@@ -87,7 +87,7 @@ describe('GuessingMusic lifecycle', () => {
   it('advances after-cycle shuffle when a turn key is provided', async () => {
     const audio = new AudioDouble();
     const service = new GuessingMusic({ audioFactory: () => audio, resolveQueue: async () => threeTracks, random: () => 0 });
-    service.start({ source: 'test:music', order: 'shuffle', repeat: 'after-cycle' }, { sessionId: 'fhe', turnKey: '4' });
+    service.start({ source: 'test:music', order: 'shuffle', repeat: 'after-cycle' }, { sessionId: 'session-a', turnKey: '4' });
     await flush();
     const selected = audio.src;
 
@@ -103,7 +103,7 @@ describe('GuessingMusic lifecycle', () => {
     const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
     const first = new AudioDouble();
     const service = new GuessingMusic({ audioFactory: () => first, resolveQueue: async () => threeTracks, random: () => 0, storage });
-    service.start({source:'plex:535255', order:'shuffle', repeat:'one', memory:'session'}, {sessionId:'fhe-session'});
+    service.start({source:'plex:535255', order:'shuffle', repeat:'one', memory:'session'}, {sessionId:'series-session'});
     await flush();
     const selected = first.src;
     expect(first.loop).toBe(true);
@@ -113,7 +113,7 @@ describe('GuessingMusic lifecycle', () => {
 
     const second = new AudioDouble();
     const nextTurn = new GuessingMusic({ audioFactory: () => second, resolveQueue: async () => threeTracks, random: () => 0, storage });
-    nextTurn.start({source:'plex:535255', order:'shuffle', repeat:'one', memory:'session'}, {sessionId:'fhe-session'});
+    nextTurn.start({source:'plex:535255', order:'shuffle', repeat:'one', memory:'session'}, {sessionId:'series-session'});
     await flush();
     expect(second.src).not.toBe(selected);
     nextTurn.stop();
@@ -127,19 +127,19 @@ describe('GuessingMusic lifecycle', () => {
     };
     const first = new AudioDouble();
     new GuessingMusic({ audioFactory: () => first, resolveQueue: async () => threeTracks, random: () => 0, storage })
-      .start({ source: 'test:music', order: 'shuffle', repeat: 'one', memory: 'session' }, { sessionId: 'fhe', turnKey: '4' });
+      .start({ source: 'test:music', order: 'shuffle', repeat: 'one', memory: 'session' }, { sessionId: 'session-a', turnKey: '4' });
     await flush();
     const selected = first.src;
 
     const resumed = new AudioDouble();
     new GuessingMusic({ audioFactory: () => resumed, resolveQueue: async () => threeTracks, random: () => 0, storage })
-      .start({ source: 'test:music', order: 'shuffle', repeat: 'one', memory: 'session' }, { sessionId: 'fhe', turnKey: '4' });
+      .start({ source: 'test:music', order: 'shuffle', repeat: 'one', memory: 'session' }, { sessionId: 'session-a', turnKey: '4' });
     await flush();
     expect(resumed.src).toBe(selected);
 
     const nextTurn = new AudioDouble();
     new GuessingMusic({ audioFactory: () => nextTurn, resolveQueue: async () => threeTracks, random: () => 0, storage })
-      .start({ source: 'test:music', order: 'shuffle', repeat: 'one', memory: 'session' }, { sessionId: 'fhe', turnKey: '5' });
+      .start({ source: 'test:music', order: 'shuffle', repeat: 'one', memory: 'session' }, { sessionId: 'session-a', turnKey: '5' });
     await flush();
     expect(nextTurn.src).not.toBe(selected);
   });
@@ -152,7 +152,7 @@ describe('GuessingMusic lifecycle', () => {
     };
     const first = new AudioDouble();
     const service = new GuessingMusic({ audioFactory: () => first, resolveQueue: async () => threeTracks, random: () => 0, storage });
-    service.start({ source: 'test:music', order: 'shuffle', repeat: 'one', memory: 'session' }, { sessionId: 'fhe', turnKey: '4' });
+    service.start({ source: 'test:music', order: 'shuffle', repeat: 'one', memory: 'session' }, { sessionId: 'session-a', turnKey: '4' });
     await flush();
     const failed = first.src;
 
@@ -164,7 +164,7 @@ describe('GuessingMusic lifecycle', () => {
 
     const resumed = new AudioDouble();
     new GuessingMusic({ audioFactory: () => resumed, resolveQueue: async () => threeTracks, random: () => 0, storage })
-      .start({ source: 'test:music', order: 'shuffle', repeat: 'one', memory: 'session' }, { sessionId: 'fhe', turnKey: '4' });
+      .start({ source: 'test:music', order: 'shuffle', repeat: 'one', memory: 'session' }, { sessionId: 'session-a', turnKey: '4' });
     await flush();
     expect(resumed.src).toBe(replacement);
   });

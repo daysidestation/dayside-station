@@ -39,6 +39,12 @@ const HOST = [
 const SCANNED = [
   ...HOST,
 ];
+// The series-stem rule also scans these, tests included: a shell an owner ships to
+// the screen host, whose fixtures would otherwise carry a live series id.
+const SERIES_SCANNED = [
+  ...SCANNED,
+  '__app_modules/games/party-games/browser/app',
+];
 // Where a name is registered: the screen widget registry.
 const REGISTRIES = new Set(['frontend/src/composition/screens/widgets/builtins.js']);
 const SERIES_STEMS = ['fhe', 'hymn', 'spotlight', 'singalong', 'family-selector'];
@@ -124,7 +130,8 @@ describe('the screen host names no item type, experience or series', () => {
 
   it('no series stem is named in host code or its tests', () => {
     const hits = [];
-    for (const full of sources) {
+    const scanned = SERIES_SCANNED.flatMap((folder) => files(path.join(repo, folder), (name) => /\.(mjs|js|jsx)$/.test(name)));
+    for (const full of scanned) {
       if (full === fileURLToPath(import.meta.url)) continue;
       for (const word of stems(readFileSync(full, 'utf8'))) hits.push(`${rel(full)}: ${word}`);
     }

@@ -25,7 +25,7 @@ vi.mock("./PartyGamesExperience.jsx",()=>({default:function Experience({onComple
 const config={household_members:[{id:'a',name:'Alice'},{id:'b',name:'Bob'}],team_presets:[]};
 const sets=[{id:'charades:family',definitionId:'charades:family',game:'charades',setId:'family',presenter_id:'charades-stage',setup:'individuals',setupProfile:{kind:'individuals'},competition:false,valid:true}];
 afterEach(()=>vi.restoreAllMocks());
-beforeEach(()=>{socket.connected=true;window.localStorage.clear();window.history.replaceState({},'','/screens/living-room/fhe');fetchSession.mockReset();fetchBoot.mockReset().mockResolvedValue({config,sets});createSession.mockReset().mockResolvedValue({header:{session_id:'session-one'}});});
+beforeEach(()=>{socket.connected=true;window.localStorage.clear();window.history.replaceState({},'','/screens/living-room/menu-a');fetchSession.mockReset();fetchBoot.mockReset().mockResolvedValue({config,sets});createSession.mockReset().mockResolvedValue({header:{session_id:'session-one'}});});
 it('propagates AppContainer definition into casual setup and creates only one session in StrictMode', async()=>{
  render(<React.StrictMode><AppContainer open={{app:'party-games/charades:family'}} clear={()=>{}}/></React.StrictMode>);
  const start=await screen.findByRole('button',{name:'Start with 2 players'});
@@ -35,31 +35,31 @@ it('propagates AppContainer definition into casual setup and creates only one se
  expect(screen.queryByText('Effect rail')).toBeNull();
 });
 it('keeps a host app route the host named a return for, and creates a history-disabled session from the lobby', async()=>{
- window.history.replaceState({},'','/screens/living-room/fhe/charades/test?return_to=%2Fscreens%2Fliving-room%2Ffhe');
- fetchBoot.mockResolvedValue({config,sets:[{...sets[0],id:'charades:fhe',definitionId:'charades:fhe',setId:'fhe',launch:{autostart:true,participants:['a','b']}}]});
- render(<PartyGamesApp appPath="charades:fhe?history=disabled"/>);
+ window.history.replaceState({},'','/screens/living-room/menu-a/charades/test?return_to=%2Fscreens%2Fliving-room%2Fmenu-a');
+ fetchBoot.mockResolvedValue({config,sets:[{...sets[0],id:'charades:menu-a',definitionId:'charades:menu-a',setId:'menu-a',launch:{autostart:true,participants:['a','b']}}]});
+ render(<PartyGamesApp appPath="charades:menu-a?history=disabled"/>);
  fireEvent.click(await screen.findByRole('button',{name:'Start with 2 players'}));
  await screen.findByRole('button',{name:'Complete session-one'});
- expect(createSession.mock.calls[0][0]).toMatchObject({definitionId:'charades:fhe',historyPolicy:'disabled'});
- expect(window.location.pathname).toBe('/screens/living-room/fhe/charades/test');
- expect(new URLSearchParams(window.location.search).get('return_to')).toBe('/screens/living-room/fhe');
+ expect(createSession.mock.calls[0][0]).toMatchObject({definitionId:'charades:menu-a',historyPolicy:'disabled'});
+ expect(window.location.pathname).toBe('/screens/living-room/menu-a/charades/test');
+ expect(new URLSearchParams(window.location.search).get('return_to')).toBe('/screens/living-room/menu-a');
 });
 it('rejects a recorded session attached through the history-disabled route', async()=>{
- window.history.replaceState({},'','/screens/living-room/fhe/charades/test?session=real-session');
- fetchBoot.mockResolvedValue({config,sets:[{...sets[0],id:'charades:fhe',definitionId:'charades:fhe',setId:'fhe'}],attachedSession:{header:{session_id:'real-session'},state:{charades_history_policy:'recorded'}}});
- render(<PartyGamesApp appPath="charades:fhe?history=disabled"/>);
+ window.history.replaceState({},'','/screens/living-room/menu-a/charades/test?session=real-session');
+ fetchBoot.mockResolvedValue({config,sets:[{...sets[0],id:'charades:menu-a',definitionId:'charades:menu-a',setId:'menu-a'}],attachedSession:{header:{session_id:'real-session'},state:{charades_history_policy:'recorded'}}});
+ render(<PartyGamesApp appPath="charades:menu-a?history=disabled"/>);
  expect(await screen.findByRole('alert')).toHaveTextContent('history policy');
  expect(createSession).not.toHaveBeenCalled();
 });
 it('clears only the test resume slot when test-session recovery fails', async()=>{
- window.history.replaceState({},'','/screens/living-room/fhe/charades/test');
- window.localStorage.setItem('party-games:charades:fhe:active-session','real-session');
- window.localStorage.setItem('party-games:charades:fhe:test:active-session','missing-test-session');
+ window.history.replaceState({},'','/screens/living-room/menu-a/charades/test');
+ window.localStorage.setItem('party-games:charades:menu-a:active-session','real-session');
+ window.localStorage.setItem('party-games:charades:menu-a:test:active-session','missing-test-session');
  fetchBoot.mockRejectedValueOnce(new Error('missing')).mockResolvedValueOnce({config,sets:[]});
- render(<PartyGamesApp appPath="charades:fhe?history=disabled"/>);
+ render(<PartyGamesApp appPath="charades:menu-a?history=disabled"/>);
  await waitFor(()=>expect(fetchBoot).toHaveBeenCalledTimes(2));
- expect(window.localStorage.getItem('party-games:charades:fhe:active-session')).toBe('real-session');
- expect(window.localStorage.getItem('party-games:charades:fhe:test:active-session')).toBeNull();
+ expect(window.localStorage.getItem('party-games:charades:menu-a:active-session')).toBe('real-session');
+ expect(window.localStorage.getItem('party-games:charades:menu-a:test:active-session')).toBeNull();
 });
 it('traverses setup and neutral results using only remote controls and clears session on exit', async()=>{
  const exit=vi.fn(); render(<PartyGamesApp definitionId="charades:family" dismiss={exit}/>);
@@ -77,10 +77,10 @@ it('traverses setup and neutral results using only remote controls and clears se
  fireEvent.keyDown(window,{key:'Enter'}); await screen.findByTestId('results');
  expect(screen.queryByText(/wins|score committed/i)).toBeNull();
  fireEvent.keyDown(window,{key:'ArrowRight'}); fireEvent.keyDown(window,{key:'Enter'});
- expect(exit).toHaveBeenCalledTimes(1); expect(window.location.pathname).toBe('/screens/living-room/fhe');expect(window.location.search).toBe('');
+ expect(exit).toHaveBeenCalledTimes(1); expect(window.location.pathname).toBe('/screens/living-room/menu-a');expect(window.location.search).toBe('');
 });
 it('attaches durable session on refresh without creating another', async()=>{
- window.history.replaceState({},'','/screens/living-room/party-games/charades:family?session=saved&return_to=%2Fscreens%2Fliving-room%2Ffhe');
+ window.history.replaceState({},'','/screens/living-room/party-games/charades:family?session=saved&return_to=%2Fscreens%2Fliving-room%2Fmenu-a');
  fetchBoot.mockResolvedValue({config,sets,attachedSession:{header:{session_id:'saved',experience:{id:'charades'},seats:[]},state:{competition:false}}});
  render(<PartyGamesApp appPath="charades:family"/>);
  await screen.findByRole('button',{name:'Complete saved'}); expect(createSession).not.toHaveBeenCalled(); expect(fetchBoot).toHaveBeenCalledWith({diagnosticSessionId:null,sessionId:'saved'});
@@ -123,9 +123,9 @@ it('clears the attachment only on results or Play Again', async()=>{
  expect(window.localStorage.getItem(key)).toBeNull();
 });
 
-it('rebuilds the FHE menu when exiting a session reloaded without its original menu stack',async()=>{
+it('rebuilds the series menu when exiting a session reloaded without its original menu stack',async()=>{
  vi.spyOn(await import('../../../../../frontend/src/lib/api.mjs'),'DaysideAPI').mockResolvedValue({alias:null});
- window.history.replaceState({},'','/screens/living-room/party-games/charades:family?session=saved&return_to=%2Fscreens%2Fliving-room%2Ffhe');
+ window.history.replaceState({},'','/screens/living-room/party-games/charades:family?session=saved&return_to=%2Fscreens%2Fliving-room%2Fmenu-a');
  fetchBoot.mockResolvedValue({config,sets,attachedSession:{header:{session_id:'saved',experience:{id:'charades'},seats:[],status:'complete'},state:{competition:false},result:{outcome:{kind:'completed'},scores:[]}}});
  function ReloadedScreen() {
    const [open,setOpen]=React.useState(true);
@@ -134,7 +134,7 @@ it('rebuilds the FHE menu when exiting a session reloaded without its original m
  function ReturnedScreen() {
    const [menu,setMenu]=React.useState('Root TV menu');
    navigation.push=React.useCallback(({props})=>setMenu(props.list.contentId),[]);
-   return <><ScreenAutoplay routes={{fhe:{contentId:'menu:fhe'}}}/><p>{menu}</p></>;
+   return <><ScreenAutoplay routes={{'menu-a':{contentId:'menu:menu-a'}}}/><p>{menu}</p></>;
  }
  const view=render(<ReloadedScreen/>);
  // Emulate the browser's document replacement, then run the real route autoplay.
@@ -142,8 +142,8 @@ it('rebuilds the FHE menu when exiting a session reloaded without its original m
    window.history.replaceState({},'',url);view.rerender(<ReturnedScreen/>);
  });
  fireEvent.click(await screen.findByRole('button',{name:'Exit Party Games'}));
- expect(await screen.findByText('menu:fhe')).toBeInTheDocument();
- expect(replace).toHaveBeenCalledExactlyOnceWith('/screens/living-room/fhe');
+ expect(await screen.findByText('menu:menu-a')).toBeInTheDocument();
+ expect(replace).toHaveBeenCalledExactlyOnceWith('/screens/living-room/menu-a');
  expect(window.location.search).toBe('');expect(screen.queryByText('Root TV menu')).toBeNull();
 });
 it('canonicalizes direct-route return targets and rejects a backslash-normalized external host',async()=>{
@@ -318,7 +318,7 @@ it('Retry after a failed reconnect read attaches the newly created current sessi
 
 it.each(['session=saved', 'diagnostic_session=diagnostic:saved'])(
  'force resets a resumed Charades session after confirmation (%s)', async query => {
-  window.history.replaceState({}, '', `/screens/living-room/fhe/charades?${query}&return_to=%2Fscreens%2Fliving-room%2Ffhe`);
+  window.history.replaceState({}, '', `/screens/living-room/menu-a/charades?${query}&return_to=%2Fscreens%2Fliving-room%2Fmenu-a`);
   const oldId = query.startsWith('diagnostic') ? 'diagnostic:saved' : 'saved';
   const seats = [{ id:'b', name:'Bob', members:[config.household_members[1]] }];
   const key = 'party-games:charades:family:active-session';
@@ -350,7 +350,7 @@ it.each(['session=saved', 'diagnostic_session=diagnostic:saved'])(
  });
 
 it('force reset recovers an explicit session that fails to load', async()=>{
- window.history.replaceState({},'', '/screens/living-room/fhe/charades?session=broken&return_to=%2Fscreens%2Fliving-room%2Ffhe');
+ window.history.replaceState({},'', '/screens/living-room/menu-a/charades?session=broken&return_to=%2Fscreens%2Fliving-room%2Fmenu-a');
  fetchBoot.mockRejectedValueOnce(new Error('Session cannot load')).mockResolvedValue({config,sets});
  render(<PartyGamesApp definitionId="charades:family" />);
  await screen.findByRole('alert');
@@ -365,7 +365,7 @@ it('force reset recovers an explicit session that fails to load', async()=>{
 
 it('retries fresh creation after a reset without resurrecting the old session', async()=>{
  const seats=[{id:'a',name:'Alice',members:[config.household_members[0]]}];
- window.history.replaceState({},'', '/screens/living-room/fhe/charades?session=old&return_to=%2Fscreens%2Fliving-room%2Ffhe');
+ window.history.replaceState({},'', '/screens/living-room/menu-a/charades?session=old&return_to=%2Fscreens%2Fliving-room%2Fmenu-a');
  fetchBoot.mockImplementation(async attachment=>attachment.sessionId
   ? {config,sets,attachedSession:{header:{session_id:'old',experience:{id:'charades'},seats},state:{competition:false}}}
   : {config,sets});
@@ -382,21 +382,21 @@ it('retries fresh creation after a reset without resurrecting the old session', 
  expect(fetchBoot).toHaveBeenLastCalledWith({diagnosticSessionId:null,sessionId:null});
 });
 it('resumes an explicit session despite an outdated configured roster', async()=>{
- window.history.replaceState({},'','/screens/living-room/party-games/charades:fhe?return_to=%2Fscreens%2Fliving-room%2Ffhe&session=old-game');
- const currentSet={...sets[0],id:'charades:fhe',definitionId:'charades:fhe',setId:'fhe',launch:{autostart:true,participants:['a','b','guest:visitor']}};
+ window.history.replaceState({},'','/screens/living-room/party-games/charades:menu-a?return_to=%2Fscreens%2Fliving-room%2Fmenu-a&session=old-game');
+ const currentSet={...sets[0],id:'charades:menu-a',definitionId:'charades:menu-a',setId:'menu-a',launch:{autostart:true,participants:['a','b','guest:visitor']}};
  const currentConfig={...config,named_guests:[{id:'guest:visitor',name:'Visitor',avatar:'/portrait'}]};
  fetchBoot.mockResolvedValueOnce({config:currentConfig,sets:[currentSet],attachedSession:{header:{session_id:'old-game',participants:[{id:'a'},{id:'b'}]},state:{charades_history_policy:'recorded'}}}).mockResolvedValue({config:currentConfig,sets:[currentSet]});
- render(<PartyGamesApp appPath="charades:fhe"/>);
+ render(<PartyGamesApp appPath="charades:menu-a"/>);
  await screen.findByRole('button',{name:'Complete old-game'});
  expect(createSession).not.toHaveBeenCalled();
  expect(new URLSearchParams(window.location.search).get('session')).toBe('old-game');
- expect(new URLSearchParams(window.location.search).get('return_to')).toBe('/screens/living-room/fhe');
+ expect(new URLSearchParams(window.location.search).get('return_to')).toBe('/screens/living-room/menu-a');
 });
 
 const launchOf=(participants,sessionId='game:one')=>({payload:{source:null,participants,parameters:null,returnTo:null},runtimeRef:{provider:'gaming',id:sessionId},onComplete:vi.fn(),onExit:vi.fn()});
 it('attaches the launched session in StrictMode without creating or resolving household players', async()=>{
  const itemLaunch=launchOf([{ref:'user:guest-1',display:{name:'Guest',avatar:null}}]);
- window.history.replaceState({},'','/screens/living-room/fhe?participants=a');
+ window.history.replaceState({},'','/screens/living-room/menu-a?participants=a');
  window.localStorage.setItem('party-games:charades:family:active-session','stale');
  fetchBoot.mockResolvedValue({config,sets:[{...sets[0],launch:{autostart:true,participants:['a']}}],attachedSession:{header:{session_id:'game:one',artifacts:{rules_definition:{id:'charades:family'}},experience:{id:'charades',version:1},participants:[{id:'guest-1',name:'Guest',avatar:null,identity:{kind:'user',id:'guest-1'}}],launch:{participant_launch:{schema:'participant-session-attachment/v1',source_ref:{schema:'participant-launch-ref/v1',provider:'agenda',ref:'opaque'},launch_id:'launch-one',snapshot_hash:'hash-one',consumer:{id:'party-games',version:1}}},seats:[{id:'guest-1',name:'Guest'}]},definition:{experience:{id:'charades',version:1},competition:false},state:{competition:false}}});
  render(<React.StrictMode><PartyGamesApp itemLaunch={itemLaunch}/></React.StrictMode>);
