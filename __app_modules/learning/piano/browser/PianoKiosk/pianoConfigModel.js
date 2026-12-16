@@ -196,7 +196,7 @@ const SHORTLIST_MAX = 16;
  * Resolve one piano's effective config: per-piano values override shared, over defaults.
  *
  * `context.timezone` is the HOUSEHOLD IANA zone the server serves beside the
- * file (GET admin/apps/piano/config → householdTimezone). Curfew and screensaver
+ * file (GET piano/display-config → householdTimezone). Curfew and screensaver
  * quiet hours are read on that clock, not the tablet's (2026-10-09: the tablet
  * was switched to Chicago and curfew began at 17:00 Pacific). Null = not served;
  * the windows then fall back to the device clock.

@@ -215,6 +215,7 @@ export async function createPianoModule({configService, userService, rootLogger,
     logger: rootLogger.child({ module: 'piano-lesson-legit' }),
   }) : null;
   const router = createPianoRouter({
+    displayConfig: id => pianoConfigProjection.display(id),
     pianoContainer,
     // LATE-BOUND on purpose. `schoolLearnerDirectory` is constructed a little
     // below this line (School is wired after Piano), and the roster route only

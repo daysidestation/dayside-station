@@ -75,10 +75,10 @@ async function api(path, init) {
  * endpoints the ScoreGrid uses rather than inventing a second catalog.
  */
 async function findScores(query) {
-  // Same config the kiosk reads (`api/v1/admin/apps/piano/config` → .parsed),
+  // Same config the kiosk reads (`api/v1/piano/display-config` → .parsed),
   // and the same ref→list mapping as SheetMusic.jsx's collectionListPath: a
   // `source:localId` ref becomes /api/v1/list/<source>/<localId>.
-  const cfg = await api('/api/v1/admin/apps/piano/config').catch(() => null);
+  const cfg = await api('/api/v1/piano/display-config').catch(() => null);
   const sm = cfg?.parsed?.sheetmusic || null;
   const refs = (sm?.collections || []).map((c) => c.ref).filter(Boolean);
   if (!refs.length && sm?.collection) refs.push(sm.collection);

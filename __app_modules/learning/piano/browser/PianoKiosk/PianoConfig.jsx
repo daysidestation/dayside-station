@@ -24,7 +24,7 @@ export function PianoConfigProvider({ children }) {
   useEffect(() => {
     let cancelled = false;
     const logger = getLogger().child({ component: 'piano-config' });
-    DaysideAPI('api/v1/admin/apps/piano/config')
+    DaysideAPI('api/v1/piano/display-config')
       .then((res) => {
         if (cancelled) return;
         setTimezone(typeof res?.householdTimezone === 'string' ? res.householdTimezone : null);
