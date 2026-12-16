@@ -179,6 +179,26 @@ describe('GamingApplication mounted launch authority', () => {
     expect(clueHistory.append).not.toHaveBeenCalled();
   });
 
+  it('answers a committed turn with its result even when recording the clue fails, and warns', async () => {
+    const lines = [];
+    const logger = { info: () => {}, warn: (event, data) => lines.push({ event, data }) };
+    const clueHistory = { append: vi.fn(async () => { throw new Error('disk full'); }) };
+    const dispatchedView = {
+      header: { session_id: 'session:1', revision: 4, status: 'active', experience: { id: 'experience-c', version: 2 }, artifacts: { rules_definition: { id: 'game-c:set' } } },
+      state: { competition: false },
+      events: [{ recorded_at: '2026-09-20T12:00:00.000Z', event: { type: 'challenge.finished', clue_id: 'rabbit', challenge_index: 0, clue_index: 0 } }],
+    };
+    const { application } = historyFixture({ clueHistory, dispatchedView, logger });
+    await expect(application.dispatch('session:1', { command: { type: 'challenge.finish' } }, { role: 'host' })).resolves.toMatchObject({ header: { revision: 4 } });
+    // A manifest folder the store cannot read (one malformed file) after the commit: still the committed result.
+    application.manifestStore.get = () => { throw new Error('Gaming capabilities are invalid: other.yml'); };
+    await expect(application.dispatch('session:1', { command: { type: 'challenge.finish' } }, { role: 'host' })).resolves.toMatchObject({ header: { revision: 4 } });
+    expect(lines).toEqual([
+      { event: 'party-games.clue_history.record_failed', data: { sessionId: 'session:1', definitionId: 'game-c:set', revision: 4, message: 'disk full' } },
+      { event: 'party-games.clue_history.record_failed', data: { sessionId: 'session:1', definitionId: 'game-c:set', revision: 4, message: 'Gaming capabilities are invalid: other.yml' } },
+    ]);
+  });
+
   describe('a manifest written before capabilities (name fallback, one week)', () => {
     const logging = () => {
       const lines = [];

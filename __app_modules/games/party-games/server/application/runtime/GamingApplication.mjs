@@ -8,7 +8,7 @@ import { createExperienceCapabilities } from "./experienceCapabilities.mjs";
 export class GamingApplication {
   constructor({ coordinator, definitions, partyGamesCatalog = null, effects = null, manifestStore, drawingCheckpoints = null, clueHistory = null, logger = null, capabilitiesOf = null }) {
     if (!manifestStore) throw new Error('GamingApplication manifestStore is required');
-    Object.assign(this, { coordinator, definitions, partyGamesCatalog, effects, manifestStore, drawingCheckpoints, clueHistory });
+    Object.assign(this, { coordinator, definitions, partyGamesCatalog, effects, manifestStore, drawingCheckpoints, clueHistory, logger });
     // What differs per experience comes from its manifest's capabilities (experienceCapabilities.mjs).
     this.capabilitiesOf = capabilitiesOf || createExperienceCapabilities({ logger });
   }
@@ -124,19 +124,25 @@ export class GamingApplication {
     const result = await this.coordinator.dispatch(sessionId, envelope, viewer);
     const finished = (result.events || []).find(entry => entry.event?.type === 'challenge.finished');
     const definitionId = result.header?.artifacts?.rules_definition?.id;
-    if (this.clueHistory && finished && result.state?.competition === false && definitionId && finished.event.clue_id
-      && this.#recordsClueHistory(result.header?.experience)) {
-      const challengeIndex = Number(finished.event.challenge_index);
-      const clueIndex = Number(finished.event.clue_index);
-      await this.clueHistory.append(definitionId, {
-        key: `${sessionId}:${challengeIndex}:${clueIndex}`,
-        clue_id: String(finished.event.clue_id),
-        session_id: sessionId,
-        challenge_index: challengeIndex,
-        clue_index: clueIndex,
-        presentation: finished.event.presentation || 'text',
-        played_at: finished.recorded_at,
-      });
+    if (this.clueHistory && finished && result.state?.competition === false && definitionId && finished.event.clue_id) {
+      // The turn is committed: recording it is best effort and never turns the answer into an error.
+      try {
+        if (this.#recordsClueHistory(result.header?.experience)) {
+          const challengeIndex = Number(finished.event.challenge_index);
+          const clueIndex = Number(finished.event.clue_index);
+          await this.clueHistory.append(definitionId, {
+            key: `${sessionId}:${challengeIndex}:${clueIndex}`,
+            clue_id: String(finished.event.clue_id),
+            session_id: sessionId,
+            challenge_index: challengeIndex,
+            clue_index: clueIndex,
+            presentation: finished.event.presentation || 'text',
+            played_at: finished.recorded_at,
+          });
+        }
+      } catch (error) {
+        this.logger?.warn?.('party-games.clue_history.record_failed', { sessionId, definitionId, revision: result.header?.revision ?? null, message: error?.message });
+      }
     }
     this.#launchEffect('after-commit', this.effects?.afterCommit({ sessionId, result, command: envelope, viewer }), { sessionId, revision: result.header.revision });
     const normalized = completedResult(result);

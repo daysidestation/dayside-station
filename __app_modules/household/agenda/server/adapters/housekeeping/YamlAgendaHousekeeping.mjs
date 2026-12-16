@@ -47,9 +47,10 @@ const STEP_ID = /^\d{4}-\d\d-\d\d-[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const DEFINITION_FOLDER = 'gaming/games';
 const DEFINITION_FILE = 'rules.yml';
 const DEFINITION_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9_:.-]{0,127}$/;
-// And an item type's experience manifests (`<id>.yml`), which gain what they declare.
+// And an item type's experience manifests, which gain what they declare: any `.yml`
+// or `.yaml` file there, in either case, as the manifest store loads them.
 const MANIFEST_FOLDER = 'gaming/manifests';
-const MANIFEST_FILE = /^[a-z][a-z0-9-]{0,63}\.yml$/;
+const MANIFEST_FILE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\.ya?ml$/i;
 
 /**
  * `text` with `key: value` appended as the last top-level pair, so every existing
@@ -758,8 +759,9 @@ export class YamlAgendaHousekeeping {
        * keeping every comment and the rest of its text (`YAML.parseDocument`; the
        * pair is appended, so every existing byte stays). Archived and verified
        * first; null (nothing written) when the file already holds exactly `value`.
-       * A file holding another value for `key` is refused (`key_present`), untouched,
-       * as is a malformed one.
+       * A key holding null counts as absent and is filled (the whole document is
+       * then written with its comments). A file holding another value for `key` is
+       * refused (`key_present`), untouched, as is a malformed one.
        */
       addYamlKey: (rel, key, value) => {
         const full = resolve(rel);
@@ -767,7 +769,7 @@ export class YamlAgendaHousekeeping {
         parse(rel, text);
         const document = YAML.parseDocument(text, { uniqueKeys: true });
         if (document.errors.length || !YAML.isMap(document.contents)) throw failure('invalid_document', 'Malformed YAML', { field: rel });
-        if (document.has(key)) {
+        if (document.has(key) && document.get(key) != null) {
           if (JSON.stringify(document.toJS()[key]) === JSON.stringify(value)) return null;
           throw failure('key_present', 'The file already holds another value for this key', { field: rel });
         }

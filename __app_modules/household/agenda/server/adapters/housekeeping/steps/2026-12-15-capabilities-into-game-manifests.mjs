@@ -10,7 +10,7 @@ function unavailable(field) {
  * added to the file in place, so its comments and the rest of its text survive;
  * the original is archived first. A manifest that already carries them, or that
  * its item type has none for, is not touched; one that carries other capabilities
- * is left as it is and logged.
+ * is left as it is and logged. A `capabilities: null` counts as none and is filled.
  */
 export default {
   id: '2026-12-15-capabilities-into-game-manifests',
@@ -25,7 +25,8 @@ export default {
       if (document === null) continue;
       const capabilities = ctx.itemTypes.legacyExperienceCapabilities({ document });
       if (!capabilities) continue;
-      if (Object.hasOwn(document, 'capabilities')) {
+      // `capabilities: null` is no capabilities, as the manifest store reads it.
+      if (document.capabilities != null) {
         if (JSON.stringify(document.capabilities) !== JSON.stringify(capabilities)) ctx.skip(path, 'capabilities_present');
         continue;
       }

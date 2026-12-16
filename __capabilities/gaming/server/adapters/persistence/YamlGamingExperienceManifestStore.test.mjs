@@ -53,6 +53,11 @@ describe('YamlGamingExperienceManifestStore', () => {
       expect(load('{}').hash).not.toBe(manifest.hash);
     });
 
+    it('reads capabilities: null as absent, not as malformed', () => {
+      expect(load('null').capabilities).toBeNull();
+      expect(load('~').capabilities).toBeNull();
+    });
+
     it('leaves a capability it does not know to a newer reader', () => {
       expect(load('{ later_capability: { any: shape } }').capabilities).toEqual({ later_capability: { any: 'shape' } });
     });

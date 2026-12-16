@@ -19,7 +19,7 @@ const SCHEMA = /^[a-z][a-z0-9-]{0,63}\/v[1-9][0-9]*$/;
  * What a session of this experience may carry, declared rather than inferred from
  * its id (see the party games `experienceCapabilities`). The known capabilities are
  * checked; one this build does not know is kept as authored, so a manifest written
- * for a newer build still loads.
+ * for a newer build still loads. A null `capabilities` is no capabilities.
  */
 function validCapabilities(capabilities) {
   if (!record(capabilities)) return false;
@@ -56,7 +56,8 @@ function validate(manifest, source) {
     if (manifest.setup.host_modes != null && (!Array.isArray(manifest.setup.host_modes) || manifest.setup.host_modes.some((mode) => !HOST_MODES.has(mode)))) throw new Error(`Gaming host modes are invalid: ${source}`);
     if (manifest.setup.verifier != null && manifest.setup.verifier !== 'opponent') throw new Error(`Gaming verifier policy is invalid: ${source}`);
   }
-  if (manifest.capabilities !== undefined && !validCapabilities(manifest.capabilities)) throw new Error(`Gaming capabilities are invalid: ${source}`);
+  // `capabilities: null` (or `~`) reads as absent, as the party games resolver reads it.
+  if (manifest.capabilities != null && !validCapabilities(manifest.capabilities)) throw new Error(`Gaming capabilities are invalid: ${source}`);
   const authored = structuredClone(manifest);
   const hash = crypto.createHash('sha256').update(canonicalStringify(authored)).digest('hex');
   return Object.freeze({ ...authored, hash });

@@ -90,6 +90,26 @@ it('leaves a manifest that already declares other capabilities as it is, and say
   expect(rig.logs).toContainEqual({ level: 'warn', event: 'agenda.housekeeping.skip', data: expect.objectContaining({ path: MANIFEST_B, reason: 'capabilities_present' }) });
 });
 
+it('reaches a manifest spelled .yaml or in capitals, as the manifest store loads it', async () => {
+  await seeded({ 'gaming/manifests/game-a.yaml': B_TEXT.replace('game-b', 'game-a'), 'gaming/manifests/Game-B.YML': B_TEXT });
+  const result = await rig.run();
+  expect(result.outcome).toBe('done');
+  expect(result.rewritten).toEqual(['gaming/manifests/Game-B.YML', 'gaming/manifests/game-a.yaml']);
+  expect(rig.read('gaming/manifests/game-a.yaml')).toContain('capabilities:\n  history_policy:');
+});
+
+it('fills a hand-written capabilities: null, which the store reads as absent', async () => {
+  const text = '# kept\nid: game-b\nversion: 2\ncapabilities: null\n';
+  await seeded({ [MANIFEST_B]: text });
+  const result = await rig.run();
+  expect(result.outcome).toBe('done');
+  const after = rig.read(MANIFEST_B);
+  expect(after).toContain('# kept');
+  expect(after).toContain('capabilities:\n  setup_versions:\n    flow_version: 2');
+  expect(rig.read(`agendas/_archive/${step.id}/${MANIFEST_B}`)).toBe(text);
+  expect((await rig.run()).outcome).toBe('noop');
+});
+
 it('a malformed manifest fails the step before any file is touched', async () => {
   await seeded({ [MANIFEST_A]: WITH_COMMENTS, [MALFORMED]: 'id: [game-c\n' });
   const result = await rig.run();
@@ -110,7 +130,7 @@ it('may touch only the manifest folder\'s manifests among household files', asyn
   const probe = {
     id: '2026-12-15-probe',
     async run(ctx) {
-      for (const rel of ['gaming/manifests/../games.yml', 'gaming/manifests/sub/game-a.yml', 'gaming/manifests/Game A.yml', 'gaming/games.yml', 'gaming/manifests/game-a.yaml']) {
+      for (const rel of ['gaming/manifests/../games.yml', 'gaming/manifests/sub/game-a.yml', 'gaming/manifests/Game A.yml', 'gaming/games.yml', 'gaming/manifests/game-a.json']) {
         try { ctx.householdFiles.addYamlKey(rel, 'capabilities', {}); } catch (error) { refused.push(error.code); }
       }
       return { outcome: 'noop' };

@@ -52,7 +52,7 @@ export function createGamingApiModule({ definitionStore, manifestStore, snapshot
   });
   // One reader of manifest capabilities, so a name fallback is logged once per manifest per process.
   const capabilitiesOf = createExperienceCapabilities({ logger });
-  const gamingApplication = new GamingApplication({ coordinator, definitions: definitionStore, partyGamesCatalog, effects, manifestStore, drawingCheckpoints, clueHistory, capabilitiesOf });
+  const gamingApplication = new GamingApplication({ coordinator, definitions: definitionStore, partyGamesCatalog, effects, manifestStore, drawingCheckpoints, clueHistory, capabilitiesOf, logger });
   const gamingDiagnostics = new GamingDiagnosticSessions({
     runtime,
     definitions: definitionStore,
