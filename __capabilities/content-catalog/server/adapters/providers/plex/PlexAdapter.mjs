@@ -1487,6 +1487,8 @@ export class PlexAdapter {
       type: item.type,
       category: this.#mapTypeToCategory(item.type),
       year: item.year,
+      // Plex's own order ("01 Old Testament"): a shelf that merges sources sorts by it.
+      ...(item.titleSort ? { titleSort: item.titleSort } : {}),
       // Rating fields for sorting in FitnessMenu
       rating: item.userRating ?? item.rating ?? item.audienceRating ?? null,
       userRating: item.userRating ?? null,
@@ -1625,6 +1627,7 @@ export class PlexAdapter {
       type: item.type,
       category: this.#mapTypeToCategory(item.type),
       year: item.year,
+      ...(item.titleSort ? { titleSort: item.titleSort } : {}),
       grandparentTitle: item.grandparentTitle,
       librarySectionID: item.librarySectionID || null,
       librarySectionTitle: item.librarySectionTitle || null,
