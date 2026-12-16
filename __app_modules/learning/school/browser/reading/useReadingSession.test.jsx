@@ -117,6 +117,20 @@ describe('useReadingSession — playback', () => {
     expect(result.current.view).toBe('open');
   });
 
+  it('a stalled return over a story this screen just saw moving keeps the story', async () => {
+    const { result } = await mountAndPick();
+    await act(async () => { result.current.notePlaybackProgress({ currentTime: 12, duration: 700, paused: false }); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    await act(async () => {
+      h.handler({
+        event: 'session-present', location: 'livingroom', learnerId: 'user_5',
+        sessionId: 'rs-1', presentationId: 'rp-stall2', revision: 9, serverEpoch: 'reading-1',
+        reason: 'return', returnReason: 'progress-stalled',
+      });
+    });
+    expect(result.current.view).toBe('playing');
+  });
+
   it('any other return still waits for the story to finish', async () => {
     const { result } = await mountAndPick();
     await act(async () => {

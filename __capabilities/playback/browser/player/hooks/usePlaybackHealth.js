@@ -515,7 +515,7 @@ export function usePlaybackHealth({
       const parkedForMs = pausedAtMs === null ? null : monotonicNowMs() - pausedAtMs;
       const errorWhilePlaying = mediaEl.paused !== true
         || (parkedForMs !== null && parkedForMs <= ERROR_PAUSE_COINCIDENCE_MS)
-        || (pausedAtMs === null && seenPlaying);
+        || seenPlaying;
       safeUpdate({
         errorCode: code,
         errorWhilePlaying,
@@ -551,6 +551,9 @@ export function usePlaybackHealth({
     mediaEl.addEventListener('stalled', handleStalledWithLog);
     mediaEl.addEventListener('ended', handleEnded);
     mediaEl.addEventListener('error', handleError);
+    // load() parks the element with no 'pause' event; it is not playing after it.
+    const handleEmptied = () => { seenPlaying = false; };
+    mediaEl.addEventListener('emptied', handleEmptied);
     bufferEvents.forEach((eventName) => mediaEl.addEventListener(eventName, updateBufferRunway));
 
     const haveFutureData = typeof HTMLMediaElement !== 'undefined'
@@ -581,6 +584,7 @@ export function usePlaybackHealth({
     return () => {
       destroyed = true;
       mediaEl.removeEventListener('waiting', handleWaiting);
+      mediaEl.removeEventListener('emptied', handleEmptied);
       mediaEl.removeEventListener('playing', handlePlaying);
       mediaEl.removeEventListener('pause', handlePause);
       mediaEl.removeEventListener('stalled', handleStalledWithLog);
