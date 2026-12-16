@@ -28,7 +28,8 @@ import { IFinanceProvider } from "../application/ports/IFinanceProvider.mjs";
 import { nowTs24, nowDate } from '#system/utils/index.mjs';
 import { InfrastructureError } from '#system/utils/errors/index.mjs';
 
-const YNAB_API_BASE = 'https://api.ynab.com/v1';
+/** YNAB's plans collection; every call is under one plan. */
+const YNAB_PLANS_URL = 'https://api.ynab.com/v1/plans';
 const CATEGORY_CACHE_MS = 10 * 60 * 1000;
 const SPLIT_SEPARATOR = ':';
 
@@ -113,7 +114,7 @@ export class YnabAdapter extends IFinanceProvider {
     const qs = query
       ? new URLSearchParams(Object.entries(query).filter(([, v]) => v !== undefined && v !== null)).toString()
       : '';
-    const url = `${YNAB_API_BASE}/plans/${encodeURIComponent(this.planId)}${path}${qs ? `?${qs}` : ''}`;
+    const url = `${YNAB_PLANS_URL}/${encodeURIComponent(this.planId)}${path}${qs ? `?${qs}` : ''}`;
     const options = { headers: { Authorization: `Bearer ${this.token}`, Accept: 'application/json' } };
 
     this.metrics.requests++;
