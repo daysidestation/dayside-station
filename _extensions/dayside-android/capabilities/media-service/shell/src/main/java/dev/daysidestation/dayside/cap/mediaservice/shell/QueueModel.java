@@ -475,7 +475,14 @@ final class QueueModel<T> {
         sourceAll.clear();
         sourceAll.addAll(items);
         sourceLong = longOf.test(items.get(start)) || videoOf.test(items.get(start));
-        shuffled = shuffledByHome && !sourceLong;
+        // A list longer than an album is a station (owner, 2026-12-15: "any large playlist … we don't want to be
+        // listening to it from top to bottom each time"): it starts shuffled, from a random song when it was started
+        // from the top; Shuffle off puts it back in its own order.
+        boolean station = !sourceLong && !shuffledByHome && radioSized(items.size());
+        if (station && start == 0 && positionMs <= 0) {
+            start = random.nextInt(items.size());
+        }
+        shuffled = (shuffledByHome || station) && !sourceLong;
         label = newLabel == null ? "" : newLabel;
         sourceId = newSourceId == null ? "" : newSourceId;
         sourceTag = tag;
@@ -490,6 +497,15 @@ final class QueueModel<T> {
             e.order = i;
             source.add(e);
         }
+        if (station) {
+            // The songs before the one tapped are the station's too: the whole list, shuffled, follows it.
+            for (int i = 0; i < start; i++) {
+                Entry<T> e = entry(items.get(i), Region.SOURCE);
+                e.order = i;
+                source.add(e);
+            }
+            Collections.shuffle(source, random);
+        }
         list.clear();
         list.addAll(history);
         list.add(first);
@@ -502,6 +518,11 @@ final class QueueModel<T> {
         changed();
         return () -> restoreSource(before);
     }
+
+    /** The most songs an album holds: a longer list plays as a station, shuffled from the start. */
+    static final int ALBUM_MAX = 40;
+
+    static boolean radioSized(int items) { return items > ALBUM_MAX; }
 
     /** The first tap played the track alone; its list arrived: the rest of it becomes the source. */
     boolean spliceSource(List<T> listItems, int at) {

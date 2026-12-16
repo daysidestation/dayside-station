@@ -192,11 +192,14 @@ public class QueueModelTest {
     }
 
     @Test public void addToQueueGoesAfterPlayNextAndBeforeTheSource() {
+        // A 900-song playlist is a station: it starts on a random song, shuffled (aListLongerThanAnAlbum…).
         q.replace(album("p", 900), 0, -1, 0, "Big playlist", "c:p", null, false);
         q.add(Arrays.asList("N"), true, "");
         QueueModel.Added added = q.add(Arrays.asList("E"), false, "");
         same();
-        assertEquals(Arrays.asList("p1", "N", "E", "p2"), q.items().subList(0, 4));
+        List<String> first = q.items().subList(0, 4);
+        assertEquals(Arrays.asList("N", "E"), first.subList(1, 3));
+        assertTrue(first.get(0).startsWith("p") && first.get(3).startsWith("p"));
         assertEquals(2, added.position);
     }
 
@@ -294,6 +297,31 @@ public class QueueModelTest {
         assertEquals(ready, new java.util.HashSet<>(source.subList(0, 5)));
         for (String rest : source.subList(5, 11)) assertFalse(ready.contains(rest));
     }
+
+    @Test public void aListLongerThanAnAlbumPlaysAsAStationShuffled() {
+        q.replace(album("p", 60), 0, -1, 0, "Big playlist", "c:p", null, false);
+        same();
+        assertTrue(q.shuffled());
+        List<String> all = new ArrayList<>(region(Region.SOURCE));
+        all.add(q.at(q.nowIndex()).id);
+        assertEquals(60, new java.util.HashSet<>(all).size());           // every song, once
+        assertNotEquals(album("p", 60).subList(1, 60), region(Region.SOURCE)); // not top to bottom
+        // A song tapped in it plays first; the rest of the list, shuffled, follows.
+        q.replace(album("p", 60), 9, -1, 0, "Big playlist", "c:p", null, false);
+        assertEquals("p10", q.at(q.nowIndex()).id);
+        assertEquals(59, region(Region.SOURCE).size());
+        // Shuffle off: the list's own order from the song playing.
+        assertTrue(q.setShuffle(false));
+        assertEquals(album("p", 60).subList(10, 60), region(Region.SOURCE));
+    }
+
+    @Test public void anAlbumSizedListStaysInOrder() {
+        q.replace(album("a", ALBUM), 0, -1, 0, "Album", "c:a", null, false);
+        assertFalse(q.shuffled());
+        assertEquals("a1", q.at(q.nowIndex()).id);
+    }
+
+    private static final int ALBUM = QueueModel.ALBUM_MAX;
 
     @Test public void editsAreSmallCallsNeverANewList() {
         playAlbum("a", 6);

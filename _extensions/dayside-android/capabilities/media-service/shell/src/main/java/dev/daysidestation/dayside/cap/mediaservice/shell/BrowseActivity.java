@@ -883,6 +883,14 @@ public final class BrowseActivity extends Activity {
     /** A Movies or Shows page or level (Phase B1): library-movies, library-shows, show, season, movie, episode. */
     private boolean video() { return "level".equals(mode) && MediaKind.isVideo(kind); }
 
+    /**
+     * Whether this level's last answer is kept on the phone and drawn at once while home's comes. A video level is
+     * not (its marks and places are true only now), except a Library shelf's first page (owner, 2026-12-15: TV
+     * Shows or Stage must not open on a loading page): its posters are drawn from the last answer and the live one
+     * replaces them a moment later.
+     */
+    private boolean keptLevel() { return videoLevelKind() == null || ShelfWarm.shelf(parent); }
+
     /** A video level the payload reads as video (a list of films, shows, seasons or episodes), or null. */
     private String videoLevelKind() {
         if (!"level".equals(mode)) return null;
@@ -1721,7 +1729,7 @@ public final class BrowseActivity extends Activity {
                 try { drawShelves(new JSONObject(shelves), false); return; } catch (Exception unreadable) { /* the rows below */ }
             }
         }
-        String cached = videoLevelKind() != null ? "" : prefs().getString(cacheKey(), "");
+        String cached = !keptLevel() ? "" : prefs().getString(cacheKey(), "");
         if (cached.isEmpty()) {
             // Fixed-height placeholders, each the real row's height (a part page's compact row
             // or a cover row: DetailLook.slots), so the answer replaces them without the page moving.
@@ -1791,8 +1799,8 @@ public final class BrowseActivity extends Activity {
         });
     }
 
-    /** One background thread warms the Library's shelves, so a tap's own load never queues behind them. */
-    private static final java.util.concurrent.ExecutorService WARMER = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+    /** A few background threads warm the Library's shelves (home builds a cold shelf in seconds; one at a time took half a minute). */
+    private static final java.util.concurrent.ExecutorService WARMER = java.util.concurrent.Executors.newFixedThreadPool(ShelfWarm.THREADS, r -> {
         Thread t = new Thread(r, "shelf-warm");
         t.setPriority(Thread.MIN_PRIORITY);
         t.setDaemon(true);
@@ -1811,28 +1819,37 @@ public final class BrowseActivity extends Activity {
                 JSONObject tile = tiles.optJSONObject(i);
                 if (tile == null || tile.optString("id").isEmpty()) continue;
                 String pageKind = tile.optString("pageKind", "library");
-                asks.add(new String[] { browseId(pageKind, tile.optString("id")), ShelfWarm.videoKind(pageKind) });
+                asks.add(new String[] { browseId(pageKind, tile.optString("id")), ShelfWarm.videoKind(pageKind), tile.optString("id") });
             }
         }
-        WARMER.execute(() -> {
-            int warmed = 0;
-            long started = SystemClock.elapsedRealtime();
-            for (String[] ask : asks) {
-                String key = ShelfWarm.key(ask[0], ask[1]);
-                if (ShelfWarm.warm(key, SystemClock.elapsedRealtime())) continue;
+        final android.content.SharedPreferences kept = prefs();
+        final long started = SystemClock.elapsedRealtime();
+        final java.util.concurrent.atomic.AtomicInteger left = new java.util.concurrent.atomic.AtomicInteger(asks.size());
+        final java.util.concurrent.atomic.AtomicInteger warmed = new java.util.concurrent.atomic.AtomicInteger();
+        for (String[] ask : asks) {
+            WARMER.execute(() -> {
                 try {
+                    String key = ShelfWarm.key(ask[0], ask[1]);
+                    if (ShelfWarm.warm(key, SystemClock.elapsedRealtime())) return;
                     String answer = media.browse(ask[0], 0, 50, WAIT_MS, ask[1]);
                     JSONObject a = new JSONObject(answer);
-                    if (a.optBoolean("offline")) continue;
+                    if (a.optBoolean("offline") || !a.has("items")) return;
                     ShelfWarm.put(key, answer, SystemClock.elapsedRealtime());
-                    warmed++;
-                } catch (Exception skipped) { /* that shelf loads when it is opened, as before */ }
-            }
-            try {
-                UiTelemetry.event("Browse", "browse.shelves_warmed", new JSONObject().put("shelves", asks.size())
-                        .put("warmed", warmed).put("ms", SystemClock.elapsedRealtime() - started));
-            } catch (org.json.JSONException ignored) { }
-        });
+                    // The phone keeps it too: next time this shelf draws at once, even before anything is warm.
+                    kept.edit().putString(cacheKeyOf("level", ask[2]), a.optJSONArray("items").toString()).apply();
+                    warmed.incrementAndGet();
+                } catch (Exception skipped) {
+                    /* that shelf loads when it is opened, as before */
+                } finally {
+                    if (left.decrementAndGet() == 0) {
+                        try {
+                            UiTelemetry.event("Browse", "browse.shelves_warmed", new JSONObject().put("shelves", asks.size())
+                                    .put("warmed", warmed.get()).put("ms", SystemClock.elapsedRealtime() - started));
+                        } catch (org.json.JSONException ignored) { }
+                    }
+                }
+            });
+        }
     }
 
     /** Whether this phone has a network that reaches the internet now (true when it cannot tell). */
@@ -1918,7 +1935,7 @@ public final class BrowseActivity extends Activity {
         if (answer.optJSONObject("level") != null) textLevel = answer.optJSONObject("level");
         // Only home's own answer is remembered: an offline one (what is kept) never replaces it.
         // A video level is never kept: its marks and places are only true now, and offline it says it needs a connection.
-        if (!offline && videoLevelKind() == null) prefs().edit().putString(cacheKey(), items == null ? "[]" : items.toString()).apply();
+        if (!offline && keptLevel()) prefs().edit().putString(cacheKey(), items == null ? "[]" : items.toString()).apply();
         status.setOnClickListener(null);
         if (beforeSearch != null) {
             // A search is on screen: home's fresh answer is what the level goes back to when it ends.

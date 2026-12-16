@@ -14,6 +14,12 @@ final class ShelfWarm {
 
     /** How long a warm answer stands in for home's (ms). */
     static final long FRESH_MS = 3 * 60 * 1000L;
+    /** Shelves asked for at once. */
+    static final int THREADS = 3;
+
+    /** Whether a level is a Library shelf's own page ({@code c:shelf:<key>}). */
+    static boolean shelf(String parent) { return parent != null && parent.startsWith("c:shelf:"); }
+
     /** The most shelves held (the Library has about thirty). */
     static final int MAX = 64;
 
