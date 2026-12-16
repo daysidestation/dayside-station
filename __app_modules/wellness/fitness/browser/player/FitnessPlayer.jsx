@@ -51,6 +51,7 @@ import { useScreenDataRefetch } from "../../../../../__capabilities/screen-host/
 import useLoopWindow from "./hooks/useLoopWindow.js";
 import { originTileImage, browseContainerIdOf } from "./episodeQueueItem.js";
 import { fitnessPlayContext, riderIdsOf } from "./fitnessPlayContext.js";
+import { useRewardEpisodeCompletion } from "./useRewardEpisodeCompletion.js";
 import StudyControls from "./footer/StudyControls.jsx";
 
 // Helper function to generate Plex thumbnail URLs for specific timestamps
@@ -350,7 +351,7 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
   const governanceBypassed = shouldBypassGovernance({
     nogovernProp: nogovern,
     bypassActive,
-    itemNogovern: Boolean(currentItem?.nogovern)
+    itemNogovern: currentItem?.reward ? false : Boolean(currentItem?.nogovern)
   });
   // Publish the bypass to FitnessContext, which applies it to the `governanceState`
   // every other consumer reads — above all the playback-budget meter, which holds
@@ -626,7 +627,8 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
     setGovernanceMedia({
       id: contentId || `unknown-${currentItem.title || 'fitness'}`,
       labels: Array.isArray(currentItem.labels) ? currentItem.labels : [],
-      type: currentItem.type || currentItem.mediaType || null
+      type: currentItem.type || currentItem.mediaType || null,
+      reward: currentItem.reward ?? null
     });
   }, [currentItem, setGovernanceMedia]);
 
@@ -1259,6 +1261,20 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
       e.target.nextSibling.style.display = 'flex';
     }
   };
+
+  // Reward episode: report completion (>= 90%) to the server. Same percent
+  // source as the play log (position over duration), read through refs so the
+  // 5 s poll always sees the latest values.
+  const rewardProgressRef = useRef({});
+  rewardProgressRef.current = { currentItem, duration, currentTime };
+  const getRewardPercent = useCallback(() => {
+    const { currentItem: it, duration: d, currentTime: t } = rewardProgressRef.current;
+    const dur = Number.isFinite(d) && d > 0 ? d : (it?.duration || 0);
+    if (!(dur > 0)) return null;
+    const pos = Math.max(0, lastKnownTimeRef.current || t || 0);
+    return Math.min(100, (pos / dur) * 100);
+  }, []);
+  useRewardEpisodeCompletion({ item: currentItem, getPercent: getRewardPercent });
 
   const computeEpisodeStatusPayload = useCallback(({ naturalEnd = false } = {}) => {
     if (!currentItem) return null;
