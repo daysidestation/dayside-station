@@ -331,6 +331,10 @@ clue_filter:
   levels: [easy]
 ```
 
+Every bank clue is played as the one activity the definition's `rules.yml` names
+(`activities: [<activity>]`); a clue bank under a definition that names none or
+several is refused.
+
 Bank entries may declare `category` and `level`. Filters combine both dimensions;
 omitted dimensions allow all values. Invalid filters or an empty selected pool
 fail visibly. Filtering happens before hashing and pinning, so a saved session

@@ -219,3 +219,43 @@ it.each([
  expect(app.createSession).not.toHaveBeenCalled();
  expect(app.createReserved).not.toHaveBeenCalled();
 });
+
+// A rule module's own refusal codes are its to declare (`errors` on the rule module),
+// not rows in the router's generic status table, and the log names no experience.
+describe('rule-declared errors', () => {
+  const refusing = (code) => ({
+    dispatch: vi.fn(async () => { throw Object.assign(new Error('Not yet'), { code }); }),
+    inspectSession: vi.fn(async () => ({ header: { experience: { id: 'experience-a', version: 1 } } })),
+  });
+  const command = { roles: ['gaming-host'], params: { sessionId: 'game:1' }, body: { command_id: 'cmd:1', command: { type: 'START' } } };
+  const ruleErrors = { not_ready_yet: { status: 422, refusal: 'start', ruleset: 'ruleset-a' }, bad_roll: { status: 422, ruleset: 'ruleset-b' } };
+
+  it('answers a declared code with the status its rule module declares', async () => {
+    const declared = await invoke(createGamingRouter({ gamingApplication: refusing('bad_roll'), ruleErrors }), 'post', '/sessions/:sessionId/commands', command);
+    expect(declared).toMatchObject({ statusCode: 422, body: { error: 'bad_roll', message: 'Not yet' } });
+    const undeclared = await invoke(createGamingRouter({ gamingApplication: refusing('bad_roll') }), 'post', '/sessions/:sessionId/commands', command);
+    expect(undeclared.statusCode).toBe(500);
+  });
+
+  it('logs a declared start refusal as gaming.start.refused with the session\'s experience id', async () => {
+    const logger = { warn: vi.fn(), error: vi.fn() };
+    const app = refusing('not_ready_yet');
+    const result = await invoke(createGamingRouter({ gamingApplication: app, ruleErrors, logger }), 'post', '/sessions/:sessionId/commands', command);
+    expect(result).toMatchObject({ statusCode: 422, body: { error: 'not_ready_yet' } });
+    expect(app.inspectSession).toHaveBeenCalledWith('game:1', expect.objectContaining({ role: 'host' }));
+    expect(logger.warn).toHaveBeenCalledWith('gaming.start.refused', { experienceId: 'experience-a', ruleset: 'ruleset-a', code: 'not_ready_yet', status: 422, message: 'Not yet' });
+  });
+
+  it('still logs the refusal when the session cannot be read, with no experience id', async () => {
+    const logger = { warn: vi.fn(), error: vi.fn() };
+    const app = { ...refusing('not_ready_yet'), inspectSession: vi.fn(async () => { throw new Error('gone'); }) };
+    await invoke(createGamingRouter({ gamingApplication: app, ruleErrors, logger }), 'post', '/sessions/:sessionId/commands', command);
+    expect(logger.warn).toHaveBeenCalledWith('gaming.start.refused', expect.objectContaining({ experienceId: null, code: 'not_ready_yet' }));
+  });
+
+  it('logs any other error as gaming.api.error', async () => {
+    const logger = { warn: vi.fn(), error: vi.fn() };
+    await invoke(createGamingRouter({ gamingApplication: refusing('bad_roll'), ruleErrors, logger }), 'post', '/sessions/:sessionId/commands', command);
+    expect(logger.warn).toHaveBeenCalledWith('gaming.api.error', { code: 'bad_roll', status: 422, message: 'Not yet' });
+  });
+});

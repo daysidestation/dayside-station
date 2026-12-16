@@ -53,7 +53,7 @@ describe('external Charades clue bank', () => {
     const dir = path.join(root, 'games/demo');
     fs.mkdirSync(dir, { recursive: true });
     fs.mkdirSync(path.join(contentGamesDir, 'charades/images'), { recursive: true });
-    fs.writeFileSync(path.join(dir, 'rules.yml'), 'artifact: { kind: gaming-rules, version: 1, id: demo }\nrule_module: { id: activity-party, version: 1 }\nexperience: { id: charades, version: 1 }\n');
+    fs.writeFileSync(path.join(dir, 'rules.yml'), 'artifact: { kind: gaming-rules, version: 1, id: demo }\nrule_module: { id: activity-party, version: 1 }\nexperience: { id: charades, version: 1 }\nactivities: [charades]\n');
     fs.writeFileSync(path.join(dir, 'content.yml'), 'artifact: { kind: gaming-content, version: 1, id: demo }\nclue_bank: charades/choices.yml\n');
     const bank = path.join(contentGamesDir, 'charades/choices.yml');
     fs.writeFileSync(path.join(contentGamesDir, 'charades/images/rabbit.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
@@ -73,6 +73,21 @@ describe('external Charades clue bank', () => {
     fs.writeFileSync(bank,'version: 1\nclues: [{id: jumping, text: Jumping, category: actions, level: easy}]\n');
     expect(()=>store.getCurrent('demo')).toThrow(/matches no clues/);
     expect(store.getPinned(loaded.hash).challenges[0].id).toBe('rabbit');
+  });
+
+  // The activity each clue is played as is the definition's own, not a name in the reader.
+  it('takes each clue\'s activity from the definition that owns the bank', () => {
+    const { store, dir } = bankFixture();
+    const rules = path.join(dir, 'rules.yml');
+    fs.writeFileSync(rules, fs.readFileSync(rules, 'utf8').replace('activities: [charades]', 'activities: [activity-x]'));
+    expect(store.getCurrent('demo').definition.challenges.map((clue) => clue.activity)).toEqual(['activity-x', 'activity-x']);
+  });
+
+  it.each([['no activity', ''], ['two activities', 'activities: [activity-x, activity-y]\n']])('refuses a clue bank whose definition names %s', (_label, line) => {
+    const { store, dir } = bankFixture();
+    const rules = path.join(dir, 'rules.yml');
+    fs.writeFileSync(rules, fs.readFileSync(rules, 'utf8').replace('activities: [charades]\n', line));
+    expect(() => store.getCurrent('demo')).toThrow(/clue_bank requires the definition to name exactly one activity/);
   });
 
   it('compiles images and text, pins content, and hashes later bank edits independently', () => {

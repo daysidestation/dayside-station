@@ -13,6 +13,8 @@ function validateDiceDefinition(definition) {
 
 export const diceRuleModule = defineRuleModule({
   id: 'dice', version: 1,
+  // Its own refusal codes and their HTTP statuses (the router reads these, not a list of its own).
+  errors: { invalid_dice_notation: { status: 422 } },
   validateDefinition: validateDiceDefinition,
   createInitialState: (definition) => ({ status: 'active', roll_count: 0, notation: definition.default_notation, outcome: null }),
   handleCommand(state, command, _definition, context) {

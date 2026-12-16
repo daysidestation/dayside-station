@@ -2,7 +2,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
-import { YamlCharadesClueHistory } from "../adapters/persistence/YamlCharadesClueHistory.mjs";
+import { YamlClueHistory } from "../adapters/persistence/YamlClueHistory.mjs";
 import { createGamingApiModule } from "./gamingApi.mjs";
 
 const roots = [];
@@ -12,7 +12,7 @@ afterEach(async () => {
 });
 
 describe('gaming API composition', () => {
-  it('wires one durable Charades clue history into the application', async () => {
+  it('wires one clue history store, keyed by experience, into the application', async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'gaming-api-'));
     roots.push(root);
     const module = createGamingApiModule({
@@ -21,8 +21,28 @@ describe('gaming API composition', () => {
       effectsDir: path.join(root, 'effects'), drawingCheckpointsDir: path.join(root, 'drawings'),
       historyDir: path.join(root, 'history'),
     });
-    expect(module.clueHistory).toBeInstanceOf(YamlCharadesClueHistory);
+    expect(module.clueHistory).toBeInstanceOf(YamlClueHistory);
     expect(module.gamingApplication.clueHistory).toBe(module.clueHistory);
+  });
+
+  // The live history stays where it is: <historyDir>/<experience id>.yml, the file the
+  // single-experience store wrote. A rename here would need a gaming data step.
+  it('reads and writes the history already on disk at <historyDir>/<experience id>.yml', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'gaming-api-history-'));
+    roots.push(root);
+    const historyDir = path.join(root, 'history');
+    await fs.mkdir(historyDir, { recursive: true });
+    await fs.writeFile(path.join(historyDir, 'experience-a.yml'), 'version: 1\ndefinitions:\n  game-a:set:\n    - key: old:0\n      clue_id: rabbit\n');
+    const module = createGamingApiModule({
+      definitionStore: {}, manifestStore: {},
+      snapshotsDir: path.join(root, 'snapshots'), journalsDir: path.join(root, 'journals'),
+      effectsDir: path.join(root, 'effects'), drawingCheckpointsDir: path.join(root, 'drawings'),
+      historyDir,
+    });
+    await expect(module.clueHistory.list('experience-a', 'game-a:set')).resolves.toEqual([{ key: 'old:0', clue_id: 'rabbit' }]);
+    await module.clueHistory.append('experience-a', 'game-a:set', { key: 'new:0', clue_id: 'duck' });
+    expect(await fs.readdir(historyDir)).toEqual(['experience-a.yml']);
+    expect(await fs.readFile(path.join(historyDir, 'experience-a.yml'), 'utf8')).toContain('clue_id: duck');
   });
 
   // The restart wire: the installed rule modules say which sessions restart. Dropping it

@@ -3,7 +3,11 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import YAML from 'yaml';
 import { fileExists, readTextFromPath, writeFileExclusive } from '#system/utils/FileIO.mjs';
-import { YamlCharadesClueHistory } from '../server/adapters/persistence/YamlCharadesClueHistory.mjs';
+import { YamlClueHistory } from '../server/adapters/persistence/YamlClueHistory.mjs';
+
+// This one-off import is for a single experience's definition.
+const EXPERIENCE_ID = 'charades';
+const DEFINITION_ID = 'charades:fhe';
 
 function parseArgs(argv) {
   const options = { command: argv[0], sessionId: null, apply: false };
@@ -60,10 +64,10 @@ function readPlayedEntries(dataDir, sessionId) {
 export async function runCli(argv, { dataDir = resolveDataDir(), now = () => new Date(), stdout = value => process.stdout.write(value) } = {}) {
   const options = parseArgs(argv);
   const entries = readPlayedEntries(dataDir, options.sessionId);
-  const file = path.join(dataDir, 'household/gaming/history/charades.yml');
+  const store = new YamlClueHistory({ historyDir: path.join(dataDir, 'household/gaming/history') });
+  const file = store.fileFor(EXPERIENCE_ID);
   const backup = `${file}.backup-${timestamp(now())}`;
-  const store = new YamlCharadesClueHistory({ file });
-  const existing = await store.list('charades:fhe');
+  const existing = await store.list(EXPERIENCE_ID, DEFINITION_ID);
   const existingKeys = new Set(existing.map(entry => entry.key));
   const existingTurns = new Set(existing.map(entry => [entry.session_id, entry.challenge_index, entry.clue_index ?? 0].join(':')));
   const additions = entries.filter(entry => !existingKeys.has(entry.key)
@@ -73,7 +77,7 @@ export async function runCli(argv, { dataDir = resolveDataDir(), now = () => new
   if (!options.apply) return { applied: false, entries: additions };
   if (additions.length === 0) return { applied: false, entries: [], file, backup: null };
   if (fileExists(file)) writeFileExclusive(backup, readTextFromPath(file));
-  await store.replace('charades:fhe', merged);
+  await store.replace(EXPERIENCE_ID, DEFINITION_ID, merged);
   stdout(`Imported ${additions.length} played clues.\n`);
   return { applied: true, entries: additions, file, backup: fileExists(backup) ? backup : null };
 }

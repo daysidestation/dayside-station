@@ -95,6 +95,7 @@ export function createPartyGamesHttpRuntime({ gamingModule, gamingAssetCatalog, 
     gamingApplication: gamingModule.gamingApplication,
     gamingDiagnostics: gamingModule.gamingDiagnostics,
     gamingSessionRestarts: gamingModule.gamingSessionRestarts,
+    ruleErrors: gamingModule.ruleErrors,
     gamingMediaService: new GamingMediaService({ repository: new FilesystemGamingMediaRepository({
       assetCatalog: gamingAssetCatalog,
       partyMediaRoot: join(mediaBasePath, 'games', 'party-games'),

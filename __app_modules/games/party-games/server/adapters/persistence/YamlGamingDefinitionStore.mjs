@@ -73,7 +73,7 @@ export class YamlGamingDefinitionStore {
     const rules = this.#readArtifact(rulesFile, `rules artifact ${gameId}`);
     if (!rules) return null;
     const authoredContent = this.#readArtifact(contentFile, `content artifact ${gameId}`);
-    const content = authoredContent && readClueBank(authoredContent, this.contentGamesDir);
+    const content = authoredContent && readClueBank(authoredContent, this.contentGamesDir, this.#payload(rules));
     if (!content) throw new Error(`content artifact ${gameId} is required`);
     this.#validateArtifact(rules, 'rules', gameId);
     this.#validateArtifact(content, 'content', gameId);

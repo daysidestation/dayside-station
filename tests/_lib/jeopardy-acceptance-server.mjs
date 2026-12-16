@@ -1,6 +1,7 @@
 import { createLatencyFixture, verifyFrozenSession } from './gamingLatencyFixtures.mjs';
 import { createDurableJeopardyFixture } from './createDurableJeopardyFixture.mjs';
 import { GamingSessionRestarts, restartableRulesets } from '../../__app_modules/games/party-games/server/application/runtime/GamingSessionRestarts.mjs';
+import { ruleModuleErrors } from '../../__app_modules/games/party-games/server/application/runtime/ruleModuleErrors.mjs';
 // Isolated loopback preview: real gaming authority, no household boot or effects.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -137,6 +138,7 @@ app.get('/__jeopardy_acceptance/verify/:id', (req,res,next) => {
 app.use('/api/v1/gaming', createGamingRouter({
   // The same rule as the installed composition: the mounted rule modules say which restart.
   gamingSessionRestarts: new GamingSessionRestarts({ restartable: restartableRulesets([jeopardyRuleModule]) }),
+  ruleErrors: ruleModuleErrors([jeopardyRuleModule]),
   gamingApplication: application,
   gamingDiagnostics: diagnostics,
   gamingMediaService: new GamingMediaService({

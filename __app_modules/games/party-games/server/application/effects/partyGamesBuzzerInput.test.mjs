@@ -27,13 +27,19 @@ describe('makeBuzzerSelectHandler', () => {
     }));
     expect(typeof broadcastEvent.mock.calls[0][0].ts).toBe('number');
   });
+  // The input source is the wiring's to name (the hardware adapter it connected), not party games'.
+  it('samples the raw input under the source the composition names', () => {
+    const rawInput = vi.fn();
+    makeBuzzerSelectHandler(vi.fn(), { rawInput }, () => 1, { inputSource: 'mqtt-buttons' })({ selectorId: 'lr', equipmentId: 'party-games', userId: 'slot_1', action: '1_single' });
+    expect(rawInput).toHaveBeenCalledWith({ source: 'mqtt-buttons', device_id: 'lr', action: '1_single' });
+  });
   it('ignores non-party-games selections', () => {
     const broadcastEvent = vi.fn();
     makeBuzzerSelectHandler(broadcastEvent)({ selectorId: 'x', equipmentId: 'bike_a', userId: 'learner2', action: '1_single' });
     expect(broadcastEvent).not.toHaveBeenCalled();
   });
 
-  it('routes the shared selector stream by semantic equipment type', () => {
+  it('routes the shared MQTT button stream by semantic equipment type', () => {
     const partyGames = vi.fn();
     const riderSelect = vi.fn();
     const handle = makeSelectorSelectHandler({ partyGames, riderSelect });

@@ -1,7 +1,7 @@
 /**
  * Bridges the party-games environment profile into MQTTSelectorAdapter.
  *
- * A buzzer config is a selector whose buttons map zigbee actions to team
+ * A buzzer config is an MQTT button device whose buttons map zigbee actions to team
  * SLOTS (slot_1..slot_N) instead of user ids. We tag them with
  * equipment: 'party-games' so the shared onSelect callback can route them.
  */
@@ -14,10 +14,11 @@ export function buzzersToSelectors(buzzers) {
   }));
 }
 
-export function makeBuzzerSelectHandler(broadcastEvent, observability = null, clock = () => Date.now()) {
+/** `inputSource`: the name of the input the composition wired (its hardware adapter). */
+export function makeBuzzerSelectHandler(broadcastEvent, observability = null, clock = () => Date.now(), { inputSource = 'mqtt' } = {}) {
   return (selection) => {
     if (selection?.equipmentId !== 'party-games') return;
-    observability?.rawInput({ source: 'mqtt-selector', selector_id: selection.selectorId, action: selection.action });
+    observability?.rawInput({ source: inputSource, device_id: selection.selectorId, action: selection.action });
     broadcastEvent({
       topic: 'gaming',
       environment: 'party-games',
@@ -30,7 +31,7 @@ export function makeBuzzerSelectHandler(broadcastEvent, observability = null, cl
   };
 }
 
-/** Routes the shared selector stream to party-games or ordinary rider selection. */
+/** Routes the shared MQTT button stream to party-games or ordinary rider selection. */
 export function makeSelectorSelectHandler({ partyGames, riderSelect }) {
   return (selection) => selection?.equipmentId === 'party-games'
     ? partyGames(selection)

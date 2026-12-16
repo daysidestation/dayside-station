@@ -2470,7 +2470,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   }
 
   // Party Games buzzers ride the same MQTT selector adapter as fitness selectors.
-  const handlePartyGamesBuzz = makeBuzzerSelectHandler(broadcastEvent, gamingModule.observability);
+  const handlePartyGamesBuzz = makeBuzzerSelectHandler(broadcastEvent, gamingModule.observability, undefined, { inputSource: 'mqtt-selector' });
 
   const hardwareAdapters = createHardwareAdapters({
     mqtt: {

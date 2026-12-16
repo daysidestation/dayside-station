@@ -16,10 +16,16 @@ function containedFile(root, relative, label) {
 }
 
 // Materialize before hashing/pinning so authored edits cannot rewrite a session.
-export function readClueBank(content, contentGamesDir) {
+// Every clue is played as the one activity the owning definition (its rules) names.
+export function readClueBank(content, contentGamesDir, definition = {}) {
   if (content.clue_bank == null) return content;
   if (!contentGamesDir) throw new Error('clue_bank requires a configured content games directory');
   if (content.challenges != null) throw new Error('clue_bank and challenges cannot both be authored');
+  const activities = definition?.activities;
+  if (!Array.isArray(activities) || activities.length !== 1 || typeof activities[0] !== 'string' || !activities[0]) {
+    throw new Error('clue_bank requires the definition to name exactly one activity');
+  }
+  const [activity] = activities;
   const bankFile = containedFile(contentGamesDir, content.clue_bank, 'clue_bank');
   const bank = YAML.parse(readTextFromPath(bankFile), { uniqueKeys: true });
   if (bank?.version !== 1 || !Array.isArray(bank.clues) || !bank.clues.length) throw new Error('clue_bank requires version 1 and nonempty clues');
@@ -36,7 +42,7 @@ export function readClueBank(content, contentGamesDir) {
     if (ids.has(clue.id)) throw new Error(`duplicate clue id: ${clue.id}`);
     ids.add(clue.id);
     if (typeof clue.text !== 'string' || !clue.text.trim()) throw new Error(`clue ${clue.id} requires text`);
-    const challenge = { id: clue.id, activity: 'charades', prompt: clue.text.trim() };
+    const challenge = { id: clue.id, activity, prompt: clue.text.trim() };
     for (const field of ['category', 'level']) {
       if (clue[field] != null) {
         if (typeof clue[field] !== 'string' || !/^[a-z][a-z0-9-]*$/.test(clue[field])) throw new Error(`clue ${clue.id} has invalid ${field}`);
