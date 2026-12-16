@@ -24,6 +24,11 @@ public class ControlEchoLedgerTest {
         assertTrue(ledger.onControl(0xB0, 0x5D, 0x7F, 1_000 + 61_000));
     }
 
+    @Test public void theWindowOutlastsOneDoctorInterval() {
+        // The next probe is what pushes a held tail out, so the window must outlast it.
+        assertTrue(ControlEchoLedger.WINDOW_MS > PianoDoctor.INTERVAL_MS);
+    }
+
     @Test public void anEchoAfterTheWindowCounts() {
         ledger.written(bytes(0xB0, 0x07, 0x7F), 1_000);
         assertFalse(ledger.onControl(0xB0, 0x07, 0x7F, 1_000 + ControlEchoLedger.WINDOW_MS + 1));

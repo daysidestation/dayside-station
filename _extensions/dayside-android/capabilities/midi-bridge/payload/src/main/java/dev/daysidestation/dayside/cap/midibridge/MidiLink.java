@@ -448,11 +448,12 @@ public class MidiLink {
     void clockForTest(java.util.function.LongSupplier c) { echoClock = c; }
 
     /**
-     * Epoch ms for the control-echo ledger: when a write went out and when a chunk arrived.
+     * Monotonic ms for the control-echo ledger: when a write went out and when a chunk arrived.
+     * Not wall time, so a clock step cannot stretch or cut the window.
      * Arrival, not the chunk's MIDI event time: an echo is matched by how long after its
      * write it reached us, and a tail held in the link arrives long after it was sent.
      */
-    private volatile java.util.function.LongSupplier echoClock = System::currentTimeMillis;
+    private volatile java.util.function.LongSupplier echoClock = () -> System.nanoTime() / 1_000_000L;
 
     private void wrote(byte[] bytes) { controlEchoes.written(bytes, echoClock.getAsLong()); }
 

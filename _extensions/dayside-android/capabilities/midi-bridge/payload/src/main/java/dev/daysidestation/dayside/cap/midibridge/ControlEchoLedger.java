@@ -17,10 +17,12 @@ import java.util.Iterator;
  * one send excuses one echo. Anything that differs in any byte, a pedal, a sound chosen
  * at the panel, a volume turned, is never matched, and notes never are. Accepted cost:
  * the identical control from a person inside the window of an identical send whose echo
- * has not come back is taken as the echo, once per send. Notes still count, so a person
- * playing is never read as an empty room by this.
+ * has not come back is taken as the echo, once per send. That includes the sequencer's
+ * pedal (CC64 during a take, and the resting {@code B0 40 00} when it ends): if those
+ * echoes are lost, one identical pedal message within the window can be taken as the
+ * echo. Notes still count, so a person playing is never read as an empty room by this.
  *
- * It only says which incoming bytes were the echo; it drops nothing. Times are epoch
+ * It only says which incoming bytes were the echo; it drops nothing. Times are monotonic
  * ms on the bridge's clock. Thread-safe.
  */
 final class ControlEchoLedger {
@@ -28,10 +30,10 @@ final class ControlEchoLedger {
      * How long after its write an echo still matches. Most arrive within 150 ms, but the
      * last message of a burst can sit in the link until the next traffic pushes it out:
      * on the tablet (2026-12-16) a setup tail came back 15 s late, just ahead of the next
-     * probe's echo. The doctor probes every minute, so a tail is out within that; this
-     * allows half as much again.
+     * probe's echo. The doctor probes every check, so a tail is out within one interval;
+     * this allows half as much again (90 s).
      */
-    static final long WINDOW_MS = 90_000;
+    static final long WINDOW_MS = PianoDoctor.INTERVAL_MS * 3 / 2;
     static final long EARLY_MS = EchoLedger.EARLY_MS;
     /** The page's setup is a handful of messages; a runaway sender is not remembered past this. */
     static final int MAX_SENDS = 64;
