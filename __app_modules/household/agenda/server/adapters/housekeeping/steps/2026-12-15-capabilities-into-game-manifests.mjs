@@ -1,41 +1,30 @@
-function unavailable(field) {
-  return Object.assign(new Error('Housekeeping port unavailable'), { code: 'port_unavailable', field });
-}
-
 /**
- * Experience manifests (`gaming/manifests/<id>.yml`) written before manifests
- * declared `capabilities` get the ones their item type has been inferring from the
- * manifest's id, so the item type can stop reading ids. The item type names the
- * capabilities (and which manifests have any); the agenda knows none. The pair is
- * added to the file in place, so its comments and the rest of its text survive;
- * the original is archived first. A manifest that already carries them, or that
- * its item type has none for, is not touched; one that carries other capabilities
- * is left as it is and logged. A `capabilities: null` counts as none and is filled.
+ * Retired (agenda refactor Phase 11, PR B). This step wrote into each experience
+ * manifest the capabilities its item type had been inferring from the manifest's id.
+ * The item type no longer infers anything (the per-name table is gone), so the step
+ * can no longer say what a manifest without capabilities was meant to have.
+ *
+ * Where it ran (it is recorded completed in the ledger) it never runs again. Where it
+ * did not, it still completes when every manifest already declares its capabilities
+ * (or there are none), and otherwise stays `pending`, logged, touching nothing: such
+ * a manifest is read as having no capabilities (and warned of) until its owner writes
+ * them. The step after it, which writes an empty `capabilities: {}`, waits on this one,
+ * so it never writes "none" over a manifest that was meant to have some.
  */
 export default {
   id: '2026-12-15-capabilities-into-game-manifests',
-  describe: 'Write the capabilities game manifests were inferred to have into the manifests',
+  describe: 'Write the capabilities game manifests were inferred to have into the manifests (retired: completes only where none is missing)',
   async run(ctx) {
     const files = ctx.householdFiles;
-    if (typeof ctx.itemTypes?.legacyExperienceCapabilities !== 'function') throw unavailable('legacyExperienceCapabilities');
-    // Every manifest is read and checked first: a malformed one fails the step before anything is written.
-    const planned = [];
-    for (const path of files.manifestPaths()) {
+    const missing = files.manifestPaths().filter((path) => {
       const document = files.readYaml(path);
-      if (document === null) continue;
-      const capabilities = ctx.itemTypes.legacyExperienceCapabilities({ document });
-      if (!capabilities) continue;
       // `capabilities: null` is no capabilities, as the manifest store reads it.
-      if (document.capabilities != null) {
-        if (JSON.stringify(document.capabilities) !== JSON.stringify(capabilities)) ctx.skip(path, 'capabilities_present');
-        continue;
-      }
-      planned.push({ path, capabilities });
+      return document !== null && typeof document === 'object' && !Array.isArray(document) && document.capabilities == null;
+    });
+    if (!missing.length) return { outcome: 'noop' };
+    for (const path of missing) {
+      ctx.log.warn?.('agenda.housekeeping.pending', { stepId: ctx.stepId, path, reason: 'capabilities_unknown' });
     }
-    let wrote = false;
-    for (const { path, capabilities } of planned) {
-      wrote = Boolean(files.addYamlKey(path, 'capabilities', capabilities)) || wrote;
-    }
-    return { outcome: wrote ? 'done' : 'noop' };
+    return { outcome: 'pending', reason: 'capabilities_unknown' };
   },
 };

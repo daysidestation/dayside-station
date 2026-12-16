@@ -45,7 +45,8 @@ const manifest = {
   surfaces: [{
     id: 'party-games',
     presenter: 'jeopardy-board'
-  }]
+  }],
+  capabilities: { setup_versions: { jeopardy_flow_version: 2, jeopardy_input_version: 1 } }
 };
 const diagnostics = new GamingDiagnosticSessions({
   runtime: new GameRuntime({

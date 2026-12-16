@@ -5,7 +5,7 @@ import {defineRuleModule,stableHash,canonicalStringify} from '../../__capabiliti
 import {jeopardyRuleModule} from '../../__capabilities/gaming/portable/rulesets/jeopardy/index.mjs';
 import {createDurableGamingFixture} from './createDurableGamingFixture.mjs';
 const counter=defineRuleModule({id:'latency-counter',version:1,validateDefinition:()=>({valid:true,errors:[]}),createInitialState:()=>({status:'active',count:0}),handleCommand:(state,command)=>command.type==='counter.add'?{state:{...state,count:state.count+1},events:[{type:'counter.added',amount:1}]}:{error:{code:'illegal_command',message:'counter.add required'}},project:state=>({state})});
-const manifest=id=>({id,version:1,hash:'b'.repeat(64),setup:{kind:'none'},surfaces:[{id:'party-games',presenter:'latency-test',authority_modes:['remote']}]});
+const manifest=(id,capabilities={})=>({id,version:1,hash:'b'.repeat(64),setup:{kind:'none'},surfaces:[{id:'party-games',presenter:'latency-test',authority_modes:['remote']}],capabilities});
 export function observeAuthority(fixture){
  const metrics=[],counts={runtimeDispatch:0,journalRead:0,snapshotGet:0};
  for(const [object,key,count]of [[fixture.runtime,'dispatch','runtimeDispatch'],[fixture.journal,'read','journalRead'],[fixture.snapshots,'get','snapshotGet']]){const original=object[key].bind(object);object[key]=(...args)=>{counts[count]++;return original(...args);};}
@@ -17,7 +17,7 @@ export async function createLatencyFixture(kind){
   const frozen=JSON.parse(fs.readFileSync(new URL('../_fixtures/group-play/jeopardy-durable/legacy-305.json',import.meta.url),'utf8'));
   // Keep the frozen journal/checksums intact while keeping each source fixture below the public-tree size gate.
   frozen.records.push(...JSON.parse(fs.readFileSync(new URL('../_fixtures/group-play/jeopardy-durable/legacy-305-continuation.json',import.meta.url),'utf8')));
-  const id=frozen.parts.rules.artifact.id,f=await createDurableGamingFixture({definition:frozen.definition,definitionId:id,rulesets:[jeopardyRuleModule],manifest:manifest('jeopardy')});
+  const id=frozen.parts.rules.artifact.id,f=await createDurableGamingFixture({definition:frozen.definition,definitionId:id,rulesets:[jeopardyRuleModule],manifest:manifest('jeopardy',{setup_versions:{jeopardy_flow_version:2,jeopardy_input_version:1}})});
   const pinned=await f.definitions.pin(await f.definitions.getCurrent(id));if(pinned.hash!==frozen.records[0].header.ruleset.definition_hash)throw Error('Baseline artifact identity changed');
   const sessionId=frozen.records[0].header.session_id;await f.journal.create(sessionId,frozen.records[0]);for(const record of frozen.records.slice(1))await f.journal.append(sessionId,record,{expectedRevision:record.revision-1});
   return{...f,sessionId,frozen,observation:observeAuthority(f)};

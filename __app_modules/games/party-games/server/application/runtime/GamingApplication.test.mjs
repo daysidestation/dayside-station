@@ -201,17 +201,23 @@ describe('GamingApplication mounted launch authority', () => {
     ]);
   });
 
-  describe('a manifest written before capabilities (name fallback, one week)', () => {
+  describe('a manifest that declares no capabilities, or malformed ones', () => {
     const logging = () => {
       const lines = [];
       return { lines, logger: { info: (event, data) => lines.push({ event, data }), warn: (event, data) => lines.push({ event, data }) } };
     };
+    // An id that once got behaviour by its name gets none now.
+    const cases = [
+      ['no capabilities key', {}, 'absent'],
+      ['capabilities: null', { capabilities: null }, 'absent'],
+      ['malformed capabilities', { capabilities: { clue_history: true } }, 'malformed'],
+    ];
 
-    it('still gets the history behaviour by its name, and logs the fallback once per manifest', async () => {
+    it.each(cases)('with %s: a session starts with none, never by the name, and it is warned once', async (_label, extra, reason) => {
       const { lines, logger } = logging();
       const clueHistory = { list: vi.fn(async () => [{ clue_id: 'rabbit' }]), append: vi.fn(async (_id, entry) => entry) };
       const { application, coordinator } = fixture({
-        clueHistory, logger, manifestOverride: { id: 'charades' }, definitionOverride: definitionOf('charades'),
+        clueHistory, logger, manifestOverride: { id: 'charades', ...extra }, definitionOverride: definitionOf('charades'),
         dispatchedView: {
           header: { session_id: 'session:1', revision: 3, status: 'active', experience: { id: 'charades', version: 2 }, artifacts: { rules_definition: { id: 'charades:set' } } },
           state: { competition: false },
@@ -219,32 +225,13 @@ describe('GamingApplication mounted launch authority', () => {
         },
       });
       await application.createSession({ definitionId: 'charades:set', participants: [], viewer: { role: 'host' }, surfaceId: 'piano' });
-      expect(coordinator.create.mock.calls[0][0].setup).toEqual({ charades_history_ids: ['rabbit'] });
-      await application.createSession({
-        definitionId: 'charades:set', participants: [], viewer: { role: 'host' }, surfaceId: 'piano', setup: { history_policy: 'disabled' },
-      });
-      expect(coordinator.create.mock.calls[1][0].setup).toEqual({ history_policy: 'disabled', charades_history_policy: 'disabled' });
-      await application.dispatch('session:1', { command: { type: 'challenge.finish' } }, { role: 'host' });
-      expect(clueHistory.append).toHaveBeenCalledWith('charades:set', expect.objectContaining({ clue_id: 'rabbit' }));
-      expect(lines).toEqual([{ event: 'party-games.capability.name_fallback', data: { experienceId: 'charades', version: 2 } }]);
-    });
-
-    it('still gets the setup versions by its name', async () => {
-      const { lines, logger } = logging();
-      const { application, coordinator } = fixture({ logger, manifestOverride: { id: 'jeopardy' }, definitionOverride: definitionOf('jeopardy') });
-      await application.createSession({ definitionId: 'jeopardy:set', participants: [], viewer: { role: 'host' }, surfaceId: 'piano' });
-      expect(coordinator.create.mock.calls[0][0].setup).toEqual({ jeopardy_flow_version: 2, jeopardy_input_version: 1 });
-      expect(lines.map((line) => line.event)).toEqual(['party-games.capability.name_fallback']);
-    });
-
-    it('a manifest that declares capabilities is never read by its name', async () => {
-      const { lines, logger } = logging();
-      const clueHistory = { list: vi.fn(async () => [{ clue_id: 'rabbit' }]) };
-      const { application, coordinator } = fixture({ clueHistory, logger, manifestOverride: { id: 'charades', capabilities: {} }, definitionOverride: definitionOf('charades') });
-      await application.createSession({ definitionId: 'charades:set', participants: [], viewer: { role: 'host' }, surfaceId: 'piano' });
+      await application.createSession({ definitionId: 'charades:set', participants: [], viewer: { role: 'host' }, surfaceId: 'piano', setup: { jeopardy_flow_version: 1 } });
+      expect(coordinator.create.mock.calls.map((call) => call[0].setup)).toEqual([{}, { jeopardy_flow_version: 1 }]);
       expect(clueHistory.list).not.toHaveBeenCalled();
-      expect(coordinator.create.mock.calls[0][0].setup).toEqual({});
-      expect(lines).toEqual([]);
+      await expect(application.dispatch('session:1', { command: { type: 'challenge.finish' } }, { role: 'host' })).resolves.toMatchObject({ header: { revision: 3 } });
+      expect(clueHistory.append).not.toHaveBeenCalled();
+      await expect(application.getLaunchDescriptor('charades:set', { surfaceId: 'piano' })).resolves.toMatchObject({ experience: { id: 'charades' } });
+      expect(lines).toEqual([{ event: 'party-games.capability.missing', data: { experienceId: 'charades', version: 2, reason } }]);
     });
   });
 

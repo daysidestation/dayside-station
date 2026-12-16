@@ -345,6 +345,7 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__capabilities/gaming/cli/gaming-assets/skins.mjs': null,
   '__capabilities/gaming/portable/assets.mjs': null,
   '__capabilities/gaming/portable/experience/index.mjs': null,
+  '__capabilities/gaming/portable/manifestCapabilities.mjs': null,
   '__capabilities/gaming/portable/kernel/canonical.mjs': null,
   '__capabilities/gaming/portable/kernel/index.mjs': null,
   '__capabilities/gaming/portable/mechanics/dice.mjs': null,

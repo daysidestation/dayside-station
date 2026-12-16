@@ -1,7 +1,12 @@
-/** Successor metadata is separate from the immutable source session journal. */
+/**
+ * Successor metadata is separate from the immutable source session journal. Whether a
+ * session may be restarted is its ruleset's to say (`restartable(rulesetId)`, from the
+ * rule modules' `restartable`); without an answer, none is.
+ */
 export class GamingSessionRestarts {
-  constructor({ repository = null } = {}) {
+  constructor({ repository = null, restartable = () => false } = {}) {
     this.repository = repository;
+    this.restartable = restartable;
     this.memory = new Map();
     this.pending = new Map();
   }
@@ -16,7 +21,7 @@ export class GamingSessionRestarts {
       const source = await application.resumeSession(sessionId, viewer);
       const existing = await this.replacementFor(sessionId);
       if (existing) return application.resumeSession(existing, viewer);
-      if (source.header.ruleset.id !== 'jeopardy') throw Object.assign(new Error('Only Jeopardy sessions support restart'), { code: 'invalid_session_setup' });
+      if (!this.restartable(source.header.ruleset?.id)) throw Object.assign(new Error('This game does not support restart'), { code: 'invalid_session_setup' });
       const definitionId = source.diagnostic?.definition_id || source.header.artifacts?.rules_definition?.id;
       if (!definitionId) throw Object.assign(new Error('Session definition identity is unavailable'), { code: 'invalid_session_setup' });
       const seats = source.header.seats || [];

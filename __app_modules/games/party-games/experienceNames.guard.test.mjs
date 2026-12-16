@@ -1,0 +1,110 @@
+import { describe, it, expect } from 'vitest';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+/**
+ * Party games names no experience for behaviour (agenda refactor, audit item 9). What
+ * an experience does differently is declared where it is described: its manifest's
+ * `capabilities` (server), its rule module (`restartable`), its browser registry entry
+ * (experienceRegistry.js, the phone controller's hostPresenterRegistry.js). The names
+ * are discovered from those registries, not listed.
+ *
+ * 1. Nowhere in the server, portable or browser code is a name a branch: compared,
+ *    matched in a `case`, or looked up with includes/has/startsWith/endsWith.
+ * 2. The code that reads capabilities does not name an experience at all, even in a
+ *    setup field or schema id built on a name (`name_field`, `name-thing/v1`).
+ *
+ * A name may still appear as vocabulary: a registry key, a module path (a ruleset a
+ * file builds on), a stored settings key, a log event, an experience's own folder.
+ * Tests are not scanned.
+ */
+const here = path.dirname(fileURLToPath(import.meta.url));
+const repo = path.resolve(here, '../../..');
+const rel = (file) => path.relative(repo, file);
+
+const CAPABILITY_READERS = [
+  'server/application/runtime/experienceCapabilities.mjs',
+  'server/application/runtime/gamingSessionSetup.mjs',
+  'server/application/runtime/GamingApplication.mjs',
+  'server/application/runtime/GamingDiagnosticSessions.mjs',
+  'server/application/runtime/GamingSessionRestarts.mjs',
+  'server/application/usecases/PartyGamesCatalog.mjs',
+  'server/application/participants/PartyGamesParticipantConsumer.mjs',
+  'portable/participantEligibility.mjs',
+  'browser/surfaces/PartyGamesHost.jsx',
+];
+
+function discoveredNames() {
+  const names = new Set();
+  const registry = readFileSync(path.join(here, 'browser/app/experienceRegistry.js'), 'utf8');
+  const body = registry.slice(registry.indexOf('EXPERIENCE_REGISTRY'));
+  for (const [, key] of body.matchAll(/^\s{2}'([a-z0-9-]+)'\s*:/gm)) names.add(key);
+  for (const [, list] of body.matchAll(/games:\s*\[([^\]]*)\]/g)) for (const [, game] of list.matchAll(/'([a-z0-9-]+)'/g)) names.add(game);
+  for (const [, list] of body.matchAll(/frozenExperiences:\s*\[([^\]]*)\]/g)) for (const [, ref] of list.matchAll(/'([a-z0-9-]+):\d+'/g)) names.add(ref);
+  const host = readFileSync(path.join(here, 'browser/surfaces/hostPresenterRegistry.js'), 'utf8');
+  const hostBody = host.slice(host.indexOf('PARTY_GAMES_HOST_REGISTRY'));
+  for (const [, key] of hostBody.matchAll(/^\s{2}'?([a-z][a-z0-9-]*)'?\s*:/gm)) names.add(key);
+  return [...names];
+}
+
+function sources(dir) {
+  return readdirSync(dir).flatMap((name) => {
+    const full = path.join(dir, name);
+    if (statSync(full).isDirectory()) return name === 'node_modules' ? [] : sources(full);
+    return /\.(mjs|js|jsx)$/.test(name) && !/\.test\./.test(name) ? [full] : [];
+  });
+}
+
+const escape = (name) => name.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&');
+/** Each use of a name as a branch in `text`: a comparison, a case label, a lookup. */
+export function branchesOn(text, names) {
+  const alternatives = names.map(escape).join('|');
+  const literal = `['"\`](?:${alternatives})['"\`]`;
+  const pattern = new RegExp([
+    `(?:===|!==|==|!=)\\s*${literal}`,
+    `${literal}\\s*(?:===|!==|==|!=)`,
+    `\\bcase\\s+${literal}`,
+    `\\.(?:includes|has|startsWith|endsWith)\\(\\s*${literal}`,
+  ].join('|'), 'gi');
+  return [...text.matchAll(pattern)].map((match) => match[0]);
+}
+
+describe('party games names no experience for behaviour', () => {
+  const names = discoveredNames();
+
+  it('discovers the names from the registries', () => {
+    expect(names.length).toBeGreaterThanOrEqual(8);
+  });
+
+  it('finds a name used as a branch in every form it guards against', () => {
+    const [a, b] = names;
+    expect(branchesOn(`if (x.id === '${a}') {}`, names)).toHaveLength(1);
+    expect(branchesOn(`'${a}' !== id`, names)).toHaveLength(1);
+    expect(branchesOn(`switch (id) { case "${b}": }`, names)).toHaveLength(1);
+    expect(branchesOn(`ids.includes(\`${a}\`)`, names)).toHaveLength(1);
+    expect(branchesOn(`const registry = { '${a}': X }; import '${b}';`, names)).toEqual([]);
+  });
+
+  it('no server, portable or browser file branches on an experience name', () => {
+    const hits = [];
+    for (const folder of ['server', 'portable', 'browser']) {
+      for (const file of sources(path.join(here, folder))) {
+        for (const hit of branchesOn(readFileSync(file, 'utf8'), names)) hits.push(`${rel(file)}: ${hit}`);
+      }
+    }
+    expect(hits).toEqual([]);
+  });
+
+  it('the capability readers name no experience at all', () => {
+    // A name as a whole word: `-`, `_` and `/` separate words.
+    const word = (name) => new RegExp(`(?<![A-Za-z0-9])${escape(name)}(?![A-Za-z0-9])`, 'i');
+    const hits = [];
+    for (const file of CAPABILITY_READERS) {
+      // A module path is a dependency (a ruleset the reader builds on), not a name it acts on.
+      const text = readFileSync(path.join(here, file), 'utf8').replace(/\bfrom\s+(['"])[^'"]*\1/g, 'from ""');
+      for (const name of names) if (word(name).test(text)) hits.push(`${file}: ${name}`);
+    }
+    expect(hits).toEqual([]);
+  });
+});

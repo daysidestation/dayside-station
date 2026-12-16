@@ -27,9 +27,10 @@ import { createGamingIdentitySource } from "../application/GamingIdentityPolicy.
 import { createExperienceCapabilities } from "../application/runtime/experienceCapabilities.mjs";
 
 export function createGamingApiModule({ definitionStore, manifestStore, snapshotsDir, journalsDir, effectsDir, drawingCheckpointsDir, historyDir, restartsDir, partyGamesCatalog = null, aiGateway = null, aiConfig = {}, printer = null, broadcastEvent = null, logger = null, autoPrint = false, clock = { now: () => new Date() } }) {
+  const rulesets = [cardBattleRuleModule, jeopardyRuleModule, activityPartyRuleModule, diceRuleModule, selectorRuleModule, checkersRuleModule, chessRuleModule, connectFourRuleModule];
   const { snapshots, journal, runtime, ids, coordinator } = createGamingSessionRuntime({
     definitions: definitionStore, snapshotsDir, journalsDir,
-    rulesets: [cardBattleRuleModule, jeopardyRuleModule, activityPartyRuleModule, diceRuleModule, selectorRuleModule, checkersRuleModule, chessRuleModule, connectFourRuleModule],
+    rulesets,
     createIds: createGamingIdentitySource, clock,
     onOperation: metric => logger?.info('gaming.session.operation', metric),
   });
@@ -63,6 +64,10 @@ export function createGamingApiModule({ definitionStore, manifestStore, snapshot
     clock,
     capabilitiesOf,
   });
-  const gamingSessionRestarts = new GamingSessionRestarts({ repository: new YamlGamingSessionRestarts({ restartsDir: restartsDir || path.join(journalsDir, 'restarts') }) });
+  const gamingSessionRestarts = new GamingSessionRestarts({
+    repository: new YamlGamingSessionRestarts({ restartsDir: restartsDir || path.join(journalsDir, 'restarts') }),
+    // A rule module declares whether its sessions restart.
+    restartable: (rulesetId) => rulesets.some((module) => module.id === rulesetId && module.restartable === true),
+  });
   return { gamingApplication, gamingDiagnostics, gamingSessionRestarts, coordinator, runtime, snapshots, journal, effects, observability, drawingCheckpoints, clueHistory };
 }

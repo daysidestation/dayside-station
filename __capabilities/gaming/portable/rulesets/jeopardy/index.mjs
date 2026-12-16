@@ -109,6 +109,8 @@ function validateWager(state, action) {
 
 export const jeopardyRuleModule = defineRuleModule({
   id: 'jeopardy', version: 1, validateDefinition: validateJeopardyDefinition,
+  // A host may restart a game: a fresh session from the same definition and seats.
+  restartable: true,
   createInitialState(definition, { seats = [], setup = {} }) {
     const teams = setup.teams || seats;
     const teamIds = teams.map((team) => team.id);

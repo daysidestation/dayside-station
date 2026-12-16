@@ -46,8 +46,9 @@ function catalogEntry(definitionId, loaded, manifest) {
     setupProfile.setup_revision = partyGames.setup_revision;
   }
   const inputProfile = structuredClone(manifest.input_profile || null);
-  if (manifest.id === 'jeopardy' && loaded.definition?.rounds?.length
-    && loaded.definition.rounds.every(round => round.mode === 'turns') && inputProfile) inputProfile.gamepad = 'host';
+  // Buzzers have nothing to do when every round is taken in turns: the host's gamepad is enough.
+  if (inputProfile?.gamepad === 'host-and-buzzer' && loaded.definition?.rounds?.length
+    && loaded.definition.rounds.every(round => round.mode === 'turns')) inputProfile.gamepad = 'host';
   const launch = loaded.definition?.launch;
   if (launch != null && (
     typeof launch !== 'object' || Array.isArray(launch)

@@ -22,7 +22,9 @@ it.each([
  try {
   const definition={experience:{id:experience,version:1},rule_module:{id:rules,version:1},competition,challenges:[{id:'word',prompt:'Bird'}]};
   const definitions={getCurrent:async()=>({definition,hash:'a'.repeat(64),artifacts:{rules_definition:{id,hash:'b'.repeat(64)}}})};
-  const manifestStore={get:()=>({id:experience,version:1,hash:'c'.repeat(64),surfaces:[{id:'party-games',authority_modes:['remote']}]})};
+  // Each manifest declares its live capabilities: eligibility reads them, never the experience's name.
+  const capabilities=experience==='charades' ? {per_participant_presentation:{setup_field:'charades_presentation',schema:'charades-presentation/v1',modes:['text','reader','image']},clue_history:{setup_field:'charades_history_ids'}} : {setup_versions:{jeopardy_flow_version:2,jeopardy_input_version:1}};
+  const manifestStore={get:()=>({id:experience,version:1,hash:'c'.repeat(64),surfaces:[{id:'party-games',authority_modes:['remote']}],capabilities})};
   const gamingApplication=new GamingApplication({definitions,manifestStore});
   const peopleDirectory={resolve:async({person})=>person.kind===member.kind && person.id===member.id ? {person,display:{name:'Member A',avatar:null},active:true} : null};
   const runtime=installParticipantRuntime({enabled:true,configService:{getDefaultHouseholdId:()=> 'h',getHouseholdPath:()=>dir,getMediaDir:()=>dir,getHouseholdTimezone:()=>'UTC'},peopleDirectory,contentRegistry:{register(){},resolve:()=>null},contentServices:{contentIdResolver:{resolve:()=>null},contentCatalog:{getItem:async()=>null,capabilities:()=>[]}},gaming:{gamingApplication,definitions,manifestStore},logger:{info(){},warn(){},error(){}},clock:()=>new Date('2026-11-17T00:00:00Z')});
@@ -54,5 +56,53 @@ it.each([
    expect(await runtime.service.inspect({ref,action:'open',viewer})).toMatchObject({consumer:null,passthrough:true,choices:[]});
    expect(prepare).not.toHaveBeenCalled();
   }
+ } finally {rmSync(dir,{recursive:true,force:true});}
+});
+
+// A casual activity game whose manifest declares no capabilities (no key, null) or malformed
+// ones reads as having none: the planner, the TV menu and the launch never crash; the row is
+// an ordinary game, and the manifest is warned of once.
+it.each([
+ ['absent',undefined],
+ ['null',null],
+ ['malformed',{per_participant_presentation:{setup_field:'picks',schema:'picks/v1',modes:[]}}],
+])('a casual game whose manifest capabilities are %s is described, listed and launched as an ordinary game',async(reason,declared)=>{
+ const [id,experience,rules,competition,eligible]=['casual','charades','activity-party',false,false];
+ const dir=mkdtempSync(join(tmpdir(),'agenda-eligibility-'));
+ try {
+  const definition={experience:{id:experience,version:1},rule_module:{id:rules,version:1},competition,challenges:[{id:'word',prompt:'Bird'}]};
+  const definitions={getCurrent:async()=>({definition,hash:'a'.repeat(64),artifacts:{rules_definition:{id,hash:'b'.repeat(64)}}})};
+  // Each manifest declares its live capabilities: eligibility reads them, never the experience's name.
+  const manifestStore={get:()=>({id:experience,version:1,hash:'c'.repeat(64),surfaces:[{id:'party-games',authority_modes:['remote']}],...(declared===undefined ? {} : {capabilities:declared})})};
+  const warnings=[];
+  const gamingApplication=new GamingApplication({definitions,manifestStore,logger:{warn:(event,data)=>warnings.push({event,data}),info(){},error(){}}});
+  const peopleDirectory={resolve:async({person})=>person.kind===member.kind && person.id===member.id ? {person,display:{name:'Member A',avatar:null},active:true} : null};
+  const runtime=installParticipantRuntime({enabled:true,configService:{getDefaultHouseholdId:()=> 'h',getHouseholdPath:()=>dir,getMediaDir:()=>dir,getHouseholdTimezone:()=>'UTC'},peopleDirectory,contentRegistry:{register(){},resolve:()=>null},contentServices:{contentIdResolver:{resolve:()=>null},contentCatalog:{getItem:async()=>null,capabilities:()=>[]}},gaming:{gamingApplication,definitions,manifestStore},logger:{info(){},warn(){},error(){}},clock:()=>new Date('2026-11-17T00:00:00Z')});
+  const viewer={participant_id:'host',householdId:'h',role:'host'};
+  const described=await runtime.service.describe({action:'open',target:{kind:'app',appId:'party-games',definitionId:id,participantConsumer:{id:'party-games',version:1}},viewer});
+  if(eligible) expect(described).toBeTruthy(); else expect(described).toBeNull();
+  const prepare=vi.spyOn(runtime.registry.get({id:'party-games',version:1}),'prepareSetup');
+  const app=express();app.use(express.json());app.use((req,_res,next)=>{req.user={sub:'host',roles:['parent']};next();});app.use('/agendas',runtime.agenda.adminRouter);
+  expect((await request(app).post('/agendas').send({title:'Together',meeting_day:'monday',series_id:'s',people:[{id:'pa',person:member}]})).status).toBe(201);
+  // 2026-11-16 is the current meeting at the fixed clock (before the 03:00 rollover on the 17th).
+  const added=await request(app).post('/agendas/s/commands').send({commands:[{op_id:'op-game',type:'add-row',rowId:'game',row:{title:'Game',item:{open:`party-games/${id}`},setup},section:'main',date:'2026-11-16'}]});
+  expect(added.status).toBe(200);expect(added.body.applied).toEqual(['op-game']);
+  const menu=await runtime.agenda.contentAdapter.getList('s',{viewer,participantLaunchVersion:1});
+  const row=menu.items.find(item=>item.metadata?.uid==='game');
+  expect(row.disabled).not.toBe(true);
+  expect(prepare).not.toHaveBeenCalled();
+  if(eligible) {
+   expect(row.participantLaunches.open.provider).toBe('agenda');
+   const options=await runtime.service.inspect({ref:row.participantLaunches.open,action:'open',viewer});
+   expect(options.ready).toBe(true);expect(options.participant_summary).toEqual([{key:'user:member-a',display:{name:'Member A',avatar:null}}]);
+   expect(prepare).toHaveBeenCalledOnce();
+  } else {
+   expect(row.actions.open).toBeTruthy();
+   // Launching the row (its occurrence, item and action) is an ordinary launch: no participant setup is prepared.
+   const ref={schema:'participant-launch-ref/v1',provider:'agenda',ref:runtime.agenda.contextProvider.codec.encode({householdId:'h',occurrenceId:'s/2026-11-16',itemId:'game',action:'open'})};
+   expect(await runtime.service.inspect({ref,action:'open',viewer})).toMatchObject({ready:true,passthrough:true,consumer:null});
+   expect(prepare).not.toHaveBeenCalled();
+  }
+  expect(warnings.filter(line=>line.event==='party-games.capability.missing')).toEqual([{event:'party-games.capability.missing',data:expect.objectContaining({experienceId:'charades',version:1,reason:reason==='malformed'?'malformed':'absent'})}]);
  } finally {rmSync(dir,{recursive:true,force:true});}
 });

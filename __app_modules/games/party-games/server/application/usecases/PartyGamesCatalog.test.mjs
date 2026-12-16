@@ -16,7 +16,7 @@ const HOUSEHOLD_CFG = {
   defaults: { timer_seconds: 15 }, sounds: { pack: 'classic' },
 };
 
-function makeService({ cfg = HOUSEHOLD_CFG, casual = false, launch, partyGames, rounds, peopleDirectory, householdId, experienceId = 'quiz' } = {}) {
+function makeService({ cfg = HOUSEHOLD_CFG, casual = false, launch, partyGames, rounds, peopleDirectory, householdId, experienceId = 'quiz', capabilities } = {}) {
   const userService = {
     getProfile: (id) => id === 'ghost_user' ? null : id === 'kckern'
       ? { username: id, display_name: 'User_1', group_label: 'Dad' }
@@ -38,6 +38,7 @@ function makeService({ cfg = HOUSEHOLD_CFG, casual = false, launch, partyGames, 
       id: experienceId, version: 1, theme: { id: 'quiz-show' },
       input_profile: { gamepad: 'host-and-buzzer' }, lifecycle_capabilities: ['teams', 'scores'],
       surfaces: [{ id: 'party-games', presenter: 'quiz-board', inputs: ['keyboard', 'gamepad'] }], setup: { kind: 'teams' },
+      ...(capabilities === undefined ? {} : { capabilities }),
     }],
     ['drawing@2', { id: 'drawing', version: 2, surfaces: [{ id: 'party-games', presenter: 'drawing-stage' }], setup: { kind: 'individuals-or-teams' } }],
     ['solo@1', { id: 'solo', version: 1, surfaces: [{ id: 'school', presenter: 'solo-view' }] }],
@@ -101,12 +102,13 @@ it('projects the reusable definition launch preset and rejects malformed launch 
 });
 
 
-it('projects preset-specific anonymous teams and skips buzzers only for all-turns Jeopardy',()=>{
+it('projects preset-specific anonymous teams, and skips buzzers when every round is taken in turns',()=>{
  const partyGames={anonymous_teams:[{name:'Blue Team',color:'#3273dc'},{name:'Gold Team',color:'#e6b325'}],setup_revision:'guest-teams-v1'};
- const entry=makeService({partyGames,experienceId:'jeopardy',rounds:[{mode:'turns'}]}).listCatalog()[0];
+ // Any experience whose gamepad profile includes buzzers: decided by the profile, not the name.
+ const entry=makeService({partyGames,experienceId:'quiz',rounds:[{mode:'turns'}]}).listCatalog()[0];
  expect(entry.setup_profile).toMatchObject(partyGames);
  expect(entry.input_profile.gamepad).toBe('host');
- expect(makeService({partyGames,experienceId:'jeopardy',rounds:[{mode:'turns'},{mode:'hosted'}]}).listCatalog()[0].input_profile.gamepad).toBe('host-and-buzzer');
+ expect(makeService({partyGames,experienceId:'quiz',rounds:[{mode:'turns'},{mode:'hosted'}]}).listCatalog()[0].input_profile.gamepad).toBe('host-and-buzzer');
  expect(makeService({partyGames:{anonymous_teams:[]}}).listCatalog()[0]).toMatchObject({valid:false});
 });
 
@@ -126,4 +128,10 @@ it('projects active shared guests with their independent avatar key and handles 
     expect(service.getResourceConfig().named_guests[0].avatar).toEqual({ kind: 'user-avatar', userId: 'portrait' });
     expect(service.getConfig().household_members).toEqual([]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+// The catalog reads no capability: a manifest with none declared, null, or malformed ones is listed as usual.
+it.each([['absent',undefined],['null',null],['malformed',{clue_history:true}]])('lists a game whose manifest capabilities are %s as usual',(_label,capabilities)=>{
+ const service=makeService({capabilities});
+ expect(service.listCatalog().find((entry)=>entry.definition_id==='quiz:night')).toMatchObject({valid:true,experience_id:'quiz'});
 });

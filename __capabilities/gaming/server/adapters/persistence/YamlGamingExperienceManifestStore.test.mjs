@@ -18,18 +18,33 @@ describe('YamlGamingExperienceManifestStore', () => {
     expect(store.get('../dice')).toBeNull();
   });
 
-  it('fails closed on malformed mounted artifacts', () => {
-    const dir = fixture();
-    fs.writeFileSync(path.join(dir, 'bad.yml'), 'id: Bad Name\nversion: 0\n');
-    expect(() => new YamlGamingExperienceManifestStore({ manifestsDir: dir }).list()).toThrow('manifest id is invalid');
-  });
+  // One malformed manifest degrades only its own game: the others still list, and it is
+  // reported once (per file and content) until it changes.
+  const logged = () => {
+    const lines = [];
+    return { lines, logger: { warn: (event, data) => lines.push({ event, data }) } };
+  };
+  const GOOD = 'schema_version: 2\nid: dice\nversion: 1\nsurfaces: [{ id: party-games, presenter: dice-table, authority_modes: [remote], inputs: [remote] }]\nresult_schema: gaming-result/v1\n';
 
-  it('fails closed on malformed setup and optional renderer contracts', () => {
+  it.each([
+    ['a bad id', 'id: Bad Name\nversion: 0\n', 'manifest id is invalid'],
+    ['a bad setup kind', 'schema_version: 2\nid: other\nversion: 1\nsurfaces: [{ id: party-games, presenter: dice-table, authority_modes: [remote], inputs: [remote] }]\nresult_schema: gaming-result/v1\nsetup: { kind: maybe }\n', 'setup kind is invalid'],
+    ['bad renderer embeddings', 'schema_version: 2\nid: other\nversion: 1\nsurfaces: [{ id: party-games, presenter: dice-table, authority_modes: [remote], inputs: [remote], renderer_embeddings: [{ id: Bad, optional: yes }] }]\nresult_schema: gaming-result/v1\n', 'renderer embeddings are invalid'],
+    ['YAML that does not parse', 'id: [other\n', ''],
+    ['a duplicate key', 'id: other\nid: other\n', ''],
+  ])('leaves out a manifest with %s, keeps the others, and warns once', (_label, text, message) => {
     const dir = fixture();
-    fs.writeFileSync(path.join(dir, 'bad.yml'), 'schema_version: 2\nid: dice\nversion: 1\nsurfaces: [{ id: party-games, presenter: dice-table, authority_modes: [remote], inputs: [remote] }]\nresult_schema: gaming-result/v1\nsetup: { kind: maybe }\n');
-    expect(() => new YamlGamingExperienceManifestStore({ manifestsDir: dir }).list()).toThrow('setup kind is invalid');
-    fs.writeFileSync(path.join(dir, 'bad.yml'), 'schema_version: 2\nid: dice\nversion: 1\nsurfaces: [{ id: party-games, presenter: dice-table, authority_modes: [remote], inputs: [remote], renderer_embeddings: [{ id: Bad, optional: yes }] }]\nresult_schema: gaming-result/v1\n');
-    expect(() => new YamlGamingExperienceManifestStore({ manifestsDir: dir }).list()).toThrow('renderer embeddings are invalid');
+    fs.writeFileSync(path.join(dir, 'dice.yml'), GOOD);
+    fs.writeFileSync(path.join(dir, 'bad.yml'), text);
+    const { lines, logger } = logged();
+    const store = new YamlGamingExperienceManifestStore({ manifestsDir: dir, logger });
+    expect(store.list().map((manifest) => manifest.id)).toEqual(['dice']);
+    expect(store.get('dice')).toMatchObject({ id: 'dice' });
+    store.list();
+    expect(lines).toEqual([{ event: 'gaming.manifest.invalid', data: { file: 'bad.yml', message: expect.stringContaining(message) } }]);
+    fs.writeFileSync(path.join(dir, 'bad.yml'), `${text}# changed\n`);
+    store.list();
+    expect(lines).toHaveLength(2);
   });
 
   describe('capabilities', () => {
@@ -53,7 +68,7 @@ describe('YamlGamingExperienceManifestStore', () => {
       expect(load('{}').hash).not.toBe(manifest.hash);
     });
 
-    it('reads capabilities: null as absent, not as malformed', () => {
+    it('reads capabilities: null as absent', () => {
       expect(load('null').capabilities).toBeNull();
       expect(load('~').capabilities).toBeNull();
     });
@@ -62,17 +77,9 @@ describe('YamlGamingExperienceManifestStore', () => {
       expect(load('{ later_capability: { any: shape } }').capabilities).toEqual({ later_capability: { any: 'shape' } });
     });
 
-    it.each([
-      ['not a map', '[history_policy]'],
-      ['a history policy that is neither true nor a field', '{ history_policy: yes-please }'],
-      ['a clue history without its field', '{ clue_history: true }'],
-      ['a presentation without modes', '{ per_participant_presentation: { setup_field: picks, schema: picks/v1, modes: [] } }'],
-      ['a presentation with a repeated mode', '{ per_participant_presentation: { setup_field: picks, schema: picks/v1, modes: [a, a] } }'],
-      ['a presentation without a schema', '{ per_participant_presentation: { setup_field: picks, modes: [a] } }'],
-      ['a setup version that is not a positive integer', '{ setup_versions: { flow_version: 1.5 } }'],
-      ['a setup version on a bad field', '{ setup_versions: { "Flow Version": 1 } }'],
-    ])('fails closed on %s', (_label, capabilities) => {
-      expect(() => load(capabilities)).toThrow('capabilities are invalid');
+    it('keeps a manifest whose capabilities are malformed, as authored, for its reader to treat as none', () => {
+      const manifest = load('{ clue_history: true }');
+      expect(manifest).toMatchObject({ id: 'game-a', capabilities: { clue_history: true } });
     });
   });
 });

@@ -1,10 +1,8 @@
-import { commandContext } from '../../../../../__capabilities/gaming/portable/rulesets/jeopardy/index.mjs';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useWebSocketStatus, useWebSocketSubscription } from '@/hooks/useWebSocket.js';
 import { fetchSession, sendRuleCommand } from "../../../../../__capabilities/gaming/browser/platform/api/sessionClient.js";
 import { printHostPacket, restartSession } from "../app/sessionClient.js";
-import { sendJeopardyCommand } from "../experiences/jeopardy/jeopardyClient.js";
 import { HostButton } from "./hostPresenterRegistry.jsx";
 import { PARTY_GAMES_HOST_REGISTRY } from "./hostPresenterRegistry.js";
 import "./PartyGamesHost.scss";
@@ -71,18 +69,20 @@ export default function PartyGamesHost() {
   }, [refresh, sessionId, follows]);
 
   const rulesetId = session?.header?.ruleset?.id;
+  // What the controller does differently per experience comes from its registry entry.
+  const entry = PARTY_GAMES_HOST_REGISTRY[session?.header?.experience?.id] || null;
   const send = useCallback(async (command) => {
     if (inFlight.current) return;
     const token = identity.current;
     inFlight.current = true;
     setPending(true);
     try {
-      const result = rulesetId === 'jeopardy' ? await sendJeopardyCommand(sessionId, command, { expectedRevision: session?.header?.revision, expectedContext: commandContext(session?.state) }) : await sendRuleCommand(sessionId, command);
+      const result = entry?.sendCommand ? await entry.sendCommand(sessionId, command, session) : await sendRuleCommand(sessionId, command);
       accept(token, result);
       logger.info('party-games.host.command-completed', { sessionId, type: command.type });
     } catch (cause) { if (identity.current !== token) return; if (cause.code === 'stale_command_context' && cause.session) { accept(token, cause.session); logger.info('party-games.host.command-superseded', { sessionId, type: command.type }); return; } logger.warn('party-games.host.command-failed', { sessionId, type: command.type, message: cause.message }); setError(cause.message); }
     finally { if (identity.current === token) { inFlight.current = false; setPending(false); } }
-  }, [rulesetId, sessionId, session, logger, accept]);
+  }, [entry, sessionId, session, logger, accept]);
   const restart = useCallback(async () => {
     if (inFlight.current) return;
     const token = identity.current;
@@ -101,8 +101,8 @@ export default function PartyGamesHost() {
   if (!session) return <main className="gp-host gp-host--loading" role="status">Connecting to the game…</main>;
 
   const experienceId = session.header.experience?.id;
-  const Presenter = PARTY_GAMES_HOST_REGISTRY[experienceId];
+  const Presenter = entry?.Presenter;
   if (!Presenter) return <main className="gp-host gp-host--error"><h1>Controller not available</h1><p>{experienceId || rulesetId} does not provide a Party Games phone controller.</p><HostButton label="Go back" onClick={() => window.history.back()} /></main>;
 
-  return <main className="gp-host" data-phase={session.state?.phase}>{rulesetId === 'jeopardy' && <div className="gp-host__utility">{confirmRestart ? <div><p>Restart game? Scores, questions, and wagers will reset.</p><HostButton label="Confirm restart" tone="danger" pending={pending} onClick={restart} /><HostButton label="Cancel" disabled={pending} onClick={() => setConfirmRestart(false)} /></div> : <HostButton label="Restart game" disabled={pending} onClick={() => setConfirmRestart(true)} />}</div>}<Presenter session={session} definition={session.definition} state={session.state} set={session.state?.set || null} teams={session.header.seats || []} scores={session.state?.scores || {}} send={send} pending={pending} wagerDraft={wagerDraft} setWagerDraft={setWagerDraft} print={print} printStatus={printStatus} /></main>;
+  return <main className="gp-host" data-phase={session.state?.phase}>{entry?.restartable && <div className="gp-host__utility">{confirmRestart ? <div><p>Restart game? Scores, questions, and wagers will reset.</p><HostButton label="Confirm restart" tone="danger" pending={pending} onClick={restart} /><HostButton label="Cancel" disabled={pending} onClick={() => setConfirmRestart(false)} /></div> : <HostButton label="Restart game" disabled={pending} onClick={() => setConfirmRestart(true)} />}</div>}<Presenter session={session} definition={session.definition} state={session.state} set={session.state?.set || null} teams={session.header.seats || []} scores={session.state?.scores || {}} send={send} pending={pending} wagerDraft={wagerDraft} setWagerDraft={setWagerDraft} print={print} printStatus={printStatus} /></main>;
 }

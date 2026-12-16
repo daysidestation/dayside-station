@@ -1,10 +1,5 @@
-import { describe, it, expect, afterEach } from 'vitest';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import YAML from 'yaml';
-import { YamlGamingExperienceManifestStore } from '../../../../../../__capabilities/gaming/server/adapters/persistence/YamlGamingExperienceManifestStore.mjs';
-import { createExperienceCapabilities, legacyExperienceCapabilities, LEGACY_EXPERIENCE_CAPABILITIES } from './experienceCapabilities.mjs';
+import { describe, it, expect } from 'vitest';
+import { createExperienceCapabilities, declaredExperienceCapabilities, createCapabilityItemTypes } from './experienceCapabilities.mjs';
 
 const CAPS = Object.freeze({ setup_versions: { flow_version: 3 } });
 
@@ -14,70 +9,55 @@ function logged() {
 }
 
 describe('experience capabilities', () => {
-  it('reads a manifest\'s own capabilities and never falls back to its name', () => {
+  it('reads a manifest\'s own capabilities, silently', () => {
     const { lines, logger } = logged();
     const capabilitiesOf = createExperienceCapabilities({ logger });
-    const [legacyId] = Object.keys(LEGACY_EXPERIENCE_CAPABILITIES);
-    expect(capabilitiesOf({ id: legacyId, version: 1, capabilities: CAPS })).toEqual(CAPS);
-    // A manifest that declares capabilities, even none, is read as declared.
-    expect(capabilitiesOf({ id: legacyId, version: 1, capabilities: {} })).toEqual({});
+    expect(capabilitiesOf({ id: 'experience-a', version: 1, capabilities: CAPS })).toEqual(CAPS);
+    expect(capabilitiesOf({ id: 'experience-a', version: 1, capabilities: {} })).toEqual({});
     expect(lines).toEqual([]);
   });
 
-  it('falls back to the name table for a manifest with no capabilities, logging once per manifest', () => {
+  it.each([
+    ['no capabilities key', {}, 'absent'],
+    ['capabilities: null', { capabilities: null }, 'absent'],
+    ['malformed capabilities', { capabilities: { clue_history: true } }, 'malformed'],
+    ['capabilities that are not a map', { capabilities: ['history_policy'] }, 'malformed'],
+  ])('reads %s as none, never by the manifest\'s name, warning once per manifest version', (_label, extra, reason) => {
     const { lines, logger } = logged();
     const capabilitiesOf = createExperienceCapabilities({ logger });
-    for (const [id, expected] of Object.entries(LEGACY_EXPERIENCE_CAPABILITIES)) {
-      expect(capabilitiesOf({ id, version: 1 })).toEqual(expected);
-      expect(capabilitiesOf({ id, version: 1 })).toEqual(expected);
+    // Even an id a game once had its behaviour by gets none.
+    for (const id of ['experience-a', 'charades', 'jeopardy']) {
+      expect(capabilitiesOf({ id, version: 1, ...extra })).toEqual({});
+      expect(capabilitiesOf({ id, version: 1, ...extra })).toEqual({});
     }
-    expect(capabilitiesOf({ id: Object.keys(LEGACY_EXPERIENCE_CAPABILITIES)[0], version: 2 })).toBeTruthy();
-    expect(lines.map((line) => line.event)).toEqual(Array(Object.keys(LEGACY_EXPERIENCE_CAPABILITIES).length + 1).fill('party-games.capability.name_fallback'));
-    expect(lines[0].data).toEqual({ experienceId: Object.keys(LEGACY_EXPERIENCE_CAPABILITIES)[0], version: 1 });
+    capabilitiesOf({ id: 'experience-a', version: 2, ...extra });
+    expect(lines).toEqual([
+      ...['experience-a', 'charades', 'jeopardy'].map((experienceId) => ({ event: 'party-games.capability.missing', data: { experienceId, version: 1, reason } })),
+      { event: 'party-games.capability.missing', data: { experienceId: 'experience-a', version: 2, reason } },
+    ]);
   });
 
-  it('gives an unknown manifest without capabilities none, silently', () => {
-    const { lines, logger } = logged();
-    expect(createExperienceCapabilities({ logger })({ id: 'experience-z', version: 1 })).toEqual({});
-    expect(lines).toEqual([]);
+  it('never throws on a manifest it cannot read', () => {
+    const capabilitiesOf = createExperienceCapabilities();
+    expect(capabilitiesOf(null)).toEqual({});
+    expect(capabilitiesOf(undefined)).toEqual({});
+    expect(capabilitiesOf({ capabilities: 'yes' })).toEqual({});
   });
 
-  it('answers the data step with the capabilities a manifest that has none should carry', () => {
-    const [id] = Object.keys(LEGACY_EXPERIENCE_CAPABILITIES);
-    expect(legacyExperienceCapabilities({ document: { id, version: 1 } })).toEqual(LEGACY_EXPERIENCE_CAPABILITIES[id]);
-    expect(legacyExperienceCapabilities({ document: { id: 'experience-z', version: 1 } })).toBeNull();
-    expect(() => legacyExperienceCapabilities({ document: [] })).toThrow(expect.objectContaining({ code: 'invalid_document' }));
-    // A copy: the caller may not change the table.
-    const answer = legacyExperienceCapabilities({ document: { id } });
-    answer.extra = true;
-    expect(LEGACY_EXPERIENCE_CAPABILITIES[id]).not.toHaveProperty('extra');
+  it('the answer cannot be changed by its caller', () => {
+    const none = createExperienceCapabilities()({ id: 'experience-a', version: 1 });
+    expect(Object.isFrozen(none)).toBe(true);
   });
 });
 
-// The data step writes this table into live manifests, and the store refuses the whole
-// folder for one malformed manifest: the two must never drift apart.
-describe('the legacy table against the manifest store', () => {
-  const dirs = [];
-  afterEach(() => { for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true }); });
-
-  it.each(Object.keys(LEGACY_EXPERIENCE_CAPABILITIES))('the store accepts a manifest carrying the %s entry', (id) => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'legacy-capabilities-')); dirs.push(dir);
-    const manifest = {
-      schema_version: 2, id, version: 1,
-      surfaces: [{ id: 'party-games', presenter: 'stage-a', authority_modes: ['remote'], inputs: ['remote'] }],
-      result_schema: 'gaming-result/v1',
-      capabilities: legacyExperienceCapabilities({ document: { id } }),
-    };
-    fs.writeFileSync(path.join(dir, `${id}.yml`), YAML.stringify(manifest));
-    const [loaded] = new YamlGamingExperienceManifestStore({ manifestsDir: dir }).list();
-    expect(loaded.capabilities).toEqual(LEGACY_EXPERIENCE_CAPABILITIES[id]);
-    expect(createExperienceCapabilities()(loaded)).toEqual(LEGACY_EXPERIENCE_CAPABILITIES[id]);
-  });
-
-  it('reads capabilities: null as absent, as the store does', () => {
-    const { lines, logger } = logged();
-    const [id] = Object.keys(LEGACY_EXPERIENCE_CAPABILITIES);
-    expect(createExperienceCapabilities({ logger })({ id, version: 1, capabilities: null })).toEqual(LEGACY_EXPERIENCE_CAPABILITIES[id]);
-    expect(lines.map((line) => line.event)).toEqual(['party-games.capability.name_fallback']);
+describe('the data step\'s question', () => {
+  it('a manifest with no capabilities, or null, declares none; one that declares any is left alone', () => {
+    expect(declaredExperienceCapabilities({ document: { id: 'experience-a', version: 1 } })).toEqual({});
+    expect(declaredExperienceCapabilities({ document: { id: 'experience-a', capabilities: null } })).toEqual({});
+    expect(declaredExperienceCapabilities({ document: { id: 'experience-a', capabilities: CAPS } })).toBeNull();
+    // Malformed ones are the author's to fix: the reader warns and treats them as none.
+    expect(declaredExperienceCapabilities({ document: { id: 'experience-a', capabilities: { clue_history: true } } })).toBeNull();
+    expect(() => declaredExperienceCapabilities({ document: [] })).toThrow(expect.objectContaining({ code: 'invalid_document' }));
+    expect(createCapabilityItemTypes().declaredExperienceCapabilities({ document: {} })).toEqual({});
   });
 });

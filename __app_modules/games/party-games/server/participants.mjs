@@ -1,12 +1,13 @@
 import { PartyGamesParticipantConsumer } from './application/participants/PartyGamesParticipantConsumer.mjs';
 export { PartyGamesParticipantConsumer };
-// The item-type port a launcher's housekeeping asks: the capabilities a manifest written before them should declare.
-export { createLegacyCapabilityItemTypes } from './application/runtime/experienceCapabilities.mjs';
+// The item-type port a launcher's housekeeping asks: what a manifest that declares no capabilities should declare.
+export { createCapabilityItemTypes } from './application/runtime/experienceCapabilities.mjs';
 
 // Composition supplies the existing Gaming application and artifact stores.
 export function createPartyGamesParticipantConsumer({ definitions, clueHistory, manifestStore, gamingApplication }) {
   if (!gamingApplication) throw new Error('Gaming application is required');
-  return new PartyGamesParticipantConsumer({ definitions, clueHistory, manifestStore, executionPort: {
+  // The application's capability reader, so a manifest missing them is warned once per process.
+  return new PartyGamesParticipantConsumer({ definitions, clueHistory, manifestStore, capabilitiesOf: gamingApplication.capabilitiesOf, executionPort: {
     createReserved: request => gamingApplication.createReserved(request),
     resume: (sessionId, viewer) => gamingApplication.resumeSession(sessionId, viewer),
     inspect: (sessionId, viewer) => gamingApplication.inspectSession(sessionId, viewer),

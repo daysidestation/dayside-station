@@ -10,33 +10,6 @@ const HOST_MODES = new Set(['human', 'computer', 'ai-assisted']);
 const AUTHORITY_MODES = new Set(['remote', 'checkpointed-local', 'ephemeral']);
 
 const record = (value) => value && typeof value === 'object' && !Array.isArray(value);
-// A session setup field a capability names (the ruleset's own vocabulary).
-const SETUP_FIELD = /^[a-z][a-z0-9_]{0,63}$/;
-const MODE = /^[a-z][a-z0-9-]{0,31}$/;
-const SCHEMA = /^[a-z][a-z0-9-]{0,63}\/v[1-9][0-9]*$/;
-
-/**
- * What a session of this experience may carry, declared rather than inferred from
- * its id (see the party games `experienceCapabilities`). The known capabilities are
- * checked; one this build does not know is kept as authored, so a manifest written
- * for a newer build still loads. A null `capabilities` is no capabilities.
- */
-function validCapabilities(capabilities) {
-  if (!record(capabilities)) return false;
-  const { history_policy: history, clue_history: clues, per_participant_presentation: presentation, setup_versions: versions } = capabilities;
-  if (history !== undefined && history !== true && !(record(history) && SETUP_FIELD.test(String(history.legacy_setup_field ?? '')))) return false;
-  if (clues !== undefined && !(record(clues) && SETUP_FIELD.test(String(clues.setup_field ?? '')))) return false;
-  if (presentation !== undefined && !(record(presentation)
-    && SETUP_FIELD.test(String(presentation.setup_field ?? ''))
-    && SCHEMA.test(String(presentation.schema ?? ''))
-    && Array.isArray(presentation.modes) && presentation.modes.length > 0
-    && presentation.modes.every((mode) => typeof mode === 'string' && MODE.test(mode))
-    && new Set(presentation.modes).size === presentation.modes.length)) return false;
-  if (versions !== undefined && !(record(versions)
-    && Object.entries(versions).every(([field, version]) => SETUP_FIELD.test(field) && Number.isInteger(version) && version >= 1))) return false;
-  return true;
-}
-
 function validate(manifest, source) {
   if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) throw new Error(`Gaming experience manifest must be an object: ${source}`);
   if (!ID.test(String(manifest.id || ''))) throw new Error(`Gaming experience manifest id is invalid: ${source}`);
@@ -56,26 +29,44 @@ function validate(manifest, source) {
     if (manifest.setup.host_modes != null && (!Array.isArray(manifest.setup.host_modes) || manifest.setup.host_modes.some((mode) => !HOST_MODES.has(mode)))) throw new Error(`Gaming host modes are invalid: ${source}`);
     if (manifest.setup.verifier != null && manifest.setup.verifier !== 'opponent') throw new Error(`Gaming verifier policy is invalid: ${source}`);
   }
-  // `capabilities: null` (or `~`) reads as absent, as the party games resolver reads it.
-  if (manifest.capabilities != null && !validCapabilities(manifest.capabilities)) throw new Error(`Gaming capabilities are invalid: ${source}`);
+  // `capabilities` are kept as authored: their reader checks them (validExperienceCapabilities)
+  // and treats malformed ones as none, so they never take the game down.
   const authored = structuredClone(manifest);
   const hash = crypto.createHash('sha256').update(canonicalStringify(authored)).digest('hex');
   return Object.freeze({ ...authored, hash });
 }
 
-/** Mounted authored-artifact repository. Application source defines no experiences. */
+/**
+ * Mounted authored-artifact repository. Application source defines no experiences.
+ * A manifest that does not parse or validate is left out, alone: the other games still
+ * list, and it is reported once (`gaming.manifest.invalid`) until its file changes.
+ */
 export class YamlGamingExperienceManifestStore {
-  constructor({ manifestsDir }) {
+  constructor({ manifestsDir, logger = null }) {
     if (!manifestsDir) throw new Error('manifestsDir is required');
     this.manifestsDir = manifestsDir;
+    this.logger = logger;
+    this.reported = new Set();
     ensureDir(manifestsDir);
   }
 
   list() {
-    return readDirectory(this.manifestsDir, { withFileTypes: true })
-      .filter((entry) => entry.isFile() && /\.ya?ml$/i.test(entry.name))
-      .map((entry) => validate(YAML.parse(readTextFromPath(path.join(this.manifestsDir, entry.name)), { uniqueKeys: true }), entry.name))
-      .sort((a, b) => a.id.localeCompare(b.id));
+    const manifests = [];
+    for (const entry of readDirectory(this.manifestsDir, { withFileTypes: true })) {
+      if (!entry.isFile() || !/\.ya?ml$/i.test(entry.name)) continue;
+      let text = '';
+      try {
+        text = readTextFromPath(path.join(this.manifestsDir, entry.name));
+        manifests.push(validate(YAML.parse(text, { uniqueKeys: true }), entry.name));
+      } catch (error) {
+        const key = `${entry.name}:${crypto.createHash('sha256').update(text).digest('hex')}`;
+        if (!this.reported.has(key)) {
+          this.reported.add(key);
+          this.logger?.warn?.('gaming.manifest.invalid', { file: entry.name, message: error.message });
+        }
+      }
+    }
+    return manifests.sort((a, b) => a.id.localeCompare(b.id));
   }
 
   get(id, version = null) {
