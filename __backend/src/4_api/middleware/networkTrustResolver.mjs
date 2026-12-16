@@ -16,9 +16,19 @@ function isPrivateIp(ip) {
   return PRIVATE_IP_PATTERNS.some(pattern => pattern.test(ip));
 }
 
-export function networkTrustResolver({ householdRoles }) {
+export function networkTrustResolver({ householdRoles, scopedSessions = null }) {
   return (req, res, next) => {
-    // The SOCKET PEER, deliberately, not `req.ip`.
+    // A scoped installation can serve legacy households too. Never infer a
+    // person or screen from a proxy address on either side of that boundary.
+    // Legacy household members can still sign in with their own cookie.
+    if (scopedSessions) {
+      req.roles = [];
+      req.isLocal = false;
+      if (!scopedSessions.boundFor(req)) return res.status(404).json({ code: 'unknown_household' });
+      return next();
+    }
+
+    // Legacy installations use the socket peer, independently of proxy headers.
     //
     // This used to read `req.ip`, which was the socket peer because
     // `trust proxy` had never been set. Setting it (2026-08-16, so backend logs

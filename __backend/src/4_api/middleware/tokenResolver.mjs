@@ -80,6 +80,10 @@ export function tokenResolver({ jwtSecret, jwtConfig, sessionStore = null, scope
       return next();
     }
 
+    // Account sessions must always pass the scoped membership and
+    // credential checks, even when a household switches session mode.
+    if (payload.aid != null || (payload.hid && req.householdId && payload.hid !== req.householdId)) return next();
+
     // A REVOKED SESSION IS NOT A USER. The JWT is configured for ten years, so
     // nothing expires on its own — signing out on a lost device works only
     // because the record behind `sid` can be deleted. A token minted before

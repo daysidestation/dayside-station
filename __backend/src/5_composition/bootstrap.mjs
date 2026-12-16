@@ -653,6 +653,7 @@ export { createMediaServices } from '../../../__app_modules/media/media/server/c
  * @type {WebSocketEventBus|null}
  */
 let eventBusInstance = null;
+let installedSocketAccess = null;
 
 /**
  * Create and start the EventBus
@@ -664,14 +665,18 @@ let eventBusInstance = null;
  * @returns {Promise<WebSocketEventBus>}
  */
 export async function createEventBus(config) {
-  const { httpServer, path = '/ws', logger = console, allowedOrigins = [], observeUpgrade } = config;
+  const { httpServer, path = '/ws', logger = console, allowedOrigins = [], observeUpgrade, socketAccess } = config;
 
   if (eventBusInstance) {
+    if ((socketAccess ?? null) !== installedSocketAccess) {
+      throw new Error('Cannot reuse the event bus across socket access contexts');
+    }
     logger.warn?.('eventbus.already_created', { message: 'EventBus already exists, returning existing instance' });
     return eventBusInstance;
   }
 
-  eventBusInstance = new WebSocketEventBus({ path, logger, allowedOrigins, observeUpgrade });
+  eventBusInstance = new WebSocketEventBus({ path, logger, allowedOrigins, observeUpgrade, socketAccess });
+  installedSocketAccess = socketAccess ?? null;
   await eventBusInstance.start(httpServer);
 
   return eventBusInstance;

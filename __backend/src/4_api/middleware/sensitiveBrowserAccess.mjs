@@ -1,9 +1,10 @@
-import { admitScopedApplication } from './permissionGate.mjs';
+import { routePathWithin } from '#system/http/routePath.mjs';
+import { admitScopedApplication, resolveRouteApp } from './permissionGate.mjs';
 import { Router } from 'express';
 import { accessErrorStatus } from '../utils/accessErrorStatus.mjs';
 
 /** Apply live grants before handing sensitive requests to the existing app routers. */
-export function sensitiveBrowserAccess({ scopedAuth, browserCutover }) {
+export function sensitiveBrowserAccess({ scopedAuth, browserCutover, appRoutes = {} }) {
   const router = Router();
   const admin = browserCutover.surface('admin');
   const finance = browserCutover.surface('finance-household');
@@ -33,13 +34,27 @@ export function sensitiveBrowserAccess({ scopedAuth, browserCutover }) {
       return res.status(status).json({ code: error.code });
     }
   };
-  router.use(['/admin', '/pressure-mats', '/home-assistant/admin'], guard(admin, 'admin.enter'));
+  const adminGuard = guard(admin, 'admin.enter');
+  const adminPrefixes = ['/admin', '/pressure-mats', '/home-assistant/admin'];
+  const sensitiveApps = { admin: appRoutes.admin ?? [], finance: appRoutes.finance ?? [] };
+  router.use((req, res, next) => {
+    const app = resolveRouteApp(req.path, sensitiveApps);
+    if (app === 'admin' || adminPrefixes.some(prefix => routePathWithin(req.path, prefix))) {
+      return adminGuard(req, res, next);
+    }
+    return next();
+  });
   for (const { channel, surfaceId, action, operation } of scopedAuth.catalog.surfaces()) {
     if (channel !== 'http' || surfaceId !== 'finance-household') continue;
     const [method, path] = operation.split(' ');
     router[method.toLowerCase()](path, guard(finance, action), (_req, _res, next) => next('router'));
   }
-  router.use(['/finance', '/cost'], (req, res, next) => finance.enabledFor(req)
-    ? res.status(503).json({ code: 'access_surface_unavailable' }) : next());
+  // An alias without a registered finance action has no safe grant to apply.
+  router.use((req, res, next) => {
+    const financial = routePathWithin(req.path, '/finance') || routePathWithin(req.path, '/cost')
+      || resolveRouteApp(req.path, sensitiveApps) === 'finance';
+    if (financial && finance.enabledFor(req)) return res.status(503).json({ code: 'access_surface_unavailable' });
+    return next();
+  });
   return router;
 }
