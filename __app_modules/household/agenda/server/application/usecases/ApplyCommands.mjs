@@ -73,11 +73,17 @@ export function latestByIndex(records) {
 }
 
 export class ApplyCommands {
-  constructor({ series, occurrences, journal, clock, serialization, logger = console }) {
+  /**
+   * `beforeCommit({householdId, seriesId, series, occurrences})`, optional: asked
+   * with the series and the dates as this op leaves them, before anything is
+   * journaled or written; a throw refuses the op with nothing written (the
+   * planner on the series refuses an op whose program it could not show).
+   */
+  constructor({ series, occurrences, journal, clock, serialization, logger = console, beforeCommit = null }) {
     if (!isSeriesRepository(series) || !isOccurrenceRepository(occurrences) || !isJournal(journal) || !isClock(clock) || typeof serialization?.run !== 'function') {
       throw new Error('ApplyCommands dependencies required');
     }
-    Object.assign(this, { series, occurrences, journal, clock, serialization, logger });
+    Object.assign(this, { series, occurrences, journal, clock, serialization, logger, beforeCommit });
   }
 
   /** `{householdId, seriesId, opId, commands}` → `{opId, replayed, results}`. */
@@ -125,6 +131,10 @@ export class ApplyCommands {
     const session = await this.#session({ householdId, seriesId, now });
     await this.#prepare(session, commands);
     const applied = commands.map((command, index) => ({ index, ...this.#applyOne(session, command, index) }));
+    if (typeof this.beforeCommit === 'function') {
+      const changedDates = [...session.loaded.values()].filter((target) => target.kind === 'occurrence').map((target) => target.aggregate);
+      await this.beforeCommit({ householdId, seriesId, series: session.loaded.get(SERIES).aggregate, occurrences: changedDates });
+    }
     for (const entry of applied) {
       const target = session.loaded.get(entry.aggregate);
       await this.journal.append({

@@ -50,8 +50,10 @@ export function defaultsFrom(editors) {
 
 /**
  * The edits as they are queued on the series: each with `series` (its series
- * commands) and `said`, or `refusal` (the code the program would refuse it
- * with) when it does not apply to the program as shown.
+ * commands) and `said`, or `refusal`: the code the program would refuse it
+ * with when it does not apply to the program as shown, or `not_on_series` when
+ * it changes what the series cannot hold (settings no parameter editor reads,
+ * an option that is not one value). An edit is sent, or refused: never lost.
  */
 export function toSeriesEdits(table, commands, { editors } = {}) {
   const seriesId = table.series.series_id;
@@ -65,9 +67,15 @@ export function toSeriesEdits(table, commands, { editors } = {}) {
     } catch (error) {
       return { ...command, refusal: error?.code || 'invalid_command' };
     }
+    const unsaid = [];
     const series = seriesCommandsFor({
       before: program, after, seriesId, from: table.current.date, itemIds: table.itemIds || {}, defaultsOf,
+      unsaid: (entry) => unsaid.push(entry),
     });
+    // What the series cannot hold is refused where it is made, never sent short and lost on the next read.
+    if (unsaid.length) {
+      return { ...command, refusal: 'not_on_series' };
+    }
     program = after;
     return { ...command, series, said: saidOf(command) };
   });

@@ -20,6 +20,12 @@
  *   - `settingsOf({itemType, parameters, settings, keyMap})`: its inverse, the
  *     row settings an item's default parameters are (the item type's; `keyMap`
  *     is people entry id → ref), or null when the type cannot say them.
+ *   - `consumerOf(itemType)`: the item type's current `{id, version}` (the
+ *     catalog's), or null. A row that gains an item type (a new row, a type
+ *     turned on or changed) gets a whole setup: the row item's action, that
+ *     version, and settings (`{}`, or its defaults as `settingsOf` writes them).
+ *     A type the catalog does not know, or a row with no action, gets no setup
+ *     (`setup_not_projected`): the base row's setup is kept when it had one.
  * → `{program, calendar, diagnostics}`.
  *
  * What the series says the base says too is kept byte for byte: a row whose
@@ -42,6 +48,7 @@
 import { ItemId } from '../value-objects/ItemId.mjs';
 import { TemplateItem } from '../entities/TemplateItem.mjs';
 import { ParticipantRef } from '../ids.mjs';
+import { writtenItemAction } from '../programContract.mjs';
 import { availabilityOf, programToSeries, ruleOf } from './programToSeries.mjs';
 
 const SETUP_SCHEMA = 'agenda-activity-setup/v1';
@@ -90,7 +97,7 @@ function selectionOfCell(cell, row) {
 }
 
 /** The base row patched, field by field, to say what `item` says where `was` (its old translation) differs. */
-function patchedRow({ base, item, was, entryIdOf, keyMap, settingsOf, diagnostics }) {
+function patchedRow({ base, item, was, entryIdOf, keyMap, settingsOf, consumerOf, diagnostics }) {
   const row = clone(base) ?? {};
   const changed = (key) => !same(was?.[key], item[key]);
   if (!base || changed('title')) row.title = item.title;
@@ -119,9 +126,18 @@ function patchedRow({ base, item, was, entryIdOf, keyMap, settingsOf, diagnostic
     if (!item.itemType) {
       delete row.setup;
     } else {
-      const setup = row.setup?.consumer?.id === item.itemType
-        ? clone(row.setup)
-        : { schema: SETUP_SCHEMA, participants: { mode: 'plan' }, consumer: { id: item.itemType } };
+      const consumer = row.setup?.consumer?.id === item.itemType ? null : (typeof consumerOf === 'function' ? consumerOf(item.itemType) : null);
+      const action = writtenItemAction(row.item);
+      if (row.setup?.consumer?.id !== item.itemType && (!consumer || !action)) {
+        // Not a setup the program can hold: the row keeps what it had (a base row's setup), never a broken one.
+        diagnostics.push({ code: 'setup_not_projected', rowId: null, itemId: item.id, itemType: item.itemType });
+        if (base?.setup) row.setup = clone(base.setup);
+        else delete row.setup;
+        return withSettings({ row, item, base, changed, settingsOf, keyMap, diagnostics });
+      }
+      const setup = consumer
+        ? { schema: SETUP_SCHEMA, action, participants: { mode: 'plan' }, consumer: { id: consumer.id, version: consumer.version }, settings: {} }
+        : clone(row.setup);
       const only = item.audience?.only;
       if (only) {
         setup.participants = { mode: 'explicit', ids: only.map(entryIdOf).filter(Boolean) };
@@ -131,9 +147,14 @@ function patchedRow({ base, item, was, entryIdOf, keyMap, settingsOf, diagnostic
       row.setup = setup;
     }
   }
-  // Settings: the item type writes the defaults as the row's settings, over what the row had.
+  return withSettings({ row, item, base, changed, settingsOf, keyMap, diagnostics });
+}
+
+/** Settings: the item type writes the defaults as the row's settings, over what the row had. */
+function withSettings({ row, item, base, changed, settingsOf, keyMap, diagnostics }) {
   const hasDefaults = Object.keys(item.defaults?.item ?? {}).length || Object.keys(item.defaults?.perParticipant ?? {}).length;
-  if (row.setup && ((base && changed('defaults')) || (!base && hasDefaults))) {
+  const fresh = row.setup && row.setup !== base?.setup && !same(row.setup?.consumer, base?.setup?.consumer);
+  if (row.setup && ((base && changed('defaults')) || ((!base || fresh) && hasDefaults))) {
     const settings = typeof settingsOf === 'function'
       ? settingsOf({ itemType: row.setup.consumer, parameters: item.defaults, settings: row.setup.settings ?? {}, keyMap })
       : null;
@@ -245,7 +266,7 @@ function projectCalendar({ legacy, series, diagnostics, from }) {
   return { calendar, meetingDay: { day: last.day, since: last.since ?? null } };
 }
 
-export function projectProgram({ legacy, base, series, dates = [], from = null, parametersOf = null, settingsOf = null, isMeeting = () => true }) {
+export function projectProgram({ legacy, base, series, dates = [], from = null, parametersOf = null, settingsOf = null, consumerOf = null, isMeeting = () => true }) {
   const diagnostics = [];
   // A date the date files govern: open (from `from` on) and a meeting; any other date is the base's.
   const counts = (date) => (!from || date >= from) && isMeeting(date);
@@ -271,7 +292,7 @@ export function projectProgram({ legacy, base, series, dates = [], from = null, 
     const before = wasItems.get(item.id) ?? null;
     const row = baseRow && same(before, item)
       ? clone(baseRow)
-      : patchedRow({ base: baseRow, item, was: before, entryIdOf, keyMap, settingsOf, diagnostics });
+      : patchedRow({ base: baseRow, item, was: before, entryIdOf, keyMap, settingsOf, consumerOf, diagnostics });
     if (row.cells) {
       // An empty cell says nothing a date file holds: it stays.
       for (const [date, cell] of Object.entries(row.cells)) if (counts(date) && selectionOfCell(cell, row)) delete row.cells[date];

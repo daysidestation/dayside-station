@@ -26,7 +26,9 @@
  * in an order the series accepts. A row with no dates at all (no span, no `on`)
  * is no series item.
  *
- * `seriesCommandsFor({before, after, seriesId, from, itemIds?, defaultsOf?})`
+ * `seriesCommandsFor({before, after, seriesId, from, itemIds?, defaultsOf?, unsaid?})`
+ * (`unsaid({rowId, what})` is told of each change the series cannot hold:
+ * `settings` no `defaultsOf` can read, an `options` value that is not one value)
  * → an array of commands, each naming its aggregate. `defaultsOf({rowId, row,
  * refByEntry})` returns the item's default parameters for the row's settings,
  * or null when it cannot tell (the settings are then not sent).
@@ -58,9 +60,13 @@ function refsByEntry(program) {
   return refs;
 }
 
-/** A row the series lists: it has a span or dates of its own. */
+/**
+ * A row the series has. Under the series planner every row of the table is a
+ * series item, dates or none: a row whose dates are all unticked stays (with no
+ * availability), as the program keeps it, so it can be ticked again.
+ */
 export function isListed(row) {
-  return Boolean(row) && Boolean(row.span || row.on?.length);
+  return Boolean(row);
 }
 
 function ruleOf(rule) {
@@ -86,6 +92,11 @@ function optionsOf(item) {
     options[key] = item[key];
   }
   return Object.keys(options).length ? options : null;
+}
+
+/** An item's options that are not one value each (a series item cannot hold them). */
+function nonScalarOf(item) {
+  return Object.fromEntries(Object.keys(item ?? {}).sort().filter((key) => !ITEM_FIELDS.includes(key) && !isScalar(item[key])).map((key) => [key, item[key]]));
 }
 
 /** A row's series fields, as programToSeries writes them (null for an absent optional field). */
@@ -181,7 +192,8 @@ function occurrenceOf(entry, date) {
   };
 }
 
-export function seriesCommandsFor({ before, after, seriesId, from = null, itemIds = {}, defaultsOf = null }) {
+export function seriesCommandsFor({ before, after, seriesId, from = null, itemIds = {}, defaultsOf = null, unsaid = null }) {
+  const cannotSay = (rowId, what) => { if (typeof unsaid === 'function') unsaid({ rowId, what }); };
   const counts = (date) => !from || date >= from;
   const slugOf = (rowId) => itemIds?.[rowId] ?? rowId;
   const beforeRefs = refsByEntry(before);
@@ -209,6 +221,9 @@ export function seriesCommandsFor({ before, after, seriesId, from = null, itemId
     const defaults = now.setup?.settings && settingsChanged && typeof defaultsOf === 'function'
       ? defaultsOf({ rowId, row: now, refByEntry: afterRefs })
       : null;
+    // What the series cannot hold is named (the planner refuses such an edit rather than lose it).
+    if (now.setup && settingsChanged && !defaults && !same(now.setup.settings ?? {}, {})) cannotSay(rowId, 'settings');
+    if (!same(nonScalarOf(was?.item), nonScalarOf(now.item))) cannotSay(rowId, 'options');
     if (!was) {
       const placement = placementIn(order(after, slugOf), slug);
       items.push({ aggregate: SERIES, type: 'addItem', item: newItem(slug, fields, defaults), placement });

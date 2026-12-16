@@ -45,3 +45,21 @@ describe('ConsumerRegistryItemTypes.legacySettings', () => {
     expect(new ConsumerRegistryItemTypes({ registry }).legacySettings({ itemType: { id: 'item-type-a', version: 1 }, parameters: {}, settings: {}, keyMap: {} })).toBeNull();
   });
 });
+
+describe('ConsumerRegistryItemTypes.consumerOf', () => {
+  const launcher = (version, extra = {}) => ({
+    id: 'item-type-b', version, targets: [{ action: 'open', kind: 'app', appId: `app-${version}` }],
+    describe: () => ({}), prepareSetup: async () => ({}), begin: async () => ({}), ...extra,
+  });
+
+  it('is the version the registry launches for a type (a retained older one is not), or null', async () => {
+    const { ItemTypeRegistry } = await import('../../../../../../__capabilities/content-catalog/server/application/participants/ItemTypeRegistry.mjs');
+    const real = new ItemTypeRegistry();
+    real.register({ consumer: launcher(1), retainedOnly: true });
+    real.register({ consumer: launcher(2) });
+    const types = new ConsumerRegistryItemTypes({ registry: real });
+    expect(types.consumerOf('item-type-b')).toEqual({ id: 'item-type-b', version: 2 });
+    expect(types.consumerOf('nobody')).toBeNull();
+    expect(new ConsumerRegistryItemTypes({ registry }).consumerOf('item-type-a')).toBeNull();
+  });
+});

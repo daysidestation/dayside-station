@@ -16,6 +16,7 @@ import { Occurrence } from '../entities/Occurrence.mjs';
 import { OccurrenceId } from '../ids.mjs';
 import { LocalDate } from '../value-objects/LocalDate.mjs';
 import { goldenProgram, goldenSeries } from '../../testing/__fixtures__/goldenProgram.mjs';
+import { validateProgram } from '../programContract.mjs';
 
 const FROM = '2030-01-13';
 const TODAY = LocalDate.parse('2030-01-12');
@@ -41,14 +42,21 @@ function applied(written, commands) {
 const calendar = { ...goldenSeries().calendar };
 
 /** Before → after through the planner's command, then through the series. */
+// The item types as the catalog says them: each type's current version, and its settings as its defaults (as they are).
+const consumerOf = (itemType) => ({ id: itemType, version: 1 });
+const defaultsOf = ({ row }) => ({ itemType: row.setup.consumer.id, schemaVersion: 1, item: { ...row.setup.settings }, perParticipant: {} });
+const settingsOf = ({ parameters }) => ({ ...parameters.item });
+
 function roundTrip(command, base = goldenProgram()) {
   const after = applyCommand(base, command, { currentDate: FROM, calendar }).program;
   const written = programToSeries({ series: goldenSeries(), program: base, from: FROM });
-  const commands = seriesCommandsFor({ before: base, after, seriesId: 'series-a', from: FROM, itemIds: written.aliases });
+  const commands = seriesCommandsFor({ before: base, after, seriesId: 'series-a', from: FROM, itemIds: written.aliases, defaultsOf });
   const files = applied(written, commands);
-  const { program } = projectProgram({ legacy: goldenSeries(), base, series: files.series, dates: files.dates, from: FROM });
+  const { program } = projectProgram({ legacy: goldenSeries(), base, series: files.series, dates: files.dates, from: FROM, consumerOf, settingsOf });
   return { after, program, commands };
 }
+
+const GAME_SETUP = { schema: 'agenda-activity-setup/v1', action: 'open', participants: { mode: 'plan' }, consumer: { id: 'item-type-b', version: 1 }, settings: { rounds: 3 } };
 
 const CASES = [
   ['a pick on a date', { type: 'set-cell', row: 'row-hymn', date: '2030-02-10', value: { input: 'hymn:3' } }],
@@ -78,6 +86,10 @@ const CASES = [
   ['a guest gone from their date', { type: 'remove-person', person: { kind: 'guest', id: 'guest-1' }, date: '2030-01-13' }],
   ['someone away', { type: 'set-away', person: { kind: 'user', id: 'parent-1' }, date: '2030-01-13', away: true }],
   ['someone back', { type: 'set-away', person: { kind: 'user', id: 'child-1' }, date: '2030-01-20', away: false }],
+  // A row gaining an item type (review findings): a duplicate of a participant row, Players turned on, a type changed.
+  ['a participant row duplicated', { type: 'add-row', rowId: 'row-copy1', section: 'middle', before: 'row-song', date: '2030-01-13', row: structuredClone(goldenProgram().rows['row-game']) }],
+  ['players turned on', { type: 'update-row', row: 'row-review', changes: { setup: GAME_SETUP } }],
+  ['an item type changed', { type: 'update-row', row: 'row-game', changes: { setup: { ...GAME_SETUP, participants: { mode: 'plan' } } } }],
 ];
 
 describe('seriesCommandsFor: a planner edit as series commands', () => {
@@ -86,6 +98,17 @@ describe('seriesCommandsFor: a planner edit as series commands', () => {
     expect(commands.length).toBeGreaterThan(0);
     // The planner's own past dates are the base's either way.
     expect(program).toEqual(after);
+    expect(validateProgram(program).errors).toEqual([]);
+  });
+
+  it('a one-date row unticked on its only date stays, as under the program, to be ticked again', () => {
+    const { after, program, commands } = roundTrip({ type: 'set-cell-on', row: 'row-clip', date: '2030-01-20', on: false });
+    expect(commands.map((command) => command.type)).not.toContain('removeItem');
+    // The program drops the empty list; the projection says it as `on: []`, which the contract asks for.
+    expect(program).toEqual({ ...after, rows: { ...after.rows, 'row-clip': { ...after.rows['row-clip'], on: [] } } });
+    expect(validateProgram(program).errors).toEqual([]);
+    const again = applyCommand(program, { type: 'set-cell-on', row: 'row-clip', date: '2030-01-27', on: true }, { currentDate: FROM, calendar });
+    expect(again.program.rows['row-clip'].on).toEqual(['2030-01-27']);
   });
 
   it('a restore (an undo shown at once) is translated like any edit', () => {
@@ -124,5 +147,21 @@ describe('seriesCommandsFor: a planner edit as series commands', () => {
       aggregate: 'series', type: 'changeItem', itemId: 'game',
       change: { defaults: { itemType: 'item-type-a', schemaVersion: 1, item: { rounds: 2 }, perParticipant: { 'user:child-1': { mode: 'fast' } } } },
     }]);
+  });
+
+  it('names what an edit changed that series commands cannot say: settings with no defaults, an option that is not one value', () => {
+    const base = goldenProgram();
+    const after = structuredClone(base);
+    after.rows['row-game'].setup.settings = { rounds: 2 };
+    after.rows['row-review'].item.playlist = ['a', 'b'];
+    const unsaid = [];
+    const commands = seriesCommandsFor({ before: base, after, seriesId: 'series-a', from: FROM, unsaid: (entry) => unsaid.push(entry) });
+    expect(commands).toEqual([]);
+    expect(unsaid).toEqual(expect.arrayContaining([{ rowId: 'row-game', what: 'settings' }, { rowId: 'row-review', what: 'options' }]));
+    expect(unsaid).toHaveLength(2);
+    // Said, they are not named.
+    const said = [];
+    seriesCommandsFor({ before: base, after: { ...base, rows: { ...base.rows, 'row-game': after.rows['row-game'] } }, seriesId: 'series-a', from: FROM, defaultsOf, unsaid: (entry) => said.push(entry) });
+    expect(said).toEqual([]);
   });
 });

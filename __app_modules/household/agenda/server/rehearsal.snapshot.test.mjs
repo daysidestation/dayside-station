@@ -502,7 +502,7 @@ describe.skipIf(!SNAPSHOT)('Friday launch rehearsal on a snapshot', () => {
     expect({ ...rebuilt, revision: 0 }).toEqual({ ...yaml.load(programBefore), revision: 0 });
     expect(lists()).toEqual(listsBefore);
 
-    const bad = lines.filter((line) => ['agenda.occurrence.diff', 'agenda.held.diff', 'agenda.series.sync_failed', 'agenda.occurrence.series_read_failed', 'agenda.occurrence.write_failed'].includes(line.event));
+    const bad = lines.filter((line) => ['agenda.occurrence.diff', 'agenda.held.diff', 'agenda.series.sync_failed', 'agenda.occurrence.series_read_failed', 'agenda.occurrence.write_failed', 'agenda.planner.projection_invalid', 'agenda.housekeeping.still_pending'].includes(line.event));
     expect(bad.map((line) => ({ event: line.event, ...line.data }))).toEqual([]);
     if (process.env.AGENDA_REHEARSAL_REPORT) {
       writeFileSync(`${process.env.AGENDA_REHEARSAL_REPORT}.planner.json`, JSON.stringify({ tableMs, notProjected: lines.filter((line) => line.event === 'agenda.planner.not_projected').map((line) => line.data) }, null, 1));

@@ -129,6 +129,9 @@ const REFUSALS = {
   date_taken: 'There is already a meeting then.',
   planner_series: 'The planner changed. Reload the page and make it again.',
   planner_program: 'That was changed while the planner planned the series. Change it back by hand.',
+  not_on_series: "That change can't be saved here yet, so it was not made.",
+  projection_invalid: "That change couldn't be shown, so it was not saved.",
+  meeting_tonight: 'The meeting is tonight. Change it once it is over.',
   meeting_day_not_yet: 'That would put a meeting back on the old day before the new day starts.',
 };
 

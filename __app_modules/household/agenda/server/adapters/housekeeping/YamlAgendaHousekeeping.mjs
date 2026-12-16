@@ -35,6 +35,8 @@ import { ARCHIVE_RETENTION_DAYS } from '../../domain/agendaPolicy.mjs';
 import { OccurrenceId } from '../../domain/ids.mjs';
 
 const LEDGER = '_housekeeping.yml';
+// A step pending this long is warned of once.
+const PENDING_WARN_MS = 60 * 60 * 1000;
 const ARCHIVE = '_archive';
 const LEDGER_SCHEMA = 'agenda-housekeeping/v1';
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -248,6 +250,8 @@ export class YamlAgendaHousekeeping {
       const result = await this.runStep(root, step, householdId);
       ran.push(result);
       // A `pending` step did what it could and runs again next pass (it waits on live data, such as an open date).
+      if (result.outcome === 'pending') this.notePending(root, ledger, step.id, result.reason ?? null);
+      else if (ledger.pending?.[step.id]) delete ledger.pending[step.id];
       if (result.outcome !== 'failed' && result.outcome !== 'pending') {
         ledger.steps[step.id] = {
           at: this.clock().toISOString(),
@@ -279,6 +283,26 @@ export class YamlAgendaHousekeeping {
     return { expired: {}, ...doc };
   }
 
+  /**
+   * A step still pending an hour after it first was is warned of once
+   * (`agenda.housekeeping.still_pending`, with the reason it gave): a wait that
+   * never ends would otherwise show only as info lines every pass.
+   */
+  notePending(root, ledger, stepId, reason) {
+    const now = this.clock();
+    ledger.pending ??= {};
+    const waiting = ledger.pending[stepId];
+    if (!waiting) {
+      ledger.pending[stepId] = { since: now.toISOString() };
+      this.writeLedger(root, ledger);
+      return;
+    }
+    if (waiting.warned || now.getTime() - Date.parse(waiting.since) < PENDING_WARN_MS) return;
+    this.logger.warn?.('agenda.housekeeping.still_pending', { stepId, since: waiting.since, reason });
+    waiting.warned = now.toISOString();
+    this.writeLedger(root, ledger);
+  }
+
   writeLedger(root, ledger) {
     saveYamlToPathAtomic(path.join(root, LEDGER), ledger, { durable: true });
   }
@@ -287,7 +311,9 @@ export class YamlAgendaHousekeeping {
     const result = { stepId: step.id, archived: [], deleted: [], rewritten: [], written: [] };
     const ctx = this.context(root, step.id, result, householdId);
     try {
-      const outcome = (await step.run(ctx))?.outcome;
+      const answer = await step.run(ctx);
+      const outcome = answer?.outcome;
+      if (outcome === 'pending' && typeof answer.reason === 'string') result.reason = answer.reason;
       const done = outcome === 'done' || result.deleted.length > 0 || result.rewritten.length > 0 || result.written.length > 0;
       result.outcome = outcome === 'pending' ? 'pending' : done ? 'done' : 'noop';
       this.logger.info?.('agenda.housekeeping.step', {

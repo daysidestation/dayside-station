@@ -50,7 +50,7 @@ const BASES = ['template', 'empty'];
 // Refusals that mean "something changed or is taken", not "the request is malformed".
 const SETTING_ROLES = new Set(['sysadmin', 'parent']);
 const RECURRENCE = new Set(['changeRecurrence', 'restoreRecurrence']);
-const CONFLICT = new Set(['date_taken', 'occurrence_closed', 'undo_conflict', 'stale_version', 'already_undone', 'undo_of_undo', 'op_failed', 'undo_incomplete', 'section_not_empty', 'materializer_legacy', 'held_reads_legacy', 'planned_in_program', 'sync_failed', 'program_refused', 'meeting_day_in_planner', 'planner_series', 'meeting_day_not_yet', 'recurrence_since_not_future', 'planner_ui_not_ready', 'date_conflict', 'meeting_tonight', 'restore_recurrence_is_undo', 'planner_program']);
+const CONFLICT = new Set(['projection_invalid', 'date_taken', 'occurrence_closed', 'undo_conflict', 'stale_version', 'already_undone', 'undo_of_undo', 'op_failed', 'undo_incomplete', 'section_not_empty', 'materializer_legacy', 'held_reads_legacy', 'planned_in_program', 'sync_failed', 'program_refused', 'meeting_day_in_planner', 'planner_series', 'meeting_day_not_yet', 'recurrence_since_not_future', 'planner_ui_not_ready', 'date_conflict', 'meeting_tonight', 'restore_recurrence_is_undo', 'planner_program']);
 
 /** The materializer in force: `series` only when the flag says so exactly. */
 export function materializerOf(config) {

@@ -21,6 +21,12 @@
  *   Re-keys parameters stored before schema versions (version 0, keyed by the
  *   agenda's own people entry ids) by participant reference. Removed with the
  *   week-long dual read.
+ * @property {(input: {itemType: {id: string, version: number}, parameters: object, settings: object,
+ *   keyMap: Record<string, string>}) => object|null} [legacySettings]
+ *   Phase 10 (the planner on the series): an item's default parameters as a
+ *   program row's settings, or null when the type cannot say them.
+ * @property {(itemType: string) => {id: string, version: number}|null} [consumerOf]
+ *   Phase 10: the version a new row setup of a type is made for, or null.
  */
 
 /** Whether `value` implements IItemTypeCatalog. */

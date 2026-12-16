@@ -34,6 +34,7 @@ import { asJournaledDateOwn, dateOwnCommandCheck } from '../application/dateOwnC
 import { SwitchPlanner } from '../application/usecases/SwitchPlanner.mjs';
 import { SeriesProgramView } from '../application/SeriesProgramView.mjs';
 import { meetingDayCheck } from '../application/meetingDayCheck.mjs';
+import { meetingDayCarry } from '../application/meetingDayCarry.mjs';
 import { changeEntries } from '../application/dateChangeEntries.mjs';
 import { launchEntryOf } from '../application/launchEntries.mjs';
 import { ConsumerRegistryItemTypes } from '../adapters/itemTypes/ConsumerRegistryItemTypes.mjs';
@@ -43,6 +44,8 @@ import { writtenListFile } from '../testing/writtenListIds.mjs';
 import { HeldStateReader } from '../application/heldHistory.mjs';
 import { applyCommand } from '../../portable/programCommands.mjs';
 import { seriesCommandsFor } from '../../portable/seriesCommandsFor.mjs';
+import { validateProgram } from '../domain/programContract.mjs';
+import { meetingDayChange } from '../../portable/meetingDay.mjs';
 
 const HOUSEHOLD = 'home';
 const BASE = '/api/v1/admin/content/agendas';
@@ -83,11 +86,25 @@ const itemType = {
     modes: Object.fromEntries(Object.entries(parameters.perParticipant).map(([ref, values]) => [ref, values.mode])),
   }),
 };
-const catalog = new ConsumerRegistryItemTypes({ registry: { resolve: () => null, get: (ref) => (ref?.id === itemType.id ? itemType : null) } });
+const otherType = { id: 'item-type-b', version: 3 };
+const types = [itemType, otherType];
+const catalog = new ConsumerRegistryItemTypes({ registry: {
+  resolve: () => null,
+  get: (ref) => types.find((type) => type.id === ref?.id && type.version === ref?.version) ?? null,
+  current: (id) => types.find((type) => type.id === id) ?? null,
+} });
+// The program contract, and on demand one that refuses a row titled "Broken" (a projection the contract refuses).
+let refuseBroken = false;
+const contract = (document) => {
+  const broken = refuseBroken ? Object.entries(document.rows ?? {}).find(([, row]) => row.title === 'Broken') : null;
+  return broken ? { valid: false, errors: [{ field: `rows.${broken[0]}.title`, message: 'refused' }] } : validateProgram(document);
+};
 
 let home;
 let app;
 let service;
+let view;
+let logs;
 const now = new Date('2030-01-03T12:00:00Z');
 const listFile = (date) => path.join(home, 'agendas', 'series', 'series-a', 'plans', writtenListFile(date));
 const readList = (date = '2030-01-06') => yaml.load(readTextFromPath(listFile(date)));
@@ -112,7 +129,11 @@ beforeEach(async () => {
   const occurrences = new YamlOccurrenceRepository({ pathForHousehold });
   const parametersOf = (input) => catalog.legacyParameters(input);
   const settingsOf = (input) => catalog.legacySettings(input);
-  const view = new SeriesProgramView({ store: raw, series: seriesModel, occurrences, planner, parametersOf, settingsOf, logger: quiet });
+  logs = [];
+  const recording = { ...quiet, error: (event, data) => logs.push({ event, data }), warn: (event, data) => logs.push({ event, data }) };
+  refuseBroken = false;
+  view = new SeriesProgramView({ store: raw, series: seriesModel, occurrences, planner, parametersOf, settingsOf, consumerOf: (id) => catalog.consumerOf(id), logger: recording });
+  view.check = contract;
   const store = view.wrap();
   const serialization = new SeriesSerialization();
   const journal = new YamlJournal({ pathForHousehold, householdId: HOUSEHOLD, clock, logger: quiet });
@@ -139,7 +160,7 @@ beforeEach(async () => {
   });
   await service.writeLists({ ids, now });
   await sync.execute(ids);
-  const apply = new ApplyCommands({ series: seriesModel, occurrences, journal, clock, serialization, logger: quiet });
+  const apply = new ApplyCommands({ series: seriesModel, occurrences, journal, clock, serialization, logger: quiet, beforeCommit: (input) => view.checkPending(input) });
   app = express();
   app.use(express.json());
   app.use((req, _res, next) => {
@@ -156,6 +177,7 @@ beforeEach(async () => {
       bonusMeetings: () => service.bonusMeetings(),
       changed: (scope) => service.rewriteLists(scope),
       checkRecurrence: meetingDayCheck({ series: seriesModel, occurrences, clock }),
+      carryMeetingDay: meetingDayCarry({ series: seriesModel, occurrences, clock }),
       plannerUiReady: () => true,
       switchPlanner: new SwitchPlanner({
         series: { activeIds: async () => ['series-a'] },
@@ -247,3 +269,142 @@ describe('the planner\'s edits on the series', () => {
     expect(listTitles()).toEqual(['First thing', 'Item B', 'Game']);
   });
 });
+
+describe('a row that gains an item type, and a program the planner could not show (review)', () => {
+  beforeEach(async () => {
+    expect((await post('/settings/planner', { planner: 'series' })).status).toBe(200);
+  });
+
+  it('a duplicated participant row is a whole setup: the table, the TV list and a retry all answer', async () => {
+    const shown = await table();
+    const copy = structuredClone(shown.program.rows.g);
+    const sent = await edit('op-dup', { type: 'add-row', rowId: 'row-dup00001', section: 'main', date: '2030-01-06', row: copy }, shown);
+    expect(sent.status, JSON.stringify(sent.body)).toBe(200);
+    const after = await table();
+    expect(after.program.rows['row-dup00001'].setup).toMatchObject({ action: 'open', consumer: { id: 'item-type-a', version: 1 }, participants: { mode: 'plan' } });
+    expect(listTitles()).toEqual(['Item A', 'Item B', 'Game', 'Game']);
+    expect((await post('/series-a/commands', { op_id: 'op-dup', commands: [{ aggregate: 'series', type: 'removeItem', itemId: 'x' }] })).status).toBe(200);
+  });
+
+  it('Players turned on, and a type changed, take the catalog\'s current version and empty settings', async () => {
+    const on = await edit('op-on', { type: 'update-row', row: 'a', changes: { setup: setup({}) } });
+    expect(on.status, JSON.stringify(on.body)).toBe(200);
+    const shown = await table();
+    expect(shown.program.rows.a.setup).toEqual(setup({}));
+    const other = { ...setup({}), consumer: { id: 'item-type-b', version: 3 } };
+    const changed = await edit('op-type', { type: 'update-row', row: 'g', changes: { setup: other } }, shown);
+    expect(changed.status, JSON.stringify(changed.body)).toBe(200);
+    expect((await table()).program.rows.g.setup).toEqual(other);
+  });
+
+  it('a type the catalog does not know leaves the row\'s setup as it was (reported), never a broken one', async () => {
+    const sent = await post('/series-a/commands', { op_id: 'op-unknown', commands: [{ aggregate: 'series', type: 'changeItem', itemId: 'game', change: { itemType: 'nobody' } }] });
+    expect(sent.status, JSON.stringify(sent.body)).toBe(200);
+    const shown = await request(app).get(`${BASE}/series-a/table?from=2030-01-06&count=3`);
+    expect(shown.status).toBe(200);
+    expect(shown.body.program.rows.g.setup.consumer).toEqual({ id: 'item-type-a', version: 1 });
+    expect(logs.some((line) => line.data?.code === 'setup_not_projected')).toBe(true);
+  });
+
+  it('an op after which the program could not be shown is refused 409 with nothing written', async () => {
+    refuseBroken = true;
+    const refused = await edit('op-broken', { type: 'update-row', row: 'b', changes: { title: 'Broken' } });
+    expect(refused.status, JSON.stringify(refused.body)).toBe(409);
+    expect(refused.body.code).toBe('projection_invalid');
+    expect((await table()).program.rows.b.title).toBe('Item B');
+    expect(listTitles()).toEqual(['Item A', 'Item B', 'Game']);
+    // Nothing journaled: the same op id may be sent again once it can be shown.
+    refuseBroken = false;
+    expect((await edit('op-broken', { type: 'update-row', row: 'b', changes: { title: 'Broken' } })).status).toBe(200);
+  });
+
+  it('a series the program cannot show is read with the base row, and the rollback still goes through', async () => {
+    expect((await edit('op-b', { type: 'update-row', row: 'b', changes: { title: 'Broken' } })).status).toBe(200);
+    refuseBroken = true;
+    const shown = await request(app).get(`${BASE}/series-a/table?from=2030-01-06&count=3`);
+    expect(shown.status).toBe(200);
+    expect(shown.body.program.rows.b.title).toBe('Item B');
+    expect(logs.find((line) => line.event === 'agenda.planner.projection_invalid')?.data).toMatchObject({ repaired: [{ rowId: 'b', as: 'base_row' }] });
+    // An op that mends it is not refused for what was already there.
+    expect((await edit('op-other', { type: 'update-row', row: 'a', changes: { title: 'Item A2' } })).status).toBe(200);
+    const back = await post('/settings/planner', { planner: 'program' });
+    expect(back.status, JSON.stringify(back.body)).toBe(200);
+    const rebuilt = yaml.load(readTextFromPath(path.join(home, 'agendas', 'series', 'series-a', 'program.yml')));
+    expect(rebuilt.rows.b.title).toBe('Item B');
+    expect(rebuilt.rows.a.title).toBe('Item A2');
+  });
+});
+
+describe('on the series, as the planner is used (review)', () => {
+  beforeEach(async () => {
+    expect((await post('/settings/planner', { planner: 'series' })).status).toBe(200);
+  });
+  const itemB = () => readList().list.sections[0].items.find((item) => item.title === 'Item B');
+
+  it('two planner tabs edit at once, each from the table it read: both land, neither is lost', async () => {
+    const tabOne = await table();
+    const tabTwo = await table();
+    const [one, two] = await Promise.all([
+      edit('op-tab1', { type: 'set-cell', row: 'b', date: '2030-01-13', value: { input: 'video:3' } }, tabOne),
+      edit('op-tab2', { type: 'update-row', row: 'a', changes: { title: 'Item A, renamed' } }, tabTwo),
+    ]);
+    expect([one.status, two.status]).toEqual([200, 200]);
+    const shown = await table();
+    expect(shown.program.rows.b.cells['2030-01-13']).toEqual({ input: 'video:3' });
+    expect(shown.program.rows.a.title).toBe('Item A, renamed');
+    // The same cell from both: the later answer stands, and each is its own entry to undo.
+    const [, last] = [
+      await edit('op-tab1b', { type: 'set-cell', row: 'b', date: '2030-01-06', value: { input: 'video:4' } }, tabOne),
+      await edit('op-tab2b', { type: 'set-cell', row: 'b', date: '2030-01-06', value: { input: 'video:5' } }, tabTwo),
+    ];
+    expect(last.status).toBe(200);
+    expect(itemB().input).toBe('video:5');
+    // "Changes this week" lists the latest first.
+    expect((await request(app).get(`${BASE}/series-a/journal?date=2030-01-06`)).body.entries.map((entry) => entry.op_id)).toEqual(['op-tab2b', 'op-tab1b']);
+  });
+
+  it('an edit racing the job\'s keep pass is in the table and the TV list after both', async () => {
+    const [sent] = await Promise.all([
+      edit('op-race', { type: 'set-cell', row: 'b', date: '2030-01-06', value: { input: 'video:9' } }),
+      service.keepCurrent(ids),
+    ]);
+    expect(sent.status).toBe(200);
+    await service.keepCurrent(ids);
+    expect((await table()).program.rows.b.cells['2030-01-06']).toEqual({ input: 'video:9' });
+    expect(itemB().input).toBe('video:9');
+  });
+
+  it('a meeting-day change from the planner carries a later pick to the new day', async () => {
+    expect((await edit('op-later', { type: 'set-cell', row: 'b', date: '2030-01-13', value: { input: 'video:6' } })).status).toBe(200);
+    const shown = await table();
+    // What MeetingDayModal sends: one series command, from the first new-day date.
+    const change = meetingDayChange({ now, calendar: shown.series.calendar, occurrences: shown.program.occurrences ?? {}, meetingDay: 'saturday' });
+    expect(change.first).toBe('2030-01-05');
+    const moved = await post('/series-a/commands', {
+      op_id: 'op-day', commands: [{ aggregate: 'series', type: 'changeRecurrence', rule: { frequency: 'weekly', day: 'saturday' }, since: change.first }],
+      said: { type: 'meeting-day', day: 'saturday' },
+    });
+    expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+    const after = await request(app).get(`${BASE}/series-a/table?from=2030-01-05&count=3`);
+    expect(after.status).toBe(200);
+    expect(after.body.program.rows.b.cells['2030-01-12']).toEqual({ input: 'video:6' });
+    expect(after.body.program.rows.b.cells['2030-01-13']).toBeUndefined();
+  });
+
+  it('a bonus meeting is a column of the table, and a pick on it is saved on its date', async () => {
+    const added = await post('/series-a/occurrences', { op_id: 'op-bonus', date: '2030-01-09', basis: 'template' });
+    expect(added.status, JSON.stringify(added.body)).toBe(201);
+    const shown = await table();
+    expect(shown.bonusMeetings).toBe(true);
+    expect(shown.columns.find((column) => column.date === '2030-01-09')).toMatchObject({ occurrenceId: 'series-a/2030-01-09', bonus: true, basis: 'template' });
+    const picked = await post('/series-a/commands', {
+      op_id: 'op-bonus-pick', commands: [{ aggregate: 'series-a/2030-01-09', type: 'changeItem', itemId: 'item-b', change: { selection: { value: 'video:8', mode: 'once' } } }],
+      said: { type: 'set-cell', row: 'b', date: '2030-01-09' },
+    });
+    expect(picked.status, JSON.stringify(picked.body)).toBe(200);
+    expect((await request(app).get(`${BASE}/series-a/journal?date=2030-01-09`)).body.entries.map((entry) => entry.op_id)).toContain('op-bonus-pick');
+    const column = (await table()).columns.find((entry) => entry.date === '2030-01-09');
+    expect(column.rows.find((row) => row.rowId === 'b').item.input).toBe('video:8');
+  });
+});
+

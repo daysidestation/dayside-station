@@ -39,6 +39,11 @@ export class ItemTypeRegistry {
   /** The ItemLauncher of an exact item type version (the same object `get` returns). */
   launcher(ref) { return this.get(ref); }
   get({id,version} = {}) { return this.#versions.get(JSON.stringify([id,version]))?.consumer ?? null; }
+  /** The version of an item type that new setups are made for: the highest one registered to launch (not retained only), or null. */
+  current(id) {
+    const launched = [...this.#matchers.values()].map(({consumer}) => consumer).filter(consumer => consumer.id === id);
+    return launched.reduce((best, consumer) => (!best || consumer.version > best.version ? consumer : best), null);
+  }
   /** Returns the registered consumer only when the resolved server target independently declares it. */
   resolve({action,target} = {}) {
     if (!actions.includes(action) || !target || typeof target !== 'object') return null;

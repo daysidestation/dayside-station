@@ -59,7 +59,7 @@ const noSequences = {
 /** The program model: one authored program per series, lists written per meeting date. */
 function createProgramRuntime({
   pathForHousehold, peopleDirectory, sequenceSource, clock, logger, ownership, playability, scheduler,
-  seriesRepository, occurrences, timezone, seriesModel = null, materializer = () => 'legacy', parametersOf = null, settingsOf = null, journal = null, serialization = null,
+  seriesRepository, occurrences, timezone, seriesModel = null, materializer = () => 'legacy', parametersOf = null, settingsOf = null, consumerOf = null, journal = null, serialization = null,
   heldReads = () => 'legacy', planner = () => 'program',
 }) {
   if (!sequenceSource) {
@@ -72,7 +72,7 @@ function createProgramRuntime({
   });
   // Phase 10: under `planner: series` every reader of the program reads it as the series files say it,
   // and the program file is never written. Otherwise this is the store itself.
-  const view = seriesModel ? new SeriesProgramView({store: raw, series: seriesModel, occurrences, planner, parametersOf, settingsOf, logger}) : null;
+  const view = seriesModel ? new SeriesProgramView({store: raw, series: seriesModel, occurrences, planner, parametersOf, settingsOf, consumerOf, logger}) : null;
   const store = view ? view.wrap() : raw;
   const sequences = sequenceSource || noSequences;
   // Phase 8 cutover: under the series flag the open dates are read from the series files,
@@ -174,7 +174,9 @@ export function createAgendaRuntime({
   const seriesModel = new YamlSeriesRepository({pathForHousehold, assertWritable: ownership?.assertAgendaWritable});
   const agendaSettings = new YamlAgendaSettings({pathForHousehold, logger});
   const journal = new YamlJournal({pathForHousehold, householdId, clock, logger});
-  const applyCommands = new ApplyCommands({series: seriesModel, occurrences, journal, clock, serialization, logger});
+  // Under `planner: series` an op the planner could not show is refused before it is written (the program runtime is composed below).
+  let programView = null;
+  const applyCommands = new ApplyCommands({series: seriesModel, occurrences, journal, clock, serialization, logger, beforeCommit: (input) => programView?.checkPending(input)});
   // Read from agendas/config.yml as it is now: the switch's data step sets it while the app runs.
   const heldReads = () => agendaSettings.heldReads(householdId);
   // Phase 10: what the planner plans, read as the file is now (the cutover step sets it while the app runs).
@@ -253,9 +255,10 @@ export function createAgendaRuntime({
   const programRuntime = createProgramRuntime({
     pathForHousehold, peopleDirectory, sequenceSource, clock, logger, ownership, playability, scheduler,
     seriesRepository: repository, occurrences, timezone: configService.getHouseholdTimezone?.(householdId) || undefined,
-    seriesModel, materializer: seriesCommands.materializer, parametersOf: (input) => catalog.legacyParameters(input), settingsOf: (input) => catalog.legacySettings(input), journal, serialization,
+    seriesModel, materializer: seriesCommands.materializer, parametersOf: (input) => catalog.legacyParameters(input), settingsOf: (input) => catalog.legacySettings(input), consumerOf: (itemType) => catalog.consumerOf(itemType), journal, serialization,
     heldReads, planner,
   });
+  programView = programRuntime.view;
   const markLaunched = new MarkOccurrenceLaunched({occurrences, clock, logger, serialization});
   // Launches live in the launch context's repository (Phase 9); the composition root places it.
   if (!launches) logger.warn?.('agenda.launch.runtime_dir_unavailable', {reason: 'no launch repository injected; launches are kept in memory'});

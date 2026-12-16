@@ -48,13 +48,14 @@ function ChangeLine({ entry, words, onRestore }) {
     <Group gap="sm" wrap="nowrap" justify="space-between" className="agenda-change">
       <Text size="xs" c="dimmed" w={56}>{timeOf(entry.at)}</Text>
       <Stack gap={2} style={{ flex: 1, minWidth: 0 }}>
-        <Text size="sm" truncate>{describeChange(change, words)}</Text>
+        <Text size="sm" lineClamp={2}>{describeChange(change, words)}</Text>
         {who && <Text size="xs" c="dimmed">{who}</Text>}
         {value && <ChangeValue value={value} />}
+        {/* Under the entry, not beside it: a phone keeps the whole width for what changed. */}
+        {entry.undoable === false && <Text size="xs" c="dimmed" fs="italic">Can no longer be undone</Text>}
       </Stack>
-      {entry.undoable === false
-        ? <Text size="xs" c="dimmed" w={96} ta="right">Can no longer be undone</Text>
-        : <Button size="compact-xs" variant="subtle" onClick={() => onRestore(entry)}>Restore</Button>}
+      {entry.undoable !== false
+        && <Button size="compact-xs" variant="subtle" onClick={() => onRestore(entry)}>Restore</Button>}
     </Group>
   );
 }

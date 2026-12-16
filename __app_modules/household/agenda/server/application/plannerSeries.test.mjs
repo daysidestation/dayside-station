@@ -176,16 +176,21 @@ describe('the planner on the series', () => {
     await expect(service.changeMeetingDay({ ...ids, meetingDay: 'monday', expectedEtag: '"x"' })).rejects.toMatchObject({ code: 'planner_series' });
   });
 
-  it('an item left with no dates still reads (a row with `on: []`); a projection the contract refuses fails the read, logged', async () => {
+  it('an item left with no dates still reads (a row with `on: []`); a row the contract refuses reads as the base row, logged', async () => {
     await onSeries();
     planner = 'series';
     await saveSeries({ type: 'changeItem', itemId: 'item-a', change: { availability: {} } });
     const table = await service.table({ ...ids, from: '2030-01-06', count: 2 });
     expect(table.program.rows.a.on).toEqual([]);
     const view = new SeriesProgramView({ store: raw, series: seriesModel, occurrences, planner: () => 'series', logger });
-    view.check = () => ({ valid: false, errors: [{ path: 'rows.a', message: 'broken' }] });
-    await expect(view.readProgram(ids)).rejects.toMatchObject({ code: 'projection_invalid' });
+    // Refuses the projected row a (no dates) and nothing else: the read is never refused, it shows the base row.
+    view.check = (document) => (document.rows?.a?.on?.length === 0
+      ? { valid: false, errors: [{ field: 'rows.a.on', message: 'broken' }] }
+      : { valid: true, errors: [] });
+    const read = await view.readProgram(ids);
+    expect(read.document.rows.a.on).toBeUndefined();
     expect(events('agenda.planner.projection_invalid')).toHaveLength(1);
+    expect(events('agenda.planner.projection_invalid')[0].data).toMatchObject({ repaired: [{ rowId: 'a', as: 'base_row' }] });
   });
 });
 

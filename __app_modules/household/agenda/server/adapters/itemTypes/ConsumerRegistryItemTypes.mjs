@@ -72,6 +72,15 @@ export class ConsumerRegistryItemTypes {
     return this.rekeyLegacyParameters({itemType, parameters: written, keyMap: back});
   }
 
+  /**
+   * The `{id, version}` a new setup of a type is made for (a row that gains an
+   * item type on the series planner), or null when the registry launches none.
+   */
+  consumerOf(itemType) {
+    const consumer = typeof this.registry.current === 'function' ? this.registry.current(itemType) : null;
+    return consumer ? {id: consumer.id, version: consumer.version} : null;
+  }
+
   rekeyLegacyParameters({itemType, parameters, keyMap}) {
     const consumer = this.registry.get(itemType);
     if (typeof consumer?.remapParticipantKeys !== 'function') {

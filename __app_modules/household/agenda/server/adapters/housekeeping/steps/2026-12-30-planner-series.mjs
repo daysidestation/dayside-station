@@ -75,7 +75,7 @@ export default {
     if (config.planner === 'series') return { outcome: 'noop' };
     if (config.materializer !== 'series' || config.held_reads !== 'closed') {
       ctx.log.info?.('agenda.housekeeping.pending', { stepId: ctx.stepId, path: CONFIG, reason: 'series_reads_off' });
-      return { outcome: 'pending' };
+      return { outcome: 'pending', reason: 'series_reads_off' };
     }
     if (!ctx.seriesModel || !ctx.occurrences) throw Object.assign(new Error('The series and occurrence repositories are not wired'), { code: 'feature_unavailable' });
     for (const { name, directory } of ctx.list('series')) {
@@ -83,7 +83,7 @@ export default {
       const reason = await behind(ctx, name);
       if (reason) {
         ctx.log.info?.('agenda.housekeeping.pending', { stepId: ctx.stepId, path: `series/${name}/program.yml`, seriesId: name, reason });
-        return { outcome: 'pending' };
+        return { outcome: 'pending', reason };
       }
     }
     ctx.setYamlKey(CONFIG, 'planner', 'series');

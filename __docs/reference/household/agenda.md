@@ -405,10 +405,20 @@ its undo is the op `<opId>:undo`. After every op the open lists are written agai
   (`defaults_not_projected`) is logged once. A date the series does not meet on
   is not the date files' business: whatever the old program says of it is kept, and a date file there (a date the
   meeting day moved off) is not read. Empty cells are kept; a person's dates keep their order when they are the same
-  dates; the standing people follow the series' order. An item with no dates at all is a row with `on: []`. A
-  projection the program contract refuses fails the read (`projection_invalid`, logged
-  `agenda.planner.projection_invalid`): no reader is handed a program the store would not write. The series files
-  no longer follow the program (no sync).
+  dates; the standing people follow the series' order. An item with no dates at all is a row with `on: []`.
+  A row that gains an item type (a duplicated participant row, Players turned on, a type changed) is a whole
+  setup: the item's action, the catalog's current version of the type (`consumerOf`), and empty settings before
+  its defaults; a type the catalog does not know keeps the row's setup as it was (`setup_not_projected`). No
+  reader is handed a program the store would not write, and no read is refused for it: a row the program contract
+  refuses reads as the base program's row (or is left out when the base has none), anything else refused reads as
+  the base program, logged `agenda.planner.projection_invalid` with what was repaired, so the rollback always goes
+  through. An op after which the program would need such a repair (and did not before) is refused 409
+  `projection_invalid` with nothing written (ApplyCommands' `beforeCommit`). The series files no longer follow
+  the program (no sync).
+- **The planner sends every edit or refuses it where it is made.** An edit of what the series cannot hold (settings
+  no item type's parameter editor reads, an option that is not one value) is refused `not_on_series` and named
+  in the header; an edit that changes nothing sends nothing, and its undo sends nothing. Unticking the only date
+  of a one-date row keeps the row, with no dates, to be ticked again.
 - **Every series command is applied straight to the series files**, a batch of several in one op included: a
   meeting date's facts (`skip`, `unskip`, `move`, `setNote`, `setPresence`, `changeItem`, and a date's own
   changes), the series' structure (`addItem`, `removeItem`, `changeItem`, `renameItem`, `moveItem`, `setDefaults`,
@@ -471,7 +481,8 @@ its undo is the op `<opId>:undo`. After every op the open lists are written agai
   not list a row with no dates, so after a rollback that item leaves the series files (it is in the archive).
   Both write the setting (archived, `agenda.settings.set`) and rewrite every list at once.
 - **The cutover step** `2026-12-30-planner-series` sets `planner: series` once the series reads are on and every
-  program series' files say what its program says (it waits, `pending`, while one is behind). Registered last;
+  program series' files say what its program says (it waits, `pending`, while one is behind; a step still
+  pending an hour after it first was is warned of once, `agenda.housekeeping.still_pending` with its reason). Registered last;
   it archives `config.yml` first (`_archive/2026-12-30-planner-series/`) and a second run writes nothing. It ran
   when `agendas/_housekeeping.yml` records it and `config.yml` says `planner: series`.
 
@@ -830,7 +841,8 @@ Server events reach the log store. Editor events carry `seriesId`, op ids, dates
 | `agenda.held.closed_unreadable` | warn | Under `held_reads: closed`, a date file could not be read and was left out of the held state; once per file. |
 | `agenda.settings.set` | info | An agenda setting (`materializer`, `held_reads`, `planner`) was changed by an admin action; key, value, actor. |
 | `agenda.planner.not_projected` | warn | Under `planner: series`, something the series says that the program shape cannot hold (`defaults_not_projected`, `rule_not_projected`); once per distinct case per process. |
-| `agenda.planner.projection_invalid` | error | Under `planner: series`, the program the series files say fails the program contract; the read fails. First errors. |
+| `agenda.planner.projection_invalid` | error | Under `planner: series`, the program the series files say fails the program contract; the read is repaired (`repaired`: each row as `base_row` or `left_out`, or `base_program`). First errors. |
+| `agenda.housekeeping.still_pending` | warn | A housekeeping step has been `pending` for over an hour (`since`, `reason`); once per step until it completes. |
 | `agenda.planner.series_archived` | info | The planner switch archived a series' file and date folder before writing; series, direction, archive folder. |
 | `agenda.planner.program_rebuilt` | warn | The planner rollback wrote the program the series files say; revision, backup name, actor. |
 | `agenda.occurrence.rescheduled` | info | Under `planner: series`, after a change of meeting day, an open list of a date no longer a meeting was set aside. |

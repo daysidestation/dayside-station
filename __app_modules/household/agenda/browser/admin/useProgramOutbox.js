@@ -81,6 +81,10 @@ function batches(commands) {
  */
 async function sendOnSeries(client, seriesId, command, keepalive) {
   if (command.type === UNDO) {
+    // The undo of an edit that sent nothing has nothing to undo.
+    if (command.nothing === true) {
+      return { applied: [command.op_id] };
+    }
     await client.undoDateChange(seriesId, command.undoes, { keepalive });
     return { applied: [command.op_id] };
   }
