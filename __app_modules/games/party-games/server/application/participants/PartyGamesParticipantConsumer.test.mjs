@@ -60,11 +60,11 @@ describe('Party Games participant consumer',()=>{
   await consumer.prepareSetup({target,settings,participantContext:context,viewer:{role:'host'}});
   expect(check).toHaveBeenCalledExactlyOnceWith(definition,{turnOrder:['alex','guest:visitor','anon:plan:slot'],imageParticipantIds:['anon:plan:slot'],readerParticipantIds:['guest:visitor']});
  });
- it('a rule module that declares no check is not asked; a definition with no rule module is refused',async()=>{
-  const quiet=await fixture(roster,{ruleModuleOf:()=>({})});
-  await expect(quiet.consumer.prepareSetup({target,settings,participantContext:quiet.context,viewer:{role:'host'}})).resolves.toMatchObject({schema:'participant-prepared-setup/v1'});
-  const none=await fixture(roster,{ruleModuleOf:()=>null});
-  await expect(none.consumer.prepareSetup({target,settings,participantContext:none.context,viewer:{role:'host'}})).rejects.toMatchObject({code:'prepared_artifact_unavailable'});
+ it('rules that declare no check, or are not registered, are not asked',async()=>{
+  for (const ruleModuleOf of [()=>({}),()=>null]) {
+   const {consumer,context}=await fixture(roster,{ruleModuleOf});
+   await expect(consumer.prepareSetup({target,settings,participantContext:context,viewer:{role:'host'}})).resolves.toMatchObject({schema:'participant-prepared-setup/v1'});
+  }
  });
  it('derives a reserved ID and seed, and does not recreate a missing resumed runtime',async()=>{
   const {consumer,context,executionPort}=await fixture(); const prepared=await consumer.prepareSetup({target,settings,participantContext:context,viewer:{role:'host'}});

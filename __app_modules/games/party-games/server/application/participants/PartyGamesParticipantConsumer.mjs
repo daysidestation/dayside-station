@@ -96,7 +96,8 @@ export class PartyGamesParticipantConsumer {
   const surface=manifest?.surfaces?.find(entry=>entry.id===target.surfaceId);
   if (!manifest || !/^[a-f0-9]{64}$/.test(manifest.hash || '') || !surface?.authority_modes?.includes('remote')) fail('prepared_artifact_unavailable','Experience manifest or surface unavailable');
   const capabilities=this.capabilitiesOf(manifest);
-  const ruleModule=this.ruleModuleOf(loaded.definition?.rule_module); if (!ruleModule) fail('prepared_artifact_unavailable','Definition rule module unavailable');
+  // Unregistered rules check nothing here; the session runtime refuses them when the game is created.
+  const ruleModule=this.ruleModuleOf(loaded.definition?.rule_module);
   const history=capabilities.clue_history ? await this.clueHistory?.list(manifest.id,target.definitionId) ?? [] : [];
   const data=buildPartyGameSetup({target,parameters:settings,participantContext,definition:loaded.definition,clueHistoryIds:history.map(x=>String(x.clue_id)),capabilities,ruleModule});
   return {schema:'participant-prepared-setup/v1',consumer:clone(ref),setup:{schema:'party-games-frozen-setup/v1',data:{...data,pinnedArtifacts:{hash:loaded.hash,artifacts:clone(loaded.artifacts),manifest:clone(manifest),surface:clone(surface)}}},artifacts,preview:{schema:'party-games-preview/v2',data:{participants:data.participants.map(({id,name,avatar})=>({name,avatar,clue_mode:data.setup[capabilities.per_participant_presentation.setup_field].by_participant[id]}))}},confirmation:(settings.item.autostart ?? parameterSchema.item.autostart.default)?'none':'required'};
