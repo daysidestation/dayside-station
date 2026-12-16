@@ -1,8 +1,9 @@
 import { daysideApiResponse } from '../../../../../frontend/src/lib/api.mjs';
-import { AgendaContentId } from '../../portable/AgendaContentId.mjs';
+import { agendaApi } from '../../portable/agendaRoutes.mjs';
+import { peopleRoutes } from '../../../../../__capabilities/household-identity/portable/peopleRoutes.mjs';
+import { participantLaunchPath } from '../../../../../__capabilities/content-catalog/portable/participant-launch.mjs';
 
 const encode = (value) => encodeURIComponent(value);
-const base = '/api/v1/admin/content/agendas';
 
 export function createAgendaClient(fetcher) {
   async function request(path, { method = 'GET', body, etag, signal, keepalive = false } = {}) {
@@ -18,10 +19,9 @@ export function createAgendaClient(fetcher) {
     }
     return { document, etag: response.headers.get('ETag') };
   }
-  const seriesPath = (id) => `${base}/${encode(id)}`;
+  const seriesPath = agendaApi.series;
   // A list by plan id, addressed as its content id is: `<series>/plans/<planId>`.
-  const planPath = (id, planId) => `${base}/${AgendaContentId.forPlan(id, planId).path()}`;
-  const peoplePath = '/api/v1/admin/people';
+  const planPath = agendaApi.plan;
   const query = (values) => {
     const entries = Object.entries(values).filter(([, value]) => value !== undefined && value !== null);
     if (!entries.length) {
@@ -71,9 +71,9 @@ export function createAgendaClient(fetcher) {
   const post = (path, body, etag) => request(path, { method: 'POST', body, etag });
   return {
     ...program,
-    seriesList: ({ signal } = {}) => request(base, { signal }),
+    seriesList: ({ signal } = {}) => request(agendaApi.index(), { signal }),
     // A new series, planned as one program: { title, meeting_day }.
-    createSeries: (input) => post(base, input),
+    createSeries: (input) => post(agendaApi.index(), input),
     series: (id) => request(seriesPath(id)),
     // The series' picture (a path from the Lists image picker), or null to clear it.
     setSeriesImage: (id, image, etag) => request(`${seriesPath(id)}/image`, { method: 'PUT', body: { image }, etag }),
@@ -81,13 +81,13 @@ export function createAgendaClient(fetcher) {
     plans: (id, { signal } = {}) => request(`${seriesPath(id)}/plans`, { signal }),
     // An id that names no list is refused (rejected) before any request.
     plan: async (id, planId, { signal } = {}) => request(planPath(id, planId), { signal }),
-    people: ({ signal } = {}) => request(`${peoplePath}?includeArchived=true`, { signal }),
-    createGuest: (guest, etag) => post(`${peoplePath}/guests`, guest, etag),
+    people: ({ signal } = {}) => request(peopleRoutes.directory({ includeArchived: true }), { signal }),
+    createGuest: (guest, etag) => post(peopleRoutes.guests(), guest, etag),
     updateGuest: (id, guest, etag) => {
-      return request(`${peoplePath}/guests/${encode(id)}`, { method: 'PUT', body: guest, etag });
+      return request(peopleRoutes.guest(id), { method: 'PUT', body: guest, etag });
     },
-    archiveGuest: (id, etag) => post(`${peoplePath}/guests/${encode(id)}/archive`, {}, etag),
-    describe: (target, action) => post('/api/v1/participant-launches/describe', { target, action }),
+    archiveGuest: (id, etag) => post(peopleRoutes.guestArchive(id), {}, etag),
+    describe: (target, action) => post(participantLaunchPath('describe'), { target, action }),
   };
 }
 export const agendaClient = createAgendaClient();

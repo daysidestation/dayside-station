@@ -7,7 +7,9 @@
  * @module domains/content/ContentExpression
  */
 
-const ACTION_KEYS = new Set(['play', 'queue', 'list', 'open', 'display', 'read']);
+import { CONTENT_ACTION_KEYS } from '../../portable/content-actions.mjs';
+
+const ACTION_KEYS = new Set(CONTENT_ACTION_KEYS);
 const RESERVED_KEYS = new Set([...ACTION_KEYS, 'screen']);
 
 export class ContentExpression {

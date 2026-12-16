@@ -1,6 +1,7 @@
 import {formatMeetingLabel, occurrenceLabel} from '../../portable/labels.mjs';
 import {currentOccurrence} from '../../portable/occurrences.mjs';
 import {itemActions} from '../../portable/planEdits.mjs';
+import {agendaPages} from '../../portable/agendaRoutes.mjs';
 import {AgendaContentId, OccurrenceId} from '../domain/ids.mjs';
 
 /** True when a list item can be shown: it plays, opens or lists something. */
@@ -35,7 +36,7 @@ const nav = (id, title) => ({id, title, itemType:'container', actions:{list:{con
 
 function commonFields(seriesId) {
   return {
-    adminUrl: `/admin/content/agendas/${encodeURIComponent(seriesId)}`,
+    adminUrl: agendaPages.series(seriesId),
     resolveCapabilities: true,
     privateResponse: true,
     disableAutoCountdown: true,

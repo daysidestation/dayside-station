@@ -3,9 +3,8 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useBreadcrumbLabel } from '../../../../../frontend/src/modules/Admin/shared/breadcrumbLabels.jsx';
-import { AgendaContentId } from '../../portable/AgendaContentId.mjs';
+import { agendaPages } from '../../portable/agendaRoutes.mjs';
 
-const AGENDAS_PATH = '/admin/content/agendas';
 // Shown for the series while its title is unknown, so its id never shows.
 const PENDING_LABEL = '…';
 
@@ -20,13 +19,13 @@ export function meetingDateLabel(isoDate) {
 }
 
 function seriesPath(seriesId) {
-  return `${AGENDAS_PATH}/${encodeURIComponent(seriesId)}`;
+  return agendaPages.series(seriesId);
 }
 
 /** A plan page's path, or null for an address that names no list. */
 function planPath(seriesId, planId) {
   try {
-    return `${AGENDAS_PATH}/${AgendaContentId.forPlan(seriesId, planId).path()}`;
+    return agendaPages.plan(seriesId, planId);
   } catch {
     return null;
   }

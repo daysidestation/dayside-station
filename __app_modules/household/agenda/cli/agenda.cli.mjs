@@ -1,4 +1,6 @@
 import { pathToFileURL } from 'node:url';
+import { agendaApi } from '../portable/agendaRoutes.mjs';
+import { peopleRoutes } from '../../../../__capabilities/household-identity/portable/peopleRoutes.mjs';
 
 function installedServer(options, env) {
   const server = options['--server'] ?? env.DAYSIDE_AGENDA_SERVER;
@@ -50,16 +52,15 @@ async function runLifecycleCli(group, command, args, { fetchImpl, env, stdout })
 
   if (group === 'guests') {
     if (!options['--id']) throw Error('--id required');
-    const guest = encodeURIComponent(options['--id']);
     // The directory revision the delete must name.
-    const { etag } = await call('GET', '/api/v1/admin/people?includeArchived=true');
+    const { etag } = await call('GET', peopleRoutes.directory({ includeArchived: true }));
     if (!etag) throw Error('The server sent no directory revision');
-    const { result } = await call('DELETE', `/api/v1/admin/people/guests/${guest}`, { ifMatch: etag });
+    const { result } = await call('DELETE', peopleRoutes.guest(options['--id']), { ifMatch: etag });
     print({ guest: options['--id'], purged: true });
     return result;
   }
   if (!options['--series']) throw Error('--series required');
-  const series = `/api/v1/admin/content/agendas/${encodeURIComponent(options['--series'])}`;
+  const series = agendaApi.series(options['--series']);
   if (command === 'archive') {
     const { etag } = await call('GET', series);
     if (!etag) throw Error('The server sent no series revision');
