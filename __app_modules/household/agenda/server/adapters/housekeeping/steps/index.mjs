@@ -16,6 +16,7 @@ import removeRuntimeLaunchLedgers from './2026-12-22-remove-runtime-launch-ledge
 import reconcileLapsedLegacyHeldAgain from './2026-12-23-reconcile-lapsed-legacy-held-again.mjs';
 import heldReadsClosed from './2026-12-23-held-reads-closed.mjs';
 import plannerSeries from './2026-12-30-planner-series.mjs';
+import capabilitiesIntoGameManifests from './2026-12-15-capabilities-into-game-manifests.mjs';
 
 export const housekeepingSteps = Object.freeze([
   removeAcceptanceTestSeries,
@@ -35,4 +36,5 @@ export const housekeepingSteps = Object.freeze([
   reconcileLapsedLegacyHeldAgain,
   heldReadsClosed,
   plannerSeries,
+  capabilitiesIntoGameManifests,
 ]);

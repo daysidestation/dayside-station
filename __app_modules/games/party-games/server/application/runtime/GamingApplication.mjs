@@ -2,12 +2,15 @@ import { isParticipantCharades } from '../../../portable/participantEligibility.
 import { GamingKernelError } from "../../../../../../__capabilities/gaming/portable/kernel/index.mjs";
 import { completedResult } from "./gamingResult.mjs";
 import { authorizeGamingSessionCreation, prepareGamingSessionSetup } from "./gamingSessionSetup.mjs";
+import { createExperienceCapabilities } from "./experienceCapabilities.mjs";
 
 
 export class GamingApplication {
-  constructor({ coordinator, definitions, partyGamesCatalog = null, effects = null, manifestStore, drawingCheckpoints = null, clueHistory = null }) {
+  constructor({ coordinator, definitions, partyGamesCatalog = null, effects = null, manifestStore, drawingCheckpoints = null, clueHistory = null, logger = null, capabilitiesOf = null }) {
     if (!manifestStore) throw new Error('GamingApplication manifestStore is required');
-    Object.assign(this, { coordinator, definitions, partyGamesCatalog, effects, manifestStore, drawingCheckpoints, clueHistory });
+    Object.assign(this, { coordinator, definitions, partyGamesCatalog, effects, manifestStore, drawingCheckpoints, clueHistory, logger });
+    // What differs per experience comes from its manifest's capabilities (experienceCapabilities.mjs).
+    this.capabilitiesOf = capabilitiesOf || createExperienceCapabilities({ logger });
   }
 
   async getDefinition(definitionId) {
@@ -57,22 +60,26 @@ export class GamingApplication {
     authorizeGamingSessionCreation({ viewer, participants: request.participants, seats: request.seats });
     const launch = await this.getLaunchDescriptor(request.definitionId, { surfaceId: request.surfaceId, authorityMode: 'remote' });
     const manifest = this.manifestStore.get(launch.experience.id, launch.experience.version);
-    const { setup } = prepareGamingSessionSetup({ manifest, request, partyGamesCatalog: this.partyGamesCatalog });
-    // `history_policy` is the generic name; the old `charades_history_policy` is
-    // read too, and both are journaled, until every client sends the generic one.
-    const policies = [setup.history_policy, setup.charades_history_policy].filter(value => value != null);
+    const capabilities = this.capabilitiesOf(manifest);
+    const { setup } = prepareGamingSessionSetup({ manifest, request, partyGamesCatalog: this.partyGamesCatalog, capabilities });
+    // `history_policy` is the generic name; the manifest's legacy name is read too,
+    // and both are journaled, until every client sends the generic one.
+    const historyCapability = capabilities.history_policy;
+    const legacyPolicyField = historyCapability?.legacy_setup_field || null;
+    const historyField = capabilities.clue_history?.setup_field || null;
+    const policies = [setup.history_policy, legacyPolicyField ? setup[legacyPolicyField] : null].filter(value => value != null);
     const historyDisabled = policies.length > 0 && policies.every(value => value === 'disabled');
-    if (policies.length && (!historyDisabled || manifest.id !== 'charades')) {
+    if (policies.length && (!historyDisabled || !historyCapability)) {
       throw new GamingKernelError('invalid_session_setup', 'History policy is invalid');
     }
     if (historyDisabled) {
-      delete setup.charades_history_ids;
+      if (historyField) delete setup[historyField];
       setup.history_policy = 'disabled';
-      setup.charades_history_policy = 'disabled';
+      if (legacyPolicyField) setup[legacyPolicyField] = 'disabled';
     }
-    else if (manifest.id === 'charades' && this.clueHistory) {
+    else if (historyField && this.clueHistory) {
       const history = await this.clueHistory.list(request.definitionId);
-      setup.charades_history_ids = history.map(entry => String(entry.clue_id));
+      setup[historyField] = history.map(entry => String(entry.clue_id));
     }
     const result = await this.coordinator.create({
       ...request,
@@ -117,19 +124,30 @@ export class GamingApplication {
     const result = await this.coordinator.dispatch(sessionId, envelope, viewer);
     const finished = (result.events || []).find(entry => entry.event?.type === 'challenge.finished');
     const definitionId = result.header?.artifacts?.rules_definition?.id;
-    if (this.clueHistory && finished && result.header?.experience?.id === 'charades'
-      && result.state?.competition === false && definitionId && finished.event.clue_id) {
-      const challengeIndex = Number(finished.event.challenge_index);
-      const clueIndex = Number(finished.event.clue_index);
-      await this.clueHistory.append(definitionId, {
-        key: `${sessionId}:${challengeIndex}:${clueIndex}`,
-        clue_id: String(finished.event.clue_id),
-        session_id: sessionId,
-        challenge_index: challengeIndex,
-        clue_index: clueIndex,
-        presentation: finished.event.presentation || 'text',
-        played_at: finished.recorded_at,
-      });
+    if (this.clueHistory && finished && result.state?.competition === false && definitionId && finished.event.clue_id) {
+      // The turn is committed: recording it is best effort and never turns the answer into an error.
+      try {
+        if (this.#recordsClueHistory(result.header?.experience)) {
+          const challengeIndex = Number(finished.event.challenge_index);
+          const clueIndex = Number(finished.event.clue_index);
+          await this.clueHistory.append(definitionId, {
+            key: `${sessionId}:${challengeIndex}:${clueIndex}`,
+            clue_id: String(finished.event.clue_id),
+            session_id: sessionId,
+            challenge_index: challengeIndex,
+            clue_index: clueIndex,
+            presentation: finished.event.presentation || 'text',
+            played_at: finished.recorded_at,
+          });
+        }
+      } catch (error) {
+        this.logger?.warn?.('party-games.clue_history.record_failed', {
+          sessionId, definitionId, revision: result.header?.revision ?? null,
+          name: error?.name ?? null, code: error?.code ?? null, message: error?.message,
+          // The message line and the first frames only.
+          stack: typeof error?.stack === 'string' ? error.stack.split('\n').slice(0, 6).join('\n') : null,
+        });
+      }
     }
     this.#launchEffect('after-commit', this.effects?.afterCommit({ sessionId, result, command: envelope, viewer }), { sessionId, revision: result.header.revision });
     const normalized = completedResult(result);
@@ -173,6 +191,13 @@ export class GamingApplication {
       .map((manifest) => structuredClone(manifest));
   }
   getExperienceManifest(id) { const manifest = this.manifestStore.get(id); if (!manifest) throw new GamingKernelError('experience_not_found', `Experience ${id} was not found`); return structuredClone(manifest); }
+
+  /** Whether the session's pinned experience declares clue history (read only when a turn finished). */
+  #recordsClueHistory(experience) {
+    if (!experience?.id) return false;
+    const manifest = this.manifestStore.get(experience.id, Number.isInteger(experience.version) ? experience.version : null);
+    return Boolean(manifest && this.capabilitiesOf(manifest).clue_history);
+  }
 
   #launchEffect(stage, operation, fields) {
     if (!operation || typeof operation.catch !== 'function') return;

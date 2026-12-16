@@ -60,7 +60,8 @@ it('waits while a date file is behind its program', async () => {
 it('is registered after the held read switch it waits for', async () => {
   const { housekeepingSteps } = await import('./index.mjs');
   const ids = housekeepingSteps.map((entry) => entry.id);
-  expect(ids.at(-1)).toBe('2026-12-30-planner-series');
+  // Later steps may follow it (the list is append only); what matters is what it waits for.
+  expect(ids).toContain('2026-12-30-planner-series');
   expect(ids.indexOf('2026-12-30-planner-series')).toBeGreaterThan(ids.indexOf('2026-12-23-held-reads-closed'));
   expect(ids.indexOf('2026-12-30-planner-series')).toBeGreaterThan(ids.indexOf('2026-12-16-materializer-series'));
 });

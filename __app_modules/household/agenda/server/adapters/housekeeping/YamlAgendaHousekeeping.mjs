@@ -21,8 +21,9 @@
  *   are expired on each pass.
  * - Steps that change what the planner owns go through the program store's
  *   own writes (`ctx.programs`), so its digest and revisions stay its own; a
- *   step outside `agendas/` may touch only DEFINITION_FILE files
- *   (`ctx.householdFiles`), archived under `_archive/<step-id>/` as well.
+ *   step outside `agendas/` may touch only DEFINITION_FILE files and the
+ *   experience manifests in MANIFEST_FOLDER (`ctx.householdFiles`), archived
+ *   under `_archive/<step-id>/` as well.
  */
 import path from 'node:path';
 import yaml from 'js-yaml';
@@ -46,6 +47,30 @@ const STEP_ID = /^\d{4}-\d\d-\d\d-[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const DEFINITION_FOLDER = 'gaming/games';
 const DEFINITION_FILE = 'rules.yml';
 const DEFINITION_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9_:.-]{0,127}$/;
+// And an item type's experience manifests, which gain what they declare: exactly the
+// files the gaming manifest store loads (any name ending `.yml`/`.yaml`, either case;
+// mirrored, as the agenda may not import the store). The path stays one segment of
+// that folder: `resolve` splits on `/`, and a NUL or `..` is refused.
+const MANIFEST_FOLDER = 'gaming/manifests';
+const MANIFEST_FILE = /\.ya?ml$/i;
+const manifestName = (name) => typeof name === 'string' && MANIFEST_FILE.test(name) && !name.includes('\0') && !name.includes('\\') && name !== '..';
+
+/**
+ * `text` with `key: value` appended as the last top-level pair, so every existing
+ * byte (comments, anchors, indentation) is kept; or null when the appended text
+ * does not parse to exactly `edited`, in which case the caller writes the edited
+ * document.
+ */
+function appended(text, key, value, edited) {
+  const original = YAML.parseDocument(text, { uniqueKeys: true });
+  if (!YAML.isMap(original.contents) || original.contents.flow) return null;
+  const out = `${text}${text === '' || text.endsWith('\n') ? '' : '\n'}${YAML.stringify({ [key]: value })}`;
+  try {
+    return JSON.stringify(YAML.parse(out, { uniqueKeys: true })) === JSON.stringify(edited.toJS()) ? out : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * `text` with the whole lines of each removed block-map pair cut out, so every
@@ -667,20 +692,24 @@ export class YamlAgendaHousekeeping {
   }
 
   /**
-   * Household files outside `agendas/`, for exactly `gaming/games/<id>/DEFINITION_FILE`:
-   * list the ids, read strictly, rewrite atomically after archiving to
-   * `_archive/<step-id>/gaming/games/<id>/DEFINITION_FILE`. Any other path is refused.
+   * Household files outside `agendas/`, for exactly `gaming/games/<id>/DEFINITION_FILE`
+   * and `MANIFEST_FOLDER/<id>.yml`: list them, read strictly, rewrite atomically
+   * after archiving to `_archive/<step-id>/<the same path>`. Any other path is refused.
    */
   householdFiles({ householdId, stepId, result, archiveAt, log }) {
     const home = () => this.pathForHousehold(householdId);
     const resolve = (rel) => {
       const parts = typeof rel === 'string' ? rel.split('/') : [];
       const folder = DEFINITION_FOLDER.split('/');
-      const allowed = parts.length === folder.length + 2
+      const manifests = MANIFEST_FOLDER.split('/');
+      const definition = parts.length === folder.length + 2
         && folder.every((part, index) => parts[index] === part)
         && DEFINITION_SEGMENT.test(parts[folder.length])
         && parts[folder.length + 1] === DEFINITION_FILE;
-      if (!allowed) throw failure('path_refused', 'Housekeeping may not touch this household file', { field: 'path' });
+      const manifest = parts.length === manifests.length + 1
+        && manifests.every((part, index) => parts[index] === part)
+        && manifestName(parts[manifests.length]);
+      if (!definition && !manifest) throw failure('path_refused', 'Housekeeping may not touch this household file', { field: 'path' });
       return path.join(home(), ...parts);
     };
     const parse = (rel, text) => {
@@ -696,6 +725,11 @@ export class YamlAgendaHousekeeping {
         .filter((entry) => entry.isDirectory() && DEFINITION_SEGMENT.test(entry.name))
         .map((entry) => [DEFINITION_FOLDER, entry.name, DEFINITION_FILE].join('/'))
         .filter((rel) => getStats(resolve(rel))?.isFile())
+        .sort(),
+      /** `MANIFEST_FOLDER/<id>.yml` for every experience manifest file. */
+      manifestPaths: () => entriesOf(path.join(home(), MANIFEST_FOLDER))
+        .filter((entry) => entry.isFile() && manifestName(entry.name))
+        .map((entry) => `${MANIFEST_FOLDER}/${entry.name}`)
         .sort(),
       /** The id of the definition a path names. */
       definitionId: (rel) => { resolve(rel); return rel.split('/').at(-2); },
@@ -719,6 +753,41 @@ export class YamlAgendaHousekeeping {
         if (JSON.stringify(next) === JSON.stringify(document)) return null;
         archiveAt(full, rel, rel, { rewrite: true });
         writeFileAtomic(full, YAML.stringify(next), { preserveMode: true });
+        result.rewritten.push(rel);
+        log('rewrite', rel, Buffer.byteLength(text));
+        return { rewritten: rel };
+      },
+      /**
+       * Add top-level `key: value` to a YAML map file that does not have it,
+       * keeping every comment and the rest of its text (`YAML.parseDocument`; the
+       * pair is appended, so every existing byte stays). Archived and verified
+       * first; null (nothing written) when the file already holds exactly `value`.
+       * A key holding null counts as absent and is filled (the whole document is
+       * then written with its comments; a comment on the null line itself moves to
+       * the key, so it stays on that line). A file holding another value for `key` is
+       * refused (`key_present`), untouched, as is a malformed one.
+       */
+      addYamlKey: (rel, key, value) => {
+        const full = resolve(rel);
+        const text = readTextFromPath(full);
+        parse(rel, text);
+        const document = YAML.parseDocument(text, { uniqueKeys: true });
+        if (document.errors.length || !YAML.isMap(document.contents)) throw failure('invalid_document', 'Malformed YAML', { field: rel });
+        if (document.has(key) && document.get(key) != null) {
+          if (JSON.stringify(document.toJS()[key]) === JSON.stringify(value)) return null;
+          throw failure('key_present', 'The file already holds another value for this key', { field: rel });
+        }
+        const filled = document.contents.items.find((item) => YAML.isScalar(item.key) && item.key.value === key);
+        if (filled) {
+          // A null being filled: keep the comment written on its line, on the key.
+          const comment = YAML.isNode(filled.value) ? filled.value.comment : null;
+          filled.value = document.createNode(value);
+          if (comment) filled.key.comment = [filled.key.comment, comment].filter(Boolean).join('\n');
+        } else {
+          document.set(key, value);
+        }
+        archiveAt(full, rel, rel, { rewrite: true });
+        writeFileAtomic(full, appended(text, key, value, document) ?? document.toString(), { preserveMode: true });
         result.rewritten.push(rel);
         log('rewrite', rel, Buffer.byteLength(text));
         return { rewritten: rel };

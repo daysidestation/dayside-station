@@ -15,7 +15,7 @@ const manifest = {
   theme: { id: 'mounted-theme' }, result_schema: 'gaming-result/v1',
 };
 
-function fixture({ resumedState = {}, resumedView = null, dispatchedView = null, closedState = null, manifestOverride = {}, definitionOverride = {}, partyGamesCatalog = null, clueHistory = null } = {}) {
+function fixture({ resumedState = {}, resumedView = null, dispatchedView = null, closedState = null, manifestOverride = {}, definitionOverride = {}, partyGamesCatalog = null, clueHistory = null, logger = null } = {}) {
   const coordinator = {
     create: vi.fn(async (request) => ({ header: { session_id: 'session:1', ruleset: request.ruleset }, definition: {} })),
     resume: vi.fn(async () => resumedView || ({ state: resumedState })),
@@ -28,7 +28,7 @@ function fixture({ resumedState = {}, resumedView = null, dispatchedView = null,
   const resolvedManifest = { ...manifest, ...manifestOverride };
   const manifestStore = { get: vi.fn((id, version) => id === resolvedManifest.id && version === resolvedManifest.version ? resolvedManifest : null), list: () => [resolvedManifest] };
   const drawingCheckpoints = { get: vi.fn(async () => ({ strokes: [] })), put: vi.fn(async (_id, value) => value), delete: vi.fn(async () => true) };
-  return { application: new GamingApplication({ coordinator, definitions, manifestStore, drawingCheckpoints, partyGamesCatalog, clueHistory }), coordinator, drawingCheckpoints };
+  return { application: new GamingApplication({ coordinator, definitions, manifestStore, drawingCheckpoints, partyGamesCatalog, clueHistory, logger }), coordinator, drawingCheckpoints };
 }
 
 describe('GamingApplication mounted launch authority', () => {
@@ -56,79 +56,76 @@ describe('GamingApplication mounted launch authority', () => {
     }));
   });
 
-  it('captures Charades clue history in deterministic session setup', async () => {
+  // An invented experience with history: what it gets comes only from its declared capabilities.
+  const HISTORY = {
+    history_policy: { legacy_setup_field: 'old_history_policy' },
+    clue_history: { setup_field: 'played_ids' },
+  };
+  const historyFixture = (options = {}) => fixture({ manifestOverride: { id: 'experience-c', capabilities: HISTORY }, ...options });
+  const definitionOf = (id) => ({ definition: { ...mounted.definition, experience: { id, version: 2 } } });
+
+  it('captures clue history in deterministic session setup for an experience that declares it', async () => {
     const clueHistory = { list: vi.fn(async () => [{ clue_id: 'rabbit' }, { clue_id: 'duck' }]) };
-    const { application, coordinator } = fixture({
-      clueHistory,
-      manifestOverride: { id: 'charades' },
-      definitionOverride: { definition: { ...mounted.definition, experience: { id: 'charades', version: 2 } } },
-    });
+    const { application, coordinator } = historyFixture({ clueHistory, definitionOverride: definitionOf('experience-c') });
     await application.createSession({
-      definitionId: 'charades:fhe', participants: [], viewer: { role: 'host' }, surfaceId: 'piano',
+      definitionId: 'game-c:set', participants: [], viewer: { role: 'host' }, surfaceId: 'piano',
     });
-    expect(clueHistory.list).toHaveBeenCalledWith('charades:fhe');
+    expect(clueHistory.list).toHaveBeenCalledWith('game-c:set');
     expect(coordinator.create).toHaveBeenCalledWith(expect.objectContaining({
-      setup: expect.objectContaining({ charades_history_ids: ['rabbit', 'duck'] }),
+      setup: expect.objectContaining({ played_ids: ['rabbit', 'duck'] }),
     }));
   });
 
-  it('does not read history for an explicitly history-disabled Charades session', async () => {
+  it('does not read history for an explicitly history-disabled session', async () => {
     const clueHistory = { list: vi.fn(async () => [{ clue_id: 'rabbit' }]) };
-    const { application, coordinator } = fixture({
-      clueHistory,
-      manifestOverride: { id: 'charades' },
-      definitionOverride: { definition: { ...mounted.definition, experience: { id: 'charades', version: 2 } } },
-    });
+    const { application, coordinator } = historyFixture({ clueHistory, definitionOverride: definitionOf('experience-c') });
     await application.createSession({
-      definitionId: 'charades:fhe', participants: [], viewer: { role: 'host' }, surfaceId: 'piano',
-      setup: { charades_history_policy: 'disabled', charades_history_ids: ['spoofed'] },
+      definitionId: 'game-c:set', participants: [], viewer: { role: 'host' }, surfaceId: 'piano',
+      setup: { old_history_policy: 'disabled', played_ids: ['spoofed'] },
     });
     expect(clueHistory.list).not.toHaveBeenCalled();
-    expect(coordinator.create.mock.calls[0][0].setup).toEqual({ history_policy: 'disabled', charades_history_policy: 'disabled' });
+    expect(coordinator.create.mock.calls[0][0].setup).toEqual({ history_policy: 'disabled', old_history_policy: 'disabled' });
   });
 
   it('reads the generic history_policy and journals both names for one week', async () => {
     const clueHistory = { list: vi.fn(async () => [{ clue_id: 'rabbit' }]) };
-    const { application, coordinator } = fixture({
-      clueHistory,
-      manifestOverride: { id: 'charades' },
-      definitionOverride: { definition: { ...mounted.definition, experience: { id: 'charades', version: 2 } } },
-    });
+    const { application, coordinator } = historyFixture({ clueHistory, definitionOverride: definitionOf('experience-c') });
     await application.createSession({
-      definitionId: 'charades:fhe', participants: [], viewer: { role: 'host' }, surfaceId: 'piano',
+      definitionId: 'game-c:set', participants: [], viewer: { role: 'host' }, surfaceId: 'piano',
       setup: { history_policy: 'disabled' },
     });
     expect(clueHistory.list).not.toHaveBeenCalled();
-    expect(coordinator.create.mock.calls[0][0].setup).toEqual({ history_policy: 'disabled', charades_history_policy: 'disabled' });
+    expect(coordinator.create.mock.calls[0][0].setup).toEqual({ history_policy: 'disabled', old_history_policy: 'disabled' });
   });
 
   it('refuses two history policy names that disagree', async () => {
-    const { application } = fixture({
-      manifestOverride: { id: 'charades' },
-      definitionOverride: { definition: { ...mounted.definition, experience: { id: 'charades', version: 2 } } },
-    });
+    const { application } = historyFixture({ definitionOverride: definitionOf('experience-c') });
     await expect(application.createSession({
-      definitionId: 'charades:fhe', participants: [], viewer: { role: 'host' }, surfaceId: 'piano',
-      setup: { history_policy: 'disabled', charades_history_policy: 'recorded' },
+      definitionId: 'game-c:set', participants: [], viewer: { role: 'host' }, surfaceId: 'piano',
+      setup: { history_policy: 'disabled', old_history_policy: 'recorded' },
     })).rejects.toMatchObject({ code: 'invalid_session_setup' });
   });
 
-  it('does not query Charades history for another experience', async () => {
+  it('refuses a history policy from an experience that declares none, and reads no history for it', async () => {
     const clueHistory = { list: vi.fn(async () => [{ clue_id: 'rabbit' }]) };
     const { application, coordinator } = fixture({ clueHistory });
+    await expect(application.createSession({
+      definitionId: 'definition:one', participants: [], viewer: { role: 'host' }, surfaceId: 'piano',
+      setup: { history_policy: 'disabled' },
+    })).rejects.toMatchObject({ code: 'invalid_session_setup' });
     await application.createSession({
       definitionId: 'definition:one', participants: [], viewer: { role: 'host' }, surfaceId: 'piano',
     });
     expect(clueHistory.list).not.toHaveBeenCalled();
-    expect(coordinator.create.mock.calls[0][0].setup).not.toHaveProperty('charades_history_ids');
+    expect(coordinator.create.mock.calls[0][0].setup).toEqual({});
   });
 
-  it('records a committed casual Charades turn exactly once through an idempotent key', async () => {
+  it('records a committed casual turn exactly once through an idempotent key', async () => {
     const clueHistory = { list: vi.fn(), append: vi.fn(async (_definitionId, entry) => entry) };
     const dispatchedView = {
       header: {
-        session_id: 'session:1', revision: 3, status: 'active', experience: { id: 'charades' },
-        ruleset: { id: 'activity-party' }, artifacts: { rules_definition: { id: 'charades:fhe' } },
+        session_id: 'session:1', revision: 3, status: 'active', experience: { id: 'experience-c', version: 2 },
+        ruleset: { id: 'activity-party' }, artifacts: { rules_definition: { id: 'game-c:set' } },
       },
       state: {
         competition: false, challenge_index: 0, clue_index: 0, clue_presentation: 'image',
@@ -136,12 +133,12 @@ describe('GamingApplication mounted launch authority', () => {
       },
       events: [{ recorded_at: '2026-09-20T12:00:00.000Z', event: { type: 'challenge.finished', clue_id: 'rabbit', challenge_index: 0, clue_index: 0, presentation: 'image' } }],
     };
-    const { application } = fixture({ clueHistory, dispatchedView });
+    const { application } = historyFixture({ clueHistory, dispatchedView });
     const envelope = { command: { type: 'challenge.finish' } };
     await application.dispatch('session:1', envelope, { role: 'host' });
     await application.dispatch('session:1', envelope, { role: 'host' });
     expect(clueHistory.append).toHaveBeenCalledTimes(2);
-    expect(clueHistory.append).toHaveBeenLastCalledWith('charades:fhe', {
+    expect(clueHistory.append).toHaveBeenLastCalledWith('game-c:set', {
       key: 'session:1:0:0', clue_id: 'rabbit', session_id: 'session:1',
       challenge_index: 0, clue_index: 0, presentation: 'image',
       played_at: '2026-09-20T12:00:00.000Z',
@@ -151,35 +148,104 @@ describe('GamingApplication mounted launch authority', () => {
   it('uses committed event identity when a delayed duplicate returns later state', async () => {
     const clueHistory = { append: vi.fn(async (_definitionId, entry) => entry) };
     const dispatchedView = {
-      header: { session_id: 'session:1', revision: 8, status: 'active', experience: { id: 'charades' }, artifacts: { rules_definition: { id: 'charades:fhe' } } },
+      header: { session_id: 'session:1', revision: 8, status: 'active', experience: { id: 'experience-c', version: 2 }, artifacts: { rules_definition: { id: 'game-c:set' } } },
       state: { competition: false, challenge_index: 1, clue_index: 0, clue_presentation: 'text', challenge: { id: 'unplayed-next-clue' } },
       events: [{ recorded_at: '2026-09-20T12:00:00.000Z', event: {
         type: 'challenge.finished', clue_id: 'rabbit', challenge_index: 0, clue_index: 0, presentation: 'image',
       } }],
     };
-    const { application } = fixture({ clueHistory, dispatchedView });
+    const { application } = historyFixture({ clueHistory, dispatchedView });
     await application.dispatch('session:1', { command: { type: 'challenge.finish' } }, { role: 'host' });
-    expect(clueHistory.append).toHaveBeenCalledWith('charades:fhe', {
+    expect(clueHistory.append).toHaveBeenCalledWith('game-c:set', {
       key: 'session:1:0:0', clue_id: 'rabbit', session_id: 'session:1',
       challenge_index: 0, clue_index: 0, presentation: 'image',
       played_at: '2026-09-20T12:00:00.000Z',
     });
   });
 
-  it('does not record rewind, non-casual, or non-Charades commits', async () => {
+  it('does not record rewind, non-casual, or commits of an experience without clue history', async () => {
     const clueHistory = { append: vi.fn() };
     const dispatchedView = {
-      header: { session_id: 'session:1', revision: 2, status: 'active', experience: { id: 'charades' }, ruleset: { id: 'activity-party' }, artifacts: { rules_definition: { id: 'charades:fhe' } } },
+      header: { session_id: 'session:1', revision: 2, status: 'active', experience: { id: 'experience-c', version: 2 }, ruleset: { id: 'activity-party' }, artifacts: { rules_definition: { id: 'game-c:set' } } },
       state: { competition: false, challenge_index: 0, clue_index: 0, challenge: { id: 'rabbit' } },
       events: [{ recorded_at: '2026-09-20T12:00:00.000Z', event: { type: 'challenge.rewound' } }],
     };
-    const { application, coordinator } = fixture({ clueHistory, dispatchedView });
+    const { application, coordinator } = historyFixture({ clueHistory, dispatchedView });
     await application.dispatch('session:1', { command: { type: 'challenge.rewind' } }, { role: 'host' });
-    coordinator.dispatch.mockResolvedValueOnce({ ...dispatchedView, state: { ...dispatchedView.state, competition: true }, events: [{ recorded_at: '2026-09-20T12:01:00.000Z', event: { type: 'challenge.finished' } }] });
+    coordinator.dispatch.mockResolvedValueOnce({ ...dispatchedView, state: { ...dispatchedView.state, competition: true }, events: [{ recorded_at: '2026-09-20T12:01:00.000Z', event: { type: 'challenge.finished', clue_id: 'rabbit' } }] });
     await application.dispatch('session:1', { command: { type: 'challenge.finish' } }, { role: 'host' });
-    coordinator.dispatch.mockResolvedValueOnce({ ...dispatchedView, header: { ...dispatchedView.header, experience: { id: 'dice' } }, events: [{ recorded_at: '2026-09-20T12:02:00.000Z', event: { type: 'challenge.finished' } }] });
+    coordinator.dispatch.mockResolvedValueOnce({ ...dispatchedView, header: { ...dispatchedView.header, experience: { id: 'dice', version: 1 } }, events: [{ recorded_at: '2026-09-20T12:02:00.000Z', event: { type: 'challenge.finished', clue_id: 'rabbit' } }] });
     await application.dispatch('session:1', { command: { type: 'challenge.finish' } }, { role: 'host' });
     expect(clueHistory.append).not.toHaveBeenCalled();
+  });
+
+  it('answers a committed turn with its result even when recording the clue fails, and warns', async () => {
+    const lines = [];
+    const logger = { info: () => {}, warn: (event, data) => lines.push({ event, data }) };
+    const clueHistory = { append: vi.fn(async () => { throw Object.assign(new Error('disk full'), { code: 'ENOSPC' }); }) };
+    const dispatchedView = {
+      header: { session_id: 'session:1', revision: 4, status: 'active', experience: { id: 'experience-c', version: 2 }, artifacts: { rules_definition: { id: 'game-c:set' } } },
+      state: { competition: false },
+      events: [{ recorded_at: '2026-09-20T12:00:00.000Z', event: { type: 'challenge.finished', clue_id: 'rabbit', challenge_index: 0, clue_index: 0 } }],
+    };
+    const { application } = historyFixture({ clueHistory, dispatchedView, logger });
+    await expect(application.dispatch('session:1', { command: { type: 'challenge.finish' } }, { role: 'host' })).resolves.toMatchObject({ header: { revision: 4 } });
+    // A manifest folder the store cannot read (one malformed file) after the commit: still the committed result.
+    application.manifestStore.get = () => { throw new Error('Gaming capabilities are invalid: other.yml'); };
+    await expect(application.dispatch('session:1', { command: { type: 'challenge.finish' } }, { role: 'host' })).resolves.toMatchObject({ header: { revision: 4 } });
+    // A short stack: the message line and a few frames, not the whole trace.
+    for (const line of lines) expect(line.data.stack.split('\n').length).toBeLessThanOrEqual(6);
+    expect(lines).toEqual([
+      { event: 'party-games.clue_history.record_failed', data: { sessionId: 'session:1', definitionId: 'game-c:set', revision: 4, name: 'Error', code: 'ENOSPC', message: 'disk full', stack: expect.any(String) } },
+      { event: 'party-games.clue_history.record_failed', data: { sessionId: 'session:1', definitionId: 'game-c:set', revision: 4, name: 'Error', code: null, message: 'Gaming capabilities are invalid: other.yml', stack: expect.any(String) } },
+    ]);
+  });
+
+  describe('a manifest written before capabilities (name fallback, one week)', () => {
+    const logging = () => {
+      const lines = [];
+      return { lines, logger: { info: (event, data) => lines.push({ event, data }), warn: (event, data) => lines.push({ event, data }) } };
+    };
+
+    it('still gets the history behaviour by its name, and logs the fallback once per manifest', async () => {
+      const { lines, logger } = logging();
+      const clueHistory = { list: vi.fn(async () => [{ clue_id: 'rabbit' }]), append: vi.fn(async (_id, entry) => entry) };
+      const { application, coordinator } = fixture({
+        clueHistory, logger, manifestOverride: { id: 'charades' }, definitionOverride: definitionOf('charades'),
+        dispatchedView: {
+          header: { session_id: 'session:1', revision: 3, status: 'active', experience: { id: 'charades', version: 2 }, artifacts: { rules_definition: { id: 'charades:set' } } },
+          state: { competition: false },
+          events: [{ recorded_at: '2026-09-20T12:00:00.000Z', event: { type: 'challenge.finished', clue_id: 'rabbit', challenge_index: 0, clue_index: 0 } }],
+        },
+      });
+      await application.createSession({ definitionId: 'charades:set', participants: [], viewer: { role: 'host' }, surfaceId: 'piano' });
+      expect(coordinator.create.mock.calls[0][0].setup).toEqual({ charades_history_ids: ['rabbit'] });
+      await application.createSession({
+        definitionId: 'charades:set', participants: [], viewer: { role: 'host' }, surfaceId: 'piano', setup: { history_policy: 'disabled' },
+      });
+      expect(coordinator.create.mock.calls[1][0].setup).toEqual({ history_policy: 'disabled', charades_history_policy: 'disabled' });
+      await application.dispatch('session:1', { command: { type: 'challenge.finish' } }, { role: 'host' });
+      expect(clueHistory.append).toHaveBeenCalledWith('charades:set', expect.objectContaining({ clue_id: 'rabbit' }));
+      expect(lines).toEqual([{ event: 'party-games.capability.name_fallback', data: { experienceId: 'charades', version: 2 } }]);
+    });
+
+    it('still gets the setup versions by its name', async () => {
+      const { lines, logger } = logging();
+      const { application, coordinator } = fixture({ logger, manifestOverride: { id: 'jeopardy' }, definitionOverride: definitionOf('jeopardy') });
+      await application.createSession({ definitionId: 'jeopardy:set', participants: [], viewer: { role: 'host' }, surfaceId: 'piano' });
+      expect(coordinator.create.mock.calls[0][0].setup).toEqual({ jeopardy_flow_version: 2, jeopardy_input_version: 1 });
+      expect(lines.map((line) => line.event)).toEqual(['party-games.capability.name_fallback']);
+    });
+
+    it('a manifest that declares capabilities is never read by its name', async () => {
+      const { lines, logger } = logging();
+      const clueHistory = { list: vi.fn(async () => [{ clue_id: 'rabbit' }]) };
+      const { application, coordinator } = fixture({ clueHistory, logger, manifestOverride: { id: 'charades', capabilities: {} }, definitionOverride: definitionOf('charades') });
+      await application.createSession({ definitionId: 'charades:set', participants: [], viewer: { role: 'host' }, surfaceId: 'piano' });
+      expect(clueHistory.list).not.toHaveBeenCalled();
+      expect(coordinator.create.mock.calls[0][0].setup).toEqual({});
+      expect(lines).toEqual([]);
+    });
   });
 
   it('requires a surface for portable experiences and enforces its authority policy', async () => {
@@ -281,9 +347,11 @@ describe('GamingApplication mounted launch authority', () => {
   });
 });
 
-it('rejects malformed or incomplete journaled Charades presentation at session setup', async () => {
- const { prepareGamingSessionSetup } = await import('./gamingSessionSetup.mjs');
- expect(() => prepareGamingSessionSetup({manifest:{id:'charades',setup:{kind:'individuals-or-teams'}},request:{seats:[{id:'a'}],setup:{charades_presentation:{schema:'charades-presentation/v1',by_participant:{other:'image'}}}}})).toThrow(/presentation/i);
+it('rejects a malformed or incomplete presentation at session setup, by the manifest\'s capability', async () => {
+ const capabilities = { per_participant_presentation: { setup_field: 'picks', schema: 'picks/v1', modes: ['plain', 'spoken'] } };
+ const { application } = fixture({ manifestOverride: { id: 'experience-d', capabilities, setup: { kind: 'individuals-or-teams' } }, definitionOverride: { definition: { ...mounted.definition, experience: { id: 'experience-d', version: 2 } } } });
+ await expect(application.createSession({ definitionId: 'game-d:set', seats: [{ id: 'a' }], viewer: { role: 'host' }, surfaceId: 'piano', setup: { picks: { schema: 'picks/v1', by_participant: { other: 'spoken' } } } }))
+  .rejects.toMatchObject({ code: 'invalid_session_setup', message: expect.stringMatching(/presentation/i) });
 });
 
  it('uses frozen inputs for reserved creation and initiates the effect only once', async () => {
