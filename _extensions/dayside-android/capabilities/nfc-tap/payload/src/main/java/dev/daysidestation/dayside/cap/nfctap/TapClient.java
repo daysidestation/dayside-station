@@ -42,15 +42,23 @@ final class TapClient {
         final String status;
         final JSONObject response;
         final int httpStatus;
+        /** Home's whole answer, or null when there was none (not reached, not JSON). */
+        final JSONObject json;
 
         Outcome(String status, JSONObject response, int httpStatus) {
+            this(status, response, httpStatus, null);
+        }
+
+        Outcome(String status, JSONObject response, int httpStatus, JSONObject json) {
             this.status = status;
             this.response = response;
             this.httpStatus = httpStatus;
+            this.json = json;
         }
     }
 
     static final String PATH = "/api/v1/device/%s/nfc/taps";
+    static final String ADMIN_PATH = "/api/v1/device/%s/nfc/admin";
 
     private final Http http;
     private final Function<String, String> url;
@@ -121,7 +129,79 @@ final class TapClient {
         String status = json.optString("status", json.optBoolean("ok", false) ? "triggered" : "failed");
         JSONObject response = json.optJSONObject("response");
         log.accept("tap " + tail(uid) + " -> " + status + " (" + reply.status + ")");
-        return new Outcome(status, response != null ? response : card(json.optString("label", "Sticker"), null), reply.status);
+        return new Outcome(status, response != null ? response : card(json.optString("label", "Sticker"), null), reply.status, json);
+    }
+
+    /**
+     * An admin phone changes a tag's mapping:
+     *
+     *   POST /api/v1/device/&lt;id&gt;/nfc/admin  {requestId, op: map|remove, uid, contentId?, lockState, proof}
+     *     200 {status: mapped|removed|UNLOCK_REQUIRED|UNKNOWN_TAG|STICKER_TAG|FAILED, admin?, response}
+     *     428 CONFIRMATION_REQUIRED, challenge   signed (Prover, the subject is the change) and sent once more
+     *     401 the token or a refused proof; 403 NOT_ADMIN
+     *
+     * Retried once with the same requestId when home was not reached (home answers a repeated
+     * requestId from memory); a request that carries a proof is never sent twice.
+     */
+    Outcome admin(String op, String uid, String contentId, String requestId, String lockState, Prover prover) {
+        String path = String.format(java.util.Locale.ROOT, ADMIN_PATH, deviceId.get());
+        Http.Reply reply;
+        try {
+            reply = post(path, adminBody(op, uid, contentId, requestId, lockState, null), true);
+        } catch (IOException unreachable) {
+            log.accept("admin " + op + " " + tail(uid) + " not sent: " + unreachable.getClass().getSimpleName());
+            return new Outcome("unreachable", card("Home not reached", "Nothing was changed."), 0);
+        }
+        if (reply.status == 428) {
+            JSONObject challenge = challengeOf(reply);
+            if (challenge == null || prover == null) return refused(uid, "no_challenge", "Needs a fingerprint", 428);
+            JSONObject proof = prover.prove(requestId, challenge);
+            if (proof == null) return refused(uid, "not_confirmed", "Not confirmed", 428);
+            if (proof.has(DECLINED)) {
+                log.accept("admin " + op + " " + tail(uid) + " -> declined");
+                return new Outcome("declined", card("Needs a fingerprint", proof.optString(DECLINED)), 428);
+            }
+            try {
+                reply = post(path, adminBody(op, uid, contentId, requestId, lockState, proof), false);
+            } catch (IOException unreachable) {
+                log.accept("admin " + op + " " + tail(uid) + " proof not sent: " + unreachable.getClass().getSimpleName());
+                return new Outcome("unreachable", card("Home not reached", "Nothing was changed."), 0);
+            }
+        }
+        JSONObject json = parse(reply.body);
+        if (reply.status == 403) {
+            log.accept("admin " + op + " " + tail(uid) + " refused (403 not an admin phone)");
+            return new Outcome("NOT_ADMIN", card("This phone cannot change tags", null), 403, json);
+        }
+        if (reply.status == 401) {
+            String code = json == null ? "" : json.optString("code", "");
+            log.accept("admin " + op + " " + tail(uid) + " refused (401 " + code + ")");
+            return new Outcome("unauthorized", json != null && json.optJSONObject("response") != null
+                    ? json.optJSONObject("response") : card("Home refused this phone", null), 401, json);
+        }
+        if (!reply.ok() || json == null) {
+            log.accept("admin " + op + " " + tail(uid) + " failed (" + reply.status + ")");
+            return new Outcome("failed", card("Could not change the tag", null), reply.status);
+        }
+        String status = json.optString("status", "failed");
+        JSONObject response = json.optJSONObject("response");
+        log.accept("admin " + op + " " + tail(uid) + " -> " + status + " (" + reply.status + ")");
+        return new Outcome(status, response != null ? response : card(status, null), reply.status, json);
+    }
+
+    private String adminBody(String op, String uid, String contentId, String requestId, String lockState, JSONObject proof) {
+        try {
+            JSONObject b = new JSONObject()
+                    .put("requestId", requestId)
+                    .put("op", op)
+                    .put("uid", uid)
+                    .put("lockState", lockState)
+                    .put("proof", proof == null ? JSONObject.NULL : proof);
+            if (contentId != null) b.put("contentId", contentId);
+            return b.toString();
+        } catch (JSONException impossible) {
+            throw new IllegalStateException(impossible);
+        }
     }
 
     private Outcome refused(String uid, String status, String title, int httpStatus) {

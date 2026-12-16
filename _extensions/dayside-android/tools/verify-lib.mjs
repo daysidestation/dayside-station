@@ -393,6 +393,7 @@ export const EXPECTED_COMPONENTS = {
   // object, and the payload applies the lock setting before anything is sent; home decides
   // what the sticker does, and a sticker that needs a fingerprint needs the biometric key.
   'activity dev.daysidestation.dayside.cap.nfctap.shell.TapActivity': { exported: true, permission: null },
+  'activity dev.daysidestation.dayside.cap.nfctap.shell.AdminActivity': { exported: false, permission: null },
   // Merged in by Play services (play-services-base); not exported. Shown by Play services itself
   // when it has to ask for an update or to be enabled.
   'activity com.google.android.gms.common.api.GoogleApiActivity': { exported: false, permission: null },

@@ -22,6 +22,13 @@ import java.util.function.Supplier;
  *   {"op":"tap","uid","lockState","screen"}      -> {"ok":true,"effect":"done"|"unlock","tapId"?}
  *   {"op":"unlocked","tapId"}                    -> {"ok":true,"effect":"done"}
  *   {"op":"unlock-cancelled","tapId"}            -> {"ok":true,"effect":"done"}
+ *   {"op":"admin","action":"map"|"remove","uid","contentId"?,"lockState"}
+ *                                                -> {"ok":true,"status","admin"?,"message"}
+ *
+ * On an admin phone home answers a tap `admin` for a tag that is not a sticker, and the call
+ * returns {"effect":"admin","uid","admin":{state,uid,note?,mapping?}} for the shell to open the
+ * admin screen (nothing is shown here). That screen asks for the "admin" op above, which posts
+ * the change and signs a fingerprint's `nfc:admin` statement (the subject names the change).
  *
  * A tap is judged by the lock setting (LockPolicy); "unlock" asks the activity to dismiss
  * the lock screen and send the same tap back as unlocked. Home's answer UNLOCK_REQUIRED
@@ -46,6 +53,7 @@ final class TapFlow {
     }
 
     static final String CONTEXT = "nfc:tap";
+    static final String ADMIN_CONTEXT = "nfc:admin";
     static final long PROMPT_WAIT_MS = 130_000L;
     private static final int MAX_PENDING = 16;
 
@@ -81,6 +89,10 @@ final class TapFlow {
     String handle(String requestText) throws JSONException {
         JSONObject in = new JSONObject(requestText);
         String op = in.optString("op", "");
+        if ("admin".equals(op) && !switchedOn.getAsBoolean()) {
+            log.accept("nfc admin ignored: switched off");
+            return new JSONObject().put("ok", true).put("status", "OFF").put("message", "NFC is switched off in the app.").toString();
+        }
         if (("tap".equals(op) || "unlocked".equals(op)) && !switchedOn.getAsBoolean()) {
             take(in.optString("tapId", ""));
             log.accept("nfc tap ignored: switched off");
@@ -96,6 +108,9 @@ final class TapFlow {
                 log.accept("tap " + TapClient.tail(uid) + " unlocked, sending");
                 return send(uid, tapId, "unlocked", false);
             }
+            case "admin":
+                return admin(in.optString("action", ""), in.optString("uid", ""), in.isNull("contentId") ? null : in.optString("contentId", null),
+                        in.optString("lockState", "unknown"));
             case "unlock-cancelled": {
                 String uid = take(in.optString("tapId", ""));
                 if (uid != null) log.accept("tap " + TapClient.tail(uid) + " not sent: the lock screen stayed");
@@ -119,7 +134,7 @@ final class TapFlow {
             case UNLOCK_FIRST:
                 return askUnlock(uid, tapId);
             case BIOMETRIC_FIRST: {
-                IdentityConfirmation.Result r = confirm(id, null, "Confirm this sticker");
+                IdentityConfirmation.Result r = confirm(id, CONTEXT, null, "Confirm this sticker");
                 if (r == null || r.status != IdentityConfirmation.Status.CONFIRMED) {
                     log.accept("tap " + TapClient.tail(uid) + " not sent: fingerprint " + (r == null ? "timed out" : r.status));
                     show(TapClient.card("Not sent", "The fingerprint was not confirmed."));
@@ -133,12 +148,34 @@ final class TapFlow {
     }
 
     private String send(String uid, String tapId, String lockState, boolean mayAskUnlock) throws JSONException {
-        TapClient.Outcome out = client.send(uid, tapId, lockState, this::prove);
+        TapClient.Outcome out = client.send(uid, tapId, lockState, (id, challenge) -> prove(CONTEXT, id, "Confirm this sticker", challenge));
+        if ("admin".equals(out.status) && out.json != null && out.json.optJSONObject("admin") != null) {
+            log.accept("tap " + TapClient.tail(uid) + " -> admin " + out.json.optJSONObject("admin").optString("state"));
+            return new JSONObject().put("ok", true).put("effect", "admin").put("uid", uid)
+                    .put("admin", out.json.optJSONObject("admin")).toString();
+        }
         if ("UNLOCK_REQUIRED".equals(out.status) && mayAskUnlock && !"unlocked".equals(lockState)) {
             return askUnlock(uid, tapId);
         }
         show(out.response);
         return done();
+    }
+
+    /** One change to a tag's mapping, asked by the admin screen (which is on screen, so the phone is unlocked). */
+    private String admin(String action, String uid, String contentId, String lockState) throws JSONException {
+        if (!uid.matches("[0-9a-f]{2,32}") || !("map".equals(action) || "remove".equals(action))
+                || ("map".equals(action) && (contentId == null || contentId.isEmpty()))) {
+            return new JSONObject().put("ok", false).toString();
+        }
+        String requestId = newTapId.get();
+        String subject = action + ":" + uid + ":" + ("map".equals(action) ? contentId.trim() : "-") + ":" + requestId;
+        log.accept("admin " + action + " " + TapClient.tail(uid) + " lock=" + lockState);
+        TapClient.Outcome out = client.admin(action, uid, "map".equals(action) ? contentId.trim() : null, requestId, lockState,
+                (rid, challenge) -> prove(ADMIN_CONTEXT, subject, "Confirm this change", challenge));
+        JSONObject answer = new JSONObject().put("ok", true).put("status", out.status)
+                .put("message", out.response == null ? "" : out.response.optString("title", ""));
+        if (out.json != null && out.json.optJSONObject("admin") != null) answer.put("admin", out.json.optJSONObject("admin"));
+        return answer.toString();
     }
 
     private String askUnlock(String uid, String tapId) throws JSONException {
@@ -150,8 +187,8 @@ final class TapFlow {
         synchronized (waitingForUnlock) { return waitingForUnlock.remove(tapId); }
     }
 
-    /** TapClient.Prover: the nfc:tap statement signed with the biometric key, or null. */
-    JSONObject prove(String tapId, JSONObject challenge) {
+    /** TapClient.Prover: the statement for this context and subject signed with the biometric key, or null. */
+    JSONObject prove(String context, String subject, String reason, JSONObject challenge) {
         IdentityConfirmation id = identity.get();
         if (id == null) {
             log.accept("a sticker needs a fingerprint and this app has no biometric capability");
@@ -164,9 +201,9 @@ final class TapFlow {
             return IdentityConfirmation.SWITCHED_OFF.equals(why) ? TapClient.declined(IdentityConfirmation.SWITCHED_OFF_TEXT + ".") : null;
         }
         String at = signedAt.get();
-        String statement = ProofStatement.build(deviceId.get(), keyId, CONTEXT, tapId, ProofStatement.emptyDigest(),
+        String statement = ProofStatement.build(deviceId.get(), keyId, context, subject, ProofStatement.emptyDigest(),
                 challenge.optString("nonce"), at);
-        IdentityConfirmation.Result r = confirm(id, statement, "Confirm this sticker");
+        IdentityConfirmation.Result r = confirm(id, context, statement, reason);
         if (r != null && IdentityConfirmation.SWITCHED_OFF.equals(r.unavailableReason)) {
             return TapClient.declined(IdentityConfirmation.SWITCHED_OFF_TEXT + ".");
         }
@@ -183,11 +220,11 @@ final class TapFlow {
     }
 
     /** A STRONG confirmation, waited for here: the prompt answers on another thread. Null when it never did. */
-    private IdentityConfirmation.Result confirm(IdentityConfirmation id, String statement, String reason) {
+    private IdentityConfirmation.Result confirm(IdentityConfirmation id, String context, String statement, String reason) {
         if (id == null) return null;
         IdentityConfirmation.Request req = new IdentityConfirmation.Request();
         req.strength = IdentityConfirmation.Strength.STRONG;
-        req.context = CONTEXT;
+        req.context = context;
         req.reason = reason;
         req.statement = statement;
         AtomicReference<IdentityConfirmation.Result> out = new AtomicReference<>();

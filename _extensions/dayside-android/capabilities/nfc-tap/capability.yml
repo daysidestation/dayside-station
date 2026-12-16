@@ -10,6 +10,11 @@
 # and sent again. A sticker that is not written yet (or written for something else that no
 # other app claims) reaches the activity through the NfcA + MIFARE Ultralight tech filter,
 # which a bank card never matches; that is how a new sticker's UID reaches home.
+# On an admin phone (home lists it with nfc_admin: true) a tag that is not a sticker opens the
+# shell's AdminActivity instead of playing: map it to content, change it, remove the mapping, or
+# open its page to play. A change goes through the same port (op admin) and, where home asks, is
+# signed with the biometric key (context nfc:admin). Search is the media service's own (port
+# `media`), found at use time: without it the screen says search is not ready.
 entry: dev.daysidestation.dayside.cap.nfctap.NfcTapCapability
 exported:
   # Android's tag dispatch starts it for a sticker written for this app. It reads the tag's

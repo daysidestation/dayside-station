@@ -26,6 +26,8 @@ import org.json.JSONObject;
  * lock setting and talks to home. The payload answers with what is left to do here:
  *
  *   {"effect":"done"}                  nothing; the activity closes
+ *   {"effect":"admin","uid","admin"}   an admin phone read a tag that is not a sticker: open
+ *                                      AdminActivity with it, then close
  *   {"effect":"unlock","tapId":"..."}  ask for the lock screen to be dismissed; when it is,
  *                                      the same tap goes back as unlocked, else as cancelled
  *
@@ -107,6 +109,13 @@ public final class TapActivity extends Activity {
         if (answer != null && "unlock".equals(answer.optString("effect"))) {
             unlockThenResend(answer.optString("tapId", ""));
             return;
+        }
+        if (answer != null && "admin".equals(answer.optString("effect")) && answer.optJSONObject("admin") != null) {
+            // An admin phone: the tag is administered on its own screen (not over the lock screen:
+            // the system asks for the unlock first), and this activity has done its part.
+            startActivity(new Intent(this, AdminActivity.class)
+                    .putExtra(AdminActivity.EXTRA_UID, answer.optString("uid", ""))
+                    .putExtra(AdminActivity.EXTRA_ADMIN, answer.optJSONObject("admin").toString()));
         }
         finish();
     }

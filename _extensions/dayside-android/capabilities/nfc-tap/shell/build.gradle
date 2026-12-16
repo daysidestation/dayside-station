@@ -7,4 +7,6 @@ android {
 dependencies {
     // Starts the shell (and so the payload) on a cold tap, and waits for the payload's port.
     implementation project(':shell-kit')
+    // Real org.json for JVM tests; android.jar ships stubs that return defaults.
+    testImplementation 'org.json:json:20231013'
 }

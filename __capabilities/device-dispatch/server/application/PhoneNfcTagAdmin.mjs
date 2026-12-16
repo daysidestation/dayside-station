@@ -126,7 +126,8 @@ export class PhoneNfcTagAdmin {
     } else if (contentId != null) {
       return this.#bad('remove takes no contentId');
     }
-    const cid = op === 'map' ? `${content.key}:${content.value}` : null;
+    // The subject carries the id exactly as the phone sent it (trimmed), not as it is written to the tag.
+    const cid = op === 'map' ? contentId.trim() : null;
 
     const kept = proof ? null : this.#kept(deviceId, requestId);
     if (kept) {

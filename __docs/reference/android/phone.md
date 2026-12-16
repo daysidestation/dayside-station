@@ -6371,6 +6371,35 @@ locked (Android reads with the screen on; with it off, not at all), and whether 
 translucent activity over the lock screen shows home's card. Until checked, `allow` is
 the spec's default, not an observed fact.
 
+### Admin phone: map a book tag where you tap it
+
+A phone that home lists with `nfc_admin: true` (`devices.yml`, see
+[Admin phone](../trigger/schema.md#admin-phone-map-a-book-tag-on-the-spot)) administers a tag instead
+of playing it. A sticker still fires; any other tag opens `AdminActivity` (an installed screen, not
+exported, not over the lock screen: the system asks for the unlock first).
+
+| State | The screen shows | Actions |
+|---|---|---|
+| Not mapped (unknown, or in the inbox) | "Not mapped to anything", the tag's last four characters, its note | **Map to content** |
+| Mapped | the content's title and id | **Play**, **Change content**, **Remove mapping** |
+
+- **Map / Change** opens a bottom sheet with a search field. It asks the media service's own search
+  (port `media`, op `search`, the one the car uses) and lists only library containers of Plex
+  (`c:plex:<id>`), a book or an album. A tapped row is the mapping; there is no second confirm.
+- **Remove** asks first ("<title> will no longer play when this tag is tapped at home. The tag goes
+  back to unknown."), then removes the mapping; home puts the tag back in the inbox.
+- **Play** opens the library's page for the mapped content (`dayside://media/open?kind=book&id=…`),
+  where its split play button and where-it-plays chip are. It does not play by itself.
+- A change goes to the payload on the port `nfc` as `{"op":"admin","action":"map"|"remove","uid","contentId"?,"lockState"}`
+  and answers `{status, admin?, message}`. The payload posts `POST /api/v1/device/<id>/nfc/admin`
+  and, when home asks (`nfc_admin_require: biometric`), signs the `nfc:admin` statement whose subject
+  is `<op>:<uid>:<contentId or "-">:<requestId>` with the biometric key. The result line sits above
+  the buttons: "Mapped. A tap at home now plays it.", "Removed. The tag is unknown again.", or why
+  nothing changed ("Home not reached. Nothing was changed.").
+- With NFC switched off in the app (`feature.nfc.on`), a tap and a change are both ignored.
+- Log lines (`NFC` in `files/shell.log`): `admin map …e5f6 lock=unlocked`, then
+  `admin map …e5f6 -> mapped (200)`. No uid beyond its last four characters, no proof, no token.
+
 ## Telemetry: what is tapped, kept until it is sent
 
 Every native screen (Now playing, the phone home, the capture screens, the D-pad) is

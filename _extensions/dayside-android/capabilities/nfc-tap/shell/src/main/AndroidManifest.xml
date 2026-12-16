@@ -31,5 +31,14 @@
                 android:name="android.nfc.action.TECH_DISCOVERED"
                 android:resource="@xml/dayside_nfc_tech" />
         </activity>
+
+        <!-- Not exported: the admin screen for a tag, opened by TapActivity on an admin phone
+             (home says so). Not over the lock screen: the system asks for the unlock first. -->
+        <activity
+            android:name="dev.daysidestation.dayside.cap.nfctap.shell.AdminActivity"
+            android:exported="false"
+            android:label="NFC tag"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.Dayside.WithTitle" />
     </application>
 </manifest>
