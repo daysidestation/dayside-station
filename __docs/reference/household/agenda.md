@@ -771,10 +771,11 @@ background, so a development backend on a shared data tree writes nothing until 
 
 Housekeeping steps (`server/adapters/housekeeping/steps/`, run in order and recorded in `agendas/_housekeeping.yml`)
 may touch only two kinds of household file outside `agendas/`, through `ctx.householdFiles`: an item definition
-(`gaming/games/<id>/rules.yml`) and an experience manifest (`gaming/manifests/<id>.yml`). Every rewrite archives the
+(`gaming/games/<id>/rules.yml`) and an experience manifest (any `.yml`/`.yaml` file in `gaming/manifests/`, the
+same files the gaming manifest store loads). Every rewrite archives the
 file to `agendas/_archive/<step-id>/<same path>` and verifies the copy first, and keeps the file's comments
 (`removeYamlPaths` cuts only the removed lines; `addYamlKey` appends one top-level pair and refuses a file that holds
-another value for it). The agenda names no item type: the item type answers through `ctx.itemTypes`
+another value for it; a null value counts as absent, and a comment on its line is kept). The agenda names no item type: the item type answers through `ctx.itemTypes`
 (`legacyPresentationPaths`, `legacyExperienceCapabilities`, …), supplied by the composition root.
 
 ## Migration from weekly plans

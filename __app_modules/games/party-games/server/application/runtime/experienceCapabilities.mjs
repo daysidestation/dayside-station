@@ -12,11 +12,11 @@
  * - `setup_versions: {<setup field>: <n>}`: written into every fresh setup, so the
  *   creation journal records the flow contract the session started under.
  *
- * Manifests written before capabilities existed have none. For one week (Phase 11
- * PR A) such a manifest is read through the table below, by its id, and each use
- * is logged once per manifest as `party-games.capability.name_fallback`; the data
- * step `capabilities-into-game-manifests` writes the same table into the live
- * manifests. PR B removes the fallback. This file is the only one in the party
+ * Manifests written before capabilities existed have none (no key, or null). While
+ * the transition lasts, such a manifest is read through the table below, by its id,
+ * and each use is logged once per manifest as `party-games.capability.name_fallback`;
+ * the data step `capabilities-into-game-manifests` writes the same table into the
+ * live manifests. The fallback is removed in Phase 11 PR B. This file is the only one in the party
  * games server that names an experience for its capabilities.
  */
 const LEGACY = {

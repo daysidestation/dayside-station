@@ -182,7 +182,7 @@ describe('GamingApplication mounted launch authority', () => {
   it('answers a committed turn with its result even when recording the clue fails, and warns', async () => {
     const lines = [];
     const logger = { info: () => {}, warn: (event, data) => lines.push({ event, data }) };
-    const clueHistory = { append: vi.fn(async () => { throw new Error('disk full'); }) };
+    const clueHistory = { append: vi.fn(async () => { throw Object.assign(new Error('disk full'), { code: 'ENOSPC' }); }) };
     const dispatchedView = {
       header: { session_id: 'session:1', revision: 4, status: 'active', experience: { id: 'experience-c', version: 2 }, artifacts: { rules_definition: { id: 'game-c:set' } } },
       state: { competition: false },
@@ -193,9 +193,11 @@ describe('GamingApplication mounted launch authority', () => {
     // A manifest folder the store cannot read (one malformed file) after the commit: still the committed result.
     application.manifestStore.get = () => { throw new Error('Gaming capabilities are invalid: other.yml'); };
     await expect(application.dispatch('session:1', { command: { type: 'challenge.finish' } }, { role: 'host' })).resolves.toMatchObject({ header: { revision: 4 } });
+    // A short stack: the message line and a few frames, not the whole trace.
+    for (const line of lines) expect(line.data.stack.split('\n').length).toBeLessThanOrEqual(6);
     expect(lines).toEqual([
-      { event: 'party-games.clue_history.record_failed', data: { sessionId: 'session:1', definitionId: 'game-c:set', revision: 4, message: 'disk full' } },
-      { event: 'party-games.clue_history.record_failed', data: { sessionId: 'session:1', definitionId: 'game-c:set', revision: 4, message: 'Gaming capabilities are invalid: other.yml' } },
+      { event: 'party-games.clue_history.record_failed', data: { sessionId: 'session:1', definitionId: 'game-c:set', revision: 4, name: 'Error', code: 'ENOSPC', message: 'disk full', stack: expect.any(String) } },
+      { event: 'party-games.clue_history.record_failed', data: { sessionId: 'session:1', definitionId: 'game-c:set', revision: 4, name: 'Error', code: null, message: 'Gaming capabilities are invalid: other.yml', stack: expect.any(String) } },
     ]);
   });
 

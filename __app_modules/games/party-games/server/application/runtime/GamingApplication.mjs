@@ -141,7 +141,12 @@ export class GamingApplication {
           });
         }
       } catch (error) {
-        this.logger?.warn?.('party-games.clue_history.record_failed', { sessionId, definitionId, revision: result.header?.revision ?? null, message: error?.message });
+        this.logger?.warn?.('party-games.clue_history.record_failed', {
+          sessionId, definitionId, revision: result.header?.revision ?? null,
+          name: error?.name ?? null, code: error?.code ?? null, message: error?.message,
+          // The message line and the first frames only.
+          stack: typeof error?.stack === 'string' ? error.stack.split('\n').slice(0, 6).join('\n') : null,
+        });
       }
     }
     this.#launchEffect('after-commit', this.effects?.afterCommit({ sessionId, result, command: envelope, viewer }), { sessionId, revision: result.header.revision });

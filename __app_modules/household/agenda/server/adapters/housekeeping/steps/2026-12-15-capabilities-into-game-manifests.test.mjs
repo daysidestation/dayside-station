@@ -98,6 +98,21 @@ it('reaches a manifest spelled .yaml or in capitals, as the manifest store loads
   expect(rig.read('gaming/manifests/game-a.yaml')).toContain('capabilities:\n  history_policy:');
 });
 
+it('reaches every manifest file the store loads, whatever its name', async () => {
+  const names = ['Game A.yml', '_draft.yml', '.hidden.yaml', 'game b.v2.YAML'];
+  await seeded(Object.fromEntries(names.map((name) => [`gaming/manifests/${name}`, B_TEXT])));
+  const result = await rig.run();
+  expect(result.outcome).toBe('done');
+  expect([...result.rewritten].sort()).toEqual(names.map((name) => `gaming/manifests/${name}`).sort());
+});
+
+it('keeps a comment on the capabilities: null line when filling it', async () => {
+  const text = 'id: game-b\nversion: 2\ncapabilities: null # filled by housekeeping\nresult_schema: gaming-result/v1\n';
+  await seeded({ [MANIFEST_B]: text });
+  expect((await rig.run()).outcome).toBe('done');
+  expect(rig.read(MANIFEST_B)).toBe('id: game-b\nversion: 2\ncapabilities: # filled by housekeeping\n  setup_versions:\n    flow_version: 2\nresult_schema: gaming-result/v1\n');
+});
+
 it('fills a hand-written capabilities: null, which the store reads as absent', async () => {
   const text = '# kept\nid: game-b\nversion: 2\ncapabilities: null\n';
   await seeded({ [MANIFEST_B]: text });
@@ -130,7 +145,7 @@ it('may touch only the manifest folder\'s manifests among household files', asyn
   const probe = {
     id: '2026-12-15-probe',
     async run(ctx) {
-      for (const rel of ['gaming/manifests/../games.yml', 'gaming/manifests/sub/game-a.yml', 'gaming/manifests/Game A.yml', 'gaming/games.yml', 'gaming/manifests/game-a.json']) {
+      for (const rel of ['gaming/manifests/../games.yml', 'gaming/manifests/sub/game-a.yml', 'gaming/manifests/..', 'gaming/manifests/a\0.yml', 'gaming/games.yml', 'gaming/manifests/game-a.json']) {
         try { ctx.householdFiles.addYamlKey(rel, 'capabilities', {}); } catch (error) { refused.push(error.code); }
       }
       return { outcome: 'noop' };
@@ -139,6 +154,6 @@ it('may touch only the manifest folder\'s manifests among household files', asyn
   rig = await programStepRig(probe, { listDigest: contentDigest });
   rig.write('gaming/games.yml', 'id: x\n');
   await rig.run();
-  expect(refused).toEqual(Array(5).fill('path_refused'));
+  expect(refused).toEqual(Array(6).fill('path_refused'));
   expect(rig.read('gaming/games.yml')).toBe('id: x\n');
 });

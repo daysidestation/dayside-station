@@ -47,10 +47,13 @@ const STEP_ID = /^\d{4}-\d\d-\d\d-[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const DEFINITION_FOLDER = 'gaming/games';
 const DEFINITION_FILE = 'rules.yml';
 const DEFINITION_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9_:.-]{0,127}$/;
-// And an item type's experience manifests, which gain what they declare: any `.yml`
-// or `.yaml` file there, in either case, as the manifest store loads them.
+// And an item type's experience manifests, which gain what they declare: exactly the
+// files the gaming manifest store loads (any name ending `.yml`/`.yaml`, either case;
+// mirrored, as the agenda may not import the store). The path stays one segment of
+// that folder: `resolve` splits on `/`, and a NUL or `..` is refused.
 const MANIFEST_FOLDER = 'gaming/manifests';
-const MANIFEST_FILE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\.ya?ml$/i;
+const MANIFEST_FILE = /\.ya?ml$/i;
+const manifestName = (name) => typeof name === 'string' && MANIFEST_FILE.test(name) && !name.includes('\0') && !name.includes('\\') && name !== '..';
 
 /**
  * `text` with `key: value` appended as the last top-level pair, so every existing
@@ -705,7 +708,7 @@ export class YamlAgendaHousekeeping {
         && parts[folder.length + 1] === DEFINITION_FILE;
       const manifest = parts.length === manifests.length + 1
         && manifests.every((part, index) => parts[index] === part)
-        && MANIFEST_FILE.test(parts[manifests.length]);
+        && manifestName(parts[manifests.length]);
       if (!definition && !manifest) throw failure('path_refused', 'Housekeeping may not touch this household file', { field: 'path' });
       return path.join(home(), ...parts);
     };
@@ -725,7 +728,7 @@ export class YamlAgendaHousekeeping {
         .sort(),
       /** `MANIFEST_FOLDER/<id>.yml` for every experience manifest file. */
       manifestPaths: () => entriesOf(path.join(home(), MANIFEST_FOLDER))
-        .filter((entry) => entry.isFile() && MANIFEST_FILE.test(entry.name))
+        .filter((entry) => entry.isFile() && manifestName(entry.name))
         .map((entry) => `${MANIFEST_FOLDER}/${entry.name}`)
         .sort(),
       /** The id of the definition a path names. */
@@ -760,7 +763,8 @@ export class YamlAgendaHousekeeping {
        * pair is appended, so every existing byte stays). Archived and verified
        * first; null (nothing written) when the file already holds exactly `value`.
        * A key holding null counts as absent and is filled (the whole document is
-       * then written with its comments). A file holding another value for `key` is
+       * then written with its comments; a comment on the null line itself moves to
+       * the key, so it stays on that line). A file holding another value for `key` is
        * refused (`key_present`), untouched, as is a malformed one.
        */
       addYamlKey: (rel, key, value) => {
@@ -773,7 +777,15 @@ export class YamlAgendaHousekeeping {
           if (JSON.stringify(document.toJS()[key]) === JSON.stringify(value)) return null;
           throw failure('key_present', 'The file already holds another value for this key', { field: rel });
         }
-        document.set(key, value);
+        const filled = document.contents.items.find((item) => YAML.isScalar(item.key) && item.key.value === key);
+        if (filled) {
+          // A null being filled: keep the comment written on its line, on the key.
+          const comment = YAML.isNode(filled.value) ? filled.value.comment : null;
+          filled.value = document.createNode(value);
+          if (comment) filled.key.comment = [filled.key.comment, comment].filter(Boolean).join('\n');
+        } else {
+          document.set(key, value);
+        }
         archiveAt(full, rel, rel, { rewrite: true });
         writeFileAtomic(full, appended(text, key, value, document) ?? document.toString(), { preserveMode: true });
         result.rewritten.push(rel);
