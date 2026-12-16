@@ -3,7 +3,7 @@ import step from './2026-12-15-roster-refs-to-participant-refs.mjs';
 import {
   programStepRig, programFixture, listFixture, settingsRow, participantOf, fakeItemTypes, SERIES, DATE, HELD_DATE,
 } from '../programStepRig.mjs';
-import { contentDigest } from '../../../application/OccurrenceWriter.mjs';
+import { contentDigest } from '../../../application/OccurrenceLists.mjs';
 import { writtenListFile } from '../../../testing/writtenListIds.mjs';
 
 // Positional seat ids as the weekly-plan migration wrote them (built here, not quoted, for the id guard).

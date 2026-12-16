@@ -17,6 +17,14 @@ import reconcileLapsedLegacyHeldAgain from './2026-12-23-reconcile-lapsed-legacy
 import heldReadsClosed from './2026-12-23-held-reads-closed.mjs';
 import plannerSeries from './2026-12-30-planner-series.mjs';
 import capabilitiesIntoGameManifests from './2026-12-15-capabilities-into-game-manifests.mjs';
+import seriesOptions from './2026-12-31-series-options.mjs';
+import seriesOnlySince from './2026-12-31-series-only-since.mjs';
+import removeWrittenLists from './2026-12-31-remove-written-lists.mjs';
+import removeProgramFiles from './2026-12-31-remove-program-files.mjs';
+import removeLegacyBackups from './2026-12-31-remove-legacy-backups.mjs';
+import removeLegacyPurged from './2026-12-31-remove-legacy-purged.mjs';
+import removeLegacySeriesFiles from './2026-12-31-remove-legacy-series-files.mjs';
+import removeLegacySeriesFolder from './2026-12-31-remove-legacy-series-folder.mjs';
 
 export const housekeepingSteps = Object.freeze([
   removeAcceptanceTestSeries,
@@ -37,4 +45,13 @@ export const housekeepingSteps = Object.freeze([
   heldReadsClosed,
   plannerSeries,
   capabilitiesIntoGameManifests,
+  // Phase 10, PR 2: the legacy files go, archived first, once a meeting has closed on this build.
+  seriesOptions,
+  seriesOnlySince,
+  removeWrittenLists,
+  removeProgramFiles,
+  removeLegacyBackups,
+  removeLegacyPurged,
+  removeLegacySeriesFiles,
+  removeLegacySeriesFolder,
 ]);

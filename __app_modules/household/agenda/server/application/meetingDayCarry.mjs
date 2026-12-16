@@ -175,6 +175,15 @@ export function meetingDayCarry({ series, occurrences, clock = () => new Date() 
     // The old dates are cleared while they are still meetings, then the day changes, then the new dates are
     // written: no new date collides with an old one still holding it, and the undo (last first) restores the
     // day before it puts anything back on an old date.
+    // A date of the new day holding only the skip an earlier carry left (the day changed and is changed back),
+    // and that nothing is carried onto, is a meeting again.
+    const carriedOnto = new Set(written.map((entry) => entry.aggregate));
+    for (const occurrence of open) {
+      const date = occurrence.id.date;
+      if (occurrence.origin === 'extra' || occurrence.id.sequence || date < since || weekdayOf(date) !== WEEKDAYS.indexOf(command.rule.day)) continue;
+      if (carriedOnto.has(`${seriesId}/${date}`) || !emptySkip(occurrence.toPlain())) continue;
+      written.push({ aggregate: `${seriesId}/${date}`, type: 'unskip' });
+    }
     return [...commands.slice(0, index), ...cleared, command, ...written, ...itemDates, ...commands.slice(index + 1)];
   };
 }

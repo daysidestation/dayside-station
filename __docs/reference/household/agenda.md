@@ -1,146 +1,118 @@
 # Household Agenda
 
-Agenda plans a recurring household meeting. A series planned as one **program** has one authored document; each
-meeting date is a column, and the server writes the list a screen plays for each date. Every new series is a
-program series. Weekly plans (the older model) are retired: a series still on them is read and played, but not
-edited; see the end.
+Agenda plans a recurring household meeting. A series is one file that says what every meeting carries and when it
+meets; a meeting date has a file of its own only when something about that date differs, or once it has closed.
+The list a screen plays for a date is computed from these files on every read and never written.
 
 Code: [`__app_modules/household/agenda/`](../../../__app_modules/household/agenda/README.md). The shared resolver and
 command functions live in `portable/` and run unchanged in the server and the browser.
 
 The example used below is invented: a series titled "Book Club" that meets on Thursdays.
 
-## Files of a program series
+## Files of a series
 
-Under the household's `agendas/series/<series id>/`:
+Under the household's `agendas/`:
 
 | File | Contents |
 |---|---|
-| `series.yml` | `agenda-series/v2`: identity, title, `status`, the calendar and, optionally, `image` (the series picture). |
-| `program.yml` | `agenda-program/v1`: people, sections, rows, per-date cells and unusual dates. The only authored file. |
-| `program.digest` | The digest of the `program.yml` bytes the server last wrote. |
-| `history.yml` | `held`: each held meeting date, its list file and a map from row id to that file's item uid. `aliases`: retired weekly-plan ids mapped to meeting dates. |
-| `plans/occ-<date>.yml` | `agenda-plan/v2`: the list written for one meeting date. |
-| `plans/<plan id>.yml` | Weekly plans kept from before the move, read as held history and never rewritten. |
-| `plans/_skipped/`, `plans/_broken/`, `plans/_rescheduled/` | Lists set aside: a skipped meeting's list once its date passed; a passed list broken by hand; an open list whose meeting moved to another day. |
-| `journal/<yyyy-mm>.ndjson` | One line per applied command. |
-| `_backups/<name>/` | Byte copies of the series taken by the migration and by rollback, each with `receipt.yml`. |
+| `<series>.yml` | `agenda-series/v3`: the series (below). The only authored file of a series. |
+| `<series>/<yyyymmdd>[-<n>].yml` | `agenda-occurrence/v1`: one meeting date's own facts, and its close (see "Closed occurrences"). `-<n>` is a further meeting on that date. A date with no file reads as planned. |
+| `<series>/journal/<yyyy-mm>.ndjson` | One line per command of an applied op, with its inverse (see "Commands and undo"). |
+| `config.yml` | The household's agenda settings: `enabled`, `program_jobs`, `launch_runtime_dir`, `launch_retention_min_hours`. |
+| `_housekeeping.yml` | The housekeeping steps recorded completed (see "Background job"). |
+| `_archive/<step id>/` | What a housekeeping step replaced or deleted, kept 30 days. |
+| `_purged/<series>-<stamp>/` | Purged series (see "Purging"). |
 
-The series calendar is `{frequency: weekly, timezone, meeting_day, rollover, since}`. `meeting_day` is a weekday name
-and `rollover` is an `HH:MM` time; a new series and the migration set it to `03:00`. `since` is set only when the meeting day was
-changed (see "Changing the meeting day"): the first meeting on the current day. Nothing in the code names a weekday
-as a constant.
+A series id is never `series`, `runtime`, `migrations` or `config`.
 
-`image` is a media path (`/media/img/lists/<file>`, as the Lists image picker uploads it) or a web address. It is
-shown on the series card, in the planner header, as the picture of every list of the series (`thumbnail` and
-`image` of `/api/v1/list/agenda:<series>…`), and on a menu row that points at `agenda:<series>` and has no picture
-of its own (the menu tile asks the agenda source's `getThumbnailUrl`).
+## The series
+
+```yaml
+schema: agenda-series/v3
+version: 7                         # +1 per save; a save naming an older version is refused
+id: book-club
+title: Book Club
+status: active                     # or archived
+image: /media/img/lists/book-club.jpg
+recurrence:
+  timezone: America/Los_Angeles
+  rolloverTime: '03:00'
+  rules: [{frequency: weekly, day: thursday}]   # a later rule carries `since`
+sections:
+  - {id: main, title: '', items: [opening-song, host, chapter, quiz]}
+items:
+  - {id: opening-song, title: Opening Song, action: Play, rule: {kind: pick, when_empty: hold}, availability: {span: {from: '2026-11-05'}}}
+  - {id: host, title: Host, action: Open, rule: {kind: rotate, over: people, value: 'app:host-card/{person.id}'}, availability: {span: {from: '2026-11-05'}}}
+  - {id: chapter, title: Chapter, rule: {kind: next, within: 'media:audiobook/7'}, availability: {span: {from: '2026-11-05'}}}
+  - {id: quiz, title: Quiz, target: 'app:quiz', action: Open, rule: {kind: repeat}, availability: {span: {from: '2026-11-05'}, off: ['2026-12-24']}}
+standing: ['user:reader-a', 'user:reader-b']
+options: {resume: true}            # list-wide play options every list carries
+```
+
+- **Recurrence.** Weekly rules, each in force from its `since`. Rules are append-only: a new rule needs `since`
+  after today, and a rule in force is never changed. `rolloverTime` is when a meeting rolls over the morning after;
+  a new series gets `03:00`. Nothing in the code names a weekday as a constant.
+- **Items.** An item keeps its id for its whole life (a retitle keeps it; a rename leaves the old id in
+  `itemAliases`); the lists use it as the item uid on every date. An item holds `title`, optional `label`, what it
+  plays (`target`), `action`, optional `itemType` with its default parameters (`defaults`), its `rule`, its
+  `availability`, its `audience`, and `options` (how it plays: picture, player flags; scalars only).
+- **Availability** (`portable/presence.mjs` in the planner's terms): an item is **on** on its `on` dates and inside
+  its `span` (`from`, optional `until`); **off** (listed, unchecked) inside the span on its `off` dates and from
+  `offFrom` on; **absent** otherwise. With neither a span nor `on` dates it is on every date; `{on: []}` is on no
+  date.
+- **People.** `standing` are the people always here. A date's file records who is away and who was added for that
+  date only. Names and portraits are not stored; they are read from the people directory on every read. The people
+  present on a date are that date's list `participants`, so an activity set to "Everyone" (Charades, for one) is
+  played by exactly them; one with chosen players is played by those of them who are present.
+- **`options`** are the list-wide play options (`resume`, `seconds`, `fixed_order`, ...), scalars only.
+- **`image`** is a media path (`/media/img/lists/<file>`, as the Lists image picker uploads it) or a web address.
+  It is shown on the series card, in the planner header, as the picture of every list of the series (`thumbnail` and
+  `image` of `/api/v1/list/agenda:<series>…`), and on a menu row that points at `agenda:<series>` and has no picture
+  of its own.
+
+A date's file holds only what that date changes: per item, a `selection` (a value chosen for the date: `once`
+plays it without moving the rule along, `carry` makes the rule continue from it), `hidden`, `audience`,
+`parameters` or `placement`; whole items of that date only (one-off items); presence (`away`, `added`); `skipped`,
+a move to another day (held on), `note`, `title` and `displayStart` (a start time, display only).
+
+### The planner's view
+
+The planner table and the lists read the series as a **program** (`server/application/SeriesProgramView.mjs` over
+`domain/services/seriesToProgram.mjs`, `agenda-program/v1` in memory): each item is a row (its row id the item's
+first id), each date's selection is a cell, presence becomes people with `on` and `away` dates, and skips, moves and
+notes become the date's facts. Facts before the first open date come from the closed date files. The program is
+computed on every read and never written. What the program shape cannot hold is logged once
+(`agenda.planner.not_projected`); a projection the program contract refuses is repaired (a refused row is left
+out) and logged `agenda.planner.projection_invalid`. An op after which the projection would need a new repair is
+refused 409 `projection_invalid` with nothing written.
 
 ## Creating a series
 
 Content → Agendas → "New Agenda" asks for a title and a meeting day (the day it is created, until another is
-picked) and sends `POST /api/v1/admin/content/agendas`. The server writes, under the series write lane, an empty
-program (one section, `main`, no rows, nobody in it), an empty `history.yml` and the v2 `series.yml` last, in the
-household's timezone. The series id is made from the title (`Game Night` → `game-night`, then `game-night-2`, …)
-unless one is given. The browser then opens the new series' planner. Logged as `agenda.series.created`.
+picked) and sends `POST /api/v1/admin/content/agendas`. The server writes the series file: one section `main`, no
+items, the given people as `standing`, a weekly rule on the meeting day in the household's timezone. The series id
+is made from the title (`Game Night` → `game-night`, then `game-night-2`, …) unless one is given. The browser then
+opens the new series' planner. Logged as `agenda.series.created`.
 
-## The program
-
-```yaml
-schema: agenda-program/v1
-household_id: default
-series_id: book-club
-revision: 12                       # +1 per applied batch of commands
-people:
-  - {id: p-1, person: {kind: user, id: reader-a}}
-  - {id: p-2, person: {kind: user, id: reader-b}, away: ['2026-12-24']}   # away one date
-  - {id: g-1, person: {kind: guest, id: visitor-c}, on: ['2026-12-17']}   # here for one date
-sections:
-  - uid: main
-    rows: [opening-song, host, chapter, quiz]
-rows:
-  opening-song:
-    title: Opening Song
-    item: {action: Play}
-    rule: {kind: pick, when_empty: hold}
-    span: {from: '2026-11-05', until: null}
-    cells:
-      '2026-12-10': {input: 'media:song/101'}
-  host:
-    title: Host
-    item: {action: Open}
-    rule: {kind: rotate, over: people, value: 'app:host-card/{person.id}'}
-    span: {from: '2026-11-05', until: null}
-  chapter:
-    title: Chapter
-    rule: {kind: next, within: 'media:audiobook/7'}
-    span: {from: '2026-11-05', until: null}
-    cells:
-      '2026-12-17': {input: 'media:holiday-story/3', once: true}
-  quiz:
-    title: Quiz
-    item: {input: 'app:quiz', action: Open}
-    rule: {kind: repeat}
-    span: {from: '2026-11-05', until: null}
-    off: ['2026-12-24']
-occurrences:
-  '2026-12-31': {skipped: true}
-  '2027-01-07': {held_on: '2027-01-08'}
-applied_ops: {…}                   # op ids applied in the last 90 days: {at, revision}
-meeting_day: {day: thursday, since: '2026-11-05'}   # only after a change of meeting day
-```
-
-### Rows and per-date cells
-
-A row keeps its id for its whole life; the written lists use the row id as the item uid, so a row has the same
-uid on every date. Each row holds the list-item fields shared by every date (`item`), its `title` and optional
-`label`, its rule, and optional `setup` (the shared `agenda-activity-setup/v1` document, keyed by people ids).
-
-A row's state on a date (`portable/presence.mjs`):
-
-- **on** when the date is in the row's `on` list, or inside `span` (`from` to `until`, `until: null` meaning still
-  running) and not switched off;
-- **off** (listed, unchecked) when inside `span` and the date is in `off`, or on or after `off_from`;
-- **absent** (not in that date's list at all) otherwise.
-
-A **cell** (`rows.<id>.cells.<date>`) holds list-item fields for that date only. It normally sets `input`; it may set
-any other list-item field. Two flags change how the rule reads it: `once: true` plays the value on its date without
-moving the row's rule along, and `carry: true` on a "same every week" row makes the value the row's value from that
-date on. The written item is the row's `item`, overlaid by the rule's value, overlaid by the cell.
-
-`occurrences` holds only what is unusual about a date: `skipped`, `held_on` (the meeting moved to another day) and
-`note`. A date with nothing unusual has no entry and is still a column.
-
-### People
-
-People with no `on` list are the standing people. A standing person is present on every date except those in their
-`away` list. A person with an `on` list (a guest) is present on those dates only, and has no `away` list. Names and
-portraits are not stored; they are read from the people directory each time a list is written.
-
-The people present on a date are that date's list `participants`, so an activity set to "Everyone" (Charades, for
-one) is played by exactly them; one with chosen players is played by those of them who are present.
-
-### How a row fills itself
+## How a row fills itself
 
 The planner's "Over time" section in a row's parameters modal offers four choices. They are the whole vocabulary;
 no rule depends on a row's title or content.
 
 | Owner words | `rule.kind` | A date nobody chose shows |
 |---|---|---|
-| Same every week | `repeat` | The row's own `item.input`, or the latest `carry` cell before the date. |
-| Take turns | `rotate` | The entry after the one the row played last. "Everyone in turn" is `over: people` with a `value` template in which `{person.id}` is each standing person's id, in program order; "These, in turn" is an explicit `values` list. Someone away is passed over (below). |
-| In order from… | `next` | The item after the row's last played one in the ordered source `within`. |
-| Choose each week | `pick` | Nothing chosen. `when_empty: hold` ("Use last week's") repeats the last value; `when_empty: off` ("Leave it off") lists the row unchecked. |
+| Same every week | `repeat` | The item's own value, or the latest `carry` selection before the date. |
+| Take turns | `rotate` | The entry after the one the item played last. "Everyone in turn" is `over: people` with a `value` template in which `{person.id}` is each standing person's id, in order; "These, in turn" is an explicit `values` list. Someone away is passed over (below). |
+| In order from… | `next` | The item after the last played one in the ordered source `within`. |
+| Choose each week | `pick` | Nothing chosen. `when_empty: hold` ("Use last week's") repeats the last value; `when_empty: off` ("Leave it off") lists the item unchecked. |
 
-Resolution (`portable/resolveTable.mjs`) walks forward from the last held meeting, starting from what each row
-played there. "Last played" means the last date the row was on: a skipped date, or a date where the row was
-unchecked, does not move a rotation or a sequence along. A chosen cell on a "Take turns" row re-anchors the turn
-order at the chosen entry. In the planner, a pick on an "In order from…" row is saved with `once`, so the order
-carries on as before on later dates. A `once` value stays a one-off after its date is held: the held state gives
-each row where its rule stands (the closed date file's frozen `cursor`, or with the old held history the value
-before a `once` cell), so the next date shows the same turn it showed while the `once` date was still open. The
-held values the dual-write check compares, and the "same as last time" mark, stay what each row played. The
-planner's instant preview follows the same rule from the held dates it shows; the server's answer replaces it.
+Resolution (`portable/resolveTable.mjs`) walks forward from the last held meeting, starting from where each rule
+stood there (the closed date file's frozen cursor). "Last played" means the last date the item was on: a skipped
+date, or a date where the item was unchecked, does not move a rotation or a sequence along. A chosen value on a
+"Take turns" row re-anchors the turn order at the chosen entry. In the planner, a pick on an "In order from…" row
+is saved with `once`, so the order carries on as before on later dates. The "same as last time" mark compares what
+each item played. The planner's instant preview follows the same rule from the held dates it shows; the server's
+answer replaces it.
 
 **Someone away on "Everyone in turn".** The turn goes to the next person present in order, and the person away
 misses it; there is no make-up turn. So with A, B, C in turn, A played last and B away the next week, the weeks go
@@ -166,9 +138,9 @@ Cell flags never block anything. The planner shows each as a small mark:
 ## Meeting dates and "tonight"
 
 `currentOccurrence` (`portable/occurrences.mjs`) gives the meeting screens offer now: the earliest meeting date
-that is not skipped and whose effective date (`held_on`, else the meeting date) is on or after today, where "today"
-is still yesterday until the series' `rollover` time. A meeting therefore stays current until 03:00 the next
-morning, and between meetings the coming one is current and startable all week.
+that is not skipped and whose effective date (the day it is held on, else the meeting date) is on or after today,
+where "today" is still yesterday until the series' rollover time. A meeting therefore stays current until 03:00 the
+next morning, and between meetings the coming one is current and startable all week.
 
 Dates read "Thu Dec 10" (`portable/labels.mjs`). The current meeting reads "Tonight" when its effective date is
 today, including the hours after midnight before rollover. A screen's menu title is `<series title> · Tonight` or
@@ -179,32 +151,31 @@ today, including the hours after midnight before rollover. A screen's menu title
 A date column's ⋮ menu offers "Who's here…", "No Book Club this week", "Hold on another day…" and "Changes this
 week".
 
-- **Skip** (`skip-occurrence`) sets `skipped`. The column narrows to a strip with Restore. Rows do not advance
-  through it, and screens move to the next meeting with the notice "No Book Club on Thu Dec 31. Next: Thu Jan 7."
-  A skipped date is never held: its list stays open, so restoring it before its date brings it back, and once
-  the date has passed the list is moved to `plans/_skipped/`.
-- **Hold on another day** (`move-occurrence`) sets `held_on`. The calendar offers only days after the previous
-  meeting and before the next one. Only the day the meeting is current changes; the column keeps its meeting date.
+- **Skip** (`skip`, undone by `unskip`). The column narrows to a strip with Restore. Rules do not advance through
+  it, and screens move to the next meeting with the notice "No Book Club on Thu Dec 31. Next: Thu Jan 7." A skipped
+  date closes `skipped`; restoring it before then brings it back.
+- **Hold on another day** (`move`). The calendar offers only days after the previous meeting and before the next
+  one. Only the day the meeting is current changes; the column keeps its meeting date.
 
 ### Who's here
 
-"Who's here…" (`browser/admin/WhosHereModal.jsx`) lists the people present on the date with portrait and name:
+"Who's here…" (`browser/admin/WhosHereModal.jsx`) lists the people present on the date with portrait and name. Each
+change is a `setPresence` for one person on one date:
 
-- a standing person has "Away this week" (`set-away`); while away they show dimmed with "Back this week";
-- a person here for that date only has "Not coming" (`remove-person`);
+- a standing person has "Away this week"; while away they show dimmed with "Back this week";
+- a person here for that date only has "Not coming";
 - "Add someone…" searches the people directory (users and active guests not already listed) and adds the one
-  picked for that date (`add-person`). When no one has the typed name, the last option is "Add "<name>" as a
-  guest": it creates the named guest in the people directory (`POST /api/v1/admin/people/guests`), then adds them
-  for the date. The new guest's id is made once: after any failed create the directory is read again and a guest
-  with that id is used if the create landed; a create refused because the directory moved on is retried once with
-  the same id. If it still fails, the typed name stays in the field with "Couldn't add <name>. Try again."
+  picked for that date. When no one has the typed name, the last option is "Add "<name>" as a guest": it creates
+  the named guest in the people directory (`POST /api/v1/admin/people/guests`), then adds them for the date. The new
+  guest's id is made once: after any failed create the directory is read again and a guest with that id is used if
+  the create landed; a create refused because the directory moved on is retried once with the same id. If it still
+  fails, the typed name stays in the field with "Couldn't add <name>. Try again."
 - No new guest is offered for a name (case-insensitive) anyone in the directory or on the list already has. A name
   that only an archived guest has reads "<name> is an archived guest"; someone on the list reads "<name> is
   already here".
 
 Each person's button is labelled with their name ("Away this week: <name>"). The Undo toast and the changes list
 name the person: "<name> away tonight", "<name> back tonight", "Added <name> tonight", "Took <name> off tonight".
-The journal's `target.person` carries who it was.
 
 A date whose people differ from usual (a guest added, someone away) shows up to two small portraits in its heading,
 anyone away dimmed; the tooltip and label give the full count ("1 guest, 1 away") and it opens "Who's here…". The
@@ -213,374 +184,162 @@ date label truncates before it pushes the ⋮ aside.
 ### Changing the meeting day
 
 The planner's series ⋮ (top right) offers "Meeting day…": a day select showing the current day and a one-line
-preview of where the next meeting lands ("Dec 14 becomes Sun, Dec 13"). Save sends `PUT …/:seriesId/calendar`.
-Only `meeting_day` changes (and `since` is set); the frequency, timezone and rollover stay.
+preview of where the next meeting lands ("Dec 14 becomes Sun, Dec 13"). The preview's rule
+(`portable/meetingDay.mjs`): the new current meeting is the first date on the new day on or after today (today
+being yesterday until rollover) and after the last held meeting, and every date from the current meeting on moves
+by the same number of days, at most six. Moving a Thursday series to Sunday while today is Tuesday Dec 8 makes Thu
+Dec 10 Sun Dec 13 and Thu Dec 17 Sun Dec 20; moving it to Wednesday makes Thu Dec 10 Wed Dec 9.
 
-The rule (`portable/meetingDay.mjs`, shared by the preview and the server): the new current meeting is the first
-date on the new day on or after today (today being yesterday until rollover) and after the last held meeting, and
-every date from the current meeting on (counting a skipped current meeting) moves by the same number of days. A
-shift of more than six days is refused. Moving a
-Thursday series to Sunday while today is Tuesday Dec 8 makes Thu Dec 10 Sun Dec 13 and Thu Dec 17 Sun Dec 20;
-moving it to Wednesday makes Thu Dec 10 Wed Dec 9. The next meeting is therefore always the nearest upcoming date
-on the new day, and no moved date falls in the past.
+Save sends one op with `changeRecurrence {rule: {frequency, day}, since}`, `since` being the first new-day date the
+modal previews. A new rule is added from `since`; the time zone and rollover stay. The meetings that move, from the
+first old-day meeting after the open floor (today, or the day after the last closed meeting), move in the same op,
+so one undo puts everything back: each moving old-day date is cleared of its facts and skipped, then each one's
+skip, move, title, note, start, presence, item changes and own items are written to its new date, and each item's
+dates (span, `on`/`off`, `offFrom`) move as a row's do. Within a day change and its undo only, a stored date put
+back to its default is removed, so the undo leaves no planned date files behind.
 
-What moves in `program.yml`: cell keys, a row's `on` and `off` dates, a person's `on` and `away` dates and `occurrences` keys
-(skips, notes, moved meetings). Range bounds move so a range holds the same meetings: `span.from` and `off_from`
-from the current meeting on move with their meeting, and an end (`span.until`) that falls before the first new
-meeting stays before it. A moved meeting's `held_on` stays when it is still within a week of the new date, is
-dropped when it is the new date, and otherwise moves with the meeting. Anything dated before the current meeting,
-held lists and `history.yml` do not change.
+Refused (409) with:
 
-Under the series write lane: passed meetings are held first (on the old day), the open lists of the old dates from
-the current meeting on are moved to `plans/_rescheduled/`, the program is saved with `revision` + 1 and
-`meeting_day: {day, since}` (the day it now meets on, in the same write as the moved dates), one journal line of
-type `meeting-day` is appended, then `series.yml` is written (through the series repository's `mutateSeries`, which
-checks `If-Match` and, for this write, refuses any change but `meeting_day` and `since`). The current and next lists
-on the new day are written straight after.
+- `date_conflict`: a new date already has another meeting stored on it, a bonus included (a date holding only a
+  skip, what an earlier change left, is free, so a day changed and changed back returns its facts);
+- `meeting_day_not_yet`: an old-day meeting still to come before the moving ones (a `since` later than the first
+  new-day date), named; once the day has changed, also an `unskip` of an old-day date before `since`, or an undo
+  whose inverses would unskip one without restoring the recurrence, or an `unskip` in the same batch as a
+  `changeRecurrence`;
+- `meeting_tonight`: tonight's meeting on the old day, open and not skipped, is never carried away;
+- `recurrence_since_not_future`: `since` is not after today;
+- `restore_recurrence_is_undo`: a posted `restoreRecurrence`; a meeting day is put back only by undoing its change.
 
-A program whose `meeting_day` differs from `series.yml` (the series write failed after the program was saved) is
-read with the program's day everywhere, and the next write under the lane (a table read, a command batch, the
-background job) finishes `series.yml` and logs `agenda.series.meeting_day_finished`. Retrying the change finishes
-it too; the dates are never moved twice, and that answer has `shift: null` and `dates: {}` (nothing moved in it).
-The program's day wins: a hand edit of `meeting_day` or `since` in `series.yml` that disagrees with the program's
-`meeting_day` is overridden by it on the next write under the lane. Change the day through the route instead.
+`meeting_day_not_yet`, `meeting_tonight` and `date_conflict` are shown in the modal. Past columns before `since`
+show the meetings held (or skipped) then. The current meeting is never a date before `since`, and the new day's
+dates between the last held meeting and `since` neither play nor move a rotation or a sequence along. Since the
+program view knows one meeting day, `rule_not_projected` is logged once per rule between the first and the last in
+force on an open date.
 
-Past columns before `since` show the meetings held (or skipped) then, not the new day's dates. The current meeting
-is never a date before `since`, and open dates are never resolved before it, so the new day's dates between the last held meeting and `since` neither play nor move a
-rotation or a sequence along, and backfill never fills them.
-
-Commands name dates on the meeting day only: once the calendar is known, a command (who's-here `set-away`,
-`remove-person` and `add-person` included), an undo's restore paths, a restored checkbox or a restored presence
-record naming an open date on another weekday is refused per command with `not_a_meeting_date` ("The
-meeting day changed, so that date is no longer a meeting."), and the planner reads the table again. The planner's
-modal waits for the tab's queued changes to save before it offers Save.
-
-Refused with 409 `meeting_tonight` while the current meeting is "Tonight" (its date, or after midnight before
-rollover); with 409 `meeting_not_held` while a passed meeting is still waiting to be filled in (its content source
-is down); with 409 `meeting_day_too_far` for a shift over six days; with 422 `same_meeting_day` for the day the
-series already meets on; with 409 `revision_conflict` for a stale series ETag; with 409 `series_archived` for an
-archived series; with 409 `date_conflict` when two dated entries would land on one date. The change logs
-`agenda.series.meeting_day_changed` with `from`, `to`, `since`, `shift`, `dates` (old date to new date) and
-`resumed` (a retry that only finished the series write).
-
-## Held history and backfill
-
-A meeting is **held** once its date is before the current meeting. Its list is written one last time with
-`status: held`, recorded in `history.yml`, and never rewritten. Commands for a held date are refused with
-`held_occurrence`. Lists from weekly plans kept at migration are held history too, read through the
-`history.yml` row map.
-
-Holding runs under the series write lane only when a batch of commands is applied and on each pass of the
-background job (including a pass a screen asks for). Reading the table or a screen's menu never holds, writes or
-waits on the lane: the table shows a passed meeting the job has not held yet as held (`pendingHold: true`), with
-the rows the job will hold for it (its written list, or the rows it will be backfilled with when it has none), and
-resolves the open dates after it as they will be once it is held. A meeting-day change whose program was saved but whose `series.yml` was not is read with the program's
-day and finished only by the job or the next command. Passed meetings are held strictly in date order, starting
-from the first meeting this planner wrote:
-
-- A passed meeting that has an open list is held as written.
-- A passed meeting with no list (nobody opened the planner, nothing wrote it) is **backfilled**: resolved from the
-  program as it is now, from what was held before it, then written and held. It logs
-  `agenda.occurrence.backfilled`.
-- While an "In order from…" source cannot be read, a backfill waits, and nothing after that meeting is held, for
-  up to 7 days past the meeting's rollover. After that the meeting is held with the failing rows playing nothing,
-  and `agenda.occurrence.held_without_source` is logged.
-- A crash between writing a held list and recording it is repaired on the next pass, in either order.
+A date command must name a meeting: a date the series does not meet on (and no bonus meeting) is refused `not_a_meeting`.
 
 ## Closed occurrences (date files)
 
-Alongside the held history, each meeting now closes once in its own date file,
-`agendas/<series>/YYYYMMDD.yml` (schema `agenda-occurrence/v1`, with a `version`; a second meeting on one date
-adds `-<n>`). A date with no file reads as planned. Reads are strict: a malformed file fails with
-`invalid_document` naming the file and is never rewritten. Saves name the version they read and are refused as
-`stale_version` if the file changed since; they are atomic, and a closed file is never removed.
+A meeting date closes once, in its date file (schema `agenda-occurrence/v1`, with a `version`). Reads are strict: a
+malformed file fails with `invalid_document` naming the file and is never rewritten. Saves name the version they
+read and are refused as `stale_version` if the file changed since; they are atomic, and a closed file is never
+removed.
 
 - **Launched.** A ready launch marks its date launched (`launchedAt`, the first launch only), reported by the launch
-  context (`ItemLaunched`) without making the launch wait. A launch on a closed date is refused (`agenda_not_launchable`, 409).
-- **Closing.** A date closes at the series rollover on the local day after it is held (its "hold on" day when moved).
-  The background job closes every due date after each keep pass, and wakes itself at the next closing time.
-  Nothing closes until the backfill step and the reconcile run again before the held read switch (below) are
-  recorded done (`agenda.occurrence.close_held_back` until then). Catch-up starts after the last closed date (with
-  none, at the series start); the old held history sets no floor, so a date it holds that nothing launched closes
-  lapsed. A launched date still closes wherever it falls.
-  A launched date closes **held**, a skipped one **skipped**, and one never launched **lapsed** (it moves no
-  rotation). While a launch is still under way the close waits, for up to 3 hours. A held close records what was
-  shown (items with their display, the people) and, per item, the value played and the rotation cursor (a value for
-  that date only leaves the cursor where it was); `heldLate` marks a close more than an hour after its time.
-  Until written lists are retired, a held close waits until the old list is held, so both record the same thing.
+  context (`ItemLaunched`) without making the launch wait. A launch on a closed date is refused
+  (`agenda_not_launchable`, 409).
+- **Closing.** A date closes at the series rollover on the local day after it (its "hold on" day when moved),
+  strictly in date order. The background job closes every due date on each pass and wakes itself at the next
+  closing time. A launched date closes **held**, a skipped one **skipped**, and one never launched **lapsed** (it
+  moves no rotation). While a launch is still under way the close waits, for up to 3 hours. A held close records
+  what was shown (items with their display, the people) and, per item, the value played and the rotation cursor (a
+  value for that date only leaves the cursor where it was); `heldLate` marks a close more than an hour after its
+  time. While an "In order from…" source cannot be read, a held close waits (`agenda.occurrence.close_waiting`), and
+  nothing after it closes, for up to a week past the date's rollover; after that it closes with the failing rows
+  playing nothing (`agenda.occurrence.held_without_source`). Closing also waits until the housekeeping steps
+  `2026-12-15-backfill-closed-occurrences` and `2026-12-23-reconcile-lapsed-legacy-held-again` are recorded done
+  (`agenda.occurrence.close_held_back`).
 - **Closed is final.** Every change to a closed date is refused (`occurrence_closed`), except a lapsed date
   corrected to held.
-- **Dual write.** The held history is still written (until it is retired). Each planner read compares its held
-  values, and which dates are held, between the held history and the closed dates, whichever way reads go, and logs
-  `agenda.held.diff` on a difference (once per difference): `heldOnlyInLegacy` lists a date the old history holds
-  that the date files do not (lapsed or not written; a date still closing is not counted), `heldOnlyInClosed` the
-  reverse. With no difference it logs `agenda.held.same` with the household `day`: at the first comparison, and
-  again once per series and day, so a quiet day is told apart from a check that is not running. Since the held
-  history holds every passed meeting, a date that closes lapsed (nothing launched) is listed in `heldOnlyInLegacy`
-  until the history is retired: that is expected. Any other difference is not.
-- **Held reads (`held_reads`).** `agendas/config.yml` `held_reads: closed` reads held values, held columns and
-  rotation cursors, for the planner table, the held values and the list writer, from the closed dates; anything
-  else (the default, `legacy`) reads the held history. It is read from the file as it is now, so a change takes
-  effect without a restart. Under `closed`:
-  - a held column shows what its date file froze: each item's title, label and image, and the value it played,
-    with the row's action as the program has it now. Playback options are not frozen. An item that played nothing
-    shows no value; the file does not keep whether it was off, so it reads on for a row that plays nothing by
-    design (a `repeat` row with no input) and off otherwise, or where the program has the row off that date;
-  - a lapsed date is a held column with nothing in it, and moves no rotation: the open dates continue from the
-    last held date;
-  - after a close pass closes a date, the open lists are written again (`agenda.held.lists_rewritten`), since the
-    keep pass wrote them before the date closed; a rewrite that fails (`agenda.held.lists_rewrite_failed`) is
-    tried again on every pass until one succeeds;
-  - an unreadable date file is left out and logged once (`agenda.held.closed_unreadable`).
-
-  The housekeeping step `2026-12-23-held-reads-closed` sets it, once the reconcile run again is recorded
-  completed; until then it is `pending` (`agenda.housekeeping.pending` with `waitsFor`) and reads stay as they are.
-  The admin action
-  `POST /api/v1/admin/content/agendas/settings/held-reads` with `{"held_reads": "legacy"}` (a parent or a sysadmin) is
-  the rollback, and `closed` its return: the setting is archived and logged (`agenda.settings.set`), then every
-  active series' lists are written again.
-- **Reserved names.** A series id is never `series`, `runtime` or `migrations`, the agendas folder's own folders.
-- **Backfill.** The housekeeping step `2026-12-15-backfill-closed-occurrences` wrote one closed, held file
-  (`backfilled: true`) per date the held history holds. It only writes; a second run writes nothing.
-- **Reconcile.** The housekeeping step `2026-12-21-reconcile-lapsed-legacy-held`, and the same code again as
-  `2026-12-23-reconcile-lapsed-legacy-held-again` just before the held read switch, writes held (`reconciled:
-  true`) each date the held history holds whose date file lapsed or is missing, archiving a lapsed file first.
+- **Held state** (`server/application/heldState.mjs`): held values, held columns and rotation cursors come from the
+  closed date files only. A held column shows what its date file froze: each item's title, label and image, and the
+  value it played, with the item's action as the series has it now. Playback options are not frozen. A lapsed date
+  is a held column with nothing in it. An unreadable date file is left out and logged once
+  (`agenda.held.closed_unreadable`).
+- **A passed date not closed yet** is shown by the planner table as a held column (`pendingHold: true`) with the
+  rows it will close with, and the open dates after it resolve as they will once it closes.
 
 ## Series commands and bonus meetings
 
-With `agendas/config.yml` `materializer: series` the open dates are read from the series files, and two routes
-change them directly (`server/api/seriesCommands.mjs`); under `legacy` both fall through to the program routes.
-Each op is written ahead to the series journal (`agendas/<series>/journal/<yyyy-mm>.ndjson`) with its inverse, and
-its undo is the op `<opId>:undo`. After every op the open lists are written again, so the TV shows it at once.
+Every planner edit is a series command (`server/api/seriesCommands.mjs`), applied straight to the series files. An
+op is `POST /:seriesId/commands` with `{op_id, commands: [{aggregate, type, ...}], said?}`; each command names its
+aggregate, `series` or a date (`<series>/<date>[-<n>]`):
 
-- **A date's own change.** `POST /:seriesId/commands` with `{op_id, commands: [{aggregate, type, ...}]}`, each
-  command naming `<series>/<date>`. On a meeting date only what that date alone has is accepted: `addItem`,
-  `removeItem`, `hide`, `place`, `setTitle`, `setDisplayStart`. Commands without an `aggregate` are the planner's
-  and go to the program.
-- **What the program still plans.** While the program plans the series (`planner: program`: before the Phase 10
-  switch, and after its rollback), the program owns a meeting date's skip, move, note, presence and selections,
-  the series' items and sections, and the meeting day; the sync rewrites them into the series files after every
-  program write. Such a command at this route answers 409 `planned_in_program` (the planner changes it, as a
-  program command); a closed date answers 409 `occurrence_closed`. (Phase 9's translator, which applied a single
-  such command to the program, is gone: the planner never sent one.) After a rollback, the undo of an op made
-  while the series was planned answers 409 `planner_program` ("change it back by hand"): the next sync would put
-  it back. A date's own change (a hidden item, a placement, a one-off item, a title, a start time) still undoes.
+- **The series' structure:** `addItem`, `removeItem`, `changeItem`, `renameItem`, `moveItem`, `setDefaults`,
+  `addSection`, `removeSection`, `renameSection`, `addStanding`, `removeStanding`, and the meeting day
+  (`changeRecurrence`, undone by its journaled `restoreRecurrence`).
+- **A meeting date's facts:** `skip`, `unskip`, `move`, `setNote`, `setPresence`, `changeItem`, and what that date
+  alone has: `addItem`, `removeItem`, `hide`, `place`, `setTitle`, `setDisplayStart`.
+
+A closed date answers 409 `occurrence_closed`.
+
 - **A bonus meeting.** `POST /:seriesId/occurrences` with `{op_id, date, basis}` adds a meeting on `date` (today or
   later, else `bonus_into_past`), on any day. On a day that already has a meeting it is a further meeting that
   day, `<series>/<date>-<n>`. `basis` is `template` (the default: a copy of the series' items, so it walks the
   rotations on, and the dates after it read on from it) or `empty` (only what is added to it). It answers 201 with
-  `results[0].occurrenceId` (200 for a replayed op). It needs the series files and the closed held reads: under
-  `materializer: legacy` it answers 409 `materializer_legacy`, under `held_reads: legacy` 409 `held_reads_legacy`.
-  All of a bonus meeting is its own, so on an open one every occurrence command but `setPresence` is accepted:
-  its items, title, start time, note, and `skip` (cancel) and `unskip` (bring back, refused if another meeting
-  took the day). The undo of adding one cancels it. The program never touches a bonus: the sync from the program
-  and the closing job's planner facts leave it alone. Its people are the program's people on that date.
-- **Its list.** A bonus that has not rolled over, is not cancelled and meets no later than the next meeting has
-  its own written list, `plans/occ-<date>[-<n>].yml` (its `plan_id` names the sequence).
-- **On the TV.** A bonus is the series' current meeting while it meets before the program's current one and has
-  not rolled over: its list is served and its rows launch against it. A further meeting on the day of the meeting
-  shown is a link at the end of that meeting's list ("Also tonight: <title>", or "another meeting"), and its own
-  list launches too (by its id, also when the planner moves that meeting onto the bonus's day). A cancelled bonus never launches.
-- **Closing.** A bonus closes as any date does, at the rollover after its day: held if something launched (frozen
-  from its own written list), skipped if cancelled, lapsed otherwise. A held bonus counts in the held state in the
-  order meetings met (a same-day bonus after its day's meeting), and its held column shows in the planner between
-  the meeting dates. A closed bonus never closes the meeting dates around it: a meeting date moved past it stays
-  open, with its column, its edits and its list. The dual-write check leaves bonuses out: the held history never has them.
+  `results[0].occurrenceId` (200 for a replayed op). All of a bonus meeting is its own, so on an open one every
+  occurrence command but `setPresence` is accepted: its items, title, start time, note, and `skip` (cancel) and
+  `unskip` (bring back, refused if another meeting took the day). The undo of adding one cancels it. Its people are
+  the series' people on that date.
+- **Its list.** A bonus that has not rolled over, is not cancelled and meets no later than the next meeting has its
+  own list, plan id `occ-<date>[-<n>]`.
+- **On the TV.** A bonus is the series' current meeting while it meets before the regular current one and has not
+  rolled over: its list is served and its rows launch against it. A further meeting on the day of the meeting shown
+  is a link at the end of that meeting's list ("Also tonight: <title>", or "another meeting"), and its own list
+  launches too. A cancelled bonus never launches.
+- **Closing.** A bonus closes as any date does, at the rollover after its day: held if something launched, skipped
+  if cancelled, lapsed otherwise. A held bonus counts in the held state in the order meetings met (a same-day bonus
+  after its day's meeting), and its held column shows in the planner between the meeting dates. A closed bonus never
+  closes the meeting dates around it.
 - **Changes this week.** A date's changes include those of every meeting that day, the bonus's included.
 
-### The planner on the series (`planner: series`)
+## Commands and undo
 
-`agendas/config.yml` `planner: series` makes the series files the planner's source (Phase 10). Until it is set
-(`planner` is `program` by default) everything above holds.
+### The planner's edits
 
-- **The program is read, never written.** Every reader of the program (the planner table, the list writer, the
-  hold, the closing schedule, the guest reference check) reads it as the series files say it
-  (`server/application/SeriesProgramView.mjs` over `domain/services/seriesToProgram.mjs`): the program as last
-  written, with each row, section, person, cell and date fact the series and the open date files now say written
-  over it. What the series says the old program says too is kept byte for byte, so the switch changes nothing a
-  screen or the planner shows. Facts of dates before the last held meeting are the old program's. A change of an
-  item's default parameters is written into its row's settings by the item type (the item-type catalog's
-  `legacySettings`, the participant consumer's `settingsOf`, people keys back to the program's entry ids); a type
-  that cannot say them keeps the row's old settings and `agenda.planner.not_projected`
-  (`defaults_not_projected`) is logged once. A date the series does not meet on
-  is not the date files' business: whatever the old program says of it is kept, and a date file there (a date the
-  meeting day moved off) is not read. Empty cells are kept; a person's dates keep their order when they are the same
-  dates; the standing people follow the series' order. An item on no date (`{on: []}`) is a row with `on: []`;
-  an item on every date (no span and no `on` list, as a raw `addItem` with no availability makes it) is a row
-  with a span from the first open date (else the earliest date a base row starts on; with neither it is reported
-  `availability_not_projected` and an op that leads to it is refused), so the table and the TV say the same of it.
-  A rollback writes that span into the program, and the program's sync then makes the item the same span in the
-  series (no longer bare `{}`), which it stays after a second cutover: nothing the table or the lists show changes,
-  since no date read is before the span starts.
-  A type change with no defaults to say sends them cleared (`defaults: null`, empty for the new type), and the row's
-  settings are empty.
-  A row that gains an item type (a duplicated participant row, Players turned on, a type changed) is a whole
-  setup: the item's action, the catalog's current version of the type (`consumerOf`), and empty settings before
-  its defaults; a type the catalog does not know keeps the row's setup as it was when read (`setup_not_projected`). No
-  reader is handed a program the store would not write, and no read is refused for it: a row the program contract
-  refuses reads as the base program's row (or is left out when the base has none), anything else refused reads as
-  the base program, logged `agenda.planner.projection_invalid` with what was repaired, so the rollback always goes
-  through. An op after which the program would need a repair, or could not project a setup or defaults
-  (`setup_not_projected`, `defaults_not_projected`), that it did not before (compared row by row and item by item,
-  so a series already being repaired still refuses a second row breaking) is refused 409 `projection_invalid`
-  with nothing written (ApplyCommands' `beforeCommit`). The rollback's `agenda.planner.program_rebuilt` names the
-  rows it wrote from the base (`repaired`). The series files no longer follow
-  the program (no sync).
-- **The planner sends every edit or refuses it where it is made.** An edit of what the series cannot hold (settings
-  no item type's parameter editor reads, an option that is not one value) is refused `not_on_series` and named
-  in the header; an edit that changes nothing sends nothing, and its undo sends nothing. Unticking the only date
-  of a one-date row keeps the row, with no dates (`on: []`), to be ticked again; the program's sync keeps such a
-  row as a series item too (only a row with neither a span nor an `on` list is never listed), so it survives a
-  rollback and a second cutover.
-- **Every series command is applied straight to the series files**, a batch of several in one op included: a
-  meeting date's facts (`skip`, `unskip`, `move`, `setNote`, `setPresence`, `changeItem`, and a date's own
-  changes), the series' structure (`addItem`, `removeItem`, `changeItem`, `renameItem`, `moveItem`, `setDefaults`,
-  `addSection`, `removeSection`, `renameSection`, `addStanding`, `removeStanding`) and the meeting day
-  (`changeRecurrence {rule: {frequency, day}, since}`, undone by its journaled `restoreRecurrence`). Nothing is translated for
-  the program.
-- **The meeting day** is a `changeRecurrence {rule: {frequency, day}, since}`, `since` being the first new-day date
-  as the portable `meetingDayChange` computes it (its `first`). The meetings that move are the legacy ones: from
-  the first old-day meeting after the open floor (today, or the day after the last closed meeting), each by the
-  same shift. They move in the same op, so one undo puts everything back: each moving old-day date is first
-  cleared of its facts and skipped (one before `since` is still the old rule's meeting; one after it would still
-  be shown as a stored date on a superseded day), then the day changes, then each one's skip, move, title, note,
-  start, presence, item changes and own items are written to its new date; each item's dates (span, one-date
-  `on`/`off`, `off_from`) move as a row's do. A new date with another meeting stored on it, a bonus included,
-  answers 409 `date_conflict`; one holding only a skip (what an earlier change left) is free, so a day changed and
-  changed back returns its facts. An old-day meeting still to come before the moving ones (a `since` later than
-  `first`) answers 409 `meeting_day_not_yet`, naming it; tonight's meeting on the old day, open and not skipped
-  (launched or not), is never carried away: 409 `meeting_tonight`; `since` must be after today
-  (`recurrence_since_not_future`). Once the day has changed, an `unskip` of an old-day date before `since`, or an
-  undo whose inverses would unskip one without restoring the recurrence, answers 409 `meeting_day_not_yet` (the
-  undo of the day change itself goes through; only the undo route grants that). A posted `restoreRecurrence` answers
-  409 `restore_recurrence_is_undo`: a meeting day is put back only by undoing its change. An `unskip` posted in the
-  same batch as a `changeRecurrence` answers 409 `meeting_day_not_yet`. `rule_not_projected` is logged once per
-  meeting-day rule between the first and the last that is in force on an open date (the program shape says only
-  the first rule's day and the last from its `since`). A retried op replays without being
-  checked or carried again. Within a day change and its undo only, a stored date put back to its default is
-  removed, so the undo leaves no planned date files behind (versions still advance); every other save, and
-  everything under `planner: program`, writes it as before. After the change the open lists of dates no longer meetings are set
-  aside in `plans/_rescheduled/`.
-- **The planner's screen** (`browser/admin/AgendaTable.jsx`) reads the table's `planner: 'series'` and sends
-  series commands. The table then carries no program revision and no series ETag (`GET …/table`; it carries
-  `itemIds`, row id → series item slug). Each edit is still made as a program command on the table's program,
-  so the optimistic view, the words and the undo toast are as under the program; what it changed is worked out
-  when it is made (`portable/seriesCommandsFor.mjs`: before → after, against the program as shown with the edits
-  queued before it) and sent as one op of series commands under the edit's own op id, with the planner's words
-  for it (`said`: display only, never parsed back or used to undo). A row's settings are sent as its item's
-  default parameters (`changeItem {defaults}`, from the item type's parameter editor). Its undo is the series'
-  undo of that op. The meeting day sends `changeRecurrence {rule: {frequency, day}, since}` with `since` the first
-  new-day date the modal previews; `meeting_day_not_yet`, `meeting_tonight` and `date_conflict` are shown in the
-  modal, and the change is undone only through the undo route. The series
-  picture reads the series' ETag for its `If-Match`.
-- **Changes this week** lists the series journal: each planner op as one entry in its `said` words, with who made
-  it (`actor`, the viewer's participant id, and `device`, the `X-Dayside-Client` header, both journaled with the
-  op). An edit made before the switch (a program journal entry) is listed with `undoable: false` and the planner
-  shows "Can no longer be undone".
-- **Refused.** The planner's program bodies (`POST …/commands` without `aggregate`), the undo of a program op (an
-  edit made before the switch: "can no longer be undone: change it back by hand") and `PUT /:seriesId/calendar`
-  answer 409 `planner_series`.
-- **The switch and its rollback.** `POST /api/v1/admin/content/agendas/settings/planner` with `{"planner":
-  "series"|"program"}` (a parent or a sysadmin). (The 409 `planner_ui_not_ready` guard on the way to `series`
-  is open since the planner's screen sends series commands, Phase 10 PR 1b.) To `series`:
-  only under `materializer: series` and `held_reads:
-  closed` (else 409 `materializer_legacy` / `held_reads_legacy`), after a last sync of every active series from
-  its program (a failure leaves the setting as it was, 409 `sync_failed`). To `program`: each series folder is
-  backed up (`_backups/pre-rollback-<date>/`) and the program the series files say is written as the program, one
-  revision on (`agenda.planner.program_rebuilt`); the sync then runs again after every program write. Both ways,
-  before anything else is written, each active series' file and date folder are archived and verified under
-  `agendas/_archive/planner-<stamp>/` (`agenda.planner.series_archived`); an archive that fails leaves the setting as
-  it was. An item with no dates at all (`on: []`) is written to the program as such, but the program's sync does
-  not list a row with no dates, so after a rollback that item leaves the series files (it is in the archive).
-  Both write the setting (archived, `agenda.settings.set`) and rewrite every list at once.
-- **The cutover step** `2026-12-30-planner-series` sets `planner: series` once the series reads are on and every
-  program series' files say what its program says (it waits, `pending`, while one is behind; a step still
-  pending an hour after it first was is warned of once, `agenda.housekeeping.still_pending` with its reason). Registered last;
-  it archives `config.yml` first (`_archive/2026-12-30-planner-series/`) and a second run writes nothing. It ran
-  when `agendas/_housekeeping.yml` records it and `config.yml` says `planner: series`.
-
-## Written lists
-
-The writer (`server/application/OccurrenceWriter.mjs`) keeps `plans/occ-<date>.yml` for the current meeting and
-the next unskipped one, and `plans/occ-<date>-<n>.yml` (or `occ-<date>.yml` on a day with no meeting) for each
-open bonus meeting up to the next one (see "Series commands and bonus meetings"). A file is `agenda-plan/v2`:
-
-- `meeting_on`, `status` (`open` or `held`), `written_from: {program_revision, digest}`;
-- `participants`: the people present on the date, with display names and avatars from the people directory;
-- `list`: the program's sections with one item per row present on the date; an unchecked row is written with
-  `active: false`;
-- `activity_settings`: each on row's `setup` when the item still performs the setup's action, with explicit
-  participant ids limited to the people present.
-
-A file is rewritten only when its content digest changes, and its own `revision` moves only then, so planning
-other dates never changes tonight's list revision or the launch references that pin it. A held file is never
-rewritten. A list whose content no longer matches its recorded digest (edited by hand) logs
-`agenda.plan.external_write` and is rewritten from the program; a list that no longer parses is treated as missing.
-A `program.yml` that is not the file the server last wrote logs the same event, and the next command batch
-continues from the file as found.
-
-When an "In order from…" source cannot be read, its row keeps the item already written for that date; with none
-written, the row is written with nothing to play rather than a guess.
-
-## Commands, the outbox and undo
-
-The planner never sends the whole program. Each edit is a small command (`portable/programCommands.mjs`):
+The planner (`browser/admin/AgendaTable.jsx`) reads the table (`GET …/table`, `planner: 'series'`, with `itemIds`,
+row id → series item id) and makes each edit as a command on the table's program (`portable/programCommands.mjs`),
+so the optimistic view, the words and the undo toast follow it:
 
 | Command | Effect |
 |---|---|
 | `set-cell`, `clear-cell` | Set or remove a row's value on one date. `set-cell` carries `prev`, the value the editor showed. |
 | `set-cell-on` | The cell checkbox: the row on or off for one date. |
-| `set-row-on` | The row checkbox: off from the given date on (`off_from`), or back on. |
-| `add-row` | A new row from a date on (`span`), or for that date only (`once` gives an `on` list). |
+| `set-row-on` | The row checkbox: off from the given date on, or back on. |
+| `add-row` | A new row from a date on, or for that date only. |
 | `delete-row` | Ends the row the day before the date; a row that never appeared before that date is removed. |
 | `update-row` | A row's own `title`, `label`, `item`, `rule` or `setup`. |
 | `move-row`, `swap-cells` | Reorder a row; swap two rows' values on one date. |
-| `add-person` | A guest for one date (`{date, person, id}`, `id` a new unused program id). Rejected with `person_archived` for a guest the people directory has archived, and `person_unknown` for one it does not have. An archived guest already in `people` can't get a new date either. |
-| `remove-person` | Takes one date from a person here for dates only (`{date, person}`); with no date left they leave `people`, and their id leaves every row setup that chose them as a player. Refused for a standing person. |
-| `set-away` | A standing person away on one date, or back (`{date, person, away}`). Refused for a one-date person. Bringing an archived guest back is refused like `add-person`. |
-
-The three person commands record one person on one date (`presence: [{person, id, date, list, member}]`, `list`
-being `on` or `away`), so undoing one never reverts another person's change, or the same person's on another date.
-Undoing an `add-person` that brought someone new removes them; redoing it brings them back with the same id. When
-such an undo meets a later change to that person on that date, it still applies and the planner says "<name> was
-changed again since" (not the "another device" notice, which is for content values).
+| `add-person`, `remove-person`, `set-away` | Who's here on one date. |
 | `skip-occurrence`, `move-occurrence`, `set-note` | Unusual dates. |
-| `restore` | Undo's write-back; accepted only through the undo route. |
 
-The planner's "This week only" row action is a set of these: the row off on open dates before the chosen one, on
-for it, and ended after it.
+What an edit changed is worked out when it is made (`portable/seriesCommandsFor.mjs`: before → after, against the
+program as shown with the edits queued before it) and sent as one op of series commands under the edit's own op id,
+with the planner's words for it (`said`: display only, never parsed back or used to undo). A row's settings are sent
+as its item's default parameters (`changeItem {defaults}`, from the item type's parameter editor). An edit of what
+the series cannot hold (settings no item type's parameter editor reads, an option that is not one value) is refused
+`not_on_series` and named in the header; an edit that changes nothing sends nothing. Unticking the only date of a
+one-date row keeps the row, with no dates (`on: []`), to be ticked again. The planner's "This week only" row action
+is a set of these: the row off on open dates before the chosen one, on for it, and ended after it.
 
-### Applying a batch
+### Applying an op
 
-`POST …/:seriesId/commands` with `{commands: [{op_id, type, …}]}` runs under the series write lane: hold passed
-meetings, note an outside edit of `program.yml`, then apply each command once per `op_id`. A command that fails
-is refused on its own and the rest of the batch continues. The program is validated, written atomically with
-`revision` + 1 and the batch's op ids in `applied_ops`, one journal line is appended per command, and the current
-and next lists are rewritten. The answer is `{revision, applied, overwrote, rejected}`.
+Under the series' write lane the op is applied in memory first, so a refused command writes nothing. Every command
+is then journaled `pending`, each aggregate (the series file, each date file) is saved once at the version it was
+read, and its commands are journaled `applied` with their inverses. The answer is `{op_id, replayed, results}`
+(each command's result, such as a minted item id).
 
-- **Op ids.** An op id already applied is answered as applied and not applied again. `applied_ops` keeps op ids
-  for 90 days; an older op id still found in the journal is refused as `stale_op`.
-- **Refusals** are per command, in `rejected`: `held_occurrence`, `not_a_meeting_date`, `unknown_row`, `invalid_command`,
-  `invalid_document` (the change would leave the program invalid) and `stale_op`.
-- **Two devices.** The last write wins. When a `set-cell` replaces a value that is neither its `prev` nor its new
-  value, the answer lists it in `overwrote` and the planner shows "Replaced '<title>' set on another device · Undo".
-- **Journal.** Each line is `{op_id, at, actor, device, type, target, dates, before, after, revision}`.
-  `before` and `after` are restore payloads recorded at the leaf, so undoing one edit never reverts another. If
-  the journal cannot be written, the program is still saved and the next batch records a `journal-gap` entry.
+- **Op ids.** A repeated op id replays: nothing is written and the first results are returned. Op ids are kept for
+  30 days.
+- **Interrupted ops.** An op cut off after its pending records is finished by a retry, or by the background job
+  once per process (`agenda.command.resumed`); a command refused then ends the op, journaled `failed`
+  (`agenda.command.op_failed`).
+- **Journal.** Each line carries the op id, the command as applied, its inverse, `actor` (the viewer's
+  participant id), `device` (the `X-Dayside-Client` header) and `said`.
 
 ### The browser outbox
 
-`browser/admin/programOutbox.js` writes every command to `localStorage` (`agenda.outbox.<series id>`) before the
+`browser/admin/programOutbox.js` writes every edit to `localStorage` (`agenda.outbox.<series id>`) before the
 screen changes. It sends picks and toggles at once and typed text 600 ms after the last keystroke, flushes with a
 `keepalive` request when the tab is hidden or the page goes away, and replays a stored queue on the next visit
-with the notice "Restored N changes from 13:27" and one Undo. A command leaves the queue only when the server has
+with the notice "Restored N changes from 13:27" and one Undo. An edit leaves the queue only when the server has
 applied or refused its op id.
 
 `browser/admin/useProgramOutbox.js` decides what an error means:
 
-- **Refused** (the command leaves the queue and is named in the header with Dismiss): HTTP 409, 410 and 422; 404
-  with code `not_found`; 400 with an `invalid_*` code; and every per-command `rejected` entry. The header reads
-  "Not saved: <change>. <reason>" in household words (`browser/admin/commandWords.js`).
+- **Refused** (the edit leaves the queue and is named in the header with Dismiss): HTTP 409, 410 and 422; 404
+  with code `not_found`; 400 with an `invalid_*` code. The header reads "Not saved: <change>. <reason>" in household
+  words (`browser/admin/commandWords.js`).
 - **Transient** (the batch stays queued and is retried after 1, 2, 5, then 15 seconds): any other 404, 401/403
   (the header says "Sign in again to save"), timeouts, rate limits, 5xx and network failures. The header says
   "N changes waiting" with Retry.
@@ -591,90 +350,83 @@ this device" and sends at once. Refusals are kept for the person to read: the ne
 ### Undo
 
 Each change shows a toast with Undo for 10 seconds; "Changes tonight" (or "Changes this week", or "Changes for
-<date>") lists a date's journal entries, newest first, each with Restore. An undo is an op of its own:
-`POST …/:seriesId/commands/:opId/undo` with `{op_id}` writes back the journal's `before` for that op. Repeating
-the same undo op is harmless, and undoing an undo is a redo. If a later edit has changed a value the undo would
-write back, the undo still applies and reports it in `overwrote`. If later edits built on the row itself, its
-settings or its place, the undo is refused with 409 `undo_conflict`, naming the row and date. A queued undo of a
-change that was refused is dropped without being named.
+<date>") lists a date's journal entries, newest first, each in its `said` words with who made it. An undo is
+`POST …/:seriesId/commands/:opId/undo`: the op's journaled inverses are applied, last command first, as the new op
+`<opId>:undo`, through the same checks as any command. It is refused for an op still unfinished (`undo_incomplete`) or
+refused (`op_failed`), for an op already undone (`already_undone`), for an undo itself (`undo_of_undo`: there is no
+redo; make the change again), for an op that touched a closed date (`occurrence_closed`), and as `undo_conflict`
+when something the op touched has changed since. An op the series journal does not know answers `planner_series`. A queued undo of a change that was refused is dropped without
+being named.
 
 ## The admin planner
 
-Content → Agendas always lists the series, as cards like the Lists index: the series picture (or a calendar glyph),
-the title, a badge with the meeting day ("Sundays") and the next meeting ("Next: Sun Dec 13", or "Tonight"),
-worked out from the series calendar without further reads. A series still on weekly plans shows "Weekly plans".
-Archived series sit in a collapsed "Archived" group. The planner (`browser/admin/AgendaTable.jsx`) is the shared Lists table
-with one Input column per meeting date. The table's date-column props (`columns`, `cellFor`,
-`renderColumnHeader`, `focusColumn`, `indicatorsFor`, `paramSectionsFor`, `rowActionsFor`) are documented on
-`ListDraftEditor` in `__capabilities/content-catalog/browser/admin/ListDraftEditor.jsx`.
+Content → Agendas lists the series as cards like the Lists index: the series picture (or a calendar glyph), the
+title, a badge with the meeting day ("Sundays") and the next meeting ("Next: Sun Dec 13", or "Tonight"), worked out
+from the series calendar without further reads. Archived series sit in a collapsed "Archived" group. The planner
+(`browser/admin/AgendaTable.jsx`) is the shared Lists table with one Input column per meeting date. The table's
+date-column props (`columns`, `cellFor`, `renderColumnHeader`, `focusColumn`, `indicatorsFor`, `paramSectionsFor`,
+`rowActionsFor`) are documented on `ListDraftEditor` in
+`__capabilities/content-catalog/browser/admin/ListDraftEditor.jsx`.
 
 - The table reads two held dates, the current one and six after it. Held columns are read-only. Below 700 px one
   date column shows, with a stepper in its heading.
 - The cell checkbox is "on this date"; the row checkbox in the first column is "on from the current date onward".
   An unchecked row stays in its place, dimmed.
 - Row settings, players and "Over time" open from the Config column and ⋮, through the list parameters modal.
-- With the series files read (`materializer: series`), a date column's ⋮ adds "Add to this date only…", "Start
-  time…" and "Title…" (the date's own), and the heading shows the date's own title and start time. A cell's ⋮ (on
-  a phone, the row's ⋮) adds "Place on this date…": where the item comes in that date's TV list (the start of a
-  section, or after another item). The table keeps its own order.
-- Where bonus meetings can be added (also `held_reads: closed`) the series ⋮ offers "Add a meeting…": a day and
-  "A copy of the next meeting" or "Empty". A bonus is a column of its own (keyed by its id, so a second meeting on
-  a meeting date is a second column), headed by its title or "Extra meeting". Its cells are locked; its ⋮ offers
-  "Title…", "Add to this date only…", "Start time…", "Cancel this meeting" and "Changes this week". A cancelled
-  bonus is a narrow strip whose one control brings it back.
-- The series ⋮ at the top right offers "Changes this week", "Meeting day…" and "Picture…". "Picture…", or a click
-  on the picture left of the title, opens the Lists image picker (upload, browse, web address, remove); each pick
-  is saved at once with `PUT …/:seriesId/image`.
+- A date column's ⋮ adds "Add to this date only…", "Start time…" and "Title…" (the date's own), and the heading
+  shows the date's own title and start time. A cell's ⋮ (on a phone, the row's ⋮) adds "Place on this date…":
+  where the item comes in that date's TV list (the start of a section, or after another item). The table keeps its
+  own order.
+- The series ⋮ offers "Add a meeting…": a day and "A copy of the next meeting" or "Empty". A bonus is a column of
+  its own (keyed by its id, so a second meeting on a meeting date is a second column), headed by its title or
+  "Extra meeting". Its cells are locked; its ⋮ offers "Title…", "Add to this date only…", "Start time…", "Cancel
+  this meeting" and "Changes this week". A cancelled bonus is a narrow strip whose one control brings it back.
+- The series ⋮ at the top right also offers "Changes this week", "Meeting day…" and "Picture…". "Picture…", or a
+  click on the picture left of the title, opens the Lists image picker (upload, browse, web address, remove); each
+  pick is saved at once with `PUT …/:seriesId/image`, with the series' ETag as `If-Match`.
 - The planner re-reads the table when the tab becomes visible and every 30 seconds while it is visible.
-- `?date=<date>` opens the table with that date in view. Old weekly-plan addresses of a program series
-  (`…/plans/<plan id>` and `…/weeks/<week>`) redirect to the planner at that meeting's date.
-- A series still on weekly plans opens to one note at any of its addresses: "This series uses weekly plans, which
-  are retired. Migrate it to the planner." There are no weekly-plan editors.
+- `?date=<date>` opens the table with that date in view. Old weekly-plan addresses (`…/plans/<plan id>` and
+  `…/weeks/<week>`) redirect to the planner at that meeting's date.
 
 ## Admin API
 
-Mounted at `/api/v1/admin/content/agendas`. Program routes answer 409 `series_not_migrated` for a series still on
-weekly plans.
+Mounted at `/api/v1/admin/content/agendas`. A series reads as `{document, etag}`: the document is the `agenda-series/v2`
+shape the series says (title, `status`, `image` and `calendar: {frequency, timezone, meeting_day, rollover, since?}`),
+and the ETag is its version.
 
 | Route | Purpose |
 |---|---|
-| `GET /` | Every series, either schema, as `{series: [{document, etag}]}`. |
-| `POST /` | `{title, meeting_day, series_id?, people?}`: a new program series (see "Creating a series"). 201 with the series and its `ETag`; 409 `identity_conflict` for a `series_id` in use; 422 `invalid_request` for a missing title, an unknown day, an unsafe id or malformed `people` (program people entries). |
+| `GET /` | Every series, as `{series: [{document, etag}]}`. |
+| `POST /` | `{title, meeting_day, series_id?, people?}`: a new series (see "Creating a series"). 201 with the series and its `ETag`; 409 `identity_conflict` for a `series_id` in use; 422 `invalid_request` for a missing title, an unknown day, an unsafe or reserved id or malformed `people` (references like `user:<id>`, or people entries). |
 | `GET /:seriesId` | The series document and its `ETag`. |
-| `PUT /:seriesId/image` | `{image}` (a media path or web address) or `{image: null}`, with `If-Match` the series ETag. Program series only (409 `series_not_migrated`). Logs `agenda.series.image`. |
-| `GET /:seriesId/plans`, `GET /:seriesId/plans/:planId` | Reads of the lists kept in `plans/`, either schema. |
+| `PUT /:seriesId/image` | `{image}` (a media path or web address) or `{image: null}`, with `If-Match` the series ETag. Logs `agenda.series.image`. |
 | `GET /_environment` | `{dataRoot: 'shadow' \| 'household'}`: `shadow` only when the server was started with `DAYSIDE_DATA_PATH` set, `DAYSIDE_BASE_PATH` unset or empty, and the marker file `system/config/shadow.yml` in that data directory (decided at boot, in `serverMain`). A container always answers `household`. The marker disarms nothing: a shadow copy's config must have Home Assistant, MQTT and device integrations removed. Read-only; registered before the `/:seriesId` routes. The live tests in `tests/live/flow/agenda/` refuse to run unless it answers `shadow`. |
-| `GET /:seriesId/table?from=&count=` | Columns for `count` (1 to 60) meeting dates. A pure read: it writes nothing and never waits on the write lane; a passed meeting not yet held is a held column with `pendingHold: true`. |
-| `POST /:seriesId/commands` | Apply up to 200 commands. `X-Dayside-Client` names the device in the journal. |
-| `POST /:seriesId/commands/:opId/undo` | Undo one op, as a new op named by `{op_id}`. |
-| `POST /:seriesId/occurrences` | `{op_id, date, basis}`: a bonus meeting (see "Series commands and bonus meetings"). |
-| `GET /:seriesId/journal?date=` | The newest 100 journal entries, optionally for one date. |
-| `PUT /:seriesId/calendar` | `{meeting_day}` with `If-Match` the series ETag (the table's `series.etag`). Moves the series to another meeting day; see "Changing the meeting day". Answers `{series, revision, shift, dates}` and the new `ETag`. |
+| `GET /:seriesId/table?from=&count=` | Columns for `count` (1 to 60) meeting dates, `planner: 'series'`. A pure read: it writes nothing and never waits on the write lane. |
+| `POST /:seriesId/commands` | One op of up to 200 series commands (see "Series commands and bonus meetings"). `X-Dayside-Client` names the device in the journal. |
+| `POST /:seriesId/commands/:opId/undo` | Undo one op. |
+| `POST /:seriesId/occurrences` | `{op_id, date, basis}`: a bonus meeting. |
+| `GET /:seriesId/journal?date=` | The newest 100 changes of one date. |
 | `POST /:seriesId/rules/check` | `{within}`: whether a source can be played in order (422 `not_sequenceable` if not). |
-| `POST /:seriesId/program-migration/dry-run`, `/apply`, `/rollback` | See Migration. |
-| `POST /:seriesId/archive` | `If-Match` the series ETag. Sets `status: archived`, for either schema; logs `agenda.series.archived`. |
+| `POST /:seriesId/archive` | `If-Match` the series ETag. Sets `status: archived`; logs `agenda.series.archived`. |
 | `DELETE /:seriesId` | `{confirmTitle}`. Purges an archived series; see Purging. |
 
-The weekly-plan writes are gone for every series: there is no `PUT /:seriesId`, no plan create, save or validate,
-no `publish`, `withdraw`, `cancel` or plan `archive`, and no `planning-context` or artwork routes.
+A commands body without an `aggregate` on every command (the program's own command shape), the undo of an op the
+series journal does not know, and `PUT /:seriesId/calendar` answer 409 `planner_series`.
 
 ### Purging
 
-A series is purged in two steps: archive it, then purge it naming its exact title. The purge moves the whole
-series folder, under the series write lane, to `agendas/_purged/<seriesId>-<yyyymmddThhmmssZ>/` (a `.1`, `.2` …
-suffix when taken). Nothing is deleted: moving the folder back into `agendas/series/` restores the series. A purged
-series is gone from the series list and its reads answer 404; folders under `agendas/series/` whose names start
-with `_` or `.` are never listed as series. The purge logs `agenda.series.purged` with the path it moved to and
-`durable`. If the folder moved but syncing its parent directories failed, the purge still answers 200 with
-`durable: false` and also logs `agenda.series.purge_unsynced`. The purge also clears the server's in-memory journal
-index for the series id, so a series created later under the same id does not treat its op ids as already applied.
+A series is purged in two steps: archive it, then purge it naming its exact title. The purge moves the series file
+and its date folder, under the series write lane, to `agendas/_purged/<seriesId>-<yyyymmddThhmmssZ>/` (a `.1`,
+`.2` … suffix when taken). Nothing is deleted: moving them back into `agendas/` restores the series. A purged
+series is gone from the series list and its reads answer 404. The purge logs `agenda.series.purged` with the path it
+moved to and `durable`. If the files moved but syncing their directories failed, the purge still answers 200 with
+`durable: false` and also logs `agenda.series.purge_unsynced`.
 
-Archiving has no undo route. To bring an archived series back, set `status: active` in its `series.yml` by hand.
-Until the series is purged, its program and its open lists still count as references to the guests they name (see below).
+Archiving has no undo route. To bring an archived series back, set `status: active` in its series file by hand.
+Until the series is purged, its people still count as references to the guests they name (see below).
 
-A series that a legacy list alias still points at (an alias registration whose `canonicalContentId` is
-`agenda:<seriesId>`) is refused. Records of the earlier list-to-Agenda migration (manifests, backups, launch ledger
-entries) that name a purged series id stay where they are. They are history and are not rewritten.
+A series that a list alias still points at (an `AgendaResourceAliases` registration whose `canonicalContentId` is
+`agenda:<seriesId>`) is refused. No alias is registered while no list-to-Agenda migration is installed.
 
 | Refusal | Status | When |
 |---|---|---|
@@ -682,28 +434,24 @@ entries) that name a purged series id stay where they are. They are history and 
 | `title_mismatch` | 422 | `confirmTitle` is not the series title, character for character. |
 | `alias_registered` | 409 | A list alias still points at the series; `aliases` lists `{kind, id}`. |
 | `not_found` | 404 | No such series. |
-| `feature_unavailable` | 503 | The server was built without the alias check or the program store; nothing is moved. |
+| `feature_unavailable` | 503 | The server was built without the alias check or the series purge; nothing is moved. |
 
 A named guest is purged through the people directory (`DELETE /api/v1/admin/people/guests/:id`, `If-Match` the
-directory revision). The directory asks Agenda, through a check the composition injects, where the guest is
-still named: a program's `people`, a weekly template's participants, or a list still open (v2 `open`, v1 `draft`
-or `published`). Held lists keep their own display snapshot and do not count. The entry is removed from
-`identity/named-guests.yml` and `people.guest.purged` is logged. Agenda refuses any command that would add a guest
-to a program or give a guest a new date unless the people directory has that guest as active. This covers
-`add-person`, an undo's `restore` (redoing an undone add-person included) and any other command. The refusal is
-`person_archived` for an archived guest and `person_unknown` for one the directory no longer has, so no new
-reference can appear for a guest that is being purged. The reference scan and the directory write are still two
-steps. Nothing else gets between them because Agenda's program store reads files synchronously.
+directory revision). The directory asks Agenda, through a check the composition injects, where the guest is still
+named: a series' standing people, or someone added to an open date (`{seriesId, where: 'program'}`). Closed dates
+keep their own display snapshot and do not count. The entry is removed from `identity/named-guests.yml` and
+`people.guest.purged` is logged.
 
 | Refusal | Status | When |
 |---|---|---|
 | `not_archived` | 409 | The guest is still active. |
-| `referenced` | 409 | Agenda still names the guest; `references` lists `{seriesId, where, planId?}`. |
+| `referenced` | 409 | Agenda still names the guest; `references` lists `{seriesId, where}`. |
 | `revision_conflict` | 409 | The `If-Match` revision is stale. |
 | `not_found` | 404 | No such guest. |
 | `feature_unavailable` | 503 | No reference check is installed (Agenda off), so nothing is purged. |
 
-The CLI does the same through the installed server, reading the revision it needs first:
+The CLI does the same through the installed server, reading the revision it needs first. It needs
+`DAYSIDE_AGENDA_TOKEN` and `--server` (or `DAYSIDE_AGENDA_SERVER`), and never writes a file itself:
 
 ```bash
 node __app_modules/household/agenda/cli/agenda.cli.mjs series archive --series ID
@@ -713,59 +461,79 @@ node __app_modules/household/agenda/cli/agenda.cli.mjs guests purge --id GUEST_I
 
 ## Screens
 
-A screen asks for `agenda:<series>` (or `/current`), `agenda:<series>/weeks`, or `agenda:<series>/plans/<plan id>`.
-Screens never sign in. For a program series (`server/adapters/AgendaContentAdapter.mjs`):
+A screen asks for `agenda:<series>` (or `/current`), `agenda:<series>/weeks`, a meeting by date
+(`agenda:<series>/<date>`), or a list by plan id (`agenda:<series>/plans/<plan id>`). Screens never sign in. The
+content adapter is `server/adapters/AgendaContentAdapter.mjs`; the lists come from
+`server/application/OccurrenceLists.mjs`.
 
-- **Current list.** The current meeting's `occ-<date>` list. The read writes nothing and takes no lock. If the
-  list is missing or broken, the screen is served the fallback below and the background job is asked for a pass
-  (`agenda.program.keep_requested`; one pass per series however often it is asked, and at most one a minute,
-  `agenda.program.keep_request_throttled` logged once), which writes it within seconds; with the job off,
-  `agenda.screen.keep_unavailable` is logged instead. That menu carries `pendingList: true`, and the screen asks
-  for its address again after 5 s, 15 s, then every 30 s, showing the current list in place once it arrives
-  (focus stays on the row it was on). Asking pauses whenever anything else is on screen (an activity, a launch
-  dialog, an error) and resumes when that closes; the refresh after an activity also asks the address, not the
-  fallback's own list. After 10 minutes it warns once (`menu.pending_list.still_pending`) and asks every
-  5 minutes. The loop is `usePendingListRetry` (`__app_modules/media/media/browser/menu/pendingListRetry.js`),
-  run by the menu stack for the root and for agenda source menus. Rows with nothing to play (a choice never made, a row
-  whose source failed) are left out of the menu; the file keeps them (`agenda.occurrence.rows_left_out`, once per
-  list revision). A meeting standing in for a skipped one carries the skip notice.
-- **Fallback.** If the current meeting cannot be worked out, its list is missing or broken, or its menu would be
-  empty, `agenda.occurrence.fallback` is logged with the reason (warn once per meeting, then debug) and the screen gets the newest readable list on or
-  before the current date that has something to show (else a later one), with the notice "Showing Thu Dec 3's
-  list". A fallback list plays as plain items: participant launches are only offered for the current list. If no
-  list can be shown, the screen gets a notice ("No list is available.") and a link to Past weeks.
+- **Lists.** Each list is computed on read in the `agenda-plan/v2` shape, plan id `occ-<date>[-<n>]`: `meeting_on`,
+  `status` (`open`, or `held` for a closed held date, read from what it froze), `participants` (the people present,
+  with names and avatars from the people directory), `list` (the series' sections with one item per item present
+  on the date; an unchecked one with `active: false`; the series' `options` carried list-wide) and
+  `activity_settings`. While an "In order from…" source cannot be read, its row plays nothing rather than a guess.
+  An on row with an action and nothing to play is listed without the action
+  (`agenda.occurrence.action_without_value`).
+- **Current list.** The current meeting's list. The read writes nothing and takes no lock. Rows with nothing to play
+  (a choice never made, a row whose source failed) are left out of the menu (`agenda.occurrence.rows_left_out`). A
+  meeting standing in for a skipped one carries the skip notice.
+- **Fallback.** If the current meeting cannot be worked out, its list cannot be read, or its menu would be empty,
+  `agenda.occurrence.fallback` is logged with the reason (warn once per meeting, then debug) and the screen gets the
+  newest readable list on or before the current date that has something to show (else a later one), with the notice
+  "Showing Thu Dec 3's list". A fallback list plays as plain items: participant launches are only offered for the
+  current list. If no list can be shown, the screen gets a notice ("No list is available.") and a link to Past weeks.
 - **Archived series.** "This series is archived." with Past weeks; past weeks stay reachable.
-- **Unreadable series file.** "This list can't be read right now." with Past weeks, which are read from history.
-- **Past weeks.** Held meetings from `history.yml`, newest first, named by meeting date.
-- **A list by id.** A retired weekly-plan id resolves through `history.yml` `aliases` to its meeting date, so a
-  menu pinned before the move keeps working. Anything other than the current list opens as a preview.
+- **Unreadable series file.** "This list can't be read right now." with Past weeks.
+- **Past weeks.** The closed held meetings, newest first, named by meeting date.
+- **A list by id.** A meeting's list by its date or plan id. A retired weekly-plan id names no list: the screen gets
+  "No list for that meeting." and Past weeks. Anything other than the current list opens as a preview.
 
-A participant launch from a written list is accepted only while the list is open and its meeting is current. A launch takes only its own item's lane in the launch context, never the series write lane, so it never waits behind a planner edit; two devices opening the same item at once get one launch. The
-session's source label is the meeting date ("Thu Dec 10").
+A participant launch is accepted only from the current meeting's list (or a further meeting's on its day) while it is
+open. A launch takes only its own item's lane in the launch context, never the series write lane, so it never waits
+behind a planner edit; two devices opening the same item at once get one launch. The session's source label is the
+meeting date ("Thu Dec 10").
 
 Launch records live in the launch context's runtime store (see the participant launch contract), under
-`agendas/config.yml` `launch_runtime_dir` (a relative folder, default `agenda-launches`) in the machine's runtime cache
-(the container temp dir), so a redeploy forgets them: a launch in flight reads as no launch, and the next tap is a new
-attempt. `launch_retention_min_hours` (default 168) is the retention minimum. A reserved launch on an open date holds its
-closing; a started game does not. A series with `resumeAcrossOccurrences` keeps its launches until the next meeting's
-rollover and logs `participant.launch.resume_not_durable` once, because resume does not survive a redeploy. The earlier
-YAML launch ledgers (`agendas/runtime/`) are not read; the housekeeping step `2026-12-22-remove-runtime-launch-ledgers`
-archives and deletes each one once no open date references it (it stays `pending`, and reruns, while one does).
+`agendas/config.yml` `launch_runtime_dir` (a relative folder, default `agenda-launches`) in the machine's runtime
+cache (the container temp dir), so a redeploy forgets them: a launch in flight reads as no launch, and the next tap
+is a new attempt. `launch_retention_min_hours` (default 168) is the retention minimum. A reserved launch on an open
+date holds its closing; a started game does not. A series with `resumeAcrossOccurrences` keeps its launches until
+the next meeting's rollover and logs `participant.launch.resume_not_durable` once, because resume does not survive
+a redeploy.
 
 ## Background job
 
-`server/application/ProgramJobs.mjs` keeps every active program series written: once at boot, then on a quarter-hour
-tick on the application scheduler that acts once per series each time the series passes its rollover, and when a
-screen finds its list missing (`request`, scheduled with `after(0)` off the request path). Each pass logs
-`agenda.program.keep` with its duration. Per series
-it holds passed meetings, writes the current and next lists, and checks each open list's inputs against their
-sources (`server/adapters/ContentPlayability.mjs`): a source that answers "not found" logs
-`agenda.occurrence.cannot_play`; a source that cannot say logs at debug only. A failure is logged for its series
-and the others go on.
+`server/application/ProgramJobs.mjs` runs once at boot, then on a quarter-hour tick on the application scheduler,
+and wakes itself at the next closing time. Each pass runs housekeeping first, then per active series: finishes
+interrupted command ops (once per process), closes the dates whose closing time has passed, and once per rollover
+day checks each open list's inputs against their sources (`server/adapters/ContentPlayability.mjs`): a source that
+answers "not found" logs `agenda.occurrence.cannot_play`; a source that cannot say logs at debug only. Nothing here
+writes a list. A failure is logged for its series and the others go on.
 
-The job runs only when the household's agenda config (`agendas/config.yml` in the household folder) sets
-`program_jobs: true`. Otherwise `agenda.program.jobs_off` is logged at boot and nothing is written in the
-background, so a development backend on a shared data tree writes nothing until it is sent a command.
+The job runs only when `agendas/config.yml` sets `program_jobs: true`. Otherwise `agenda.program.jobs_off` is logged
+at boot and nothing is closed or written in the background, so a development backend on a shared data tree writes
+nothing until it is sent a command.
+
+**Housekeeping** (`server/adapters/housekeeping/`) runs one-time data steps in order
+(`steps/index.mjs`, append only). A completed step is recorded in `agendas/_housekeeping.yml` and never runs again.
+A step archives what it replaces or deletes under `agendas/_archive/<step id>/` first (kept 30 days, then expired)
+and a second run writes nothing. A step that waits answers `pending` and runs again next pass; one still pending an
+hour after it first was is warned of once (`agenda.housekeeping.still_pending`), unless the wait is expected.
+
+The last steps retire the files earlier versions wrote under `agendas/series/`:
+
+| Step | Does |
+|---|---|
+| `2026-12-31-series-options` | Copies each old program's list-wide play options (`resume`, `seconds`, `fixed_order`, ...) into its series file's `options`; an option the series already has is kept. |
+| `2026-12-31-series-only-since` | A marker: records when this build first ran. |
+| `2026-12-31-remove-written-lists` | Deletes `series/<series>/plans/`. |
+| `2026-12-31-remove-program-files` | Deletes `program.yml`, `history.yml` and `program.digest` (after the options were copied). |
+| `2026-12-31-remove-legacy-backups` | Deletes `series/<series>/_backups/` and the root `_backups/`. |
+| `2026-12-31-remove-legacy-purged` | Deletes `_purged/<name>/` folders of the old shape (holding a `series.yml` or `program.yml`). |
+| `2026-12-31-remove-legacy-series-files` | Deletes `series/<series>/series.yml`. |
+| `2026-12-31-remove-legacy-series-folder` | Deletes the rest of `series/` (the old program journal), after the others. |
+
+Each delete waits, quietly (an expected `pending`), until a meeting of any series has closed after the marker step
+ran, so the build can be reverted without putting a file back during that week.
 
 ### Housekeeping outside `agendas/`
 
@@ -778,142 +546,67 @@ file to `agendas/_archive/<step-id>/<same path>` and verifies the copy first, an
 another value for it; a null value counts as absent, and a comment on its line is kept). The agenda names no item type: the item type answers through `ctx.itemTypes`
 (`legacyPresentationPaths`, `legacyExperienceCapabilities`, …), supplied by the composition root.
 
-## Migration from weekly plans
-
-`server/application/ProgramMigration.mjs` moves one series. It takes the series id and the meeting day and is
-the same for every series.
-
-- **Dry run** writes nothing. Each published weekly plan is dated by the meeting day inside its week. Rows come
-  from the series defaults, with each default item's uid as the row id, in order and in their sections, from the
-  first meeting date. A row unchecked in every plan gets `off_from` that date. Rules are inferred from the data
-  only: a row with the same value in every plan becomes `repeat`; any other becomes `pick` with `when_empty: hold`.
-  When two rows share a title, the row is titled by its label. Plans before the current meeting are recorded in
-  `history.yml` (mapped to rows by position and checked by title and label) and left untouched; the current and
-  later plans become planned cells and one-date checkboxes, and their ids become aliases. The report names the
-  backup (`pre-program-<date>`), the rules, and **blockers**: an unpublished plan, two plans on one date, a plan
-  whose rows differ from the defaults, upcoming people or row settings that differ from the defaults, an invalid
-  result, or a verify difference (each held meeting must read back as played, and each converted meeting must
-  resolve to what its plan had).
-- **Apply** needs no blockers and `reviewDigest`, the sha256 of the saved dry run, so only the reviewed dry run is
-  applied. It is refused as `too_close` unless the current meeting is at least two days away, and as
-  `already_migrated` for a program series. It backs the series up byte for byte to `_backups/<name>/` with a
-  receipt, installs the program, history and v2 series (the series file last), moves the converted weekly plans
-  into the backup, writes the current lists and verifies. On any failure it restores the backup and answers
-  `verify_failed`; if that restore fails too it answers `restore_failed` and logs it.
-- **Rollback** restores a named backup. It first backs up the tree as it is (`pre-rollback-<date>`), reports the
-  files it replaces or removes, and checks the result against the receipt. It is refused near a meeting of a
-  program series unless forced.
-
-The CLI calls these routes on the installed server; it never writes files itself. It needs
-`DAYSIDE_AGENDA_TOKEN` and `--server` (or `DAYSIDE_AGENDA_SERVER`):
-
-```
-node __app_modules/household/agenda/cli/agenda.cli.mjs program dry-run \
-  --series book-club --meeting-day thursday --output /private/path/review.json
-node __app_modules/household/agenda/cli/agenda.cli.mjs program apply \
-  --series book-club --meeting-day thursday --review-digest <sha256 the dry run printed>
-node __app_modules/household/agenda/cli/agenda.cli.mjs program rollback \
-  --series book-club --backup pre-program-2026-12-08 [--force true]
-```
-
-The dry run saves its report to a new private file and prints its digest and blocker count. The `migration` group
-of the same CLI is the earlier list-to-Agenda migration, described in the [migration
-runbook](../../runbooks/agenda-migration.md); it is unrelated to this move.
-
 ## Log events
 
-Server events reach the log store. Editor events carry `seriesId`, op ids, dates, the row, `programRevision` and
-`surface` (`wide` or `narrow`).
+Server events reach the log store. Editor events carry `seriesId`, op ids, dates, the row and `surface` (`wide` or
+`narrow`).
 
 | Event | Level | When |
 |---|---|---|
 | `agenda.editor.opened` | info | The planner is drawn; includes the outbox size. |
-| `agenda.editor.dirty` | info | A command enters the outbox. |
+| `agenda.editor.dirty` | info | An edit enters the outbox. |
 | `agenda.editor.autosaved` | info | The server answered a send; count and latency. |
 | `agenda.editor.save_failed` | warn | A send failed and will be retried; reason and retry count. |
-| `agenda.editor.abandoned_dirty` | warn | The page went away with commands still queued. |
+| `agenda.editor.abandoned_dirty` | warn | The page went away with edits still queued. |
 | `agenda.editor.draft_restored` | info | A stored queue was replayed on load; count and oldest time. |
-| `agenda.editor.overwrote` | info | A command replaced another device's value, or an undo replaced a later value. |
-| `agenda.program.command` | info | A command was applied; type, target, before and after digests. |
-| `agenda.program.rejected` | warn | A command was refused; reason. |
-| `agenda.program.journal_failed` | error | The journal could not be written. |
-| `agenda.program.journal_gap` | warn | Applied ops missing from the journal were recorded as a gap. |
+| `agenda.date_change.sent`, `undone`, `refused` | info, warn | (browser) A date's own change was sent, undone or refused. |
+| `agenda.bonus.added` | info | (browser) A bonus meeting was added. |
+| `agenda.command.op_failed` | warn | An interrupted op ended on a refused command. |
+| `agenda.command.resumed`, `resume_failed` | info, error | Interrupted ops were finished, or could not be. |
+| `agenda.journal.torn_line_skipped`, `torn_line_cut` | warn | A crash left a partial last journal line; it was skipped on read, or cut before the next append. |
+| `agenda.journal.date_changes_unreadable` | warn | A date's changes could not be read for the journal route. |
 | `agenda.program.sequence_unavailable` | warn | An "In order from…" source could not be read. |
 | `agenda.program.no_sequence_source` | warn | The runtime was built without a sequence source. |
 | `agenda.program.jobs_started`, `jobs_off` | info | The background job started, or is off. |
-| `agenda.program.keep` | info | A keep pass of a series; reason (`boot`, `daily`, `requested`), `durationMs`, held and written dates. |
-| `agenda.program.keep_requested` | info | A screen found its list missing and asked the job for a pass. |
-| `agenda.program.keep_request_throttled` | info | A screen asked again within a minute of the last requested pass; logged once until the next pass. |
-| `agenda.screen.keep_unavailable` | warn | A screen found its list missing and no job runs here to write it. |
+| `agenda.program.job_failed` | error | A pass failed. |
+| `agenda.housekeeping.step`, `skip`, `pass` | info, warn | A step archived, wrote, deleted or skipped a file; a pass finished. |
+| `agenda.housekeeping.pending` | info | A step waits; it reruns next pass. |
+| `agenda.housekeeping.still_pending` | warn | A step has been `pending` for over an hour (`since`, `reason`) and the wait is not expected; once per step. |
+| `agenda.housekeeping.step_failed`, `pass_failed`, `archive_mismatch` | error | A step or pass failed, or an archive copy did not verify. |
+| `agenda.housekeeping.ledger_unreadable` | warn | Whether a step is done could not be read; closing waits. |
+| `agenda.settings.set`, `unreadable` | info, warn | A housekeeping step changed `config.yml`; `config.yml` could not be read. |
 | `agenda.occurrence.launched` | info | A ready launch marked its date launched. |
 | `agenda.occurrence.launched_after_close` | warn | A launch was reported for a date already closed. |
-| `agenda.occurrence.mark_launched_failed` | error | The ledger could not mark a ready launch's date. |
 | `agenda.occurrence.closed` | info | A date closed; outcome (`held`, `skipped`, `lapsed`) and `heldLate`. |
 | `agenda.occurrence.close_pass` | info | A close pass closed, deferred or waited on dates. |
-| `agenda.occurrence.close_deferred`, `close_defer_expired` | info | A close waits for a launch under way, or stopped waiting. |
-| `agenda.occurrence.close_waiting` | info, warn | A held close waits for the old list to be held; a warning once when it has waited an hour. |
-| `agenda.occurrence.close_held_back` | warn | Closing waits for a step it needs (the backfill, the reconcile run again) to be recorded done; `stepId`; once until it is. |
-| `agenda.housekeeping.ledger_unreadable` | warn | Whether a step is done could not be read; closing waits. |
-| `agenda.housekeeping.pending` | info | A step left something live data still needs (a launch ledger of an open date), or waits for another step (`waitsFor`); it reruns next pass. |
-| `agenda.launch.runtime_dir_refused` | warn | `launch_runtime_dir` was not a relative folder; the default is used. |
-| `agenda.launch.runtime_dir_unavailable` | warn | No runtime cache path, or no launch repository injected; launches are kept in memory. |
+| `agenda.occurrence.close_deferred`, `close_defer_expired` | info, warn | A close waits for a launch under way, or stopped waiting. |
+| `agenda.occurrence.close_waiting` | info, warn | A held close waits for a content source; a warning once when it has waited an hour. |
+| `agenda.occurrence.held_without_source` | warn | A date closed after the source wait with rows playing nothing. |
+| `agenda.occurrence.close_held_back` | warn | Closing waits for a housekeeping step to be recorded done; `stepId`; once until it is. |
 | `agenda.occurrence.close_conflict`, `close_failed` | warn | A close lost a save race (retried next pass), or failed. |
-| `agenda.held.diff`, `agenda.held.same` | warn, info | Held values or held dates differ between the held history and the closed dates (once per difference), or agree (at the first comparison, then once per series and household `day`). A date closed lapsed shows in `heldOnlyInLegacy` until the history is retired; nothing else is expected. |
-| `agenda.occurrence.action_without_value` | warn | A written list's on row had an action and nothing to play; it was written without the action (a list with one would not read back). Date, occurrence id, rows. |
-| `agenda.held.lists_rewritten` | info | Under `held_reads: closed`, a close pass closed dates and the open lists were written again. |
-| `agenda.held.lists_rewrite_failed` | warn | That rewrite failed; it is tried again on the next pass. The close itself succeeded. |
-| `agenda.held.closed_unreadable` | warn | Under `held_reads: closed`, a date file could not be read and was left out of the held state; once per file. |
-| `agenda.settings.set` | info | An agenda setting (`materializer`, `held_reads`, `planner`) was changed by an admin action; key, value, actor. |
-| `agenda.planner.not_projected` | warn | Under `planner: series`, something the series says that the program shape cannot hold (`defaults_not_projected`, `rule_not_projected`); once per distinct case per process. |
-| `agenda.planner.projection_invalid` | error | Under `planner: series`, the program the series files say fails the program contract; the read is repaired (`repaired`: each row as `base_row` or `left_out`, or `base_program`). First errors. |
-| `agenda.housekeeping.still_pending` | warn | A housekeeping step has been `pending` for over an hour (`since`, `reason`); once per step until it completes. |
-| `agenda.planner.series_archived` | info | The planner switch archived a series' file and date folder before writing; series, direction, archive folder. |
-| `agenda.planner.program_rebuilt` | warn | The planner rollback wrote the program the series files say; revision, backup name, actor. |
-| `agenda.occurrence.rescheduled` | info | Under `planner: series`, after a change of meeting day, an open list of a date no longer a meeting was set aside. |
-| `agenda.held.compare_failed` | warn | The closed dates could not be read for the comparison. |
-| `agenda.screen.keep_request_failed` | warn | Asking the job for a pass failed; the screen still got its fallback. |
-| `menu.pending_list.arrived` | info | (browser) A screen on a fallback got its current list; retry count. |
-| `menu.pending_list.retry_failed` | warn | (browser) Asking again for a pending list failed; the fallback stays and it asks again. |
-| `menu.pending_list.still_pending` | warn | (browser) A list was still pending after 10 minutes; logged once, then it asks every 5 minutes. |
-| `agenda.program.job_failed` | error | The job failed for a series. |
-| `agenda.program.migrated`, `rolled_back` | info | A migration or rollback finished. |
-| `agenda.program.migration_failed`, `restore_failed` | error | A migration failed and was undone, or could not be. |
-| `agenda.program_migration.dry_run` | info | A dry run; blocker count. |
-| `agenda.series.archived`, `purged` | info | A series was archived, or moved to `agendas/_purged/`. |
-| `agenda.series.meeting_day_changed` | info | The meeting day changed; from, to, since, shift and the date map. |
-| `agenda.series.meeting_day_finished` | warn | `series.yml` was brought up to the day its program records. |
-| `agenda.series.purge_unsynced` | warn | A purge moved the folder but could not sync the directories. |
-| `people.guest.purged`, `purge_refused` | info, warn | A named guest was removed from the people directory, or the purge was refused; code. |
-| `agenda.occurrence.written` | info | A list file was rewritten; date and list revision. |
-| `agenda.occurrence.held`, `backfilled` | info | A meeting was held, or filled in and held. |
-| `agenda.occurrence.held_without_source` | warn | A meeting was held after the 7-day source wait. |
-| `agenda.occurrence.history_repaired` | warn | A held list missing from history was put back. |
-| `agenda.occurrence.skipped` | info | A skipped meeting's list was set aside. |
-| `agenda.occurrence.write_failed` | error | The lists could not be written after a saved batch. |
+| `agenda.occurrence.invalid_skipped` | warn | A malformed date file was left out of a close pass. |
+| `agenda.event.published`, `publish_failed` | info, warn | A domain event (`OccurrenceHeld`) was published, or could not be. |
+| `agenda.held.closed_unreadable` | warn | A date file could not be read and was left out of the held state; once per file. |
+| `agenda.occurrence.series_read_failed` | warn | The series files could not be read for a column or list. |
+| `agenda.occurrence.action_without_value` | warn | A list's on row had an action and nothing to play; it was listed without the action. |
+| `agenda.planner.not_projected` | warn | Something the series says that the program view cannot hold (`defaults_not_projected`, `rule_not_projected`, ...); once per distinct case per process. |
+| `agenda.planner.projection_invalid` | error | The program view of the series fails the program contract; the read is repaired. |
+| `agenda.table.playability_unknown`, `playability_timeout` | debug | The table could not tell whether an input plays. |
 | `agenda.occurrence.cannot_play` | warn | The job found an input its source says is gone. |
 | `agenda.occurrence.playability_unknown` | debug | The job could not tell whether an input plays. |
 | `agenda.occurrence.rows_left_out` | info | A screen's menu left out rows with nothing to play. |
-| `agenda.occurrence.fallback` | warn | A screen could not get the current list; reason. Warned the first time per series and meeting date; repeats (a screen asking again) log at debug. |
+| `agenda.occurrence.fallback` | warn | A screen could not get the current list; reason. Warned the first time per series and meeting date; repeats log at debug. |
 | `agenda.occurrence.fallback_served` | info | The date of the list served instead. |
 | `agenda.occurrence.fallback_failed` | warn | No fallback list could be read. |
-| `agenda.occurrence.unavailable`, `unreadable` | warn | A screen read failed; a list file could not be read. |
+| `agenda.occurrence.unavailable`, `unreadable` | warn | A screen read failed; a list could not be read. |
 | `agenda.series.unreadable` | warn | A series file could not be read for a screen. |
-| `agenda.plan.external_write` | warn | `program.yml` or a list changed outside the server. |
-| `agenda.series.created` | info | A new program series was created; its id and meeting day. |
+| `agenda.series.created` | info | A new series was created; its id and meeting day. |
 | `agenda.series.image` | info | The series picture was set or cleared. |
-| `agenda.http.refused` | warn | A program route refused a request; code and status. |
-
-## Series still on weekly plans
-
-A series whose `series.yml` is `agenda-series/v1` is from before programs. Weekly plans are retired: there is no
-editor, no create, copy, save or publish, and its admin pages show only the note to migrate it (see "Migration from
-weekly plans"). What stays is reading:
-
-- Screens get the published plan of the current Monday week. Other weeks are previews. A missing, draft, cancelled
-  or archived plan shows a notice ("No plan exists for this week.", "This week is not published.") and the link to
-  published weeks; it never runs another week. A launch is accepted only from the published plan of the current
-  week.
-- The migration reads its plans and defaults, and the legacy-list migration's backout keeps working.
-- It can be archived and purged like any series.
+| `agenda.series.archived`, `purged` | info | A series was archived, or moved to `agendas/_purged/`. |
+| `agenda.series.purge_unsynced` | warn | A purge moved the files but could not sync the directories. |
+| `people.guest.purged`, `purge_refused` | info, warn | A named guest was removed from the people directory, or the purge was refused; code. |
+| `agenda.launch.runtime_dir_refused` | warn | `launch_runtime_dir` was not a relative folder; the default is used. |
+| `agenda.launch.runtime_dir_unavailable` | warn | No runtime cache path, or no launch repository injected; launches are kept in memory. |
+| `agenda.http.refused` | warn | A route refused a request; code and status. |
 
 The [participant launch contract](../content/participant-launch.md) describes the shared extension points.

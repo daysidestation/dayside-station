@@ -5,7 +5,6 @@
     "__app_modules/games/chess/cli/chess-resume-pin.cli.mjs",
     "__app_modules/games/chess/cli/chess-review.cli.mjs",
     "__app_modules/games/party-games/cli/gaming-artifacts.cli.mjs",
-    "__app_modules/household/agenda/cli/agenda.cli.mjs",
     "__app_modules/household/auto/cli/automotive.cli.mjs",
     "__app_modules/household/camera/cli/archive.mjs",
     "__app_modules/household/concierge/cli/concierge.mjs",

@@ -1,66 +1,48 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import yaml from 'js-yaml';
-import { YamlProgramStore } from '../adapters/YamlProgramStore.mjs';
-import { AgendaWriteLanes } from '../adapters/AgendaWriteLanes.mjs';
 import { PersonReferences } from './PersonReferences.mjs';
-import { writtenPlanId } from '../testing/writtenListIds.mjs';
+import { createSeriesRuntime, seriesPlain, writeOccurrenceFile, writeSeriesFile } from '../testing/seriesRuntime.mjs';
 
 const guest = (id) => ({ kind: 'guest', id });
-const span = { from: '2025-12-31', until: null };
-const program = (people) => ({
-  schema: 'agenda-program/v1', household_id: 'home', series_id: 'midweek', revision: 0, people,
-  sections: [{ uid: 'main', rows: ['a'] }],
-  rows: { a: { title: 'Song', item: {}, rule: { kind: 'pick', when_empty: 'hold' }, span } },
-  occurrences: {},
-});
+const span = { from: '2030-01-06' };
+const items = [{ id: 'a', title: 'Song', rule: { kind: 'pick', when_empty: 'hold' }, availability: { span } }];
+const sections = [{ id: 'main', title: '', items: ['a'] }];
 
 let dir;
-let store;
 let references;
-const file = (seriesId, name, document) => {
-  const target = path.join(dir, 'agendas', 'series', seriesId, name);
-  mkdirSync(path.dirname(target), { recursive: true });
-  writeFileSync(target, yaml.dump(document));
-};
 
-beforeEach(async () => {
+beforeEach(() => {
   dir = mkdtempSync(path.join(tmpdir(), 'agenda-refs-'));
-  store = new YamlProgramStore({ pathForHousehold: () => dir, lanes: new AgendaWriteLanes() });
-  references = new PersonReferences({ store });
-  file('midweek', 'series.yml', {
-    schema: 'agenda-series/v2', household_id: 'home', series_id: 'midweek', revision: 0, title: 'Midweek',
-    status: 'active', calendar: { frequency: 'weekly', timezone: 'UTC', meeting_day: 'wednesday', rollover: '03:00' },
+  const runtime = createSeriesRuntime({ dir, clock: () => new Date('2030-01-08T12:00:00Z') });
+  references = new PersonReferences({ store: runtime.store });
+  // Meets on Sundays: 2030-01-06 is held and closed, 2030-01-13 is open.
+  writeSeriesFile(dir, seriesPlain({ id: 'series-a', sections, items, standing: ['guest:standing'] }));
+  writeSeriesFile(dir, seriesPlain({ id: 'series-b', sections, items, standing: [] }));
+  writeOccurrenceFile(dir, {
+    schema: 'agenda-occurrence/v1', version: 1, id: 'series-a/2030-01-06', origin: 'recurring', status: 'held',
+    presence: { added: ['guest:held'] }, launchedAt: '2030-01-06T19:00:00.000Z',
+    closed: { at: '2030-01-07T03:00:00.000Z', on: '2030-01-07' },
+    held: { heldAt: '2030-01-07T03:00:00.000Z', heldOn: '2030-01-07', items: [], participants: [{ ref: 'guest:held', display: null }], played: {} },
   });
-  await store.writeProgram({
-    householdId: 'home', seriesId: 'midweek', document: program([{ id: 'p1', person: guest('visitor'), name: 'V' }]),
+  writeOccurrenceFile(dir, {
+    schema: 'agenda-occurrence/v1', version: 1, id: 'series-b/2030-01-13', origin: 'recurring', status: 'planned',
+    presence: { added: ['guest:next'] },
   });
-  file('weekly', 'series.yml', {
-    schema: 'agenda-series/v1', series_id: 'weekly', household_id: 'home', status: 'active',
-    defaults: { participants: [{ id: 'r1', person: guest('template-only') }] },
-  });
-  file('weekly', 'plans/ap_1.yml', { schema: 'agenda-plan/v1', state: 'published', participants: [{ id: 'r', person: guest('on-list') }] });
-  file('weekly', 'plans/ap_2.yml', { schema: 'agenda-plan/v1', state: 'archived', participants: [{ id: 'r', person: guest('old') }] });
-  file('midweek', 'plans/occ-2026-01-07.yml', { schema: 'agenda-plan/v2', status: 'held', participants: [{ id: 'r', person: guest('held') }] });
-  file('midweek', 'plans/occ-2026-01-14.yml', { schema: 'agenda-plan/v2', status: 'open', participants: [{ id: 'r', person: guest('next') }] });
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 const find = (id) => references.find({ householdId: 'home', person: guest(id) });
 
 describe('person references', () => {
-  it('finds a person in a program, a weekly template and an open list', async () => {
-    expect(await find('visitor')).toEqual([{ seriesId: 'midweek', where: 'program' }]);
-    expect(await find('template-only')).toEqual([{ seriesId: 'weekly', where: 'template' }]);
-    expect(await find('on-list')).toEqual([{ seriesId: 'weekly', where: 'list', planId: 'ap_1' }]);
-    expect(await find('next')).toEqual([{ seriesId: 'midweek', where: 'list', planId: writtenPlanId('2026-01-14') }]);
+  it('finds a person the series always has, and one added to an open date', async () => {
+    expect(await find('standing')).toEqual([{ seriesId: 'series-a', where: 'program' }]);
+    expect(await find('next')).toEqual([{ seriesId: 'series-b', where: 'program' }]);
   });
 
-  it('does not count held or archived lists, or a user with the same id', async () => {
+  it('does not count a held, closed date, or a user with the same id', async () => {
     expect(await find('held')).toEqual([]);
-    expect(await find('old')).toEqual([]);
-    expect(await references.find({ householdId: 'home', person: { kind: 'user', id: 'visitor' } })).toEqual([]);
+    expect(await references.find({ householdId: 'home', person: { kind: 'user', id: 'standing' } })).toEqual([]);
   });
 });

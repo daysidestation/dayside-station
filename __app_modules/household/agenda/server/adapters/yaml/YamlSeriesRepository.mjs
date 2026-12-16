@@ -13,7 +13,7 @@
  */
 import path from 'node:path';
 import yaml from 'js-yaml';
-import { readTextFromPath, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
+import { dirExists, ensureDir, readDirectory, readTextFromPath, renameFile, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
 import { Series } from '../../domain/entities/Series.mjs';
 import { isSeriesId } from '../../domain/ids.mjs';
 
@@ -77,6 +77,23 @@ export class YamlSeriesRepository {
     }
   }
 
+  /** The ids of the household's series files (`agendas/<series>.yml`), sorted; never the settings or the ledger. */
+  async list({ householdId }) {
+    const dir = path.join(this.pathForHousehold(safe(householdId)), 'agendas');
+    let entries;
+    try {
+      entries = readDirectory(dir, { withFileTypes: true });
+    } catch (error) {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    }
+    return entries
+      .filter((entry) => entry.isFile() && entry.name.endsWith('.yml'))
+      .map((entry) => entry.name.slice(0, -'.yml'.length))
+      .filter((id) => isSeriesId(id))
+      .sort();
+  }
+
   async exists({ householdId, seriesId: id }) {
     return readText(this.location(householdId, id).file) !== null;
   }
@@ -100,6 +117,44 @@ export class YamlSeriesRepository {
       const version = current + 1;
       saveYamlToPathAtomic(where.file, { schema: SERIES_SCHEMA, version, ...series.toPlain() }, { durable: true });
       return version;
+    });
+  }
+
+  /**
+   * Move a series out, recoverably: its file and its date folder go to
+   * `agendas/_purged/<series>-<stamp>/`, after `check` accepts the series as
+   * stored. A move, never a delete, under the same lock as a save. When the
+   * moves happened but a directory fsync failed, the result says
+   * `durable: false` rather than report a purge that took place as failed.
+   */
+  async purge({ householdId, seriesId: id, stamp, check }) {
+    if (typeof stamp !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(stamp)) throw fail('invalid_id', 'Invalid purge stamp');
+    const where = this.location(householdId, id);
+    return this.locked(where.file, async () => {
+      const stored = this.readStored(where, id);
+      if (!stored) throw fail('not_found', 'Series not found', { field: where.rel });
+      await check(stored);
+      this.assertWritable({ householdId, seriesId: id });
+      const agendas = path.dirname(where.file);
+      const root = path.join(agendas, '_purged');
+      ensureDir(root);
+      let name = `${id}-${stamp}`;
+      for (let suffix = 1; dirExists(path.join(root, name)); suffix += 1) name = `${id}-${stamp}.${suffix}`;
+      const target = path.join(root, name);
+      ensureDir(target);
+      let durable = true;
+      const move = (source, to) => {
+        try {
+          renameFile(source, to, { durable: true });
+        } catch (error) {
+          if (!dirExists(to) && readText(to) === null) throw error;
+          durable = false;
+        }
+      };
+      const folder = path.join(agendas, id);
+      if (dirExists(folder)) move(folder, path.join(target, id));
+      move(where.file, path.join(target, where.rel));
+      return { seriesId: id, title: stored.title, purgedTo: `agendas/_purged/${name}`, durable };
     });
   }
 

@@ -1,53 +1,50 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync, cpSync, existsSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import yaml from 'js-yaml';
-import { EmbeddedListCodec } from '../../../../../__capabilities/content-catalog/server/list-codec.mjs';
 import { ListMenuProjector } from '../../../../../__capabilities/content-catalog/server/list-menu-projector.mjs';
-import { AgendaWriteLanes } from './AgendaWriteLanes.mjs';
-import { YamlProgramStore } from './YamlProgramStore.mjs';
-import { YamlAgendaRepository } from './YamlAgendaRepository.mjs';
 import { AgendaLaunchRefCodec } from './AgendaLaunchRefCodec.mjs';
 import { AgendaContentAdapter } from './AgendaContentAdapter.mjs';
 import { AgendaMenuProjector } from '../application/AgendaMenuProjector.mjs';
-import { OccurrenceWriter } from '../application/OccurrenceWriter.mjs';
-import { AgendaProgramService } from '../application/AgendaProgramService.mjs';
-import { ProgramJobs } from '../application/ProgramJobs.mjs';
-import { writtenListFile } from '../testing/writtenListIds.mjs';
+import { createSeriesRuntime, seriesPlain, writeOccurrenceFile, writeSeriesFile } from '../testing/seriesRuntime.mjs';
 
 const ids = { householdId: 'home', seriesId: 'midweek' };
-const span = { from: '2026-01-07', until: null };
+const span = { from: '2026-01-07' };
 // Meets on Wednesdays (2026-01-07, 01-14, 01-21), Los Angeles time, rollover 03:00.
-const series = {
-  schema: 'agenda-series/v2',
-  household_id: 'home',
-  series_id: 'midweek',
-  revision: 0,
+const seriesFile = ({ items, status, image } = {}) => seriesPlain({
+  id: 'midweek',
   title: 'Midweek',
-  status: 'active',
-  calendar: { frequency: 'weekly', timezone: 'America/Los_Angeles', meeting_day: 'wednesday', rollover: '03:00' },
-};
-const program = (occurrences = {}) => ({
-  schema: 'agenda-program/v1',
-  household_id: 'home',
-  series_id: 'midweek',
-  revision: 1,
-  people: [],
-  sections: [{ uid: 'main', rows: ['a', 'b'] }],
-  rows: {
-    a: { title: 'Song', item: { input: 'src:song/1' }, rule: { kind: 'repeat' }, span },
-    b: {
-      title: 'Video',
-      item: {},
-      rule: { kind: 'pick', when_empty: 'hold' },
-      span,
-      cells: { '2026-01-07': { input: 'src:video/1' }, '2026-01-14': { input: 'src:video/2' } },
-    },
-  },
-  occurrences,
+  day: 'wednesday',
+  timezone: 'America/Los_Angeles',
+  sections: [{ id: 'main', title: '', items: (items ?? defaultItems()).map((item) => item.id) }],
+  items: items ?? defaultItems(),
+  ...(status ? { status } : {}),
+  ...(image ? { image } : {}),
 });
+/** A song every week; a video picked by hand per date, held when none is picked. */
+const defaultItems = () => [
+  { id: 'a', title: 'Song', target: 'src:song/1', rule: { kind: 'repeat' }, availability: { span } },
+  { id: 'b', title: 'Video', rule: { kind: 'pick', when_empty: 'hold' }, availability: { span } },
+];
+/** An open date's file choosing `values` (`{itemId: value}`) for that date only. */
+const picked = (date, values) => ({
+  schema: 'agenda-occurrence/v1', version: 1, id: `midweek/${date}`, origin: 'recurring', status: 'planned',
+  itemChanges: Object.fromEntries(Object.entries(values).map(([itemId, value]) => [itemId, { selection: { value, mode: 'once' } }])),
+});
+/** A closed held date's file: what it showed (`{itemId: [title, value]}`). */
+const held = (date, shown) => ({
+  schema: 'agenda-occurrence/v1', version: 1, id: `midweek/${date}`, origin: 'recurring', status: 'held',
+  launchedAt: `${date}T20:00:00.000Z`,
+  closed: { at: `${date}T23:00:00.000Z`, on: date },
+  held: {
+    heldAt: `${date}T23:00:00.000Z`, heldOn: date, heldLate: false,
+    items: Object.entries(shown).map(([itemId, [title, value]]) => ({ itemId, title, ...(value ? { value } : {}) })),
+    participants: [],
+    played: Object.fromEntries(Object.entries(shown).filter(([, [, value]]) => value).map(([itemId, [, value]]) => [itemId, { value }])),
+  },
+});
+const HELD_JAN_7 = { a: ['Song', 'src:song/1'], b: ['Video', 'src:video/1'] };
+const HELD_JAN_14 = { a: ['Song', 'src:song/1'], b: ['Video', 'src:video/2'] };
 
 // Los Angeles is UTC-8 in January.
 const WED_JAN_7_EVENING = '2026-01-08T03:00:00Z';
@@ -56,37 +53,29 @@ const THU_JAN_8_0400 = '2026-01-08T12:00:00Z';
 const SUN_JAN_11_NOON = '2026-01-11T20:00:00Z';
 const THU_JAN_15_NOON = '2026-01-15T20:00:00Z';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const fixtures = path.join(here, '..', 'application', '__fixtures__', 'program-migration');
-
 let dir;
 let now;
 let logs;
 let infos;
 let debugs;
-let store;
-let service;
+let runtime;
 let adapter;
-let scheduled;
-const seriesDir = (seriesId = 'midweek') => path.join(dir, 'agendas', 'series', seriesId);
 const at = (instant) => {
   now = new Date(instant);
 };
 const list = (address) => adapter.getList(address, { viewer: {}, participantLaunchVersion: 1 });
-/** The job's pass (at boot and at each rollover): holds passed meetings, writes the current and next lists. */
-const keep = () => service.keepCurrent(ids);
-/** Runs the passes screens asked the job for. */
-const runRequested = async () => {
-  while (scheduled.length) {
-    await scheduled.shift()();
-  }
-};
 const titles = (menu) => menu.items.map((item) => item.title);
 
-function install({ occurrences, image } = {}) {
-  mkdirSync(seriesDir(), { recursive: true });
-  writeFileSync(path.join(seriesDir(), 'series.yml'), yaml.dump(image ? { ...series, image } : series));
-  return store.writeProgram({ ...ids, document: program(occurrences) });
+/** The series file and the dates' picks (the planner's per-date choices). */
+function install({ items, status, image } = {}) {
+  writeSeriesFile(dir, seriesFile({ items, status, image }));
+  writeOccurrenceFile(dir, picked('2026-01-07', { b: 'src:video/1' }));
+  writeOccurrenceFile(dir, picked('2026-01-14', { b: 'src:video/2' }));
+}
+/** Closes the dates passed by `instant`, as the job does: held, with what they showed. */
+function holdThrough(instant) {
+  if (instant >= THU_JAN_8_0400) writeOccurrenceFile(dir, held('2026-01-07', HELD_JAN_7));
+  if (instant >= THU_JAN_15_NOON) writeOccurrenceFile(dir, held('2026-01-14', HELD_JAN_14));
 }
 
 beforeEach(() => {
@@ -102,16 +91,7 @@ beforeEach(() => {
     warn: (event, data) => logs.push({ event, data }),
     error: (event, data) => logs.push({ event, data }),
   };
-  const lanes = new AgendaWriteLanes();
-  store = new YamlProgramStore({ pathForHousehold: () => dir, lanes });
-  const repository = new YamlAgendaRepository({ pathForHousehold: () => dir, lanes, listCodec: EmbeddedListCodec });
-  const sequenceSource = { sequence: async () => ({ ids: [] }) };
-  const directory = { resolve: async () => null };
-  const writer = new OccurrenceWriter({ store, directory, sequenceSource, clock, logger });
-  service = new AgendaProgramService({ store, writer, clock, logger });
-  scheduled = [];
-  const scheduler = { after: (_ms, task) => { scheduled.push(task); return () => {}; }, every: () => () => {} };
-  const jobs = new ProgramJobs({ householdId: 'home', store, service, clock, logger, scheduler });
+  runtime = createSeriesRuntime({ dir, clock, logger });
   const projector = new AgendaMenuProjector({
     listProjector: new ListMenuProjector(),
     codec: new AgendaLaunchRefCodec(),
@@ -119,69 +99,67 @@ beforeEach(() => {
     logger,
   });
   adapter = new AgendaContentAdapter({
-    repository,
+    lists: runtime.lists,
     projector,
     clock,
     logger,
-    programs: { store, service },
+    programs: { store: runtime.store, service: runtime.service },
     resolveHousehold: async () => 'home',
     householdId: 'home',
-    requestKeep: (keepIds) => jobs.request(keepIds),
   });
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-describe('a program series on screens', () => {
-  it('offers tonight on the meeting evening, once the job has written the missing list', async () => {
-    await install();
-    const before = await list('agenda:midweek');
-    expect(before.notice).toBe('No list is available.');
-    expect(before.pendingList).toBe(true);
-    expect(existsSync(path.join(seriesDir(), 'plans', writtenListFile('2026-01-07')))).toBe(false);
-    await runRequested();
+describe('a series on screens', () => {
+  it('offers tonight on the meeting evening, computed on read with nothing written', async () => {
+    install();
     const menu = await list('agenda:midweek');
     expect(menu.title).toBe('Midweek · Tonight');
     expect(menu.preview).toBe(false);
     expect(menu.notice).toBeUndefined();
+    expect(menu.pendingList).toBeUndefined();
     expect(titles(menu)).toEqual(['Song', 'Video']);
-    expect(existsSync(path.join(seriesDir(), 'plans', writtenListFile('2026-01-07')))).toBe(true);
+    expect(existsSync(path.join(dir, 'agendas', 'series'))).toBe(false);
     expect((await list('agenda:midweek/current')).title).toBe('Midweek · Tonight');
+    expect(adapter.getCapabilities()).toEqual(['listable']);
   });
 
   it('keeps tonight until the rollover the next morning, then moves to the coming meeting', async () => {
-    await install();
-    await keep();
+    install();
     at(THU_JAN_8_0200);
     expect((await list('agenda:midweek')).title).toBe('Midweek · Tonight');
     at(THU_JAN_8_0400);
+    holdThrough(THU_JAN_8_0400);
     expect((await list('agenda:midweek')).title).toBe('Midweek · Wed Jan 14');
   });
 
   it('offers the coming meeting mid-week, startable', async () => {
-    await install();
-    await keep();
+    install();
     at(SUN_JAN_11_NOON);
+    holdThrough(SUN_JAN_11_NOON);
     const menu = await list('agenda:midweek');
     expect(menu.title).toBe('Midweek · Wed Jan 14');
     expect(menu.preview).toBe(false);
   });
 
   it('notes a skipped meeting and offers the one after it', async () => {
-    await install({ occurrences: { '2026-01-14': { skipped: true } } });
-    await keep();
+    install();
+    writeOccurrenceFile(dir, { schema: 'agenda-occurrence/v1', version: 1, id: 'midweek/2026-01-14', origin: 'recurring', status: 'skipped' });
     at(SUN_JAN_11_NOON);
+    holdThrough(SUN_JAN_11_NOON);
     const menu = await list('agenda:midweek');
     expect(menu.title).toBe('Midweek · Wed Jan 21');
     expect(menu.notice).toBe('No Midweek on Wed Jan 14. Next: Wed Jan 21.');
   });
 
-  it('serves the newest readable list with a notice while the list is missing, and asks the job', async () => {
-    await install();
-    await keep();
+  it('serves the newest readable list with a notice while the current list cannot be had', async () => {
+    install();
     at(SUN_JAN_11_NOON);
-    rmSync(path.join(seriesDir(), 'plans', writtenListFile('2026-01-14')));
-    service.keepCurrent = async () => {
-      throw Object.assign(new Error('disk full'), { code: 'EIO' });
+    holdThrough(SUN_JAN_11_NOON);
+    const read = runtime.lists.read.bind(runtime.lists);
+    runtime.lists.read = async (request) => {
+      if (request.date === '2026-01-14') throw Object.assign(new Error('disk full'), { code: 'EIO' });
+      return read(request);
     };
     const menu = await list('agenda:midweek');
     expect(menu.notice).toBe("Showing Wed Jan 7's list");
@@ -192,10 +170,6 @@ describe('a program series on screens', () => {
     expect(fallback.data).toEqual({ seriesId: 'midweek', date: '2026-01-14', code: null, reason: 'missing' });
     const served = infos.find((entry) => entry.event === 'agenda.occurrence.fallback_served');
     expect(served.data).toMatchObject({ seriesId: 'midweek', served: '2026-01-07' });
-    // The job cannot write it either: logged, and the screen keeps the fallback.
-    await runRequested();
-    expect(logs.find((entry) => entry.event === 'agenda.program.job_failed').data)
-      .toMatchObject({ seriesId: 'midweek', reason: 'requested', code: 'EIO' });
     expect((await list('agenda:midweek')).notice).toBe("Showing Wed Jan 7's list");
     // A screen asking again (it polls) is not a new problem: warned once per meeting, then debug.
     expect(logs.filter((entry) => entry.event === 'agenda.occurrence.fallback')).toHaveLength(1);
@@ -203,38 +177,17 @@ describe('a program series on screens', () => {
       .toEqual([{ seriesId: 'midweek', date: '2026-01-14', code: null, reason: 'missing' }]);
   });
 
-  it('has the job rewrite tonight\'s list when it was broken by hand, and starts', async () => {
-    await install();
-    await keep();
-    writeFileSync(path.join(seriesDir(), 'plans', writtenListFile('2026-01-07')), 'rows: [');
-    expect((await list('agenda:midweek')).notice).toBe("Showing Wed Jan 14's list");
-    await runRequested();
-    const menu = await list('agenda:midweek');
-    expect(menu.title).toBe('Midweek · Tonight');
-    expect(titles(menu)).toEqual(['Song', 'Video']);
-  });
-
-  it('serves a list even when the program cannot be read', async () => {
-    await install();
-    await keep();
-    writeFileSync(path.join(seriesDir(), 'program.yml'), 'rows: [');
-    const menu = await list('agenda:midweek');
-    expect(menu.notice).toBe("Showing Wed Jan 7's list");
-  });
-
-  it('resolves a retired plan id through the history aliases', async () => {
-    await install();
-    writeFileSync(path.join(seriesDir(), 'history.yml'), yaml.dump({ held: {}, aliases: { 'ap-old': '2026-01-14' } }));
+  it('answers a retired plan id with a notice and the way to past weeks', async () => {
+    install();
     at(SUN_JAN_11_NOON);
-    await keep();
+    holdThrough(SUN_JAN_11_NOON);
     const menu = await list('agenda:midweek/plans/ap-old');
-    expect(menu.title).toBe('Midweek · Wed Jan 14');
-    expect(menu.preview).toBe(false);
+    expect(menu.notice).toMatch(/^No list/);
+    expect(menu.items.map((item) => item.id)).toEqual(['agenda:midweek/weeks']);
   });
 
   it('shows a future meeting as a preview', async () => {
-    await install();
-    await keep();
+    install();
     const menu = await list('agenda:midweek/plans/occ-2026-01-14');
     expect(menu.preview).toBe(true);
     expect(menu.title).toBe('Midweek · Wed Jan 14 (Preview)');
@@ -243,8 +196,7 @@ describe('a program series on screens', () => {
   });
 
   it('reads an occurrence by its content id, and by the spelling links used before (Phase 8)', async () => {
-    await install();
-    await keep();
+    install();
     const canonical = await list('agenda:midweek/2026-01-14');
     expect(canonical.id).toBe('agenda:midweek/2026-01-14');
     expect(canonical.title).toBe('Midweek · Wed Jan 14 (Preview)');
@@ -253,16 +205,15 @@ describe('a program series on screens', () => {
     expect(titles(old)).toEqual(titles(canonical));
     // Without the prefix, as the list route passes it.
     expect((await list('midweek/2026-01-14')).id).toBe(canonical.id);
-    // A date with no list, and a further meeting of a day (no written list yet), answer a notice, not a crash.
-    expect((await list('agenda:midweek/2026-03-04')).notice).toMatch(/No list/);
+    // A date that is no meeting, and a further meeting of a day that does not exist, answer a notice, not a crash.
+    expect((await list('agenda:midweek/2026-03-05')).notice).toMatch(/No list/);
     expect((await list('agenda:midweek/2026-01-14-1')).notice).toMatch(/No list/);
   });
 
   it('lists past weeks by meeting date, newest first, opening as previews', async () => {
-    await install();
-    await keep();
+    install();
     at(THU_JAN_15_NOON);
-    await keep();
+    holdThrough(THU_JAN_15_NOON);
     const weeks = await list('agenda:midweek/weeks');
     expect(weeks.title).toBe('Midweek — Past weeks');
     expect(titles(weeks)).toEqual(['Wed Jan 14', 'Wed Jan 7']);
@@ -273,17 +224,12 @@ describe('a program series on screens', () => {
   });
 
   it('leaves out of the menu a row with nothing to play, and still starts', async () => {
-    await install();
-    const document = (await store.readProgram(ids)).document;
-    document.sections[0].rows.push('c');
-    document.rows.c = { title: 'Unpicked', item: {}, rule: { kind: 'pick', when_empty: 'hold' }, span };
-    await store.writeProgram({ ...ids, document });
-    await keep();
+    install({ items: [...defaultItems(), { id: 'c', title: 'Unpicked', rule: { kind: 'pick', when_empty: 'hold' }, availability: { span } }] });
     const menu = await list('agenda:midweek');
     expect(menu.title).toBe('Midweek · Tonight');
     expect(titles(menu)).toEqual(['Song', 'Video']);
-    const written = await store.readOccurrence({ ...ids, date: '2026-01-07' });
-    const rowIds = written.document.list.sections[0].items.map((item) => item.uid);
+    const computed = await runtime.lists.read({ ...ids, date: '2026-01-07' });
+    const rowIds = computed.document.list.sections[0].items.map((item) => item.uid);
     expect(rowIds).toEqual(['a', 'b', 'c']);
     await list('agenda:midweek');
     const notes = infos.filter((entry) => entry.event === 'agenda.occurrence.rows_left_out');
@@ -291,29 +237,27 @@ describe('a program series on screens', () => {
     expect(notes[0].data).toMatchObject({ seriesId: 'midweek', date: '2026-01-07', rowIds: ['c'] });
   });
 
-  /** Rows that play only on Jan 7 and are off on every other date. */
-  async function onlyOnJan7() {
-    const document = (await store.readProgram(ids)).document;
-    document.rows.a = { ...document.rows.a, item: {}, rule: { kind: 'pick', when_empty: 'off' } };
-    document.rows.a.cells = { '2026-01-07': { input: 'src:song/1' } };
-    document.rows.b = { ...document.rows.b, rule: { kind: 'pick', when_empty: 'off' } };
-    document.rows.b.cells = { '2026-01-07': { input: 'src:video/1' } };
-    await store.writeProgram({ ...ids, document });
-  }
+  /** Items that play only on Jan 7 and are off on every other date. */
+  const onlyOnJan7 = () => [
+    { id: 'a', title: 'Song', rule: { kind: 'pick', when_empty: 'off' }, availability: { span } },
+    { id: 'b', title: 'Video', rule: { kind: 'pick', when_empty: 'off' }, availability: { span } },
+  ];
 
   it('falls back to an earlier list when nothing of tonight\'s can be shown', async () => {
-    await install();
-    await onlyOnJan7();
-    await keep();
+    install({ items: onlyOnJan7() });
+    writeOccurrenceFile(dir, picked('2026-01-07', { a: 'src:song/1', b: 'src:video/1' }));
+    writeOccurrenceFile(dir, { schema: 'agenda-occurrence/v1', version: 1, id: 'midweek/2026-01-14', origin: 'recurring', status: 'planned' });
     at(SUN_JAN_11_NOON);
+    holdThrough(SUN_JAN_11_NOON);
     const menu = await list('agenda:midweek');
     expect(menu.notice).toBe("Showing Wed Jan 7's list");
     expect(titles(menu)).toEqual(['Song', 'Video']);
   });
 
   it('ends on a menu with past weeks when no list can be shown at all', async () => {
-    await install();
-    await onlyOnJan7();
+    install({ items: onlyOnJan7() });
+    writeOccurrenceFile(dir, { schema: 'agenda-occurrence/v1', version: 1, id: 'midweek/2026-01-07', origin: 'recurring', status: 'planned' });
+    writeOccurrenceFile(dir, { schema: 'agenda-occurrence/v1', version: 1, id: 'midweek/2026-01-14', origin: 'recurring', status: 'planned' });
     at(SUN_JAN_11_NOON);
     const menu = await list('agenda:midweek');
     expect(menu.notice).toBe('No list is available.');
@@ -321,32 +265,30 @@ describe('a program series on screens', () => {
   });
 
   it('ends on a menu with past weeks when reading the lists fails', async () => {
-    await install();
-    store.listOccurrences = async () => {
+    install();
+    const denied = async () => {
       throw Object.assign(new Error('EACCES: /secret/path'), { code: 'EACCES' });
     };
-    service.keepCurrent = async () => {
-      throw Object.assign(new Error('EACCES: /secret/path'), { code: 'EACCES' });
-    };
-    store.readHistory = store.listOccurrences;
+    runtime.lists.read = denied;
+    runtime.lists.listOccurrences = denied;
+    runtime.lists.heldDates = denied;
     const current = await list('agenda:midweek');
     expect(current.notice).toBe('No list is available.');
     expect(current.items.map((item) => item.id)).toEqual(['agenda:midweek/weeks']);
     const weeks = await list('agenda:midweek/weeks');
     expect(weeks.notice).toBe('No list is available.');
-    const byId = await list('agenda:midweek/plans/ap-old');
-    expect(byId.notice).toBe('No list is available.');
+    const byId = await list('agenda:midweek/plans/occ-2026-01-14');
+    expect(byId.notice).toBe('No list for Wed Jan 14.');
+    expect(byId.items.map((item) => item.id)).toEqual(['agenda:midweek/weeks']);
     const logged = JSON.stringify(logs);
     expect(logged).not.toContain('/secret/path');
     expect(logs.find((entry) => entry.event === 'agenda.occurrence.fallback_failed').data.code).toBe('EACCES');
   });
 
   it('keeps past weeks reachable on an archived series', async () => {
-    await install();
-    await keep();
+    install({ status: 'archived' });
     at(THU_JAN_15_NOON);
-    await keep();
-    writeFileSync(path.join(seriesDir(), 'series.yml'), yaml.dump({ ...series, status: 'archived' }));
+    holdThrough(THU_JAN_15_NOON);
     expect((await list('agenda:midweek')).notice).toBe('This series is archived.');
     const weeks = await list('agenda:midweek/weeks');
     expect(titles(weeks)).toEqual(['Wed Jan 14', 'Wed Jan 7']);
@@ -354,11 +296,10 @@ describe('a program series on screens', () => {
   });
 
   it('serves a notice with past weeks when the series file is broken by hand', async () => {
-    await install();
-    await keep();
+    install();
     at(THU_JAN_15_NOON);
-    await keep();
-    writeFileSync(path.join(seriesDir(), 'series.yml'), 'calendar: [');
+    holdThrough(THU_JAN_15_NOON);
+    writeFileSync(path.join(dir, 'agendas', 'midweek.yml'), 'recurrence: [');
     const menu = await list('agenda:midweek');
     expect(menu.notice).toBe("This list can't be read right now.");
     expect(menu.items.map((item) => item.id)).toEqual(['agenda:midweek/weeks']);
@@ -367,41 +308,42 @@ describe('a program series on screens', () => {
     expect(titles(await list('agenda:midweek/weeks'))).toEqual(['Wed Jan 14', 'Wed Jan 7']);
   });
 
+
+  it('serves a stand-in list when tonight\'s date file is broken by hand; the rest of the series still reads', async () => {
+    install();
+    writeFileSync(path.join(dir, 'agendas', 'midweek', '20260107.yml'), 'status: [');
+    const menu = await list('agenda:midweek');
+    expect(menu.notice).toMatch(/^Showing .*'s list/);
+    expect(logs.find((entry) => entry.event === 'agenda.occurrence.unreadable').data).toMatchObject({ seriesId: 'midweek', code: 'invalid_document' });
+    expect(logs.filter((entry) => entry.event === 'agenda.occurrence.unreadable_file').map((entry) => entry.data.path)).toEqual(['midweek/20260107.yml']);
+  });
+
   it('still refuses a viewer without authority, and an invalid address', async () => {
-    await install();
+    install();
     adapter.resolveHousehold = async () => {
       throw Object.assign(new Error('Agenda authority required'), { code: 'authorization_denied' });
     };
     await expect(list('agenda:midweek')).rejects.toMatchObject({ code: 'authorization_denied' });
     await expect(list('agenda:midweek/nowhere')).rejects.toMatchObject({ code: 'not_found' });
   });
-
-  it('reads a weekly-plan series exactly as before', async () => {
-    cpSync(fixtures, seriesDir('together'), { recursive: true });
-    at('2026-12-08T20:00:00Z');
-    const menu = await list('agenda:together');
-    expect(menu.title).toBe('Together — 2026-12-07');
-    expect(menu.preview).toBe(false);
-    expect(existsSync(path.join(seriesDir('together'), 'plans', writtenListFile('2026-12-13')))).toBe(false);
-  });
 });
 
 describe('the series picture', () => {
   it('is the picture of every list of the series', async () => {
-    await install({ image: '/media/img/lists/series-art.jpg' });
+    install({ image: '/media/img/lists/series-art.jpg' });
     expect((await list('agenda:midweek')).thumbnail).toBe('/media/img/lists/series-art.jpg');
     expect((await list('agenda:midweek/current')).thumbnail).toBe('/media/img/lists/series-art.jpg');
   });
 
   it('answers a menu tile asking for it, without a viewer', async () => {
-    await install({ image: '/media/img/lists/series-art.jpg' });
+    install({ image: '/media/img/lists/series-art.jpg' });
     expect(await adapter.getThumbnailUrl('midweek')).toBe('/media/img/lists/series-art.jpg');
     expect(await adapter.getThumbnailUrl('midweek/current')).toBe('/media/img/lists/series-art.jpg');
     expect(await adapter.getThumbnailUrl('nowhere')).toBeNull();
   });
 
   it('is absent when the series has none', async () => {
-    await install();
+    install();
     expect((await list('agenda:midweek')).thumbnail).toBeUndefined();
     expect(await adapter.getThumbnailUrl('midweek')).toBeNull();
   });

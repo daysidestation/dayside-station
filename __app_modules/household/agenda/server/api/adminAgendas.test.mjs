@@ -21,12 +21,12 @@ describe('program route errors log their cause', () => {
     app.use('/api/v1/admin/content/agendas', createAdminAgendasRouter({ householdId: 'h', planning: {}, program, logger }));
     return app;
   };
-  it('a refused program command logs its code, message, field and path', async () => {
+  it('a refused program command logs its code, message and path', async () => {
     const calls = [];
-    const program = { table: async () => { throw Object.assign(new Error('That date is taken'), { code: 'date_conflict', field: 'date' }); } };
-    const res = await request(programApp(program, calls)).get('/api/v1/admin/content/agendas/series-a/table?from=2030-01-06');
-    expect(res.status).toBe(409);
-    expect(calls).toEqual([['agenda.http.refused', { code: 'date_conflict', status: 409, message: 'That date is taken', field: 'date', path: '/api/v1/admin/content/agendas/series-a/table' }]]);
+    const program = { table: async () => ({}) };
+    const res = await request(programApp(program, calls)).post('/api/v1/admin/content/agendas/series-a/commands').send({ commands: [{ type: 'add-row' }] });
+    expect(res).toMatchObject({ status: 409, body: { code: 'planner_series' } });
+    expect(calls).toEqual([['agenda.http.refused', { code: 'planner_series', status: 409, message: res.body.message, path: '/api/v1/admin/content/agendas/series-a/commands' }]]);
   });
   it('a malformed file logs its cause (Review Focus 5)', async () => {
     const calls = [];

@@ -89,4 +89,15 @@ describe('YamlSeriesRepository', () => {
     await expect(repository.get({ householdId: HOUSEHOLD, seriesId: '../x' })).rejects.toMatchObject({ code: 'invalid_id' });
     expect(fileExists(file())).toBe(false);
   });
+
+  it('lists the series files by id, never the settings, the ledger or a folder', async () => {
+    expect(await repository.list({ householdId: HOUSEHOLD })).toEqual([]);
+    await repository.save({ householdId: HOUSEHOLD, series: Series.fromPlain(plain()), expectedVersion: 0 });
+    await repository.save({ householdId: HOUSEHOLD, series: Series.fromPlain({ ...plain(), id: 'series-b' }), expectedVersion: 0 });
+    writeFile(path.join(home, 'agendas', 'config.yml'), 'enabled: true\n');
+    writeFile(path.join(home, 'agendas', '_housekeeping.yml'), 'steps: {}\n');
+    ensureDir(path.join(home, 'agendas', 'series-a'));
+    expect(await repository.list({ householdId: HOUSEHOLD })).toEqual(['series-a', 'series-b']);
+  });
 });
+

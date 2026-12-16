@@ -275,7 +275,7 @@ export class YamlAgendaHousekeeping {
       const result = await this.runStep(root, step, householdId);
       ran.push(result);
       // A `pending` step did what it could and runs again next pass (it waits on live data, such as an open date).
-      if (result.outcome === 'pending') this.notePending(root, ledger, step.id, result.reason ?? null);
+      if (result.outcome === 'pending') this.notePending(root, ledger, step.id, result.reason ?? null, { expected: result.expected === true });
       else if (ledger.pending?.[step.id]) delete ledger.pending[step.id];
       if (result.outcome !== 'failed' && result.outcome !== 'pending') {
         ledger.steps[step.id] = {
@@ -311,9 +311,11 @@ export class YamlAgendaHousekeeping {
   /**
    * A step still pending an hour after it first was is warned of once
    * (`agenda.housekeeping.still_pending`, with the reason it gave): a wait that
-   * never ends would otherwise show only as info lines every pass.
+   * never ends would otherwise show only as info lines every pass. A wait the
+   * step expects to last days (`expected: true`, such as a delete that waits
+   * for a meeting to close first) is recorded and never warned of.
    */
-  notePending(root, ledger, stepId, reason) {
+  notePending(root, ledger, stepId, reason, { expected = false } = {}) {
     const now = this.clock();
     ledger.pending ??= {};
     const waiting = ledger.pending[stepId];
@@ -322,7 +324,7 @@ export class YamlAgendaHousekeeping {
       this.writeLedger(root, ledger);
       return;
     }
-    if (waiting.warned || now.getTime() - Date.parse(waiting.since) < PENDING_WARN_MS) return;
+    if (expected || waiting.warned || now.getTime() - Date.parse(waiting.since) < PENDING_WARN_MS) return;
     this.logger.warn?.('agenda.housekeeping.still_pending', { stepId, since: waiting.since, reason });
     waiting.warned = now.toISOString();
     this.writeLedger(root, ledger);
@@ -339,6 +341,7 @@ export class YamlAgendaHousekeeping {
       const answer = await step.run(ctx);
       const outcome = answer?.outcome;
       if (outcome === 'pending' && typeof answer.reason === 'string') result.reason = answer.reason;
+      if (outcome === 'pending' && answer.expected === true) result.expected = true;
       const done = outcome === 'done' || result.deleted.length > 0 || result.rewritten.length > 0 || result.written.length > 0;
       result.outcome = outcome === 'pending' ? 'pending' : done ? 'done' : 'noop';
       this.logger.info?.('agenda.housekeeping.step', {
@@ -453,6 +456,8 @@ export class YamlAgendaHousekeeping {
       exists: (rel) => Boolean(getStats(resolve(rel))),
       /** Whether another step is recorded completed (done or noop) in the ledger, for a step that must follow it. */
       completed: (id) => Boolean(this.readLedger(root).steps[id]),
+      /** When another step was recorded completed (an ISO instant), or null. */
+      completedAt: (id) => this.readLedger(root).steps[id]?.at ?? null,
       /** Entries directly under `rel`: [{name, directory}]; [] when it does not exist. */
       list: (rel) => entriesOf(resolve(rel)).map((entry) => ({ name: entry.name, directory: entry.isDirectory() })),
       /** A YAML file, strictly: a malformed file throws, a missing one is null. */

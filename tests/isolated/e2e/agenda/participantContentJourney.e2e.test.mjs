@@ -1,7 +1,4 @@
 import {it,expect} from 'vitest';
-import {mkdtempSync,rmSync} from 'node:fs';
-import {tmpdir} from 'node:os';
-import path from 'node:path';
 import express from 'express';
 import request from '../../../_lib/memory-http/request.mjs';
 import {ContentSourceRegistry} from '../../../../__capabilities/content-catalog/server/adapters/ContentSourceRegistry.mjs';
@@ -13,14 +10,11 @@ import {createContentTargetResolver,createParticipantTargetResolver} from '../..
 import {agendaLaunchWiring} from '../../../../__app_modules/household/agenda/server/testing/launchWiring.mjs';
 import {writtenPlanId} from '../../../../__app_modules/household/agenda/server/testing/writtenListIds.mjs';
 import {AgendaContentId,OccurrenceId} from '../../../../__app_modules/household/agenda/server/domain/ids.mjs';
-import {YamlAgendaRepository} from '../../../../__app_modules/household/agenda/server/adapters/YamlAgendaRepository.mjs';
 import {AgendaLaunchRefCodec} from '../../../../__app_modules/household/agenda/server/adapters/AgendaLaunchRefCodec.mjs';
 import {AgendaMenuProjector} from '../../../../__app_modules/household/agenda/server/application/AgendaMenuProjector.mjs';
 import {ListMenuProjector} from '../../../../__capabilities/content-catalog/server/list-menu-projector.mjs';
 
 it('retains isolated participant context for the same content across lists and sends complete options over HTTP',async()=>{
- const dir=mkdtempSync(path.join(tmpdir(),'agenda-content-'));
- try {
   const sources=new ContentSourceRegistry();sources.register({source:'neutral',prefixes:[],getItem:async id=>({id}),getList:async()=>({items:[]}),getCapabilities:()=>['displayable'],describeParticipantAction:(item,action)=>item.id==='aware' && action==='display'?{participantConsumer:{id:'display-test',version:1}}:null});
   const catalog=new RegistryContentCatalogGateway({registry:sources});
   const resolveContent=createContentTargetResolver({contentIdResolver:new ContentIdResolver(catalog),contentCatalog:catalog,authorize:async({viewer})=>viewer.householdId==='home'});
@@ -35,7 +29,8 @@ it('retains isolated participant context for the same content across lists and s
   const makePlan=(seriesId,person)=>({schema:'agenda-plan/v2',household_id:'home',series_id:seriesId,plan_id:writtenPlanId(DATE,seriesId),meeting_on:DATE,revision:1,status:'open',title:'Week',participants:[{id:'e1',person,display:{name:'Saved',avatar:null}}],list:{sections:[{uid:'s',items:[{uid:'item',display:{contentId:'neutral:aware'}}]}]},activity_settings:{item:{action:'display',participants:{mode:'plan'},consumer:{id:'display-test',version:1},settings:{}}}});
   const launchId=seriesId=>`${seriesId}.${writtenPlanId(DATE,seriesId)}`;
   const plans={[launchId('series-a')]:makePlan('series-a',{kind:'user',id:'parent-1'}),[launchId('series-b')]:makePlan('series-b',{kind:'user',id:'child-1'})};
-  const repo=new YamlAgendaRepository({pathForHousehold:()=>dir});repo.readPlan=async({planId})=>(plans[planId] ? {document:plans[planId]} : null);repo.readSeries=async()=>({document:{status:'active'}});
+  // The lists, as the series' computed lists answer them by plan id.
+  const repo={readPlan:async({planId})=>(plans[planId] ? {document:plans[planId]} : null),readSeries:async()=>({document:{status:'active'}})};
   const codec=new AgendaLaunchRefCodec();
   let now=new Date('2026-11-17T00:00:00Z');
   const names={'parent-1':'One','child-1':'Two'};
@@ -68,5 +63,4 @@ it('retains isolated participant context for the same content across lists and s
   const resumed=await request(app).post('/launches/resume').send({ref:ref('series-a'),action:'display',launchId:begin.body.launch_id});expect(resumed.status).toBe(200);expect(resumed.body.launch_id).toBe(begin.body.launch_id);expect(resumed.body.snapshot_hash).toBe(begin.body.snapshot_hash);expect(resumed.body.participant_context.participants[0].display.name).toBe('One');expect(resumed.body.return_to).toEqual({kind:'content',content_id:AgendaContentId.forOccurrence(OccurrenceId.of('series-a',DATE)).toString(),item_uid:'item'});
   const expired=await request(app).post('/launches/begin').send({ref:ref('series-a'),action:'display',requestId:'after-rollover',intent:'new',expectedSetupHash:one.body.setup_hash});expect(expired.status).toBe(409);expect(expired.body.code).toBe('agenda_not_launchable');
 
- } finally {rmSync(dir,{recursive:true,force:true});}
 });

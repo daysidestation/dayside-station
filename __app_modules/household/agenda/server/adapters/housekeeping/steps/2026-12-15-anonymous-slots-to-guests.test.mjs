@@ -3,7 +3,7 @@ import step from './2026-12-15-anonymous-slots-to-guests.mjs';
 import {
   programStepRig, programFixture, listFixture, settingsRow, participantOf, fakeItemTypes, SERIES, DATE, HELD_DATE, RIG_HOUSEHOLD,
 } from '../programStepRig.mjs';
-import { contentDigest } from '../../../application/OccurrenceWriter.mjs';
+import { contentDigest } from '../../../application/OccurrenceLists.mjs';
 import { writtenListFile } from '../../../testing/writtenListIds.mjs';
 
 const PROGRAM = `agendas/series/${SERIES}/program.yml`;

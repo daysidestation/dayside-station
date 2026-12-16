@@ -14,14 +14,9 @@ import express from 'express';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import request from '../../../../../tests/_lib/memory-http/request.mjs';
-import { createTempDir, deleteDir, ensureDir, writeFile } from '#system/utils/FileIO.mjs';
+import { createTempDir, deleteDir, readTextFromPath } from '#system/utils/FileIO.mjs';
 import yaml from 'js-yaml';
-import { YamlProgramStore } from '../adapters/YamlProgramStore.mjs';
-import { AgendaWriteLanes } from '../adapters/AgendaWriteLanes.mjs';
-import { SeriesProgramView } from '../application/SeriesProgramView.mjs';
-import { SyncSeriesFromProgram } from '../application/usecases/SyncSeriesFromProgram.mjs';
-import { OccurrenceWriter } from '../application/OccurrenceWriter.mjs';
-import { AgendaProgramService } from '../application/AgendaProgramService.mjs';
+import { createSeriesRuntime, seriesPlain, writeSeriesFile, fakeDirectory } from '../testing/seriesRuntime.mjs';
 import { ContentSourceRegistry } from '../../../../../__capabilities/content-catalog/server/adapters/ContentSourceRegistry.mjs';
 import { RegistryContentCatalogGateway } from '../../../../../__capabilities/content-catalog/server/adapters/RegistryContentCatalogGateway.mjs';
 import { ListBrowseService } from '../../../../../__capabilities/content-catalog/server/application/services/ListBrowseService.mjs';
@@ -62,11 +57,18 @@ function storageFields(body, allowed = {}, pattern = STORAGE_KEY) {
   return found;
 }
 
-/** The stored list's own revision and digest, and its ETag, as text that must appear in no body. */
+/**
+ * The series file's version, as the ETag text the admin series routes send
+ * (`"series-v<n>"`): it must appear in no list or launch body. Lists are
+ * computed on read and have no revision or digest of their own.
+ */
 async function storedMarks(rig) {
-  const found = await rig.repository.readPlanInSeries({ householdId: 'home', seriesId: rig.seriesId, planId: rig.occurrence.legacyPlanId() });
-  return [found.document.written_from.digest, found.etag].filter(Boolean);
+  const { version } = yaml.load(readTextFromPath(path.join(rig.dir, 'agendas', `${rig.seriesId}.yml`)));
+  return [`series-v${version}`];
 }
+
+/** A background write: the series file changes between a menu and a tap. */
+const backgroundWrite = (rig) => rig.changeSeries((plain) => { plain.title = `${plain.title} (changed)`; });
 
 function expectClean(body, marks, allowed) {
   expect(storageFields(body, allowed)).toEqual([]);
@@ -89,7 +91,7 @@ describe('no file revision, digest or ETag reaches a client', () => {
 
   it('the menu list, served through the content list route, after a background write', async () => {
     rig = await createMeetingNightRig({});
-    rig.rewriteList();
+    backgroundWrite(rig);
     const registry = new ContentSourceRegistry();
     registry.register(rig.content);
     const gateway = new RegistryContentCatalogGateway({ registry });
@@ -124,7 +126,7 @@ describe('no file revision, digest or ETag reaches a client', () => {
     const ready = await rig.begin({ row, intent: 'open', requestId: 'r1' });
     expect(ready.kind).toBe('ready');
     expectClean(ready, marks, CONTEXT_SCOPE);
-    rig.rewriteList();
+    backgroundWrite(rig);
     expectClean(await rig.service.begin({ ref, action: 'open', requestId: 'r2', intent: 'open', viewer }), await storedMarks(rig), CONTEXT_SCOPE);
   });
 
@@ -153,7 +155,7 @@ describe('no file revision, digest or ETag reaches a client', () => {
     app.use((req, _res, next) => { req.user = { sub: 'parent-1', roles: ['parent'] }; next(); });
     app.use('/agendas', createAdminAgendasRouter({
       householdId: 'h', planning: {}, program: {}, logger: quiet,
-      seriesCommands: { materializer: () => 'series', apply, undo: new Undo({ series, occurrences, journal, serialization, applyCommands: apply }) },
+      seriesCommands: { apply, undo: new Undo({ series, occurrences, journal, serialization, applyCommands: apply }) },
     }));
     const answers = [
       await request(app).post('/agendas/series-a/commands').send({ op_id: 'op-1', commands: [{ aggregate: 'series-a/2030-01-13', type: 'addItem', item: { title: 'Talk', target: 'video:1' } }] }),
@@ -168,39 +170,18 @@ describe('no file revision, digest or ETag reaches a client', () => {
     }
   });
 
-  // The planner table read (`GET /:series/table`): under `planner: series` (Phase 10)
-  // the planner sends series commands, which take no precondition, so the table
-  // carries no revision, digest or ETag. (Under `planner: program`, the rollback,
-  // the legacy planner still sends the program revision and the series ETag back.)
+  // The planner table read (`GET /:series/table`): the planner sends series
+  // commands, which take no precondition, so the table carries no revision,
+  // digest or ETag.
   it('the planner table read carries no revision, digest or ETag', async () => {
     home = await createTempDir(path.join(tmpdir(), 'agenda-table-leak-'));
-    const pathForHousehold = () => home;
-    const ids = { householdId: 'home', seriesId: 'series-a' };
-    ensureDir(path.join(home, 'agendas', 'series', 'series-a', 'plans'));
-    writeFile(path.join(home, 'agendas', 'series', 'series-a', 'series.yml'), yaml.dump({
-      schema: 'agenda-series/v2', household_id: 'home', series_id: 'series-a', revision: 0, title: 'Series A', status: 'active',
-      calendar: { frequency: 'weekly', timezone: 'UTC', meeting_day: 'sunday', rollover: '03:00' },
+    writeSeriesFile(home, seriesPlain({
+      version: 4,
+      sections: [{ id: 'main', title: 'Main', items: ['a'] }],
+      items: [{ id: 'a', title: 'Item A', target: 'video:1', action: 'Play', availability: { span: { from: '2030-01-01' } } }],
+      standing: ['user:parent-1'],
     }));
-    const raw = new YamlProgramStore({ pathForHousehold, lanes: new AgendaWriteLanes() });
-    await raw.writeProgram({ ...ids, document: {
-      schema: 'agenda-program/v1', household_id: 'home', series_id: 'series-a', revision: 4,
-      people: [{ id: 'p1', person: { kind: 'user', id: 'parent-1' } }],
-      sections: [{ uid: 'main', title: 'Main', rows: ['a'] }],
-      rows: { a: { title: 'Item A', item: { input: 'video:1', action: 'Play' }, rule: { kind: 'repeat' }, span: { from: '2030-01-01', until: null } } },
-      occurrences: {},
-    } });
-    const series = new YamlSeriesRepository({ pathForHousehold });
-    const occurrences = new YamlOccurrenceRepository({ pathForHousehold });
-    const clock = fixedClock('2030-01-03T12:00:00Z');
-    const sync = new SyncSeriesFromProgram({ store: raw, series, occurrences, logger: quiet });
-    await sync.execute(ids);
-    const planner = () => 'series';
-    const store = new SeriesProgramView({ store: raw, series, occurrences, planner, logger: quiet }).wrap();
-    const writer = new OccurrenceWriter({
-      store, directory: { resolve: async () => ({ display: { name: 'Person', avatar: null }, active: true }) },
-      sequenceSource: { sequence: async () => ({ ids: [], title: 'None' }) }, clock, logger: quiet,
-    });
-    const service = new AgendaProgramService({ store, writer, clock, logger: quiet, materializer: () => 'series', planner, itemIds: async () => ({}) });
+    const { service } = createSeriesRuntime({ dir: home, clock: fixedClock('2030-01-03T12:00:00Z'), directory: fakeDirectory(['user:parent-1']) });
     const app = express();
     app.use(express.json());
     app.use((req, _res, next) => { req.user = { sub: 'parent-1', roles: ['parent'] }; next(); });
@@ -211,5 +192,6 @@ describe('no file revision, digest or ETag reaches a client', () => {
     // (Express's own weak ETag is a hash of this body, not of any file.)
     expect(res.headers.etag ?? '').toMatch(/^(W\/.*)?$/);
     expect(storageFields(res.body)).toEqual([]);
+    expect(JSON.stringify(res.body)).not.toContain('series-v');
   });
 });

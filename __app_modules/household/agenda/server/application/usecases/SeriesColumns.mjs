@@ -1,23 +1,21 @@
 /**
- * Phase 8 cutover: the open dates as the series files have them, in the
- * shape the planner table and the list writer read (a legacy resolved
- * column). Under the materializer flag `series` each open column is the
- * series' resolution of its date (OccurrenceResolver over the series and
- * the date file); otherwise, or when the series cannot be read (logged once
- * per error), the legacy column stands.
+ * The open dates as the series files have them, in the shape the planner
+ * table and the list resolver read (a resolved table column): each open
+ * column is the series' resolution of its date (OccurrenceResolver over the
+ * series and the date file). When the series cannot be read (logged once per
+ * error) the column resolved from the program projection stands.
  *
- * The program is kept in step with the series (SyncSeriesFromProgram), so an
- * item the series shows as the program does keeps the legacy row as it is
- * (its flags and source included); where they differ the series wins. What
- * only a date has shows on that date: one-off items (`oneOff`, by their own
- * id, after the items they were placed with), a hidden item (`state: 'off'`,
- * `hidden`), its own start time (`displayStart`) and title. Every row of an
- * open column names its series item (`itemId`: the item's slug, or a one-off
- * item's own id), which is what a date's own change is addressed to.
+ * An item the series shows as the projected program does keeps the resolved
+ * row as it is (its flags and source included); where they differ the series
+ * wins. What only a date has shows on that date: one-off items (`oneOff`, by
+ * their own id, after the items they were placed with), a hidden item
+ * (`state: 'off'`, `hidden`), its own start time (`displayStart`) and title.
+ * Every row of an open column names its series item (`itemId`: the item's
+ * slug, or a one-off item's own id), which is what a date's own change is
+ * addressed to.
  *
- * `held` is the held values as the `held_reads` setting reads them (the legacy
- * history, or the closed date files after the Phase 9 switch), read as
- * cursors (a repeating item starts fresh).
+ * `held` is the held values of the closed date files, read as cursors (a
+ * repeating item starts fresh).
  *
  * Bonus meetings (Phase 9): asked with `bonuses: {from?, through}`, each open
  * extra meeting meeting in that range is a column of its own (`bonus: true`,
@@ -32,7 +30,40 @@ import { OccurrenceId } from '../../domain/ids.mjs';
 import { AgendaCalendar } from '../../domain/services/AgendaCalendar.mjs';
 import { Occurrence } from '../../domain/entities/Occurrence.mjs';
 import { ResolveOccurrence } from './ResolveOccurrence.mjs';
-import { legacyShown, seriesShown } from './CompareOccurrences.mjs';
+
+const NOT_OPTIONS = new Set(['input', 'action', 'title', 'label', 'uid', 'active']);
+
+function sortedObject(value) {
+  return Object.fromEntries(Object.entries(value ?? {}).sort(([a], [b]) => a.localeCompare(b)));
+}
+
+/** A resolved table row's item as shown, for telling whether the series says the same. */
+function legacyShown({ itemId, title, label = null, item = {}, state }) {
+  const options = {};
+  for (const [key, value] of Object.entries(item)) if (!NOT_OPTIONS.has(key) && value !== undefined) options[key] = value;
+  return {
+    itemId,
+    title: item.title ?? title,
+    label: item.label ?? label ?? null,
+    target: item.input ?? null,
+    action: item.action ?? null,
+    state,
+    options: sortedObject(options),
+  };
+}
+
+/** A resolved series item as shown. */
+function seriesShown(entry) {
+  return {
+    itemId: entry.itemId,
+    title: entry.title,
+    label: entry.label ?? null,
+    target: entry.target ?? null,
+    action: entry.action ?? null,
+    state: entry.state,
+    options: sortedObject(entry.options),
+  };
+}
 
 /** A closed date's own facts (its picks, its hidden items) as if it were still open. */
 function asOpen(occurrence) {
@@ -52,10 +83,9 @@ function seriesItem(entry) {
 export class SeriesColumns {
   #reported = new Set();
 
-  /** `syncState`: a series whose last sync failed stands down to the program until one succeeds. */
-  constructor({ series, occurrences, materializer, syncState = null, logger = console }) {
-    if (!series?.get || !occurrences?.get || typeof materializer !== 'function') throw new Error('SeriesColumns dependencies required');
-    Object.assign(this, { series, occurrences, materializer, syncState, logger });
+  constructor({ series, occurrences, logger = console }) {
+    if (!series?.get || !occurrences?.get) throw new Error('SeriesColumns dependencies required');
+    Object.assign(this, { series, occurrences, logger });
     this.resolver = new ResolveOccurrence();
   }
 
@@ -65,7 +95,7 @@ export class SeriesColumns {
    * None unless the series files are read (the series flag, and not stood down).
    */
   async openBonuses(ids) {
-    if (this.materializer() !== 'series' || this.syncState?.stoodDown(ids)) return [];
+
     try {
       const aggregate = await this.series.get(ids);
       return (await this.bonusesOf(ids))
@@ -114,11 +144,8 @@ export class SeriesColumns {
    * meetings in that range among them.
    */
   async overlay({ ids, program, columns: given, held = {}, sequences = {}, bonuses = null }) {
-    if (!given?.length || this.materializer() !== 'series') return given;
-    if (this.syncState?.stoodDown(ids)) {
-      this.report(ids, 'agenda.occurrence.series_stood_down', { code: 'sync_failed', message: 'The last sync failed' });
-      return given;
-    }
+    // No open regular date left (that day's meeting closed): a further meeting on it still gets its column.
+    if (!given?.length && !bonuses) return given;
     try {
       const aggregate = await this.series.get(ids);
       const { columns, stored } = await this.withBonusColumns(ids, given, bonuses);
@@ -135,7 +162,6 @@ export class SeriesColumns {
       // open; it is stepped through as open too, so the dates after it advance as the legacy ones do.
       const stepped = occurrences.map((occurrence) => (occurrence.isClosed && occurrence.status !== 'skipped' ? asOpen(occurrence) : occurrence));
       const resolved = this.resolver.resolveInOrder({ series: aggregate, occurrences: stepped, played, sequences });
-      this.#reported.delete(`agenda.occurrence.series_stood_down|${ids.seriesId}|sync_failed|The last sync failed`);
       // Column by column: a date the series cannot show as the program does (a closed one) keeps its legacy column.
       // A bonus has no legacy column: one that cannot be read is left out.
       return columns.map((column, index) => {

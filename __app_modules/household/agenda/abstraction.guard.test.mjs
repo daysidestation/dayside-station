@@ -24,8 +24,6 @@ const SKIPPED_FOLDERS = new Set(['node_modules', '__fixtures__']);
 const weekdayAllowed = new Set([
   'portable/occurrences.mjs',
   'server/domain/calendar.mjs',
-  'server/domain/contracts.mjs',
-  'server/application/AgendaMigration.mjs',
 ]);
 
 // Shared-table files with the date-column behaviour; scanned when present on this branch.
@@ -114,25 +112,8 @@ const STORAGE_WORDS = Object.freeze({
 });
 const ABOVE_ADAPTERS = ['server/domain', 'server/application', 'server/api'];
 const STORAGE_ALLOWED = Object.freeze([
-  { file: 'server/application/OccurrenceWriter.mjs', word: '.yml', reason: 'explains the written-list files it feeds; goes with the date files (Phase 6)' },
-  { file: 'server/application/OccurrenceWriter.mjs', word: 'plans/', reason: 'explains the written-list files it feeds; goes with the date files (Phase 6)' },
-  { file: 'server/application/OccurrenceWriter.mjs', word: 'digest', reason: "a written list's content digest marks hand edits; replaced by versioned saves (Phase 6)" },
-  { file: 'server/application/AgendaProgramService.mjs', word: '.yml', reason: 'writes the meeting day into series.yml; the Series aggregate replaces it (Phase 8)' },
-  { file: 'server/application/AgendaProgramService.mjs', word: 'plans/', reason: 'reports lists moved aside (plans/_broken, _rescheduled); goes with the date files (Phase 6)' },
-  { file: 'server/application/AgendaProgramService.mjs', word: 'digest', reason: 'series ETag and journal digests; versions replace them (Phases 6 and 8)' },
-  { file: 'server/application/AgendaProgramService.mjs', word: 'withSeriesLane', reason: 'reads take the series lane until reads stop writing (Phase 3)' },
-  { file: 'server/application/AgendaPlanningService.mjs', word: 'withSeriesLane', reason: 'series creation holds the lane; moves into ApplyCommands (Phase 7)' },
-  { file: 'server/application/heldHistory.mjs', word: '.yml', reason: 'names history.yml; held records move onto the occurrence (Phase 6)' },
-  { file: 'server/application/ProgramMigration.mjs', word: '.yml', reason: 'the weekly-plan migration moves files (Phase 10)' },
-  { file: 'server/application/ProgramMigration.mjs', word: 'plans/', reason: 'the weekly-plan migration moves files (Phase 10)' },
-  { file: 'server/application/ProgramMigration.mjs', word: 'digest', reason: 'the weekly-plan migration checks file digests (Phase 10)' },
-  { file: 'server/application/ProgramMigration.mjs', word: 'withSeriesLane', reason: 'the weekly-plan migration holds the lane (Phase 10)' },
-  { file: 'server/application/AgendaMigration.mjs', word: 'digest', reason: 'the series migration review digest (Phase 10)' },
-  { file: 'server/api/agendaMigration.mjs', word: 'digest', reason: 'the series migration review digest (Phase 10)' },
-  { file: 'server/api/adminAgendas.mjs', word: 'plans/', reason: 'the retired weekly-plan read route (Phase 10)' },
-  { file: 'server/domain/migrationValues.mjs', word: 'digest', reason: 'the series migration hash (Phase 10)' },
+  { file: 'server/application/OccurrenceLists.mjs', word: 'digest', reason: "a computed list's content digest (written_from.digest), kept while the list shape is the interchange shape" },
   { file: 'server/domain/programContract.mjs', word: 'digest', reason: "the written list's written_from.digest field (Phase 6)" },
-  { file: 'server/api/adminAgendas.mjs', word: 'digest', reason: "a meeting-day move's reviewed dry-run digest; ChangeRecurrence replaces it (Phase 7)" },
 ]);
 
 describe(`storage words above adapters: ${STORAGE_ALLOWED.length} allowed`, () => {

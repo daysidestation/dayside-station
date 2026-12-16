@@ -4,18 +4,16 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import request from '../../../../../tests/_lib/memory-http/request.mjs';
-import {YamlAgendaRepository} from '../adapters/YamlAgendaRepository.mjs';
-import {YamlProgramStore} from '../adapters/YamlProgramStore.mjs';
+import {YamlSeriesRepository} from '../adapters/yaml/YamlSeriesRepository.mjs';
 import {AgendaPlanningService} from '../application/AgendaPlanningService.mjs';
 import {createAdminAgendasRouter} from './adminAgendas.mjs';
 
-it('creates a program series over HTTP, lists it and archives it',async()=>{
+it('creates a series over HTTP, lists it and archives it',async()=>{
  const dir=mkdtempSync(path.join(tmpdir(),'agenda-http-'));
  try {
   const pathForHousehold=id=>path.join(dir,id);
-  const repository=new YamlAgendaRepository({pathForHousehold});
-  const programStore=new YamlProgramStore({pathForHousehold});
-  const planning=new AgendaPlanningService({repository,programStore,clock:()=>new Date('2026-11-16T20:00:00Z'),householdTimezone:'UTC',logger:{info(){}}});
+  const series=new YamlSeriesRepository({pathForHousehold});
+  const planning=new AgendaPlanningService({series,clock:()=>new Date('2026-11-16T20:00:00Z'),householdTimezone:'UTC',logger:{info(){}}});
   const app=express();app.use(express.json());app.use((req,_res,next)=>{req.user={sub:'host',roles:['parent']};next();});
   app.use('/agendas',createAdminAgendasRouter({householdId:'home',planning,logger:{info(){},warn(){},error(){}}}));
   const created=await request(app).post('/agendas').send({title:'Together',meeting_day:'sunday'});
@@ -24,7 +22,8 @@ it('creates a program series over HTTP, lists it and archives it',async()=>{
   expect((await request(app).post('/agendas').send({title:'Other',meeting_day:'sunday',series_id:'together'}))).toMatchObject({status:409,body:{code:'identity_conflict'}});
   expect((await request(app).post('/agendas').send({title:'',meeting_day:'someday'}))).toMatchObject({status:422,body:{code:'invalid_request'}});
   expect((await request(app).get('/agendas')).body.series.map(({document})=>document.series_id)).toEqual(['together']);
-  expect((await request(app).get('/agendas/together/plans')).body).toEqual({plans:[]});
+  // The weekly-plan routes are gone.
+  expect((await request(app).get('/agendas/together/plans')).status).toBe(404);
   expect((await request(app).put('/agendas/together/image').send({image:'/media/img/lists/art.jpg'})).status).toBe(428);
   const pictured=await request(app).put('/agendas/together/image').set('If-Match',created.headers.etag).send({image:'/media/img/lists/art.jpg'});
   expect(pictured).toMatchObject({status:200,body:{image:'/media/img/lists/art.jpg'}});
