@@ -118,6 +118,8 @@ export function createDeviceApiRouter(config) {
     // The phone's sticker taps (device-dispatch PhoneNfcTapIngress), or an object
     // whose handleTap reaches it once trigger dispatch is built later in boot.
     phoneNfcTaps = null,
+    // An admin phone's tag changes (device-dispatch PhoneNfcTagAdmin), the same shape.
+    phoneNfcAdmin = null,
     logger = console
   } = config;
 
@@ -135,6 +137,7 @@ export function createDeviceApiRouter(config) {
   return createDeviceRouter({
     phoneInbox: getPhoneInboxService({ logger }),
     phoneNfcTaps,
+    phoneNfcAdmin,
     ambienceRuntime: config.ambienceRuntime ?? null,
     fleetService: fleetService ?? createDeviceFleetControlService({ deviceServices, configService, callControl, logger }),
     presenceService: new DevicePresenceService({
