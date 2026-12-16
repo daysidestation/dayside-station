@@ -1450,3 +1450,20 @@ export async function readBytesPrefixAsync(filePath, maxBytes) {
     await handle.close();
   }
 }
+
+export function readOwnedPrivateText(filePath, { uid, maxBytes }) {
+  const flags = fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK;
+  const fd = fs.openSync(filePath, flags);
+  try {
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile() || stat.uid !== uid || (stat.mode & 0o077) !== 0 || stat.nlink !== 1 || stat.size > maxBytes) {
+      throw new Error('Invalid private file');
+    }
+    const buffer = Buffer.alloc(maxBytes + 1);
+    const length = fs.readSync(fd, buffer, 0, buffer.length, 0);
+    if (length > maxBytes) throw new Error('Invalid private file');
+    return buffer.subarray(0, length).toString('utf8');
+  } finally {
+    fs.closeSync(fd);
+  }
+}

@@ -89,6 +89,30 @@ const browser = { callerKinds: ['account'], surfaces: ['browser'], proof: ['sess
 
 export function createFoundationActionCatalog() {
   const catalog = new ActionCatalog([
+    { id: 'finance.enter', scope: 'household', ...browser },
+    { id: 'finance.read', scope: 'household', ...browser },
+    { id: 'finance.full.read', scope: 'household', ...browser },
+    { id: 'finance.accounts.read', scope: 'household', ...browser },
+    { id: 'finance.account.read', scope: 'household', ...browser },
+    { id: 'finance.mortgage.read', scope: 'household', ...browser },
+    { id: 'finance.budgets.read', scope: 'household', ...browser },
+    { id: 'finance.budget.read', scope: 'household', ...browser },
+    { id: 'finance.transactions.read', scope: 'household', ...browser },
+    { id: 'finance.transaction.write', scope: 'household', ...browser },
+    { id: 'finance.overview.read', scope: 'household', ...browser },
+    { id: 'finance.daytoday.read', scope: 'household', ...browser },
+    { id: 'finance.metrics.read', scope: 'household', ...browser },
+    { id: 'finance.compile', scope: 'household', ...browser },
+    { id: 'finance.memos.read', scope: 'household', ...browser },
+    { id: 'finance.memo.write', scope: 'household', ...browser },
+    { id: 'finance.pairs.read', scope: 'household', ...browser },
+    { id: 'finance.pairs.write', scope: 'household', ...browser },
+    { id: 'finance.categorize.preview', scope: 'household', ...browser },
+    { id: 'finance.categorize.apply', scope: 'household', ...browser },
+    { id: 'finance.payroll.sync', scope: 'household', ...browser },
+    { id: 'finance.payroll.upload', scope: 'household', ...browser },
+    { id: 'finance.provider.read', scope: 'household', ...browser },
+    { id: 'finance.refresh', scope: 'household', ...browser },
     { id: 'admin.enter', scope: 'household', authority: 'admin', ...browser },
     { id: 'access.invite.manage', scope: 'household', authority: 'admin', ...browser },
     { id: 'access.sessions.manage', scope: 'household', authority: 'admin', ...browser },
@@ -96,6 +120,51 @@ export function createFoundationActionCatalog() {
   ]);
   catalog.registerProjection({ id: 'access.sessions.self', action: 'access.sessions.self', audience: 'actor' });
   catalog.registerProjection({ id: 'access.sessions.household', action: 'access.sessions.manage', audience: 'actor' });
+  for (const [path, action, projectionId] of [
+    ['/finance/view', 'finance.enter', 'finance.view'],
+    ['/finance/summary/categories/:categoryId', 'finance.read', 'finance.category'],
+    ['/finance/data', 'finance.full.read', 'finance.compiled'],
+    ['/finance/accounts', 'finance.accounts.read', 'finance.accounts'],
+    ['/finance/accounts/:accountId', 'finance.account.read', 'finance.account'],
+    ['/finance/mortgage', 'finance.mortgage.read', 'finance.mortgage'],
+    ['/finance/budgets', 'finance.budgets.read', 'finance.budgets'],
+    ['/finance/budgets/:budgetId', 'finance.budget.read', 'finance.budget'],
+    ['/finance/transactions', 'finance.transactions.read', 'finance.transactions'],
+    ['/finance', 'finance.overview.read', 'finance.overview'],
+    ['/finance/data/daytoday', 'finance.daytoday.read', 'finance.daytoday'],
+    ['/finance/metrics', 'finance.metrics.read', 'finance.metrics'],
+    ['/finance/memos', 'finance.memos.read', 'finance.memos'],
+    ['/finance/pairs', 'finance.pairs.read', 'finance.pairs'],
+    ['/cost/dashboard', 'finance.full.read', 'finance.cost.dashboard'],
+    ['/cost/spend/category', 'finance.full.read', 'finance.cost.category'],
+    ['/cost/spend/user', 'finance.full.read', 'finance.cost.user'],
+    ['/cost/spend/resource', 'finance.full.read', 'finance.cost.resource'],
+    ['/cost/entries', 'finance.full.read', 'finance.cost.entries'],
+    ['/cost/budgets', 'finance.full.read', 'finance.cost.budgets'],
+  ]) {
+    catalog.registerProjection({ id: projectionId, action, audience: 'actor' });
+    for (const method of ['GET', 'HEAD']) {
+      catalog.registerSurface({
+        surfaceId: 'finance-household', channel: 'http', operation: `${method} ${path}`,
+        action, owner: 'finance', kind: 'data', projectionId,
+      });
+    }
+  }
+  for (const [operation, action, effectTarget] of [
+    ['POST /finance/refresh', 'finance.refresh', 'finance.refresh'],
+    ['POST /finance/transactions/:id', 'finance.transaction.write', 'finance.transaction'],
+    ['POST /finance/compile', 'finance.compile', 'finance.compiled'],
+    ['POST /finance/memos/:transactionId', 'finance.memo.write', 'finance.transaction'],
+    ['POST /finance/pairs', 'finance.pairs.write', 'finance.pairs'],
+    ['DELETE /finance/pairs', 'finance.pairs.write', 'finance.pairs'],
+    ['POST /finance/categorize', 'finance.categorize.apply', 'finance.categorization'],
+    ['POST /finance/payroll/sync', 'finance.payroll.sync', 'finance.payroll'],
+  ]) {
+    catalog.registerSurface({
+      surfaceId: 'finance-household', channel: 'http', operation,
+      action, owner: 'finance', kind: 'command', effectTarget,
+    });
+  }
   return catalog;
 }
 

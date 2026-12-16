@@ -33,7 +33,7 @@ function fixture({ sharedCredential = null } = {}) {
     hashSecret: async secret => 'verifier:' + secret,
     verifySecret: async (secret, verifier) => 'verifier:' + secret === verifier,
   };
-  const open = () => new AccountEnrollments({ accounts, memberships, store, authentication: auth, clock, id: () => `invite-${++seq}` });
+  const open = extras => new AccountEnrollments({ accounts, memberships, store, authentication: auth, clock, id: () => `invite-${++seq}`, ...extras });
   return { open, accounts, store, read, advance: delta => { now += delta; } };
 }
 
@@ -41,6 +41,22 @@ const inviteParams = { householdId: 'a', invitedBy: 'owner', loginName: 'alice' 
 const accept = secret => ({ householdId: 'a', secret, password: 'new-password' });
 
 describe('AccountEnrollments', () => {
+  it('replaces only the recovery-designated credential and resumes an interrupted session revocation without a second reset', async () => {
+    const { open, accounts } = fixture();
+    accounts.replaceCredential('owner', 0, { passwordDigest: 'verifier:old' });
+    const revokeAccountSessions = vi.fn().mockRejectedValueOnce(new Error('interrupted revocation')).mockResolvedValue(undefined);
+    const proof = { kind: 'recovery', accountId: 'owner', credentialRevision: 1, membershipRevision: 1 };
+    const operator = { consumeBootstrap: vi.fn(async (_input, accept) => accept('recovery-id', proof)) };
+    const claim = { householdId: 'a', loginName: 'owner', password: 'replacement', secret: 'one-use-fixture' };
+    const enrollment = open({ operator, revokeAccountSessions });
+    await expect(enrollment.claim(claim)).rejects.toThrow('interrupted revocation');
+    await expect(enrollment.claim({ ...claim, password: 'wrong' })).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(enrollment.claim(claim)).resolves.toMatchObject({ accountId: 'owner', credentialRevision: 2 });
+    expect(accounts.replaceCredential).toHaveBeenCalledTimes(2);
+    expect(revokeAccountSessions.mock.calls).toEqual([['owner'], ['owner']]);
+  });
+
+
   it('requires owner or admin authority, scopes secrets, and consumes one concurrent acceptance', async () => {
     const { open, accounts, read } = fixture();
     const setup = open();

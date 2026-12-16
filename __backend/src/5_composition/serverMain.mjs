@@ -11,6 +11,7 @@ import { installCrashHandlers } from '#system/boot/installCrashHandlers.mjs';
 import { backendModulePaths, resolveRuntimeDataPaths, runtimeLogDirectory } from '#system/boot/runtimePaths.mjs';
 import { createEventLoopLagMonitor } from '#system/runtime/eventLoopLag.mjs';
 import { createServerRequestHandler } from '#api/serverRequestHandler.mjs';
+import { configureLocalOperator } from './access/localOperatorListener.mjs';
 import { createAccessObservationCounts } from '#system/logging/accessObservationCounts.mjs';
 
 installCrashHandlers();
@@ -233,13 +234,25 @@ export async function main() {
   logger.info('router.loading_backend', { message: 'Loading DDD backend...' });
 
   const { createApp } = await import('../app.mjs');
+  const localOperator = configureLocalOperator({ env: process.env, syncedRoots: [baseDir, dataDir], uid: process.getuid?.(), logger });
+  let operatorAuthority;
   const app = await createApp({
+    operatorEnrollment: localOperator && { ...localOperator.enrollment,
+      inventoryOptions: { logStoreUrl: process.env.DAYSIDE_LOGSTORE, evidencePath: process.env.DAYSIDE_ACCESS_EVIDENCE },
+    },
+    registerOperatorAuthority: authority => { operatorAuthority = authority; },
     server,
     logger,
     configPaths,
     configExists,
     accessObservation,
   });
+  if (localOperator) {
+    if (!operatorAuthority) throw new Error('The local operator requires a scoped household runtime');
+    const operatorServer = await localOperator.listen(operatorAuthority);
+    server.once('close', () => operatorServer.close());
+    operatorServer.unref();
+  }
   logger.info('router.backend_loaded', { message: 'DDD backend loaded' });
 
   // ==========================================================================

@@ -253,6 +253,10 @@ import { DeviceRemoteAdministrationService } from '#apps/admin/DeviceRemoteAdmin
 import { ListManagementService } from "../../__capabilities/content-catalog/server/application/services/ListManagementService.mjs";
 import { HouseholdContextService } from '#apps/common/context/HouseholdContextService.mjs';
 import { resolveHousehold } from '#domains/access/services/HouseholdResolution.mjs';
+import { createBrowserCutover } from '#composition/access/browserCutover.mjs';
+import { createInstalledOperator } from '#composition/access/installedOperator.mjs';
+import { createOperatorCutover } from '#composition/access/operatorCutover.mjs';
+import { sensitiveBrowserAccess } from '#api/middleware/sensitiveBrowserAccess.mjs';
 import { createScopedAuthRuntime } from '#composition/access/scopedAuth.mjs';
 import { YamlListDatastore } from "../../__capabilities/content-catalog/server/adapters/persistence/YamlListDatastore.mjs";
 import { ListConfigCodec } from "../../__capabilities/content-catalog/server/adapters/providers/list/ListConfigCodec.mjs";
@@ -568,7 +572,7 @@ const __dirname = path.dirname(new URL(import.meta.url).pathname);
  * @param {boolean} [options.enableMqtt=true] - Whether to enable MQTT (false for toggle mode - legacy handles it)
  * @returns {Promise<express.Application>} Configured Express app
  */
-export async function createApp({ server, logger, configPaths, configExists, enableScheduler = true, enableMqtt = true, accessObservation = null }) {
+export async function createApp({ server, logger, configPaths, configExists, enableScheduler = true, enableMqtt = true, accessObservation = null, operatorEnrollment, registerOperatorAuthority }) {
   const assetProbe = new FilesystemAssetProbe();
   const isDocker = assetProbe.exists('/.dockerenv');
   // Transitional legacy consumers still expect this narrow persistence object.
@@ -702,9 +706,27 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const scopedHouseholds = configService.getAllHouseholdIds().filter(id => (
     authConfig.iam?.households?.[id]?.sessions === 'scoped'
   ));
+  const browserCutover = scopedHouseholds.length ? createBrowserCutover({
+    dataService, householdExists: id => configService.householdExists(id),
+    configuredMode: () => 'observe', logger: rootLogger.child({ module: 'access-cutover' }),
+  }) : null;
+  let operatorAuthority;
   const scopedAuthRuntime = scopedHouseholds.length ? createScopedAuthRuntime({
+    browserCutover,
+    operator: operatorEnrollment ? { consumeBootstrap: (...args) => operatorAuthority.consumeBootstrap(...args) } : null,
     configService, dataService, enabledHouseholds: scopedHouseholds, logger: rootLogger.child({ module: 'access' }),
   }) : null;
+
+  if (operatorEnrollment && scopedAuthRuntime) {
+    const cutover = createOperatorCutover({
+      configService, dataService, scopedAuth: scopedAuthRuntime, inventoryOptions: operatorEnrollment.inventoryOptions,
+      surfaceReady: (_id, surface) => ['admin', 'finance-household'].includes(surface),
+    });
+    operatorAuthority = createInstalledOperator({
+      options: operatorEnrollment, dataService, scopedAuth: scopedAuthRuntime, cutover,
+    });
+    registerOperatorAuthority(operatorAuthority);
+  }
 
   // 0. Request logging, ahead of the auth pipeline on purpose: a request the
   // permission gate rejects is still a request, and a 403 storm is a signal we
@@ -752,6 +774,10 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   app.use('/api/v1', tokenResolver({
     jwtSecret, jwtConfig, sessionStore: authSessionStore, scopedSessions: scopedAuthRuntime?.tokenOptions,
   }));
+
+  if (scopedAuthRuntime) {
+    app.use('/api/v1', sensitiveBrowserAccess({ scopedAuth: scopedAuthRuntime, browserCutover }));
+  }
 
   // 3b. screenIdentityResolver: screens never sign in. A declared screen (devices.yml,
   //     the Fleet rule `content_control || fleet === true`) sending its fleet device id

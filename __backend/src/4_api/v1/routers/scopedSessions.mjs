@@ -1,3 +1,5 @@
+import { createAuthFactorsRouter } from './authFactors.mjs';
+import { createFactorSessionRouter } from './authFactorSessions.mjs';
 import { Router } from 'express';
 import { signToken } from '#system/auth/jwt.mjs';
 import { SESSION_COOKIE } from '../../middleware/tokenResolver.mjs';
@@ -40,6 +42,7 @@ export function createScopedSessionRouter({ authService, sessionStore, scopedAut
       iat: Math.floor(now / 1000), exp: Math.floor(session.expiresAt / 1000),
     }, config.secret, { issuer: config.issuer, algorithm: config.algorithm });
     if (bearer) return token;
+    res.set('X-Daylight-Session-Id', session.id);
     res.set('Set-Cookie', cookie(req, token, Math.min(fourHundredDays, expiresIn)));
     return token;
   }
@@ -47,11 +50,19 @@ export function createScopedSessionRouter({ authService, sessionStore, scopedAut
   function newSession(req, res, user, bearer) {
     if (!scopedAuth.signingConfig()?.secret) return unavailable(res);
     const session = sessionStore.create({ ...user, userAgent: req.get('user-agent'), ip: req.ip });
+    if (!session) return unauthorized(res);
     const token = issueFor(req, res, user, session, bearer);
     if (res.headersSent) return;
     logger?.info?.('auth.session.issued', { householdId: user.householdId, accountId: user.accountId, bearer });
     if (bearer) return res.json({ token });
     return res.sendStatus(204);
+  }
+
+  if (scopedAuth.accountFactors) {
+    router.use('/factors', createAuthFactorsRouter({ accountFactors: scopedAuth.accountFactors }));
+    router.use('/factors/session', createFactorSessionRouter({
+      accountFactors: scopedAuth.accountFactors, authService, newSession, clock: scopedAuth.now,
+    }));
   }
 
   const login = bearer => async (req, res) => {
@@ -91,7 +102,7 @@ export function createScopedSessionRouter({ authService, sessionStore, scopedAut
   router.get('/me', async (req, res) => {
     const identity = verified(req);
     if (!identity) return unauthorized(res);
-    const { apps, policyRevision } = await scopedAuth.appsFor(identity);
+    const { apps, stepUpApps, policyRevision } = await scopedAuth.appsFor(identity);
     const session = resolveSession(identity);
     if (!session || (scopedAuth.isCurrent && !scopedAuth.isCurrent(identity))) return unauthorized(res);
     const { accountId, personId, householdId } = identity.membership;
@@ -100,7 +111,7 @@ export function createScopedSessionRouter({ authService, sessionStore, scopedAut
     const offlineUntil = offlineGraceMs === null ? null : new Date(Math.min(now + offlineGraceMs, session.expiresAt)).toISOString();
     if (!req.get('authorization')) issueFor(req, res, { accountId, personId, householdId }, session);
     if (res.headersSent) return;
-    res.json({ householdId, accountId, personId, apps, policyRevision, offlineUntil });
+    res.json({ householdId, accountId, personId, apps, stepUpApps, policyRevision, offlineUntil, sessionId: session.id, expiresInMs: session.expiresAt - now });
   });
 
   router.post('/activity', (req, res) => {

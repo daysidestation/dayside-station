@@ -72,7 +72,7 @@ export class DataServiceAuthSessionStore extends IAuthSessionRepository {
     if (!this.#data.writeAtomic(PATH, { sessions })) throw unavailable();
   }
 
-  create({ username, accountId, householdId, userAgent = null, ip = null, credentialRevision = null }) {
+  create({ username, accountId, householdId, userAgent = null, ip = null, credentialRevision = null, authMethod = 'password', factorRevision = null, replaceSid = null }) {
     const id = this.#idFn();
     const now = Number(this.#clock());
     const at = new Date(now).toISOString();
@@ -85,13 +85,20 @@ export class DataServiceAuthSessionStore extends IAuthSessionRepository {
       if (!isAccessIdentifier(accountId) || !isAccessIdentifier(householdId)) throw new Error('Invalid session scope');
       const policy = this.#policyFor(householdId);
       row = {
-        ...row, accountId, householdId, credentialRevision, issuedAt: now, lastActivityAt: now,
+        ...row, accountId, householdId, credentialRevision, authMethod, factorRevision, issuedAt: now, lastActivityAt: now,
         absoluteDeadline: now + policy.absoluteLifetimeMs, idleLimitMs: policy.idleTimeoutMs,
       };
     }
     const sessions = this.#all();
     if (!validRow(row) || sessions.some(entry => entry.id === id)) throw new Error('Invalid new session');
-    this.#save([...sessions, row]);
+    if (replaceSid !== null) {
+      const previous = sessions.find(entry => entry.id === replaceSid && inScope(entry, { householdId, accountId }));
+      if (!previous || previous.credentialRevision !== credentialRevision) return null;
+      const live = capBrowserSession(previous, this.#policyFor(householdId));
+      if (now < live.issuedAt || now >= sessionDeadline(live)) return null;
+      row = { ...live, id, authMethod, factorRevision };
+    }
+    this.#save([...sessions.filter(entry => entry.id !== replaceSid), row]);
     this.#logger.info?.('auth.session.created', { id, householdId: householdId ?? null, accountId: accountId ?? null });
     return scoped(row) ? { ...row, expiresAt: sessionDeadline(row) } : { id };
   }
@@ -117,7 +124,7 @@ export class DataServiceAuthSessionStore extends IAuthSessionRepository {
       sessions[index] = row;
       this.#save(sessions);
     }
-    return { ...row, expiresAt: sessionDeadline(row) };
+    return { authMethod: 'password', factorRevision: null, ...row, expiresAt: sessionDeadline(row) };
   }
 
   capHousehold(householdId, policy) {

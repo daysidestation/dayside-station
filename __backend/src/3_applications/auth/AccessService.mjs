@@ -39,8 +39,8 @@ function audienceFor(projection, ctx) {
 }
 
 export class AccessService {
-  constructor({ catalog, policies, memberships, clock, logger, approvals = null, domains = {}, installationAuthority = null }) {
-    Object.assign(this, { catalog, policies, memberships, clock, logger, approvals, domains, installationAuthority });
+  constructor({ catalog, policies, memberships, clock, logger, approvals = null, domains = {}, strongSignIn = null, installationAuthority = null }) {
+    Object.assign(this, { catalog, policies, memberships, clock, logger, approvals, domains, strongSignIn, installationAuthority });
   }
 
   async #evaluate(context, actionId, requestedResource, operationId = null) {
@@ -86,6 +86,10 @@ export class AccessService {
           result.requiredApproval = true;
           decision = decideAccess(working, action, resource, policy);
         }
+      }
+      if (decision.effect === 'allow' && this.strongSignIn) {
+        const reason = await this.strongSignIn(working, action);
+        if (reason) return { ...result, decision: makeDecision('deny', reason, policy.revision) };
       }
       if (decision.effect !== 'allow' || !action.policyDomain) return { ...result, decision };
 

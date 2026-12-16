@@ -30,7 +30,7 @@ function fixture() {
   };
   const accountPort = Object.fromEntries([
     'listAccounts', 'getAccount', 'createOwner', 'recordLogin', 'setCredentials', 'createInvite',
-    'findInvite', 'acceptInvite', 'ensureAuthenticationConfiguration', 'getAuthenticationConfiguration',
+    'findInvite', 'acceptInvite', 'ensureAuthenticationConfiguration', 'saveAuthenticationConfiguration', 'getAuthenticationConfiguration',
   ].map(key => [key, vi.fn()]));
   const accounts = {
     ...accountPort,

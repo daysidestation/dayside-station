@@ -63,6 +63,17 @@ export class AuthService {
     };
   }
 
+  factorAccount(householdId, { loginName, accountId }) {
+    const member = accountId ? this.#memberships.forAccount(householdId, accountId)
+      : this.#memberships.forLogin(householdId, loginName);
+    if (!member?.active || member.ageClass !== 'adult' || !member.accountId) return null;
+    return {
+      username: member.alias, accountId: member.accountId, personId: member.personId,
+      householdId, membershipRevision: member.revision,
+      credentialRevision: this.#accounts.credentialFor(member.accountId)?.revision ?? null,
+    };
+  }
+
   async #loginScoped({ householdId, loginName, password }) {
     const membership = this.#memberships?.forLogin(householdId, loginName);
     if (!membership?.accountId) return null;

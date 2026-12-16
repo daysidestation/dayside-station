@@ -12,16 +12,38 @@ export function createOperatorRouter({ authority, extractProof }) {
   router.get('/preflight', async (req, res) => {
     res.json(await authority.preflight(extractProof(req)));
   });
+  router.get('/surface-inventory', async (req, res) => {
+    res.json(await authority.surfaceInventory(extractProof(req)));
+  });
+  router.post('/import-memberships', async (req, res) => {
+    res.json(await authority.applyMembershipImport(req.body ?? {}, extractProof(req)));
+  });
   router.post('/confirm-adult', async (req, res) => {
     res.json(await authority.confirmAdult(req.body ?? {}, extractProof(req)));
   });
   router.post('/bootstrap-owner', async (req, res) => {
     res.json(await authority.bootstrapOwner(req.body ?? {}, extractProof(req)));
   });
+  router.post('/recover-owner', async (req, res) => {
+    res.json(await authority.recoverOwner(req.body ?? {}, extractProof(req)));
+  });
+  router.post('/factor-enrollment', async (req, res) => {
+    res.json(await authority.factorEnrollment(req.body ?? {}, extractProof(req)));
+  });
+  router.post('/recover-factor', async (req, res) => {
+    res.json(await authority.recoverFactor(req.body ?? {}, extractProof(req)));
+  });
+  for (const operation of ['preview', 'activate', 'rollback']) {
+    router.post('/' + operation, async (req, res) => {
+      res.json(await authority.runCutover(operation, req.body ?? {}, extractProof(req)));
+    });
+  }
   router.use((error, _req, res, next) => {
     const status = accessErrorStatus(error);
     if (!status) return next(error);
-    return res.status(status).json({ code: error.code ?? 'unknown_household' });
+    return res.status(status).json({ code: error.code ?? 'unknown_household',
+      ...(error.code === 'cutover_not_ready' && Array.isArray(error.details) && { blockers: error.details }),
+    });
   });
   return router;
 }

@@ -8,7 +8,7 @@ export const SESSION_COOKIE = 'dayside_session';
  * mounted nowhere, and `school.mjs` already hand-rolls this for the teacher
  * cookie — matching it rather than introducing a second convention.
  */
-function cookieValue(req, name) {
+export function cookieValue(req, name) {
   const raw = req.headers?.cookie ?? '';
   let value = null;
   for (const part of raw.split(';')) {

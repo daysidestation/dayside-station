@@ -6,7 +6,7 @@ import { createMembershipRuntime } from './memberships.mjs';
 
 export function createAccessFoundation({
   configService, dataService, clock = Date.now, logger,
-  catalog = createFoundationActionCatalog(), bindingCatalogFor, guestFor, approvals, domains, installationAuthority,
+  catalog = createFoundationActionCatalog(), bindingCatalogFor, guestFor, approvals, domains, strongSignIn, installationAuthority,
 }) {
   const membershipRuntime = createMembershipRuntime({
     configService, dataService, clock, logger,
@@ -34,7 +34,7 @@ export function createAccessFoundation({
     },
   });
   const accessService = new AccessService({
-    memberships: membershipRuntime.directory, policies, catalog, clock, logger, approvals, domains, installationAuthority,
+    memberships: membershipRuntime.directory, policies, catalog, clock, logger, approvals, domains, strongSignIn, installationAuthority,
   });
   return { ...membershipRuntime, catalog, policies, accessService, bindings };
 }

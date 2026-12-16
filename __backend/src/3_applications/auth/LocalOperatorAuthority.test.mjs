@@ -17,6 +17,8 @@ function provision() {
   const authority = new LocalOperatorAuthority({
     verifyOperator, rotateOperator, store, secrets, clock: () => now,
     findDesignatedOwner: (householdId, personId) => householdId === 'a' && personId === 'owner' ? { ageClass: 'adult' } : null,
+    findRecoveryOwner: (householdId, personId) => householdId === 'a' && personId === 'owner'
+      ? { ageClass: 'adult', accountId: 'owner-account', revision: 2, credentialRevision: 4 } : null,
     inspect: () => ({ householdId: 'a', ready: false }),
   });
   return { authority, rotateOperator, store, moveTime: value => { now = value; } };
@@ -57,5 +59,23 @@ describe('local operator provisioning', () => {
     const issued = await authority.bootstrapOwner(target, { peer: 'loopback', key: 'current-key' });
     moveTime(issued.expiresAt);
     await expect(authority.consumeBootstrap({ ...target, secret: issued.secret })).rejects.toMatchObject({ code: 'invalid_bootstrap' });
+  });
+
+  it('issues a one-use recovery proof through the operator router for the named adult and current credential revision', async () => {
+    const { authority, rotateOperator, store } = provision();
+    const app = express().use(createOperatorRouter({ authority,
+      extractProof: req => ({ peer: 'loopback', key: req.get('X-Operator-Key') }),
+    }));
+    const target = { householdId: 'a', personId: 'owner' };
+    await request(app).post('/recover-owner').send(target).expect(401);
+    await request(app).post('/recover-owner').set('X-Operator-Key', 'current-key').send({ ...target, householdId: 'b' }).expect(404);
+    const result = await request(app).post('/recover-owner').set('X-Operator-Key', 'current-key').send(target).expect(200);
+    expect(result.body).toMatchObject({ ...target, secret: 'single-use-secret' });
+    expect(rotateOperator).toHaveBeenCalledOnce();
+    expect(store.read('a', 'owner')).toMatchObject({ kind: 'recovery', credentialRevision: 4, accountId: 'owner-account' });
+    const establish = vi.fn(async () => ({ claimed: true }));
+    await expect(authority.consumeBootstrap({ ...target, secret: result.body.secret }, establish)).resolves.toEqual({ claimed: true });
+    expect(establish).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ kind: 'recovery', credentialRevision: 4 }));
+    await expect(authority.consumeBootstrap({ ...target, secret: result.body.secret }, establish)).rejects.toMatchObject({ code: 'bootstrap_consumed' });
   });
 });

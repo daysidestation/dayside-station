@@ -1,0 +1,133 @@
+import express from 'express';
+import request from 'supertest';
+import { describe, expect, it, vi } from 'vitest';
+import { AccessService } from '#apps/auth/AccessService.mjs';
+import { createFoundationActionCatalog, foundationGrants } from '#apps/auth/ActionCatalog.mjs';
+import { sensitiveBrowserAccess } from '#api/middleware/sensitiveBrowserAccess.mjs';
+import { createAccessGuard } from '#api/middleware/accessGuard.mjs';
+import { createStrongSignInCheck } from '#composition/access/strongSignIn.mjs';
+
+function mounted(action, { granted = true, required = true, ageClass = 'adult' } = {}) {
+  const catalog = createFoundationActionCatalog();
+  const member = { active: true, householdId: 'a', personId: 'owner', accountId: 'acct', ageClass, roles: ['owner'], revision: 1 };
+  const grants = granted ? [...foundationGrants(), {
+    id: 'finance', action: action.startsWith('finance.') ? action : 'finance.read', scope: 'household', grantee: { kind: 'role', id: 'owner' }, effect: 'allow',
+  }] : [];
+  const sessionStore = { resolve: vi.fn(() => ({})) };
+  const accountFactors = { currentRevision: vi.fn(async () => 3) };
+  const accessService = new AccessService({
+    catalog, memberships: { forAccount: () => member }, clock: () => 1,
+    policies: { read: () => ({ householdId: 'a', grants, revision: 1 }) },
+    strongSignIn: createStrongSignInCheck({
+      policyFor: () => ({ admin: required, finance: required }), sessionStore, accountFactors,
+    }),
+  });
+  const selector = { surfaceId: 'private', channel: 'http', operation: 'GET /private' };
+  catalog.registerProjection({ action, id: 'private', audience: 'actor' });
+  catalog.registerSurface({ ...selector, action, owner: 'app', kind: 'data', projectionId: 'private' });
+  const guard = createAccessGuard({
+    catalog, accessService, modeFor: () => 'enforce',
+    resolveContext: () => ({
+      actor: { kind: 'account', id: 'acct' }, householdId: 'a', surface: 'browser',
+      evidence: [{ kind: 'session', ref: 'sid', expiresAt: 100 }],
+    }),
+  });
+  const read = vi.fn();
+  const app = express().get('/private', guard.forSurface(selector, () => ({ type: 'app', id: 'private', householdId: 'a' })),
+    (_req, res) => { read(); res.sendStatus(200); });
+  const installed = express();
+  installed.use((req, _res, next) => {
+    req.householdId = 'a';
+    if (!req.get('signed-out')) req.authIdentity = {
+      session: { id: 'sid' }, householdId: 'a', actor: { kind: 'account', id: 'acct' },
+      evidence: [{ kind: 'session', ref: 'sid', expiresAt: 100 }],
+    };
+    next();
+  });
+  installed.use(sensitiveBrowserAccess({
+    scopedAuth: { catalog, accessService, routes: { enabledFor: () => true, isCurrent: () => true } },
+    browserCutover: { surface: () => ({ enabledFor: () => true, captureAvailability: () => () => {} }) },
+  }));
+  installed.use((_req, res) => { read(); res.sendStatus(200); });
+  return { installed, read, sessionStore, accountFactors, get: () => request(app).get('/private') };
+}
+
+describe('sensitive human operations', () => {
+  it.each(['admin.enter', 'access.invite.manage', 'finance.read'])('checks live proof after grants on %s', async action => {
+    const { get, sessionStore, read } = mounted(action);
+    await get().expect(403, { code: 'strong_sign_in_required' });
+    sessionStore.resolve.mockReturnValue({ authMethod: 'passkey', factorRevision: 2 });
+    await get().expect(403, { code: 'strong_sign_in_required' });
+    expect(read).not.toHaveBeenCalled();
+    expect(sessionStore.resolve).toHaveBeenCalledWith({ sid: 'sid', accountId: 'acct', householdId: 'a' });
+    for (const authMethod of ['passkey', 'password-totp']) {
+      sessionStore.resolve.mockReturnValue({ authMethod, factorRevision: 3 });
+      await get().expect(200);
+    }
+    sessionStore.resolve.mockReturnValue(null);
+    await get().expect(401);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+  it('requires separate grants and adult eligibility before prompting', async () => {
+    for (const options of [{ granted: false }, { ageClass: 'child' }]) {
+      const { get, read, accountFactors } = mounted('finance.read', options);
+      await get().expect(403, { code: 'forbidden' });
+      expect(read).not.toHaveBeenCalled();
+      expect(accountFactors.currentRevision).not.toHaveBeenCalled();
+    }
+  });
+  it.each([
+    ['admin.enter', 'get', '/admin/access-policy'],
+    ['finance.enter', 'get', '/finance/view'],
+    ['finance.full.read', 'get', '/cost/dashboard'],
+    ['finance.transaction.write', 'post', '/finance/transactions/tx'],
+  ])('guards the installed %s endpoint', async (action, method, path) => {
+    const { installed, sessionStore, read } = mounted(action);
+    const send = () => request(installed)[method](path);
+    await send().set('signed-out', '1').expect(401);
+    await send().expect(403, { code: 'strong_sign_in_required' });
+    expect(read).not.toHaveBeenCalled();
+    sessionStore.resolve.mockReturnValue({ authMethod: 'passkey', factorRevision: 3 });
+    await send().expect(200);
+    expect(read).toHaveBeenCalledOnce();
+    await request(installed).get('/finance/unknown').expect(503);
+  });
+  it('preserves password access before adoption', async () => {
+    await mounted('admin.enter', { required: false }).get().expect(200);
+  });
+});
+
+it('allows only the operator to replace an adult factor and invalidates sessions across households', async () => {
+  const { createInstalledOperator } = await import('#composition/access/installedOperator.mjs');
+  const { createOperatorRouter } = await import('#api/v1/routers/operator.mjs');
+  const { DataServiceAuthSessionStore } = await import('#adapters/auth/DataServiceAuthSessionStore.mjs');
+  let value;
+  const dataService = { system: {
+    readStrictEntry: () => ({ found: !!value, value }),
+    writeAtomic: (_, data) => { value = structuredClone(data); return true; },
+  } };
+  const open = () => new DataServiceAuthSessionStore({ dataService, logger: {} });
+  const sessionStore = open();
+  const rows = ['a', 'b'].map(householdId => sessionStore.create({ username: 'adult', householdId, accountId: 'acct' }));
+  const issueClaim = vi.fn(async () => ({ claim: 'temporary', expiresAt: 100 }));
+  const rotateOperator = vi.fn();
+  const authority = createInstalledOperator({
+    options: { verifyOperator: key => key === 'private' ? { keyVersion: 1 } : null, rotateOperator },
+    dataService,
+    scopedAuth: { accountFactors: { issueClaim }, sessionStore,
+      routes: { enabledFor: () => true }, eligibilityConflicts: () => false,
+      directory: { member: (householdId, personId) => personId === 'owner' &&
+        ({ active: true, ageClass: 'adult', householdId, accountId: 'acct', personId }) } },
+  });
+  const app = express().use(createOperatorRouter({ authority, extractProof: req => req.get('X-Dayside-Operator-Key') }));
+  const target = { householdId: 'a', personId: 'owner' };
+  const post = () => request(app).post('/recover-factor').set('X-Dayside-Operator-Key', 'private');
+  await request(app).post('/recover-factor').send(target).expect(401);
+  await post().send({ ...target, accountId: 'forged' }).expect(422);
+  await post().send({ ...target, personId: 'other' }).expect(403);
+  expect(issueClaim).not.toHaveBeenCalled();
+  await post().send(target).expect(200, { claim: 'temporary', expiresAt: 100 });
+  expect(issueClaim).toHaveBeenCalledWith({ householdId: 'a', accountId: 'acct', recover: true });
+  expect(rotateOperator).toHaveBeenCalledOnce();
+  for (const { id, householdId, accountId } of rows) expect(open().resolve({ sid: id, householdId, accountId })).toBeNull();
+});
