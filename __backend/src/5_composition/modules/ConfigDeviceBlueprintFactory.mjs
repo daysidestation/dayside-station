@@ -132,6 +132,7 @@ export class ConfigDeviceBlueprintFactory extends IDeviceBlueprintFactory {
         off_script: displayConfig.off_script,
         state_sensor: displayConfig.state_sensor,
         ...(displayConfig.powerOnRetries != null && { powerOnRetries: displayConfig.powerOnRetries }),
+        ...(displayConfig.lit_check && { lit_check: displayConfig.lit_check }),
       };
     }
     const adapterConfig = { displays };
