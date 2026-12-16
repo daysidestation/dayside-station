@@ -12,7 +12,7 @@ relevant parts of that section.
 
 ```
 handset → ATA (syslog over UDP) → PhoneDialAdapter → TriggerDispatchService
-        → PhoneResolver → media policy → target check → wake-and-load / Playback Hub
+        → PhoneResolver → target check → media policy → wake-and-load / Playback Hub
         ↘ PhoneFeedbackService → Home Assistant script (indicator)
 ```
 
@@ -28,12 +28,12 @@ kinds of line from it.
 press (`digit`) and hangup (`on_hook`). These are observations only and never
 dispatch anything. The ATA reports each key press twice. The adapter counts it
 once, so pressing the same key twice in a row counts as two presses. Activity
-carries only a handset session ID and the count of presses so far. The keys
-themselves are not forwarded.
+carries only a handset session ID and the count of presses so far, including
+`*` and `#`. The keys themselves are not forwarded.
 
 **The completed dial.** A dial is complete only when the ATA **sends** an
-outgoing SIP INVITE. That happens when the caller presses `#` or when the ATA's
-own inter-digit timeout ends the dial. Pickup, digits and hangup without an
+outgoing SIP INVITE, which the ATA sends when it has finished collecting the
+number (for example after `#`). Pickup, digits and hangup without an
 INVITE (an abandoned dial) dispatch nothing. From the INVITE's number the adapter:
 
 1. accepts `*` (also when encoded `%2a`) and strips one trailing `#` (or `%23`);
@@ -81,7 +81,8 @@ Resolution follows these rules in order:
    1. the reader's `overrides` entry for the number;
    2. the shared `codes` entry for the number;
    3. with `direct_dial: plex`, a number of up to 9 digits as a Plex rating key
-      (`4567` plays `plex:4567`).
+      (`4567` plays `plex:4567`). The key is read as a number, so `0042` plays
+      `plex:42`.
 
    A listed code always takes precedence over a rating key with the same
    digits. A binding with `when:` outside its window refuses with
@@ -107,13 +108,18 @@ The check fails closed: if the lookup fails or cannot run, the dial is refused
 rather than played. The same Plex item can therefore play through a listed
 alias but be refused when its rating key is dialed directly.
 
-**Listed codes are trusted bindings** and skip the policy. When indicator
-feedback is configured, a listed code is still checked for existence so the
-indicator can show `connecting`. A missing item or an empty list is refused as
-`not_found`. A source that cannot be looked up is refused as `cannot_check`.
+**Listed codes are trusted bindings** and skip the policy. When the indicator
+service is running (Home Assistant is set up and any listening reader declares
+a feedback hook), every listening reader's listed codes are also checked for
+existence, so the indicator can show `connecting`. A missing item or an empty
+list is refused as `not_found`, a source that cannot be looked up as
+`cannot_check`, and a lookup that throws as `lookup_failed`. Without the
+indicator service a listed code is delivered without this check.
 
-A refused dial logs `trigger.media-policy.refused` with a reason. Nothing is
-woken or played.
+A policy or existence refusal logs `trigger.media-policy.refused` with a
+reason. An allowed direct dial under a policy logs
+`trigger.media-policy.allowed`. Every refusal also appears in `trigger.fired`
+as `phoneOutcome`. Nothing is woken or played.
 
 ## 4. Destinations
 
@@ -126,10 +132,13 @@ never changes with the destination.
 
 Before delivery, the destination must be addressable:
 
+- it must be a known device ID;
 - a Playback Hub speaker needs a paired slot in the hub's current configuration;
 - any other device needs a screen path and the `contentControl` capability.
 
-Otherwise the dial is refused as `target_unavailable` and nothing wakes.
+Otherwise the dial is refused as `target_unavailable` and nothing wakes. The
+target check runs before the media policy, so an unavailable target is refused
+without a content lookup.
 
 ## 5. Navigation and volume presets
 
@@ -148,8 +157,9 @@ power commands: the speaker's wall switch controls power. A command executes
 against the target's own control service: the Playback Hub session for a hub
 speaker, or the screen's session control and the fleet volume for a screen. An
 operation the target does not support is refused as `unsupported_control`. An
-invalid level or seek is refused as `invalid_control`. No control triggers a
-content lookup.
+invalid level or seek is refused as `invalid_control`. A command whose target
+is not addressable (§4) is refused as `target_unavailable`. No control triggers
+a content lookup.
 
 ## 6. Indicator cues
 
@@ -162,13 +172,15 @@ for the configured script with these variables:
 | `cue` | the cue name |
 | `cue_id` | `<handset session>:<n>`, unique per cue |
 | `digit_count` | key presses so far (the keys themselves are never sent) |
-| `expires_after_ms` | on `loading`, `connecting`, `success` and `failure` only: how long the cue should last before the script switches it off on its own |
+| `expires_after_ms` | on `loading` and `connecting`: `confirmation_timeout_ms`; on `success` and `failure`: `cue_duration_ms`. How long the cue should last before the script switches it off on its own. Absent on other cues. |
 
 The script owns the colors, effects and switching off. One script can serve
 every cue by branching on `cue`. Script calls are fire-and-forget. A slow or
 failing call never delays the next cue or the dispatch, and a failed call is
-logged as `phone.feedback.script_failed`. If no hook is configured, or Home
-Assistant is not set up, dispatch behaves exactly the same.
+logged as `phone.feedback.script_failed`, and never changes the dispatch. The
+one dispatch difference is the existence check for listed codes (§3), which
+runs only while the indicator service is running. The service runs when Home
+Assistant is set up and any listening reader declares a hook.
 
 | When | Cue |
 |---|---|
@@ -186,13 +198,16 @@ Assistant is not set up, dispatch behaves exactly the same.
 After the dial is submitted, the call belongs to that dispatch. Hanging up
 afterwards does not clear the indicator and does not stop playback. Picking up
 again starts a new indicator session, and later cues from the earlier attempt
-are ignored. A terminal cue is sent once. A late playback report cannot
-overwrite it. A cancelled dispatch sends `clear` and neither terminal cue. A
-dry run sends no cues.
+are ignored. A terminal cue is sent once, and whichever terminal signal
+arrives first wins. A late playback report cannot overwrite it. A dispatch
+result that reports cancellation sends `clear` and neither terminal cue. A dry
+run sends no cues.
 
-Confirmation is tracked for `play` only. A binding whose action is `queue` or
-`play-next` is delivered, but the indicator shows `failure` when the deadline
-passes. Keep phone bindings on `play`.
+The indicator tracks `play` only (`loading`, `connecting`, `success`). On a
+screen, `queue` and `play-next` are delivered but never confirmed to the
+indicator, so it shows `failure` at the deadline. On a Playback Hub speaker,
+`queue` plays like `play` but is still not tracked, and `play-next` is refused
+(`no-queue`). Keep phone bindings on `play`.
 
 ## 7. Confirming playback
 
@@ -202,12 +217,12 @@ the dispatch ID attached:
 
 - **Playback Hub speaker:** the hub receives the dispatch ID with the play
   command and reports that request's phase on `playback-hub:status`. Only
-  `started` for the same speaker and dispatch ID counts as success. `failed` or
-  `timeout` counts as failure. The hub's acknowledgement of the command, or a
-  speaker that was already playing, does not count.
+  `started` for the same speaker and dispatch ID counts as success. `failed`
+  counts as failure. The hub's acknowledgement of the command, or a report for
+  another dispatch ID, does not count.
 - **Screen:** the wake-and-load `playback` step for the same target and dispatch
-  ID. `confirmed` counts as success. `failed`, `timeout` and `cancelled` count as
-  failure.
+  ID. `confirmed` counts as success and `timeout` as failure (`failed` and
+  `cancelled` are also treated as failure if reported).
 
 If no confirmation arrives within `confirmation_timeout_ms` (default 120 s)
 after submission, the attempt fails. A command has no playback to confirm.
@@ -219,11 +234,13 @@ The dispatch result carries `phoneOutcome`:
 |---|---|
 | `delivered` | content was handed to the target; success waits for confirmation |
 | `executed` | a command ran |
-| `refused` | with a `reason`: `target_unavailable`, `not_found`, `cannot_check`, `lookup_failed`, `not_allowed`, `policy_failed`, `no_policy_gate`, `policy_unavailable`, `invalid_control`, `unsupported_control`, `cancelled`, or the target's own refusal (`delivery_failed` when it gives none) |
+| `refused` | with a `reason`: `target_unavailable`, `not_found`, `cannot_check`, `lookup_failed`, `not_allowed`, `policy_failed`, `no_policy_gate`, `policy_unavailable`, `invalid_control`, `unsupported_control`, `cancelled`, a claim by another content interceptor, or the target's own refusal (`delivery_failed` when it gives none) |
 
-A refusal after resolution arrives inside an `ok: true` result. Read
-`phoneOutcome`, not `ok`. A dial that does not resolve returns
-`TRIGGER_NOT_REGISTERED`.
+A refusal after resolution arrives inside an `ok: true` result, so when `ok`
+is true, read `phoneOutcome`. Results with `ok: false` carry no
+`phoneOutcome`: a dial that does not resolve (`TRIGGER_NOT_REGISTERED`), a
+binding outside its `when` (`CONDITION_NOT_MET`), and a dispatch that threw
+(`DISPATCH_FAILED`).
 
 ## 8. The listening book
 
@@ -236,8 +253,9 @@ GET /api/v1/sheets/<catalog.sheet_id>.pdf
 
 The page size and margin come from the household sheets config's `defaults`
 (US Letter when unset). The `sheet_id` must not also be a key under `sheets:`
-there. The filename carries a fingerprint of the printed numbers. An unknown or
-disabled book answers 404. Building it is read-only: it fires no trigger, wakes no device and
+there, and only one enabled reader may use a given `sheet_id`. Otherwise the
+download fails with a 500. The filename carries a fingerprint of the printed
+numbers. An unknown or disabled book answers 404. Building it is read-only: it fires no trigger, wakes no device and
 calls no Home Assistant script. The settings are in the
 [schema](../trigger/schema.md#catalog).
 
@@ -247,7 +265,7 @@ The reader must declare a `media_policy`. Without one the book has no entries.
 Candidates come from three places:
 
 - **Discovery** (for sections with neither `include_ids` nor `alias_codes`): the
-  policy's approved libraries (their items and collections, with artists
+  policy's approved and label-gated libraries (their items and collections, with artists
   expanded to their albums), its approved IDs with their children, and its
   allowed playlists with their members.
 - **Aliases:** every reader override or shared code that resolves to `play`
@@ -332,7 +350,7 @@ indicator, so an approved-looking dry run can still be refused for real. The
 same URL without `dryRun` dispatches as a dial would, but without the
 handset's playback confirmation or indicator cues.
 
-## Not handled (deferred)
+## Not handled
 
 Ordinary telephone calls stay with the household's existing provider. The
 backend only reads the ATA's syslog. It does not route SIP, intercept or answer

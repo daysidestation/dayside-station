@@ -410,8 +410,9 @@ codes:                             # shared codes, for every reader
 ```
 
 The parser validates each reader and each shared code on its own. An invalid
-entry is logged as `trigger.config.entry.skipped` (code `INVALID_PHONE_CONFIG`
-with the offending field) and dropped, and the rest of the file still loads.
+entry is logged as `trigger.config.entry.skipped` (error level; `code:
+INVALID_PHONE_CONFIG`, `id` the reader or code, and a message naming the
+field) and dropped, and the rest of the file still loads.
 The file is read at boot. Restart the backend after editing it. With no
 `phone.yml`, nothing listens.
 
@@ -420,10 +421,10 @@ The file is read at boot. Restart the backend after editing it. With no
 | Key | Value | Notes |
 |---|---|---|
 | `target` | a device ID | **required.** The default destination. |
-| `action` | a content action: `play`, `queue`, `play-next` | default `play`. Only `play` gets playback confirmation and the `loading` cue. |
+| `action` | a content action: `play`, `queue`, `play-next` | default `play`. Only `play` is tracked by the indicator (`loading`, `connecting`, `success`); a hub speaker refuses `play-next`. |
 | `auth_token` | string | optional. The HTTP route then requires `?token=`. Handset dials carry no token, so do not set it on a reader that listens. |
 | `listen` | `{ port, prefix, host }` | `port` 1–65535; `prefix` digits, may be empty; `host` optional. A reader without `listen` opens no socket. |
-| `direct_dial` | `plex` or `false` | an unlisted number of up to 9 digits is a Plex rating key. `dial_plex: true` is the older spelling and is read only when `direct_dial` is absent. |
+| `direct_dial` | `plex` or `false` | an unlisted number of up to 9 digits is a Plex rating key. `dial_plex: true` is also accepted, and is read only when `direct_dial` is absent. |
 | `media_policy` | a policy | the shared allowlist (below). Applies to direct dials and to the listening book. |
 | `overrides` | map of code → binding | this reader's own codes. A binding has the same shape as a shared code. |
 | `parameters` | a list with one entry | `{ name: destination, values: { <digits>: <device ID> } }` |
@@ -519,13 +520,15 @@ only when the backend has a Home Assistant gateway.
 | Key | Value | Default |
 |---|---|---|
 | `enabled` | boolean | off |
-| `sheet_id` | letters, digits, `-`, `_` | required when `enabled` or present. The book is `GET /api/v1/sheets/<sheet_id>.pdf`. |
+| `sheet_id` | letters, digits, `-`, `_`, starting with a letter or digit | required when `enabled: true`; validated whenever present. The book is `GET /api/v1/sheets/<sheet_id>.pdf`. |
 | `title` | text | `Listening book` |
 | `speaker_label` | text | the reader's `target` |
 | `destination_labels` | map of device ID → text | the device ID |
 | `sections` | a nonempty list | one `dense` section, `library`, titled `Listening library` |
 
-Only one enabled reader may use a given `sheet_id`.
+Only one enabled reader may use a given `sheet_id`, and it must not also be a
+key under `sheets:` in the household sheets config. Both are checked when the
+book is downloaded, which then fails with a 500.
 
 Section keys:
 
@@ -537,7 +540,7 @@ Section keys:
 | `start_new_page` | boolean |
 | `columns`, `rows` | positive integers (defaults: featured 2 × 3, dense 3 × 24, grouped 1 × 24) |
 | `group_by` | `artist` or `album` (a `grouped` section defaults to `artist`) |
-| `item_types` | item types to print, for example `[album]` |
+| `item_types` | item types to print, for example `[album]`. Ignored when `expand_album_tracks` is set. |
 | `include_ids` | rating keys (digits) this section prints instead of discovered items |
 | `expand_album_tracks` | boolean. Prints the tracks of the albums in `include_ids`, which it requires. |
 | `album_gap_pt` | 0–24. Space between albums in a grouped list. |
@@ -587,7 +590,7 @@ A sticker's `when:` is judged before any of this: outside it nothing resolves.
 
 To add a modality (voice, below, is the most recent worked example):
 
-1. Create the data dir + files: `data/household/config/triggers/<modality>/locations.yml` (+ any registry files like `intents.yml`).
+1. Add the modality's sources to `data/household/triggers/sources.yml` (each with `modality:`) and any binding files under `data/household/triggers/` (see the path-drift note at the top).
 2. Add a parser at `__capabilities/device-dispatch/server/adapters/parsers/<modality>LocationsParser.mjs` (and any registry parsers).
 3. Wire the parser into `buildTriggerRegistry` in `__capabilities/device-dispatch/server/adapters/parsers/buildTriggerRegistry.mjs`.
 4. Add a resolver class at `__capabilities/device-dispatch/server/domain/services/<Modality>Resolver.mjs` (PascalCase, with `static resolve(...)`).
