@@ -101,6 +101,21 @@ describe('RewardEpisodeService', () => {
     service = new RewardEpisodeService({ store, intents, rewardConfig: () => RAW, gate, catalog, clock, logger });
   });
 
+  describe('config', () => {
+    it('wraps a malformed config in RewardError config-invalid 500 and logs the message at error', async () => {
+      service = new RewardEpisodeService({ store, intents, rewardConfig: () => ({ sets: 'nope' }), gate, catalog, clock, logger });
+      for (const call of [
+        () => service.status({ householdId: H, childIds: ['child-a'] }),
+        () => service.options({ householdId: H, childId: 'child-a' }),
+      ]) {
+        const err = await call().catch((e) => e);
+        expect(err).toBeInstanceOf(RewardError);
+        expect(err).toMatchObject({ code: 'config-invalid', status: 500, extra: {} });
+      }
+      expect(logger.error).toHaveBeenCalledWith('fitness.reward_episode.config_invalid', expect.objectContaining({ householdId: H, error: expect.stringContaining('sets') }));
+    });
+  });
+
   describe('status', () => {
     it('is available when the gate grants', async () => {
       expect(await statusOf('child-a')).toEqual({ childId: 'child-a', state: 'available', schoolDay: DAY });

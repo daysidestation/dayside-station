@@ -3,30 +3,35 @@ import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/in
 import { RewardError } from '../application/RewardEpisodeService.mjs';
 
 const CHILD_ID = /^[a-z0-9_-]{1,64}$/i;
+
+/** The router's own input rejection: the only thing that answers 400 here. */
+class InputError extends Error {
+  constructor(field) { super(`invalid ${field}`); this.name = 'InputError'; this.field = field; }
+}
 const MAX_CHILD_IDS = 20;
 
-function childIdOf(value) {
-  if (typeof value !== 'string' || !CHILD_ID.test(value)) throw new TypeError('childId is invalid');
+function childIdOf(value, field = 'childId') {
+  if (typeof value !== 'string' || !CHILD_ID.test(value)) throw new InputError(field);
   return value;
 }
 
 function childIdsOf(raw) {
-  if (typeof raw !== 'string') throw new TypeError('childIds must be one comma-separated string');
+  if (typeof raw !== 'string') throw new InputError('childIds');
   const ids = raw.split(',').map((id) => id.trim());
-  if (ids.length === 0 || ids.length > MAX_CHILD_IDS) throw new TypeError(`childIds must list 1-${MAX_CHILD_IDS} ids`);
-  return ids.map(childIdOf);
+  if (ids.length === 0 || ids.length > MAX_CHILD_IDS) throw new InputError('childIds');
+  return ids.map((id) => childIdOf(id, 'childIds'));
 }
 
 function text(body, key) {
   const value = body?.[key];
-  if (typeof value !== 'string' || value.length === 0) throw new TypeError(`${key} must be a non-empty string`);
+  if (typeof value !== 'string' || value.length === 0) throw new InputError(key);
   return value;
 }
 
 function percentOf(body) {
   const value = body?.percent;
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 100) {
-    throw new TypeError('percent must be a number from 0 to 100');
+    throw new InputError('percent');
   }
   return value;
 }
@@ -35,7 +40,7 @@ function percentOf(body) {
  * Reward episodes: one earned episode per child per school day.
  * Mounted at /api/v1/fitness/reward-episodes.
  */
-export function createFitnessRewardEpisodesRouter({ service, householdId }) {
+export function createFitnessRewardEpisodesRouter({ service, householdId, logger = console }) {
   const router = express.Router();
   router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 
@@ -45,12 +50,17 @@ export function createFitnessRewardEpisodesRouter({ service, householdId }) {
       if (noContent) res.status(204).end();
       else res.json(result);
     } catch (error) {
-      if (error instanceof RewardError) {
+      if (error instanceof InputError) {
+        res.status(400).json({ error: 'invalid-input', field: error.field });
+      } else if (error instanceof RewardError) {
         res.status(error.status).json({ error: error.code, ...error.extra });
-        return;
+      } else {
+        // Anything else is a server fault: log it, never echo it.
+        logger?.error?.('fitness.reward_episode.http_error', {
+          method: req.method, path: req.path, errorType: error?.name, error: error?.message, stack: error?.stack,
+        });
+        res.status(500).json({ error: 'internal' });
       }
-      if (error instanceof TypeError) error.status = 400;
-      throw error;
     }
   });
 

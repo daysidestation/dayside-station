@@ -54,10 +54,10 @@ describe('reward-episode gate port', () => {
     expect(await ask(createRewardEpisodeGate({ stateGates }))).toMatchObject({ schoolDay: null });
   });
 
-  it('is null and warns when State Gates throws; null when State Gates is absent', async () => {
+  it('warns and re-throws when State Gates throws (an outage, not not-earned); null when State Gates is absent', async () => {
     const logger = { warn: vi.fn() };
     const gate = createRewardEpisodeGate({ stateGates: { getCurrentEntitlements: async () => { throw new Error('down'); } }, logger });
-    expect(await ask(gate)).toBeNull();
+    await expect(ask(gate)).rejects.toThrow('down');
     expect(logger.warn).toHaveBeenCalledWith('fitness.reward_episode.gate_read_failed', expect.objectContaining({ childId: 'child-a', error: 'down' }));
     expect(await ask(createRewardEpisodeGate({ stateGates: null }))).toBeNull();
   });
@@ -141,6 +141,30 @@ describe('composeRewardEpisodes', () => {
     try {
       const { body } = await request(c.app).get('/reward-episodes').query({ childIds: 'child-a' }).expect(200);
       expect(body).toEqual([{ childId: 'child-a', state: 'available', schoolDay: '2026-12-16' }]);
+    } finally { rmSync(c.dir, { recursive: true, force: true }); }
+  });
+
+  it('a State Gates outage reads indeterminate and the claim still fails closed', async () => {
+    const stateGates = { getCurrentEntitlements: async () => { throw new Error('gates down'); } };
+    const c = compose({ stateGates });
+    try {
+      const { body } = await request(c.app).get('/reward-episodes').query({ childIds: 'child-a' }).expect(200);
+      expect(body).toEqual([{ childId: 'child-a', state: 'locked', reason: 'indeterminate', schoolDay: null }]);
+      const { body: scan } = await request(c.app).post('/reward-episodes/child-a/scan').send({}).expect(200);
+      c.relay.listeners[0]({ userId: 'child-a', at: Date.now() });
+      const res = await request(c.app).post('/reward-episodes/child-a/claim')
+        .send({ intentId: scan.intentId, setId: 'cartoons', episodeId: 'cat:x1' }).expect(403);
+      expect(res.body).toEqual({ error: 'not-earned' });
+    } finally { rmSync(c.dir, { recursive: true, force: true }); }
+  });
+
+  it('a malformed reward_episodes config answers 500 config-invalid', async () => {
+    const logger = { info() {}, warn() {}, error: vi.fn() };
+    const c = compose({ fitnessConfigService: { getPublicConfig: () => ({ reward_episodes: { sets: 'nope' } }) }, logger });
+    try {
+      const res = await request(c.app).get('/reward-episodes/child-a/options').expect(500);
+      expect(res.body).toEqual({ error: 'config-invalid' });
+      expect(logger.error).toHaveBeenCalledWith('fitness.reward_episode.config_invalid', expect.objectContaining({ error: expect.stringContaining('sets') }));
     } finally { rmSync(c.dir, { recursive: true, force: true }); }
   });
 });

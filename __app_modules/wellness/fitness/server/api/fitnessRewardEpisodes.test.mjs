@@ -9,6 +9,7 @@ const H = 'test-household';
 describe('reward-episodes router', () => {
   let service;
   let app;
+  let logger;
 
   beforeEach(() => {
     service = {
@@ -19,9 +20,10 @@ describe('reward-episodes router', () => {
       resume: vi.fn(async ({ childId }) => ({ claim: { childId, episodeId: 'cat:e1' } })),
       complete: vi.fn(async () => ({ completed: true })),
     };
+    logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
     app = express();
     app.use(express.json());
-    app.use('/reward-episodes', createFitnessRewardEpisodesRouter({ service, householdId: H }));
+    app.use('/reward-episodes', createFitnessRewardEpisodesRouter({ service, householdId: H, logger }));
   });
 
   it('GET / maps childIds to status (trimmed, no-store)', async () => {
@@ -118,8 +120,26 @@ describe('reward-episodes router', () => {
     expect(r2.body).toEqual({ error: 'nothing-to-resume' });
   });
 
-  it('maps a TypeError from the service to 400', async () => {
-    service.options.mockRejectedValueOnce(new TypeError('reward_episodes.sets must be a list'));
-    await request(app).get('/reward-episodes/child-a/options').expect(400);
+  it('answers 400 for bad input with a generic body naming the field', async () => {
+    const res = await request(app).post('/reward-episodes/child-a/claim').send({ setId: 'cartoons', episodeId: 'cat:e1' }).expect(400);
+    expect(res.body).toEqual({ error: 'invalid-input', field: 'intentId' });
+    const r2 = await request(app).get('/reward-episodes').query({ childIds: 'a,../x' }).expect(400);
+    expect(r2.body).toEqual({ error: 'invalid-input', field: 'childIds' });
+  });
+
+  it('maps config-invalid to 500 with no internal message', async () => {
+    service.options.mockRejectedValueOnce(new RewardError('config-invalid', 500));
+    const res = await request(app).get('/reward-episodes/child-a/options').expect(500);
+    expect(res.body).toEqual({ error: 'config-invalid' });
+  });
+
+  it('maps any other error (including a service TypeError) to 500 internal, logged at error', async () => {
+    service.options.mockRejectedValueOnce(new TypeError("Cannot read properties of undefined (reading 'x')"));
+    const res = await request(app).get('/reward-episodes/child-a/options').expect(500);
+    expect(res.body).toEqual({ error: 'internal' });
+    expect(JSON.stringify(res.body)).not.toContain('Cannot read');
+    expect(logger.error).toHaveBeenCalledWith('fitness.reward_episode.http_error', expect.objectContaining({ error: expect.stringContaining('Cannot read') }));
+    service.status.mockRejectedValueOnce(new Error('disk'));
+    expect((await request(app).get('/reward-episodes').query({ childIds: 'child-a' }).expect(500)).body).toEqual({ error: 'internal' });
   });
 });

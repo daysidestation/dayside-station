@@ -21,8 +21,9 @@ const cleanlyGranted = (item) => item.decision === 'granted' && !item.degraded &
 /**
  * Gate port: `({ householdId, childId, capabilityId, nowMs }) => Promise<gate|null>`,
  * gate = `{ granted, degraded, basisState, schoolDay, periodEndsAt, reasons }`.
- * Null when State Gates is absent, has no current item, or cannot be read: the
- * service reads null as not earned (fail closed).
+ * Null when State Gates is absent or has no current item (not earned). A State
+ * Gates failure is logged and re-thrown so the service reports indeterminate;
+ * either way the claim fails closed.
  */
 export function createRewardEpisodeGate({ stateGates, logger = null }) {
   if (typeof stateGates?.getCurrentEntitlements !== 'function') return async () => null;
@@ -31,8 +32,9 @@ export function createRewardEpisodeGate({ stateGates, logger = null }) {
     try {
       result = await stateGates.getCurrentEntitlements(householdId, { capabilityId, subjectKind: 'learner', subjectId: childId });
     } catch (error) {
+      // Re-thrown: the service reads a throw as an outage (indeterminate), not as not-earned.
       logger?.warn?.('fitness.reward_episode.gate_read_failed', { childId, capabilityId, error: error?.message });
-      return null;
+      throw error;
     }
     const current = (Array.isArray(result?.items) ? result.items : []).filter((item) => isCurrent(item, nowMs));
     if (current.length === 0) return null;
@@ -102,6 +104,6 @@ export function composeRewardEpisodes({
   const unsubscribe = typeof identityRelay?.onMatched === 'function'
     ? identityRelay.onMatched((match) => intents.onMatched(match))
     : null;
-  const router = createFitnessRewardEpisodesRouter({ service, householdId });
+  const router = createFitnessRewardEpisodesRouter({ service, householdId, logger });
   return { service, intents, router, unsubscribe };
 }

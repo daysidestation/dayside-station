@@ -45,7 +45,15 @@ export class RewardEpisodeService {
     return new RewardError(code, status, extra);
   }
 
-  #config(householdId) { return normalizeRewardEpisodes(this.#rewardConfig(householdId)); }
+  /** A malformed household config is a server fault: 500 config-invalid, message kept server-side. */
+  #config(householdId) {
+    try {
+      return normalizeRewardEpisodes(this.#rewardConfig(householdId));
+    } catch (error) {
+      this.#logger?.error?.(`${LOG}.config_invalid`, { householdId, error: error?.message });
+      throw new RewardError('config-invalid', 500);
+    }
+  }
 
   /** The claim (if any) in `days` (newest first) whose period has not ended. */
   #current(days, childId, now) {
