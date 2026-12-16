@@ -130,7 +130,7 @@ describe('the screen host names no item type, experience or series', () => {
 
   it('no series stem is named in host code or its tests', () => {
     const hits = [];
-    const scanned = SERIES_SCANNED.flatMap((folder) => files(path.join(repo, folder), (name) => /\.(mjs|js|jsx)$/.test(name)));
+    const scanned = SERIES_SCANNED.flatMap((entry) => entryFiles(entry, (name) => /\.(mjs|js|jsx)$/.test(name)));
     for (const full of scanned) {
       if (full === fileURLToPath(import.meta.url)) continue;
       for (const word of stems(readFileSync(full, 'utf8'))) hits.push(`${rel(full)}: ${word}`);
