@@ -1,0 +1,128 @@
+import { fixedHttpPrefixPattern, isFixedHttpRefusal } from '#system/http/fixedHttpRefusal.mjs';
+import { requestContextTarget } from '#system/http/middleware/requestContext.mjs';
+import { inspectableRouterMountPath } from '#system/http/inspectableRouterMount.mjs';
+import { isTerminalHttpMount } from '#system/http/terminalHttpMount.mjs';
+
+const capturing = new WeakSet();
+const absent = Symbol('mount path unavailable');
+const concatenated = (parent, child) => `${parent.replace(/\/$/, '')}/${child.replace(/^\/+|\/+$/g, '')}`;
+const pathsFor = value => Array.isArray(value) ? value.flat(Infinity) : [value];
+const literalPath = path => typeof path === 'string' && path.startsWith('/');
+
+export async function captureExpressAssembly({ Router, assemble, catalog, edgeOperations = [] }) {
+  const { prototype } = Router;
+  if (capturing.has(prototype)) throw new Error('Express route capture is already active');
+  const mounts = new WeakMap();
+  const originalUse = prototype.use;
+  const tracedUse = function (first, ...args) {
+    const start = this.stack.length;
+    const result = originalUse.call(this, first, ...args);
+    const values = pathsFor(first);
+    const paths = typeof values[0] === 'function' ? ['/'] : values;
+    for (const layer of this.stack.slice(start)) mounts.set(layer, paths);
+    return result;
+  };
+  capturing.add(prototype);
+  prototype.use = tracedUse;
+  let result;
+  try { result = await assemble(); }
+  finally {
+    prototype.use = originalUse;
+    capturing.delete(prototype);
+  }
+
+  const root = result.router ?? result;
+  if (!Array.isArray(root?.stack)) throw new Error('No assembled Express router to inspect');
+  const registrations = (typeof catalog === 'function' ? catalog() : catalog).inventory();
+  const byOperation = new Map();
+  for (const row of registrations.surfaces.filter(entry => entry.channel === 'http')) {
+    const entries = byOperation.get(row.operation) ?? [];
+    entries.push(row);
+    byOperation.set(row.operation, entries);
+  }
+
+  const mounted = [];
+  const opaque = [];
+  const terminalPrefixes = new Set();
+  const uninspectable = (parentPath, reason) => opaque.push({ channel: 'http', parentPath, reason });
+  function registerTerminalPrefix(path) {
+    const prefix = path.replace(/\/$/, '') || '/';
+    if (terminalPrefixes.has(prefix)) return;
+    terminalPrefixes.add(prefix);
+    const pattern = prefix === '/' ? '/{*splat}' : prefix + '{/*splat}';
+    const operation = '* ' + pattern;
+    const matches = byOperation.get(operation) ?? [];
+    if (matches.length === 1 && matches[0].kind === 'legacy-held') {
+      mounted.push({ channel: 'http', surfaceId: matches[0].surfaceId, operation });
+      return;
+    }
+    opaque.push({ channel: 'http', parentPath: prefix, operation, reason: 'terminal_middleware' });
+  }
+  function matching(method, path) {
+    const direct = byOperation.get(`${method} ${path}`);
+    if (direct || !path.startsWith('/api/v1/')) return direct ?? [];
+    return byOperation.get(`${method} ${path.slice('/api/v1'.length)}`) ?? [];
+  }
+  function register(method, path, fixedRefusal = false) {
+    const matches = matching(method, path);
+    if (matches.length > 1) {
+      const callers = new Set(matches.map(row => row.httpCallerKind));
+      if (!callers.has(undefined) && callers.size === matches.length) {
+        for (const row of matches) mounted.push({ channel: 'http', surfaceId: row.surfaceId, operation: row.operation });
+        return;
+      }
+      uninspectable(path, 'ambiguous_registration');
+    }
+    const row = matches.length === 1 ? matches[0] : null;
+    const unavailable = row?.kind === 'unavailable';
+    if (unavailable && !fixedRefusal) uninspectable(path, 'unavailable_handler_unverified');
+    mounted.push({ channel: 'http', surfaceId: row?.surfaceId ?? 'unattributed-http',
+      operation: row?.operation ?? `${method} ${path}`, ...(unavailable && fixedRefusal && { unavailable: true }) });
+  }
+
+  function visit(router, parent = '/', pathRouters = []) {
+    if (pathRouters.includes(router)) return uninspectable(parent, 'cyclic_router_mount');
+    for (const layer of router.stack) {
+      if (layer.route) {
+        const { path, methods, stack } = layer.route;
+        const hasFixedRefusal = handlers => handlers.length === 1 && isFixedHttpRefusal(handlers[0].handle);
+        const fixedRefusalFor = method => hasFixedRefusal(stack.filter(handler => !handler.method || handler.method === method));
+        for (const route of pathsFor(path)) {
+          if (!literalPath(route)) { uninspectable(parent, 'nonliteral_route'); continue; }
+          let full = concatenated(parent, route);
+          if (!router.strict && full !== '/') full = full.replace(/\/$/, '');
+          if (methods._all) {
+            if (hasFixedRefusal(stack) && matching('*', full).length === 1) register('*', full, true);
+            else opaque.push({ channel: 'http', parentPath: parent, operation: '* ' + full, reason: 'wildcard_method' });
+            continue;
+          }
+          for (const method of Object.keys(methods)) register(method.toUpperCase(), full, fixedRefusalFor(method));
+          if (methods.get && !methods.head) register('HEAD', full, fixedRefusalFor('get'));
+        }
+        continue;
+      }
+      const child = layer.handle?.[requestContextTarget] ?? layer.handle;
+      const fixed = isFixedHttpRefusal(child);
+      const terminal = fixed || isTerminalHttpMount(child);
+      if (!terminal && !Array.isArray(child?.stack)) continue;
+      for (const path of mounts.get(layer) ?? [inspectableRouterMountPath(layer) ?? absent]) {
+        if (!literalPath(path)) {
+          const kind = terminal ? 'terminal' : 'router';
+          uninspectable(parent, (path === absent ? 'unknown_' : 'nonliteral_') + kind + '_mount');
+          continue;
+        }
+        const full = concatenated(parent, path);
+        if (fixed) {
+          const pattern = fixedHttpPrefixPattern(full);
+          const matches = pattern ? matching('*', pattern) : [];
+          if (matches.length === 1 && matches[0].kind === 'unavailable') register('*', pattern, true);
+          else uninspectable(full, pattern ? 'unverified_fixed_prefix' : 'nonliteral_terminal_mount');
+        } else if (terminal) registerTerminalPrefix(full);
+        else visit(child, full, [...pathRouters, router]);
+      }
+    }
+  }
+  visit(root);
+  for (const { method, path } of edgeOperations) register(method, path);
+  return { result, mounted, opaque, registrations };
+}

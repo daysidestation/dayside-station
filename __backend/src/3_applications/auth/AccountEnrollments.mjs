@@ -11,8 +11,8 @@ const refused = () => new ApplicationError('The account cannot be enrolled', { c
 export class AccountEnrollments {
   #serialized = Promise.resolve();
 
-  constructor({ accounts, memberships, store, authentication, clock, id, operator = null }) {
-    Object.assign(this, { accounts, memberships, store, authentication, clock, id, operator });
+  constructor({ accounts, memberships, store, authentication, clock, id, operator = null, revokeAccountSessions = null }) {
+    Object.assign(this, { accounts, memberships, store, authentication, clock, id, operator, revokeAccountSessions });
   }
 
   #run(operation) {
@@ -115,6 +115,35 @@ export class AccountEnrollments {
     };
   }
 
+  #recoveryMembership({ householdId, personId, accountId }, proof) {
+    const owner = this.#member(householdId, accountId, personId);
+    if (!owner.roles.includes('owner') || owner.revision !== proof.membershipRevision || owner.accountId !== proof.accountId) throw refused();
+    return owner;
+  }
+
+  async #recover(member, password, enrollmentId, proof) {
+    const { accountId } = member;
+    const currentOwner = () => this.#recoveryMembership(member, proof);
+    if (!this.revokeAccountSessions) throw new InfrastructureError('Recovery session revocation unavailable', { code: 'policy_adapter_unavailable' });
+    currentOwner();
+    const previous = this.accounts.credentialFor(accountId);
+    let credential = previous;
+    if (previous?.enrollmentId === enrollmentId) {
+      if (!previous.passwordDigest || !await this.authentication.verifySecret(password, previous.passwordDigest)) throw refused();
+    } else {
+      const revision = previous?.revision ?? 0;
+      if (revision !== proof.credentialRevision) throw refused();
+      const passwordDigest = await this.authentication.hashSecret(password);
+      currentOwner();
+      credential = this.accounts.replaceCredential(accountId, revision, { passwordDigest, enrollmentId });
+    }
+    currentOwner();
+    await this.revokeAccountSessions(accountId);
+    const owner = currentOwner();
+    if (this.accounts.credentialFor(accountId)?.revision !== credential.revision) throw refused();
+    return this.#sessionInput(owner, credential);
+  }
+
   acceptInvite({ householdId, secret, password, existingPassword }) {
     return this.#run(async () => {
       const { row, invites } = await this.#readInvite(householdId, secret);
@@ -130,9 +159,11 @@ export class AccountEnrollments {
     return this.#run(async () => {
       const member = this.memberships.forLogin(householdId, loginName);
       if (!eligible(member) || !member.roles.includes('owner')) throw refused();
-      return this.operator.consumeBootstrap({ householdId, personId: member.personId, secret }, enrollmentId => (
-        this.#establish(member, password, enrollmentId, null, false)
-      ));
+      return this.operator.consumeBootstrap({ householdId, personId: member.personId, secret }, (enrollmentId, proof) => {
+        if (proof?.kind === 'recovery') return this.#recover(member, password, enrollmentId, proof);
+        if (proof) throw refused();
+        return this.#establish(member, password, enrollmentId, null, false);
+      });
     });
   }
 }

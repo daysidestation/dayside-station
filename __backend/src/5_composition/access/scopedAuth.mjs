@@ -67,7 +67,7 @@ export function createScopedAuthRuntime({
     accounts: foundation.accounts, memberships: foundation.directory,
     store: new YamlEnrollmentRepository({ dataService }), authentication, clock,
     id: () => `invite-${authentication.createInviteToken().slice(0, 24)}`,
-    operator,
+    operator, revokeAccountSessions: accountId => sessionStore.revokeAccount(accountId),
   });
   const enabledFor = req => enabled.has(req.householdId);
   const boundFor = req => req.householdBinding?.ingressKind !== 'service'

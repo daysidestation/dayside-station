@@ -11,6 +11,9 @@ import { installCrashHandlers } from '#system/boot/installCrashHandlers.mjs';
 import { backendModulePaths, resolveRuntimeDataPaths, runtimeLogDirectory } from '#system/boot/runtimePaths.mjs';
 import { createEventLoopLagMonitor } from '#system/runtime/eventLoopLag.mjs';
 import { createServerRequestHandler } from '#api/serverRequestHandler.mjs';
+import express from 'express';
+import { captureExpressAssembly } from './access/httpSurfaceCapture.mjs';
+import { inspectRuntimeSurfaces } from './access/surfaceCatalog.mjs';
 import { configureLocalOperator } from './access/localOperatorListener.mjs';
 import { createAccessObservationCounts } from '#system/logging/accessObservationCounts.mjs';
 
@@ -236,17 +239,33 @@ export async function main() {
   const { createApp } = await import('../app.mjs');
   const localOperator = configureLocalOperator({ env: process.env, syncedRoots: [baseDir, dataDir], uid: process.getuid?.(), logger });
   let operatorAuthority;
-  const app = await createApp({
-    operatorEnrollment: localOperator && { ...localOperator.enrollment,
+  let actionCatalog;
+  let installedHttpSurfaces;
+  const runtimeSurfaceReaders = new Map();
+  const inspectSurfaces = () => inspectRuntimeSurfaces(installedHttpSurfaces, runtimeSurfaceReaders, (channel, code) =>
+    logger.warn('access.surface.inventory_failed', { channel, code }));
+  const assemble = () => createApp({
+    operatorEnrollment: localOperator && { ...localOperator.enrollment, inspectSurfaces,
       inventoryOptions: { logStoreUrl: process.env.DAYSIDE_LOGSTORE, evidencePath: process.env.DAYSIDE_ACCESS_EVIDENCE },
     },
-    registerOperatorAuthority: authority => { operatorAuthority = authority; },
+    registerOperatorAuthority(authority, catalog) {
+      operatorAuthority = authority;
+      actionCatalog = catalog;
+    },
+    registerRuntimeSurfaceInventory: localOperator && ((channel, read) => runtimeSurfaceReaders.set(channel, read)),
     server,
     logger,
     configPaths,
     configExists,
     accessObservation,
   });
+  const capture = localOperator ? await captureExpressAssembly({
+    Router: express.Router, assemble, catalog: () => actionCatalog,
+    // The HTTP edge currently accepts every method for these two literal paths.
+    edgeOperations: ['/healthz', '/api/v1/health/live'].map(path => ({ method: '*', path })),
+  }) : null;
+  const app = capture?.result ?? await assemble();
+  if (capture) installedHttpSurfaces = { mounted: capture.mounted, opaque: capture.opaque, registrations: capture.registrations };
   if (localOperator) {
     if (!operatorAuthority) throw new Error('The local operator requires a scoped household runtime');
     const operatorServer = await localOperator.listen(operatorAuthority);

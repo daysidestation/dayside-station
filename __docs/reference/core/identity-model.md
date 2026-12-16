@@ -441,3 +441,11 @@ System (1)
 | Date | Change |
 |------|--------|
 | 2026-02-03 | Initial reference document |
+
+## Verified adult sessions and recovery
+
+A household can require verified sign-in separately for Admin and Finance. The active cutover record holds the decision for each surface. Until cutover the existing access rules apply. A required decision adds a server-side check to the ordinary action grant. The server resolves the current account, household and session, and compares the session’s factor revision with the active account factor. It accepts a verified passkey or password plus authenticator code. An otherwise eligible caller with insufficient proof receives HTTP 403 with `strong_sign_in_required`. Finance operations require separate grants for their actions.
+
+The private operator endpoint handles `factor-enrollment` and `recover-factor` for a named adult with a current account. Recovery invalidates the prior factor and its pending ceremonies and revokes the account’s sessions across households before returning a short-lived claim. Household roles and memberships stay intact. The operator key rotates after issuance. Keep enrollment claims, authenticator material and operator credentials out of logs and tickets.
+
+The separate `recover-owner` command issues a password replacement claim for a current eligible owner. Acceptance checks the owner membership and credential revisions again, changes the password and revokes prior sessions. Replacing a password leaves the account factor requirement in place.

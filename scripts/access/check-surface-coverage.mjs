@@ -10,14 +10,14 @@ try {
     options: { inventory: { type: 'string' }, 'source-check': { type: 'boolean' } },
   });
   if (!values.inventory) throw new Error('Pass --inventory <capture.json> from the installed surface rehearsal');
-  const { mounted, registrations } = JSON.parse(readFileSync(values.inventory, 'utf8'));
-  if (!Array.isArray(mounted) || mounted.length === 0 || !registrations) throw new Error('Invalid or empty surface capture');
+  const { mounted, registrations, opaque = [] } = JSON.parse(readFileSync(values.inventory, 'utf8'));
+  if (!Array.isArray(opaque) || !Array.isArray(mounted) || mounted.length === 0 || !registrations) throw new Error('Invalid or empty surface capture');
   const catalog = new ActionCatalog(registrations.actions);
   for (const row of registrations.projections) catalog.registerProjection(row);
   for (const row of registrations.surfaces) catalog.registerSurface(row);
-  const report = checkSurfaceCoverage({ catalog, mounted });
+  const report = checkSurfaceCoverage({ catalog, mounted, opaque });
   if (values['source-check']) {
-    const result = spawnSync(process.execPath, ['scripts/audit-api-route-surface.mjs'], { encoding: 'utf8' });
+    const result = spawnSync(process.execPath, ['tools/scripts/audit-api-route-surface.mjs'], { encoding: 'utf8' });
     if (result.error) throw result.error;
     report.sourceAudit = JSON.parse(result.stdout);
     report.ok = report.ok && result.status === 0;

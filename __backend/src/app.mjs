@@ -254,6 +254,7 @@ import { ListManagementService } from "../../__capabilities/content-catalog/serv
 import { HouseholdContextService } from '#apps/common/context/HouseholdContextService.mjs';
 import { resolveHousehold } from '#domains/access/services/HouseholdResolution.mjs';
 import { createBrowserCutover } from '#composition/access/browserCutover.mjs';
+import { inspectBuiltBrowserSurfaces } from '#composition/access/browserSurfaceInventory.mjs';
 import { createInstalledOperator } from '#composition/access/installedOperator.mjs';
 import { createOperatorCutover } from '#composition/access/operatorCutover.mjs';
 import { sensitiveBrowserAccess } from '#api/middleware/sensitiveBrowserAccess.mjs';
@@ -572,7 +573,7 @@ const __dirname = path.dirname(new URL(import.meta.url).pathname);
  * @param {boolean} [options.enableMqtt=true] - Whether to enable MQTT (false for toggle mode - legacy handles it)
  * @returns {Promise<express.Application>} Configured Express app
  */
-export async function createApp({ server, logger, configPaths, configExists, enableScheduler = true, enableMqtt = true, accessObservation = null, operatorEnrollment, registerOperatorAuthority }) {
+export async function createApp({ server, logger, configPaths, configExists, enableScheduler = true, enableMqtt = true, accessObservation = null, operatorEnrollment, registerOperatorAuthority, registerRuntimeSurfaceInventory }) {
   const assetProbe = new FilesystemAssetProbe();
   const isDocker = assetProbe.exists('/.dockerenv');
   // Transitional legacy consumers still expect this narrow persistence object.
@@ -720,12 +721,16 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   if (operatorEnrollment && scopedAuthRuntime) {
     const cutover = createOperatorCutover({
       configService, dataService, scopedAuth: scopedAuthRuntime, inventoryOptions: operatorEnrollment.inventoryOptions,
+      mountedOperations: () => {
+        const report = operatorEnrollment.inspectSurfaces?.();
+        return report?.opaque?.length === 0 ? report.mounted : null;
+      },
       surfaceReady: (_id, surface) => ['admin', 'finance-household'].includes(surface),
     });
     operatorAuthority = createInstalledOperator({
       options: operatorEnrollment, dataService, scopedAuth: scopedAuthRuntime, cutover,
     });
-    registerOperatorAuthority(operatorAuthority);
+    registerOperatorAuthority(operatorAuthority, scopedAuthRuntime.catalog);
   }
 
   // 0. Request logging, ahead of the auth pipeline on purpose: a request the
@@ -5550,6 +5555,10 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
       try { frameAncestorsSetting = configService.get('http.frame_ancestors') ?? true; } catch { frameAncestorsSetting = true; }
       const frameAncestors = frameAncestorsPolicy({ enabled: frameAncestorsSetting !== false, allowedOrigins });
       app.use(createFrontendStaticRouter({ frontendPath, frameAncestors }));
+      registerRuntimeSurfaceInventory?.('spa', () => {
+        const file = join(frontendPath, '.dayside-browser-routes.json');
+        return inspectBuiltBrowserSurfaces(assetProbe.readJson(file), scopedAuthRuntime.catalog);
+      });
       rootLogger.info('frontend.static.mounted', { path: frontendPath });
     } else {
       rootLogger.warn('frontend.not_found', { path: frontendPath });

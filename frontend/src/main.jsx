@@ -14,6 +14,7 @@ import { OfficeRedirect, TVRedirect, SchoolDeepLinkRedirect, TeacherNextRedirect
 import { WebSocketProvider } from './contexts/WebSocketContext.jsx';
 import { useViewportContent } from './lib/hooks/useViewportContent.js';
 import { SetupCheck } from './modules/Auth/PublicAuthContext.jsx';
+import AuthGate from './modules/Auth/AuthGate.jsx';
 import { BootSurface } from './lib/ui/BootSurface.jsx';
 import { prefetchScreenConfig, screenIdFromPath } from './composition/screens/screenConfigPrefetch.js';
 // Every route is its own chunk: a page downloads the app it shows, not all
@@ -215,8 +216,8 @@ ReactDOM.createRoot(document.getElementById('root')).render(
           <Route path="/life/*" element={<PhoneServiceAuth><LifeApp /></PhoneServiceAuth>} />
           <Route path="/feed/*" element={<FeedApp />} />
           <Route path="/media" element={<PhoneServiceAuth><MediaApp /></PhoneServiceAuth>} />
-          <Route path="/budget" element={<FinanceApp />} />
-          <Route path="/finances" element={<FinanceApp />} />
+          <Route path="/budget" element={<AuthGate app="finance" LegacyBoundary={React.Fragment}><FinanceApp /></AuthGate>} />
+          <Route path="/finances" element={<AuthGate app="finance" LegacyBoundary={React.Fragment}><FinanceApp /></AuthGate>} />
         </Route>
         <Route path="/office" element={<OfficeRedirect />} />
         <Route path="/office/*" element={<OfficeRedirect />} />

@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { cookieValue } from '../../middleware/tokenResolver.mjs';
 
@@ -13,7 +12,7 @@ export function createAuthFactorsRouter({ accountFactors }) {
     next();
   });
   router.post('/enroll/options', async (req, res) => {
-    const browserId = randomUUID();
+    const browserId = globalThis.crypto.randomUUID();
     try {
       const result = await accountFactors.begin({
         purpose:'enroll', householdId:req.householdId, method:req.body?.method, origin:req.get('origin'),

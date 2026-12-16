@@ -11,6 +11,7 @@ describe('Finance routes in main.jsx', () => {
     const block = source.slice(open, close);
     expect(block).toContain('path="/budget"');
     expect(block).toContain('path="/finances"');
+    expect(block.match(/<AuthGate app="finance"/g)).toHaveLength(2);
     expect(source.indexOf('path="/budget"')).toBeLessThan(source.indexOf('path="/office"'));
   });
 

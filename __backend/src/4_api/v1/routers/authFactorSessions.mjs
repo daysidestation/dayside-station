@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { cookieValue } from '../../middleware/tokenResolver.mjs';
 
@@ -49,7 +48,7 @@ export function createFactorSessionRouter({ accountFactors, authService, newSess
       const login = await authService.login({ householdId: req.householdId, loginName: user.username, password });
       if (login?.accountId !== user.accountId || login.credentialRevision !== user.credentialRevision) return denied(res);
     }
-    const browserId = step ? req.authIdentity.session.id : randomUUID();
+    const browserId = step ? req.authIdentity.session.id : globalThis.crypto.randomUUID();
     try {
       const options = await accountFactors.begin({
         method, purpose, browserId, origin: req.get('origin'), accountId: user.accountId, householdId: req.householdId,

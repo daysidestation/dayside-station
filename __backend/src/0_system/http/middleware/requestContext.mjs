@@ -17,13 +17,17 @@ const header = (req, name) => {
  * @param {Function} handler - express router / middleware
  * @returns {Function}
  */
+export const requestContextTarget = Symbol('request-context handler');
+
 export function withRequestContext(handler) {
-  return function requestContextHandler(req, res, next) {
+  const wrapped = function requestContextHandler(req, res, next) {
     return runWithRequestContext(
       { userAgent: header(req, 'User-Agent'), device: header(req, 'X-Dayside-Device') },
       () => handler(req, res, next),
     );
   };
+  Object.defineProperty(wrapped, requestContextTarget, { value: handler });
+  return wrapped;
 }
 
 export default withRequestContext;
