@@ -416,6 +416,51 @@ not part of read along. Collections are addressed as `text:` ids (`text:scriptur
 `text:talk/ldsgc/ldsgc202510`, `text:hymn`, `text:poem/remedy`); a pinned media action or a
 link may name one.
 
+### Canon texts
+
+A read-along collection whose manifest says `presentation: canon` browses as numbered
+text: volumes, then books, then numbered units, all read from an outline file. The
+browse code names no text, so a collection of plays or a constitution works the same way
+as scripture.
+
+```yaml
+# content/readalong/<collection>/manifest.yml
+presentation: canon
+levels: [volume, book, chapter]      # the last is the unit word ("3 chapters", "3 scenes")
+outline: _canon/outline.yml          # volumes → books → each unit's file key
+editions:
+  names:                             # an edition folder's title; the folder name otherwise
+    kjvf: King James Version
+```
+
+```yaml
+# content/readalong/<collection>/_canon/outline.yml
+- id: bom
+  title: Book of Mormon
+  children:
+    - { id: alma, title: Alma, first: [33578, 33604, 33637] }   # unit n is first[n-1]
+```
+
+An edition is a folder under a volume (`bom/sebom/`). Its units are its files, matched to
+the outline by the number their name starts with (`34541-alma-32.yml`). The files are
+listed by name; none is opened to build the outline. An edition with no audio folder for
+its volume is marked text only.
+
+The edition is a setting on the id, not a level: `text:scripture/bom@readers` and
+`text:scripture/bom/alma@readers` show that edition, and their rows carry it. A volume or
+a book answers `edition`, `editionScope` and `editions` (each `{id, title, textOnly?}`)
+so a client can offer the switch. With no edition on the id, the level shows the
+household's (`play_on_demand.text_editions` in the media app config, such as
+`{scripture: {ot: esv}}`), else the manifest's `defaults.<volume>.text`, else the first
+edition folder. A book lists every unit in the outline; a unit the chosen edition lacks
+is listed with `unavailable: true`, not playable, so the numbers stay in place.
+
+`tools/scripts/generate-scripture-outline.mjs` writes scripture's outline from the
+chapter files.
+
+A read-along folder of more than 150 files is listed from its file names, without
+reading each file.
+
 ### File Extension Support
 
 Content files use both `.yml` and `.yaml` extensions. Talks use `.yaml`; hymns and scriptures use `.yml`. The filesystem driver supports both.

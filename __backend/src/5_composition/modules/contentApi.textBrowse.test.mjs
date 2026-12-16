@@ -35,7 +35,14 @@ beforeAll(() => {
 
   write(path.join(ra, 'scripture/manifest.yml'),
     'resolver: scripture\ncontainerType: watchlist\ncontentType: verses\ntitleGenerator: scripture-reference\n'
-    + 'defaults:\n  bom: { text: sebom, audio: rex }\nvolumeTitles:\n  bom: Book of Mormon\n');
+    + 'defaults:\n  bom: { text: sebom, audio: rex }\nvolumeTitles:\n  bom: Book of Mormon\n'
+    + 'presentation: canon\nlevels: [volume, book, chapter]\noutline: _canon/outline.yml\neditions:\n  names:\n    sebom: Study Edition\n');
+  // The outline (data, spec 2026-12-15): Alma's 32 chapters by first verse id, 32 being 34541 (the rest made up).
+  const alma = Array.from({ length: 32 }, (_, i) => (i === 0 ? 33578 : i === 31 ? 34541 : 40000 + i));
+  write(path.join(ra, 'scripture/_canon/outline.yml'),
+    '- id: bom\n  title: Book of Mormon\n  children:\n'
+    + '    - { id: 1-nephi, title: 1 Nephi, first: [31103] }\n'
+    + `    - { id: alma, title: Alma, first: [${alma.join(', ')}] }\n`);
   for (const name of ['33578-alma-1', '34541-alma-32', '31103-1-nephi-1']) {
     write(path.join(ra, 'scripture/bom/sebom', `${name}.yml`), `- verse_id: ${parseInt(name, 10)}\n  verse: 1\n  text: Words.\n`);
     write(path.join(media, 'audio/readalong/scripture/bom/rex', `${parseInt(name, 10)}.mp3`));
@@ -87,11 +94,14 @@ describe('/text/browse over the real registry', () => {
     const vol = await request(app).get('/text/browse/scripture/bom').expect(200);
     expect(vol.body.items.map(r => [r.id, r.title, r.line2])).toEqual([
       ['text:scripture/bom/1-nephi', '1 Nephi', '1 chapter'],
-      ['text:scripture/bom/alma', 'Alma', '2 chapters'],
+      ['text:scripture/bom/alma', 'Alma', '32 chapters'],
     ]);
     const book = await request(app).get('/text/browse/scripture/bom/alma').expect(200);
-    expect(book.body).toMatchObject({ id: 'text:scripture/bom/alma', title: 'Alma', kind: 'book', total: 2 });
-    expect(book.body.items.map(r => [r.id, r.title, r.playable, r.listId])).toEqual([
+    expect(book.body).toMatchObject({ id: 'text:scripture/bom/alma', title: 'Alma', kind: 'book', total: 32,
+      edition: 'sebom', editions: [{ id: 'sebom', title: 'Study Edition' }] });
+    // The study edition's recording is its default audio folder (rex): it is not text only.
+    expect(book.body.editions[0].textOnly).toBeUndefined();
+    expect(book.body.items.filter(r => !r.unavailable).map(r => [r.id, r.title, r.playable, r.listId])).toEqual([
       ['readalong:scripture/bom/sebom/33578', 'Alma 1', true, 'text:scripture/bom/alma'],
       ['readalong:scripture/bom/sebom/34541', 'Alma 32', true, 'text:scripture/bom/alma'],
     ]);
@@ -99,7 +109,7 @@ describe('/text/browse over the real registry', () => {
 
   it('a conference: talk: ids in order, the sustaining and the talk with no video left out', async () => {
     const series = await request(app).get('/text/browse/talk/ldsgc').expect(200);
-    expect(series.body.items).toEqual([
+    expect(series.body.items.map(({ metadata, ...row }) => row)).toEqual([
       { id: `text:talk/${CONF}`, title: 'October 2025', line2: '2 talks', kind: 'series', playable: false, browsable: true },
     ]);
     const conf = await request(app).get(`/text/browse/talk/${CONF}`).expect(200);
@@ -127,7 +137,7 @@ describe('/text/browse over the real registry', () => {
   });
 
   it('logs each served level at debug', () => {
-    expect(log.debug).toHaveBeenCalledWith('text.browse.served', expect.objectContaining({ path: 'scripture/bom/alma', items: 2 }));
+    expect(log.debug).toHaveBeenCalledWith('text.browse.served', expect.objectContaining({ path: 'scripture/bom/alma', items: 32 }));
   });
 });
 
