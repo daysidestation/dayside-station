@@ -46,3 +46,26 @@ it('M3 composition: sessions changed reaches the producer installed after API co
   notify({ afterRemoval: true });
   expect(received).toEqual([change]);
 });
+
+it('threads the State Gates module into the Fitness API router (reward episodes)', async () => {
+  const stateGatesModule = { container: { getCurrentEntitlements: async () => ({ items: [] }) } };
+  await createFitnessApiRuntime({
+    configService: {
+      getSystemAuth: () => null,
+      getHouseholdPath: (p) => `/nonexistent/${p}`,
+      getDataDir: () => '/nonexistent',
+      getAppConfig: () => ({}),
+    },
+    rootLogger: logger,
+    v1Routers: {},
+    eventBus: { publish() {}, broadcast() {}, subscribe() { return () => {}; }, on() {}, onClientMessage() { return () => {}; } },
+    loadFitnessConfig: () => ({}),
+    householdId: 'home',
+    exerciseLibrary: {},
+    contentServices: { contentQueryService: {} },
+    hardwareAdapters: { printerRegistry: null },
+    stateGatesModule,
+  });
+  expect(routerArgs.current.stateGatesModule).toBe(stateGatesModule);
+  expect(typeof routerArgs.current.identityRelay?.onMatched).toBe('function');
+});

@@ -3,6 +3,7 @@ import moment from 'moment-timezone';
 import { PlaybackBudgetService } from '../application/PlaybackBudgetService.mjs';
 import { YamlPlaybackBudgetStore } from '../adapters/persistence/YamlPlaybackBudgetStore.mjs';
 import { createFitnessPlaybackBudgetsRouter } from '../api/fitnessPlaybackBudgets.mjs';
+import { composeRewardEpisodes } from './rewardEpisodes.mjs';
 import { RemoteButtonService } from '../application/RemoteButtonService.mjs';
 import { YamlRemoteButtonMappingRepository } from '../adapters/persistence/YamlRemoteButtonMappingRepository.mjs';
 import { createFitnessRemoteButtonsRouter } from '../api/fitnessRemoteButtons.mjs';
@@ -115,6 +116,9 @@ export function createFitnessApiRouter(config) {
     releaseEmergencyLockdown = null,
     getLockdownState = null,
     identityRelay = null,
+    // State Gates (the household module): reward-episode entitlement. Absent →
+    // reward episodes stay locked (fail closed).
+    stateGatesModule = null,
     parentalSupervision = null,
     garageHumanActivityGateway = null,
     makePushSender = null,
@@ -511,6 +515,21 @@ export function createFitnessApiRouter(config) {
     logger,
   });
   fitnessRouter.use('/playback-budgets', createFitnessPlaybackBudgetsRouter({ service: playbackBudgetService, householdId }));
+  // One earned episode per child per school day. The scan intents listen on the
+  // identity relay; this router is composed once per process.
+  const rewardEpisodes = composeRewardEpisodes({
+    configService,
+    fitnessConfigService,
+    fitnessPlayableService,
+    contentCatalog: fitnessContentCatalog,
+    stateGates: stateGatesModule?.container ?? null,
+    identityRelay,
+    householdId,
+    clock: { now: () => Date.now() },
+    logger,
+  });
+  fitnessRouter.use('/reward-episodes', rewardEpisodes.router);
+  fitnessRouter.rewardEpisodeService = rewardEpisodes.service;
   // What each Bluetooth remote's buttons do (Bluetooth screen → Edit buttons).
   const remoteButtonService = new RemoteButtonService({ repository: new YamlRemoteButtonMappingRepository({ configService }), logger });
   fitnessRouter.use('/remote-buttons', createFitnessRemoteButtonsRouter({ service: remoteButtonService, householdId }));
