@@ -247,4 +247,23 @@ describe('claimed reward episodes',()=>{
   h.revoke();h.advance(60000);await h.flush();
   expect(h.controller.eligible()).toBe(true);
  });
+
+ it('a used-up allowance: a held video resumes on its own once the episode is claimed',async()=>{
+  let now=0;let state;let exempt=false;const calls=[];
+  const media=new EventTarget();Object.assign(media,{paused:true,readyState:4,seeking:false,currentTime:0,playbackRate:1});
+  media.pause=()=>{if(media.paused)return;media.paused=true;media.dispatchEvent(new Event('pause'));};
+  media.play=async()=>{media.paused=false;media.dispatchEvent(new Event('play'));if(!media.paused)media.dispatchEvent(new Event('playing'));};
+  const controller=new PlaybackBudgetController({deviceId:'tv',streamId:'browser',now:()=>now,publish:s=>state=s,
+   observe:async body=>{calls.push(body);const isExempt=exempt&&body.requestGrant&&body.contentId==='plex:9';
+    return {generation:1,localDate:'2026-10-18',serverNow:now,nextResetAt:86400000,supervised:false,exemptContentId:isExempt?'plex:9':null,
+     policies:[{id:'unattended',remainingMs:0,expired:true,grant:null}]};}});
+  media.paused=false; // the video was playing when it reached the player
+  controller.update({media,contentId:'plex:9',matching:true,canPlay:true,participantIds:['child-a'],supervised:false});
+  await controller.pending;
+  expect(media.paused).toBe(true);expect(state).toMatchObject({status:'exhausted',blocked:true});
+  exempt=true; // the child claims the episode
+  for(let i=0;i<6&&media.paused;i+=1){now+=1000;controller.tick();await controller.pending;}
+  expect(media.paused).toBe(false);
+  expect(state).toMatchObject({status:'reward',blocked:false});
+ });
 });

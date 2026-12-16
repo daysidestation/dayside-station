@@ -4,7 +4,7 @@ import { hasGovernedLabel } from '../../shared/governedContent.mjs';
 
 /** Durable, serialized allowance owner. The browser may spend only returned grants. */
 export class PlaybackBudgetService {
-  #store; #config; #catalog; #clock; #calendar; #devices; #logger; #rewardExemption; #queues = new Map(); #content = new Map(); #rewardLogged = new Map();
+  #store; #config; #catalog; #clock; #calendar; #devices; #logger; #rewardExemption; #queues = new Map(); #content = new Map(); #rewardLogged = new Map(); #rewardWarned = new Map();
   /**
    * @param {object} deps
    * @param {(args: {householdId: string, contentId: string, participantIds: string[], nowMs: number}) => Promise<boolean>|boolean} [deps.rewardExemption]
@@ -55,8 +55,18 @@ export class PlaybackBudgetService {
   // exemption: the content is metered as usual and the failure is logged.
   async #exempt(setup,{streamId,contentId,participantIds}) {
     let exempt=false;
-    try { exempt=(await this.#rewardExemption({householdId:setup.householdId,contentId,participantIds,nowMs:setup.nowMs}))===true; }
-    catch(error) { this.#logger?.warn?.('fitness.playback_budget.reward_exemption_failed',{deviceId:setup.deviceId,contentId,message:error?.message}); }
+    // Warn once per (device, content) until a check succeeds again.
+    const warnKey=`${setup.householdId}:${setup.deviceId}`;
+    try {
+      exempt=(await this.#rewardExemption({householdId:setup.householdId,contentId,participantIds,nowMs:setup.nowMs}))===true;
+      this.#rewardWarned.delete(warnKey);
+    } catch(error) {
+      if(this.#rewardWarned.get(warnKey)!==contentId) {
+        this.#rewardWarned.set(warnKey,contentId);
+        if(this.#rewardWarned.size>128)this.#rewardWarned.delete(this.#rewardWarned.keys().next().value);
+        this.#logger?.warn?.('fitness.playback_budget.reward_exemption_failed',{deviceId:setup.deviceId,contentId,message:error?.message});
+      }
+    }
     const logKey=`${setup.householdId}:${setup.deviceId}:${streamId}`;
     if(!exempt) { this.#rewardLogged.delete(logKey); return false; }
     if(this.#rewardLogged.get(logKey)!==contentId) {

@@ -121,7 +121,7 @@ describe('claimed reward episodes are never metered',()=>{
    logger:{info:(event,data)=>infos.push({event,data}),warn:(event,data)=>warnings.push({event,data}),debug(){}},
    rewardExemption:async args=>{exemptCalls+=1;return rewardExemption(args);}});
   const req={householdId:'test',deviceId:'test-tv',streamId:'browser',participantIds:['child-a']};
-  return {service,req,warnings,infos,calls:()=>exemptCalls};
+  return {service,req,records,warnings,infos,calls:()=>exemptCalls};
  }
  it('an exempt episode gets no reservation and no spend, and says which content is exempt',async()=>{
   const seen=[];const h=rewardHarness(args=>{seen.push(args);return args.contentId==='plex:9';});
@@ -170,5 +170,29 @@ describe('claimed reward episodes are never metered',()=>{
   expect(second.exemptContentId).toBe('plex:9');
   expect(second.policies[0].spentMs).toBe(4000);
   expect(second.policies[0].grant).toBeNull();
+ });
+
+ it('an already used-up allowance plus a claimed episode: no grant and the balance is untouched',async()=>{
+  let exempt=false;const h=rewardHarness(()=>exempt);
+  await h.service.observe({...h.req,sequence:1,contentId:'plex:9'});
+  const [key,value]=[...h.records.entries()][0];value.policies.unattended.spentMs=900000;value.policies.unattended.reservations={};h.records.set(key,value);
+  const used=await h.service.observe({...h.req,sequence:2,contentId:'plex:9'});
+  expect(used.policies[0]).toMatchObject({expired:true,grant:null,spentMs:900000});expect(used.exemptContentId).toBeNull();
+  exempt=true;
+  const view=await h.service.observe({...h.req,sequence:3,contentId:'plex:9'});
+  expect(view.exemptContentId).toBe('plex:9');
+  expect(view.policies[0]).toMatchObject({grant:null,spentMs:900000});
+ });
+ it('warns about a failing exemption check once per content until a check succeeds',async()=>{
+  let fail=true;const h=rewardHarness(()=>{if(fail)throw new Error('Corrupt reward ledger');return false;});
+  await h.service.observe({...h.req,sequence:1,contentId:'plex:9'});
+  await h.service.observe({...h.req,sequence:2,contentId:'plex:9'});
+  const failed=()=>h.warnings.filter(w=>w.event==='fitness.playback_budget.reward_exemption_failed').length;
+  expect(failed()).toBe(1);
+  await h.service.observe({...h.req,sequence:3,contentId:'plex:10'});
+  expect(failed()).toBe(2);
+  fail=false;await h.service.observe({...h.req,sequence:4,contentId:'plex:10'});
+  fail=true;await h.service.observe({...h.req,sequence:5,contentId:'plex:10'});
+  expect(failed()).toBe(3);
  });
 });
