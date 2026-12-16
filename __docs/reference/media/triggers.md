@@ -111,7 +111,7 @@ alias but be refused when its rating key is dialed directly.
 **Listed codes are trusted bindings** and skip the policy. When the indicator
 service is running (Home Assistant is set up and any listening reader declares
 a feedback hook), every listening reader's listed codes are also checked for
-existence, so the indicator can show `connecting`. A missing item or an empty
+existence on handset dials (the HTTP route skips this check), so the indicator can show `connecting`. A missing item or an empty
 list is refused as `not_found`, a source that cannot be looked up as
 `cannot_check`, and a lookup that throws as `lookup_failed`. Without the
 indicator service a listed code is delivered without this check.
@@ -177,7 +177,7 @@ for the configured script with these variables:
 The script owns the colors, effects and switching off. One script can serve
 every cue by branching on `cue`. Script calls are fire-and-forget. A slow or
 failing call never delays the next cue or the dispatch, and a failed call is
-logged as `phone.feedback.script_failed`, and never changes the dispatch. The
+logged as `phone.feedback.script_failed`. It never changes the dispatch. The
 one dispatch difference is the existence check for listed codes (§3), which
 runs only while the indicator service is running. The service runs when Home
 Assistant is set up and any listening reader declares a hook.
@@ -234,7 +234,7 @@ The dispatch result carries `phoneOutcome`:
 |---|---|
 | `delivered` | content was handed to the target; success waits for confirmation |
 | `executed` | a command ran |
-| `refused` | with a `reason`: `target_unavailable`, `not_found`, `cannot_check`, `lookup_failed`, `not_allowed`, `policy_failed`, `no_policy_gate`, `policy_unavailable`, `invalid_control`, `unsupported_control`, `cancelled`, a claim by another content interceptor, or the target's own refusal (`delivery_failed` when it gives none) |
+| `refused` | with a `reason`: `target_unavailable`, `not_found`, `cannot_check`, `lookup_failed`, `not_allowed`, `policy_failed`, `no_policy_gate`, `policy_unavailable`, `invalid_control`, `unsupported_control`, `cancelled`, or the reason given by another content interceptor's claim or by the target's own refusal (`delivery_failed` when none is given) |
 
 A refusal after resolution arrives inside an `ok: true` result, so when `ok`
 is true, read `phoneOutcome`. Results with `ok: false` carry no
@@ -255,9 +255,9 @@ The page size and margin come from the household sheets config's `defaults`
 (US Letter when unset). The `sheet_id` must not also be a key under `sheets:`
 there, and only one enabled reader may use a given `sheet_id`. Otherwise the
 download fails with a 500. The filename carries a fingerprint of the printed
-numbers. An unknown or disabled book answers 404. Building it is read-only: it fires no trigger, wakes no device and
-calls no Home Assistant script. The settings are in the
-[schema](../trigger/schema.md#catalog).
+numbers. An unknown or disabled book answers 404. Building it is read-only:
+it fires no trigger, wakes no device and calls no Home Assistant script. The
+settings are in the [schema](../trigger/schema.md#catalog).
 
 ### What can be printed
 
@@ -265,9 +265,9 @@ The reader must declare a `media_policy`. Without one the book has no entries.
 Candidates come from three places:
 
 - **Discovery** (for sections with neither `include_ids` nor `alias_codes`): the
-  policy's approved and label-gated libraries (their items and collections, with artists
-  expanded to their albums), its approved IDs with their children, and its
-  allowed playlists with their members.
+  policy's approved and label-gated libraries (their items and collections,
+  with artists expanded to their albums), its approved IDs with their children,
+  and its allowed playlists with their members.
 - **Aliases:** every reader override or shared code that resolves to `play`
   of a numeric `plex:` item. A binding with `when` or `variants` is never
   printed, because the book cannot promise a fixed title for a number whose
