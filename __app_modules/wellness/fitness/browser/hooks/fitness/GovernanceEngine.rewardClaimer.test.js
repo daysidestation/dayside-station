@@ -6,11 +6,11 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const { debug } = vi.hoisted(() => ({ debug: vi.fn() }));
+const { debug, info } = vi.hoisted(() => ({ debug: vi.fn(), info: vi.fn() }));
 
 vi.mock("../../../../../../frontend/src/lib/logging/Logger.js", () => {
   const noop = () => {};
-  const logger = { child: () => logger, debug, info: noop, warn: noop, error: noop, sampled: noop };
+  const logger = { child: () => logger, debug, info, warn: noop, error: noop, sampled: noop };
   return { default: () => logger };
 });
 
@@ -25,7 +25,7 @@ const zoneInfoMap = {
 const REWARD_MEDIA = { id: 'reward-ep-1', labels: [], type: 'episode', reward: { childId: 'child-a' } };
 const LABELLED_MEDIA = { id: 'show-ep-1', labels: ['exercise'], type: 'episode', reward: null };
 
-function buildEngine(media, { catalog = [] } = {}) {
+function buildEngine(media, { catalog = [], labels = ['exercise'], policy = {} } = {}) {
   const clock = { t: 1000000 };
   const engine = new GovernanceEngine(
     {
@@ -37,8 +37,8 @@ function buildEngine(media, { catalog = [] } = {}) {
     { now: () => clock.t }
   );
   engine.configure(
-    { governed_labels: ['exercise'], grace_period_seconds: 30 },
-    [{ id: 'default', name: 'default', minParticipants: 1, baseRequirement: { active: 'all' }, challenges: [] }],
+    { governed_labels: labels, grace_period_seconds: 30 },
+    [{ id: 'default', name: 'default', minParticipants: 1, baseRequirement: { active: 'all' }, challenges: [], ...policy }],
     {}
   );
   engine.setMedia(media);
@@ -55,7 +55,7 @@ function buildEngine(media, { catalog = [] } = {}) {
 }
 
 describe('GovernanceEngine — reward episodes are governed by the claimer alone', () => {
-  beforeEach(() => debug.mockClear());
+  beforeEach(() => { debug.mockClear(); info.mockClear(); });
 
   it('governs unlabelled media that carries a reward claim', () => {
     const { engine } = buildEngine(REWARD_MEDIA);
@@ -101,12 +101,16 @@ describe('GovernanceEngine — reward episodes are governed by the claimer alone
     } finally { engine.destroy(); }
   });
 
-  it('claimer absent, rider present -> the governed no-participant state, never unlocked', () => {
+  it('claimer absent, rider present (even on an engaged unclaimed mat) -> the governed no-participant state, never unlocked', () => {
     const reference = buildEngine(LABELLED_MEDIA);
     const reward = buildEngine(REWARD_MEDIA);
     try {
       reference.evaluate({});
-      reward.evaluate({ 'child-b': 'active' });
+      reward.evaluate({ 'child-b': 'active' }, {
+        equipmentRiderMap: {},
+        activityMetricMap: { mat: { online: true, active: true, engaged: true } },
+      });
+      expect(reward.engine._latestInputs.activityMetricMap).toEqual({});
       expect(reward.engine.phase).not.toBe('unlocked');
       expect(reward.engine.phase).toBe(reference.engine.phase);
     } finally { reference.engine.destroy(); reward.engine.destroy(); }
@@ -170,6 +174,70 @@ describe('GovernanceEngine — reward episodes are governed by the claimer alone
       expect(engine._latestInputs.equipmentRiderMap).toEqual({ bike: 'child-b' });
       expect(engine._getEligibleUsers('bike')).toEqual(['child-a', 'child-b']);
       expect(engine._latestInputs.activeParticipants).toEqual(['child-a', 'child-b']);
+    } finally { engine.destroy(); }
+  });
+
+  it('a cycle challenge carried over for another rider is cancelled and cannot lock the claimer', () => {
+    const catalog = [{ id: 'bike', eligible_users: ['child-a', 'child-b'] }];
+    const { engine, clock, evaluate } = buildEngine(LABELLED_MEDIA, { catalog });
+    try {
+      evaluate({ 'child-a': 'active', 'child-b': 'active' }, { equipmentRiderMap: { bike: 'child-b' } });
+      const active = engine._startCycleChallenge({
+        equipment: 'bike',
+        explicitPhases: [{ hiRpm: 60, loRpm: 40, rampSeconds: 10, maintainSeconds: 20 }],
+      });
+      expect(active.rider).toBe('child-b');
+      engine.challengeState.activeChallenge = active;
+      active.cycleState = 'locked';
+      engine.challengeState.videoLocked = true;
+
+      engine.setMedia(null);
+      engine.setMedia(REWARD_MEDIA);
+      clock.t += 1000;
+      evaluate({ 'child-a': 'active', 'child-b': 'active' }, { equipmentRiderMap: { bike: 'child-b' } });
+
+      const current = engine.challengeState.activeChallenge;
+      expect(current === null || current.rider === 'child-a').toBe(true);
+      expect(engine.challengeState.videoLocked).toBe(false);
+      expect(engine.phase).toBe('unlocked');
+      const cancelled = info.mock.calls.filter(([name, p]) => name === 'governance.challenge.cancelled'
+        && p?.reason === 'reward-non-claimer-rider');
+      expect(cancelled).toHaveLength(1);
+    } finally { engine.destroy(); }
+  });
+
+  it('reward media is governed when policies exist even with no governed labels configured', () => {
+    const reward = buildEngine(REWARD_MEDIA, { labels: [] });
+    const plain = buildEngine({ id: 'plain', labels: [], type: 'episode', reward: null }, { labels: [] });
+    try {
+      reward.evaluate({ 'child-a': 'active' });
+      expect(reward.engine.phase).toBe('unlocked');
+      reward.clock.t += 1000; reward.evaluate({ 'child-a': 'cool' });
+      expect(reward.engine.phase).toBe('warning');
+      plain.evaluate({ 'child-a': 'cool' });
+      expect(plain.engine.phase).toBe(null);
+    } finally { reward.engine.destroy(); plain.engine.destroy(); }
+  });
+
+  it('a lone claimer keeps an unclaimed mat\'s activity metric', () => {
+    const { engine, evaluate } = buildEngine(REWARD_MEDIA);
+    try {
+      evaluate({ 'child-a': 'active' }, {
+        equipmentRiderMap: {},
+        activityMetricMap: { mat: { online: true, active: true, engaged: true } },
+      });
+      expect(Object.keys(engine._latestInputs.activityMetricMap)).toEqual(['mat']);
+    } finally { engine.destroy(); }
+  });
+
+  it('with riders along, an unclaimed mat\'s activity metric is dropped', () => {
+    const { engine, evaluate } = buildEngine(REWARD_MEDIA);
+    try {
+      evaluate({ 'child-a': 'active', 'child-b': 'active' }, {
+        equipmentRiderMap: {},
+        activityMetricMap: { mat: { online: true, active: true, engaged: true } },
+      });
+      expect(engine._latestInputs.activityMetricMap).toEqual({});
     } finally { engine.destroy(); }
   });
 });

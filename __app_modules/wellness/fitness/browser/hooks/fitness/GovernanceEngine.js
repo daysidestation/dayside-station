@@ -2541,7 +2541,9 @@ export class GovernanceEngine {
     const now = this._now();
     // Governance is configured iff there are governed labels — the trigger.
     // governed_types alone (no labels) governs nothing (see governedContent.js).
-    const hasGovernanceRules = this._governedLabelSet.size > 0;
+    // A reward episode is governed whenever a policy exists, labels or not.
+    const hasGovernanceRules = this._governedLabelSet.size > 0
+      || Boolean(this._rewardClaimerId() && this.policies.length > 0);
 
     // Timer-driven pulses must age pressure-mat liveness as well as HR state.
     // A cached snapshot can otherwise remain `online: true` forever after the
@@ -2675,13 +2677,24 @@ export class GovernanceEngine {
       const metricSource = (activityMetricMap && typeof activityMetricMap === 'object')
         ? activityMetricMap
         : (this._latestInputs?.activityMetricMap || {});
+      // Unclaimed equipment is the claimer's only when nobody else could be on
+      // it: the claimer is present and was the ONLY participant. A lone
+      // claimer thus gets the same activity requirements any governed video
+      // gives one child; with riders along (or no claimer) unclaimed evidence
+      // could be anyone's, so it is dropped.
+      const loneClaimer = before === 1 && activeParticipants.length === 1;
       activityMetricMap = Object.fromEntries(
-        Object.entries(metricSource).filter(([equipmentId]) => equipmentRiderMap[equipmentId] === rewardClaimer)
+        Object.entries(metricSource).filter(([equipmentId]) => {
+          const riderId = riderSource[equipmentId];
+          if (riderId) return riderId === rewardClaimer;
+          return loneClaimer;
+        })
       );
       getLogger().debug('governance.evaluate.reward_claimer_only', {
         childId: rewardClaimer,
         droppedCount: before - activeParticipants.length,
       });
+      this._cancelNonClaimerCycle(rewardClaimer);
     }
 
     // DIAGNOSTIC: Warn if zoneRankMap is empty but we have participants
@@ -2726,6 +2739,9 @@ export class GovernanceEngine {
     // Capture equipmentRiderMap early so claim-based rider selection works even when evaluation
     // exits early (no media, no rules, etc.). Like cadence, the
     // rider claim PERSISTS across ticks that omit it — a standing selector press stays active.
+    // During reward media this map was deliberately pruned to the claimer's
+    // claims above (riders neither help nor hurt); the next non-reward snapshot
+    // restores everyone's claims from the session.
     if (equipmentRiderMap && typeof equipmentRiderMap === 'object') {
       this._latestInputs.equipmentRiderMap = { ...equipmentRiderMap };
     }
@@ -5157,6 +5173,39 @@ export class GovernanceEngine {
       }
     });
     return maxRank;
+  }
+
+  /**
+   * A reward episode is the claimer's alone: a cycle challenge running (or
+   * queued with a named rider) for anyone else — e.g. carried over from the
+   * governed video before it — is cancelled neutrally. Left alone it would
+   * judge a rider the prune no longer sees and lock the claimer's video.
+   */
+  _cancelNonClaimerCycle(claimerId) {
+    const riderOf = (challenge) => challenge?.rider?.id ?? challenge?.rider
+      ?? challenge?.selection?.rider ?? null;
+    const active = this.challengeState.activeChallenge;
+    const next = this.challengeState.nextChallenge;
+    const activeRider = active?.type === 'cycle' ? riderOf(active) : null;
+    const nextRider = next?.type === 'cycle' ? riderOf(next) : null;
+    const cancelActive = Boolean(activeRider && activeRider !== claimerId);
+    const cancelNext = Boolean(nextRider && nextRider !== claimerId);
+    if (!cancelActive && !cancelNext) return false;
+    getLogger().info('governance.challenge.cancelled', {
+      id: (cancelActive ? active?.id : next?.selectionId) || null,
+      reason: 'reward-non-claimer-rider',
+    });
+    if (cancelActive) {
+      this.challengeState.activeChallenge = null;
+      this.challengeState.videoLocked = false;
+    }
+    if (cancelNext) {
+      this.challengeState.nextChallenge = null;
+      this.challengeState.nextChallengeAt = null;
+      this.challengeState.nextChallengeRemainingMs = null;
+    }
+    this._invalidateStateCache();
+    return true;
   }
 
   _cancelGuestChallenge(activeParticipants) {
