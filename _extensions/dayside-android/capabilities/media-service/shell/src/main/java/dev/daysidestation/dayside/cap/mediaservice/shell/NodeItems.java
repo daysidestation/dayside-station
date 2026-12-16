@@ -26,6 +26,15 @@ final class NodeItems {
     static final String EXTRA_LAST_PLAYED_AT = "lastPlayedAtMs";
     /** A video's landscape art (a backdrop, an episode's still), when the source has one. */
     static final String EXTRA_BACKDROP = "backdrop";
+    /** A songbook song's preferred recording label ("Conference"): Now playing marks it. */
+    static final String EXTRA_RECORDING = "recording";
+
+    /** The preferred recording's label this item plays ("Conference"), "" for a default recording or anything else. */
+    static String recording(MediaItem item) {
+        if (item == null || item.mediaMetadata.extras == null) return "";
+        String r = item.mediaMetadata.extras.getString(EXTRA_RECORDING);
+        return r == null ? "" : r;
+    }
 
     private NodeItems() { }
 
@@ -264,6 +273,7 @@ final class NodeItems {
         // The share that brought it (a direct share's part, under its own id): what lands the share's Starting frame.
         if (!t.shareJob.isEmpty()) x.put(ShareRef.EXTRA_JOB, t.shareJob);
         if (!t.textKind.isEmpty()) x.put(TextFields.EXTRA_TEXT, t.textKind);
+        if (!t.recording.isEmpty()) x.put(EXTRA_RECORDING, t.recording);
         if (t.picture) x.put(TextFields.EXTRA_PICTURE, true);
         if (t.lastPlayedAtMs > 0) x.put(EXTRA_LAST_PLAYED_AT, t.lastPlayedAtMs);
         // An episode's place in its series: every surface's series line (spec S6).

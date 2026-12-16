@@ -59,7 +59,16 @@ public class AudioLayoutTest {
         }
         assertTrue("a text item of any kind has its Text slot",
                 NowPlayingFrame.audioSlots(NowPlayingFrame.AudioKind.BOOK, true).contains("text"));
-        assertFalse("music never: lyrics go in ⋮", NowPlayingFrame.audioSlots(NowPlayingFrame.AudioKind.MUSIC, true).contains("text"));
+        assertFalse("music without words: lyrics go in ⋮", NowPlayingFrame.audioSlots(NowPlayingFrame.AudioKind.MUSIC, false).contains("text"));
+        // A hymn (music with words from home, 2026-12-16): Text takes Repeat's slot, and Repeat is a ⋮ row.
+        assertEquals(Arrays.asList("queue", "shuffle", "text", "move"), NowPlayingFrame.audioSlots(NowPlayingFrame.AudioKind.MUSIC, true));
+        NowPlayingFrame.More m = new NowPlayingFrame.More();
+        m.session = true;
+        m.iconRow = true;
+        m.repeatInMore = true;
+        assertTrue("a hymn's Repeat is in ⋮", NowPlayingFrame.moreRows(m).contains("repeat"));
+        m.repeatInMore = false;
+        assertFalse("music's Repeat is in its row, not ⋮", NowPlayingFrame.moreRows(m).contains("repeat"));
     }
 
     /** The kind from what the app knows: the face, then the lexicon's kind. */

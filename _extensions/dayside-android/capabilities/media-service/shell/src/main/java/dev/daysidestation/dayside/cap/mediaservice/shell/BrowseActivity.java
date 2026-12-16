@@ -415,7 +415,7 @@ public final class BrowseActivity extends Activity {
         // page grows to the page's widest (1440 dp), centred past it.
         scroller.addView(MaxWidthFrame.centred(this, column, pageMaxDp()));
         // A scroll at rest warms what came into view (warmInView).
-        scroller.setOnScrollChangeListener((v, x, y, ox, oy) -> { focusScrolled(y, oy); warmWhenStill(); nextPageIfNear(); collapseTitle(); if (y < oy) earlierPageIfNear(y); });
+        scroller.setOnScrollChangeListener((v, x, y, ox, oy) -> { focusScrolled(y, oy); warmWhenStill(); railTop(); nextPageIfNear(); collapseTitle(); if (y < oy) earlierPageIfNear(y); });
         holdUntilPositioned();
         panelColumn = new LinearLayout(this);
         panelColumn.setOrientation(LinearLayout.VERTICAL);
@@ -461,7 +461,7 @@ public final class BrowseActivity extends Activity {
         rail.listener(this::onRailLetter);
         UiTelemetry.tag(rail, "browse.az");
         listFrame.addView(rail, new android.widget.FrameLayout.LayoutParams(dp(24), -1, Gravity.END));
-        numberRail = new NumberRail(this, t.ink, t.inkMuted);
+        numberRail = new NumberRail(this, t.ink, t.inkMuted, t.surface);
         numberRail.setVisibility(View.GONE);
         numberRail.listener(this::onRailNumber);
         UiTelemetry.tag(numberRail, "browse.numbers");
@@ -2373,10 +2373,15 @@ public final class BrowseActivity extends Activity {
             numberRows = on ? ns.row : new int[0];
             if (on) numberRail.numbers(ns.number);
             numberRail.setVisibility(on ? View.VISIBLE : View.GONE);
-            results.setPaddingRelative(0, results.getPaddingTop(), on ? dp(32) : 0, results.getPaddingBottom());
+            // The ruler is thin at rest: the rows keep clear of its marks, not of its 32 dp touch strip.
+            results.setPaddingRelative(0, results.getPaddingTop(), on ? dp(20) : 0, results.getPaddingBottom());
+            // One index on the edge: the rail, not the scrollbar beside it as well.
+            scroller.setVerticalScrollBarEnabled(!on);
+            if (on) numberRail.post(this::railTop);
             return;
         }
         numberRail.setVisibility(View.GONE);
+        scroller.setVerticalScrollBarEnabled(true);
         // A list partitioned by year is in year order: titles within a year read A–Z, but the level does not.
         boolean whole = browseLevel() && beforeSearch == null && LetterIndex.wholeLevel(rows, windowStart) && !YearSections.present(rows);
         boolean[] present = LetterIndex.present(rows);
@@ -2393,6 +2398,15 @@ public final class BrowseActivity extends Activity {
         rail.setVisibility(show ? View.VISIBLE : View.GONE);
         // The rows keep clear of the rail (flat rows reach into the margin it sits in).
         results.setPaddingRelative(0, results.getPaddingTop(), !show ? 0 : LevelShape.grid(shape) ? dp(Space.S) : dp(24), results.getPaddingBottom());
+    }
+
+    /** The number rail starts where the list does: below the header, growing to the top as the header scrolls off. */
+    private void railTop() {
+        if (numberRail == null || numberRail.getVisibility() != View.VISIBLE) return;
+        int[] list = new int[2], rail = new int[2];
+        results.getLocationInWindow(list);
+        numberRail.getLocationInWindow(rail);
+        numberRail.top(Math.max(0, list[1] - rail[1]));
     }
 
     /** The finger on the number rail: the bubble shows the song's number, and the list goes to it as the finger moves. */
@@ -5260,7 +5274,11 @@ public final class BrowseActivity extends Activity {
         // A hymn's length is home's words ("4 min"), as the row reads "5 · High on the Mountain Top · 4 min".
         final boolean hymn = songbook() && n.optInt("number", 0) > 0;
         // The text library's hymn length is home's words ("4 min"); a singalong song's is its own.
-        TextView length = t.text(this, hymn && textPage() ? sub : DetailLook.rowLength(pageKind, seconds), Type.LABEL, t.inkMuted, false);
+        // Played from the book's preferred recording (a conference one): its pill leads the length.
+        final String recording = n.optString("recording", "");
+        TextView length = t.text(this, "", Type.LABEL, t.inkMuted, false);
+        length.setText(RecordingMark.before(recording, hymn && textPage() ? sub : DetailLook.rowLength(pageKind, seconds), t.primary,
+                getResources().getDisplayMetrics().density));
         length.setFontFeatureSettings("tnum");
         row.trailing(length);
         row.setTag(R.id.dayside_browse_row_id, id);
@@ -5271,7 +5289,7 @@ public final class BrowseActivity extends Activity {
         attachMenu(row, menu, n);
         UiTelemetry.tag(row, "browse.track");
         row.describe((hymn ? "Hymn " + number + ", " + name + (sub.isEmpty() ? "" : ", " + sub) : DetailLook.rowSpoken(pageKind, number, name, seconds))
-                + (playing ? ", playing" : ""));
+                + RecordingMark.spoken(recording) + (playing ? ", playing" : ""));
         row.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
         return row;
     }

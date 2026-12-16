@@ -36,6 +36,8 @@ final class TrackAnswer {
         String mime;
         /** Home's text kind ("scripture", "talk", "poem", "hymn"), or "": the item has words to read. */
         String textKind = "";
+        /** A preferred recording's label ("Conference"), else "". */
+        String recording = "";
         /** A spoken item with a picture (a talk): never {@link #video}; its stream is an mp4. */
         boolean picture;
         /** The share job that brought it (the payload's "shareJob": a direct share's part), "" for none or a malformed one. */
@@ -96,6 +98,7 @@ final class TrackAnswer {
             track.longForm = t.optBoolean("longForm", false);
             track.video = t.optBoolean("video", false);
             track.textKind = TextFields.kind(t.optString("textKind", ""));
+            track.recording = t.optString("recording", "");
             track.picture = !track.video && t.optBoolean("picture", false);
             String mime = t.optString("mime", "");
             track.mime = (track.video || track.picture) && !mime.isEmpty() ? mime : null;

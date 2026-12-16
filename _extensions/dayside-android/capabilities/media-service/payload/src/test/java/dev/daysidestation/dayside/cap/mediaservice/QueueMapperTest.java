@@ -328,4 +328,13 @@ public class QueueMapperTest {
         c.lastPlayedAtMs = 1;
         assertTrue(t.lastPlayedAtMs > 1);
     }
+
+    /** A songbook song from its book's preferred recording carries the label; the default recording carries none. */
+    @Test public void aPreferredRecordingIsKeptByItsLabel() throws Exception {
+        assertEquals("Conference", QueueMapper.recording(new JSONObject("{\"recording\":{\"choice\":\"preferred\",\"folder\":\"_ldsgc\",\"label\":\"Conference\"}}")));
+        assertEquals("Preferred", QueueMapper.recording(new JSONObject("{\"recording\":{\"choice\":\"preferred\",\"folder\":\"_x\"}}")));
+        assertEquals("", QueueMapper.recording(new JSONObject("{\"recording\":{\"choice\":\"default\",\"folder\":\"\"}}")));
+        assertEquals("", QueueMapper.recording(new JSONObject("{}")));
+        assertEquals("", QueueMapper.recording(null));
+    }
 }

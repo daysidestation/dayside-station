@@ -178,6 +178,8 @@ final class NowPlayingFrame {
         boolean captions;
         /** Something is loaded; it is an episode (plays in order); music's icon row holds shuffle and repeat; it has lyrics. */
         boolean session, episode, iconRow, lyrics;
+        /** Music whose icon row gave Repeat's slot to Text (a hymn): Repeat is a ⋮ row. */
+        boolean repeatInMore;
         /** The queue can be cleared. */
         boolean clearable;
     }
@@ -201,6 +203,7 @@ final class NowPlayingFrame {
         if (m.captions) r.add("captions");
         r.add("search");
         if (m.session && !m.episode && !m.iconRow) { r.add("shuffle"); r.add("repeat"); }
+        if (m.session && m.iconRow && m.repeatInMore) r.add("repeat");
         // Music's lyrics (phone 374): the icon row's four are Queue · Shuffle · Repeat · Move, so lyrics are a ⋮ row.
         if (m.session && m.iconRow && m.lyrics) r.add("lyrics");
         if (!m.screen) r.add("phone");
@@ -381,7 +384,8 @@ final class NowPlayingFrame {
      * Queue · Speed · Text (a text item) · Move.
      */
     static List<String> audioSlots(AudioKind k, boolean textItem) {
-        if (k == AudioKind.MUSIC) return Arrays.asList("queue", "shuffle", "repeat", "move");
+        // A hymn (music with words from home): its words are the point of it, so Text takes Repeat's slot (Repeat goes to ⋮).
+        if (k == AudioKind.MUSIC) return textItem ? Arrays.asList("queue", "shuffle", "text", "move") : Arrays.asList("queue", "shuffle", "repeat", "move");
         return textItem ? Arrays.asList("queue", "speed", "text", "move") : Arrays.asList("queue", "speed", "move");
     }
 

@@ -66,6 +66,7 @@ final class QueueMapper {
                 Json.str(meta, "contentFormat"), kind));
         // Read from home's one field; never inferred from an id or a media type.
         t.text(Json.str(meta, "textKind"));
+        t.recording = recording(meta);
         if (picture) t.picture();
         // When home heard its resume position (spec 5.9): only beside one.
         if (resumeMs(item) > 0) t.lastPlayedAtMs = lastPlayedAtMs(item);
@@ -208,5 +209,15 @@ final class QueueMapper {
             if (pair.equals(name) || pair.startsWith(name + "=")) return true;
         }
         return false;
+    }
+
+    /**
+     * A songbook song's recording when home chose a preferred one ({@code metadata.recording.choice} "preferred"):
+     * its label ("Conference"), "Preferred" when the book names none; "" for the default recording or anything else.
+     */
+    static String recording(JSONObject meta) {
+        JSONObject r = meta == null ? null : meta.optJSONObject("recording");
+        if (r == null || !"preferred".equals(Json.str(r, "choice"))) return "";
+        return Json.first(Json.str(r, "label"), "Preferred");
     }
 }

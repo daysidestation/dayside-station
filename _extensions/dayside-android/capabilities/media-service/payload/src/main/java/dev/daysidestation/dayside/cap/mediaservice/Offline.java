@@ -77,6 +77,7 @@ final class Offline {
                     t.optString("listId", ""), t.optLong("durationMs", 0), t.optString("fileVersion", ""))
                     .longForm(t.optBoolean("longForm", false)).text(t.optString("textKind", "")));
             if (t.optBoolean("picture", false)) out.get(out.size() - 1).picture();
+            out.get(out.size() - 1).recording = t.optString("recording", "");
             // A kept episode keeps its place in its series (the series line).
             if (t.optJSONObject("series") != null) out.get(out.size() - 1).series = Series.of(t);
         }

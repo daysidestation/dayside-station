@@ -21,6 +21,7 @@ import { stanzaBlocks } from "../../../domain/text/textBlocks.mjs";
 import { foldWords, nameMatches } from "../../../domain/text/nameMatch.mjs";
 import { mapBounded } from "../../boundedMap.mjs";
 import { manifestMediaFacts, reportManifestProblems } from "../../../domain/media/manifestMedia.mjs";
+import { termsFor } from "../../../domain/media/mediaTerms.mjs";
 import { buildRelations, treeNode, credit } from "../../../domain/media/mediaRelations.mjs";
 
 /** How long a collection's song count is reused (an item's "Song 3 of 40"). */
@@ -250,6 +251,13 @@ export class SingalongAdapter {
       ],
     });
     const itemCount = this._collectionSize(collection);
+    // Which of the book's recordings this song plays (mediaPreference): a preferred one is marked in the apps.
+    const recording = this._recordingOf(collection, manifest, mediaFile);
+    // The song's place in its book ("Hymn 1027"), in the book's own words: the person line every player shows.
+    // Said here so no player falls back to the file's own tags (a conference recording's mp3 names the conference).
+    const ordinal = Number.isFinite(number) && number > 0
+      ? termsFor(media.mediaKind ?? 'songs', { override: media.mediaTerms ?? null, position: { index: number } }).ordinal
+      : null;
 
     return new PlayableItem({
       id: `singalong:${localId}`,
@@ -286,8 +294,30 @@ export class SingalongAdapter {
         ...(itemCount ? { itemCount } : {}),
         relations,
         artShape: 'square',
+        artist: typeof metadata.artist === 'string' && metadata.artist ? metadata.artist : (ordinal ?? collectionTitle),
+        album: typeof metadata.album === 'string' && metadata.album ? metadata.album : collectionTitle,
+        ...(recording ? { recording } : {}),
       }
     });
+  }
+
+  /**
+   * Which recording a song resolved to, from the file chosen (by _findPreferredMedia or the book's index.yml,
+   * which keeps what it chose): `preferred` when it came from a folder ranked before the book's last (its default),
+   * else `default`, with the folder and the manifest's label for it (`mediaPreference.labels`). Null when the book
+   * ranks no folders (nothing was chosen) or no file was found.
+   * @returns {{choice: 'preferred'|'default', folder: string, label: string|null}|null}
+   */
+  _recordingOf(collection, manifest, mediaFile) {
+    const subdirs = manifest?.mediaPreference?.subdirs;
+    if (!mediaFile || !Array.isArray(subdirs) || subdirs.length < 2) return null;
+    const rel = path.relative(path.join(this.mediaPath, collection), mediaFile).split(path.sep);
+    const folder = rel.length > 1 ? rel[0] : '';
+    const rank = subdirs.map((d) => d ?? '').indexOf(folder);
+    if (rank < 0) return null;
+    const labels = manifest.mediaPreference.labels;
+    const label = labels && typeof labels[folder] === 'string' && labels[folder].trim() ? labels[folder].trim() : null;
+    return { choice: rank < subdirs.length - 1 ? 'preferred' : 'default', folder, label };
   }
 
   /** A collection's display title ("Hymns", "Primary Songs", else the folder in Title Case). */

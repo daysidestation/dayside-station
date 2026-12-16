@@ -420,6 +420,9 @@ final class BrowseTree {
                 JSONObject terms = item.optJSONObject("terms");
                 String unit = terms == null ? "" : Json.str(terms, "unit"), units = terms == null ? "" : Json.str(terms, "units");
                 if (!unit.isEmpty() && !units.isEmpty()) f.put("unit", unit).put("units", units);
+                // Played from the book's preferred recording (a conference one): its label marks the row.
+                String recording = QueueMapper.recording(item.optJSONObject("metadata"));
+                if (!recording.isEmpty()) f.put("recording", recording);
             }
             // Home's word for the picture's shape (tall, square, landscape): the phone's grid draws posters for tall art.
             JSONObject pic = item.optJSONObject("art");

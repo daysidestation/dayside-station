@@ -4093,7 +4093,12 @@ public class NowPlayingActivity extends Activity {
             show(albumLine, NowPlayingFrame.musicContext(namesAlbum, n, of));
             workLine.setText(tp.section);
             workLine.setVisibility(tp.split() ? View.VISIBLE : View.GONE);
-            show(artistLine, TitleLines.same(by.trim(), namesAlbum) ? "" : by.trim());
+            String byLine = TitleLines.same(by.trim(), namesAlbum) ? "" : by.trim();
+            // A songbook song from its book's preferred recording: "Hymn 1027  CONFERENCE".
+            MediaItem playingNow = controller == null ? null : controller.getCurrentMediaItem();
+            String recording = NodeItems.recording(playingNow);
+            show(artistLine, RecordingMark.after(byLine, recording, theme.primary, getResources().getDisplayMetrics().density));
+            artistLine.setContentDescription(recording.isEmpty() ? null : byLine + RecordingMark.spoken(recording));
             setLinks(null);
             reserveBlock(face);
             return;
@@ -6818,6 +6823,7 @@ public class NowPlayingActivity extends Activity {
         m.session = any;
         m.episode = episode;
         m.iconRow = !isVideo();
+        m.repeatInMore = m.iconRow && !NowPlayingFrame.audioSlots(audioKindNow(), any && !NodeItems.textKind(controller == null ? null : controller.getCurrentMediaItem()).isEmpty()).contains("repeat");
         m.lyrics = !lyrics.isEmpty();
         m.clearable = can(Player.COMMAND_CHANGE_MEDIA_ITEMS);
         String shortName = TargetPicker.shortNameOf(knownTargets(), target);

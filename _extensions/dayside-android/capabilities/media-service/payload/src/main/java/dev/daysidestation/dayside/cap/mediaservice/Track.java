@@ -28,6 +28,8 @@ final class Track {
     String mime;
     /** Home's text kind ("scripture", "talk", "poem", "hymn"): the item has words to read. "" otherwise. */
     String textKind = "";
+    /** A songbook song played from a preferred recording (home's metadata.recording): its label ("Conference"), else "". */
+    String recording = "";
     /**
      * A spoken item with a picture (a conference talk): never {@link #video}, so it is kept,
      * goes to a car and takes the spoken rules; its stream is an mp4.
@@ -91,6 +93,7 @@ final class Track {
         t.shareJob = shareJob;
         t.lastPlayedAtMs = lastPlayedAtMs;
         t.series = series;
+        t.recording = recording;
         t.context = context;
         t.qualityOptions = qualityOptions;
         t.audioFormat = audioFormat;
@@ -110,6 +113,7 @@ final class Track {
         t.shareJob = shareJob;
         t.lastPlayedAtMs = lastPlayedAtMs;
         t.series = series;
+        t.recording = recording;
         t.context = context;
         t.qualityOptions = qualityOptions;
         t.audioFormat = audioFormat;
@@ -217,6 +221,7 @@ final class Track {
         if (longForm) o.put("longForm", true);
         if (video) o.put("video", true);
         if (!textKind.isEmpty()) o.put("textKind", textKind);
+        if (!recording.isEmpty()) o.put("recording", recording);
         if (picture) o.put("picture", true);
         if (!format.isEmpty()) o.put("format", format);
         if (mime != null) o.put("mime", mime);

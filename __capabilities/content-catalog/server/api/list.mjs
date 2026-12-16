@@ -277,6 +277,8 @@ export function toListItem(item, { capabilities } = {}) {
       ...(md.conference && { conference: md.conference }),
       ...(md.session && { session: md.session }),
       ...(md.reference && { reference: md.reference }),
+      // A songbook's song: which recording it plays (preferred or default), marked in the lists.
+      ...(md.recording && { recording: md.recording }),
     };
   }
   if (item.disabled !== undefined) result.disabled = item.disabled;
