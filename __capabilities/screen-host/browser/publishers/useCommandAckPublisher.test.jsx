@@ -130,12 +130,18 @@ describe('useCommandAckPublisher', () => {
     expect(ackCalls().map(([m]) => [m.commandId, m.ok])).toEqual([['clr', true], ['rm', true]]);
   });
 
-  it.each(['clear', 'remove', 'jump', 'add-up-next'])('a dropped %s is acked as not applied, with its code', (op) => {
+  // Each op with the code ScreenActionHandler actually fails it with.
+  it.each([
+    ['clear', 'QUEUE_OWNER_UNAVAILABLE'],
+    ['remove', 'QUEUE_OWNER_UNAVAILABLE'],
+    ['jump', 'QUEUE_OP_UNSUPPORTED'],
+    ['add-up-next', 'QUEUE_OP_UNSUPPORTED'],
+  ])('a dropped %s is acked as not applied, with its code (%s)', (op, code) => {
     renderHook(() => useCommandAckPublisher({ deviceId: 'tv-1', actionBus: bus }));
     act(() => bus.emit('media:queue-op', { op, commandId: `${op}-x` }));
-    act(() => bus.emit('command-handler-error', { commandId: `${op}-x`, code: 'QUEUE_OP_UNSUPPORTED', error: 'not applied' }));
+    act(() => bus.emit('command-handler-error', { commandId: `${op}-x`, code, error: 'not applied' }));
     expect(ackCalls()).toHaveLength(1);
-    expect(ackCalls()[0][0]).toMatchObject({ commandId: `${op}-x`, ok: false, code: 'QUEUE_OP_UNSUPPORTED' });
+    expect(ackCalls()[0][0]).toMatchObject({ commandId: `${op}-x`, ok: false, code });
   });
 
   it('still acks play-now / play-next on receipt', () => {

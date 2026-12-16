@@ -169,4 +169,59 @@ describe('screen item actions', () => {
     expect(adopted.queue.items[0].queueItemId).toBe(originalVisit);
     expect(options).toMatchObject({ autoplay: false });
   });
+
+  // A stopped Player stays mounted and keeps its queue, its queue index still
+  // on the stopped item (Stop retains the queue). Queue edits from a remote
+  // must never start playback there.
+  describe('on a stopped playback owner', () => {
+    const stoppedSource = (count = 4) => {
+      let queueRevision = 2;
+      let snapshot = {
+        sessionId: 's', state: 'ready', currentItem: null, position: 0,
+        queue: { items: Array.from({ length: count }, (_, i) => ({ contentId: `plex:${i + 1}`, queueItemId: `q${i + 1}`, format: 'video' })), currentIndex: 0, upNextCount: 0 },
+        config: { shuffle: false, repeat: 'off', shader: null, volume: 50, playbackRate: 1 },
+        meta: { ownerId: 'tv' },
+      };
+      const identity = () => ({ ownerInstanceId: 'stopped', playbackRevision: 1, queueRevision, stopRevision: 1 });
+      return {
+        source: {
+          getActionOwner: identity,
+          capture: () => ({ snapshot: structuredClone(snapshot), identity: identity() }),
+          applyQueue: vi.fn((queue) => { queueRevision += 1; snapshot = { ...snapshot, queue: structuredClone(queue) }; return { ok: true }; }),
+          adopt: vi.fn(() => ({ ok: true })),
+        },
+        snapshot: () => snapshot,
+        revision: () => queueRevision,
+      };
+    };
+
+    it('removing the stopped item shrinks the queue and bumps its revision without starting playback', async () => {
+      const owner = stoppedSource();
+      const actions = createScreenItemActions({ source: owner.source, targetId: 'tv' });
+      expect(await actions.execute({ kind: 'remove', queueItemId: 'q1', operationId: 'rm-current', tappedAt: Date.now() })).toMatchObject({ ok: true });
+      expect(owner.source.adopt).not.toHaveBeenCalled();
+      expect(owner.snapshot().queue.items.map((it) => it.queueItemId)).toEqual(['q2', 'q3', 'q4']);
+      // Not pointed at the next item: that would make it the visit to play.
+      expect(owner.snapshot().queue.currentIndex).toBe(-1);
+      expect(owner.revision()).toBe(3);
+    });
+
+    it('undoing a clear puts the queue back without starting playback', async () => {
+      const owner = stoppedSource();
+      const actions = createScreenItemActions({ source: owner.source, targetId: 'tv' });
+      expect(await actions.execute({ kind: 'clear', operationId: 'clr', tappedAt: Date.now() })).toMatchObject({ ok: true });
+      expect(owner.snapshot().queue.items).toHaveLength(0);
+      expect(await actions.undo('clr')).toMatchObject({ ok: true, status: 'undone' });
+      expect(owner.source.adopt).not.toHaveBeenCalled();
+      expect(owner.snapshot().queue.items.map((it) => it.queueItemId)).toEqual(['q1', 'q2', 'q3', 'q4']);
+    });
+
+    it('a Play now still starts playback there', async () => {
+      const owner = stoppedSource();
+      const actions = createScreenItemActions({ source: owner.source, targetId: 'tv' });
+      await actions.execute({ kind: 'playNow', item: { contentId: 'plex:99', format: 'video' }, operationId: 'pn', tappedAt: Date.now() });
+      expect(owner.source.adopt).toHaveBeenCalledTimes(1);
+      expect(owner.source.adopt.mock.calls[0][1]).toMatchObject({ autoplay: true });
+    });
+  });
 });

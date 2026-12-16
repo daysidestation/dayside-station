@@ -94,7 +94,7 @@ export function createItemActionOwner({ targetId, capture, revision, apply, getP
         return recorded?.then ? recorded.then(result) : result(recorded);
       };
       ledger.applying(operationId, { playbackChanged, restorePlaybackSnapshot });
-      const applied = apply(next, { playbackChanged, operationId });
+      const applied = apply(next, { playbackChanged, replacesPlayback, operationId });
       ledger.issued(operationId);
       return applied?.then ? applied.then(complete) : complete(applied);
     };

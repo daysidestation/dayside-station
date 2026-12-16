@@ -12,6 +12,7 @@ import { ScreenOverlayProvider } from '../../../../../__capabilities/screen-host
 import { ScreenActionHandler } from './ScreenActionHandler.jsx';
 import { SessionSourceProvider } from '../../../../../__capabilities/playback/browser/sessions/SessionSourceContext.jsx';
 import { __resetPlayerQueueOpRegistryForTests } from '../../../../../__capabilities/playback/browser/player/lib/queueOpRegistry.js';
+import { savePersistedSession, loadPersistedSession } from '../../../../../__capabilities/screen-host/browser/session/sessionPersistence.js';
 
 vi.mock("../../../../../__app_modules/media/media/browser/menu.mjs", () => ({ default: () => <div data-testid="menu-stack" /> }));
 vi.mock('../../../../../__capabilities/playback/browser/player/Player.jsx', () => ({
@@ -23,10 +24,10 @@ const ITEMS = Array.from({ length: 317 }, (_, i) => ({ contentId: `plex:${i + 1}
 // A playback owner that was stopped: it stays mounted and keeps its queue
 // (Stop retains the queue), reports `ready` with no current item, and every
 // queue write bumps its queue revision the way the Player's owner does.
-function stoppedOwner() {
+function stoppedOwner({ state = 'ready', currentItem = null } = {}) {
   let queueRevision = 2;
   let snapshot = {
-    sessionId: 's', state: 'ready', currentItem: null, position: 0,
+    sessionId: 's', state, currentItem, position: 0,
     queue: { items: structuredClone(ITEMS), currentIndex: 0, upNextCount: 0, executionOrder: ITEMS.map((it) => it.queueItemId) },
     config: { shuffle: false, repeat: 'off', shader: null, volume: 50, playbackRate: 1 },
     meta: { ownerId: 'tv', updatedAt: 'x' },
@@ -80,7 +81,7 @@ function setup(source) {
 }
 
 describe('ScreenActionHandler — remote queue clear / remove', () => {
-  beforeEach(() => { resetActionBus(); __resetPlayerQueueOpRegistryForTests(); });
+  beforeEach(() => { resetActionBus(); __resetPlayerQueueOpRegistryForTests(); window.localStorage.clear(); });
 
   it('clears the queue a stopped playback owner still holds, bumping its queue revision', async () => {
     const source = stoppedOwner();
@@ -94,11 +95,17 @@ describe('ScreenActionHandler — remote queue clear / remove', () => {
     expect(view.queryByTestId('player')).toBeNull();
   });
 
-  it('a cleared session has nothing left for a later restore to re-adopt', async () => {
-    const source = stoppedOwner();
+  it('after a clear the power-cut record is dropped and a restore of the session finds nothing to re-adopt', async () => {
+    // A paused session (restorable) so the record exists before the clear.
+    const source = stoppedOwner({ state: 'paused', currentItem: { ...ITEMS[0] } });
+    expect(savePersistedSession('tv', source.getBareSnapshot(), null)).toBe('saved');
+    expect(loadPersistedSession('tv')?.snapshot?.queue?.items).toHaveLength(317);
     const { applied } = setup(source);
     act(() => getActionBus().emit('media:queue-op', { op: 'clear', commandId: 'clear-2' }));
     await waitFor(() => expect(applied).toHaveBeenCalled());
+    // The host persists the owner's snapshot on every change (ScreenSessionControlsHost.writeFull).
+    expect(savePersistedSession('tv', source.getBareSnapshot(), null)).toBe('cleared');
+    expect(loadPersistedSession('tv')).toBeNull();
     const results = vi.fn();
     getActionBus().subscribe('media:restore-snapshot-result', results);
     act(() => getActionBus().emit('media:restore-snapshot', { snapshot: source.getBareSnapshot(), reason: 'power-restore', requestId: 'r1' }));
@@ -114,6 +121,20 @@ describe('ScreenActionHandler — remote queue clear / remove', () => {
     const ids = source.getBareSnapshot().queue.items.map((it) => it.queueItemId);
     expect(ids).toHaveLength(316);
     expect(ids).not.toContain('q5');
+  });
+
+  it('removing the stopped (current) item shrinks the queue and bumps its revision, and nothing plays', async () => {
+    const source = stoppedOwner();
+    const { applied, view } = setup(source);
+    act(() => getActionBus().emit('media:queue-op', { op: 'remove', queueItemId: 'q1', commandId: 'remove-current' }));
+    await waitFor(() => expect(applied).toHaveBeenCalledWith(expect.objectContaining({ op: 'remove', commandId: 'remove-current', ok: true })));
+    expect(source.adopt).not.toHaveBeenCalled();
+    const queue = source.getBareSnapshot().queue;
+    expect(queue.items).toHaveLength(316);
+    expect(queue.items.map((it) => it.queueItemId)).not.toContain('q1');
+    expect(queue.currentIndex).toBe(-1);
+    expect(source.queueRevision).toBe(3);
+    expect(view.queryByTestId('player')).toBeNull();
   });
 
   it('a clear on a screen with no playback owner and no queue is already done, and mounts nothing', async () => {

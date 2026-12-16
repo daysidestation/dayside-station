@@ -1,5 +1,7 @@
 import { createItemActionOwner } from "../../../../../__app_modules/media/media/browser/item-actions.mjs";
 
+const isStoppedOwner = (snapshot) => !!snapshot && (!snapshot.currentItem || ['ready', 'idle', 'ended'].includes(snapshot.state));
+
 export function createScreenItemActions({ source, targetId }) {
   if (!source?.capture || !source?.applyQueue) {
     const unsupported = () => ({ ok: false, code: 'ITEM_ACTION_UNSUPPORTED', reason: 'This screen has no playback owner supporting item actions.' });
@@ -18,7 +20,7 @@ export function createScreenItemActions({ source, targetId }) {
       const identity = source.getActionOwner?.() ?? source.capture()?.identity;
       return { ownerInstanceId: identity?.ownerInstanceId, queueRevision: identity?.queueRevision, stopRevision: identity?.stopRevision };
     },
-    apply: (snapshot, { playbackChanged, restore, operationId } = {}) => {
+    apply: (snapshot, { playbackChanged, replacesPlayback, restore, operationId } = {}) => {
       // A prior capture's playback identity describes the OLD visit. The
       // owner must mint the next identity; never present old proof as if it
       // described the newly constructed queue.
@@ -35,7 +37,17 @@ export function createScreenItemActions({ source, targetId }) {
         const addedBy = markers.get(operationId);
         snapshot.queue.items = snapshot.queue.items.map(item => (item.itemActionId === operationId ? { ...item, addedBy } : item));
       }
-      const result = playbackChanged || restore
+      // A stopped owner (Stop retains the queue: `ready`, or no current item) keeps
+      // its queue, with the queue index still on the stopped item. A queue edit
+      // there (Remove of that item, an Undo) is a queue edit only: adopting it
+      // would start the next item, or the restored one, on a screen somebody
+      // stopped. Removing the stopped item leaves no current item (index -1), so
+      // nothing is lined up to play. Play now / Shuffle still start playback.
+      const stopped = (playbackChanged || restore) && !replacesPlayback && isStoppedOwner(source.capture()?.snapshot);
+      if (stopped && !restore) snapshot.queue = { ...snapshot.queue, currentIndex: -1 };
+      const result = stopped
+        ? source.applyQueue(snapshot.queue)
+        : playbackChanged || restore
         ? source.adopt(snapshot, { operationId: operationId ?? globalThis.crypto.randomUUID(), autoplay: !restore || snapshot.state !== 'paused' })
         : source.applyQueue(snapshot.queue);
       if (result?.ok === false) return result;
