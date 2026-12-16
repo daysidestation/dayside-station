@@ -5,6 +5,8 @@ import { createRequire } from 'node:module';
 import express from 'express';
 import request from 'supertest';
 import { expect, it } from 'vitest';
+import { createInstalledOperator } from '#composition/access/installedOperator.mjs';
+import { createOperatorRouter } from '#api/v1/routers/operator.mjs';
 import { createScopedAuthRuntime } from '#composition/access/scopedAuth.mjs';
 import { createDefaultAuthenticationConfiguration } from '#apps/auth/defaultAuthenticationConfiguration.mjs';
 import { foundationGrants } from '#apps/auth/ActionCatalog.mjs';
@@ -44,30 +46,34 @@ it('keeps scoped login, verified step-up and legacy cookie login isolated on a s
     requiresFactor: () => true,
     surface: () => ({ enabledFor: req => req.householdId === 'home', captureAvailability: () => () => {} }),
   };
-  const scopedAuth = createScopedAuthRuntime({
-    configService: { getAllHouseholdIds: () => ['home'], householdExists: id => id === 'home' },
-    dataService, enabledHouseholds: ['home'], logger: {}, browserCutover, clock: () => now,
-  });
-  const { sessionStore, accountFactors } = scopedAuth;
+  function mount() {
+    const scopedAuth = createScopedAuthRuntime({
+      configService: { getAllHouseholdIds: () => ['home'], householdExists: id => id === 'home' },
+      dataService, enabledHouseholds: ['home'], logger: {}, browserCutover, clock: () => now,
+    });
+    const { sessionStore } = scopedAuth;
+    const app = express();
+    app.use(express.json(), (req, _res, next) => {
+      req.householdId = req.hostname.split('.')[0];
+      req.householdBinding = { mapped: !req.get('unmapped') };
+      next();
+    });
+    const signing = { jwtSecret: config.jwt.secret, jwtConfig: config.jwt, sessionStore };
+    app.use('/api/v1', networkTrustResolver({ householdRoles: { home: ['admin'] }, scopedSessions: scopedAuth.tokenOptions }));
+    app.use('/api/v1', tokenResolver({ ...signing, scopedSessions: scopedAuth.tokenOptions }));
+    app.get('/api/v1/identity', (req, res) => res.json({ person: req.user?.sub ?? null, roles: req.roles }));
+    app.use('/api/v1', sensitiveBrowserAccess({ scopedAuth, browserCutover }));
+    app.use('/api/v1', permissionGate({ roles: config.roles, appRoutes: config.app_routes }));
+    app.use('/api/v1/auth', createAuthRouter({
+      ...signing, scopedAuth: scopedAuth.routes, logger: { info() {} },
+      authService: { login: async () => ({ username: 'old', householdId: 'legacy', roles: ['admin'] }) },
+    }));
+    app.get('/api/v1/admin/private', (req, res) => res.json({ person: req.user.sub }));
+    return { app, scopedAuth };
+  }
+  let { app, scopedAuth } = mount();
   const credentials = { username: 'sam', password: 'fixture-password' };
   scopedAuth.accounts.seedCredential('adult', await hashPassword(credentials.password));
-  const app = express();
-  app.use(express.json(), (req, _res, next) => {
-    req.householdId = req.hostname.split('.')[0];
-    req.householdBinding = { mapped: !req.get('unmapped') };
-    next();
-  });
-  const signing = { jwtSecret: config.jwt.secret, jwtConfig: config.jwt, sessionStore };
-  app.use('/api/v1', networkTrustResolver({ householdRoles: { home: ['admin'] }, scopedSessions: scopedAuth.tokenOptions }));
-  app.use('/api/v1', tokenResolver({ ...signing, scopedSessions: scopedAuth.tokenOptions }));
-  app.get('/api/v1/identity', (req, res) => res.json({ person: req.user?.sub ?? null, roles: req.roles }));
-  app.use('/api/v1', sensitiveBrowserAccess({ scopedAuth, browserCutover }));
-  app.use('/api/v1', permissionGate({ roles: config.roles, appRoutes: config.app_routes }));
-  app.use('/api/v1/auth', createAuthRouter({
-    ...signing, scopedAuth: scopedAuth.routes, logger: { info() {} },
-    authService: { login: async () => ({ username: 'old', householdId: 'legacy', roles: ['admin'] }) },
-  }));
-  app.get('/api/v1/admin/private', (req, res) => res.json({ person: req.user.sub }));
   const post = (path, body, cookie = '', host = 'home.example') => request(app).post('/api/v1/auth/' + path)
     .set('Host', host).set('Origin', 'https://' + host).set('Cookie', cookie).send(body);
   const get = (path, cookie, host = 'home.example') => request(app).get('/api/v1/' + path).set('Host', host).set('Cookie', cookie);
@@ -83,22 +89,48 @@ it('keeps scoped login, verified step-up and legacy cookie login isolated on a s
   const weak = cookie(await post('session', credentials).expect(204));
   await get('admin/private', weak).expect(403, { code: 'strong_sign_in_required' });
   expect((await get('auth/me', weak).expect(200)).body.stepUpApps).toEqual(['admin']);
-  const { claim } = await accountFactors.issueClaim({ accountId: 'adult', householdId: 'home' });
-  const setup = await post('factors/enroll/options', { method: 'totp', claim }).expect(200);
-  const otp = new TOTP({ secret: Secret.fromBase32(setup.body.options.secret) });
-  await post('factors/enroll/finish', {
-    ceremonyId: setup.body.ceremonyId, response: otp.generate({ timestamp: now }),
-  }, cookie(setup)).expect(204);
-  now += 30000;
-  const purpose = 'step-up';
-  const begin = await post('factors/session/options', { method: 'totp', purpose, password: credentials.password }, weak).expect(200);
-  const strong = cookie(await post('factors/session/finish', {
-    purpose, ceremonyId: begin.body.ceremonyId, response: otp.generate({ timestamp: now }),
-  }, weak).expect(204));
+  const { claim } = await scopedAuth.accountFactors.issueClaim({ accountId: 'adult', householdId: 'home' });
+  async function enrollAndStepUp(claim, weak) {
+    const setup = await post('factors/enroll/options', { method: 'totp', claim }).expect(200);
+    const otp = new TOTP({ secret: Secret.fromBase32(setup.body.options.secret) });
+    await post('factors/enroll/finish', {
+      ceremonyId: setup.body.ceremonyId, response: otp.generate({ timestamp: now }),
+    }, cookie(setup)).expect(204);
+    now += 30000;
+    const purpose = 'step-up';
+    const begin = await post('factors/session/options', { method: 'totp', purpose, password: credentials.password }, weak).expect(200);
+    const strong = cookie(await post('factors/session/finish', {
+      purpose, ceremonyId: begin.body.ceremonyId, response: otp.generate({ timestamp: now }),
+    }, weak).expect(204));
+    return strong;
+  }
+  const strong = await enrollAndStepUp(claim, weak);
   expect((await get('auth/me', strong).expect(200)).body.apps).toEqual(['admin']);
   await get('admin/private', strong).expect(200, { person: 'sam' });
   await get('admin/private', weak).expect(401);
   await get('admin/private', strong, 'legacy.example').expect(401);
   await get('identity', strong, 'legacy.example').expect(200).expect(({ body }) => expect(body.person).toBeNull());
   await get('admin/private', legacy, 'legacy.example').expect(200, { person: 'old' });
+
+  const target = { householdId: 'home', personId: 'sam' };
+  const authority = createInstalledOperator({
+    options: { verifyOperator: key => key === 'private' ? { keyVersion: 1 } : null, rotateOperator() {} },
+    dataService, scopedAuth,
+  });
+  const operator = express().use(createOperatorRouter({ authority, extractProof: req => req.get('X-Dayside-Operator-Key') }));
+  await request(app).post('/recover-factor').send(target).expect(404);
+  await request(operator).post('/recover-factor').send(target).expect(401);
+  await get('admin/private', strong).expect(200);
+  const recovery = await request(operator).post('/recover-factor').set('X-Dayside-Operator-Key', 'private')
+    .send(target).expect(200);
+  await get('admin/private', strong).expect(401);
+
+  // Rebuild both the session reader and factor runtime from the same stores.
+  ({ app, scopedAuth } = mount());
+  await get('admin/private', strong).expect(401);
+  const passwordOnly = cookie(await post('session', credentials).expect(204));
+  await get('admin/private', passwordOnly).expect(403, { code: 'strong_sign_in_required' });
+  const restored = await enrollAndStepUp(recovery.body.claim, passwordOnly);
+  await get('admin/private', restored).expect(200, { person: 'sam' });
+  await post('factors/enroll/options', { method: 'totp', claim: recovery.body.claim }).expect(403);
 }, 20000);
