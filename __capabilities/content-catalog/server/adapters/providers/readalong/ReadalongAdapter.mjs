@@ -858,16 +858,19 @@ export class ReadalongAdapter {
 
       const items = [];
 
-      // Add subfolders as containers
+      // Add subfolders as containers: the manifest's `volumeNames` name them ("ot" → Old Testament) and its
+      // `volumeSort` places them among the other sources on a shelf ("01 Old Testament ~").
+      const manifest = this._loadManifest(collection) || {};
       for (const dir of dirs) {
         if (isContentFolder(dir)) {
+          const sort = typeof manifest.volumeSort?.[dir] === 'string' ? manifest.volumeSort[dir] : null;
           items.push({
             id: `readalong:${collection}/${dir}`,
             source: 'readalong',
-            title: dir,
+            title: (typeof manifest.volumeNames?.[dir] === 'string' && manifest.volumeNames[dir]) || dir,
             thumbnail: await this._collectionThumbnail(collection, dir),
             itemType: 'container',
-            metadata: this.collectionMedia(collection),
+            metadata: { ...this.collectionMedia(collection), ...(sort ? { titleSort: sort } : {}) },
           });
         }
       }

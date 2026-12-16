@@ -311,7 +311,7 @@ export class LibraryService {
     let panelled = {};
     if (lists) {
       const { count } = await this.#probe(shelf);
-      const panels = shelfPanels({ title: shelf.title, allCount: count, ...lists });
+      const panels = shelfPanels({ title: shelf.title, allCount: count, ...lists, only: shelf.panels ?? null });
       const panel = pickPanel(panels, query.panel);
       panelled = { panels, panel };
       if (panel !== 'all') {

@@ -141,9 +141,10 @@ export const LEADING_COLLECTIONS_MIN = 5;
  * count null when no source could say).
  * @param {{title: string, allCount: number|null, collections: Object[], genres: Object[], decades: Object[]}} facts
  */
-export function shelfPanels({ title, allCount, collections = [], genres = [], decades = [] }) {
+export function shelfPanels({ title, allCount, collections = [], genres = [], decades = [], only = null }) {
   const counts = { collections: collections.length, all: Number.isInteger(allCount) ? allCount : null, genres: genres.length, decades: decades.length };
   const panels = SHELF_PANELS
+    .filter(({ key }) => !only || only.includes(key))
     .filter(({ key }) => key === 'all' || counts[key] > 0)
     .map(({ key, title: own }) => ({ key, title: own ?? title, count: counts[key] }));
   if (counts.collections >= LEADING_COLLECTIONS_MIN) return panels;
@@ -224,8 +225,18 @@ export function readLibraryConfig(raw) {
         problems.push(`${where}: "${id}" is hidden and left off the shelf`);
         return false;
       });
+      // `panels`: which of a Plex shelf's tabs it offers (Scripture: all only); left out, every tab.
+      let panels = null;
+      if (shelf.panels != null) {
+        const known = SHELF_PANELS.map((panel) => panel.key);
+        const asked = Array.isArray(shelf.panels) ? shelf.panels.map((p) => text(p)).filter(Boolean) : [];
+        const bad = asked.filter((p) => !known.includes(p));
+        if (bad.length) problems.push(`${where}: panels ${bad.map((p) => `"${p}"`).join(', ')} not one of ${known.join(', ')}`);
+        const good = asked.filter((p) => known.includes(p));
+        if (good.length) panels = good;
+      }
       seen.add(key);
-      shelves.push({ key, title: shelfTitle, word: text(shelf.word), kind, art: artPath(shelf.art), from });
+      shelves.push({ key, title: shelfTitle, word: text(shelf.word), kind, art: artPath(shelf.art), from, ...(panels ? { panels } : {}) });
     }
     groups.push({ title, shelves });
   }

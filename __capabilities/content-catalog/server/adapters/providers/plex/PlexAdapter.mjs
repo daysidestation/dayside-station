@@ -1563,6 +1563,8 @@ export class PlexAdapter {
       // Build metadata with hierarchy info
       const containerMetadata = {
         type: item.type,
+        // Plex's own order ("01 Old Testament"): a shelf that merges sources sorts by it.
+        ...(item.titleSort ? { titleSort: item.titleSort } : {}),
         category: this.#mapTypeToCategory(item.type),
         year: item.year,
         studio: item.studio,

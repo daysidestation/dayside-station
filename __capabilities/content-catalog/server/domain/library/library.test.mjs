@@ -193,6 +193,17 @@ describe('shelf panels', () => {
       .toEqual(['all', 'collections', 'genres']);
     expect(shelfPanels({ title: 'Movies', allCount: null })).toEqual([{ key: 'all', title: 'Movies', count: null }]);
   });
+  it('a shelf that names its panels offers only those', () => {
+    expect(shelfPanels({ title: 'Scripture', allCount: 25, collections: [], genres: [{}, {}], decades: [{}], only: ['all'] }).map((p) => p.key))
+      .toEqual(['all']);
+    const read = readLibraryConfig({ groups: [{ title: 'G', shelves: [
+      { key: 'scripture', title: 'Scripture', panels: ['all', 'moods'], from: ['plex:19'] },
+      { key: 'movies', title: 'Movies', from: ['plex:1'] },
+    ] }] });
+    expect(read.groups[0].shelves[0].panels).toEqual(['all']);
+    expect(read.groups[0].shelves[1].panels).toBeUndefined();
+    expect(read.problems.some((p) => p.includes('"moods"'))).toBe(true);
+  });
   it('picks the asked panel when there, else the first', () => {
     const panels = [{ key: 'collections' }, { key: 'all' }];
     expect(pickPanel(panels, 'all')).toBe('all');
