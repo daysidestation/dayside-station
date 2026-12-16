@@ -79,7 +79,9 @@ function ruleOf(rule) {
 function availabilityOf(row) {
   const plain = {};
   if (row.span) plain.span = { from: row.span.from, ...(row.span.until ? { until: row.span.until } : {}) };
+  // No span and no dates is on no date (`{on: []}`); the series reads a bare `{}` as every date.
   if (row.on?.length) plain.on = [...row.on].sort();
+  else if (!row.span) plain.on = [];
   if (row.off?.length) plain.off = [...row.off].sort();
   if (row.off_from) plain.offFrom = row.off_from;
   return plain;

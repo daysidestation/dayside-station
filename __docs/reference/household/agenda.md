@@ -408,17 +408,22 @@ its undo is the op `<opId>:undo`. After every op the open lists are written agai
   dates; the standing people follow the series' order. An item with no dates at all is a row with `on: []`.
   A row that gains an item type (a duplicated participant row, Players turned on, a type changed) is a whole
   setup: the item's action, the catalog's current version of the type (`consumerOf`), and empty settings before
-  its defaults; a type the catalog does not know keeps the row's setup as it was (`setup_not_projected`). No
+  its defaults; a type the catalog does not know keeps the row's setup as it was when read (`setup_not_projected`). No
   reader is handed a program the store would not write, and no read is refused for it: a row the program contract
   refuses reads as the base program's row (or is left out when the base has none), anything else refused reads as
   the base program, logged `agenda.planner.projection_invalid` with what was repaired, so the rollback always goes
-  through. An op after which the program would need such a repair (and did not before) is refused 409
-  `projection_invalid` with nothing written (ApplyCommands' `beforeCommit`). The series files no longer follow
+  through. An op after which the program would need a repair, or could not project a setup or defaults
+  (`setup_not_projected`, `defaults_not_projected`), that it did not before (compared row by row and item by item,
+  so a series already being repaired still refuses a second row breaking) is refused 409 `projection_invalid`
+  with nothing written (ApplyCommands' `beforeCommit`). The rollback's `agenda.planner.program_rebuilt` names the
+  rows it wrote from the base (`repaired`). The series files no longer follow
   the program (no sync).
 - **The planner sends every edit or refuses it where it is made.** An edit of what the series cannot hold (settings
   no item type's parameter editor reads, an option that is not one value) is refused `not_on_series` and named
   in the header; an edit that changes nothing sends nothing, and its undo sends nothing. Unticking the only date
-  of a one-date row keeps the row, with no dates, to be ticked again.
+  of a one-date row keeps the row, with no dates (`on: []`), to be ticked again; the program's sync keeps such a
+  row as a series item too (only a row with neither a span nor an `on` list is never listed), so it survives a
+  rollback and a second cutover.
 - **Every series command is applied straight to the series files**, a batch of several in one op included: a
   meeting date's facts (`skip`, `unskip`, `move`, `setNote`, `setPresence`, `changeItem`, and a date's own
   changes), the series' structure (`addItem`, `removeItem`, `changeItem`, `renameItem`, `moveItem`, `setDefaults`,

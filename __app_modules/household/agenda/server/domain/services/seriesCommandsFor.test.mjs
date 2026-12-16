@@ -104,6 +104,8 @@ describe('seriesCommandsFor: a planner edit as series commands', () => {
   it('a one-date row unticked on its only date stays, as under the program, to be ticked again', () => {
     const { after, program, commands } = roundTrip({ type: 'set-cell-on', row: 'row-clip', date: '2030-01-20', on: false });
     expect(commands.map((command) => command.type)).not.toContain('removeItem');
+    // On no date, said so: a bare `{}` would be every date to the series.
+    expect(commands).toContainEqual(expect.objectContaining({ type: 'changeItem', change: { availability: { on: [] } } }));
     // The program drops the empty list; the projection says it as `on: []`, which the contract asks for.
     expect(program).toEqual({ ...after, rows: { ...after.rows, 'row-clip': { ...after.rows['row-clip'], on: [] } } });
     expect(validateProgram(program).errors).toEqual([]);

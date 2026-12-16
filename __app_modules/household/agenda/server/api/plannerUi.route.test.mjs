@@ -96,8 +96,8 @@ const catalog = new ConsumerRegistryItemTypes({ registry: {
 // The program contract, and on demand one that refuses a row titled "Broken" (a projection the contract refuses).
 let refuseBroken = false;
 const contract = (document) => {
-  const broken = refuseBroken ? Object.entries(document.rows ?? {}).find(([, row]) => row.title === 'Broken') : null;
-  return broken ? { valid: false, errors: [{ field: `rows.${broken[0]}.title`, message: 'refused' }] } : validateProgram(document);
+  const broken = refuseBroken ? Object.entries(document.rows ?? {}).filter(([, row]) => row.title === 'Broken') : [];
+  return broken.length ? { valid: false, errors: broken.map(([rowId]) => ({ field: `rows.${rowId}.title`, message: 'refused' })) } : validateProgram(document);
 };
 
 let home;
@@ -187,7 +187,7 @@ beforeEach(async () => {
         archive: (input) => new YamlAgendaHousekeeping({ pathForHousehold, steps: [], clock, logger: quiet }).archiveSeriesFiles(input),
         planner, materializer, heldReads,
         project: (input) => view.project(input),
-        store: raw, clock, logger: quiet,
+        store: raw, clock, logger: recording,
       }),
     },
   }));
@@ -292,18 +292,31 @@ describe('a row that gains an item type, and a program the planner could not sho
     const shown = await table();
     expect(shown.program.rows.a.setup).toEqual(setup({}));
     const other = { ...setup({}), consumer: { id: 'item-type-b', version: 3 } };
-    const changed = await edit('op-type', { type: 'update-row', row: 'g', changes: { setup: other } }, shown);
+    const changed = await edit('op-type', { type: 'update-row', row: 'a', changes: { setup: other } }, shown);
     expect(changed.status, JSON.stringify(changed.body)).toBe(200);
-    expect((await table()).program.rows.g.setup).toEqual(other);
+    const after = await table();
+    expect(after.program.rows.a.setup).toEqual(other);
+    // A row whose defaults the new type cannot write as its settings is refused, not changed in the series alone.
+    const refused = await edit('op-type-g', { type: 'update-row', row: 'g', changes: { setup: other } }, after);
+    expect(refused.status, JSON.stringify(refused.body)).toBe(409);
+    expect((await table()).program.rows.g.setup.consumer).toEqual({ id: 'item-type-a', version: 1 });
   });
 
-  it('a type the catalog does not know leaves the row\'s setup as it was (reported), never a broken one', async () => {
-    const sent = await post('/series-a/commands', { op_id: 'op-unknown', commands: [{ aggregate: 'series', type: 'changeItem', itemId: 'game', change: { itemType: 'nobody' } }] });
-    expect(sent.status, JSON.stringify(sent.body)).toBe(200);
-    const shown = await request(app).get(`${BASE}/series-a/table?from=2030-01-06&count=3`);
-    expect(shown.status).toBe(200);
-    expect(shown.body.program.rows.g.setup.consumer).toEqual({ id: 'item-type-a', version: 1 });
-    expect(logs.some((line) => line.data?.code === 'setup_not_projected')).toBe(true);
+  it('Players on with a type the catalog does not know is refused 409: the series never holds what the table cannot show', async () => {
+    const sent = await post('/series-a/commands', { op_id: 'op-unknown', commands: [{ aggregate: 'series', type: 'changeItem', itemId: 'item-a', change: { itemType: 'nobody' } }] });
+    expect(sent.status, JSON.stringify(sent.body)).toBe(409);
+    expect(sent.body.code).toBe('projection_invalid');
+    expect((await table()).program.rows.a.setup).toBeUndefined();
+    // Nothing journaled: the same op id is free again.
+    expect((await post('/series-a/commands', { op_id: 'op-unknown', commands: [{ aggregate: 'series', type: 'changeItem', itemId: 'item-a', change: { title: 'Item A2' } }] })).status).toBe(200);
+  });
+
+  it('defaults the item type cannot write as settings are refused 409, not kept in the series alone', async () => {
+    const defaults = { itemType: 'item-type-b', schemaVersion: 1, item: { level: 3 }, perParticipant: {} };
+    const sent = await post('/series-a/commands', { op_id: 'op-defaults', commands: [{ aggregate: 'series', type: 'changeItem', itemId: 'game', change: { itemType: 'item-type-b', defaults } }] });
+    expect(sent.status, JSON.stringify(sent.body)).toBe(409);
+    expect(sent.body.code).toBe('projection_invalid');
+    expect((await table()).program.rows.g.setup.consumer).toEqual({ id: 'item-type-a', version: 1 });
   });
 
   it('an op after which the program could not be shown is refused 409 with nothing written', async () => {
@@ -325,10 +338,16 @@ describe('a row that gains an item type, and a program the planner could not sho
     expect(shown.status).toBe(200);
     expect(shown.body.program.rows.b.title).toBe('Item B');
     expect(logs.find((line) => line.event === 'agenda.planner.projection_invalid')?.data).toMatchObject({ repaired: [{ rowId: 'b', as: 'base_row' }] });
-    // An op that mends it is not refused for what was already there.
+    // An op that changes something else is not refused for what was already there,
     expect((await edit('op-other', { type: 'update-row', row: 'a', changes: { title: 'Item A2' } })).status).toBe(200);
+    // but one that breaks a second row is, though the series was already being repaired.
+    const second = await edit('op-second', { type: 'update-row', row: 'g', changes: { title: 'Broken' } });
+    expect(second.status, JSON.stringify(second.body)).toBe(409);
+    expect(second.body.code).toBe('projection_invalid');
     const back = await post('/settings/planner', { planner: 'program' });
     expect(back.status, JSON.stringify(back.body)).toBe(200);
+    // The rebuild names the rows it wrote from the base.
+    expect(logs.find((line) => line.event === 'agenda.planner.program_rebuilt')?.data).toMatchObject({ repaired: [{ rowId: 'b', as: 'base_row' }] });
     const rebuilt = yaml.load(readTextFromPath(path.join(home, 'agendas', 'series', 'series-a', 'program.yml')));
     expect(rebuilt.rows.b.title).toBe('Item B');
     expect(rebuilt.rows.a.title).toBe('Item A2');
@@ -405,6 +424,35 @@ describe('on the series, as the planner is used (review)', () => {
     expect((await request(app).get(`${BASE}/series-a/journal?date=2030-01-09`)).body.entries.map((entry) => entry.op_id)).toContain('op-bonus-pick');
     const column = (await table()).columns.find((entry) => entry.date === '2030-01-09');
     expect(column.rows.find((row) => row.rowId === 'b').item.input).toBe('video:8');
+  });
+});
+
+describe('a row unticked on its only date, across a rollback (review)', () => {
+  it('cutover, rollback, cutover again: the row with no dates is still a planner row', async () => {
+    expect((await post('/settings/planner', { planner: 'series' })).status).toBe(200);
+    const shown = await table();
+    const row = { title: 'One week', item: { input: 'video:2', action: 'Play' }, rule: { kind: 'repeat' }, on: ['2030-01-13'] };
+    expect((await edit('op-one', { type: 'add-row', rowId: 'row-onewk001', section: 'main', date: '2030-01-13', once: true, row }, shown)).status).toBe(200);
+    const added = await table();
+    const rowId = Object.keys(added.program.rows).find((id) => added.program.rows[id].title === 'One week');
+    expect((await edit('op-untick', { type: 'set-cell-on', row: rowId, date: '2030-01-13', on: false }, added)).status).toBe(200);
+    expect((await table()).program.rows[rowId].on).toEqual([]);
+    // No dates is no dates: the TV list of the coming meeting does not show it.
+    expect(listTitles()).not.toContain('One week');
+    expect((await post('/settings/planner', { planner: 'program' })).status).toBe(200);
+    expect(listTitles()).not.toContain('One week');
+    expect(yaml.load(readTextFromPath(path.join(home, 'agendas', 'series', 'series-a', 'program.yml'))).rows[rowId].on).toEqual([]);
+    expect((await post('/settings/planner', { planner: 'series' })).status).toBe(200);
+    const again = await table();
+    expect(again.planner).toBe('series');
+    expect(again.program.rows[rowId]).toMatchObject({ title: 'One week', on: [] });
+    expect(again.program.sections[0].rows).toContain(rowId);
+    // Still a series item (not only the base program's row shown as it was): it can be ticked again.
+    expect(again.itemIds[rowId] ?? rowId).toBeTruthy();
+    const ticked = await edit('op-tick', { type: 'set-cell-on', row: rowId, date: '2030-01-20', on: true }, again);
+    expect(ticked.status, JSON.stringify(ticked.body)).toBe(200);
+    expect((await table()).program.rows[rowId].on).toEqual(['2030-01-20']);
+    expect(listTitles()).not.toContain('One week');
   });
 });
 

@@ -45,3 +45,19 @@ describe('mergeProgramFacts', () => {
     expect(merged.itemChanges).toEqual({ song: { hidden: true } });
   });
 });
+
+describe('programToSeries and rows with no dates', () => {
+  it('a row unticked on every date (`on: []`, as the series planner writes it) is an item with no dates, not a row never listed', () => {
+    const program = goldenProgram();
+    program.rows['row-unticked'] = { title: 'Unticked', item: { input: 'video:2', action: 'Play' }, rule: { kind: 'repeat' }, on: [] };
+    program.sections[0].rows.push('row-unticked');
+    const translated = programToSeries({ series: goldenSeries(), program, from: '2030-01-06' });
+    expect(translated.diagnostics.filter((entry) => entry.code === 'row_never_listed')).toEqual([]);
+    const item = translated.series.items.find((entry) => entry.title === 'Unticked');
+    expect(item).toMatchObject({ target: 'video:2' });
+    expect(item.availability).toEqual({ on: [] });
+    // A row with no dates key at all (never listed) is still left out.
+    delete program.rows['row-unticked'].on;
+    expect(programToSeries({ series: goldenSeries(), program, from: '2030-01-06' }).diagnostics.map((entry) => entry.code)).toContain('row_never_listed');
+  });
+});

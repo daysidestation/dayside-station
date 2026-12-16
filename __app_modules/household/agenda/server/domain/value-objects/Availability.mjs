@@ -4,7 +4,9 @@
  *   - `on` dates are always listed, and on;
  *   - inside the `span` (`from`, optional `until`) it is on, except `off`
  *     dates and every date from `offFrom`, where it is listed but off;
- *   - with neither a span nor `on` dates it is on every date;
+ *   - with neither a span nor `on` dates it is on every date, but with an
+ *     empty `on` list and no span (`{on: []}`: an item unticked on every date)
+ *     it is on no date;
  *   - otherwise it is absent (not listed at all).
  */
 import { ValidationError } from '../ids.mjs';
@@ -23,8 +25,10 @@ export class Availability {
   #on;
   #off;
   #offFrom;
+  #none;
 
-  constructor({ span, on, off, offFrom }) {
+  constructor({ span, on, off, offFrom, none = false }) {
+    this.#none = none;
     this.#span = span;
     this.#on = on;
     this.#off = off;
@@ -49,6 +53,7 @@ export class Availability {
       on: dates(input.on, 'availability.on'),
       off: dates(input.off, 'availability.off'),
       offFrom: input.offFrom === undefined || input.offFrom === null ? null : LocalDate.from(input.offFrom),
+      none: !span && Array.isArray(input.on) && input.on.length === 0,
     });
   }
 
@@ -57,7 +62,7 @@ export class Availability {
     const text = LocalDate.from(date).toString();
     if (this.#on.includes(text)) return 'on';
     if (!this.#span) {
-      if (this.#on.length) return 'absent';
+      if (this.#on.length || this.#none) return 'absent';
     } else {
       if (this.#span.from.compare(text) > 0) return 'absent';
       if (this.#span.until && this.#span.until.compare(text) < 0) return 'absent';
@@ -70,7 +75,7 @@ export class Availability {
   toPlain() {
     const plain = {};
     if (this.#span) plain.span = { from: this.#span.from.toString(), ...(this.#span.until ? { until: this.#span.until.toString() } : {}) };
-    if (this.#on.length) plain.on = [...this.#on];
+    if (this.#on.length || this.#none) plain.on = [...this.#on];
     if (this.#off.length) plain.off = [...this.#off];
     if (this.#offFrom) plain.offFrom = this.#offFrom.toString();
     return plain;

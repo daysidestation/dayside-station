@@ -150,18 +150,23 @@ export class SeriesProgramView {
 
   /**
    * ApplyCommands' `beforeCommit` under `planner: series`: refuses (409
-   * `projection_invalid`) an op after which the program could not be shown as
-   * the series says it, unless it could not be before either (an op may always
-   * mend a series the projection repairs).
+   * `projection_invalid`) an op after which the program could not show what the
+   * series says: a row it would have to repair, or a setup or defaults it could
+   * not project (`setup_not_projected`, `defaults_not_projected`), that it did
+   * not before. Compared row by row and item by item, so a series already being
+   * repaired still refuses a second row breaking; an op may always mend.
    */
   async checkPending({ householdId, seriesId, series, occurrences }) {
     if (!this.active()) return;
     const ids = { householdId, seriesId };
     const after = await this.project(ids, { pending: { series, occurrences }, report: false });
-    if (!after?.repaired.length) return;
-    const now = await this.project(ids, { report: false });
-    if (now?.repaired.length) return;
-    throw Object.assign(new Error('The planner could not show that change: it is not saved'), { code: 'projection_invalid', repaired: after.repaired });
+    if (!after) return;
+    const added = [...problemsOf(after)];
+    if (!added.length) return;
+    const before = problemsOf(await this.project(ids, { report: false }));
+    const newly = added.filter((problem) => !before.has(problem));
+    if (!newly.length) return;
+    throw Object.assign(new Error('The planner could not show that change: it is not saved'), { code: 'projection_invalid', problems: newly });
   }
 
   /** The day after the last held meeting (held history or closed date file), or null. */
@@ -204,4 +209,16 @@ export class SeriesProgramView {
       this.logger.warn?.('agenda.planner.not_projected', { seriesId: ids.seriesId, ...entry });
     }
   }
+}
+
+// What the planner could not show of a projection, each named once: a repaired row, or an item it could not project.
+const UNSHOWN = new Set(['setup_not_projected', 'defaults_not_projected']);
+function problemsOf(projected) {
+  const problems = new Set();
+  if (!projected) return problems;
+  for (const entry of projected.repaired ?? []) problems.add(`repaired:${entry.rowId ?? '*'}`);
+  for (const entry of projected.diagnostics ?? []) {
+    if (UNSHOWN.has(entry.code)) problems.add(`${entry.code}:${entry.itemId ?? entry.rowId}`);
+  }
+  return problems;
 }

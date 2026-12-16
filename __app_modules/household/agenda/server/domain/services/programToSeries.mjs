@@ -68,7 +68,8 @@ export function ruleOf(rule) {
 export function availabilityOf(row) {
   const plain = {};
   if (row.span) plain.span = { from: row.span.from, ...(row.span.until ? { until: row.span.until } : {}) };
-  if (row.on?.length) plain.on = [...row.on];
+  // A row with no span and an empty `on` list is on no date (`{on: []}`), not on every date.
+  if (row.on?.length || (!row.span && Array.isArray(row.on))) plain.on = [...row.on];
   if (row.off?.length) plain.off = [...row.off];
   if (row.off_from) plain.offFrom = row.off_from;
   return plain;
@@ -124,7 +125,8 @@ export function programToSeries({ series: legacy, program, from = null, paramete
     for (const rowId of section.rows ?? []) {
       const row = program.rows?.[rowId];
       if (!row) continue;
-      if (!row.span && !row.on?.length) {
+      // A row with no dates key never listed; `on: []` is an item unticked on every date (the series planner writes it).
+      if (!row.span && !Array.isArray(row.on)) {
         diagnostics.push({ code: 'row_never_listed', rowId });
         continue;
       }

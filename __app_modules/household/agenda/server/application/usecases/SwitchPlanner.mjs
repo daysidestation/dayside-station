@@ -87,6 +87,6 @@ export class SwitchPlanner {
     const backup = await this.store.backupSeries(ids, { name: `pre-rollback-${now.toISOString().slice(0, 10)}`, now });
     const document = { ...projected.program, revision: projected.program.revision + 1 };
     await this.store.writeProgram({ ...ids, document });
-    this.logger.warn?.('agenda.planner.program_rebuilt', { seriesId, revision: document.revision, backup: backup.name, diagnostics: projected.diagnostics.length, actor });
+    this.logger.warn?.('agenda.planner.program_rebuilt', { seriesId, revision: document.revision, backup: backup.name, diagnostics: projected.diagnostics.length, repaired: projected.repaired ?? [], actor });
   }
 }
