@@ -6,7 +6,7 @@
 import { ValidationError, isCalendarDate } from '../ids.mjs';
 
 const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
-const MINUTE_MS = 60 * 1000;
+const MINUTE_MS = 60 * 1000; // literal: a unit
 const DAY_MS = 24 * 60 * MINUTE_MS;
 
 export class LocalDate {
@@ -36,7 +36,7 @@ export class LocalDate {
   addDays(days) {
     const value = new Date(`${this.#text}T00:00:00Z`);
     value.setUTCDate(value.getUTCDate() + days);
-    return new LocalDate(value.toISOString().slice(0, 10));
+    return new LocalDate(value.toISOString().slice(0, 10)); // literal: the date part of an ISO timestamp
   }
 
   /** 0 for the first weekday of the enum the series calendar names its day with. */
@@ -76,7 +76,7 @@ export function localDateOf(instant, timezone) {
   if (!Number.isFinite(ms)) {
     throw new ValidationError('Invalid instant', { code: 'invalid_instant', field: 'instant', value: instant });
   }
-  return new LocalDate(wallClock(ms, timezone).slice(0, 10));
+  return new LocalDate(wallClock(ms, timezone).slice(0, 10)); // literal: the date part of an ISO timestamp
 }
 
 /**
@@ -101,7 +101,7 @@ export function instantOf(localDate, localTime, timezone) {
   let high = naive - Math.min(...offsets);
   if (low > high) [low, high] = [high, low];
   while (high - low > MINUTE_MS) {
-    const middle = low + Math.floor((high - low) / 2 / MINUTE_MS) * MINUTE_MS;
+    const middle = low + Math.floor((high - low) / 2 / MINUTE_MS) * MINUTE_MS; // literal: halving the search
     if (wallClock(middle, timezone) > target) high = middle;
     else low = middle;
   }

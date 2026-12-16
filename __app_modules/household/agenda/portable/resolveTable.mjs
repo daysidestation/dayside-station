@@ -20,9 +20,9 @@
  * date: the next person present takes the turn, and the one away misses it.
  */
 import { personPresent, rowState, standingPeople } from './presence.mjs';
+import { DEFAULT_RECENT } from './agendaPolicy.mjs';
 
 const CELL_FLAGS = new Set(['once', 'carry']);
-const DEFAULT_RECENT = 4;
 
 /** The list-item fields a cell sets, without its own flags. */
 function cellFields(cell) {

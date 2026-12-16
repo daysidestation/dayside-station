@@ -74,7 +74,7 @@ function refOfEntry(entry) {
 function newEntryId(person, taken) {
   const fromId = `${person.kind}-${person.id}`;
   if (SAFE_ID.test(fromId) && !taken.has(fromId)) return fromId;
-  let n = 2;
+  let n = 2; // literal: the first suffix after the unsuffixed id
   while (taken.has(`${fromId}-${n}`)) n += 1;
   return `${fromId}-${n}`;
 }

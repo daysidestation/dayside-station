@@ -163,6 +163,7 @@ export class SeriesProgramView {
     if (report) this.report(ids, result.diagnostics);
     const repaired = this.repair(result);
     if (repaired.length && report) {
+      // literal: a few errors are enough for the log line
       this.logger.error?.('agenda.planner.projection_invalid', { seriesId: ids.seriesId, repaired, errors: (this.check(result.unrepaired).errors ?? []).slice(0, 5) });
     }
     const { unrepaired, ...shown } = result;

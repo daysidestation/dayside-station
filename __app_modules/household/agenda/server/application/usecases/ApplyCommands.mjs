@@ -35,6 +35,7 @@ import { isSeriesRepository } from '../ports/ISeriesRepository.mjs';
 import { isOccurrenceRepository } from '../ports/IOccurrenceRepository.mjs';
 import { isJournal } from '../ports/IJournal.mjs';
 import { isClock } from '../ports/IClock.mjs';
+import { SAID_BYTES_MAX } from '../../domain/agendaPolicy.mjs';
 
 const OP_ID = /^[A-Za-z0-9_:.-]{1,128}$/;
 const SERIES = 'series';
@@ -53,7 +54,6 @@ function refuse(code, message, field, value) {
   return new ValidationError(message, { code, field, value });
 }
 
-const SAID_BYTES = 4096;
 
 /** The journal fields `meta` adds: an actor and device (text) and the planner's words (`said`, a small object). */
 function metaOf(meta) {
@@ -61,7 +61,7 @@ function metaOf(meta) {
   const out = {};
   for (const key of ['actor', 'device']) if (typeof meta[key] === 'string' && meta[key]) out[key] = meta[key];
   const said = meta.said;
-  if (said && typeof said === 'object' && !Array.isArray(said) && JSON.stringify(said).length <= SAID_BYTES) out.said = said;
+  if (said && typeof said === 'object' && !Array.isArray(said) && JSON.stringify(said).length <= SAID_BYTES_MAX) out.said = said;
   return out;
 }
 

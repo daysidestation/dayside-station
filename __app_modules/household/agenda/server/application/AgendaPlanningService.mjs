@@ -3,15 +3,15 @@ import { isSeriesId, RESERVED_SERIES_IDS, ParticipantRef } from '../domain/ids.m
 import { isSeriesImage } from '../domain/programContract.mjs';
 import { Series } from '../domain/entities/Series.mjs';
 import { seriesDocumentOf, seriesEtag } from './SeriesProgramView.mjs';
+import {SERIES_SLUG_LENGTH, SERIES_TITLE_MAX} from '../domain/agendaPolicy.mjs';
 
 const fail=(code,message,errors)=>Object.assign(new Error(message),{code,...(errors ? {errors} : {})});
 // The time a passed meeting closes on the day after it.
 const ROLLOVER='03:00';
-const MAX_TITLE=120;
 
 /** "Family Night!" -> "family-night"; the id a new series is given from its title. */
 function slugOf(title) {
-  const slug=title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,60).replace(/-+$/,'');
+  const slug=title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,SERIES_SLUG_LENGTH).replace(/-+$/,'');
   return slug || 'agenda';
 }
 
@@ -58,7 +58,7 @@ export class AgendaPlanningService {
     }
     const name=typeof title==='string' ? title.trim() : '';
     const errors=[];
-    if (!name || name.length>MAX_TITLE) errors.push({field:'title',message:`1 to ${MAX_TITLE} characters`});
+    if (!name || name.length>SERIES_TITLE_MAX) errors.push({field:'title',message:`1 to ${SERIES_TITLE_MAX} characters`});
     if (!WEEKDAYS.includes(meetingDay)) errors.push({field:'meeting_day',message:'A day of the week'});
     if (seriesId!==null && !isSeriesId(seriesId)) errors.push({field:'series_id',message:RESERVED_SERIES_IDS.has(seriesId) ? 'This name is reserved' : 'Lower-case letters, digits and "-"'});
     const standing=Array.isArray(people) ? people.map(refOf) : null;
@@ -70,7 +70,8 @@ export class AgendaPlanningService {
     if (id===null) {
       const base=slugOf(name);
       id=base;
-      for (let n=2; taken.has(id) || RESERVED_SERIES_IDS.has(id); n+=1) id=`${base}-${n}`;
+      // literal: the first suffix after the unsuffixed id
+  for (let n=2; taken.has(id) || RESERVED_SERIES_IDS.has(id); n+=1) id=`${base}-${n}`;
     }
     if (taken.has(id)) throw fail('identity_conflict','A series with this id already exists');
     const series=Series.fromPlain({

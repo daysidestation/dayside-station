@@ -15,10 +15,11 @@
  * interrupted before the series calendar was written is finished, never repeated.
  */
 import { WEEKDAYS, addDays, currentOccurrence, rolloverDate } from './occurrences.mjs';
+import { MEETING_DAY_MAX_SHIFT } from './agendaPolicy.mjs';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-const WEEK = 7;
-const MAX_SHIFT = 6;
+/** A day in milliseconds. */
+export const DAY_MS = 24 * 60 * 60 * 1000; // literal: a unit
+const WEEK = 7; // literal: a unit
 
 function fail(code, message) {
   throw Object.assign(new Error(message), { code });
@@ -87,7 +88,7 @@ export function meetingDayChange({ now, calendar, occurrences = {}, meetingDay, 
     from,
     first,
     shift,
-    tooFar: Math.abs(shift) > MAX_SHIFT,
+    tooFar: Math.abs(shift) > MEETING_DAY_MAX_SHIFT,
     current,
     tonight: Boolean(current.isToday),
     unchanged: meetingDay === calendar.meeting_day,

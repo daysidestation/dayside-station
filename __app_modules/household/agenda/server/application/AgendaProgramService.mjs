@@ -13,9 +13,9 @@ import { openFromDate } from '../../portable/meetingDay.mjs';
 import { resolveTable } from '../../portable/resolveTable.mjs';
 import { rowState } from '../../portable/presence.mjs';
 import { openDates } from './OccurrenceLists.mjs';
+import { HELD_COLUMNS_BEFORE, OPEN_COLUMNS_AFTER } from '../domain/agendaPolicy.mjs';
 
-const HELD_COLUMNS_BEFORE = 2;
-const OPEN_COLUMNS_AFTER = 6;
+const WEEK_DAYS = 7; // literal: a unit
 
 function fail(code, message) {
   return Object.assign(new Error(message), { code });
@@ -199,7 +199,7 @@ export class AgendaProgramService {
     const occurrences = program.occurrences || {};
     const current = this.currentFor(series, program, now);
     const openFrom = this.dateIgnoringSkips(series, program, now);
-    const start = from ?? addDays(current.date, -7 * HELD_COLUMNS_BEFORE);
+    const start = from ?? addDays(current.date, -WEEK_DAYS * HELD_COLUMNS_BEFORE);
     const heldState = await this.heldState.read({ ...ids, occurrences, rows: program.rows });
     const recurringHeld = heldState.columns.filter((column) => !column.bonus);
     // Passed meetings after the last closed one, not closed yet.

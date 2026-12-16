@@ -23,15 +23,14 @@
  */
 import { rowState } from './presence.mjs';
 import { WEEKDAYS, addDays, meetingDatesFrom } from './occurrences.mjs';
+import { MEETING_LOOKAROUND_COUNT, MEETING_LOOKAROUND_DAYS } from './agendaPolicy.mjs';
 
 const ROW_SETTINGS = ['title', 'label', 'item', 'rule', 'setup'];
 const DATE_PATTERN = /^\d{4}-\d\d-\d\d$/;
-// Weekly meetings: the meeting before and after a date both lie within two weeks of it.
-const MEETING_LOOKAROUND_DAYS = 14;
 // Row ids end up in list uids and file paths: plain ids only.
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 // Maps at this depth or deeper (rows.<id>.cells) are removed when an undo empties them.
-const MIN_PRUNED_DEPTH = 3;
+const MIN_PRUNED_DEPTH = 3; // literal: a path depth (rows.<id>.cells)
 
 function fail(code, message) {
   throw Object.assign(new Error(message), { code });
@@ -42,7 +41,7 @@ function isDate(value) {
     return false;
   }
   const parsed = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(parsed.valueOf()) && parsed.toISOString().slice(0, 10) === value;
+  return !Number.isNaN(parsed.valueOf()) && parsed.toISOString().slice(0, 10) === value; // literal: the date part of an ISO timestamp
 }
 
 function isObject(value) {
@@ -52,7 +51,7 @@ function isObject(value) {
 function dayBefore(date) {
   const value = new Date(`${date}T00:00:00Z`);
   value.setUTCDate(value.getUTCDate() - 1);
-  return value.toISOString().slice(0, 10);
+  return value.toISOString().slice(0, 10); // literal: the date part of an ISO timestamp
 }
 
 /* ---------- paths ---------- */
@@ -330,7 +329,7 @@ function requireBetweenMeetings(date, heldOn, calendar) {
   if (!calendar) {
     fail('invalid_command', 'Moving a meeting needs the series calendar');
   }
-  const around = meetingDatesFrom({ calendar, from: addDays(date, -MEETING_LOOKAROUND_DAYS), count: 5 });
+  const around = meetingDatesFrom({ calendar, from: addDays(date, -MEETING_LOOKAROUND_DAYS), count: MEETING_LOOKAROUND_COUNT });
   const previous = around.filter((candidate) => candidate < date).pop();
   const next = around.find((candidate) => candidate > date);
   if (heldOn <= previous || heldOn >= next) {

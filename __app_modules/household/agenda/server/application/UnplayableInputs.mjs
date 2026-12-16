@@ -13,10 +13,7 @@
  * The deadline runs on the injected `after(ms, task) => cancel` (the application
  * scheduler's); without one a read waits for its checks.
  */
-const ANSWER_KEPT_MS = 10 * 60 * 1000;
-const UNKNOWN_KEPT_MS = 60 * 1000;
-const READ_DEADLINE_MS = 1500;
-const CHECKS_AT_ONCE = 6;
+import { PLAYABLE_ANSWER_KEPT_MS as ANSWER_KEPT_MS, PLAYABLE_CHECKS_AT_ONCE as CHECKS_AT_ONCE, PLAYABLE_READ_DEADLINE_MS as READ_DEADLINE_MS, PLAYABLE_UNKNOWN_KEPT_MS as UNKNOWN_KEPT_MS } from '../domain/agendaPolicy.mjs';
 
 function toMs(value) {
   return value instanceof Date ? value.getTime() : value;

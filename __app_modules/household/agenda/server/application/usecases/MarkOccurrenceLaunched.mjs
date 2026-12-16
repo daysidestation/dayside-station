@@ -9,8 +9,8 @@
  */
 import { isOccurrenceRepository } from '../ports/IOccurrenceRepository.mjs';
 import { isClock } from '../ports/IClock.mjs';
+import { LAUNCH_MARK_ATTEMPTS } from '../../domain/agendaPolicy.mjs';
 
-const ATTEMPTS = 2;
 
 export class MarkOccurrenceLaunched {
   constructor({ occurrences, clock, logger = console, serialization }) {
@@ -38,7 +38,7 @@ export class MarkOccurrenceLaunched {
       try {
         await this.occurrences.save({ householdId, occurrence, expectedVersion: occurrence.version });
       } catch (error) {
-        if (error.code === 'stale_version' && attempt < ATTEMPTS) continue;
+        if (error.code === 'stale_version' && attempt < LAUNCH_MARK_ATTEMPTS) continue;
         throw error;
       }
       this.logger.info?.('agenda.occurrence.launched', { ...fields, at: at.toISOString() });

@@ -44,7 +44,7 @@ export function isDate(value) {
   if (Number.isNaN(parsed.valueOf())) {
     return false;
   }
-  return parsed.toISOString().slice(0, 10) === value;
+  return parsed.toISOString().slice(0, 10) === value; // literal: the date part of an ISO timestamp
 }
 
 function isDateList(value) {

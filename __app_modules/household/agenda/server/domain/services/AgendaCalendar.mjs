@@ -24,9 +24,8 @@ import { OccurrenceId } from '../ids.mjs';
 import { LocalDate, instantOf, localDateOf } from '../value-objects/LocalDate.mjs';
 import { Occurrence } from '../entities/Occurrence.mjs';
 import { CalendarEntry } from '../value-objects/CalendarEntry.mjs';
+import { CLOSE_LOOKAHEAD_DAYS } from '../agendaPolicy.mjs';
 
-/** How far ahead `nextClosesAt` looks for a recurring date: two weeks hold the next weekly meeting. */
-const LOOKAHEAD_DAYS = 14;
 
 /** A CalendarEntry for an occurrence. */
 function entryOf(recurrence, occurrence) {
@@ -136,7 +135,7 @@ export const AgendaCalendar = Object.freeze({
   current({ seriesId, recurrence, stored = [], now }) {
     const today = localDateOf(now, recurrence.timezone);
     const latestStored = stored.filter((occurrence) => !occurrence.isClosed).map((occurrence) => occurrence.effectiveDate)
-      .reduce((latest, date) => (date.compare(latest) > 0 ? date : latest), today.addDays(LOOKAHEAD_DAYS));
+      .reduce((latest, date) => (date.compare(latest) > 0 ? date : latest), today.addDays(CLOSE_LOOKAHEAD_DAYS));
     const { entries } = AgendaCalendar.resolve({ seriesId, recurrence, stored, range: { from: today.addDays(-1), through: latestStored }, now });
     return entries.find((entry) => !entry.closed && entry.state === 'planned' && entry.closesAt.getTime() > now.getTime()) ?? null;
   },
@@ -211,14 +210,14 @@ export const AgendaCalendar = Object.freeze({
    */
   followingClosesAt({ recurrence, after }) {
     const from = LocalDate.from(after).addDays(1);
-    const next = recurrence.datesBetween(from, from.addDays(LOOKAHEAD_DAYS))[0];
+    const next = recurrence.datesBetween(from, from.addDays(CLOSE_LOOKAHEAD_DAYS))[0];
     return next ? AgendaCalendar.closesAt(recurrence, next) : null;
   },
 
   /** The earliest closing time still ahead of `now`, or null. */
   nextClosesAt({ seriesId, recurrence, stored = [], now }) {
     const today = localDateOf(now, recurrence.timezone);
-    const ahead = candidates({ seriesId, recurrence, stored, from: today.addDays(-1), through: today.addDays(LOOKAHEAD_DAYS) })
+    const ahead = candidates({ seriesId, recurrence, stored, from: today.addDays(-1), through: today.addDays(CLOSE_LOOKAHEAD_DAYS) })
       .map((occurrence) => entryOf(recurrence, occurrence))
       .filter((entry) => entry.closesAt.getTime() > now.getTime())
       .sort(byClosing);

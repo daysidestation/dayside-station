@@ -25,8 +25,8 @@ import { OccurrenceId } from '../domain/ids.mjs';
 import { LocalDate } from '../domain/value-objects/LocalDate.mjs';
 import { rolloverDate } from '../../portable/occurrences.mjs';
 import { beforeNewDay, carryPlan } from './meetingDayCarry.mjs';
+import { MEETING_DAY_SEARCH_DAYS } from '../domain/agendaPolicy.mjs';
 
-const SEARCH_DAYS = 400;
 
 export function meetingDayCheck({ series, occurrences, clock = () => new Date() }) {
   return async (commands, { householdId, seriesId }, { undo = false } = {}) => {
@@ -67,7 +67,7 @@ export function meetingDayCheck({ series, occurrences, clock = () => new Date() 
       // The old-day meetings from `moveFrom` on move with the day; any before it must have been held or skipped.
       const until = plan ? plan.moveFrom : since;
       let date = LocalDate.parse(today);
-      for (let step = 0; step < SEARCH_DAYS && date.toString() < until; step += 1, date = date.addDays(1)) {
+      for (let step = 0; step < MEETING_DAY_SEARCH_DAYS && date.toString() < until; step += 1, date = date.addDays(1)) {
         if (!recurrence.produces(date.toString())) continue;
         const stored = await occurrences.get({ householdId, occurrenceId: OccurrenceId.of(seriesId, date.toString()) });
         if (stored.status === 'skipped' || stored.isClosed) continue;

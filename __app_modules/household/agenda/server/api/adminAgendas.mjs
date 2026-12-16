@@ -1,6 +1,7 @@
 import express from 'express';
 import {bodyFields,errorLogFields,found,handler,httpError,installed,precondition,sendRecord,viewerFor} from '#api/utils/participantHttp.mjs';
 import {installSeriesCommandRoutes} from './seriesCommands.mjs';
+import { COMMANDS_PER_REQUEST_MAX, JOURNAL_PAGE_ENTRIES, PLANNER_COLUMNS_MAX } from './requestPolicy.mjs';
 
 /**
  * The installed household is injected by composition, never supplied by the client.
@@ -53,8 +54,6 @@ export function createAdminAgendasRouter({householdId,planning,program,logger,da
 /* ---------- program series: one program, a column per meeting date ---------- */
 
 const DATE = /^\d{4}-\d\d-\d\d$/;
-const MAX_COLUMNS = 60;
-const MAX_COMMANDS = 200;
 const PROGRAM_STATUS = {
   held_occurrence: 422,
   unknown_row: 422,
@@ -104,8 +103,8 @@ function queryCount(value) {
     return undefined;
   }
   const count = Number(value);
-  if (!Number.isInteger(count) || count < 1 || count > MAX_COLUMNS) {
-    throw httpError('invalid_request', 'Invalid count', [{ field: 'count', message: `1 to ${MAX_COLUMNS}` }]);
+  if (!Number.isInteger(count) || count < 1 || count > PLANNER_COLUMNS_MAX) {
+    throw httpError('invalid_request', 'Invalid count', [{ field: 'count', message: `1 to ${PLANNER_COLUMNS_MAX}` }]);
   }
   return count;
 }
@@ -114,7 +113,7 @@ function commandList(body) {
   const { commands } = bodyFields(body, ['commands']);
   const valid = Array.isArray(commands)
     && commands.length > 0
-    && commands.length <= MAX_COMMANDS
+    && commands.length <= COMMANDS_PER_REQUEST_MAX
     && commands.every((command) => command && typeof command === 'object' && !Array.isArray(command));
   if (!valid) {
     throw httpError('invalid_request', 'Invalid commands', [{ field: 'commands', message: 'A list of commands' }]);
@@ -160,7 +159,7 @@ function installProgramRoutes({ router, householdId, program, logger }) {
 
   router.get('/:seriesId/journal', route(async ({ req, res, service, scope }) => {
     const date = queryDate(req.query.date, 'date');
-    res.json({ entries: await service.readJournal({ ...scope, date, limit: 100 }) });
+    res.json({ entries: await service.readJournal({ ...scope, date, limit: JOURNAL_PAGE_ENTRIES }) });
   }));
 
   router.post('/:seriesId/rules/check', route(async ({ req, res, service, scope }) => {

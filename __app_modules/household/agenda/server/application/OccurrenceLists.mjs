@@ -18,9 +18,8 @@ import { resolveTable } from '../../portable/resolveTable.mjs';
 import { writtenItemAction } from '../domain/programContract.mjs';
 import { OccurrenceId } from '../domain/ids.mjs';
 import { isListProvenance } from './ports/IListProvenance.mjs';
+import { MAX_RESOLVED_DATES, NEXT_DATES_LOOKAHEAD, SEQUENCE_TTL_MS, SOURCE_WAIT_DAYS } from '../domain/agendaPolicy.mjs';
 
-const MAX_RESOLVED_DATES = 520;
-const NEXT_DATES_LOOKAHEAD = 60;
 
 /** An Android row's content id, as its input spelled it: `android:<package>[/<activity>]`. */
 function androidContentId(android) {
@@ -198,8 +197,6 @@ export function followingDate({ calendar, date, occurrences = {} }) {
   return candidates.find((candidate) => !occurrences[candidate]?.skipped) ?? null;
 }
 
-const SEQUENCE_TTL_MS = 60 * 1000;
-
 /**
  * A sequence from the source, or from `cache` when asked for in the last
  * minute. A failure is cached too, so one outage is reported once; it keeps
@@ -255,7 +252,6 @@ export async function loadSequences({ program, sequenceSource, logger, seriesId 
 
 /* ---------- the lists, on read ---------- */
 
-const SOURCE_WAIT_DAYS = 7;
 const PROGRAM_SERIES = 'agenda-series/v2';
 
 /** The participants a closed date froze, in the list's shape (named people only). */

@@ -11,10 +11,8 @@
  * scheduler: every failure is logged for its series and the others go on.
  */
 import { rolloverDate } from '../../portable/occurrences.mjs';
+import { CLOSE_WAKE_MARGIN_MS, JOB_TICK_MS } from '../domain/agendaPolicy.mjs';
 
-const TICK_MS = 15 * 60 * 1000;
-// Wake a moment after a closing time, so the clock has surely passed it.
-const CLOSE_WAKE_MARGIN_MS = 1000;
 
 function itemsOf(plan) {
   return (plan.list?.sections || []).flatMap((section) => section.items || []);
@@ -43,7 +41,7 @@ export class ProgramJobs {
   }
 
   /** Run once now, then on every tick. Returns { booted, stop }. */
-  start({ scheduler, tickMs = TICK_MS }) {
+  start({ scheduler, tickMs = JOB_TICK_MS }) {
     this.scheduler = scheduler;
     const booted = this.run('boot');
     const stopTicks = scheduler.every(tickMs, () => {

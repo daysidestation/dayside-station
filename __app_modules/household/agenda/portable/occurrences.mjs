@@ -5,13 +5,12 @@
  */
 export const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 
-const SEARCH_BACK_DAYS = 13;
-const SEARCH_AHEAD_MEETINGS = 60;
+import { SEARCH_AHEAD_MEETINGS, SEARCH_BACK_DAYS } from './agendaPolicy.mjs';
 
 export function addDays(date, days) {
   const value = new Date(`${date}T00:00:00Z`);
   value.setUTCDate(value.getUTCDate() + days);
-  return value.toISOString().slice(0, 10);
+  return value.toISOString().slice(0, 10); // literal: the date part of an ISO timestamp
 }
 
 function weekdayOf(date) {
@@ -43,7 +42,7 @@ export function meetingDatesFrom({ calendar, from, count }) {
   if (target < 0) {
     throw new RangeError('Unknown meeting day');
   }
-  const offset = (target - weekdayOf(from) + 7) % 7;
+  const offset = (target - weekdayOf(from) + 7) % 7; // literal: days to the weekday, within a week
   const first = addDays(from, offset);
   return Array.from({ length: count }, (_, index) => addDays(first, index * 7));
 }

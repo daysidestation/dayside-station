@@ -29,18 +29,19 @@ import { LocalDate } from '../domain/value-objects/LocalDate.mjs';
 import { availabilityOf } from '../domain/services/programToSeries.mjs';
 import { moveProgramDates } from '../../portable/meetingDay.mjs';
 import { WEEKDAYS, rolloverDate } from '../../portable/occurrences.mjs';
+import { DAY_MS } from '../../portable/meetingDay.mjs';
 
-const WEEK = 7;
+const WEEK = 7; // literal: a unit
 
 const parseDay = (date) => new Date(`${date}T12:00:00Z`);
 const addDays = (date, days) => {
   const next = parseDay(date);
   next.setUTCDate(next.getUTCDate() + days);
-  return next.toISOString().slice(0, 10);
+  return next.toISOString().slice(0, 10); // literal: the date part of an ISO timestamp
 };
 const weekdayOf = (date) => parseDay(date).getUTCDay();
 const onOrAfter = (date, day) => addDays(date, (WEEKDAYS.indexOf(day) - weekdayOf(date) + WEEK) % WEEK);
-const daysBetween = (from, to) => Math.round((parseDay(to) - parseDay(from)) / 86400000);
+const daysBetween = (from, to) => Math.round((parseDay(to) - parseDay(from)) / DAY_MS);
 
 const conflict = (date) => Object.assign(new Error(`The meeting on ${date} already has plans of its own`), {
   code: 'date_conflict', field: 'since', value: date,

@@ -22,10 +22,10 @@
  * a change shows on the next read.
  */
 import { bodyFields, handler, httpError, installed, viewerFor } from '#api/utils/participantHttp.mjs';
+import { COMMANDS_PER_REQUEST_MAX, SAID_BYTES_MAX } from './requestPolicy.mjs';
 
 const OP_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
 const DATE = /^\d{4}-\d\d-\d\d$/;
-const MAX_COMMANDS = 200;
 const BASES = ['template', 'empty'];
 const RECURRENCE = new Set(['changeRecurrence', 'restoreRecurrence']);
 // Refusals that mean "something changed or is taken", not "the request is malformed".
@@ -38,12 +38,11 @@ function opIdOf(value) {
   return value;
 }
 
-const SAID_BYTES = 4096;
 
 /** The planner's own words for an op (display only, journaled beside it), or null. */
 function saidOf(value) {
   if (value === undefined || value === null) return null;
-  const valid = typeof value === 'object' && !Array.isArray(value) && typeof value.type === 'string' && JSON.stringify(value).length <= SAID_BYTES;
+  const valid = typeof value === 'object' && !Array.isArray(value) && typeof value.type === 'string' && JSON.stringify(value).length <= SAID_BYTES_MAX;
   if (!valid) throw httpError('invalid_request', 'Invalid description', [{ field: 'said', message: 'A small object with a type' }]);
   return value;
 }
@@ -54,7 +53,7 @@ function metaOf(req, viewer, said = null) {
 }
 
 function commandsOf(value) {
-  const valid = Array.isArray(value) && value.length > 0 && value.length <= MAX_COMMANDS
+  const valid = Array.isArray(value) && value.length > 0 && value.length <= COMMANDS_PER_REQUEST_MAX
     && value.every((command) => command && typeof command === 'object' && !Array.isArray(command) && typeof command.type === 'string');
   if (!valid) throw httpError('invalid_request', 'Invalid commands', [{ field: 'commands', message: 'A list of commands' }]);
   return value;

@@ -12,9 +12,8 @@
  * Flags never block anything; they are shown in the planner.
  */
 import { ParticipantRef } from '../ids.mjs';
+import { DEFAULT_RECENT } from '../agendaPolicy.mjs';
 
-/** The default count of held meetings a chosen value is checked against. */
-const DEFAULT_RECENT = 4;
 /** The placeholder a rotation over people fills with the person's id. */
 const PERSON_ID = '{person.id}';
 
