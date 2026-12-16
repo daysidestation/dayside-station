@@ -1,6 +1,19 @@
 const id = value => typeof value === 'string' && value.trim() === value && value.length > 0 && value.length <= 256;
 const opaqueRef = value => typeof value === 'string' && value.trim() === value && value.length > 0 && value.length <= 2048;
 const obj = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+/**
+ * The launch API's routes, published with the contract: the mount under /api/v1 and
+ * the operations the launch router serves (participantLaunches.mjs).
+ */
+const LAUNCH_OPERATIONS = Object.freeze(['inspect', 'begin', 'resume', 'describe', 'complete']);
+export const PARTICIPANT_LAUNCH_ROUTES = Object.freeze({
+  mount: '/participant-launches',
+  operations: LAUNCH_OPERATIONS,
+  path(operation) {
+    if (!LAUNCH_OPERATIONS.includes(operation)) throw new Error(`unknown participant launch operation: ${operation}`);
+    return `/api/v1/participant-launches/${operation}`;
+  },
+});
 /** Every action a launch takes: a plain row passes any of them through; an item type launches some. */
 export const LAUNCH_ACTIONS = Object.freeze(['open','play','queue','display']);
 const actions = LAUNCH_ACTIONS;

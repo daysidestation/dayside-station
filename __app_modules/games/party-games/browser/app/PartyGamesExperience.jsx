@@ -4,9 +4,12 @@ import { GuessingMusic } from "../effects/GuessingMusic.js";
 import { AudioCueEngine } from "../effects/AudioCueEngine.js";
 import { restoreGamepadRoleBindings, clearGamepadRoleBindings, gamepadPresence, acquireGamepadBuzzerCapture } from "../../../../../__capabilities/screen-host/browser/input.mjs";
 
+const NO_CHANNELS = Object.freeze([]);
+
 // Adapts Party Games hardware/effects to the environment-neutral capability
 // ports consumed by experiences. Experiences never import this environment.
-export default function PartyGamesExperience({ component: Experience, seats, buzzerBindings, config, audio: providedAudio, ...props }) {
+// `audioChannels`: the channels experiences declare (experienceRegistry.js), stopped on unmount.
+export default function PartyGamesExperience({ component: Experience, seats, buzzerBindings, config, audio: providedAudio, audioChannels = NO_CHANNELS, ...props }) {
   const buzzListeners = useRef(new Set());
   const appliedBindings = useRef(null);
   const audio = useMemo(
@@ -28,11 +31,14 @@ export default function PartyGamesExperience({ component: Experience, seats, buz
   }, [arbiter, buzzerBindings]);
   useEffect(() => () => clearGamepadRoleBindings(), []);
 
+  // Read at unmount, so a new list never re-runs this cleanup mid-game.
+  const audioChannelsRef = useRef(audioChannels);
+  audioChannelsRef.current = audioChannels;
   useEffect(() => () => {
     music.stop();
     audio.stopChannel('music');
     if (!providedAudio) audio.stopChannel('sfx');
-    audio.stopChannel('clue-media');
+    for (const channel of audioChannelsRef.current) audio.stopChannel(channel);
   }, [audio, music, providedAudio]);
 
   const subscribe = useCallback((listener) => {

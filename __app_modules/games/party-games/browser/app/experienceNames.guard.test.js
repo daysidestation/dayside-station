@@ -22,6 +22,22 @@ const GUARDED = [
   'frontend/src/modules/AppContainer/AppContainer.jsx',
   'frontend/src/composition/participants',
 ];
+// The shell's own files that also host an experience while it plays.
+const SHELL = [...GUARDED, '__app_modules/games/party-games/browser/app/PartyGamesExperience.jsx'];
+// Clients that ask the server: their routes come from the owners' route tables.
+const ROUTE_CLIENTS = [
+  '__app_modules/games/party-games/browser/app/sessionClient.js',
+  'frontend/src/composition/participants/participantLaunchClient.js',
+];
+
+/** What experiences declare for the shell to act on: item params and audio channels. */
+function declaredVocabulary() {
+  const manifest = readFileSync(path.join(here, 'experienceRegistry.js'), 'utf8');
+  const words = new Set();
+  for (const [, key] of manifest.matchAll(/itemParam:\s*'([^']+)'/g)) words.add(key);
+  for (const [, list] of manifest.matchAll(/audioChannels:\s*\[([^\]]*)\]/g)) for (const [, channel] of list.matchAll(/'([^']+)'/g)) words.add(channel);
+  return [...words];
+}
 // Screen route names are the host's (a screen's config), never the app's: a
 // guarded file may name a route segment under a screen only when it is the app's
 // own route, which is this module's folder name. Nothing live is listed here.
@@ -67,6 +83,23 @@ describe('experience names and launch output stay out of the shell and hosts', (
       for (const name of names) if (word(name).test(text)) hits.push(`${path.relative(repo, file)}: ${name}`);
       for (const route of screenRouteNames(text)) hits.push(`${path.relative(repo, file)}: screen route ${route}`);
       if (/output\??\.data/.test(text)) hits.push(`${path.relative(repo, file)}: output.data`);
+    }
+    expect(hits).toEqual([]);
+  });
+  it('the shell names no item param or audio channel an experience declares', () => {
+    const words = declaredVocabulary();
+    expect(words.length).toBeGreaterThanOrEqual(2);
+    const hits = [];
+    for (const file of SHELL.flatMap(files)) {
+      const text = readFileSync(file, 'utf8');
+      for (const word of words) if (text.includes(`'${word}'`) || text.includes(`"${word}"`) || new RegExp(`\\.${word}\\b`).test(text)) hits.push(`${path.relative(repo, file)}: ${word}`);
+    }
+    expect(hits).toEqual([]);
+  });
+  it('the clients spell no API route: they take it from a route table', () => {
+    const hits = [];
+    for (const file of ROUTE_CLIENTS.flatMap(files)) {
+      readFileSync(file, 'utf8').split('\n').forEach((line, index) => { if (/['"`]\/?api\/v1\//.test(line)) hits.push(`${path.relative(repo, file)}:${index + 1}`); });
     }
     expect(hits).toEqual([]);
   });

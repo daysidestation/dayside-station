@@ -1,6 +1,7 @@
 // A list item that opens Party Games may carry `params`, a plain object this
-// app owns. One key is read:
-//   clue_modes: { id: mode }      a person's presentation; it seeds the lobby's pick
+// app owns. One key is read, named by the experience that presents per person
+// (its `perParticipantPresentation.itemParam`, experienceRegistry.js):
+//   <itemParam>: { id: mode }     a person's presentation; it seeds the lobby's pick
 // Players are picked in the lobby (or come seated with a launch), so `autostart`
 // and `participants` are no longer read. Malformed values are dropped.
 
@@ -11,10 +12,11 @@ export function seatedParticipantIds(seats = []) {
   return seats.map(seat => String(seat.id));
 }
 
-// Modes keyed by id, keeping only string values (the experience's own modes are
-// checked in presentationFor).
-export function validClueModes(params) {
-  const modes = params?.clue_modes;
+// Modes keyed by id from the item param the experience declares, keeping only
+// string values (the experience's own modes are checked in presentationFor).
+export function validPresentationModes(params, presentation) {
+  const key = presentation?.itemParam;
+  const modes = key ? params?.[key] : null;
   if (!modes || typeof modes !== 'object' || Array.isArray(modes)) return {};
   return Object.fromEntries(Object.entries(modes).filter(([, mode]) => typeof mode === 'string'));
 }

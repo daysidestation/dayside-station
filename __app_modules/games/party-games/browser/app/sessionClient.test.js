@@ -104,3 +104,5 @@ it('sends a presentation override under the setup field the manifest names', asy
   expect(DaysideAPI.mock.calls[1][1].setup).toEqual({ seats });
 });
 
+
+it('prints a host packet at the same URL as before', async () => { const { printHostPacket } = await import('./sessionClient.js'); await printHostPacket('game:one'); expect(DaysideAPI).toHaveBeenLastCalledWith('api/v1/gaming/sessions/game:one/host-packet/print', {}, 'POST'); });

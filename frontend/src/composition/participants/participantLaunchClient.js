@@ -1,12 +1,13 @@
 import { buildHeaders } from '../../lib/api.mjs';
 import { getLogger } from '../../lib/logging/Logger.js';
+import { PARTICIPANT_LAUNCH_ROUTES } from '../../../../__capabilities/content-catalog/portable/participant-launch.mjs';
 
 export function createParticipantLaunchClient(fetcher = (...args) => fetch(...args)) {
   async function request(operation, input) {
     const logger = getLogger();
     logger.info('participant-launch.request', { operation });
     try {
-      const response = await fetcher(`/api/v1/participant-launches/${operation}`, {
+      const response = await fetcher(PARTICIPANT_LAUNCH_ROUTES.path(operation), {
         method: 'POST', headers: buildHeaders(localStorage.getItem('ds_token'), true), body: JSON.stringify(input),
       });
       const data = await response.json();

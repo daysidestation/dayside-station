@@ -12,7 +12,7 @@ import Charades from "../experiences/charades/Charades.jsx";
 // definition id is `<game>:<set>`); `frozenExperiences` are the experience
 // versions a frozen launch may mount this presenter for.
 export const EXPERIENCE_REGISTRY = {
-  'jeopardy-board': { component: Jeopardy, games: ['jeopardy'], shell: { layout: 'board', bindsOwnBuzzers: true } },
+  'jeopardy-board': { component: Jeopardy, games: ['jeopardy'], shell: { layout: 'board', bindsOwnBuzzers: true, audioChannels: ['clue-media'] } },
   'activity-party-stage': { component: ActivityParty, shell: { layout: 'stage' } },
   'polyhedral-dice': { component: DiceExperience, shell: { layout: 'stage' } },
   'household-selector': { component: SelectorExperience, shell: { layout: 'stage' } },
@@ -26,6 +26,8 @@ export const EXPERIENCE_REGISTRY = {
       historyPolicy: { legacyStateField: 'charades_history_policy' },
       perParticipantPresentation: {
         label: 'Clues',
+        // The list item param whose { id: mode } seeds the lobby's picks.
+        itemParam: 'clue_modes',
         modes: [{ id: 'text', label: 'Words' }, { id: 'reader', label: 'Read to me' }, { id: 'image', label: 'Pictures' }],
         default: 'text',
         // The session setup field the picks go in, and the shape's schema.

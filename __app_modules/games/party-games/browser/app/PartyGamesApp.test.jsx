@@ -472,7 +472,7 @@ it('list item clue modes seed the lobby and go to the session as its presentatio
  expect(createSession).toHaveBeenCalledTimes(1);
  expect(createSession.mock.calls[0][0]).toMatchObject({definitionId:'charades:family',seats:[{id:'a'},{id:'b'}],presentation:{schema:'charades-presentation/v1',by_participant:{a:'reader',b:'text'}}});
  const applied=info.mock.calls.filter(([event])=>event==='party-games.item-params-applied');
- expect(applied).toEqual([['party-games.item-params-applied',{definitionId:'charades:family',clueModeCount:3}]]);
+ expect(applied).toEqual([['party-games.item-params-applied',{definitionId:'charades:family',presentationModeCount:3}]]);
 });
 it('every seat gets the default presentation when no mode is picked',async()=>{
  render(<PartyGamesApp definitionId="charades:family" params={{autostart:true,participants:['a']}}/>);

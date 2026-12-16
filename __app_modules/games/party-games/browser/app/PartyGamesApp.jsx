@@ -13,8 +13,8 @@ import { useBuzzers } from "../interaction/useBuzzers.js";
 import TitleCard from "../../../../../__capabilities/gaming/browser/platform/ui/TitleCard.jsx";
 import PartyGamesResults from "../ui/PartyGamesResults.jsx";
 import { EXPERIENCE_REGISTRY } from "./experienceRegistry.js";
-import { presentationFor, seatedParticipantIds, validClueModes } from "./itemParams.js";
-import { experienceFor, historyPolicyOf, shellFor } from "./experienceShell.js";
+import { presentationFor, seatedParticipantIds, validPresentationModes } from "./itemParams.js";
+import { declaredAudioChannels, experienceFor, historyPolicyOf, shellFor } from "./experienceShell.js";
 import "./PartyGamesApp.scss";
 import { useScopedRemoteControls } from "../../../../../__capabilities/screen-host/browser/input.mjs";
 import getLogger from '@/lib/logging/Logger.js';
@@ -149,6 +149,8 @@ export default function PartyGamesApp({ dismiss, clear, definitionId, param, app
   });
   const [flow, dispatchFlow] = useReducer(flowReducer, initialFlowState);
   currentSession.current = flow.sessionId;
+  // The channels experiences declare; the game host stops them when a game unmounts.
+  const audioChannels = useMemo(() => declaredAudioChannels(EXPERIENCE_REGISTRY), []);
   const audio = useMemo(() => new AudioCueEngine({ pack: flow.config?.sounds?.pack, mute: flow.config?.defaults?.mute }), [flow.config?.sounds?.pack, flow.config?.defaults?.mute]);
   audioRef.current = audio;
   useEffect(() => () => audio.stopAll('owner-unmount'), [audio]);
@@ -162,10 +164,10 @@ export default function PartyGamesApp({ dismiss, clear, definitionId, param, app
     const applied = itemParams.current;
     if (!applied || paramsLogged.current) return;
     paramsLogged.current = true;
-    // Item clue modes seed the lobby's picks; people are picked in the lobby.
+    // Item presentation modes seed the lobby's picks; people are picked in the lobby.
     logger.info('party-games.item-params-applied', {
       definitionId: launch.definition,
-      clueModeCount: Object.keys(validClueModes(applied)).length,
+      presentationModeCount: Object.keys(validPresentationModes(applied, shellFor(EXPERIENCE_REGISTRY, { definitionId: launch.definition }).perParticipantPresentation)).length,
     });
   }, [launch, logger]);
   const backActionRef = useRef(null);
@@ -332,7 +334,7 @@ export default function PartyGamesApp({ dismiss, clear, definitionId, param, app
     // the seated ids (the server rejects a missed seat or an extra id): the modes
     // picked in the lobby, else the item's, else the experience's default.
     const perPerson = shellFor(flow.experiences, { presenterId: flow.presenterId, game: flow.game }).perParticipantPresentation;
-    const presentation = perPerson ? presentationFor({ ...validClueModes(itemParams.current), ...flow.seatPresentation }, seatedParticipantIds(flow.seats), perPerson) : null;
+    const presentation = perPerson ? presentationFor({ ...validPresentationModes(itemParams.current, perPerson), ...flow.seatPresentation }, seatedParticipantIds(flow.seats), perPerson) : null;
     const key = JSON.stringify([flow.definitionId, flow.seats, flow.hostMode, flow.setupProfile, launch.historyPolicy, presentation]);
     if (!creation.current || creation.current.key !== key) {
       creation.current = { key, promise: createSession({ definitionId: flow.definitionId, seats: flow.seats, hostMode: flow.hostMode, setupProfile: flow.setupProfile, historyPolicy: launch.historyPolicy, presentation, presentationField: perPerson?.setupField ?? null }) };
@@ -442,7 +444,7 @@ export default function PartyGamesApp({ dismiss, clear, definitionId, param, app
           {(flow.setupProfile.host_modes || []).length > 0 && <fieldset className="party-games__host-mode"><legend>Host</legend>{flow.setupProfile.host_modes.map((mode) => <button key={mode} type="button" aria-pressed={flow.hostMode === mode} onClick={() => dispatchFlow({ type: 'SET_HOST_MODE', hostMode: mode })}>{mode.replace('-', ' ')}</button>)}</fieldset>}
           <TeamSetup selectAll={flow.competition === false} config={flow.config} anonymousTeams={flow.setupProfile.anonymous_teams} setupKind={flow.setupProfile.kind}
             presentation={shellFor(flow.experiences, { presenterId: flow.presenterId, game: flow.game }).perParticipantPresentation || null}
-            initialPresentation={validClueModes(itemParams.current)}
+            initialPresentation={validPresentationModes(itemParams.current, shellFor(flow.experiences, { presenterId: flow.presenterId, game: flow.game }).perParticipantPresentation)}
             onConfirm={(seats, choices = {}) => { logger.info('party-games.teams-confirmed', { count: seats.length, anonymous: Boolean(flow.setupProfile.anonymous_teams), presentationCount: Object.keys(choices.presentation || {}).length }); dispatchFlow({ type: 'PLAYERS_CONFIRMED', seats, presentation: choices.presentation || null }); }} />
         </div>
       )}
@@ -464,6 +466,7 @@ export default function PartyGamesApp({ dismiss, clear, definitionId, param, app
               buzzerBindings={buzzerBindings}
               config={flow.config}
               audio={audio}
+              audioChannels={audioChannels}
               registerBackAction={registerBackAction}
               registerForwardAction={registerForwardAction}
               registerRemoteAction={registerRemoteAction}

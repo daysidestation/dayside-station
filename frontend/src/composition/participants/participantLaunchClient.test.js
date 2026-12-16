@@ -18,3 +18,10 @@ it('reports a completed launch by its id', async () => {
   expect(fetcher.mock.calls[0][0]).toBe('/api/v1/participant-launches/complete');
   expect(JSON.parse(fetcher.mock.calls[0][1].body)).toEqual({launch_id:'pl_1',result:{winner:'team-1'}});
 });
+
+it('posts each launch operation to the same path as before', async () => {
+  const fetcher=vi.fn().mockResolvedValue({ok:true,json:async()=>({kind:'ready'})});
+  const client=createParticipantLaunchClient(fetcher);
+  await client.inspect({}); await client.begin({}); await client.resume({}); await client.complete('pl_1',{});
+  expect(fetcher.mock.calls.map(([url])=>url)).toEqual(['/api/v1/participant-launches/inspect','/api/v1/participant-launches/begin','/api/v1/participant-launches/resume','/api/v1/participant-launches/complete']);
+});

@@ -8,8 +8,11 @@
 //   forceReset?: {label},                       offer "Force reset" outside a launch; `Reset ${label}?`
 //   historyPolicy?: {legacyStateField},         honours a history-disabled route; the session field
 //                                               it wrote before the generic `history_policy`
-//   perParticipantPresentation?: {label, modes: [{id, label}], default}
-//                                               each player picks a presentation in the lobby
+//   perParticipantPresentation?: {label, itemParam, modes: [{id, label}], default, setupField, schema}
+//                                               each player picks a presentation in the lobby;
+//                                               a list item's `params[itemParam]` seeds the picks
+//   audioChannels?: [channel]                   audio channels the experience plays on; the shell
+//                                               stops them when a game unmounts
 // }
 const NO_SHELL = Object.freeze({ layout: 'stage' });
 
@@ -40,4 +43,9 @@ export function historyPolicyOf(experiences = {}, state) {
     if (field && state?.[field] != null) return state[field];
   }
   return undefined;
+}
+
+/** Every audio channel an experience declares, once each, in registry order. */
+export function declaredAudioChannels(experiences = {}) {
+  return [...new Set(Object.values(experiences).flatMap((entry) => entry.shell?.audioChannels || []))];
 }
