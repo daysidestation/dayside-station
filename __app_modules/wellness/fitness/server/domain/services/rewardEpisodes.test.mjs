@@ -41,6 +41,14 @@ describe('normalizeRewardEpisodes', () => {
     expect(() => normalizeRewardEpisodes({ sets: [{ ...S, sources: [{}] }] }))
       .toThrow(/reward_episodes\.sets\[0\]\.sources\[0\]/);
   });
+  it('rejects duplicate override ids, non-boolean flag, blank id part, and copies defaults', () => {
+    expect(() => normalizeRewardEpisodes({ overrides: { 'child-a': ['classic', 'classic'] }, sets: [S] }))
+      .toThrow(/overrides\.child-a/);
+    expect(() => normalizeRewardEpisodes({ earn_on_no_work_day: 'yes', sets: [S] })).toThrow(/earn_on_no_work_day/);
+    expect(() => normalizeRewardEpisodes({ sets: [{ ...S, sources: [{ show: 'plex: ' }] }] })).toThrow(TypeError);
+    const c = normalizeRewardEpisodes({ sets: [S] });
+    expect(setsForChild(c, 'x')).not.toBe(c.sets);
+  });
   it('rejects malformed ids and duplicate set ids', () => {
     expect(() => normalizeRewardEpisodes({ sets: [{ ...S, sources: [{ show: 'nocolon' }] }] })).toThrow(TypeError);
     expect(() => normalizeRewardEpisodes({ sets: [{ ...S, sources: [{ episodes: ['plex:1', ''] }] }] }))
@@ -70,9 +78,15 @@ describe('orderSetEpisodes', () => {
   });
   it('keeps listed order, config source order, first-position dedupe, missing sources', () => {
     const set = mk([{ episodes: ['a', 'b'].map(x => `plex:${x}`) }, { show: 'plex:1' }, { show: 'plex:2' }]);
-    const a = { ...ep(9, 9), id: 'plex:b' }, b = { ...ep(9, 8), id: 'plex:a' };
-    const out = orderSetEpisodes(set, { 0: [a, b], 1: [ep(1, 1), a] });
-    expect(out.map(e => e.id)).toEqual(['plex:b', 'plex:a', 'p:s1e1']);
+    const a = { ...ep(9, 9), id: 'plex:a' }, b = { ...ep(9, 8), id: 'plex:b' };
+    const extra = { ...ep(9, 7), id: 'plex:zzz' };
+    const out = orderSetEpisodes(set, { 0: [b, extra, a], 1: [ep(1, 1), a] });
+    expect(out.map(e => e.id)).toEqual(['plex:a', 'plex:b', 'p:s1e1']);
+  });
+  it('explicit list skips ids that did not resolve', () => {
+    const set = mk([{ episodes: ['plex:a', 'plex:gone', 'plex:b'] }]);
+    expect(orderSetEpisodes(set, { 0: [{ ...ep(1, 1), id: 'plex:b' }, { ...ep(1, 2), id: 'plex:a' }] }).map(e => e.id))
+      .toEqual(['plex:a', 'plex:b']);
   });
   it('null indexes sort last', () => {
     const n = { ...ep(1, 1), id: 'p:n', seasonIndex: null, episodeIndex: null };

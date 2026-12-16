@@ -3,7 +3,7 @@
  * no adapter imports. Ids are opaque `<source>:<id>` strings.
  */
 
-const ID_RE = /^[a-z][a-z0-9_-]*:.+$/i;
+const ID_RE = /^[a-z][a-z0-9_-]*:\S.*$/i;
 const PICKS = ['free_pick', 'in_order'];
 const ROOT = 'reward_episodes';
 
@@ -69,18 +69,22 @@ export function normalizeRewardEpisodes(raw) {
   for (const [childId, ids] of Object.entries(rawOverrides)) {
     const path = `${ROOT}.overrides.${childId}`;
     if (!Array.isArray(ids)) throw new TypeError(`${path} must be a list of set ids`);
+    if (new Set(ids).size !== ids.length) throw new TypeError(`${path} lists a set more than once`);
     ids.forEach((id, i) => {
       if (!seen.has(id)) throw new TypeError(`${path}[${i}] names unknown set "${id}"`);
     });
     overrides[childId] = [...ids];
   }
 
+  if (raw.earn_on_no_work_day !== undefined && typeof raw.earn_on_no_work_day !== 'boolean') {
+    throw new TypeError(`${ROOT}.earn_on_no_work_day must be a boolean`);
+  }
   return { earnOnNoWorkDay: raw.earn_on_no_work_day === true, sets, overrides };
 }
 
 export function setsForChild(config, childId) {
   const ids = config.overrides?.[childId];
-  if (!ids) return config.sets;
+  if (!ids) return [...config.sets];
   return ids.map((id) => config.sets.find((s) => s.id === id)).filter(Boolean);
 }
 
@@ -107,7 +111,8 @@ export function orderSetEpisodes(set, resolved = {}) {
       const excluded = new Set(source.exclude);
       [...eps].sort(compareEpisodes).filter((e) => !excluded.has(e.id)).forEach(push);
     } else {
-      eps.forEach(push);
+      const byId = new Map(eps.map((e) => [e.id, e]));
+      source.episodes.forEach((id) => push(byId.get(id)));
     }
   });
   return out;
