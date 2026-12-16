@@ -188,6 +188,9 @@ function useConfirmCountdown(deadline, onExpire) {
  * @param {(bookContentId: string) => Promise<object>} [opts.resolveAdoption] -
  *   prove the running story is this book (`resolveAdoptablePlayback`). Absent
  *   means this screen cannot prove anything, and every adoption is declined.
+ * @param {(presentation: object) => void} [opts.onObscuredPresentation] - a NEW
+ *   launch-card presentation arrived while something else covers the card.
+ *   Called once per presentation; the screen clears the cover so it can be ACKed.
  */
 export function useReadingSession({
   location = 'livingroom',
@@ -196,6 +199,7 @@ export function useReadingSession({
   onCue = null,
   presentationObscured = false,
   resolveAdoption = null,
+  onObscuredPresentation = null,
 } = {}) {
   const schoolApi = useSchoolApi();
   const [view, setView] = useState('idle');
@@ -350,6 +354,33 @@ export function useReadingSession({
       cancelAnimationFrame(secondFrame);
     };
   }, [presentation, presentationObscured, view, schoolApi]);
+
+  // A FACE THE SERVER IS WAITING ON MUST NOT STAY BURIED (2026-12-16). The
+  // Shield page reloaded mid-story: the reading surface mounted and cleared the
+  // screensaver on its way out of `idle`, then the screen's power-restore put
+  // the book back as a bare paused Player over it. 90 s later the server's
+  // playback recovery sent a return presentation; the card was "open" under
+  // the Player, so the ACK effect above (rightly) never fired, the session sat
+  // in `returning`, and the child's card and book were refused until it timed
+  // out. The idle-exit clear never ran again because the view never went back
+  // through `idle`. So: a NEW presentation that lands on an ackable view while
+  // covered asks the screen, once, to clear the cover. Not adoptions (a claim
+  // on the running story, nothing to paint), and not while Player owns the
+  // view (`playing` is not ackable; the completion path reveals the card).
+  const clearedForRef = useRef(null);
+  const onObscuredRef = useRef(onObscuredPresentation);
+  onObscuredRef.current = onObscuredPresentation;
+  useEffect(() => {
+    if (!presentationObscured || !presentation || !ACKABLE_VIEWS.has(view)) return;
+    if (presentation.reason === 'adopt') return;
+    const key = presentation.presentationId ?? `legacy:${presentation.sessionId}`;
+    if (ackedPresentationRef.current === key || clearedForRef.current === key) return;
+    clearedForRef.current = key;
+    readingLog.session('presentation-uncovered', {
+      learnerId: presentation.learnerId, presentationId: presentation.presentationId ?? null, reason: presentation.reason ?? null,
+    });
+    onObscuredRef.current?.(presentation);
+  }, [presentation, presentationObscured, view]);
 
   /** Today's count, the target, and their recent reads. Never throws. */
   const loadSummary = useCallback(async (learnerId) => {

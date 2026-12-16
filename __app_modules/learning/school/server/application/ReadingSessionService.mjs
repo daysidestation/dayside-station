@@ -137,6 +137,18 @@ export const PLAYBACK_STALL_MS = 90_000;
 export const PAUSED_PLAYBACK_TIMEOUT_MS = 10 * 60_000;
 /** An ended event normally follows a near-end progress sample immediately. */
 export const TERMINAL_PROGRESS_GRACE_MS = 20_000;
+/**
+ * How long a RETURN presentation may wait for the screen's ACK before the
+ * session is closed `presentation-unacknowledged` (2026-12-16). While a session
+ * is `returning` the child's card is refused (`not-at-launch-card`) and so is a
+ * book (`launch-card-not-ready`); with no bound that lasted until the idle
+ * timeout. A Shield page reload had left a bare Player over the launch card,
+ * the return was never ACKed, and the child was locked out for two minutes.
+ * Closing with that reason lets their next card tap reclaim the room
+ * (RECLAIMABLE_CLOSE_REASONS). Well above the completion ceremony (~12 s at
+ * most), which legitimately holds the card back.
+ */
+export const RETURN_ACK_TIMEOUT_MS = 45_000;
 /** Enough context for an operator without turning runtime state into a log DB. */
 export const DEFAULT_OBSERVATION_LIMIT = 200;
 
@@ -372,6 +384,24 @@ export class ReadingSessionService {
         idleMs: now - session.lastActivityAt,
         openedAt: session.openedAt,
         consequence: 'idle teardown is exempt here and end: tv-off stays suppressed',
+      });
+    }
+
+    // A return the screen never ACKed — see RETURN_ACK_TIMEOUT_MS. Above the
+    // idle guard for the same reason as stuck detection: a household with the
+    // idle timeout off would otherwise leave the child locked out for good.
+    // Closed, not torn down: the child is likely standing at the TV, so no
+    // `onTimeout` (which may turn the screen off) — only the room is freed.
+    for (const session of [...this.#sessions.values()]) {
+      if (session.state !== RETURNING || session.pendingPresentation?.reason !== 'return') continue;
+      const since = Number.isFinite(session.returnRequestedAt) ? session.returnRequestedAt : session.lastActivityAt;
+      if (now - since <= RETURN_ACK_TIMEOUT_MS) continue;
+      const gone = this.close(session.location, { reason: 'presentation-unacknowledged' });
+      if (!gone) continue;
+      this.#log('warn', 'school.reading.return-unacknowledged', {
+        location: gone.location, learnerId: gone.learnerId, sessionId: gone.sessionId,
+        presentationId: gone.pendingPresentation?.presentationId ?? null,
+        returnReason: gone.pendingPresentation?.returnReason ?? null, waitedMs: now - since,
       });
     }
 
@@ -801,6 +831,7 @@ export class ReadingSessionService {
       pick: null, playing: null, progress: null, onDeck: null,
       presentedAt: null, acknowledgedAt: null,
       pendingPresentation: presentation,
+      returnRequestedAt: this.#clock().getTime(),
       recovery: reason === 'story-finished' ? session.recovery ?? null : { reason, at: this.#clock().toISOString() },
       lastActivityAt: this.#clock().getTime(),
     });
