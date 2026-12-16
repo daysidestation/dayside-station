@@ -1,4 +1,5 @@
 import {test,expect} from './agendaTest.mjs';
+import {currentListId} from './fixture.mjs';
 import {randomUUID} from 'node:crypto';
 import {defaultParticipantSettings} from '../../../../__app_modules/games/party-games/portable/participantSettings.mjs';
 
@@ -22,7 +23,7 @@ test('simultaneous opens share one durable launch and an automatic activity star
  expect(results.every(result=>result && ['ready','resume_available'].includes(result.kind))).toBe(true);
  const retryIndex=results.findIndex(result=>result.kind==='ready');const retried=await request.post('/api/v1/participant-launches/begin',{headers:fixture.headers,data:inputs[retryIndex]});expect(retried.ok()).toBe(true);expect((await retried.json()).output.data.session_id).toBe(ready[0].output.data.session_id);
  let beginCount=0;page.on('request',req=>{if(new URL(req.url()).pathname.endsWith('/participant-launches/begin'))beginCount++;});
- await page.goto(`/tv?list=${encodeURIComponent(`agenda:${fixture.id}/current`)}`);await expect(page.getByText('Automatic activity',{exact:true})).toBeVisible();expect(beginCount).toBe(0);
+ await page.goto(`/tv?list=${encodeURIComponent(currentListId(fixture))}`);await expect(page.getByText('Automatic activity',{exact:true})).toBeVisible();expect(beginCount).toBe(0);
  const inspected=page.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).pathname.endsWith('/participant-launches/inspect'));
  const started=page.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).pathname.endsWith('/participant-launches/begin'));
  await page.getByText('Automatic activity',{exact:true}).click();const inspectedResponse=await inspected;expect(inspectedResponse.ok()).toBe(true);expect((await inspectedResponse.json()).confirmation).toBe('none');

@@ -8,12 +8,15 @@ import { fileURLToPath } from 'node:url';
  * occurrence, content, scope and roster id comes from `portable/OccurrenceId.mjs`
  * and `portable/AgendaContentId.mjs`. On 2026-12-13 three hand-built spellings
  * of one id disagreed and every launch of the evening failed; this keeps a
- * fourth from appearing. Test files are scanned too.
+ * fourth from appearing. The whole repo is scanned, tests, extensions,
+ * shared code and CLIs included; only installed, built and tool folders
+ * (`node_modules`, `dist`, `build`, `coverage`, dot-folders) are skipped.
  */
 const root = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(root, '../../..');
-const SCANNED = ['__app_modules', '__capabilities', '__backend/src', 'frontend/src', 'tools/cli'];
-const SKIPPED_FOLDERS = new Set(['node_modules', '.claude', '.git', 'dist', 'build', 'coverage']);
+const SKIPPED_FOLDERS = new Set(['node_modules', 'dist', 'build', 'coverage']);
+/** `.git`, `.claude` (worktrees), `.github` and the like: not the repo's source. */
+const skipped = (name) => SKIPPED_FOLDERS.has(name) || name.startsWith('.');
 const SOURCE = /\.(mjs|js|jsx)$/;
 
 const PATTERNS = Object.freeze({
@@ -69,7 +72,7 @@ function sourceFiles(folder, relative) {
   if (!existsSync(folder)) return [];
   const files = [];
   for (const name of readdirSync(folder).sort()) {
-    if (SKIPPED_FOLDERS.has(name)) continue;
+    if (skipped(name)) continue;
     const full = path.join(folder, name);
     const rel = `${relative}/${name}`;
     if (statSync(full).isDirectory()) files.push(...sourceFiles(full, rel));
@@ -110,11 +113,17 @@ describe('the id patterns', () => {
 });
 
 describe('no agenda id is built by hand', () => {
-  const files = SCANNED.flatMap((folder) => sourceFiles(path.join(repo, folder), folder));
+  const files = sourceFiles(repo, '').map((file) => file.slice(1));
 
-  it('scans the repo', () => {
+  it('scans the whole repo, tests, extensions, shared code and CLIs included', () => {
     expect(files.length).toBeGreaterThan(1000);
+    const folders = new Set(files.map((file) => file.split('/')[0]));
+    for (const folder of ['__app_modules', '__capabilities', '__backend', 'frontend', 'tests', '_extensions', 'shared', 'tools']) {
+      expect(folders).toContain(folder);
+    }
     expect(files).toContain('__app_modules/household/agenda/server/adapters/AgendaContentAdapter.mjs');
+    expect(files).toContain('tests/live/flow/agenda/fixture.mjs');
+    expect([...folders].filter((folder) => folder.startsWith('.') || SKIPPED_FOLDERS.has(folder))).toEqual([]);
   });
 
   it('finds no hand-built id outside the value objects', () => {

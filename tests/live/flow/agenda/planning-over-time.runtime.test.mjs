@@ -2,7 +2,7 @@
 // columns), against a shadow data tree: see agendaTest.mjs for how to run.
 import {test,expect} from './agendaTest.mjs';
 // Screens (menu titles, notices) use the portable label, "Mon Dec 14".
-import {formatMeetingLabel} from './fixture.mjs';
+import {formatMeetingLabel,currentListId} from './fixture.mjs';
 // The planner's column headings use its own, in the browser's locale, "Mon, Dec 14".
 import {formatMeetingLabel as plannerLabel} from '../../../../__app_modules/household/agenda/browser/admin/tableModel.js';
 
@@ -118,7 +118,7 @@ test('the screen menu lists the current list and starts it',async({page,agendaFi
  expect(response.headers()['cache-control']).toBe('private, no-store');
  expect(menu.title).toContain(formatMeetingLabel(current));
  expect(menu.items.map(item=>item.label)).toEqual(['Opening','Song']);
- const callerName=await fixture.createCallerMenu(`agenda:${fixture.id}/current`);
+ const callerName=await fixture.createCallerMenu(currentListId(fixture));
  await page.goto(`/tv?list=${encodeURIComponent(`menu:${callerName}`)}`);
  await page.getByText('Open week',{exact:true}).click();
  const opening=page.getByText('Opening',{exact:true});
@@ -172,6 +172,6 @@ test('a skipped date shows its notice on screens',async({page,agendaFixture:fixt
  const {menu}=await fixture.readMenu('current');
  expect(menu.notice).toBe(notice);
  expect(menu.items.map(item=>item.label)).toEqual(['Opening']);
- await page.goto(`/tv?list=${encodeURIComponent(`agenda:${fixture.id}/current`)}`);
+ await page.goto(`/tv?list=${encodeURIComponent(currentListId(fixture))}`);
  await expect(page.getByText(notice,{exact:true})).toBeVisible();
 });

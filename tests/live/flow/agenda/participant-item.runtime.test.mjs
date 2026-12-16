@@ -1,4 +1,5 @@
 import {test,expect} from './agendaTest.mjs';
+import {currentListId} from './fixture.mjs';
 import {assertCharadesSchedule} from './charadesSchedule.mjs';
 import {writeFile} from 'node:fs/promises';
 import {defaultParticipantSettings} from '../../../../__app_modules/games/party-games/portable/participantSettings.mjs';
@@ -26,7 +27,7 @@ test('launches a participant-bound Charades session and returns to the current m
   for(const version of ['', '01']) {const legacy=await readMenu(version);const disabled=legacy.items.find(row=>row.uid===item.uid);expect(disabled.disabled).toBe(true);expect(disabled.open).toBeUndefined();expect(disabled.participantLaunches).toBeUndefined();expect(legacy.notice).toMatch(/update/i);}
 
   let admissions=0;page.on('request',req=>{if(req.method()==='POST' && /participant-launches\/begin$/.test(new URL(req.url()).pathname)) admissions++;});
-  const callerName=await fixture.createCallerMenu(`agenda:${fixture.id}/current`);
+  const callerName=await fixture.createCallerMenu(currentListId(fixture));
   await page.goto(`/tv?list=${encodeURIComponent(`menu:${callerName}`)}`);await page.getByText('Open week',{exact:true}).click();await expect(page.getByText('Acceptance Charades',{exact:true})).toBeVisible();await page.screenshot({path:testInfo.outputPath('tv-dated-menu.png')});
   await page.getByText('Acceptance Charades',{exact:true}).click();await expect(page.getByText('Review activity')).toBeVisible();expect(admissions).toBe(0);
   const preview=page.getByRole('list',{name:'Participants and clue modes'});

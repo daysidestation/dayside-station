@@ -4,7 +4,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {ListManagementService} from '../../../../__capabilities/content-catalog/server/application/services/ListManagementService.mjs';
 import {normalizeListConfig,serializeListConfig} from '../../../../__capabilities/content-catalog/server/domain/utils/listConfigCodec.mjs';
-import {createAgendaFixture} from '../../../live/flow/agenda/fixture.mjs';
+import {createAgendaFixture,currentListId} from '../../../live/flow/agenda/fixture.mjs';
 const response=(url,body,status=200)=>({ok:()=>status<400,url:()=>url,status:()=>status,text:async()=>JSON.stringify(body),json:async()=>body,headers:()=>({etag:'"one"'})});
 it('cleans other owned records when initialization and an individual plan cleanup fail',async()=>{
  const dir=mkdtempSync(path.join(tmpdir(),'agenda-fixture-'));vi.stubEnv('BASE_URL','http://managed');vi.stubEnv('AGENDA_TEST_TOKEN','fixture-token');vi.stubEnv('AGENDA_TEST_HOUSEHOLD','home');
@@ -91,12 +91,12 @@ async function callerFixture(run,{update='success',readback='success',collision=
 it('records complete caller-menu states before editing and deletes the unchanged owned menu',async()=>{
  await callerFixture(async context=>{
   const {fixture,manifest,actions,records}=context;
-  await fixture.createCallerMenu(`agenda:${fixture.id}/current`);
+  await fixture.createCallerMenu(currentListId(fixture));
   const saved=manifest().callerMenu;
   expect(saved.preUpdateState).toEqual({type:'menus',name:context.menuName,title:context.menuName,metadata:{},sections:[{items:[],index:0}],household:'home'});
   expect(context.manifestAtPut.callerMenu.preUpdateState).toEqual(saved.preUpdateState);
   expect(context.manifestAtPut.callerMenu.updateAttempted).toBe(true);
-  expect(saved.postUpdateState.sections[0].items).toEqual([{title:'Open week',list:{contentId:`agenda:${fixture.id}/current`},label:'Open week',input:`agenda:${fixture.id}/current`,action:'List',sectionIndex:0,itemIndex:0}]);
+  expect(saved.postUpdateState.sections[0].items).toEqual([{title:'Open week',list:{contentId:currentListId(fixture)},label:'Open week',input:currentListId(fixture),action:'List',sectionIndex:0,itemIndex:0}]);
   await fixture.cleanup();
   const menuPath=`/api/v1/admin/content/lists/menus/${context.menuName}`;
   expect(actions.filter(([method])=>method==='delete')).toEqual([['delete',menuPath]]);
@@ -106,7 +106,7 @@ it('records complete caller-menu states before editing and deletes the unchanged
 });
 it('refuses an existing caller menu without creating, editing or deleting it',async()=>{
  await callerFixture(async({fixture,actions})=>{
-  await expect(fixture.createCallerMenu(`agenda:${fixture.id}/current`)).rejects.toThrow();
+  await expect(fixture.createCallerMenu(currentListId(fixture))).rejects.toThrow();
   expect(actions.filter(([method])=>method!=='get')).toEqual([['post','/api/v1/admin/content/agendas']]);
   expect(fixture.manifest.callerMenu).toBeNull();
  },{collision:true});
@@ -123,7 +123,7 @@ it.each([
 ])('refuses caller-menu deletion after changed %s',async(_label,change)=>{
  await callerFixture(async context=>{
   const {fixture,service,actions}=context;
-  await fixture.createCallerMenu(`agenda:${fixture.id}/current`);
+  await fixture.createCallerMenu(currentListId(fixture));
   const document=normalizeListConfig(context.records.get(context.menuName),context.menuName);
   change(document);
   context.records.set(context.menuName,JSON.parse(JSON.stringify(serializeListConfig(document))));
@@ -135,21 +135,21 @@ it.each([
 });
 it('cleans the proven initial caller menu after a rejected update leaves it unchanged',async()=>{
  await callerFixture(async({fixture,actions,records,manifest})=>{
-  await expect(fixture.createCallerMenu(`agenda:${fixture.id}/current`)).rejects.toThrow();
+  await expect(fixture.createCallerMenu(currentListId(fixture))).rejects.toThrow();
   expect(manifest().callerMenu.preUpdateState.sections[0].items).toEqual([]);
   await fixture.cleanup();expect(actions.filter(([method])=>method==='delete')).toHaveLength(1);expect(records.size).toBe(0);
  },{update:'rejected'});
 });
 it.each(['ambiguous','malformed'])('refuses altered caller-menu cleanup after an %s update response',async update=>{
  await callerFixture(async({fixture,actions,records})=>{
-  await expect(fixture.createCallerMenu(`agenda:${fixture.id}/current`)).rejects.toThrow();
+  await expect(fixture.createCallerMenu(currentListId(fixture))).rejects.toThrow();
   await expect(fixture.cleanup()).rejects.toThrow('Fixture cleanup failed');
   expect(actions.filter(([method])=>method==='delete')).toEqual([]);expect(records.size).toBe(1);
  },{update});
 });
 it('refuses cleanup when successful update readback failed, even if the item is later removed',async()=>{
  await callerFixture(async context=>{
-  await expect(context.fixture.createCallerMenu(`agenda:${context.fixture.id}/current`)).rejects.toThrow('readback unavailable');
+  await expect(context.fixture.createCallerMenu(currentListId(context.fixture))).rejects.toThrow('readback unavailable');
   context.allowReadback();context.records.set(context.menuName,{items:[]});
   await expect(context.fixture.cleanup()).rejects.toThrow('Fixture cleanup failed');
   expect(context.actions.filter(([method])=>method==='delete')).toEqual([]);

@@ -23,13 +23,3 @@ it('rejects ambiguous anonymous ID boundaries without changing stored IDs', asyn
  await expect(resolve('week:one','seat')).rejects.toThrow(/ambiguous/i);
  await expect(resolve('week','one:seat')).rejects.toThrow(/ambiguous/i);
 });
-it('matches Gaming command actor ID boundaries', async () => {
- const { validateCommandEnvelope } = await import('../../../../../__capabilities/gaming/portable/kernel/index.mjs');
- const envelope = actor_id => ({command_id:'command',actor_id,expected_revision:0,logical_time:0,command:{type:'play'}});
- const all={resolve:async ({person})=>({person,display:{name:'x',avatar:null}})};
- for (const id of ['x'.repeat(128), 'x'.repeat(129), 'x/y']) {
-  const plan={plan_id:'week',household_id:'h',participants:[{id:'entry',person:{kind:'user',id},display:{name:'x',avatar:null}}]};
-  const accepted=await resolveParticipants({plan,directory:all}).then(()=>true,()=>false);
-  expect(accepted).toBe(validateCommandEnvelope(envelope(id)).valid);
- }
-});

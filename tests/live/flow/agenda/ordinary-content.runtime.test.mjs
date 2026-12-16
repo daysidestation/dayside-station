@@ -1,4 +1,5 @@
 import {test,expect} from './agendaTest.mjs';
+import {currentListId} from './fixture.mjs';
 
 test.use({actionTimeout:10000});
 test('ordinary content keeps its own actions and queue children in the current and next meeting lists',async({page,request,agendaFixture:fixture})=>{
@@ -21,7 +22,7 @@ test('ordinary content keeps its own actions and queue children in the current a
  // The next meeting's list is written too; opened by id it is a preview.
  const preview=await menu(`/api/v1/list/agenda/${fixture.id}/plans/occ-${dates[1]}`);expect(preview.preview).toBe(true);for(const label of ['Ordinary display','Ordinary queue']){const row=preview.items.find(item=>item.label===label);expect(row.disabled).toBe(true);expect(row.display).toBeUndefined();expect(row.queue).toBeUndefined();expect(row.participantLaunches).toBeUndefined();}
  let inspections=0;page.on('request',req=>{if(new URL(req.url()).pathname.endsWith('/participant-launches/inspect'))inspections++;});
- await page.goto(`/tv?list=${encodeURIComponent(`agenda:${fixture.id}/current`)}`);await expect(page.getByText('Ordinary display',{exact:true})).toBeVisible();
+ await page.goto(`/tv?list=${encodeURIComponent(currentListId(fixture))}`);await expect(page.getByText('Ordinary display',{exact:true})).toBeVisible();
  // A planner edit rewrites the current list while the screen shows the old one.
  await fixture.commands([{type:'set-note',date:meetingDate,note:'Revised'}]);
  await page.getByText('Ordinary display',{exact:true}).click();await expect(page.locator('.displayer img')).toBeVisible();expect(inspections).toBe(0);

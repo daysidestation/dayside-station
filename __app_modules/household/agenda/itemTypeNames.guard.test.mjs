@@ -8,7 +8,9 @@ import { fileURLToPath } from 'node:url';
  * the integration layer). The names are discovered, not listed: every
  * registered item type (a participant consumer's `id`, and the app ids its
  * targets claim). They may not appear in the agenda's domain, application or
- * api code, nor in the launch capability's application code.
+ * api code, nor in the launch capability's application code. The agenda's
+ * own tests there use invented names too (`item-type-a`), as their fixtures
+ * are read as examples of the code they test.
  */
 const root = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(root, '../../..');
@@ -54,10 +56,11 @@ describe('item type names above the adapters', () => {
     expect(names.length).toBeGreaterThan(0);
   });
 
-  function hitsIn() {
+  function hitsIn({ tests = false } = {}) {
     const hits = [];
     for (const folder of GUARDED) {
-      for (const full of files(path.join(repo, folder), (name) => /\.(mjs|js|jsx)$/.test(name) && !isTest(name))) {
+      const keep = (name) => /\.(mjs|js|jsx)$/.test(name) && isTest(name) === tests;
+      for (const full of files(path.join(repo, folder), keep)) {
         const text = readFileSync(full, 'utf8');
         for (const name of names) {
           if (new RegExp(`(^|[^a-z0-9-])${name}($|[^a-z0-9-])`, 'i').test(text)) {
@@ -72,6 +75,10 @@ describe('item type names above the adapters', () => {
   it('none is named in agenda domain, application or api code, nor in the launch capability', () => {
     const allowed = new Set(LEGACY.map((entry) => entry.path));
     expect(hitsIn().filter((hit) => !allowed.has(hit.slice(0, hit.indexOf(':'))))).toEqual([]);
+  });
+
+  it('none is named in the agenda tests there either', () => {
+    expect(hitsIn({ tests: true }).filter((hit) => hit.startsWith('__app_modules/household/agenda/'))).toEqual([]);
   });
 
   it(`every allowed legacy file still names one, so the list only shrinks (${LEGACY.length} allowed)`, () => {

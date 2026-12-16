@@ -3,10 +3,14 @@ import {writeFile} from 'node:fs/promises';
 import {assertShadowDataRoot} from '../../../_lib/agendaShadowDataRoot.mjs';
 import {addDays,localDate,WEEKDAYS} from '../../../../__app_modules/household/agenda/portable/occurrences.mjs';
 import {formatMeetingLabel} from '../../../../__app_modules/household/agenda/portable/labels.mjs';
+import {AgendaContentId} from '../../../../__app_modules/household/agenda/portable/AgendaContentId.mjs';
 import {createFixtureCleanup} from './cleanup.mjs';
 
 export const AGENDAS='/api/v1/admin/content/agendas';
 export {formatMeetingLabel};
+
+/** The content id of a fixture series' current list, as the agenda spells it. */
+export const currentListId=fixture=>AgendaContentId.forCurrent(fixture.id).toString();
 
 /** Days from today to the fixture series' meeting day, so its current meeting is a known date. */
 const MEETING_IN_DAYS=3;
@@ -90,7 +94,7 @@ export async function createAgendaFixture({page,request,createCleanupContext,fet
 
  /** A household menu whose one item opens `contentId`, deleted at cleanup. */
  async function createCallerMenu(contentId) {
-  if (contentId!==`agenda:${id}/current`) throw Error('Caller menu must reference its own current series');
+  if (contentId!==currentListId({id})) throw Error('Caller menu must reference its own current series');
   const name=`agenda-caller-${randomUUID()}`,path=`/api/v1/admin/content/lists/menus/${name}`;
   const before=await request.get(path,{headers});
   if (before.status()!==404) throw Error(`Caller menu ${name} already exists`);

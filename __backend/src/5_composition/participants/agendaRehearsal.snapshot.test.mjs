@@ -1,6 +1,8 @@
 /**
  * The legacy files' retirement (Phase 10, PR 2), rehearsed on a read-only
- * snapshot of the live data tree.
+ * snapshot of the live data tree. It composes the agenda with Party Games'
+ * item types, so it lives with the composition (moved from the agenda tree,
+ * 2026-12-16).
  *
  *   AGENDA_REHEARSAL_SNAPSHOT=<dir holding household/...> AGENDA_REHEARSAL_SERIES=<series id> \
  *   [AGENDA_REHEARSAL_TODAY=YYYY-MM-DD] [AGENDA_REHEARSAL_REPORT=<file.json>] [AGENDA_REHEARSAL_CAPTURE_ONLY=1] \
@@ -33,10 +35,10 @@ import { ListMenuProjector } from '../../../../__capabilities/content-catalog/se
 import { ParticipantConsumerRegistry } from '../../../../__capabilities/content-catalog/server/participant-launch.mjs';
 import { PeopleDirectory } from '../../../../__capabilities/household-identity/server/public.mjs';
 import { YamlNamedGuestStore } from '../../../../__capabilities/household-identity/server/adapters/index.mjs';
-import { PARAMETER_SCHEMA_VERSION, settingsOf as partyGamesSettingsOf } from '../../../games/party-games/portable/parameters.mjs';
-import { createCapabilityItemTypes } from '../../../games/party-games/server/participants.mjs';
-import { createAgendaRuntime } from './composition.mjs';
-import { AgendaContentId } from './domain/ids.mjs';
+import { PARAMETER_SCHEMA_VERSION, settingsOf as partyGamesSettingsOf } from '../../../../__app_modules/games/party-games/portable/parameters.mjs';
+import { createCapabilityItemTypes } from '../../../../__app_modules/games/party-games/server/participants.mjs';
+import { createAgendaRuntime } from '../../../../__app_modules/household/agenda/server/composition.mjs';
+import { AgendaContentId } from '../../../../__app_modules/household/agenda/server/domain/ids.mjs';
 
 const SNAPSHOT = process.env.AGENDA_REHEARSAL_SNAPSHOT;
 const SERIES = process.env.AGENDA_REHEARSAL_SERIES;
