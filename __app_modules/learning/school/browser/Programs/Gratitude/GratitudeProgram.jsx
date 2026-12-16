@@ -12,6 +12,10 @@ import { gratitudeLog } from './gratitudeLog.js';
 import { useOwnExit } from '../../useOwnExit.js';
 import './GratitudeProgram.scss';
 const IDLE_THRESHOLDS=[45_000,120_000,300_000];
+// The finish screen leaves by itself. A child who walks away after "Thank you!"
+// must not leave it up until the 5-minute idle exit, and must not have to press
+// Done. Long enough for the spoken "Thank you! I'll remember: …" to finish.
+export const COMPLETED_AUTO_CLOSE_MS=15_000;
 // Phases in which the answer box is open and a draft may be saved.
 // `steered`/`warned` come from the preschool ladder; if a learner leaves preschool mode they read as a retry.
 const ANSWER_PHASES=new Set(['draft','not-started','retry','follow-up','steered','warned']);
@@ -72,6 +76,8 @@ export default function GratitudeProgram({learnerId,learnerName=null,gratitudeGr
   const retry=async()=>{if(sending.current)return;sending.current=true;setBusy(true);try{const result=await api.retry(view.studyDay,{attemptId:view.attemptId});if(apply(result)&&result.data.phase!=='pending')lastBody.current=null;if(result.ok&&result.data.phase==='completed'&&view.studyDay!==today)await open();}finally{sending.current=false;if(live.current)setBusy(false);}};
   const saveDraft=async body=>{if(sending.current||!ANSWER_PHASES.has(phaseRef.current))return;await api.draft(view.studyDay,body);};
   const close=()=>{gratitudeLog.closed({phase:view?.phase??null});onExit?.();};
+  const closeRef=useRef(close);closeRef.current=close;
+  useEffect(()=>{if(view?.phase!=='completed')return;const timer=setTimeout(()=>closeRef.current(),COMPLETED_AUTO_CLOSE_MS);return()=>clearTimeout(timer);},[view?.phase]);
   // Preschool screens ignore the keyboard: only the big buttons do anything.
   useProgramKeys({arrowleft:close,...(view?.phase==='completed'?{enter:onExit}:{})},{enabled:view?.mode!=='preschool'});
   // "Back to School" on the no-grant and completed screens is this program's own exit (preschool claims its own).
