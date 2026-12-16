@@ -314,7 +314,10 @@ export class LibraryService {
     let panelled = {};
     if (lists) {
       const { count } = await this.#probe(shelf);
-      const panels = shelfPanels({ title: shelf.title, allCount: count, ...lists, only: shelf.panels ?? null });
+      const panels = shelfPanels({
+        title: shelf.title, allCount: count, ...lists,
+        only: shelf.panels ?? null, titles: shelf.panelTitles ?? null, levels: shelf.levels ?? null,
+      });
       const panel = pickPanel(panels, query.panel);
       panelled = { panels, panel };
       if (panel !== 'all') {
@@ -351,7 +354,10 @@ export class LibraryService {
         }
       }));
       const answered = shelf.from.map((id, i) => ({ id, items: sourceLists[i] })).filter(({ id }) => !unavailable.includes(id));
-      const items = holdsOnlyLeaves(answered.map(({ items: list }) => list))
+      // Songbooks only: their sources become albums. Another shelf of single items (Books: each
+      // source a library of books) lists the items; as albums it showed one entry named by its id.
+      const songbooks = shelf.from.every((id) => /^singalong:[^/:]+$/.test(id));
+      const items = songbooks && holdsOnlyLeaves(answered.map(({ items: list }) => list))
         ? answered.filter(({ items: list }) => list.length).map(({ id, items: list }) => sourceAlbum(id, list))
         : sortShelfItems(sourceLists.flat());
       return { ok: unavailable.length === 0, value: { items, unavailable: shelf.from.filter((id) => unavailable.includes(id)) } };

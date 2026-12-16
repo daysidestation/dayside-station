@@ -28,6 +28,11 @@ groups:
         kind: film                    # what it holds (optional; see "Kinds")
         art: library/shelves/movies.png   # under the media image folder (optional)
         from: ["plex:6"]              # content ids, one or more
+      - key: kids-music
+        title: Children's Music
+        levels: [series, album, song] # what each level down holds (optional; see "Levels")
+        panels: { collections: Curations, genres: off, decades: off }   # tab names, tabs off (optional)
+        from: ["plex:10"]
 hidden: ["plex:14"]                   # libraries kept off the page, Other included
 ```
 
@@ -48,6 +53,29 @@ key or no title, a `kind` that is not a media kind, `art` that is absolute or
 climbs out with `..`, and a leftover top-level `lists:` block (no longer read; name
 those ids in a shelf's `from`). A shelf source that `hidden` also lists is
 dropped from the shelf.
+
+### Levels and tabs
+
+A source's own level names are a default, not a fact: Plex calls Children's
+Music's entries *artists*, but they are series, brands and channels (Alfred's,
+Joy School, Family Jewels). A shelf names what its levels hold, and its tabs:
+
+- `levels`: one entry per level down, from the shelf's own rows. A word
+  (`series`, `album`, `song`), its plural made by `pluralWord` (a word ending in
+  s stays, ch/sh/x/z take -es, a consonant + y takes -ies, else +s), or
+  `{one, many}` for a plural that rule gets wrong. The shelf answer carries them
+  as `shelf.levels: [{one, many}]`. The phone carries them down as you open the
+  shelf (each row is given the words for the level under it), so an album page
+  says "83 songs" and not its kind's "tracks". Left out, each kind keeps its own
+  words.
+- `panels`: a map renames a tab or turns it off (`off` or `false`):
+  `{all: Programs, collections: Types, genres: off}`. A list (`[all]`) offers only
+  those tabs, under their own names.
+- The `all` tab is named by `panels.all`, else by the first level's plural
+  ("32 Series"), else by the shelf's title.
+
+A problem (an unknown tab, a level with no word) is named in
+`library.config.problems`.
 
 ### Art
 
@@ -136,8 +164,8 @@ left out when empty:
 
 | `key` | `title` | `count` | Items |
 |---|---|---|---|
-| `collections` | Collections | how many | each section's own collections (household-curated), in `from` order and Plex's order, with their art |
-| `all` | the shelf's title ("Movies") | the sections' total (null when a section could not say) | the shelf's items, answered as below |
+| `collections` | Collections, or the shelf's `panels.collections` | how many | each section's own collections (household-curated), in `from` order and Plex's order, with their art |
+| `all` | `panels.all`, else the first level's plural ("Series"), else the shelf's title ("Movies") | the sections' total (null when a section could not say) | the shelf's items, answered as below |
 | `genres` | Genres | how many | one container per genre: `plex:library/sections/<n>/all?genre=<tag>` lists that section's items in it |
 | `decades` | Decades | how many | one container per decade, newest first: `plex:library/sections/<n>/all?decade=1990&sort=year` lists them by year |
 

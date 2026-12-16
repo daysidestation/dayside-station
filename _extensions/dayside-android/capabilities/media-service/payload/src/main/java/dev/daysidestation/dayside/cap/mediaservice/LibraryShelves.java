@@ -62,6 +62,13 @@ final class LibraryShelves {
         return out.length() < 2 ? null : out;
     }
 
+    /** The level words after the first (what a shelf's rows hold below them); an empty array when none. */
+    static JSONArray tail(JSONArray words) {
+        JSONArray out = new JSONArray();
+        for (int i = 1; words != null && i < words.length(); i++) out.put(words.opt(i));
+        return out;
+    }
+
     /** The shelf route's query: "page=2&take=50" on a whole page, else "skip=..&take=.." (home reads both). */
     static String pageQuery(int take, int skip) {
         take = Math.max(1, take);

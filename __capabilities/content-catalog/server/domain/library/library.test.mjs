@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   canonicalLibraryId, sourceAddress, recentAddress, panelAddresses, combinePanelEntries, shelfPanels, pickPanel, readLibraryConfig, withShelfKinds, librariesFromRoot,
   otherShelves, pickCovers, sortShelfItems, holdsOnlyLeaves, sourceAlbum, shelfPage, shelfItemKind, playOnDemandWithShelfKinds, mediaLibraryKinds,
+  readPanels, readLevels, pluralWord,
 } from './library.mjs';
 import { libraryKindsMap } from '../media/mediaKinds.mjs';
 
@@ -217,5 +218,56 @@ describe('shelf panels', () => {
       { sourceTitle: 'Films', items: [{ id: 'a', title: '1990s' }] },
       { sourceTitle: 'Serials', items: [{ id: 'b', title: '2000s' }, { id: 'c', title: '1990s' }] },
     ], 'desc').map((i) => [i.id, i.title])).toEqual([['b', '2000s'], ['a', '1990s (Films)'], ['c', '1990s (Serials)']]);
+  });
+});
+
+describe('a shelf names its own levels and tabs (owner, 2026-12-16)', () => {
+  it('panels as a map: renamed tabs, tabs set off left out, the rest keep their names', () => {
+    const problems = [];
+    expect(readPanels({ collections: 'Curations', genres: 'off', decades: false }, problems)).toEqual({
+      panels: ['collections', 'all'], panelTitles: { collections: 'Curations' },
+    });
+    expect(readPanels({ moods: 'x', all: '' }, problems).panels).toBeNull();
+    expect(problems).toEqual([
+      'shelf: panels "moods" not one of collections, all, genres, decades',
+      'shelf: panels.all must be a title or off',
+    ]);
+  });
+  it('levels: a word each, plurals made, {one, many} for the odd ones', () => {
+    expect(readLevels(['series', 'album', { one: 'story', many: 'tales' }, 'song'])).toEqual([
+      { one: 'series', many: 'series' }, { one: 'album', many: 'albums' }, { one: 'story', many: 'tales' }, { one: 'song', many: 'songs' },
+    ]);
+    expect(pluralWord('story')).toBe('stories');
+    expect(pluralWord('day')).toBe('days');
+    expect(pluralWord('speech')).toBe('speeches');
+    expect(pluralWord('series')).toBe('series');
+    const problems = [];
+    expect(readLevels('series', problems)).toBeNull();
+    expect(readLevels([''], problems)).toBeNull();
+    expect(problems).toHaveLength(2);
+  });
+  it('the all tab says what the first level holds: "32 Series", not "32 Children\'s Music"', () => {
+    const levels = [{ one: 'series', many: 'series' }];
+    const tabs = shelfPanels({
+      title: "Children's Music", allCount: 32, collections: [{}, {}], genres: [{}], decades: [{}],
+      only: ['collections', 'all'], titles: { collections: 'Curations' }, levels,
+    });
+    expect(tabs).toEqual([
+      { key: 'all', title: 'Series', count: 32 },
+      { key: 'collections', title: 'Curations', count: 2 },
+    ]);
+    // The shelf's own name for the tab wins over the level's word; with neither, the shelf's title.
+    expect(shelfPanels({ title: 'Ambient', allCount: 20, titles: { all: 'Moods' }, levels })[0].title).toBe('Moods');
+    expect(shelfPanels({ title: 'Ambient', allCount: 20 })[0].title).toBe('Ambient');
+  });
+  it('the config keeps a shelf\'s levels and tab names', () => {
+    const read = readLibraryConfig({ groups: [{ title: 'Listen', shelves: [
+      { key: 'kids', title: 'Kids', panels: { collections: 'Curations', decades: 'off' }, levels: ['series', 'album', 'song'], from: ['plex:10'] },
+    ] }] });
+    expect(read.problems).toEqual([]);
+    expect(read.groups[0].shelves[0]).toMatchObject({
+      panels: ['collections', 'all', 'genres'], panelTitles: { collections: 'Curations' },
+      levels: [{ one: 'series', many: 'series' }, { one: 'album', many: 'albums' }, { one: 'song', many: 'songs' }],
+    });
   });
 });

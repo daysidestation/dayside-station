@@ -217,6 +217,18 @@ describe('LibraryService.shelf', () => {
     ]);
   });
 
+  it('a shelf of book libraries lists the books, not each library as an album named by its id', async () => {
+    const shelves = { groups: [{ title: 'Read', shelves: [
+      { key: 'books', title: 'Books', kind: 'book', from: ['stories:lib:s1', 'stories:lib:s2'] },
+    ] }] };
+    const book = (id, title) => ({ ...leaf(id, title), itemType: 'leaf' });
+    const books = { 'lib:s1': [book('stories:b2', 'Walden')], 'lib:s2': [book('stories:b1', 'Middlemarch')] };
+    const listBrowse = { browse: vi.fn(async ({ localId }) => found(books[localId])) };
+    const { svc } = service({ listBrowse, config: media(shelves) });
+    const answer = await svc.shelf('books');
+    expect(answer.items.map((i) => i.title)).toEqual(['Middlemarch', 'Walden']);
+  });
+
   it('a songbook that fails is named in unavailable; the other books are still albums', async () => {
     const listBrowse = { browse: vi.fn(async ({ localId }) => {
       if (localId === 'carols') throw new Error('gone');

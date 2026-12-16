@@ -36,7 +36,9 @@ export function createLibraryRouter(config) {
     if (!found) return res.status(404).json({ error: `No shelf "${key}"` });
     const { shelf, page } = found;
     const itemKind = (item) => libraryService.itemKind(item, shelf);
-    const shelfFacts = { key: shelf.key, title: shelf.title, word: shelf.word, kind: shelf.kind, from: shelf.from };
+    // `levels`: the word for each level down from the shelf (L1 its own rows), for the client to
+    // carry as it opens deeper ("32 series", "12 albums", "83 songs").
+    const shelfFacts = { key: shelf.key, title: shelf.title, word: shelf.word, kind: shelf.kind, from: shelf.from, ...(shelf.levels ? { levels: shelf.levels } : {}) };
     // A Plex-section shelf's panels (collections, all, genres, decades) and the one answered.
     const panelFacts = found.panels ? { panels: found.panels, panel: found.panel } : {};
 

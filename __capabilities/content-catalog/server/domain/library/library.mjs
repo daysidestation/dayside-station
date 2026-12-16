@@ -141,12 +141,15 @@ export const LEADING_COLLECTIONS_MIN = 5;
  * count null when no source could say).
  * @param {{title: string, allCount: number|null, collections: Object[], genres: Object[], decades: Object[]}} facts
  */
-export function shelfPanels({ title, allCount, collections = [], genres = [], decades = [], only = null }) {
+export function shelfPanels({ title, allCount, collections = [], genres = [], decades = [], only = null, titles = null, levels = null }) {
   const counts = { collections: collections.length, all: Number.isInteger(allCount) ? allCount : null, genres: genres.length, decades: decades.length };
+  // `all` lists the shelf's first level: named by the shelf (panels.all), else that level's word
+  // ("32 Series"), else the shelf's title. The others keep Plex's names unless the shelf renames them.
+  const allTitle = titles?.all ?? (levels?.[0]?.many ? capital(levels[0].many) : title);
   const panels = SHELF_PANELS
     .filter(({ key }) => !only || only.includes(key))
     .filter(({ key }) => key === 'all' || counts[key] > 0)
-    .map(({ key, title: own }) => ({ key, title: own ?? title, count: counts[key] }));
+    .map(({ key, title: own }) => ({ key, title: key === 'all' ? allTitle : (titles?.[key] ?? own), count: counts[key] }));
   if (counts.collections >= LEADING_COLLECTIONS_MIN) return panels;
   const all = panels.find((panel) => panel.key === 'all');
   return [all, ...panels.filter((panel) => panel !== all)];
@@ -225,18 +228,13 @@ export function readLibraryConfig(raw) {
         problems.push(`${where}: "${id}" is hidden and left off the shelf`);
         return false;
       });
-      // `panels`: which of a Plex shelf's tabs it offers (Scripture: all only); left out, every tab.
-      let panels = null;
-      if (shelf.panels != null) {
-        const known = SHELF_PANELS.map((panel) => panel.key);
-        const asked = Array.isArray(shelf.panels) ? shelf.panels.map((p) => text(p)).filter(Boolean) : [];
-        const bad = asked.filter((p) => !known.includes(p));
-        if (bad.length) problems.push(`${where}: panels ${bad.map((p) => `"${p}"`).join(', ')} not one of ${known.join(', ')}`);
-        const good = asked.filter((p) => known.includes(p));
-        if (good.length) panels = good;
-      }
+      const { panels, panelTitles } = readPanels(shelf.panels, problems, where);
+      const levels = readLevels(shelf.levels, problems, where);
       seen.add(key);
-      shelves.push({ key, title: shelfTitle, word: text(shelf.word), kind, art: artPath(shelf.art), from, ...(panels ? { panels } : {}) });
+      shelves.push({
+        key, title: shelfTitle, word: text(shelf.word), kind, art: artPath(shelf.art), from,
+        ...(panels ? { panels } : {}), ...(panelTitles ? { panelTitles } : {}), ...(levels ? { levels } : {}),
+      });
     }
     groups.push({ title, shelves });
   }
@@ -245,6 +243,74 @@ export function readLibraryConfig(raw) {
   }
   return { groups, hidden, problems };
 }
+
+/**
+ * A shelf's `panels`: which of a Plex shelf's tabs it offers, and what each is called.
+ * - a list (`[all]`): only those tabs, under their own names (Scripture: all only);
+ * - a map (`{all: Series, collections: Curations, genres: off}`): every tab but those set
+ *   `off` (or false), each named as given; a tab left out keeps its own name.
+ * Left out: every tab, under its own name.
+ * @returns {{panels: string[]|null, panelTitles: Object<string,string>|null}}
+ */
+export function readPanels(raw, problems = [], where = 'shelf') {
+  if (raw == null) return { panels: null, panelTitles: null };
+  const known = SHELF_PANELS.map((panel) => panel.key);
+  const unknown = (keys) => {
+    const bad = keys.filter((p) => !known.includes(p));
+    if (bad.length) problems.push(`${where}: panels ${bad.map((p) => `"${p}"`).join(', ')} not one of ${known.join(', ')}`);
+  };
+  if (Array.isArray(raw)) {
+    const asked = raw.map((p) => text(p)).filter(Boolean);
+    unknown(asked);
+    const good = asked.filter((p) => known.includes(p));
+    return { panels: good.length ? good : null, panelTitles: null };
+  }
+  if (typeof raw !== 'object') {
+    problems.push(`${where}: panels must be a list of tabs or a map of tab → title (or off)`);
+    return { panels: null, panelTitles: null };
+  }
+  unknown(Object.keys(raw));
+  const titles = {};
+  const off = new Set();
+  for (const [panel, value] of Object.entries(raw)) {
+    if (!known.includes(panel)) continue;
+    if (value === false || (typeof value === 'string' && value.trim().toLowerCase() === 'off')) off.add(panel);
+    else if (text(value)) titles[panel] = text(value);
+    else problems.push(`${where}: panels.${panel} must be a title or off`);
+  }
+  const panels = off.size ? known.filter((p) => !off.has(p)) : null;
+  return { panels, panelTitles: Object.keys(titles).length ? titles : null };
+}
+
+/** The plural of a level word: "series" stays, "speech" → "speeches", "story" → "stories", else + s. */
+export function pluralWord(word) {
+  const w = String(word ?? '');
+  if (/s$/i.test(w)) return w;
+  if (/(x|z|ch|sh)$/i.test(w)) return `${w}es`;
+  if (/[^aeiou]y$/i.test(w)) return `${w.slice(0, -1)}ies`;
+  return `${w}s`;
+}
+
+/**
+ * A shelf's `levels`: the word for what each level down holds, from the shelf's own rows
+ * (L1) to the leaves. Each is a word ("series", "album", "song"), its plural made by
+ * pluralWord, or `{one, many}` for a plural that rule gets wrong. Null when not set.
+ * @returns {Array<{one: string, many: string}>|null}
+ */
+export function readLevels(raw, problems = [], where = 'shelf') {
+  if (raw == null) return null;
+  if (!Array.isArray(raw)) { problems.push(`${where}: levels must be a list of words`); return null; }
+  const out = [];
+  for (const [i, level] of raw.entries()) {
+    const one = typeof level === 'string' ? text(level) : text(level?.one);
+    if (!one) { problems.push(`${where}: levels[${i}] needs a word`); return out.length ? out : null; }
+    const many = (typeof level === 'object' && text(level?.many)) || pluralWord(one);
+    out.push({ one, many });
+  }
+  return out.length ? out : null;
+}
+
+const capital = (word) => (word ? word.charAt(0).toUpperCase() + word.slice(1) : word);
 
 /** Every shelf, in page order. */
 export function shelvesOf(library) {

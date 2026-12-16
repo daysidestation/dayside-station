@@ -20,6 +20,13 @@
 #   from   content ids: plex:<section>, abs:lib:<id>, komga:lib:<id>, immich:,
 #          <immich instance>:, singalong:<set>, readalong:<set>; or the household's
 #          own lists: plex:playlists, program:, watchlist:, menu:
+#   panels a Plex shelf's tabs (Collections, All, Genres, Decades): a map renames a
+#          tab or turns it off ({collections: Curations, decades: off}); a list ([all])
+#          offers only those
+#   levels what each level down holds, from the shelf's own rows: [series, album, song]
+#          shows "32 series", "12 albums", "83 songs". A word (its plural made) or
+#          {one, many}. The source's own level names (a Plex "artist") are only the
+#          default: name what the entries are. The All tab takes the first level's plural.
 # A library no shelf names is shown under "Other", so nothing goes missing.
 
 groups:
@@ -39,7 +46,7 @@ groups:
   - title: Listen
     shelves:
       # Beth's piano records sit with the household's music.
-      - { key: music, title: Music, word: Albums, kind: music, art: library/shelves/music.png, from: ["plex:5"] }
+      - { key: music, title: Music, word: Albums, kind: music, art: library/shelves/music.png, levels: [artist, album, track], panels: { decades: off }, from: ["plex:5"] }
       # One shelf, two servers: the read-aloud books from both.
       - { key: audiobooks, title: Audiobooks, word: Stories, kind: book, from: ["abs:lib:march-audiobooks", "plex:6"] }
       - { key: songs, title: Hymns & Songs, word: Sing, kind: songs, from: ["singalong:hymn", "singalong:primary"] }

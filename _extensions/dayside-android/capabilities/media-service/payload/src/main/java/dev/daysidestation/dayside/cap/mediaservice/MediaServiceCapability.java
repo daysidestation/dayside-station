@@ -1288,6 +1288,15 @@ public final class MediaServiceCapability implements Capability {
         String shelf = id.kind == MediaId.Kind.CONTAINER ? LibraryShelves.keyOf(id.contentId) : null;
         JSONArray panels = shelf == null ? null : shelfPanels.get(shelf);
         if (panels != null) reply.put("panels", panels);
+        // The shelf's words for its levels (household library config): the `all` tab's rows are its first level;
+        // a collection's, genre's or decade's rows are groups, and the items in each are the first level.
+        JSONArray levels = shelf == null ? null : shelfLevels.get(shelf);
+        if (levels != null) {
+            String tab = LibraryShelves.panelOf(id.contentId);
+            if (tab == null) tab = shelfAnswered.getOrDefault(shelf, "all");
+            boolean own = "all".equals(tab) || tab.isEmpty();
+            reply.put("levelWords", own ? levels : new JSONArray()).put("rowWords", own ? LibraryShelves.tail(levels) : levels);
+        }
         return new Outcome(200, reply);
     }
 
@@ -1391,11 +1400,19 @@ public final class MediaServiceCapability implements Capability {
         JSONArray panels = LibraryShelves.panels(answer, shelf);
         if (panels != null) shelfPanels.put(shelf, panels);
         else shelfPanels.remove(shelf);
+        JSONObject facts = answer == null ? null : answer.optJSONObject("shelf");
+        JSONArray levels = facts == null ? null : facts.optJSONArray("levels");
+        if (levels != null && levels.length() > 0) shelfLevels.put(shelf, levels);
+        else shelfLevels.remove(shelf);
+        if (answer != null && LibraryShelves.panelOf(contentId) == null) shelfAnswered.put(shelf, answer.optString("panel", "all"));
         return answer;
     }
 
     /** Each shelf's panels as home last listed them, by shelf key: a browse of the shelf or any of its panels carries them. */
     private final java.util.Map<String, JSONArray> shelfPanels = new java.util.concurrent.ConcurrentHashMap<>();
+    /** A shelf's level words ({@code shelf.levels}), and the tab home answered for the shelf itself. */
+    private final java.util.Map<String, JSONArray> shelfLevels = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.Map<String, String> shelfAnswered = new java.util.concurrent.ConcurrentHashMap<>();
 
     /** A long part (20 min or more) makes a collection a book: "parts", resumed, finished. */
     static final long BOOK_PART_MS = 20 * 60_000L;

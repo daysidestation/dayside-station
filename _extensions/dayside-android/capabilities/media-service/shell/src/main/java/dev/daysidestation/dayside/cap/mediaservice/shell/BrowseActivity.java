@@ -139,6 +139,8 @@ public final class BrowseActivity extends Activity {
     /** The shelf of the player search plays on (null until shown). */
     private DeviceShelf shelf;
     private final List<JSONObject> rows = new ArrayList<>();
+    /** What this page's rows are called, and what their rows are (LevelWords: a shelf's levels, carried down). */
+    private JSONArray ownWords, rowWords;
     private final List<View> rowViews = new ArrayList<>();
     /** Search: each group's rows, for paging a page opened from one through the rest of its group. */
     private final java.util.Map<String, List<JSONObject>> searchGroups = new java.util.HashMap<>();
@@ -308,6 +310,8 @@ public final class BrowseActivity extends Activity {
             parent = ShelfPanels.opening(parent, shown != null ? shown : prefs().getString(ShelfPanels.rememberKey(shelfRoot), null));
         }
         kind = MediaKind.normal(nz(in.getStringExtra("kind")));
+        ownWords = LevelWords.of(this, parent);
+        rowWords = LevelWords.tail(ownWords);
         title = nz(in.getStringExtra("title"));
         subtitle = nz(in.getStringExtra("subtitle"));
         art = nz(in.getStringExtra("art"));
@@ -1888,6 +1892,14 @@ public final class BrowseActivity extends Activity {
             UiTelemetry.event("Browse", "browse.library", new JSONObject(java.util.Map.of(
                     "source", "legacy", "groups", 0, "shelves", legacy == null ? 0 : legacy.length())));
         }
+        if (answer != null && answer.optBoolean("ok", false) && answer.has("levelWords")) {
+            // A shelf page: home's words for its levels (owner, 2026-12-16), kept for when it opens again.
+            JSONArray own = answer.optJSONArray("levelWords");
+            ownWords = own == null || own.length() == 0 ? null : own;
+            JSONArray under = answer.optJSONArray("rowWords");
+            rowWords = under == null || under.length() == 0 ? null : under;
+            if (ownWords != null) LevelWords.put(this, parent, ownWords);
+        }
         if (answer != null && answer.optBoolean("ok", false) && shelfRoot != null) {
             JSONArray tabs = answer.optJSONArray("panels");
             drawPanels(tabs);
@@ -2054,6 +2066,7 @@ public final class BrowseActivity extends Activity {
             }
             showArmed();
         }
+        LevelWords.note(this, rows, rowWords);
         applyShape();
         sameLine = sharedLine();
         if (!keyed.show(rows) && !append) return;   // the same answer: nothing is redrawn
@@ -4673,7 +4686,9 @@ public final class BrowseActivity extends Activity {
 
     private void showCount(int n, long totalSec) {
         if (countLine == null) return;
-        String line = DetailLook.countLine(countKind(), n, totalSec);
+        String named = LevelWords.count(ownWords, n);
+        String line = named == null ? DetailLook.countLine(countKind(), n, totalSec)
+                : totalSec > 0 ? named + " · " + RowLine.spokenLength(totalSec) : named;
         countLine.setText(line.isEmpty() ? "\u00A0" : line);
     }
 
