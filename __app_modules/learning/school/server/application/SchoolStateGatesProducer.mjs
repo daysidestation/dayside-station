@@ -126,6 +126,7 @@ export class SchoolStateGatesProducer {
         if (error?.code !== 'ASSERTION_NOT_FOUND') throw error;
       }
       this.#last.set(assertionId, state);
+      await this.#observeWork({ learnerId, day, period, state, now });
       return;
     }
     const value = COMPLETE_STATES.has(state);
@@ -148,6 +149,57 @@ export class SchoolStateGatesProducer {
       evidenceRef: `school-completion:${state ?? 'unknown'}`,
     });
     this.#last.set(assertionId, signature);
+    await this.#observeWork({ learnerId, day, period, state, now });
+  }
+
+  /**
+   * `school.work.complete`: true only when the day's work was actually done
+   * (not a no-work day). Independent of `school.day.complete`: a failure here
+   * (e.g. a household policy that does not carry the claim type yet) is logged
+   * and swallowed so it can never disturb the day claim.
+   */
+  async #observeWork({ learnerId, day, period, state, now }) {
+    const assertionId = `school:work-complete:${learnerId}:${day}`;
+    try {
+      if (state === 'indeterminate') {
+        if (this.#last.get(assertionId) === state) return;
+        try {
+          await this.#retract({
+            assertionId,
+            sourceRevision: this.#nextRevision(assertionId, now),
+            retractedAt: now,
+            evidenceRef: 'school-completion:indeterminate',
+          });
+        } catch (error) {
+          if (error?.code !== 'ASSERTION_NOT_FOUND') throw error;
+        }
+        this.#last.set(assertionId, state);
+        return;
+      }
+      const value = state === 'complete';
+      const signature = `${state}:${value}`;
+      if (this.#last.get(assertionId) === signature) return;
+      await this.#publish({
+        assertionId,
+        claimTypeId: 'school.work.complete',
+        subject: { kind: 'learner', id: learnerId },
+        period: {
+          kind: 'interval', id: `school-day:${day}`,
+          startsAt: period.startAtMs, endsAt: period.endAtMs,
+        },
+        value,
+        sourceRevision: this.#nextRevision(assertionId, now),
+        observedAt: now,
+        validFrom: now,
+        validUntil: period.endAtMs,
+        evidenceRef: `school-completion:${state ?? 'unknown'}`,
+      });
+      this.#last.set(assertionId, signature);
+    } catch (error) {
+      this.#logger.warn?.('school.state_gates.work_complete_failed', {
+        learnerId, error: error?.message ?? String(error),
+      });
+    }
   }
 
   #armRefresh() {
