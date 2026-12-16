@@ -9,7 +9,13 @@ afterEach(cleanup);
 describe('Party Games host presenter registry', () => {
   it('registers every mounted Party Games experience by experience identity', () => {
     expect(Object.keys(PARTY_GAMES_HOST_REGISTRY).sort()).toEqual(['activity-party', 'charades', 'dice', 'jeopardy', 'selector']);
-    expect(Object.values(PARTY_GAMES_HOST_REGISTRY).every((presenter) => typeof presenter === 'function')).toBe(true);
+    expect(Object.values(PARTY_GAMES_HOST_REGISTRY).every((entry) => typeof entry.Presenter === 'function')).toBe(true);
+  });
+
+  it('says per experience how its commands are sent and whether the host may restart it', () => {
+    const declared = (key) => Object.keys(PARTY_GAMES_HOST_REGISTRY).filter((id) => PARTY_GAMES_HOST_REGISTRY[id][key]).sort();
+    expect(declared('restartable')).toEqual(['jeopardy']);
+    expect(declared('sendCommand')).toEqual(['jeopardy']);
   });
 });
 

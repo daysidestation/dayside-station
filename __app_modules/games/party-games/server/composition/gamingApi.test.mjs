@@ -24,6 +24,28 @@ describe('gaming API composition', () => {
     expect(module.clueHistory).toBeInstanceOf(YamlCharadesClueHistory);
     expect(module.gamingApplication.clueHistory).toBe(module.clueHistory);
   });
+
+  // The restart wire: the installed rule modules say which sessions restart. Dropping it
+  // would refuse every restart, so it is pinned here through the real composition.
+  it('restarts a session whose rule module is restartable, and refuses one whose is not', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'gaming-api-restart-'));
+    roots.push(root);
+    const module = createGamingApiModule({
+      definitionStore: {}, manifestStore: {},
+      snapshotsDir: path.join(root, 'snapshots'), journalsDir: path.join(root, 'journals'),
+      effectsDir: path.join(root, 'effects'), drawingCheckpointsDir: path.join(root, 'drawings'),
+      historyDir: path.join(root, 'history'), restartsDir: path.join(root, 'restarts'),
+    });
+    const source = (rulesetId) => ({ header: { session_id: `game:${rulesetId}`, ruleset: { id: rulesetId }, artifacts: { rules_definition: { id: `${rulesetId}:pack` } }, seats: [{ id: 'red' }], participants: [] }, state: {} });
+    const application = (rulesetId) => ({
+      resumeSession: async (id) => (id === 'game:fresh' ? { header: { session_id: 'game:fresh' } } : source(rulesetId)),
+      createSession: async () => ({ header: { session_id: 'game:fresh' } }),
+    });
+    await expect(module.gamingSessionRestarts.restart('game:jeopardy', application('jeopardy'), {})).resolves.toMatchObject({ header: { session_id: 'game:fresh' } });
+    for (const rulesetId of ['dice', 'activity-party', 'unknown-rules']) {
+      await expect(module.gamingSessionRestarts.restart(`game:${rulesetId}`, application(rulesetId), {})).rejects.toMatchObject({ code: 'invalid_session_setup' });
+    }
+  });
 });
 
 it('replays durable Jeopardy setup/presence events after JSONL and YAML serialization', async () => {

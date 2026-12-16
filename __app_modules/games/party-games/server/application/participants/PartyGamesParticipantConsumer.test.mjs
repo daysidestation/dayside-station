@@ -10,7 +10,8 @@ const roster = [
 ];
 const definition = {experience:{id:'charades',version:1},rule_module:{id:'activity-party',version:1},competition:false,rounds:1,clues_per_turn:1,presentation:{image_participants:[]},challenges:[{id:'t',prompt:'word'},{id:'r',category:'early-reader',prompt:'run'},{id:'i',decoder:{image:'x'},prompt:'image'}]};
 const loaded = {definition,hash:'a'.repeat(64),artifacts:{rules_definition:{id:target.definitionId,hash:'b'.repeat(64)},content_pack:{id:target.definitionId,hash:'c'.repeat(64)}}};
-const manifest = {id:'charades',version:1,hash:'d'.repeat(64),surfaces:[{id:'party-games',authority_modes:['remote']}]};
+// The live manifest's capabilities: the participant launch reads its setup fields from them.
+const manifest = {id:'charades',version:1,hash:'d'.repeat(64),surfaces:[{id:'party-games',authority_modes:['remote']}],capabilities:{per_participant_presentation:{setup_field:'charades_presentation',schema:'charades-presentation/v1',modes:['text','reader','image']},clue_history:{setup_field:'charades_history_ids'},history_policy:{legacy_setup_field:'charades_history_policy'}}};
 // The launch payload's parameters, keyed by each participant's key.
 const settings = {itemType:'party-games',schemaVersion:1,item:{autostart:false},perParticipant:{b:{clue_mode:'reader'},c:{clue_mode:'image'}}};
 async function fixture(participants=roster, override={}) {
@@ -251,4 +252,24 @@ it('resumes only an engaged game: two clues by two performers, unfinished, same 
   expect(isEngagedGame(game('suspended', 11), people)).toBe(true);
   expect(isEngagedGame(game('complete', 18), people)).toBe(false);         // finished
   expect(isEngagedGame(game('active', 5, undefined, ['dad', 'mom', 'kid', 'grandpa']), people)).toBe(false); // different people
+});
+
+// A manifest without capabilities (no key, null) or with malformed ones reads as having none.
+// The row settings panel (describe) never reads the manifest; such a game is never offered a
+// participant launch (the descriptor reads the same capabilities), and a prepare that reaches
+// the consumer anyway is a coded refusal, never a crash, warned of once.
+describe.each([
+ ['absent',(m)=>{delete m.capabilities;return m;},'absent'],
+ ['null',(m)=>({...m,capabilities:null}),'absent'],
+ ['malformed',(m)=>({...m,capabilities:{per_participant_presentation:{setup_field:'picks'}}}),'malformed'],
+])('a manifest whose capabilities are %s',(_label,alter,reason)=>{
+ it('describes the row as usual, and refuses a participant prepare with a coded error',async()=>{
+  const warnings=[];
+  const current=alter(structuredClone(manifest));
+  const {consumer,context,definitions}=await fixture(roster,{manifestStore:{get:()=>structuredClone(current)},logger:{warn:(event,data)=>warnings.push({event,data})}});
+  expect(consumer.describe(target)).toMatchObject({participantRequirement:'optional'});
+  for (let i=0;i<2;i++) await expect(consumer.prepareSetup({target,settings,participantContext:context,viewer:{role:'host'}})).rejects.toMatchObject({code:'invalid_session_setup'});
+  expect(definitions.pin).not.toHaveBeenCalled();
+  expect(warnings).toEqual([{event:'party-games.capability.missing',data:expect.objectContaining({experienceId:'charades',version:1,reason})}]);
+ });
 });

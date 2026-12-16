@@ -570,7 +570,7 @@ same files the gaming manifest store loads). Every rewrite archives the
 file to `agendas/_archive/<step-id>/<same path>` and verifies the copy first, and keeps the file's comments
 (`removeYamlPaths` cuts only the removed lines; `addYamlKey` appends one top-level pair and refuses a file that holds
 another value for it; a null value counts as absent, and a comment on its line is kept). The agenda names no item type: the item type answers through `ctx.itemTypes`
-(`legacyExperienceCapabilities`), supplied by the composition root.
+(`declaredExperienceCapabilities`), supplied by the composition root.
 
 ## Log events
 

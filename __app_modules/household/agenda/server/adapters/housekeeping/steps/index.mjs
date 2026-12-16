@@ -14,6 +14,7 @@ import removeLegacyBackups from './2026-12-31-remove-legacy-backups.mjs';
 import removeLegacyPurged from './2026-12-31-remove-legacy-purged.mjs';
 import removeLegacySeriesFiles from './2026-12-31-remove-legacy-series-files.mjs';
 import removeLegacySeriesFolder from './2026-12-31-remove-legacy-series-folder.mjs';
+import declareGameCapabilities from './2026-12-16-declare-game-capabilities.mjs';
 
 export const housekeepingSteps = Object.freeze([
   capabilitiesIntoGameManifests,
@@ -26,4 +27,6 @@ export const housekeepingSteps = Object.freeze([
   removeLegacyPurged,
   removeLegacySeriesFiles,
   removeLegacySeriesFolder,
+  // Phase 11, PR B: every game manifest declares its capabilities (after the step above that wrote them).
+  declareGameCapabilities,
 ]);

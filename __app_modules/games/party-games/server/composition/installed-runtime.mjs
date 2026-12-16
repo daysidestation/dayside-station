@@ -27,6 +27,8 @@ export function createPartyGamesCatalogRuntime({ contentPath, rootLogger,assertI
   });
   const gamingManifestStore = new YamlGamingExperienceManifestStore({
     manifestsDir: configService.getHouseholdPath('gaming/manifests'),
+    // One malformed manifest is left out and logged; the other games still list.
+    logger: rootLogger.child({ module: 'gaming-manifests' }),
   });
   const householdId = configService.getDefaultHouseholdId();
   const peopleDirectory = new PeopleDirectory({

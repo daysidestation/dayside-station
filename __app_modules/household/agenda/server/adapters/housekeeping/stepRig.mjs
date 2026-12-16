@@ -29,9 +29,15 @@ export async function stepRig(step, { itemTypes = null } = {}) {
     write(rel, text) { ensureDir(path.dirname(path.join(home, rel))); writeFile(path.join(home, rel), text); },
     read: (rel) => readTextFromPath(path.join(home, rel)),
     exists: (rel) => fileExists(path.join(home, rel)) || dirExists(path.join(home, rel)),
-    /** Runs the step on a fresh runner (no ledger skip), as a re-run after a crash would. */
-    async run() {
+    /**
+     * Runs the step on a fresh runner (no ledger skip), as a re-run after a crash would.
+     * `completed` lists steps the ledger records done first, for a step that waits on one.
+     */
+    async run({ completed = [] } = {}) {
       deleteFile(path.join(root, '_housekeeping.yml'));
+      if (completed.length) {
+        writeFile(path.join(root, '_housekeeping.yml'), `schema: agenda-housekeeping/v1\nsteps:\n${completed.map((id) => `  ${id}:\n    outcome: done\n`).join('')}`);
+      }
       const runner = new YamlAgendaHousekeeping({ pathForHousehold: () => home, steps: [step], logger, itemTypes });
       const { ran } = await runner.runPending({ householdId: RIG_HOUSEHOLD });
       return ran[0];

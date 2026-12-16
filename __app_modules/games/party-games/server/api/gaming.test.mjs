@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { GamingSessionRestarts } from "../application/runtime/GamingSessionRestarts.mjs";
 import { createGamingRouter as buildGamingRouter } from "./gaming.mjs";
 
-const createGamingRouter = options => buildGamingRouter({ gamingSessionRestarts: new GamingSessionRestarts(), ...options });
+// The quiz ruleset declares restart (`restartable` on its rule module); the service asks that, not the name.
+const createGamingRouter = options => buildGamingRouter({ gamingSessionRestarts: new GamingSessionRestarts({ restartable: (rulesetId) => rulesetId === 'jeopardy' }), ...options });
 
 async function invoke(router, method, routePath, req = {}) {
   const layer = router.stack.find((candidate) => candidate.route?.path === routePath && candidate.route.methods[method]);

@@ -8,7 +8,7 @@ import {ContentSequenceService} from '../../../../__capabilities/content-catalog
 import {createPeopleRouter} from '../../../../__capabilities/household-identity/server/public.mjs';
 import {createAgendaRuntime,createContentPlayability} from '../../../../__app_modules/household/agenda/server/composition.mjs';
 import {createAdminAgendasRouter} from '../../../../__app_modules/household/agenda/server/agenda.mjs';
-import {createPartyGamesParticipantConsumer,createPartyGamesTargetResolver,createLegacyCapabilityItemTypes} from '../../../../__app_modules/games/party-games/server/participants.mjs';
+import {createPartyGamesParticipantConsumer,createPartyGamesTargetResolver,createCapabilityItemTypes} from '../../../../__app_modules/games/party-games/server/participants.mjs';
 import {createContentTargetResolver,createParticipantTargetResolver} from './targetResolver.mjs';
 import {NodeApplicationScheduler} from '../../1_adapters/scheduling/NodeApplicationScheduler.mjs';
 
@@ -75,8 +75,8 @@ export function installParticipantRuntime({
   configService, peopleDirectory, listCodec:EmbeddedListCodec, listProjector, consumerRegistry:registry,
   gaming:{resolveTarget,resolveItemImage:artwork},
   logger, clock, sequenceSource, scheduler, programJobs, playability, dataRoot, launches:launches.repository,
-  // Housekeeping writes capabilities into Party Games' manifests; only Party Games knows their shape.
-  housekeepingItemTypes:createLegacyCapabilityItemTypes(),
+  // Housekeeping declares capabilities in Party Games' manifests; only Party Games knows their shape.
+  housekeepingItemTypes:createCapabilityItemTypes(),
  });
  contentRegistry.register(agenda.contentAdapter);
  // The launch context (Phase 9): its launches live in the runtime repository placed above.
