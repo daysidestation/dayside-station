@@ -1,3 +1,4 @@
+import { createEventBus } from '#composition/bootstrap.mjs';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { WebSocket } from 'ws';
@@ -100,7 +101,6 @@ it('classifies the scoped upgrade, subscriptions and projection deliveries', asy
 });
 
 it('cannot reuse a legacy singleton when scoped access is requested', async () => {
-  const { createEventBus } = await import('#composition/bootstrap.mjs');
   const server = createServer();
   const bus = await createEventBus({ httpServer:server, logger:{} });
   try {

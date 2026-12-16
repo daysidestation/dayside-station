@@ -25,7 +25,7 @@ function fixture(id = 'one') {
   const broadcast = vi.fn();
   const create = () => createHouseholdMqttInputs({ householdId:id, configService, registry, catalog:new ActionCatalog(),
     connect, memberFor:() => ({active:true, householdId:id, personId:'sam'}), logger:{}, broadcast });
-  return {create, clients, integration, registry, broadcast, connect};
+  return {create, clients, integration, registry, broadcast, connect, configService};
 }
 
 it('refuses missing household authority before connection, including broker ACL and foreign identity', async () => {
@@ -84,4 +84,27 @@ it('rechecks authority before reconnect and cancels pending retries during shutd
     inputs.close();
     vi.useRealTimers();
   }
+});
+
+it('uses the configured sensor resource, never the household or equipment supplied by a packet', async () => {
+  const f = fixture('two');
+  f.configService.getHouseholdAppConfig = () => ({ equipment:[
+    { id:'server-bike', type:'bike', sensor:{ type:'vibration', mqtt_topic:'sensor' } },
+  ] });
+  const inputs = await f.create();
+  try {
+    inputs.start();
+    await vi.waitFor(() => expect(f.clients).toHaveLength(1));
+    const [client] = f.clients;
+    client.emit('connect');
+    await vi.waitFor(() => expect(client.subscribe).toHaveBeenCalled());
+    const bytes = Buffer.from('{"vibration":true,"householdId":"one","equipmentId":"attacker-bike"}');
+    client.emit('message','households/two/sensor',bytes,{retain:true});
+    client.emit('message','households/two/sensor',bytes,{retain:false});
+    await vi.waitFor(() => expect(f.broadcast).toHaveBeenCalledTimes(1));
+    expect(f.broadcast).toHaveBeenCalledWith(expect.objectContaining({
+      topic:'vibration', action:'fitness.sensor.read', projectionId:'fitness.live.sensor',
+      resource:{householdId:'two',type:'fitness.equipment',id:'server-bike'},
+    }));
+  } finally { inputs.close(); }
 });

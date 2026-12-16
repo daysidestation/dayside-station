@@ -35,3 +35,13 @@ If access must be withdrawn, use the latest revision from a fresh preview. Rollb
 ```sh
 node tools/cli/identity-access.cli.mjs rollback --household example --surface admin --revision "$LATEST_REVISION"
 ```
+
+## Rehearse a mixed installation
+
+Enabling scoped sessions on even one household changes the shared listener. Map every browser host explicitly before switching. In this mode a private proxy address no longer supplies roles or a screen identity. A legacy household can still sign in with its own cookie. Verify that an unmapped host receives 404 and that a session from another household cannot identify the caller.
+
+The scoped WebSocket endpoint requires an exact HTTPS Origin matching a mapped host, a current scoped session, active adult membership and permission to read the caller's own session. Existing connections lose delivery on revocation. Subscriptions express interest only. The server checks each delivery against the current resource grant. Legacy raw broadcasts, replay, wildcard subscriptions and client commands are unavailable on the scoped listener. Check all clients that rely on these before rollout.
+
+For MQTT, use the household integration's broker URL, namespace `households/<household-id>` and `auth_ref`. Keep the broker username, password and enrolled service credential in household auth storage. Confirm the broker restricts that user to the household namespace before setting `broker_acl_enforced`. Verify both connect and subscribe grants. The server discards retained and duplicate messages. Use synthetic messages to confirm that the same local topic in two households cannot cross the namespace boundary.
+
+The currently supported broker deliveries are vibration, rider selection and party buzzers. Confirm the receiver has the matching read grant. Repeat after removing the grant, revoking the session and rotating the service credential. Expect no further protected delivery. The legacy ambience controller remains unavailable in scoped mode. Keep promotion blocked for any required unsupported operation.
