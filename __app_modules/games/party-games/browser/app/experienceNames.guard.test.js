@@ -14,16 +14,17 @@ import { fileURLToPath } from 'node:url';
  */
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '../../../../..');
+// The whole shell folder, stylesheets included. The manifest (experienceRegistry.js)
+// is where the names are declared, and an `experiences/` folder is an experience's own.
+const SHELL_FOLDER = '__app_modules/games/party-games/browser/app';
+const NOT_SCANNED = new Set([`${SHELL_FOLDER}/experienceRegistry.js`]);
 const GUARDED = [
-  '__app_modules/games/party-games/browser/app/PartyGamesApp.jsx',
-  '__app_modules/games/party-games/browser/app/flowReducer.js',
-  '__app_modules/games/party-games/browser/app/itemParams.js',
-  '__app_modules/games/party-games/browser/app/sessionClient.js',
+  SHELL_FOLDER,
   'frontend/src/modules/AppContainer/AppContainer.jsx',
   'frontend/src/composition/participants',
 ];
-// The shell's own files that also host an experience while it plays.
-const SHELL = [...GUARDED, '__app_modules/games/party-games/browser/app/PartyGamesExperience.jsx'];
+// The shell's own files, which also host an experience while it plays.
+const SHELL = GUARDED;
 // Clients that ask the server: their routes come from the owners' route tables.
 const ROUTE_CLIENTS = [
   '__app_modules/games/party-games/browser/app/sessionClient.js',
@@ -59,9 +60,14 @@ function discoveredNames() {
 
 function files(target) {
   const full = path.join(repo, target);
+  if (NOT_SCANNED.has(target)) return [];
   if (!statSync(full).isDirectory()) return [full];
-  return readdirSync(full).flatMap((name) => (/\.test\.|\.css$/.test(name) ? [] : files(path.join(target, name))));
+  return readdirSync(full).flatMap((name) => (/\.test\.|\.css$/.test(name) || name === 'experiences' ? [] : files(path.join(target, name))));
 }
+
+/** The words of a text: camelCase and PascalCase split, lower-cased, split on anything else. */
+const words = (text) => text.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z])([A-Z][a-z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+const containsWords = (haystack, needle) => haystack.some((_, index) => needle.every((word, offset) => haystack[index + offset] === word));
 
 describe('experience names and launch output stay out of the shell and hosts', () => {
   const names = discoveredNames();
@@ -73,14 +79,25 @@ describe('experience names and launch output stay out of the shell and hosts', (
     expect(screenRouteNames('go(`/screens/${id}/route-y`); go("/screen/tv/route-z")')).toEqual(['route-y', 'route-z']);
     expect(screenRouteNames(String.raw`/^\/screens?\/[^/]+\/${OWN_ROUTE}(?:\/|$)/`)).toEqual([]);
   });
+  it('scans the whole shell folder, stylesheets included, but not the manifest', () => {
+    const scanned = files(SHELL_FOLDER).map((file) => path.relative(repo, file));
+    expect(scanned).toContain(`${SHELL_FOLDER}/PartyGamesApp.scss`);
+    expect(scanned).toContain(`${SHELL_FOLDER}/PartyGamesExperience.jsx`);
+    expect(scanned).not.toContain(`${SHELL_FOLDER}/experienceRegistry.js`);
+  });
+  it('finds a name by its words, inside an identifier or a selector', () => {
+    expect(containsWords(words('createAppXOrder() .app-x__stage'), words('app-x'))).toBe(true);
+    expect(containsWords(words('// the App X frame'), words('app-x'))).toBe(true);
+    expect(containsWords(words('const mapXs = 1;'), words('app-x'))).toBe(false);
+  });
   it('no guarded file names an experience, a screen route, or reads output.data', () => {
-    // A name as a whole word: `-`, `_` and `/` separate words, so a schema id or a
-    // setup field built on a name (`name-presentation/v1`, `name_presentation`) is caught.
-    const word = (name) => new RegExp(`(?<![A-Za-z0-9])${name}(?![A-Za-z0-9])`, 'i');
+    // A name by its words: `-`, `_`, `/`, `.` and a case change separate words, so a schema
+    // id, a setup field, an identifier or a CSS class built on a name is caught.
     const hits = [];
     for (const file of GUARDED.flatMap(files)) {
       const text = readFileSync(file, 'utf8');
-      for (const name of names) if (word(name).test(text)) hits.push(`${path.relative(repo, file)}: ${name}`);
+      const textWords = words(text);
+      for (const name of names) if (containsWords(textWords, words(name))) hits.push(`${path.relative(repo, file)}: ${name}`);
       for (const route of screenRouteNames(text)) hits.push(`${path.relative(repo, file)}: screen route ${route}`);
       if (/output\??\.data/.test(text)) hits.push(`${path.relative(repo, file)}: output.data`);
     }

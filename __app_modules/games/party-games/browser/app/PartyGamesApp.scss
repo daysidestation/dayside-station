@@ -160,13 +160,6 @@
   &__bind-list, &__bind-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.75rem; }
 }
 
-.jeopardy {
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
 .party-games-effect {
   position: fixed;
   right: 7.5rem;
@@ -203,8 +196,8 @@
   .party-games-effect { right: 1rem; }
 }
 
-// Clip the stage entrance translation at the Jeopardy frame boundary.
+// Clip the stage entrance translation at the board layout's frame boundary.
 .party-games-container:has(> .party-games--board) { overflow: hidden; }
 
-.party-games--board { animation-name: jp-stage-fade; }
-@keyframes jp-stage-fade { from { opacity: 0; } to { opacity: 1; } }
+.party-games--board { animation-name: party-games-board-fade; }
+@keyframes party-games-board-fade { from { opacity: 0; } to { opacity: 1; } }

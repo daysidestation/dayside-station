@@ -1,6 +1,6 @@
 // Shell root: outer flow (loading → set-picker → team-setup → buzzer-bind →
 // playing → results). Mounts the selected game from the registry
-// during 'playing'. Game-agnostic — knows nothing about clues or boards.
+// during 'playing'. Game-agnostic — knows nothing of any game's own content or rules.
 import {contentReturnUrl} from '../../../../../__capabilities/screen-host/browser/return-navigation.mjs';
 import {participantSessionAttachment} from '../participants/participantSessionAttachment.js';
 import React, { useReducer, useEffect, useLayoutEffect, useState, useCallback, useMemo, useRef } from 'react';
