@@ -28,3 +28,15 @@ it('sets one agenda setting through setYamlKey: comments kept, the old file arch
   expect(logs.find((line) => line.event === 'agenda.settings.set').data).toEqual({ key: 'materializer', value: 'legacy', actor: 'parent-1' });
   expect(await housekeeping.setSetting({ householdId: 'h', key: 'materializer', value: 'legacy' })).toMatchObject({ changed: false });
 });
+
+it('archives a series file and its date folder, verified, before a planner switch; deletes nothing', async () => {
+  writeFile(path.join(home, 'agendas', 'series-a.yml'), 'schema: agenda-series/v3\n');
+  ensureDir(path.join(home, 'agendas', 'series-a'));
+  writeFile(path.join(home, 'agendas', 'series-a', '20300106.yml'), 'status: skipped\n');
+  const result = await housekeeping.archiveSeriesFiles({ householdId: 'h', seriesId: 'series-a' });
+  const archived = path.join(home, 'agendas', '_archive', 'planner-20300103123456');
+  expect(result).toEqual({ archivedTo: '_archive/planner-20300103123456', archived: ['series-a.yml', 'series-a'] });
+  expect(readTextFromPath(path.join(archived, 'series-a.yml'))).toBe('schema: agenda-series/v3\n');
+  expect(readTextFromPath(path.join(archived, 'series-a', '20300106.yml'))).toBe('status: skipped\n');
+  expect(fileExists(path.join(home, 'agendas', 'series-a', '20300106.yml'))).toBe(true);
+});

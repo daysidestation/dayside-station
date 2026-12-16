@@ -98,7 +98,7 @@ export class ApplyCommands {
   }
 
   /** `execute` for a caller already inside the series' serialisation (Undo, ChangeRecurrence, PromoteOneOff). */
-  async applyWithin({ householdId, seriesId, opId, commands = [] }) {
+  async applyWithin({ householdId, seriesId, opId, commands = [], removeDefaults = false }) {
     if (typeof opId !== 'string' || !OP_ID.test(opId)) throw refuse('invalid_op_id', 'Invalid op id', 'opId', opId);
     const records = await this.journal.find(opId);
     if (records.length) return this.#finish({ householdId, seriesId, opId, records });
@@ -123,7 +123,7 @@ export class ApplyCommands {
       const entries = applied.filter((entry) => entry.aggregate === aggregate);
       let resultingVersion;
       try {
-        resultingVersion = await this.#save({ householdId, target });
+        resultingVersion = await this.#save({ householdId, target, removeDefaults });
       } catch (error) {
         // Refused before anything was written: the op ends failed. After a save, resume finishes it.
         if (error.code === 'stale_version' && !savedAny) {
@@ -325,8 +325,9 @@ export class ApplyCommands {
     }
   }
 
-  async #save({ householdId, target }) {
+  /** `removeDefaults`: a date put back to its default is removed (a carried meeting day and its undo). */
+  async #save({ householdId, target, removeDefaults = false }) {
     if (target.kind === SERIES) return this.series.save({ householdId, series: target.aggregate, expectedVersion: target.version });
-    return this.occurrences.save({ householdId, occurrence: target.aggregate, expectedVersion: target.version });
+    return this.occurrences.save({ householdId, occurrence: target.aggregate, expectedVersion: target.version, ...(removeDefaults ? { removeDefault: true } : {}) });
   }
 }

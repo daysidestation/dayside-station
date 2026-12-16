@@ -44,3 +44,13 @@ it('held_reads is closed only when the file says exactly closed, read as the fil
   write('held_reads: [\n');
   expect(settings.heldReads('h')).toBe('legacy');
 });
+
+it('planner is series only when the file says exactly series (Phase 10), read as the file is now', () => {
+  expect(settings.planner('h')).toBe('program');
+  write('materializer: series\nheld_reads: closed\n');
+  expect(settings.planner('h')).toBe('program');
+  write('materializer: series\nheld_reads: closed\nplanner: Series\n');
+  expect(settings.planner('h')).toBe('program');
+  write('materializer: series\nheld_reads: closed\nplanner: series\n');
+  expect(settings.planner('h')).toBe('series');
+});

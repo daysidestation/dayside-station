@@ -13,11 +13,12 @@
  * the one exception: it skips such a file and names it there, so one broken
  * date cannot stop the others closing. A missing file is `Occurrence.planned`
  * at version 0 (M4); an open occurrence still at its default is not written
- * (O12). Saves are atomic; held files are never removed.
+ * (O12); a stored one saved back to its default is removed only when the
+ * save asks (`removeDefault`; read as planned at version 0 again). Saves are atomic; held files are never removed.
  */
 import path from 'node:path';
 import yaml from 'js-yaml';
-import { readDirectory, readTextFromPath, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
+import { deleteFileStrict, readDirectory, readTextFromPath, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
 import { Occurrence } from '../../domain/entities/Occurrence.mjs';
 import { OccurrenceId, isSeriesId } from '../../domain/ids.mjs';
 
@@ -92,7 +93,7 @@ export class YamlOccurrenceRepository {
     return this.readStored(this.location(householdId, occurrenceId), occurrenceId) ?? Occurrence.planned(occurrenceId);
   }
 
-  async save({ householdId, occurrence, expectedVersion }) {
+  async save({ householdId, occurrence, expectedVersion, removeDefault = false }) {
     const id = occurrence.id;
     const where = this.location(householdId, id);
     return this.locked(where.file, async () => {
@@ -103,6 +104,13 @@ export class YamlOccurrenceRepository {
       }
       if (!stored && occurrence.isDefault()) return current;
       this.assertWritable({ householdId, seriesId: id.seriesId });
+      // With `removeDefault` (a carried meeting day and its undo, under `planner: series` only), a stored date put
+      // back to its default is removed: nothing is left that the series would not make of it (O12). It reads as
+      // planned at version 0 again. Every other save writes it.
+      if (removeDefault && occurrence.isDefault()) {
+        deleteFileStrict(where.file, { durable: true });
+        return 0;
+      }
       const version = current + 1;
       saveYamlToPathAtomic(where.file, { schema: SCHEMA, version, ...occurrence.toPlain() }, { durable: true });
       return version;

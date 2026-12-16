@@ -38,6 +38,10 @@ import {dateOwnCommandCheck} from './application/dateOwnCommands.mjs';
 import {ApplyPlannedInProgram} from './application/usecases/ApplyPlannedInProgram.mjs';
 import {SwitchMaterializer} from './application/usecases/SwitchMaterializer.mjs';
 import {SwitchHeldReads} from './application/usecases/SwitchHeldReads.mjs';
+import {SwitchPlanner} from './application/usecases/SwitchPlanner.mjs';
+import {meetingDayCarry} from './application/meetingDayCarry.mjs';
+import {SeriesProgramView} from './application/SeriesProgramView.mjs';
+import {meetingDayCheck} from './application/meetingDayCheck.mjs';
 import {HeldStateReader} from './application/heldHistory.mjs';
 import {SyncSeriesFromProgram, SeriesSyncState} from './application/usecases/SyncSeriesFromProgram.mjs';
 import {YamlSeriesRepository} from './adapters/yaml/YamlSeriesRepository.mjs';
@@ -57,16 +61,20 @@ const noSequences = {
 function createProgramRuntime({
   pathForHousehold, peopleDirectory, sequenceSource, clock, logger, ownership, playability, scheduler,
   seriesRepository, occurrences, timezone, seriesModel = null, materializer = () => 'legacy', parametersOf = null, journal = null, serialization = null,
-  heldReads = () => 'legacy',
+  heldReads = () => 'legacy', planner = () => 'program',
 }) {
   if (!sequenceSource) {
     logger.warn?.('agenda.program.no_sequence_source', {reason: 'every "next" row will show as not playable'});
   }
-  const store = new YamlProgramStore({
+  const raw = new YamlProgramStore({
     pathForHousehold,
     lanes: sharedAgendaWriteLanes,
     assertWritable: ownership?.assertAgendaWritable,
   });
+  // Phase 10: under `planner: series` every reader of the program reads it as the series files say it,
+  // and the program file is never written. Otherwise this is the store itself.
+  const view = seriesModel ? new SeriesProgramView({store: raw, series: seriesModel, occurrences, planner, parametersOf, logger}) : null;
+  const store = view ? view.wrap() : raw;
   const sequences = sequenceSource || noSequences;
   // Phase 8 cutover: under the series flag the open dates are read from the series files,
   // which follow every program edit.
@@ -74,8 +82,9 @@ function createProgramRuntime({
   // in the lane the date commands run in.
   const syncState = new SeriesSyncState();
   const seriesColumns = seriesModel ? new SeriesColumns({series: seriesModel, occurrences, materializer, syncState, logger}) : null;
-  const sync = seriesModel ? new SyncSeriesFromProgram({store, series: seriesModel, occurrences, parametersOf, logger, serialization, state: syncState}) : null;
-  const syncSeries = sync ? (ids) => (materializer() === 'series' ? sync.execute(ids) : null) : null;
+  const sync = seriesModel ? new SyncSeriesFromProgram({store: raw, series: seriesModel, occurrences, parametersOf, logger, serialization, state: syncState}) : null;
+  // The series files follow the program only while the program is what the planner plans.
+  const syncSeries = sync ? (ids) => (materializer() === 'series' && planner() !== 'series' ? sync.execute(ids) : null) : null;
   // Phase 9 held read switch: held values, held columns and cursors from the closed date files under `held_reads: closed`.
   const heldState = new HeldStateReader({store, repository: occurrences, heldReads, logger});
   const writer = new OccurrenceWriter({store, directory: peopleDirectory, sequenceSource: sequences, clock, logger, seriesColumns, heldState});
@@ -91,9 +100,9 @@ function createProgramRuntime({
   const heldComparison = new CompareHeldValues({occurrences, logger, clock, timezone});
   // Side by side (Phase 8): each planner and screen read resolves its open dates again through the series model.
   const occurrenceComparison = new CompareOccurrences({logger, clock, timezone});
-  const service = new AgendaProgramService({store, writer, clock, logger, playability, after, seriesRepository, heldComparison, occurrenceComparison, syncSeries, materializer, dateChanges, heldState});
+  const service = new AgendaProgramService({store, writer, clock, logger, playability, after, seriesRepository, heldComparison, occurrenceComparison, syncSeries, materializer, dateChanges, heldState, planner});
   const migration = new ProgramMigration({store, writer, clock, logger});
-  return {store, writer, service, migration, syncSeries, sync, heldState};
+  return {store, raw, view, writer, service, migration, syncSeries, sync, heldState};
 }
 
 /**
@@ -113,7 +122,7 @@ function startProgramJobs({enabled, scheduler, householdId, programRuntime, play
       // With no migration guard there is no manifest to keep; otherwise only a guard that settled it at boot lets it go.
       facts: {migrationSettledAtBoot: ownership ? ownership.settledAtBoot === true : true},
       // Steps that change program people write through the store, ask item types about their parameters, and create guests in the directory.
-      programStore: programRuntime.store, itemTypes, people, listDigest: contentDigest,
+      programStore: programRuntime.raw, itemTypes, people, listDigest: contentDigest,
       // The backfill writes closed occurrences through their repository; the Phase 8 step writes series files.
       occurrences, seriesModel,
     }),
@@ -163,6 +172,8 @@ export function createAgendaRuntime({
   const applyCommands = new ApplyCommands({series: seriesModel, occurrences, journal, clock, serialization, logger});
   // Read from agendas/config.yml as it is now: the switch's data step sets it while the app runs.
   const heldReads = () => agendaSettings.heldReads(householdId);
+  // Phase 10: what the planner plans, read as the file is now (the cutover step sets it while the app runs).
+  const planner = () => agendaSettings.planner(householdId);
   const activeSeries = {activeIds: async () => {
     const active = [];
     for (const seriesId of await programRuntime.store.listSeriesIds({householdId})) {
@@ -173,11 +184,21 @@ export function createAgendaRuntime({
   }};
   const settingsWriter = {set: (input) => new YamlAgendaHousekeeping({pathForHousehold, steps: [], clock, logger}).setSetting(input)};
   let plannedInProgram = null;
+  let switchPlanner = null;
   const seriesCommands = {
     // Read from agendas/config.yml as it is now: the cutover step sets it while the app runs.
     materializer: () => agendaSettings.materializer(householdId),
     apply: applyCommands,
     undo: new Undo({series: seriesModel, occurrences, journal, serialization, applyCommands}),
+    planner,
+    // Under `planner: series` a change of meeting day the program-shaped readers cannot show yet is refused.
+    checkRecurrence: meetingDayCheck({series: seriesModel, occurrences, clock}),
+    // A new meeting day carries the later dates' facts and the items' dates with it, in the same op.
+    carryMeetingDay: meetingDayCarry({series: seriesModel, occurrences, clock}),
+    // An undo's inverses, checked like a change before the undo runs.
+    inverseOf: (opId) => journal.inverseOf(opId),
+    // The switch to `planner: series` waits for the planner's screen to send series commands (Phase 10, PR 1b).
+    plannerUiReady: () => false,
     // An undo is the series' only when its journal knows the op; the planner's own ops are the program's.
     knowsOp: async (opId) => (await journal.find(opId)).length > 0,
     // At the cutover the program still plans the series: only what a date alone has is changed
@@ -202,6 +223,25 @@ export function createAgendaRuntime({
       rewrite: (ids) => programRuntime.service.rewriteLists(ids),
       logger,
     }),
+    // What the planner plans (Phase 10), and the rollback: the program rebuilt from the series files first.
+    get switchPlanner() {
+      switchPlanner ??= new SwitchPlanner({
+        series: activeSeries,
+        sync: (ids) => programRuntime.sync.execute(ids),
+        settings: settingsWriter,
+        rewrite: (ids) => programRuntime.service.rewriteLists(ids),
+        // The series file and its date folder, archived before either switch.
+        archive: (ids) => new YamlAgendaHousekeeping({pathForHousehold, steps: [], clock, logger}).archiveSeriesFiles(ids),
+        planner,
+        materializer: () => agendaSettings.materializer(householdId),
+        heldReads,
+        project: (ids) => programRuntime.view.project(ids),
+        store: programRuntime.raw,
+        clock,
+        logger,
+      });
+      return switchPlanner;
+    },
     // The held read switch's rollback (and its return), the same way: the setting, then every list rewritten.
     switchHeldReads: new SwitchHeldReads({
       series: activeSeries,
@@ -214,7 +254,7 @@ export function createAgendaRuntime({
     pathForHousehold, peopleDirectory, sequenceSource, clock, logger, ownership, playability, scheduler,
     seriesRepository: repository, occurrences, timezone: configService.getHouseholdTimezone?.(householdId) || undefined,
     seriesModel, materializer: seriesCommands.materializer, parametersOf: (input) => catalog.legacyParameters(input), journal, serialization,
-    heldReads,
+    heldReads, planner,
   });
   const markLaunched = new MarkOccurrenceLaunched({occurrences, clock, logger, serialization});
   // Launches live in the launch context's repository (Phase 9); the composition root places it.

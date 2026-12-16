@@ -58,14 +58,14 @@ export function recurrenceOf(calendar) {
   });
 }
 
-function ruleOf(rule) {
+export function ruleOf(rule) {
   const plain = {};
   for (const key of RULE_FIELDS) if (rule?.[key] !== undefined) plain[key] = rule[key];
   if (!plain.kind) plain.kind = 'repeat';
   return plain;
 }
 
-function availabilityOf(row) {
+export function availabilityOf(row) {
   const plain = {};
   if (row.span) plain.span = { from: row.span.from, ...(row.span.until ? { until: row.span.until } : {}) };
   if (row.on?.length) plain.on = [...row.on];

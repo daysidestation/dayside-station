@@ -84,6 +84,7 @@ const PROGRAM_STATUS = {
   same_meeting_day: 422,
   series_archived: 409,
   date_conflict: 409,
+  planner_series: 409,
 };
 
 /** Program errors whose status the shared participant handler does not know. */

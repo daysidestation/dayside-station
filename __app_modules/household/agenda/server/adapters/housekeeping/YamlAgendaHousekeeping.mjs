@@ -204,6 +204,25 @@ export class YamlAgendaHousekeeping {
     return { changed: true, archivedTo: `_archive/${stepId}/config.yml` };
   }
 
+  /**
+   * Archive a series' own files before a switch changes who writes them (the
+   * planner switch, both ways): the series file `<series>.yml` and its date
+   * folder `<series>/`, copied and verified under `_archive/<reason>-<stamp>/`.
+   * Deletes nothing. `{archivedTo, archived}`.
+   */
+  async archiveSeriesFiles({ householdId, seriesId, reason = 'planner' }) {
+    const root = path.join(this.pathForHousehold(householdId), 'agendas');
+    const stamp = this.clock().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+    // A second switch within the same second archives beside the first, never over it.
+    let stepId = `${reason}-${stamp}`;
+    for (let n = 1; getStats(path.join(root, ARCHIVE, stepId)); n += 1) stepId = `${reason}-${stamp}.${n}`;
+    const result = { stepId, archived: [], deleted: [], rewritten: [], written: [] };
+    const ctx = this.context(root, stepId, result, householdId);
+    ctx.archive(`${seriesId}.yml`);
+    ctx.archive(seriesId);
+    return { archivedTo: `_archive/${stepId}`, archived: result.archived };
+  }
+
   /** One pass at a time; a call while a pass runs shares it. */
   runPending({ householdId }) {
     if (!this.running) {
@@ -504,7 +523,7 @@ export class YamlAgendaHousekeeping {
 
   /**
    * The series repository, for one household, for steps that only add series
-   * files: `exists(seriesId)`, and `create(series)`, which writes a series that
+   * files: `exists(seriesId)`, `get(seriesId)` (a strict read), and `create(series)`, which writes a series that
    * has no file yet (a file already there refuses it as stale, so nothing is
    * ever overwritten) and records it as written.
    */
@@ -512,6 +531,7 @@ export class YamlAgendaHousekeeping {
     const repository = this.seriesModel;
     return {
       exists: (seriesId) => repository.exists({ householdId, seriesId }),
+      get: (seriesId) => repository.get({ householdId, seriesId }),
       create: async (series) => {
         await repository.save({ householdId, series, expectedVersion: 0 });
         const rel = `${series.id}${LIST_FILE}`;

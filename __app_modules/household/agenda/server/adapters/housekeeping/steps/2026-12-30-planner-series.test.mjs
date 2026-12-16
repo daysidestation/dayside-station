@@ -1,0 +1,55 @@
+import { afterEach, expect, it } from 'vitest';
+import yaml from 'js-yaml';
+import step from './2026-12-30-planner-series.mjs';
+import { stepHarness } from '../../../testing/housekeepingStepHarness.mjs';
+import { programToSeries } from '../../../domain/services/programToSeries.mjs';
+import { Series } from '../../../domain/entities/Series.mjs';
+import { Occurrence } from '../../../domain/entities/Occurrence.mjs';
+import { goldenProgram, goldenSeries } from '../../../testing/__fixtures__/goldenProgram.mjs';
+
+let h;
+afterEach(() => h?.cleanup());
+
+const ON = '# agenda settings\nenabled: true\nmaterializer: series\nheld_reads: closed\n';
+const FROM = '2030-01-13';
+
+async function seriesWritten({ config = ON, program = goldenProgram() } = {}) {
+  h = await stepHarness(step, { withOccurrences: true, withSeriesModel: true });
+  h.write('config.yml', config);
+  h.write('series/series-a/series.yml', yaml.dump(goldenSeries()));
+  h.write('series/series-a/program.yml', yaml.dump(program));
+  h.write('series/series-a/history.yml', yaml.dump({ held: { '2030-01-06': { plan_id: 'x', rows: {} } } }));
+  const translated = programToSeries({ series: goldenSeries(), program: goldenProgram(), from: FROM });
+  await h.seriesModel.save({ householdId: 'h', series: Series.fromPlain(translated.series), expectedVersion: 0 });
+  for (const plain of translated.occurrences.values()) {
+    await h.occurrences.save({ householdId: 'h', occurrence: Occurrence.fromPlain(plain), expectedVersion: 0 });
+  }
+}
+
+it('sets the planner to the series once the series files say what the program says; a second run writes nothing', async () => {
+  await seriesWritten();
+  const first = await h.run();
+  expect(first).toMatchObject({ outcome: 'done', rewritten: ['config.yml'], archived: ['config.yml'] });
+  expect(h.read('config.yml')).toBe(`${ON}planner: series\n`);
+  expect(await h.run()).toMatchObject({ outcome: 'noop', rewritten: [] });
+});
+
+it('waits while a series is behind its program (a failed sync), and while the series reads are off', async () => {
+  const program = goldenProgram();
+  program.rows['row-game'].title = 'Renamed since';
+  await seriesWritten({ program });
+  expect(await h.run()).toMatchObject({ outcome: 'pending' });
+  expect(h.logs.some((line) => line.data?.reason === 'series_behind_program')).toBe(true);
+  expect(h.read('config.yml')).toBe(ON);
+  await seriesWritten({ config: '# agenda settings\nenabled: true\nmaterializer: series\n' });
+  expect(await h.run()).toMatchObject({ outcome: 'pending' });
+  expect(h.read('config.yml')).not.toContain('planner');
+});
+
+it('waits while a date file is behind its program', async () => {
+  const program = goldenProgram();
+  program.occurrences['2030-02-10'] = { skipped: true };
+  await seriesWritten({ program });
+  expect(await h.run()).toMatchObject({ outcome: 'pending' });
+  expect(h.logs.some((line) => line.data?.reason === 'date_behind_program')).toBe(true);
+});
