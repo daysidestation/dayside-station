@@ -22,6 +22,7 @@
  */
 import getLogger from '../../../lib/logging/Logger.js';
 import { reportActivity } from '../../../lib/kioskBridge.js';
+import { sourceMediaKind } from '../../../../../__capabilities/content-catalog/browser/source-media.mjs';
 
 let _logger;
 function logger() {
@@ -104,7 +105,7 @@ export function kindOf(payload = {}) {
   const declared = [item.mediaType, item.format, payload.mediaType, payload.format].find(nonEmpty);
   if (declared) return /audio|music|track|podcast|book/i.test(declared) ? 'audio' : 'video';
   const source = String(payload.contentId ?? '').split(':')[0];
-  return /^(audio|music|podcast|audiobook|libby|hymn|primary|singalong)$/i.test(source) ? 'audio' : 'video';
+  return sourceMediaKind(source) ?? 'video';
 }
 
 const finiteOrNull = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Math.max(0, Number(v)));

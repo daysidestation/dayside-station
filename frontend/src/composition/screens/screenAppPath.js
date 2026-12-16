@@ -1,3 +1,5 @@
+import { screenPathPersistence } from '../../../../__capabilities/screen-host/portable/routePersistence.mjs';
+
 /**
  * Resolve a screen URL suffix as a registered app plus an optional app-owned
  * path. Registration is injected to keep this parser independent of React and
@@ -42,13 +44,11 @@ export function hasInitialScreenAction(pathname, search = '') {
   return hasPathSuffix || String(search || '').replace(/^\?/, '').length > 0;
 }
 
-// Existing screen links whose suffix is intentionally durable until their
-// screen configuration can declare persistence explicitly.
-const LEGACY_PERSISTENT_PATHS = new Set(['fhe']);
+export { screenPathPersistence };
 
+/** Whether a screen URL suffix stays in the address bar (see routePersistence.mjs). */
 export function preservesScreenPath(subPath, routes = {}) {
-  const configured = routes?.[subPath]?.persistPath;
-  return typeof configured === 'boolean' ? configured : LEGACY_PERSISTENT_PATHS.has(subPath);
+  return screenPathPersistence(subPath, routes).persist;
 }
 
 /**

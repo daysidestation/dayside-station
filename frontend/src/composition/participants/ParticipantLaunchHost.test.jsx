@@ -209,7 +209,7 @@ it('starts a new game, once and with no dialog, when the game it tried to resume
 
 it('a plain row goes straight through: no dialog, no consumer check, its target handed to the surface', async () => {
  const inspect=vi.fn().mockResolvedValue({schema:'participant-launch-options/v1',consumer:null,ready:true,confirmation:'none',passthrough:true,choices:[]});
- const target={kind:'content',id:'hymn:1'};
+ const target={kind:'content',id:'source-a:1'};
  const begin=vi.fn().mockResolvedValue({schema:'participant-launch-result/v1',kind:'passthrough',action:'play',target});
  const canLaunch=vi.fn(()=>false);
  const passthrough=vi.fn();
@@ -223,7 +223,7 @@ it('a plain row goes straight through: no dialog, no consumer check, its target 
 
 it('a plain row refreshed after a conflict still goes straight through', async () => {
  const inspect=vi.fn().mockResolvedValue({schema:'participant-launch-options/v1',consumer:null,ready:true,confirmation:'none',passthrough:true,choices:[]});
- const begin=vi.fn().mockResolvedValue({schema:'participant-launch-result/v1',kind:'passthrough',action:'play',target:{kind:'content',id:'hymn:1'}});
+ const begin=vi.fn().mockResolvedValue({schema:'participant-launch-result/v1',kind:'passthrough',action:'play',target:{kind:'content',id:'source-a:1'}});
  const passthrough=vi.fn();
  render(<ParticipantLaunchHost refValue={{schema:'participant-launch-ref/v1',provider:'agenda',ref:'x'}} action="play" client={{inspect,begin}} requireConfirmation onPassthrough={passthrough} onClose={()=>{}} requestIdFactory={()=>'r1'}/>);
  await waitFor(()=>expect(passthrough).toHaveBeenCalledTimes(1));

@@ -59,7 +59,7 @@ export function ParticipantLaunchHost({ refValue, action, client = participantLa
         setState(s => ({...s, phase: 'auto', step: {op: 'new'}}));
         return;
       }
-      // A plain row the launch could not record still plays its own action: it never strands a hymn.
+      // A plain row the launch could not record still plays its own action: it never strands a plain item.
       if (operation === 'begin' && plainRow.current && callbacks.current.onPassthrough) {
         getLogger().warn('participant-launch.plain-fallback', {code: error.code || 'launch_error'});
         callbacks.current.onPassthrough({schema:'participant-launch-result/v1', kind:'passthrough', action, target:null}, null);

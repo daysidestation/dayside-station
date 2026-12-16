@@ -3,7 +3,7 @@ import { screenName } from '../../../../../__capabilities/screen-host/browser/li
 
 /**
  * The ad-hoc screen's resting face: what this browser is called as a screen, and how a
- * phone finds it. Calm on purpose: it sits behind whatever the screen opens (Charades).
+ * phone finds it. Calm on purpose: it sits behind whatever app the screen opens.
  */
 export default function ScreenIdentity() {
   const name = useMemo(() => screenName(

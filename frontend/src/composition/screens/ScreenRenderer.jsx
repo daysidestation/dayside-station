@@ -51,7 +51,7 @@ import { BootSurface } from '../../lib/ui/BootSurface.jsx';
 import { ErrorState } from '../../lib/ui/states.jsx';
 import { useScreenConfig } from './useScreenConfig.js';
 import { layoutOwnsRouting } from "../../../../__capabilities/screen-host/browser/lifecycle.mjs";
-import { resolveScreenAppPath, preservesScreenPath, appRouteReturnPath } from './screenAppPath.js';
+import { resolveScreenAppPath, screenPathPersistence, appRouteReturnPath } from './screenAppPath.js';
 import { rescueGesture, RESCUE_PRESSES, RESCUE_WINDOW_MS } from "../../../../__capabilities/screen-host/browser/input.mjs";
 
 // Register built-ins on module load
@@ -65,8 +65,8 @@ enableGlobalKeyCapture();
  * ScreenAutoplay - Parses URL path suffix and query params into navigation actions.
  *
  * Supports two input forms:
- *   Path:  /screens/living-room/fhe  → navigates to menu:fhe submenu
- *   Query: ?queue=plex:642120        → queues content for playback
+ *   Path:  /screens/<screen>/<route> → navigates to menu:<route> submenu
+ *   Query: ?queue=<source>:<id>      → queues content for playback
  *
  * Path-based navigation pushes directly onto the MenuNavigationContext stack
  * (no ActionBus) so it works with panel-based MenuWidgets.
@@ -120,7 +120,7 @@ export function ScreenAutoplay({ routes, layout }) {
       timer = setTimeout(() => { if (!cancelled) action(); }, 500);
     };
 
-    // Path-based navigation: /screens/living-room/weekly-review or /screens/living-room/fhe
+    // Path-based navigation: /screens/<screen>/<app> or /screens/<screen>/<route>
     const pathMatch = pathname.match(/\/screens?\/[^/]+\/(.+)/);
     if (pathMatch && !layoutOwnsRouting(layout)) {
       const subPath = pathMatch[1];
@@ -128,7 +128,7 @@ export function ScreenAutoplay({ routes, layout }) {
       logger.info('screen-autoplay.path', { subPath });
 
       // The first suffix segment identifies the app; the remainder belongs to
-      // that app (for example party-games/charades).
+      // that app (for example <app>/<definition>).
       const appRoute = resolveScreenAppPath(pathname, (appId) => Boolean(getApp(appId)), routes);
       if (appRoute) {
         logger.info('screen-autoplay.app', { app: appRoute.appId, appPath: appRoute.appPath });
@@ -143,8 +143,9 @@ export function ScreenAutoplay({ routes, layout }) {
           const bus = getActionBus();
           bus.emit('menu:open', { menuId: appRoute.menuId });
         });
-      } else if (routes?.[subPath]) {
-        // Route defined in screen config — use its content ID and props
+      } else if (routes?.[subPath]?.contentId) {
+        // Route defined in screen config — use its content ID and props.
+        // A route that only declares `persistPath` is still the default menu below.
         // Props like menuStyle go INSIDE the list object — MenuStack passes
         // props.list to TVMenu, dropping any sibling properties.
         const { contentId, persistPath, participantSource: _participantSource, ...routeProps } = routes[subPath];
@@ -165,14 +166,19 @@ export function ScreenAutoplay({ routes, layout }) {
 
       // App deep links are durable: keep the canonical URL so a refresh opens
       // the same app/game. One-shot menu suffixes retain the legacy cleanup.
-      if (!appRoute?.appPath && !preservesScreenPath(subPath, routes)) {
+      const persistence = screenPathPersistence(subPath, routes);
+      if (persistence.persist && !persistence.declared) {
+        // Kept as before, but the screen config should say so (screen-host housekeeping writes it).
+        logger.warn('screen-autoplay.persist-path-undeclared', { subPath });
+      }
+      if (!appRoute?.appPath && !persistence.persist) {
         const cleanPath = pathname.replace(/\/[^/]+$/, '');
         window.history.replaceState({}, '', cleanPath);
       }
       return cleanup;
     }
 
-    // Query-based autoplay: ?queue=plex:642120&shader=dark
+    // Query-based autoplay: ?queue=<source>:<id>&shader=dark
     if (!search) return cleanup;
 
     const autoplay = parseAutoplayParams(search, AUTOPLAY_ACTIONS);

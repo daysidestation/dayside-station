@@ -38,19 +38,19 @@ describe('resolveScreenAppPath', () => {
 
   it('maps an exact scoped route to a fixed app path', () => {
     const routes = {
-      'fhe/charades': { app: 'party-games', appPath: 'charades:fhe' },
-      'fhe/charades/test': { app: 'party-games', appPath: 'charades:fhe?history=disabled' },
+      'menu-a/charades': { app: 'party-games', appPath: 'charades:menu-a' },
+      'menu-a/charades/test': { app: 'party-games', appPath: 'charades:menu-a?history=disabled' },
     };
-    expect(resolveScreenAppPath('/screens/living-room/fhe/charades', hasApp, routes)).toMatchObject({
-      appId: 'party-games', appPath: 'charades:fhe', menuId: 'party-games/charades:fhe',
+    expect(resolveScreenAppPath('/screens/living-room/menu-a/charades', hasApp, routes)).toMatchObject({
+      appId: 'party-games', appPath: 'charades:menu-a', menuId: 'party-games/charades:menu-a',
     });
-    expect(resolveScreenAppPath('/screens/living-room/fhe/charades/test', hasApp, routes)).toMatchObject({
-      appId: 'party-games', appPath: 'charades:fhe?history=disabled', menuId: 'party-games/charades:fhe?history=disabled',
+    expect(resolveScreenAppPath('/screens/living-room/menu-a/charades/test', hasApp, routes)).toMatchObject({
+      appId: 'party-games', appPath: 'charades:menu-a?history=disabled', menuId: 'party-games/charades:menu-a?history=disabled',
     });
   });
 
   it('does not claim an unregistered menu suffix', () => {
-    expect(resolveScreenAppPath('/screens/living-room/fhe', hasApp)).toBeNull();
+    expect(resolveScreenAppPath('/screens/living-room/menu-a', hasApp)).toBeNull();
   });
 
   it('does not expose a nested app route on an unconfigured screen', () => {
@@ -66,10 +66,12 @@ describe('hasInitialScreenAction', () => {
   });
 });
 
-it('uses explicit route persistence before legacy compatibility defaults', async () => {
+it('takes route persistence from the screen config, else keeps only an app return target', async () => {
   const {preservesScreenPath}=await import('./screenAppPath.js');
-  expect(preservesScreenPath('fhe',{})).toBe(true);
-  expect(preservesScreenPath('fhe',{fhe:{persistPath:false}})).toBe(false);
+  const nested={'menu-a/charades':{app:'party-games',appPath:'charades:menu-a'}};
+  expect(preservesScreenPath('menu-a',nested)).toBe(true);
+  expect(preservesScreenPath('menu-a',{...nested,'menu-a':{persistPath:false}})).toBe(false);
+  expect(preservesScreenPath('menu-a',{})).toBe(false);
   expect(preservesScreenPath('meeting',{meeting:{persistPath:true}})).toBe(true);
   expect(preservesScreenPath('meeting',{})).toBe(false);
 });

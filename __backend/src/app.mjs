@@ -367,6 +367,8 @@ import { createCanvasRouter } from '../../__app_modules/media/art/server/api/can
 import { createScreensRouter } from "./4_api/v1/routers/screens.mjs";
 import { ScreensQueryService } from "../../__capabilities/screen-host/server/application/ScreensQueryService.mjs";
 import { FilesystemScreensRepository } from "../../__capabilities/screen-host/server/adapters/persistence/FilesystemScreensRepository.mjs";
+import { FilesystemScreenHousekeeping } from "../../__capabilities/screen-host/server/adapters/housekeeping/FilesystemScreenHousekeeping.mjs";
+import { screenHousekeepingSteps } from "../../__capabilities/screen-host/server/adapters/housekeeping/steps/index.mjs";
 
 
 import { ScreenAddressResolver } from '#adapters/devices/ScreenAddressResolver.mjs';
@@ -5165,6 +5167,15 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   // Screens router for screen configurations
   const screensLogger = rootLogger.child({ module: 'screens-api' });
   const screensHouseholdDir = configService.getHouseholdPath('');
+  // The screen host's housekeeping steps (archived, idempotent, screens/*.yml only)
+  // change live screen configs, so they run only in the prod container.
+  if (isDocker && enableScheduler) {
+    new FilesystemScreenHousekeeping({ householdDir: screensHouseholdDir, steps: screenHousekeepingSteps, logger: screensLogger })
+      .runPending()
+      .catch((error) => screensLogger.error?.('screens.housekeeping.pass_failed', { message: error?.message }));
+  } else {
+    screensLogger.info?.('screens.housekeeping.skipped', { reason: 'not the prod container', isDocker, enableScheduler });
+  }
   v1Routers.screens = createScreensRouter({
     screensQueryService: new ScreensQueryService({
       screensRepository: new FilesystemScreensRepository({
