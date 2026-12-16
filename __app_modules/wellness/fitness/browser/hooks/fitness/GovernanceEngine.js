@@ -494,7 +494,9 @@ export class GovernanceEngine {
     const claimed = this._latestInputs?.equipmentRiderMap?.[equipmentId];
     if (claimed && !base.includes(claimed)) base.push(claimed);
     const guests = new Set(this._latestInputs?.guestIds || []);
-    return base.filter(id => !guests.has(id));
+    // A reward episode is the claimer's alone: no other rider is ever picked.
+    const claimer = this._rewardClaimerId();
+    return base.filter(id => !guests.has(id) && (!claimer || id === claimer));
   }
 
   /**
@@ -1046,9 +1048,21 @@ export class GovernanceEngine {
   // KidsFun). Type is NOT a trigger — episodes inherit their show's labels
   // (deriveEpisodeLabels), so this label check == "the parent show is governed".
   // `governed_types` is a discovery scope only; see governedContent.js.
+  //
+  // A reward episode (media carrying `reward: { childId }`) is governed
+  // whatever its show's labels say — see _rewardClaimerId().
   _mediaIsGoverned() {
     if (!this.media || !this.media.id) return false;
+    if (this._rewardClaimerId()) return true;
     return hasGovernedLabel(this.media.labels, this._governedLabelSet);
+  }
+
+  // The child who claimed the playing reward episode, or null. While set,
+  // governance is decided on this child's heart rate alone: other riders
+  // neither help nor hurt (evaluate() prunes them from every decision input).
+  _rewardClaimerId() {
+    const childId = this.media?.reward?.childId;
+    return typeof childId === 'string' && childId ? childId : null;
   }
 
   _captureLatestInputs(payload) {
@@ -2635,6 +2649,39 @@ export class GovernanceEngine {
           totalCount = activeParticipants.length;
         }
       }
+    }
+
+    // Reward episode: only the claiming child's heart rate governs. Applies to
+    // BOTH paths (snapshot and pulse). Every decision input is pruned to the
+    // claimer — participants, the `active: all` / min_participants
+    // denominator, zones, equipment claims and the activity metrics those
+    // claims attribute — so riders along neither help nor hurt. With the
+    // claimer absent this is the ordinary governed no-participant state.
+    const rewardClaimer = this._rewardClaimerId();
+    if (rewardClaimer) {
+      const before = activeParticipants.length;
+      activeParticipants = activeParticipants.filter((id) => id === rewardClaimer);
+      totalCount = activeParticipants.length;
+      userZoneMap = Object.prototype.hasOwnProperty.call(userZoneMap, rewardClaimer)
+        ? { [rewardClaimer]: userZoneMap[rewardClaimer] }
+        : {};
+      // The pulse path carries no rider map; prune the persisted one instead.
+      const riderSource = (equipmentRiderMap && typeof equipmentRiderMap === 'object')
+        ? equipmentRiderMap
+        : (this._latestInputs?.equipmentRiderMap || {});
+      equipmentRiderMap = Object.fromEntries(
+        Object.entries(riderSource).filter(([, riderId]) => riderId === rewardClaimer)
+      );
+      const metricSource = (activityMetricMap && typeof activityMetricMap === 'object')
+        ? activityMetricMap
+        : (this._latestInputs?.activityMetricMap || {});
+      activityMetricMap = Object.fromEntries(
+        Object.entries(metricSource).filter(([equipmentId]) => equipmentRiderMap[equipmentId] === rewardClaimer)
+      );
+      getLogger().debug('governance.evaluate.reward_claimer_only', {
+        childId: rewardClaimer,
+        droppedCount: before - activeParticipants.length,
+      });
     }
 
     // DIAGNOSTIC: Warn if zoneRankMap is empty but we have participants
