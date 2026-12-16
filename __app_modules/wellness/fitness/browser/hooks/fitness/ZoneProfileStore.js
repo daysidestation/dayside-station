@@ -448,8 +448,12 @@ export class ZoneProfileStore {
     const sampleAt = Number.isFinite(user.zoneReadingAt) ? user.zoneReadingAt : null;
     const readingDeviceId = user.zoneReadingDeviceId != null ? String(user.zoneReadingDeviceId) : null;
     const readingSimulated = user.zoneReadingSimulated === true;
-    // The Cool-first rule prevents stale kid straps from satisfying governance.
-    // Adults can start above Cool. A known birthyear takes precedence over
+    // The start rule keeps a stale kid strap from satisfying governance: a kid's
+    // first accepted reading must be Cool or Active (owner, 2026-12-15; it was
+    // Cool only, which locked out a kid whose page stalled while he warmed up
+    // and was first seen at Active+1). A start in Warm or above waits until the
+    // reading drops back to Active, or for the admin remedy. Adults can start
+    // anywhere. A known birthyear takes precedence over
     // school membership (a child need not be enrolled). Unknown riders can use
     // the visible admin remedy; generic guests carry their explicit age class.
     const birthyear = Number(user.birthyear);
@@ -458,7 +462,7 @@ export class ZoneProfileStore {
       && (age != null ? age >= 18 : user.schoolLearner === false));
     let resumed = null;
     if (!this._trustedUsers.has(userId) && eligible && committedLadder) {
-      if (rawZoneId === 'cool' || adult) {
+      if (rawZoneId === 'cool' || rawZoneId === 'active' || adult) {
         this._trustedUsers.add(userId);
         this._resumeCandidates.delete(userId);
       } else {

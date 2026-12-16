@@ -34,6 +34,23 @@ describe('ZoneProfileStore accepted baseline and stateful transitions', () => {
     expect(read(192)).toMatchObject({ zoneTrusted: true, currentZoneId: 'fire', zoneEntry: { heartRate: 192, threshold: 190 } });
   });
 
+  // 2026-12-15: a kid whose page stalled while he warmed up was first seen at
+  // 111 (Active, line 110) and never trusted, so the video stayed locked at 163.
+  // Owner's rule: a first reading in Cool or Active is accepted; only a start
+  // in Warm or above waits.
+  it('accepts a first reading in Active', () => {
+    expect(read(111)).toMatchObject({ zoneTrusted: true, currentZoneId: 'active' });
+  });
+
+  it.each([140, 165, 195])('does not accept a first reading at %s (Warm or above)', (hr) => {
+    expect(read(hr)).toMatchObject({ zoneTrusted: false, currentZoneId: null });
+  });
+
+  it('accepts a rider first seen in Warm once he drops to Active', () => {
+    expect(read(140).zoneTrusted).toBe(false);
+    expect(read(120)).toMatchObject({ zoneTrusted: true, currentZoneId: 'active' });
+  });
+
   it('preserves trust through a brief dropout', () => {
     establishCool(); read(195); advance(1000); read(195); advance(4000); read(195);
     expect(read(null)).toMatchObject({ zoneTrusted: true, currentZoneId: 'fire' });
@@ -79,9 +96,10 @@ describe('ZoneProfileStore resume from recent trusted evidence', () => {
 
   it('resumes after a long break once two consistent readings agree', () => {
     trustedAtHot(); loseReading(); advance(30 * 60 * 1000);
-    expect(read(120).zoneTrusted).toBe(false); // 54 bpm below the evidence: wait
+    // Warm, so the start rule alone would not accept it (Cool/Active would).
+    expect(read(140).zoneTrusted).toBe(false); // 34 bpm below the evidence: wait
     advance(1000);
-    expect(read(121)).toMatchObject({ zoneTrusted: true, currentZoneId: 'active' });
+    expect(read(141)).toMatchObject({ zoneTrusted: true, currentZoneId: 'warm' });
   });
 
   it('refuses evidence older than the window', () => {
