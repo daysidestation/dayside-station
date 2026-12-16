@@ -465,7 +465,7 @@ public final class BrowseActivity extends Activity {
         numberRail.setVisibility(View.GONE);
         numberRail.listener(this::onRailNumber);
         UiTelemetry.tag(numberRail, "browse.numbers");
-        listFrame.addView(numberRail, new android.widget.FrameLayout.LayoutParams(dp(32), -1, Gravity.END));
+        listFrame.addView(numberRail, new android.widget.FrameLayout.LayoutParams(dp(NumberRail.WIDTH_DP), -1, Gravity.END));
         railBubble = t.text(this, "", Type.TITLE, t.onPrimary, true);
         railBubble.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 32);
         railBubble.setGravity(Gravity.CENTER);
@@ -2413,6 +2413,8 @@ public final class BrowseActivity extends Activity {
     private void onRailNumber(int rank, float y, boolean done) {
         if (rank < 0 || rank >= numberRows.length) { railBubble.setVisibility(View.GONE); return; }
         railBubble.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 22);
+        // Clear of the numbers the pressed rail shows beside its marks.
+        railBubble.setTranslationX(-dp(32));
         railBubble.setText(String.valueOf(numberRail.numberAt(rank)));
         railBubble.setTranslationY(Math.max(0, Math.min(numberRail.getHeight() - dp(64), y - dp(32))));
         railBubble.setVisibility(done ? View.GONE : View.VISIBLE);
@@ -2427,6 +2429,7 @@ public final class BrowseActivity extends Activity {
         if (index < 0) { railBubble.setVisibility(View.GONE); railPending = -1; return; }
         char c = LetterIndex.LETTERS.charAt(index);
         railBubble.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 32);
+        railBubble.setTranslationX(0);
         railBubble.setText(String.valueOf(c));
         railBubble.setTranslationY(Math.max(0, Math.min(rail.getHeight() - dp(64), y - dp(32))));
         railBubble.setVisibility(done ? View.GONE : View.VISIBLE);
@@ -2862,11 +2865,19 @@ public final class BrowseActivity extends Activity {
         side.setOrientation(LinearLayout.VERTICAL);
         side.setPadding(dp(14), 0, 0, 0);
         TextView rest = null;
+        View actionsUnder = null;
         if (person) rest = personSide(side, loading);
-        else collectionSide(side, set, cont);
+        else actionsUnder = collectionSide(side, set, cont, coverW);
         // A person's side is the portrait's height exactly: what arrives later moves nothing below it.
         top.addView(side, new LinearLayout.LayoutParams(0, person ? dp(COVER_DP) : -2, 1));
         headerBox.addView(top);
+        // The action row too wide for the cover's side (a phone: three icons, ⋮ and the round play need 216 dp
+        // beside a 132 dp cover's 182): its own row under the cover, full width, the play at its right end.
+        if (actionsUnder != null) {
+            LinearLayout.LayoutParams under = new LinearLayout.LayoutParams(-1, -2);
+            under.topMargin = dp(4);
+            headerBox.addView(actionsUnder, under);
+        }
         if (armActive() && !person) headerBox.addView(armedRow());
         if (video()) headerBox.addView(videoSummary());
         if (rest != null) headerBox.addView(rest);
@@ -4348,8 +4359,11 @@ public final class BrowseActivity extends Activity {
         Log.i(TAG, "browse.scroll-to-resume stop " + why + " scrollY=" + scroller.getScrollY());
     }
 
-    /** Right of a collection's cover: its by-line, a book's progress, the primary, then the icons and ⋮. */
-    private void collectionSide(LinearLayout side, MediaKind.ActionSet set, JSONObject cont) {
+    /**
+     * Right of a collection's cover: its by-line, a book's progress, the primary, then the icons and ⋮. Answers the
+     * action row when it is too wide to sit beside the cover (the caller puts it under the cover), else null.
+     */
+    private View collectionSide(LinearLayout side, MediaKind.ActionSet set, JSONObject cont, int coverDp) {
         String by = byLine();
         // An album's or a book's by-line always keeps its one line, at the height it has as a
         // link (DetailLook.slots): home's about landing, or not, never moves the list.
@@ -4387,8 +4401,12 @@ public final class BrowseActivity extends Activity {
         // cover is the one play (no round one here).
         boolean primary = set.primary != null && !armActive();
         if (primary || !set.secondary.isEmpty() || !set.overflow.isEmpty()) {
-            side.setMinimumHeight(dp(COVER_DP));
-            side.addView(new View(this), new LinearLayout.LayoutParams(-1, 0, 1));
+            int needDp = 40 * (set.secondary.size() + (set.overflow.isEmpty() ? 0 : 1)) + (primary ? 56 + 8 : 0);
+            boolean beside = needDp <= sideRoomDp(coverDp);
+            if (beside) {
+                side.setMinimumHeight(dp(COVER_DP));
+                side.addView(new View(this), new LinearLayout.LayoutParams(-1, 0, 1));
+            }
             LinearLayout bar = new LinearLayout(this);
             bar.setGravity(Gravity.CENTER_VERTICAL);
             for (MediaKind.Action a : set.secondary) bar.addView(secondaryButton(a), new LinearLayout.LayoutParams(dp(40), dp(44)));
@@ -4400,8 +4418,18 @@ public final class BrowseActivity extends Activity {
             }
             bar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
             if (primary) bar.addView(primaryButton(set.primary, cont), new LinearLayout.LayoutParams(dp(56), dp(56)));
+            if (!beside) return bar;
             side.addView(bar, new LinearLayout.LayoutParams(-1, -2));
         }
+        return null;
+    }
+
+    /** The width beside a header cover of {@code coverDp} (dp): the page column, less the cover and its 14 dp gap. */
+    private int sideRoomDp(int coverDp) {
+        android.util.DisplayMetrics m = getResources().getDisplayMetrics();
+        int screenDp = Math.round(m.widthPixels / m.density);
+        int column = Math.min(screenDp - 2 * WindowClass.of(this).marginDp(), pageMaxDp());
+        return column - coverDp - 14;
     }
 
     /**

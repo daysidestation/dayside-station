@@ -33,6 +33,8 @@ final class NumberRail extends View {
     private static final int ACTION_BASE = 0x0D1B0000;
     /** The marks' least spacing, and the labels' (dp). */
     private static final int MINOR_GAP_DP = 6, LABEL_GAP_DP = 30;
+    /** The view is {@link #WIDTH_DP} wide for the numbers when pressed; a press starts only on its right TOUCH_DP. */
+    static final int WIDTH_DP = 64, TOUCH_DP = 36;
     private final Paint label = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint mark = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint backdrop = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -105,8 +107,9 @@ final class NumberRail extends View {
         float w = getWidth(), right = w - 7 * density;
         if (shown > 0) {
             backdrop.setAlpha(Math.round(235 * shown));
+            // Wide enough for the numbers beside the marks ("1060"), the view's whole width.
             float r = 14 * density;
-            canvas.drawRoundRect(new RectF(w - 2 * r - 4 * density, top, w, getHeight()), r, r, backdrop);
+            canvas.drawRoundRect(new RectF(0, top, w + r, getHeight()), r, r, backdrop);
         }
         // The ruler: a short mark every few songs, so the marks keep MINOR_GAP_DP apart.
         float usable = span() - 2 * pad;
@@ -158,8 +161,9 @@ final class NumberRail extends View {
         int n = nums.length;
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                // Above the list (the page's header) is not the rail's: its buttons take the touch.
-                if (e.getY() < top || n == 0) return false;
+                // Above the list (the page's header) is not the rail's: its buttons take the touch. Nor is the
+                // view's left part, where the numbers show when pressed: a row's length there takes its tap.
+                if (e.getY() < top || n == 0 || e.getX() < getWidth() - TOUCH_DP * density) return false;
                 if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
                 showNumbers(true);
                 // fall through
