@@ -405,7 +405,12 @@ its undo is the op `<opId>:undo`. After every op the open lists are written agai
   (`defaults_not_projected`) is logged once. A date the series does not meet on
   is not the date files' business: whatever the old program says of it is kept, and a date file there (a date the
   meeting day moved off) is not read. Empty cells are kept; a person's dates keep their order when they are the same
-  dates; the standing people follow the series' order. An item with no dates at all is a row with `on: []`.
+  dates; the standing people follow the series' order. An item on no date (`{on: []}`) is a row with `on: []`;
+  an item on every date (no span and no `on` list, as a raw `addItem` with no availability makes it) is a row
+  with a span from the first open date (else the earliest date a base row starts on; with neither it is reported
+  `availability_not_projected` and refused), so the table and the TV say the same of it and a rollback keeps it.
+  A type change with no defaults to say sends them cleared (`defaults: null`, empty for the new type), and the row's
+  settings are empty.
   A row that gains an item type (a duplicated participant row, Players turned on, a type changed) is a whole
   setup: the item's action, the catalog's current version of the type (`consumerOf`), and empty settings before
   its defaults; a type the catalog does not know keeps the row's setup as it was when read (`setup_not_projected`). No

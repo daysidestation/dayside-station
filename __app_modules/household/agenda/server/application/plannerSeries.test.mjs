@@ -179,7 +179,7 @@ describe('the planner on the series', () => {
   it('an item left with no dates still reads (a row with `on: []`); a row the contract refuses reads as the base row, logged', async () => {
     await onSeries();
     planner = 'series';
-    await saveSeries({ type: 'changeItem', itemId: 'item-a', change: { availability: {} } });
+    await saveSeries({ type: 'changeItem', itemId: 'item-a', change: { availability: { on: [] } } });
     const table = await service.table({ ...ids, from: '2030-01-06', count: 2 });
     expect(table.program.rows.a.on).toEqual([]);
     const view = new SeriesProgramView({ store: raw, series: seriesModel, occurrences, planner: () => 'series', logger });

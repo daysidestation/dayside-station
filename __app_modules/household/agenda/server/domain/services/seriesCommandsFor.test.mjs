@@ -166,4 +166,17 @@ describe('seriesCommandsFor: a planner edit as series commands', () => {
     seriesCommandsFor({ before: base, after: { ...base, rows: { ...base.rows, 'row-game': after.rows['row-game'] } }, seriesId: 'series-a', from: FROM, defaultsOf, unsaid: (entry) => said.push(entry) });
     expect(said).toEqual([]);
   });
+
+  it('a type change with no defaults to send sends them cleared, so the old type\'s defaults never outlive it', () => {
+    const base = goldenProgram();
+    const after = structuredClone(base);
+    after.rows['row-game'].setup = { ...after.rows['row-game'].setup, consumer: { id: 'item-type-z', version: 1 }, settings: {} };
+    const commands = seriesCommandsFor({ before: base, after, seriesId: 'series-a', from: FROM, defaultsOf: () => null });
+    const change = commands.find((command) => command.type === 'changeItem')?.change;
+    expect(change).toMatchObject({ itemType: 'item-type-z', defaults: null });
+    // A type change that can say its defaults sends them.
+    const said = seriesCommandsFor({ before: base, after, seriesId: 'series-a', from: FROM, defaultsOf: () => ({ itemType: 'item-type-z', schemaVersion: 1, item: { level: 1 }, perParticipant: {} }) });
+    expect(said.find((command) => command.type === 'changeItem').change.defaults).toMatchObject({ item: { level: 1 } });
+  });
 });
+

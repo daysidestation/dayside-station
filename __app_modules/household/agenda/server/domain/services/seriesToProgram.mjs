@@ -97,7 +97,7 @@ function selectionOfCell(cell, row) {
 }
 
 /** The base row patched, field by field, to say what `item` says where `was` (its old translation) differs. */
-function patchedRow({ base, item, was, entryIdOf, keyMap, settingsOf, consumerOf, diagnostics }) {
+function patchedRow({ base, item, was, entryIdOf, keyMap, settingsOf, consumerOf, diagnostics, everyFrom = null }) {
   const row = clone(base) ?? {};
   const changed = (key) => !same(was?.[key], item[key]);
   if (!base || changed('title')) row.title = item.title;
@@ -118,7 +118,16 @@ function patchedRow({ base, item, was, entryIdOf, keyMap, settingsOf, consumerOf
     const availability = item.availability ?? {};
     if (availability.span) row.span = { from: availability.span.from, until: availability.span.until ?? null };
     if (availability.on?.length) row.on = [...availability.on];
-    else if (!availability.span) row.on = [];
+    else if (!availability.span && Array.isArray(availability.on)) row.on = [];
+    else if (!availability.span) {
+      // On every date (no span, no `on` list): a span from the first open date says the same of every date the
+      // planner and the TV read. With no open date to start from it cannot be said, and is reported.
+      if (everyFrom) row.span = { from: everyFrom, until: null };
+      else {
+        diagnostics.push({ code: 'availability_not_projected', rowId: null, itemId: item.id });
+        row.on = [];
+      }
+    }
     if (availability.off?.length) row.off = [...availability.off];
     if (availability.offFrom) row.off_from = availability.offFrom;
   }
@@ -153,6 +162,11 @@ function patchedRow({ base, item, was, entryIdOf, keyMap, settingsOf, consumerOf
 /** Settings: the item type writes the defaults as the row's settings, over what the row had. */
 function withSettings({ row, item, base, changed, settingsOf, keyMap, diagnostics }) {
   const hasDefaults = Object.keys(item.defaults?.item ?? {}).length || Object.keys(item.defaults?.perParticipant ?? {}).length;
+  // Defaults cleared (a type change with none to say): the row's settings are empty, whatever the type reads.
+  if (row.setup && !hasDefaults && base && changed('defaults')) {
+    row.setup = { ...row.setup, settings: {} };
+    return row;
+  }
   const fresh = row.setup && row.setup !== base?.setup && !same(row.setup?.consumer, base?.setup?.consumer);
   if (row.setup && ((base && changed('defaults')) || ((!base || fresh) && hasDefaults))) {
     const settings = typeof settingsOf === 'function'
@@ -279,6 +293,10 @@ export function projectProgram({ legacy, base, series, dates = [], from = null, 
   const normal = (item) => { try { return TemplateItem.from(item).toPlain(); } catch { return item; } };
   const wasItems = new Map(was.series.items.map((item) => [item.id, normal(item)]));
   const openDates = dates.filter((date) => counts(dateOfId(date.id)));
+  // Where an item on every date starts, as a program row: the first open date, else (no history, no date files)
+  // the earliest date a base row starts on; every date a reader asks of is on or after it.
+  const baseStarts = Object.values(base.rows ?? {}).flatMap((row) => [row.span?.from, ...(row.on ?? [])]).filter(Boolean);
+  const everyFrom = from ?? [...openDates.map((date) => dateOfId(date.id)), ...baseStarts].sort()[0] ?? null;
 
   const { people, entryIdOf } = projectPeople({ base, series, dates: openDates, kept });
   const keyMap = Object.fromEntries(people.map((entry) => [entry.id, refOfEntry(entry)]).filter(([, ref]) => ref));
@@ -292,7 +310,7 @@ export function projectProgram({ legacy, base, series, dates = [], from = null, 
     const before = wasItems.get(item.id) ?? null;
     const row = baseRow && same(before, item)
       ? clone(baseRow)
-      : patchedRow({ base: baseRow, item, was: before, entryIdOf, keyMap, settingsOf, consumerOf, diagnostics });
+      : patchedRow({ base: baseRow, item, was: before, entryIdOf, keyMap, settingsOf, consumerOf, diagnostics, everyFrom });
     if (row.cells) {
       // An empty cell says nothing a date file holds: it stays.
       for (const [date, cell] of Object.entries(row.cells)) if (counts(date) && selectionOfCell(cell, row)) delete row.cells[date];

@@ -296,10 +296,14 @@ describe('a row that gains an item type, and a program the planner could not sho
     expect(changed.status, JSON.stringify(changed.body)).toBe(200);
     const after = await table();
     expect(after.program.rows.a.setup).toEqual(other);
-    // A row whose defaults the new type cannot write as its settings is refused, not changed in the series alone.
-    const refused = await edit('op-type-g', { type: 'update-row', row: 'g', changes: { setup: other } }, after);
-    expect(refused.status, JSON.stringify(refused.body)).toBe(409);
-    expect((await table()).program.rows.g.setup.consumer).toEqual({ id: 'item-type-a', version: 1 });
+    // A row with defaults changes to a type with no parameter schema: the edit clears its settings, so the old
+    // type's defaults go with them (sent as cleared), and it is saved.
+    const changedG = await edit('op-type-g', { type: 'update-row', row: 'g', changes: { setup: other } }, after);
+    expect(changedG.status, JSON.stringify(changedG.body)).toBe(200);
+    expect((await table()).program.rows.g.setup).toEqual(other);
+    // Undone, the row is its old type with its old settings again.
+    expect((await post('/series-a/commands/op-type-g/undo', { op_id: 'op-type-g-undo' })).status).toBe(200);
+    expect((await table()).program.rows.g.setup).toEqual(setup({ rounds: 1, modes: { c1: 'text' } }));
   });
 
   it('Players on with a type the catalog does not know is refused 409: the series never holds what the table cannot show', async () => {
@@ -453,6 +457,29 @@ describe('a row unticked on its only date, across a rollback (review)', () => {
     expect(ticked.status, JSON.stringify(ticked.body)).toBe(200);
     expect((await table()).program.rows[rowId].on).toEqual(['2030-01-20']);
     expect(listTitles()).not.toContain('One week');
+  });
+});
+
+describe('an item on every date (no availability), from the raw commands (review)', () => {
+  it('the table shows it on every date, as the TV does, and a rollback and a second cutover keep it so', async () => {
+    expect((await post('/settings/planner', { planner: 'series' })).status).toBe(200);
+    const added = await post('/series-a/commands', { op_id: 'op-every', commands: [{
+      aggregate: 'series', type: 'addItem', item: { id: 'every-week', title: 'Every week', target: 'video:3', action: 'Play', rule: { kind: 'repeat' } },
+      placement: { section: 'main', after: 'game' },
+    }] });
+    expect(added.status, JSON.stringify(added.body)).toBe(200);
+    expect(listTitles()).toContain('Every week');
+    const shown = await table();
+    const rowId = Object.keys(shown.program.rows).find((id) => shown.program.rows[id].title === 'Every week');
+    expect(shown.program.rows[rowId].on).toBeUndefined();
+    expect(shown.program.rows[rowId].span).toEqual({ from: expect.any(String), until: null });
+    expect(shown.program.rows[rowId].span.from <= shown.current.date).toBe(true);
+    expect((await post('/settings/planner', { planner: 'program' })).status).toBe(200);
+    expect(listTitles()).toContain('Every week');
+    expect(yaml.load(readTextFromPath(path.join(home, 'agendas', 'series', 'series-a', 'program.yml'))).rows[rowId].span).toBeTruthy();
+    expect((await post('/settings/planner', { planner: 'series' })).status).toBe(200);
+    expect(listTitles()).toContain('Every week');
+    expect((await table()).program.rows[rowId].span).toBeTruthy();
   });
 });
 

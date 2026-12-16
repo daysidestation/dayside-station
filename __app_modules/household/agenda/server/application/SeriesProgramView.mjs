@@ -212,7 +212,7 @@ export class SeriesProgramView {
 }
 
 // What the planner could not show of a projection, each named once: a repaired row, or an item it could not project.
-const UNSHOWN = new Set(['setup_not_projected', 'defaults_not_projected']);
+const UNSHOWN = new Set(['setup_not_projected', 'defaults_not_projected', 'availability_not_projected']);
 function problemsOf(projected) {
   const problems = new Set();
   if (!projected) return problems;

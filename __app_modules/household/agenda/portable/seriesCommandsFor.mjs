@@ -236,6 +236,8 @@ export function seriesCommandsFor({ before, after, seriesId, from = null, itemId
     const change = {};
     for (const key of CHANGE_FIELDS) if (!same(old[key], fields[key])) change[key] = fields[key];
     if (defaults) change.defaults = defaults;
+    // A type change with no defaults to say clears the old type's (empty for the new one), never leaves them.
+    else if (Object.hasOwn(change, 'itemType')) change.defaults = null;
     if (Object.keys(change).length) items.push({ aggregate: SERIES, type: 'changeItem', itemId: slug, change });
   }
   // Places: walk the order after the edit, moving only what sits elsewhere.
