@@ -7,8 +7,24 @@
  */
 import { AgendaContentId } from './AgendaContentId.mjs';
 
+/** The admin app's root: it mounts the agenda's pages under it (`/admin/*`). */
+const ADMIN_APP = '/admin';
+/** Where the agenda's pages sit inside the admin app. */
+const PAGES_IN_ADMIN = 'content/agendas';
+
+/**
+ * The agenda's admin pages as routes relative to the admin app, for the app
+ * that mounts them. A list by plan id keeps its content-id address.
+ */
+export const AGENDA_ADMIN_APP_ROUTES = Object.freeze({
+  index: PAGES_IN_ADMIN,
+  series: `${PAGES_IN_ADMIN}/:seriesId`,
+  week: `${PAGES_IN_ADMIN}/:seriesId/weeks/:weekOf`,
+  plan: `${PAGES_IN_ADMIN}/:seriesId/plans/:planId`,
+});
+
 /** The admin pages' root. */
-export const AGENDA_ADMIN_PAGES = '/admin/content/agendas';
+export const AGENDA_ADMIN_PAGES = `${ADMIN_APP}/${PAGES_IN_ADMIN}`;
 /** The admin API's root. */
 export const AGENDA_ADMIN_API = '/api/v1/admin/content/agendas';
 
@@ -55,7 +71,7 @@ function apiUrl({ path }, params = {}) {
 /** The admin pages' router paths, for the page routes that mount them. */
 export const AGENDA_PAGE_ROUTES = Object.freeze({
   index: AGENDA_ADMIN_PAGES,
-  series: `${AGENDA_ADMIN_PAGES}/:seriesId`,
+  series: `${ADMIN_APP}/${AGENDA_ADMIN_APP_ROUTES.series}`,
 });
 
 export const agendaPages = Object.freeze({

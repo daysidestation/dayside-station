@@ -2,6 +2,7 @@ import React from 'react';
 import {it,expect,vi} from 'vitest';
 import {render,screen} from '@testing-library/react';
 import {MemoryRouter} from 'react-router-dom';
+import {readFileSync} from 'node:fs';
 import AdminApp from './AdminApp.jsx';
 it('renders the canonical agenda overview within the Admin shell',async()=>{
  vi.stubGlobal('fetch',vi.fn(async url=>new Response(JSON.stringify(String(url).includes('/agendas')?{series:[]}:{}),{status:200,headers:{'Content-Type':'application/json'}})));
@@ -42,4 +43,16 @@ it('renders the planner for a series planned in the table', async () => {
   render(<MemoryRouter initialEntries={['/content/agendas/s']}><AdminApp/></MemoryRouter>);
   expect(await screen.findByRole('heading', { name: 'Table series' })).toBeTruthy();
   vi.unstubAllGlobals();
+});
+
+it('takes the agenda page routes from the agenda\'s published route table', async () => {
+  const { AGENDA_ADMIN_APP_ROUTES } = await import('../../../__app_modules/household/agenda/portable/agendaRoutes.mjs');
+  expect(AGENDA_ADMIN_APP_ROUTES).toEqual({
+    index: 'content/agendas',
+    series: 'content/agendas/:seriesId',
+    week: 'content/agendas/:seriesId/weeks/:weekOf',
+    plan: 'content/agendas/:seriesId/plans/:planId',
+  });
+  const source = readFileSync(new URL('./AdminApp.jsx', import.meta.url), 'utf8');
+  expect(source).not.toMatch(/['"`]\/?(admin\/)?content\/agendas\b/);
 });
