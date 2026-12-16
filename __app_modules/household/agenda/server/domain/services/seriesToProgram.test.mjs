@@ -119,6 +119,26 @@ describe('projectProgram: the program as the series files say it', () => {
     expect(diagnostics.filter((entry) => entry.code === 'availability_not_projected')).toEqual([]);
   });
 
+  it('an item on every date with nowhere to start (no held history, no open date files, no base row start) is reported and shown with no dates', () => {
+    const base = goldenProgram();
+    for (const row of Object.values(base.rows)) {
+      delete row.span;
+      delete row.off;
+      delete row.off_from;
+      row.on = [];
+    }
+    const { series } = written(base, null);
+    const next = clone(series);
+    next.items.push({ id: 'always', title: 'Always', target: 'video:9', action: 'Play', rule: { kind: 'repeat' }, availability: {} });
+    next.sections[0].items.push('always');
+    const { program, diagnostics } = project({ series: next, dates: [], base, from: null });
+    expect(diagnostics).toContainEqual(expect.objectContaining({ code: 'availability_not_projected', itemId: 'always' }));
+    expect(program.rows.always).toMatchObject({ on: [] });
+    expect(program.rows.always.span).toBeUndefined();
+    // Given somewhere to start, the same item is a span from there.
+    expect(project({ series: next, dates: [], base, from: '2030-01-13' }).program.rows.always.span).toEqual({ from: '2030-01-13', until: null });
+  });
+
   it('a base row with `on: []` round-trips', () => {
     const base = goldenProgram();
     base.rows['row-clip'].on = [];

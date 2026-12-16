@@ -105,12 +105,14 @@ let app;
 let service;
 let view;
 let logs;
+let seriesRepo;
 const now = new Date('2030-01-03T12:00:00Z');
 const listFile = (date) => path.join(home, 'agendas', 'series', 'series-a', 'plans', writtenListFile(date));
 const readList = (date = '2030-01-06') => yaml.load(readTextFromPath(listFile(date)));
 const listTitles = (date = '2030-01-06') => readList(date).list.sections.flatMap((section) => section.items.map((item) => item.title));
 const post = (url, body) => request(app).post(`${BASE}${url}`).set('X-Dayside-Client', 'planner-test').send(body);
 const table = async () => (await request(app).get(`${BASE}/series-a/table?from=2030-01-06&count=3`)).body;
+const seriesItem = async (id) => (await seriesRepo.get(ids)).toPlain().items.find((item) => item.id === id);
 
 beforeEach(async () => {
   home = await createTempDir(path.join(tmpdir(), 'agenda-planner-ui-'));
@@ -126,6 +128,7 @@ beforeEach(async () => {
   const raw = new YamlProgramStore({ pathForHousehold, lanes: new AgendaWriteLanes() });
   await raw.writeProgram({ ...ids, document: program });
   const seriesModel = new YamlSeriesRepository({ pathForHousehold });
+  seriesRepo = seriesModel;
   const occurrences = new YamlOccurrenceRepository({ pathForHousehold });
   const parametersOf = (input) => catalog.legacyParameters(input);
   const settingsOf = (input) => catalog.legacySettings(input);
@@ -472,14 +475,17 @@ describe('an item on every date (no availability), from the raw commands (review
     const shown = await table();
     const rowId = Object.keys(shown.program.rows).find((id) => shown.program.rows[id].title === 'Every week');
     expect(shown.program.rows[rowId].on).toBeUndefined();
-    expect(shown.program.rows[rowId].span).toEqual({ from: expect.any(String), until: null });
-    expect(shown.program.rows[rowId].span.from <= shown.current.date).toBe(true);
+    // No held history and no date before it: the span starts where the program's rows do (everyFrom).
+    const every = { from: '2030-01-01', until: null };
+    expect(shown.program.rows[rowId].span).toEqual(every);
     expect((await post('/settings/planner', { planner: 'program' })).status).toBe(200);
     expect(listTitles()).toContain('Every week');
-    expect(yaml.load(readTextFromPath(path.join(home, 'agendas', 'series', 'series-a', 'program.yml'))).rows[rowId].span).toBeTruthy();
+    expect(yaml.load(readTextFromPath(path.join(home, 'agendas', 'series', 'series-a', 'program.yml'))).rows[rowId].span).toEqual(every);
     expect((await post('/settings/planner', { planner: 'series' })).status).toBe(200);
     expect(listTitles()).toContain('Every week');
-    expect((await table()).program.rows[rowId].span).toBeTruthy();
+    expect((await table()).program.rows[rowId].span).toEqual(every);
+    // From the rollback on, the item is that span in the series too (no longer bare), the same on every date read.
+    expect((await seriesItem('every-week')).availability).toEqual({ span: { from: '2030-01-01' } });
   });
 });
 

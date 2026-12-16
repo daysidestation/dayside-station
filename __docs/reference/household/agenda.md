@@ -408,7 +408,10 @@ its undo is the op `<opId>:undo`. After every op the open lists are written agai
   dates; the standing people follow the series' order. An item on no date (`{on: []}`) is a row with `on: []`;
   an item on every date (no span and no `on` list, as a raw `addItem` with no availability makes it) is a row
   with a span from the first open date (else the earliest date a base row starts on; with neither it is reported
-  `availability_not_projected` and refused), so the table and the TV say the same of it and a rollback keeps it.
+  `availability_not_projected` and an op that leads to it is refused), so the table and the TV say the same of it.
+  A rollback writes that span into the program, and the program's sync then makes the item the same span in the
+  series (no longer bare `{}`), which it stays after a second cutover: nothing the table or the lists show changes,
+  since no date read is before the span starts.
   A type change with no defaults to say sends them cleared (`defaults: null`, empty for the new type), and the row's
   settings are empty.
   A row that gains an item type (a duplicated participant row, Players turned on, a type changed) is a whole
