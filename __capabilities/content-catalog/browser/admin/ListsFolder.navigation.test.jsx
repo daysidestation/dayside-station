@@ -70,23 +70,6 @@ it.each([false, true])('only navigates for a confirmed delete in the current fol
   expect(DaysideAPI.mock.calls.filter(([path]) => path === api)).toEqual([]);
 });
 
-it('ignores a moved alias response after another folder has opened', async () => {
-  const alias = Promise.withResolvers();
-  DaysideAPI.mockImplementation(path => path.endsWith('/first') ? alias.promise : Promise.resolve({ title: 'second', sections: [] }));
-  openFolder();
-  await waitFor(() => expect(DaysideAPI).toHaveBeenCalledWith(
-    api + '/first', {}, 'GET', { signal: expect.any(AbortSignal) },
-  ));
-  const [, , , { signal }] = DaysideAPI.mock.calls.find(([path]) => path === api + '/first');
-  fireEvent.click(screen.getByText('Open another folder'));
-  await screen.findByText('Second');
-  expect(signal.aborted).toBe(true);
-  await act(async () => alias.reject(Object.assign(Error('Moved'), {
-    body: { code: 'resource_moved', adminUrl: '/admin/content/agendas/fhe' },
-  })));
-  expect(screen.getByText('Second')).toBeInTheDocument();
-});
-
 it.each(['menus', 'watchlists'])('refreshes only the deleted collection when %s is open at commit', async type => {
   const deletion = Promise.withResolvers();
   const collection = '/api/v1/admin/content/lists/' + type;

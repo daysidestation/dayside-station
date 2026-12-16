@@ -189,16 +189,9 @@ function FolderEditor({ type, listName }) {
   );
 
   const loadFolder = useCallback(afterSave => {
-    if (type && listName) {
-      return fetchList(afterSave).catch(error => {
-        const target = error?.body?.adminUrl;
-        if (active.current && error?.body?.code === 'resource_moved' && typeof target === 'string'
-          && /^\/admin\/content\/agendas\/[A-Za-z0-9_.-]+$/.test(target)) {
-          navigate(target, { replace: true });
-        }
-      });
-    }
-  }, [type, listName, fetchList, navigate]);
+    // A failed read shows as the read error (readError); it never moves the page.
+    if (type && listName) return fetchList(afterSave).catch(() => {});
+  }, [type, listName, fetchList]);
   useEffect(() => { loadFolder(false); }, [loadFolder]);
   const retryRead = () => loadFolder(readError?.afterSave);
   const { regionProps, retry } = useRetryRegion(retryRead, reading);

@@ -518,7 +518,7 @@ export function buildListAnswer({ browseResult, source, localId, modifiers = {},
 }
 
 export function createListRouter(config) {
-  const { browseCatalog, listBrowse, recordMenuSelection, resourceAliases, viewerForRequest = req => req.user ?? null, logger = console } = config;
+  const { browseCatalog, listBrowse, recordMenuSelection, viewerForRequest = req => req.user ?? null, logger = console } = config;
   // Media kinds (spec 2026-12-11): terms, relations and art on every item and on the
   // container. Optional: without one the answer is as before.
   const { mediaDescriber = null } = config;
@@ -590,17 +590,12 @@ export function createListRouter(config) {
     });
   }));
 
-  // Ownership is a neutral, exact lookup used by hosts before choosing a renderer.
-  router.get('/_ownership/:kind/:id', asyncHandler(async (req,res) => {
+  // Ownership: hosts ask before choosing a renderer. No list is owned elsewhere any more, so the answer is always
+  // `{alias: null}` (the shape the screens read).
+  router.get('/_ownership/:kind/:id', (req,res) => {
     res.set('Cache-Control','private, no-store');
-    let alias;
-    try { alias=resourceAliases?.resolve({kind:req.params.kind,id:req.params.id}) ?? null; }
-    catch (error) { if (error.code === 'ownership_unavailable') return res.status(503).json({code:'ownership_unavailable'}); throw error; }
-    if (!alias) return res.json({alias:null});
-    const viewer=await viewerForRequest(req);
-    if (!viewer?.participant_id || !viewer?.householdId) return res.status(401).json({code:'authentication_required'});
-    return res.json({alias:{owner:alias.owner,canonicalContentId:alias.canonicalContentId}});
-  }));
+    return res.json({alias:null});
+  });
 
   /**
    * GET /api/list/:source/(path)
@@ -611,19 +606,10 @@ export function createListRouter(config) {
       const rawPath = splatPath(req);
 
       // Use parseActionRouteId to handle compound IDs (plex:12345) in source param
-      let { source, localId, modifiers } = parseActionRouteId({
+      const { source, localId, modifiers } = parseActionRouteId({
         source: rawSource,
         path: rawPath
       });
-
-      let alias;
-      try { alias=resourceAliases?.resolve({kind:source,id:localId}); }
-      catch (error) { if (error.code === 'ownership_unavailable') return res.status(503).json({code:'ownership_unavailable',message:'Resource ownership unavailable'}); throw error; }
-      if (alias) {
-        const separator=alias.canonicalContentId.indexOf(':');
-        source=alias.canonicalContentId.slice(0,separator);
-        localId=alias.canonicalContentId.slice(separator+1);
-      }
 
       logger.debug?.('list.request', { source, localId, modifiers, ip: req.ip });
 

@@ -394,6 +394,6 @@ describe('Phase 10 legacy-file retirement', () => {
   it('runs after every earlier step, in order', () => {
     const ids = housekeepingSteps.map((step) => step.id);
     expect(ids.slice(ids.indexOf(seriesOptions.id), ids.indexOf(seriesOptions.id) + STEPS.length)).toEqual(STEPS.map((step) => step.id));
-    expect(ids.indexOf(seriesOptions.id)).toBeGreaterThan(ids.indexOf('2026-12-30-planner-series'));
+    expect(ids.slice(ids.indexOf(seriesOptions.id) + STEPS.length)).toEqual([]);
   });
 });

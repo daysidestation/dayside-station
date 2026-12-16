@@ -1,6 +1,6 @@
 /**
  * Test fixtures' spellings of a written list, from the id module: its plan id
- * (`occ-<date>`) and its file name in `plans/`. A written list's plan id does
+ * (`occ-<date>`) and its old file name. A written list's plan id does
  * not depend on its series, so the series defaults to the fixture series.
  */
 import { OccurrenceId } from '../domain/ids.mjs';
@@ -12,7 +12,7 @@ export function writtenPlanId(date, seriesId = FIXTURE_SERIES, sequence = 0) {
   return OccurrenceId.of(seriesId, date, sequence).legacyPlanId();
 }
 
-/** `occ-2030-01-06.yml`, the written list's file in `plans/`. */
+/** `occ-2030-01-06.yml`, the written list's old file name. */
 export function writtenListFile(date, seriesId = FIXTURE_SERIES) {
   return `${writtenPlanId(date, seriesId)}.yml`;
 }

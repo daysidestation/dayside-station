@@ -113,7 +113,6 @@ const REFUSALS = {
   undo_conflict: 'A later change has to be undone first.',
   unknown_row: 'That item is no longer here.',
   not_found: 'That is no longer here.',
-  resource_moved: 'This has moved.',
   revision_conflict: 'Someone changed this first.',
   idempotency_conflict: 'Someone changed this first.',
   stale_op: 'Someone changed this first.',

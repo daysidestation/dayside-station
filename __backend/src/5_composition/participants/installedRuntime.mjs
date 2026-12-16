@@ -6,9 +6,9 @@ import {ListMenuProjector} from '../../../../__capabilities/content-catalog/serv
 import {createListArtworkResolver} from '../../../../__capabilities/content-catalog/server/list-artwork.mjs';
 import {ContentSequenceService} from '../../../../__capabilities/content-catalog/server/composition/api-context.mjs';
 import {createPeopleRouter} from '../../../../__capabilities/household-identity/server/public.mjs';
-import {createAgendaRuntime,AgendaResourceAliases,createContentPlayability} from '../../../../__app_modules/household/agenda/server/composition.mjs';
+import {createAgendaRuntime,createContentPlayability} from '../../../../__app_modules/household/agenda/server/composition.mjs';
 import {createAdminAgendasRouter} from '../../../../__app_modules/household/agenda/server/agenda.mjs';
-import {createPartyGamesParticipantConsumer,createPartyGamesTargetResolver,createLegacyPeopleItemTypes,createLegacyCapabilityItemTypes} from '../../../../__app_modules/games/party-games/server/participants.mjs';
+import {createPartyGamesParticipantConsumer,createPartyGamesTargetResolver,createLegacyCapabilityItemTypes} from '../../../../__app_modules/games/party-games/server/participants.mjs';
 import {createContentTargetResolver,createParticipantTargetResolver} from './targetResolver.mjs';
 import {NodeApplicationScheduler} from '../../1_adapters/scheduling/NodeApplicationScheduler.mjs';
 
@@ -47,7 +47,6 @@ export function installParticipantRuntime({
  enabled, configService, peopleDirectory, contentRegistry, contentServices, gaming, logger, clock,
  // 'shadow' only when serverMain read a marked DAYSIDE_DATA_PATH tree; the live tests require it.
  dataRoot = 'household',
- resourceAliases = new AgendaResourceAliases(),
  scheduler = new NodeApplicationScheduler(),
 }) {
  const householdId=configService.getDefaultHouseholdId();
@@ -74,11 +73,10 @@ export function installParticipantRuntime({
  const launches=createLaunchRepository({configService,householdId,logger});
  const agenda=createAgendaRuntime({
   configService, peopleDirectory, listCodec:EmbeddedListCodec, listProjector, consumerRegistry:registry,
-  gaming:{resolveTarget,resolveItemImage:artwork,resourceAliases},
+  gaming:{resolveTarget,resolveItemImage:artwork},
   logger, clock, sequenceSource, scheduler, programJobs, playability, dataRoot, launches:launches.repository,
-  // Housekeeping moves people out of Party Games definitions and writes capabilities into its
-  // manifests; only Party Games knows their shape.
-  housekeepingItemTypes:{...createLegacyPeopleItemTypes(),...createLegacyCapabilityItemTypes()},
+  // Housekeeping writes capabilities into Party Games' manifests; only Party Games knows their shape.
+  housekeepingItemTypes:createLegacyCapabilityItemTypes(),
  });
  contentRegistry.register(agenda.contentAdapter);
  // The launch context (Phase 9): its launches live in the runtime repository placed above.

@@ -224,14 +224,6 @@ describe('YamlAgendaHousekeeping', () => {
     expect(readdirSync(path.join(root, '_archive/2030-01-06-drop'))).toEqual(['config.yml']);
   });
 
-  it('hands each step the runner facts, frozen', async () => {
-    let seen;
-    const step = { id: '2030-01-06-facts', describe: 'test', run: (ctx) => { seen = ctx.facts; return { outcome: 'noop' }; } };
-    await runner([step], { facts: { migrationSettledAtBoot: true } }).runPending({ householdId: 'h' });
-    expect(seen).toEqual({ migrationSettledAtBoot: true });
-    expect(Object.isFrozen(seen)).toBe(true);
-  });
-
   it('lets a step touch household files only at gaming/games/<id>/rules.yml, archived under the step', async () => {
     const definition = path.join(home, 'gaming/games/game-a/rules.yml');
     mkdirSync(path.dirname(definition), { recursive: true });
@@ -304,12 +296,56 @@ describe('YamlAgendaHousekeeping', () => {
     expect(existsSync(path.join(root, '_archive/2030-01-06-malformed'))).toBe(false);
   });
 
-  it('gives no program access without a program store', async () => {
+  it('hands a step its household and no legacy store', async () => {
     let seen;
-    const step = { id: '2030-01-06-programs', describe: 'test', run: (ctx) => { seen = ctx; return { outcome: 'noop' }; } };
+    const step = { id: '2030-01-06-context', describe: 'test', run: (ctx) => { seen = ctx; return { outcome: 'noop' }; } };
     await runner([step]).runPending({ householdId: 'h' });
-    expect(seen.programs).toBeNull();
     expect(seen.householdId).toBe('h');
+    for (const gone of ['programs', 'occurrences', 'people', 'facts']) expect(seen, gone).not.toHaveProperty(gone);
+  });
+
+  describe('a ledger entry whose step code is gone', () => {
+    const GONE = '2030-01-01-deleted-step';
+    const seedLedger = (steps) => write('_housekeeping.yml', yaml.dump({ schema: 'agenda-housekeeping/v1', steps, expired: {} }));
+
+    it('is done and gone: kept as written, never run or reported, and the steps after it still run', async () => {
+      const entry = { at: '2030-01-01T00:00:00.000Z', outcome: 'done', counts: { archived: 1, deleted: 1, rewritten: 0 } };
+      seedLedger({ [GONE]: entry });
+      write('junk/a.yml', 'a: 1\n');
+      const warnings = [];
+      const housekeeping = new YamlAgendaHousekeeping({
+        pathForHousehold: () => home, steps: [removeStep('2030-01-06-remove-junk', 'junk')],
+        logger: { ...logger, warn: (...a) => warnings.push(a) },
+      });
+      const { ran } = await housekeeping.runPending({ householdId: 'h' });
+      expect(ran.map((result) => [result.stepId, result.outcome])).toEqual([['2030-01-06-remove-junk', 'done']]);
+      expect(ledger().steps[GONE]).toEqual(entry);
+      expect(await housekeeping.completed({ householdId: 'h', stepId: GONE })).toBe(true);
+      expect(logs.filter(([level]) => level === 'error')).toEqual([]);
+      expect(warnings).toEqual([]);
+      expect((await housekeeping.runPending({ householdId: 'h' })).ran).toEqual([]);
+      expect(ledger().steps[GONE]).toEqual(entry);
+    });
+
+    it('a noop entry is kept the same way, and a later step may still ask whether it completed', async () => {
+      seedLedger({ [GONE]: { at: '2030-01-01T00:00:00.000Z', outcome: 'noop', counts: { archived: 0, deleted: 0, rewritten: 0 } } });
+      let asked;
+      const step = { id: '2030-01-06-asks', describe: 'test', run: (ctx) => { asked = [ctx.completed(GONE), ctx.completedAt(GONE)]; return { outcome: 'noop' }; } };
+      await runner([step]).runPending({ householdId: 'h' });
+      expect(asked).toEqual([true, '2030-01-01T00:00:00.000Z']);
+      expect(ledger().steps[GONE].outcome).toBe('noop');
+    });
+
+    it('still expires its archive by the date it carries', async () => {
+      seedLedger({ [GONE]: { at: '2030-01-01T00:00:00.000Z', outcome: 'done', counts: { archived: 1, deleted: 1, rewritten: 0 } } });
+      write(`_archive/${GONE}/junk/a.yml`, 'a: 1\n');
+      const clock = () => new Date(Date.parse('2030-01-01T00:00:00Z') + (ARCHIVE_RETENTION_DAYS + 1) * 86400000);
+      const { ran, expired } = await runner([], { clock }).runPending({ householdId: 'h' });
+      expect(ran).toEqual([]);
+      expect(expired).toEqual([GONE]);
+      expect(existsSync(path.join(root, '_archive', GONE))).toBe(false);
+      expect(ledger().steps[GONE].outcome).toBe('done');
+    });
   });
 
   it('does nothing for a household with no agendas folder', async () => {

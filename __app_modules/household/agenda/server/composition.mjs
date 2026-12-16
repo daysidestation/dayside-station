@@ -4,19 +4,14 @@ import {ResolveLaunchSource} from './application/usecases/ResolveLaunchSource.mj
 import {WrittenListItems} from './application/launchEntries.mjs';
 import {ConsumerRegistryItemTypes} from './adapters/itemTypes/ConsumerRegistryItemTypes.mjs';
 import {PeopleDirectoryParticipants} from './adapters/launchSource/PeopleDirectoryParticipants.mjs';
-import {AgendaResourceAliases} from './AgendaResourceAliases.mjs';
 import {LAUNCH_ACTIONS, LaunchActivity, MemoryLaunchRepository} from '../../../../__capabilities/content-catalog/server/participant-launch.mjs';
-import {YamlProgramStore} from './adapters/YamlProgramStore.mjs';
-import {OccurrenceLists, contentDigest} from './application/OccurrenceLists.mjs';
+import {OccurrenceLists} from './application/OccurrenceLists.mjs';
 import {AgendaProgramService} from './application/AgendaProgramService.mjs';
 import {ProgramJobs} from './application/ProgramJobs.mjs';
 import {PersonReferences} from './application/PersonReferences.mjs';
 import {RunHousekeeping} from './application/usecases/RunHousekeeping.mjs';
 import {YamlAgendaHousekeeping} from './adapters/housekeeping/YamlAgendaHousekeeping.mjs';
 import {housekeepingSteps} from './adapters/housekeeping/steps/index.mjs';
-import backfillClosedOccurrences from './adapters/housekeeping/steps/2026-12-15-backfill-closed-occurrences.mjs';
-import reconcileLapsedLegacyHeldAgain from './adapters/housekeeping/steps/2026-12-23-reconcile-lapsed-legacy-held-again.mjs';
-import {DirectoryGuests} from './adapters/housekeeping/DirectoryGuests.mjs';
 import {YamlOccurrenceRepository} from './adapters/yaml/YamlOccurrenceRepository.mjs';
 import {WrittenListSchedule} from './adapters/writtenList/WrittenListSchedule.mjs';
 import {WrittenListContents, WrittenListPresentation} from './adapters/writtenList/WrittenListContents.mjs';
@@ -81,7 +76,7 @@ function createProgramRuntime({
  * so a dev backend on a shared data tree writes nothing in the background.
  * Returns { booted, stop } or null.
  */
-function startProgramJobs({enabled, scheduler, householdId, programRuntime, playability, clock, logger, pathForHousehold, itemTypes, people, occurrences, closing, resumeCommands, seriesModel, serialization}) {
+function startProgramJobs({enabled, scheduler, householdId, programRuntime, playability, clock, logger, pathForHousehold, itemTypes, closing, resumeCommands, seriesModel, serialization}) {
   if (enabled !== true || !scheduler) {
     logger.info?.('agenda.program.jobs_off', {reason: enabled === true ? 'no scheduler' : 'program_jobs is not on'});
     return null;
@@ -89,14 +84,9 @@ function startProgramJobs({enabled, scheduler, householdId, programRuntime, play
   // Housekeeping changes live data, so it runs only where the jobs run.
   const housekeeping = new RunHousekeeping({
     housekeeping: new YamlAgendaHousekeeping({
-      pathForHousehold, steps: housekeepingSteps, clock, logger,
-      // No migration guard is installed any more: there is no manifest left to keep.
-      facts: {migrationSettledAtBoot: true},
-      // The one-way steps already in the ledger change the legacy program files through their own store (PR 3 deletes both).
-      programStore: new YamlProgramStore({pathForHousehold}), itemTypes, people, listDigest: contentDigest,
-      // The backfill writes closed occurrences through their repository; the Phase 8 step writes series files.
+      pathForHousehold, steps: housekeepingSteps, clock, logger, itemTypes,
       // The options step saves a series file under the lock the planner's saves take.
-      occurrences, seriesModel, serialization,
+      seriesModel, serialization,
     }),
     logger,
   });
@@ -109,8 +99,6 @@ function startProgramJobs({enabled, scheduler, householdId, programRuntime, play
     playability,
     housekeeping,
     closing,
-    // Nothing closes until the past is backfilled and reconciled (steps long done on the installed household).
-    closingNeedsStep: [backfillClosedOccurrences.id, reconcileLapsedLegacyHeldAgain.id],
     // At boot, before closing, every interrupted series-model op is finished (or ended failed).
     resumeCommands,
   });
@@ -125,7 +113,7 @@ export function createAgendaRuntime({
   configService, peopleDirectory, listCodec, listProjector, consumerRegistry, gaming, logger,
   clock = () => new Date(), sequenceSource,
   scheduler = null, programJobs = false, playability = null, dataRoot = 'household',
-  // The item types' answers about people their old definitions named, for housekeeping (composition root supplies them).
+  // The item types' answers a housekeeping step asks (the composition root supplies them).
   housekeepingItemTypes = null,
   // The launch context's repository (ILaunchRepository), built by the composition root; launches are kept in memory without one.
   launches = null,
@@ -193,8 +181,7 @@ export function createAgendaRuntime({
     lifetime: (input) => launchLifetime.execute(input),
     resumeAcross,
   });
-  const resourceAliases=gaming.resourceAliases ?? new AgendaResourceAliases();
-  const planning=new AgendaPlanningService({series:seriesModel,clock,aliases:resourceAliases,logger,householdTimezone:configService.getHouseholdTimezone?.(householdId)});
+  const planning=new AgendaPlanningService({series:seriesModel,clock,logger,householdTimezone:configService.getHouseholdTimezone?.(householdId)});
   const projector=new AgendaMenuProjector({listProjector,codec,resolveTarget:gaming.resolveTarget,catalog,logger});
   const programs={store:programRuntime.store,service:programRuntime.service};
   const resolveHousehold = async ({viewer}) => {
@@ -216,7 +203,6 @@ export function createAgendaRuntime({
   });
   const jobs = startProgramJobs({
     enabled: programJobs,
-    occurrences,
     closing,
     scheduler,
     householdId,
@@ -225,10 +211,9 @@ export function createAgendaRuntime({
     clock,
     logger,
     pathForHousehold,
-    itemTypes: {...housekeepingItemTypes, rekeyLegacyParameters: (input) => catalog.rekeyLegacyParameters(input), legacyParameters: (input) => catalog.legacyParameters(input)},
+    itemTypes: housekeepingItemTypes,
     seriesModel,
     serialization,
-    people: typeof peopleDirectory.createGuest === 'function' && typeof peopleDirectory.revision === 'function' ? new DirectoryGuests({directory: peopleDirectory}) : null,
     resumeCommands: (ids) => applyCommands.resume(ids),
   });
   programRuntime.jobs = jobs;
@@ -238,9 +223,8 @@ export function createAgendaRuntime({
   // Identity asks this before purging a guest; identity never imports Agenda.
   const references = new PersonReferences({store: programRuntime.store});
   const personReferences = ({householdId: id, person}) => references.find({householdId: id, person});
-  return {personReferences,adminRouter:createAdminAgendasRouter({householdId,planning,program:programRuntime.service,logger,dataRoot,seriesCommands}),program:programRuntime,contentAdapter,contextProvider,launchRepository,resourceAliases};
+  return {personReferences,adminRouter:createAdminAgendasRouter({householdId,planning,program:programRuntime.service,logger,dataRoot,seriesCommands}),program:programRuntime,contentAdapter,contextProvider,launchRepository};
 }
 
-export {AgendaResourceAliases};
 
 export {createContentPlayability} from './adapters/ContentPlayability.mjs';

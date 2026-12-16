@@ -1,8 +1,6 @@
 import { PartyGamesParticipantConsumer } from './application/participants/PartyGamesParticipantConsumer.mjs';
 export { PartyGamesParticipantConsumer };
-// The legacy-people half of the item-type port a launcher's housekeeping asks (rules.yml people -> per-person settings).
-export { createLegacyPeopleItemTypes } from './application/participants/legacyRulesPeople.mjs';
-// The manifest half: the capabilities a manifest written before them should declare.
+// The item-type port a launcher's housekeeping asks: the capabilities a manifest written before them should declare.
 export { createLegacyCapabilityItemTypes } from './application/runtime/experienceCapabilities.mjs';
 
 // Composition supplies the existing Gaming application and artifact stores.

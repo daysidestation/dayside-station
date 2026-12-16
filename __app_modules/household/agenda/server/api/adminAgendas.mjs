@@ -69,7 +69,6 @@ const PROGRAM_STATUS = {
   not_sequenceable: 422,
   not_archived: 409,
   title_mismatch: 422,
-  alias_registered: 409,
   planner_series: 409,
 };
 
@@ -85,9 +84,6 @@ function programHandler(logger, operation) {
       }
       logger?.warn?.('agenda.http.refused', errorLogFields(req, error, { code: error.code, status }));
       const body = { code: error.code, message: error.message };
-      if (error.code === 'alias_registered') {
-        body.aliases = error.aliases;
-      }
       res.status(status).json(body);
     }
   });

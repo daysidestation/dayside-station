@@ -61,7 +61,6 @@ export function createAdminRouter(config) {
     economyAdminRouter,
     peopleRouter,
     contentSegmentsRouter,
-    resourceAliases,
     adminMediaService,
     eventBusAdministration,
     householdAdminService,
@@ -93,7 +92,6 @@ export function createAdminRouter(config) {
   const contentRouter = createAdminContentRouter({
     householdContext,
     listManagementService,
-    resourceAliases,
     logger: logger.child?.({ submodule: 'content' }) || logger
   });
   router.use('/content', contentRouter);

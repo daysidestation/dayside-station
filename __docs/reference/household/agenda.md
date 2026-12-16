@@ -236,9 +236,7 @@ removed.
   value for that date only leaves the cursor where it was); `heldLate` marks a close more than an hour after its
   time. While an "In order from…" source cannot be read, a held close waits (`agenda.occurrence.close_waiting`), and
   nothing after it closes, for up to a week past the date's rollover; after that it closes with the failing rows
-  playing nothing (`agenda.occurrence.held_without_source`). Closing also waits until the housekeeping steps
-  `2026-12-15-backfill-closed-occurrences` and `2026-12-23-reconcile-lapsed-legacy-held-again` are recorded done
-  (`agenda.occurrence.close_held_back`).
+  playing nothing (`agenda.occurrence.held_without_source`).
 - **Closed is final.** Every change to a closed date is refused (`occurrence_closed`), except a lapsed date
   corrected to held.
 - **Held state** (`server/application/heldState.mjs`): held values, held columns and rotation cursors come from the
@@ -425,16 +423,12 @@ moved to and `durable`. If the files moved but syncing their directories failed,
 Archiving has no undo route. To bring an archived series back, set `status: active` in its series file by hand.
 Until the series is purged, its people still count as references to the guests they name (see below).
 
-A series that a list alias still points at (an `AgendaResourceAliases` registration whose `canonicalContentId` is
-`agenda:<seriesId>`) is refused. No alias is registered while no list-to-Agenda migration is installed.
-
 | Refusal | Status | When |
 |---|---|---|
 | `not_archived` | 409 | The series is still `active`. |
 | `title_mismatch` | 422 | `confirmTitle` is not the series title, character for character. |
-| `alias_registered` | 409 | A list alias still points at the series; `aliases` lists `{kind, id}`. |
 | `not_found` | 404 | No such series. |
-| `feature_unavailable` | 503 | The server was built without the alias check or the series purge; nothing is moved. |
+| `feature_unavailable` | 503 | The server was built without the series purge; nothing is moved. |
 
 A named guest is purged through the people directory (`DELETE /api/v1/admin/people/guests/:id`, `If-Match` the
 directory revision). The directory asks Agenda, through a check the composition injects, where the guest is still
@@ -525,6 +519,11 @@ the step's code is gone; a record written before its step declared it is given i
 run writes nothing. A step that waits answers `pending` and runs again next pass; one still pending an
 hour after it first was is warned of once (`agenda.housekeeping.still_pending`), unless the wait is expected.
 
+A step's code is deleted once every household records it done or noop; its ledger entry stays, so it never runs
+again, is never reported, and its archive still expires by the date the entry carries. The one-way steps that moved
+the household from the program files to the series files (2026-12-14 to 2026-12-30) went that way; their ids are
+in the ledger only. What they did is in git history.
+
 The last steps retire the files earlier versions wrote under `agendas/series/`:
 
 | Step | Does |
@@ -571,7 +570,7 @@ same files the gaming manifest store loads). Every rewrite archives the
 file to `agendas/_archive/<step-id>/<same path>` and verifies the copy first, and keeps the file's comments
 (`removeYamlPaths` cuts only the removed lines; `addYamlKey` appends one top-level pair and refuses a file that holds
 another value for it; a null value counts as absent, and a comment on its line is kept). The agenda names no item type: the item type answers through `ctx.itemTypes`
-(`legacyPresentationPaths`, `legacyExperienceCapabilities`, …), supplied by the composition root.
+(`legacyExperienceCapabilities`), supplied by the composition root.
 
 ## Log events
 
@@ -609,7 +608,6 @@ Server events reach the log store. Editor events carry `seriesId`, op ids, dates
 | `agenda.occurrence.close_deferred`, `close_defer_expired` | info, warn | A close waits for a launch under way, or stopped waiting. |
 | `agenda.occurrence.close_waiting` | info, warn | A held close waits for a content source; a warning once when it has waited an hour. |
 | `agenda.occurrence.held_without_source` | warn | A date closed after the source wait with rows playing nothing. |
-| `agenda.occurrence.close_held_back` | warn | Closing waits for a housekeeping step to be recorded done; `stepId`; once until it is. |
 | `agenda.occurrence.close_conflict`, `close_failed` | warn | A close lost a save race (retried next pass), or failed. |
 | `agenda.occurrence.invalid_skipped` | warn | A malformed date file was left out of a close pass. |
 | `agenda.event.published`, `publish_failed` | info, warn | A domain event (`OccurrenceHeld`) was published, or could not be. |

@@ -149,22 +149,6 @@ describe('the agenda jobs, as composition wires them', () => {
     expect(logs.filter((entry) => entry.event === 'agenda.program.job_failed')).toEqual([]);
   });
 
-  it('the job closes nothing until the backfill of closed dates is recorded done', async () => {
-    // A legacy held history the archived backfill step cannot read: its step fails, so closing must wait on it.
-    const legacy = join(agendasDir(), 'series', 'midweek');
-    mkdirSync(legacy, { recursive: true });
-    writeFileSync(join(legacy, 'series.yml'), yaml.dump({ schema: 'agenda-series/v2', series_id: 'midweek', status: 'active', calendar: { frequency: 'weekly', timezone: 'America/Los_Angeles', meeting_day: 'wednesday', rollover: '03:00' } }));
-    writeFileSync(join(legacy, 'program.yml'), yaml.dump({ schema: 'agenda-program/v1', series_id: 'midweek', rows: {}, sections: [], occurrences: {} }));
-    writeFileSync(join(legacy, 'history.yml'), 'held: [');
-    const runtime = runtimeWith({ programJobs: true });
-    await runtime.program.jobs.booted;
-    expect(logs).toContainEqual({
-      event: 'agenda.occurrence.close_held_back',
-      data: { seriesId: 'midweek', reason: 'step_pending', stepId: '2026-12-15-backfill-closed-occurrences' },
-    });
-    expect(logs.filter((entry) => entry.event === 'agenda.occurrence.closed' || entry.event === 'agenda.occurrence.close_failed')).toEqual([]);
-  });
-
   it('logs a failing series and goes on, never throwing into the scheduler', async () => {
     writeFileSync(join(agendasDir(), 'midweek.yml'), 'items: [');
     const runtime = runtimeWith({ programJobs: true });

@@ -2,10 +2,11 @@
  * Standing test (Phase 10): nothing reads the legacy files any more. The
  * written lists (`plans/`), the held history (`history.yml`), the program
  * (`program.yml`) and the positional roster ids (`roster-<n>`) are named only
- * by the files allowed below: the archived one-way steps and the store they
- * use (deleted in Phase 10's PR 3), and the steps that archive and delete the
- * legacy tree. Shrink-only: every allowed file must still name what it is
- * allowed to, and nothing else may.
+ * by the steps that archive and delete the legacy tree, and by the files
+ * that spell a list's content id `<series>/plans/<planId>` (an address, not a
+ * file). Phase 10's PR 3 deleted the one-way steps and the program store.
+ * Shrink-only: every allowed file must still name what it is allowed to, and
+ * nothing else may.
  */
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
@@ -28,18 +29,8 @@ const LEGACY_WORDS = Object.freeze({
 });
 
 const STEPS = 'server/adapters/housekeeping/steps';
-const PR3 = 'PR 3 deletes the one-way steps and the program store';
 const RETIRE = 'archives and deletes the legacy tree';
 const ALLOWED = Object.freeze([
-  { file: `${STEPS}/2026-12-14-remove-orphan-launch-ledgers.mjs`, words: ['plans/'], reason: PR3 },
-  { file: `${STEPS}/2026-12-15-backfill-closed-occurrences.mjs`, words: ['history.yml', 'program.yml', "'plans'", 'series.yml'], reason: PR3 },
-  { file: `${STEPS}/2026-12-15-roster-refs-to-participant-refs.mjs`, words: ['roster-'], reason: PR3 },
-  { file: `${STEPS}/2026-12-16-write-series-from-program.mjs`, words: ['history.yml', 'program.yml', 'series.yml'], reason: PR3 },
-  { file: `${STEPS}/2026-12-30-planner-series.mjs`, words: ['history.yml', 'program.yml', 'series.yml'], reason: PR3 },
-  { file: 'server/adapters/YamlProgramStore.mjs', words: ['program.yml', "'plans'", 'series.yml', 'program.digest'], reason: PR3 },
-  { file: 'server/adapters/housekeeping/programStepRig.mjs', words: ['program.digest'], reason: `the archived steps' test rig; ${PR3}` },
-  { file: `${STEPS}/index.mjs`, words: ['roster-'], reason: `registers the archived step 2026-12-15-roster-refs-to-participant-refs by its file name; ${PR3}` },
-  { file: 'server/adapters/housekeeping/YamlAgendaHousekeeping.mjs', words: ['program.yml', "'plans'", 'program.digest'], reason: `${PR3} (programContext)` },
   { file: `${STEPS}/legacyRetirement.mjs`, words: ['plans/', 'history.yml', 'program.yml', 'series.yml', 'program.digest'], reason: RETIRE },
   { file: `${STEPS}/2026-12-31-series-options.mjs`, words: ['program.yml'], reason: RETIRE },
   { file: `${STEPS}/2026-12-31-remove-written-lists.mjs`, words: ['plans/'], reason: RETIRE },
@@ -53,7 +44,6 @@ const ALLOWED = Object.freeze([
   { file: 'browser/admin/agendaClient.js', words: ['plans/'], reason: 'the `<series>/plans/<planId>` content id spelling' },
   { file: 'browser/admin/AgendaRoutes.jsx', words: ['plans/'], reason: 'the `content/agendas/:seriesId/plans/:planId` admin address' },
   { file: 'server/testing/meetingNightRig.mjs', words: ['plans/'], reason: 'the `<series>/plans/<planId>` content id spelling' },
-  { file: 'server/testing/writtenListIds.mjs', words: ['plans/'], reason: `fixtures of the archived steps' tests; ${PR3}` },
 ]);
 
 function sourceFiles(folder, rel) {
