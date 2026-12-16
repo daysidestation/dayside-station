@@ -169,6 +169,30 @@ describe('SchoolStateGatesProducer', () => {
       expect(h.warnings.map(w => w.event)).toContain('school.state_gates.work_complete_failed');
     });
 
+    it('retries a failed work publish on the next observation of the same state', async () => {
+      let fail = true;
+      const published = [];
+      let observed;
+      const producer = new SchoolStateGatesProducer({
+        realtime: { onCompletionStateObserved: (handler) => { observed = handler; return () => {}; } },
+        getLearnerDayCompletion: { execute: async () => ({ studyDate: '2026-08-30', state: 'incomplete' }) },
+        learners: async () => [],
+        publishAssertion: async (a) => {
+          if (a.claimTypeId === 'school.work.complete' && fail) throw new Error('unknown claim type');
+          published.push(a);
+        },
+        retractAssertion: async () => {},
+        timezone: 'UTC', clock: () => new Date('2026-08-30T12:00:00Z'), scheduler,
+        logger: { warn: () => {} },
+      });
+      await producer.start();
+      await observed({ learnerId: 'child-a', studyDate: '2026-08-30', state: 'complete' });
+      fail = false;
+      await observed({ learnerId: 'child-a', studyDate: '2026-08-30', state: 'complete' });
+      expect(published.filter(a => a.claimTypeId === 'school.work.complete')).toHaveLength(1);
+      expect(published.filter(a => a.claimTypeId === 'school.day.complete')).toHaveLength(1);
+    });
+
     it('does not republish an unchanged work claim', async () => {
       const h = harness();
       await h.producer.start();
