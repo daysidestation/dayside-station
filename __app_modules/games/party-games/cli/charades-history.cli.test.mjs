@@ -8,6 +8,8 @@ import { runCli } from "../../../../tools/cli/charades-history.cli.mjs";
 
 const roots = [];
 const SESSION = 'game:canonical';
+// An invented definition: the CLI takes the one to import into as an argument.
+const DEFINITION = 'charades:set-a';
 const IDS = ['rabbit', 'climbing-a-ladder', 'elephant', 'catching-a-butterfly', 'driving-a-car', 'carrying-a-heavy-box', 'making-pizza', 'blowing-out-birthday-candles', 'turtle', 'picking-apples', 'koala', 'washing-your-hair', 'duck', 'shooting-a-basketball', 'vacuuming-a-rug', 'alligator', 'peeling-a-banana', 'catching-popcorn-in-your-mouth'];
 
 async function fixture() {
@@ -18,7 +20,7 @@ async function fixture() {
   await fs.mkdir(path.join(gaming, 'journals'), { recursive: true });
   await fs.mkdir(path.join(gaming, 'definitions/content'), { recursive: true });
   await fs.writeFile(path.join(gaming, 'snapshots', `${SESSION}.yml`), YAML.stringify({
-    header: { session_id: SESSION, status: 'complete', artifacts: { content_pack: { id: 'charades:fhe', hash: 'content-hash' } } },
+    header: { session_id: SESSION, status: 'complete', artifacts: { content_pack: { id: DEFINITION, hash: 'content-hash' } } },
     state: { challenge_order: IDS.map((_, index) => index), clue_presentations: IDS.map((_, index) => [0, 2, 8, 10, 12, 15].includes(index) ? 'image' : 'text') },
   }));
   await fs.writeFile(path.join(gaming, 'definitions/content/content-hash.yml'), YAML.stringify({ challenges: IDS.map(id => ({ id })) }));
@@ -44,22 +46,22 @@ describe('charades history import CLI', () => {
 
     const file = path.join(gaming, 'history/charades.yml');
     const store = new YamlClueHistory({ historyDir: path.dirname(file) });
-    await store.append('charades', 'charades:fhe', {
+    await store.append('charades', DEFINITION, {
       key: `legacy:${SESSION}:0`, clue_id: 'rabbit', session_id: SESSION,
       challenge_index: 0, clue_index: 0, played_at: '2026-09-13T20:00:00.000Z',
     });
-    await store.append('charades', 'charades:fhe', { key: 'existing:later', clue_id: 'later', played_at: '2026-09-14T21:00:00.000Z' });
+    await store.append('charades', DEFINITION, { key: 'existing:later', clue_id: 'later', played_at: '2026-09-14T21:00:00.000Z' });
 
-    await runCli(['import-fhe', '--from-session', SESSION, '--apply'], {
+    await runCli(['import', '--definition', DEFINITION, '--from-session', SESSION, '--apply'], {
       dataDir, now: () => new Date('2026-09-20T12:34:56.000Z'), stdout: () => {},
     });
     const firstBackup = `${file}.backup-20260920-123456-000`;
     const backupBeforeRetry = await fs.readFile(firstBackup, 'utf8');
-    const retry = await runCli(['import-fhe', '--from-session', SESSION, '--apply'], {
+    const retry = await runCli(['import', '--definition', DEFINITION, '--from-session', SESSION, '--apply'], {
       dataDir, now: () => new Date('2026-09-20T12:34:56.001Z'), stdout: () => {},
     });
 
-    expect((await store.list('charades', 'charades:fhe')).map(entry => entry.clue_id)).toEqual([
+    expect((await store.list('charades', DEFINITION)).map(entry => entry.clue_id)).toEqual([
       'rabbit', 'climbing-a-ladder', 'later',
     ]);
     expect(retry).toMatchObject({ applied: false, entries: [] });
@@ -67,15 +69,23 @@ describe('charades history import CLI', () => {
     await expect(fs.access(`${file}.backup-20260920-123456-001`)).rejects.toThrow();
   });
 
-  it('rejects diagnostic sessions even when they use the FHE content pack', async () => {
+  it('rejects diagnostic sessions even when they use the definition content pack', async () => {
     const dataDir = await fixture();
     const gaming = path.join(dataDir, 'household/gaming');
     const diagnostic = 'diagnostic:canonical';
     await fs.copyFile(path.join(gaming, 'snapshots', `${SESSION}.yml`), path.join(gaming, 'snapshots', `${diagnostic}.yml`));
     await fs.copyFile(path.join(gaming, 'journals', `${SESSION}.jsonl`), path.join(gaming, 'journals', `${diagnostic}.jsonl`));
 
-    await expect(runCli(['import-fhe', '--from-session', diagnostic], { dataDir, stdout: () => {} }))
+    await expect(runCli(['import', '--definition', DEFINITION, '--from-session', diagnostic], { dataDir, stdout: () => {} }))
       .rejects.toThrow('real game session');
+  });
+
+  it('requires the definition to import into, and refuses a session of another one', async () => {
+    const dataDir = await fixture();
+    await expect(runCli(['import', '--from-session', SESSION], { dataDir, stdout: () => {} }))
+      .rejects.toThrow('Usage: charades-history import --definition <definition-id> --from-session <session-id> [--apply]');
+    await expect(runCli(['import', '--definition', 'charades:set-b', '--from-session', SESSION], { dataDir, stdout: () => {} }))
+      .rejects.toThrow('source must be a charades:set-b session');
   });
 
   it('uses authoritative event indexes with a nontrivial challenge order', async () => {
@@ -89,7 +99,7 @@ describe('charades history import CLI', () => {
     const journal = (await fs.readFile(journalFile, 'utf8')).split('\n').slice(0, 2).join('\n');
     await fs.writeFile(journalFile, journal);
 
-    const result = await runCli(['import-fhe', '--from-session', SESSION], { dataDir, stdout: () => {} });
+    const result = await runCli(['import', '--definition', DEFINITION, '--from-session', SESSION], { dataDir, stdout: () => {} });
 
     expect(result.entries.map(entry => entry.clue_id)).toEqual(['climbing-a-ladder', 'rabbit']);
   });
@@ -97,7 +107,7 @@ describe('charades history import CLI', () => {
   it('dry-runs the played order without writing', async () => {
     const dataDir = await fixture();
     let output = '';
-    await runCli(['import-fhe', '--from-session', SESSION], { dataDir, stdout: value => { output += value; } });
+    await runCli(['import', '--definition', DEFINITION, '--from-session', SESSION], { dataDir, stdout: value => { output += value; } });
     expect(output).toContain(IDS.join('\n'));
     await expect(fs.access(path.join(dataDir, 'household/gaming/history/charades.yml'))).rejects.toThrow();
   });
@@ -107,11 +117,11 @@ describe('charades history import CLI', () => {
     const file = path.join(dataDir, 'household/gaming/history/charades.yml');
     const store = new YamlClueHistory({ historyDir: path.dirname(file) });
     await store.append('charades', 'charades:other', { key: 'other:0', clue_id: 'camel' });
-    await store.append('charades', 'charades:fhe', { key: 'test:0', clue_id: 'test-only' });
-    await runCli(['import-fhe', '--from-session', SESSION, '--apply'], {
+    await store.append('charades', DEFINITION, { key: 'test:0', clue_id: 'test-only' });
+    await runCli(['import', '--definition', DEFINITION, '--from-session', SESSION, '--apply'], {
       dataDir, now: () => new Date('2026-09-20T12:34:56.000Z'), stdout: () => {},
     });
-    expect((await store.list('charades', 'charades:fhe')).map(entry => entry.clue_id)).toEqual(['test-only', ...IDS]);
+    expect((await store.list('charades', DEFINITION)).map(entry => entry.clue_id)).toEqual(['test-only', ...IDS]);
     expect(await store.list('charades', 'charades:other')).toEqual([{ key: 'other:0', clue_id: 'camel' }]);
     await expect(fs.access(`${file}.backup-20260920-123456-000`)).resolves.toBeUndefined();
   });

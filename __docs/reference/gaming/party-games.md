@@ -405,12 +405,13 @@ session snapshots or replay journals still exist. The session captures the
 history it selected against, so replay remains deterministic when the ledger
 later grows.
 
-To replace only the FHE ledger with one reviewed completed session, first run a
-dry-run and inspect its ordered IDs, then apply it:
+To import one reviewed completed session into one definition's ledger, first run a
+dry-run and inspect its ordered IDs, then apply it. The definition is required:
+the session must have been played from that definition's content pack.
 
 ```bash
-npm run gaming:charades-history -- reset-fhe --from-session '<session-id>'
-npm run gaming:charades-history -- reset-fhe --from-session '<session-id>' --apply
+npm run gaming:charades-history -- import --definition '<definition-id>' --from-session '<session-id>'
+npm run gaming:charades-history -- import --definition '<definition-id>' --from-session '<session-id>' --apply
 ```
 
 The apply form creates a timestamped sibling backup when a ledger already
