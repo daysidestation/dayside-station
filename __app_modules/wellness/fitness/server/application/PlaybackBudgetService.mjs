@@ -4,10 +4,16 @@ import { hasGovernedLabel } from '../../shared/governedContent.mjs';
 
 /** Durable, serialized allowance owner. The browser may spend only returned grants. */
 export class PlaybackBudgetService {
-  #store; #config; #catalog; #clock; #calendar; #devices; #logger; #queues = new Map(); #content = new Map();
-  constructor({ store, policyConfig, contentCatalog, clock, calendar, deviceDirectory, logger }) {
+  #store; #config; #catalog; #clock; #calendar; #devices; #logger; #rewardExemption; #queues = new Map(); #content = new Map(); #rewardLogged = new Map();
+  /**
+   * @param {object} deps
+   * @param {(args: {householdId: string, contentId: string, participantIds: string[], nowMs: number}) => Promise<boolean>|boolean} [deps.rewardExemption]
+   *   True when the content is a claimed reward episode for this roster: it is never metered.
+   */
+  constructor({ store, policyConfig, contentCatalog, clock, calendar, deviceDirectory, logger, rewardExemption = () => false }) {
     this.#store=store; this.#config=policyConfig; this.#catalog=contentCatalog;
     this.#clock=clock; this.#calendar=calendar; this.#devices=deviceDirectory; this.#logger=logger;
+    this.#rewardExemption=rewardExemption;
   }
   #serial(householdId, work) {
     const prior=this.#queues.get(householdId)??Promise.resolve();
@@ -38,12 +44,27 @@ export class PlaybackBudgetService {
     }
     return value;
   }
-  #view(setup, value, grants={}) {
+  #view(setup, value, grants={}, exemptContentId=null) {
     const policies=setup.policies.map(policy=>{
       const bucket=Object.hasOwn(value.policies,policy.id)?value.policies[policy.id]:reconcileBudget(null,policy,{localDate:setup.localDate,supervised:value.supervisorPresent});
       return {...budgetView(bucket,policy),grant:grants[policy.id]??null};
     });
-    return {deviceId:setup.deviceId,localDate:setup.localDate,generation:Math.max(0,...policies.map(p=>p.generation)),supervised:!!value.supervisorPresent,policies,serverNow:setup.nowMs,nextResetAt:setup.nextResetAt};
+    return {deviceId:setup.deviceId,localDate:setup.localDate,generation:Math.max(0,...policies.map(p=>p.generation)),supervised:!!value.supervisorPresent,policies,serverNow:setup.nowMs,nextResetAt:setup.nextResetAt,exemptContentId};
+  }
+  // A claimed reward episode is never metered. A failing ledger read is NOT an
+  // exemption: the content is metered as usual and the failure is logged.
+  async #exempt(setup,{streamId,contentId,participantIds}) {
+    let exempt=false;
+    try { exempt=(await this.#rewardExemption({householdId:setup.householdId,contentId,participantIds,nowMs:setup.nowMs}))===true; }
+    catch(error) { this.#logger?.warn?.('fitness.playback_budget.reward_exemption_failed',{deviceId:setup.deviceId,contentId,message:error?.message}); }
+    const logKey=`${setup.householdId}:${setup.deviceId}:${streamId}`;
+    if(!exempt) { this.#rewardLogged.delete(logKey); return false; }
+    if(this.#rewardLogged.get(logKey)!==contentId) {
+      this.#rewardLogged.set(logKey,contentId);
+      if(this.#rewardLogged.size>128)this.#rewardLogged.delete(this.#rewardLogged.keys().next().value);
+      this.#logger?.info?.('fitness.playback_budget.reward_exempt',{deviceId:setup.deviceId,contentId});
+    }
+    return true;
   }
   status(request) {
     return this.#serial(request.householdId,async()=>{
@@ -115,7 +136,10 @@ export class PlaybackBudgetService {
       // No governed child on the roster is NOT `supervised`: supervised resets the day's budget.
       const lists={supervisorIds,exemptIds:setup.config.governance?.exemptions??[],guestIds};
       const hasSubject=participantIds.some(id=>isGovernedChildId(id,lists));
-      const governed=!supervised && hasSubject && request.requestGrant!==false && await this.#governed(contentId,setup); const grants={};
+      let governed=!supervised && hasSubject && request.requestGrant!==false && await this.#governed(contentId,setup); const grants={};
+      // Asked last, so traffic that would not be metered anyway never reads the reward ledger.
+      const exemptContentId=governed && await this.#exempt(setup,{streamId,contentId,participantIds}) ? contentId : null;
+      if(exemptContentId)governed=false;
       for(const policy of setup.policies) {
         const prior=Object.hasOwn(value.policies,policy.id)?value.policies[policy.id]:null;
         let bucket=reconcileBudget(prior,policy,{localDate:setup.localDate,supervised});
@@ -127,7 +151,7 @@ export class PlaybackBudgetService {
         value.policies[policy.id]=bucket;
       }
       value.supervisorPresent=supervised;
-      const view=this.#view(setup,value,grants);
+      const view=this.#view(setup,value,grants,exemptContentId);
       value.sequences[`${streamId}:seq`]=sequence;value.receipts[receiptKey]=view;
       const receipts=Object.keys(value.receipts);for(const id of receipts.slice(0,Math.max(0,receipts.length-256)))delete value.receipts[id];
       await this.#store.save({...key,value});

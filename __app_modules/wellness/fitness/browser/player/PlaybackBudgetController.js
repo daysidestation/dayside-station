@@ -23,10 +23,17 @@ export class PlaybackBudgetController {
     this.pending = Promise.resolve(); this.busy = false; this.dirty = false;
     this.retry = null; this.view = null; this.disposed = false; this.holding = false;
     this.nextPoll = 0; this.expectedPauses = 0; this.bridgeSeq = 0; this.bridgeUntil = null; this.bridged = 0; this.hardDirty = false;
+    this.exemptContentId = null;
   }
   // An admin fingerprint override (input.override) lifts the meter for the
   // current item, exactly like a supervisor joining.
-  eligible() { return !!this.input.matching && !this.input.supervised && this.input.hasSubject !== false && !this.input.override; }
+  metered() { return !!this.input.matching && !this.input.supervised && this.input.hasSubject !== false && !this.input.override; }
+  // A claimed reward episode (the server's view names it in exemptContentId) is
+  // never metered: no hold, no grant, no pause. The server only judges the
+  // exemption on an observation that asks for a grant, so the last such answer
+  // for this content stands until the content changes or the server says otherwise.
+  rewarded() { return this.exemptContentId != null && this.exemptContentId === this.input.contentId; }
+  eligible() { return this.metered() && !this.rewarded(); }
   valid() { return this.grants.length > 0 && this.grants.length === (this.requiredGrants ?? this.grants.length) && this.grants.every(g => this.used < g.ms && this.now() < g.deadline); }
   // May playback continue? A grant in hand; one on its way after a roster
   // change; or the day used up but the supervisor only just dropped
@@ -40,7 +47,7 @@ export class PlaybackBudgetController {
     const eligible = this.eligible();
     const valid = this.covered();
     const expired = this.view?.policies?.some(p => p.expired) && !valid;
-    const status = !eligible ? (this.input.override ? 'overridden' : this.input.supervised ? 'supervised' : 'inactive')
+    const status = !eligible ? (this.input.override ? 'overridden' : this.input.supervised ? 'supervised' : this.rewarded() ? 'reward' : 'inactive')
       : valid ? 'ready' : this.retry ? 'unavailable' : expired ? 'exhausted' : 'checking';
     // Another hold owns the screen (exercise governance lock, voice memo): no
     // grant is asked for while it holds, so "checking" would never end. The
@@ -128,6 +135,7 @@ export class PlaybackBudgetController {
     this.input = input;
     if (mediaChanged) this.bind(input.media);
     if (changed) { this.manualPause = false; this.resume = true; this.playing = false; }
+    if (this.input.contentId !== this.exemptContentId) this.exemptContentId = null;
     if (rosterOnly && this.eligible() && !this.valid() && (supervisorLeft || this.input.hasSubject !== false) && this.bridgeUntil == null) {
       this.bridgeUntil = this.now() + BRIDGE_MS;
       this.bridgeSeq = this.sequence;
@@ -169,7 +177,8 @@ export class PlaybackBudgetController {
       deviceId: this.deviceId, streamId: this.streamId, sequence: ++this.sequence,
       expectedGeneration: this.view?.generation,
       participantIds: this.input.participantIds ?? [], guestIds: this.input.guestIds ?? [], contentId: this.input.contentId ?? null,
-      requestGrant: allowGrant && this.eligible() && this.input.canPlay && !this.manualPause,
+      // A rewarded item still asks, so the server keeps confirming the exemption.
+      requestGrant: allowGrant && this.metered() && this.input.canPlay && !this.manualPause,
       settlements,
       // Kept for older API consumers and diagnostics; the server settles once.
       previousGrantId: settlements[0]?.id, previousGrantDate: settlements[0]?.localDate, playedMs: settlements[0]?.playedMs,
@@ -187,6 +196,7 @@ export class PlaybackBudgetController {
       const carried = renew ? Math.max(0, this.used - usedAtRequest) + (stale ? 0 : this.bridged) : 0;
       if (!stale) { this.bridged = 0; this.bridgeUntil = null; }
       this.retry = null; this.view = view; this.requiredGrants = view.policies.length;
+      if (body.requestGrant && body.contentId === this.input.contentId) this.exemptContentId = view.exemptContentId ?? null;
       this.grants = view.policies.filter(p => p.grant).map(p => ({ ...p.grant,
         deadline: started + Math.max(0, p.grant.expiresAt - view.serverNow),
       }));

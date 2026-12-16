@@ -512,6 +512,9 @@ export function createFitnessApiRouter(config) {
       const day = moment.tz(now, configService.getHouseholdTimezone(id));
       return { localDate: day.format('YYYY-MM-DD'), nextResetAt: day.clone().add(1, 'day').startOf('day').valueOf() };
     },
+    // A claimed reward episode is never metered. Lazy: the reward service is
+    // composed just below and only consulted once requests are being served.
+    rewardExemption: args => rewardEpisodes.service.isExempt(args),
     logger,
   });
   fitnessRouter.use('/playback-budgets', createFitnessPlaybackBudgetsRouter({ service: playbackBudgetService, householdId }));

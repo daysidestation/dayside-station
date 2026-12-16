@@ -196,3 +196,55 @@ describe('budget under another hold, timeouts and the admin override', () => {
  h.controller.update(supervisedInput(h));await h.flush();expect(h.media.paused).toBe(false);
  });
 });
+
+describe('claimed reward episodes',()=>{
+ // Mirrors the server: exemption is only evaluated for an observation that asks for a grant.
+ function rewardHarness(exemptId='plex:9'){
+  let now=0;const calls=[];let state;let exempt=exemptId;
+  const media=new EventTarget();Object.assign(media,{paused:true,readyState:4,seeking:false,currentTime:0,playbackRate:1});
+  let pauses=0;
+  media.pause=()=>{pauses+=1;if(media.paused)return;media.paused=true;media.dispatchEvent(new Event('pause'));};
+  media.play=async()=>{media.paused=false;media.dispatchEvent(new Event('play'));if(!media.paused)media.dispatchEvent(new Event('playing'));};
+  const controller=new PlaybackBudgetController({deviceId:'tv',streamId:'browser',now:()=>now,publish:s=>state=s,
+   observe:async body=>{calls.push(body);
+    const isExempt=body.requestGrant&&body.contentId===exempt;
+    const ms=body.requestGrant&&!isExempt?5000:0;
+    return {generation:1,localDate:'2026-10-18',serverNow:now,nextResetAt:86400000,supervised:false,exemptContentId:isExempt?body.contentId:null,
+     policies:[{id:'unattended',remainingMs:600000,expired:false,grant:ms?{id:'g'+calls.length,ms,expiresAt:now+15000,localDate:'2026-10-18'}:null}]};}});
+  const input={media,contentId:'plex:9',matching:true,canPlay:true,participantIds:['child-a'],supervised:false};
+  return {controller,media,calls,input,get state(){return state;},get pauses(){return pauses;},advance(ms){now+=ms;controller.tick();},async flush(){await controller.pending;},revoke(){exempt=null;}};
+ }
+ it('never pauses an exempt episode from tick() and reports status reward',async()=>{
+  const h=rewardHarness();h.controller.update(h.input);await h.flush();
+  expect(h.controller.eligible()).toBe(false);
+  expect(h.state).toMatchObject({status:'reward',blocked:false});
+  await h.media.play();const before=h.pauses;
+  for(let i=0;i<300;i+=1){h.advance(1000);await h.flush();}
+  expect(h.pauses).toBe(before);expect(h.media.paused).toBe(false);
+  expect(h.state).toMatchObject({status:'reward',blocked:false});
+  // Observations keep flowing (roster facts) while exempt.
+  expect(h.calls.length).toBeGreaterThan(2);
+  expect(h.calls.every(c=>!c.settlements.length)).toBe(true);
+ });
+ it('stays exempt across observations that do not ask for a grant (canPlay drops, roster changes)',async()=>{
+  const h=rewardHarness();h.controller.update(h.input);await h.flush();await h.media.play();
+  h.controller.update({...h.input,canPlay:false});await h.flush();
+  expect(h.state.status).toBe('reward');
+  h.controller.update({...h.input,canPlay:true,participantIds:['child-a','child-b']});await h.flush();
+  expect(h.state).toMatchObject({status:'reward',blocked:false});
+ });
+ it('is eligible again when the content changes',async()=>{
+  const h=rewardHarness();h.controller.update(h.input);await h.flush();
+  expect(h.state.status).toBe('reward');
+  h.controller.update({...h.input,contentId:'plex:10'});
+  expect(h.controller.eligible()).toBe(true);
+  await h.flush();
+  expect(h.state.status).toBe('ready');
+  expect(h.calls.at(-1)).toMatchObject({contentId:'plex:10',requestGrant:true});
+ });
+ it('is metered again when the server stops exempting the same content',async()=>{
+  const h=rewardHarness();h.controller.update(h.input);await h.flush();expect(h.state.status).toBe('reward');
+  h.revoke();h.advance(60000);await h.flush();
+  expect(h.controller.eligible()).toBe(true);
+ });
+});
