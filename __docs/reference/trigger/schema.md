@@ -421,7 +421,7 @@ The file is read at boot. Restart the backend after editing it. With no
 | Key | Value | Notes |
 |---|---|---|
 | `target` | a device ID | **required.** The default destination. |
-| `action` | a content action: `play`, `queue`, `play-next` | default `play`. Only `play` is tracked by the indicator (`loading`, `connecting`, `success`); a hub speaker refuses `play-next`. |
+| `action` | a content action: `play`, `queue`, `play-next` | default `play`. The indicator tracks all three; `play` and `queue` confirm on a reported start, `play-next` on the target accepting it ([confirming playback](../media/triggers.md#7-confirming-playback)). A hub speaker refuses `play-next` (`no-queue`). |
 | `auth_token` | string | optional. The HTTP route then requires `?token=`. Handset dials carry no token, so do not set it on a reader that listens. |
 | `listen` | `{ port, prefix, host }` | `port` 1–65535; `prefix` digits, may be empty; `host` optional. A reader without `listen` opens no socket. |
 | `direct_dial` | `plex` or `false` | an unlisted number of up to 9 digits is a Plex rating key. `dial_plex: true` is also accepted, and is read only when `direct_dial` is absent. |
