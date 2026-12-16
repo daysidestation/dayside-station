@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { wsService } from '../../../../../../frontend/src/services/WebSocketService.js';
 import { buildCommandAck, validateCommandEnvelope } from '@shared-contracts/media/envelopes.mjs';
-import { HOMELINE_TOPIC, COMMAND_HANDLER_PRESENCE_TOPIC } from '@shared-contracts/media/topics.mjs';
+import { HOMELINE_TOPIC, SCREEN_COMMAND_TOPIC, COMMAND_HANDLER_PRESENCE_TOPIC } from '@shared-contracts/media/topics.mjs';
 import getLogger from '../../../../../../frontend/src/lib/logging/Logger.js';
 import { getPlayerQueueOpRegistry } from '../../../../../../__capabilities/playback/browser/contracts.mjs';
 import { setPlaybackFit, isFitMode } from '../../../../../../__capabilities/playback/browser/playback-fit.mjs';
@@ -196,7 +196,11 @@ export function useFitnessCastReceiver({ deviceId, onPlay, onHome } = {}) {
       }
     };
 
-    const unsubscribe = wsService.subscribe(HOMELINE_TOPIC(deviceId), (msg) => {
+    // Commands come on two topics: a load (wake-and-load) on homeline:<id>, and
+    // transport, volume, fit, Home/Back (SessionControlService) on screen:<id>.
+    // Listening on homeline alone left every seek, play and volume unheard: the
+    // phone waited out the 5 s ack and got a 502. One command seen on both runs once.
+    const unsubscribe = wsService.subscribe([HOMELINE_TOPIC(deviceId), SCREEN_COMMAND_TOPIC(deviceId)], (msg) => {
       const decision = interpretCastCommand(msg, deviceId);
       if (!decision) return;
       const { commandId } = msg;
