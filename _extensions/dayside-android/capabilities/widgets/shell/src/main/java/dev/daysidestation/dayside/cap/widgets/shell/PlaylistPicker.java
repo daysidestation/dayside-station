@@ -161,7 +161,37 @@ final class PlaylistPicker {
             dialog.dismiss();
             onPick.picked(entry);
         }, null, false);
-        searchIcon.setOnClickListener(v -> openSearch(picker));
+        // Search replaces the title in the bar (as the Library's does): the field where the title was, × to close.
+        EditText field = (EditText) picker.findViewWithTag(SEARCH_TAG);
+        if (field != null) {
+            ((android.view.ViewGroup) field.getParent()).removeView(field);
+            field.setBackground(null);
+            field.setPadding(0, 0, 0, 0);
+            field.setVisibility(View.GONE);
+            bar.addView(field, 1, new LinearLayout.LayoutParams(0, dp(activity, 56), 1));
+        }
+        boolean[] searching = { false };
+        searchIcon.setOnClickListener(v -> {
+            if (field == null) return;
+            searching[0] = !searching[0];
+            back.setVisibility(View.VISIBLE);
+            heading.setVisibility(searching[0] ? View.GONE : View.VISIBLE);
+            back.setLayoutParams(searching[0] ? new LinearLayout.LayoutParams(dp(activity, 56), dp(activity, 56))
+                    : new LinearLayout.LayoutParams(0, dp(activity, 56), 1));
+            field.setVisibility(searching[0] ? View.VISIBLE : View.GONE);
+            searchIcon.setImageResource(searching[0] ? dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_close
+                    : dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_search);
+            searchIcon.setContentDescription(searching[0] ? "Close search" : "Search playlists");
+            android.view.inputmethod.InputMethodManager ime = (android.view.inputmethod.InputMethodManager)
+                    activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE);
+            if (searching[0]) {
+                field.requestFocus();
+                if (ime != null) field.post(() -> ime.showSoftInput(field, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT));
+            } else {
+                field.setText("");
+                if (ime != null) ime.hideSoftInputFromWindow(field.getWindowToken(), 0);
+            }
+        });
         root.addView(picker, new LinearLayout.LayoutParams(-1, 0, 1));
         dialog.setContentView(root);
         dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
@@ -201,7 +231,7 @@ final class PlaylistPicker {
         String[] weekdays = new java.text.DateFormatSymbols().getWeekdays();
 
         State state = new State();
-        List<PlaylistEntry> catalog = new ArrayList<>(PlaylistCatalog.cached());
+        List<PlaylistEntry> catalog = new ArrayList<>(PlaylistCatalog.cached(activity));
         List<PlaylistEntry> shown = new ArrayList<>();
 
         DaysideTheme t = DaysideTheme.of(activity);
@@ -323,6 +353,7 @@ final class PlaylistPicker {
         Runnable[] refresh = new Runnable[1];
         Runnable[] load = new Runnable[1];
         Runnable[] drawChips = new Runnable[1];
+        Runnable[] defaultFilter = { () -> { } };
 
         drawChips[0] = () -> {
             chips.removeAllViews();
@@ -337,6 +368,7 @@ final class PlaylistPicker {
                 chip.setGravity(Gravity.CENTER);
                 chip.setBackground(t.round(index == state.filter ? t.primary : t.surfaceVariant, Radius.LARGE));
                 chip.setOnClickListener(v -> {
+                    state.chosen = true;
                     state.filter = index;
                     state.filterName = index < 2 ? "" : labels.get(index);
                     drawChips[0].run();
@@ -422,7 +454,19 @@ final class PlaylistPicker {
                 List<PlaylistEntry> loaded = Collections.emptyList();
                 String failure = null;
                 try {
-                    loaded = PlaylistCatalog.load();
+                    // A first load shows each page as it comes; with a list already shown, the new one replaces it whole.
+                    boolean showPages = catalog.isEmpty();
+                    loaded = PlaylistCatalog.load(activity, so -> {
+                        if (!showPages) return;
+                        activity.runOnUiThread(() -> {
+                            if (activity.isDestroyed() || activity.isFinishing() || !state.loading) return;
+                            catalog.clear();
+                            catalog.addAll(so);
+                            defaultFilter[0].run();
+                            drawChips[0].run();
+                            refresh[0].run();
+                        });
+                    });
                 } catch (Exception e) {
                     failure = e instanceof PayloadPort.NotReadyException ? "Still starting up."
                             : "Could not load all playlists.";
@@ -437,12 +481,25 @@ final class PlaylistPicker {
                         catalog.clear();
                         catalog.addAll(result);
                     }
+                    defaultFilter[0].run();
                     drawChips[0].run();
                     refresh[0].run();
                 });
             });
         };
 
+        // Opens on the household's default source (its music) when it has one; All is a tap away. On a first
+        // open the sources are known only once the list comes, so it is tried again then (unless a chip was tapped).
+        Runnable[] preferDefault = new Runnable[1];
+        preferDefault[0] = () -> {
+            if (state.chosen || state.filter != 0) return;
+            String preferred = PlaylistCatalog.defaultSource(activity);
+            if (preferred.isEmpty()) return;
+            int at = PlaylistSearch.sources(merged(settings, catalog)).indexOf(preferred);
+            if (at >= 0) { state.filter = 2 + at; state.filterName = preferred; }
+        };
+        defaultFilter[0] = preferDefault[0];
+        preferDefault[0].run();
         drawChips[0].run();
         load[0].run();
         return layout;
@@ -484,6 +541,8 @@ final class PlaylistPicker {
         PlaylistSearch.Sort sort = PlaylistSearch.Sort.AZ;
         boolean loading;
         String error;
+        /** A chip was tapped: the household's default no longer moves the filter. */
+        boolean chosen;
     }
 
     private static final class Tiles extends BaseAdapter {
@@ -551,12 +610,12 @@ final class PlaylistPicker {
             badgeParams.setMargins(0, dp(activity, 6), dp(activity, 6), 0);
             frame.addView(badge, badgeParams);
             addView(frame, new LayoutParams(-1, -2));
-            // One block of text: the title, then where it is used right under it. Three lines
-            // always, so every tile is the same height: a grid sizes its rows from one tile, and
-            // a shorter tile would be overlapped by the row below.
+            // One block of text: the title, then where it is used right under it. Two lines always
+            // (three across a phone, a name is one line), so every tile is the same height: a grid sizes
+            // its rows from one tile, and a shorter tile would be overlapped by the row below.
             title = text(activity, "", Type.LABEL, t.ink, false);
-            title.setMinLines(3);
-            title.setMaxLines(3);
+            title.setMinLines(2);
+            title.setMaxLines(2);
             title.setEllipsize(TextUtils.TruncateAt.END);
             title.setPadding(0, dp(activity, 6), 0, 0);
             title.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);

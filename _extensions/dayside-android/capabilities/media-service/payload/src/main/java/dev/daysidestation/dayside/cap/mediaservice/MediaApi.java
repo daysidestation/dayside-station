@@ -50,6 +50,9 @@ interface MediaApi {
     JSONObject recent(int limit) throws Exception;
     JSONObject audioSources() throws Exception;
     JSONObject audioLists(String source, int cursor) throws Exception;
+
+    /** One page of a list source's playlists, {@code take} at a time (home caps it; 0 for home's own page size). */
+    default JSONObject audioLists(String source, int cursor, int take) throws Exception { return audioLists(source, cursor); }
     JSONObject queue(String contentId) throws Exception;
     default JSONObject queue(String contentId, boolean shuffle) throws Exception {
         return queue(contentId);

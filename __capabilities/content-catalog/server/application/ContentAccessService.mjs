@@ -91,7 +91,8 @@ export class ContentAccessService {
     return configured.flatMap(entry => {
       const source = known.get(typeof entry === 'string' ? entry : entry?.id);
       if (!source) return [];
-      return [{ ...source, title: entry?.title || source.title }];
+      // `default: true`: the playlist picker opens on this source (the household's music, not every list).
+      return [{ ...source, title: entry?.title || source.title, ...(entry?.default === true ? { default: true } : {}) }];
     });
   }
 

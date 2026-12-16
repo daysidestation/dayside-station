@@ -44,6 +44,12 @@ final class BackendMediaApi implements MediaApi {
                 + ContentPath.encode(source) + "&skip=" + cursor);
     }
 
+    @Override public JSONObject audioLists(String source, int cursor, int take) throws Exception {
+        if (take <= 0) return audioLists(source, cursor);
+        return get("audio list catalog", "/api/v1/queue/catalog/audio-lists?profile=audio-only&source="
+                + ContentPath.encode(source) + "&skip=" + cursor + "&take=" + take);
+    }
+
     @Override public JSONObject queue(String contentId) throws Exception {
         return queue(contentId, false);
     }

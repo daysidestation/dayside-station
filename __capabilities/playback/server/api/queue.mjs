@@ -179,7 +179,10 @@ export function createQueueRouter(config) {
         || !Number.isSafeInteger(skip) || skip < 0) {
       return res.status(400).json({ error: 'Invalid audio list catalog request' });
     }
-    const take = 4;
+    // Four a page by default (the car pages a list a few rows at a time); a caller that wants the whole list
+    // (the phone's playlist picker) asks for up to 50 at once instead of a dozen slow round trips.
+    const askedTake = Number(req.query.take ?? 4);
+    const take = Number.isSafeInteger(askedTake) ? Math.max(1, Math.min(50, askedTake)) : 4;
     const result = await contentAccessService.audioListCatalog({ source, skip, take });
     if (!result) return res.status(400).json({ error: 'Unknown audio list source' });
     const { items, total } = result;

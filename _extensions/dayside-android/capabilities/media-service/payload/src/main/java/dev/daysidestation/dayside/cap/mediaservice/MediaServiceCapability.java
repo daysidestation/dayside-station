@@ -1227,7 +1227,9 @@ public final class MediaServiceCapability implements Capability {
         if (offset < 0 || offset > MediaId.MAX_SKIP) throw new IllegalArgumentException("invalid playlist page");
         String source = Json.str(request, "source");
         if (!ContentId.valid(source)) throw new IllegalArgumentException("unknown list source");
-        JSONObject result = api.audioLists(source, offset);
+        // The picker asks for whole pages ("take"); the car takes home's few rows at a time.
+        int take = Math.max(0, Math.min(50, request.optInt("take", 0)));
+        JSONObject result = take > 0 ? api.audioLists(source, offset, take) : api.audioLists(source, offset);
         JSONArray entries = result.getJSONArray("items");
         JSONArray playlists = new JSONArray();
         for (int i = 0; i < entries.length(); i++) {

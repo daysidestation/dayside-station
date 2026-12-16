@@ -147,6 +147,7 @@ final class QueueCache implements MediaApi {
     @Override public JSONObject recent(int limit) throws Exception { return home.recent(limit); }
     @Override public JSONObject audioSources() throws Exception { return home.audioSources(); }
     @Override public JSONObject audioLists(String source, int cursor) throws Exception { return home.audioLists(source, cursor); }
+    @Override public JSONObject audioLists(String source, int cursor, int take) throws Exception { return home.audioLists(source, cursor, take); }
     @Override public JSONObject play(String contentId, boolean resume) throws Exception { return home.play(contentId, resume); }
     @Override public JSONObject search(String text, int take) throws Exception { return home.search(text, take); }
     @Override public JSONObject log(JSONObject body) throws Exception { return home.log(body); }

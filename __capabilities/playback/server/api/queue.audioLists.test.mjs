@@ -21,7 +21,7 @@ function makeApp() {
   const catalog = new ContentAccessService({
     contentIdResolver: { resolve: id => ({ source: 'list', localId: id }) },
     audioListConfig: () => ({
-      sources: [{ id: 'menu:', title: 'Household lists' }, 'unknown:'],
+      sources: [{ id: 'menu:', title: 'Household lists', default: true }, 'unknown:'],
       browse: [{ id: 'menu:music', title: 'Music' }, { id: 'menu:television' }],
     }),
     contentCatalog: {
@@ -49,7 +49,8 @@ describe('audio-only list playback', () => {
   it('exposes only configured catalogs declared by registered adapters', async () => {
     const app = makeApp();
     const result = await app.get('/api/v1/queue/catalog/audio-sources?profile=audio-only').expect(200);
-    expect(result.body.items).toEqual([{ id: 'menu:', title: 'Household lists' }]);
+    // `default: true` passes through: the phone's playlist picker opens on that source.
+    expect(result.body.items).toEqual([{ id: 'menu:', title: 'Household lists', default: true }]);
     await app.get('/api/v1/queue/catalog/audio-lists?profile=audio-only&source=library:albums').expect(400);
   });
 
