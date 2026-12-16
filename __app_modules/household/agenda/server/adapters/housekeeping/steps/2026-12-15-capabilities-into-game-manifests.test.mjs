@@ -15,10 +15,10 @@ async function seeded(files) {
 }
 
 it('completes, touching nothing, where every manifest declares its capabilities or there are none', async () => {
-  await seeded({ 'gaming/manifests/game-a.yml': DECLARED, 'gaming/manifests/game-b.yml': NONE });
+  await seeded({ 'item-type-a/manifests/game-a.yml': DECLARED, 'item-type-a/manifests/game-b.yml': NONE });
   const result = await rig.run();
   expect(result).toMatchObject({ outcome: 'noop', rewritten: [], archived: [] });
-  expect(rig.read('gaming/manifests/game-a.yml')).toBe(DECLARED);
+  expect(rig.read('item-type-a/manifests/game-a.yml')).toBe(DECLARED);
   await seeded({});
   expect((await rig.run()).outcome).toBe('noop');
 });
@@ -26,12 +26,12 @@ it('completes, touching nothing, where every manifest declares its capabilities 
 it('stays pending, logged per manifest and touching nothing, where a manifest has no capabilities or null', async () => {
   const keyless = 'id: game-c\nversion: 1\n';
   const nulled = 'id: game-d\nversion: 1\ncapabilities: null\n';
-  await seeded({ 'gaming/manifests/game-a.yml': DECLARED, 'gaming/manifests/game-c.yml': keyless, 'gaming/manifests/game-d.yml': nulled });
+  await seeded({ 'item-type-a/manifests/game-a.yml': DECLARED, 'item-type-a/manifests/game-c.yml': keyless, 'item-type-a/manifests/game-d.yml': nulled });
   const result = await rig.run();
   expect(result).toMatchObject({ outcome: 'pending', rewritten: [], archived: [] });
-  expect(rig.read('gaming/manifests/game-c.yml')).toBe(keyless);
-  expect(rig.read('gaming/manifests/game-d.yml')).toBe(nulled);
+  expect(rig.read('item-type-a/manifests/game-c.yml')).toBe(keyless);
+  expect(rig.read('item-type-a/manifests/game-d.yml')).toBe(nulled);
   const pending = rig.logs.filter((line) => line.event === 'agenda.housekeeping.pending' && line.data.stepId === step.id).map((line) => [line.level, line.data.path, line.data.reason]);
-  expect(pending).toEqual([['warn', 'gaming/manifests/game-c.yml', 'capabilities_unknown'], ['warn', 'gaming/manifests/game-d.yml', 'capabilities_unknown']]);
+  expect(pending).toEqual([['warn', 'item-type-a/manifests/game-c.yml', 'capabilities_unknown'], ['warn', 'item-type-a/manifests/game-d.yml', 'capabilities_unknown']]);
   expect(rig.exists(`agendas/_archive/${step.id}`)).toBe(false);
 });

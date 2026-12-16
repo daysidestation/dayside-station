@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import yaml from 'js-yaml';
 import { YamlAgendaHousekeeping } from './YamlAgendaHousekeeping.mjs';
+import { RIG_ITEM_TYPE_FILES } from './stepRig.mjs';
 import { ARCHIVE_RETENTION_DAYS } from '../../domain/agendaPolicy.mjs';
 
 let home;
@@ -12,7 +13,7 @@ const logs = [];
 const logger = { info: (...a) => logs.push(['info', ...a]), error: (...a) => logs.push(['error', ...a]), warn() {} };
 const write = (rel, text) => { mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); writeFileSync(path.join(root, rel), text); };
 const ledger = () => yaml.load(readFileSync(path.join(root, '_housekeeping.yml'), 'utf8'));
-const runner = (steps, extra = {}) => new YamlAgendaHousekeeping({ agendasDir: () => path.join(home, 'agendas'), householdDir: () => home, steps, logger, ...extra });
+const runner = (steps, extra = {}) => new YamlAgendaHousekeeping({ agendasDir: () => path.join(home, 'agendas'), householdDir: () => home, steps, logger, itemTypeFiles: RIG_ITEM_TYPE_FILES, ...extra });
 const removeStep = (id, rel) => ({ id, describe: 'test', run: (ctx) => ({ outcome: ctx.remove(rel) ? 'done' : 'noop' }) });
 
 beforeEach(() => {
@@ -224,33 +225,55 @@ describe('YamlAgendaHousekeeping', () => {
     expect(readdirSync(path.join(root, '_archive/2030-01-06-drop'))).toEqual(['config.yml']);
   });
 
-  it('lets a step touch household files only at gaming/games/<id>/rules.yml, archived under the step', async () => {
-    const definition = path.join(home, 'gaming/games/game-a/rules.yml');
+  it('lets a step touch household files only at item-type-a/definitions/<id>/rules.yml, archived under the step', async () => {
+    const definition = path.join(home, 'item-type-a/definitions/game-a/rules.yml');
     mkdirSync(path.dirname(definition), { recursive: true });
     writeFileSync(definition, 'rounds: 2\nnamed: [a]\n');
-    writeFileSync(path.join(home, 'gaming/games/game-a/content.yml'), 'x: 1\n');
+    writeFileSync(path.join(home, 'item-type-a/definitions/game-a/content.yml'), 'x: 1\n');
     const refused = [];
     const step = {
       id: '2030-01-06-definitions', describe: 'test',
       run: (ctx) => {
         const files = ctx.householdFiles;
-        expect(files.definitionPaths()).toEqual(['gaming/games/game-a/rules.yml']);
-        for (const rel of ['gaming/games/game-a/content.yml', 'gaming/games/../agendas/x/rules.yml', 'gaming/rules.yml', '/etc/rules.yml', 'household.yml']) {
+        expect(files.definitionPaths()).toEqual(['item-type-a/definitions/game-a/rules.yml']);
+        for (const rel of ['item-type-a/definitions/game-a/content.yml', 'item-type-a/definitions/../agendas/x/rules.yml', 'item-type-a/rules.yml', '/etc/rules.yml', 'household.yml']) {
           try { files.readYaml(rel); } catch (error) { refused.push(error.code); }
         }
-        files.rewriteYaml('gaming/games/game-a/rules.yml', ({ named, ...rest }) => rest);
+        files.rewriteYaml('item-type-a/definitions/game-a/rules.yml', ({ named, ...rest }) => rest);
         return { outcome: 'done' };
       },
     };
     const { ran } = await runner([step]).runPending({ householdId: 'h' });
     expect(refused).toEqual(Array(5).fill('path_refused'));
-    expect(ran[0]).toMatchObject({ outcome: 'done', rewritten: ['gaming/games/game-a/rules.yml'], archived: ['gaming/games/game-a/rules.yml'] });
+    expect(ran[0]).toMatchObject({ outcome: 'done', rewritten: ['item-type-a/definitions/game-a/rules.yml'], archived: ['item-type-a/definitions/game-a/rules.yml'] });
     expect(readFileSync(definition, 'utf8')).toBe('rounds: 2\n');
-    expect(readFileSync(path.join(root, '_archive/2030-01-06-definitions/gaming/games/game-a/rules.yml'), 'utf8')).toBe('rounds: 2\nnamed: [a]\n');
+    expect(readFileSync(path.join(root, '_archive/2030-01-06-definitions/item-type-a/definitions/game-a/rules.yml'), 'utf8')).toBe('rounds: 2\nnamed: [a]\n');
+  });
+
+  it('touches no household file and lists none when no item type layout is handed in', async () => {
+    const definition = path.join(home, 'item-type-a/definitions/game-a/rules.yml');
+    mkdirSync(path.dirname(definition), { recursive: true });
+    writeFileSync(definition, 'rounds: 2\n');
+    const seen = [];
+    const step = {
+      id: '2030-01-06-no-layout', describe: 'test',
+      run: (ctx) => {
+        const files = ctx.householdFiles;
+        seen.push(files.definitionPaths(), files.manifestPaths());
+        try { files.readYaml('item-type-a/definitions/game-a/rules.yml'); } catch (error) { seen.push(error.code); }
+        return { outcome: 'noop' };
+      },
+    };
+    await runner([step], { itemTypeFiles: null }).runPending({ householdId: 'h' });
+    expect(seen).toEqual([[], [], 'path_refused']);
+  });
+
+  it('refuses a layout that is not an IItemTypeFiles', () => {
+    expect(() => runner([], { itemTypeFiles: { definitions: { folder: 'x' } } })).toThrow(/IItemTypeFiles/);
   });
 
   it('removes key paths from a definition file and keeps its comments, archiving first', async () => {
-    const definition = path.join(home, 'gaming/games/game-a/rules.yml');
+    const definition = path.join(home, 'item-type-a/definitions/game-a/rules.yml');
     mkdirSync(path.dirname(definition), { recursive: true });
     const original = '# header comment\nrounds: 2 # inline\nnamed:\n  # who\n  a: [x]\n  b: [y]\nkept:\n  c: 1\n';
     writeFileSync(definition, original);
@@ -259,38 +282,38 @@ describe('YamlAgendaHousekeeping', () => {
       id: '2030-01-06-remove-paths', describe: 'test',
       run: (ctx) => {
         const files = ctx.householdFiles;
-        outcomes.push(files.removeYamlPaths('gaming/games/game-a/rules.yml', [['named', 'a'], ['named', 'b'], ['kept', 'missing']]));
-        outcomes.push(files.removeYamlPaths('gaming/games/game-a/rules.yml', [['named', 'a']]));
-        try { files.removeYamlPaths('gaming/rules.yml', [['x']]); } catch (error) { outcomes.push(error.code); }
+        outcomes.push(files.removeYamlPaths('item-type-a/definitions/game-a/rules.yml', [['named', 'a'], ['named', 'b'], ['kept', 'missing']]));
+        outcomes.push(files.removeYamlPaths('item-type-a/definitions/game-a/rules.yml', [['named', 'a']]));
+        try { files.removeYamlPaths('item-type-a/rules.yml', [['x']]); } catch (error) { outcomes.push(error.code); }
         return { outcome: 'done' };
       },
     };
     const { ran } = await runner([step]).runPending({ householdId: 'h' });
-    expect(outcomes).toEqual([{ rewritten: 'gaming/games/game-a/rules.yml' }, null, 'path_refused']);
-    expect(ran[0]).toMatchObject({ rewritten: ['gaming/games/game-a/rules.yml'], archived: ['gaming/games/game-a/rules.yml'] });
+    expect(outcomes).toEqual([{ rewritten: 'item-type-a/definitions/game-a/rules.yml' }, null, 'path_refused']);
+    expect(ran[0]).toMatchObject({ rewritten: ['item-type-a/definitions/game-a/rules.yml'], archived: ['item-type-a/definitions/game-a/rules.yml'] });
     const after = readFileSync(definition, 'utf8');
     expect(after).toContain('# header comment');
     expect(after).toContain('rounds: 2 # inline');
     expect(after).not.toContain('named');
     expect(after).toContain('kept:\n  c: 1');
-    expect(readFileSync(path.join(root, '_archive/2030-01-06-remove-paths/gaming/games/game-a/rules.yml'), 'utf8')).toBe(original);
+    expect(readFileSync(path.join(root, '_archive/2030-01-06-remove-paths/item-type-a/definitions/game-a/rules.yml'), 'utf8')).toBe(original);
   });
 
   it('removing every key of a map cuts the map\'s lines byte for byte, with no rewrite of the rest', async () => {
-    const definition = path.join(home, 'gaming/games/game-a/rules.yml');
+    const definition = path.join(home, 'item-type-a/definitions/game-a/rules.yml');
     mkdirSync(path.dirname(definition), { recursive: true });
     // Odd spacing that a document rewrite would normalise: only a pure line cut keeps it.
     writeFileSync(definition, 'rounds:   2    # aligned\nnamed:\n  # who\n  a:   [x]\n  b:\n    - y\nkept:\n    c:    1\n');
-    const step = { id: '2030-01-06-overlap', describe: 'test', run: (ctx) => { ctx.householdFiles.removeYamlPaths('gaming/games/game-a/rules.yml', [['named', 'a'], ['named', 'b']]); return { outcome: 'done' }; } };
+    const step = { id: '2030-01-06-overlap', describe: 'test', run: (ctx) => { ctx.householdFiles.removeYamlPaths('item-type-a/definitions/game-a/rules.yml', [['named', 'a'], ['named', 'b']]); return { outcome: 'done' }; } };
     await runner([step]).runPending({ householdId: 'h' });
     expect(readFileSync(definition, 'utf8')).toBe('rounds:   2    # aligned\nkept:\n    c:    1\n');
   });
 
   it('refuses to remove paths from a malformed definition file and leaves it as it was', async () => {
-    const definition = path.join(home, 'gaming/games/game-a/rules.yml');
+    const definition = path.join(home, 'item-type-a/definitions/game-a/rules.yml');
     mkdirSync(path.dirname(definition), { recursive: true });
     writeFileSync(definition, 'named: [a\n');
-    const step = { id: '2030-01-06-malformed', describe: 'test', run: (ctx) => { ctx.householdFiles.removeYamlPaths('gaming/games/game-a/rules.yml', [['named']]); return { outcome: 'done' }; } };
+    const step = { id: '2030-01-06-malformed', describe: 'test', run: (ctx) => { ctx.householdFiles.removeYamlPaths('item-type-a/definitions/game-a/rules.yml', [['named']]); return { outcome: 'done' }; } };
     await runner([step]).runPending({ householdId: 'h' });
     expect(readFileSync(definition, 'utf8')).toBe('named: [a\n');
     expect(existsSync(path.join(root, '_archive/2030-01-06-malformed'))).toBe(false);

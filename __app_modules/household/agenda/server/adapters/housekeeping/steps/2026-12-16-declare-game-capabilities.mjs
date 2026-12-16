@@ -5,7 +5,7 @@ function unavailable(field) {
 }
 
 /**
- * Every experience manifest (`gaming/manifests/*.yml|yaml`, any case) declares its
+ * Every experience manifest (the manifest files its item type's owner lays out) declares its
  * capabilities: one with no `capabilities` key, or `capabilities: null`, gets the
  * declaration its item type gives (party games: `{}`, no capabilities). The agenda
  * names no game and knows no capability; it asks the item type. The pair is added to

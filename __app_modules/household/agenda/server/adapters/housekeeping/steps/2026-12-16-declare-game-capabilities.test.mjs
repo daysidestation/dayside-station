@@ -5,10 +5,10 @@ import retired from './2026-12-15-capabilities-into-game-manifests.mjs';
 import { housekeepingSteps } from './index.mjs';
 import { stepRig } from '../stepRig.mjs';
 
-const MANIFEST_A = 'gaming/manifests/game-a.yml';
-const MANIFEST_B = 'gaming/manifests/game-b.yml';
-const DECLARED = 'gaming/manifests/game-z.yml';
-const MALFORMED = 'gaming/manifests/game-c.yml';
+const MANIFEST_A = 'item-type-a/manifests/game-a.yml';
+const MANIFEST_B = 'item-type-a/manifests/game-b.yml';
+const DECLARED = 'item-type-a/manifests/game-z.yml';
+const MALFORMED = 'item-type-a/manifests/game-c.yml';
 // Comments, an anchor and an alias, and indented sequences: every byte must survive.
 const WITH_COMMENTS = `# Game A's manifest
 id: game-a
@@ -51,7 +51,7 @@ async function seeded(files, ports = itemTypes()) {
 const run = () => rig.run({ completed: [retired.id] });
 
 it('declares no capabilities on each manifest with none, keeps every byte, archives first; a second run is a noop', async () => {
-  await seeded({ [MANIFEST_A]: WITH_COMMENTS, [MANIFEST_B]: B_TEXT, [DECLARED]: DECLARED_TEXT, 'gaming/manifests/notes.txt': 'not a manifest' });
+  await seeded({ [MANIFEST_A]: WITH_COMMENTS, [MANIFEST_B]: B_TEXT, [DECLARED]: DECLARED_TEXT, 'item-type-a/manifests/notes.txt': 'not a manifest' });
   const first = await run();
   expect(first.outcome).toBe('done');
   expect(first.rewritten).toEqual([MANIFEST_A, MANIFEST_B]);
@@ -81,19 +81,19 @@ it('waits, pending and touching nothing, until the step that wrote the inferred 
 });
 
 it('reaches a manifest spelled .yaml or in capitals, as the manifest store loads it', async () => {
-  await seeded({ 'gaming/manifests/game-a.yaml': B_TEXT.replace('game-b', 'game-a'), 'gaming/manifests/Game-B.YML': B_TEXT });
+  await seeded({ 'item-type-a/manifests/game-a.yaml': B_TEXT.replace('game-b', 'game-a'), 'item-type-a/manifests/Game-B.YML': B_TEXT });
   const result = await run();
   expect(result.outcome).toBe('done');
-  expect(result.rewritten).toEqual(['gaming/manifests/Game-B.YML', 'gaming/manifests/game-a.yaml']);
-  expect(rig.read('gaming/manifests/game-a.yaml')).toContain('capabilities: {}');
+  expect(result.rewritten).toEqual(['item-type-a/manifests/Game-B.YML', 'item-type-a/manifests/game-a.yaml']);
+  expect(rig.read('item-type-a/manifests/game-a.yaml')).toContain('capabilities: {}');
 });
 
 it('reaches every manifest file the store loads, whatever its name', async () => {
   const names = ['Game A.yml', '_draft.yml', '.hidden.yaml', 'game b.v2.YAML'];
-  await seeded(Object.fromEntries(names.map((name) => [`gaming/manifests/${name}`, B_TEXT])));
+  await seeded(Object.fromEntries(names.map((name) => [`item-type-a/manifests/${name}`, B_TEXT])));
   const result = await run();
   expect(result.outcome).toBe('done');
-  expect([...result.rewritten].sort()).toEqual(names.map((name) => `gaming/manifests/${name}`).sort());
+  expect([...result.rewritten].sort()).toEqual(names.map((name) => `item-type-a/manifests/${name}`).sort());
 });
 
 it('fills capabilities: null in place, keeping a comment on its line', async () => {
@@ -133,15 +133,15 @@ it('may touch only the manifest folder\'s manifests among household files', asyn
   const probe = {
     id: '2026-12-16-probe',
     async run(ctx) {
-      for (const rel of ['gaming/manifests/../games.yml', 'gaming/manifests/sub/game-a.yml', 'gaming/manifests/..', 'gaming/manifests/a\0.yml', 'gaming/games.yml', 'gaming/manifests/game-a.json']) {
+      for (const rel of ['item-type-a/manifests/../games.yml', 'item-type-a/manifests/sub/game-a.yml', 'item-type-a/manifests/..', 'item-type-a/manifests/a\0.yml', 'item-type-a/definitions.yml', 'item-type-a/manifests/game-a.json']) {
         try { ctx.householdFiles.addYamlKey(rel, 'capabilities', {}); } catch (error) { refused.push(error.code); }
       }
       return { outcome: 'noop' };
     },
   };
   rig = await stepRig(probe);
-  rig.write('gaming/games.yml', 'id: x\n');
+  rig.write('item-type-a/definitions.yml', 'id: x\n');
   await rig.run();
   expect(refused).toEqual(Array(6).fill('path_refused'));
-  expect(rig.read('gaming/games.yml')).toBe('id: x\n');
+  expect(rig.read('item-type-a/definitions.yml')).toBe('id: x\n');
 });

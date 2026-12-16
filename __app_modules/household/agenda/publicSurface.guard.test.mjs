@@ -75,3 +75,25 @@ describe('the agenda public surface', () => {
     expect(SCANNED).toContain('_extensions');
   });
 });
+
+/**
+ * Agenda server code outside composition names no other context's data or
+ * module path: an item type's files reach housekeeping through the layout its
+ * owner publishes (IItemTypeFiles), injected by composition. Test files are
+ * not scanned here.
+ */
+describe('agenda server code names no other context outside composition', () => {
+  const OTHER_CONTEXT = /\bgam(?:ing|es)\//;
+  const serverRoot = path.join(root, 'server');
+  const files = sources(serverRoot)
+    .map((full) => path.relative(root, full).split(path.sep).join('/'))
+    .filter((file) => file !== 'server/composition.mjs' && !isTest(path.basename(file)));
+  it('scans the server tree', () => {
+    expect(files.length).toBeGreaterThan(0);
+  });
+  for (const file of files) {
+    it(file, () => {
+      expect(readFileSync(path.join(root, file), 'utf8')).not.toMatch(OTHER_CONTEXT);
+    });
+  }
+});

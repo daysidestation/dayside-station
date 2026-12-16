@@ -20,8 +20,9 @@
  * - Archives older than ARCHIVE_RETENTION_DAYS (dated by the step's record)
  *   are expired on each pass, except a step's that declares `retain: 'forever'`
  *   (recorded in its ledger entry, so it holds after its code is gone).
- * - A step outside `agendas/` may touch only DEFINITION_FILE files and the
- *   experience manifests in MANIFEST_FOLDER (`ctx.householdFiles`), archived
+ * - A step outside the agendas may touch only the item types' definition and
+ *   manifest files, as their owner lays them out (IItemTypeFiles, injected by
+ *   composition; `ctx.householdFiles`), archived
  *   under `_archive/<step-id>/` as well.
  * - A ledger entry whose step has no code any more (a one-way step deleted
  *   once every household recorded it) is a step done and gone: it is kept as
@@ -36,6 +37,7 @@ import {
   readDirectory, readTextFromPath, renameFile, saveYamlToPathAtomic, writeFileAtomic,
 } from '#system/utils/FileIO.mjs';
 import { ARCHIVE_RETENTION_DAYS } from '../../domain/agendaPolicy.mjs';
+import { isItemTypeFiles } from './itemTypeFiles.mjs';
 
 const LEDGER = '_housekeeping.yml';
 // A step pending this long is warned of once.
@@ -48,18 +50,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** A pending answer's `remind`: warned of at once, then once a day. */
 const REMIND_DAILY = 'daily';
 const STEP_ID = /^\d{4}-\d\d-\d\d-[a-z0-9]+(?:-[a-z0-9]+)*$/;
-// The only household files outside `agendas/` a step may read or rewrite: an
-// item type's definition document that once named people.
-const DEFINITION_FOLDER = 'gaming/games';
-const DEFINITION_FILE = 'rules.yml';
-const DEFINITION_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9_:.-]{0,127}$/;
-// And an item type's experience manifests, which gain what they declare: exactly the
-// files the gaming manifest store loads (any name ending `.yml`/`.yaml`, either case;
-// mirrored, as the agenda may not import the store). The path stays one segment of
-// that folder: `resolve` splits on `/`, and a NUL or `..` is refused.
-const MANIFEST_FOLDER = 'gaming/manifests';
-const MANIFEST_FILE = /\.ya?ml$/i;
-const manifestName = (name) => typeof name === 'string' && MANIFEST_FILE.test(name) && !name.includes('\0') && !name.includes('\\') && name !== '..';
+// An item type's file name stays one segment of its folder: `resolve` splits on `/`, and a NUL or `..` is refused.
+const plainName = (name, pattern) => typeof name === 'string' && pattern.test(name) && !name.includes('\0') && !name.includes('\\') && name !== '..';
 
 /**
  * `text` with `key: value` appended as the last top-level pair, so every existing
@@ -183,16 +175,18 @@ export class YamlAgendaHousekeeping {
    * @param {object} [deps.logger]
    * @param {{copyDirectory?: Function, copyFile?: Function}} [deps.io]  archive copies (tests inject faults)
    * @param {object} [deps.itemTypes]  the item types' answers a step asks (`ctx.itemTypes`)
+   * @param {import('./itemTypeFiles.mjs').IItemTypeFiles} [deps.itemTypeFiles]  the item types' files a step may touch; none without it
    * @param {object} [deps.seriesModel]  the series repository (YamlSeriesRepository): `ctx.seriesModel` updates series files through it
    * @param {object} [deps.serialization]  the per-series lock the planner's saves take (SeriesSerialization): `ctx.seriesModel.update` holds it
    */
   constructor({
-    agendasDir, householdDir, steps, clock = () => new Date(), logger = console, io = {}, itemTypes = null,
+    agendasDir, householdDir, steps, clock = () => new Date(), logger = console, io = {}, itemTypes = null, itemTypeFiles = null,
     seriesModel = null, serialization = null,
   }) {
     if (typeof agendasDir !== 'function' || typeof householdDir !== 'function' || !Array.isArray(steps)) {
       throw new Error('YamlAgendaHousekeeping requires agendasDir, householdDir and steps');
     }
+    if (itemTypeFiles !== null && !isItemTypeFiles(itemTypeFiles)) throw new Error('YamlAgendaHousekeeping: itemTypeFiles is not an IItemTypeFiles');
     const ids = new Set();
     for (const step of steps) {
       if (!STEP_ID.test(step?.id ?? '') || typeof step.run !== 'function' || ids.has(step.id)
@@ -209,6 +203,7 @@ export class YamlAgendaHousekeeping {
     this.copyDirectory = io.copyDirectory ?? copyDirectoryOnce;
     this.copyFile = io.copyFile ?? copyFileOnce;
     this.itemTypes = itemTypes;
+    this.itemTypeFiles = itemTypeFiles;
     this.seriesModel = seriesModel;
     this.serialization = serialization;
     this.running = null;
@@ -596,23 +591,27 @@ export class YamlAgendaHousekeeping {
   }
 
   /**
-   * Household files outside `agendas/`, for exactly `gaming/games/<id>/DEFINITION_FILE`
-   * and `MANIFEST_FOLDER/<id>.yml`: list them, read strictly, rewrite atomically
-   * after archiving to `_archive/<step-id>/<the same path>`. Any other path is refused.
+   * The item types' household files (IItemTypeFiles), for exactly their
+   * definition and manifest files: list them, read strictly, rewrite atomically
+   * after archiving to `_archive/<step-id>/<the same path>`. Any other path is
+   * refused, and every path is refused when no layout was injected.
    */
   householdFiles({ householdId, stepId, result, archiveAt, log }) {
     const home = () => this.householdDir(householdId);
+    const layout = this.itemTypeFiles;
+    const definitions = layout?.definitions;
+    const manifests = layout?.manifests;
     const resolve = (rel) => {
       const parts = typeof rel === 'string' ? rel.split('/') : [];
-      const folder = DEFINITION_FOLDER.split('/');
-      const manifests = MANIFEST_FOLDER.split('/');
-      const definition = parts.length === folder.length + 2
+      const folder = definitions ? definitions.folder.split('/') : null;
+      const manifestFolder = manifests ? manifests.folder.split('/') : null;
+      const definition = Boolean(folder) && parts.length === folder.length + 2
         && folder.every((part, index) => parts[index] === part)
-        && DEFINITION_SEGMENT.test(parts[folder.length])
-        && parts[folder.length + 1] === DEFINITION_FILE;
-      const manifest = parts.length === manifests.length + 1
-        && manifests.every((part, index) => parts[index] === part)
-        && manifestName(parts[manifests.length]);
+        && plainName(parts[folder.length], definitions.segment)
+        && parts[folder.length + 1] === definitions.file;
+      const manifest = Boolean(manifestFolder) && parts.length === manifestFolder.length + 1
+        && manifestFolder.every((part, index) => parts[index] === part)
+        && plainName(parts[manifestFolder.length], manifests.file);
       if (!definition && !manifest) throw failure('path_refused', 'Housekeeping may not touch this household file', { field: 'path' });
       return path.join(home(), ...parts);
     };
@@ -624,16 +623,16 @@ export class YamlAgendaHousekeeping {
       }
     };
     return {
-      /** `gaming/games/<id>/DEFINITION_FILE` for every definition folder that has one. */
-      definitionPaths: () => entriesOf(path.join(home(), DEFINITION_FOLDER))
-        .filter((entry) => entry.isDirectory() && DEFINITION_SEGMENT.test(entry.name))
-        .map((entry) => [DEFINITION_FOLDER, entry.name, DEFINITION_FILE].join('/'))
+      /** `<folder>/<id>/<file>` for every definition that has its file. */
+      definitionPaths: () => (definitions ? entriesOf(path.join(home(), definitions.folder)) : [])
+        .filter((entry) => entry.isDirectory() && definitions.segment.test(entry.name))
+        .map((entry) => [definitions.folder, entry.name, definitions.file].join('/'))
         .filter((rel) => getStats(resolve(rel))?.isFile())
         .sort(),
-      /** `MANIFEST_FOLDER/<id>.yml` for every experience manifest file. */
-      manifestPaths: () => entriesOf(path.join(home(), MANIFEST_FOLDER))
-        .filter((entry) => entry.isFile() && manifestName(entry.name))
-        .map((entry) => `${MANIFEST_FOLDER}/${entry.name}`)
+      /** `<folder>/<name>` for every manifest file. */
+      manifestPaths: () => (manifests ? entriesOf(path.join(home(), manifests.folder)) : [])
+        .filter((entry) => entry.isFile() && plainName(entry.name, manifests.file))
+        .map((entry) => `${manifests.folder}/${entry.name}`)
         .sort(),
       /** The id of the definition a path names. */
       definitionId: (rel) => { resolve(rel); return rel.split('/').at(-2); },

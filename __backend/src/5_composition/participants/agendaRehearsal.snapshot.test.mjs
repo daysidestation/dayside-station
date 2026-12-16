@@ -36,7 +36,7 @@ import { ParticipantConsumerRegistry } from '../../../../__capabilities/content-
 import { PeopleDirectory } from '../../../../__capabilities/household-identity/server/public.mjs';
 import { YamlNamedGuestStore } from '../../../../__capabilities/household-identity/server/adapters/index.mjs';
 import { PARAMETER_SCHEMA_VERSION, settingsOf as partyGamesSettingsOf } from '../../../../__app_modules/games/party-games/portable/parameters.mjs';
-import { createCapabilityItemTypes } from '../../../../__app_modules/games/party-games/server/participants.mjs';
+import { createCapabilityItemTypes, createGameDataFiles } from '../../../../__app_modules/games/party-games/server/participants.mjs';
 import { createAgendaRuntime } from '../../../../__app_modules/household/agenda/server/composition.mjs';
 import { AgendaContentId } from '../../../../__app_modules/household/agenda/server/domain/ids.mjs';
 
@@ -188,6 +188,7 @@ describe.skipIf(!SNAPSHOT)('legacy-file retirement rehearsal on a snapshot', () 
       programJobs: true, scheduler,
       // The housekeeping ports the composition root supplies (a step already done live never asks).
       housekeepingItemTypes: createCapabilityItemTypes(),
+      housekeepingFiles: createGameDataFiles(),
     });
   }
 

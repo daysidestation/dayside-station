@@ -11,7 +11,13 @@ import { YamlAgendaHousekeeping } from './YamlAgendaHousekeeping.mjs';
 
 export const RIG_HOUSEHOLD = 'household-a';
 
-export async function stepRig(step, { itemTypes = null } = {}) {
+/** An item type's file layout (IItemTypeFiles), with invented folders, as an owner would hand it in. */
+export const RIG_ITEM_TYPE_FILES = Object.freeze({
+  definitions: Object.freeze({ folder: 'item-type-a/definitions', file: 'rules.yml', segment: /^[A-Za-z0-9][A-Za-z0-9_:.-]{0,127}$/ }),
+  manifests: Object.freeze({ folder: 'item-type-a/manifests', file: /\.ya?ml$/i }),
+});
+
+export async function stepRig(step, { itemTypes = null, itemTypeFiles = RIG_ITEM_TYPE_FILES } = {}) {
   const home = await createTempDir(path.join(tmpdir(), 'agenda-step-'));
   const root = path.join(home, 'agendas');
   ensureDir(root);
@@ -38,7 +44,7 @@ export async function stepRig(step, { itemTypes = null } = {}) {
       if (completed.length) {
         writeFile(path.join(root, '_housekeeping.yml'), `schema: agenda-housekeeping/v1\nsteps:\n${completed.map((id) => `  ${id}:\n    outcome: done\n`).join('')}`);
       }
-      const runner = new YamlAgendaHousekeeping({ agendasDir: () => path.join(home, 'agendas'), householdDir: () => home, steps: [step], logger, itemTypes });
+      const runner = new YamlAgendaHousekeeping({ agendasDir: () => path.join(home, 'agendas'), householdDir: () => home, steps: [step], logger, itemTypes, itemTypeFiles });
       const { ran } = await runner.runPending({ householdId: RIG_HOUSEHOLD });
       return ran[0];
     },

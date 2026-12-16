@@ -96,7 +96,7 @@ function createProgramRuntime({
  * so a dev backend on a shared data tree writes nothing in the background.
  * Returns { booted, stop } or null.
  */
-function startProgramJobs({enabled, scheduler, householdId, programRuntime, playability, clock, logger, agendasDir, householdDir, itemTypes, closing, resumeCommands, seriesModel, serialization}) {
+function startProgramJobs({enabled, scheduler, householdId, programRuntime, playability, clock, logger, agendasDir, householdDir, itemTypes, itemTypeFiles, closing, resumeCommands, seriesModel, serialization}) {
   if (enabled !== true || !scheduler) {
     logger.info?.('agenda.program.jobs_off', {reason: enabled === true ? 'no scheduler' : 'program_jobs is not on'});
     return null;
@@ -104,7 +104,7 @@ function startProgramJobs({enabled, scheduler, householdId, programRuntime, play
   // Housekeeping changes live data, so it runs only where the jobs run.
   const housekeeping = new RunHousekeeping({
     housekeeping: new YamlAgendaHousekeeping({
-      agendasDir, householdDir, steps: housekeepingSteps, clock, logger, itemTypes,
+      agendasDir, householdDir, steps: housekeepingSteps, clock, logger, itemTypes, itemTypeFiles,
       // The options step saves a series file under the lock the planner's saves take.
       seriesModel, serialization,
     }),
@@ -135,6 +135,8 @@ export function createAgendaRuntime({
   scheduler = null, programJobs = false, playability = null, dataRoot = 'household',
   // The item types' answers a housekeeping step asks (the composition root supplies them).
   housekeepingItemTypes = null,
+  // The item types' files a housekeeping step may migrate, as their owners lay them out (IItemTypeFiles).
+  housekeepingFiles = null,
   // The launch context's repository (ILaunchRepository), built by the composition root; launches are kept in memory without one.
   launches = null,
 }) {
@@ -234,6 +236,7 @@ export function createAgendaRuntime({
     agendasDir,
     householdDir,
     itemTypes: housekeepingItemTypes,
+    itemTypeFiles: housekeepingFiles,
     seriesModel,
     serialization,
     resumeCommands: (ids) => applyCommands.resume(ids),

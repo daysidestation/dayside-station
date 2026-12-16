@@ -2,6 +2,8 @@ import { PartyGamesParticipantConsumer } from './application/participants/PartyG
 export { PartyGamesParticipantConsumer };
 // The item-type port a launcher's housekeeping asks: what a manifest that declares no capabilities should declare.
 export { createCapabilityItemTypes } from './application/runtime/experienceCapabilities.mjs';
+// Where party games keeps the files a launcher's housekeeping may migrate (definitions and manifests).
+export { createGameDataFiles } from './application/runtime/gameDataFiles.mjs';
 
 // Composition supplies the existing Gaming application and artifact stores.
 export function createPartyGamesParticipantConsumer({ definitions, clueHistory, manifestStore, gamingApplication }) {
