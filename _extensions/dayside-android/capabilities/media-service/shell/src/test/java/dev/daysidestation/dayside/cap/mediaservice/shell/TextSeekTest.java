@@ -39,13 +39,6 @@ public class TextSeekTest {
         assertEquals(-1, TextStage.Rules.seekTarget(null, 1));
     }
 
-    @Test public void undoGoesBackOnlyOnTheSameItem() {
-        assertEquals(42_000, TextStage.Rules.undoTarget("a", "a", 42_000));
-        assertEquals(-1, TextStage.Rules.undoTarget("a", "b", 42_000));
-        assertEquals(-1, TextStage.Rules.undoTarget("a", null, 42_000));
-        assertEquals(-1, TextStage.Rules.undoTarget("a", "a", -1));
-    }
-
     @Test public void theSnackbarSaysAboutUnlessHomeMeasuredAndNothingLocalMovedIt() throws Exception {
         TextModel measured = model("{\"source\":\"measured\",\"starts\":[null,0,5000]}");
         assertEquals("Playing from verse 2", TextStage.Rules.seekWords(measured, 2, false));
@@ -66,7 +59,7 @@ public class TextSeekTest {
         TextStage.AnchorReply now = TextStage.Rules.anchorReply("{\"ok\":true,\"sent\":\"now\",\"timing\":{\"source\":\"anchored\",\"starts\":[null,0,4000]}}");
         assertEquals(TextStage.AnchorReply.Kind.NOW, now.kind);
         assertEquals("anchored", now.timing.optString("source"));
-        assertEquals(TextWords.ANCHOR_OK, now.words());
+        assertNull("taken: the text shows it", now.words());
 
         TextStage.AnchorReply nowNoTiming = TextStage.Rules.anchorReply("{\"ok\":true,\"sent\":\"now\",\"timing\":null}");
         assertEquals(TextStage.AnchorReply.Kind.NOW, nowNoTiming.kind);

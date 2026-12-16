@@ -708,8 +708,8 @@ final class KeepStore {
         refreshSoon();
         local.execute(() -> {
             long freed = removeNowFreed(contentId, reason, false);
-            String line = freed < 0 ? "Could not remove it"
-                    : freed > 0 ? "Removed from this phone · " + KeptIndex.size(freed) + " freed" : "Removed from this phone";
+            // The page shows it gone; only a failure is said.
+            String line = freed < 0 ? "Could not remove it" : null;
             refreshNowAt();
             say(done, line);
         });
@@ -814,7 +814,7 @@ final class KeepStore {
                 catch (Exception later) { /* its units are gone; the record holds nothing */ }
             }
             refreshSoon();
-            say(done, n == 0 ? "Nothing to remove" : "Removed " + n + (n == 1 ? " item" : " items") + " from this phone");
+            say(done, n == 0 ? "Nothing to remove" : null);
         });
     }
 
@@ -824,7 +824,7 @@ final class KeepStore {
             int n = 0;
             for (String cid : finished()) if (removeNow(cid, "finished")) n++;
             refreshSoon();
-            say(done, n == 0 ? "No finished books on this phone" : "Removed " + n + (n == 1 ? " finished book" : " finished books"));
+            say(done, n == 0 ? "No finished books on this phone" : null);
         });
     }
 
@@ -840,7 +840,7 @@ final class KeepStore {
                 if (removeNow(e.optString("contentId"), "cancelled")) n++;
             }
             refreshSoon();
-            say(done, n == 0 ? "Nothing to cancel" : "Stopped keeping " + n + (n == 1 ? " item" : " items"));
+            say(done, n == 0 ? "Nothing to cancel" : null);
         });
     }
 
@@ -904,7 +904,7 @@ final class KeepStore {
                         again++;
                     }
                 }
-                line = again == 0 ? "Nothing to retry" : "Trying " + again + (again == 1 ? " track" : " tracks") + " again";
+                line = again == 0 ? "Nothing to retry" : null;
             } catch (Exception unreachable) {
                 line = "Home not reachable: it will try again on its own";
             }
@@ -1506,7 +1506,7 @@ final class KeepStore {
             }
             Log.i(TAG, "keep: restart asked for " + moving.size() + " download(s)");
             event("keep.restart", jsonOf("tracks", moving.size()));
-            say(done, moving.isEmpty() ? "Nothing to restart" : "Trying again");
+            say(done, moving.isEmpty() ? "Nothing to restart" : null);
         });
     }
 
@@ -1815,8 +1815,7 @@ final class KeepStore {
             long freed = removeNowFreed(contentId, "group_unit", true);
             if (freed >= 0) eventQuiet("keep.group.unit_removed", "user");
             refreshSoon();
-            say(done, freed < 0 ? "Could not remove it" : freed > 0 ? "Removed from this phone · " + KeptIndex.size(freed) + " freed"
-                    : "Removed from the group · its audio stays (kept elsewhere too)");
+            say(done, freed < 0 ? "Could not remove it" : null);
         });
     }
 
@@ -1837,8 +1836,7 @@ final class KeepStore {
                     for (String u : units) clearItem(u);
                 }
                 event("keep.group.unit_removed", new JSONObject().put("reason", "user").put("units", reply.optInt("units")).put("bytes", freed));
-                line = "Removed " + reply.optInt("units") + (reply.optInt("units") == 1 ? " item" : " items") + " from this phone"
-                        + (freed > 0 ? " · " + KeptIndex.size(freed) + " freed" : "");
+                line = null;
             } catch (Exception failed) {
                 for (String key : new ArrayList<>(prefs.getAll().keySet())) if (key.startsWith("removing.")) prefs.edit().remove(key).apply();
                 line = "Could not remove them now";
@@ -2730,8 +2728,9 @@ final class KeepStore {
         }
     }
 
+    /** Tells the caller it is done; {@code line} is null when there is nothing worth saying (the page shows it). */
     private void say(Consumer<String> done, String line) {
-        if (done == null || line == null) return;
+        if (done == null) return;
         main.post(() -> done.accept(line));
     }
 

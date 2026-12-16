@@ -79,8 +79,6 @@ public class QueueRowsTest {
         assertEquals("Plays next", QueueRows.added(true, 1, 1, false));
         assertEquals("Added to the queue · 3rd", QueueRows.added(false, 3, 1, false));
         assertEquals("Added to the queue · 11th", QueueRows.added(false, 11, 1, false));
-        assertEquals("Playing Snakes & Arrows · your 4 queued stay", QueueRows.playing("Snakes & Arrows", 4));
-        assertEquals("Playing Snakes & Arrows", QueueRows.playing("Snakes & Arrows", 0));
         assertEquals("4 h 48 min left", QueueRows.left((4 * 60 + 48) * 60_000L));
         java.util.Calendar c = java.util.Calendar.getInstance();
         c.set(2026, java.util.Calendar.NOVEMBER, 26);

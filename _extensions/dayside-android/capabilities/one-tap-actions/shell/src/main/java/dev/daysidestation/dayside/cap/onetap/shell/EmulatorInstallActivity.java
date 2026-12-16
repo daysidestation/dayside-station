@@ -97,7 +97,7 @@ public final class EmulatorInstallActivity extends Activity {
         if (status == PackageInstaller.STATUS_SUCCESS) {
             new File(getCacheDir(), APK_NAME).delete();
         } else if (status == PackageInstaller.STATUS_FAILURE_ABORTED) {
-            dev.daysidestation.dayside.shellkit.Notice.say(this, "The install was cancelled");
+            // Cancelled by the person: nothing to tell them.
         } else {
             dev.daysidestation.dayside.shellkit.Notice.say(this, "RetroArch was not installed" + (message == null ? "" : ": " + message));
         }

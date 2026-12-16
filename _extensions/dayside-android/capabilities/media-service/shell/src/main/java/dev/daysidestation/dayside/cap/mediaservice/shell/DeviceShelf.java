@@ -155,8 +155,8 @@ final class DeviceShelf {
             final boolean ok = done;
             main.post(() -> {
                 if (activity.isFinishing()) return;
-                QueueSnackbar.show(activity, ok ? (on ? "Pinned " : "Unpinned ") + tile.title
-                        : "Couldn't reach home to " + (on ? "pin " : "unpin ") + tile.title, null);
+                // The shelf shows the pin; only a failure is said.
+                if (!ok) QueueSnackbar.show(activity, "Couldn't reach home to " + (on ? "pin " : "unpin ") + tile.title, null);
                 if (ok) refresh();
             });
         });

@@ -726,8 +726,8 @@ public class NowPlayingActivity extends Activity {
         note("intake.move.answer", "source", source, "to", id, "status", status, "accepted", done);
         if (isFinishing()) return;
         if (done) {
+            // The header names where it plays now; nothing to say.
             switchTo(id, label, snapshot);
-            snack("Moved to " + label);
         } else if (status == 404 || status == 503) {
             snack("Home can't move a phone to a screen yet");
         } else if (reply == null || !reply.optBoolean("ok", false)) {
@@ -4962,8 +4962,7 @@ public class NowPlayingActivity extends Activity {
 
     /**
      * A tap on a timed block (or Play from here): plays from its start, on this phone or the
-     * screen (an absolute seek, P16), with a tick and 6 s of "Playing from about verse 21 · Undo".
-     * Undo goes back to the position before the tap while the same item plays.
+     * screen (an absolute seek, P16), with a tick. Nothing is said: the text shows where it plays.
      */
     private boolean playFromBlock(int block) {
         MediaController c = controller;
@@ -4975,20 +4974,11 @@ public class NowPlayingActivity extends Activity {
         final String kind = textStage.kind();
         final String timing = textStage.timingWord();
         final int pct = TextStage.Rules.blockPct(block, m.blocks.size());
-        final long before = textStage.positionMs();
         final String where = TextStage.Rules.seekTargetWord(remote());
         seekText(c, to);
         textStage.reading().performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
         note("text.seek", "kind", kind, "timing", timing, "blockPct", pct, "target", where, "undone", false);
         Log.i(TAG, "text seek block " + block + " (" + pct + "%) on " + where);
-        QueueSnackbar.show(this, words, () -> {
-            MediaController cc = controller;
-            MediaItem now = cc == null ? null : cc.getCurrentMediaItem();
-            long back = TextStage.Rules.undoTarget(item, now == null ? null : now.mediaId, before);
-            if (cc == null || back < 0 || !can(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) return;
-            seekText(cc, back);
-            note("text.seek", "kind", kind, "timing", timing, "blockPct", pct, "target", where, "undone", true);
-        });
         return true;
     }
 
@@ -5076,7 +5066,7 @@ public class NowPlayingActivity extends Activity {
         if (r.kind == TextStage.AnchorReply.Kind.NOW) note("text.anchor.result", "result", "ok");
         else if (r.kind == TextStage.AnchorReply.Kind.REFUSED) note("text.anchor.result", "result", "refused", "why", r.why);
         Log.i(TAG, "text anchor block " + made.block + " " + r.kind.name().toLowerCase(java.util.Locale.ROOT) + (r.why.isEmpty() ? "" : " (" + r.why + ")"));
-        if (!isFinishing()) snack(r.words());
+        if (!isFinishing() && r.words() != null) snack(r.words());
     }
 
     /** The ids of an asked pull (EXTRA_PULL), "" for none, and when it was asked (elapsed ms). */

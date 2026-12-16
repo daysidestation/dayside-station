@@ -229,8 +229,7 @@ final class QueueStage {
         }
     }
 
-    /** Now playing came forward: a notice a list's tap left ("Playing … · your 4 queued stay"). */
-    void onResume() { QueueVerbs.showPending(activity); }
+    void onResume() { }
 
     private MediaItem itemAt(int index) {
         QueueController q = queue();
@@ -724,7 +723,7 @@ final class QueueStage {
         }
         if (q != null && r.region != Region.NOW && r.region != Region.HISTORY && !spoken) {
             sheet.row(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_play_next, "Play next", () -> {
-                if (q.playNextFrom(r.index)) QueueSnackbar.show(activity, "Plays next", null);
+                q.playNextFrom(r.index);
                 fill(controller, remote);
             });
         }
@@ -846,14 +845,13 @@ final class QueueStage {
             }
         } catch (Exception broken) { return; }
         final int count = items.length();
-        QueueSnackbar.show(activity, "Saving " + name + "…", null);
         io.execute(() -> {
             String line;
             String id = "";
             try {
                 JSONObject reply = new JSONObject(media.savePlaylist(name, items, 15_000));
                 id = reply.optString("id");
-                line = reply.optBoolean("ok") && !id.isEmpty() ? "Saved to Your playlists" : "Could not save the playlist";
+                line = reply.optBoolean("ok") && !id.isEmpty() ? null : "Could not save the playlist";
             } catch (Exception e) {
                 line = "Can't reach home: the playlist was not saved";
             }
@@ -863,7 +861,7 @@ final class QueueStage {
                     new DrivingRadioSettings(activity).stage(made, name, false);
                     q.event("queue.save_playlist", "count", count);
                 }
-                if (!activity.isFinishing()) QueueSnackbar.show(activity, said, null);
+                if (said != null && !activity.isFinishing()) QueueSnackbar.show(activity, said, null);
             });
         });
     }

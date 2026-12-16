@@ -205,6 +205,13 @@ Keep these apart, everywhere:
 - **Most things need no notice.** When the screen already shows the result (a row
   updates, a download starts, a list refreshes), say nothing. Notices are for what the
   screen can't show: a failure, or an Undo.
+  Not said, because the screen shows them: starting something ("Playing Hymns", which
+  opens Now playing), a move to a screen, a verse jump, "Marked finished" from a list,
+  "Pinned", "Saved to Your playlists", "Removed from this phone", "Trying again", an
+  install the user cancelled, a plain "Sent." Said: failures and why ("Couldn't reach
+  home"), an Undo for something removed or stopped, a queue add that happens out of
+  sight ("Plays next: …"), why a tap did nothing ("Still downloading …"), and words home
+  sent back that the screen has no place for.
 - **Notices are short.** One line ("Stopped · Undo"), gone after about 4 seconds or on
   the next tap, one at a time.
 - **Settings stay granular.** A group of switches does not become one master switch.

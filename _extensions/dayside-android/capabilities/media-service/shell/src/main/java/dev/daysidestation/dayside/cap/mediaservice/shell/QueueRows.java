@@ -132,12 +132,6 @@ final class QueueRows {
         return "Added to the queue · " + ordinal(position);
     }
 
-    /** The snackbar's words for a new source: "Playing Snakes & Arrows · your 4 queued stay". */
-    static String playing(String label, int kept) {
-        String what = label == null || label.isEmpty() ? "Playing" : "Playing " + label;
-        return kept > 0 ? what + " · your " + kept + " queued stay" : what;
-    }
-
     static String ordinal(int n) {
         int mod100 = n % 100, mod10 = n % 10;
         String suffix = mod100 >= 11 && mod100 <= 13 ? "th" : mod10 == 1 ? "st" : mod10 == 2 ? "nd" : mod10 == 3 ? "rd" : "th";

@@ -2547,13 +2547,14 @@ public final class BrowseActivity extends Activity {
                     List<String> use = wholeBook ? allPartIds(ids) : ids;
                     int n = new JSONObject(media.markFinished(use, finished, WAIT_MS)).optInt("marked");
                     n0[0] = n;
-                    line = n > 0 ? (finished ? "Marked finished" : "Marked not finished") : "Could not mark it";
+                    // The row shows it marked; only a failure is said.
+                    line = n > 0 ? null : "Could not mark it";
                 } catch (Exception e) { line = "Can't reach home"; }
                 String said = line;
                 final int done = n0[0];
                 main.post(() -> {
                     if (isFinishing()) return;
-                    QueueSnackbar.show(this, said, null);
+                    if (said != null) QueueSnackbar.show(this, said, null);
                     if (video()) { if (done <= 0) videoMarked(ids, !finished, placeBefore); }
                     else loadProgress();
                 });
@@ -5144,9 +5145,8 @@ public final class BrowseActivity extends Activity {
             // The edge: a rubber-band pull and "First book" / "Last book", never a dead swipe.
             float pull = dp(28) * (direction > 0 ? -1 : 1);
             column.animate().translationX(pull).setDuration(90).withEndAction(() -> column.animate().translationX(0).setDuration(160).start()).start();
-            String word = MediaKind.edgeWord(kind, direction < 0);
-            QueueSnackbar.show(this, word, null);
-            scroller.announceForAccessibility(word);
+            // The bounce says it; a screen reader hears the word.
+            scroller.announceForAccessibility(MediaKind.edgeWord(kind, direction < 0));
             return;
         }
         float w = scroller.getWidth();
@@ -6053,7 +6053,6 @@ public final class BrowseActivity extends Activity {
         if (previous != null) now.putExtra(Starting.EXTRA_PREVIOUS, previous);
         startActivity(now);
         String source = QueueVerbs.label(shown, name, title, field != null ? field.getText().toString() : "");
-        QueueVerbs.notePlay(source);
         textList(n, list -> withController(shown, c -> {
             MediaItem request = QueueTag.request(NowPlayingActivity.playRequest(TextRows.tapId(n, list), false, false), source);
             // A verse or paragraph places itself: home's place is not stepped back first (ResumeStepBack).
@@ -6267,7 +6266,6 @@ public final class BrowseActivity extends Activity {
         startActivity(now);
         // The queue's source: what "Next from …" names (queue spec §3).
         String source = QueueVerbs.label(mediaId, name, title, MODE_SEARCH.equals(mode) && field != null ? field.getText().toString() : "");
-        QueueVerbs.notePlay(source);
         withController(mediaId, c -> {
             MediaItem request = QueueTag.request(NowPlayingActivity.playRequest(mediaId, shuffle, video), source);
             if (atMs >= 0) c.setMediaItem(request, atMs);
@@ -6328,7 +6326,8 @@ public final class BrowseActivity extends Activity {
             else if (next) c.addMediaItem(c.getCurrentMediaItemIndex() + 1, item);
             else c.addMediaItem(item);
             // Nothing queued: it plays now, and says so (audit: it said "Plays next" and sat idle).
-            QueueSnackbar.show(this, (empty ? "Playing: " : next ? "Plays next: " : "Added to the queue: ") + name, null);
+            // Starting it shows itself (Now playing); a queued add happens out of sight, so it is said.
+            if (!empty) QueueSnackbar.show(this, (next ? "Plays next: " : "Added to the queue: ") + name, null);
         });
     }
 

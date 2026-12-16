@@ -2272,8 +2272,7 @@ public class PhoneHomeActivity extends Activity {
         try { body = new JSONObject().put("op", "mark-finished").put("ids", new org.json.JSONArray().put(item.optString("contentId"))).put("finished", true); }
         catch (Exception impossible) { return; }
         call("media", body.toString(), reply -> {
-            if (reply.optInt("marked", 0) > 0) toast("Marked watched");
-            else { withoutWatching(item, false); toast("Could not mark it watched"); }
+            if (reply.optInt("marked", 0) <= 0) { withoutWatching(item, false); toast("Could not mark it watched"); }
         }, failure -> { withoutWatching(item, false); toast("Can't mark it watched now: " + failure); });
     }
 
@@ -3402,7 +3401,6 @@ public class PhoneHomeActivity extends Activity {
         }
         // Like any app that pins a shortcut: step aside so the new icon is seen landing on Home.
         if (newlyConfirmed && observingPlacement) {
-            toast("Added to your home screen");
             // Home itself, not whatever task is behind this one (a game left open in RetroArch).
             timer.postDelayed(() -> {
                 if (isFinishing() || isDestroyed()) return;

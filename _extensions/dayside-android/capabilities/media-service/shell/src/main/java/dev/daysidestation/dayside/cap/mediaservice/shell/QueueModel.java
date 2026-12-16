@@ -155,10 +155,6 @@ final class QueueModel<T> {
         return true;
     }
 
-    /** What is said when a held source ends and your queued items wait for a press. */
-    static String finishedLine(String kind) {
-        return (MediaKind.VIDEO.equals(kind) ? "The video" : "The book") + " has finished. Your queued are next";
-    }
     boolean shuffled() { return shuffled; }
     Repeat repeat() { return repeat; }
     boolean radioBlocked() { return radioBlocked; }

@@ -52,43 +52,8 @@ final class QueueVerbs {
         return true;
     }
 
-    // ── a new source, announced on Now playing ─────────────────────────────
-
-    private static String noticeText;
-    private static long noticeAt;
-    private static boolean noticeUndo;
-    /** The item this phone last handed to a screen (handOff): it plays there now, paused here. */
-    private static volatile MediaItem handedItem;
-
-    /**
-     * A tap, Play or Shuffle from a list: Now playing opens and shows "Playing … · your 4
-     * queued stay" at once, with Undo. Only when something was playing before.
-     */
-    static void notePlay(String label) {
-        QueueController q = QueueController.live();
-        if (q == null || q.model().nowIndex() < 0) { noticeText = null; return; }
-        noticeText = QueueRows.playing(label, q.model().count(Region.QUEUED));
-        noticeAt = SystemClock.elapsedRealtime();
-        // What it replaced was handed to a screen and plays on there: nothing was lost here, so nothing to undo.
-        noticeUndo = !replacesHandedOff(q.model().nowEntry() == null ? null : q.model().nowEntry().item, handedItem, q.isPlaying());
-    }
-
-    /** The phone's item was the one handed to a screen and the phone is not playing it: replacing it loses nothing. */
-    static boolean replacesHandedOff(Object now, Object handed, boolean playingHere) {
-        return now != null && now == handed && !playingHere;
-    }
-
-    /** Shows the notice a list's tap left (Now playing's onResume). */
-    static void showPending(Activity activity) {
-        String text = noticeText;
-        long at = noticeAt;
-        noticeText = null;
-        if (text == null || SystemClock.elapsedRealtime() - at > 3_000) return;
-        QueueSnackbar.show(activity, text, !noticeUndo ? null : () -> {
-            QueueController q = QueueController.live();
-            if (q != null) q.undoReplace(at);
-        });
-    }
+    // A new source is not announced: Now playing shows what plays (owner, 2026-12-16: "'Playing Hymns · Undo' is a
+    // worthless toast"). Notices are for what the screen cannot show (ux-standard 2.8).
 
     /** The source's name for a play request from a list: a track names its list; a container names itself. */
     static String label(String mediaId, String name, String pageTitle, String searchWords) {
@@ -216,7 +181,6 @@ final class QueueVerbs {
                 handOffLoad(device, sourceId, now.mediaId, q.model().shuffled(), justItem, queueSize), positionMs, speed, paused),
                 moveId, "", "", title == null ? "" : title.toString(), art);
         q.pause();
-        handedItem = now;
         q.event("queue.handoff", "with", list && !justItem ? "source" : "item", "scope", scopeWord(justItem), "paused", paused);
         IO.execute(() -> {
             JSONObject reply = null;

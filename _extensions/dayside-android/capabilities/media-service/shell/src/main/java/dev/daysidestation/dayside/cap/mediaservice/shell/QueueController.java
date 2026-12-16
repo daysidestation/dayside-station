@@ -423,7 +423,6 @@ final class QueueController implements QueueModel.Sink<MediaItem> {
         if (auto && model.pausesAt(from, to, endFor(leaving))) {
             // A book or a video season reached its end: your queued wait for a press (the end card says so).
             player.pause();
-            say(QueueModel.finishedLine(leaving));
         }
         if (!model.onTransition(to)) return;
         skipOffline();

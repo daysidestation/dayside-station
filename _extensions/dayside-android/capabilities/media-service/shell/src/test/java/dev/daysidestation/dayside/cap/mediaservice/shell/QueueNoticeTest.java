@@ -16,11 +16,4 @@ public class QueueNoticeTest {
         assertFalse(np.contains("noticeClearance"));
     }
 
-    @Test public void replacingTheItemHandedToAScreenLosesNothing() {
-        Object handed = new Object();
-        assertTrue(QueueVerbs.replacesHandedOff(handed, handed, false));
-        assertFalse("it plays here again", QueueVerbs.replacesHandedOff(handed, handed, true));
-        assertFalse("another item", QueueVerbs.replacesHandedOff(new Object(), handed, false));
-        assertFalse(QueueVerbs.replacesHandedOff(null, null, false));
-    }
 }

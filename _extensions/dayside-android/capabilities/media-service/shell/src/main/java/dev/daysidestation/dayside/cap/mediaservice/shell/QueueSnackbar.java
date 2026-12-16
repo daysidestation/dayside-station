@@ -16,7 +16,7 @@ final class QueueSnackbar {
 
     /** The same line with another action ({@code label}); {@code tag} names the screen's use in the log. */
     static void show(Activity activity, String text, String label, String tag, Runnable undo) {
-        if (activity == null) return;
+        if (activity == null || text == null || text.isEmpty()) return;
         Notice.show(activity, activity.getClass().getSimpleName(), text, undo == null ? null : label, undo);
     }
 }

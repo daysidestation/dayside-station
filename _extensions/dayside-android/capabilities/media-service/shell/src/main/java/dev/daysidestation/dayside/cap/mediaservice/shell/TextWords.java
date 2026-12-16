@@ -16,7 +16,6 @@ final class TextWords {
     static final String PLAY_FROM_HERE = "Play from here";
     static final String READING_IS_HERE = "The reading is here";
     static final String COPY = "Copy";
-    static final String ANCHOR_OK = "Got it. The text follows from here.";
     static final String ANCHOR_QUEUED = "Got it. Home will hear about it later.";
     static final String ANCHOR_REFUSED = "Home did not take that. The text follows as before.";
     static final String COPIED = "Copied";

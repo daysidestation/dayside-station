@@ -122,7 +122,7 @@ final class TextStage {
         /** The snackbar's words (spec 12). */
         String words() {
             switch (kind) {
-                case NOW: return TextWords.ANCHOR_OK;
+                case NOW: return null;   // the text follows from there: seen, not said
                 case QUEUED: return TextWords.ANCHOR_QUEUED;
                 default: return TextWords.ANCHOR_REFUSED;
             }
@@ -259,12 +259,6 @@ final class TextStage {
         static long handBackAt(long screenPositionMs, long durationMs) {
             if (screenPositionMs <= 0 || (durationMs > 0 && screenPositionMs >= durationMs)) return 0;
             return screenPositionMs;
-        }
-
-        /** Undo's position: the one before the tap, only while the same item plays; else -1. */
-        static long undoTarget(String tappedItem, String currentItem, long before) {
-            if (before < 0 || tappedItem == null || !tappedItem.equals(currentItem)) return -1;
-            return before;
         }
 
         /** The seek snackbar's words; "about" unless home measured it and no anchor here moved it. Null for an untimed block. */

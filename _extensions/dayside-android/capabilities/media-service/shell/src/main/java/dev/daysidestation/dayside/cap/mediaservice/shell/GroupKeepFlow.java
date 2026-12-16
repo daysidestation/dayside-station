@@ -324,7 +324,6 @@ public final class GroupKeepFlow {
                         .put("removeFinished", removeFinished != null && removeFinished.isChecked());
             } catch (Exception never) { return; }
             dialog.dismiss();
-            QueueSnackbar.show(a, chosen.isEmpty() ? "Removing these from this phone" : "Keeping " + GroupKeepRules.noun(kind, chosen.size()) + "…", null);
             java.util.function.Consumer<String> said = line -> {
                 if (!a.isFinishing() && !a.isDestroyed()) QueueSnackbar.show(a, line, null);
             };

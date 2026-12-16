@@ -22,7 +22,6 @@ public class TextWordsTest {
         assertEquals("Try again", TextWords.TRY_AGAIN);
         assertEquals("No text for this one", TextWords.NONE);
         assertEquals("Offline · the text was not kept yet", TextWords.OFFLINE_NOT_KEPT);
-        assertEquals("Got it. The text follows from here.", TextWords.ANCHOR_OK);
         assertEquals("Got it. Home will hear about it later.", TextWords.ANCHOR_QUEUED);
         assertEquals("Home did not take that. The text follows as before.", TextWords.ANCHOR_REFUSED);
         assertEquals("Copied", TextWords.COPIED);

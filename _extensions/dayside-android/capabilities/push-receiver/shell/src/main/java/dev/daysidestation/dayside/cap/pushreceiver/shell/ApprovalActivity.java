@@ -129,7 +129,9 @@ public final class ApprovalActivity extends Activity {
             try {
                 String request = new JSONObject(pressJson).put("op", "press").toString();
                 JSONObject out = new JSONObject(PayloadPort.named(PORT).call(request, WAIT_FOR_PAYLOAD_MS));
-                text = out.optString("text", out.optBoolean("ok") ? "Sent." : "Not sent.");
+                // It lands on someone else's device, so home's own words are said; a bare "Sent." is not.
+                String said = out.optString("text", "").trim();
+                text = out.optBoolean("ok") ? (said.isEmpty() || said.equals("Sent.") ? null : said) : (said.isEmpty() ? "Not sent." : said);
             } catch (PayloadPort.NotReadyException notReady) {
                 text = "Not sent: Dayside is starting. Try again.";
             } catch (Exception failed) {
@@ -137,7 +139,7 @@ public final class ApprovalActivity extends Activity {
             }
             String shown = text;
             activity.runOnUiThread(() -> {
-                toast(activity, shown);
+                if (shown != null) toast(activity, shown);
                 after.run();
             });
         }, "Dayside-approval");

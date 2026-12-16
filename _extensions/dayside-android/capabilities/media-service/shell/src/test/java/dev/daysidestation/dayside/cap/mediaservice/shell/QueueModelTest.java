@@ -732,11 +732,6 @@ public class QueueModelTest {
         assertFalse("inside the season nothing pauses", q.pausesAt(q.nowIndex(), q.nowIndex() + 1, End.STOP));
     }
 
-    @Test public void theFinishedLineNamesTheKind() {
-        assertEquals("The book has finished. Your queued are next", QueueModel.finishedLine("spoken"));
-        assertEquals("The video has finished. Your queued are next", QueueModel.finishedLine("video"));
-    }
-
     @Test public void aSavedFilmWithNoLongFlagComesBackVideoWithNoRepeatOrShuffle() {
         q.replace(season(3), 1, -1, 0, "Season", "c:s", null, false);
         QueueModel<String> back = new QueueModel<>(s -> s, s -> false, s -> s.startsWith("film"), new Random(1));
