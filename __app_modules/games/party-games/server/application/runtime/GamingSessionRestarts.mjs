@@ -1,3 +1,8 @@
+/** `restartable(rulesetId)` from rule modules: true only for one that declares `restartable: true`. */
+export function restartableRulesets(rulesets) {
+  return (rulesetId) => rulesets.some((module) => module.id === rulesetId && module.restartable === true);
+}
+
 /**
  * Successor metadata is separate from the immutable source session journal. Whether a
  * session may be restarted is its ruleset's to say (`restartable(rulesetId)`, from the

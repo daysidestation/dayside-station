@@ -11,7 +11,9 @@ import { fileURLToPath } from 'node:url';
  * are discovered from those registries, not listed.
  *
  * 1. Nowhere in the server, portable or browser code is a name a branch: compared,
- *    matched in a `case`, or looked up with includes/has/startsWith/endsWith.
+ *    matched in a `case`, looked up with includes/has/startsWith/endsWith, put in a
+ *    literal list or set that is looked up, held in a named constant that is then
+ *    compared or looked up, or built into a regular expression.
  * 2. The code that reads capabilities does not name an experience at all, even in a
  *    setup field or schema id built on a name (`name_field`, `name-thing/v1`).
  *
@@ -67,7 +69,31 @@ export function branchesOn(text, names) {
     `\\bcase\\s+${literal}`,
     `\\.(?:includes|has|startsWith|endsWith)\\(\\s*${literal}`,
   ].join('|'), 'gi');
-  return [...text.matchAll(pattern)].map((match) => match[0]);
+  const hits = [...text.matchAll(pattern)].map((match) => match[0]);
+  const bare = `(?<![A-Za-z0-9_-])(?:${alternatives})(?![A-Za-z0-9_])`;
+  // A literal list or set that is looked up: ['name', ...].includes(x), new Set([...]).has(x).
+  const list = new RegExp(`\\[[^\\]\\n]*${literal}[^\\]\\n]*\\]\\s*\\)?\\s*\\.(?:includes|has|indexOf|some|find)\\(`, 'gi');
+  // A regular expression built on a name: /name/.test(x), x.match(/name/), new RegExp('name').
+  const regex = new RegExp([
+    `/[^/\\n]*${bare}[^/\\n]*/[a-z]*\\.(?:test|exec)\\(`,
+    `\\.(?:match|matchAll|search|replace|replaceAll|split)\\(\\s*/[^/\\n]*${bare}`,
+    `new\\s+RegExp\\(\\s*['"\`][^'"\`\\n]*${bare}`,
+  ].join('|'), 'gi');
+  for (const expression of [list, regex]) hits.push(...[...text.matchAll(expression)].map((match) => match[0]));
+  // A named constant holding a name (or a list or set of them) that is then used as a branch.
+  const declared = new RegExp(`\\b(?:const|let|var)\\s+([A-Za-z_$][\\w$]*)\\s*=\\s*(?:Object\\.freeze\\(\\s*)?(?:new\\s+Set\\(\\s*)?(?:\\[[^\\]\\n]*)?${literal}`, 'gi');
+  for (const [declaration, constant] of text.matchAll(declared)) {
+    const name = escape(constant);
+    const used = new RegExp([
+      `(?:===|!==|==|!=)\\s*${name}\\b`,
+      `(?<![\\w$.])${name}\\s*(?:===|!==|==|!=)`,
+      `\\bcase\\s+${name}\\b`,
+      `(?<![\\w$.])${name}\\.(?:includes|has|indexOf|some|find)\\(`,
+      `\\.(?:includes|has|startsWith|endsWith)\\(\\s*${name}\\b`,
+    ].join('|'));
+    if (used.test(text)) hits.push(declaration);
+  }
+  return hits;
 }
 
 describe('party games names no experience for behaviour', () => {
@@ -84,6 +110,18 @@ describe('party games names no experience for behaviour', () => {
     expect(branchesOn(`switch (id) { case "${b}": }`, names)).toHaveLength(1);
     expect(branchesOn(`ids.includes(\`${a}\`)`, names)).toHaveLength(1);
     expect(branchesOn(`const registry = { '${a}': X }; import '${b}';`, names)).toEqual([]);
+    // A literal list or set that is looked up.
+    expect(branchesOn(`if (['${a}', 'other'].includes(id)) {}`, names)).toHaveLength(1);
+    expect(branchesOn(`new Set(["other", "${b}"]).has(id)`, names)).toHaveLength(1);
+    // A named constant holding a name, then compared, matched or looked up.
+    expect(branchesOn(`const SPECIAL = '${a}';\nif (id === SPECIAL) {}`, names)).toHaveLength(1);
+    expect(branchesOn(`const SPECIAL_GAMES = ['${a}', '${b}'];\nSPECIAL_GAMES.includes(id);`, names)).toHaveLength(1);
+    // A regular expression built on a name.
+    expect(branchesOn(`if (/^${a}$/.test(id)) {}`, names)).toHaveLength(1);
+    expect(branchesOn(`if (new RegExp('${b}').test(id)) {}`, names)).toHaveLength(1);
+    expect(branchesOn(`id.match(/${a}/)`, names)).toHaveLength(1);
+    // Vocabulary stays allowed: a registry key, a module path, a log event, a stored settings key.
+    expect(branchesOn(`logger.info('${a}.started'); settings.${a.replace(/-/g, '_')} = {};`, names)).toEqual([]);
   });
 
   it('no server, portable or browser file branches on an experience name', () => {

@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { GamingSessionRestarts } from './GamingSessionRestarts.mjs';
+import { GamingSessionRestarts, restartableRulesets } from './GamingSessionRestarts.mjs';
 import { YamlGamingSessionRestarts } from '../../adapters/persistence/YamlGamingSessionRestarts.mjs';
 const roots = [];
 // The ruleset declares whether its sessions restart (a rule module's `restartable`), never its name.
@@ -37,4 +37,8 @@ it('refuses to restart a session whose ruleset does not declare it, and creates 
   // With no answer about rulesets, none restarts.
   await expect(new GamingSessionRestarts().restart('game:old', { ...application, resumeSession: async () => ({ header: { ruleset: { id: 'quiz-rules' } } }) }, {})).rejects.toMatchObject({ code: 'invalid_session_setup' });
   expect(application.createSession).not.toHaveBeenCalled();
+});
+it('reads restartability from the rule modules it is given', () => {
+  const restartable = restartableRulesets([{ id: 'a-rules', restartable: true }, { id: 'b-rules' }, { id: 'c-rules', restartable: 'yes' }]);
+  expect(['a-rules', 'b-rules', 'c-rules', 'other', undefined].map(restartable)).toEqual([true, false, false, false, false]);
 });

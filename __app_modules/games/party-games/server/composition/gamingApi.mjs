@@ -1,4 +1,4 @@
-import { GamingSessionRestarts } from '../application/runtime/GamingSessionRestarts.mjs';
+import { GamingSessionRestarts, restartableRulesets } from '../application/runtime/GamingSessionRestarts.mjs';
 import { YamlGamingSessionRestarts } from '../adapters/persistence/YamlGamingSessionRestarts.mjs';
 import { createGamingSessionRuntime } from '../../../../../__capabilities/gaming/server/composition/session-runtime.mjs';
 import path from 'node:path';
@@ -67,7 +67,7 @@ export function createGamingApiModule({ definitionStore, manifestStore, snapshot
   const gamingSessionRestarts = new GamingSessionRestarts({
     repository: new YamlGamingSessionRestarts({ restartsDir: restartsDir || path.join(journalsDir, 'restarts') }),
     // A rule module declares whether its sessions restart.
-    restartable: (rulesetId) => rulesets.some((module) => module.id === rulesetId && module.restartable === true),
+    restartable: restartableRulesets(rulesets),
   });
   return { gamingApplication, gamingDiagnostics, gamingSessionRestarts, coordinator, runtime, snapshots, journal, effects, observability, drawingCheckpoints, clueHistory };
 }
