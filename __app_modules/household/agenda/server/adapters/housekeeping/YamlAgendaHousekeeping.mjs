@@ -312,6 +312,7 @@ export class YamlAgendaHousekeeping {
             ...(result.written.length ? { written: result.written.length } : {}),
           },
           ...(step.retain === RETAIN_FOREVER ? { retain: RETAIN_FOREVER } : {}),
+          ...(result.noted ? { noted: result.noted } : {}),
         };
         this.writeLedger(root, ledger);
       }
@@ -395,6 +396,10 @@ export class YamlAgendaHousekeeping {
       if (outcome === 'pending' && typeof answer.reason === 'string') result.reason = answer.reason;
       if (outcome === 'pending' && answer.expected === true) result.expected = true;
       // A wait that needs someone (`remind: 'daily'`) is warned of at once and then once a day, with its `details`.
+      // A completed step may note a small fact a later step reads (`ctx.noteOf(id)`): kept in its ledger entry.
+      if (outcome !== 'pending' && answer?.noted && typeof answer.noted === 'object' && !Array.isArray(answer.noted)) {
+        result.noted = structuredClone(answer.noted);
+      }
       if (outcome === 'pending' && answer.remind === REMIND_DAILY) {
         result.remind = REMIND_DAILY;
         if (answer.details && typeof answer.details === 'object') result.details = answer.details;
@@ -517,6 +522,8 @@ export class YamlAgendaHousekeeping {
       completed: (id) => Boolean(this.readLedger(root).steps[id]),
       /** When another step was recorded completed (an ISO instant), or null. */
       completedAt: (id) => this.readLedger(root).steps[id]?.at ?? null,
+      /** What another completed step noted in its ledger entry (`noted`), or null. */
+      noteOf: (id) => this.readLedger(root).steps[id]?.noted ?? null,
       /** Entries directly under `rel`: [{name, directory}]; [] when it does not exist. */
       list: (rel) => entriesOf(resolve(rel)).map((entry) => ({ name: entry.name, directory: entry.isDirectory() })),
       /** Entries directly under the agendas root, without the archive and the ledger. */

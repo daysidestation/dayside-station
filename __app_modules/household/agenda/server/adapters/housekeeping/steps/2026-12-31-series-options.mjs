@@ -16,17 +16,15 @@ const failure = (code, message) => Object.assign(new Error(message), { code });
  * Copies one adopted series' program options into its series file (a noop when
  * there is no program, no option, or nothing new). Also used by
  * 2026-12-31-remove-program-files right before a program goes, so a series
- * given its series file after this step ran keeps its options. `unlessCopied`:
- * a series that already holds any of the program's options was copied before,
- * and is left as it is (an option removed by hand since stays removed).
+ * given its series file after this step ran keeps its options (the step notes
+ * the series it reached, so those are never copied into again).
  */
-export async function copyProgramOptions(ctx, seriesId, { unlessCopied = false } = {}) {
+export async function copyProgramOptions(ctx, seriesId) {
   const metadata = ctx.readYaml(`${LEGACY_ROOT}/${seriesId}/program.yml`)?.metadata;
   if (!metadata || typeof metadata !== 'object' || !Object.keys(metadata).length) return;
   if (!ctx.seriesModel?.update) throw failure('port_unavailable', 'The series repository is not installed');
   await ctx.seriesModel.update(seriesId, (series) => {
     const plain = series.toPlain();
-    if (unlessCopied && Object.keys(metadata).some((key) => Object.hasOwn(plain.options ?? {}, key))) return null;
     const options = { ...metadata, ...(plain.options ?? {}) };
     if (same(options, plain.options ?? {})) return null;
     // A value the series cannot hold fails the step before anything is written.
@@ -39,6 +37,7 @@ export default {
   describe: "Copy each program's list-wide play options into its series file",
   retain: RETAIN,
   async run(ctx) {
+    const reached = [];
     for (const seriesId of legacySeriesIds(ctx)) {
       if (!ctx.exists(`${seriesId}.yml`)) {
         // Copied by the program-files step instead, once the series has its file.
@@ -46,7 +45,9 @@ export default {
         continue;
       }
       await copyProgramOptions(ctx, seriesId);
+      reached.push(seriesId);
     }
-    return { outcome: 'noop' };
+    // The series reached here: an option removed from them by hand later is never copied back.
+    return { outcome: 'noop', noted: { seriesIds: reached } };
   },
 };

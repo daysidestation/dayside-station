@@ -282,6 +282,20 @@ describe('Phase 10 legacy-file retirement', () => {
     expect(yaml.load(read('series-a.yml')).options).toEqual({ resume: false, fixed_order: true });
   });
 
+  it('never brings back the options when every one of them was removed by hand', async () => {
+    await pass();
+    const copied = yaml.load(read('series-a.yml'));
+    expect(copied.options).toBeDefined();
+    delete copied.options;
+    write('series-a.yml', yaml.dump(copied));
+    at = new Date('2030-01-14T03:05:00Z');
+    closeMeeting('2030-01-13', '2030-01-14T03:00:00.000Z');
+    expect((await pass())[removeProgramFiles.id].outcome).toBe('done');
+    expect(yaml.load(read('series-a.yml'))).not.toHaveProperty('options');
+    // The options step noted the series it reached, in its ledger entry.
+    expect(yaml.load(read('_housekeeping.yml')).steps[seriesOptions.id].noted).toEqual({ seriesIds: ['series-a'] });
+  });
+
   it('writes the ledger for a daily reminder only when it warns or the step first changes something', async () => {
     write('series/series-z/plans/occ-2030-01-06.yml', 'plan_id: occ-2030-01-06\n');
     await pass();

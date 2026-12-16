@@ -549,13 +549,18 @@ own is left as it is (its legacy files may be its only copy): every step that wo
 (`orphan_series`) and is warned of at once and then once a day (`agenda.housekeeping.still_pending`, with its
 `seriesIds`); `series/` stays with it. Each step is recorded only once nothing it removes is left (`done` if it
 removed anything on the way), so a series given its series file later is retired then (its program's
-options are copied into the series file by `2026-12-31-remove-program-files`, once, right before its program goes,
-unless the series already holds one of them; an option removed by hand stays removed).
+options are copied into the series file by `2026-12-31-remove-program-files`, once, right before its program goes).
+Only a series `2026-12-31-series-options` did not reach is copied into then: that step notes the series it reached in
+its ledger entry (`noted.seriesIds`), so an option removed by hand from one of them stays removed, every one of them
+included.
 
 All of these steps keep their archives indefinitely (`retain: 'forever'`): the archive is the only copy of the
 legacy files. So do two earlier steps whose archive is the only copy of household data: `2026-12-14-retire-series-migration`
 (the pre-migration originals) and `2026-12-15-strip-presentation-lists-from-game-rules` (the presentation lists it
-stripped from the game rules). To restore one by hand, copy it back from `_archive/2026-12-31-*/` to the same path under `agendas/`.
+stripped from the game rules). To restore one by hand, copy it back from `_archive/2026-12-31-*/` to the same path under `agendas/`. The two
+earlier retained archives restore the same way: `_archive/2026-12-14-retire-series-migration/` (the pre-migration
+originals) and `_archive/2026-12-15-strip-presentation-lists-from-game-rules/` (its paths are under the household
+folder, such as `gaming/games/<game>/rules.yml`).
 
 ### Housekeeping outside `agendas/`
 
