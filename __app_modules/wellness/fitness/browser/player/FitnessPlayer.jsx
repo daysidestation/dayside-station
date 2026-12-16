@@ -1265,14 +1265,20 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
   // Reward episode: report completion (>= 90%) to the server. Same percent
   // source as the play log (position over duration), read through refs so the
   // 5 s poll always sees the latest values.
-  const rewardProgressRef = useRef({});
-  rewardProgressRef.current = { currentItem, duration, currentTime };
+  // Item-bound: written only by the progress callback for the item playing NOW,
+  // so a tick before the new media reports progress sees null, never the
+  // previous item's position.
+  const rewardProgressRef = useRef({ itemId: null, pos: 0, dur: 0 });
+  const rewardItemIdRef = useRef(null);
+  rewardItemIdRef.current = currentItemId;
+  const itemDurationRef = useRef(0);
+  itemDurationRef.current = currentItem?.duration || 0;
   const getRewardPercent = useCallback(() => {
-    const { currentItem: it, duration: d, currentTime: t } = rewardProgressRef.current;
-    const dur = Number.isFinite(d) && d > 0 ? d : (it?.duration || 0);
+    const prog = rewardProgressRef.current;
+    if (prog.itemId == null || prog.itemId !== rewardItemIdRef.current) return null;
+    const dur = prog.dur > 0 ? prog.dur : itemDurationRef.current;
     if (!(dur > 0)) return null;
-    const pos = Math.max(0, lastKnownTimeRef.current || t || 0);
-    return Math.min(100, (pos / dur) * 100);
+    return Math.min(100, (Math.max(0, prog.pos) / dur) * 100);
   }, []);
   useRewardEpisodeCompletion({ item: currentItem, getPercent: getRewardPercent });
 
@@ -1932,6 +1938,15 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
       setCurrentTime(ct);
     }
     lastKnownTimeRef.current = ct;
+    {
+      const prev = rewardProgressRef.current;
+      const sameItem = prev.itemId === rewardItemIdRef.current;
+      rewardProgressRef.current = {
+        itemId: rewardItemIdRef.current,
+        pos: Number.isFinite(ct) ? ct : 0,
+        dur: Number.isFinite(d) && d > 0 ? d : (sameItem ? prev.dur : 0)
+      };
+    }
     if (d && d !== progressMetaRef.current.lastDuration) {
       progressMetaRef.current.lastDuration = d;
       setDuration(d);

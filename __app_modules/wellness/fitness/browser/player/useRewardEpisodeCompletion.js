@@ -16,6 +16,7 @@ export function useRewardEpisodeCompletion({ item, getPercent }) {
   const getPercentRef = useRef(getPercent);
   getPercentRef.current = getPercent;
   const sentRef = useRef(null);
+  const warnedRef = useRef({ id: null, at: 0 });
   const contentId = item?.contentId ?? null;
   const childId = item?.reward?.childId ?? null;
   const hasReward = Boolean(item?.reward);
@@ -39,8 +40,14 @@ export function useRewardEpisodeCompletion({ item, getPercent }) {
         sentRef.current = contentId;
         getLogger().child({ component: 'FitnessPlayer' })
           .info('fitness.reward_episode.complete_sent', { childId, episodeId: contentId, percent });
-      } catch {
-        // retried on the next tick
+      } catch (err) {
+        // retried on the next tick; surfaced at most once a minute per item
+        const now = Date.now();
+        if (now - warnedRef.current.at >= 60000 || warnedRef.current.id !== contentId) {
+          warnedRef.current = { id: contentId, at: now };
+          getLogger().child({ component: 'FitnessPlayer' })
+            .warn('fitness.reward_episode.complete_failed', { childId, episodeId: contentId, error: err?.message });
+        }
       } finally {
         inflight = false;
       }
