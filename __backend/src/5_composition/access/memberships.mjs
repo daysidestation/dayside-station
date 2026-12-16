@@ -1,0 +1,78 @@
+import { DataServiceAuthAccountRepository } from '#adapters/auth/DataServiceAuthAccountRepository.mjs';
+import { YamlLegacyIdentityImportStore } from '#adapters/auth/YamlLegacyIdentityImportStore.mjs';
+import { YamlMembershipRepository } from '#adapters/auth/YamlMembershipRepository.mjs';
+import { ScopedPersonData } from '#adapters/auth/ScopedPersonData.mjs';
+import { LegacyIdentityImport } from '#apps/auth/LegacyIdentityImport.mjs';
+import { MembershipDirectory } from '#apps/auth/MembershipDirectory.mjs';
+import { isAccessIdentifier } from '#domains/access/value-objects/Membership.mjs';
+
+function ageClass(profile, year) {
+  const birthYear = Number(profile?.birthyear);
+  if (!Number.isInteger(birthYear) || birthYear < 1900 || birthYear > year) return 'unknown';
+  const ageByYear = year - birthYear;
+  if (ageByYear > 18) return 'adult';
+  if (ageByYear < 13) return 'child';
+  return ageByYear === 18 ? 'unknown' : 'teen';
+}
+
+export function createMembershipRuntime({ configService, dataService, logger, clock = Date.now, validateMemberships }) {
+  const accounts = new DataServiceAuthAccountRepository({ configService, dataService });
+  const memberships = new YamlMembershipRepository({ dataService, logger, validateMemberships });
+  const staging = new YamlLegacyIdentityImportStore({ dataService });
+  const directory = new MembershipDirectory({ memberships, householdExists: id => configService.householdExists(id) });
+  const personData = new ScopedPersonData({
+    userData: dataService.user,
+    ownsStorageKey: (householdId, storageKey) => directory.ownsStorageKey(householdId, storageKey),
+  });
+
+  const source = {
+    read() {
+      const year = new Date(clock()).getUTCFullYear();
+      const rosters = configService.getAllHouseholdIds().sort().map(householdId => ({
+        householdId, users: configService.getHouseholdUsers(householdId),
+      }));
+      const occurrences = new Map();
+      for (const { users } of rosters) {
+        for (const id of users) occurrences.set(id, (occurrences.get(id) ?? 0) + 1);
+      }
+      return rosters.map(({ householdId, users }) => ({
+        householdId,
+        people: users.map(personId => {
+          if (!isAccessIdentifier(personId)) return { personId, conflict: 'invalid_legacy_membership' };
+          const { profile, login, hasStorageDirectory } = accounts.readLegacyIdentity(personId);
+          const profileHousehold = profile?.household_id;
+          const conflictsWithRoster = profileHousehold ? profileHousehold !== householdId : occurrences.get(personId) > 1;
+          if (conflictsWithRoster) return { personId, conflict: 'ambiguous_legacy_owner' };
+
+          const hasAccount = Boolean(login?.password_hash || login?.invite_token)
+            || (profile?.type === 'owner' && profileHousehold === householdId);
+          const accountId = hasAccount ? `legacy-${staging.digest(personId).slice(0, 48)}` : null;
+          const explicitActor = profileHousehold === householdId;
+          const roles = ['member'];
+          if (explicitActor && profile.type === 'owner' && configService.getHeadOfHousehold(householdId) === personId) {
+            roles.push('owner');
+          } else if (explicitActor && profile.roles?.includes('household-admin')) {
+            roles.push('admin');
+          }
+          return {
+            personId, accountId, alias: hasAccount ? profile?.username || personId : null,
+            storageKey: hasStorageDirectory ? personId : null,
+            ageClass: ageClass(profile, year), roles,
+            credentialsRevision: login ? staging.digest([login.password_hash, login.invite_token]) : null,
+            passwordDigest: login?.password_hash ?? null,
+          };
+        }),
+      }));
+    },
+  };
+
+  const profileForHousehold = (householdId, personId) => {
+    const member = directory.member(householdId, personId);
+    return member ? personData.forStorageKey(householdId, member.storageKey).read('profile') : null;
+  };
+
+  return {
+    directory, profileForHousehold, memberships, personData, accounts,
+    importer: new LegacyIdentityImport({ source, memberships, staging, accounts }),
+  };
+}

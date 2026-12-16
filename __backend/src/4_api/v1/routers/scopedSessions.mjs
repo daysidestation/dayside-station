@@ -1,0 +1,186 @@
+import { Router } from 'express';
+import { signToken } from '#system/auth/jwt.mjs';
+import { SESSION_COOKIE } from '../../middleware/tokenResolver.mjs';
+import { accessErrorStatus } from '../../utils/accessErrorStatus.mjs';
+
+const fourHundredDays = 400 * 86_400;
+
+function cookie(req, token, maxAge) {
+  return `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${req.secure ? '; Secure' : ''}`;
+}
+
+function verified(req) {
+  return req.authIdentity?.actor?.kind === 'account' ? req.authIdentity : null;
+}
+
+const unavailable = res => res.status(503).json({ code: 'policy_adapter_unavailable' });
+const unauthorized = res => res.status(401).json({ code: 'unauthenticated' });
+const validLogin = (username, password) => typeof username === 'string' && username.length > 0 && username.length <= 128
+  && typeof password === 'string' && password.length > 0 && password.length <= 1024;
+
+export function createScopedSessionRouter({ authService, sessionStore, scopedAuth, logger }) {
+  const router = Router();
+  router.use((_req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
+  if (scopedAuth.boundFor) router.use((req, res, next) => {
+    if (!scopedAuth.boundFor(req)) return res.status(404).json({ code: 'unknown_household' });
+    return next();
+  });
+
+  function issueFor(req, res, user, session, bearer = false) {
+    const config = scopedAuth.signingConfig();
+    if (!config?.secret) return unavailable(res);
+    const now = scopedAuth.now();
+    const expiresIn = Math.floor((session.expiresAt - now) / 1000);
+    if (expiresIn < 1) return unauthorized(res);
+    const token = signToken({
+      sub: user.personId, hid: user.householdId, aid: user.accountId, sid: session.id,
+      iat: Math.floor(now / 1000), exp: Math.floor(session.expiresAt / 1000),
+    }, config.secret, { issuer: config.issuer, algorithm: config.algorithm });
+    if (bearer) return token;
+    res.set('Set-Cookie', cookie(req, token, Math.min(fourHundredDays, expiresIn)));
+    return token;
+  }
+
+  function newSession(req, res, user, bearer) {
+    if (!scopedAuth.signingConfig()?.secret) return unavailable(res);
+    const session = sessionStore.create({ ...user, userAgent: req.get('user-agent'), ip: req.ip });
+    const token = issueFor(req, res, user, session, bearer);
+    if (res.headersSent) return;
+    logger?.info?.('auth.session.issued', { householdId: user.householdId, accountId: user.accountId, bearer });
+    if (bearer) return res.json({ token });
+    return res.sendStatus(204);
+  }
+
+  const login = bearer => async (req, res) => {
+    const { username, password } = req.body ?? {};
+    if (!validLogin(username, password)) return res.status(400).json({ code: 'invalid_credentials' });
+    if (!req.householdId) return res.status(404).json({ code: 'unknown_household' });
+    const user = await authService.login({ householdId: req.householdId, loginName: username, password });
+    if (!user) return unauthorized(res);
+    return newSession(req, res, user, bearer);
+  };
+  router.post('/session', login(false));
+  router.post('/token', login(true));
+
+  router.get('/context', (req, res) => res.json(scopedAuth.publicContext(req.householdId)));
+  router.get('/setup-status', (req, res) => {
+    res.json({ needsSetup: scopedAuth.publicContext(req.householdId).needsSetup === true });
+  });
+
+  const completeOwner = async (req, res) => {
+    if (!scopedAuth.enrollment) return unavailable(res);
+    const { username, password, secret } = req.body ?? {};
+    if (!validLogin(username, password) || typeof secret !== 'string') {
+      return res.status(400).json({ code: 'invalid_bootstrap' });
+    }
+    const user = await scopedAuth.enrollment.claim({ householdId: req.householdId, loginName: username, password, secret });
+    return newSession(req, res, user, false);
+  };
+  router.post('/setup', completeOwner);
+  router.post('/claim', completeOwner);
+
+  function resolveSession(identity, activity = false) {
+    return sessionStore.resolve({
+      householdId: identity.householdId, accountId: identity.actor.id, sid: identity.session.id, activity,
+    });
+  }
+
+  router.get('/me', async (req, res) => {
+    const identity = verified(req);
+    if (!identity) return unauthorized(res);
+    const { apps, policyRevision } = await scopedAuth.appsFor(identity);
+    const session = resolveSession(identity);
+    if (!session || (scopedAuth.isCurrent && !scopedAuth.isCurrent(identity))) return unauthorized(res);
+    const { accountId, personId, householdId } = identity.membership;
+    const now = scopedAuth.now();
+    const offlineGraceMs = scopedAuth.sessionPolicy(householdId).offlineGraceMs;
+    const offlineUntil = offlineGraceMs === null ? null : new Date(Math.min(now + offlineGraceMs, session.expiresAt)).toISOString();
+    if (!req.get('authorization')) issueFor(req, res, { accountId, personId, householdId }, session);
+    if (res.headersSent) return;
+    res.json({ householdId, accountId, personId, apps, policyRevision, offlineUntil });
+  });
+
+  router.post('/activity', (req, res) => {
+    const identity = verified(req);
+    if (!identity || req.get('authorization')) return unauthorized(res);
+    const session = resolveSession(identity, true);
+    if (!session) return unauthorized(res);
+    issueFor(req, res, identity.membership, session);
+    if (!res.headersSent) res.sendStatus(204);
+  });
+
+  router.post('/logout', (req, res) => {
+    const identity = verified(req);
+    const revoked = identity ? sessionStore.revoke({
+      sid: identity.session.id, accountId: identity.actor.id, householdId: identity.householdId,
+    }) : false;
+    res.set('Set-Cookie', cookie(req, '', 0));
+    res.json({ ok: true, revoked });
+  });
+
+  const sessionScope = async (req, res, operation) => {
+    const identity = verified(req);
+    if (!identity) return unauthorized(res);
+    const household = req.query.scope === 'household';
+    if (req.query.scope !== undefined && !household) return res.status(400).json({ code: 'invalid_scope' });
+    const { householdId, actor, membership } = identity;
+    const selector = { householdId, ...(household ? {} : { accountId: actor.id }) };
+    const action = household ? 'access.sessions.manage' : 'access.sessions.self';
+    const resource = { type: 'sessions', id: householdId, householdId, ownerId: household ? null : membership.personId };
+    return scopedAuth.accessService.runAuthorized({
+      action, resource, ctx: { ...identity, surface: 'browser' },
+    }, () => operation(identity, selector));
+  };
+
+  router.get('/sessions', (req, res) => sessionScope(req, res, (identity, scope) => {
+    res.json({ sessions: sessionStore.list(scope).map(row => ({ ...row, current: row.id === identity.session.id })), revocable: true });
+  }));
+  router.delete('/sessions/:id', (req, res) => sessionScope(req, res, (identity, scope) => {
+    if (req.params.id === 'others') {
+      return res.json(sessionStore.revokeAllExcept({ ...scope, accountId: identity.actor.id, sid: identity.session.id }));
+    }
+    const revoked = sessionStore.revoke({ ...scope, sid: req.params.id });
+    if (!revoked) return res.status(404).json({ code: 'unknown_session' });
+    return res.json({ revoked: true, id: req.params.id });
+  }));
+
+  router.post('/invite', async (req, res) => {
+    const identity = verified(req);
+    if (!identity) return unauthorized(res);
+    if (!scopedAuth.enrollment) return unavailable(res);
+    const householdId = identity.householdId;
+    const { username } = req.body ?? {};
+    const result = await scopedAuth.accessService.runAuthorized({
+      action: 'access.invite.manage', ctx: { ...identity, surface: 'browser' },
+      resource: { type: 'enrollment', id: householdId, householdId },
+    }, () => scopedAuth.enrollment.issueInvite({ householdId, loginName: username, invitedBy: identity.actor.id }));
+    res.json({ inviteUrl: `/invite/${result.secret}` });
+  });
+  router.get('/invite/:token', async (req, res) => {
+    if (!scopedAuth.enrollment) return unavailable(res);
+    const result = await scopedAuth.enrollment.lookupInvite({ householdId: req.householdId, secret: req.params.token });
+    if (!result) return res.status(404).json({ code: 'invalid_invite' });
+    return res.json(result);
+  });
+  router.post('/invite/:token/accept', async (req, res) => {
+    if (!scopedAuth.enrollment) return unavailable(res);
+    const { password, existingPassword } = req.body ?? {};
+    if (typeof password !== 'string' || !password.length || password.length > 1024) {
+      return res.status(400).json({ code: 'invalid_credentials' });
+    }
+    const user = await scopedAuth.enrollment.acceptInvite({
+      householdId: req.householdId, secret: req.params.token, password, existingPassword,
+    });
+    return newSession(req, res, user, false);
+  });
+
+  router.use((error, _req, res, next) => {
+    const status = accessErrorStatus(error);
+    if (!status) return next(error);
+    return res.status(status).json({ code: error.code ?? 'foreign_resource' });
+  });
+  return router;
+}

@@ -2,14 +2,21 @@
 export class HouseholdUserProjection {
   #directory;
   constructor({householdDirectory}) { this.#directory=householdDirectory; }
+
+  #profile(householdId, userId) {
+    if (householdId != null && this.#directory.profileForHousehold) {
+      return this.#directory.profileForHousehold(householdId, userId);
+    }
+    return this.#directory.userProfile?.(userId);
+  }
   /**
    * Resolve display name for a user
    * @param {string} userId
    * @returns {string} Display name
    */
-  resolveDisplayName(userId) {
+  resolveDisplayName(userId, householdId = null) {
     if (!userId) return 'Unknown';
-    const profile = this.#directory.userProfile?.(userId);
+    const profile = this.#profile(householdId, userId);
     return profile?.group_label
       || profile?.display_name
       || profile?.name
@@ -24,7 +31,7 @@ export class HouseholdUserProjection {
   getHouseholdUsers(householdId) {
     const usernames = this.#directory.userIds?.(householdId) || [];
     return usernames.map(username => {
-      const profile = this.#directory.userProfile?.(username);
+      const profile = this.#profile(householdId, username);
       return {
         id: username,
         name: profile?.display_name || profile?.name ||

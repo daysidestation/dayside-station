@@ -1,4 +1,13 @@
 import { IAuthAccountRepository } from '#apps/auth/ports/IAuthAccountRepository.mjs';
+import { InfrastructureError } from '#system/utils/errors/index.mjs';
+import { getFileStats } from '#system/utils/FileIO.mjs';
+import { isAccessIdentifier } from '#domains/access/value-objects/Membership.mjs';
+import { DomainInvariantError } from '#domains/core/errors/index.mjs';
+
+const credentialPath = id => {
+  if (!isAccessIdentifier(id)) throw new Error('Invalid account ID');
+  return `auth/accounts/${id}.yml`;
+};
 
 /** Maps the legacy DataService YAML layout to semantic authentication accounts. */
 export class DataServiceAuthAccountRepository extends IAuthAccountRepository {
@@ -34,6 +43,66 @@ export class DataServiceAuthAccountRepository extends IAuthAccountRepository {
   listAccounts() {
     return [...this.#configService.getAllUserProfiles().entries()]
       .map(([username, profile]) => this.#toAccount(username, profile, this.#login(username)));
+  }
+
+  readLegacyIdentity(username) {
+    try {
+      const profile = this.#dataService.user.readStrictEntry('profile', username);
+      const login = this.#dataService.user.readStrictEntry('auth/login', username);
+      if ((profile.found && (!profile.value || typeof profile.value !== 'object' || Array.isArray(profile.value)))
+          || (login.found && (!login.value || typeof login.value !== 'object' || Array.isArray(login.value)))) {
+        throw new Error('Invalid legacy account document');
+      }
+      let hasStorageDirectory = profile.found || login.found;
+      if (!hasStorageDirectory) {
+        try {
+          hasStorageDirectory = getFileStats(this.#dataService.user.resolveDir('', username)).isDirectory();
+        } catch (error) {
+          if (error.code !== 'ENOENT') throw error;
+        }
+      }
+      return {
+        profile: profile.value,
+        login: login.value,
+        hasStorageDirectory,
+      };
+    } catch (cause) {
+      throw new InfrastructureError('Legacy account records unavailable', { code: 'store_unreadable', cause });
+    }
+  }
+
+  credentialFor(accountId) {
+    const path = credentialPath(accountId);
+    try {
+      const entry = this.#dataService.system.readStrictEntry(path);
+      if (!entry.found) return null;
+      const value = entry.value;
+      if (value?.schema !== 'installation-account/v1' || value.accountId !== accountId
+          || !Number.isSafeInteger(value.revision) || value.revision < 1
+          || !(value.passwordDigest === null || (typeof value.passwordDigest === 'string' && value.passwordDigest))) {
+        throw new Error('Invalid account credential');
+      }
+      return Object.freeze({ ...value });
+    } catch (cause) {
+      throw new InfrastructureError('Account credential unavailable', { code: 'store_unreadable', cause });
+    }
+  }
+
+  seedCredential(accountId, passwordDigest) {
+    return this.credentialFor(accountId) ?? this.replaceCredential(accountId, 0, { passwordDigest });
+  }
+
+  replaceCredential(accountId, expectedRevision, { passwordDigest, enrollmentId = null }) {
+    if (passwordDigest !== null && (typeof passwordDigest !== 'string' || !passwordDigest)) throw new Error('Invalid account credential');
+    const current = this.credentialFor(accountId);
+    if ((current?.revision ?? 0) !== expectedRevision) {
+      throw new DomainInvariantError('Account credential changed', { code: 'stale_revision' });
+    }
+    const value = { schema: 'installation-account/v1', accountId, passwordDigest, enrollmentId, revision: expectedRevision + 1 };
+    if (!this.#dataService.system.writeAtomic(credentialPath(accountId), value)) {
+      throw new InfrastructureError('Account credential could not be saved', { code: 'store_unreadable' });
+    }
+    return value;
   }
 
   getAccount(username) { return this.#toAccount(username); }

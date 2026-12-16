@@ -1,4 +1,5 @@
 import { HouseholdAdapters } from './HouseholdAdapters.mjs';
+import { EntityNotFoundError } from '#domains/core/errors/index.mjs';
 import {
   parseIntegrationsConfig,
   PROVIDER_CAPABILITY_MAP,
@@ -41,7 +42,11 @@ export class IntegrationLoader {
    * @param {object} deps - Shared dependencies (httpClient, etc.)
    * @returns {HouseholdAdapters} Adapters wrapper with per-app routing
    */
-  async loadForHousehold(householdId, deps = {}) {
+  async loadForHousehold(householdId, deps = {}, { strict = false, sharedProviders = [] } = {}) {
+    if (strict && (!householdId || !this.#configService.householdExists(householdId))) {
+      throw new EntityNotFoundError('Household', 'unresolved');
+    }
+    const useInstallationConfig = provider => !strict || sharedProviders.includes(provider);
     const rawConfig = this.#configService.getIntegrationsConfig?.(householdId) ?? {};
     const { services, appRouting, unknownKeys } = parseIntegrationsConfig(rawConfig);
 
@@ -57,7 +62,7 @@ export class IntegrationLoader {
       const capability = PROVIDER_CAPABILITY_MAP[provider];
       if (!capability) continue;
 
-      const adapter = await this.#loadAdapter(householdId, capability, provider, serviceConfig, deps);
+      const adapter = await this.#loadAdapter(householdId, capability, provider, serviceConfig, deps, useInstallationConfig(provider));
       if (adapter) {
         if (!adapters[capability]) adapters[capability] = {};
         adapters[capability][provider] = adapter;
@@ -70,7 +75,7 @@ export class IntegrationLoader {
       const uniqueProviders = [...new Set(Object.values(appProviders))];
       for (const provider of uniqueProviders) {
         if (adapters[capability]?.[provider]) continue;
-        const adapter = await this.#loadAdapter(householdId, capability, provider, {}, deps);
+        const adapter = await this.#loadAdapter(householdId, capability, provider, {}, deps, useInstallationConfig(provider));
         if (adapter) {
           if (!adapters[capability]) adapters[capability] = {};
           adapters[capability][provider] = adapter;
@@ -80,7 +85,7 @@ export class IntegrationLoader {
     }
 
     const householdAdapters = new HouseholdAdapters({ adapters, appRouting, defaults });
-    this.#loadedAdapters.set(householdId, householdAdapters);
+    if (!strict) this.#loadedAdapters.set(householdId, householdAdapters);
 
     this.#logger.info?.('integrations.loaded', {
       householdId,
@@ -91,14 +96,14 @@ export class IntegrationLoader {
     return householdAdapters;
   }
 
-  async #loadAdapter(householdId, capability, provider, serviceConfig, deps) {
+  async #loadAdapter(householdId, capability, provider, serviceConfig, deps, useInstallationConfig) {
     const manifest = this.#registry.getManifest(capability, provider);
     if (!manifest) {
       this.#logger.warn?.('integration.provider-not-discovered', { capability, provider });
       return null;
     }
 
-    const config = this.#buildAdapterConfig(householdId, provider, serviceConfig);
+    const config = this.#buildAdapterConfig(householdId, provider, serviceConfig, useInstallationConfig);
 
     try {
       const { default: AdapterClass } = await manifest.adapter();
@@ -137,9 +142,10 @@ export class IntegrationLoader {
    * 3. Secrets from secrets.yml (e.g., OPENAI_API_KEY)
    * 4. Service URL from services.yml
    */
-  #buildAdapterConfig(householdId, provider, serviceConfig) {
+  #buildAdapterConfig(householdId, provider, serviceConfig, useInstallationConfig) {
     const auth = this.#configService.getHouseholdAuth?.(provider, householdId) ?? {};
-    // Shared provider credentials (notably the system `openai` credential) predate the
+    if (!useInstallationConfig) return this.#normalizeConfig(provider, { ...serviceConfig, ...auth });
+    // Shared provider credentials (notably system/auth/openai.yml) predate the
     // household auth tree and remain the canonical production location.
     // Include the common scalar API key so config-driven loading does not make
     // a configured provider disappear while legacy consumers still work.

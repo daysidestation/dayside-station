@@ -72,6 +72,24 @@ const writeYamlFile = (absolutePath, data) => {
 
 const safeStatSync = (p) => getStats(p);
 
+function readStrictYamlEntry(fullPath) {
+  try {
+    return { found: true, value: readYamlFromPath(fullPath) };
+  } catch (error) {
+    if (error?.code === 'ENOENT') return { found: false, value: null };
+    throw error;
+  }
+}
+
+function writeAtomicYaml(fullPath, data) {
+  try {
+    saveYamlToPathAtomic(fullPath, data, { durable: true, preserveMode: true, lineWidth: -1, quotingType: '"' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Append .yml extension if no extension is present
  * @param {string} filePath - Path that may or may not have extension
@@ -174,12 +192,7 @@ export class DataService {
        * a missing file from a present YAML document whose value is null.
        */
       readStrictEntry(relativePath, username = null) {
-        try {
-          return { found: true, value: readYamlFromPath(this.resolvePath(relativePath, username)) };
-        } catch (err) {
-          if (err?.code === 'ENOENT') return { found: false, value: null };
-          throw err;
-        }
+        return readStrictYamlEntry(this.resolvePath(relativePath, username));
       },
 
       /**
@@ -193,10 +206,7 @@ export class DataService {
 
       /** Atomic replacement preserving mode; pre-rename failures leave the old document intact. */
       writeAtomic(relativePath, data, username = null) {
-        try {
-          saveYamlToPathAtomic(this.resolvePath(relativePath, username), data, { durable: true, preserveMode: true, lineWidth: -1, quotingType: '"' });
-          return true;
-        } catch { return false; }
+        return writeAtomicYaml(this.resolvePath(relativePath, username), data);
       },
     };
   }
@@ -242,6 +252,12 @@ export class DataService {
         const fullPath = this.resolvePath(relativePath, householdId);
         return readYamlFile(fullPath);
       },
+      readStrictEntry(relativePath, householdId = null) {
+        return readStrictYamlEntry(this.resolvePath(relativePath, householdId));
+      },
+      readStrict(relativePath, householdId = null) {
+        return this.readStrictEntry(relativePath, householdId).value ?? null;
+      },
 
       /**
        * Write household data file
@@ -256,10 +272,7 @@ export class DataService {
       },
       /** Confirmed atomic replacement preserving the existing mode for cross-owner publication. */
       writeAtomic(relativePath, data, householdId = null) {
-        try {
-          saveYamlToPathAtomic(this.resolvePath(relativePath, householdId), data, { durable: true, preserveMode: true, lineWidth: -1, quotingType: '"' });
-          return true;
-        } catch { return false; }
+        return writeAtomicYaml(this.resolvePath(relativePath, householdId), data);
       },
     };
   }
@@ -302,6 +315,12 @@ export class DataService {
         const fullPath = this.resolvePath(relativePath);
         return readYamlFile(fullPath);
       },
+      readStrictEntry(relativePath) {
+        return readStrictYamlEntry(this.resolvePath(relativePath));
+      },
+      readStrict(relativePath) {
+        return this.readStrictEntry(relativePath).value ?? null;
+      },
 
       /**
        * Write system data file
@@ -312,6 +331,9 @@ export class DataService {
       write(relativePath, data) {
         const fullPath = this.resolvePath(relativePath);
         return writeYamlFile(fullPath, data);
+      },
+      writeAtomic(relativePath, data) {
+        return writeAtomicYaml(this.resolvePath(relativePath), data);
       },
     };
   }

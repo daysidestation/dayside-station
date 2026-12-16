@@ -2,8 +2,15 @@
 import express from 'express';
 import { signToken } from '#system/auth/jwt.mjs';
 import { asyncHandler } from '#system/http/middleware/index.mjs';
+import { createScopedSessionRouter } from './scopedSessions.mjs';
 
-export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublicContext, sessionStore = null, logger = console }) {
+export function createAuthRouter({ authService, jwtSecret, jwtConfig, authPublicContext, scopedAuth = null, sessionStore = null, logger = console }) {
+  if (scopedAuth) {
+    const scoped = createScopedSessionRouter({ authService: scopedAuth.authService ?? authService, sessionStore, scopedAuth, logger });
+    if (!scopedAuth.enabledFor) return scoped;
+    const legacy = createAuthRouter({ authService, jwtSecret, jwtConfig, authPublicContext, sessionStore, logger });
+    return express.Router().use((req, res, next) => (scopedAuth.enabledFor(req) ? scoped : legacy)(req, res, next));
+  }
   const router = express.Router();
 
   // 30 days, renewed on every issue. The JWT itself is configured `10y`, which

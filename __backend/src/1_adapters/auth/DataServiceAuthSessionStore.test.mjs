@@ -5,16 +5,28 @@ function store({ now = '2026-09-11T10:00:00.000Z' } = {}) {
   let file = null;
   let clockValue = new Date(now);
   let n = 0;
-  const dataService = {
-    system: { read: () => file, write: (_path, value) => { file = structuredClone(value); } },
-  };
-  const s = new DataServiceAuthSessionStore({
+  let failWrite = false;
+  const dataService = { system: {
+    read: () => structuredClone(file),
+    write: (_path, value) => { file = structuredClone(value); },
+    readStrictEntry: () => ({ found: file !== null, value: structuredClone(file) }),
+    writeAtomic: (_path, value) => {
+      if (failWrite) return false;
+      file = structuredClone(value);
+      return true;
+    },
+  } };
+  const reopen = options => new DataServiceAuthSessionStore({
     dataService,
     clock: () => clockValue,
     idFn: () => `sid-${++n}`,
     logger: { info: vi.fn(), warn: vi.fn() },
+    ...options,
   });
-  return { s, advance: ms => { clockValue = new Date(clockValue.getTime() + ms); }, file: () => file };
+  return {
+    s: reopen(), reopen, advance: ms => { clockValue = new Date(clockValue.getTime() + ms); },
+    file: () => file, failWrite: () => { failWrite = true; },
+  };
 }
 
 describe('DataServiceAuthSessionStore', () => {
@@ -84,12 +96,69 @@ describe('DataServiceAuthSessionStore', () => {
     expect(s.list()[0].userAgent.length).toBe(180);
   });
 
-  it('survives an empty or malformed file rather than refusing every request', () => {
-    // isActive runs inside tokenResolver; throwing here would 500 the whole API.
-    const dataService = { system: { read: () => ({ sessions: 'not-an-array' }), write: () => {} } };
+  it('fails closed on a malformed file and keeps an absent store empty', () => {
+    const malformed = { sessions: 'not-an-array' };
+    const dataService = { system: { read: () => malformed, readStrictEntry: () => ({ found: true, value: malformed }) } };
     const s = new DataServiceAuthSessionStore({ dataService, logger: { info: vi.fn(), warn: vi.fn() } });
-    expect(s.isActive('anything')).toBe(false);
-    expect(s.list()).toEqual([]);
+    expect(() => s.isActive('anything')).toThrow(expect.objectContaining({ code: 'store_unreadable' }));
+    expect(() => s.list()).toThrow(expect.objectContaining({ code: 'store_unreadable' }));
+    expect(store().s.list()).toEqual([]);
+  });
+
+  it('restricts resolve, list and revoke by the verified account and household after restart', () => {
+    const { s, reopen } = store();
+    const owner = { username: 'sam', accountId: 'shared', householdId: 'a' };
+    const foreign = { ...owner, householdId: 'b' };
+    const first = s.create(owner);
+    s.create(foreign);
+    const secondOwner = s.create({ ...owner, accountId: 'second' });
+    const restarted = reopen();
+    const request = { sid: first.id, ...owner };
+    expect(restarted.resolve(request)).toMatchObject(owner);
+    expect(restarted.resolve({ ...request, householdId: 'b' })).toBeNull();
+    expect(restarted.resolve({ ...request, accountId: 'second' })).toBeNull();
+    expect(restarted.list(owner).map(row => row.id)).toEqual([first.id]);
+    expect(restarted.list({ householdId: 'a' }).map(row => row.id)).toEqual([first.id, secondOwner.id]);
+    expect(restarted.revoke({ ...request, householdId: 'b' })).toBe(false);
+    expect(restarted.revoke(request)).toBe(true);
+    expect(reopen().resolve(request)).toBeNull();
+  });
+
+  it('keeps the shorter deadline across policy changes and distinguishes activity from polling', () => {
+    const hour = 3_600_000;
+    const { reopen, advance } = store();
+    let policy = { absoluteLifetimeMs: 10 * 365 * 24 * hour, idleTimeoutMs: null };
+    const open = () => reopen({ policyFor: () => policy });
+    let scoped = open();
+    const owner = { accountId: 'a1', householdId: 'a', username: 'sam' };
+    const casual = scoped.create(owner);
+    const active = scoped.create(owner);
+    const request = { ...owner, sid: active.id };
+    const readCasual = () => scoped.resolve({ ...owner, sid: casual.id });
+    expect(scoped.resolve(request).absoluteDeadline).toBe(active.issuedAt + policy.absoluteLifetimeMs);
+
+    policy = { absoluteLifetimeMs: 2 * hour, idleTimeoutMs: hour / 4 };
+    advance(hour / 6);
+    expect(readCasual().lastActivityAt).toBe(casual.issuedAt);
+    const renewed = scoped.resolve({ ...request, activity: true });
+    expect(renewed.lastActivityAt).toBe(active.issuedAt + hour / 6);
+    expect(renewed.absoluteDeadline).toBe(active.issuedAt + 2 * hour);
+    advance(hour / 6);
+    policy = { absoluteLifetimeMs: 12 * hour, idleTimeoutMs: null };
+    scoped = open();
+    expect(readCasual()).toBeNull();
+    expect(scoped.resolve(request).absoluteDeadline).toBe(active.issuedAt + 2 * hour);
+    advance(hour / 6);
+    expect(scoped.resolve({ ...request, activity: true })).toBeNull();
+  });
+
+  it('leaves the previous scoped sessions readable after a failed atomic revoke', () => {
+    const { s, reopen, failWrite } = store();
+    const account = { username: 'sam', accountId: 'a1', householdId: 'a' };
+    const { id } = s.create(account);
+    failWrite();
+    expect(() => s.revoke({ sid: id, ...account })).toThrow(expect.objectContaining({ code: 'store_unreadable' }));
+    expect(reopen().resolve({ sid: id, ...account })).toMatchObject(account);
   });
 });
 

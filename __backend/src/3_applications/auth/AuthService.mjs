@@ -2,18 +2,21 @@
 import { isAuthAccountRepository } from './ports/IAuthAccountRepository.mjs';
 import { isAuthenticationPrimitives } from './ports/IAuthenticationPrimitives.mjs';
 import { createDefaultAuthenticationConfiguration } from './defaultAuthenticationConfiguration.mjs';
+import { ApplicationError } from '#apps/common/errors/ApplicationError.mjs';
 
 export class AuthService {
   #accounts;
   #authentication;
   #logger;
+  #memberships;
 
-  constructor({ accounts, authentication, logger = console }) {
+  constructor({ accounts, authentication, logger = console, memberships = null }) {
     if (!isAuthAccountRepository(accounts)) throw new Error('AuthService requires accounts');
     if (!isAuthenticationPrimitives(authentication)) throw new Error('AuthService requires authentication primitives');
     this.#accounts = accounts;
     this.#authentication = authentication;
     this.#logger = logger;
+    this.#memberships = memberships;
   }
 
   needsSetup() {
@@ -44,6 +47,7 @@ export class AuthService {
   }
 
   async login(username, password) {
+    if (username && typeof username === 'object') return this.#loginScoped(username);
     const account = this.#accounts.getAccount(username);
     if (!account?.passwordDigest) return null;
     const valid = await this.#authentication.verifySecret(password, account.passwordDigest);
@@ -56,6 +60,23 @@ export class AuthService {
 
     return {
       username: account.username, householdId: account.householdId, roles: account.roles,
+    };
+  }
+
+  async #loginScoped({ householdId, loginName, password }) {
+    const membership = this.#memberships?.forLogin(householdId, loginName);
+    if (!membership?.accountId) return null;
+    if (membership.ageClass !== 'adult') {
+      throw new ApplicationError('This account cannot sign in', { code: 'forbidden' });
+    }
+    const credential = this.#accounts.credentialFor(membership.accountId);
+    if (!credential?.passwordDigest || !await this.#authentication.verifySecret(password, credential.passwordDigest)) return null;
+    const current = this.#memberships.forAccount(householdId, membership.accountId);
+    if (!current || current.revision !== membership.revision || current.ageClass !== 'adult'
+        || this.#accounts.credentialFor(membership.accountId)?.revision !== credential.revision) return null;
+    return {
+      username: membership.alias, accountId: membership.accountId, personId: membership.personId,
+      householdId, credentialRevision: credential.revision,
     };
   }
 

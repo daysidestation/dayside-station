@@ -33,6 +33,35 @@ describe('IntegrationLoader', () => {
   });
 
   describe('loadForHousehold()', () => {
+    test('strict household loads do not take installation credentials or overwrite legacy adapters', async () => {
+      const MockAdapter = class TestAdapter {
+        constructor(config) { this.config = config; }
+      };
+      mockRegistry.getManifest.mockReturnValue({ adapter: async () => ({ default: MockAdapter }) });
+      const configService = {
+        ...createMockConfigService({
+          integrationsConfig: { plex: { host: 'http://household.example' } },
+          auth: { plex: { token: 'household-token' } },
+          serviceUrls: { plex: 'http://installation.example' },
+        }),
+        householdExists: id => id === 'a',
+        getSystemAuth: vi.fn(() => 'installation-secret'),
+      };
+      const loader = new IntegrationLoader({ registry: mockRegistry, configService, logger: mockLogger });
+      const legacy = await loader.loadForHousehold('a');
+      configService.getSystemAuth.mockClear();
+      const strict = await loader.loadForHousehold('a', {}, { strict: true });
+
+      expect(strict.get('media').config).toEqual({
+        host: 'http://household.example', token: 'household-token',
+      });
+      expect(configService.getSystemAuth).not.toHaveBeenCalled();
+      expect(legacy.get('media').config.host).toBe('http://installation.example');
+      await expect(loader.loadForHousehold('unknown', {}, { strict: true })).rejects.toMatchObject({
+        name: 'EntityNotFoundError',
+      });
+    });
+
     test('returns HouseholdAdapters instance', async () => {
       const MockAdapter = class TestAdapter {
         constructor(config) { this.config = config; }

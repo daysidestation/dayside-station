@@ -339,6 +339,8 @@ describe.skip('ConfigService integration', () => {
         const svc = createConfigService(fixturesDir);
         // secondary-household does NOT define plex, should fall back to test-household (default)
         const integration = svc.getHouseholdIntegration('secondary-household', 'plex');
+        expect(svc.getHouseholdIntegration('secondary-household', 'plex', { strict: true })).toBeNull();
+        expect(svc.getHouseholdIntegration(null, 'plex', { strict: true })).toBeNull();
         expect(integration).toBeDefined();
         expect(integration.service).toBe('plex');
         expect(integration.port).toBe(32400);

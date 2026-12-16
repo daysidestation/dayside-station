@@ -1316,6 +1316,28 @@ server: {
 
 ## Troubleshooting
 
+### Household browser sessions
+
+The scoped browser-session runtime reads timing policy from
+`system/config/auth.yml`. The installation's `browserSessions` settings can be
+overridden by `iam.households.<householdId>.browserSessions`. The defaults are
+`absoluteLifetime: "10y"`, `idleTimeout: null` and `offlineGrace: "30d"`.
+An omitted value inherits. An explicit `null` disables the optional idle
+timeout or offline grace. Durations use an integer followed by `s`, `m`,
+`h`, `d`, `w` or `y`.
+
+Shorter settings cap live sessions at their original issue time or last
+explicit activity. A session keeps the shorter cap when settings later grow.
+Browser polling checks the session without extending its idle deadline.
+The browser stores an HttpOnly session cookie with at most 400 days of
+retention. A confirmed online session response can refresh that cookie.
+The scoped sign-in route returns the cookie. Native and CLI clients use the
+explicit bearer endpoint.
+
+Scope rollout is controlled independently by household. Use the private
+identity and access rollout plan to prepare and verify a household before
+setting its session mode to `scoped`.
+
 ### Identity and access inventory
 
 The installed server emits one `access.inventory.window` event per UTC minute

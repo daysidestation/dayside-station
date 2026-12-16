@@ -372,10 +372,12 @@ export class ConfigService {
    * @param {string} serviceName - Service name (plex, homeassistant, etc.)
    * @returns {object|null}
    */
-  getHouseholdIntegration(householdId, serviceName) {
+  getHouseholdIntegration(householdId, serviceName, { strict = false } = {}) {
+    if (strict && (householdId == null || !this.householdExists(householdId))) return null;
     const hid = householdId ?? this.getDefaultHouseholdId();
     const integration = this.#config.households?.[hid]?.integrations?.[serviceName];
     if (integration) return integration;
+    if (strict) return null;
 
     // Fall back to default household if different from requested
     const defaultHid = this.getDefaultHouseholdId();

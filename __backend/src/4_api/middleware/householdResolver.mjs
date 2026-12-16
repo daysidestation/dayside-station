@@ -1,22 +1,61 @@
 // __backend/src/4_api/middleware/householdResolver.mjs
 
+import { accessErrorStatus } from '../utils/accessErrorStatus.mjs';
+
 /**
  * Middleware that resolves household from request host.
  * Uses explicit domain mapping first, then pattern matching, then default.
  */
-export function householdResolver({ domainConfig, householdContext, observe = null }) {
+export function householdResolver({
+  domainConfig, householdContext, observe = null,
+  resolveHousehold, configuredHouseholds,
+  resolveTrustedIngress = () => ({ ingressKind: 'browser', credentialHouseholdId: null }),
+}) {
   const explicitMap = domainConfig.domain_mapping || {};
   const patterns = domainConfig.patterns || [];
+  const resolution = domainConfig.household_resolution ?? {};
+  const mode = resolution.mode ?? 'observe';
+  if (mode !== 'observe' && typeof resolveHousehold !== 'function') {
+    throw new Error('Household resolution must be configured for enforcement');
+  }
+  const normalized = new Map();
+  const ambiguous = new Set();
+  for (const [host, id] of Object.entries(explicitMap)) {
+    const key = host.toLowerCase();
+    if (normalized.has(key) && normalized.get(key) !== id) ambiguous.add(key);
+    normalized.set(key, id);
+  }
 
   return (req, res, next) => {
     const host = req.headers.host || '';
 
-    const exact = explicitMap[host];
-    const pattern = exact ? null : matchPatterns(host, patterns);
-    req.householdId = exact || pattern || householdContext.resolve();
+    let source;
+    let ingressKind = 'browser';
+    if (mode === 'observe') {
+      const exact = Object.hasOwn(explicitMap, host) ? explicitMap[host] : null;
+      const pattern = exact ? null : matchPatterns(host, patterns);
+      req.householdId = exact || pattern || householdContext.resolve();
+      source = exact ? 'exact' : pattern ? 'pattern' : 'fallback';
+    } else {
+      const key = host.toLowerCase();
+      if (ambiguous.has(key)) return res.status(404).json({ error: 'Household not found' });
+      const exact = normalized.get(key) ?? null;
+      try {
+        const ingress = resolveTrustedIngress(req);
+        ingressKind = ingress.ingressKind;
+        req.householdId = resolveHousehold({
+          mode, configuredHouseholds, originHouseholdId: exact, singleHouseholdId: resolution.single_household,
+          ingressKind, credentialHouseholdId: ingress.credentialHouseholdId,
+        });
+      } catch (error) {
+        if (accessErrorStatus(error) === 404) return res.status(404).json({ error: 'Household not found' });
+        return next(error);
+      }
+      source = exact ? 'exact' : 'unresolved-by-router';
+    }
     if (observe) {
       req.accessObservation = {
-        resolution: exact ? 'exact' : pattern ? 'pattern' : 'fallback',
+        resolution: source,
         householdId: req.householdId ?? null,
       };
       observe({ host, ...req.accessObservation });
@@ -32,6 +71,11 @@ export function householdResolver({ domainConfig, householdContext, observe = nu
 
     // 4. Attach household context
     req.household = householdContext.household(req.householdId);
+    req.householdBinding = Object.freeze({
+      mode, ingressKind,
+      mapped: source === 'exact' && !ambiguous.has(host.toLowerCase()),
+      designated: mode === 'single' && ingressKind === 'designated-single',
+    });
 
     next();
   };
