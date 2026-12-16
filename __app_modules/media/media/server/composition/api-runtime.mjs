@@ -5,7 +5,7 @@ import { MediaQueueEvents } from "#apps/events/RealtimePublications.mjs";
 import { MediaQueue } from "../domain/entities/MediaQueue.mjs";
 import path from "path";
 
-export async function createMediaApiRuntime({ configService, mediaProgressMemory, contentServices, deviceLivenessService, playLedger, rootLogger, v1Routers, mediaServices, eventBus, loadOriginHints, contentRegistry, notificationStack, contentProxyService, decisionGateway = null }) {
+export async function createMediaApiRuntime({ configService, mediaProgressMemory, contentServices, deviceLivenessService, playLedger, rootLogger, v1Routers, mediaServices, eventBus, loadOriginHints, contentRegistry, notificationStack, contentProxyService, decisionGateway = null, agendaListId = null }) {
   // Household media memory — recent across screens, carry on with per-screen
   // spots, favourites, removal, watched marks (Media app P1). Reads progress
   // from the same media memory play/log writes; lists live beside the
@@ -93,6 +93,8 @@ export async function createMediaApiRuntime({ configService, mediaProgressMemory
       lists: new ContentListsOccasionSource({
         listAdapter: () => contentRegistry?.get?.('list') ?? null,
         agendaAdapter: () => contentRegistry?.get?.('agenda') ?? null,
+        // The agenda's content id for a series, from the composition root.
+        agendaListId,
         householdId: () => configService.getDefaultHouseholdId?.() ?? null,
         logger: occasionsLogger,
       }),

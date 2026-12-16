@@ -38,15 +38,16 @@ export function entriesOf(list) {
 /**
  * One Agenda series as one weekly list: the entries of its defaults and of
  * every week's plan, so a week's own hymn or clip still names the series.
- * Null for an archived series.
+ * `listId` is the series' content id as the agenda spells it (media never
+ * builds one). Null for an archived series, or one with no id.
  */
-export function agendaList(series, plans = []) {
-  if (!series?.series_id || series.status !== 'active') return null;
+export function agendaList(series, plans = [], listId = null) {
+  if (!series?.series_id || series.status !== 'active' || typeof listId !== 'string' || !listId) return null;
   const entries = [
     ...entriesOf(series.defaults?.list),
     ...plans.filter((plan) => plan && plan.state !== 'cancelled').flatMap((plan) => entriesOf(plan.list)),
   ];
-  return { id: `agenda:${series.series_id}`, kind: 'agenda', title: series.title ?? series.series_id, weekly: true, entries };
+  return { id: listId, kind: 'agenda', title: series.title ?? series.series_id, weekly: true, entries };
 }
 
 /**
@@ -68,15 +69,21 @@ export function displayTitle(list, label = null) {
 }
 
 export class ContentListsOccasionSource {
-  #listAdapter; #agendaAdapter; #householdId; #logger;
+  #listAdapter; #agendaAdapter; #agendaListId; #householdId; #logger;
 
   /**
+   * `agendaListId(seriesId)` is the agenda's own content id for a series
+   * (`AgendaContentId.forSeries`, wired by the composition root: media may not
+   * import the agenda, whose screen host imports the media menu). Without it
+   * no series is read.
    * @param {{listAdapter: () => Object|null, agendaAdapter?: () => Object|null,
+   *   agendaListId?: ((seriesId: string) => string)|null,
    *   householdId?: () => string|null, logger?: Object}} deps
    */
-  constructor({ listAdapter, agendaAdapter = () => null, householdId = () => null, logger = console } = {}) {
+  constructor({ listAdapter, agendaAdapter = () => null, agendaListId = null, householdId = () => null, logger = console } = {}) {
     this.#listAdapter = listAdapter;
     this.#agendaAdapter = agendaAdapter;
+    this.#agendaListId = typeof agendaListId === 'function' ? agendaListId : null;
     this.#householdId = householdId;
     this.#logger = logger;
   }
@@ -112,19 +119,26 @@ export class ContentListsOccasionSource {
     const agenda = this.#agendaAdapter?.() ?? null;
     const repository = agenda?.repository ?? null;
     const householdId = this.#householdId?.() ?? null;
-    if (repository && householdId) {
+    if (repository && householdId && this.#agendaListId) {
       try {
         const series = (await repository.listSeries({ householdId })) ?? [];
         for (const result of series) {
           const doc = result?.document ?? result;
           if (!doc?.series_id || TEST_SERIES.test(doc.series_id)) continue;
+          let listId;
+          try {
+            listId = this.#agendaListId(doc.series_id);
+          } catch (error) {
+            this.#logger.warn?.('media.occasions.agenda-read-failed', { seriesId: doc.series_id, error: error?.message });
+            continue;
+          }
           let plans = [];
           try {
             plans = (await repository.listPlans({ householdId, seriesId: doc.series_id })).map((p) => p.document ?? p);
           } catch (error) {
             this.#logger.warn?.('media.occasions.agenda-read-failed', { seriesId: doc.series_id, error: error?.message });
           }
-          const list = agendaList(doc, plans);
+          const list = agendaList(doc, plans, listId);
           if (list) out.push(list);
         }
       } catch (error) {

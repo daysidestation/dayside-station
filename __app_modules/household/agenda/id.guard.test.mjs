@@ -63,11 +63,6 @@ const NOT_AGENDA = Object.freeze([
     pattern: 'agenda content id template',
     reason: "a React key for school's own agenda section, not an agenda list",
   },
-  {
-    path: '__app_modules/media/media/server/adapters/occasions/ContentListsOccasionSource.mjs',
-    pattern: 'agenda content id template',
-    reason: 'media names a series as an occasion list; importing server/public.mjs would make an owner cycle (agenda browser imports the media menu), so it waits for the browser host split',
-  },
 ]);
 
 function sourceFiles(folder, relative) {

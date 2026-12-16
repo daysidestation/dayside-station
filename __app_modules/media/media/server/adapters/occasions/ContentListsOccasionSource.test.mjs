@@ -17,11 +17,12 @@ describe('ContentListsOccasionSource', () => {
   it('reads an active Agenda series as one weekly list over its defaults and every week', () => {
     const series = { series_id: 'evening', title: 'Family Evening', status: 'active', defaults: { list: { sections: [{ items: [{ input: 'singalong:hymn/1' }] }] } } };
     const plans = [{ state: 'published', list: { sections: [{ items: [{ input: 'plex:5' }] }] } }];
-    expect(agendaList(series, plans)).toEqual({
+    expect(agendaList(series, plans, 'agenda:evening')).toEqual({
       id: 'agenda:evening', kind: 'agenda', title: 'Family Evening', weekly: true,
       entries: [{ label: null, input: 'singalong:hymn/1', active: true }, { label: null, input: 'plex:5', active: true }],
     });
-    expect(agendaList({ ...series, status: 'archived' }, plans)).toBeNull();
+    expect(agendaList({ ...series, status: 'archived' }, plans, 'agenda:evening')).toBeNull();
+    expect(agendaList(series, plans, null)).toBeNull();
   });
 
   it('lists programmes, menus and watchlists from the list adapter, and Agenda series except test ones', async () => {
@@ -31,8 +32,30 @@ describe('ContentListsOccasionSource', () => {
       listSeries: async () => [{ document: { series_id: 'evening', title: 'Evening', status: 'active' } }, { document: { series_id: 'acceptance-1', status: 'active' } }],
       listPlans: async () => [],
     };
-    const source = new ContentListsOccasionSource({ listAdapter: () => listAdapter, agendaAdapter: () => ({ repository }), householdId: () => 'h1' });
-    expect((await source.lists()).map((l) => l.id)).toEqual(['program:mornings', 'agenda:evening']);
+    const asked = [];
+    const agendaListId = (seriesId) => { asked.push(seriesId); return `id-from-the-agenda:${seriesId}`; };
+    const source = new ContentListsOccasionSource({ listAdapter: () => listAdapter, agendaAdapter: () => ({ repository }), agendaListId, householdId: () => 'h1' });
+    expect((await source.lists()).map((l) => l.id)).toEqual(['program:mornings', 'id-from-the-agenda:evening']);
+    expect(asked).toEqual(['evening']);
+  });
+
+  it('names a series by the id the agenda gives it, and leaves out a series it cannot name', async () => {
+    const repository = {
+      listSeries: async () => [{ document: { series_id: 'evening', status: 'active' } }, { document: { series_id: 'unnamed', status: 'active' } }],
+      listPlans: async () => [],
+    };
+    const warnings = [];
+    const logger = { warn: (event, data) => warnings.push([event, data]) };
+    const agendaListId = (seriesId) => { if (seriesId === 'unnamed') throw new Error('Invalid series id'); return `agenda-list-${seriesId}`; };
+    const source = new ContentListsOccasionSource({ listAdapter: () => null, agendaAdapter: () => ({ repository }), agendaListId, householdId: () => 'h1', logger });
+    expect((await source.lists()).map((l) => l.id)).toEqual(['agenda-list-evening']);
+    expect(warnings).toContainEqual(['media.occasions.agenda-read-failed', { seriesId: 'unnamed', error: 'Invalid series id' }]);
+  });
+
+  it('reads no series when nothing names them', async () => {
+    const repository = { listSeries: async () => [{ document: { series_id: 'evening', status: 'active' } }], listPlans: async () => [] };
+    const source = new ContentListsOccasionSource({ listAdapter: () => null, agendaAdapter: () => ({ repository }), householdId: () => 'h1', logger: { warn() {} } });
+    expect(await source.lists()).toEqual([]);
   });
 
   it('names a list as a person sees it: a menu label, else a tidied file-name title, else the title as written', async () => {

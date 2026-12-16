@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 /**
  * Other owners reach the agenda only through its published entries:
- * `server/public.mjs`, the browser entries and the CLI. Composition roots may
+ * `server/public.mjs`, `portable/AgendaContentId.mjs`, the browser entries and the CLI. Composition roots may
  * also wire `server/composition.mjs`, `server/agenda.mjs` and `server/content.mjs`.
  * Test files are not scanned: a test may reach into what it exercises.
  */
@@ -19,6 +19,8 @@ const SKIPPED = new Set(['node_modules', '.claude', '__fixtures__', 'build', 'di
 const AGENDA = '__app_modules/household/agenda';
 const PUBLIC = new Set([
   `${AGENDA}/server/public.mjs`,
+  // The content id kernel (pure, no I/O): any owner or root that names an agenda list.
+  `${AGENDA}/portable/AgendaContentId.mjs`,
   `${AGENDA}/browser/admin.mjs`,
   `${AGENDA}/browser/screen.mjs`,
   `${AGENDA}/browser/launch-services.mjs`,
