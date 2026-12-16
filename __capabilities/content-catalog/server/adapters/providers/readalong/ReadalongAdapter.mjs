@@ -875,6 +875,13 @@ export class ReadalongAdapter {
         }
       }
 
+      // A manifest that places its volumes (`volumeSort`) lists them in that order: a shelf of this one
+      // source is answered in the source's own order, and folder names ("bom", "dc") are not it.
+      if (manifest.volumeSort && typeof manifest.volumeSort === 'object') {
+        const sortOf = (item) => item.metadata?.titleSort ?? item.title;
+        items.sort((a, b) => sortOf(a).localeCompare(sortOf(b), undefined, { numeric: true, sensitivity: 'base' }));
+      }
+
       // Add files as items (skip the manifest)
       for (const file of files) {
         const name = file.replace(/\.ya?ml$/, '');
