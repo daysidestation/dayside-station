@@ -31,6 +31,13 @@ const ACKED_COMMAND_EVENTS = Object.freeze([
   'remote:input-delivered',
 ]);
 
+// Queue ops acked the moment they reach the bus (the owner swap/on-deck push
+// has no outcome event yet). Everything else waits for media:queue-op-applied
+// or command-handler-error.
+const RECEIPT_ACKED_QUEUE_OPS = new Set(['play-now', 'play-next']);
+// Queue ops whose success arrives as media:queue-op-applied.
+const OUTCOME_ACKED_QUEUE_OPS = new Set(['add', 'item-action', 'undo', 'reorder', 'clear', 'remove']);
+
 const ERROR_EVENT = 'command-handler-error';
 
 const DEDUPE_TTL_MS = 60_000;
@@ -118,14 +125,17 @@ export function useCommandAckPublisher({ deviceId, actionBus, handoffExecutor = 
       // Add requires a durable queue-owner mutation. Its receipt event is not
       // success; ScreenActionHandler emits media:queue-op-applied only after the
       // owning Player exposes the appended item in its post-mutation snapshot.
-      if (['add', 'item-action', 'undo', 'reorder'].includes(payload?.op)) return;
+      // Only play-now / play-next are still acked on receipt; every other queue op
+      // (add, item actions, reorder, clear, remove, and any op the screen cannot
+      // apply) is acked by its outcome, so a dropped op is never reported applied.
+      if (payload?.op !== undefined && !RECEIPT_ACKED_QUEUE_OPS.has(payload.op)) return;
       // Shuffle/repeat/volume are acked by their outcome (ScreenActionHandler.handleMediaConfigSet), so a bad value or a missing owner reaches the Remote.
       if (payload?.setting && ['shuffle', 'repeat', 'volume'].includes(payload.setting)) return;
       publishAck({ commandId, ok: true });
     };
 
     const queueOpAppliedHandler = (payload) => {
-      if (!['add', 'item-action', 'undo', 'reorder'].includes(payload?.op)) return;
+      if (!OUTCOME_ACKED_QUEUE_OPS.has(payload?.op)) return;
       // Add only (RQ-PLAY-10) rewrote a Play into an Add — the ack says so.
       publishAck({
         commandId: payload?.commandId, ok: true,

@@ -57,7 +57,7 @@ function logger() {
  *   menu:open       - Opens MenuStack as a fullscreen overlay
  *   media:play      - Opens Player with a single content item
  *   media:queue     - Opens Player with a queued content item
- *   media:queue-op  - Queue ops (play-now mounts Player; reorder via item actions; others logged as unhandled)
+ *   media:queue-op  - Queue ops (play-now mounts Player; reorder/clear/remove via item actions; others refused QUEUE_OP_UNSUPPORTED)
  *   media:config-set - Remote shuffle/repeat/volume applied by the playback owner
  *   media:playback  - Play/pause, prev, next, fwd, rew on active media
  *   media:rate      - Cycle playback speed (1x → 1.5x → 2x)
@@ -388,6 +388,34 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
       return;
     }
 
+    // A remote's Clear / Remove ({op:'clear'} / {op:'remove', queueItemId}) edits the queue the
+    // playback owner holds through the item-action owner, like a reorder: one undoable queue
+    // operation whose ack waits for the new queue. A STOPPED owner still holds its queue (Stop
+    // retains it; Play starts it again), so these apply there too, without waking the screen.
+    // With no owner mounted there is no queue to edit: a Clear is already done, and nothing
+    // is mounted just to edit an empty queue.
+    if (op === 'clear' || op === 'remove') {
+      const operationId = payload.operationId ?? `${op}-${payload.commandId ?? Date.now()}`;
+      (async () => {
+        const hasOwner = !!(sessionSource?.getActionOwner?.() ?? sessionSource?.capture?.()?.identity);
+        if (!hasOwner) {
+          const held = (sessionSource?.getBareSnapshot?.() ?? sessionSource?.getSnapshot?.())?.queue?.items?.length ?? 0;
+          if (op === 'clear' && held === 0) return { ok: true, operationId, alreadyEmpty: true };
+          return { ok: false, code: 'QUEUE_OWNER_UNAVAILABLE', reason: 'No playback owner holds this queue.' };
+        }
+        return itemActions.execute({ kind: op, queueItemId: payload.queueItemId, operationId, tappedAt: Date.now() });
+      })().then((result) => {
+        if (result?.ok) {
+          logger().info('media.queue-op.edited', { op, operationId, queueItemId: payload.queueItemId ?? null, alreadyEmpty: !!result.alreadyEmpty });
+          getActionBus().emit('media:queue-op-applied', { ...payload, ...result });
+        } else {
+          logger().warn('media.queue-op.edit-failed', { op, operationId, code: result?.code ?? null });
+          getActionBus().emit('command-handler-error', { commandId: payload.commandId, code: result?.code, error: result?.reason ?? result?.code ?? `${op} failed` });
+        }
+      }).catch((error) => getActionBus().emit('command-handler-error', { commandId: payload.commandId, error: error.message }));
+      return;
+    }
+
     if (op === 'play-now' || op === 'play-next' || op === 'add') {
       const resultCallbacks = op === 'add' ? {
         onApplied: (result) => getActionBus().emit('media:queue-op-applied', {
@@ -448,7 +476,14 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
       return;
     }
 
-    logger().debug('media.queue-op.unhandled', { op, contentId: payload?.contentId });
+    // No handler applies this op here (jump, add-up-next): say so, so the sender is never
+    // told it was applied.
+    logger().warn('media.queue-op.unhandled', { op, contentId: payload?.contentId ?? null });
+    getActionBus().emit('command-handler-error', {
+      commandId: payload?.commandId,
+      code: 'QUEUE_OP_UNSUPPORTED',
+      error: `This screen cannot apply the queue op "${op}"`,
+    });
   }, [showOverlay, dismissOverlay, isMediaDuplicate, itemActions, sessionSource, ensurePlaybackOwner, deviceId, setMasterVolume]);
 
   // --- Remote shuffle / repeat / volume / playback speed (`config` command -> media:config-set) ---

@@ -120,6 +120,31 @@ describe('useCommandAckPublisher', () => {
     expect(ids).toEqual(['c1', 'c2']);
   });
 
+  it('acks clear/remove by their applied result, never on receipt', () => {
+    renderHook(() => useCommandAckPublisher({ deviceId: 'tv-1', actionBus: bus }));
+    act(() => bus.emit('media:queue-op', { op: 'clear', commandId: 'clr' }));
+    act(() => bus.emit('media:queue-op', { op: 'remove', queueItemId: 'q1', commandId: 'rm' }));
+    expect(ackCalls()).toHaveLength(0);
+    act(() => bus.emit('media:queue-op-applied', { op: 'clear', commandId: 'clr', ok: true }));
+    act(() => bus.emit('media:queue-op-applied', { op: 'remove', commandId: 'rm', ok: true }));
+    expect(ackCalls().map(([m]) => [m.commandId, m.ok])).toEqual([['clr', true], ['rm', true]]);
+  });
+
+  it.each(['clear', 'remove', 'jump', 'add-up-next'])('a dropped %s is acked as not applied, with its code', (op) => {
+    renderHook(() => useCommandAckPublisher({ deviceId: 'tv-1', actionBus: bus }));
+    act(() => bus.emit('media:queue-op', { op, commandId: `${op}-x` }));
+    act(() => bus.emit('command-handler-error', { commandId: `${op}-x`, code: 'QUEUE_OP_UNSUPPORTED', error: 'not applied' }));
+    expect(ackCalls()).toHaveLength(1);
+    expect(ackCalls()[0][0]).toMatchObject({ commandId: `${op}-x`, ok: false, code: 'QUEUE_OP_UNSUPPORTED' });
+  });
+
+  it('still acks play-now / play-next on receipt', () => {
+    renderHook(() => useCommandAckPublisher({ deviceId: 'tv-1', actionBus: bus }));
+    act(() => bus.emit('media:queue-op', { op: 'play-now', contentId: 'plex:1', commandId: 'pn' }));
+    act(() => bus.emit('media:queue-op', { op: 'play-next', contentId: 'plex:2', commandId: 'px' }));
+    expect(ackCalls().map(([m]) => [m.commandId, m.ok])).toEqual([['pn', true], ['px', true]]);
+  });
+
   it('acks shuffle/repeat/volume config by outcome, not on receipt; other settings still ack on receipt', () => {
     renderHook(() => useCommandAckPublisher({ deviceId: 'tv-1', actionBus: bus }));
     act(() => bus.emit('media:config-set', { setting: 'shuffle', value: true, commandId: 'k1' }));
