@@ -267,6 +267,67 @@ describe('Phase 10 legacy-file retirement', () => {
     for (const id of [seriesOptions.id, ...DELETES]) expect(exists(`_archive/${id}`), id).toBe(true);
   });
 
+  it('copies a late series\' options only right before its program goes, and never brings back an option removed by hand', async () => {
+    await pass();
+    // Removed by hand in the grace week, after the options step copied it.
+    const copied = yaml.load(read('series-a.yml'));
+    delete copied.options.seconds;
+    write('series-a.yml', yaml.dump(copied));
+    at = new Date('2030-01-08T11:00:00Z');
+    expect((await pass())[removeProgramFiles.id].outcome).toBe('pending');
+    expect(yaml.load(read('series-a.yml')).options).not.toHaveProperty('seconds');
+    at = new Date('2030-01-14T03:05:00Z');
+    closeMeeting('2030-01-13', '2030-01-14T03:00:00.000Z');
+    expect((await pass())[removeProgramFiles.id].outcome).toBe('done');
+    expect(yaml.load(read('series-a.yml')).options).toEqual({ resume: false, fixed_order: true });
+  });
+
+  it('writes the ledger for a daily reminder only when it warns or the step first changes something', async () => {
+    write('series/series-z/plans/occ-2030-01-06.yml', 'plan_id: occ-2030-01-06\n');
+    await pass();
+    at = new Date('2030-01-14T03:05:00Z');
+    closeMeeting('2030-01-13', '2030-01-14T03:00:00.000Z');
+    await pass();
+    const quiet = runner();
+    let writes = 0;
+    const save = quiet.writeLedger.bind(quiet);
+    quiet.writeLedger = (...args) => { writes += 1; return save(...args); };
+    at = new Date('2030-01-14T03:20:00Z');
+    await quiet.pass({ householdId: 'h' });
+    expect(writes).toBe(0);
+  });
+
+  it('keeps what a pending step did across a failed pass, so it is recorded done', async () => {
+    write('junk/a.yml', 'a: 1\n');
+    let turn = 0;
+    const flaky = { id: '2030-01-01-flaky', describe: 'test', run: (ctx) => {
+      turn += 1;
+      if (turn === 1) { ctx.remove('junk'); return { outcome: 'pending', reason: 'later', expected: true }; }
+      if (turn === 2) throw Object.assign(new Error('down'), { code: 'EIO' });
+      return { outcome: 'noop' };
+    } };
+    // A later step that completes in the failed pass writes the ledger in that pass.
+    const later = { id: '2030-01-02-later', describe: 'test', run: () => ({ outcome: turn >= 2 ? 'noop' : 'pending', reason: 'wait', expected: true }) };
+    await pass([flaky, later]);
+    expect((await pass([flaky, later]))[flaky.id].outcome).toBe('failed');
+    expect((await pass([flaky, later]))[flaky.id].outcome).toBe('noop');
+    expect(yaml.load(read('_housekeeping.yml')).steps[flaky.id].outcome).toBe('done');
+  });
+
+  it('names a series file it cannot read, and a timezone it cannot use, for what they are', async () => {
+    write('series-b.yml', 'recurrence: [');
+    write('series-c.yml', yaml.dump({ ...SERIES, id: 'series-c', recurrence: { ...SERIES.recurrence, timezone: 'Not/A_Zone' } }));
+    mkdirSync(path.join(root, 'series-b'));
+    mkdirSync(path.join(root, 'series-c'));
+    await pass();
+    at = new Date('2030-01-08T11:00:00Z');
+    await pass();
+    const reasons = logs.filter((line) => line.event === 'agenda.housekeeping.skip').map((line) => `${line.data.path}:${line.data.reason}`);
+    expect(reasons).toContain('series-b.yml:unreadable_series_file');
+    expect(reasons).toContain('series-c.yml:invalid_timezone');
+    expect(reasons.some((reason) => reason.endsWith('unreadable_date_file'))).toBe(false);
+  });
+
   it('passes over a date file that cannot be read, warning once a pass, and fails no step for it', async () => {
     await pass();
     write('series-a/20300120.yml', 'closed: [');

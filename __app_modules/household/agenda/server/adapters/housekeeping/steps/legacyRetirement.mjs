@@ -55,12 +55,12 @@ function currentSeriesIds(ctx) {
 }
 
 /** One warning per file per pass for a date file that cannot be read; the file is passed over (a later close still counts). */
-function unreadable(ctx, rel, error) {
+function unreadable(ctx, rel, error, reason = 'unreadable_date_file') {
   const warned = ctx.passMemo?.get('retire.unreadable') ?? new Set();
   ctx.passMemo?.set('retire.unreadable', warned);
   if (warned.has(rel)) return;
   warned.add(rel);
-  ctx.skip(rel, 'unreadable_date_file', { code: error.code ?? null });
+  ctx.skip(rel, reason, { code: error.code ?? null });
 }
 
 /**
@@ -70,12 +70,18 @@ function unreadable(ctx, rel, error) {
  */
 function markerDay(ctx, seriesId, since) {
   const rel = `${seriesId}.yml`;
+  let timezone;
   try {
-    const timezone = ctx.readYaml(rel)?.recurrence?.timezone;
+    timezone = ctx.readYaml(rel)?.recurrence?.timezone;
+  } catch (error) {
+    unreadable(ctx, rel, error, 'unreadable_series_file');
+    return null;
+  }
+  try {
     if (typeof timezone !== 'string' || !timezone) throw Object.assign(new Error('No timezone'), { code: 'no_timezone' });
     return localDateOf(since, timezone).toString().replaceAll('-', '');
   } catch (error) {
-    unreadable(ctx, rel, error);
+    unreadable(ctx, rel, error, 'invalid_timezone');
     return null;
   }
 }
@@ -121,13 +127,15 @@ export function waitForClosedMeeting(ctx) {
 /**
  * Removes each of `paths` that exists (archived first), once a meeting has
  * closed since the marker. `orphans`: legacy series left as they are; while
- * any is left the step stays pending, reminded of daily.
+ * any is left the step stays pending, reminded of daily. `beforeRemove(present)`
+ * runs once the wait is over, right before the removals.
  */
-export function removeAfterWait(ctx, paths, { orphans = [] } = {}) {
+export async function removeAfterWait(ctx, paths, { orphans = [], beforeRemove = null } = {}) {
   const present = paths.filter((rel) => ctx.exists(rel));
   if (!present.length && !orphans.length) return { outcome: 'noop' };
   const waiting = waitForClosedMeeting(ctx);
   if (waiting) return waiting;
+  if (present.length && beforeRemove) await beforeRemove(present);
   for (const rel of present) ctx.remove(rel);
   if (orphans.length) {
     return { outcome: 'pending', reason: 'orphan_series', expected: true, remind: 'daily', details: { seriesIds: orphans } };

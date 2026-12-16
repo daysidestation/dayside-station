@@ -293,6 +293,15 @@ export class YamlAgendaHousekeeping {
         this.notePending(root, ledger, step.id, result.reason ?? null, {
           expected: result.expected === true, remind: result.remind ?? null, details: result.details ?? null, acted,
         });
+      } else if (result.outcome === 'failed') {
+        // A failed pass keeps the wait, and what the step did before it: it is still recorded done later.
+        if (acted && ledger.pending?.[step.id] && !ledger.pending[step.id].acted) {
+          ledger.pending[step.id].acted = true;
+          this.writeLedger(root, ledger);
+        } else if (acted && !ledger.pending?.[step.id]) {
+          ledger.pending = { ...(ledger.pending ?? {}), [step.id]: { since: this.clock().toISOString(), acted: true } };
+          this.writeLedger(root, ledger);
+        }
       } else if (ledger.pending?.[step.id]) delete ledger.pending[step.id];
       if (result.outcome !== 'failed' && result.outcome !== 'pending') {
         ledger.steps[step.id] = {
@@ -342,14 +351,20 @@ export class YamlAgendaHousekeeping {
     ledger.pending ??= {};
     const waiting = ledger.pending[stepId];
     if (remind === REMIND_DAILY) {
+      // Written only when something changed: the first wait, a warning, or the step's first change.
+      let changed = !waiting;
       const entry = waiting ?? (ledger.pending[stepId] = { since: now.toISOString() });
-      if (acted) entry.acted = true;
+      if (acted && !entry.acted) {
+        entry.acted = true;
+        changed = true;
+      }
       const last = Date.parse(entry.warned ?? '');
       if (!Number.isFinite(last) || now.getTime() - last >= DAY_MS) {
         this.logger.warn?.('agenda.housekeeping.still_pending', { stepId, since: entry.since, reason, ...(details ?? {}) });
         entry.warned = now.toISOString();
+        changed = true;
       }
-      this.writeLedger(root, ledger);
+      if (changed) this.writeLedger(root, ledger);
       return;
     }
     if (!waiting) {

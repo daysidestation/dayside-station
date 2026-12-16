@@ -542,12 +542,15 @@ Each delete waits, quietly (an expected `pending`), until a meeting of any serie
 day (in that series' timezone) has closed after the marker ran, so the build can be reverted without putting a file back during that week (a
 close in the marker's own pass never counts). A household with no series file has no meeting to wait for, so its
 leftovers go at once. A date file that cannot be read is passed over, warned of once a pass
-(`agenda.housekeeping.skip`, `unreadable_date_file`); it fails no step. A legacy series with no series file of its
+(`agenda.housekeeping.skip`, `unreadable_date_file`); it fails no step. A series whose series file cannot be read
+(`unreadable_series_file`) or whose timezone cannot be used (`invalid_timezone`) starts no delete, warned of the
+same way. A legacy series with no series file of its
 own is left as it is (its legacy files may be its only copy): every step that would touch it stays pending
 (`orphan_series`) and is warned of at once and then once a day (`agenda.housekeeping.still_pending`, with its
 `seriesIds`); `series/` stays with it. Each step is recorded only once nothing it removes is left (`done` if it
 removed anything on the way), so a series given its series file later is retired then (its program's
-options are copied into the series file by `2026-12-31-remove-program-files`, right before its program goes).
+options are copied into the series file by `2026-12-31-remove-program-files`, once, right before its program goes,
+unless the series already holds one of them; an option removed by hand stays removed).
 
 All of these steps keep their archives indefinitely (`retain: 'forever'`): the archive is the only copy of the
 legacy files. To restore one by hand, copy it back from `_archive/2026-12-31-*/` to the same path under `agendas/`.
