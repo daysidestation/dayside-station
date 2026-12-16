@@ -1,98 +1,136 @@
 /**
- * The program store as the planner's source says it (Phase 10). Under the
- * `planner: series` setting the series files are the source: every reader of
- * the program (the planner table, the list writer, the hold, the closing
- * schedule, the guest reference check) reads the program projected from the
- * series and the open date files (projectProgram), and the program file is
- * never written again (`planner_series`). Under `planner: program` this is the
- * store itself. Everything else is the store's.
+ * The program shape, read from the series files (Phase 10). The series file
+ * and its date files are the only source: the
+ * program and the v2 series document are in-memory interchange shapes for the
+ * readers that still speak them (the planner table, the list resolver, the
+ * closing schedule, the guest reference check), computed on every read and
+ * never written. Nothing under `agendas/series/` is read.
  *
- * `from`, the first date whose facts come from the date files, is the day
- * after the last held meeting: the later of the held history's last date and
- * the last closed date file. A projection that cannot be read fails the read
- * (it is never the stale program), and so does one the program contract
- * refuses (`projection_invalid`, logged `agenda.planner.projection_invalid`):
- * no reader is ever handed a program the store would not write. What the program shape cannot hold is
- * logged once per distinct diagnostic as `agenda.planner.not_projected`.
+ * `readSeries` is the v2 series document the series says (its calendar from
+ * the first meeting-day rule; a later rule is the projection's
+ * `meeting_day`). `readProgram` is `projectProgram` over an empty base: every
+ * row is the series item (its id the item's first alias, the row id the
+ * lists have always carried), the list-wide play options are the series'
+ * `options`, the people are the standing people and each date's additions,
+ * and the skips, moves and notes of closed dates come from their closed date
+ * files. Facts from the first open date on (the day after the last closed
+ * one) come from the open date files.
  *
- * `raw` is the store itself, for the planner switch (its rollback writes the
- * projection as the program) and the cutover's last sync.
+ * A projection the program contract refuses is repaired, never handed out:
+ * each refused row is left out, and a program still refused has no rows; both
+ * are logged `agenda.planner.projection_invalid`. What the program shape
+ * cannot hold is logged once per distinct diagnostic as
+ * `agenda.planner.not_projected`. A series with no meeting-day rule (only
+ * one-off meetings) has no program.
  */
 import { projectProgram } from '../domain/services/seriesToProgram.mjs';
 import { validateProgram } from '../domain/programContract.mjs';
 import { LocalDate } from '../domain/value-objects/LocalDate.mjs';
-import { programCalendar } from '../../portable/meetingDay.mjs';
 
-const PROGRAM_SERIES = 'agenda-series/v2';
+const PROGRAM_SCHEMA = 'agenda-program/v1';
+const SERIES_SCHEMA = 'agenda-series/v2';
 
-const REFUSALS = {
-  command: 'The planner now plans the series: reload the planner',
-  undo: 'This change was made before the planner moved to the series files and can no longer be undone: change it back by hand',
-  meetingDay: 'The meeting day is now changed as a series command: reload the planner',
-};
+/** The series' etag: its version, so a write that names an older one is refused. */
+export function seriesEtag(version) {
+  return `"series-v${version}"`;
+}
 
-/** `planner_series` (409): the program is no longer written. */
-export function plannerSeriesRefusal(kind = 'command') {
-  return Object.assign(new Error(REFUSALS[kind] ?? REFUSALS.command), { code: 'planner_series' });
+/** The v2 series document a series says, or null for a series with no meeting-day rule. */
+export function seriesDocumentOf(aggregate, householdId) {
+  const plain = aggregate.toPlain();
+  const rule = plain.recurrence?.rules?.[0];
+  if (!rule) return null;
+  const calendar = {
+    frequency: rule.frequency,
+    timezone: plain.recurrence.timezone,
+    meeting_day: rule.day,
+    rollover: plain.recurrence.rolloverTime,
+    ...(rule.since ? { since: rule.since } : {}),
+  };
+  return {
+    schema: SERIES_SCHEMA,
+    household_id: householdId,
+    series_id: plain.id,
+    revision: aggregate.version,
+    title: plain.title,
+    status: plain.status,
+    ...(plain.image ? { image: plain.image } : {}),
+    calendar,
+  };
+}
+
+/** The skip, move and note a closed recurring date says, as a program `occurrences` entry, or null. */
+function closedFact(occurrence) {
+  const plain = occurrence.toPlain();
+  const date = occurrence.id.date;
+  const entry = {};
+  if (plain.status === 'skipped') entry.skipped = true;
+  if (plain.movedTo && plain.movedTo !== date) entry.held_on = plain.movedTo;
+  if (typeof plain.note === 'string' && plain.note) entry.note = plain.note;
+  return Object.keys(entry).length ? entry : null;
+}
+
+/** The day after the last closed recurring date, or null. */
+function firstOpenAfter(closed) {
+  const last = closed.map((occurrence) => occurrence.id.date).sort().at(-1);
+  return last ? LocalDate.parse(last).addDays(1).toString() : null;
 }
 
 export class SeriesProgramView {
   #reported = new Set();
 
   /**
-   * `store`: the program store; `series`: ISeriesRepository; `occurrences`:
-   * IOccurrenceRepository; `planner()`: 'series' | 'program'; `parametersOf`:
-   * as programToSeries takes it; `settingsOf`: its inverse (projectProgram).
+   * `series`: ISeriesRepository (with `list`); `occurrences`:
+   * IOccurrenceRepository; `parametersOf`, `settingsOf`, `consumerOf`: the
+   * item types' answers, as projectProgram takes them.
    */
-  constructor({ store, series, occurrences, planner, parametersOf = null, settingsOf = null, consumerOf = null, logger = console }) {
-    if (!store?.readProgram || !series?.get || !occurrences?.listOpen || typeof planner !== 'function') {
+  constructor({ series, occurrences, parametersOf = null, settingsOf = null, consumerOf = null, logger = console }) {
+    if (!series?.get || !series?.list || !occurrences?.listOpen || !occurrences?.listClosed) {
       throw new Error('SeriesProgramView dependencies required');
     }
-    Object.assign(this, { store, series, occurrences, planner, parametersOf, settingsOf, consumerOf, logger });
+    Object.assign(this, { series, occurrences, parametersOf, settingsOf, consumerOf, logger });
     this.check = validateProgram;
   }
 
-  /** The store, with the program read from the series under `planner: series`. */
-  wrap() {
-    const view = this;
-    const overrides = {
-      raw: this.store,
-      readProgram: (ids) => view.readProgram(ids),
-      readSeries: (ids) => view.readSeries(ids),
-      writeProgram: (input) => view.writeProgram(input),
-    };
-    return new Proxy(this.store, {
-      get(target, key) {
-        if (Object.hasOwn(overrides, key)) return overrides[key];
-        const value = target[key];
-        return typeof value === 'function' ? value.bind(target) : value;
-      },
-    });
+  reportUnreadable(ids, invalid) {
+    this.reportedUnreadable ??= new Set();
+    for (const entry of invalid) {
+      const file = entry?.path ?? entry?.field ?? String(entry);
+      const key = `${ids.householdId}:${file}`;
+      if (this.reportedUnreadable.has(key)) continue;
+      this.reportedUnreadable.add(key);
+      this.logger.warn?.('agenda.occurrence.unreadable_file', { seriesId: ids.seriesId, path: file, code: entry?.code ?? null });
+    }
   }
 
-  active() {
-    return this.planner() === 'series';
+  listSeriesIds({ householdId }) {
+    return this.series.list({ householdId });
+  }
+
+  /** The series aggregate, or null when it has no file. */
+  async aggregate(ids) {
+    if (!await this.series.exists(ids)) return null;
+    return this.series.get(ids);
   }
 
   /**
-   * `{program, calendar, diagnostics, repaired}` for a series, or null when it
-   * has no program or no series file. `pending` (`{series, occurrences}`): the
-   * series and changed dates as an op not yet written would leave them.
-   *
-   * Never handed out invalid, and never thrown (a reader, the rollback included,
-   * always gets a program the store would write): a row the program contract
-   * refuses is the base row again, or left out when the base has none; anything
-   * else refused is the base program. Each is logged `agenda.planner.projection_invalid`
-   * and named in `repaired`.
+   * `{program, calendar, diagnostics, repaired, legacy, series}` for a series,
+   * or null when it has no file or no meeting-day rule. `pending`
+   * (`{series, occurrences}`): the series and changed dates as an op not yet
+   * written would leave them.
    */
   async project(ids, { pending = null, report = true } = {}) {
-    const legacy = (await this.store.readSeries(ids))?.document;
-    const base = (await this.store.readProgram(ids))?.document;
-    if (legacy?.schema !== PROGRAM_SERIES || !base) return null;
-    if (!pending?.series && !await this.series.exists(ids)) return null;
-    const aggregate = pending?.series ?? await this.series.get(ids);
-    const from = await this.firstOpenDate(ids);
-    const stored = await this.occurrences.listOpen({ householdId: ids.householdId, seriesId: ids.seriesId });
+    const aggregate = pending?.series ?? await this.aggregate(ids);
+    if (!aggregate) return null;
+    const legacy = seriesDocumentOf(aggregate, ids.householdId);
+    if (!legacy) return null;
+    // A date file that cannot be read never blocks the series: it is left out, and named once.
+    const invalid = [];
+    const closed = await this.occurrences.listClosed({ householdId: ids.householdId, seriesId: ids.seriesId, invalid });
+    const recurringClosed = closed.filter((occurrence) => occurrence.origin !== 'extra');
+    const from = firstOpenAfter(recurringClosed);
+    const stored = await this.occurrences.listOpen({ householdId: ids.householdId, seriesId: ids.seriesId, invalid });
+    this.reportUnreadable(ids, invalid);
     const byId = new Map(stored.map((occurrence) => [occurrence.id.toString(), occurrence]));
     for (const occurrence of pending?.occurrences ?? []) {
       if (occurrence.isClosed) byId.delete(occurrence.id.toString());
@@ -101,63 +139,76 @@ export class SeriesProgramView {
     const open = [...byId.values()]
       .filter((occurrence) => occurrence.origin !== 'extra' && (!from || occurrence.id.date >= from))
       .map((occurrence) => occurrence.toPlain());
+    const occurrences = {};
+    for (const occurrence of recurringClosed) {
+      const fact = closedFact(occurrence);
+      if (fact) occurrences[occurrence.id.date] = fact;
+    }
+    const plain = aggregate.toPlain();
+    const base = {
+      schema: PROGRAM_SCHEMA,
+      household_id: ids.householdId,
+      series_id: ids.seriesId,
+      revision: 0,
+      ...(plain.options ? { metadata: { ...plain.options } } : {}),
+      people: [],
+      sections: [],
+      rows: {},
+      occurrences,
+    };
     const result = projectProgram({
-      legacy: { ...legacy, calendar: programCalendar(legacy.calendar, base) },
-      base, series: aggregate.toPlain(), dates: open, from, parametersOf: this.parametersOf, settingsOf: this.settingsOf,
+      legacy, base, series: plain, dates: open, from, parametersOf: this.parametersOf, settingsOf: this.settingsOf,
       consumerOf: this.consumerOf, isMeeting: (date) => aggregate.recurrence.produces(date),
     });
     if (report) this.report(ids, result.diagnostics);
-    const repaired = this.repair(result, base);
+    const repaired = this.repair(result);
     if (repaired.length && report) {
       this.logger.error?.('agenda.planner.projection_invalid', { seriesId: ids.seriesId, repaired, errors: (this.check(result.unrepaired).errors ?? []).slice(0, 5) });
     }
     const { unrepaired, ...shown } = result;
-    return { ...shown, repaired, legacy };
+    return { ...shown, repaired, legacy, series: aggregate };
   }
 
   /**
    * Makes `result.program` one the contract accepts, in place: refused rows are
-   * the base's again (or dropped), and a program still refused is the base.
+   * left out, and a program still refused has no rows at all.
    * `result.unrepaired` keeps what was projected. → what was repaired.
    */
-  repair(result, base) {
+  repair(result) {
     result.unrepaired = result.program;
     const first = this.check(result.program);
     if (first.valid) return [];
-    const program = structuredClone(result.program);
+    const leaveOut = (target, rowIds) => {
+      for (const rowId of rowIds) {
+        delete target.rows[rowId];
+        for (const section of target.sections ?? []) section.rows = section.rows.filter((id) => id !== rowId);
+      }
+    };
     const rowIds = [...new Set((first.errors ?? []).map((error) => /^rows\.([^.]+)/.exec(error.field ?? '')?.[1]).filter(Boolean))];
     const others = (first.errors ?? []).filter((error) => !/^rows\./.test(error.field ?? ''));
-    const repaired = [];
     if (!others.length) {
-      for (const rowId of rowIds) {
-        if (base.rows?.[rowId]) {
-          program.rows[rowId] = structuredClone(base.rows[rowId]);
-          repaired.push({ rowId, as: 'base_row' });
-        } else {
-          delete program.rows[rowId];
-          for (const section of program.sections ?? []) section.rows = section.rows.filter((id) => id !== rowId);
-          repaired.push({ rowId, as: 'left_out' });
-        }
-      }
+      const program = structuredClone(result.program);
+      leaveOut(program, rowIds);
       if (this.check(program).valid) {
         result.program = program;
-        return repaired;
+        return rowIds.map((rowId) => ({ rowId, as: 'left_out' }));
       }
     }
-    result.program = structuredClone(base);
-    return [{ rowId: null, as: 'base_program' }];
+    const empty = structuredClone(result.program);
+    leaveOut(empty, Object.keys(empty.rows ?? {}));
+    result.program = empty;
+    return [{ rowId: null, as: 'no_rows' }];
   }
 
   /**
-   * ApplyCommands' `beforeCommit` under `planner: series`: refuses (409
-   * `projection_invalid`) an op after which the program could not show what the
-   * series says: a row it would have to repair, or a setup or defaults it could
-   * not project (`setup_not_projected`, `defaults_not_projected`), that it did
-   * not before. Compared row by row and item by item, so a series already being
-   * repaired still refuses a second row breaking; an op may always mend.
+   * ApplyCommands' `beforeCommit`: refuses (409 `projection_invalid`) an op
+   * after which the program could not show what the series says: a row it
+   * would have to repair, or a setup or defaults it could not project
+   * (`setup_not_projected`, `defaults_not_projected`), that it did not before.
+   * Compared row by row and item by item, so a series already being repaired
+   * still refuses a second row breaking; an op may always mend.
    */
   async checkPending({ householdId, seriesId, series, occurrences }) {
-    if (!this.active()) return;
     const ids = { householdId, seriesId };
     const after = await this.project(ids, { pending: { series, occurrences }, report: false });
     if (!after) return;
@@ -169,36 +220,19 @@ export class SeriesProgramView {
     throw Object.assign(new Error('The planner could not show that change: it is not saved'), { code: 'projection_invalid', problems: newly });
   }
 
-  /** The day after the last held meeting (held history or closed date file), or null. */
-  async firstOpenDate(ids) {
-    const history = await this.store.readHistory(ids);
-    const closed = await this.occurrences.listClosed({ householdId: ids.householdId, seriesId: ids.seriesId, invalid: [] });
-    const dates = [
-      ...Object.keys(history?.held ?? {}),
-      ...closed.filter((occurrence) => occurrence.origin !== 'extra').map((occurrence) => occurrence.id.date),
-    ].sort();
-    const last = dates.at(-1);
-    return last ? LocalDate.parse(last).addDays(1).toString() : null;
-  }
-
+  /** The program, projected; null when the series has none. */
   async readProgram(ids) {
-    if (!this.active()) return this.store.readProgram(ids);
     const projected = await this.project(ids);
-    if (!projected) return this.store.readProgram(ids);
+    if (!projected) return null;
     return { document: projected.program, projected: true };
   }
 
+  /** The v2 series document, its calendar as the projection says it; null when the series has none. */
   async readSeries(ids) {
-    const found = await this.store.readSeries(ids);
-    if (!this.active() || found?.document?.schema !== PROGRAM_SERIES) return found;
-    const projected = await this.project(ids);
-    if (!projected) return found;
-    return { ...found, document: { ...found.document, calendar: projected.calendar } };
-  }
-
-  async writeProgram(input) {
-    if (this.active()) throw plannerSeriesRefusal();
-    return this.store.writeProgram(input);
+    const projected = await this.project(ids, { report: false });
+    if (!projected) return null;
+    const etag = seriesEtag(projected.series.version);
+    return { document: { ...projected.legacy, calendar: projected.calendar }, etag };
   }
 
   report(ids, diagnostics) {

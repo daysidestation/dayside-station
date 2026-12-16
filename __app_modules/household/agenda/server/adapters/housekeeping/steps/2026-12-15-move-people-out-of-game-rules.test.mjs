@@ -4,7 +4,7 @@ import step from './2026-12-15-move-people-out-of-game-rules.mjs';
 import {
   programStepRig, programFixture, listFixture, settingsRow, participantOf, fakeItemTypes, SERIES, DATE, HELD_DATE,
 } from '../programStepRig.mjs';
-import { contentDigest } from '../../../application/OccurrenceWriter.mjs';
+import { contentDigest } from '../../../application/OccurrenceLists.mjs';
 import { writtenListFile } from '../../../testing/writtenListIds.mjs';
 
 const DEFINITION = 'gaming/games/game-a/rules.yml';

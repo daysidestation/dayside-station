@@ -22,8 +22,6 @@ const GUARDED = [
 ];
 // Shrink-only: the one-way series migration, deleted with the legacy code.
 const LEGACY = Object.freeze([
-  {path: '__app_modules/household/agenda/server/domain/migrationValues.mjs', reason: 'v1 series migration', removedIn: 'Phase 10'},
-  {path: '__app_modules/household/agenda/server/application/AgendaMigration.mjs', reason: 'v1 series migration', removedIn: 'Phase 10'},
 ]);
 const isTest = (name) => /\.test\.(mjs|js|jsx)$/.test(name);
 

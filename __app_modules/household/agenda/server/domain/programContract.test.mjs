@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { validateProgram, validateSeriesV2, validateWrittenPlan } from './programContract.mjs';
-import { validateAnyPlan, validateAnySeries } from './contracts.mjs';
 import { writtenPlanId } from '../testing/writtenListIds.mjs';
 
 const program = () => ({
@@ -216,13 +215,3 @@ describe('validateWrittenPlan', () => {
   });
 });
 
-describe('schema dispatch', () => {
-  it('routes a written plan to the v2 validator and an unknown schema to a refusal', () => {
-    expect(validateAnyPlan(writtenPlan()).valid).toBe(true);
-    expect(validateAnyPlan({ ...writtenPlan(), schema: 'agenda-plan/v9' }).valid).toBe(false);
-  });
-  it('routes a v2 series to the v2 validator', () => {
-    expect(validateAnySeries(series()).valid).toBe(true);
-    expect(validateAnySeries({ ...series(), schema: 'agenda-series/v1' }).valid).toBe(false);
-  });
-});

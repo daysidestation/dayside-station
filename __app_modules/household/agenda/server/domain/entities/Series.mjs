@@ -4,7 +4,10 @@
  * saves with it as the expected version (C4).
  *
  * `{id, title, label?, status, image?, recurrence, sections[], items[TemplateItem],
- *  standing[ParticipantRef], itemAliases, resumeAcrossOccurrences, displayStart?}`.
+ *  standing[ParticipantRef], itemAliases, resumeAcrossOccurrences, displayStart?, options?}`.
+ *
+ * `options` are the list-wide play options every meeting's list carries (how a
+ * screen plays it: `resume`, `seconds`, `fixed_order`); scalars only.
  *
  * Every series item sits in exactly one section. Item ids are series-scope
  * slugs minted here from the title (O2); a retitle keeps the id, and a rename
@@ -34,6 +37,16 @@ function refText(ref, field) {
   const parsed = ref instanceof ParticipantRef ? ref : ParticipantRef.tryParse(ref);
   if (!parsed) throw invalid(field, ref);
   return parsed.toString();
+}
+
+/** List-wide play options: a plain object of scalars (the old program's `metadata`). */
+function optionsOf(value) {
+  if (value === undefined || value === null) return {};
+  if (typeof value !== 'object' || Array.isArray(value)) throw invalid('options', value);
+  for (const [key, entry] of Object.entries(value)) {
+    if (entry !== null && !['string', 'number', 'boolean'].includes(typeof entry)) throw invalid(`options.${key}`, entry);
+  }
+  return { ...value };
 }
 
 function optionalText(value, field) {
@@ -99,6 +112,7 @@ export class Series {
         image: optionalText(plain.image, 'image'),
         resumeAcrossOccurrences: plain.resumeAcrossOccurrences === true,
         displayStart,
+        options: optionsOf(plain.options),
       },
       recurrence: Recurrence.from(plain.recurrence),
       sections,
@@ -116,6 +130,8 @@ export class Series {
   get image() { return this.#fields.image; }
   get resumeAcrossOccurrences() { return this.#fields.resumeAcrossOccurrences; }
   get displayStart() { return this.#fields.displayStart; }
+  /** The list-wide play options, `{}` when it has none. */
+  get options() { return { ...this.#fields.options }; }
   get recurrence() { return this.#recurrence; }
   get sections() { return [...this.#sections]; }
   get standing() { return [...this.#standing]; }
@@ -207,7 +223,7 @@ export class Series {
   }
 
   toPlain() {
-    const { title, label, status, image, resumeAcrossOccurrences, displayStart } = this.#fields;
+    const { title, label, status, image, resumeAcrossOccurrences, displayStart, options } = this.#fields;
     return {
       id: this.#id,
       title,
@@ -221,6 +237,7 @@ export class Series {
       ...(Object.keys(this.#itemAliases).length ? { itemAliases: { ...this.#itemAliases } } : {}),
       ...(resumeAcrossOccurrences ? { resumeAcrossOccurrences } : {}),
       ...(displayStart !== null ? { displayStart } : {}),
+      ...(Object.keys(options).length ? { options: { ...options } } : {}),
     };
   }
 

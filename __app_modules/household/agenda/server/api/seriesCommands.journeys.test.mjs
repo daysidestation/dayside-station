@@ -2,8 +2,8 @@
  * One-off journeys through the series command routes on the real YAML
  * adapters (Phase 8): a one-off item, an extra meeting and a moved meeting
  * each write only the aggregate they name (plus the journal), and undo puts
- * it back. Answers carry no file version. While the flag is `legacy` the
- * program routes answer, and adding a meeting is refused.
+ * it back. Answers carry no file version. The program's own commands and an
+ * undo the series journal does not know are refused (`planner_series`).
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import express from 'express';
@@ -39,8 +39,6 @@ function seriesPlain() {
 
 describe('series command journeys', () => {
   let home;
-  let materializer;
-  let accepts;
   let program;
   let app;
   let occurrences;
@@ -60,8 +58,6 @@ describe('series command journeys', () => {
     const serialization = new SeriesSerialization();
     const apply = new ApplyCommands({ series, occurrences, journal, clock, serialization, logger: quiet });
     await series.save({ householdId: HOUSEHOLD, series: Series.fromPlain(seriesPlain()), expectedVersion: 0 });
-    materializer = 'series';
-    accepts = null;
     program = {
       calls: [],
       applyCommands: async (input) => { program.calls.push(input); return { legacy: true }; },
@@ -73,8 +69,8 @@ describe('series command journeys', () => {
     app.use(BASE, createAdminAgendasRouter({
       householdId: HOUSEHOLD, planning: {}, program, logger: quiet,
       seriesCommands: {
-        materializer: () => materializer, apply, undo: new Undo({ series, occurrences, journal, serialization, applyCommands: apply }),
-        accepts: (command) => (accepts ? accepts(command) : true), knowsOp: async (opId) => (await journal.find(opId)).length > 0,
+        apply, undo: new Undo({ series, occurrences, journal, serialization, applyCommands: apply }),
+        knowsOp: async (opId) => (await journal.find(opId)).length > 0,
       },
     }));
   });
@@ -125,43 +121,13 @@ describe('series command journeys', () => {
     expect(JSON.stringify(res.body)).not.toMatch(/version|revision|digest|etag/i);
   });
 
-  it('while the flag is legacy the program answers, and adding a meeting is refused', async () => {
-    materializer = 'legacy';
+  it('the program\'s own commands and an undo the series journal does not know are refused, and nothing is written', async () => {
     const before = treeFingerprint(home);
     const res = await post('/series-a/commands', { commands: [{ type: 'set-cell', row: 'r', date: '2030-01-13' }] });
-    expect(res.body).toEqual({ legacy: true });
-    expect(program.calls).toHaveLength(1);
-    const bonus = await post('/series-a/occurrences', { op_id: 'op-6', date: '2030-01-09' });
-    expect(bonus).toMatchObject({ status: 409, body: { code: 'materializer_legacy' } });
-    expect(changed(before)).toEqual([]);
-  });
-
-  it('the planner\'s own commands still reach the program under the series flag', async () => {
-    const res = await post('/series-a/commands', { commands: [{ type: 'set-cell', row: 'r', date: '2030-01-13' }] });
-    expect(res.body).toEqual({ legacy: true });
+    expect(res).toMatchObject({ status: 409, body: { code: 'planner_series' } });
     const undo = await post('/series-a/commands/op-legacy/undo', { op_id: 'op-legacy-undo' });
-    expect(undo.body).toEqual({ legacyUndo: true });
-    expect(program.calls).toHaveLength(2);
-  });
-
-  it('at the cutover only what a date alone has is changed here; the rest is a 409 that points to the planner', async () => {
-    accepts = (command) => ['addItem', 'removeItem', 'hide', 'place', 'setTitle', 'setDisplayStart'].includes(command.type) && command.aggregate?.includes('/');
-    const before = treeFingerprint(home);
-    const move = await post('/series-a/commands', { op_id: 'op-7', commands: [{ aggregate: 'series-a/2030-01-13', type: 'move', to: '2030-01-15' }] });
-    expect(move).toMatchObject({ status: 409, body: { code: 'planned_in_program' } });
-    const bonus = await post('/series-a/occurrences', { op_id: 'op-8', date: '2030-01-09' });
-    expect(bonus).toMatchObject({ status: 409, body: { code: 'planned_in_program' } });
-    expect(changed(before)).toEqual([]);
-    const hide = await post('/series-a/commands', { op_id: 'op-9', commands: [{ aggregate: 'series-a/2030-01-13', type: 'hide', itemId: 'item-a' }] });
-    expect(hide.status).toBe(200);
-  });
-
-  it('while the flag is legacy an undo goes to the program, and the series files and journal are untouched', async () => {
-    materializer = 'legacy';
-    const before = treeFingerprint(home);
-    const res = await post('/series-a/commands/op-1/undo', { op_id: 'op-1-undo' });
-    expect(res.body).toEqual({ legacyUndo: true });
-    expect(program.calls).toEqual([expect.objectContaining({ opId: 'op-1', undoOpId: 'op-1-undo' })]);
+    expect(undo).toMatchObject({ status: 409, body: { code: 'planner_series' } });
+    expect(program.calls).toEqual([]);
     expect(changed(before)).toEqual([]);
   });
 

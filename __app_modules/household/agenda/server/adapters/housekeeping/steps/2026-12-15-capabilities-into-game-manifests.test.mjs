@@ -1,7 +1,7 @@
 import { it, expect, afterEach } from 'vitest';
 import step from './2026-12-15-capabilities-into-game-manifests.mjs';
 import { programStepRig } from '../programStepRig.mjs';
-import { contentDigest } from '../../../application/OccurrenceWriter.mjs';
+import { contentDigest } from '../../../application/OccurrenceLists.mjs';
 
 const MANIFEST_A = 'gaming/manifests/game-a.yml';
 const MANIFEST_B = 'gaming/manifests/game-b.yml';

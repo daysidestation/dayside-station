@@ -3,15 +3,14 @@ import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { createTempDir, deleteDir } from '#system/utils/FileIO.mjs';
 import { SeriesColumns } from './SeriesColumns.mjs';
-import { SyncSeriesFromProgram, SeriesSyncState } from './SyncSeriesFromProgram.mjs';
-import { YamlSeriesRepository } from '../../adapters/yaml/YamlSeriesRepository.mjs';
-import { YamlOccurrenceRepository } from '../../adapters/yaml/YamlOccurrenceRepository.mjs';
 import { OccurrenceId } from '../../domain/ids.mjs';
 import { LocalDate } from '../../domain/value-objects/LocalDate.mjs';
 import { HeldRecord } from '../../domain/entities/HeldRecord.mjs';
 import { Occurrence } from '../../domain/entities/Occurrence.mjs';
+import { programToSeries } from '../../domain/services/programToSeries.mjs';
 import { resolveTable } from '../../../portable/resolveTable.mjs';
 import { goldenProgram, goldenSeries } from '../../testing/__fixtures__/goldenProgram.mjs';
+import { createSeriesRuntime, writeOccurrenceFile, writeSeriesFile } from '../../testing/seriesRuntime.mjs';
 
 const ids = { householdId: 'h', seriesId: 'series-a' };
 const DATES = ['2030-01-13', '2030-01-20', '2030-01-27', '2030-02-03'];
@@ -20,11 +19,10 @@ const HELD = { 'row-series': 'ep:1', 'row-hymn': 'hymn:3', 'row-spotlight': 'app
 
 let home;
 let occurrences;
-let flag;
 let logs;
 let columns;
-let syncState;
-const program = goldenProgram();
+// The program as the series files say it (SeriesProgramView), the shape the planner table resolves.
+let program;
 const legacy = () => resolveTable({ program, dates: DATES, held: HELD, sequences: SEQUENCES });
 const change = async (date, ...commands) => {
   const occurrence = await occurrences.get({ householdId: 'h', occurrenceId: OccurrenceId.of('series-a', date) });
@@ -35,14 +33,18 @@ const read = () => columns.overlay({ ids, program, columns: legacy(), held: HELD
 
 beforeEach(async () => {
   home = await createTempDir(path.join(tmpdir(), 'agenda-columns-'));
-  const series = new YamlSeriesRepository({ pathForHousehold: () => home });
-  occurrences = new YamlOccurrenceRepository({ pathForHousehold: () => home });
-  const store = { readSeries: async () => ({ document: goldenSeries() }), readProgram: async () => ({ document: program }), readHistory: async () => ({ held: { '2030-01-06': {} } }) };
-  await new SyncSeriesFromProgram({ store, series, occurrences, logger: {} }).execute(ids);
-  flag = 'series';
+  // The golden program's series files, seeded directly (each row keeps its old id as the item's alias).
+  const written = programToSeries({ series: goldenSeries(), program: goldenProgram() });
+  writeSeriesFile(home, { schema: 'agenda-series/v3', version: 1, ...written.series });
+  for (const plain of written.occurrences.values()) writeOccurrenceFile(home, { schema: 'agenda-occurrence/v1', version: 1, ...plain });
   logs = [];
-  syncState = new SeriesSyncState();
-  columns = new SeriesColumns({ series, occurrences, materializer: () => flag, syncState, logger: { warn: (event, data) => logs.push({ event, data }) } });
+  const logger = { info() {}, debug() {}, error() {}, warn: (event, data) => logs.push({ event, data }) };
+  const runtime = createSeriesRuntime({ dir: home, logger });
+  occurrences = runtime.occurrences;
+  program = (await runtime.store.readProgram(ids)).document;
+  // Only the columns' own lines are this file's business (the projection reports what it cannot hold).
+  logs.length = 0;
+  columns = new SeriesColumns({ series: runtime.seriesModel, occurrences, logger });
 });
 afterEach(() => deleteDir(home));
 
@@ -72,25 +74,12 @@ describe('SeriesColumns: the open dates read from the series files', () => {
     expect(second.rows.at(-1).rowId).toBe('once-visitor-talk');
   });
 
-  it('under the legacy flag, or when the series cannot be read, the legacy table is the answer (logged once)', async () => {
+  it('when the series cannot be read, the resolved table is the answer (logged once)', async () => {
     await change('2030-01-20', { type: 'setDisplayStart', value: '18:30' });
-    flag = 'legacy';
-    expect(await read()).toEqual(legacy());
-    flag = 'series';
     deleteDir(path.join(home, 'agendas'));
     await read();
     expect(await read()).toEqual(legacy());
     expect(logs.map((line) => line.event)).toEqual(['agenda.occurrence.series_read_failed']);
-  });
-
-  it('a series whose last sync failed stands down to the legacy table until a sync succeeds (logged once)', async () => {
-    await change('2030-01-20', { type: 'setDisplayStart', value: '18:30' });
-    syncState.failed(ids, Object.assign(new Error('changed meanwhile'), { code: 'stale_version' }));
-    expect(await read()).toEqual(legacy());
-    expect(await read()).toEqual(legacy());
-    expect(logs.map((line) => line.event)).toEqual(['agenda.occurrence.series_stood_down']);
-    syncState.succeeded(ids);
-    expect((await read())[1].displayStart).toBe('18:30');
   });
 
   it('a closed date among the open columns keeps its legacy column; the others still read the series', async () => {
@@ -162,14 +151,12 @@ describe('SeriesColumns: bonus meetings (Phase 9)', () => {
     expect(withoutItemIds(read.filter((column) => !column.bonus))[1]).toEqual(legacy()[1]);
   });
 
-  it('only bonuses in range, open, and only when asked for and under the series flag', async () => {
+  it('only bonuses in range, open, and only when asked for', async () => {
     await addBonus('2030-01-16');
     await addBonus('2030-02-06');
     expect((await withBonuses({ through: '2030-01-20' })).filter((column) => column.bonus).map((column) => column.date)).toEqual(['2030-01-16']);
     expect((await withBonuses({ from: '2030-01-17', through: '2030-03-01' })).filter((column) => column.bonus).map((column) => column.date)).toEqual(['2030-02-06']);
     expect((await read()).some((column) => column.bonus)).toBe(false);
-    flag = 'legacy';
-    expect(await withBonuses()).toEqual(legacy());
   });
 
   it('openBonuses lists each open bonus with the date it meets on and when it closes', async () => {
@@ -179,7 +166,5 @@ describe('SeriesColumns: bonus meetings (Phase 9)', () => {
       { occurrenceId: 'series-a/2030-01-16', date: '2030-01-16', sequence: 0, heldOn: '2030-01-16', closesAt: new Date('2030-01-17T03:00:00Z'), skipped: false, title: 'Party' },
       { occurrenceId: 'series-a/2030-01-20-1', date: '2030-01-20', sequence: 1, heldOn: '2030-01-20', closesAt: new Date('2030-01-21T03:00:00Z'), skipped: true, title: null },
     ]);
-    flag = 'legacy';
-    expect(await columns.openBonuses(ids)).toEqual([]);
   });
 });

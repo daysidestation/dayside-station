@@ -6,11 +6,13 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {installParticipantRuntime} from './installedRuntime.mjs';
 
-// Agenda series are created as programs (0ea977c22f): creation needs the household timezone,
-// and rows are added by command on an open meeting date. At the fixed test clock
-// (2026-11-17T00:00Z, before the 03:00 rollover) the current Monday meeting is 2026-11-16.
+// Agenda series are created in their series file: creation needs the household timezone, and
+// items are added by series command (the program's own add-row is refused planner_series). At the
+// fixed test clock (2026-11-17T00:00Z, before the 03:00 rollover) the current Monday meeting is 2026-11-16.
 const programConfig=dir=>({getDefaultHouseholdId:()=> 'h',getHouseholdPath:()=>dir,getMediaDir:()=>dir,getHouseholdTimezone:()=>'UTC'});
 const CURRENT='2026-11-16';
+/** Adds `items` (series items, on every date from the current meeting on) to series `s` in one op. */
+const addItems=(app,opId,items)=>request(app).post('/agendas/s/commands').send({op_id:opId,commands:items.map(item=>({aggregate:'series',type:'addItem',item:{availability:{span:{from:CURRENT}}, ...item},placement:{section:'main'}}))});
 
 it('installs shared participant and agenda routes and the agenda source', async () => {
  const dir=mkdtempSync(join(tmpdir(),'installed-agenda-'));
@@ -68,7 +70,7 @@ it('exposes the installed Agenda source through the real list router while prese
   const ordinary=await request(app).get('/api/v1/list/ordinary/test');expect(ordinary.status).toBe(200);expect(ordinary.body.title).toBe('test');
   const anonymous=await request(app).get('/api/v1/list/agenda/s');expect(anonymous.status).toBe(401);
   const authorized=await request(app).get('/api/v1/list/agenda/s').set('x-test-auth','yes').set('X-Dayside-Participant-Launch-Version','1');
-  // A new program has no rows yet: the screen gets the no-list notice and the way to past weeks.
+  // A new series has no items yet: the screen gets the no-list notice and the way to past weeks.
   expect(authorized.status).toBe(200);expect(authorized.body.notice).toBe('No list is available.');expect(authorized.headers['cache-control']).toBe('private, no-store');
   expect(runtime.agenda.contentAdapter.getCapabilities()).toEqual(['listable']);
  } finally {rmSync(dir,{recursive:true,force:true});}
@@ -142,18 +144,19 @@ it('projects codec-normalized ordinary list and media actions using real source 
   const prepare=vi.spyOn(runtime.registry.get({id:'party-games',version:1}),'prepareSetup');
   const app=express();app.use(express.json());app.use((req,_res,next)=>{req.user={sub:'host',roles:['parent']};next();});app.use('/agendas',runtime.agenda.adminRouter);
   expect((await request(app).post('/agendas').send({title:'Together',meeting_day:'monday',series_id:'s'})).status).toBe(201);
-  const rows=[['nav',{title:'Songs',item:{input:'menu:songs',action:'List'}}],['media',{title:'Song',item:{input:'files:song',action:'Play'}}]];
-  const added=await request(app).post('/agendas/s/commands').send({commands:rows.map(([rowId,row])=>({op_id:`op-${rowId}`,type:'add-row',rowId,row,section:'main',date:CURRENT}))});
-  expect(added.status).toBe(200);expect(added.body.applied).toEqual(['op-nav','op-media']);
+  const added=await addItems(app,'op-rows',[{id:'nav',title:'Songs',target:'menu:songs',action:'List'},{id:'media',title:'Song',target:'files:song',action:'Play'}]);
+  expect(added.status,JSON.stringify(added.body)).toBe(200);expect(added.body.results).toEqual([{itemId:'nav'},{itemId:'media'}]);
   const menu=await runtime.agenda.contentAdapter.getList('s',{viewer:{participant_id:'host',householdId:'h',role:'host'},participantLaunchVersion:1});
   const byUid=Object.fromEntries(menu.items.map(item=>[item.metadata?.uid,item]));
   expect(byUid.nav.actions.list).toMatchObject({contentId:'menu:songs'});expect(byUid.media.actions.play).toMatchObject({contentId:'files:song'});
-  for (const item of [byUid.nav,byUid.media]) {expect(item.disabled).not.toBe(true);expect(item.participantLaunches).toBeUndefined();}
+  for (const item of [byUid.nav,byUid.media]) expect(item.disabled).not.toBe(true);
+  // A navigation row stays plain; a media row launches (H4), passing its action through with nobody seated.
+  expect(byUid.nav.participantLaunches).toBeUndefined();expect(byUid.media.participantLaunches.play.provider).toBe('agenda');
   expect(prepare).not.toHaveBeenCalled();
  } finally {rmSync(dir,{recursive:true,force:true});}
 });
 
-it('shows only existing UID artwork on the rows of an installed program list', async () => {
+it('shows only existing UID artwork on the rows of an installed series list', async () => {
  const {mkdirSync,writeFileSync}=await import('node:fs');const dir=mkdtempSync(join(tmpdir(),'agenda-art-'));
  try {
   mkdirSync(join(dir,'img','lists'),{recursive:true});writeFileSync(join(dir,'img','lists','old.jpg'),'art');
@@ -162,8 +165,8 @@ it('shows only existing UID artwork on the rows of an installed program list', a
   const runtime=installParticipantRuntime({enabled:true,configService:programConfig(dir),peopleDirectory:{resolve:()=>null},contentRegistry:new ContentSourceRegistry(),contentServices:{contentIdResolver:{resolve:()=>null},contentCatalog:{getItem:async()=>null,capabilities:()=>[]}},gaming:{gamingApplication:{getLaunchDescriptor:async()=>null},definitions:{},manifestStore:{}},logger,clock:()=>new Date('2026-11-17T00:00:00Z')});
   const app=express();app.use(express.json());app.use((req,_res,next)=>{req.user={sub:'host',roles:['parent']};next();});app.use('/agendas',runtime.agenda.adminRouter);
   expect((await request(app).post('/agendas').send({title:'Together',meeting_day:'monday',series_id:'s'})).status).toBe(201);
-  const added=await request(app).post('/agendas/s/commands').send({commands:['old','missing'].map(rowId=>({op_id:`op-${rowId}`,type:'add-row',rowId,row:{title:rowId,item:{open:'webcam'}},section:'main',date:CURRENT}))});
-  expect(added.body.applied).toEqual(['op-old','op-missing']);
+  const added=await addItems(app,'op-rows',['old','missing'].map(id=>({id,title:id,target:'webcam',action:'open'})));
+  expect(added.status,JSON.stringify(added.body)).toBe(200);expect(added.body.results).toEqual([{itemId:'old'},{itemId:'missing'}]);
   const menu=await runtime.agenda.contentAdapter.getList('s',{viewer:{participant_id:'host',householdId:'h',role:'host'}});
   const [existing,missing]=menu.items;
   expect(existing.metadata.uid).toBe('old');expect(existing.thumbnail).toBe('/media/img/lists/old.jpg');
@@ -198,10 +201,9 @@ it('negotiates participant references on exact legacy aliases through the instal
   const runtime=installParticipantRuntime({enabled:true,resourceAliases:aliases,configService:programConfig(dir),peopleDirectory:{resolve:()=>null},contentRegistry:registry,contentServices:{contentIdResolver:{resolve:()=>null},contentCatalog:{getItem:async()=>null,capabilities:()=>[]}},gaming:{gamingApplication:{getLaunchDescriptor:async id=>({definition_id:id,surface:{id:'party-games'},participantConsumer:{id:'party-games',version:1}})},definitions:{},manifestStore:{}},logger,clock:()=>new Date('2026-11-17T00:00:00Z')});
   const gateway=new RegistryContentCatalogGateway({registry});const browse=new ListBrowseService({contentCatalog:gateway,contentIdResolver:{resolve:id=>gateway.resolve(id)}});
   const app=express();app.use(express.json());app.use((req,_res,next)=>{req.user={sub:'host',roles:['parent']};next();});app.use('/agendas',runtime.agenda.adminRouter);app.use('/list',createListRouter({listBrowse:browse,resourceAliases:aliases,viewerForRequest:()=>({participant_id:'host',role:'host',householdId:'h'}),logger}));
-  const setup={schema:'agenda-activity-setup/v1',action:'open',participants:{mode:'plan'},consumer:{id:'party-games',version:1},settings:{}};
   expect((await request(app).post('/agendas').send({title:'Together',meeting_day:'monday',series_id:'s'})).status).toBe(201);
-  const added=await request(app).post('/agendas/s/commands').send({commands:[{op_id:'op-game',type:'add-row',rowId:'game',row:{title:'Game',item:{open:'party-games/charades:test'},setup},section:'main',date:CURRENT}]});
-  expect(added.body.applied).toEqual(['op-game']);
+  const added=await addItems(app,'op-game',[{id:'game',title:'Game',target:'app:party-games/charades:test',action:'open',itemType:'party-games'}]);
+  expect(added.status,JSON.stringify(added.body)).toBe(200);expect(added.body.results).toEqual([{itemId:'game'}]);
   const supported=await request(app).get('/list/menu/fhe').set('X-Dayside-Participant-Launch-Version','1');expect(supported.status).toBe(200);expect(supported.body.items[0].participantLaunches.open.schema).toBe('participant-launch-ref/v1');expect(supported.headers['cache-control']).toBe('private, no-store');
   // One launch path: an older device gets the same reference.
   const old=await request(app).get('/list/menu/fhe');expect(old.status).toBe(200);expect(old.body.items[0].disabled).toBeUndefined();expect(old.body.items[0].open).toBeDefined();expect(old.body.items[0].participantLaunches).toEqual(supported.body.items[0].participantLaunches);

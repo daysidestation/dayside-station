@@ -7,11 +7,9 @@ import request from '../../../../tests/_lib/memory-http/request.mjs';
 import {installParticipantRuntime} from './installedRuntime.mjs';
 import {GamingApplication} from '../../../../__app_modules/games/party-games/server/application/runtime/GamingApplication.mjs';
 
-// Weekly-plan publication was retired (0ea977c22f): a series is planned as one program and its
-// lists are written per meeting date. Eligibility is enforced where a launch is decided: describe,
-// the written list's projection, and the launch itself (inspect re-resolves the consumer from the
-// authoritative target, and prepares the setup).
-const setup={schema:'agenda-activity-setup/v1',action:'open',consumer:{id:'party-games',version:1},participants:{mode:'plan'},settings:{schema:'party-games-participant-setup/v1',autostart:false,charades:{default_clue_mode:'text',clue_modes:{}}}};
+// A series is planned in its series file and each meeting's list is computed on read. Eligibility is
+// enforced where a launch is decided: describe, the list's projection, and the launch itself (inspect
+// re-resolves the consumer from the authoritative target, and prepares the setup).
 const member={kind:'user',id:'member-a'};
 
 it.each([
@@ -35,8 +33,9 @@ it.each([
   const app=express();app.use(express.json());app.use((req,_res,next)=>{req.user={sub:'host',roles:['parent']};next();});app.use('/agendas',runtime.agenda.adminRouter);
   expect((await request(app).post('/agendas').send({title:'Together',meeting_day:'monday',series_id:'s',people:[{id:'pa',person:member}]})).status).toBe(201);
   // 2026-11-16 is the current meeting at the fixed clock (before the 03:00 rollover on the 17th).
-  const added=await request(app).post('/agendas/s/commands').send({commands:[{op_id:'op-game',type:'add-row',rowId:'game',row:{title:'Game',item:{open:`party-games/${id}`},setup},section:'main',date:'2026-11-16'}]});
-  expect(added.status).toBe(200);expect(added.body.applied).toEqual(['op-game']);
+  // The planner adds the item as a series command (the program's own add-row is refused planner_series).
+  const added=await request(app).post('/agendas/s/commands').send({op_id:'op-game',commands:[{aggregate:'series',type:'addItem',item:{id:'game',title:'Game',target:`app:party-games/${id}`,action:'open',itemType:'party-games',availability:{span:{from:'2026-11-16'}}},placement:{section:'main'}}]});
+  expect(added.status,JSON.stringify(added.body)).toBe(200);expect(added.body).toMatchObject({op_id:'op-game',replayed:false});
   const menu=await runtime.agenda.contentAdapter.getList('s',{viewer,participantLaunchVersion:1});
   const row=menu.items.find(item=>item.metadata?.uid==='game');
   expect(row.disabled).not.toBe(true);
@@ -47,10 +46,12 @@ it.each([
    expect(options.ready).toBe(true);expect(options.participant_summary).toEqual([{key:'user:member-a',display:{name:'Member A',avatar:null}}]);
    expect(prepare).toHaveBeenCalledOnce();
   } else {
-   expect(row.participantLaunches).toBeUndefined();expect(row.actions.open).toBeTruthy();
-   // A reference built by hand for the ineligible row (its occurrence, item and action) is still refused at launch.
+   // Every row of the current list carries a launch reference (H4): the ineligible row's launches plain, passing
+   // its ordinary action through, with no item type and nobody seated.
+   expect(row.actions.open).toBeTruthy();
    const ref={schema:'participant-launch-ref/v1',provider:'agenda',ref:runtime.agenda.contextProvider.codec.encode({householdId:'h',occurrenceId:'s/2026-11-16',itemId:'game',action:'open'})};
-   await expect(runtime.service.inspect({ref,action:'open',viewer})).rejects.toMatchObject({code:'not_participant_item'});
+   expect(row.participantLaunches.open).toEqual(ref);
+   expect(await runtime.service.inspect({ref,action:'open',viewer})).toMatchObject({consumer:null,passthrough:true,choices:[]});
    expect(prepare).not.toHaveBeenCalled();
   }
  } finally {rmSync(dir,{recursive:true,force:true});}

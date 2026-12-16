@@ -7,6 +7,11 @@ const settings = () => ({
 });
 
 describe('settingsOf: the settings document parameters are', () => {
+  it('names its schema over a document that has none (a row the planner just gave the item type)', () => {
+    expect(settingsOf({ parameters: { item: { autostart: true }, perParticipant: {} }, settings: {} }))
+      .toEqual({ schema: 'party-games-participant-setup/v1', autostart: true, charades: { clue_modes: {} } });
+  });
+
   it('is the inverse of parametersOf, keeping what else the document holds', () => {
     expect(settingsOf({ parameters: parametersOf(settings()), settings: settings() })).toEqual(settings());
   });

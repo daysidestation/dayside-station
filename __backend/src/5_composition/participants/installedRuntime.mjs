@@ -44,10 +44,10 @@ export function createLaunchRepository({configService, householdId = configServi
 }
 
 export function installParticipantRuntime({
- enabled, configService, peopleDirectory, contentRegistry, contentServices, gaming, logger, clock, ownership,
+ enabled, configService, peopleDirectory, contentRegistry, contentServices, gaming, logger, clock,
  // 'shadow' only when serverMain read a marked DAYSIDE_DATA_PATH tree; the live tests require it.
  dataRoot = 'household',
- resourceAliases = ownership?.aliases ?? new AgendaResourceAliases(),
+ resourceAliases = new AgendaResourceAliases(),
  scheduler = new NodeApplicationScheduler(),
 }) {
  const householdId=configService.getDefaultHouseholdId();
@@ -75,7 +75,7 @@ export function installParticipantRuntime({
  const agenda=createAgendaRuntime({
   configService, peopleDirectory, listCodec:EmbeddedListCodec, listProjector, consumerRegistry:registry,
   gaming:{resolveTarget,resolveItemImage:artwork,resourceAliases},
-  logger, clock, ownership, sequenceSource, scheduler, programJobs, playability, dataRoot, launches:launches.repository,
+  logger, clock, sequenceSource, scheduler, programJobs, playability, dataRoot, launches:launches.repository,
   // Housekeeping moves people out of Party Games definitions and writes capabilities into its
   // manifests; only Party Games knows their shape.
   housekeepingItemTypes:{...createLegacyPeopleItemTypes(),...createLegacyCapabilityItemTypes()},

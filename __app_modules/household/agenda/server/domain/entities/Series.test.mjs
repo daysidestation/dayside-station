@@ -106,4 +106,15 @@ describe('Series', () => {
   it('refuses an unknown command', () => {
     expect(() => Series.fromPlain(seriesPlain()).apply({ type: 'explode' }, ctx)).toThrow(code('invalid_command'));
   });
+
+  it('keeps list-wide play options (the old program metadata) as they are, and refuses anything but scalars', () => {
+    const options = { resume: false, seconds: 0, fixed_order: true };
+    const series = Series.fromPlain(seriesPlain({ options }));
+    expect(series.options).toEqual(options);
+    expect(series.toPlain().options).toEqual(options);
+    expect(Series.fromPlain(seriesPlain()).toPlain()).not.toHaveProperty('options');
+    expect(Series.fromPlain(seriesPlain()).options).toEqual({});
+    expect(() => Series.fromPlain(seriesPlain({ options: { nested: { a: 1 } } }))).toThrow(code('invalid_series'));
+    expect(() => Series.fromPlain(seriesPlain({ options: ['resume'] }))).toThrow(code('invalid_series'));
+  });
 });

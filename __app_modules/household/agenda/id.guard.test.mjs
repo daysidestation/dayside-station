@@ -38,56 +38,16 @@ const EXEMPT = new Set([
   '__app_modules/household/agenda/portable/AgendaContentId.mjs',
   '__app_modules/household/agenda/portable/AgendaContentId.test.mjs',
   '__app_modules/household/agenda/id.guard.test.mjs',
+  // Names the legacy roster spelling as a word to look for, not an id.
+  '__app_modules/household/agenda/legacyReaders.guard.test.mjs',
 ]);
 
 /** Shrink-only: legacy code that goes with the legacy files. Each entry must still match. */
 const LEGACY = Object.freeze([
   {
-    path: '__app_modules/household/agenda/server/application/AgendaMigration.mjs',
-    pattern: 'roster id template',
-    reason: 'the weekly-plan migration names roster entries by position',
-    removedIn: 'Phase 10',
-  },
-  {
-    path: '__app_modules/household/agenda/server/application/AgendaMigration.test.mjs',
-    pattern: 'quoted roster id',
-    reason: 'migration fixture: the roster ids the migration writes',
-    removedIn: 'Phase 10',
-  },
-  {
-    path: '__app_modules/household/agenda/server/application/ProgramMigration.test.mjs',
-    pattern: 'quoted roster id',
-    reason: 'migration fixture: roster ids carried over from a weekly plan',
-    removedIn: 'Phase 10',
-  },
-  {
-    path: '__app_modules/household/agenda/server/application/ProgramMigration.mjs',
-    pattern: 'plans path template',
-    reason: "the weekly-plan migration's backup moves: storage paths in the legacy plans/ folder, not ids",
-    removedIn: 'Phase 10',
-  },
-  {
     path: '__app_modules/household/agenda/server/adapters/housekeeping/steps/2026-12-14-remove-orphan-launch-ledgers.mjs',
     pattern: 'plans path template',
     reason: 'a shipped data step reads the legacy plans/ folder by storage path; it never runs again once done',
-    removedIn: 'Phase 10',
-  },
-  {
-    path: '__app_modules/household/agenda/server/adapters/MigrationOwnership.mjs',
-    pattern: 'agenda content id template',
-    reason: "the series migration's ownership manifest names its series by a looser id rule than the kernel's",
-    removedIn: 'Phase 10',
-  },
-  {
-    path: '__app_modules/household/agenda/server/adapters/MigrationOwnership.test.mjs',
-    pattern: 'agenda content id template',
-    reason: 'migration fixture: the ownership manifest the migration wrote',
-    removedIn: 'Phase 10',
-  },
-  {
-    path: '__app_modules/household/agenda/server/adapters/migrationConfiguration.mjs',
-    pattern: 'agenda content id template',
-    reason: "the series migration's alias registrations (menus/<id> to the series)",
     removedIn: 'Phase 10',
   },
   {

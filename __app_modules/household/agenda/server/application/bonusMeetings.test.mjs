@@ -1,112 +1,78 @@
 /**
- * Bonus meetings end to end (Phase 9): "add a meeting (with basis)" under the
- * series flag and the closed held reads. A bonus gets its own written list,
- * is the TV's current meeting while it is the next to meet, launches, closes
- * held (or lapsed, or skipped when cancelled), and its held column shows in
- * the planner. A bonus on a meeting date is a second meeting that day: two
- * columns for one date, keyed apart, open and held.
+ * Bonus meetings end to end (Phase 9, on the series files since Phase 10):
+ * "add a meeting (with basis)" is a series command. A bonus has its own list
+ * (computed on read), is the TV's current meeting while it is the next to
+ * meet, launches, closes held (or lapsed, or skipped when cancelled), and its
+ * held column shows in the planner. A bonus on a meeting date is a second
+ * meeting that day: two columns for one date, keyed apart, open and held.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import yaml from 'js-yaml';
-import { YamlProgramStore } from '../adapters/YamlProgramStore.mjs';
-import { AgendaWriteLanes } from '../adapters/AgendaWriteLanes.mjs';
-import { YamlAgendaRepository } from '../adapters/YamlAgendaRepository.mjs';
 import { AgendaLaunchRefCodec } from '../adapters/AgendaLaunchRefCodec.mjs';
 import { AgendaContentAdapter } from '../adapters/AgendaContentAdapter.mjs';
-import { OccurrenceWriter } from './OccurrenceWriter.mjs';
-import { AgendaProgramService } from './AgendaProgramService.mjs';
 import { AgendaMenuProjector } from './AgendaMenuProjector.mjs';
 import { WrittenListItems } from './launchEntries.mjs';
-import { HeldStateReader } from './heldHistory.mjs';
-import { SeriesColumns } from './usecases/SeriesColumns.mjs';
-import { SyncSeriesFromProgram } from './usecases/SyncSeriesFromProgram.mjs';
-import { ApplyCommands } from './usecases/ApplyCommands.mjs';
-import { Undo } from './usecases/Undo.mjs';
-import { CloseDueOccurrences } from './usecases/CloseDueOccurrences.mjs';
-import { YamlSeriesRepository } from '../adapters/yaml/YamlSeriesRepository.mjs';
-import { YamlOccurrenceRepository } from '../adapters/yaml/YamlOccurrenceRepository.mjs';
-import { YamlJournal } from '../adapters/yaml/YamlJournal.mjs';
-import { YamlAgendaHousekeeping } from '../adapters/housekeeping/YamlAgendaHousekeeping.mjs';
-import backfill from '../adapters/housekeeping/steps/2026-12-15-backfill-closed-occurrences.mjs';
-import { SeriesSerialization } from './SeriesSerialization.mjs';
-import { WrittenListSchedule } from '../adapters/writtenList/WrittenListSchedule.mjs';
-import { WrittenListContents, WrittenListPresentation } from '../adapters/writtenList/WrittenListContents.mjs';
-import { launchActivity, knownPeople } from '../testing/occurrenceFakes.mjs';
-import { EmbeddedListCodec } from '../../../../../__capabilities/content-catalog/server/list-codec.mjs';
 import { ListMenuProjector } from '../../../../../__capabilities/content-catalog/server/list-menu-projector.mjs';
 import { LAUNCH_ACTIONS } from '../../../../../__capabilities/content-catalog/server/participant-launch.mjs';
 import { AgendaContentId, OccurrenceId } from '../domain/ids.mjs';
 import { writtenPlanId } from '../testing/writtenListIds.mjs';
+import {
+  createSeriesCommands, createSeriesRuntime, fakeDirectory, heldOccurrencePlain, seriesPlain, writeOccurrenceFile, writeSeriesFile,
+} from '../testing/seriesRuntime.mjs';
 
 const ids = { householdId: 'home', seriesId: 'series-a' };
-const series = {
-  schema: 'agenda-series/v2', household_id: 'home', series_id: 'series-a', revision: 0, title: 'Series A', status: 'active',
-  calendar: { frequency: 'weekly', timezone: 'UTC', meeting_day: 'sunday', rollover: '03:00' },
-};
-const span = { from: '2030-01-06', until: null };
-const program = {
-  schema: 'agenda-program/v1', household_id: 'home', series_id: 'series-a', revision: 1,
-  people: [
-    { id: 'p1', person: { kind: 'user', id: 'parent-1' } },
-    { id: 'c1', person: { kind: 'user', id: 'child-1' } },
+const span = { from: '2030-01-06' };
+const people = ['user:parent-1', 'user:child-1'];
+const series = seriesPlain({
+  id: 'series-a', day: 'sunday',
+  sections: [{ id: 'main', title: 'Main', items: ['item-a', 'song'] }],
+  items: [
+    { id: 'item-a', title: 'Item A', target: 'app:item-a', action: 'Open', rule: { kind: 'repeat' }, availability: { span } },
+    { id: 'song', title: 'Song', action: 'Play', rule: { kind: 'rotate', values: ['song:1', 'song:2', 'song:3'] }, availability: { span } },
   ],
-  sections: [{ uid: 'main', title: 'Main', rows: ['a', 's'] }],
-  rows: {
-    a: { title: 'Item A', item: { input: 'app:item-a', action: 'Open' }, rule: { kind: 'repeat' }, span },
-    s: { title: 'Song', item: { action: 'Play' }, rule: { kind: 'rotate', values: ['song:1', 'song:2', 'song:3'] }, span },
-  },
-  occurrences: {},
-};
+  standing: people,
+});
 const quiet = { info() {}, warn() {}, error() {}, debug() {} };
 const viewer = { participant_id: 'parent-1', householdId: 'home' };
 
 let dir;
 let now;
+let runtime;
+let raw;
 let service;
-let occurrences;
-let apply;
-let undo;
-let closing;
+let commands;
 let content;
 let items;
 let codec;
 let opCount;
 const clock = () => now;
-const seriesDir = () => path.join(dir, 'agendas', 'series', 'series-a');
-const listFile = (occurrenceId) => path.join(seriesDir(), 'plans', `${OccurrenceId.parse(occurrenceId).legacyPlanId()}.yml`);
-const listOf = (occurrenceId) => yaml.load(readFileSync(listFile(occurrenceId), 'utf8'));
+/** A list as built, before the list codec turns its values into a screen's actions. */
+const listOf = async (occurrenceId) => {
+  const id = OccurrenceId.parse(occurrenceId);
+  return (await raw.lists.read({ ...ids, date: id.date, sequence: id.sequence }))?.document ?? null;
+};
 const inputs = (plan) => Object.fromEntries(plan.list.sections.flatMap((section) => section.items.map((item) => [item.uid, item.input ?? null])));
-const occurrence = (occurrenceId) => occurrences.get({ householdId: 'home', occurrenceId: OccurrenceId.parse(occurrenceId) });
+const occurrence = (occurrenceId) => runtime.occurrences.get({ householdId: 'home', occurrenceId: OccurrenceId.parse(occurrenceId) });
 
 async function addBonus(date, basis = 'template') {
   opCount += 1;
-  const result = await apply.execute({ ...ids, opId: `bonus-${opCount}`, commands: [{ type: 'addBonus', date, basis }] });
-  await service.rewriteLists(ids);
+  const result = await commands.apply.execute({ ...ids, opId: `bonus-${opCount}`, commands: [{ type: 'addBonus', date, basis }] });
   return { opId: result.opId, occurrenceId: result.results[0].occurrenceId };
 }
 
 async function change(occurrenceId, command) {
   opCount += 1;
-  await apply.execute({ ...ids, opId: `change-${opCount}`, commands: [{ aggregate: occurrenceId, ...command }] });
-  await service.rewriteLists(ids);
+  await commands.apply.execute({ ...ids, opId: `change-${opCount}`, commands: [{ aggregate: occurrenceId, ...command }] });
 }
 
-/** A tap on the TV: the launch marks the date, as ItemLaunched does. */
-async function launched(occurrenceId, at) {
-  const found = await occurrence(occurrenceId);
-  found.markLaunched(new Date(at));
-  await occurrences.save({ householdId: 'home', occurrence: found, expectedVersion: found.version });
-}
+const launched = (occurrenceId, at) => commands.launched('home', occurrenceId, at);
 
-/** The job's pass at an instant: the legacy keep (hold, then write), then the closing job. */
+/** The job's closing pass at an instant. */
 async function pass(at) {
   now = new Date(at);
-  await service.keepCurrent(ids);
-  await closing.execute(ids);
-  await service.rewriteLists(ids);
+  await commands.closing.execute(ids);
 }
 
 /** The TV's menu: the series' current list, as a screen asks for it. */
@@ -117,61 +83,37 @@ const occurrenceOfMenu = (menu) => {
 };
 const columnKey = (column) => column.occurrenceId ?? column.date;
 
-beforeEach(async () => {
+beforeEach(() => {
   dir = mkdtempSync(path.join(tmpdir(), 'agenda-bonus-'));
   opCount = 0;
-  now = new Date('2030-01-03T12:00:00Z');
-  const pathForHousehold = () => dir;
-  const store = new YamlProgramStore({ pathForHousehold, lanes: new AgendaWriteLanes() });
-  const seriesModel = new YamlSeriesRepository({ pathForHousehold });
-  occurrences = new YamlOccurrenceRepository({ pathForHousehold });
-  const serialization = new SeriesSerialization();
-  const materializer = () => 'series';
-  const seriesColumns = new SeriesColumns({ series: seriesModel, occurrences, materializer, logger: quiet });
-  const sync = new SyncSeriesFromProgram({ store, series: seriesModel, occurrences, logger: quiet, serialization });
-  const heldState = new HeldStateReader({ store, repository: occurrences, heldReads: () => 'closed', logger: quiet });
-  const directory = { resolve: async () => ({ display: { name: 'Person', avatar: null }, active: true }) };
-  const writer = new OccurrenceWriter({ store, directory, sequenceSource: { sequence: async () => ({ ids: [], title: 'None' }) }, clock, logger: quiet, seriesColumns, heldState });
-  service = new AgendaProgramService({ store, writer, clock, logger: quiet, materializer, heldState, syncSeries: (input) => sync.execute(input) });
-  const journal = new YamlJournal({ pathForHousehold, householdId: 'home', clock, logger: quiet });
-  apply = new ApplyCommands({ series: seriesModel, occurrences, journal, clock, serialization, logger: quiet });
-  undo = new Undo({ series: seriesModel, occurrences, journal, serialization, applyCommands: apply });
-  closing = new CloseDueOccurrences({
-    schedule: new WrittenListSchedule({ store }), occurrences, launchActivity: launchActivity(),
-    contents: new WrittenListContents({ store }), presentation: new WrittenListPresentation(),
-    directory: knownPeople(['user:parent-1', 'user:child-1']), clock, logger: quiet, serialization,
-  });
-  const repository = new YamlAgendaRepository({ pathForHousehold, listCodec: EmbeddedListCodec });
+  now = new Date('2030-01-14T12:00:00Z');
+  writeSeriesFile(dir, series);
+  // Sundays the 6th and 13th closed held, as the closing job left them.
+  writeOccurrenceFile(dir, heldOccurrencePlain({ date: '2030-01-06', values: { 'item-a': 'app:item-a', song: 'song:1' } }));
+  writeOccurrenceFile(dir, heldOccurrencePlain({ date: '2030-01-13', values: { 'item-a': 'app:item-a', song: 'song:2' } }));
+  const directory = fakeDirectory(people);
+  runtime = createSeriesRuntime({ dir, clock, logger: quiet, directory });
+  raw = createSeriesRuntime({ dir, clock, logger: quiet, directory, listCodec: null });
+  service = runtime.service;
+  commands = createSeriesCommands({ dir, runtime, clock, logger: quiet, people });
   codec = new AgendaLaunchRefCodec({ actions: () => LAUNCH_ACTIONS });
   const projector = new AgendaMenuProjector({ listProjector: new ListMenuProjector(), codec, resolveTarget: async () => ({ kind: 'app', appId: 'plain-app' }), logger: quiet });
-  content = new AgendaContentAdapter({ repository, projector, resolveHousehold: async () => 'home', clock, logger: quiet, programs: { store, service } });
-  items = new WrittenListItems({ repository, programs: service, occurrences });
-
-  mkdirSync(path.join(seriesDir(), 'plans'), { recursive: true });
-  writeFileSync(path.join(seriesDir(), 'series.yml'), yaml.dump(series));
-  await store.writeProgram({ ...ids, document: program });
-  await service.syncFromProgram(ids);
-  // Sundays the 6th and 13th held; the backfill writes their closed files, as a deploy does.
-  await service.keepCurrent(ids);
-  now = new Date('2030-01-07T12:00:00Z');
-  await service.keepCurrent(ids);
-  await new YamlAgendaHousekeeping({ pathForHousehold, steps: [backfill], clock, logger: quiet, occurrences }).runPending({ householdId: 'home' });
-  await launched('series-a/2030-01-13', '2030-01-13T20:00:00Z');
-  await pass('2030-01-14T12:00:00Z');
+  content = new AgendaContentAdapter({ lists: runtime.lists, projector, resolveHousehold: async () => 'home', clock, logger: quiet, programs: { store: runtime.store, service } });
+  items = new WrittenListItems({ repository: runtime.lists, programs: service, occurrences: runtime.occurrences });
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe('a bonus meeting, end to end', () => {
   it('gets its own list, is the TV\'s meeting until it rolls over, launches, closes held, and shows held in the planner', async () => {
-    const before = inputs(listOf('series-a/2030-01-20'));
+    const before = inputs(await listOf('series-a/2030-01-20'));
     const { occurrenceId } = await addBonus('2030-01-16');
     expect(occurrenceId).toBe('series-a/2030-01-16');
 
-    // Its own written list, from the series' items (a copy of the next meeting), the rotation walking on.
-    const bonusList = listOf(occurrenceId);
+    // Its own list, from the series' items (a copy of the next meeting), the rotation walking on.
+    const bonusList = await listOf(occurrenceId);
     expect(bonusList).toMatchObject({ plan_id: writtenPlanId('2030-01-16'), meeting_on: '2030-01-16', status: 'open' });
     expect(inputs(bonusList)).toEqual(before);
-    expect(inputs(listOf('series-a/2030-01-20')).s).not.toBe(before.s);
+    expect(inputs(await listOf('series-a/2030-01-20')).song).not.toBe(before.song);
 
     // The TV's current meeting, and its rows launch against the bonus.
     const meeting = await service.currentMeeting(ids);
@@ -179,8 +121,8 @@ describe('a bonus meeting, end to end', () => {
     const menu = await screenMenu();
     expect(menu.title).toContain('Series A');
     expect(occurrenceOfMenu(menu)).toBe(occurrenceId);
-    expect((await items.read({ householdId: 'home', occurrenceId, itemId: 'a' })).launchable).toBe(true);
-    expect((await items.read({ householdId: 'home', occurrenceId: 'series-a/2030-01-20', itemId: 'a' })).launchable).toBe(false);
+    expect((await items.read({ householdId: 'home', occurrenceId, itemId: 'item-a' })).launchable).toBe(true);
+    expect((await items.read({ householdId: 'home', occurrenceId: 'series-a/2030-01-20', itemId: 'item-a' })).launchable).toBe(false);
 
     // A launch, then its rollover: it closes held, freezing what it showed.
     await launched(occurrenceId, '2030-01-16T19:00:00Z');
@@ -199,20 +141,20 @@ describe('a bonus meeting, end to end', () => {
     const bonusColumn = table.columns[1];
     expect(bonusColumn).toMatchObject({ date: '2030-01-16', bonus: true, held: true });
     expect(bonusColumn.rows.map((row) => [row.rowId, row.item.input ?? null])).toEqual(Object.entries(before));
-    expect(table.columns[2].rows.find((row) => row.rowId === 's').item.input).toBe(inputs(listOf('series-a/2030-01-20')).s);
+    expect(table.columns[2].rows.find((row) => row.rowId === 'song').item.input).toBe(inputs(await listOf('series-a/2030-01-20')).song);
   });
 
   it('a second meeting on a meeting date: two columns for that date, keyed apart, open and then held', async () => {
     const { occurrenceId } = await addBonus('2030-01-20');
     expect(occurrenceId).toBe('series-a/2030-01-20-1');
-    expect(listOf(occurrenceId)).toMatchObject({ plan_id: writtenPlanId('2030-01-20', 'series-a', 1), meeting_on: '2030-01-20' });
-    expect(listOf('series-a/2030-01-20')).toMatchObject({ plan_id: writtenPlanId('2030-01-20') });
+    expect(await listOf(occurrenceId)).toMatchObject({ plan_id: writtenPlanId('2030-01-20', 'series-a', 1), meeting_on: '2030-01-20' });
+    expect(await listOf('series-a/2030-01-20')).toMatchObject({ plan_id: writtenPlanId('2030-01-20') });
 
     now = new Date('2030-01-20T17:00:00Z');
     // The day's first meeting is the TV's; the second launches too, on its day.
     expect((await service.currentMeeting(ids)).current).toMatchObject({ date: '2030-01-20' });
     expect((await service.currentMeeting(ids)).current.occurrenceId ?? null).toBe(null);
-    expect((await items.read({ householdId: 'home', occurrenceId, itemId: 'a' })).launchable).toBe(true);
+    expect((await items.read({ householdId: 'home', occurrenceId, itemId: 'item-a' })).launchable).toBe(true);
     const second = await content.getList(AgendaContentId.forOccurrence(OccurrenceId.parse(occurrenceId)).toString(), { viewer });
     expect(second.preview).toBe(false);
     expect(occurrenceOfMenu(second)).toBe(occurrenceId);
@@ -254,32 +196,30 @@ describe('a bonus meeting, end to end', () => {
     const { opId, occurrenceId } = await addBonus('2030-01-16');
     await change(occurrenceId, { type: 'skip' });
     expect((await service.currentMeeting(ids)).current.date).toBe('2030-01-20');
-    expect((await items.read({ householdId: 'home', occurrenceId, itemId: 'a' })).launchable).toBe(false);
+    // A cancelled bonus has no list (it was written and not launchable): nothing of it launches.
+    expect(await items.read({ householdId: 'home', occurrenceId, itemId: 'item-a' })).toBeNull();
     await change(occurrenceId, { type: 'unskip' });
     expect((await service.currentMeeting(ids)).current.date).toBe('2030-01-16');
-    await undo.execute({ ...ids, opId });
-    await service.rewriteLists(ids);
+    await commands.undo.execute({ ...ids, opId });
     expect((await occurrence(occurrenceId)).status).toBe('skipped');
     expect((await service.currentMeeting(ids)).current.date).toBe('2030-01-20');
   });
 
   it('an empty bonus lists only what is added to it, and walks no rotation', async () => {
-    const before = inputs(listOf('series-a/2030-01-20'));
+    const before = inputs(await listOf('series-a/2030-01-20'));
     const { occurrenceId } = await addBonus('2030-01-16', 'empty');
     await change(occurrenceId, { type: 'addItem', item: { title: 'Film', target: 'video:3', action: 'Play' } });
-    expect(inputs(listOf(occurrenceId))).toEqual({ 'once-film': 'video:3' });
-    expect(inputs(listOf('series-a/2030-01-20'))).toEqual(before);
-    expect(existsSync(listFile('series-a/2030-01-16'))).toBe(true);
+    expect(inputs(await listOf(occurrenceId))).toEqual({ 'once-film': 'video:3' });
+    expect(inputs(await listOf('series-a/2030-01-20'))).toEqual(before);
   });
 });
 
 describe('a bonus meeting beside a moved meeting date (review)', () => {
-  const planner = (command, opId) => service.applyCommands({ ...ids, commands: [{ ...command, op_id: opId }], actor: 'parent-1', device: null });
-  const song = (occurrenceId) => inputs(listOf(occurrenceId)).s;
+  const song = async (occurrenceId) => inputs(await listOf(occurrenceId)).song;
 
   it('a closed bonus before a moved Sunday leaves that Sunday open: its column, its edits on the TV list, and its held value', async () => {
     // Sunday the 20th meets on Thursday the 24th; a bonus on Tuesday the 22nd closes before it.
-    await planner({ type: 'move-occurrence', date: '2030-01-20', held_on: '2030-01-24' }, 'move-20');
+    await change('series-a/2030-01-20', { type: 'move', to: '2030-01-24' });
     const { occurrenceId } = await addBonus('2030-01-22');
     await launched(occurrenceId, '2030-01-22T19:00:00Z');
     await pass('2030-01-23T12:00:00Z');
@@ -291,25 +231,23 @@ describe('a bonus meeting beside a moved meeting date (review)', () => {
     expect(sunday.rows.length).toBeGreaterThan(0);
 
     // A planner edit to the still-open 20th reaches its list, and is what it holds.
-    const result = await planner({ type: 'set-cell', date: '2030-01-20', row: 's', value: { input: 'song:9', once: true } }, 'cell-20');
-    expect(result.rejected).toEqual([]);
-    expect(song('series-a/2030-01-20')).toBe('song:9');
+    await change('series-a/2030-01-20', { type: 'changeItem', itemId: 'song', change: { selection: { value: 'song:9', mode: 'once' } } });
+    expect(await song('series-a/2030-01-20')).toBe('song:9');
     await launched('series-a/2030-01-20', '2030-01-24T19:00:00Z');
     await pass('2030-01-25T12:00:00Z');
     const held = await occurrence('series-a/2030-01-20');
     expect(held.status).toBe('held');
-    expect(held.held.items.find((item) => item.itemId === 's').value).toBe('song:9');
+    expect(held.held.items.find((item) => item.itemId === 'song').value).toBe('song:9');
   });
 
-  it('when the planner moves Sunday onto a bonus\'s day, the "also" bonus list still launches', async () => {
+  it('moving Sunday onto a bonus\'s day is refused (date_taken); the bonus launches on its day', async () => {
     const { occurrenceId } = await addBonus('2030-01-22');
-    await planner({ type: 'move-occurrence', date: '2030-01-20', held_on: '2030-01-22' }, 'move-onto');
+    await expect(change('series-a/2030-01-20', { type: 'move', to: '2030-01-22' })).rejects.toMatchObject({ code: 'date_taken' });
     await pass('2030-01-22T12:00:00Z');
     const meeting = await service.currentMeeting(ids);
-    expect(meeting.current.date).toBe('2030-01-20');
-    expect(meeting.alsoToday.map((entry) => entry.occurrenceId)).toEqual([occurrenceId]);
+    expect(meeting.current).toMatchObject({ date: '2030-01-22', occurrenceId });
     const list = await content.getList(AgendaContentId.forOccurrence(OccurrenceId.parse(occurrenceId)).toString(), { viewer });
     expect(list.preview).toBeFalsy();
-    expect((await items.read({ householdId: 'home', occurrenceId, itemId: 'a' })).launchable).toBe(true);
+    expect((await items.read({ householdId: 'home', occurrenceId, itemId: 'item-a' })).launchable).toBe(true);
   });
 });

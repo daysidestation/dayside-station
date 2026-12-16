@@ -1,7 +1,7 @@
 import { it, expect, afterEach } from 'vitest';
 import step from './2026-12-15-strip-presentation-lists-from-game-rules.mjs';
 import { programStepRig } from '../programStepRig.mjs';
-import { contentDigest } from '../../../application/OccurrenceWriter.mjs';
+import { contentDigest } from '../../../application/OccurrenceLists.mjs';
 
 const DEFINITION = 'gaming/games/game-a/rules.yml';
 const BARE = 'gaming/games/game-b/rules.yml';

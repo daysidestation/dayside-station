@@ -1,72 +1,52 @@
 /**
- * The planner's own edits on the series, at the route (Phase 10, PR 1b). The
- * planner sends each edit as the series commands that say what it changed
+ * The planner's own edits on the series, at the route (Phase 10). The planner
+ * sends each edit as the series commands that say what it changed
  * (seriesCommandsFor), with its own words for it (`said`): they land in the
- * series files, reach the TV list at once and are one op of the series
- * journal, which "Changes this week" lists with who made it. A row's settings
- * are the item's default parameters, written back as the row's settings by
- * the item type, so the table and a launch read them. The table carries no
- * revision and no ETag. After a rollback, an op of the series planner can no
- * longer be undone (the program plans again), but a date's own change can.
+ * series files, reach the TV list at once (computed on read) and are one op
+ * of the series journal, which "Changes this week" lists with who made it. A
+ * row's settings are the item's default parameters, written back as the row's
+ * settings by the item type, so the table and a launch read them. The table
+ * carries no revision and no ETag.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import express from 'express';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import yaml from 'js-yaml';
 import request from '../../../../../tests/_lib/memory-http/request.mjs';
-import { createTempDir, deleteDir, ensureDir, readTextFromPath, writeFile } from '#system/utils/FileIO.mjs';
+import { createTempDir, deleteDir } from '#system/utils/FileIO.mjs';
 import { createAdminAgendasRouter } from './adminAgendas.mjs';
-import { YamlProgramStore } from '../adapters/YamlProgramStore.mjs';
-import { AgendaWriteLanes } from '../adapters/AgendaWriteLanes.mjs';
-import { YamlSeriesRepository } from '../adapters/yaml/YamlSeriesRepository.mjs';
-import { YamlOccurrenceRepository } from '../adapters/yaml/YamlOccurrenceRepository.mjs';
-import { YamlJournal } from '../adapters/yaml/YamlJournal.mjs';
-import { ApplyCommands } from '../application/usecases/ApplyCommands.mjs';
-import { Undo } from '../application/usecases/Undo.mjs';
-import { SeriesSerialization } from '../application/SeriesSerialization.mjs';
-import { OccurrenceWriter } from '../application/OccurrenceWriter.mjs';
 import { AgendaProgramService } from '../application/AgendaProgramService.mjs';
-import { SeriesColumns } from '../application/usecases/SeriesColumns.mjs';
-import { SyncSeriesFromProgram, SeriesSyncState } from '../application/usecases/SyncSeriesFromProgram.mjs';
 import { ResolveLaunchSource } from '../application/usecases/ResolveLaunchSource.mjs';
-import { asJournaledDateOwn, dateOwnCommandCheck } from '../application/dateOwnCommands.mjs';
-import { SwitchPlanner } from '../application/usecases/SwitchPlanner.mjs';
-import { SeriesProgramView } from '../application/SeriesProgramView.mjs';
 import { meetingDayCheck } from '../application/meetingDayCheck.mjs';
 import { meetingDayCarry } from '../application/meetingDayCarry.mjs';
 import { changeEntries } from '../application/dateChangeEntries.mjs';
 import { launchEntryOf } from '../application/launchEntries.mjs';
 import { ConsumerRegistryItemTypes } from '../adapters/itemTypes/ConsumerRegistryItemTypes.mjs';
-import { YamlAgendaSettings } from '../adapters/yaml/YamlAgendaSettings.mjs';
-import { YamlAgendaHousekeeping } from '../adapters/housekeeping/YamlAgendaHousekeeping.mjs';
-import { writtenListFile } from '../testing/writtenListIds.mjs';
-import { HeldStateReader } from '../application/heldHistory.mjs';
 import { applyCommand } from '../../portable/programCommands.mjs';
 import { seriesCommandsFor } from '../../portable/seriesCommandsFor.mjs';
 import { validateProgram } from '../domain/programContract.mjs';
 import { meetingDayChange } from '../../portable/meetingDay.mjs';
+import { createSeriesRuntime, createSeriesCommands, fakeDirectory, seriesPlain, writeSeriesFile } from '../testing/seriesRuntime.mjs';
 
 const HOUSEHOLD = 'home';
 const BASE = '/api/v1/admin/content/agendas';
 const ids = { householdId: HOUSEHOLD, seriesId: 'series-a' };
-const legacySeries = {
-  schema: 'agenda-series/v2', household_id: HOUSEHOLD, series_id: 'series-a', revision: 0, title: 'Series A', status: 'active',
-  calendar: { frequency: 'weekly', timezone: 'UTC', meeting_day: 'sunday', rollover: '03:00' },
-};
-const span = { from: '2030-01-01', until: null };
+const span = { from: '2030-01-01' };
 const setup = (settings) => ({ schema: 'agenda-activity-setup/v1', action: 'open', participants: { mode: 'plan' }, consumer: { id: 'item-type-a', version: 1 }, settings });
-const program = {
-  schema: 'agenda-program/v1', household_id: HOUSEHOLD, series_id: 'series-a', revision: 1,
-  people: [{ id: 'p1', person: { kind: 'user', id: 'parent-1' } }, { id: 'c1', person: { kind: 'user', id: 'child-1' } }],
-  sections: [{ uid: 'main', title: 'Main', rows: ['a', 'b', 'g'] }],
-  rows: {
-    a: { title: 'Item A', item: { input: 'app:item-a', action: 'Open' }, rule: { kind: 'repeat' }, span },
-    b: { title: 'Item B', item: { input: 'video:1', action: 'Play' }, rule: { kind: 'repeat' }, span },
-    g: { title: 'Game', item: { input: 'app:game', action: 'Open' }, rule: { kind: 'repeat' }, span, setup: setup({ rounds: 1, modes: { c1: 'text' } }) },
-  },
-  occurrences: {},
-};
+// The series: rows a, b and g are the items item-a, item-b and game (the planner's row ids kept as aliases).
+const seriesDocument = () => seriesPlain({
+  sections: [{ id: 'main', title: 'Main', items: ['item-a', 'item-b', 'game'] }],
+  items: [
+    { id: 'item-a', title: 'Item A', target: 'app:item-a', action: 'Open', availability: { span } },
+    { id: 'item-b', title: 'Item B', target: 'video:1', action: 'Play', availability: { span } },
+    {
+      id: 'game', title: 'Game', target: 'app:game', action: 'Open', itemType: 'item-type-a', availability: { span },
+      defaults: { itemType: 'item-type-a', schemaVersion: 1, item: { rounds: 1 }, perParticipant: { 'user:child-1': { mode: 'text' } } },
+    },
+  ],
+  standing: ['user:parent-1', 'user:child-1'],
+  itemAliases: { a: 'item-a', b: 'item-b', g: 'game' },
+});
 const quiet = { info() {}, warn() {}, error() {}, debug() {} };
 
 // An item type with a parameter schema whose settings document is `{rounds, modes: {<person>: mode}}`.
@@ -104,50 +84,28 @@ let home;
 let app;
 let service;
 let view;
+let lists;
 let logs;
-let seriesRepo;
 const now = new Date('2030-01-03T12:00:00Z');
-const listFile = (date) => path.join(home, 'agendas', 'series', 'series-a', 'plans', writtenListFile(date));
-const readList = (date = '2030-01-06') => yaml.load(readTextFromPath(listFile(date)));
-const listTitles = (date = '2030-01-06') => readList(date).list.sections.flatMap((section) => section.items.map((item) => item.title));
+/** The computed TV list of `date`. */
+const readList = async (date = '2030-01-06') => (await lists.read({ ...ids, date })).document;
+const listTitles = async (date = '2030-01-06') => (await readList(date)).list.sections.flatMap((section) => section.items.map((item) => item.title));
 const post = (url, body) => request(app).post(`${BASE}${url}`).set('X-Dayside-Client', 'planner-test').send(body);
 const table = async () => (await request(app).get(`${BASE}/series-a/table?from=2030-01-06&count=3`)).body;
-const seriesItem = async (id) => (await seriesRepo.get(ids)).toPlain().items.find((item) => item.id === id);
 
 beforeEach(async () => {
   home = await createTempDir(path.join(tmpdir(), 'agenda-planner-ui-'));
-  const pathForHousehold = () => home;
-  ensureDir(path.join(home, 'agendas', 'series', 'series-a', 'plans'));
-  writeFile(path.join(home, 'agendas', 'config.yml'), 'enabled: true\nmaterializer: series\nheld_reads: closed\n');
-  const settings = new YamlAgendaSettings({ pathForHousehold, logger: quiet });
-  const materializer = () => settings.materializer(HOUSEHOLD);
-  const heldReads = () => settings.heldReads(HOUSEHOLD);
-  const planner = () => settings.planner(HOUSEHOLD);
-  writeFile(path.join(home, 'agendas', 'series', 'series-a', 'series.yml'), yaml.dump(legacySeries));
+  writeSeriesFile(home, seriesDocument());
   const clock = () => now;
-  const raw = new YamlProgramStore({ pathForHousehold, lanes: new AgendaWriteLanes() });
-  await raw.writeProgram({ ...ids, document: program });
-  const seriesModel = new YamlSeriesRepository({ pathForHousehold });
-  seriesRepo = seriesModel;
-  const occurrences = new YamlOccurrenceRepository({ pathForHousehold });
-  const parametersOf = (input) => catalog.legacyParameters(input);
-  const settingsOf = (input) => catalog.legacySettings(input);
   logs = [];
   const recording = { ...quiet, error: (event, data) => logs.push({ event, data }), warn: (event, data) => logs.push({ event, data }) };
   refuseBroken = false;
-  view = new SeriesProgramView({ store: raw, series: seriesModel, occurrences, planner, parametersOf, settingsOf, consumerOf: (id) => catalog.consumerOf(id), logger: recording });
+  const runtime = createSeriesRuntime({ dir: home, clock, logger: recording, catalog, directory: fakeDirectory(['user:parent-1', 'user:child-1']) });
+  ({ store: view, lists } = runtime);
   view.check = contract;
-  const store = view.wrap();
-  const serialization = new SeriesSerialization();
-  const journal = new YamlJournal({ pathForHousehold, householdId: HOUSEHOLD, clock, logger: quiet });
-  const syncState = new SeriesSyncState();
-  const sync = new SyncSeriesFromProgram({ store: raw, series: seriesModel, occurrences, parametersOf, serialization, state: syncState, logger: quiet });
-  const seriesColumns = new SeriesColumns({ series: seriesModel, occurrences, materializer, syncState, logger: quiet });
-  const heldState = new HeldStateReader({ store, repository: occurrences, heldReads, logger: quiet });
-  const writer = new OccurrenceWriter({
-    store, directory: { resolve: async () => ({ display: { name: 'Person', avatar: null }, active: true }) },
-    sequenceSource: { sequence: async () => ({ ids: [], title: 'None' }) }, clock, logger: quiet, seriesColumns, heldState,
-  });
+  const seriesModel = runtime.seriesModel;
+  const occurrences = runtime.occurrences;
+  const { apply, undo, journal } = createSeriesCommands({ dir: home, runtime, clock });
   const itemIds = async (input) => {
     const aggregate = await seriesModel.get(input);
     return Object.fromEntries(Object.keys(aggregate.itemAliases ?? {}).map((rowId) => [rowId, aggregate.canonicalItemId(rowId)]));
@@ -157,13 +115,7 @@ beforeEach(async () => {
     const rows = new Map(Object.entries(aggregate.itemAliases ?? {}).map(([rowId, slug]) => [slug, rowId]));
     return changeEntries(await journal.dateChanges(input), (itemId) => rows.get(itemId) ?? null);
   };
-  service = new AgendaProgramService({
-    store, writer, clock, logger: quiet, materializer, heldState, planner, itemIds, dateChanges,
-    syncSeries: (input) => (materializer() === 'series' && planner() !== 'series' ? sync.execute(input) : null),
-  });
-  await service.writeLists({ ids, now });
-  await sync.execute(ids);
-  const apply = new ApplyCommands({ series: seriesModel, occurrences, journal, clock, serialization, logger: quiet, beforeCommit: (input) => view.checkPending(input) });
+  service = new AgendaProgramService({ store: view, lists, heldState: runtime.heldState, clock, logger: quiet, itemIds, dateChanges });
   app = express();
   app.use(express.json());
   app.use((req, _res, next) => {
@@ -173,25 +125,11 @@ beforeEach(async () => {
   app.use(BASE, createAdminAgendasRouter({
     householdId: HOUSEHOLD, planning: {}, program: service, logger: quiet,
     seriesCommands: {
-      materializer, planner, apply, undo: new Undo({ series: seriesModel, occurrences, journal, serialization, applyCommands: apply }),
+      apply, undo,
       knowsOp: async (opId) => (await journal.find(opId)).length > 0,
-      commandsOf: async (opId) => (await journal.find(opId)).filter((record) => record.state === 'applied').map((record) => asJournaledDateOwn(record.command)),
-      accepts: dateOwnCommandCheck({ series: seriesModel, occurrences, bonusMeetings: () => service.bonusMeetings() }),
-      bonusMeetings: () => service.bonusMeetings(),
-      changed: (scope) => service.rewriteLists(scope),
       checkRecurrence: meetingDayCheck({ series: seriesModel, occurrences, clock }),
       carryMeetingDay: meetingDayCarry({ series: seriesModel, occurrences, clock }),
-      plannerUiReady: () => true,
-      switchPlanner: new SwitchPlanner({
-        series: { activeIds: async () => ['series-a'] },
-        sync: (input) => sync.execute(input),
-        settings: { set: (input) => new YamlAgendaHousekeeping({ pathForHousehold, steps: [], clock, logger: quiet }).setSetting(input) },
-        rewrite: (input) => service.rewriteLists(input),
-        archive: (input) => new YamlAgendaHousekeeping({ pathForHousehold, steps: [], clock, logger: quiet }).archiveSeriesFiles(input),
-        planner, materializer, heldReads,
-        project: (input) => view.project(input),
-        store: raw, clock, logger: recording,
-      }),
+      inverseOf: (opId) => journal.inverseOf(opId),
     },
   }));
 });
@@ -207,11 +145,6 @@ async function edit(opId, command, shown = null) {
 
 describe('the planner\'s edits on the series', () => {
   it('the table under the series carries no revision and no ETag, and names each row\'s item', async () => {
-    const onProgram = await table();
-    expect(onProgram.revision).toBe(1);
-    expect(onProgram.series.etag).toEqual(expect.any(String));
-    expect(onProgram.planner).toBeUndefined();
-    expect((await post('/settings/planner', { planner: 'series' })).status).toBe(200);
     const shown = await table();
     expect(shown.planner).toBe('series');
     expect(shown.itemIds).toEqual({ a: 'item-a', b: 'item-b', g: 'game' });
@@ -219,10 +152,9 @@ describe('the planner\'s edits on the series', () => {
   });
 
   it('a pick lands in the date file, reaches the TV list at once, and is one entry of "Changes this week" with who made it', async () => {
-    await post('/settings/planner', { planner: 'series' });
     const answer = await edit('op-pick', { type: 'set-cell', row: 'b', date: '2030-01-06', value: { input: 'video:7' } });
     expect(answer.status).toBe(200);
-    expect(readList().list.sections[0].items.find((item) => item.title === 'Item B').input).toBe('video:7');
+    expect((await readList()).list.sections[0].items.find((item) => item.title === 'Item B').play.contentId).toBe('video:7');
     expect((await table()).program.rows.b.cells['2030-01-06']).toEqual({ input: 'video:7' });
     const changes = await request(app).get(`${BASE}/series-a/journal?date=2030-01-06`);
     expect(changes.body.entries).toEqual([{
@@ -230,54 +162,30 @@ describe('the planner\'s edits on the series', () => {
     }]);
     const undone = await post('/series-a/commands/op-pick/undo', { op_id: 'op-pick-undo' });
     expect(undone.status).toBe(200);
-    expect(readList().list.sections[0].items.find((item) => item.title === 'Item B').input).toBe('video:1');
+    expect((await readList()).list.sections[0].items.find((item) => item.title === 'Item B').play.contentId).toBe('video:1');
   });
 
   it('a row\'s settings are its item\'s defaults: the table and the TV list say them, and a launch reads them', async () => {
-    await post('/settings/planner', { planner: 'series' });
     const shown = await table();
     shown.defaultsOf = ({ row, refByEntry }) => ({
       itemType: 'item-type-a', schemaVersion: 1, item: { rounds: row.setup.settings.rounds },
       perParticipant: Object.fromEntries(Object.entries(row.setup.settings.modes).map(([id, mode]) => [refByEntry.get(id), { mode }])),
     });
-    const changed = { ...shown.program.rows.g.setup, settings: { rounds: 4, modes: { c1: 'image', p1: 'reader' } } };
+    const changed = { ...shown.program.rows.g.setup, settings: { rounds: 4, modes: { 'user-child-1': 'image', 'user-parent-1': 'reader' } } };
     expect((await edit('op-settings', { type: 'update-row', row: 'g', changes: { setup: changed } }, shown)).status).toBe(200);
-    expect((await table()).program.rows.g.setup.settings).toEqual({ rounds: 4, modes: { c1: 'image', p1: 'reader' } });
-    const plan = readList();
+    expect((await table()).program.rows.g.setup.settings).toEqual({ rounds: 4, modes: { 'user-child-1': 'image', 'user-parent-1': 'reader' } });
+    const plan = await readList();
     const uid = plan.list.sections[0].items.find((item) => item.title === 'Game').uid;
-    expect(plan.activity_settings[uid].settings).toEqual({ rounds: 4, modes: { c1: 'image', p1: 'reader' } });
+    expect(plan.activity_settings[uid].settings).toEqual({ rounds: 4, modes: { 'user-child-1': 'image', 'user-parent-1': 'reader' } });
     const resolver = new ResolveLaunchSource({ items: { read: async () => null }, catalog, directory: { display: async () => null }, resolveTarget: () => null, authorize: async () => true, logger: quiet });
     const parameters = resolver.storedParameters(launchEntryOf(plan, uid), { id: 'item-type-a', schemaVersion: 1, migrate: itemType.migrate });
     expect(parameters).toEqual({ itemType: 'item-type-a', schemaVersion: 1, item: { rounds: 4 }, perParticipant: { 'user:child-1': { mode: 'image' }, 'user:parent-1': { mode: 'reader' } } });
   });
 
-  it('program entries from before the switch are listed as no longer undoable', async () => {
-    const programEdit = await post('/series-a/commands', { commands: [{ op_id: 'p-1', type: 'set-cell', row: 'a', date: '2030-01-06', value: { input: 'app:item-a/2' } }] });
-    expect(programEdit.status).toBe(200);
-    await post('/settings/planner', { planner: 'series' });
-    const changes = await request(app).get(`${BASE}/series-a/journal?date=2030-01-06`);
-    expect(changes.body.entries.map((entry) => [entry.op_id, entry.undoable])).toEqual([['p-1', false]]);
-  });
 
-  it('after a rollback an op of the series planner is refused 409 planner_program; a date\'s own change still undoes', async () => {
-    await post('/settings/planner', { planner: 'series' });
-    expect((await edit('op-title', { type: 'update-row', row: 'a', changes: { title: 'First thing' } })).status).toBe(200);
-    expect((await post('/series-a/commands', { op_id: 'op-hide', commands: [{ aggregate: 'series-a/2030-01-06', type: 'hide', itemId: 'item-b' }] })).status).toBe(200);
-    expect((await post('/settings/planner', { planner: 'program' })).status).toBe(200);
-    const refused = await post('/series-a/commands/op-title/undo', {});
-    expect(refused.status).toBe(409);
-    expect(refused.body).toMatchObject({ code: 'planner_program', message: expect.stringMatching(/can no longer be undone/) });
-    expect(listTitles()).toEqual(['First thing', 'Game']);
-    expect((await post('/series-a/commands/op-hide/undo', {})).status).toBe(200);
-    expect(listTitles()).toEqual(['First thing', 'Item B', 'Game']);
-  });
 });
 
 describe('a row that gains an item type, and a program the planner could not show (review)', () => {
-  beforeEach(async () => {
-    expect((await post('/settings/planner', { planner: 'series' })).status).toBe(200);
-  });
-
   it('a duplicated participant row is a whole setup: the table, the TV list and a retry all answer', async () => {
     const shown = await table();
     const copy = structuredClone(shown.program.rows.g);
@@ -285,7 +193,7 @@ describe('a row that gains an item type, and a program the planner could not sho
     expect(sent.status, JSON.stringify(sent.body)).toBe(200);
     const after = await table();
     expect(after.program.rows['row-dup00001'].setup).toMatchObject({ action: 'open', consumer: { id: 'item-type-a', version: 1 }, participants: { mode: 'plan' } });
-    expect(listTitles()).toEqual(['Item A', 'Item B', 'Game', 'Game']);
+    expect(await listTitles()).toEqual(['Item A', 'Item B', 'Game', 'Game']);
     expect((await post('/series-a/commands', { op_id: 'op-dup', commands: [{ aggregate: 'series', type: 'removeItem', itemId: 'x' }] })).status).toBe(200);
   });
 
@@ -306,7 +214,7 @@ describe('a row that gains an item type, and a program the planner could not sho
     expect((await table()).program.rows.g.setup).toEqual(other);
     // Undone, the row is its old type with its old settings again.
     expect((await post('/series-a/commands/op-type-g/undo', { op_id: 'op-type-g-undo' })).status).toBe(200);
-    expect((await table()).program.rows.g.setup).toEqual(setup({ rounds: 1, modes: { c1: 'text' } }));
+    expect((await table()).program.rows.g.setup).toEqual(setup({ rounds: 1, modes: { 'user-child-1': 'text' } }));
   });
 
   it('Players on with a type the catalog does not know is refused 409: the series never holds what the table cannot show', async () => {
@@ -332,40 +240,32 @@ describe('a row that gains an item type, and a program the planner could not sho
     expect(refused.status, JSON.stringify(refused.body)).toBe(409);
     expect(refused.body.code).toBe('projection_invalid');
     expect((await table()).program.rows.b.title).toBe('Item B');
-    expect(listTitles()).toEqual(['Item A', 'Item B', 'Game']);
+    expect(await listTitles()).toEqual(['Item A', 'Item B', 'Game']);
     // Nothing journaled: the same op id may be sent again once it can be shown.
     refuseBroken = false;
     expect((await edit('op-broken', { type: 'update-row', row: 'b', changes: { title: 'Broken' } })).status).toBe(200);
   });
 
-  it('a series the program cannot show is read with the base row, and the rollback still goes through', async () => {
+  it('a series the program cannot show is read without the refused row, and an op that breaks another row is refused', async () => {
     expect((await edit('op-b', { type: 'update-row', row: 'b', changes: { title: 'Broken' } })).status).toBe(200);
     refuseBroken = true;
     const shown = await request(app).get(`${BASE}/series-a/table?from=2030-01-06&count=3`);
     expect(shown.status).toBe(200);
-    expect(shown.body.program.rows.b.title).toBe('Item B');
-    expect(logs.find((line) => line.event === 'agenda.planner.projection_invalid')?.data).toMatchObject({ repaired: [{ rowId: 'b', as: 'base_row' }] });
+    // No program file to fall back on: the refused row is left out of what the planner is shown.
+    expect(shown.body.program.rows.b).toBeUndefined();
+    expect(shown.body.program.rows.a.title).toBe('Item A');
+    expect(logs.find((line) => line.event === 'agenda.planner.projection_invalid')?.data).toMatchObject({ repaired: [{ rowId: 'b', as: 'left_out' }] });
     // An op that changes something else is not refused for what was already there,
     expect((await edit('op-other', { type: 'update-row', row: 'a', changes: { title: 'Item A2' } })).status).toBe(200);
     // but one that breaks a second row is, though the series was already being repaired.
     const second = await edit('op-second', { type: 'update-row', row: 'g', changes: { title: 'Broken' } });
     expect(second.status, JSON.stringify(second.body)).toBe(409);
     expect(second.body.code).toBe('projection_invalid');
-    const back = await post('/settings/planner', { planner: 'program' });
-    expect(back.status, JSON.stringify(back.body)).toBe(200);
-    // The rebuild names the rows it wrote from the base.
-    expect(logs.find((line) => line.event === 'agenda.planner.program_rebuilt')?.data).toMatchObject({ repaired: [{ rowId: 'b', as: 'base_row' }] });
-    const rebuilt = yaml.load(readTextFromPath(path.join(home, 'agendas', 'series', 'series-a', 'program.yml')));
-    expect(rebuilt.rows.b.title).toBe('Item B');
-    expect(rebuilt.rows.a.title).toBe('Item A2');
   });
 });
 
 describe('on the series, as the planner is used (review)', () => {
-  beforeEach(async () => {
-    expect((await post('/settings/planner', { planner: 'series' })).status).toBe(200);
-  });
-  const itemB = () => readList().list.sections[0].items.find((item) => item.title === 'Item B');
+  const itemB = async () => (await readList()).list.sections[0].items.find((item) => item.title === 'Item B').play;
 
   it('two planner tabs edit at once, each from the table it read: both land, neither is lost', async () => {
     const tabOne = await table();
@@ -384,20 +284,9 @@ describe('on the series, as the planner is used (review)', () => {
       await edit('op-tab2b', { type: 'set-cell', row: 'b', date: '2030-01-06', value: { input: 'video:5' } }, tabTwo),
     ];
     expect(last.status).toBe(200);
-    expect(itemB().input).toBe('video:5');
+    expect((await itemB()).contentId).toBe('video:5');
     // "Changes this week" lists the latest first.
     expect((await request(app).get(`${BASE}/series-a/journal?date=2030-01-06`)).body.entries.map((entry) => entry.op_id)).toEqual(['op-tab2b', 'op-tab1b']);
-  });
-
-  it('an edit racing the job\'s keep pass is in the table and the TV list after both', async () => {
-    const [sent] = await Promise.all([
-      edit('op-race', { type: 'set-cell', row: 'b', date: '2030-01-06', value: { input: 'video:9' } }),
-      service.keepCurrent(ids),
-    ]);
-    expect(sent.status).toBe(200);
-    await service.keepCurrent(ids);
-    expect((await table()).program.rows.b.cells['2030-01-06']).toEqual({ input: 'video:9' });
-    expect(itemB().input).toBe('video:9');
   });
 
   it('a meeting-day change from the planner carries a later pick to the new day', async () => {
@@ -434,9 +323,8 @@ describe('on the series, as the planner is used (review)', () => {
   });
 });
 
-describe('a row unticked on its only date, across a rollback (review)', () => {
-  it('cutover, rollback, cutover again: the row with no dates is still a planner row', async () => {
-    expect((await post('/settings/planner', { planner: 'series' })).status).toBe(200);
+describe('a row unticked on its only date (review)', () => {
+  it('the row with no dates is still a planner row, and can be ticked again', async () => {
     const shown = await table();
     const row = { title: 'One week', item: { input: 'video:2', action: 'Play' }, rule: { kind: 'repeat' }, on: ['2030-01-13'] };
     expect((await edit('op-one', { type: 'add-row', rowId: 'row-onewk001', section: 'main', date: '2030-01-13', once: true, row }, shown)).status).toBe(200);
@@ -445,47 +333,35 @@ describe('a row unticked on its only date, across a rollback (review)', () => {
     expect((await edit('op-untick', { type: 'set-cell-on', row: rowId, date: '2030-01-13', on: false }, added)).status).toBe(200);
     expect((await table()).program.rows[rowId].on).toEqual([]);
     // No dates is no dates: the TV list of the coming meeting does not show it.
-    expect(listTitles()).not.toContain('One week');
-    expect((await post('/settings/planner', { planner: 'program' })).status).toBe(200);
-    expect(listTitles()).not.toContain('One week');
-    expect(yaml.load(readTextFromPath(path.join(home, 'agendas', 'series', 'series-a', 'program.yml'))).rows[rowId].on).toEqual([]);
-    expect((await post('/settings/planner', { planner: 'series' })).status).toBe(200);
+    expect(await listTitles()).not.toContain('One week');
     const again = await table();
     expect(again.planner).toBe('series');
     expect(again.program.rows[rowId]).toMatchObject({ title: 'One week', on: [] });
     expect(again.program.sections[0].rows).toContain(rowId);
-    // Still a series item (not only the base program's row shown as it was): it can be ticked again.
+    // Still a series item: it can be ticked again.
     expect(again.itemIds[rowId] ?? rowId).toBeTruthy();
     const ticked = await edit('op-tick', { type: 'set-cell-on', row: rowId, date: '2030-01-20', on: true }, again);
     expect(ticked.status, JSON.stringify(ticked.body)).toBe(200);
     expect((await table()).program.rows[rowId].on).toEqual(['2030-01-20']);
-    expect(listTitles()).not.toContain('One week');
+    expect(await listTitles()).not.toContain('One week');
   });
 });
 
 describe('an item on every date (no availability), from the raw commands (review)', () => {
-  it('the table shows it on every date, as the TV does, and a rollback and a second cutover keep it so', async () => {
-    expect((await post('/settings/planner', { planner: 'series' })).status).toBe(200);
+  it('the table shows it on every date, as the TV does', async () => {
     const added = await post('/series-a/commands', { op_id: 'op-every', commands: [{
       aggregate: 'series', type: 'addItem', item: { id: 'every-week', title: 'Every week', target: 'video:3', action: 'Play', rule: { kind: 'repeat' } },
       placement: { section: 'main', after: 'game' },
     }] });
     expect(added.status, JSON.stringify(added.body)).toBe(200);
-    expect(listTitles()).toContain('Every week');
+    expect(await listTitles()).toContain('Every week');
     const shown = await table();
     const rowId = Object.keys(shown.program.rows).find((id) => shown.program.rows[id].title === 'Every week');
     expect(shown.program.rows[rowId].on).toBeUndefined();
     // No held history and no date before it: the span starts where the program's rows do (everyFrom).
     const every = { from: '2030-01-01', until: null };
     expect(shown.program.rows[rowId].span).toEqual(every);
-    expect((await post('/settings/planner', { planner: 'program' })).status).toBe(200);
-    expect(listTitles()).toContain('Every week');
-    expect(yaml.load(readTextFromPath(path.join(home, 'agendas', 'series', 'series-a', 'program.yml'))).rows[rowId].span).toEqual(every);
-    expect((await post('/settings/planner', { planner: 'series' })).status).toBe(200);
-    expect(listTitles()).toContain('Every week');
-    expect((await table()).program.rows[rowId].span).toEqual(every);
-    // From the rollback on, the item is that span in the series too (no longer bare), the same on every date read.
-    expect((await seriesItem('every-week')).availability).toEqual({ span: { from: '2030-01-01' } });
+    expect(await listTitles('2030-01-13')).toContain('Every week');
   });
 });
 

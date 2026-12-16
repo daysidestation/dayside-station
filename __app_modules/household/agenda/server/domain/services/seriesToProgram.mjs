@@ -178,11 +178,16 @@ function withSettings({ row, item, base, changed, settingsOf, keyMap, diagnostic
   return row;
 }
 
-/** Each slug's row id in the base: the row it is aliased from, or a row of its own id. */
+/**
+ * Each slug's row id: the base row it is aliased from, or a row of its own id.
+ * Over an empty base (the series is the only source) the first alias is the
+ * row id, so a migrated item keeps the id its lists have always carried.
+ */
 function rowIds(series, base) {
   const ids = new Map();
+  const baseless = !Object.keys(base.rows ?? {}).length;
   for (const [rowId, slug] of Object.entries(series.itemAliases ?? {})) {
-    if (base.rows?.[rowId] && !ids.has(slug)) ids.set(slug, rowId);
+    if ((baseless || base.rows?.[rowId]) && !ids.has(slug)) ids.set(slug, rowId);
   }
   for (const item of series.items ?? []) {
     if (!ids.has(item.id)) ids.set(item.id, item.id);
@@ -294,9 +299,10 @@ export function projectProgram({ legacy, base, series, dates = [], from = null, 
   const wasItems = new Map(was.series.items.map((item) => [item.id, normal(item)]));
   const openDates = dates.filter((date) => counts(dateOfId(date.id)));
   // Where an item on every date starts, as a program row: the first open date, else (no history, no date files)
-  // the earliest date a base row starts on; every date a reader asks of is on or after it.
+  // the earliest date a base row or a series item starts on; every date a reader asks of is on or after it.
   const baseStarts = Object.values(base.rows ?? {}).flatMap((row) => [row.span?.from, ...(row.on ?? [])]).filter(Boolean);
-  const everyFrom = from ?? [...openDates.map((date) => dateOfId(date.id)), ...baseStarts].sort()[0] ?? null;
+  const itemStarts = (series.items ?? []).flatMap((item) => [item.availability?.span?.from, ...(item.availability?.on ?? [])]).filter(Boolean);
+  const everyFrom = from ?? [...openDates.map((date) => dateOfId(date.id)), ...baseStarts, ...itemStarts].sort()[0] ?? null;
 
   const { people, entryIdOf } = projectPeople({ base, series, dates: openDates, kept });
   const keyMap = Object.fromEntries(people.map((entry) => [entry.id, refOfEntry(entry)]).filter(([, ref]) => ref));

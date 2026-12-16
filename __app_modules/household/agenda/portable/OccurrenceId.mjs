@@ -127,7 +127,12 @@ export class OccurrenceId {
     return `${this.#date.replaceAll('-', '')}${this.#sequence ? `-${this.#sequence}` : ''}`;
   }
 
-  /* ---------- legacy spellings (until Phase 10) ---------- */
+  /*
+   * ---------- legacy spellings ----------
+   * Kept after the legacy files went (Phase 10): a computed list still carries
+   * its plan id, and launch scopes, resume keys and launch references already
+   * handed out are spelled with them, so a respelling would orphan them.
+   */
 
   #legacy() {
     return `${LEGACY_PREFIX}${this.#date}${this.#sequence ? `-${this.#sequence}` : ''}`;

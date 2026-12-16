@@ -14,7 +14,7 @@ import { createTriageRuntime } from '../../__app_modules/personal/triage/server/
 import { GoogleGmailClientFactory } from '#adapters/google/GoogleGmailClientFactory.mjs';
 import { InMemoryReleasedStreamSessions } from '#adapters/proxy/InMemoryReleasedStreamSessions.mjs';
 import {createWorkRuntime,resolveWorkHarvestScope} from '../../__app_modules/personal/work/server/runtime.mjs';
-import {createConfiguredMigrationOwnership} from '../../__app_modules/household/agenda/server/composition.mjs';
+import {AgendaResourceAliases} from '../../__app_modules/household/agenda/server/composition.mjs';
 import {installParticipantRuntime} from './5_composition/participants/installedRuntime.mjs';
 import {screenOrUserViewerFor} from './4_api/utils/participantHttp.mjs';
 import {createPianoBoardGameDayRuntime} from '../../__app_modules/learning/piano/server/composition/board-game-day.mjs';
@@ -1107,8 +1107,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // `fitness.unlock.request` broadcasts reach the garage client and inbound
   // `fitness.unlock.result` replies settle the pending request (Task 2.3).
   // Task 2.4's HTTP endpoint imports requestUnlock from this module.
-  const agendaOwnership=createConfiguredMigrationOwnership(configService,{logger:rootLogger.child({module:'agenda'})});
-  const { fingerprintProfileWriter } = await createFitnessIdentityRuntime({ eventBus, YamlUserProfileDatastore, configService, assertIdentityWritable:agendaOwnership.assertSharedWritable });
+  // The agenda migration guard is gone (Phase 10): shared files are written as they always were with no migration configured.
+  const allowWrite=()=>{};
+  const { fingerprintProfileWriter } = await createFitnessIdentityRuntime({ eventBus, YamlUserProfileDatastore, configService, assertIdentityWritable:allowWrite });
 
   // The event bus admin router (restart, broadcast, status) is mounted only at
   // /api/v1/admin/ws, behind the auth pipeline (see 4_api/v1/routers/admin).
@@ -1320,7 +1321,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
 
   const {playLedger,loadOriginHints}=await createMediaPlayLedger({configService,householdId,rootLogger,eventBus});
 
-  const agendaResourceAliases=agendaOwnership.aliases;
+  const agendaResourceAliases=new AgendaResourceAliases();
   // Playback risk memory: start rungs the client quality ladder learned, keyed
   // by the transcode policy version (a bump forgets them). Store and player
   // config are read once here; the play path reads the in-memory snapshot.
@@ -1572,7 +1573,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const notificationConfigService = new NotificationConfigService({
     repository: new YamlNotificationConfigRepository({
       configService,
-      configFiles: new YamlConfigFileStore({ assertWritable:agendaOwnership.assertFileWritable,logger: rootLogger.child({ module: 'config-files' }) }),
+      configFiles: new YamlConfigFileStore({ assertWritable:allowWrite,logger: rootLogger.child({ module: 'config-files' }) }),
     }),
     logger: rootLogger.child({ module: 'notifications', submodule: 'config' }),
   });
@@ -2190,7 +2191,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     logger: rootLogger.child({ module: 'feedback-api' }),
   });
 
-  const { gamingDefinitionStore, gamingManifestStore, partyGamesCatalog, partyGamesProfile, partyGamesPrinter, peopleDirectory } = createPartyGamesCatalogRuntime({ contentPath, rootLogger,assertIdentityWritable:agendaOwnership.assertSharedWritable });
+  const { gamingDefinitionStore, gamingManifestStore, partyGamesCatalog, partyGamesProfile, partyGamesPrinter, peopleDirectory } = createPartyGamesCatalogRuntime({ contentPath, rootLogger,assertIdentityWritable:allowWrite });
 
   const { gamingModule, gamingAssetCatalog } = createPartyGamesSessionRuntime({ gamingDefinitionStore, gamingManifestStore, partyGamesCatalog, partyGamesProfile, sharedAiGateway, partyGamesPrinter, rootLogger, mediaBasePath });
 
@@ -2201,8 +2202,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   const { gamingRouter } = createPartyGamesHttpRuntime({ gamingModule, gamingAssetCatalog, mediaBasePath, contentPath, rootLogger });
 
   v1Routers.gaming = gamingRouter;
-  const participantRuntime=installParticipantRuntime({enabled:configService.getHouseholdAppConfig(householdId,'agenda')?.enabled === true,configService,peopleDirectory,contentRegistry,contentServices,gaming:{gamingApplication:gamingModule.gamingApplication,definitions:gamingDefinitionStore,manifestStore:gamingManifestStore,clueHistory:gamingModule.clueHistory},logger:rootLogger.child({module:'agenda'}),resourceAliases:agendaResourceAliases,ownership:agendaOwnership,dataRoot:configPaths?.dataRoot === 'shadow' ? 'shadow' : 'household'});
-  if(participantRuntime.agenda.migrationRouter) app.use('/api/v1/admin/agenda-migration',participantRuntime.agenda.migrationRouter);
+  const participantRuntime=installParticipantRuntime({enabled:configService.getHouseholdAppConfig(householdId,'agenda')?.enabled === true,configService,peopleDirectory,contentRegistry,contentServices,gaming:{gamingApplication:gamingModule.gamingApplication,definitions:gamingDefinitionStore,manifestStore:gamingManifestStore,clueHistory:gamingModule.clueHistory},logger:rootLogger.child({module:'agenda'}),resourceAliases:agendaResourceAliases,dataRoot:configPaths?.dataRoot === 'shadow' ? 'shadow' : 'household'});
   v1Routers.participantLaunches=participantRuntime.participantRouter;
   const { GetPublicPresentationCatalog } = await import("./3_applications/presentation/GetPublicPresentationCatalog.mjs");
   v1Routers.presentation = createPresentationRouter({
@@ -5121,7 +5121,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   // in these services; the sub-routers are thin HTTP shells.
   const adminApiLogger = rootLogger.child({ module: 'admin-api' });
   // D5: the admin services decide WHICH config file; this store does the I/O.
-  const adminConfigStore = new YamlAdminConfigStore({ dataRoot: configService.getDataDir(), configService, assertWritable:agendaOwnership.assertFileWritable });
+  const adminConfigStore = new YamlAdminConfigStore({ dataRoot: configService.getDataDir(), configService, assertWritable:allowWrite });
   const householdAdminService = new HouseholdAdminService({
     configStore: adminConfigStore,
     logger: adminApiLogger.child?.({ submodule: 'household' }) || adminApiLogger
@@ -5200,7 +5200,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     listStore: new YamlListDatastore({
       dataDir: configService.getDataDir(),
       listConfigCodec: ListConfigCodec,
-      assertWritable:agendaOwnership.assertLegacyWritable,
+      assertWritable:allowWrite,
     }),
     logger: adminApiLogger.child?.({ submodule: 'content' }) || adminApiLogger,
   });

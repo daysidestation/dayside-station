@@ -1,6 +1,7 @@
 /**
- * Meeting-night rig: one written list on a temp household, launched the way the
- * installed server launches it. The repository, launch repository (the launch
+ * Meeting-night rig: one meeting of a series on a temp household (its series
+ * file, and its list computed on read), launched the way the installed server
+ * launches it. The lists, the launch repository (the launch
  * context's runtime store, Phase 9), ref codec, context provider, menu projector,
  * list projector, launch context and item-type registry are the real ones; only the people directory, the target resolver and
  * the item-type consumer are fakes. Later phases change the rig's internals only.
@@ -11,13 +12,12 @@ import yaml from 'js-yaml';
 import {
   createTempDir, deleteDir, ensureDir, readDirectory, readTextFromPath, writeFile,
 } from '#system/utils/FileIO.mjs';
-import { EmbeddedListCodec } from '../../../../../__capabilities/content-catalog/server/list-codec.mjs';
 import { ListMenuProjector } from '../../../../../__capabilities/content-catalog/server/list-menu-projector.mjs';
 import {
   LAUNCH_ACTIONS, ItemTypeRegistry, LaunchContext,
 } from '../../../../../__capabilities/content-catalog/server/participant-launch.mjs';
 import { RuntimeLaunchRepository } from '../../../../../__capabilities/content-catalog/server/adapters/persistence/RuntimeLaunchRepository.mjs';
-import { YamlAgendaRepository } from '../adapters/YamlAgendaRepository.mjs';
+import { EmbeddedListCodec } from '../../../../../__capabilities/content-catalog/server/list-codec.mjs';
 import { AgendaLaunchRefCodec } from '../adapters/AgendaLaunchRefCodec.mjs';
 import { AgendaParticipantContextProvider } from '../application/AgendaParticipantContextProvider.mjs';
 import { AgendaMenuProjector } from '../application/AgendaMenuProjector.mjs';
@@ -25,18 +25,18 @@ import { ResolveLaunchSource } from '../application/usecases/ResolveLaunchSource
 import { WrittenListItems } from '../application/launchEntries.mjs';
 import { ConsumerRegistryItemTypes } from '../adapters/itemTypes/ConsumerRegistryItemTypes.mjs';
 import { PeopleDirectoryParticipants } from '../adapters/launchSource/PeopleDirectoryParticipants.mjs';
-import { WEEKDAYS, currentOccurrence } from '../../portable/occurrences.mjs';
+import { WEEKDAYS } from '../../portable/occurrences.mjs';
 import { AgendaContentAdapter } from '../adapters/AgendaContentAdapter.mjs';
 import { AgendaContentId, OccurrenceId } from '../domain/ids.mjs';
 import { YamlOccurrenceRepository } from '../adapters/yaml/YamlOccurrenceRepository.mjs';
 import { MarkOccurrenceLaunched } from '../application/usecases/MarkOccurrenceLaunched.mjs';
 import { SeriesSerialization } from '../application/SeriesSerialization.mjs';
-import { YamlProgramStore } from '../adapters/YamlProgramStore.mjs';
-import { AgendaWriteLanes } from '../adapters/AgendaWriteLanes.mjs';
 import { YamlSeriesRepository } from '../adapters/yaml/YamlSeriesRepository.mjs';
-import { OccurrenceWriter } from '../application/OccurrenceWriter.mjs';
 import { SeriesColumns } from '../application/usecases/SeriesColumns.mjs';
-import { SyncSeriesFromProgram } from '../application/usecases/SyncSeriesFromProgram.mjs';
+import { SeriesProgramView } from '../application/SeriesProgramView.mjs';
+import { HeldStateReader } from '../application/heldState.mjs';
+import { OccurrenceLists } from '../application/OccurrenceLists.mjs';
+import { AgendaProgramService } from '../application/AgendaProgramService.mjs';
 
 const HOUSEHOLD = 'home';
 const SERIES = 'series-a';
@@ -50,8 +50,8 @@ function displayName(ref) {
   return id.split('-').map((part) => part[0].toUpperCase() + part.slice(1)).join(' ');
 }
 
-/** The id each roster entry carries in the written list. */
-const entryIdOf = (index) => `entry-${index + 1}`;
+/** The id a person's entry carries in a meeting's list: `<kind>-<id>`. */
+const entryIdOfRef = (ref) => ref.replace(':', '-');
 
 function fakeDirectory(participants) {
   const known = new Set(participants);
@@ -93,57 +93,31 @@ function fakeConsumer() {
   return { consumer, state };
 }
 
-/** The same meeting as a program (Phase 8 cutover: the series files are written from it). */
-function programOf({ date, participants, anonymous = [], items, occurrences }) {
-  const rows = {};
-  for (const item of items) {
-    rows[item.uid] = {
-      title: item.title, item: { input: item.input, action: item.action }, rule: { kind: 'repeat' }, span: { from: date, until: null },
-      ...(item.binding === null ? {} : { setup: {
-        schema: 'agenda-activity-setup/v1', action: 'open',
-        participants: item.binding?.participants ?? { mode: 'plan' }, consumer: item.binding?.consumer ?? { ...CONSUMER }, settings: {},
-      } }),
-    };
-  }
+/** The meeting's series file: each item by its uid, on every date from the meeting on, the people always here. */
+function seriesOf({ date, participants, items }) {
+  const entries = new Map(participants.map((ref) => [entryIdOfRef(ref), ref]));
   return {
-    schema: 'agenda-program/v1', household_id: HOUSEHOLD, series_id: SERIES, revision: 1,
-    people: participants.map((ref, index) => ({ id: entryIdOf(index), person: { kind: ref.slice(0, ref.indexOf(':')), id: ref.slice(ref.indexOf(':') + 1) } }))
-      .concat(anonymous.map((slot) => ({ id: slot, name: displayName(`slot:${slot}`) }))),
-    sections: [{ uid: 'section-a', rows: items.map((item) => item.uid) }],
-    rows,
-    occurrences,
-  };
-}
-
-function writtenList({ date, participants, anonymous = [], items }) {
-  const list = { sections: [{ uid: 'section-a', items: items.map(({ binding, ...item }) => item) }] };
-  const settings = {};
-  for (const item of items) {
-    if (item.binding === null) continue;
-    settings[item.uid] = {
-      schema: 'agenda-activity-setup/v1', action: 'open',
-      participants: item.binding?.participants ?? { mode: 'plan' },
-      consumer: item.binding?.consumer ?? { ...CONSUMER }, settings: {},
-    };
-  }
-  return {
-    schema: 'agenda-plan/v2', household_id: HOUSEHOLD, series_id: SERIES, plan_id: OccurrenceId.of(SERIES, date).legacyPlanId(),
-    meeting_on: date, revision: 1, status: 'open', written_from: { program_revision: 1, digest: 'sha256:rig' },
-    title: 'Series A',
-    participants: participants.map((ref, index) => {
-      const [kind, id] = [ref.slice(0, ref.indexOf(':')), ref.slice(ref.indexOf(':') + 1)];
-      return { id: entryIdOf(index), person: { kind, id }, display: { name: displayName(ref), avatar: null } };
-    }).concat(anonymous.map((slot) => ({ id: slot, anonymous: true, display: { name: displayName(`slot:${slot}`), avatar: null } }))),
-    list, activity_settings: settings,
+    schema: 'agenda-series/v3', version: 1, id: SERIES, title: 'Series A', status: 'active',
+    recurrence: { timezone: 'UTC', rolloverTime: '03:00', rules: [{ frequency: 'weekly', day: WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()] }] },
+    sections: [{ id: 'section-a', title: '', items: items.map((item) => item.uid) }],
+    items: items.map((item) => {
+      const only = item.binding?.participants?.mode === 'explicit' ? item.binding.participants.ids.map((id) => entries.get(id)).filter(Boolean) : null;
+      return {
+        id: item.uid, title: item.title, target: item.input, action: item.action, availability: { span: { from: date } },
+        ...(item.binding === null ? {} : { itemType: item.binding?.consumer?.id ?? CONSUMER.id, ...(only ? { audience: { only } } : {}) }),
+      };
+    }),
+    standing: participants,
   };
 }
 
 /**
  * `items`: [{uid, title, input, action, binding?}] where `binding` is
  * `{participants, consumer}` overrides, or null for an item with no setup.
- * `occurrences`: the program's per-date changes (`{<date>: {held_on}}` moves a
- * meeting); `anonymous`: nameless seats' slot ids, after the named people; `now`: the clock (default the meeting date, 18:00 UTC). Which
- * meeting is current comes from the real `currentOccurrence` over both.
+ * `occurrences`: per-date changes (`{<date>: {held_on}}` moves a meeting, written
+ * as the date's file); `now`: the clock (default the meeting date, 18:00 UTC).
+ * Which meeting is current comes from the real program service. A binding's
+ * explicit participants name entry ids (`entryIdOf(index)`).
  */
 export async function createMeetingNightRig({
   date = DEFAULT_DATE,
@@ -152,55 +126,28 @@ export async function createMeetingNightRig({
   logger = { info() {}, warn() {}, error() {}, debug() {} },
   occurrences = {},
   now = `${date}T18:00:00Z`,
-  anonymous = [],
   known = participants,
   plainTarget = false,
-  fromSeries = false,
 } = {}) {
   const occurrence = OccurrenceId.of(SERIES, date);
   const dir = await createTempDir(path.join(tmpdir(), 'agenda-meeting-night-'));
-  const folder = path.join(dir, 'agendas', 'series', SERIES);
-  ensureDir(path.join(folder, 'plans'));
-  const series = {
-    schema: 'agenda-series/v2', household_id: HOUSEHOLD, series_id: SERIES, revision: 0, title: 'Series A',
-    status: 'active', calendar: { frequency: 'weekly', timezone: 'UTC', meeting_day: WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()], rollover: '03:00' },
-  };
-  writeFile(path.join(folder, 'series.yml'), yaml.dump(series));
-  const clock = () => new Date(now);
-  // `fromSeries`: the household is cut over (Phase 8): the program is synced into the series
-  // files and the written list is written from them, as the job does.
-  let writeFromSeries = null;
-  if (fromSeries) {
-    writeFile(path.join(dir, 'agendas', 'config.yml'), 'enabled: true\nmaterializer: series\n');
-    const store = new YamlProgramStore({ pathForHousehold: () => dir, lanes: new AgendaWriteLanes() });
-    await store.writeProgram({ householdId: HOUSEHOLD, seriesId: SERIES, document: programOf({ date, participants, anonymous, items, occurrences }) });
-    const seriesModel = new YamlSeriesRepository({ pathForHousehold: () => dir });
-    const dates = new YamlOccurrenceRepository({ pathForHousehold: () => dir });
-    const sync = new SyncSeriesFromProgram({ store, series: seriesModel, occurrences: dates, logger });
-    const seriesColumns = new SeriesColumns({ series: seriesModel, occurrences: dates, materializer: () => 'series', logger });
-    const writer = new OccurrenceWriter({
-      store, directory: fakeDirectory(known), sequenceSource: { sequence: async () => ({ ids: [], title: 'None' }) }, clock, logger, seriesColumns,
-    });
-    await sync.execute({ householdId: HOUSEHOLD, seriesId: SERIES });
-    writeFromSeries = async (...commands) => {
-      if (commands.length) {
-        const found = await dates.get({ householdId: HOUSEHOLD, occurrenceId: occurrence });
-        for (const command of commands) found.apply(command);
-        await dates.save({ householdId: HOUSEHOLD, occurrence: found, expectedVersion: found.version });
-      }
-      await writer.writeOpen({ householdId: HOUSEHOLD, seriesId: SERIES, now: clock() });
-    };
-    await writeFromSeries();
-  } else {
-    writeFile(path.join(folder, 'plans', `${occurrence.legacyPlanId()}.yml`), yaml.dump(writtenList({ date, participants, anonymous, items })));
+  const agendas = path.join(dir, 'agendas');
+  ensureDir(agendas);
+  writeFile(path.join(agendas, `${SERIES}.yml`), yaml.dump(seriesOf({ date, participants, items })));
+  for (const [day, change] of Object.entries(occurrences)) {
+    const id = OccurrenceId.of(SERIES, day);
+    ensureDir(path.join(agendas, SERIES));
+    writeFile(path.join(agendas, SERIES, `${id.fileStem()}.yml`), yaml.dump({
+      schema: 'agenda-occurrence/v1', version: 1, id: id.toString(), origin: 'recurring', status: 'planned', ...(change?.held_on ? { movedTo: change.held_on } : {}),
+    }));
   }
-  const currentMeeting = async () => ({ series, current: currentOccurrence({ now: clock(), calendar: series.calendar, occurrences }), skipped: null });
-
+  const clock = () => new Date(now);
   const pathForHousehold = () => dir;
-  const repository = new YamlAgendaRepository({ pathForHousehold, listCodec: EmbeddedListCodec });
   // The occurrence's own date file: a ready launch marks it, as composition wires it.
   const occurrenceRepository = new YamlOccurrenceRepository({ pathForHousehold });
-  const markLaunched = new MarkOccurrenceLaunched({ occurrences: occurrenceRepository, clock, logger, serialization: new SeriesSerialization() });
+  // One serialization per series, shared by the launch marking and the planner's edits, as composition wires it.
+  const serialization = new SeriesSerialization();
+  const markLaunched = new MarkOccurrenceLaunched({ occurrences: occurrenceRepository, clock, logger, serialization });
   const marking = [];
   // ItemLaunched (a plain row or a ready launch) marks the date, as composition wires it.
   const onLaunched = (input) => {
@@ -228,6 +175,19 @@ export async function createMeetingNightRig({
   registry.register({ consumer });
   const catalog = new ConsumerRegistryItemTypes({ registry });
   const authorize = async () => true;
+  // The lists, computed on read from the series files, as composition wires them.
+  const seriesModel = new YamlSeriesRepository({ pathForHousehold });
+  const store = new SeriesProgramView({
+    series: seriesModel, occurrences: occurrenceRepository, logger,
+    parametersOf: (input) => catalog.legacyParameters(input), settingsOf: (input) => catalog.legacySettings(input), consumerOf: (itemType) => catalog.consumerOf(itemType),
+  });
+  const heldState = new HeldStateReader({ repository: occurrenceRepository, logger });
+  const repository = new OccurrenceLists({
+    store, directory, sequenceSource: { sequence: async () => ({ ids: [], title: 'None' }) }, occurrences: occurrenceRepository,
+    seriesColumns: new SeriesColumns({ series: seriesModel, occurrences: occurrenceRepository, logger }), heldState, listCodec: EmbeddedListCodec, clock, logger,
+  });
+  const programService = new AgendaProgramService({ store, lists: repository, heldState, clock, logger });
+  const currentMeeting = (ids) => programService.currentMeeting(ids);
   const launchSource = new ResolveLaunchSource({
     items: new WrittenListItems({ repository, programs: { currentMeeting }, occurrences: occurrenceRepository }),
     catalog, directory: new PeopleDirectoryParticipants({ directory }), resolveTarget, authorize, logger,
@@ -245,24 +205,25 @@ export async function createMeetingNightRig({
   // The screen's source: the real content adapter over the real repository; the
   // program service is reduced to which meeting is current.
   const content = new AgendaContentAdapter({
-    repository, projector, resolveHousehold: async () => HOUSEHOLD, clock, logger,
-    programs: {
-      store: { readSeries: async () => ({ document: series }), readHistory: async () => ({ held: {}, aliases: {} }) },
-      // No keepCurrent: a screen read never writes (Phase 3).
-      service: { currentMeeting },
-    },
+    lists: repository, projector, resolveHousehold: async () => HOUSEHOLD, clock, logger,
+    programs: { store, service: programService },
   });
 
   return {
     dir, repository, launches, provider, projector, service, codec, launchSource, consumerState: state, occurrenceRepository, content,
-    /** `fromSeries` only: apply date commands to the date file, then rewrite the list from the series files. */
-    seriesChange: (...commands) => writeFromSeries(...commands),
+    /** Apply date commands to the meeting's date file; the list shows them on its next read. */
+    async seriesChange(...commands) {
+      const found = await occurrenceRepository.get({ householdId: HOUSEHOLD, occurrenceId: occurrence });
+      for (const command of commands) found.apply(command);
+      await occurrenceRepository.save({ householdId: HOUSEHOLD, occurrence: found, expectedVersion: found.version });
+    },
     /** Every occurrence a launch has marked so far, settled (ItemLaunched is not awaited by the launch). */
     launchesMarked: async () => { await new Promise((resolve) => setTimeout(resolve, 0)); return Promise.all(marking); },
     seriesId: SERIES,
     occurrence,
     occurrenceContentId: AgendaContentId.forOccurrence(occurrence).toString(),
-    entryIdOf,
+    /** The entry id the `index`th participant carries in the list. */
+    entryIdOf: (index) => entryIdOfRef(participants[index]),
     async menu({ participantLaunchVersion = 1 } = {}) {
       const found = await repository.readPlanInSeries({ householdId: HOUSEHOLD, seriesId: SERIES, planId: occurrence.legacyPlanId() });
       return projector.project({ plan: found.document, viewer, participantLaunchVersion, label: 'Meeting' });
@@ -275,18 +236,21 @@ export async function createMeetingNightRig({
     list(address, { participantLaunchVersion = 1 } = {}) {
       return content.getList(address, { viewer, participantLaunchVersion });
     },
+    /** Holds the series' serialization (as a planner edit does) while `fn` runs. */
+    holdSeriesLane(fn) {
+      return serialization.run({ householdId: HOUSEHOLD, seriesId: SERIES }, fn);
+    },
     /**
-     * Rewrites the written list as the program job does: the whole file replaced,
-     * its revision bumped and its digest changed. `mutate(plan)` edits it first.
+     * Changes the series file (`mutate(plain)` edits it), as a planner edit
+     * between a menu and a tap does: the list is computed again on its next read.
      */
-    rewriteList(mutate = () => {}) {
-      const file = path.join(folder, 'plans', `${occurrence.legacyPlanId()}.yml`);
-      const plan = yaml.load(readTextFromPath(file));
-      mutate(plan);
-      plan.revision += 1;
-      plan.written_from = { ...plan.written_from, digest: `sha256:rig-${plan.revision}` };
-      writeFile(file, yaml.dump(plan));
-      return plan;
+    changeSeries(mutate) {
+      const file = path.join(agendas, `${SERIES}.yml`);
+      const plain = yaml.load(readTextFromPath(file));
+      mutate(plain);
+      plain.version += 1;
+      writeFile(file, yaml.dump(plain));
+      return plain;
     },
     /** The launch scopes written, as the legacy ledger named them: `runtime/<scope id>`. */
     ledgerScopes() {

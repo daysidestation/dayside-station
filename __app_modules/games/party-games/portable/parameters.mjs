@@ -3,6 +3,8 @@
  * migration from its version-0 settings document. Pure; shared by the server's
  * item-type descriptor and the planner's parameter editor.
  */
+import { PARTICIPANT_SETTINGS_SCHEMA } from './participantSettings.mjs';
+
 const ITEM_TYPE_ID = 'party-games';
 export const CLUE_MODES = Object.freeze(['text', 'reader', 'image']);
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -52,10 +54,12 @@ export function parametersOf(settings) {
  * anything else it holds). Per-person values stay keyed as the parameters key
  * them; the caller re-keys them for the planner (remapParticipantKeys). An item
  * value the parameters leave out is left out of the document, so the launch
- * plays the schema's default as it did before.
+ * plays the schema's default as it did before. The document always names its
+ * schema, as every settings document Party Games writes does.
  */
 export function settingsOf({parameters, settings} = {}) {
  const base = isRecord(settings) ? structuredClone(settings) : {};
+ base.schema = PARTICIPANT_SETTINGS_SCHEMA;
  const item = isRecord(parameters?.item) ? parameters.item : {};
  if (Object.hasOwn(item, 'autostart')) base.autostart = item.autostart;
  else delete base.autostart;
