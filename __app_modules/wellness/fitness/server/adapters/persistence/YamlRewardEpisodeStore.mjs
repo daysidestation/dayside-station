@@ -24,8 +24,12 @@ export class YamlRewardEpisodeStore extends IRewardEpisodeStore {
     return path.join(this.#config.getHouseholdPath('fitness/reward-episodes', householdId), 'progress.yml');
   }
   #readFile(file) {
-    try { return readYamlFromPath(file); }
+    let data;
+    try { data = readYamlFromPath(file); }
     catch (error) { if (error.code === 'ENOENT') return null; throw error; }
+    // The file exists: an empty/whitespace document is corrupt, never "missing".
+    if (!isPlainObject(data)) throw new Error(CORRUPT);
+    return data;
   }
   #readDay(householdId, schoolDay) {
     const data = this.#readFile(this.#dayPath({ householdId, schoolDay }));
@@ -39,7 +43,8 @@ export class YamlRewardEpisodeStore extends IRewardEpisodeStore {
   }
   async saveDay({ householdId, schoolDay, value }) {
     const file = this.#dayPath({ householdId, schoolDay });
-    saveYamlToPathAtomic(file, { schema: DAY_SCHEMA, schoolDay, claims: value?.claims ?? {} }, { durable: true });
+    if (!isPlainObject(value?.claims)) throw new TypeError('Invalid reward episode claims');
+    saveYamlToPathAtomic(file, { schema: DAY_SCHEMA, schoolDay, claims: value.claims }, { durable: true });
   }
   async recentDays({ householdId, limit = 2 }) {
     let names;
@@ -55,6 +60,7 @@ export class YamlRewardEpisodeStore extends IRewardEpisodeStore {
     return { children: data.children };
   }
   async saveProgress({ householdId, value }) {
-    saveYamlToPathAtomic(this.#progressPath(householdId), { schema: PROGRESS_SCHEMA, children: value?.children ?? {} }, { durable: true });
+    if (!isPlainObject(value?.children)) throw new TypeError('Invalid reward episode progress');
+    saveYamlToPathAtomic(this.#progressPath(householdId), { schema: PROGRESS_SCHEMA, children: value.children }, { durable: true });
   }
 }

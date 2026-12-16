@@ -70,4 +70,43 @@ describe('YamlRewardEpisodeStore', () => {
       expect(await store.loadProgress({ householdId: 'h' })).toEqual(value);
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
+
+  it('refuses to save a non-object claims/children (never overwrites with empty)', async () => {
+    const { root, store } = setup();
+    try {
+      const good = { schoolDay: '2026-12-16', claims: { 'child-a': claim('2026-12-16') } };
+      await store.saveDay({ householdId: 'h', schoolDay: '2026-12-16', value: good });
+      for (const bad of [undefined, null, {}, { claims: null }, { claims: [] }, { claims: 'x' }]) {
+        await expect(store.saveDay({ householdId: 'h', schoolDay: '2026-12-16', value: bad })).rejects.toThrow(TypeError);
+      }
+      expect(await store.loadDay({ householdId: 'h', schoolDay: '2026-12-16' })).toEqual(good);
+      for (const bad of [undefined, {}, { children: null }, { children: [] }]) {
+        await expect(store.saveProgress({ householdId: 'h', value: bad })).rejects.toThrow(TypeError);
+      }
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
+  it('treats an existing empty/whitespace file as corrupt, not missing', async () => {
+    const { root, days, store } = setup();
+    try {
+      for (const body of ['', '  \n\n']) {
+        writeFileSync(path.join(days, '2026-12-16.yml'), body);
+        await expect(store.loadDay({ householdId: 'h', schoolDay: '2026-12-16' })).rejects.toThrow(/Corrupt reward episode ledger/);
+        writeFileSync(path.join(root, 'fitness/reward-episodes/progress.yml'), body);
+        await expect(store.loadProgress({ householdId: 'h' })).rejects.toThrow(/Corrupt reward episode ledger/);
+      }
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+
+  it('rejects a day file whose schoolDay mismatches, and non-object claims/children', async () => {
+    const { root, days, store } = setup();
+    try {
+      writeFileSync(path.join(days, '2026-12-16.yml'), 'schema: fitness.reward-episodes/v1\nschoolDay: "2026-12-15"\nclaims: {}\n');
+      await expect(store.loadDay({ householdId: 'h', schoolDay: '2026-12-16' })).rejects.toThrow(/Corrupt reward episode ledger/);
+      writeFileSync(path.join(days, '2026-12-16.yml'), 'schema: fitness.reward-episodes/v1\nschoolDay: "2026-12-16"\nclaims: [a]\n');
+      await expect(store.loadDay({ householdId: 'h', schoolDay: '2026-12-16' })).rejects.toThrow(/Corrupt reward episode ledger/);
+      writeFileSync(path.join(root, 'fitness/reward-episodes/progress.yml'), 'schema: fitness.reward-episode-progress/v1\nchildren: [a]\n');
+      await expect(store.loadProgress({ householdId: 'h' })).rejects.toThrow(/Corrupt reward episode ledger/);
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
 });
