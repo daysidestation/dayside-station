@@ -109,6 +109,26 @@ export function groupRidersByGoal(obligations, rankOf = () => -1) {
 }
 
 /**
+ * The lock screen's sections with each rider listed once, under the first
+ * (highest-zone) rule that still needs him: reaching that zone covers the
+ * lower rules too. A lower section keeps its header and names the riders it
+ * lost in `listedAbove`, so it never reads as empty. Without this, a rider
+ * missing Hot and Active showed up twice (garage, 2026-12-15).
+ */
+export function listEachRiderOnce(obligations = []) {
+  const seen = new Set();
+  return obligations.map((obligation) => {
+    const rows = [];
+    const listedAbove = [];
+    for (const row of obligation.rows || []) {
+      if (seen.has(row.key)) listedAbove.push(row.displayName || row.userId);
+      else { seen.add(row.key); rows.push(row); }
+    }
+    return { ...obligation, rows, listedAbove };
+  });
+}
+
+/**
  * Pure function: resolve governance decisions + display map → display rows.
  * Exported for testability. Used via useGovernanceDisplay hook.
  */

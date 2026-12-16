@@ -13,6 +13,7 @@ import "./GovernanceStateOverlay.scss";
 import { checkOverlayPaint, describeCompositing } from "./overlayPaintCheck.js";
 import { warningScrimStep } from "./warningScrimStep.js";
 import { createFrameTimingProbe } from "./frameTimingProbe.js";
+import { listEachRiderOnce } from "../../hooks/useGovernanceDisplay.js";
 
 const TOTAL_NOTCHES = 56;
 
@@ -648,7 +649,13 @@ const GovernancePanelOverlay = React.memo(function GovernancePanelOverlay({ disp
                 </div>
               </div>
             );
-            }) : isInitPoolEmpty ? (
+            }) : display?.listedAbove?.length ? (
+              <div className="governance-lock__row governance-lock__row--empty" role="row">
+                <div className="governance-lock__metric governance-lock__metric--empty" role="cell">
+                  {display.listedAbove.join(', ')}, listed above
+                </div>
+              </div>
+            ) : isInitPoolEmpty ? (
               <div className="governance-lock__init" role="note" aria-live="polite">
                 <p className="governance-lock__init-title">Waiting for first participant</p>
                 <p className="governance-lock__init-text">
@@ -691,7 +698,7 @@ function GovernancePanels({ display, onUnlock }) {
   if ((display?.obligations?.length || 0) <= 1) return <GovernancePanelOverlay display={display} onUnlock={onUnlock} />;
   return <div className={`governance-overlay governance-overlay--${display.status}`}>
     <div className="governance-overlay__panel governance-overlay__panel--sections">
-      {display.obligations.map((obligation, index) => <GovernancePanelOverlay key={obligation.key} embedded
+      {listEachRiderOnce(display.obligations).map((obligation, index) => <GovernancePanelOverlay key={obligation.key} embedded
         onUnlock={index === 0 ? onUnlock : null}
         display={{ ...display, ...obligation, obligations: [obligation],
           requirements: obligation.requirement ? [obligation.requirement] : [],
@@ -774,7 +781,10 @@ const GovernanceStateOverlay = ({
 
   // New path: dispatch on status
   if (useNewPath) {
-    const warningRows = display.obligations?.length > 1 ? display.obligations.flatMap((obligation) => obligation.rows.map((row) => ({ ...row, key: `${obligation.key}:${row.key}` }))) : display.rows;
+    // One chip per rider, under his highest unmet rule (see listEachRiderOnce).
+    const warningRows = display.obligations?.length > 1
+      ? listEachRiderOnce(display.obligations).flatMap((obligation) => obligation.rows)
+      : display.rows;
 
     // Cooldown: the engine is unlocked but a floor is unmet. Chips only; no
     // scrim, no meter, no panel, no audio over the playing video.
