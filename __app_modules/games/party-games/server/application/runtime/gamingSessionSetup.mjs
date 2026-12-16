@@ -9,7 +9,11 @@ export function authorizeGamingSessionCreation({ viewer, participants = [], seat
   }
 }
 
-export function prepareGamingSessionSetup({ manifest, request, partyGamesCatalog = null }) {
+/**
+ * The setup a new session is created with. What differs per experience comes only
+ * from `capabilities` (the manifest's, as `experienceCapabilities` resolves them).
+ */
+export function prepareGamingSessionSetup({ manifest, request, partyGamesCatalog = null, capabilities = manifest?.capabilities || {} }) {
   const participants = request.participants || [];
   const seats = request.seats || [];
   const setup = structuredClone(request.setup || {});
@@ -19,12 +23,14 @@ export function prepareGamingSessionSetup({ manifest, request, partyGamesCatalog
   if (setupKind === 'individuals-or-teams' && participants.length === 0 && seats.length === 0) throw new GamingKernelError('invalid_session_setup', 'This experience requires participants or team seats');
   const seatIds = seats.map((seat) => seat?.id).filter(Boolean).map(String);
   if (seatIds.length !== seats.length || new Set(seatIds).size !== seats.length) throw new GamingKernelError('invalid_session_setup', 'Session seats require unique IDs');
-  if (Object.hasOwn(setup, 'charades_presentation')) {
-    const presentation = setup.charades_presentation;
+  const presentationCapability = capabilities.per_participant_presentation;
+  if (presentationCapability && Object.hasOwn(setup, presentationCapability.setup_field)) {
+    const presentation = setup[presentationCapability.setup_field];
     const ids = seats.length ? seatIds : participants.map(participant => String(participant.id || participant.user_id || ''));
     const entries = presentation?.by_participant;
-    if (manifest.id !== 'charades' || presentation?.schema !== 'charades-presentation/v1' || !entries || typeof entries !== 'object' || Array.isArray(entries) || ids.some(id => !['text', 'reader', 'image'].includes(entries[id])) || Object.keys(entries).some(id => !ids.includes(id))) {
-      throw new GamingKernelError('invalid_session_setup', 'Invalid Charades presentation override');
+    const modes = presentationCapability.modes || [];
+    if (presentation?.schema !== presentationCapability.schema || !entries || typeof entries !== 'object' || Array.isArray(entries) || ids.some(id => !modes.includes(entries[id])) || Object.keys(entries).some(id => !ids.includes(id))) {
+      throw new GamingKernelError('invalid_session_setup', 'Invalid per-participant presentation override');
     }
   }
   const allowedHostModes = manifest.setup?.host_modes || [];
@@ -39,6 +45,6 @@ export function prepareGamingSessionSetup({ manifest, request, partyGamesCatalog
     setup.candidates = partyGamesCatalog.getConfig().household_members;
   }
   // Persist the flow contract in the creation journal; old journals omit it.
-  if (manifest.id === 'jeopardy') { setup.jeopardy_flow_version = 2; setup.jeopardy_input_version = 1; }
+  for (const [field, version] of Object.entries(capabilities.setup_versions || {})) setup[field] = version;
   return { participants, seats, setup };
 }

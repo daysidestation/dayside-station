@@ -24,6 +24,7 @@ import { GamingObservability } from "../application/effects/GamingObservability.
 import { YamlDrawingCheckpointRepository } from "../adapters/persistence/YamlDrawingCheckpointRepository.mjs";
 import { YamlCharadesClueHistory } from "../adapters/persistence/YamlCharadesClueHistory.mjs";
 import { createGamingIdentitySource } from "../application/GamingIdentityPolicy.mjs";
+import { createExperienceCapabilities } from "../application/runtime/experienceCapabilities.mjs";
 
 export function createGamingApiModule({ definitionStore, manifestStore, snapshotsDir, journalsDir, effectsDir, drawingCheckpointsDir, historyDir, restartsDir, partyGamesCatalog = null, aiGateway = null, aiConfig = {}, printer = null, broadcastEvent = null, logger = null, autoPrint = false, clock = { now: () => new Date() } }) {
   const { snapshots, journal, runtime, ids, coordinator } = createGamingSessionRuntime({
@@ -49,7 +50,9 @@ export function createGamingApiModule({ definitionStore, manifestStore, snapshot
     printPolicy: effectStore ? new OncePerSessionPrintPolicy({ renderer: new HostPacketRenderer(), printer, receipts: effectStore }) : null,
     store: effectStore, observability, broadcast: broadcastEvent, autoPrint, drawingCheckpoints,
   });
-  const gamingApplication = new GamingApplication({ coordinator, definitions: definitionStore, partyGamesCatalog, effects, manifestStore, drawingCheckpoints, clueHistory });
+  // One reader of manifest capabilities, so a name fallback is logged once per manifest per process.
+  const capabilitiesOf = createExperienceCapabilities({ logger });
+  const gamingApplication = new GamingApplication({ coordinator, definitions: definitionStore, partyGamesCatalog, effects, manifestStore, drawingCheckpoints, clueHistory, capabilitiesOf });
   const gamingDiagnostics = new GamingDiagnosticSessions({
     runtime,
     definitions: definitionStore,
@@ -58,6 +61,7 @@ export function createGamingApiModule({ definitionStore, manifestStore, snapshot
     ids,
     authorization: new SessionActorAuthorization(),
     clock,
+    capabilitiesOf,
   });
   const gamingSessionRestarts = new GamingSessionRestarts({ repository: new YamlGamingSessionRestarts({ restartsDir: restartsDir || path.join(journalsDir, 'restarts') }) });
   return { gamingApplication, gamingDiagnostics, gamingSessionRestarts, coordinator, runtime, snapshots, journal, effects, observability, drawingCheckpoints, clueHistory };

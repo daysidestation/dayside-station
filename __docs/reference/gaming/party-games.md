@@ -6,6 +6,21 @@ The environment mounts an experience through `PartyGamesExperience`, which injec
 
 The Party Games catalog also exposes each mounted experience's `theme`, `input_profile`, `lifecycle_capabilities`, and declared inputs. Setup is capability-driven: ordinary games proceed directly from player selection, while only experiences declaring `input_profile.gamepad: host-and-buzzer` enter controller binding. A completed experience returns a normalized `gaming-result/v1` result to the shell. Both ordinary `?session=` links and ephemeral `?diagnostic_session=` links can attach and resume; a completed resume goes directly to the terminal result instead of recreating the game.
 
+### Manifest capabilities
+
+What the party games server does differently for an experience is declared in the mounted experience manifest's `capabilities`, never inferred from its id. `application/runtime/experienceCapabilities.mjs` resolves them; `prepareGamingSessionSetup`, `GamingApplication` and `GamingDiagnosticSessions` read nothing else.
+
+| Capability | Shape | Effect |
+| --- | --- | --- |
+| `history_policy` | `true` or `{legacy_setup_field}` | A session may send `history_policy: disabled` (and the legacy field, journaled beside it while old clients send it). Without the capability a policy is refused. |
+| `clue_history` | `{setup_field}` | A new session is seeded with the definition's played clues in `setup[setup_field]` (removed when history is disabled); a finished casual turn is appended to the clue history. |
+| `per_participant_presentation` | `{setup_field, schema, modes}` | `setup[setup_field]` must carry `schema` and one of `modes` for exactly every seat (or participant). |
+| `setup_versions` | `{<setup field>: <n>}` | Written into every fresh setup, so the creation journal records the flow contract the session started under. |
+
+The manifest store (`YamlGamingExperienceManifestStore`) checks the known capabilities and fails closed on a malformed one; one it does not know is kept as authored. Capabilities are part of the manifest hash.
+
+Until 2026-12-22 a manifest with no `capabilities` key is still read by its id (the table in `experienceCapabilities.mjs`) and logs `party-games.capability.name_fallback {experienceId, version}` once per manifest per process. The agenda housekeeping step `2026-12-15-capabilities-into-game-manifests` writes the same table into the live manifests (appended, archived first), after which the fallback should never log; the fallback is then removed. `server/experienceNames.guard.test.mjs` lists the server files that still name an experience and fails on any new one.
+
 TV and companion presenters share two import aliases: `@gaming` resolves to the Gaming module root and `@gaming-ui` resolves to its primitive layer. Vite and Vitest own the same mapping so production and tests cannot resolve the architecture differently.
 
 Jeopardy and Activity Party use the direct Gaming coordinator. Activity Party supports Draw and Charades, performer-ready gates, rounds, deterministic timers and rotation, host modes, progressive reveals, score adjustments, and verifier confirmation for subjective hostless outcomes. Drawing checkpoints are transient and are deleted when an outcome commits.
@@ -457,7 +472,7 @@ The TV gives a valid candidate immediate, silent confirming feedback. Only accep
 
 ### Jeopardy family flow
 
-New Jeopardy sessions persist `setup.jeopardy_flow_version: 2`; sessions created without that field retain their original replay semantics. A host may explicitly enable the new experience only before play or at the untouched second-round introduction after all first-round clues were used. Upgrading preserves scores and used clues.
+New Jeopardy sessions persist `setup.jeopardy_flow_version: 2` (the manifest's `capabilities.setup_versions`); sessions created without that field retain their original replay semantics. A host may explicitly enable the new experience only before play or at the untouched second-round introduction after all first-round clues were used. Upgrading preserves scores and used clues.
 
 The Ready screen guides each team through assignment and a fresh second press to test. Successful tests are acknowledged by the session authority. Pressing an already-tested buzzer has no extra sound or setup effect. Disconnected, expired and untested buzzers block Start. The TV mirrors accepted role changes without resetting roles on unchanged presence snapshots.
 

@@ -5,6 +5,7 @@ import {
   SESSION_STATUSES,
 } from "../../../../../../__capabilities/gaming/portable/kernel/index.mjs";
 import { authorizeGamingSessionCreation, prepareGamingSessionSetup } from "./gamingSessionSetup.mjs";
+import { createExperienceCapabilities } from "./experienceCapabilities.mjs";
 
 import { completedResult } from "./gamingResult.mjs";
 
@@ -27,9 +28,10 @@ function mergePatch(target, patch) {
  * persisted drawing checkpoints. A backend restart clears every session.
  */
 export class GamingDiagnosticSessions {
-  constructor({ runtime, definitions, manifestStore, partyGamesCatalog = null, ids, authorization, clock = { now: () => new Date() }, ttlMs = 4 * 60 * 60_000, maxSessions = 32 }) {
+  constructor({ runtime, definitions, manifestStore, partyGamesCatalog = null, ids, authorization, clock = { now: () => new Date() }, ttlMs = 4 * 60 * 60_000, maxSessions = 32, capabilitiesOf = null, logger = null }) {
     if (!runtime || !definitions || !manifestStore || !ids || !authorization) throw new Error('GamingDiagnosticSessions dependencies are required');
     Object.assign(this, { runtime, definitions, manifestStore, partyGamesCatalog, ids, authorization, clock, ttlMs, maxSessions });
+    this.capabilitiesOf = capabilitiesOf || createExperienceCapabilities({ logger });
     this.sessions = new Map();
     this.drawings = new Map();
   }
@@ -53,7 +55,7 @@ export class GamingDiagnosticSessions {
     const surface = manifest.surfaces.find((entry) => entry.id === request.surfaceId)
       || (manifest.surfaces.length === 1 ? manifest.surfaces[0] : null);
     if (!surface) throw new GamingKernelError('surface_incompatible', `Experience ${manifest.id} does not support surface ${request.surfaceId}`);
-    const { participants, seats, setup } = prepareGamingSessionSetup({ manifest, request, partyGamesCatalog: this.partyGamesCatalog });
+    const { participants, seats, setup } = prepareGamingSessionSetup({ manifest, request, partyGamesCatalog: this.partyGamesCatalog, capabilities: this.capabilitiesOf(manifest) });
     const sessionId = `diagnostic:${this.ids.session().replace(/^[^:]+:/, '')}`;
     const header = createGameSessionHeader({
       sessionId,

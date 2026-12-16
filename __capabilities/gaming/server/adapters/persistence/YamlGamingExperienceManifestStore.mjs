@@ -10,6 +10,32 @@ const HOST_MODES = new Set(['human', 'computer', 'ai-assisted']);
 const AUTHORITY_MODES = new Set(['remote', 'checkpointed-local', 'ephemeral']);
 
 const record = (value) => value && typeof value === 'object' && !Array.isArray(value);
+// A session setup field a capability names (the ruleset's own vocabulary).
+const SETUP_FIELD = /^[a-z][a-z0-9_]{0,63}$/;
+const MODE = /^[a-z][a-z0-9-]{0,31}$/;
+const SCHEMA = /^[a-z][a-z0-9-]{0,63}\/v[1-9][0-9]*$/;
+
+/**
+ * What a session of this experience may carry, declared rather than inferred from
+ * its id (see the party games `experienceCapabilities`). The known capabilities are
+ * checked; one this build does not know is kept as authored, so a manifest written
+ * for a newer build still loads.
+ */
+function validCapabilities(capabilities) {
+  if (!record(capabilities)) return false;
+  const { history_policy: history, clue_history: clues, per_participant_presentation: presentation, setup_versions: versions } = capabilities;
+  if (history !== undefined && history !== true && !(record(history) && SETUP_FIELD.test(String(history.legacy_setup_field ?? '')))) return false;
+  if (clues !== undefined && !(record(clues) && SETUP_FIELD.test(String(clues.setup_field ?? '')))) return false;
+  if (presentation !== undefined && !(record(presentation)
+    && SETUP_FIELD.test(String(presentation.setup_field ?? ''))
+    && SCHEMA.test(String(presentation.schema ?? ''))
+    && Array.isArray(presentation.modes) && presentation.modes.length > 0
+    && presentation.modes.every((mode) => typeof mode === 'string' && MODE.test(mode))
+    && new Set(presentation.modes).size === presentation.modes.length)) return false;
+  if (versions !== undefined && !(record(versions)
+    && Object.entries(versions).every(([field, version]) => SETUP_FIELD.test(field) && Number.isInteger(version) && version >= 1))) return false;
+  return true;
+}
 
 function validate(manifest, source) {
   if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) throw new Error(`Gaming experience manifest must be an object: ${source}`);
@@ -30,6 +56,7 @@ function validate(manifest, source) {
     if (manifest.setup.host_modes != null && (!Array.isArray(manifest.setup.host_modes) || manifest.setup.host_modes.some((mode) => !HOST_MODES.has(mode)))) throw new Error(`Gaming host modes are invalid: ${source}`);
     if (manifest.setup.verifier != null && manifest.setup.verifier !== 'opponent') throw new Error(`Gaming verifier policy is invalid: ${source}`);
   }
+  if (manifest.capabilities !== undefined && !validCapabilities(manifest.capabilities)) throw new Error(`Gaming capabilities are invalid: ${source}`);
   const authored = structuredClone(manifest);
   const hash = crypto.createHash('sha256').update(canonicalStringify(authored)).digest('hex');
   return Object.freeze({ ...authored, hash });
