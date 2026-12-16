@@ -37,8 +37,12 @@ import { deliverAdoption } from './adoptionDelivery.mjs';
  * @param {object} [deps.logger]
  * @returns {(args: {learnerId: string, location?: string}) => Promise<object>}
  */
-export function makePrintAgendaHandler({ resolvePersonalCard, realtime, presenceHook = null, clock = () => new Date(), logger = console } = {}) {
+export function makePrintAgendaHandler({
+  resolvePersonalCard, realtime, presenceHook = null, clock = () => new Date(), logger = console,
+  launchDelivery = null, launchAckTimeoutMs = 3000,
+} = {}) {
   return async ({ learnerId, location } = {}) => {
+    const tappedAt = clock().getTime();
     const result = await resolvePersonalCard.execute({ learnerId });
 
     try {
@@ -106,6 +110,25 @@ export function makePrintAgendaHandler({ resolvePersonalCard, realtime, presence
     // answer: a printed agenda and a cooldown suppression both WANT the lockout,
     // and an unknown learner is no more known on the next tap.
     if (result?.status === 'print_failed' || result?.status === 'launch_failed') return { ...result, retryable: true };
+
+    // A program "opened" only means it was BROADCAST. A screen whose socket was
+    // dead never saw it (2026-12-16: the Portal reconnected 6 s after the tap
+    // and showed the keypad), and the child's retap 11 s later was swallowed by
+    // the debounce this success had set. So wait briefly for the screen's ACK;
+    // none means the launch is undelivered — release the debounce so a retap
+    // goes through. (The screen still gets it on reconnect if it comes back
+    // within the replay window.) `null` = this launch did not go to a screen
+    // that ACKs; leave it alone.
+    if (result?.status === 'program_opened' && launchDelivery?.awaitAcknowledgement) {
+      let delivered = null;
+      try {
+        delivered = await launchDelivery.awaitAcknowledgement({ learnerId, since: tappedAt, timeoutMs: launchAckTimeoutMs });
+      } catch { delivered = null; }
+      if (delivered === false) {
+        try { logger?.warn?.('school.card.launch-unacknowledged', { location, learnerId, programId: result.programId ?? null, waitedMs: launchAckTimeoutMs }); } catch { /* ignore */ }
+        return { ...result, delivered: false, retryable: true };
+      }
+    }
 
     return result ?? { status: 'unknown' };
   };

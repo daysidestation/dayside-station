@@ -59,8 +59,8 @@ export class EventBusDoNowRealtimeAdapter extends IDoNowRealtimeGateway {
     });
   }
 
-  launchSchool({ learnerId, target }) {
-    this.#eventBus.broadcast('school', { type: 'school.launch', learnerId, target });
+  launchSchool({ learnerId, target, launchId = null }) {
+    this.#eventBus.broadcast('school', { type: 'school.launch', learnerId, target, ...(launchId ? { launchId } : {}) });
   }
 }
 
