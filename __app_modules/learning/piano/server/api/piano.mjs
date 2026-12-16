@@ -114,11 +114,19 @@ function attemptPolicyErrors(userId, body) {
  *   POST   /users/:userId/game-budget/session/:sessionId/close  → seal a session ({ok:true})
  *   POST   /users/:userId/game-budget/credits                   → idempotently mint earned time for a passed assessment
  */
-export function createPianoRouter({ pianoContainer, schoolLearnerDirectory = null, pianoAttemptStore = null, pianoLearnCoachService = null, pianoPolishReward = null, pianoChallengePolicy = null, pianoChallengeProfileService = null, schoolPianoChallengeCompletionService = null, pianoLearningService = null, pianoGameBudgetService = null, pianoBoardGameDayService = null, exerciseBank = null, eventBus = null, pianoSpeakerRepair = null, idFactory, producerRecords, lessonSittingLog = null, judgeNoteBurst = null, sheetMusicScoreSha = null, logger = console }) {
+export function createPianoRouter({ pianoContainer, displayConfig = null, schoolLearnerDirectory = null, pianoAttemptStore = null, pianoLearnCoachService = null, pianoPolishReward = null, pianoChallengePolicy = null, pianoChallengeProfileService = null, schoolPianoChallengeCompletionService = null, pianoLearningService = null, pianoGameBudgetService = null, pianoBoardGameDayService = null, exerciseBank = null, eventBus = null, pianoSpeakerRepair = null, idFactory, producerRecords, lessonSittingLog = null, judgeNoteBurst = null, sheetMusicScoreSha = null, logger = console }) {
   if (!pianoContainer) throw new Error('createPianoRouter: pianoContainer required');
   if (typeof idFactory !== 'function') throw new Error('createPianoRouter: idFactory required');
   if (!producerRecords) throw new Error('createPianoRouter: producerRecords required');
   const router = express.Router();
+  router.get('/display-config', (req, res) => {
+    if (!req.screen && !req.user && !req.roles?.some(role => ['kiosk', 'sysadmin'].includes(role))) {
+      return res.status(401).json({ error: 'Kiosk or signed-in user required' });
+    }
+    if (!displayConfig) return res.sendStatus(503);
+    res.set('Cache-Control', 'private, no-store');
+    return res.json(displayConfig(req.householdId));
+  });
   const ds = pianoContainer.studioDatastore;
   const cs = pianoContainer.composerSongStore;
 
