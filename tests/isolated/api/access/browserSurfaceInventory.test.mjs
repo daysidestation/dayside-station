@@ -13,6 +13,7 @@ it('reports both Finance paths, nested Admin entries and screen apps from the sh
   const manifest = JSON.parse(emitFile.mock.calls[0][0].source);
   const catalog = { surfaces: () => [{ channel: 'spa', operation: '/budget', surfaceId: 'finance-household' }] };
   const report = inspectBuiltBrowserSurfaces(manifest, catalog);
+  expect(report.mounted.map(row => row.operation)).toContain('/admin/content/agendas/:seriesId/weeks/:weekOf');
   expect(report.opaque).toEqual([]);
   expect(report.mounted).toContainEqual({ channel: 'spa', operation: '/budget', surfaceId: 'finance-household' });
   expect(report.mounted).toContainEqual({ channel: 'spa', operation: '/finances', surfaceId: 'unattributed-spa' });

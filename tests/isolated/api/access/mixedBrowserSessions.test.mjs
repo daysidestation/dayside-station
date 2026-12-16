@@ -92,6 +92,7 @@ it('keeps scoped login, verified step-up and legacy cookie login isolated on a s
   const { claim } = await scopedAuth.accountFactors.issueClaim({ accountId: 'adult', householdId: 'home' });
   async function enrollAndStepUp(claim, weak) {
     const setup = await post('factors/enroll/options', { method: 'totp', claim }).expect(200);
+    expect(cookie(setup)).toMatch(/^__Host-dayside_enroll=/);
     const otp = new TOTP({ secret: Secret.fromBase32(setup.body.options.secret) });
     await post('factors/enroll/finish', {
       ceremonyId: setup.body.ceremonyId, response: otp.generate({ timestamp: now }),

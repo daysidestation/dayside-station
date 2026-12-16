@@ -48,6 +48,7 @@ function fixture(config, start = Date.now()) {
 it.each(['passkey', 'totp'])('issues a scoped %s session once', async method => {
   const { post, rows } = fixture();
   const start = await post('options').send({ method, username: 'sam', password: 'valid', purpose: 'sign-in' }).expect(200);
+  expect(cookie(start)).toMatch(/^__Host-dayside_factor=/);
   const finish = () => post('finish',cookie(start)).send({ ceremonyId: 'xyz', purpose: 'sign-in', response: '123456' });
   const statuses = (await Promise.all([finish(), finish()])).map(r => r.status);
   expect(statuses.filter(s => s === 204)).toHaveLength(1);
@@ -65,6 +66,7 @@ it('refuses incorrect password and foreign origin without session writes', async
 it.each([false,true])('rotates the session without extending its deadline, revoked=%s', async revoked => {
   const { app, post, rows, advance, sessionStore } = fixture();
   const login = await request(app).post('/session').send({ username:'sam',password:'valid' }).expect(204);
+  expect(login.headers['x-dayside-session-id']).toBeTruthy();
   const before = rows()[0];
   await post('options',cookie(login)).send({ method:'passkey', purpose:'step-up' }).expect(200);
   advance();

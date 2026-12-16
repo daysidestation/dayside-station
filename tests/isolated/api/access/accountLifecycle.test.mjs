@@ -57,7 +57,7 @@ function fixture() {
     } },
     clock: () => now, policyFor: () => policies, idFn: () => `session-${++nextId}`, logger: {},
   });
-  const signing = { secret: 'test signing key', issuer: 'daylight-station', algorithm: 'HS256' };
+  const signing = { secret: 'test signing key', issuer: 'dayside-station', algorithm: 'HS256' };
   const makeApp = () => {
     const app = express();
     const sessionStore = makeSessions();

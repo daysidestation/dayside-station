@@ -33,7 +33,7 @@ describe('householdResolver middleware', () => {
     });
     const res = { status: vi.fn().mockReturnThis(), json: vi.fn() };
     const next = vi.fn();
-    resolver({ headers: { host: 'unknown.example', 'x-daylight-household': 'a' } }, res, next);
+    resolver({ headers: { host: 'unknown.example', 'x-dayside-household': 'a' } }, res, next);
     expect(res.status).toHaveBeenCalledWith(404);
     expect(next).not.toHaveBeenCalled();
     expect(fallback).not.toHaveBeenCalled();

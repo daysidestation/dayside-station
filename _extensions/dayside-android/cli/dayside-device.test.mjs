@@ -21,13 +21,9 @@ test('status is a GET on the control port with the token header', () => {
   const r = buildRequest(resolveDevice(fleet, 'portal'), ports, parseArgs(['status']));
   assert.equal(r.url, 'http://192.0.2.10:8780/status');
   assert.equal(r.method, 'GET');
-  assert.equal(r.headers['X-Dayside-Token'], 'x'.repeat(64));
+  assert.deepEqual(r.headers, { 'X-Dayside-Token': 'x'.repeat(64) });
 });
 
-test('the token also goes under the pre-rename header, so a device still on the old app answers', () => {
-  const r = buildRequest(resolveDevice(fleet, 'portal'), ports, parseArgs(['status']));
-  assert.equal(r.headers['X-Daylight-Token'], 'x'.repeat(64));
-});
 
 test('settings set posts the value as the string that was typed; the device coerces it to the declared type', () => {
   const r = buildRequest(resolveDevice(fleet, 'portal'), ports, parseArgs(['settings', 'set', 'debug.execEnabled', 'true']));

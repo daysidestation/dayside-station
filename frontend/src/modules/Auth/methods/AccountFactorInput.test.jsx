@@ -28,7 +28,7 @@ it('uses the password to open a ceremony and submits only the six-digit code for
     }
     if (path.endsWith('/finish')) {
       body.push(JSON.parse(options.body));
-      return new Response(null, { status: 204, headers: { 'X-Daylight-Session-Id': 'replacement' } });
+      return new Response(null, { status: 204, headers: { 'X-Dayside-Session-Id': 'replacement' } });
     }
     return json({ householdId: 'household', sessionId: 'replacement' });
   });
