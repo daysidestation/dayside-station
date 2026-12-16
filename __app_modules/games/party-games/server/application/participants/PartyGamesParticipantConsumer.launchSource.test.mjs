@@ -3,8 +3,9 @@ import { ParticipantConsumerRegistry } from '../../../../../../__capabilities/co
 import { ResolveLaunchSource } from '../../../../../household/agenda/server/public.mjs';
 import { ConsumerRegistryItemTypes } from '../../../../../household/agenda/server/adapters/itemTypes/ConsumerRegistryItemTypes.mjs';
 import { PartyGamesParticipantConsumer } from './PartyGamesParticipantConsumer.mjs';
+import { PARTY_GAMES_PARTICIPANT_KEY } from '../../../portable/participantConsumer.mjs';
 
-const target = { kind: 'app', appId: 'party-games', definitionId: 'game-a', surfaceId: 'party-games', participantConsumer: { id: 'party-games', version: 1 } };
+const target = { kind: 'app', appId: 'party-games', definitionId: 'game-a', surfaceId: 'party-games', participantConsumer: {...PARTY_GAMES_PARTICIPANT_KEY.consumer} };
 const people = ['user:parent-1', 'user:child-1', 'user:child-2'];
 
 /** An agenda item bound before parameters had a schema: settings keyed by the program's own people ids. */
@@ -13,7 +14,7 @@ function entry({ modes = { 'entry-2': 'reader', 'entry-3': 'image' }, standing =
     householdId: 'home', seriesId: 'series-a', itemId: 'row-a', item: { uid: 'row-a' }, action: 'open',
     standing, presence: { away: [], added: [] }, unnamed: [], audience: { all: true },
     legacyParameters: {
-      itemType: { id: 'party-games', version: 1 },
+      itemType: {...PARTY_GAMES_PARTICIPANT_KEY.consumer},
       parameters: { schema: 'party-games-participant-setup/v1', autostart: true, charades: { default_clue_mode: defaultMode, clue_modes: modes } },
       keyMap,
     },

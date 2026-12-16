@@ -12,6 +12,7 @@ vi.mock('@/lib/kioskBridge.js',async importOriginal=>({...await importOriginal()
 import { fetchSession } from "../../../../../__capabilities/gaming/browser/platform/api/sessionClient.js";
 vi.mock("../../../../../__capabilities/gaming/browser/platform/api/sessionClient.js", () => ({ fetchSession: vi.fn() }));
 import {fetchBoot,createSession} from "./sessionClient.js";
+import { PARTY_GAMES_PARTICIPANT_KEY } from '../../portable/participantConsumer.mjs';
 vi.mock("./sessionClient.js",async original=>({...await original(),fetchBoot:vi.fn(),createSession:vi.fn()}));
 vi.mock('@/hooks/useWebSocket.js',()=>({useWebSocketStatus:()=>({connected:socket.connected}),useWebSocketSubscription:(_,fn)=>{socket.handler=fn;}}));
 vi.mock("../../../../../__capabilities/screen-host/browser/input/adapters/GamepadAdapter.js",()=>({acquireGamepadInputHost:()=>({release:()=>{}}),bindNextGamepadPress:()=>{},cancelPendingGamepadBind:()=>{},clearGamepadRoleBindings:()=>{},restoreGamepadRoleBindings:()=>{}}));
@@ -398,7 +399,7 @@ it('attaches the launched session in StrictMode without creating or resolving ho
  const itemLaunch=launchOf([{ref:'user:guest-1',display:{name:'Guest',avatar:null}}]);
  window.history.replaceState({},'','/screens/living-room/menu-a?participants=a');
  window.localStorage.setItem('party-games:charades:family:active-session','stale');
- fetchBoot.mockResolvedValue({config,sets:[{...sets[0],launch:{autostart:true,participants:['a']}}],attachedSession:{header:{session_id:'game:one',artifacts:{rules_definition:{id:'charades:family'}},experience:{id:'charades',version:1},participants:[{id:'guest-1',name:'Guest',avatar:null,identity:{kind:'user',id:'guest-1'}}],launch:{participant_launch:{schema:'participant-session-attachment/v1',source_ref:{schema:'participant-launch-ref/v1',provider:'agenda',ref:'opaque'},launch_id:'launch-one',snapshot_hash:'hash-one',consumer:{id:'party-games',version:1}}},seats:[{id:'guest-1',name:'Guest'}]},definition:{experience:{id:'charades',version:1},competition:false},state:{competition:false}}});
+ fetchBoot.mockResolvedValue({config,sets:[{...sets[0],launch:{autostart:true,participants:['a']}}],attachedSession:{header:{session_id:'game:one',artifacts:{rules_definition:{id:'charades:family'}},experience:{id:'charades',version:1},participants:[{id:'guest-1',name:'Guest',avatar:null,identity:{kind:'user',id:'guest-1'}}],launch:{participant_launch:{schema:'participant-session-attachment/v1',source_ref:{schema:'participant-launch-ref/v1',provider:'agenda',ref:'opaque'},launch_id:'launch-one',snapshot_hash:'hash-one',consumer:{...PARTY_GAMES_PARTICIPANT_KEY.consumer}}},seats:[{id:'guest-1',name:'Guest'}]},definition:{experience:{id:'charades',version:1},competition:false},state:{competition:false}}});
  render(<React.StrictMode><PartyGamesApp itemLaunch={itemLaunch}/></React.StrictMode>);
  fireEvent.click(await screen.findByRole('button',{name:'Complete game:one'}));
  expect(screen.queryByTestId('attached-seats')).toBeNull();
@@ -411,14 +412,14 @@ it('attaches the launched session in StrictMode without creating or resolving ho
 
 it('fails closed on mixed launch and explicit session links',async()=>{
  window.history.replaceState({},'','/screens/living-room/party-games/charades:family?session=other');
- fetchBoot.mockResolvedValue({config,sets,attachedSession:{header:{session_id:'game:one',artifacts:{rules_definition:{id:'charades:family'}},participants:[],launch:{participant_launch:{schema:'participant-session-attachment/v1',source_ref:{schema:'participant-launch-ref/v1',provider:'agenda',ref:'opaque'},launch_id:'launch',snapshot_hash:'hash',consumer:{id:'party-games',version:1}}}},state:{}}});
+ fetchBoot.mockResolvedValue({config,sets,attachedSession:{header:{session_id:'game:one',artifacts:{rules_definition:{id:'charades:family'}},participants:[],launch:{participant_launch:{schema:'participant-session-attachment/v1',source_ref:{schema:'participant-launch-ref/v1',provider:'agenda',ref:'opaque'},launch_id:'launch',snapshot_hash:'hash',consumer:{...PARTY_GAMES_PARTICIPANT_KEY.consumer}}}},state:{}}});
  render(<PartyGamesApp itemLaunch={launchOf([])}/>);
  expect(await screen.findByRole('alert')).toHaveTextContent('identity does not match');
  expect(createSession).not.toHaveBeenCalled();
 });
 it('resumes a source session from its durable URL and keeps the dated return',async()=>{
  window.history.replaceState({},'','/screens/living-room/party-games/charades:family?session=game%3Aone&participants=a');
- fetchBoot.mockResolvedValue({config,sets:[{...sets[0],launch:{autostart:true,participants:['a']}}],attachedSession:{header:{session_id:'game:one',experience:{id:'charades',version:1},artifacts:{rules_definition:{id:'charades:family'}},participants:[{id:'guest-1',name:'Guest',avatar:null,identity:{kind:'user',id:'guest-1'}}],seats:[{id:'guest-1'}],launch:{participant_launch:{schema:'participant-session-attachment/v1',source_ref:{schema:'participant-launch-ref/v1',provider:'agenda',ref:'opaque'},launch_id:'launch',snapshot_hash:'hash',consumer:{id:'party-games',version:1},return_to:{kind:'content',content_id:'agenda:s/plans/old',item_uid:'item'}}}},definition:{experience:{id:'charades',version:1},competition:false},state:{competition:false}}});
+ fetchBoot.mockResolvedValue({config,sets:[{...sets[0],launch:{autostart:true,participants:['a']}}],attachedSession:{header:{session_id:'game:one',experience:{id:'charades',version:1},artifacts:{rules_definition:{id:'charades:family'}},participants:[{id:'guest-1',name:'Guest',avatar:null,identity:{kind:'user',id:'guest-1'}}],seats:[{id:'guest-1'}],launch:{participant_launch:{schema:'participant-session-attachment/v1',source_ref:{schema:'participant-launch-ref/v1',provider:'agenda',ref:'opaque'},launch_id:'launch',snapshot_hash:'hash',consumer:{...PARTY_GAMES_PARTICIPANT_KEY.consumer},return_to:{kind:'content',content_id:'agenda:s/plans/old',item_uid:'item'}}}},definition:{experience:{id:'charades',version:1},competition:false},state:{competition:false}}});
  render(<PartyGamesApp definitionId="charades:family"/>);
  await screen.findByRole('button',{name:'Complete game:one'});
  const query=new URLSearchParams(window.location.search);
@@ -427,32 +428,32 @@ it('resumes a source session from its durable URL and keeps the dated return',as
 });
 it('mounts the registered production experience from a ready result and attaches its session',async()=>{
  const {participantBrowserRegistry,ItemExperienceHost}=await import('../../../../../frontend/src/composition/participants/index.js');
- const result={schema:'participant-launch-result/v1',kind:'ready',launch_id:'l',snapshot_hash:'h',consumer:{id:'party-games',version:1},participant_context:{schema:'participant-context/v1',context_id:'pc_test',scope:{provider:'agenda',id:'plan',revision:1},participants:[{key:'one',participant_id:'guest-1',identity:{kind:'user',id:'guest-1'},display:{name:'Guest',avatar:null}}]},runtime_ref:{provider:'gaming',id:'game:one'},output:{schema:'party-games-launch-result/v1',data:{session_id:'game:one',definition_id:'charades:family'}}};
- fetchBoot.mockResolvedValue({config,sets,attachedSession:{header:{session_id:'game:one',experience:{id:'charades',version:1},artifacts:{rules_definition:{id:'charades:family'}},participants:[{id:'guest-1',name:'Guest',avatar:null,identity:{kind:'user',id:'guest-1'}}],seats:[{id:'guest-1'}],launch:{participant_launch:{schema:'participant-session-attachment/v1',launch_id:'l',snapshot_hash:'h',consumer:{id:'party-games',version:1}}}},definition:{experience:{id:'charades',version:1},competition:false},state:{competition:false}}});
+ const result={schema:'participant-launch-result/v1',kind:'ready',launch_id:'l',snapshot_hash:'h',consumer:{...PARTY_GAMES_PARTICIPANT_KEY.consumer},participant_context:{schema:'participant-context/v1',context_id:'pc_test',scope:{provider:'agenda',id:'plan',revision:1},participants:[{key:'one',participant_id:'guest-1',identity:{kind:'user',id:'guest-1'},display:{name:'Guest',avatar:null}}]},runtime_ref:{provider:'gaming',id:'game:one'},output:{schema:PARTY_GAMES_PARTICIPANT_KEY.outputSchema,data:{session_id:'game:one',definition_id:'charades:family'}}};
+ fetchBoot.mockResolvedValue({config,sets,attachedSession:{header:{session_id:'game:one',experience:{id:'charades',version:1},artifacts:{rules_definition:{id:'charades:family'}},participants:[{id:'guest-1',name:'Guest',avatar:null,identity:{kind:'user',id:'guest-1'}}],seats:[{id:'guest-1'}],launch:{participant_launch:{schema:'participant-session-attachment/v1',launch_id:'l',snapshot_hash:'h',consumer:{...PARTY_GAMES_PARTICIPANT_KEY.consumer}}}},definition:{experience:{id:'charades',version:1},competition:false},state:{competition:false}}});
  render(<ItemExperienceHost mount={participantBrowserRegistry.resolve(result)} result={result} onExit={()=>{}}/>);
  await screen.findByRole('button',{name:'Complete game:one'});expect(createSession).not.toHaveBeenCalled();
 });
 it('rejects a malformed ready result before booting any session',async()=>{
  const {participantBrowserRegistry,ItemExperienceHost}=await import('../../../../../frontend/src/composition/participants/index.js');
- const result={schema:'participant-launch-result/v1',kind:'ready',consumer:{id:'party-games',version:1},output:{schema:'party-games-launch-result/v1',data:{session_id:'game:one'}}};
+ const result={schema:'participant-launch-result/v1',kind:'ready',consumer:{...PARTY_GAMES_PARTICIPANT_KEY.consumer},output:{schema:PARTY_GAMES_PARTICIPANT_KEY.outputSchema,data:{session_id:'game:one'}}};
  render(<ItemExperienceHost mount={participantBrowserRegistry.resolve(result)} result={result} onExit={()=>{}}/>);
  expect(screen.getByRole('alert')).toHaveTextContent('unavailable');expect(fetchBoot).not.toHaveBeenCalled();expect(createSession).not.toHaveBeenCalled();
 });
 it('rejects a launch mixed with a different explicit definition',async()=>{
- fetchBoot.mockResolvedValue({config,sets,attachedSession:{header:{session_id:'game:one',artifacts:{rules_definition:{id:'charades:family'}},participants:[],launch:{participant_launch:{schema:'participant-session-attachment/v1',launch_id:'l',snapshot_hash:'h',consumer:{id:'party-games',version:1}}}},state:{}}});
+ fetchBoot.mockResolvedValue({config,sets,attachedSession:{header:{session_id:'game:one',artifacts:{rules_definition:{id:'charades:family'}},participants:[],launch:{participant_launch:{schema:'participant-session-attachment/v1',launch_id:'l',snapshot_hash:'h',consumer:{...PARTY_GAMES_PARTICIPANT_KEY.consumer}}}},state:{}}});
  render(<PartyGamesApp definitionId="charades:other" itemLaunch={launchOf([])}/>);
  expect(await screen.findByRole('alert')).toHaveTextContent('different game definition');expect(createSession).not.toHaveBeenCalled();
 });
 it('renders a frozen explicit session when its definition is absent from the current catalog',async()=>{
  window.history.replaceState({},'','/screens/living-room/party-games/charades:family?session=game%3Aone');
- fetchBoot.mockResolvedValue({config,sets:[],attachedSession:{header:{session_id:'game:one',experience:{id:'charades',version:1},artifacts:{rules_definition:{id:'charades:family'}},participants:[],seats:[{id:'saved-seat'}],launch:{participant_launch:{schema:'participant-session-attachment/v1',launch_id:'l',snapshot_hash:'h',consumer:{id:'party-games',version:1}}}},definition:{experience:{id:'charades',version:1},competition:false},state:{competition:false}}});
+ fetchBoot.mockResolvedValue({config,sets:[],attachedSession:{header:{session_id:'game:one',experience:{id:'charades',version:1},artifacts:{rules_definition:{id:'charades:family'}},participants:[],seats:[{id:'saved-seat'}],launch:{participant_launch:{schema:'participant-session-attachment/v1',launch_id:'l',snapshot_hash:'h',consumer:{...PARTY_GAMES_PARTICIPANT_KEY.consumer}}}},definition:{experience:{id:'charades',version:1},competition:false},state:{competition:false}}});
  render(<PartyGamesApp definitionId="charades:family"/>);
  await screen.findByRole('button',{name:'Complete game:one'});expect(screen.getByTestId('attached-seats')).toHaveTextContent('saved-seat');expect(createSession).not.toHaveBeenCalled();
 });
 it('exits a standalone saved source session to its stored dated target and UID, ignoring ambient return',async()=>{
  window.history.replaceState({},'','/app/party-games/charades:family?session=game%3Aone&return_to=%2Funrelated');
  const replace=vi.spyOn(window.location,'replace').mockImplementation(()=>{});
- fetchBoot.mockResolvedValue({config,sets:[],attachedSession:{header:{session_id:'game:one',experience:{id:'charades',version:1},artifacts:{rules_definition:{id:'charades:family'}},participants:[],seats:[],launch:{participant_launch:{schema:'participant-session-attachment/v1',launch_id:'l',snapshot_hash:'h',consumer:{id:'party-games',version:1},return_to:{kind:'content',content_id:'agenda:s/plans/p',item_uid:'saved'}}}},definition:{experience:{id:'charades',version:1},competition:false},state:{competition:false}}});
+ fetchBoot.mockResolvedValue({config,sets:[],attachedSession:{header:{session_id:'game:one',experience:{id:'charades',version:1},artifacts:{rules_definition:{id:'charades:family'}},participants:[],seats:[],launch:{participant_launch:{schema:'participant-session-attachment/v1',launch_id:'l',snapshot_hash:'h',consumer:{...PARTY_GAMES_PARTICIPANT_KEY.consumer},return_to:{kind:'content',content_id:'agenda:s/plans/p',item_uid:'saved'}}}},definition:{experience:{id:'charades',version:1},competition:false},state:{competition:false}}});
  render(<PartyGamesApp definitionId="charades:family" clear={vi.fn()}/>);
  await screen.findByRole('button',{name:'Complete game:one'});
  expect(new URLSearchParams(window.location.search).get('return_to')).toBe('/tv?list=agenda%3As%2Fplans%2Fp&focus_uid=saved');
