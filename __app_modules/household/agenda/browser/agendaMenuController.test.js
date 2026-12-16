@@ -113,3 +113,25 @@ it('pins a dated list in either spelling when an activity starts on it (Phase 8 
  controller.activityStart({id:'agenda:s/weeks',items:[]});
  expect(controller.returnMenuId()).toBe('agenda:s/current');
 });
+
+it('asks for each menu at the exact URL it always has: the TV menu request is byte-identical', async () => {
+ // Written out whole, so a change to how the URL is built cannot change what the living-room TV asks for.
+ const expected = {
+  'agenda:series-a': '/api/v1/list/agenda/series-a',
+  'agenda:series-a/current': '/api/v1/list/agenda/series-a/current',
+  'agenda:series-a/weeks': '/api/v1/list/agenda/series-a/weeks',
+  'agenda:series-a/2030-01-06': '/api/v1/list/agenda/series-a/2030-01-06',
+  'agenda:series-a/2030-01-06-2': '/api/v1/list/agenda/series-a/2030-01-06-2',
+  'agenda:series-a/plans/occ-2030-01-06': '/api/v1/list/agenda/series-a/plans/occ-2030-01-06',
+  'agenda:series-a/plans/ap_x1': '/api/v1/list/agenda/series-a/plans/ap_x1',
+  // A list row inside an agenda menu opens another source's list through the same controller.
+  'files:folder': '/api/v1/list/files/folder',
+  'source-a:local:with:colons': '/api/v1/list/source-a/local:with:colons',
+ };
+ for (const [id, url] of Object.entries(expected)) {
+  const fetcher = vi.fn().mockResolvedValue(reply({ id }));
+  await createAgendaMenuController('agenda:series-a', { fetcher }).navigate(id);
+  expect(fetcher.mock.calls.map(([asked]) => asked)).toEqual([url]);
+  expect(fetcher.mock.calls[0][1].headers['X-Dayside-Participant-Launch-Version']).toBe('1');
+ }
+});

@@ -1,10 +1,17 @@
 import {buildHeaders} from '../../../../frontend/src/lib/api.mjs';
 import {getLogger} from '../../../../frontend/src/lib/logging/Logger.js';
 import {AgendaContentId} from '../portable/AgendaContentId.mjs';
+import {listRoute} from '../../../../__capabilities/content-catalog/portable/list-route.mjs';
 
 /** A list of one meeting (or a retired plan), in either spelling: not the series, its current list or its weeks. */
 const isDatedPlan = id => ['occurrence','plan'].includes(AgendaContentId.tryParse(id || '')?.route);
 const defaultFetch = (...args) => fetch(...args);
+/**
+ * Where a menu is asked for: content-catalog's list route of the id. An agenda
+ * id is spelled by AgendaContentId; any other id (a list row inside an agenda
+ * menu opens another source's list here too) is passed as it came.
+ */
+const menuUrl = id => listRoute(AgendaContentId.tryParse(id)?.toString() ?? id);
 
 /** A source-local menu frame; no participant context is propagated to ordinary actions. */
 export function createAgendaMenuController(contentId, {fetcher=defaultFetch}={}) {
@@ -14,7 +21,7 @@ export function createAgendaMenuController(contentId, {fetcher=defaultFetch}={})
     try {
       const headers=buildHeaders(localStorage.getItem('ds_token'),false);
       headers['X-Dayside-Participant-Launch-Version']='1';
-      const response=await fetcher(`/api/v1/list/${id.replace(':','/')}`,{headers});
+      const response=await fetcher(menuUrl(id),{headers});
       const data=await response.json();
       if (!response.ok || !Array.isArray(data.items)) throw new Error(data.message || 'Unable to load menu');
       return data;

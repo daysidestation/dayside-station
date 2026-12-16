@@ -537,6 +537,8 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__capabilities/content-catalog/portable/list-structure.mjs': 'domain',
   '__capabilities/content-catalog/portable/participant-launch.mjs': 'domain',
   '__capabilities/content-catalog/portable/content-actions.mjs': 'domain',
+  // The list route a client asks a content id's list at (the TV agenda menu).
+  '__capabilities/content-catalog/portable/list-route.mjs': 'domain',
   '__capabilities/household-identity/portable/participants.mjs': 'domain',
   '__capabilities/household-identity/portable/distinctGuest.mjs': 'domain',
   '__capabilities/household-identity/portable/peopleRoutes.mjs': 'domain',

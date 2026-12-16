@@ -34,6 +34,18 @@ const PATTERNS = Object.freeze({
   'series-qualified occurrence id': /`[^`\n]*\$\{[^`\n]*\.occ-|`[^`\n]*\.occ-[^`\n]*\$\{|['"]\.occ-/,
 });
 
+/**
+ * Only in the agenda's own code and tests, where any content id may be an
+ * agenda id: a content id picked apart into a route by hand
+ * (`id.replace(':','/')`). Other owners do it for their own sources' ids.
+ * The route comes from content-catalog's `listRoute` and an agenda id from
+ * `AgendaContentId`.
+ */
+const AGENDA_PATTERNS = Object.freeze({
+  'content id picked apart into a route': /\.replace\(\s*(['"]):\1\s*,\s*(['"])\/\2\s*\)/,
+});
+const isAgendaOwned = (file) => file.startsWith('__app_modules/household/agenda/') || /^tests\/(?:.*\/)?agenda\//.test(file);
+
 /** The two value objects and their tests: the only place these spellings live. */
 const EXEMPT = new Set([
   '__app_modules/household/agenda/portable/OccurrenceId.mjs',
@@ -81,9 +93,10 @@ function sourceFiles(folder, relative) {
   return files;
 }
 
-/** The pattern names `text` matches. */
-function matches(text) {
-  return Object.entries(PATTERNS).filter(([, pattern]) => pattern.test(text)).map(([name]) => name);
+/** The pattern names `text` matches; `file`'s agenda-only patterns too when it is the agenda's. */
+function matches(text, file = '') {
+  const patterns = isAgendaOwned(file) ? { ...PATTERNS, ...AGENDA_PATTERNS } : PATTERNS;
+  return Object.entries(patterns).filter(([, pattern]) => pattern.test(text)).map(([name]) => name);
 }
 
 const allowed = [...LEGACY, ...NOT_AGENDA];
@@ -104,6 +117,14 @@ describe('the id patterns', () => {
     expect(matches('`${seriesId}.occ-${date}`')).toEqual(['series-qualified occurrence id']);
     expect(matches(`seriesId + ${q}.occ-${q} + date`)).toEqual(['series-qualified occurrence id']);
     expect(matches('`${seriesId}.${planId}`')).toEqual([]);
+  });
+  it("catch a content id picked apart into a route, in the agenda's code and tests only", () => {
+    const q = "'";
+    const text = `fetcher(\`/api/v1/list/\${id.replace(${q}:${q},${q}/${q})}\`)`;
+    expect(matches(text, '__app_modules/household/agenda/browser/x.js')).toEqual(['content id picked apart into a route']);
+    expect(matches('id.replace(":", "/")', 'tests/live/flow/agenda/x.mjs')).toEqual(['content id picked apart into a route']);
+    expect(matches(text, '__app_modules/media/media/browser/x.js')).toEqual([]);
+    expect(matches(`id.replace(${q}:${q}, ${q}-${q})`, '__app_modules/household/agenda/browser/x.js')).toEqual([]);
   });
   it('pass ids written out whole and unrelated event names', () => {
     expect(matches("'agenda:series-a/plans/occ-2030-01-06'")).toEqual([]);
@@ -131,7 +152,7 @@ describe('no agenda id is built by hand', () => {
     for (const file of files) {
       if (EXEMPT.has(file)) continue;
       const text = readFileSync(path.join(repo, file), 'utf8');
-      for (const name of matches(text)) {
+      for (const name of matches(text, file)) {
         if (!isAllowed(file, name)) found.push(`${file}: ${name}`);
       }
     }
@@ -145,7 +166,8 @@ describe('no agenda id is built by hand', () => {
   it(`every allowlisted entry still exists and still matches (${allowed.length} allowed)`, () => {
     const stale = allowed.filter((entry) => {
       const full = path.join(repo, entry.path);
-      return !existsSync(full) || !PATTERNS[entry.pattern]?.test(readFileSync(full, 'utf8'));
+      const pattern = PATTERNS[entry.pattern] ?? AGENDA_PATTERNS[entry.pattern];
+      return !existsSync(full) || !pattern?.test(readFileSync(full, 'utf8'));
     });
     expect(stale).toEqual([]);
   });

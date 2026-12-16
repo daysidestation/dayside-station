@@ -1,5 +1,6 @@
 import {test,expect} from './agendaTest.mjs';
 import {currentListId} from './fixture.mjs';
+import {listRoute} from '../../../../__capabilities/content-catalog/portable/list-route.mjs';
 
 test.use({actionTimeout:10000});
 test('ordinary content keeps its own actions and queue children in the current and next meeting lists',async({page,request,agendaFixture:fixture})=>{
@@ -16,7 +17,7 @@ test('ordinary content keeps its own actions and queue children in the current a
  const menuPath=`/api/v1/list/agenda/${fixture.id}/current`;
  const menu=async path=>{const response=await request.get(path,{headers:{...fixture.headers,'X-Dayside-Participant-Launch-Version':'1'}});expect(response.ok()).toBe(true);expect(response.headers()['cache-control']).toBe('private, no-store');expect(response.headers().vary).toMatch(/X-Dayside-Participant-Launch-Version/i);expect(response.headers().vary).toMatch(/Authorization/i);expect(response.headers().vary).toMatch(/Cookie/i);return response.json();};
  const current=await menu(menuPath);const display=current.items.find(row=>row.label==='Ordinary display'),queue=current.items.find(row=>row.label==='Ordinary queue');expect(display.display.contentId).toBe(displayId);expect(queue.queue.contentId).toBe(queueId);expect(display.participantLaunches).toBeUndefined();expect(queue.participantLaunches).toBeUndefined();
- const children=await get(`/api/v1/list/${queueId.replace(':','/')}`);const childrenDoc=await children.json();expect(childrenDoc.items.length).toBeGreaterThan(0);
+ const children=await get(listRoute(queueId));const childrenDoc=await children.json();expect(childrenDoc.items.length).toBeGreaterThan(0);
  const noAmbient=value=>{if(!value || typeof value!=='object')return;for(const [key,child] of Object.entries(value)){expect(['participantLaunches','participant_context']).not.toContain(key);noAmbient(child);}};
  for(const child of childrenDoc.items)noAmbient(child);
  // The next meeting's list is written too; opened by id it is a preview.
