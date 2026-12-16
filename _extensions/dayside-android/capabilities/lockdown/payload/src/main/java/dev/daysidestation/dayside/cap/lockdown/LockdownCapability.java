@@ -49,6 +49,7 @@ import java.util.TimerTask;
 import java.util.function.Supplier;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -74,6 +75,10 @@ public final class LockdownCapability implements Capability, LockdownControl {
     private final Exemptions exemptions = new Exemptions();
     private final ExitGesture gesture = new ExitGesture();
     private final HomeState home = new HomeState();
+    /** Keeps Home from Android while the locked kiosk is in front; see {@link HomeKeyFilter}. */
+    final HomeKeyFilter homeKeys = new HomeKeyFilter(this::keepsHomeKey, this::homeKeyPressed);
+    /** The filter is registered with the accessibility hub. Registered only where lockdown is in force. */
+    private final AtomicBoolean homeKeysRegistered = new AtomicBoolean();
     private final ControlCenter controlCenter = new ControlCenter();
     private final AtomicInteger recalls = new AtomicInteger();
     private final RecallPacer pacer = new RecallPacer();
@@ -220,6 +225,7 @@ public final class LockdownCapability implements Capability, LockdownControl {
             if ("lockdown.dismissControlCenter".equals(key)) listenToAccessibility();
             // Applied when it changes, not at the next payload start: turning lockdown off
             // in owner mode used to leave lock task and the disabled status bar in place.
+            if ("lockdown.enabled".equals(key)) syncHomeKeys();
             if (APPLIED_ON_CHANGE.contains(key)) {
                 note(key + " changed; applying locked=" + locked());
                 applyLocked(locked());
@@ -401,6 +407,7 @@ public final class LockdownCapability implements Capability, LockdownControl {
         core.events().subscribe(onFocus);
         a11y.onWindowsChanged(this::onWindowsChanged);
         listenToAccessibility();
+        syncHomeKeys();
         KioskSurface s = surface();
         if (s != null) s.observeTouches(this::onTouchDown);
         refreshFacts();
@@ -440,6 +447,7 @@ public final class LockdownCapability implements Capability, LockdownControl {
         if (core == null) return;
         try { core.events().unsubscribe(onFocus); } catch (Throwable ignored) { }
         try { MainThread.post(() -> core.accessibility().removeEventListener(a11y)); } catch (Throwable ignored) { }
+        try { syncHomeKeys(); } catch (Throwable ignored) { }
         try {
             KioskSurface s = surface();
             if (s != null && context != null) s.observeTouches(null);
@@ -661,6 +669,46 @@ public final class LockdownCapability implements Capability, LockdownControl {
         } catch (Exception e) {
             note("could not read the home app: " + e.getMessage());
         }
+    }
+
+    // ── the Home key ──────────────────────────────────────────────────────────
+
+    /**
+     * Registers the Home key filter while lockdown runs and is in force on this device,
+     * and removes it otherwise. A registered filter makes the accessibility service ask
+     * Android for every key, so a device without lockdown in force does not get one.
+     * The hub changes the service's info, which belongs on the main thread; the posts run
+     * in order, and the flag makes them alternate.
+     */
+    private void syncHomeKeys() {
+        final boolean wanted = running && enforced();
+        if (!homeKeysRegistered.compareAndSet(!wanted, wanted)) return;
+        MainThread.post(() -> {
+            AccessibilityHub hub = core.accessibility();
+            if (wanted) hub.addKeyFilter(homeKeys); else hub.removeKeyFilter(homeKeys);
+        });
+    }
+
+    /**
+     * Whether a Home press starting now is kept from Android. Only while the kiosk is
+     * locked, is the HOME app (so Android's own Home would only have brought it back),
+     * and is in front. With another app in front (an allowed app, an unlock window) Home
+     * passes and the system takes the kiosk back to the front, as before. The accessibility
+     * main thread: memory only.
+     */
+    boolean keepsHomeKey() {
+        if (!running || !home.homeIsKiosk || !locked()) return false;
+        KioskSurface s = surface();
+        return s != null && s.inForeground();
+    }
+
+    /** A kept Home press, released. Posted: the filter returns at once. */
+    private void homeKeyPressed() {
+        MainThread.post(() -> {
+            note("home key kept from Android (accessibility filter); acting as a Home press");
+            KioskSurface s = surface();
+            if (s != null) s.homeKeyPressed();
+        });
     }
 
     /** The grant is the fragile part: put our service back when it is found unbound. */
@@ -950,6 +998,8 @@ public final class LockdownCapability implements Capability, LockdownControl {
                 .put("mode", mode())
                 .put("watcher", running ? "running" : "stopped")
                 .put("homeIsKiosk", home.homeIsKiosk)
+                .put("homeKeysFiltered", homeKeysRegistered.get())
+                .put("homeKeysKept", homeKeys.consumed())
                 .put("homeAlias", factHomeAlias)
                 .put("home", home.home == null ? JSONObject.NULL : home.home)
                 .put("allowedApps", new JSONArray(AllowRules.parseOrEmpty(allowed).describe()))

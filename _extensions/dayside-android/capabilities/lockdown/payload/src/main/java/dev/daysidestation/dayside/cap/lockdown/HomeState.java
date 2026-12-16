@@ -6,7 +6,8 @@ package dev.daysidestation.dayside.cap.lockdown;
  */
 final class HomeState {
     boolean initialized;
-    boolean homeIsKiosk;
+    /** Written by the watcher, read by the Home key filter on the main thread. */
+    volatile boolean homeIsKiosk;
     long incidents;
     String home;
 
