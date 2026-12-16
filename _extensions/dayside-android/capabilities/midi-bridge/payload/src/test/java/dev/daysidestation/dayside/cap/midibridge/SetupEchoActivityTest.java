@@ -44,6 +44,8 @@ public class SetupEchoActivityTest {
         CoreRuntime core = TestCore.create(tmp.newFolder());
         link = MidiLink.forTest(new MidiConfig(core.settings()), core.notes(), core.socket());
         receiver = link.receiverForTest();
+        // The link's clock is the doctor's: a minute between checks is a minute for the ledger too.
+        link.clockForTest(() -> env.now);
         DoctorEnv real = new DoctorEnv(null, null, null, () -> link);
         env.bytesFrom = real::bytesIn;
         env.allBytesFrom = real::allBytesIn;
@@ -94,6 +96,35 @@ public class SetupEchoActivityTest {
         midi(0xB0, 0x5B, 0x40, 0x5D, 0x00);   // reverb, then chorus on running status
         midi(0x07, 0x7F);                     // volume in the next chunk, still on running status
         assertEquals(0, minuteLater().bytesInSinceLast);
+    }
+
+    /**
+     * Seen on the tablet 2026-12-16: the last message of a setup burst sat in the link and
+     * came back 15 s later, flushed out just ahead of the next probe's echo. A late echo is
+     * still the echo.
+     */
+    @Test public void aSetupTailFlushedOutByTheNextProbeReadsIdle() {
+        doctor.tick();
+        pageSendsSetup();
+        midi(0xB0, 0x7A, 0x7F);
+        midi(0xC0, 0x00);
+        Runnable probeEcho = env.echoLands;
+        env.echoLands = () -> {
+            midi(0xB0, 0x5D, 0x00);   // the stale tail, pushed out a minute after it was written
+            probeEcho.run();
+        };
+        assertEquals(0, minuteLater().bytesInSinceLast);
+        env.echoLands = probeEcho;
+        assertEquals("the tail landed after that check read the count: the next one reads idle",
+                0, minuteLater().bytesInSinceLast);
+    }
+
+    @Test public void theSameControlLongAfterTheSetupCounts() {
+        doctor.tick();
+        write(bytes(0xB0, 0x5D, 0x00));
+        env.now += ControlEchoLedger.WINDOW_MS + 1;
+        midi(0xB0, 0x5D, 0x00);   // no echo is that late: a person
+        assertEquals(3, minuteLater().bytesInSinceLast);
     }
 
     @Test public void aPedalPressedRightAfterTheSetupStillReadsBusy() {

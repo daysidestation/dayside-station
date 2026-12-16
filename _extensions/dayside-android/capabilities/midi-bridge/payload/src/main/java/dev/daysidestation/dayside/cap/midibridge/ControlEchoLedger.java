@@ -15,14 +15,23 @@ import java.util.Iterator;
  * its controller or program, and its value are all the same, from {@link #EARLY_MS}
  * before to {@link #WINDOW_MS} after the write; it consumes the oldest such write, so
  * one send excuses one echo. Anything that differs in any byte, a pedal, a sound chosen
- * at the panel, a volume turned, is never matched. Accepted cost: the identical message
- * from a person inside the window of the identical send is taken as the echo.
+ * at the panel, a volume turned, is never matched, and notes never are. Accepted cost:
+ * the identical control from a person inside the window of an identical send whose echo
+ * has not come back is taken as the echo, once per send. Notes still count, so a person
+ * playing is never read as an empty room by this.
  *
  * It only says which incoming bytes were the echo; it drops nothing. Times are epoch
  * ms on the bridge's clock. Thread-safe.
  */
 final class ControlEchoLedger {
-    static final long WINDOW_MS = EchoLedger.WINDOW_MS;
+    /**
+     * How long after its write an echo still matches. Most arrive within 150 ms, but the
+     * last message of a burst can sit in the link until the next traffic pushes it out:
+     * on the tablet (2026-12-16) a setup tail came back 15 s late, just ahead of the next
+     * probe's echo. The doctor probes every minute, so a tail is out within that; this
+     * allows half as much again.
+     */
+    static final long WINDOW_MS = 90_000;
     static final long EARLY_MS = EchoLedger.EARLY_MS;
     /** The page's setup is a handful of messages; a runaway sender is not remembered past this. */
     static final int MAX_SENDS = 64;

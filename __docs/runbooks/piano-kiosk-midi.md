@@ -771,7 +771,8 @@ fresh `POST /loopback`, so a stale `outVerified` on `/status` cannot open or clo
   arriving (the doctor's `bytesInSinceLast`) or a Studio take is playing, for as long as
   that lasts. The count leaves out the doctor's own echo probe (note 1, which no key
   plays) and the piano's echo of the control and program changes the tablet wrote (the
-  page's setup on every load: the same bytes back within a second, one echo per send),
+  page's setup on every load: the same bytes back within 90 s, one echo per send; most
+  come back in 150 ms, but the last of a burst can wait in the link for the next probe),
   so an empty room reads 0, also right after a reload, and a disruptive rung runs
   without waiting. A pedal, a sound or a volume that differs from what was sent counts. The
   probe's echo still counts as the piano answering when the doctor looks for evidence

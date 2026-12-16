@@ -19,6 +19,11 @@ public class ControlEchoLedgerTest {
         assertFalse("consumed: a second one is not an echo", ledger.onControl(0xB0, 0x07, 0x7F, 1_300));
     }
 
+    @Test public void aTailHeldInTheLinkUntilTheNextProbeIsStillTheEcho() {
+        ledger.written(bytes(0xB0, 0x5D, 0x7F), 1_000);
+        assertTrue(ledger.onControl(0xB0, 0x5D, 0x7F, 1_000 + 61_000));
+    }
+
     @Test public void anEchoAfterTheWindowCounts() {
         ledger.written(bytes(0xB0, 0x07, 0x7F), 1_000);
         assertFalse(ledger.onControl(0xB0, 0x07, 0x7F, 1_000 + ControlEchoLedger.WINDOW_MS + 1));
