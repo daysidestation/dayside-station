@@ -242,6 +242,9 @@ export async function createStateGatesModule({
     getDiagnostics: container.getDiagnostics,
     replayTransitions: container.replayTransitions,
     flushPendingTransitions: container.flushPendingTransitions,
+    // The subjects a gate can be evaluated for: the household, its learners,
+    // devices and rooms. Read-only, for pickers such as the HA bridge Admin.
+    listSubjects: id => subjectCatalog.load(id),
   });
   const ingress = new AuthenticatedStateGatesIngress({
     observeAssertion: operations.observeAssertion,

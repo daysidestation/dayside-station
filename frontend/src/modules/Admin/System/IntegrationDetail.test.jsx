@@ -58,6 +58,20 @@ describe('IntegrationDetail reconnect', () => {
     expect(screen.queryByRole('link', { name: /Reconnect/ })).toBeNull();
   });
 
+  it('links Home Assistant to the Dayside Station bridge page', async () => {
+    resource.mockReturnValue({ data: { integration: { provider: 'homeassistant', category: 'home_automation' } }, loading: false, error: null, reload: vi.fn() });
+    renderAt('homeassistant');
+    const link = await screen.findByRole('link', { name: 'Dayside Station in Home Assistant' });
+    expect(link).toHaveAttribute('href', '/admin/system/integrations/homeassistant/bridge');
+  });
+
+  it('shows no bridge link for other providers', async () => {
+    resource.mockReturnValue({ data: { integration: { provider: 'plex', category: 'media' } }, loading: false, error: null, reload: vi.fn() });
+    renderAt('plex');
+    await screen.findByRole('button', { name: /Test Connection/ });
+    expect(screen.queryByRole('link', { name: 'Dayside Station in Home Assistant' })).toBeNull();
+  });
+
   it('does not show connection feedback after navigating to another provider', async () => {
     let finishTest;
     hook.testConnection.mockReturnValue(new Promise(resolve => { finishTest = resolve; }));

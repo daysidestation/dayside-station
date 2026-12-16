@@ -23,6 +23,7 @@ import DeviceEditor from '../modules/Admin/Household/DeviceEditor.jsx';
 import DeviceConsole from '../modules/Admin/Household/DeviceConsole.jsx';
 import IntegrationsIndex from '../modules/Admin/System/IntegrationsIndex.jsx';
 import IntegrationDetail from '../modules/Admin/System/IntegrationDetail.jsx';
+import HomeAssistantBridge from '../modules/Admin/System/HomeAssistantBridge.jsx';
 import NotificationsIndex from '../modules/Admin/Notifications/NotificationsIndex.jsx';
 import { AgentsIndex, AgentDetail } from "../../../__capabilities/agent-runtime/browser/admin.mjs";
 import { AgentDashboard, HealthCoachConfigTab } from "../../../__app_modules/wellness/health/browser/admin.mjs";
@@ -150,6 +151,7 @@ function AdminApp() {
 
               {/* System */}
               <Route path="system/integrations" element={<IntegrationsIndex />} />
+              <Route path="system/integrations/homeassistant/bridge" element={<HomeAssistantBridge />} />
               <Route path="system/integrations/:provider" element={<IntegrationDetail />} />
               <Route path="system/scheduler" element={<SchedulerIndex />} />
               <Route path="system/scheduler/:jobId" element={<JobDetail />} />

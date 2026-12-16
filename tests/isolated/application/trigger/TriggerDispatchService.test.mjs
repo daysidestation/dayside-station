@@ -1228,3 +1228,93 @@ describe('TriggerDispatchService.handleTrigger — re-read on an NFC miss', () =
     expect(tagWriter.refreshNfcTags).not.toHaveBeenCalled();
   });
 });
+
+// --- appended: trigger events carry their transport, never the actor ---
+import { parseNfcTags } from "../../../../__capabilities/device-dispatch/server/adapters/parsers/nfcTagsParser.mjs";
+
+describe('TriggerDispatchService trigger events name their transport', () => {
+  const actuation = () => ({
+    clearDevice() {}, openDevice() {}, activateScene: async () => ({ ok: true }), invokeHomeAction() {},
+    sendTransport: () => ({ handled: false }), sendNotification() {}, disableAutomation() {}, enableAutomation() {},
+  });
+  function make({ wake, contentIdResolver = { resolve: () => true }, logger = { info() {}, warn() {}, error() {}, debug() {} } } = {}) {
+    const sent = [];
+    const svc = new TriggerDispatchService({
+      ...TEST_RUNTIME,
+      config: {
+        nfc: {
+          locations: { livingroom: { target: 'livingroom-tv', action: 'queue', auth_token: null, notify_unknown: null, defaults: {} } },
+          tags: parseNfcTags({
+            aa: { plex: '456598' },
+            bb: { action: 'scene', scene: 'lights-down', require: 'unlock' },
+          }, new Set(['livingroom'])),
+        },
+        state: { locations: {} },
+      },
+      contentIdResolver,
+      wakeAndLoadService: { execute: wake || (async () => ({ ok: true })) },
+      actuationGateway: actuation(),
+      deviceService: { get: () => ({ loadContent: async () => 'ok', clearContent: async () => 'ok' }) },
+      broadcast: (msg) => sent.push(msg),
+      logger,
+      clock: () => 1000,
+    });
+    return { svc, sent };
+  }
+  const tap = (value, meta = { transport: 'phone', actor: { userId: 'user_4', deviceId: 'phone-1' }, lockState: 'locked' }) =>
+    TriggerEvent.create({ source: 'nfc', location: 'livingroom', value, meta });
+  const fired = sent => sent.filter(m => m.type === 'trigger.fired');
+  const transportOnly = (msg) => {
+    expect(msg.transport).toBe('phone');
+    expect(msg).not.toHaveProperty('actor');
+  };
+
+  it('a successful fire broadcasts the event transport', async () => {
+    const { svc, sent } = make();
+    const res = await svc.handleEvent(tap('aa', { transport: 'home-assistant' }), {});
+    expect(res.ok).toBe(true);
+    expect(fired(sent)).toHaveLength(1);
+    expect(fired(sent)[0]).toMatchObject({ topic: 'trigger:livingroom:nfc', ok: true, value: 'aa', action: 'queue', transport: 'home-assistant' });
+  });
+
+  it('a dispatch failure broadcasts the transport and not the actor, which stays in the log', async () => {
+    const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() };
+    const { svc, sent } = make({ wake: async () => { throw new Error('tv off'); }, logger });
+    await svc.handleEvent(tap('aa'), {});
+    expect(fired(sent)[0]).toMatchObject({ ok: false });
+    transportOnly(fired(sent)[0]);
+    expect(logger.error).toHaveBeenCalledWith('trigger.fired', expect.objectContaining({ transport: 'phone', actor: { userId: 'user_4', deviceId: 'phone-1' } }));
+  });
+
+  it('a refusal broadcasts the transport and not the actor', async () => {
+    const { svc, sent } = make();
+    expect(await svc.handleEvent(tap('bb'), {})).toMatchObject({ code: 'UNLOCK_REQUIRED' });
+    transportOnly(fired(sent)[0]);
+  });
+
+  it('a dry run broadcasts the transport and not the actor', async () => {
+    const { svc, sent } = make();
+    await svc.handleEvent(tap('aa'), { dryRun: true });
+    expect(fired(sent)[0]).toMatchObject({ dryRun: true });
+    transportOnly(fired(sent)[0]);
+  });
+
+  it('a resolve error broadcasts the transport and not the actor', async () => {
+    const { svc, sent } = make({ contentIdResolver: { resolve: () => { throw new Error('resolver down'); } } });
+    expect(await svc.handleEvent(tap('aa'), {})).toMatchObject({ code: 'INVALID_INTENT' });
+    transportOnly(fired(sent)[0]);
+  });
+
+  it('an unregistered tap broadcasts the transport and not the actor', async () => {
+    const { svc, sent } = make();
+    expect(await svc.handleEvent(tap('ffff'), {})).toMatchObject({ code: 'TRIGGER_NOT_REGISTERED' });
+    transportOnly(fired(sent)[0]);
+  });
+
+  it('an event without meta broadcasts no transport or actor key', async () => {
+    const { svc, sent } = make();
+    await svc.handleTrigger('livingroom', 'nfc', 'aa', {});
+    expect(fired(sent)[0]).not.toHaveProperty('transport');
+    expect(fired(sent)[0]).not.toHaveProperty('actor');
+  });
+});

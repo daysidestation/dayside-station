@@ -66,3 +66,18 @@ describe('createDefaultAuthenticationConfiguration', () => {
     expect(config.app_routes.approvals).toEqual(['approvals/*']);
   });
 });
+
+describe('withHomeAssistantBridgeAuthenticationConfiguration', () => {
+  it('maps only the admin sub-tree, to admins, and adds no device routes', async () => {
+    const { withHomeAssistantBridgeAuthenticationConfiguration } = await import('#apps/auth/defaultAuthenticationConfiguration.mjs');
+    const config = withHomeAssistantBridgeAuthenticationConfiguration({
+      roles: { admin: { apps: ['admin'] }, parent: { apps: ['fitness'] }, kiosk: { apps: ['tv'] } },
+      device_routes: ['GET other/thing'],
+    });
+    expect(config.app_routes['home-assistant']).toEqual(['home-assistant/admin/*']);
+    expect(config.roles.admin.apps).toContain('home-assistant');
+    expect(config.roles.parent.apps).not.toContain('home-assistant');
+    expect(config.roles.kiosk.apps).not.toContain('home-assistant');
+    expect(config.device_routes).toEqual(['GET other/thing']);
+  });
+});

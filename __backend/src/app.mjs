@@ -186,6 +186,7 @@ import { createPianoBridgeSupervisor, PIANO_BRIDGE_SUPERVISOR_LOG_MODULE } from 
 import { createPianoKioskIdleCheckForDevices } from "../../__app_modules/learning/piano/server/composition/kiosk-idle-check.mjs";
 import { createPianoPowerDrill } from "../../__app_modules/learning/piano/server/composition/power-drill.mjs";
 import { createStateGatesModule } from '#composition/modules/stateGates.mjs';
+import { createHomeAssistantBridgeModule } from '#composition/modules/homeAssistantBridge.mjs';
 import {randomUUID as supervisionCommandId} from 'node:crypto';
 import {createPortalInputLock,createSupervisionRuntime,createDoNowSupervisionAuthority,createEnforcementIncidentNotifier,createShutdownIncidentReporting} from '#composition/modules/supervision.mjs';
 import {AccessDenied} from '../../__app_modules/household/supervision/server/index.mjs';
@@ -193,7 +194,7 @@ import { KioskFrictionTracker } from '#apps/devices/services/KioskFrictionTracke
 
 // AI router import
 import { createAIRouter } from "./4_api/v1/routers/ai.mjs";
-import { withStateGatesAuthenticationConfiguration, withLocationAuthenticationConfiguration, withDeviceTrustAuthenticationConfiguration, withApprovalsAuthenticationConfiguration } from '#apps/auth/defaultAuthenticationConfiguration.mjs';
+import { withStateGatesAuthenticationConfiguration, withLocationAuthenticationConfiguration, withDeviceTrustAuthenticationConfiguration, withApprovalsAuthenticationConfiguration, withHomeAssistantBridgeAuthenticationConfiguration } from '#apps/auth/defaultAuthenticationConfiguration.mjs';
 
 // Health mentions router (CoachChat autocomplete)
 
@@ -694,7 +695,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // A fresh install gets the default role map and a signing secret before the
   // gate is built, so the admin routes are never unmapped (public).
   authService.ensureAuthenticationConfiguration();
-  const authConfig = withApprovalsAuthenticationConfiguration(withDeviceTrustAuthenticationConfiguration(withLocationAuthenticationConfiguration(withStateGatesAuthenticationConfiguration(dataService.system.read('config/auth') || {}))));
+  const authConfig = withHomeAssistantBridgeAuthenticationConfiguration(withApprovalsAuthenticationConfiguration(withDeviceTrustAuthenticationConfiguration(withLocationAuthenticationConfiguration(withStateGatesAuthenticationConfiguration(dataService.system.read('config/auth') || {})))));
   const jwtSecret = authConfig?.jwt?.secret || '';
   const jwtConfig = authConfig?.jwt || { issuer: 'dayside-station', expiry: '10y', algorithm: 'HS256' };
 
@@ -3676,6 +3677,28 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   });
   mediaPolicyReaders = triggerConfig;
   v1Routers.trigger = triggerRouter;
+  // Home Assistant companion bridge: exposed state gates go to HA read-only,
+  // triggers both ways. Mounted at /home-assistant; HA routes check their own
+  // bearer token, /home-assistant/admin is admin-only in the permission gate.
+  // `triggerConfig` is the live registry (mutated in place), so a reload shows.
+  try {
+    const homeAssistantBridge = createHomeAssistantBridgeModule({
+      configService,
+      eventBus,
+      householdId,
+      stateGates: stateGatesModule.administrationOperations,
+      triggerDispatchService,
+      getTriggerConfig: () => triggerConfig,
+      scheduler: new NodeApplicationScheduler(),
+      clock: { now: () => Date.now() },
+      logger: rootLogger,
+    });
+    v1Routers.homeAssistant = homeAssistantBridge.router;
+    server?.once?.('close', () => homeAssistantBridge.dispose());
+    process.once('SIGTERM', () => homeAssistantBridge.dispose());
+  } catch (err) {
+    rootLogger.error('home-assistant-bridge.wiring-failed', { error: err.message });
+  }
   v1Routers.sheets = await createInstalledPrintableSheets({
     configService, householdId, rootLogger,
     phoneCatalog: {

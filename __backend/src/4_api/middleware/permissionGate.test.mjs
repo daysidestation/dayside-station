@@ -97,3 +97,40 @@ describe('permissionGate: device-credential routes reach the router that checks 
     expect(unlisted.status).toBe(401);
   });
 });
+
+describe('permissionGate: the Home Assistant bridge mount', () => {
+  async function bridgeApp(userRoles, user = null) {
+    const { createDefaultAuthenticationConfiguration, withHomeAssistantBridgeAuthenticationConfiguration } = await import('#apps/auth/defaultAuthenticationConfiguration.mjs');
+    const config = withHomeAssistantBridgeAuthenticationConfiguration(createDefaultAuthenticationConfiguration('s'));
+    const app = express();
+    app.use((req, res, next) => { req.roles = userRoles; req.user = user; next(); });
+    app.use('/api/v1', permissionGate({ roles: config.roles, appRoutes: config.app_routes, deviceRoutes: config.device_routes ?? [] }));
+    app.use('/api/v1/home-assistant', (req, res) => res.json({ reached: req.path }));
+    return app;
+  }
+
+  it('refuses the admin sub-tree, in any spelling, to a caller without the admin role', async () => {
+    const app = await bridgeApp(['kiosk']);
+    for (const path of ['/api/v1/home-assistant/admin/exposure', '/api/v1/home-assistant/ADMIN/exposure', '/api/v1/home-assistant/admin', '/api/v1/Home-Assistant/Admin/pairings']) {
+      expect((await request(app).get(path)).status, path).toBe(401);
+    }
+    const member = await bridgeApp(['member'], { id: 'user_4' });
+    expect((await request(member).get('/api/v1/home-assistant/admin/exposure')).status).toBe(403);
+  });
+
+  it('lets an admin reach the admin sub-tree', async () => {
+    const app = await bridgeApp(['admin'], { id: 'user_4' });
+    const res = await request(app).get('/api/v1/home-assistant/admin/exposure');
+    expect(res.status).toBe(200);
+  });
+
+  it('passes the token routes, unmapped, to the router that checks the bearer', async () => {
+    const app = await bridgeApp([]);
+    for (const path of ['/api/v1/home-assistant/manifest', '/api/v1/home-assistant/state', '/api/v1/home-assistant/stream']) {
+      const res = await request(app).get(path).set('Authorization', 'Bearer ha-token');
+      expect(res.status, path).toBe(200);
+    }
+    expect((await request(app).post('/api/v1/home-assistant/pair')).status).toBe(200);
+    expect((await request(app).post('/api/v1/home-assistant/triggers/trigger__livingroom__nfc__04a1')).status).toBe(200);
+  });
+});

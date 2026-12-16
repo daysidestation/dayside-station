@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
-  Avatar,
   Badge,
   Button,
   Group,
@@ -15,7 +14,7 @@ import {
 import { IconClockPlay, IconClockStop, IconPlayerPlay, IconPlayerStop } from '@tabler/icons-react';
 import { ConfirmModal } from '@/lib/ui/ConfirmModal.jsx';
 import ContentCombobox from '../../../../../__capabilities/content-catalog/browser/picker.mjs';
-import { DaysideMediaPath } from '../../../lib/api.mjs';
+import { MemberAvatar } from '../shared/MemberAvatar.jsx';
 import { useRefreshableRead } from '../../../lib/hooks/useRefreshableRead.js';
 import { useVisibleRefresh } from '../../../lib/hooks/useVisibleRefresh.js';
 import { notifyFailure, notifySuccess } from '../shared/feedback.js';
@@ -38,16 +37,6 @@ export function formatRemaining(ms) {
 
 function memberName(member) {
   return member?.display_name || member?.username || '';
-}
-
-/** A member's photo; Mantine draws the initials only when the photo will not load. */
-function MemberAvatar({ id, name, size = 26 }) {
-  const initials = (name || id || '?').split(/[\s-]+/).map(word => word[0]).join('').slice(0, 2).toUpperCase();
-  return (
-    <Avatar size={size} radius="xl" src={id ? DaysideMediaPath(`/static/img/users/${encodeURIComponent(id)}`) : null} alt={name || id}>
-      {initials}
-    </Avatar>
-  );
 }
 
 /**
