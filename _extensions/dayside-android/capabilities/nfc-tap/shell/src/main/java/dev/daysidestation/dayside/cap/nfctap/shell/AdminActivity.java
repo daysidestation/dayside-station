@@ -74,6 +74,8 @@ public final class AdminActivity extends Activity {
     private boolean busy;
     private BottomSheet sheet;
     private int searchSeq;
+    /** The cover of the search row just picked: shown when home's answer carries none. */
+    private String pickedArt = "";
     private Runnable pendingSearch;
 
     @Override protected void attachBaseContext(Context base) {
@@ -120,6 +122,7 @@ public final class AdminActivity extends Activity {
     @Override protected void onDestroy() {
         worker.shutdownNow();
         searcher.shutdownNow();
+        art.shutdownNow();
         main.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
@@ -141,33 +144,36 @@ public final class AdminActivity extends Activity {
 
     private void render() {
         page.removeAllViews();
-        TextView which = t.text(this, "Tag " + model.tail(), Type.LABEL, t.inkMuted, true);
-        which.setContentDescription("Tag ending " + model.tail().replace("…", ""));
-        if (android.os.Build.VERSION.SDK_INT >= 28) which.setAccessibilityHeading(true);
-        page.addView(which);
+        // The cover is the screen: the book as it sits on the shelf, or an empty tile for a tag with nothing on it.
+        int side = Math.min(dp(260), getResources().getDisplayMetrics().widthPixels - dp(Space.L) * 2);
+        View cover = coverTile(model.mapped ? model.art : "", side, model.mapped
+                ? dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_book
+                : dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_nfc, Radius.MEDIUM);
+        LinearLayout.LayoutParams coverLp = new LinearLayout.LayoutParams(side, side);
+        coverLp.gravity = Gravity.CENTER_HORIZONTAL;
+        coverLp.topMargin = dp(Space.M);
+        page.addView(cover, coverLp);
 
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(t.round(t.surfaceContainerHigh, Radius.MEDIUM));
-        card.setPadding(dp(Space.L), dp(Space.L), dp(Space.L), dp(Space.L));
         TextView headline = t.text(this, model.mapped ? model.title : "Not mapped to anything", Type.HEADLINE, t.ink, true);
+        headline.setGravity(Gravity.CENTER_HORIZONTAL);
         headline.setMaxLines(3);
         headline.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        card.addView(headline);
+        headline.setPadding(0, dp(Space.L), 0, 0);
+        if (android.os.Build.VERSION.SDK_INT >= 28) headline.setAccessibilityHeading(true);
+        page.addView(headline, new LinearLayout.LayoutParams(-1, -2));
         String line = model.mapped
-                ? model.contentId + (model.note.isEmpty() ? "" : " · " + model.note)
-                : (model.title.isEmpty() ? "Tapping it at home does nothing yet." : "Noted as “" + model.title + "”. Tapping it at home does nothing yet.");
+                ? "Tag " + model.tail() + (model.note.isEmpty() ? "" : " · " + model.note)
+                : "Tag " + model.tail() + (model.title.isEmpty() ? " · tapping it at home does nothing yet" : " · noted as “" + model.title + "”");
         TextView support = t.text(this, line, Type.LABEL, t.inkMuted, false);
+        support.setGravity(Gravity.CENTER_HORIZONTAL);
+        support.setContentDescription("Tag ending " + model.tail().replace("…", "") + (model.mapped ? "" : ". Tapping it at home does nothing yet"));
         support.setPadding(0, dp(Space.XS), 0, 0);
-        card.addView(support);
-        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(-1, -2);
-        cardLp.topMargin = dp(Space.S);
-        page.addView(card, cardLp);
+        page.addView(support, new LinearLayout.LayoutParams(-1, -2));
 
         // The result line sits above the buttons, away from the finger that just tapped one.
         status = t.text(this, "", Type.LABEL, t.inkMuted, false);
         status.setMinHeight(dp(Space.XXL));
-        status.setGravity(Gravity.CENTER_VERTICAL);
+        status.setGravity(Gravity.CENTER);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(-1, -2);
         sLp.topMargin = dp(Space.S);
@@ -178,19 +184,84 @@ public final class AdminActivity extends Activity {
             play.setContentDescription("Play " + model.title + ". Opens its page, where you choose where it plays");
             play.setOnClickListener(v -> play());
             page.addView(play, full(0));
-            TextView change = Buttons.text(this, "Change content");
+            // Change and Remove are for the odd tag, not the usual one: two quiet buttons with an icon each.
+            LinearLayout more = new LinearLayout(this);
+            more.setOrientation(LinearLayout.HORIZONTAL);
+            TextView change = quietAction("Change", dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_search, t.inkMuted);
+            change.setContentDescription("Change content");
             change.setOnClickListener(v -> openSearch());
-            page.addView(change, full(Space.S));
-            TextView remove = Buttons.quiet(this, "Remove mapping");
-            remove.setTextColor(t.danger);
+            TextView remove = quietAction("Remove", dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_delete, t.danger);
+            remove.setContentDescription("Remove mapping");
             remove.setOnClickListener(v -> confirmRemove());
-            page.addView(remove, full(Space.XS));
+            more.addView(change, new LinearLayout.LayoutParams(0, -2, 1f));
+            more.addView(remove, new LinearLayout.LayoutParams(0, -2, 1f));
+            page.addView(more, full(Space.S));
         } else {
             TextView map = Buttons.filled(this, "Map to content");
             map.setOnClickListener(v -> openSearch());
             page.addView(map, full(0));
         }
         busyChanged();
+    }
+
+    /** A quiet text button with a small icon before its label (no fill, no outline). */
+    private TextView quietAction(String label, int icon, int color) {
+        TextView b = Buttons.text(this, label);
+        b.setTextColor(color);
+        android.graphics.drawable.Drawable d = getDrawable(icon).mutate();
+        d.setTint(color);
+        int s = dp(20);
+        d.setBounds(0, 0, s, s);
+        b.setCompoundDrawablesRelative(d, null, null, null);
+        b.setCompoundDrawablePadding(dp(Space.S));
+        b.setGravity(Gravity.CENTER);
+        return b;
+    }
+
+    // --- covers ---
+
+    private final ExecutorService art = Executors.newFixedThreadPool(2);
+
+    /**
+     * A rounded square showing the cover at {@code url}, or {@code fallback} (a muted icon on a plain tile)
+     * until it arrives or when there is none. The cover is read off the main thread.
+     */
+    private View coverTile(String url, int sidePx, int fallback, Radius radius) {
+        android.widget.FrameLayout tile = new android.widget.FrameLayout(this);
+        tile.setBackground(t.round(t.surfaceVariant, radius));
+        tile.setClipToOutline(true);
+        tile.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override public void getOutline(View view, android.graphics.Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), t.radius(radius));
+            }
+        });
+        android.widget.ImageView icon = new android.widget.ImageView(this);
+        icon.setImageResource(fallback);
+        icon.setImageTintList(android.content.res.ColorStateList.valueOf(t.inkMuted));
+        int in = Math.max(dp(20), sidePx / 3);
+        tile.addView(icon, new android.widget.FrameLayout.LayoutParams(in, in, Gravity.CENTER));
+        final android.widget.ImageView pic = new android.widget.ImageView(this);
+        pic.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        pic.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        pic.setVisibility(View.GONE);
+        tile.addView(pic, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        tile.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        if (url != null && !url.isEmpty()) {
+            final int px = Math.max(96, sidePx);
+            android.graphics.Bitmap hit = dev.daysidestation.dayside.shellkit.PlaylistArtwork.cached(url, px);
+            if (hit != null) { pic.setImageBitmap(hit); pic.setVisibility(View.VISIBLE); }
+            else try {
+                art.execute(() -> {
+                    android.graphics.Bitmap b = dev.daysidestation.dayside.shellkit.PlaylistArtwork.load(url, px);
+                    if (b != null) main.post(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        pic.setImageBitmap(b);
+                        pic.setVisibility(View.VISIBLE);
+                    });
+                });
+            } catch (java.util.concurrent.RejectedExecutionException closing) { /* the screen is going away */ }
+        }
+        return tile;
     }
 
     private LinearLayout.LayoutParams full(int topDp) {
@@ -325,11 +396,13 @@ public final class AdminActivity extends Activity {
         hint.setText(rows.size() == 1 ? "1 book" : rows.size() + " books");
         for (AdminModel.Row row : rows) {
             ListItem item = new ListItem(this, t).headline(row.title);
+            item.leading(coverTile(row.art, dp(56), dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_book, Radius.SMALL), 56);
             String more = AdminModel.supporting(row, rows);
             if (!more.isEmpty()) item.supporting(more, 1);
             item.describe(row.title + (more.isEmpty() ? "" : ", " + more) + ". Map this tag to it");
             item.onClick(() -> {
                 if (sheet != null) sheet.dismiss();
+                pickedArt = row.art;
                 change("map", row.contentId);
             });
             results.addView(item, new LinearLayout.LayoutParams(-1, -2));
@@ -376,7 +449,7 @@ public final class AdminActivity extends Activity {
         String problem = AdminModel.problem(answer == null || !answer.optBoolean("ok", false) ? null : statusText, message);
         JSONObject admin = answer == null ? null : answer.optJSONObject("admin");
         if (problem == null && admin != null) {
-            model = AdminModel.of(admin, model.uid);
+            model = AdminModel.of(admin, model.uid).withArtIfNone("mapped".equals(statusText) ? pickedArt : "");
             render();
             say("mapped".equals(statusText) ? "Mapped. A tap at home now plays it." : "Removed. The tag is unknown again.");
             return;

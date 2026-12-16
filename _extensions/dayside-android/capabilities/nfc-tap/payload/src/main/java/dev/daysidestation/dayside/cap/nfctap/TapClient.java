@@ -189,6 +189,16 @@ final class TapClient {
         return new Outcome(status, response != null ? response : card(status, null), reply.status, json);
     }
 
+    /** home's `admin` object with a site-relative cover made absolute on home, so the phone can fetch it. */
+    JSONObject withAbsoluteArt(JSONObject admin) {
+        JSONObject mapping = admin == null ? null : admin.optJSONObject("mapping");
+        String thumb = mapping == null ? "" : mapping.optString("thumb", "");
+        if (thumb.startsWith("/") && !thumb.startsWith("//")) {
+            try { mapping.put("thumb", url.apply(thumb)); } catch (JSONException ignored) { }
+        }
+        return admin;
+    }
+
     private String adminBody(String op, String uid, String contentId, String requestId, String lockState, JSONObject proof) {
         try {
             JSONObject b = new JSONObject()

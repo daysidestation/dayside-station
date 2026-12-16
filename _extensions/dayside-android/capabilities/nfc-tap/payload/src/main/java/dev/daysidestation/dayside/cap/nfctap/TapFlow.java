@@ -152,7 +152,7 @@ final class TapFlow {
         if ("admin".equals(out.status) && out.json != null && out.json.optJSONObject("admin") != null) {
             log.accept("tap " + TapClient.tail(uid) + " -> admin " + out.json.optJSONObject("admin").optString("state"));
             return new JSONObject().put("ok", true).put("effect", "admin").put("uid", uid)
-                    .put("admin", out.json.optJSONObject("admin")).toString();
+                    .put("admin", client.withAbsoluteArt(out.json.optJSONObject("admin"))).toString();
         }
         if ("UNLOCK_REQUIRED".equals(out.status) && mayAskUnlock && !"unlocked".equals(lockState)) {
             return askUnlock(uid, tapId);
@@ -174,7 +174,7 @@ final class TapFlow {
                 (rid, challenge) -> prove(ADMIN_CONTEXT, subject, "Confirm this change", challenge));
         JSONObject answer = new JSONObject().put("ok", true).put("status", out.status)
                 .put("message", out.response == null ? "" : out.response.optString("title", ""));
-        if (out.json != null && out.json.optJSONObject("admin") != null) answer.put("admin", out.json.optJSONObject("admin"));
+        if (out.json != null && out.json.optJSONObject("admin") != null) answer.put("admin", client.withAbsoluteArt(out.json.optJSONObject("admin")));
         return answer.toString();
     }
 

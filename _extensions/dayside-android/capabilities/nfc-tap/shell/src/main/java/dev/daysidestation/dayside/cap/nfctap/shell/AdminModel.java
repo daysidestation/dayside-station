@@ -25,8 +25,11 @@ final class AdminModel {
     final String contentId;
     /** What the person typed for the tag, when it differs from the title. */
     final String note;
+    /** The cover of the mapped content (an https URL), or "". */
+    final String art;
 
-    private AdminModel(String uid, boolean mapped, String title, String contentId, String note) {
+    private AdminModel(String uid, boolean mapped, String title, String contentId, String note, String art) {
+        this.art = art;
         this.uid = uid;
         this.mapped = mapped;
         this.title = title;
@@ -36,16 +39,26 @@ final class AdminModel {
 
     /** From home's `admin` object ({state, uid, note?, mapping?}); an unusable one reads as unmapped. */
     static AdminModel of(JSONObject admin, String fallbackUid) {
-        if (admin == null) return new AdminModel(fallbackUid == null ? "" : fallbackUid, false, "", "", "");
+        if (admin == null) return new AdminModel(fallbackUid == null ? "" : fallbackUid, false, "", "", "", "");
         String uid = admin.optString("uid", fallbackUid == null ? "" : fallbackUid);
         JSONObject mapping = admin.optJSONObject("mapping");
         boolean mapped = "mapped".equals(admin.optString("state")) && mapping != null && !mapping.optString("contentId", "").isEmpty();
         String note = admin.isNull("note") ? "" : admin.optString("note", "").trim();
-        if (!mapped) return new AdminModel(uid, false, note, "", "");
+        if (!mapped) return new AdminModel(uid, false, note, "", "", "");
         String contentId = mapping.optString("contentId", "");
         String title = mapping.optString("title", "").trim();
         if (title.isEmpty()) title = note.isEmpty() ? contentId : note;
-        return new AdminModel(uid, true, title, contentId, note.equals(title) ? "" : note);
+        return new AdminModel(uid, true, title, contentId, note.equals(title) ? "" : note, httpsOnly(mapping.optString("thumb", "")));
+    }
+
+    /** The same tag showing {@code cover} when home sent none (the cover of the row just picked). */
+    AdminModel withArtIfNone(String cover) {
+        if (!art.isEmpty() || cover == null || cover.isEmpty()) return this;
+        return new AdminModel(uid, mapped, title, contentId, note, httpsOnly(cover));
+    }
+
+    static String httpsOnly(String url) {
+        return url != null && url.startsWith("https://") ? url : "";
     }
 
     /** "…e5f6": the last four characters, enough to tell stickers apart on a table, no more. */
@@ -58,8 +71,11 @@ final class AdminModel {
         final String contentId;
         final String title;
         final String subtitle;
+        /** The cover (an https URL), or "". */
+        final String art;
 
-        Row(String contentId, String title, String subtitle) {
+        Row(String contentId, String title, String subtitle, String art) {
+            this.art = art;
             this.contentId = contentId;
             this.title = title;
             this.subtitle = subtitle;
@@ -81,7 +97,7 @@ final class AdminModel {
             String id = contentIdOfContainer(item.optString("id", ""));
             String title = item.optString("title", "").trim();
             if (id == null || title.isEmpty() || !seen.add(id)) continue;
-            out.add(new Row(id, title, item.optString("subtitle", "").trim()));
+            out.add(new Row(id, title, item.optString("subtitle", "").trim(), httpsOnly(item.optString("artUrl", ""))));
         }
         return out;
     }

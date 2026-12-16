@@ -102,4 +102,21 @@ public class AdminModelTest {
         assertEquals("Disney \u00b7 plex:2", AdminModel.supporting(rows.get(1), rows));
         assertEquals("Disney", AdminModel.supporting(rows.get(2), rows));
     }
+
+    @Test public void coversAreHttpsOnlyAndTheSearchRowKeepsItsArt() throws Exception {
+        List<AdminModel.Row> rows = AdminModel.rows(new JSONObject("{\"items\":["
+                + "{\"id\":\"c:plex:1\",\"title\":\"One\",\"artUrl\":\"https://home.example/a.jpg\"},"
+                + "{\"id\":\"c:plex:2\",\"title\":\"Two\",\"artUrl\":\"http://home.example/b.jpg\"}]}"));
+        assertEquals("https://home.example/a.jpg", rows.get(0).art);
+        assertEquals("", rows.get(1).art);
+    }
+
+    @Test public void aMappedTagShowsHomesCoverOrTheOneJustPicked() throws Exception {
+        AdminModel withArt = AdminModel.of(new JSONObject("{\"state\":\"mapped\",\"uid\":\"04aa\",\"mapping\":{\"contentId\":\"plex:1\",\"title\":\"One\",\"thumb\":\"https://h/x.jpg\"}}"), "04aa");
+        assertEquals("https://h/x.jpg", withArt.art);
+        AdminModel none = AdminModel.of(new JSONObject("{\"state\":\"mapped\",\"uid\":\"04aa\",\"mapping\":{\"contentId\":\"plex:1\",\"title\":\"One\"}}"), "04aa");
+        assertEquals("", none.art);
+        assertEquals("https://h/y.jpg", none.withArtIfNone("https://h/y.jpg").art);
+        assertEquals("https://h/x.jpg", withArt.withArtIfNone("https://h/y.jpg").art);
+    }
 }
