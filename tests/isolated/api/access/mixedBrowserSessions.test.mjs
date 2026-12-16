@@ -9,6 +9,7 @@ import { createScopedAuthRuntime } from '#composition/access/scopedAuth.mjs';
 import { createDefaultAuthenticationConfiguration } from '#apps/auth/defaultAuthenticationConfiguration.mjs';
 import { foundationGrants } from '#apps/auth/ActionCatalog.mjs';
 import { createAuthRouter } from '#api/v1/routers/auth.mjs';
+import { networkTrustResolver } from '#api/middleware/networkTrustResolver.mjs';
 import { tokenResolver } from '#api/middleware/tokenResolver.mjs';
 import { sensitiveBrowserAccess } from '#api/middleware/sensitiveBrowserAccess.mjs';
 import { permissionGate } from '#api/middleware/permissionGate.mjs';
@@ -53,11 +54,13 @@ it('keeps scoped login, verified step-up and legacy cookie login isolated on a s
   const app = express();
   app.use(express.json(), (req, _res, next) => {
     req.householdId = req.hostname.split('.')[0];
-    req.householdBinding = { mapped: true };
+    req.householdBinding = { mapped: !req.get('unmapped') };
     next();
   });
   const signing = { jwtSecret: config.jwt.secret, jwtConfig: config.jwt, sessionStore };
+  app.use('/api/v1', networkTrustResolver({ householdRoles: { home: ['admin'] }, scopedSessions: scopedAuth.tokenOptions }));
   app.use('/api/v1', tokenResolver({ ...signing, scopedSessions: scopedAuth.tokenOptions }));
+  app.get('/api/v1/identity', (req, res) => res.json({ person: req.user?.sub ?? null, roles: req.roles }));
   app.use('/api/v1', sensitiveBrowserAccess({ scopedAuth, browserCutover }));
   app.use('/api/v1', permissionGate({ roles: config.roles, appRoutes: config.app_routes }));
   app.use('/api/v1/auth', createAuthRouter({
@@ -69,9 +72,14 @@ it('keeps scoped login, verified step-up and legacy cookie login isolated on a s
     .set('Host', host).set('Origin', 'https://' + host).set('Cookie', cookie).send(body);
   const get = (path, cookie, host = 'home.example') => request(app).get('/api/v1/' + path).set('Host', host).set('Cookie', cookie);
   const cookie = res => res.headers['set-cookie'][0].split(';')[0];
+  await get('admin/private', '', 'legacy.example').expect(401);
+  await get('identity', '', 'legacy.example').set('unmapped', '1').expect(404);
   const legacy = cookie(await post('token', credentials, '', 'legacy.example').expect(200));
   await get('admin/private', legacy, 'legacy.example').expect(200, { person: 'old' });
   await get('admin/private', legacy).expect(401);
+  await get('identity', legacy).expect(200, { person: null, roles: [] });
+  await get('identity', '').set('unmapped', '1').expect(404);
+  await get('identity', legacy, 'other.example').expect(200).expect(({ body }) => expect(body.person).toBeNull());
   const weak = cookie(await post('session', credentials).expect(204));
   await get('admin/private', weak).expect(403, { code: 'strong_sign_in_required' });
   expect((await get('auth/me', weak).expect(200)).body.stepUpApps).toEqual(['admin']);
@@ -91,5 +99,6 @@ it('keeps scoped login, verified step-up and legacy cookie login isolated on a s
   await get('admin/private', strong).expect(200, { person: 'sam' });
   await get('admin/private', weak).expect(401);
   await get('admin/private', strong, 'legacy.example').expect(401);
+  await get('identity', strong, 'legacy.example').expect(200).expect(({ body }) => expect(body.person).toBeNull());
   await get('admin/private', legacy, 'legacy.example').expect(200, { person: 'old' });
 }, 20000);

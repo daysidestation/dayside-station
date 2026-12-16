@@ -67,6 +67,7 @@ export class MQTTSensorAdapter {
   }
 
   #host;
+  #connect;
   #port;
   #client;
   #sensorTopicMap;
@@ -93,6 +94,7 @@ export class MQTTSensorAdapter {
    * @param {Object} [options.logger] - Logger instance
    */
   constructor(config, options = {}) {
+    this.#connect = options.connect ?? mqtt.connect;
     // Normalize host - extract hostname from various formats:
     // 'http://mosquitto' -> 'mosquitto', 'mosquitto:1883' -> 'mosquitto', 'mosquitto' -> 'mosquitto'
     let host = config.host || '';
@@ -378,7 +380,7 @@ export class MQTTSensorAdapter {
       previous.end?.(true);
     }
 
-    const client = mqtt.connect(brokerUrl, {
+    const client = this.#connect(brokerUrl, {
       reconnectPeriod: 0,
       connectTimeout: 10000
     });

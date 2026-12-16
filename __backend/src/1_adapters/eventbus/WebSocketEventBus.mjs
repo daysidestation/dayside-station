@@ -116,6 +116,8 @@ export class WebSocketEventBus {
   #subscriptionHandlers = [];
   #subscriptionAuthorizer = null;
   #messageAuthorizer = null;
+  #socketAccess;
+  #upgrades = new WeakMap();
 
   // Metrics
   #metrics = {
@@ -151,6 +153,7 @@ export class WebSocketEventBus {
       : originAllowList(options.allowedOrigins || [], { logger: this.#logger });
     this.#livenessService = options.livenessService || null;
     this.#observeUpgrade = options.observeUpgrade;
+    this.#socketAccess = options.socketAccess;
   }
 
   /**
@@ -215,9 +218,15 @@ export class WebSocketEventBus {
     this.#wss = new WebSocketServer({
       server,
       path: this.#path,
-      verifyClient: (info, accept) => {
+      verifyClient: async (info, accept) => {
         this.#observeUpgrade?.({ host: info.req.headers.host, ingress: 'websocket' });
-        accept(...this.#verifyOrigin(info.req));
+        const origin = this.#verifyOrigin(info.req);
+        if (!origin[0] || !this.#socketAccess) return accept(...origin);
+        let identity;
+        try { identity = await this.#socketAccess.connect(info.req); } catch { /* Fail closed. */ }
+        if (!identity) return accept(false, 403, 'Forbidden');
+        this.#upgrades.set(info.req, identity);
+        accept(true);
       },
     });
     this.#running = true;
@@ -244,6 +253,7 @@ export class WebSocketEventBus {
       this.#broadcastLog.flushIfDue();
       const beat = JSON.stringify({ type: 'heartbeat', ts: Date.now() });
       for (const [clientId, { ws }] of this.#clients) {
+        if (this.#socketAccess && !this.#live(this.#clients.get(clientId))) continue;
         if (ws._wsPongReceived === false) {
           ws._wsPongMisses = (ws._wsPongMisses || 0) + 1;
           if (ws._wsPongMisses >= STALE_PONG_MISSES) {
@@ -480,6 +490,8 @@ export class WebSocketEventBus {
 
     // Publish internally first (always — internal handlers are topic-exact).
     this.publish(topic, payload);
+    // Legacy broadcasts have no trusted household or projection.
+    if (this.#socketAccess) return 0;
 
     // Broadcast to WebSocket clients
     if (!this.#wss) {
@@ -677,6 +689,7 @@ export class WebSocketEventBus {
    * @param {string|string[]} topics - Topic(s) to subscribe to
    */
   subscribeClient(clientId, topics) {
+    if (this.#socketAccess) return;
     const client = this.#clients.get(clientId);
     if (!client) return;
 
@@ -921,6 +934,7 @@ export class WebSocketEventBus {
     if (!this.#running) return { mounted: [], opaque: [] };
     const path = this.#wss.options.path;
     if (!path) throw new Error('Unknown WebSocket upgrade path');
+    if (this.#socketAccess) return this.#socketAccess.inventory(path);
     return {
       mounted: [{ channel: 'ws', surfaceId: 'unattributed-ws', operation: 'upgrade ' + path }],
       opaque: [{ channel: 'ws', parentPath: path, reason: 'legacy_topic_dispatch' }],
@@ -952,6 +966,50 @@ export class WebSocketEventBus {
   // Private Methods
   // ===========================================================================
 
+  #live(client) {
+    if (!client || client.ws.readyState !== client.ws.OPEN) return false;
+    try {
+      if (this.#socketAccess.active(client.identity) === true) return true;
+    } catch { /* Storage failures revoke access to this connection. */ }
+    client.ws.close(1008);
+    return false;
+  }
+
+  #scopedInput(client, message) {
+    if (!this.#live(client) || message?.type !== 'bus_command') return;
+    const { action } = message;
+    const topics = message.topics ?? [message.topic];
+    if (!Array.isArray(topics)) return;
+    const subscriptions = client.meta.subscriptions;
+    if (action === 'clear_subscriptions') subscriptions.clear();
+    else if (action === 'subscribe' || action === 'unsubscribe') {
+      for (const topic of topics) {
+        if (!this.#socketAccess.accepts(topic)) continue;
+        if (action === 'subscribe') subscriptions.add(topic);
+        else subscriptions.delete(topic);
+      }
+    } else return;
+    client.ws.send(JSON.stringify({ type: 'bus_ack', action, currentSubscriptions: [...subscriptions] }));
+  }
+
+  /** Only installed publishers supply the trusted household, resource and projection. */
+  async broadcastScoped(frame) {
+    if (!this.#socketAccess || !this.#socketAccess.accepts(frame?.topic)) return 0;
+    const { topic, payload, householdId } = frame;
+    const wire = JSON.stringify({ timestamp: nowTs(), ...payload, topic, householdId });
+    let sent = 0;
+    for (const client of this.#clients.values()) {
+      if (client.identity?.householdId !== householdId || !client.meta.subscriptions.has(topic) || !this.#live(client)) continue;
+      try {
+        if (!await this.#socketAccess.deliver(client.identity, frame)) continue;
+        if (!this.#live(client) || !client.meta.subscriptions.has(topic)) continue;
+        client.ws.send(wire);
+        sent++;
+      } catch { /* No delivery without a current positive access decision. */ }
+    }
+    return sent;
+  }
+
   /**
    * Handle new WebSocket connection
    * @private
@@ -967,7 +1025,9 @@ export class WebSocketEventBus {
       connectedAt: nowTs24()
     };
 
-    this.#clients.set(clientId, { ws, meta });
+    const identity = this.#upgrades.get(req);
+    if (this.#socketAccess && !identity) return ws.close(1008);
+    this.#clients.set(clientId, { ws, meta, identity });
     this.#metrics.clientsConnected++;
 
     this.#logger.info?.('eventbus.client_connected', { clientId, ip: meta.ip, userAgent: meta.userAgent, origin: meta.origin ?? null });
@@ -1018,6 +1078,8 @@ export class WebSocketEventBus {
       return;
     }
 
+    if (this.#socketAccess) return this.#scopedInput(this.#clients.get(clientId), message);
+
     // Handle built-in bus commands
     if (message.type === 'bus_command') {
       this.#handleBusCommand(clientId, message);
@@ -1048,6 +1110,7 @@ export class WebSocketEventBus {
    * @param {Object} message
    */
   publishAsClient(clientId, message) {
+    if (this.#socketAccess) return;
     if (!message || typeof message !== 'object') return;
     this.#dispatchClientMessage(clientId, message);
   }
@@ -1278,6 +1341,7 @@ export class WebSocketEventBus {
    * @returns {boolean} - Whether message was sent
    */
   sendToClient(clientId, message) {
+    if (this.#socketAccess) return false;
     const client = this.#clients.get(clientId);
     if (!client || client.ws.readyState !== client.ws.OPEN) {
       return false;

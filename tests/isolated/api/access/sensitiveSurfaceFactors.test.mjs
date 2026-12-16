@@ -48,11 +48,14 @@ function mounted(action, { granted = true, required = true, ageClass = 'adult', 
     };
     next();
   });
+  const defaults = createDefaultAuthenticationConfiguration('fixture');
+  defaults.app_routes.admin.push('management/*');
+  defaults.app_routes.finance.push('ledger/*');
   installed.use(sensitiveBrowserAccess({
+    appRoutes: defaults.app_routes,
     scopedAuth: { catalog, accessService, routes: { enabledFor: () => true, isCurrent: () => true } },
     browserCutover: { surface: () => ({ enabledFor: () => enforcing, captureAvailability: () => () => {} }) },
   }));
-  const defaults = createDefaultAuthenticationConfiguration('fixture');
   installed.use(permissionGate({ roles: defaults.roles, appRoutes: defaults.app_routes }));
   installed.use((_req, res) => { read(); res.sendStatus(200); });
   return { installed, read, sessionStore, accountFactors, get: () => request(app).get('/private') };
@@ -84,6 +87,7 @@ describe('sensitive human operations', () => {
   });
   it.each([
     ['admin.enter', 'get', '/admin/access-policy'],
+    ['admin.enter', 'get', '/MANAGEMENT/members'],
     ['admin.enter', 'get', '/pressure-mats/devices'],
     ['admin.enter', 'get', '/home-assistant/admin/settings'],
     ['finance.enter', 'get', '/finance/view'],
@@ -99,6 +103,8 @@ describe('sensitive human operations', () => {
     await send().expect(200);
     expect(read).toHaveBeenCalledOnce();
     await request(installed).get('/finance/unknown').expect(503);
+    await request(installed).get('/ledger/unknown').expect(503);
+    expect(read).toHaveBeenCalledOnce();
   });
   it('keeps legacy restrictions before cutover and on unrelated applications', async () => {
     const legacy = mounted('admin.enter', { enforcing: false });

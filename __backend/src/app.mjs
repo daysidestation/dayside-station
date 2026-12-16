@@ -49,6 +49,7 @@ import {createMediaMemoryValidator} from "../../__app_modules/media/media/server
 import { createMediaApiRuntime, mountHouseholdPlaylists } from "../../__app_modules/media/media/server/composition/api-runtime.mjs";
 import { createHomelineLease, createHomelineVolumeHoldStore } from "../../__app_modules/household/homeline/server/composition.mjs";
 import { createAmbientScheduler, createAmbienceRuntime, startAmbienceReceiver, YamlAmbienceCatalog } from "../../__app_modules/household/screens/server/ambient-runtime.mjs";
+import { createHouseholdMqttInputs, mqttCredentialVerifier } from '#composition/access/householdMqttInputs.mjs';
 import { inspectBrokerInputs } from '#composition/access/brokerInventory.mjs';
 import { MqttActionAdapter } from '#adapters/hardware/MqttActionAdapter.mjs';
 import { createNutribotDestinationResolver } from "../../__app_modules/wellness/nutribot/server/composition/destinations.mjs";
@@ -259,6 +260,7 @@ import { inspectBuiltBrowserSurfaces } from '#composition/access/browserSurfaceI
 import { createInstalledOperator } from '#composition/access/installedOperator.mjs';
 import { createOperatorCutover } from '#composition/access/operatorCutover.mjs';
 import { sensitiveBrowserAccess } from '#api/middleware/sensitiveBrowserAccess.mjs';
+import { createScopedSocketAccess } from '#composition/access/scopedSocketAccess.mjs';
 import { createScopedAuthRuntime } from '#composition/access/scopedAuth.mjs';
 import { YamlListDatastore } from "../../__capabilities/content-catalog/server/adapters/persistence/YamlListDatastore.mjs";
 import { ListConfigCodec } from "../../__capabilities/content-catalog/server/adapters/providers/list/ListConfigCodec.mjs";
@@ -720,6 +722,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     configService, dataService, enabledHouseholds: scopedHouseholds, logger: rootLogger.child({ module: 'access' }),
   }) : null;
 
+  const domainConfig = dataService.system.read('config/domains') || {};
+  const socketAccess = createScopedSocketAccess({ scopedAuth: scopedAuthRuntime, domainConfig });
   if (operatorEnrollment && scopedAuthRuntime) {
     const cutover = createOperatorCutover({
       configService, dataService, scopedAuth: scopedAuthRuntime, inventoryOptions: operatorEnrollment.inventoryOptions,
@@ -751,7 +755,6 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   app.use('/api/v1', deviceResolver());
 
   // 1. householdResolver sets req.householdId from Host header
-  const domainConfig = dataService.system.read('config/domains') || {};
   const householdContext = new HouseholdContextService({
     defaultHouseholdId: () => configService.getDefaultHouseholdId(),
     householdExists: (id) => configService.householdExists(id),
@@ -771,7 +774,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   }));
 
   // 2. networkTrustResolver assigns household roles for LAN requests
-  app.use('/api/v1', networkTrustResolver({ householdRoles: authConfig?.household_roles || {} }));
+  app.use('/api/v1', networkTrustResolver({
+    householdRoles: authConfig?.household_roles || {}, scopedSessions: scopedAuthRuntime?.tokenOptions,
+  }));
 
   // 3. tokenResolver parses JWT, merges roles
   const { DataServiceAuthSessionStore } = await import('#adapters/auth/DataServiceAuthSessionStore.mjs');
@@ -783,7 +788,9 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   }));
 
   if (scopedAuthRuntime) {
-    app.use('/api/v1', sensitiveBrowserAccess({ scopedAuth: scopedAuthRuntime, browserCutover }));
+    app.use('/api/v1', sensitiveBrowserAccess({
+      scopedAuth: scopedAuthRuntime, browserCutover, appRoutes: authConfig?.app_routes,
+    }));
   }
 
   // 3b. screenIdentityResolver: screens never sign in. A declared screen (devices.yml,
@@ -931,6 +938,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
 
   // EventBus (WebSocket)
   const eventBus = await createEventBus({
+    socketAccess,
     httpServer: server,
     path: '/ws',
     logger: rootLogger,
@@ -2472,9 +2480,34 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // Party Games buzzers ride the same MQTT selector adapter as fitness selectors.
   const handlePartyGamesBuzz = makeBuzzerSelectHandler(broadcastEvent, gamingModule.observability);
 
+  // A mixed installation must never bridge a household topic through the ambient broker.
+  const legacyMqtt = !scopedAuthRuntime;
+  const householdInputs = new Map();
+  const unavailableInputs = [];
+  if (enableMqtt && scopedAuthRuntime) {
+    const registry = mqttCredentialVerifier({ configService, dataService });
+    for (const id of scopedHouseholds) {
+      let inputs;
+      try {
+        inputs = await createHouseholdMqttInputs({
+          householdId: id, configService, registry, catalog: scopedAuthRuntime.catalog, logger: hardwareLogger,
+          partySelectors: buzzersToSelectors(configService.getHouseholdAppConfig(id, 'party-games')?.buzzers),
+          memberFor: (hid, personId) => scopedAuthRuntime.directory.member(hid, personId),
+          broadcast: frame => eventBus.broadcastScoped(frame),
+        });
+        inputs.start();
+        householdInputs.set(id, inputs);
+      } catch {
+        inputs?.close();
+        unavailableInputs.push({ channel: 'mqtt', householdId: id, reason: 'broker_authority_unavailable' });
+        hardwareLogger.warn?.('mqtt.scope.unavailable', { householdId: id });
+      }
+    }
+    server?.once?.('close', () => { for (const inputs of householdInputs.values()) inputs.close(); });
+  }
   const hardwareAdapters = createHardwareAdapters({
     mqtt: {
-      host: mqtt.host || '',
+      host: legacyMqtt ? mqtt.host || '' : '',
       port: mqtt.port || 1883,
       logsPath: mediaBasePath ? `${mediaBasePath}/logs` : null
     },
@@ -2543,7 +2576,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     }
   } else if (!enableMqtt) {
     rootLogger.info('mqtt.disabled', { reason: 'disabled for this environment' });
-  } else if (mqtt.host) {
+  } else if (legacyMqtt && mqtt.host) {
     rootLogger.warn?.('mqtt.disabled', { reason: 'MQTT configured but adapter not initialized' });
   }
 
@@ -5722,7 +5755,10 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   // Start only once the application has finished booting, so a later startup
   // failure cannot leave a live remote receiver behind.
   let ambienceReceiver;
-  if (enableMqtt && ambienceRemote && mqttUrl) {
+  if (enableMqtt && !legacyMqtt && ambienceRemote) {
+    unavailableInputs.push({ channel: 'mqtt', householdId, reason: 'ambient_controller_has_no_scoped_authority' });
+  }
+  if (enableMqtt && legacyMqtt && ambienceRemote && mqttUrl) {
     const ambienceLifecycle = await startAmbienceReceiver({
       server, logger: ambienceLogger,
       createReceiver() {
@@ -5737,6 +5773,13 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   }
 
   registerRuntimeSurfaceInventory?.('mqtt', () => {
+    if (!legacyMqtt) {
+      const reports = [...householdInputs.values()].map(inputs => inputs.surfaceInventory());
+      return {
+        mounted: reports.flatMap(report => report.mounted),
+        opaque: [...unavailableInputs, ...reports.flatMap(report => report.opaque)],
+      };
+    }
     const inputs = [];
     if (enableMqtt) {
       if (mqtt.host || hardwareAdapters.mqttAdapter) inputs.push(hardwareAdapters.mqttAdapter);
