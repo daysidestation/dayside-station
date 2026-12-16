@@ -99,6 +99,50 @@ describe('useReadingSession — playback', () => {
     expect(result.current.view).toBe('playing');
   });
 
+  // 2026-12-16: the read-along's stream died mid-story and the Player froze.
+  // The server saw no progress, sent a `progress-stalled` return — and this
+  // screen deferred it to a completion path that a dead story never reaches.
+  // The session closed unacknowledged, the frozen Player stayed up, and a
+  // remote press fell through to the menu under it.
+  it('a progress-stalled return takes the screen back from a frozen story', async () => {
+    const { result } = await mountAndPick();
+    expect(result.current.view).toBe('playing');
+    await act(async () => {
+      h.handler({
+        event: 'session-present', location: 'livingroom', learnerId: 'user_5',
+        sessionId: 'rs-1', presentationId: 'rp-stall', revision: 9, serverEpoch: 'reading-1',
+        reason: 'return', returnReason: 'progress-stalled',
+      });
+    });
+    expect(result.current.view).toBe('open');
+  });
+
+  it('a stalled return over a story this screen just saw moving keeps the story', async () => {
+    const { result } = await mountAndPick();
+    await act(async () => { result.current.notePlaybackProgress({ currentTime: 12, duration: 700, paused: false }); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    await act(async () => {
+      h.handler({
+        event: 'session-present', location: 'livingroom', learnerId: 'user_5',
+        sessionId: 'rs-1', presentationId: 'rp-stall2', revision: 9, serverEpoch: 'reading-1',
+        reason: 'return', returnReason: 'progress-stalled',
+      });
+    });
+    expect(result.current.view).toBe('playing');
+  });
+
+  it('any other return still waits for the story to finish', async () => {
+    const { result } = await mountAndPick();
+    await act(async () => {
+      h.handler({
+        event: 'session-present', location: 'livingroom', learnerId: 'user_5',
+        sessionId: 'rs-1', presentationId: 'rp-ret', revision: 9, serverEpoch: 'reading-1',
+        reason: 'return', returnReason: 'paused-too-long',
+      });
+    });
+    expect(result.current.view).toBe('playing');
+  });
+
   it('recovers a launch missed during cold resume from the authoritative snapshot and ACKs once', async () => {
     stubFetch({
       session: {

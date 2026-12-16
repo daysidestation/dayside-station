@@ -213,6 +213,55 @@ describe('usePlaybackHealth — media errors', () => {
     expect(result.current.mediaErrorStoppedPlayback).toBe(false);
   });
 
+  // 2026-12-16 living-room read-along: Chromium flips `el.paused` true BEFORE it
+  // dispatches 'error', and the 'pause' event follows 4 ms later. The error
+  // therefore saw a paused element with no pause on record and was classed as
+  // landing on a parked element — recovery stood down and the story sat frozen
+  // for six minutes.
+  it('credits the error with stopping playback when Chromium flips paused before the pause event', () => {
+    const el = makeHealthyPlayingEl();
+    const { result } = renderHook(() =>
+      usePlaybackHealth({ seconds: 335.48, getMediaEl: () => el, waitKey: 'k1', mediaType: 'audio' })
+    );
+    act(() => { el._fire('playing'); });
+
+    act(() => {
+      el.error = { code: 2, message: 'PIPELINE_ERROR_READ: FFmpegDemuxer: data source error' };
+      el.paused = true;
+      el._fire('error');
+    });
+    act(() => { vi.advanceTimersByTime(4); el._fire('pause'); });
+
+    expect(result.current.elementSignals.errorWhilePlaying).toBe(true);
+    expect(result.current.mediaErrorStoppedPlayback).toBe(true);
+  });
+
+  it('still treats an error on a long-paused element as landing on a parked one', () => {
+    const el = makeHealthyPlayingEl();
+    const { result } = renderHook(() =>
+      usePlaybackHealth({ seconds: 335.48, getMediaEl: () => el, waitKey: 'k1', mediaType: 'audio' })
+    );
+    act(() => { el._fire('playing'); });
+    act(() => { el.paused = true; el._fire('pause'); });
+    act(() => { vi.advanceTimersByTime(60_000); });
+
+    act(() => { el.error = { code: 2 }; el._fire('error'); });
+
+    expect(result.current.elementSignals.errorWhilePlaying).toBe(false);
+    expect(result.current.mediaErrorStoppedPlayback).toBe(false);
+  });
+
+  it('does not credit an error on an element it never saw playing', () => {
+    const el = makeHealthyPlayingEl({ paused: true });
+    const { result } = renderHook(() =>
+      usePlaybackHealth({ seconds: 0, getMediaEl: () => el, waitKey: 'k1', mediaType: 'audio' })
+    );
+
+    act(() => { el.error = { code: 2 }; el._fire('error'); });
+
+    expect(result.current.elementSignals.errorWhilePlaying).toBe(false);
+  });
+
   it('removes the error listener on cleanup', () => {
     const el = makeFakeEl();
     const { unmount } = renderHook(() =>

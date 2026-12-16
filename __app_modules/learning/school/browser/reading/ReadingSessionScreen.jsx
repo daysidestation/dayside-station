@@ -46,6 +46,7 @@ import { bookCover, bookInfo } from "./bookCovers.js";
 import ReadingPips, { MAX_PIPS } from "./ReadingPips.jsx";
 import StreakWall from "./StreakWall.jsx";
 import { useMediaClockState } from "../../../../../__capabilities/playback/browser/player-support/useMediaClock.js";
+import { acquirePlayerKeyboard } from "../../../../../__capabilities/playback/browser/player-support/playerKeyboardOwnership.js";
 // SIDE-EFFECT IMPORT, AND IT IS LOAD-BEARING. `SurroundHost` is what imports
 // `Surround/builtins.js`; `SurroundFrame` imports no registrations at all, so a
 // direct mount must bring its own or every region resolves null and warns
@@ -168,6 +169,12 @@ export function ReadingStage({ store, play, getMediaEl, onMediaRef, onPlaybackCo
   const { position, duration, playing, seeking } = useMediaClockState({
     getMediaEl, contentId, logger: log,
   });
+
+  // THE STAGE COVERS THE MENU, SO IT OWNS THE REMOTE (2026-12-16). A
+  // read-along is an audio Player, and audio Players leave the menu live on
+  // purpose (music behind a browsable menu). This one is fullscreen: with the
+  // story frozen, an OK press fell through and started a hidden playlist.
+  useEffect(() => acquirePlayerKeyboard(), []);
 
   // Memoized on the moving parts only, so a 10 Hz clock tick never churns the
   // object the module memoizes against.

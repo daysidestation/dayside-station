@@ -429,6 +429,13 @@ export function usePlaybackHealth({
     // error-induced pause from a pre-existing one. Per-element, so it resets
     // with the listener effect.
     let pausedAtMs = null;
+    // Whether this element was last seen PLAYING with no pause since. Chromium
+    // flips `paused` true before it dispatches a pipeline 'error' and fires the
+    // 'pause' event after it (2026-12-16: error at .235, pause at .239), so at
+    // error time `paused` alone cannot tell "the error stopped it" from "it was
+    // parked". A pause we never heard about, on an element we saw playing, is
+    // the error's. Seeded only from a healthy, running element.
+    let seenPlaying = mediaEl.paused === false && !mediaEl.ended && !mediaEl.error;
     const safeUpdate = (patch) => {
       if (!destroyed) {
         updateElementSignals(patch);
@@ -477,6 +484,7 @@ export function usePlaybackHealth({
         errorMessage: null
       });
       pausedAtMs = null;
+      seenPlaying = true;
       recordProgress('event', { details: 'playing', seconds: sampledSeconds });
       logHealthEvent('media-playing', { currentTime: sampledSeconds }, { level: 'debug' });
       updateBufferRunway();
@@ -484,9 +492,13 @@ export function usePlaybackHealth({
     const handleStalled = () => safeUpdate({ stalled: true, waiting: false });
     const handlePause = () => {
       pausedAtMs = monotonicNowMs();
+      seenPlaying = false;
       safeUpdate({ paused: true, playing: false });
     };
-    const handleEnded = () => safeUpdate({ ended: true, playing: false, waiting: false });
+    const handleEnded = () => {
+      seenPlaying = false;
+      safeUpdate({ ended: true, playing: false, waiting: false });
+    };
 
     const handleError = () => {
       // Read from the element, not the event: that is where the spec puts it,
@@ -502,7 +514,8 @@ export function usePlaybackHealth({
       // coincidence window was somebody's deliberate one; leave it alone.
       const parkedForMs = pausedAtMs === null ? null : monotonicNowMs() - pausedAtMs;
       const errorWhilePlaying = mediaEl.paused !== true
-        || (parkedForMs !== null && parkedForMs <= ERROR_PAUSE_COINCIDENCE_MS);
+        || (parkedForMs !== null && parkedForMs <= ERROR_PAUSE_COINCIDENCE_MS)
+        || seenPlaying;
       safeUpdate({
         errorCode: code,
         errorWhilePlaying,
@@ -538,6 +551,9 @@ export function usePlaybackHealth({
     mediaEl.addEventListener('stalled', handleStalledWithLog);
     mediaEl.addEventListener('ended', handleEnded);
     mediaEl.addEventListener('error', handleError);
+    // load() parks the element with no 'pause' event; it is not playing after it.
+    const handleEmptied = () => { seenPlaying = false; };
+    mediaEl.addEventListener('emptied', handleEmptied);
     bufferEvents.forEach((eventName) => mediaEl.addEventListener(eventName, updateBufferRunway));
 
     const haveFutureData = typeof HTMLMediaElement !== 'undefined'
@@ -568,6 +584,7 @@ export function usePlaybackHealth({
     return () => {
       destroyed = true;
       mediaEl.removeEventListener('waiting', handleWaiting);
+      mediaEl.removeEventListener('emptied', handleEmptied);
       mediaEl.removeEventListener('playing', handlePlaying);
       mediaEl.removeEventListener('pause', handlePause);
       mediaEl.removeEventListener('stalled', handleStalledWithLog);

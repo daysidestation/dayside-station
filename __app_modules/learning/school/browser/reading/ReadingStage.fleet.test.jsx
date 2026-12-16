@@ -26,6 +26,7 @@ vi.mock("../../../../../frontend/src/lib/logging/Logger.js", () => ({
 }));
 
 import { ReadingStage } from './ReadingSessionScreen.jsx';
+import { isPlayerKeyboardActive, __resetPlayerKeyboardOwnership } from "../../../../../__capabilities/playback/browser/player-support/playerKeyboardOwnership.js";
 
 describe('ReadingStage fleet visibility', () => {
   it('binds its Player to the playback registry with the live imperative handle', () => {
@@ -43,5 +44,21 @@ describe('ReadingStage fleet visibility', () => {
     );
     expect(bindings.length).toBeGreaterThan(0);
     expect(bindings.at(-1)()).toBe(handle);
+  });
+
+  // 2026-12-16: a read-along is an AUDIO Player, which never claims the
+  // keyboard, so the menu under the fullscreen stage stayed live. A remote
+  // press on a frozen story started a music playlist nobody could see.
+  it('owns the keyboard while the fullscreen stage is up, so the hidden menu stands down', () => {
+    __resetPlayerKeyboardOwnership();
+    const snapshot = { contentId: 'plex:1' };
+    const store = { get: () => snapshot, subscribe: () => () => {} };
+    const { unmount } = render(
+      <ReadingStage store={store} play={{ contentId: 'plex:1' }} getMediaEl={() => null}
+        onMediaRef={() => {}} onPlaybackCompleted={() => {}} clear={() => {}} />,
+    );
+    expect(isPlayerKeyboardActive()).toBe(true);
+    unmount();
+    expect(isPlayerKeyboardActive()).toBe(false);
   });
 });
