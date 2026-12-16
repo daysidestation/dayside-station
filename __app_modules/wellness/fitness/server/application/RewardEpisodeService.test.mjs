@@ -287,6 +287,44 @@ describe('RewardEpisodeService', () => {
       expect(store.writes).toBe(0);
     });
 
+    it('fails closed (403 not-earned, nothing written) on a grant without schoolDay or periodEndsAt', async () => {
+      for (const broken of [{ schoolDay: undefined }, { periodEndsAt: undefined }, { schoolDay: '' }, { periodEndsAt: 'soon' }, { periodEndsAt: t - 1 }]) {
+        gate.mockResolvedValueOnce({ granted: true, degraded: false, basisState: 'known', schoolDay: DAY, periodEndsAt: END, reasons: [], ...broken });
+        await refusal(claimFor('child-a'), 'not-earned', 403);
+      }
+      expect(store.writes).toBe(0);
+      gate.mockResolvedValueOnce({ granted: true, degraded: false, basisState: 'known', reasons: [] });
+      expect(await statusOf('child-a')).toMatchObject({ state: 'locked', reason: 'not-earned' });
+    });
+
+    it('returns 409 for a child holding a current claim even when the gate now returns null', async () => {
+      const { claim } = await claimFor('child-a');
+      decisions['child-a'] = null;
+      const err = await refusal(claimFor('child-a', { episodeId: 'cat:e2' }), 'already-claimed', 409);
+      expect(err.extra).toEqual({ claim });
+    });
+
+    it('a stalled catalog during a claim blocks neither status nor resume', async () => {
+      await claimFor('child-b');
+      catalog.listShowEpisodes.mockImplementation(() => new Promise(() => {}));
+      const stalled = claimFor('child-a');
+      let settled = false;
+      stalled.finally(() => { settled = true; }).catch(() => {});
+      const out = await service.status({ householdId: H, childIds: ['child-a', 'child-b'] });
+      expect(out.map((s) => s.state)).toEqual(['available', 'claimed']);
+      await expect(service.resume({ householdId: H, childId: 'child-b', intentId: verify('child-b') })).resolves.toMatchObject({ claim: { childId: 'child-b' } });
+      await service.complete({ householdId: H, childId: 'child-b', episodeId: 'cat:e1', percent: 100 });
+      expect(store.rawDay(DAY).claims['child-b'].completedAt).toBe(t);
+      expect(settled).toBe(false);
+    });
+
+    it('status concurrent with a claim settles both and never sees a half-written claim', async () => {
+      const [claimed, statuses] = await Promise.all([claimFor('child-a'), service.status({ householdId: H, childIds: ['child-a'] })]);
+      expect(['available', 'claimed']).toContain(statuses[0].state);
+      if (statuses[0].state === 'claimed') expect(statuses[0].claim).toEqual(claimed.claim);
+      expect(await statusOf('child-a')).toMatchObject({ state: 'claimed', claim: claimed.claim });
+    });
+
     it('throws catalog-unavailable 503 and leaves the store untouched', async () => {
       catalog.down = true;
       await refusal(claimFor('child-a'), 'catalog-unavailable', 503);
@@ -346,6 +384,55 @@ describe('RewardEpisodeService', () => {
       expect(store.rawDay(DAY).claims['child-a'].completedAt).toBe(stamped);
       expect(store.writes).toBe(writes);
       expect(logger.info.mock.calls.filter((c) => c[0] === 'fitness.reward_episode.completed')).toHaveLength(1);
+    });
+
+    it('stamps completedAt after periodEndsAt inside the play-through window, ending the exemption', async () => {
+      t = at('2026-12-17T03:55:00Z');
+      await claimFor('child-a');
+      t = at('2026-12-17T04:20:00Z');
+      await statusOf('child-a'); // forfeit sweep stamps it first
+      expect(store.rawDay(DAY).claims['child-a'].forfeitedAt).toBe(t);
+      const exempt = () => service.isExempt({ householdId: H, contentId: 'cat:e1', participantIds: ['child-a'], nowMs: t });
+      expect(await exempt()).toBe(true);
+      await service.complete({ householdId: H, childId: 'child-a', episodeId: 'cat:e2', percent: 100 });
+      expect(store.rawDay(DAY).claims['child-a'].completedAt).toBeNull();
+      await service.complete({ householdId: H, childId: 'child-a', episodeId: 'cat:e1', percent: 95 });
+      const stamped = t;
+      expect(store.rawDay(DAY).claims['child-a'].completedAt).toBe(stamped);
+      expect(await exempt()).toBe(false);
+      t += 60_000;
+      await service.complete({ householdId: H, childId: 'child-a', episodeId: 'cat:e1', percent: 100 });
+      expect(store.rawDay(DAY).claims['child-a'].completedAt).toBe(stamped);
+    });
+
+    it('is a no-op past the play-through window', async () => {
+      t = at('2026-12-17T03:55:00Z');
+      await claimFor('child-a');
+      t = at('2026-12-17T06:55:00Z');
+      const writes = store.writes;
+      await service.complete({ householdId: H, childId: 'child-a', episodeId: 'cat:e1', percent: 100 });
+      expect(store.writes).toBe(writes);
+      expect(store.rawDay(DAY).claims['child-a'].completedAt).toBeNull();
+    });
+
+    it('forfeit sweep concurrent with complete loses neither stamp', async () => {
+      t = at('2026-12-17T03:55:00Z');
+      await claimFor('child-a');
+      t = at('2026-12-17T04:10:00Z');
+      await Promise.all([
+        service.status({ householdId: H, childIds: ['child-a'] }),
+        service.complete({ householdId: H, childId: 'child-a', episodeId: 'cat:e1', percent: 100 }),
+      ]);
+      const c = store.rawDay(DAY).claims['child-a'];
+      expect(c.completedAt).toBe(t);
+      expect(await service.isExempt({ householdId: H, contentId: 'cat:e1', participantIds: ['child-a'], nowMs: t })).toBe(false);
+      // and the reverse order of arrival
+      await store.saveDay({ householdId: H, schoolDay: DAY, value: { schoolDay: DAY, claims: { 'child-a': { ...c, completedAt: null, forfeitedAt: null } } } });
+      await Promise.all([
+        service.complete({ householdId: H, childId: 'child-a', episodeId: 'cat:e1', percent: 100 }),
+        service.status({ householdId: H, childIds: ['child-a'] }),
+      ]);
+      expect(store.rawDay(DAY).claims['child-a'].completedAt).toBe(t);
     });
 
     it('is a no-op below 90%, for another episode, or with no claim', async () => {

@@ -68,7 +68,19 @@ export class RewardEpisodeService {
     if (!g) return { gate: null, reason: 'not-earned' };
     if (g.degraded || g.basisState === 'indeterminate') return { gate: g, reason: 'indeterminate' };
     if (!g.granted) return { gate: g, reason: 'not-earned' };
+    // A grant we cannot date cannot be ledgered: fail closed.
+    if (typeof g.schoolDay !== 'string' || !g.schoolDay || !Number.isFinite(g.periodEndsAt) || g.periodEndsAt <= nowMs) {
+      this.#logger?.warn?.(`${LOG}.gate_incomplete`, { childId, schoolDay: g.schoolDay ?? null, periodEndsAt: g.periodEndsAt ?? null });
+      return { gate: null, reason: 'not-earned' };
+    }
     return { gate: g, reason: null };
+  }
+
+  #isStale(c, now) { return !!c && c.periodEndsAt <= now && c.completedAt == null && c.forfeitedAt == null; }
+
+  #needsSweep(days) {
+    const now = this.#clock.now();
+    return days.some((day) => Object.values(day.claims ?? {}).some((c) => this.#isStale(c, now)));
   }
 
   /** Stamp forfeitedAt on uncompleted claims whose period has ended. Caller holds the household's #serial. */
@@ -76,7 +88,7 @@ export class RewardEpisodeService {
     const now = this.#clock.now();
     for (const day of days) {
       const stale = Object.entries(day.claims ?? {})
-        .filter(([, c]) => c && c.periodEndsAt <= now && c.completedAt == null && c.forfeitedAt == null)
+        .filter(([, c]) => this.#isStale(c, now))
         .map(([childId]) => childId);
       if (!stale.length) continue;
       const fresh = await this.#store.loadDay({ householdId, schoolDay: day.schoolDay });
@@ -123,7 +135,7 @@ export class RewardEpisodeService {
   async status({ householdId, childIds }) {
     const config = this.#config(householdId);
     const days = await this.#store.recentDays({ householdId });
-    await this.#serial(householdId, () => this.#sweepLocked(householdId, days));
+    if (this.#needsSweep(days)) await this.#serial(householdId, () => this.#sweepLocked(householdId, days));
     const now = this.#clock.now();
     return Promise.all(childIds.map(async (childId) => {
       const claim = this.#current(days, childId, now);
@@ -156,23 +168,38 @@ export class RewardEpisodeService {
   }
 
   async claim({ householdId, childId, intentId, setId, episodeId }) {
-    return this.#serial(householdId, async () => {
-      // First, and single use: a refused claim still burns the scan.
-      if (!this.#intents.consume({ intentId, childId })) throw this.#deny(childId, 'scan-not-verified', 403);
+    // First, and single use: a refused claim still burns the scan.
+    if (!this.#intents.consume({ intentId, childId })) throw this.#deny(childId, 'scan-not-verified', 403);
 
-      const config = this.#config(householdId);
+    // Slow ports (gate, catalog) are read OUTSIDE the household lock so a stalled
+    // provider never blocks status/resume/complete. Their outcomes are captured
+    // as values and judged inside the lock, in the documented check order.
+    const config = this.#config(householdId);
+    const decision = await this.#decide(householdId, childId, config, this.#clock.now());
+    const set = setsForChild(config, childId).find((s) => s.id === setId) ?? null;
+    let ordered = null;
+    let catalogError = null;
+    if (set && !decision.reason) {
+      try { ordered = await this.#episodesFor(set); } catch (error) { catalogError = error; }
+    }
+
+    return this.#serial(householdId, async () => {
       const nowMs = this.#clock.now();
-      const { gate, reason } = await this.#decide(householdId, childId, config, nowMs);
+      const days = await this.#store.recentDays({ householdId });
+      const current = this.#current(days, childId, nowMs);
+      if (current) throw this.#deny(childId, 'already-claimed', 409, { claim: current });
+
+      const { gate } = decision;
       const day = gate?.schoolDay ? await this.#store.loadDay({ householdId, schoolDay: gate.schoolDay }) : null;
       const existing = day?.claims?.[childId];
       if (existing) throw this.#deny(childId, 'already-claimed', 409, { claim: existing });
-      if (reason) throw this.#deny(childId, 'not-earned', 403);
+      if (decision.reason) throw this.#deny(childId, 'not-earned', 403);
 
-      const set = setsForChild(config, childId).find((s) => s.id === setId);
       if (!set) throw this.#deny(childId, 'unknown-set', 400);
+      if (catalogError) throw this.#deny(childId, catalogError.code ?? 'catalog-unavailable', catalogError.status ?? 503);
 
       const progress = await this.#store.loadProgress({ householdId });
-      const eligible = eligibleEpisodes(set, await this.#episodesFor(set), this.#claimedIds(progress, childId, set));
+      const eligible = eligibleEpisodes(set, ordered, this.#claimedIds(progress, childId, set));
       const episode = eligible.find((e) => e.id === episodeId);
       if (!episode) throw this.#deny(childId, 'not-eligible', 400);
 
@@ -215,8 +242,14 @@ export class RewardEpisodeService {
     return this.#serial(householdId, async () => {
       const now = this.#clock.now();
       const days = await this.#store.recentDays({ householdId });
-      const current = this.#current(days, childId, now);
-      if (!current || current.episodeId !== episodeId || current.completedAt != null) return { completed: false };
+      // The claim for this episode that is still playable: current, or past its
+      // period but inside the play-through window (forfeit-stamped or not).
+      let current = null;
+      for (const d of days) {
+        const c = d.claims?.[childId];
+        if (c && c.episodeId === episodeId && this.#playable(c, now)) { current = c; break; }
+      }
+      if (!current || current.completedAt != null) return { completed: false };
       const day = await this.#store.loadDay({ householdId, schoolDay: current.schoolDay });
       const claim = day.claims[childId];
       if (!claim || claim.episodeId !== episodeId || claim.completedAt != null) return { completed: false };
@@ -242,6 +275,8 @@ export class RewardEpisodeService {
       && c.episodeId === contentId
       && riders.has(c.childId)
       && c.completedAt == null
-      && nowMs < Math.max(c.periodEndsAt, c.claimedAt + PLAY_THROUGH_MS)));
+      && this.#playable(c, nowMs)));
   }
+
+  #playable(c, nowMs) { return nowMs < Math.max(c.periodEndsAt, c.claimedAt + PLAY_THROUGH_MS); }
 }
