@@ -159,11 +159,23 @@ export class HomeAssistantBridge {
     this.#lastPress.set(key, now);
 
     const event = TriggerEvent.create({ source: t.type, location: t.location, value: t.value, meta: { transport: TRANSPORT } });
+    const context = { householdId: hid, uniqueId, location: t.location, type: t.type };
     const failed = error => this.#logger.error?.('home-assistant-bridge.trigger.failed', {
-      householdId: hid, uniqueId, location: t.location, type: t.type, error: error?.message ?? String(error),
+      ...context, error: error?.message ?? String(error),
     });
+    // The dispatcher reports most failures, and a debounced press, as a result
+    // rather than by throwing; log those too, since HA has already had its 202.
+    const settled = result => {
+      if (result?.ok === false) {
+        this.#logger.error?.('home-assistant-bridge.trigger.failed', {
+          ...context, code: result.code ?? null, error: result.error ?? result.message ?? null,
+        });
+      } else if (result?.debounced) {
+        this.#logger.warn?.('home-assistant-bridge.trigger.debounced', context);
+      }
+    };
     try {
-      Promise.resolve(this.#triggers.handleEvent(event, {})).catch(failed);
+      Promise.resolve(this.#triggers.handleEvent(event, {})).then(settled, failed);
     } catch (error) {
       failed(error);
     }

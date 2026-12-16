@@ -134,6 +134,30 @@ describe('HomeAssistantBridge.fireTrigger', () => {
     await vi.waitFor(() => expect(logger.error).toHaveBeenCalledWith('home-assistant-bridge.trigger.failed', expect.objectContaining({ error: 'boom' })));
   });
 
+  it('logs a dispatch that reports failure in its result', async () => {
+    const logger = { error: vi.fn(), warn: vi.fn(), info: vi.fn() };
+    const { bridge } = make({
+      handleEvent: async () => ({ ok: false, code: 'DISPATCH_FAILED', error: 'screen unreachable' }),
+      logger,
+    });
+    expect(await bridge.fireTrigger('home', NFC_ID)).toEqual({ accepted: true });
+    await vi.waitFor(() => expect(logger.error).toHaveBeenCalledWith(
+      'home-assistant-bridge.trigger.failed',
+      expect.objectContaining({ uniqueId: NFC_ID, code: 'DISPATCH_FAILED', error: 'screen unreachable' }),
+    ));
+  });
+
+  it('logs a press the dispatcher debounced', async () => {
+    const logger = { error: vi.fn(), warn: vi.fn(), info: vi.fn() };
+    const { bridge } = make({ handleEvent: async () => ({ ok: true, debounced: true }), logger });
+    expect(await bridge.fireTrigger('home', NFC_ID)).toEqual({ accepted: true });
+    await vi.waitFor(() => expect(logger.warn).toHaveBeenCalledWith(
+      'home-assistant-bridge.trigger.debounced',
+      expect.objectContaining({ uniqueId: NFC_ID }),
+    ));
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
   it('works without a logger', async () => {
     const { bridge } = make({ handleEvent: async () => { throw new Error('tv off'); } });
     expect(await bridge.fireTrigger('home', NFC_ID)).toEqual({ accepted: true });

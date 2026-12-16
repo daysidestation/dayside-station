@@ -233,8 +233,11 @@ unavailable rather than as the last period's answer. Attributes are `gate_id`, `
 when available `state`, `reasons` (reason codes), `expires_at` and `revision`.
 
 A trigger press answers 202 once it is checked; the dispatch runs afterwards
-(a wake-and-load can take 25 s). A dispatch failure is logged
-(`home-assistant-bridge.trigger.failed`) and does not change the answer.
+(a wake-and-load can take 25 s). A dispatch failure, thrown or reported in the
+dispatcher's result, is logged (`home-assistant-bridge.trigger.failed`) and does not
+change the answer. Device dispatch debounces a trigger for 30 s across every way it
+is fired, so a press within 30 s of a tap at the reader (or the other way round) is
+accepted with 202 but does nothing; it is logged as `home-assistant-bridge.trigger.debounced`.
 
 ### Admin routes
 
@@ -352,7 +355,9 @@ The routers log under `home-assistant.*`; the bridge and composition under
 - `home-assistant-bridge.wiring-failed` (error): the module could not be built at
   startup, so `/api/v1/home-assistant` is not mounted
 - `home-assistant-bridge.trigger.failed` (error): a press was accepted but its
-  dispatch failed
+  dispatch failed (`code` and `error` from the dispatcher when it reported one)
+- `home-assistant-bridge.trigger.debounced` (warn): a press was accepted but device
+  dispatch dropped it, because the same trigger fired in the last 30 s
 - `home-assistant-bridge.refresh.failed`, `home-assistant-bridge.gate-event.failed`,
   `home-assistant-bridge.trigger-event.failed` (error): a stream refresh or
   translation failed (a slow read carries `code: REFRESH_TIMEOUT`)
