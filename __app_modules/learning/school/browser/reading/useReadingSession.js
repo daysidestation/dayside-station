@@ -845,7 +845,22 @@ export function useReadingSession({
         // A return can arrive while Player or the completion ceremony still
         // owns the screen. Remember it now, but only the completion path may
         // reveal the launch card; the visibility effect will wait for that.
-        if (payload.reason === 'return' && ['playing', 'returning', 'celebrating'].includes(viewRef.current)) return;
+        //
+        // Except a `progress-stalled` return over `playing` (2026-12-16): the
+        // server has seen no progress past its stall window, so the story is
+        // dead and its completion path will never run. Waiting kept a frozen
+        // Player up until the session closed unacknowledged, and a remote press
+        // then fell through to the menu beneath it. Opening the card here lets
+        // the screen's uncover path dismiss the Player and ACK the return.
+        const storyStalled = payload.reason === 'return'
+          && payload.returnReason === 'progress-stalled'
+          && viewRef.current === 'playing';
+        if (storyStalled) {
+          readingLog.playback('playback-stalled-return', {
+            learnerId: payload.learnerId, contentId: attributionRef.current?.contentId ?? null,
+            pickId: attributionRef.current?.pickId ?? null, presentationId: payload.presentationId ?? null,
+          });
+        } else if (payload.reason === 'return' && ['playing', 'returning', 'celebrating'].includes(viewRef.current)) return;
         pickRef.current = null;
         setPick(null);
         setDeadline(null);
