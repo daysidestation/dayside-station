@@ -29,7 +29,7 @@ export async function submitBrowserSession(path, credentials, householdId, { sig
     throw Object.assign(new Error('The credentials were not accepted.'), { status: response.status, body });
   }
 
-  const issued = response.headers.get('X-Daylight-Session-Id');
+  const issued = response.headers.get('X-Dayside-Session-Id');
   const verified = await readAccessSession(signal).catch(() => null);
   signal?.throwIfAborted();
   const identity = verified?.ok ? await verified.json().catch(() => null) : null;

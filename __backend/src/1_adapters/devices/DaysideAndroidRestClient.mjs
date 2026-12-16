@@ -2,8 +2,7 @@
  * Client for the DaysideStation Android kiosk app's control API.
  *
  * The app serves JSON routes on its control port and authenticates with the
- * `X-Dayside-Token` header (and, for an app built before the rename, the same
- * token as `X-Daylight-Token`). This client owns the header, so the token never
+ * `X-Dayside-Token` header. This client owns the header, so the token never
  * reaches a URL, a log line or an error message. Request logs carry the names
  * of body and query fields, never their values: those can hold private URLs,
  * overlay messages or speech text.
@@ -40,12 +39,6 @@
 import http from 'node:http';
 
 const TOKEN_HEADER = 'X-Dayside-Token';
-// The same token under the header an app built before the Dayside rename reads. The
-// rename gave the app a new package, which cannot update the old one in place, so a
-// device the new package has not been installed on yet (one with no device owner)
-// still runs the old app. Both go to the same device over the same connection.
-// Remove once no device's console status logs `daysideandroid.pre-rename-app`.
-const LEGACY_TOKEN_HEADER = 'X-Daylight-Token';
 // The device's control server is a small embedded HTTP server that closes a
 // connection soon after it answers. Node 19+ pools keep-alive sockets by
 // default, so a request sent on a socket the device has just closed fails with
@@ -121,7 +114,6 @@ export class DaysideAndroidRestClient {
       headers: {
         Connection: 'close',
         [TOKEN_HEADER]: this.#token,
-        [LEGACY_TOKEN_HEADER]: this.#token,
         ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}),
       },
       // Every status comes back as a response, so the device's own `error` and

@@ -58,7 +58,7 @@ describe('LegacyIdentityImport', () => {
   });
 
   it('resumes a YAML import after the roster write and refuses corrupt stored state', () => {
-    const dataDir = mkdtempSync(join(tmpdir(), 'daylight-memberships-'));
+    const dataDir = mkdtempSync(join(tmpdir(), 'dayside-memberships-'));
     const configService = {
       getDataDir: () => dataDir,
       getDefaultHouseholdId: () => 'a',

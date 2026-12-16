@@ -73,7 +73,7 @@ describe('ScopedPolicyBindings', () => {
 
   it('rejects ambiguous and stale activations and checks proposed roster overlaps before accepting a change', () => {
     const { bindings, options, rosters, policies } = application();
-    const root = mkdtempSync(join(tmpdir(), 'daylight-bindings-'));
+    const root = mkdtempSync(join(tmpdir(), 'dayside-bindings-'));
     try {
       const configService = { getDataDir: () => root, getHouseholdPath: (path, id) => join(root, id, path) };
       const catalog = createFoundationActionCatalog();

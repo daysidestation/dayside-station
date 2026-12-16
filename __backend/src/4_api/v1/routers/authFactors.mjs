@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { cookieValue } from '../../middleware/tokenResolver.mjs';
 
-const nonce = '__Host-daylight_enroll';
+const nonce = '__Host-dayside_enroll';
 const denied = res => res.status(403).json({ code:'enrollment_denied' });
 
 export function createAuthFactorsRouter({ accountFactors }) {

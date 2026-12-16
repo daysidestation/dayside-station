@@ -8,7 +8,7 @@ import { createFoundationActionCatalog, foundationGrants } from '#apps/auth/Acti
 
 describe('YamlAccessPolicyStore', () => {
   it('separates absent, invalid and revision-conflicting household policy records', () => {
-    const root = mkdtempSync(join(tmpdir(), 'daylight-policy-'));
+    const root = mkdtempSync(join(tmpdir(), 'dayside-policy-'));
     const configService = {
       getDataDir: () => root,
       getHouseholdPath: (path, id) => join(root, id, path),

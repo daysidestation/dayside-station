@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { cookieValue } from '../../middleware/tokenResolver.mjs';
 
-const nonce = '__Host-daylight_factor';
+const nonce = '__Host-dayside_factor';
 const denied = res => res.status(401).json({ code: 'unauthenticated' });
 
 // A single installed writer handles the factor ceremonies. Bound memory even

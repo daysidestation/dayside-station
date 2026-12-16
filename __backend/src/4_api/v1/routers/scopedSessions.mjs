@@ -42,7 +42,7 @@ export function createScopedSessionRouter({ authService, sessionStore, scopedAut
       iat: Math.floor(now / 1000), exp: Math.floor(session.expiresAt / 1000),
     }, config.secret, { issuer: config.issuer, algorithm: config.algorithm });
     if (bearer) return token;
-    res.set('X-Daylight-Session-Id', session.id);
+    res.set('X-Dayside-Session-Id', session.id);
     res.set('Set-Cookie', cookie(req, token, Math.min(fourHundredDays, expiresIn)));
     return token;
   }

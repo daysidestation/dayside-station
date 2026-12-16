@@ -1,5 +1,8 @@
 import { readFileSync } from 'node:fs';
-import { parseSync } from '@babel/core';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { AGENDA_ADMIN_APP_ROUTES } from '../../__app_modules/household/agenda/portable/agendaRoutes.mjs';
+import { parseSync, traverse } from '@babel/core';
 import { SCREEN_APP_IDS } from '../../__capabilities/screen-host/portable/appIds.mjs';
 
 const literal = node => node?.type === 'StringLiteral' ? node.value : null;
@@ -25,8 +28,23 @@ function routeOf(node) {
   return { path, developmentOnly: element?.type === 'CallExpression' && element.callee.name === 'developmentRoute' };
 }
 
-export function browserRoutesFromSource(source) {
+const agendaModule = fileURLToPath(new URL('../../__app_modules/household/agenda/portable/agendaRoutes.mjs', import.meta.url));
+
+export function browserRoutesFromSource(source, sourceFile) {
   const parsed = parse(source);
+  // Resolve only bindings from the known portable contract. Shadowed names stay opaque.
+  const constants = new WeakMap();
+  if (sourceFile) traverse(parsed, {
+    MemberExpression(path) {
+      const { object, property, computed } = path.node;
+      if (computed || object.type !== 'Identifier' || !Object.hasOwn(AGENDA_ADMIN_APP_ROUTES, property.name)) return;
+      const binding = path.scope.getBinding(object.name)?.path;
+      if (!binding?.isImportSpecifier() || binding.node.imported.name !== 'AGENDA_ADMIN_APP_ROUTES') return;
+      if (resolve(dirname(sourceFile), binding.parent.source.value) === agendaModule) {
+        constants.set(path.node, AGENDA_ADMIN_APP_ROUTES[property.name]);
+      }
+    },
+  });
   const routes = [];
   const opaque = [];
 
@@ -36,7 +54,7 @@ export function browserRoutesFromSource(source) {
     if (repeat) { read(repeat.body, repeat); return; }
     const route = routeOf(node);
     if (route) {
-      const direct = literal(route.path) ?? literal(route.path.expression);
+      const direct = literal(route.path) ?? literal(route.path.expression) ?? constants.get(route.path.expression) ?? null;
       const paths = direct !== null ? [direct] : repeated && route.path.expression?.name === repeated.variable ? repeated.paths : null;
       if (paths) {
         for (const path of paths) routes.push({ path, developmentOnly: route.developmentOnly });
@@ -78,14 +96,14 @@ export function browserRouteInventoryPlugin({ sourceFile, applicationRegistry, n
     name: 'dayside-browser-route-inventory',
     apply: 'build',
     generateBundle() {
-      const manifest = browserRoutesFromSource(readFileSync(sourceFile, 'utf8'));
+      const manifest = browserRoutesFromSource(readFileSync(sourceFile, 'utf8'), sourceFile);
       manifest.applications = screenApplicationsFromSource(readFileSync(applicationRegistry, 'utf8'));
       const { ids, opaque } = manifest.applications;
       if (ids.length !== SCREEN_APP_IDS.length || SCREEN_APP_IDS.some(id => !ids.includes(id))) {
         opaque.push({ reason: 'screen_app_inventory_unavailable' });
       }
       manifest.nested = nested.map(({ sourceFile, parent }) => {
-        const inventory = browserRoutesFromSource(readFileSync(sourceFile, 'utf8'));
+        const inventory = browserRoutesFromSource(readFileSync(sourceFile, 'utf8'), sourceFile);
         return { parent, routes: inventory.routes, opaque: inventory.opaque };
       });
       this.emitFile({ type: 'asset', fileName: '.dayside-browser-routes.json', source: JSON.stringify(manifest) });
