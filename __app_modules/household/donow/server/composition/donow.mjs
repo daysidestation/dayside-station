@@ -43,6 +43,7 @@ import { MidiPresenceTracker } from "../application/presence/MidiPresenceTracker
 import { FitnessPresenceTracker } from "../application/presence/FitnessPresenceTracker.mjs";
 import { PlaybackPresenceTracker } from "../application/presence/PlaybackPresenceTracker.mjs";
 import { PortalSurface } from "../application/surfaces/PortalSurface.mjs";
+import { PendingScreenLaunches } from "../application/PendingScreenLaunches.mjs";
 import { ThermalSurface } from "../application/surfaces/ThermalSurface.mjs";
 import { LaserSurface } from "../application/surfaces/LaserSurface.mjs";
 import { PlaybackHubSurface } from "../application/surfaces/PlaybackHubSurface.mjs";
@@ -146,6 +147,10 @@ export async function createDonow({
   const livingroomDeviceId = cfg.livingroomDeviceId ?? 'livingroom-tv';
   const tvState = tvAdapter ? new HomeAssistantTvState({ tvAdapter }) : null;
 
+  // Launches the Portal has not ACKed yet, replayed when it (re)connects.
+  const portalScreenId = cfg.portalDeviceId ?? 'portal';
+  const portalLaunches = new PendingScreenLaunches({ ttlMs: cfg.portalLaunchReplaySeconds != null ? cfg.portalLaunchReplaySeconds * 1000 : 90_000, clock: () => clock().getTime() });
+
   // --- the seven v1 surfaces (spec §5) -----------------------------------------
   // `laser` is v1 DEFERRED-thin (Task 8): the spec's eventual shape is an
   // authorized-actor path over `PrintService`, which has no such entry point
@@ -156,6 +161,8 @@ export async function createDonow({
   const surfaces = new Map([
     ['portal', new PortalSurface({
       schoolLauncher: realtimeGateway,
+      pendingLaunches: portalLaunches,
+      screenId: portalScreenId,
       schoolActivity: typeof schoolService?.activeSittings === 'function' ? schoolService : null,
       logger,
     })],
@@ -229,6 +236,8 @@ export async function createDonow({
   }
   const router = createDoNowRouter({
     resolveAccessContext,
+    portalLaunches,
+    portalScreenId,
     service,
     approvals,
     authenticateApproval: authenticate,
@@ -250,6 +259,8 @@ export async function createDonow({
     router,
     surfaces,
     datastore,
+    portalLaunches,
+    portalScreenId,
     presence: { midi: midiPresence, fitness: fitnessPresence, playback: playbackPresence },
     /** Unsubscribe every eventBus-backed presence tracker. Safe to call more than once. */
     stop() {

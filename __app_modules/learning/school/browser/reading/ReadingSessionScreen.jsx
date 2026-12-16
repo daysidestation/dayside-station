@@ -694,6 +694,9 @@ export function ReadingSessionScreen({ location = 'livingroom', confirmMs = DEFA
     location, confirmMs, onPlay, onCue: cueTone,
     presentationObscured: hasOverlay,
     resolveAdoption,
+    // A new launch card the server is waiting on, under something this widget
+    // did not put there (a power-restored bare Player after a reload): clear it.
+    onObscuredPresentation: dismissOverlay,
   });
 
   // Rebound every render so the media listeners and Player completion callback

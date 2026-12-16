@@ -1,8 +1,8 @@
 // __capabilities/content-catalog/server/adapters/providers/text/TextCollectionAdapter.mjs
-import { isNonTalkTitle, canonicalTextId, textKindOf, scriptureProgressKey, SCRIPTURE_VOLUMES } from '../../../domain/text/textIds.mjs';
+import { isNonTalkTitle, canonicalTextId, textKindOf, scriptureProgressKey } from '../../../domain/text/textIds.mjs';
 import { conferenceLabel, CONFERENCE_SERIES_TITLES } from '../../../domain/text/conferenceNames.mjs';
 import { mapBounded } from '../../boundedMap.mjs';
-import { bookTitle, titleCase } from '../../../domain/text/scriptureBooks.mjs';
+import { titleCase } from '../../../domain/text/scriptureBooks.mjs';
 import { speakerName, speakerSlug } from '../../../domain/text/speakers.mjs';
 
 /** How long a built level is served before it is built again (stale answers while it rebuilds). */
@@ -48,13 +48,6 @@ class EmptyLevel extends Error {
   constructor(id) { super(`empty level ${id}`); this.name = 'EmptyLevel'; }
 }
 
-/** Volumes in canon order, and their titles when the scripture manifest names none. */
-const VOLUMES = SCRIPTURE_VOLUMES;
-const VOLUME_TITLES = {
-  ot: 'Old Testament', nt: 'New Testament', bom: 'Book of Mormon',
-  dc: 'Doctrine and Covenants', pgp: 'Pearl of Great Price',
-};
-
 const ROOT_TITLES = { scripture: 'Scripture', hymn: 'Hymns', poem: 'Poems' };
 
 /** Progress files that held scripture before scriptures.yml (ReadalongAdapter._collectProgress). */
@@ -63,28 +56,19 @@ const OLDER_SCRIPTURE_PROGRESS = ['readalong', 'narrated'];
 /** A path segment that can name a folder: no traversal, no separators. */
 const SAFE_SEGMENT = /^[a-z0-9][a-z0-9_-]*$/i;
 
+/** "genesis@esv" → ["genesis", "esv"]: a canon level's edition rides on its id's last segment (spec 2026-12-15). */
+function splitEdition(localId) {
+  const at = localId.lastIndexOf('@');
+  return at < 0 ? [localId, null] : [localId.slice(0, at), localId.slice(at + 1)];
+}
+
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const minutes = (sec) => `${Math.max(1, Math.round(sec / 60))} min`;
 const lineOf = (...parts) => parts.filter(Boolean).join(' · ');
 
-/** A chapter's title: "Alma 32" (a one-chapter book is "Enos 1", as its item is titled). */
-function chapterTitle(ch, book) {
-  return ch.chapter != null ? `${book} ${ch.chapter}` : book;
-}
-
-/**
- * One chapter per first verse id. A text version can hold a chapter twice under two
- * book names (the KJV's Song of Solomon is filed as both `song-of-solomon` and
- * `solomon_s_song`); the plain slug (letters, digits, hyphens) is kept.
- */
-function onePerVerseId(chapters) {
-  const plain = (slug) => /^[a-z0-9-]+$/.test(slug);
-  const byVerse = new Map();
-  for (const ch of chapters) {
-    const kept = byVerse.get(ch.verseId);
-    if (!kept || (!plain(kept.book) && plain(ch.book))) byVerse.set(ch.verseId, ch);
-  }
-  return chapters.filter(ch => byVerse.get(ch.verseId) === ch);
+/** A canon level's edition switch (spec 2026-12-15): the edition it shows, the editions that hold it, their scope. */
+export function editionFields(level) {
+  return level?.editions ? { edition: level.edition, editionScope: level.editionScope, editions: level.editions } : {};
 }
 
 function container(id, title, line2, kind, metadata = null) {
@@ -170,10 +154,10 @@ export class TextCollectionAdapter {
   #ttlMs;
   #retryMs;
   #textIndex;
-  /** @type {WeakMap<object, Map<string, string>>} `<vol>/<verseId>` → book id, per chapter index object */
-  #bookByVerse = new WeakMap();
-  /** When the chapter index last came back empty or failed (containerOf waits retryMs). */
-  #indexMissingAt = null;
+  /** The household's edition per canon collection and volume (/admin): `{scripture: {ot: 'esv'}}`, or null. */
+  #editionDefaults;
+  /** @type {WeakMap<object, Map<string, string>>} `<vol>/<unit key>` → book level id, per canon answer */
+  #bookByKey = new WeakMap();
   /** @type {Map<string, {level?: object, builtAt?: number, building?: Promise, failedAt?: number, error?: Error}>} */
   #levels = new Map();
 
@@ -187,7 +171,7 @@ export class TextCollectionAdapter {
    * @param {{build: Function, query: Function, ready: boolean}} [deps.textIndex] - the
    *   words-in-the-text index (TextSearchIndex); without it the source searches nothing
    */
-  constructor({ registry, mediaProgressMemory = null, logger = null, now = Date.now, ttlMs = LEVEL_TTL_MS, retryMs = RETRY_MS, textIndex = null } = {}) {
+  constructor({ registry, mediaProgressMemory = null, logger = null, now = Date.now, ttlMs = LEVEL_TTL_MS, retryMs = RETRY_MS, textIndex = null, editionDefaults = null } = {}) {
     if (!registry?.get) throw new TypeError('TextCollectionAdapter requires registry');
     this.#registry = registry;
     this.#progress = mediaProgressMemory;
@@ -196,6 +180,7 @@ export class TextCollectionAdapter {
     this.#ttlMs = ttlMs;
     this.#retryMs = retryMs;
     this.#textIndex = textIndex;
+    this.#editionDefaults = typeof editionDefaults === 'function' ? editionDefaults : () => null;
   }
 
   get source() { return 'text'; }
@@ -242,6 +227,7 @@ export class TextCollectionAdapter {
       parents: level.parents,
       items,
       total: items.length,
+      ...editionFields(level),
     };
   }
 
@@ -283,44 +269,30 @@ export class TextCollectionAdapter {
     }
     const key = kind === 'scripture' ? scriptureKey(id) : null;
     if (!key) return null;
-    const books = await this.#booksByVerse();
-    return books?.get(key) ?? null;
+    const collection = id.slice('readalong:'.length).split('/')[0];
+    return this.#booksByKey(collection)?.get(key) ?? null;
   }
 
-  /**
-   * `<vol>/<verseId>` → `text:scripture/<vol>/<book>`, built once per chapter index
-   * object (the readalong adapter keeps one for its TTL). An empty or failed index (a
-   * mount away) is not asked again for retryMs, so Continue's candidates do not each
-   * rescan an unreachable tree.
-   */
-  async #booksByVerse() {
-    const readalong = this.#readalong();
-    if (typeof readalong?.scriptureIndex !== 'function') return null;
-    if (this.#indexMissingAt != null && this.#now() - this.#indexMissingAt < this.#retryMs) return null;
-    let index;
-    try {
-      index = await readalong.scriptureIndex();
-    } catch {
-      index = null;
-    }
-    if (!index || typeof index !== 'object') {
-      this.#indexMissingAt = this.#now();
-      return null;
-    }
-    let books = this.#bookByVerse.get(index);
+  /** `<vol>/<unit key>` → the book level holding it, from the canon outline (a chapter in any edition names one book). */
+  #booksByKey(collection) {
+    const canon = this.#canonOf(collection);
+    if (!canon) return null;
+    let books = this.#bookByKey.get(canon);
     if (!books) {
       books = new Map();
-      for (const ch of onePerVerseId(index.chapters || [])) {
-        books.set(`${ch.volume}/${Number(ch.verseId)}`, `text:scripture/${ch.volume}/${ch.book}`);
+      for (const volume of canon.volumes) {
+        for (const book of volume.books) {
+          for (const key of book.first) books.set(`${volume.id}/${key}`, `text:${collection}/${volume.id}/${book.id}`);
+        }
       }
-      this.#bookByVerse.set(index, books);
+      this.#bookByKey.set(canon, books);
     }
-    if (!books.size) {
-      this.#indexMissingAt = this.#now();
-      return null;
-    }
-    this.#indexMissingAt = null;
     return books;
+  }
+
+  #canonOf(collection) {
+    const readalong = this.#readalong();
+    try { return typeof readalong?.canon === 'function' ? readalong.canon(collection) : null; } catch { return null; }
   }
 
   /**
@@ -458,8 +430,9 @@ export class TextCollectionAdapter {
    * again for retryMs (a level never built answers that failure meanwhile).
    */
   async #level(localId) {
-    const segments = localId.split('/');
-    if (!localId || !segments.every(s => SAFE_SEGMENT.test(s))) return null;
+    const [plain, edition] = splitEdition(localId);
+    const segments = plain.split('/');
+    if (!plain || !segments.every(s => SAFE_SEGMENT.test(s)) || (edition != null && !SAFE_SEGMENT.test(edition))) return null;
     const now = this.#now();
     const entry = this.#levels.get(localId) ?? {};
     if (entry.level && now - entry.builtAt < this.#ttlMs) return entry.level;
@@ -468,7 +441,7 @@ export class TextCollectionAdapter {
       if (entry.level) return entry.level;
       throw entry.error;
     }
-    const building = this.#build(segments).then((level) => {
+    const building = this.#build(segments, edition).then((level) => {
       if (level) this.#levels.set(localId, { level, builtAt: this.#now() });
       else this.#levels.delete(localId);
       return level;
@@ -487,90 +460,109 @@ export class TextCollectionAdapter {
     return building;
   }
 
-  async #build([root, ...rest]) {
-    if (root === 'scripture') return this.#scripture(rest);
+  async #build([root, ...rest], edition = null) {
+    if (this.#canonOf(root)) return this.#canon(root, rest, edition);
+    if (edition != null) return null;
     if (root === 'talk') return this.#talks(rest);
     if (root === 'hymn' && rest.length === 0) return this.#hymns();
     if (root === 'poem') return this.#poems(rest);
     return null;
   }
 
-  // ----- scripture -----------------------------------------------------------
+  // ----- canon texts (spec 2026-12-15) --------------------------------------------
+  //
+  // A collection whose manifest says `presentation: canon` (scripture today; a play or a constitution the same way):
+  // volumes → books → numbered units, all from its outline (data). The edition is a setting, not a level: a volume or
+  // a book level takes `@<edition>` on its id, answers the editions that hold its volume, and lists that edition's
+  // units. Nothing here names a text, a book or a volume.
 
-  async #scripture(rest) {
+  /** The edition a volume level shows: the one asked for when the volume holds it, else the household's, else the volume's. */
+  #editionFor(collection, volume, asked) {
+    const held = (id) => id && volume.editions.some((e) => e.id === id);
+    if (held(asked)) return asked;
+    const household = this.#editionDefaults()?.[collection]?.[volume.id];
+    if (held(household)) return household;
+    return volume.defaultEdition;
+  }
+
+  async #canon(collection, rest, asked) {
+    if (rest.length > 2) return null;
     const readalong = this.#readalong();
-    if (typeof readalong?.scriptureIndex !== 'function' || rest.length > 2) return null;
-    const index = await readalong.scriptureIndex();
-    const chapters = onePerVerseId(index?.chapters || []);
-    if (!chapters.length) throw new EmptyLevel(['text:scripture', ...rest].join('/'));
-    const volumeTitles = index?.volumeTitles || {};
-    const volumeTitle = (vol) => volumeTitles[vol] || VOLUME_TITLES[vol] || vol.toUpperCase();
-    const books = (vol) => {
-      const byBook = new Map();
-      for (const ch of chapters) {
-        if (ch.volume !== vol) continue;
-        if (!byBook.has(ch.book)) byBook.set(ch.book, []);
-        byBook.get(ch.book).push(ch);
-      }
-      return byBook;
-    };
-    const media = collectionMediaOf(readalong, 'scripture');
-    const root = { id: 'text:scripture', title: ROOT_TITLES.scripture, ...(media ? { metadata: media } : {}) };
+    const canon = this.#canonOf(collection);
+    const media = collectionMediaOf(readalong, collection);
+    const unitWord = (book) => String(book?.unit || canon.levels[canon.levels.length - 1] || 'chapter').toLowerCase();
+    const unitWords = (book, n) => plural(n, unitWord(book), `${unitWord(book)}s`);
+    // A book is listed when some edition of its volume holds one of its units; a volume when it has such a book.
+    const heldBooks = (volume) => volume.books.filter((b) => b.first.some((k) => volume.editions.some((e) => e.keys.has(k))));
+    const rootTitle = readalong?._loadManifest?.(collection)?.title || ROOT_TITLES[collection] || titleCase(collection);
+    const root = { id: `text:${collection}`, title: rootTitle, ...(media ? { metadata: media } : {}) };
 
     if (rest.length === 0) {
-      const rows = VOLUMES.map((vol) => {
-        const n = books(vol).size;
-        return n ? container(`text:scripture/${vol}`, volumeTitle(vol), plural(n, 'book', 'books'), 'collection', media) : null;
+      if (asked != null) return null;
+      const rows = canon.volumes.map((v) => {
+        const n = heldBooks(v).length;
+        return n ? container(`text:${collection}/${v.id}`, v.title, plural(n, 'book', 'books'), 'collection', media) : null;
       }).filter(Boolean);
+      if (!rows.length) throw new EmptyLevel(root.id);
       return { ...root, kind: 'collection', parents: [], rows };
     }
 
-    const [vol, bookSlug] = rest;
-    if (!VOLUMES.includes(vol)) return null;
-    const volumeBooks = books(vol);
-    if (!volumeBooks.size) return null;
-    const volume = { id: `text:scripture/${vol}`, title: volumeTitle(vol), ...(media ? { metadata: media } : {}) };
+    const volume = canon.volumes.find((v) => v.id === rest[0]);
+    if (!volume || !volume.editions.length) return null;
+    const edition = this.#editionFor(collection, volume, asked);
+    const chosen = volume.editions.find((e) => e.id === edition);
+    // The level says which edition it shows and which it could: the phone's switch in the bar (spec §5).
+    const editions = {
+      edition,
+      editionScope: `text:${collection}/${volume.id}`,
+      editions: volume.editions.map((e) => ({ id: e.id, title: e.title, ...(e.textOnly ? { textOnly: true } : {}) })),
+    };
+    const suffix = asked != null ? `@${edition}` : '';
+    const volumeRef = { id: `text:${collection}/${volume.id}`, title: volume.title, ...(media ? { metadata: media } : {}) };
 
-    if (!bookSlug) {
-      const rows = [...volumeBooks.entries()].map(([slug, chs]) => container(
-        `text:scripture/${vol}/${slug}`,
-        bookTitle(chs[0].verseId, slug),
-        plural(chs.length, 'chapter', 'chapters'),
-        'book', media));
-      return { ...volume, kind: 'collection', parents: [root], rows };
+    if (rest.length === 1) {
+      const rows = heldBooks(volume).map((b) => container(`text:${collection}/${volume.id}/${b.id}${suffix}`, b.title,
+        unitWords(b, b.first.length), 'book', media));
+      return { ...volumeRef, id: `${volumeRef.id}${suffix}`, kind: 'collection', parents: [root], rows, ...editions };
     }
 
-    const chs = volumeBooks.get(bookSlug);
-    if (!chs) return null;
-    const id = `text:scripture/${vol}/${bookSlug}`;
-    const book = bookTitle(chs[0].verseId, bookSlug);
-    // A book is at most 176 chapters (Psalms has 150): each chapter is read for its
-    // length, a few at a time so the reads never hold the event loop.
-    const items = await mapBounded(chs, ch => readalong.getItem(ch.localId).catch(() => null), { limit: CHILD_READS });
-    if (items.every(item => !item)) throw new EmptyLevel(id);
-    const rows = chs.map((ch, i) => {
+    const book = volume.books.find((b) => b.id === rest[1]);
+    if (!book || !heldBooks(volume).includes(book)) return null;
+    const id = `text:${collection}/${volume.id}/${book.id}`;
+    const localIdOf = (key) => `${collection}/${volume.id}/${edition}/${key}`;
+    const units = book.first.map((key, i) => ({ n: i + 1, key, held: chosen.keys.has(key) }));
+    // Each held unit is read for its length, a few at a time, so the reads never hold the event loop.
+    const items = await mapBounded(units, (u) => (u.held ? readalong.getItem(localIdOf(u.key)).catch(() => null) : null), { limit: CHILD_READS });
+    if (units.some((u) => u.held) && items.every((item) => !item)) throw new EmptyLevel(id);
+    const rows = units.map((u, i) => {
       const item = items[i];
+      const title = `${book.title} ${u.n}`;
+      if (!item) {
+        // Not in this edition: shown, not playable, so the grid keeps its numbers (spec §5).
+        return { id: `readalong:${localIdOf(u.key)}`, title, line2: `Not in ${chosen.title}`, kind: 'scripture',
+          playable: false, browsable: false, unavailable: true, chapter: u.n };
+      }
       const durationSec = Number(item?.duration) > 0 ? Math.round(item.duration) : null;
       return this.#playableRow({
-        id: `readalong:${ch.localId}`,
-        title: chapterTitle(ch, book),
-        line2: durationSec ? minutes(durationSec) : '',
+        id: `readalong:${localIdOf(u.key)}`,
+        title,
+        line2: durationSec ? minutes(durationSec) : (chosen.textOnly ? 'Text only' : ''),
         kind: 'scripture',
         listId: id,
         durationSec,
-        ...(ch.chapter != null ? { chapter: ch.chapter } : {}),
-        // A chapter's ordinal is its own number ("Chapter 4").
-        metadata: { ...mediaFactsOf(item), ...(ch.chapter != null ? { itemIndex: Number(ch.chapter), itemCount: chs.length } : {}) },
+        chapter: u.n,
+        metadata: { ...mediaFactsOf(item), itemIndex: u.n, itemCount: book.first.length },
       });
     });
     return {
-      id,
-      title: book,
+      id: `${id}${suffix}`,
+      title: book.title,
       kind: 'book',
       ...(media ? { metadata: media } : {}),
-      parents: [root, volume],
+      parents: [root, { ...volumeRef, id: `${volumeRef.id}${suffix}` }],
       rows,
-      children: chs.map(ch => ({ adapter: 'readalong', localId: ch.localId })),
+      children: units.filter((u, i) => items[i]).map((u) => ({ adapter: 'readalong', localId: localIdOf(u.key) })),
+      ...editions,
     };
   }
 

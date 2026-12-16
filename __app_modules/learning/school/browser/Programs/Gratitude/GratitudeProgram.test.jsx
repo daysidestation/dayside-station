@@ -1,6 +1,6 @@
 import { it,expect,vi } from 'vitest';
 import { render,screen,fireEvent,waitFor,act } from '@testing-library/react';
-import GratitudeProgram from './GratitudeProgram.jsx';
+import GratitudeProgram,{COMPLETED_AUTO_CLOSE_MS} from './GratitudeProgram.jsx';
 // Submit is disabled while the program is busy (opening, saving). The textbox shows as soon as the view
 // arrives, one render before busy clears: a click in that render is ignored, as it would be for a person.
 // Under load (the nightly sweep, 2026-11-29) that render is late, so wait for Submit to be live first.
@@ -154,4 +154,37 @@ it('shows whose Gratitude this is in the header',async()=>{
   const header=screen.getByRole('banner');
   expect(header).toHaveTextContent('Kid');
   expect(header.querySelector('img[src*="/img/users/kid"]')).toBeTruthy();
+});
+it('leaves the finish screen by itself after COMPLETED_AUTO_CLOSE_MS, without Done being pressed',async()=>{
+  vi.useFakeTimers({shouldAdvanceTime:true});
+  try{
+    api.open.mockResolvedValue({ok:true,data:{...initial,phase:'completed',subject:'Toys'}});
+    const exit=vi.fn();render(<GratitudeProgram learnerId="child" gratitudeGrant="grant" today="2026-11-16" onExit={exit}/>);
+    await screen.findByText('Thank you!');
+    await act(async()=>{vi.advanceTimersByTime(COMPLETED_AUTO_CLOSE_MS-1000);});
+    expect(exit).not.toHaveBeenCalled();
+    await act(async()=>{vi.advanceTimersByTime(1000);});
+    expect(exit).toHaveBeenCalledTimes(1);
+    expect(log.closed).toHaveBeenCalledWith({phase:'completed'});
+  }finally{vi.useRealTimers();}
+});
+it('leaves the preschool "Thank you!" screen by itself too',async()=>{
+  vi.useFakeTimers({shouldAdvanceTime:true});
+  try{
+    api.open.mockResolvedValue({ok:true,data:{...initial,mode:'preschool',phase:'completed',subject:'Toys'}});
+    const exit=vi.fn();render(<GratitudeProgram learnerId="child" gratitudeGrant="grant" today="2026-11-16" onExit={exit}/>);
+    await screen.findByRole('button',{name:'Done'});
+    await act(async()=>{vi.advanceTimersByTime(COMPLETED_AUTO_CLOSE_MS);});
+    expect(exit).toHaveBeenCalledTimes(1);
+  }finally{vi.useRealTimers();}
+});
+it('does not time out a screen that is still waiting on an answer',async()=>{
+  vi.useFakeTimers({shouldAdvanceTime:true});
+  try{
+    api.open.mockResolvedValue({ok:true,data:initial});
+    const exit=vi.fn();render(<GratitudeProgram learnerId="child" gratitudeGrant="grant" today="2026-11-16" onExit={exit}/>);
+    await screen.findByRole('textbox');
+    await act(async()=>{vi.advanceTimersByTime(COMPLETED_AUTO_CLOSE_MS*2);});
+    expect(exit).not.toHaveBeenCalled();
+  }finally{vi.useRealTimers();}
 });

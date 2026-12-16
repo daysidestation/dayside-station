@@ -4,6 +4,7 @@ import request from 'supertest';
 import { createPianoRouter } from './piano.mjs';
 
 const routeInventory = [
+  ['get', '/display-config'],
   ['get', '/users'],
   ['get', '/users/:userId/attempts'], ['post', '/users/:userId/attempts'],
   ['get', '/users/:userId/game-budget'], ['get', '/users/:userId/board-game-day'],
@@ -76,6 +77,7 @@ function subject() {
   };
   const router = createPianoRouter({
     pianoContainer,
+    displayConfig: () => ({ parsed: { keyboard: {} }, householdTimezone: "UTC" }),
     idFactory: () => 'id',
     producerRecords: {
       PRODUCER_ID_RE: /^[a-z0-9-]+$/,
@@ -142,4 +144,11 @@ describe('piano route contract', () => {
       expect(response.text, path).toBeUndefined();
     }
   });
+});
+
+it('allows the kiosk to read its display settings without the Admin API', async () => {
+  const { app, router } = subject();
+  await request(app).get('/piano/display-config').expect(200, { parsed: { keyboard: {} }, householdTimezone: 'UTC' });
+  await request(express().use(router)).get('/display-config').expect(401);
+  await request(app).put('/piano/display-config').send({}).expect(404);
 });

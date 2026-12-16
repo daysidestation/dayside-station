@@ -99,6 +99,27 @@ describe('DeviceFactory.#buildDeviceControl config plumbing', () => {
     );
   });
 
+  it('forwards per-display lit_check so a dark-but-drawing display is not called verified', async () => {
+    fakeGateway.getState = async (id) => ({ state: id === 'sensor.tv_plug_power' ? '33' : 'on' });
+    const device = await factory.build('livingroom-tv', {
+      type: 'shield-tv',
+      device_control: {
+        displays: {
+          tv: {
+            provider: 'homeassistant',
+            on_script: 'script.tv_on',
+            off_script: 'script.tv_off',
+            state_sensor: 'binary_sensor.tv_power',
+            lit_check: { power_sensor: 'sensor.tv_plug_power', on_watts: 60, timeoutMs: 0 },
+          },
+        },
+      },
+    });
+
+    const result = await device.powerOn();
+    assert.strictEqual(result.verified, false, 'lit_check must reach the adapter');
+  });
+
   it('defaults are preserved when config omits the new fields (livingroom-tv unaffected)', async () => {
     let observedTimeout = null;
     fakeGateway.waitForState = async (_sensor, _state, opts) => {

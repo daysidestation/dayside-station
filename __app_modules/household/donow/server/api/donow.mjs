@@ -21,6 +21,7 @@ import { asyncHandler } from '#system/http/middleware/index.mjs';
  */
 export function createDoNowRouter({
   service, approvals, authenticateApproval, expectedToken = null, logger = console, resolveAccessContext = null,
+  portalLaunches = null, portalScreenId = 'portal',
 } = {}) {
   if (typeof authenticateApproval !== 'function') {
     throw new Error('createDoNowRouter: authenticateApproval required');
@@ -40,6 +41,25 @@ export function createDoNowRouter({
   router.get('/surfaces', asyncHandler(async (req, res) => {
     res.json({ surfaces: service.listSurfaces() });
   }));
+
+  // A Portal launch the Portal has not ACKed (see PendingScreenLaunches). The
+  // Portal asks on every (re)connect: a launch broadcast while its socket was
+  // dead is otherwise lost. Only the Portal itself is answered — any other
+  // screen running School must not open a child's program it was not sent.
+  router.get('/portal/pending-launch', (req, res) => {
+    if (!portalLaunches || !isScreen(req, portalScreenId)) return res.json({ launch: null });
+    const launch = portalLaunches.pending(portalScreenId);
+    if (launch) logger.info?.('donow.portal.launch-replayed', { learnerId: launch.learnerId, launchId: launch.launchId, ageMs: Date.now() - launch.at });
+    return res.json({ launch });
+  });
+
+  router.post('/portal/launch-ack', express.json(), (req, res) => {
+    const launchId = typeof req.body?.launchId === 'string' ? req.body.launchId : null;
+    if (!portalLaunches || !launchId || !isScreen(req, portalScreenId)) return res.json({ ok: false });
+    const acked = portalLaunches.acknowledge({ screenId: portalScreenId, launchId });
+    logger.info?.('donow.portal.launch-acked', { launchId, current: acked, via: req.body?.via ?? null });
+    return res.json({ ok: true, current: acked });
+  });
 
   router.get('/approvals', asyncHandler(async (req, res) => {
     const pending = await approvals.listPending();
@@ -63,6 +83,17 @@ export function createDoNowRouter({
   }));
 
   return router;
+}
+
+/**
+ * Is this request from `screenId`? The frontend names itself in
+ * `X-Dayside-Device` as `fleet:<name>` (or a bare `?device=` name).
+ */
+function isScreen(req, screenId) {
+  const raw = req.get?.('x-dayside-device') ?? null;
+  if (typeof raw !== 'string' || !raw) return false;
+  const name = raw.startsWith('fleet:') ? raw.slice('fleet:'.length) : raw;
+  return name === screenId;
 }
 
 /**

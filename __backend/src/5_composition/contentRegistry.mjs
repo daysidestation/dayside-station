@@ -43,7 +43,10 @@ export function createContentRegistry(config, deps = {}) {
 
   registerArtCanvasSources({ registry, config, httpClient, app });
 
-  registerTextCatalogSources(registry, config, mediaProgressMemory, deps.logger ?? null);
+  registerTextCatalogSources(registry, config, mediaProgressMemory, deps.logger ?? null, {
+    // The household's edition per canon text and volume, set in /admin (spec 2026-12-15).
+    editionDefaults: () => deps.configService?.getHouseholdAppConfig?.(null, 'text-editions') ?? null,
+  });
 
   // Native app content ids (app:webcam, app:weekly-review, ...): the same apps the screens offer.
   const appDefs = SCREEN_APP_DEFINITIONS;

@@ -3668,6 +3668,12 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
       resolvePersonalCard: schoolLifecycle.useCases.resolvePersonalCard,
       presenceHook: schoolPresenceHook ?? null,
       eventBus,
+      // A Portal launch the Portal never ACKed releases the tap debounce.
+      launchDelivery: donowModule?.portalLaunches ? {
+        awaitAcknowledgement: ({ learnerId, since, timeoutMs }) => donowModule.portalLaunches.awaitAcknowledgement({
+          screenId: donowModule.portalScreenId, learnerId, since, timeoutMs,
+        }),
+      } : null,
       logger: rootLogger.child({ module: 'trigger-learner' }),
     }));
   } else {

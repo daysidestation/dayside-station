@@ -20,8 +20,8 @@ final class ShelfWarm {
     /** Whether a level is a Library shelf's own page ({@code c:shelf:<key>}). */
     static boolean shelf(String parent) { return parent != null && parent.startsWith("c:shelf:"); }
 
-    /** The most shelves held (the Library has about thirty). */
-    static final int MAX = 64;
+    /** The most first pages held (the Library's thirty shelves, and the rows warmed as they came into view). */
+    static final int MAX = 256;
 
     private static final Map<String, Long> AT = new LinkedHashMap<>();
     private static final Map<String, String> ANSWER = new LinkedHashMap<>();

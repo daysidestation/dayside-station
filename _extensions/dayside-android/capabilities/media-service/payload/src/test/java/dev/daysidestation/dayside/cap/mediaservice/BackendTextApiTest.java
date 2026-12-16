@@ -118,6 +118,35 @@ public class BackendTextApiTest {
         assertEquals("poem/remedy", BackendMediaApi.browsePath("poem/remedy"));
     }
 
+    @Test public void aCanonLevelsEditionRidesOnItsLastSegment() {
+        assertEquals("scripture/bom/alma@sebom", BackendMediaApi.browsePath("scripture/bom/alma@sebom"));
+        for (String bad : new String[] { "scripture@esv/bom", "scripture/bom@", "scripture/bom@ESV", "scripture/bom@a/b", "scripture/bom@a?b" }) {
+            try { BackendMediaApi.browsePath(bad); fail(bad); } catch (IllegalArgumentException expected) { }
+        }
+    }
+
+    @Test public void aCanonLevelOffersItsEditionsAndKeepsAUnitTheEditionLacks() throws Exception {
+        org.json.JSONObject answer = new org.json.JSONObject("{\"id\":\"text:scripture/bom/alma\",\"title\":\"Alma\",\"kind\":\"book\","
+                + "\"edition\":\"sebom\",\"editionScope\":\"text:scripture/bom\","
+                + "\"editions\":[{\"id\":\"sebom\",\"title\":\"Study Edition\"},{\"id\":\"plain\",\"title\":\"Plain\",\"textOnly\":true},{\"id\":\"Bad Id\"}],"
+                + "\"items\":[{\"id\":\"readalong:scripture/bom/sebom/1\",\"title\":\"Alma 1\",\"kind\":\"scripture\",\"playable\":true,\"browsable\":false,\"chapter\":1},"
+                + "{\"id\":\"readalong:scripture/bom/sebom/2\",\"title\":\"Alma 2\",\"kind\":\"scripture\",\"playable\":false,\"browsable\":false,\"unavailable\":true,\"chapter\":2}]}");
+        org.json.JSONObject editions = BrowseTree.textEditions(answer);
+        assertEquals("sebom", editions.getString("edition"));
+        assertEquals("text:scripture/bom", editions.getString("scope"));
+        assertEquals(2, editions.getJSONArray("editions").length());
+        assertTrue(editions.getJSONArray("editions").getJSONObject(1).optBoolean("textOnly"));
+        java.util.List<MediaNode> nodes = BrowseTree.fromTextBrowse(answer).nodes;
+        assertEquals(2, nodes.size());
+        org.json.JSONObject second = nodes.get(1).toJson();
+        assertTrue(second.optBoolean("unavailable"));
+        assertFalse(second.optBoolean("playable"));
+        assertEquals(2, second.optInt("chapter"));
+        // One edition is nothing to switch.
+        answer.put("editions", new org.json.JSONArray().put(new org.json.JSONObject().put("id", "sebom")));
+        assertNull(BrowseTree.textEditions(answer));
+    }
+
     @Test public void theTextSearchAsksTheTextSourcesAndHymnsOnly() throws Exception {
         body = "{\"items\":[]}";
         api.searchText("faith & seed", 60);

@@ -37,8 +37,12 @@ import { deliverAdoption } from './adoptionDelivery.mjs';
  * @param {object} [deps.logger]
  * @returns {(args: {learnerId: string, location?: string}) => Promise<object>}
  */
-export function makePrintAgendaHandler({ resolvePersonalCard, realtime, presenceHook = null, clock = () => new Date(), logger = console } = {}) {
+export function makePrintAgendaHandler({
+  resolvePersonalCard, realtime, presenceHook = null, clock = () => new Date(), logger = console,
+  launchDelivery = null, launchAckTimeoutMs = 3000,
+} = {}) {
   return async ({ learnerId, location } = {}) => {
+    const tappedAt = clock().getTime();
     const result = await resolvePersonalCard.execute({ learnerId });
 
     try {
@@ -106,6 +110,25 @@ export function makePrintAgendaHandler({ resolvePersonalCard, realtime, presence
     // answer: a printed agenda and a cooldown suppression both WANT the lockout,
     // and an unknown learner is no more known on the next tap.
     if (result?.status === 'print_failed' || result?.status === 'launch_failed') return { ...result, retryable: true };
+
+    // A program "opened" only means it was BROADCAST. A screen whose socket was
+    // dead never saw it (2026-12-16: the Portal reconnected 6 s after the tap
+    // and showed the keypad), and the child's retap 11 s later was swallowed by
+    // the debounce this success had set. So wait briefly for the screen's ACK;
+    // none means the launch is undelivered — release the debounce so a retap
+    // goes through. (The screen still gets it on reconnect if it comes back
+    // within the replay window.) `null` = this launch did not go to a screen
+    // that ACKs; leave it alone.
+    if (result?.status === 'program_opened' && launchDelivery?.awaitAcknowledgement) {
+      let delivered = null;
+      try {
+        delivered = await launchDelivery.awaitAcknowledgement({ learnerId, since: tappedAt, timeoutMs: launchAckTimeoutMs });
+      } catch { delivered = null; }
+      if (delivered === false) {
+        try { logger?.warn?.('school.card.launch-unacknowledged', { location, learnerId, programId: result.programId ?? null, waitedMs: launchAckTimeoutMs }); } catch { /* ignore */ }
+        return { ...result, delivered: false, retryable: true };
+      }
+    }
 
     return result ?? { status: 'unknown' };
   };
@@ -230,7 +253,7 @@ export function makeReadingSessionHandler({
     }
   };
 
-  return async ({ learnerId, location, target = null } = {}) => {
+  return async ({ learnerId, location, target = null, origin = null, holdMs = null } = {}) => {
     if (!location) {
       // A reader with no location cannot own a session, and a session with no
       // reader has no screen to render on. Named, not silently ignored.
@@ -239,6 +262,33 @@ export function makeReadingSessionHandler({
     }
 
     const existing = sessions.current(location);
+
+    // A HANDOFF IS AN OFFER, NEVER A TAKEOVER. The study sent this child to
+    // the reader and nobody is standing at it yet, so nothing here may seize a
+    // TV someone is watching, switch another child's session, or put a
+    // refusal on a screen in front of whoever is there. It reserves an EMPTY,
+    // IDLE reader for `holdMs` and wakes it; anything else is skipped quietly,
+    // and the child's own card at the reader still works the ordinary way.
+    if (origin === 'handoff') {
+      const skip = (reason, extra = {}) => {
+        log('info', 'school.reading.handoff-skipped', { location, learnerId, target, reason, ...extra });
+        return { status: 'reading_session_handoff_skipped', reason, learnerId, location };
+      };
+      if (existing) {
+        if (existing.learnerId === learnerId) {
+          return { status: 'reading_session_open', learnerId, location, woke: null, sessionId: existing.sessionId };
+        }
+        return skip('occupied', { currentLearnerId: existing.learnerId, state: existing.state });
+      }
+      // Unlike a card AT the reader, an unreadable answer is a skip: there is
+      // no child standing here to let in, only a screen to not interrupt.
+      let playing;
+      try { playing = isPlaying?.(target) === true; } catch (err) {
+        return skip('playback-unreadable', { error: err?.message ?? String(err) });
+      }
+      if (playing) return skip('content-playing');
+    }
+
     if (!existing) {
       let busy = false;
       try {
@@ -470,7 +520,11 @@ export function makeReadingSessionHandler({
 
     // No session exists: reserve the reader before the potentially long wake.
     // Book taps in this interval must not escape to ordinary playback.
-    const session = sessions.open({ location, learnerId, target, state: 'starting' });
+    const session = sessions.open({
+      location, learnerId, target, state: 'starting',
+      holdMs: origin === 'handoff' ? holdMs : null,
+    });
+    if (origin === 'handoff') log('info', 'school.reading.handoff-reserved', { location, learnerId, target, holdMs });
 
     let woke = null;
     let wakeMs = null;

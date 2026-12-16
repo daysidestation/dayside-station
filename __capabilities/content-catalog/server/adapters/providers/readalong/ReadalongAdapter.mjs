@@ -54,6 +54,9 @@ function itemFolder(itemPath) {
   return dir && dir !== '.' ? dir : undefined;
 }
 
+/** A canon id segment (a volume, a book, an edition folder): letters, digits, `-` and `_`, nothing else. */
+const SAFE_COLLECTION = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
+
 /** A collection is one plain folder name: no `..`, no path separator. */
 function isSafeCollection(collection) {
   return Boolean(collection) && !collection.includes('..') && !/[\\/]/.test(collection)
@@ -65,6 +68,8 @@ const SCRIPTURE_INDEX_TTL_MS = 10 * 60 * 1000;
 
 /** How long a collection's thumbnail url is reused before its cover is looked up again. */
 const THUMBNAIL_TTL_MS = 10 * 60 * 1000;
+/** How long a canon collection's outline and edition holdings are reused before its folders are listed again. */
+const CANON_TTL_MS = 10 * 60 * 1000;
 
 /** Audio a collection folder's first track can be (findMediaFileByPrefix's list). */
 const AUDIO_EXTS = new Set(['.mp3', '.m4a', '.wav', '.flac', '.ogg']);
@@ -88,7 +93,25 @@ function byFileNumber(a, b) {
 }
 
 /** Listed YAML file names (without extension) that are collection or conference files, not items. */
-const NON_ITEM_FILES = new Set(['manifest', 'index']);
+/** A folder of more item files than this is listed from the file names, not by reading each file. */
+export const LIGHT_LISTING_ABOVE = 150;
+
+/** One turn of the event loop for whatever else is waiting (a request, the health check). */
+const yieldToLoop = () => new Promise((resolve) => setImmediate(resolve));
+
+/**
+ * An item known only by its file's name ("00032-genesis-2" → "Genesis 2"): a big folder's listing,
+ * read without opening a file. Its page (getItem) has the rest.
+ */
+export function lightItem(collection, localPath, metadata) {
+  const base = localPath.split('/').pop();
+  const words = base.replace(/^\d+[-_ ]+/, '').replace(/[-_]+/g, ' ').trim() || base;
+  const title = words.replace(/\b\p{Ll}/gu, (c) => c.toUpperCase());
+  const id = `readalong:${collection}/${localPath}`;
+  return { id, source: 'readalong', title, itemType: 'leaf', play: { contentId: id }, metadata: { ...metadata } };
+}
+
+const NON_ITEM_FILES = new Set(['manifest', 'index', 'outline']);
 
 /**
  * A folder in the readalong tree that holds content. Hidden folders (`.claude`), tooling
@@ -554,6 +577,54 @@ export class ReadalongAdapter {
   }
 
   /**
+   * A canon collection (manifest `presentation: canon`, spec 2026-12-15), as data: its levels, its outline (units
+   * in canon order: volumes → books → numbered units, each unit's file key), and per volume the editions it is
+   * held in (folder → `editions.names` title), which unit keys each holds (from file names, never reading a file),
+   * whether each has a recording, and the volume's default edition. Nothing here names any text. Null for a
+   * collection that is not canon. Listed again every CANON_TTL_MS.
+   * @param {string} collection
+   */
+  canon(collection) {
+    if (!collection || !SAFE_COLLECTION.test(collection)) return null;
+    const manifest = this._loadManifest(collection);
+    if (manifest?.presentation !== 'canon') return null;
+    if (!this._canonCache) this._canonCache = new Map();
+    const kept = this._canonCache.get(collection);
+    if (kept && Date.now() - kept.at < CANON_TTL_MS) return kept.canon;
+    const dir = path.join(this.dataPath, collection);
+    const outline = loadContainedYaml(dir, String(manifest.outline || 'outline').replace(/\.ya?ml$/, ''));
+    const names = manifest.editions?.names ?? {};
+    const volumes = (Array.isArray(outline) ? outline : []).filter((v) => v && SAFE_COLLECTION.test(String(v.id))).map((volume) => {
+      const editions = listDirs(path.join(dir, volume.id)).filter(isContentFolder).map((id) => {
+        const keys = new Set();
+        for (const name of listYamlFiles(path.join(dir, volume.id, id))) {
+          const key = parseInt(name, 10);
+          if (Number.isFinite(key)) keys.add(key);
+        }
+        return { id, title: typeof names[id] === 'string' && names[id].trim() ? names[id].trim() : id, keys,
+          textOnly: !this._canonHasRecording(collection, manifest, volume.id, id) };
+      }).filter((e) => e.keys.size);
+      const preferred = manifest.defaults?.[volume.id]?.text;
+      const books = (Array.isArray(volume.children) ? volume.children : []).filter((b) => b && SAFE_COLLECTION.test(String(b.id)))
+        .map((b) => ({ id: String(b.id), title: String(b.title ?? b.id), unit: b.unit ? String(b.unit) : null,
+          first: (Array.isArray(b.first) ? b.first : []).map(Number).filter(Number.isFinite) }));
+      return { id: String(volume.id), title: String(volume.title ?? volume.id), books, editions,
+        defaultEdition: editions.some((e) => e.id === preferred) ? preferred : (editions[0]?.id ?? null) };
+    });
+    const canon = { collection, levels: Array.isArray(manifest.levels) ? manifest.levels.map(String) : [], volumes };
+    this._canonCache.set(collection, { at: Date.now(), canon });
+    return canon;
+  }
+
+  /** Whether an edition of a canon volume has its recording: its audio folder (audioDefaults, as the resolver reads them). */
+  _canonHasRecording(collection, manifest, volume, edition) {
+    const alias = manifest.audioDefaults?.[edition];
+    const fromDefault = manifest.defaults?.[volume]?.text === edition ? manifest.defaults[volume].audio : null;
+    const slug = fromDefault || (typeof alias === 'string' ? alias : (alias && typeof alias === 'object' ? alias[volume] : null)) || edition;
+    return dirExists(path.join(this._getMediaBasePath(collection), collection, volume, String(slug)));
+  }
+
+  /**
    * Select an ambient track using ItemSelectionService discovery strategy.
    * @returns {string} Ambient stream URL
    * @private
@@ -882,11 +953,15 @@ export class ReadalongAdapter {
         items.sort((a, b) => sortOf(a).localeCompare(sortOf(b), undefined, { numeric: true, sensitivity: 'base' }));
       }
 
-      // Add files as items (skip the manifest)
-      for (const file of files) {
-        const name = file.replace(/\.ya?ml$/, '');
-        if (!NON_ITEM_FILES.has(name)) {
-          const item = await this.getItem(`${collection}/${name}`);
+      // Add files as items (skip the manifest): a big collection from its file names, a small one
+      // item by item with the event loop given a turn between them (the subfolder listing's rule).
+      const names = files.map((file) => file.replace(/\.ya?ml$/, '')).filter((name) => !NON_ITEM_FILES.has(name));
+      if (names.length > LIGHT_LISTING_ABOVE) {
+        for (const name of names) items.push(lightItem(collection, name, this.collectionMedia(collection)));
+      } else {
+        for (let i = 0; i < names.length; i++) {
+          if (i > 0 && i % 10 === 0) await yieldToLoop();
+          const item = await this.getItem(`${collection}/${names[i]}`);
           if (item) items.push(item);
         }
       }
@@ -938,12 +1013,20 @@ export class ReadalongAdapter {
       };
     }
 
-    // Add files as items (a conference's index.yaml is not a talk)
-    for (const file of files) {
-      const name = file.replace(/\.ya?ml$/, '');
-      if (NON_ITEM_FILES.has(name)) continue;
-      const item = await this.getItem(`${collection}/${subPath}/${name}`);
-      if (item) items.push(item);
+    // Add files as items (a conference's index.yaml is not a talk). Each item reads its file (and a
+    // scripture chapter reads its whole folder to find it by prefix), all of it synchronous: a folder
+    // of an edition's 929 chapters held the event loop for two minutes and the health check restarted
+    // the server (2026-12-16). A big folder is listed from its file names; a small one item by item,
+    // giving the event loop a turn between items.
+    const names = files.map((file) => file.replace(/\.ya?ml$/, '')).filter((name) => !NON_ITEM_FILES.has(name));
+    if (names.length > LIGHT_LISTING_ABOVE) {
+      for (const name of names) items.push(lightItem(collection, `${subPath}/${name}`, this.collectionMedia(collection)));
+    } else {
+      for (let i = 0; i < names.length; i++) {
+        if (i > 0 && i % 10 === 0) await yieldToLoop();
+        const item = await this.getItem(`${collection}/${subPath}/${names[i]}`);
+        if (item) items.push(item);
+      }
     }
 
     return {

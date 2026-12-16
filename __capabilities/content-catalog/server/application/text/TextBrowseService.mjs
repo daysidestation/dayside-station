@@ -49,6 +49,8 @@ export class TextBrowseService {
       parents: list.parents ?? [],
       items: list.items,
       total: list.total ?? list.items.length,
+      // A canon level's edition switch (spec 2026-12-15) passes through as it came.
+      ...(list.editions ? { edition: list.edition, editionScope: list.editionScope, editions: list.editions } : {}),
     };
     this.#logger.debug?.('text.browse.served', { path, items: level.items.length, ms: Math.round(this.#clock() - started) });
     return { kind: 'ok', level };

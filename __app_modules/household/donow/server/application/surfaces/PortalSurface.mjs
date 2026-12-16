@@ -24,6 +24,8 @@ export class PortalSurface {
   #freshMs;
   #now;
   #logger;
+  #pendingLaunches;
+  #screenId;
 
   /**
    * @param {Object} config
@@ -32,10 +34,17 @@ export class PortalSurface {
    * @param {number} [config.freshMs=600000] - Freshness window (spec §5.1: 10 minutes)
    * @param {Function} [config.now] - `() => number` epoch ms, overridable for tests
    * @param {Object} [config.logger]
+   * @param {import('../PendingScreenLaunches.mjs').PendingScreenLaunches} [config.pendingLaunches]
+   *   - optional; when set, each launch is kept until the Portal ACKs it, so a
+   *   Portal whose socket was dead when it was sent can ask for it on reconnect
+   * @param {string} [config.screenId='portal'] - the Portal's device id (who may ask/ACK)
    */
   constructor({
     schoolLauncher = null, schoolActivity = null, freshMs = 10 * 60_000, now = () => Date.now(), logger = console,
+    pendingLaunches = null, screenId = 'portal',
   } = {}) {
+    this.#pendingLaunches = pendingLaunches;
+    this.#screenId = screenId;
     this.#schoolLauncher = schoolLauncher;
     this.#schoolActivity = schoolActivity;
     this.#freshMs = freshMs;
@@ -44,6 +53,9 @@ export class PortalSurface {
   }
 
   get id() { return 'portal'; }
+
+  /** The device id of the screen this surface launches onto. */
+  get screenId() { return this.#screenId; }
 
   /**
    * @param {{target: {kind: 'bank', bankId: string, unitId: string, sessionId: string}
@@ -94,13 +106,14 @@ export class PortalSurface {
       this.#logger.warn?.('donow.portal.no-bus', { learnerId, target: action?.target });
       return { dispatched: false };
     }
+    const launchId = this.#pendingLaunches?.record({ screenId: this.#screenId, learnerId, target: action.target }) ?? null;
     try {
-      this.#schoolLauncher.launchSchool({ learnerId, target: action.target });
+      this.#schoolLauncher.launchSchool({ learnerId, target: action.target, ...(launchId ? { launchId } : {}) });
     } catch (err) {
       this.#logger.warn?.('donow.portal.dispatch-failed', { learnerId, error: err?.message || String(err) });
       return { dispatched: false };
     }
-    return { dispatched: true };
+    return launchId ? { dispatched: true, launchId } : { dispatched: true };
   }
 
   /**

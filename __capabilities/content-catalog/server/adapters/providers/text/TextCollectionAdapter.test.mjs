@@ -15,12 +15,18 @@ function playable(id, { title = id, duration = 0, metadata = {} } = {}) {
   return { id, title, duration, mediaUrl: `/m/${id}`, metadata, isPlayable: () => true };
 }
 
+/** Alma's 63 chapters by first verse id: 1 is 33578, 32 is 34541, 33 is 34584 (the rest made up). */
+const ALMA = Array.from({ length: 63 }, (_, i) => (i === 0 ? 33578 : i === 31 ? 34541 : i === 32 ? 34584 : 40000 + i));
+/** Only the chapters the edition holds (the fixture's book has a fixture's few). */
+const held = (items) => items.filter((r) => !r.unavailable);
+
 function makeFakes() {
   const items = new Map();
   const add = (localId, item) => items.set(localId, item);
   add('scripture/bom/sebom/34541', playable('readalong:scripture/bom/sebom/34541', { title: 'Alma 32', duration: 635, metadata: { textKind: 'scripture' } }));
   add('scripture/bom/sebom/34584', playable('readalong:scripture/bom/sebom/34584', { title: 'Alma 33', duration: 300, metadata: { textKind: 'scripture' } }));
   add('scripture/bom/sebom/33578', playable('readalong:scripture/bom/sebom/33578', { title: 'Alma 1', metadata: { textKind: 'scripture' } }));
+  add('scripture/bom/plain/33578', playable('readalong:scripture/bom/plain/33578', { title: 'Alma 1', metadata: { textKind: 'scripture' } }));
   add('scripture/bom/sebom/31103', playable('readalong:scripture/bom/sebom/31103', { title: '1 Nephi 1' }));
   add(`talks/${CONF}/12`, playable(`talk:${CONF}/12`, { title: 'Blessed Are the Peacemakers', duration: 796,
     metadata: { textKind: 'talk', speaker: 'Elder Gary E. Stevenson', conference: 'October 2025', session: 'Saturday Morning' } }));
@@ -44,6 +50,30 @@ function makeFakes() {
           ch('bom', 'sebom', 34584, 'alma', 33),
         ],
       };
+    },
+    // A canon collection as ReadalongAdapter.canon gives it: the outline (volumes → books → each unit's file
+    // key), and per volume the editions that hold it and which keys each holds (spec 2026-12-15).
+    canonReads: 0,
+    canon(collection) {
+      if (collection !== 'scripture') return null;
+      readalong.canonReads += 1;
+      return readalong.canonData;
+    },
+    canonData: {
+      collection: 'scripture',
+      levels: ['volume', 'book', 'chapter'],
+      volumes: [
+        { id: 'ot', title: 'Old Testament', defaultEdition: 'kjvf',
+          books: [{ id: 'genesis', title: 'Genesis', unit: null, first: [1, 32] }],
+          editions: [{ id: 'kjvf', title: 'King James Version', keys: new Set([1, 32]), textOnly: false }] },
+        { id: 'nt', title: 'New Testament', defaultEdition: null, books: [{ id: 'matthew', title: 'Matthew', unit: null, first: [23146] }], editions: [] },
+        { id: 'bom', title: 'Book of Mormon', defaultEdition: 'sebom',
+          books: [
+            { id: '1-nephi', title: '1 Nephi', unit: null, first: [31103] },
+            { id: 'alma', title: 'Alma', unit: null, first: ALMA },
+          ],
+          editions: [{ id: 'sebom', title: 'Study Edition', keys: new Set([31103, 33578, 34541, 34584]), textOnly: false }] },
+      ],
     },
     async getItem(localId) { asked.push(localId); return items.get(localId.replace(/^readalong:/, '')) ?? null; },
     talkConferences: (series) => (series === 'ldsgc' ? ['ldsgc202510', 'ldsgc202504', 'ldsgc202410'] : []),
@@ -157,7 +187,7 @@ describe('scripture', () => {
     expect(list).toMatchObject({ title: 'Book of Mormon', kind: 'collection', parents: [{ id: 'text:scripture', title: 'Scripture' }] });
     expect(list.items).toEqual([
       { id: 'text:scripture/bom/1-nephi', title: '1 Nephi', line2: '1 chapter', kind: 'book', playable: false, browsable: true },
-      { id: 'text:scripture/bom/alma', title: 'Alma', line2: '3 chapters', kind: 'book', playable: false, browsable: true },
+      { id: 'text:scripture/bom/alma', title: 'Alma', line2: '63 chapters', kind: 'book', playable: false, browsable: true },
     ]);
     expect(f.asked).toEqual([]);
   });
@@ -167,10 +197,10 @@ describe('scripture', () => {
     f.progress.set('scriptures|readalong:scripture/bom/sebom/33578', { percent: 100 });
     const list = await adapter.getList('text:scripture/bom/alma');
     expect(list).toMatchObject({
-      id: 'text:scripture/bom/alma', title: 'Alma', kind: 'book', total: 3,
+      id: 'text:scripture/bom/alma', title: 'Alma', kind: 'book', total: 63,
       parents: [{ id: 'text:scripture', title: 'Scripture' }, { id: 'text:scripture/bom', title: 'Book of Mormon' }],
     });
-    expect(withoutMedia(list.items)).toEqual([
+    expect(withoutMedia(held(list.items))).toEqual([
       { id: 'readalong:scripture/bom/sebom/33578', title: 'Alma 1', line2: '', kind: 'scripture', playable: true, browsable: false,
         listId: 'text:scripture/bom/alma', chapter: 1, progress: 1 },
       { id: 'readalong:scripture/bom/sebom/34541', title: 'Alma 32', line2: '11 min', kind: 'scripture', playable: true, browsable: false,
@@ -235,7 +265,7 @@ describe('unknown ids and the cache', () => {
     f.progress.set('scriptures|readalong:scripture/bom/sebom/34584', { percent: 50 });
     const again = await adapter.getList('text:scripture/bom/alma');
     expect(f.asked.length).toBe(reads);
-    expect(again.items[2].progress).toBe(0.5);
+    expect(held(again.items)[2].progress).toBe(0.5);
     clock += 11 * 60 * 1000;
     await adapter.getList('text:scripture/bom/alma'); // stale: answered, and rebuilt behind it
     // The rebuild runs in the background (its reads yield between chapters): wait for it.
@@ -261,16 +291,74 @@ describe('warming every level at boot', () => {
   });
 });
 
-describe('a chapter filed twice under two book names', () => {
-  it('is one chapter of the book whose name is a plain slug', async () => {
-    const original = f.readalong.scriptureIndex;
-    f.readalong.scriptureIndex = async () => {
-      const ch = (verseId, book, chapter) => ({ volume: 'ot', textVersion: 'kjvf', verseId, book, chapter, localId: `scripture/ot/kjvf/${verseId}` });
-      return { volumeTitles: {}, chapters: [ch(17539, 'solomon_s_song', 1), ch(17539, 'song-of-solomon', 1), ch(17556, 'solomon_s_song', 2), ch(17556, 'song-of-solomon', 2)] };
-    };
-    const vol = await adapter.getList('text:scripture/ot');
-    expect(vol.items.map(r => [r.id, r.title, r.line2])).toEqual([['text:scripture/ot/song-of-solomon', 'Song of Solomon', '2 chapters']]);
-    f.readalong.scriptureIndex = original;
+describe('a canon text\'s editions (spec 2026-12-15)', () => {
+  const twoEditions = () => {
+    const bom = f.readalong.canonData.volumes.find((v) => v.id === 'bom');
+    bom.editions.push({ id: 'plain', title: 'Plain Text', keys: new Set([33578]), textOnly: true });
+  };
+
+  it('a unit the edition does not hold is listed, numbered, and not playable', async () => {
+    const list = await adapter.getList('text:scripture/bom/alma');
+    const second = list.items[1];
+    expect(second).toMatchObject({ title: 'Alma 2', chapter: 2, playable: false, unavailable: true, line2: 'Not in Study Edition' });
+  });
+
+  it('a level answers the edition it shows and the editions its volume is held in', async () => {
+    twoEditions();
+    const list = await adapter.getList('text:scripture/bom');
+    expect(list).toMatchObject({ edition: 'sebom', editionScope: 'text:scripture/bom',
+      editions: [{ id: 'sebom', title: 'Study Edition' }, { id: 'plain', title: 'Plain Text', textOnly: true }] });
+  });
+
+  it('an edition asked for on the id is the one shown, and rides on the rows below it', async () => {
+    twoEditions();
+    const vol = await adapter.getList('text:scripture/bom@plain');
+    expect(vol.edition).toBe('plain');
+    // Every book its volume holds in any edition is listed (a unit the edition lacks is greyed on the book's page).
+    expect(vol.items.map((r) => r.id)).toEqual(['text:scripture/bom/1-nephi@plain', 'text:scripture/bom/alma@plain']);
+    const book = await adapter.getList('text:scripture/bom/alma@plain');
+    expect(held(book.items).map((r) => [r.id, r.line2])).toEqual([['readalong:scripture/bom/plain/33578', 'Text only']]);
+  });
+
+  it('the household edition is shown when none is asked for; an edition the volume lacks is not', async () => {
+    twoEditions();
+    const a = new TextCollectionAdapter({ registry: f.registry, now: () => clock, editionDefaults: () => ({ scripture: { bom: 'plain', ot: 'nope' } }) });
+    expect((await a.getList('text:scripture/bom')).edition).toBe('plain');
+    expect((await a.getList('text:scripture/ot')).edition).toBe('kjvf');
+  });
+
+  it('a book no edition holds is not listed, nor a volume with none', async () => {
+    const list = await adapter.getList('text:scripture');
+    expect(list.items.map((r) => r.id)).not.toContain('text:scripture/nt');
+    expect(await adapter.getList('text:scripture/nt')).toBeNull();
+  });
+
+  it('an edition on a level that is not canon is no level', async () => {
+    expect(await adapter.getList('text:poem@plain')).toBeNull();
+  });
+});
+
+describe('any canon text, not only scripture (spec 2026-12-15)', () => {
+  it('a collection of plays browses by its own outline and counts in its own unit', async () => {
+    const scripture = f.readalong.canon;
+    f.readalong.canon = (c) => (c !== 'plays' ? scripture(c) : {
+      collection: 'plays',
+      levels: ['play', 'act', 'scene'],
+      volumes: [{ id: 'tragedies', title: 'Tragedies', defaultEdition: 'folio',
+        books: [{ id: 'macbeth', title: 'Macbeth', unit: null, first: [101, 102, 103] }],
+        editions: [{ id: 'folio', title: 'First Folio', keys: new Set([101, 102]), textOnly: true }] }],
+    });
+    const getItem = f.readalong.getItem;
+    f.readalong.getItem = async (localId) => (localId.startsWith('plays/') ? playable(`readalong:${localId}`, { title: 'scene' }) : getItem(localId));
+    f.readalong._loadManifest = (c) => (c === 'plays' ? { title: 'Plays' } : null);
+    expect((await adapter.getList('text:plays')).items.map((r) => [r.id, r.title, r.line2])).toEqual([['text:plays/tragedies', 'Tragedies', '1 book']]);
+    expect((await adapter.getList('text:plays/tragedies')).items.map((r) => r.line2)).toEqual(['3 scenes']);
+    const macbeth = await adapter.getList('text:plays/tragedies/macbeth');
+    expect(macbeth.items.map((r) => [r.id, r.title, r.playable])).toEqual([
+      ['readalong:plays/tragedies/folio/101', 'Macbeth 1', true],
+      ['readalong:plays/tragedies/folio/102', 'Macbeth 2', true],
+      ['readalong:plays/tragedies/folio/103', 'Macbeth 3', false],
+    ]);
   });
 });
 
@@ -281,7 +369,7 @@ describe('a scripture chapter heard in another version', () => {
     f.progress.set('scriptures|plex:bom/sebom/34584', { percent: 40 });
     f.progress.set('scriptures|readalong:scripture/ot/kjvf/33578', { percent: 100 }); // another volume's id range
     const list = await adapter.getList('text:scripture/bom/alma');
-    expect(list.items.map(r => r.progress)).toEqual([undefined, 0.95, 0.4]);
+    expect(held(list.items).map(r => r.progress)).toEqual([undefined, 0.95, 0.4]);
   });
 });
 
@@ -289,19 +377,20 @@ describe('failed and empty builds', () => {
   const quiet = () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn() });
   const MIN = 60 * 1000;
 
-  it('a scripture index with no chapters is a failed build: logged once per retry window, not cached', async () => {
+  it('a canon outline with no volume held is a failed build: logged once per retry window, not cached', async () => {
     const log = quiet();
     let reads = 0;
-    f.readalong.scriptureIndex = async () => { reads += 1; return { chapters: [], volumeTitles: {} }; };
+    f.readalong.canon = () => { reads += 1; return { collection: 'scripture', levels: [], volumes: [] }; };
     const a = new TextCollectionAdapter({ registry: f.registry, logger: log, now: () => clock });
     await expect(a.getList('text:scripture')).rejects.toThrow(/empty level/);
+    const once = reads;
     await expect(a.getList('text:scripture')).rejects.toThrow(/empty level/);
-    expect(reads).toBe(1);
+    expect(reads).toBe(once);
     expect(log.warn).toHaveBeenCalledTimes(1);
     expect(log.warn).toHaveBeenCalledWith('text.browse.empty-level', { id: 'text:scripture' });
     clock += MIN + 1;
     await expect(a.getList('text:scripture')).rejects.toThrow(/empty level/);
-    expect(reads).toBe(2);
+    expect(reads).toBeGreaterThan(once);
     expect(log.warn).toHaveBeenCalledTimes(2);
   });
 
@@ -342,26 +431,25 @@ describe('failed and empty builds', () => {
     const good = await a.getList('text:scripture/bom/alma');
     let release;
     const gate = new Promise(r => { release = r; });
-    const index = f.readalong.scriptureIndex;
+    const getItem = f.readalong.getItem;
     let rebuilding = 0;
     let rebuilt = false;
-    f.readalong.scriptureIndex = async () => {
-      rebuilding += 1;
-      await gate;
-      const out = await index();
-      // the rebuilt level drops Alma 33
-      return { ...out, chapters: out.chapters.filter(c => c.verseId !== 34584) };
+    f.readalong.getItem = async (localId) => {
+      if (localId.endsWith('/33578')) { rebuilding += 1; await gate; }
+      // the rebuilt level has lost Alma 33's recording
+      return localId.endsWith('/34584') ? null : getItem(localId);
     };
     clock += 11 * MIN;
     const stale = await a.getList('text:scripture/bom/alma');
     expect(stale.items.map(r => r.id)).toEqual(good.items.map(r => r.id));
-    expect(rebuilding).toBe(1); // the rebuild started and is held at the gate
+    await vi.waitFor(() => expect(rebuilding).toBe(1)); // the rebuild started and is held at the gate
     expect(rebuilt).toBe(false);
     release();
-    for (let i = 0; i < 20 && (await a.getList('text:scripture/bom/alma')).total === 3; i += 1) {
+    const playable = async () => held((await a.getList('text:scripture/bom/alma')).items).filter((r) => r.playable).length;
+    for (let i = 0; i < 20 && (await playable()) === 3; i += 1) {
       await new Promise(r => setTimeout(r, 1));
     }
-    rebuilt = (await a.getList('text:scripture/bom/alma')).total === 2;
+    rebuilt = (await playable()) === 2;
     expect(rebuilt).toBe(true);
   });
 });
@@ -399,7 +487,7 @@ describe('scripture progress in the older progress files', () => {
     f.progress.set('narrated|narrated:scripture/bom/sebom/34541', { percent: 60 });
     f.progress.set('readalong|readalong:scripture/bom/sebom/34584', { percent: 100 });
     const list = await adapter.getList('text:scripture/bom/alma');
-    expect(list.items.map(r => r.progress)).toEqual([undefined, 0.6, 1]);
+    expect(held(list.items).map(r => r.progress)).toEqual([undefined, 0.6, 1]);
   });
 });
 
@@ -474,38 +562,31 @@ describe('containerOf (Continue listening: the collection a text item belongs to
 
   it('scripture rows carry their chapter number', async () => {
     const list = await adapter.getList('text:scripture/bom/alma');
-    expect(list.items.map(r => r.chapter)).toEqual([1, 32, 33]);
+    expect(held(list.items).map(r => r.chapter)).toEqual([1, 32, 33]);
+    expect(list.items.map(r => r.chapter)).toEqual(ALMA.map((_, i) => i + 1));
   });
 });
 
 describe('containerOf caching', () => {
-  it('builds the verse-to-book map once per chapter index', async () => {
-    const index = await f.readalong.scriptureIndex();
-    const chapters = index.chapters;
+  it('builds the unit-to-book map once per canon answer', async () => {
+    const canon = f.readalong.canonData;
     let reads = 0;
-    const proxied = { ...index, get chapters() { reads += 1; return chapters; } };
-    f.readalong.scriptureIndex = vi.fn(async () => proxied);
+    const proxied = { ...canon, get volumes() { reads += 1; return canon.volumes; } };
+    f.readalong.canon = (c) => (c === 'scripture' ? proxied : null);
     expect(await adapter.containerOf('readalong:scripture/bom/sebom/34541')).toBe('text:scripture/bom/alma');
     expect(await adapter.containerOf('readalong:scripture/bom/sebom/34584')).toBe('text:scripture/bom/alma');
     expect(await adapter.containerOf('readalong:scripture/ot/kjvf/1')).toBe('text:scripture/ot/genesis');
     expect(reads).toBe(1);
   });
 
-  it('an empty index (a mount away) is not read again for 60 s', async () => {
-    f.readalong.scriptureIndex = vi.fn(async () => ({ chapters: [] }));
+  it('no canon (a mount away, a manifest gone) is no container', async () => {
+    f.readalong.canon = () => null;
     expect(await adapter.containerOf('readalong:scripture/bom/sebom/34541')).toBeNull();
-    expect(await adapter.containerOf('readalong:scripture/bom/sebom/34584')).toBeNull();
-    expect(f.readalong.scriptureIndex).toHaveBeenCalledTimes(1);
-    clock += 61_000;
-    await adapter.containerOf('readalong:scripture/bom/sebom/34541');
-    expect(f.readalong.scriptureIndex).toHaveBeenCalledTimes(2);
   });
 
-  it('a failed index read is remembered the same way', async () => {
-    f.readalong.scriptureIndex = vi.fn(async () => { throw new Error('mount away'); });
+  it('a canon read that throws is no container', async () => {
+    f.readalong.canon = () => { throw new Error('mount away'); };
     expect(await adapter.containerOf('readalong:scripture/bom/sebom/34541')).toBeNull();
-    expect(await adapter.containerOf('readalong:scripture/bom/sebom/34541')).toBeNull();
-    expect(f.readalong.scriptureIndex).toHaveBeenCalledTimes(1);
   });
 });
 

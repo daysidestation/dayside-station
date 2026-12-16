@@ -35,7 +35,7 @@ export function usePianoConfig() {
 
     const fetchGamesConfig = async (attempt = 0) => {
       try {
-        const pianoAppConfig = await DaysideAPI('api/v1/admin/apps/piano/config');
+        const pianoAppConfig = await DaysideAPI('api/v1/piano/display-config');
         const gamesC = pianoAppConfig?.parsed?.games ?? null;
         if (!cancelled) {
           setGamesConfig(gamesC); setAppConfig(pianoAppConfig?.parsed ?? null);

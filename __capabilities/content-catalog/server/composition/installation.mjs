@@ -225,7 +225,11 @@ function checkManifestsOnce(adapter, logger) {
   }
 }
 
-export function registerTextCatalogSources(registry, config, mediaProgressMemory, logger = null) {
+/**
+ * `editionDefaults()`: the household's edition per canon collection and volume (household
+ * media/text-editions.yml, set in /admin; spec 2026-12-15), read on every level built.
+ */
+export function registerTextCatalogSources(registry, config, mediaProgressMemory, logger = null, { editionDefaults = null } = {}) {
   // Register SingalongAdapter for participatory sing-along content (hymns, primary songs)
   // Each collection manifest's kind and terms are checked once, here at startup
   // (content.manifest.invalid), so a typo shows in the log store, not as a wrong word.
@@ -276,6 +280,7 @@ export function registerTextCatalogSources(registry, config, mediaProgressMemory
         registry,
         mediaProgressMemory,
         logger: textLogger,
+        editionDefaults,
         textIndex: new TextSearchIndex({
           registry,
           logger: textLogger,

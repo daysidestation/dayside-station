@@ -86,6 +86,7 @@ config.app-local.yml
 !tools/scripts/public-tree-allowlist.yml
 !tools/scripts/generate-elementary-math-course.mjs
 !tools/scripts/generate-elementary-math-course.test.mjs
+!tools/scripts/generate-scripture-outline.mjs
 !tools/scripts/school/
 !tools/scripts/school/build-course-posters.mjs
 !tools/scripts/camera-archive/

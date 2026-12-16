@@ -220,17 +220,7 @@ export class HomeAssistantDeviceAdapter extends IDeviceControl {
       });
 
       if (waitResult.reached) {
-        this.#logger.info?.('device.ha.powerOn.verified', {
-          displayId, attempt, elapsedMs: Date.now() - startTime
-        });
-        return {
-          ok: true,
-          displayId,
-          action: 'on',
-          verified: true,
-          attempt,
-          elapsedMs: Date.now() - startTime
-        };
+        return this.#confirmLit(displayId, config, attempt, startTime, {});
       }
 
       // State not reached — but the script may still be working through its
@@ -240,17 +230,7 @@ export class HomeAssistantDeviceAdapter extends IDeviceControl {
       // script finish, then judge by the sensor.
       const settled = await this.#awaitScriptFinish(config.on_script, sensor, displayId, attempt);
       if (settled?.state === 'on') {
-        this.#logger.info?.('device.ha.powerOn.verified', {
-          displayId, attempt, afterScript: true, elapsedMs: Date.now() - startTime
-        });
-        return {
-          ok: true,
-          displayId,
-          action: 'on',
-          verified: true,
-          attempt,
-          elapsedMs: Date.now() - startTime
-        };
+        return this.#confirmLit(displayId, config, attempt, startTime, { afterScript: true });
       }
 
       // State not reached — log and retry (unless last attempt)
@@ -277,6 +257,126 @@ export class HomeAssistantDeviceAdapter extends IDeviceControl {
       elapsedMs: Date.now() - startTime,
       error: 'Display did not respond after power-on verification'
     };
+  }
+
+  /**
+   * The state sensor said "on". With a `lit_check`, make sure the panel is
+   * really lit before calling it verified.
+   *
+   * WHY: a power-threshold sensor reads "on" for any draw over its line, and a
+   * TV can sit above that line with a dark panel. On 2026-12-16 the living-room
+   * TV sat at ~33 W (threshold 30 W) for six minutes with nothing on screen and
+   * its own network integration unavailable; a lit panel draws ~75 W. The
+   * on-script skips its wake steps once that sensor reads "on", so re-running
+   * it changes nothing. A `rewake` sequence (configured, e.g. the streamer's
+   * sleep -> wake, which re-sends the HDMI-CEC wake) is the second chance.
+   *
+   * lit_check (all optional except one of power_sensor / on_entity):
+   *   power_sensor, on_watts       lit when the sensor's watts >= on_watts
+   *   on_entity, on_entity_states  lit when the entity is in one of the states (default ['on'])
+   *   timeoutMs, pollIntervalMs    how long to wait for "lit" (default 25000 / 2000)
+   *   rewake                       steps: { service: 'domain.service', entity_id, data? } | { delay_ms }
+   *   rewake_timeoutMs             how long to wait for "lit" after the rewake (default timeoutMs)
+   * @private
+   */
+  async #confirmLit(displayId, config, attempt, startTime, extra) {
+    const verified = (more = {}) => {
+      this.#logger.info?.('device.ha.powerOn.verified', {
+        displayId, attempt, ...extra, ...more, elapsedMs: Date.now() - startTime
+      });
+      return { ok: true, displayId, action: 'on', verified: true, attempt, ...more, elapsedMs: Date.now() - startTime };
+    };
+    const check = config.lit_check;
+    if (!check || (!check.power_sensor && !check.on_entity)) return verified();
+
+    const timeoutMs = check.timeoutMs ?? 25000;
+    const pollIntervalMs = check.pollIntervalMs ?? 2000;
+    let seen = await this.#waitLit(check, timeoutMs, pollIntervalMs);
+    if (seen.lit) return verified({ lit: true, watts: seen.watts });
+
+    const steps = Array.isArray(check.rewake) ? check.rewake : [];
+    this.#logger.warn?.('device.ha.powerOn.unlit', {
+      displayId, attempt, watts: seen.watts, onWatts: check.on_watts ?? null,
+      entityState: seen.entityState, rewake: steps.length > 0, elapsedMs: Date.now() - startTime
+    });
+
+    if (steps.length > 0) {
+      const ran = await this.#runRewake(displayId, steps);
+      if (ran) {
+        seen = await this.#waitLit(check, check.rewake_timeoutMs ?? timeoutMs, pollIntervalMs);
+        if (seen.lit) return verified({ lit: true, rewoke: true, watts: seen.watts });
+      }
+    }
+
+    this.#logger.error?.('device.ha.powerOn.unverified', {
+      reason: 'drew-power-but-never-lit',
+      displayId, attempt, watts: seen.watts, onWatts: check.on_watts ?? null,
+      entityState: seen.entityState, rewoke: steps.length > 0, elapsedMs: Date.now() - startTime
+    });
+    return {
+      ok: false,
+      displayId,
+      action: 'on',
+      verified: false,
+      verifyFailed: true,
+      lit: false,
+      watts: seen.watts,
+      attempts: attempt,
+      elapsedMs: Date.now() - startTime,
+      error: 'Display drew power but never lit'
+    };
+  }
+
+  /** Poll the lit signals until one says lit or the window closes. @private */
+  async #waitLit(check, timeoutMs, pollIntervalMs) {
+    const t0 = Date.now();
+    let seen = await this.#readLit(check);
+    while (!seen.lit && Date.now() - t0 < timeoutMs) {
+      await new Promise((r) => setTimeout(r, pollIntervalMs));
+      seen = await this.#readLit(check);
+    }
+    return seen;
+  }
+
+  /** @private */
+  async #readLit(check) {
+    let watts = null;
+    let entityState = null;
+    if (check.power_sensor) {
+      const s = await this.#gateway.getState?.(check.power_sensor);
+      const n = Number.parseFloat(s?.state);
+      watts = Number.isFinite(n) ? n : null;
+    }
+    if (check.on_entity) {
+      entityState = (await this.#gateway.getState?.(check.on_entity))?.state ?? null;
+    }
+    const onStates = check.on_entity_states ?? ['on'];
+    const wattsLit = watts !== null && check.on_watts != null && watts >= check.on_watts;
+    const entityLit = entityState !== null && onStates.includes(entityState);
+    return { lit: wattsLit || entityLit, watts, entityState };
+  }
+
+  /** Run the configured rewake steps. Returns false if a step failed. @private */
+  async #runRewake(displayId, steps) {
+    this.#logger.info?.('device.ha.powerOn.rewake', { displayId, steps: steps.length });
+    for (const step of steps) {
+      if (step?.delay_ms != null) {
+        await new Promise((r) => setTimeout(r, step.delay_ms));
+        continue;
+      }
+      const [domain, service] = String(step?.service || '').split('.');
+      if (!domain || !service) {
+        this.#logger.error?.('device.ha.powerOn.rewakeFailed', { displayId, reason: 'bad-step', step });
+        return false;
+      }
+      const data = { ...(step.data || {}), ...(step.entity_id && { entity_id: step.entity_id }) };
+      const res = await this.#gateway.callService(domain, service, data);
+      if (res && res.ok === false) {
+        this.#logger.error?.('device.ha.powerOn.rewakeFailed', { displayId, service: step.service, error: res.error });
+        return false;
+      }
+    }
+    return true;
   }
 
   /**

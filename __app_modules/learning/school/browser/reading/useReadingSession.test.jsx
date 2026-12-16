@@ -239,6 +239,53 @@ describe('useReadingSession — playback', () => {
     });
   });
 
+  // 2026-12-16: after a Shield reload the screen's power-restore put a bare
+  // paused Player over an already-open launch card. The server's return
+  // presentation then sat un-ACKed until the session timed out, refusing the
+  // child's card and book. A new presentation under a cover asks, once, for
+  // the cover to go — and then is ACKed.
+  it('a return presentation landing under a foreign overlay asks once to clear it, then ACKs', async () => {
+    const props = { obscured: false };
+    const uncover = vi.fn(() => { props.obscured = false; });
+    const { result, rerender } = renderHook(() => useReadingSession({
+      location: 'livingroom', presentationObscured: props.obscured, onObscuredPresentation: uncover,
+    }));
+    await act(async () => { h.handler({ event: 'session-open', learnerId: 'user_3', location: 'livingroom' }); });
+    expect(result.current.view).toBe('open');
+
+    props.obscured = true; // the power-restored Player mounts over the card
+    rerender();
+    expect(uncover).not.toHaveBeenCalled(); // nothing new is waiting on the card yet
+
+    const ret = {
+      event: 'session-present', location: 'livingroom', learnerId: 'user_3',
+      sessionId: 'rs-1', presentationId: 'rp-return', revision: 4, serverEpoch: 'reading-1', reason: 'return',
+    };
+    await act(async () => { h.handler(ret); });
+    expect(uncover).toHaveBeenCalledTimes(1);
+    expect(uncover.mock.calls[0][0]).toMatchObject({ presentationId: 'rp-return' });
+
+    rerender(); // the overlay is gone
+    await act(async () => { await vi.advanceTimersByTimeAsync(40); });
+    expect(posted('/reading/session/ack').at(-1).body).toMatchObject({ presentationId: 'rp-return', sessionId: 'rs-1' });
+    expect(uncover).toHaveBeenCalledTimes(1);
+  });
+
+  it('never asks to clear the cover for an adoption', async () => {
+    const uncover = vi.fn();
+    renderHook(() => useReadingSession({
+      location: 'livingroom', presentationObscured: true, onObscuredPresentation: uncover,
+    }));
+    await act(async () => {
+      h.handler({
+        event: 'session-present', reason: 'adopt', location: 'livingroom', learnerId: 'user_7',
+        sessionId: 'rs-a', presentationId: 'rp-a', revision: 1, serverEpoch: 'reading-1',
+        adopt: { contentId: 'plex:1' },
+      });
+    });
+    expect(uncover).not.toHaveBeenCalled();
+  });
+
   it('records NOTHING when the player goes away without the story ending', async () => {
     const { result } = await mountAndPick();
     await act(async () => { result.current.notePlaybackDismissed(); });

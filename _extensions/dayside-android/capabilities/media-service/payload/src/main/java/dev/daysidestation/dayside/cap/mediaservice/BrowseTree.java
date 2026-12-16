@@ -231,6 +231,30 @@ final class BrowseTree {
         return contentId != null && contentId.matches("^singalong:[^/:|]+$");
     }
 
+    /**
+     * A canon level's edition switch (spec 2026-12-15) as home answers it: {edition, editionScope, editions:[{id,
+     * title, textOnly?}]}; null when the level has none or only one edition (nothing to switch).
+     */
+    static JSONObject textEditions(JSONObject response) {
+        JSONArray editions = response == null ? null : response.optJSONArray("editions");
+        String edition = response == null ? "" : Json.str(response, "edition"), scope = response == null ? "" : Json.str(response, "editionScope");
+        if (editions == null || editions.length() < 2 || edition.isEmpty() || !isTextLevel(scope)) return null;
+        try {
+            JSONArray out = new JSONArray();
+            for (int i = 0; i < editions.length(); i++) {
+                JSONObject e = editions.optJSONObject(i);
+                String eid = e == null ? "" : Json.str(e, "id");
+                if (!eid.matches("^[a-z0-9][a-z0-9_-]*$")) continue;
+                JSONObject one = new JSONObject().put("id", eid).put("title", Json.first(Json.str(e, "title"), eid));
+                if (e.optBoolean("textOnly")) one.put("textOnly", true);
+                out.put(one);
+            }
+            return out.length() < 2 ? null : new JSONObject().put("edition", edition).put("scope", scope).put("editions", out);
+        } catch (JSONException impossible) {
+            return null;
+        }
+    }
+
     static boolean isTextLevel(String contentId) {
         return contentId != null && contentId.startsWith(TEXT) && contentId.length() > TEXT.length();
     }
@@ -289,16 +313,21 @@ final class BrowseTree {
             String homeKind = Json.str(item, "kind");
             String kind = textRowKind(homeKind);
             boolean playable = item.optBoolean("playable"), browsable = item.optBoolean("browsable");
-            if (!ContentId.valid(id) || title.isEmpty() || kind == null || playable == browsable) continue;
+            // A canon unit the chosen edition lacks (spec 2026-12-15): kept in its place, neither opened nor played.
+            boolean unavailable = item.optBoolean("unavailable") && !playable && !browsable;
+            if (!ContentId.valid(id) || title.isEmpty() || kind == null || (playable == browsable && !unavailable)) continue;
             String listId = Json.str(item, "listId");
             if (!listId.isEmpty() && !ContentId.valid(listId)) listId = "";
             String thumb = Json.str(item, "thumbnail");
             String art = backend == null || thumb.isEmpty() ? null : art(backend, thumb);
-            MediaNode n = browsable
+            MediaNode n = unavailable
+                    ? new MediaNode("u:" + id, title, Json.str(item, "line2"), art, false, false)
+                    : browsable
                     ? new MediaNode(MediaId.container(id), title, Json.str(item, "line2"), art, true, false)
                     : new MediaNode(MediaId.leaf(id, listId.isEmpty() ? null : listId), title, Json.str(item, "line2"), art, false, true);
             try {
                 JSONObject f = new JSONObject().put("kind", kind);
+                if (unavailable) f.put("unavailable", true);
                 if (playable) f.put("textKind", homeKind);
                 else if (!levelTitle.isEmpty()) f.put("byline", levelTitle);
                 long duration = item.optLong("durationSec", 0);
@@ -385,7 +414,13 @@ final class BrowseTree {
             if (!artist.isEmpty()) f.put("artist", artist);
             if (ownArt(item)) f.put("ownArt", true);
             int number = songNumber(item);
-            if (number > 0) f.put("number", number);
+            if (number > 0) {
+                f.put("number", number);
+                // A songbook's own word for what it holds ("hymn", "song"): its page counts in it.
+                JSONObject terms = item.optJSONObject("terms");
+                String unit = terms == null ? "" : Json.str(terms, "unit"), units = terms == null ? "" : Json.str(terms, "units");
+                if (!unit.isEmpty() && !units.isEmpty()) f.put("unit", unit).put("units", units);
+            }
             // Home's word for the picture's shape (tall, square, landscape): the phone's grid draws posters for tall art.
             JSONObject pic = item.optJSONObject("art");
             String shape = pic == null ? "" : Json.str(pic, "shape");

@@ -29,7 +29,8 @@ final class ChapterGrid {
 
     /** Whether a page is a scripture book of the text library (a grid page, not a book of parts). */
     static boolean isTextBook(String parent, String kind) {
-        return "book".equals(MediaKind.normal(kind)) && parent != null && parent.startsWith("c:text:scripture/");
+        // Any canon text's book (spec 2026-12-15): a text library page of kind book.
+        return "book".equals(MediaKind.normal(kind)) && parent != null && parent.startsWith("c:text:");
     }
 
     /** A cell's number: home's chapter number, else its place in the book. */
