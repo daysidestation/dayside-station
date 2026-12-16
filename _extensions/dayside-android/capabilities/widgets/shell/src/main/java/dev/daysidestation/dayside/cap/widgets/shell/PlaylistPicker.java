@@ -58,7 +58,8 @@ final class PlaylistPicker {
     private static final LruCache<String, Bitmap> COVERS = new LruCache<>(64);
 
     /** A cover's narrowest, and the most columns of them (design-system.md: playlist covers). */
-    static final int COVER_MIN_DP = 104, COVER_MAX_COLUMNS = 8;
+    // Three across a 360 dp phone (328 dp inside its margins), four from about 420 dp (owner, 2026-12-15).
+    static final int COVER_MIN_DP = 96, COVER_MAX_COLUMNS = 8;
 
     private PlaylistPicker() {}
 
@@ -97,6 +98,15 @@ final class PlaylistPicker {
      * With a clear label (and a clear action), a button at the top lets the owner pick
      * "nothing": a day of Driving Radio going back to the default, for example.
      */
+    /** Skeleton tiles while the first list comes: four rows of three. */
+    private static final int SKELETON_TILES = 12;
+
+    /** A view as tall as it is wide (a skeleton cover). */
+    private static final class SquareView extends View {
+        SquareView(android.content.Context c) { super(c); }
+        @Override protected void onMeasure(int w, int h) { super.onMeasure(w, w); }
+    }
+
     static void show(Activity activity, String title, String clearLabel, Runnable onClear, OnPick onPick) {
         DaysideTheme t = DaysideTheme.of(activity);
         Dialog dialog = new Dialog(activity, dev.daysidestation.dayside.shellkit.R.style.Theme_Dayside);
@@ -105,13 +115,35 @@ final class PlaylistPicker {
         root.setBackgroundColor(t.background);
         LinearLayout bar = new LinearLayout(activity);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        TextView back = glyph(activity, "‹", 30, t.ink);
-        back.setGravity(Gravity.CENTER);
+        // The top bar every page has (ux-standard §2.5): the system's back arrow and the title are one target;
+        // search is an icon at the right, opening the field under the bar.
+        LinearLayout back = new LinearLayout(activity);
+        back.setGravity(Gravity.CENTER_VERTICAL);
+        back.setBackground(t.pressable(null));
+        android.widget.ImageView arrow = new android.widget.ImageView(activity);
+        android.content.res.TypedArray up = activity.obtainStyledAttributes(new int[] { android.R.attr.homeAsUpIndicator });
+        arrow.setImageDrawable(up.getDrawable(0));
+        up.recycle();
+        arrow.setImageTintList(android.content.res.ColorStateList.valueOf(t.ink));
+        arrow.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+        arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        back.addView(arrow, new LinearLayout.LayoutParams(dp(activity, 56), dp(activity, 56)));
+        TextView heading = text(activity, title, Type.HEADLINE, t.ink, true);
+        heading.setSingleLine(true);
+        heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        back.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
         back.setContentDescription("Back");
         back.setOnClickListener(v -> dialog.dismiss());
-        bar.addView(back, dp(activity, 56), dp(activity, 56));
-        bar.addView(text(activity, title, Type.HEADLINE, t.ink, true));
-        root.addView(bar, new LinearLayout.LayoutParams(-1, -2));
+        bar.addView(back, new LinearLayout.LayoutParams(0, dp(activity, 56), 1));
+        android.widget.ImageButton searchIcon = new android.widget.ImageButton(activity);
+        searchIcon.setImageResource(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_search);
+        searchIcon.setImageTintList(android.content.res.ColorStateList.valueOf(t.ink));
+        searchIcon.setBackground(t.pressable(null));
+        searchIcon.setContentDescription("Search playlists");
+        bar.addView(searchIcon, new LinearLayout.LayoutParams(dp(activity, 48), dp(activity, 48)));
+        LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(-1, -2);
+        barParams.rightMargin = dp(activity, 4);
+        root.addView(bar, barParams);
         if (clearLabel != null && onClear != null) {
             TextView clear = text(activity, clearLabel, Type.BODY, t.primary, true);
             clear.setGravity(Gravity.CENTER);
@@ -125,10 +157,12 @@ final class PlaylistPicker {
             clearParams.setMargins(side, 0, side, dp(activity, Space.S));
             root.addView(clear, clearParams);
         }
-        root.addView(view(activity, entry -> {
+        View picker = view(activity, entry -> {
             dialog.dismiss();
             onPick.picked(entry);
-        }), new LinearLayout.LayoutParams(-1, 0, 1));
+        }, null, false);
+        searchIcon.setOnClickListener(v -> openSearch(picker));
+        root.addView(picker, new LinearLayout.LayoutParams(-1, 0, 1));
         dialog.setContentView(root);
         dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         dialog.show();
@@ -142,7 +176,27 @@ final class PlaylistPicker {
      * @param trailing a quiet control after "Sort ▾" on the count row (the widget chooser's
      *                 destination chip), or null for none
      */
-    static View view(Activity activity, OnPick onPick, View trailing) {
+    static View view(Activity activity, OnPick onPick, View trailing) { return view(activity, onPick, trailing, true); }
+
+    /** The search field's tag in a picker view. */
+    private static final String SEARCH_TAG = "playlist-search";
+
+    /** Shows a picker's search field (hidden behind the bar's icon), focused, with the keyboard. */
+    static void openSearch(View picker) {
+        View field = picker.findViewWithTag(SEARCH_TAG);
+        if (!(field instanceof EditText)) return;
+        field.setVisibility(View.VISIBLE);
+        field.requestFocus();
+        android.view.inputmethod.InputMethodManager ime = (android.view.inputmethod.InputMethodManager)
+                field.getContext().getSystemService(android.content.Context.INPUT_METHOD_SERVICE);
+        if (ime != null) field.post(() -> ime.showSoftInput(field, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT));
+    }
+
+    /**
+     * @param searchShown the search field from the start; false when the page's bar has a search icon that
+     *                    opens it ({@link #openSearch})
+     */
+    static View view(Activity activity, OnPick onPick, View trailing, boolean searchShown) {
         DrivingRadioSettings settings = new DrivingRadioSettings(activity);
         String[] weekdays = new java.text.DateFormatSymbols().getWeekdays();
 
@@ -166,14 +220,18 @@ final class PlaylistPicker {
         search.setPadding(dp(activity, Space.L), 0, dp(activity, Space.L), 0);
         search.setBackground(t.round(t.surface, Radius.LARGE));
         search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
-        layout.addView(search, new LinearLayout.LayoutParams(-1, dp(activity, 52)));
+        search.setTag(SEARCH_TAG);
+        search.setVisibility(searchShown ? View.VISIBLE : View.GONE);
+        LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(-1, dp(activity, 52));
+        searchParams.bottomMargin = searchShown ? 0 : dp(activity, Space.S);
+        layout.addView(search, searchParams);
 
         HorizontalScrollView chipScroll = new HorizontalScrollView(activity);
         chipScroll.setHorizontalScrollBarEnabled(false);
         LinearLayout chips = new LinearLayout(activity);
         chipScroll.addView(chips);
         LinearLayout.LayoutParams chipParams = new LinearLayout.LayoutParams(-1, -2);
-        chipParams.topMargin = dp(activity, Space.M);
+        chipParams.topMargin = searchShown ? dp(activity, Space.M) : 0;
         layout.addView(chipScroll, chipParams);
 
         LinearLayout meta = new LinearLayout(activity);
@@ -225,6 +283,37 @@ final class PlaylistPicker {
         emptyAction.setPadding(dp(activity, Space.L), dp(activity, Space.M), dp(activity, Space.L), dp(activity, Space.M));
         empty.addView(emptyAction);
         body.addView(empty, new FrameLayout.LayoutParams(-1, -1));
+        // While the first list comes: square tiles where the covers will be, pulsing (no words: the page says
+        // nothing it will say again a second later).
+        GridView skeleton = new GridView(activity);
+        skeleton.setNumColumns(3);
+        skeleton.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+        skeleton.setHorizontalSpacing(dp(activity, Space.M));
+        skeleton.setVerticalSpacing(dp(activity, Space.M));
+        skeleton.setPadding(0, dp(activity, Space.XS), 0, 0);
+        skeleton.setEnabled(false);
+        skeleton.setVerticalScrollBarEnabled(false);
+        skeleton.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        skeleton.setAdapter(new android.widget.BaseAdapter() {
+            @Override public int getCount() { return SKELETON_TILES; }
+            @Override public Object getItem(int i) { return i; }
+            @Override public long getItemId(int i) { return i; }
+            @Override public View getView(int i, View reuse, android.view.ViewGroup parent) {
+                View tile = reuse != null ? reuse : new SquareView(activity);
+                tile.setBackground(t.round(DaysideTheme.withAlpha(t.ink, 0x14), Radius.MEDIUM));
+                return tile;
+            }
+        });
+        android.animation.ObjectAnimator pulse = android.animation.ObjectAnimator.ofFloat(skeleton, View.ALPHA, 1f, 0.45f);
+        pulse.setDuration(900);
+        pulse.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+        pulse.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+        skeleton.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View v) { if (v.getVisibility() == View.VISIBLE) pulse.start(); }
+            @Override public void onViewDetachedFromWindow(View v) { pulse.cancel(); }
+        });
+        skeleton.setVisibility(View.GONE);
+        body.addView(skeleton, new FrameLayout.LayoutParams(-1, -1));
         layout.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
 
         Tiles tiles = new Tiles(activity, shown, settings, weekdays);
@@ -278,17 +367,21 @@ final class PlaylistPicker {
 
             sort.setText("Sort: " + state.sort.label + " ▾");
             sort.setContentDescription("Sorted by " + state.sort.label + ". Tap to change.");
-            count.setText(state.loading ? "Loading all playlists…" : shown.size() + (shown.size() == 1 ? " playlist" : " playlists"));
+            boolean first = state.loading && catalog.isEmpty();
+            count.setText(first ? "" : shown.size() + (shown.size() == 1 ? " playlist" : " playlists"));
 
             boolean none = shown.isEmpty();
             grid.setVisibility(none ? View.GONE : View.VISIBLE);
-            empty.setVisibility(none ? View.VISIBLE : View.GONE);
+            empty.setVisibility(none && !first ? View.VISIBLE : View.GONE);
+            skeleton.setVisibility(none && first ? View.VISIBLE : View.GONE);
+            if (none && first) { if (!pulse.isStarted() && skeleton.isAttachedToWindow()) pulse.start(); }
+            else { pulse.cancel(); skeleton.setAlpha(1f); }
             emptyAction.setOnClickListener(null);
             emptyAction.setVisibility(View.GONE);
             if (!none) return;
             String query = search.getText().toString().trim();
-            if (state.loading && catalog.isEmpty()) {
-                emptyText.setText("Loading playlists…");
+            if (first) {
+                return;
             } else if (state.error != null) {
                 emptyText.setText(state.error);
                 emptyAction.setText("Try again");

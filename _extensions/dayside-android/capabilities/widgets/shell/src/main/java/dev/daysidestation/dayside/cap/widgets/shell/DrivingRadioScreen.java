@@ -124,7 +124,7 @@ final class DrivingRadioScreen {
         card.setOnClickListener(v -> {
             String previous = radio.get(day);
             String clear = day == 0 ? "Turn Driving Radio off" : "Use the default";
-            PlaylistPicker.show(activity, days[day], previous.isEmpty() ? null : clear,
+            PlaylistPicker.show(activity, days[day] + " playlist", previous.isEmpty() ? null : clear,
                     previous.isEmpty() ? null : () -> {
                         radio.set(day, "");
                         radio.forgetIfUnused(previous);
