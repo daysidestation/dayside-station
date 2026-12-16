@@ -400,7 +400,8 @@ public final class BrowseActivity extends Activity {
         // The window class's side margins; a detail page reads as one column (720 dp), a list
         // page grows to the page's widest (1440 dp), centred past it.
         scroller.addView(MaxWidthFrame.centred(this, column, pageMaxDp()));
-        scroller.setOnScrollChangeListener((v, x, y, ox, oy) -> { focusScrolled(y, oy); nextPageIfNear(); collapseTitle(); if (y < oy) earlierPageIfNear(y); });
+        // A scroll at rest warms what came into view (warmInView).
+        scroller.setOnScrollChangeListener((v, x, y, ox, oy) -> { focusScrolled(y, oy); warmWhenStill(); nextPageIfNear(); collapseTitle(); if (y < oy) earlierPageIfNear(y); });
         holdUntilPositioned();
         panelColumn = new LinearLayout(this);
         panelColumn.setOrientation(LinearLayout.VERTICAL);
@@ -580,6 +581,7 @@ public final class BrowseActivity extends Activity {
         super.onDestroy();
         if (guardOff != null) { guardOff.run(); guardOff = null; }
         main.removeCallbacks(retryTimer);
+        main.removeCallbacks(warmSoon);
         if (mini != null) mini.release();   // null: the page gave way to its one season in onCreate (OneSeason)
         io.shutdownNow();
         shelfArt.shutdownNow();
@@ -1882,6 +1884,57 @@ public final class BrowseActivity extends Activity {
         return t;
     });
 
+    /**
+     * What is in view, warm (owner, 2026-12-16: "never a load screen; preload the children of whatever is in view"):
+     * each row on screen that opens a page has that page's first answer asked for in the background and held
+     * (ShelfWarm), so a tap draws the page at once. Asked when the rows are drawn and when a scroll comes to rest;
+     * at most WARM_IN_VIEW rows at a time, none twice while warm, nothing offline.
+     */
+    private void warmInView() {
+        if (!"level".equals(mode) || !online() || rowViews.isEmpty() || isFinishing()) return;
+        android.graphics.Rect seen = new android.graphics.Rect();
+        List<String[]> asks = new ArrayList<>();
+        for (int i = 0; i < rowViews.size() && i < rows.size() && asks.size() < WARM_IN_VIEW; i++) {
+            View v = rowViews.get(i);
+            if (v == null || !v.isAttachedToWindow() || !v.getGlobalVisibleRect(seen)) continue;
+            JSONObject n = rows.get(i);
+            String id = n.optString("id");
+            if (!id.startsWith("c:") || !n.optBoolean("browsable", true)) continue;
+            String childKind = rowKindOf(n);
+            String childId = "level".equals(mode) ? TextEdition.opening(this, id) : id;
+            String videoKind = ShelfWarm.videoKind(childKind);
+            String key = ShelfWarm.key(browseId(childKind, childId), videoKind);
+            if (ShelfWarm.warm(key, SystemClock.elapsedRealtime()) || !WARMING.add(key)) continue;
+            asks.add(new String[] { browseId(childKind, childId), videoKind, key });
+        }
+        for (String[] ask : asks) {
+            WARMER.execute(() -> {
+                try {
+                    if (ShelfWarm.warm(ask[2], SystemClock.elapsedRealtime())) return;
+                    String answer = media.browse(ask[0], 0, 50, WAIT_MS, ask[1]);
+                    JSONObject a = new JSONObject(answer);
+                    if (!a.optBoolean("offline") && a.has("items")) ShelfWarm.put(ask[2], answer, SystemClock.elapsedRealtime());
+                } catch (Exception skipped) {
+                    /* it loads when it is opened, as before */
+                } finally {
+                    WARMING.remove(ask[2]);
+                }
+            });
+        }
+        if (!asks.isEmpty()) Log.i(TAG, "browse.warm-in-view " + asks.size());
+    }
+
+    /** Rows warmed at once, at most (the visible screen's worth). */
+    private static final int WARM_IN_VIEW = 12;
+    /** First pages being asked for now (none asked twice at once). */
+    private static final java.util.Set<String> WARMING = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final Runnable warmSoon = this::warmInView;
+
+    private void warmWhenStill() {
+        main.removeCallbacks(warmSoon);
+        main.postDelayed(warmSoon, 250);
+    }
+
     /** Each shelf's first page, asked for now and held (ShelfWarm), so opening a shelf draws its rows at once. */
     private void warmShelves(JSONObject library) {
         JSONArray groups = library.optJSONArray("groups");
@@ -2157,6 +2210,8 @@ public final class BrowseActivity extends Activity {
         rowViews.clear();
         rowViews.addAll(keyed.views());
         drawRail();
+        main.removeCallbacks(warmSoon);
+        main.postDelayed(warmSoon, 400);
         refreshCount();
         // A season's or a show's header says its rows: its facts, and what its button plays.
         // After the rows bind: the scroll to the begun episode waits for their layout (placeFocus).
