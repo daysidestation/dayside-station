@@ -114,7 +114,7 @@ test('an edit from a second browser arrives in the first',async({page,browser,ag
 test('the screen menu lists the current list and starts it',async({page,agendaFixture:fixture})=>{
  const {current}=await fixture.createSeries({rows:[OPENING,SONG]});
  await fixture.commands([{type:'set-cell',row:'song',date:current,value:{input:INPUTS[1]}}]);
- const {response,menu}=await fixture.readMenu('current');
+ const {response,menu}=await fixture.readMenu();
  expect(response.headers()['cache-control']).toBe('private, no-store');
  expect(menu.title).toContain(formatMeetingLabel(current));
  expect(menu.items.map(item=>item.label)).toEqual(['Opening','Song']);
@@ -169,7 +169,7 @@ test('a skipped date shows its notice on screens',async({page,agendaFixture:fixt
  const label=formatMeetingLabel(current);
  await expect(saveState(page)).toHaveText(/^Saved/);
  const notice=`No ${fixture.title} on ${label}. Next: ${formatMeetingLabel(dates[1])}.`;
- const {menu}=await fixture.readMenu('current');
+ const {menu}=await fixture.readMenu();
  expect(menu.notice).toBe(notice);
  expect(menu.items.map(item=>item.label)).toEqual(['Opening']);
  await page.goto(`/tv?list=${encodeURIComponent(currentListId(fixture))}`);

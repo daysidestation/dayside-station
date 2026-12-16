@@ -11,7 +11,7 @@ test('simultaneous opens share one durable launch and an automatic activity star
  const setup={schema:'agenda-activity-setup/v1',action:'open',participants:{mode:'plan'},consumer:{id:'party-games',version:1},settings:defaultParticipantSettings()};
  const activity=(id,title)=>({id,title,label:title,item:{open:`party-games/${definition}`},setup});
  await fixture.createSeries({participants,rows:[activity(race,'Concurrent activity'),activity(automatic,'Automatic activity')]});
- const {menu}=await fixture.readMenu('current');const ref=menu.items.find(row=>row.uid===race).participantLaunches.open;
+ const {menu}=await fixture.readMenu();const ref=menu.items.find(row=>row.uid===race).participantLaunches.open;
  const automaticRef=menu.items.find(row=>row.uid===automatic).participantLaunches.open;const beforeAutomatic=await request.post('/api/v1/participant-launches/inspect',{headers:fixture.headers,data:{ref:automaticRef,action:'open'}});expect(beforeAutomatic.ok()).toBe(true);const automaticOptions=await beforeAutomatic.json();expect(automaticOptions.confirmation).toBe('none');expect(automaticOptions.choices).toEqual([]);
  const inspect=await request.post('/api/v1/participant-launches/inspect',{headers:fixture.headers,data:{ref,action:'open'}});expect(inspect.ok()).toBe(true);const options=await inspect.json();expect(options.confirmation).toBe('none');expect(options.choices).toEqual([]);
  const inputs=[randomUUID(),randomUUID()].map(requestId=>({ref,action:'open',requestId,intent:'open',expectedSetupHash:options.setup_hash}));

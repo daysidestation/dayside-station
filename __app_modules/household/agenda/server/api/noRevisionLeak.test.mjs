@@ -21,6 +21,8 @@ import { ContentSourceRegistry } from '../../../../../__capabilities/content-cat
 import { RegistryContentCatalogGateway } from '../../../../../__capabilities/content-catalog/server/adapters/RegistryContentCatalogGateway.mjs';
 import { ListBrowseService } from '../../../../../__capabilities/content-catalog/server/application/services/ListBrowseService.mjs';
 import { createListRouter } from '../../../../../__capabilities/content-catalog/server/api/list.mjs';
+import { LIST_ROUTE, listRoute } from '../../../../../__capabilities/content-catalog/portable/list-route.mjs';
+import { AgendaContentId } from '../domain/ids.mjs';
 import { createMeetingNightRig } from '../testing/meetingNightRig.mjs';
 import { createAdminAgendasRouter } from './adminAgendas.mjs';
 import { YamlSeriesRepository } from '../adapters/yaml/YamlSeriesRepository.mjs';
@@ -97,10 +99,10 @@ describe('no file revision, digest or ETag reaches a client', () => {
     const gateway = new RegistryContentCatalogGateway({ registry });
     const browse = new ListBrowseService({ contentCatalog: gateway, contentIdResolver: { resolve: (id) => gateway.resolve(id) } });
     const app = express();
-    app.use('/list', createListRouter({ listBrowse: browse, viewerForRequest: () => ({ householdId: 'home', participant_id: 'parent-1' }) }));
-    for (const address of [`${rig.seriesId}/current`, rig.occurrenceContentId.slice('agenda:'.length)]) {
-      const res = await request(app).get(`/list/agenda/${address}`).set('X-Dayside-Participant-Launch-Version', '1');
-      expect(res.status, address).toBe(200);
+    app.use(LIST_ROUTE, createListRouter({ listBrowse: browse, viewerForRequest: () => ({ householdId: 'home', participant_id: 'parent-1' }) }));
+    for (const contentId of [AgendaContentId.forCurrent(rig.seriesId).toString(), rig.occurrenceContentId]) {
+      const res = await request(app).get(listRoute(contentId)).set('X-Dayside-Participant-Launch-Version', '1');
+      expect(res.status, contentId).toBe(200);
       expect(res.body.items.length).toBeGreaterThan(0);
       expectClean(res.body, await storedMarks(rig));
     }

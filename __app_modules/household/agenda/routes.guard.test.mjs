@@ -24,12 +24,8 @@ const ACTION = "(open|play|queue|display|list|launch|read)";
 const ACTION_LIST = new RegExp(`\\[\\s*['"]${ACTION}['"]\\s*,\\s*['"]${ACTION}['"]`);
 const ROUTE_HOMES = ['portable/agendaRoutes.mjs'];
 const SKIPPED = new Set(['node_modules', '__fixtures__', 'preview', 'journeys']);
-const ROUTES_ALLOWED = Object.freeze([
-  { file: 'browser/agendaMenuController.js', reason: 'F6: the TV menu takes the list route from content-catalog' },
-]);
-const ACTIONS_ALLOWED = Object.freeze([
-  { file: 'server/adapters/AgendaLaunchRefCodec.mjs', reason: 'agenda server adapters: its default action list (another fix group)' },
-]);
+const ROUTES_ALLOWED = Object.freeze([]);
+const ACTIONS_ALLOWED = Object.freeze([]);
 
 function sources(folder) {
   return readdirSync(folder).flatMap((name) => {
@@ -53,6 +49,11 @@ describe('agenda routes and actions come from their tables', () => {
   it('no agenda code writes an inline action list', () => {
     const hits = files.filter(({ file, text }) => !allowed(ACTIONS_ALLOWED, file) && ACTION_LIST.test(text)).map(({ file }) => file);
     expect(hits).toEqual([]);
+  });
+
+  it('the route allowlist only shrinks: every allowed file still spells a route', () => {
+    const spells = (file) => (files.find((entry) => entry.file === file)?.text ?? '').split('\n').some((line) => ROUTE.test(line));
+    expect(ROUTES_ALLOWED.filter((entry) => !spells(entry.file))).toEqual([]);
   });
 
   it('the action allowlist only shrinks', () => {

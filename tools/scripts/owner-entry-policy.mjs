@@ -74,6 +74,8 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__app_modules/games/party-games/browser/participant-settings.mjs': null,
   '__app_modules/games/party-games/browser/item-params.mjs': null,
   '__app_modules/games/party-games/browser/participants.mjs': null,
+  // The participant-consumer key, for the app registry (frontend/src/lib/appRegistry.js).
+  '__app_modules/games/party-games/portable/participantConsumer.mjs': null,
   '__app_modules/household/agenda/browser/admin.mjs': null,
   '__app_modules/household/agenda/browser/screen.mjs': null,
   '__app_modules/household/agenda/browser/launch-services.mjs': null,

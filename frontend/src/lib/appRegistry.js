@@ -1,5 +1,6 @@
 import { SCREEN_APP_IDS } from '../../../__capabilities/screen-host/portable/appIds.mjs';
 import { DaysideAPI, DaysideMediaPath } from './api.mjs';
+import { PARTY_GAMES_PARTICIPANT_KEY } from '../../../__app_modules/games/party-games/portable/participantConsumer.mjs';
 
 // App icon SVGs (Vite resolves these to hashed URLs)
 import webcamIcon from '../assets/app-icons/webcam.svg';
@@ -25,7 +26,7 @@ export const APP_REGISTRY = {
   'glympse':         { label: 'Glympse',          icon: glympseIcon,        param: { name: 'id' }, component: () => import('../modules/AppContainer/Apps/Glympse/Glympse.jsx') },
   'websocket':       { label: 'WebSocket',        icon: websocketIcon,      param: { name: 'topic' }, component: () => import('../modules/AppContainer/Apps/WebSocket/WebSocket.jsx') },
   'weekly-review':   { label: 'Weekly Review',    icon: null,               param: null, component: () => import("../../../__app_modules/personal/weekly-review/browser/widget.mjs") },
-  'party-games':      { participantLaunch:{consumer:{id:'party-games',version:1},outputSchema:'party-games-launch-result/v1'}, label: 'Party Games',       icon: null,               param: { name: 'definitionId' }, component: () => import("../../../__app_modules/games/party-games/browser/widget.mjs") },
+  'party-games':      { participantLaunch:{consumer:PARTY_GAMES_PARTICIPANT_KEY.consumer,outputSchema:PARTY_GAMES_PARTICIPANT_KEY.outputSchema}, label: 'Party Games',       icon: null,               param: { name: 'definitionId' }, component: () => import("../../../__app_modules/games/party-games/browser/widget.mjs") },
   'school':          { label: 'School',           icon: null,               param: null, component: () => import("../../../__app_modules/learning/school/browser/kiosk.mjs") },
   // The garage kid Bank on its own page, for testing: /app/bank, /app/bank/<child id>.
   'bank':            { label: 'Bank',             icon: null,               param: { name: 'person' }, component: () => import("../../../__app_modules/money/economy/browser/public.mjs").then((m) => ({ default: m.StandaloneBank })) },

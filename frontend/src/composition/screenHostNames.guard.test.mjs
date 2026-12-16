@@ -85,3 +85,31 @@ describe('the screen host names no item type, experience or series', () => {
     expect([...new Set(hits)]).toEqual([]);
   });
 });
+
+/**
+ * A participant consumer's key (its id and version, and the schemas of its
+ * launch result and preview) is the consumer owner's, published with it (party
+ * games: `portable/participantConsumer.mjs`). The screen host and the app
+ * registry spread that key; they never spell one.
+ */
+const CONSUMER_KEY = /\b(?:outputSchema|previewSchema)\s*:\s*['"`]|\bconsumer\s*:\s*\{\s*id\s*:\s*['"`]/;
+const KEY_SCANNED = ['frontend/src/lib/appRegistry.js'];
+
+describe('the screen host and the app registry spell no participant-consumer key', () => {
+  it('catches an inline key', () => {
+    expect(CONSUMER_KEY.test("participantLaunch:{consumer:{id:'app-x',version:1}}")).toBe(true);
+    expect(CONSUMER_KEY.test("outputSchema:'app-x-launch-result/v1'")).toBe(true);
+    expect(CONSUMER_KEY.test('participantLaunch:{consumer:APP_X_KEY.consumer,outputSchema:APP_X_KEY.outputSchema}')).toBe(false);
+  });
+
+  it('none in host code or the app registry', () => {
+    const scanned = [
+      ...SCANNED.flatMap((folder) => files(path.join(repo, folder), (name) => /\.(mjs|js|jsx)$/.test(name) && !isTest(name))),
+      ...KEY_SCANNED.map((file) => path.join(repo, file)),
+    ];
+    expect(scanned.map(rel)).toContain('frontend/src/lib/appRegistry.js');
+    const hits = scanned.flatMap((full) => readFileSync(full, 'utf8').split('\n')
+      .map((line, index) => (CONSUMER_KEY.test(line) ? `${rel(full)}:${index + 1}` : null)).filter(Boolean));
+    expect(hits).toEqual([]);
+  });
+});

@@ -4,13 +4,18 @@ import {assertShadowDataRoot} from '../../../_lib/agendaShadowDataRoot.mjs';
 import {addDays,localDate,WEEKDAYS} from '../../../../__app_modules/household/agenda/portable/occurrences.mjs';
 import {formatMeetingLabel} from '../../../../__app_modules/household/agenda/portable/labels.mjs';
 import {AgendaContentId} from '../../../../__app_modules/household/agenda/portable/AgendaContentId.mjs';
+import {agendaApi} from '../../../../__app_modules/household/agenda/portable/agendaRoutes.mjs';
+import {listRoute} from '../../../../__capabilities/content-catalog/portable/list-route.mjs';
 import {createFixtureCleanup} from './cleanup.mjs';
 
-export const AGENDAS='/api/v1/admin/content/agendas';
+export const AGENDAS=agendaApi.index();
 export {formatMeetingLabel};
 
 /** The content id of a fixture series' current list, as the agenda spells it. */
 export const currentListId=fixture=>AgendaContentId.forCurrent(fixture.id).toString();
+
+/** Where a screen asks for a fixture series' current list (content-catalog's list route). */
+export const currentListRoute=fixture=>listRoute(currentListId(fixture));
 
 /** Days from today to the fixture series' meeting day, so its current meeting is a known date. */
 const MEETING_IN_DAYS=3;
@@ -34,7 +39,7 @@ export async function createAgendaFixture({page,request,createCleanupContext,fet
  if (!household) throw Error('AGENDA_TEST_HOUSEHOLD is required for the Agenda live tests');
  const timezone=process.env.AGENDA_TEST_TIMEZONE || 'UTC';
  const id=`live-${randomUUID()}`,title=`Live ${id.slice(5,13)}`,headers={Authorization:`Bearer ${token}`};
- const seriesPath=`${AGENDAS}/${id}`;
+ const seriesPath=agendaApi.series(id);
  const manifest={seriesId:id,seriesCreateAttempted:false,seriesCreated:false,guestIds:[],sessionIds:[],callerMenu:null,cleanupFailures:[]};
  const saveManifest=()=>writeFile(testInfo.outputPath('agenda-fixture-private.json'),JSON.stringify(manifest,null,2));
  const cleanup=createFixtureCleanup({manifest,headers,seriesPath,saveManifest,createContext:createCleanupContext});
@@ -53,10 +58,10 @@ export async function createAgendaFixture({page,request,createCleanupContext,fet
   const response=await ok(await request.get(`${seriesPath}/table${search ? `?${search}` : ''}`,{headers}),'table');
   return response.json();
  }
- /** A screen's menu for `agenda:<id>/<address>`, as a launch-aware screen asks for it. */
- async function readMenu(address='current',{version='1'}={}) {
+ /** A screen's menu for an agenda list (the series' current list by default), as a launch-aware screen asks for it. */
+ async function readMenu(contentId=currentListId({id}),{version='1'}={}) {
   const versionHeader=version ? {'X-Dayside-Participant-Launch-Version':version} : {};
-  const response=await ok(await request.get(`/api/v1/list/agenda/${id}/${address}`,{headers:{...headers,...versionHeader}}),'menu');
+  const response=await ok(await request.get(listRoute(contentId),{headers:{...headers,...versionHeader}}),'menu');
   return {response,menu:await response.json()};
  }
 

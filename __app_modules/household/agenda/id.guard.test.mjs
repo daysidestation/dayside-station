@@ -23,7 +23,12 @@ const PATTERNS = Object.freeze({
   'agenda content id template': /`agenda:\$\{/,
   'agenda content id concatenation': /['"]agenda:['"]\s*\+/,
   'plans path template': /\/plans\/\$\{/,
-  'occurrence plan id template': /`occ-\$\{/,
+  // `occ-${date}`, alone or as a path segment (`…/plans/occ-${date}`).
+  'occurrence plan id template': /[`/]occ-\$\{/,
+  // An agenda list's route assembled by hand (`/api/v1/list/agenda/${series}/current`): it
+  // comes from content-catalog's `listRoute` of an AgendaContentId. A route written out
+  // whole (a test's expected value) passes.
+  'agenda list route template': /\/list\/agenda\/\$\{/,
   'quoted occurrence plan id': /['"]occ-/,
   'roster id template': /`roster-\$\{/,
   // A roster entry id (`roster-0`) or its bare prefix; not the `roster-…` event names other modules log.
@@ -109,6 +114,9 @@ describe('the id patterns', () => {
     expect(matches(`${q}agenda:${q} + seriesId`)).toEqual(['agenda content id concatenation']);
     expect(matches('`${base}/plans/${planId}`')).toEqual(['plans path template']);
     expect(matches('`occ-${date}`')).toEqual(['occurrence plan id template']);
+    expect(matches('`${base}/plans/occ-${date}`')).toEqual(['occurrence plan id template']);
+    expect(matches('`/api/v1/list/agenda/${seriesId}/current`')).toEqual(['agenda list route template']);
+    expect(matches('request(app).get(`/list/agenda/${address}`)')).toEqual(['agenda list route template']);
     expect(matches(`planId: ${q}occ-2030-01-06${q}`)).toEqual(['quoted occurrence plan id']);
     expect(matches('`roster-${i}`')).toEqual(['roster id template']);
     expect(matches(`${q}roster-0${q}`)).toEqual(['quoted roster id']);
@@ -129,6 +137,8 @@ describe('the id patterns', () => {
   it('pass ids written out whole and unrelated event names', () => {
     expect(matches("'agenda:series-a/plans/occ-2030-01-06'")).toEqual([]);
     expect(matches("'series-a.occ-2030-01-06'")).toEqual([]);
+    expect(matches("'/api/v1/list/agenda/series-a/current'")).toEqual([]);
+    expect(matches('`/api/v1/list/${source}/${localId}`')).toEqual([]);
     expect(matches("reason: 'roster-required'")).toEqual([]);
   });
 });

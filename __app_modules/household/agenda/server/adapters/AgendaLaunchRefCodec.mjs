@@ -1,4 +1,5 @@
 import { OccurrenceId } from "../domain/ids.mjs";
+import { LAUNCH_ACTIONS } from "../../../../../__capabilities/content-catalog/portable/participant-launch.mjs";
 
 /**
  * The agenda's launch reference: an opaque handle naming one item of one
@@ -16,7 +17,6 @@ import { OccurrenceId } from "../domain/ids.mjs";
  */
 const V2 = "agenda-launch-ref/v2";
 const V1 = "agenda-launch-ref/v1";
-const ACTIONS = ["open", "play", "queue", "display"];
 const PREFIX = "agl_";
 const MAX_LENGTH = 2048;
 
@@ -43,8 +43,8 @@ function unpack(ref) {
 }
 
 class AgendaLaunchRefCodec {
-  /** `actions`: the actions the registered item types launch (the consumer registry's); all four by default. */
-  constructor({ actions = () => ACTIONS } = {}) {
+  /** `actions`: the actions the registered item types launch (the consumer registry's); by default every launch action (content-catalog's LAUNCH_ACTIONS). */
+  constructor({ actions = () => LAUNCH_ACTIONS } = {}) {
     this.actions = actions;
   }
 

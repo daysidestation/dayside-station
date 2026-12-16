@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 /** Validate every scheduled clue against its performer's selected mode. */
-export function assertCharadesSchedule(session, modes) {
+export function assertPresentationSchedule(session, modes) {
  const turns=session.state.turn_order;
  const presentations=session.state.clue_presentations;
  const perTurn=session.definition.clues_per_turn;

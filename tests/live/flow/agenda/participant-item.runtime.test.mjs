@@ -1,6 +1,6 @@
 import {test,expect} from './agendaTest.mjs';
-import {currentListId} from './fixture.mjs';
-import {assertCharadesSchedule} from './charadesSchedule.mjs';
+import {currentListId,currentListRoute} from './fixture.mjs';
+import {assertPresentationSchedule} from './presentationSchedule.mjs';
 import {writeFile} from 'node:fs/promises';
 import {defaultParticipantSettings} from '../../../../__app_modules/games/party-games/portable/participantSettings.mjs';
 
@@ -21,7 +21,7 @@ test('launches a participant-bound Charades session and returns to the current m
   ]});
   const program=(await fixture.table()).program;const item={uid:'charades'};
   expect(program.people).toHaveLength(4);const excluded=program.people.find(person=>person.name==='Guest 3');expect(excluded?.anonymous).toBe(true);expect(program.rows.charades.setup.participants.ids).toHaveLength(3);expect(program.rows.charades.setup.participants.ids).not.toContain(excluded.id);
-  const menuPath=`/api/v1/list/agenda/${fixture.id}/current`;
+  const menuPath=currentListRoute(fixture);
   const readMenu=async version=>{const result=await request.get(menuPath,{headers:{...fixture.headers,...(version ? {'X-Dayside-Participant-Launch-Version':version}:{})}});expect(result.ok()).toBe(true);expect(result.headers()['cache-control']).toBe('private, no-store');expect(result.headers().vary).toMatch(/X-Dayside-Participant-Launch-Version/i);expect(result.headers().vary).toMatch(/Authorization/i);expect(result.headers().vary).toMatch(/Cookie/i);return result.json();};
   const supported=await readMenu('1');await writeFile(testInfo.outputPath('agenda-menu-http-private.json'),JSON.stringify(supported,null,2));const aware=supported.items.find(row=>row.uid===item.uid);expect(aware.participantLaunches.open.schema).toBe('participant-launch-ref/v1');
   for(const version of ['', '01']) {const legacy=await readMenu(version);const disabled=legacy.items.find(row=>row.uid===item.uid);expect(disabled.disabled).toBe(true);expect(disabled.open).toBeUndefined();expect(disabled.participantLaunches).toBeUndefined();expect(legacy.notice).toMatch(/update/i);}
@@ -55,7 +55,7 @@ test('launches a participant-bound Charades session and returns to the current m
   expect(session.header.seats).toHaveLength(3);expect(session.header.seats.map(seat=>seat.name)).toEqual([guestName,'Guest 1','Guest 2']);expect(session.header.seats.some(seat=>seat.name==='Guest 3')).toBe(false);expect(new Set(session.header.seats.map(seat=>seat.id)).size).toBe(3);
   const modeByName=new Map([[guestName,'reader'],['Guest 1','image'],['Guest 2','text']]);const modeById=new Map(session.header.seats.map(seat=>[seat.id,modeByName.get(seat.name)]));
   expect(session.header.seats.map(seat=>seat.members[0].avatar)).toEqual(launch.participant_context.participants.map(person=>person.display.avatar));
-  assertCharadesSchedule(session,modeById);
+  assertPresentationSchedule(session,modeById);
   // Exercise the real wheel's automatic handoff and this fixture's own clue/turn controls.
   await expect(page.getByRole('button',{name:'Go',exact:true})).toBeVisible({timeout:20000});
   const clueRead=await request.get(`/api/v1/gaming/sessions/${encodeURIComponent(launch.output.data.session_id)}`,{headers:fixture.headers});expect(clueRead.ok()).toBe(true);const clueSession=await clueRead.json();expect(clueSession.state.phase).toBe('challenge-ready');expect(clueSession.state.clue_presentation).toBe(modeById.get(clueSession.state.performer_id));
