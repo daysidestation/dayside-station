@@ -45,3 +45,17 @@ The scoped WebSocket endpoint requires an exact HTTPS Origin matching a mapped h
 For MQTT, use the household integration's broker URL, namespace `households/<household-id>` and `auth_ref`. Keep the broker username, password and enrolled service credential in household auth storage. Confirm the broker restricts that user to the household namespace before setting `broker_acl_enforced`. Verify both connect and subscribe grants. The server discards retained and duplicate messages. Use synthetic messages to confirm that the same local topic in two households cannot cross the namespace boundary.
 
 The currently supported broker deliveries are vibration, rider selection and party buzzers. Confirm the receiver has the matching read grant. Repeat after removing the grant, revoking the session and rotating the service credential. Expect no further protected delivery. The legacy ambience controller remains unavailable in scoped mode. Keep promotion blocked for any required unsupported operation.
+
+## Live browser policy for a single household using existing sign-in
+
+To restore the previous access rules on the next request, run this on the Docker host.
+
+```sh
+sudo docker exec dayside-station node tools/cli/iam-rollout.mjs off
+```
+
+Use `status` to read the stored setting and `on` to enable the policy again. The command atomically replaces the dedicated `data/system/auth/iam-rollout.yml` file with one boolean field, `enabled`. Do not remove the file to disable the policy. An installation without a file starts with the previous rules. Once the running process has seen a setting, missing or invalid configuration causes it to refuse protected requests until corrected.
+
+The single-household policy applies to Admin, Finance and Cost, invitation issuance, and session administration. It requires a signed session with a live matching username, household, roster entry and adult profile. The owner must be the household head with an owner profile and sysadmin role. Adult administrators also have access. Adult parents can enter Finance. Network roles alone do not satisfy this check. Existing permission checks still run. Installations provisioned for scoped authentication use their own cutover controls.
+
+Check `GET /api/v1/auth/context` without credentials. With the policy on, expect `browserAccess.signedIn` to be false and `browserAccess.apps` to be empty. With it off, expect the field to be absent. Verify a signed-in owner can open Admin and Finance. Reload an already open browser tab to refresh its displayed status. The server checks protected requests immediately. The switch preserves credentials and sessions, leaves requests already handed to application code alone, and does not change WebSocket or MQTT delivery. Turning it off restores prior network-based permissions.

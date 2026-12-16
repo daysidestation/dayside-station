@@ -31,11 +31,12 @@ export function SetupCheck({ children, fallback = null }) {
       // This public read uses same-origin cookies before a login mode is known.
       const response = await daysideApiResponse('/api/v1/auth/context', { signal });
       if (!response.ok) throw new Error('The public context request failed.');
-      const { needsSetup, setupAdmin, householdName, householdId, sessionMode, factorsEnabled } = await response.json();
+      const { needsSetup, setupAdmin, householdName, householdId, sessionMode, factorsEnabled, browserAccess } = await response.json();
       if (typeof needsSetup !== 'boolean' || (setupAdmin != null && typeof setupAdmin !== 'string')) {
         throw new Error('The public context has an invalid setup state.');
       }
       if (isCurrent()) settle({ data: {
+        ...(browserAccess && { browserAccess }),
         ...(sessionMode === 'scoped' && { sessionMode, householdId, factorMethods: factorsEnabled ? ['passkey', 'totp'] : [] }),
         needsSetup,
         setupAdmin,

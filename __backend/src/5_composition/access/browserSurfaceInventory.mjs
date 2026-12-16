@@ -15,7 +15,11 @@ export function inspectBuiltBrowserSurfaces(manifest, catalog) {
     for (const row of Array.isArray(group?.routes) ? group.routes : []) {
       if (typeof row?.path !== 'string' || row.path.length > 256 || typeof row.developmentOnly !== 'boolean') {
         missing('invalid_route');
-      } else add(prefix + row.path);
+      } else {
+        // The nested catch-all and the parent mount share a URL pattern but
+        // are two separate entries. Keep duplicates within either group visible.
+        add(prefix && row.path === '*' ? 'nested:' + prefix + '*' : prefix + row.path);
+      }
     }
   }
   if (manifest?.schema !== 'dayside-browser-routes/v1') {

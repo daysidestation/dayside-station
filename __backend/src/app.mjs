@@ -259,6 +259,8 @@ import { resolveHousehold } from '#domains/access/services/HouseholdResolution.m
 import { createBrowserCutover } from '#composition/access/browserCutover.mjs';
 import { inspectBuiltBrowserSurfaces } from '#composition/access/browserSurfaceInventory.mjs';
 import { createInstalledOperator } from '#composition/access/installedOperator.mjs';
+import { createLiveBrowserPolicy } from '#composition/access/liveBrowserPolicy.mjs';
+import { liveBrowserAccess } from '#api/middleware/liveBrowserAccess.mjs';
 import { createOperatorCutover } from '#composition/access/operatorCutover.mjs';
 import { sensitiveBrowserAccess } from '#api/middleware/sensitiveBrowserAccess.mjs';
 import { createScopedSocketAccess } from '#composition/access/scopedSocketAccess.mjs';
@@ -793,6 +795,12 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   if (scopedAuthRuntime) {
     app.use('/api/v1', sensitiveBrowserAccess({
       scopedAuth: scopedAuthRuntime, browserCutover, appRoutes: authConfig?.app_routes,
+    }));
+  } else {
+    const logger = rootLogger.child({ module: 'live-browser-access' });
+    app.use('/api/v1', liveBrowserAccess({
+      policy: createLiveBrowserPolicy({ dataService, configService, sessionStore: authSessionStore, logger }),
+      appRoutes: authConfig?.app_routes, logger,
     }));
   }
 

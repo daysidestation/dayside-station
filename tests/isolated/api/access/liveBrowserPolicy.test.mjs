@@ -1,0 +1,111 @@
+import express from 'express';
+import request from 'supertest';
+import { expect, it } from 'vitest';
+import { createLiveBrowserPolicy } from '#composition/access/liveBrowserPolicy.mjs';
+import { liveBrowserAccess } from '#api/middleware/liveBrowserAccess.mjs';
+import { tokenResolver } from '#api/middleware/tokenResolver.mjs';
+import { signToken } from '#system/auth/jwt.mjs';
+
+function fixture() {
+  const state = { config: { enabled: true }, sessions: [{ id: 'session', username: 'adult' }], effects: 0,
+    profile: { household_id: 'home', birthyear: 1980, roles: ['sysadmin'], type: 'owner' } };
+  const sessionStore = { list: () => state.sessions, isActive: id => state.sessions.some(row => row.id === id), touch() {} };
+  const policy = createLiveBrowserPolicy({
+    dataService: {
+      system: { readStrictEntry: () => ({ found: !!state.config, value: state.config }) },
+      household: { readStrictEntry: () => ({ found: true, value: { household_id: 'home', head: 'adult', users: ['adult'] } }) },
+      user: { readStrictEntry: () => ({ found: true, value: state.profile }) },
+    },
+    configService: { getAllHouseholdIds: () => ['home'] }, sessionStore,
+  });
+  const app = express();
+  app.use((req, res, next) => { req.householdId = 'home'; req.roles = ['sysadmin']; next(); });
+  const jwtConfig = { issuer: 'dayside-station', algorithm: 'HS256' };
+  app.use(tokenResolver({ jwtSecret: 'fixture', jwtConfig, sessionStore }));
+  app.use(liveBrowserAccess({ policy, appRoutes: { admin: ['extra/*'] } }));
+  app.get('/auth/context', (req, res) => res.json(req.browserAccess ?? {}));
+  app.use((req, res) => { state.effects++; res.sendStatus(204); });
+  const token = (hid = 'home') => signToken({ sub: 'adult', hid, sid: 'session', roles: ['sysadmin'] }, 'fixture', { ...jwtConfig, expiresIn: '1h' });
+  return { state, client: request(app), cookie: 'dayside_session=' + token(), foreign: 'dayside_session=' + token('other') };
+}
+
+it('changes enforcement in both directions on the same running listener without discarding sessions', async () => {
+  const { state, client, cookie } = fixture();
+  await client.get('/admin/example').expect(401);
+  await client.get('/admin/example').set('Cookie', cookie).expect(204);
+  state.config.enabled = false;
+  await client.get('/admin/example').expect(204);
+  state.config.enabled = true;
+  await client.get('/admin/example').expect(401);
+  await client.get('/finance/data').set('Cookie', cookie).expect(204);
+  expect(state.effects).toBe(3);
+});
+
+it('rejects stale identities and foreign sessions before protected effects, including aliases', async () => {
+  const { state, client, cookie, foreign } = fixture();
+  for (const path of ['/ADMIN', '/finance', '/cost/dashboard', '/pressure-mats', '/extra/x', '/home-assistant/admin', '/auth/sessions']) {
+    await client.get(path).set('Cookie', foreign).expect(401);
+  }
+  await client.post('/auth/invite').expect(401);
+  state.profile.roles = ['member'];
+  await client.get('/admin').set('Cookie', cookie).expect(403);
+  state.profile.roles = ['sysadmin'];
+  state.sessions[0].username = 'other';
+  await client.get('/finance').set('Cookie', cookie).expect(401);
+  state.sessions.length = 0;
+  await client.get('/admin').set('Cookie', cookie).expect(401);
+  expect(state.effects).toBe(0);
+  await client.get('/status').expect(204);
+});
+
+it('holds a protected route on invalid or removed configuration and accepts an explicit off', async () => {
+  const { state, client } = fixture();
+  await client.get('/admin').expect(401);
+  state.config = null;
+  await client.get('/admin').expect(503);
+  state.config = { enabled: 'false' };
+  await client.get('/admin').expect(503);
+  state.config = { enabled: false };
+  await client.get('/admin').expect(204);
+});
+
+it('publishes the current decision to the sign-in screen only when enabled', async () => {
+  const { state, client, cookie } = fixture();
+  await client.get('/auth/context').expect(200, { signedIn: false, apps: [] });
+  await client.get('/auth/context').set('Cookie', cookie).expect(200, { signedIn: true, apps: ['admin', 'finance'] });
+  state.config.enabled = false;
+  await client.get('/auth/context').expect(200, {});
+});
+
+it('reads the operator switch and revocations from real YAML on successive requests', async ({ onTestFinished }) => {
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { DataService } = await import('#adapters/persistence/files/DataService.mjs');
+  const { DataServiceAuthSessionStore } = await import('#adapters/auth/DataServiceAuthSessionStore.mjs');
+  const { setBrowserPolicy } = await import('../../../../tools/cli/iam-rollout.mjs');
+  const root = mkdtempSync(join(tmpdir(), 'dayside-live-switch-'));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  const configService = { getDataDir: () => root, getAllHouseholdIds: () => ['home'],
+    getHouseholdPath: path => join(root, 'household', path) };
+  const dataService = new DataService({ configService });
+  dataService.household.writeAtomic('household', { household_id: 'home', head: 'adult', users: ['adult'] }, 'home');
+  dataService.user.writeAtomic('profile', { household_id: 'home', birthyear: 1980, roles: ['sysadmin'], type: 'owner' }, 'adult');
+  const sessionStore = new DataServiceAuthSessionStore({ dataService, logger: {} });
+  const user = { sub: 'adult', sid: sessionStore.create({ username: 'adult' }).id, hid: 'home', expiresAt: Date.now() + 60000 };
+  const policy = createLiveBrowserPolicy({ dataService, configService, sessionStore });
+  const app = express();
+  app.use((req, res, next) => { req.householdId = 'home'; if (req.get('x-fixture')) req.user = user; next(); });
+  app.use(liveBrowserAccess({ policy }));
+  app.get('/admin', (req, res) => res.sendStatus(204));
+  const client = request(app);
+  expect(setBrowserPolicy('status', root)).toBe('unconfigured');
+  await client.get('/admin').expect(204);
+  expect(setBrowserPolicy('on', root)).toBe('on');
+  await client.get('/admin').expect(401);
+  await client.get('/admin').set('x-fixture', 'yes').expect(204);
+  sessionStore.revoke(user.sid);
+  await client.get('/admin').set('x-fixture', 'yes').expect(401);
+  expect(setBrowserPolicy('off', root)).toBe('off');
+  await client.get('/admin').expect(204);
+});
