@@ -6,7 +6,6 @@ import android.content.Intent;
 import android.content.pm.PackageInstaller;
 import android.os.Bundle;
 import android.util.Log;
-import android.widget.Toast;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -51,7 +50,7 @@ public final class EmulatorInstallActivity extends Activity {
             install(apk);
         } catch (Exception failed) {
             Log.w(TAG, "emulator install not started", failed);
-            Toast.makeText(this, "Could not start the install", Toast.LENGTH_LONG).show();
+            dev.daysidestation.dayside.shellkit.Notice.say(this, "Could not start the install");
             finish();
         }
     }
@@ -97,11 +96,10 @@ public final class EmulatorInstallActivity extends Activity {
         Log.i(TAG, "emulator install status " + status + (message == null ? "" : ": " + message));
         if (status == PackageInstaller.STATUS_SUCCESS) {
             new File(getCacheDir(), APK_NAME).delete();
-            Toast.makeText(this, "RetroArch is installed. Games are ready to play.", Toast.LENGTH_LONG).show();
         } else if (status == PackageInstaller.STATUS_FAILURE_ABORTED) {
-            Toast.makeText(this, "The install was cancelled", Toast.LENGTH_LONG).show();
+            dev.daysidestation.dayside.shellkit.Notice.say(this, "The install was cancelled");
         } else {
-            Toast.makeText(this, "RetroArch was not installed" + (message == null ? "" : ": " + message), Toast.LENGTH_LONG).show();
+            dev.daysidestation.dayside.shellkit.Notice.say(this, "RetroArch was not installed" + (message == null ? "" : ": " + message));
         }
         finish();
     }

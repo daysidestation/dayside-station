@@ -22,7 +22,6 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -402,6 +401,6 @@ public class TextInputActivity extends Activity {
     }
 
     private void say(String message) {
-        Toast.makeText(getApplicationContext(), message, Toast.LENGTH_SHORT).show();
+        dev.daysidestation.dayside.shellkit.Notice.say(getApplicationContext(), message);
     }
 }

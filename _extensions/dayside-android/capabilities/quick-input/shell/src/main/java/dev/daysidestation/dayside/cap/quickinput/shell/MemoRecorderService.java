@@ -129,7 +129,6 @@ public class MemoRecorderService extends Service {
             if (draft == null || !draft.kind.voice()) return;
             if (ACTION_SEND.equals(action) && drafts.sendForCurrentOwner(id)) {
                 CaptureFiles.tellPayload(this);
-                say("Memo queued for sending");
             } else if (ACTION_DISCARD.equals(action)) {
                 drafts.discard(id, true);
             }
@@ -298,7 +297,6 @@ public class MemoRecorderService extends Service {
             boolean playable = store.finishAudio(activeId, MemoRecorderService::playable);
             if (send && playable && store.sendForCurrentOwner(activeId)) {
                 CaptureFiles.tellPayload(this);
-                say("Memo queued for sending");
             } else if (!playable) {
                 say("Recording interrupted. No playable audio was found. Nothing sent.");
             }
@@ -328,7 +326,7 @@ public class MemoRecorderService extends Service {
     }
 
     private void say(String message) {
-        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show();
+        dev.daysidestation.dayside.shellkit.Notice.say(this, message);
     }
 
     private void discard() {

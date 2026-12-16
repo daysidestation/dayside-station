@@ -13,12 +13,8 @@ import android.widget.FrameLayout;
 public final class Snack {
     private Snack() { }
 
+    /** Shows the one Notice on {@code host}'s screen; where it sits is NoticeRules', never the caller's. */
     public static void show(FrameLayout host, DaysideTheme t, String text, String action, Runnable then, long ms) {
-        show(host, t, text, action, then, ms, 0);
-    }
-
-    /** {@code bottomInsetPx} is no longer needed: Notice finds what to keep clear itself. */
-    public static void show(FrameLayout host, DaysideTheme t, String text, String action, Runnable then, long ms, int bottomInsetPx) {
         Activity a = activity(host == null ? null : host.getContext());
         if (a != null) Notice.show(a, a.getClass().getSimpleName(), text, action, then);
     }

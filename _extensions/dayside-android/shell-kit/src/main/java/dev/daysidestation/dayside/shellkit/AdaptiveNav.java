@@ -44,8 +44,6 @@ public final class AdaptiveNav {
         this.telemetryPrefix = telemetryPrefix;
         view = new LinearLayout(context);
         view.setOrientation(rail ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-        // A bottom bar: the one notice sits above it (phone 385). A side rail is not under it.
-        if (!rail) Notice.keepClear(view);
         view.setBackgroundColor(t.surfaceContainer);
         if (rail) {
             view.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.TOP);

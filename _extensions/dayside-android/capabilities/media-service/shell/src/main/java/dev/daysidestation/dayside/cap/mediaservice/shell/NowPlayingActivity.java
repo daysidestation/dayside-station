@@ -91,7 +91,7 @@ import java.util.concurrent.Executors;
  * Not exported. Opened by this app only: the setup screen, a "player:" one-tap action
  * (through the payload's media/now-playing link) and both media notifications.
  */
-public class NowPlayingActivity extends Activity implements dev.daysidestation.dayside.shellkit.Notice.Anchor {
+public class NowPlayingActivity extends Activity {
     private static final String TAG = "Dayside-Media";
     static final String EXTRA_TARGET = "target";
     static final String LOCAL = "local";
@@ -8522,24 +8522,6 @@ public class NowPlayingActivity extends Activity implements dev.daysidestation.d
     private static void clipToOwnBounds(View v) {
         v.setOutlineProvider(android.view.ViewOutlineProvider.BOUNDS);
         v.setClipToOutline(true);
-    }
-
-    /**
-     * The snackbar keeps clear of the transport: from the top of the highest control row on screen (the deck,
-     * the queue's strip, the text stage's compact transport) to the bottom of the content (Notice.Anchor).
-     */
-    @Override public int noticeClearance() {
-        View content = findViewById(android.R.id.content);
-        if (content == null) return 0;
-        int[] at = new int[2];
-        content.getLocationInWindow(at);
-        int bottom = at[1] + content.getHeight(), top = bottom;
-        for (View v : new View[] { deck, strip, textStage == null ? null : textStage.transport() }) {
-            if (v == null || !v.isShown() || v.getHeight() == 0) continue;
-            v.getLocationInWindow(at);
-            top = Math.min(top, at[1]);
-        }
-        return Math.max(0, bottom - top);
     }
 
     /** A stage list's place: the stage's, widened into the page margin by a flat list item's padding. */

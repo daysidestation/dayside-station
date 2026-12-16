@@ -70,8 +70,6 @@ public final class MiniPlayer {
         stack = new LinearLayout(a);
         stack.setOrientation(LinearLayout.VERTICAL);
         stack.setTag(VIEW_TAG);
-        // The one notice sits above the rails, never on them (phone 385).
-        Notice.keepClear(stack);
     }
 
     /** The stack, to add as the last child of the screen's vertical root. */

@@ -335,12 +335,11 @@ final class MiniPlayerRail {
     private void stopAndClear(NowPlayingNote.Transport transport, String target, String targetName, String row) {
         if (!MiniPlayerMenu.mayStopOrRestore(startingOn(target))) { event("mini.stop", "row", "ignored-starting"); return; }
         android.widget.FrameLayout host = activity.findViewById(android.R.id.content);
-        int inset = belowBar(host);
         Object token = transport.stopAndClear();
         event("mini.stop", "row", row);
         if (token == null) {
             // Nothing could stop it: never leave the bar up without a word.
-            if (host != null) Snack.show(host, t, "Couldn't stop it", null, null, 3000, inset);
+            if (host != null) Snack.show(host, t, "Couldn't stop it", null, null, 3000);
             return;
         }
         // The bar goes now; the service's own report agrees a moment later.
@@ -351,17 +350,8 @@ final class MiniPlayerRail {
             if (!MiniPlayerMenu.mayStopOrRestore(startingOn(target))) return;
             boolean ok = transport.restore(token);
             event("mini.undo", "ok", String.valueOf(ok));
-            if (!ok) Snack.show(host, t, "Couldn't bring it back", null, null, 3000, inset);
-        }, NowPlayingNote.UNDO_SNACK_MS, inset);
-    }
-
-    /** How far the bar's bottom edge is above the screen content's bottom (a bottom nav under it), so a line can sit there. */
-    private int belowBar(android.widget.FrameLayout host) {
-        if (host == null || bar.getHeight() == 0) return 0;
-        int[] b = new int[2], h = new int[2];
-        bar.getLocationInWindow(b);
-        host.getLocationInWindow(h);
-        return Math.max(0, (h[1] + host.getHeight()) - (b[1] + bar.getHeight()));
+            if (!ok) Snack.show(host, t, "Couldn't bring it back", null, null, 3000);
+        }, NowPlayingNote.UNDO_SNACK_MS);
     }
 
     /** Tap or swipe up: Now playing on that target, rising from the bar, drawn from the same entry. */

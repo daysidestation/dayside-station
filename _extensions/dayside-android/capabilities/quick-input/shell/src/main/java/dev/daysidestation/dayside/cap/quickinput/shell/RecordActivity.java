@@ -25,7 +25,6 @@ import android.widget.LinearLayout;
 import android.widget.ImageButton;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import dev.daysidestation.dayside.shellkit.AdaptiveSheet;
 import dev.daysidestation.dayside.shellkit.Buttons;
@@ -554,7 +553,7 @@ public class RecordActivity extends Activity {
     }
 
     private void say(String message) {
-        Toast.makeText(getApplicationContext(), message, Toast.LENGTH_LONG).show();
+        dev.daysidestation.dayside.shellkit.Notice.say(getApplicationContext(), message);
     }
 
     private void build() {

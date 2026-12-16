@@ -7,19 +7,20 @@ import java.util.List;
 
 import org.junit.Test;
 
-/** Phone 385: the notice goes on a swipe and on its time, one at a time, never over the controls, and lets touches through. */
+/** Phone 385 and 2026-12-16: the notice goes on a swipe and on its time, one at a time, sits under the top bar (never where a thumb presses), and lets touches through. */
 public class NoticeRulesTest {
     private static final float D = 3f;
 
-    @Test public void aSwipeSidewaysOrDownDismissesIt() {
+    @Test public void aSwipeSidewaysOrUpDismissesIt() {
         assertTrue("sideways right", NoticeRules.dismisses(48 * D, 4, 0, 0, D));
         assertTrue("sideways left", NoticeRules.dismisses(-48 * D, 0, 0, 0, D));
-        assertTrue("down", NoticeRules.dismisses(0, 24 * D, 0, 0, D));
+        assertTrue("up", NoticeRules.dismisses(0, -24 * D, 0, 0, D));
         assertTrue("a short fling", NoticeRules.dismisses(20, 2, 1200, 0, D));
-        assertTrue("a short fling down", NoticeRules.dismisses(2, 20, 0, 1200, D));
+        assertTrue("a short fling up", NoticeRules.dismisses(2, -20, 0, -1200, D));
         assertFalse("a nudge springs back", NoticeRules.dismisses(30, 0, 100, 0, D));
-        assertFalse("up never", NoticeRules.dismisses(0, -200, 0, -3000, D));
-        assertArrayEquals("it never follows up over the screen", new float[] { 0f, 0f }, NoticeRules.follow(5, -100), 0f);
+        assertFalse("down never", NoticeRules.dismisses(0, 200, 0, 3000, D));
+        assertArrayEquals("it never follows down over the screen", new float[] { 0f, 0f }, NoticeRules.follow(5, 100), 0f);
+        assertArrayEquals("it follows up", new float[] { 0f, -100f }, NoticeRules.follow(5, -100), 0f);
     }
 
     @Test public void theSwipeEndsItOnceSayingHow() {
@@ -53,32 +54,23 @@ public class NoticeRulesTest {
         assertTrue(slot.end(b, NoticeRules.How.NAV));
     }
 
-    /** The S24's home: 1080 x 2340 host, two rails (66 dp each) over the bottom nav (80 dp). */
-    @Test public void itNeverCoversTheRailsOrTheNav() {
-        int hostH = 2154, w = 1080;
-        int[] nav = { 0, hostH - 240, w, hostH };
-        int[] phoneRail = { 0, nav[1] - 396, w, nav[1] - 198 }, screenRail = { 0, nav[1] - 198, w, nav[1] };
-        int top = NoticeRules.keepClearTop(hostH, screenRail[1], phoneRail[1], nav[1]);
-        int[] pill = NoticeRules.place(w, top, 600, D);
-        for (int[] r : new int[][] { nav, phoneRail, screenRail }) assertFalse(NoticeRules.intersects(pill, r));
-        assertEquals("just above the top rail", phoneRail[1] - 24, pill[3]);
-        // No rails: just above the nav.
-        int[] alone = NoticeRules.place(w, NoticeRules.keepClearTop(hostH, nav[1]), 600, D);
-        assertFalse(NoticeRules.intersects(alone, nav));
-        assertEquals(nav[1] - 24, alone[3]);
+    /** The S24: 1080 wide, a 63 px status bar. Under the 56 dp bar, clear of every control in the bottom half. */
+    @Test public void itSitsUnderTheTopBarAwayFromTheThumb() {
+        int hostH = 2340, w = 1080, status = 63;
+        int[] pill = NoticeRules.place(w, status, 600, D);
+        int[] bar = { 0, status, w, status + 168 };
+        assertFalse("not over the top bar", NoticeRules.intersects(pill, bar));
+        assertEquals("8 dp under the bar", bar[3] + 24, pill[1]);
+        int[] nav = { 0, hostH - 240, w, hostH }, transport = { 0, 1950, w, 2130 }, bottomRow = { 0, 2160, w, 2316 };
+        for (int[] r : new int[][] { nav, transport, bottomRow }) assertFalse(NoticeRules.intersects(pill, r));
+        assertTrue("in the top fifth of the screen", pill[3] < hostH / 5);
+        // A host already below the status bar: no inset; a negative one is none.
+        assertEquals(168 + 24, NoticeRules.place(w, 0, 600, D)[1]);
+        assertEquals(168 + 24, NoticeRules.place(w, -10, 600, D)[1]);
         // A one-line pill: 40 dp, centred, never the full width.
         assertEquals(120, pill[3] - pill[1]);
         assertEquals(w - pill[2], pill[0]);
-        assertTrue(NoticeRules.place(w, top, 5000, D)[0] >= 48);
-    }
-
-    /** Now playing: the deck (title, bar, transport, the bottom row queue · 1× · Move) is its anchor's clearance. */
-    @Test public void itNeverCoversNowPlayingsControls() {
-        int hostH = 2340, w = 1080;
-        int[] deck = { 0, 1380, w, hostH }, transport = { 0, 1950, w, 2130 }, bottomRow = { 0, 2160, w, 2316 };
-        int[] pill = NoticeRules.place(w, NoticeRules.keepClearTop(hostH, hostH - (hostH - deck[1])), 600, D);
-        for (int[] r : new int[][] { deck, transport, bottomRow }) assertFalse(NoticeRules.intersects(pill, r));
-        assertTrue("views not shown are ignored", NoticeRules.keepClearTop(hostH, 0, -5, 9999) == hostH);
+        assertTrue(NoticeRules.place(w, status, 5000, D)[0] >= 48);
     }
 
     @Test public void aTouchOutsideItPassesThrough() throws Exception {
@@ -92,5 +84,31 @@ public class NoticeRulesTest {
         assertTrue(src.contains("try { return method.invoke(through, args); }"));
         assertTrue(src.contains("new FrameLayout.LayoutParams(-2, Math.round(NoticeRules.HEIGHT_DP * d)"));
         assertFalse("no full-width catcher", src.contains("LayoutParams(-1, -1"));
+    }
+
+    /**
+     * Owner, 2026-12-16: "a single source of truth for the toast placement. It should be on the top." Android's toast
+     * sits over the bottom, where a thumb presses, and cannot be moved, so the app never uses it: every line goes through
+     * Notice.say or Notice.show, placed only by NoticeRules. The car's own toast (CarToast) is the car's, not the phone's.
+     */
+    @Test public void noScreenUsesAndroidsToastOrPlacesANotice() throws Exception {
+        java.nio.file.Path root = java.nio.file.Paths.get("..").toAbsolutePath().normalize();
+        List<String> found = new ArrayList<>();
+        try (java.util.stream.Stream<java.nio.file.Path> all = java.nio.file.Files.walk(root)) {
+            for (java.nio.file.Path f : (Iterable<java.nio.file.Path>) all::iterator) {
+                String path = f.toString();
+                if (!path.endsWith(".java") || path.contains("/build/") || path.contains("/src/test/")) continue;
+                String src = new String(java.nio.file.Files.readAllBytes(f), java.nio.charset.StandardCharsets.UTF_8);
+                for (String banned : new String[] { "Toast.makeText", "noticeClearance", "Notice.keepClear" }) {
+                    int at = src.indexOf(banned);
+                    while (at >= 0) {
+                        boolean car = banned.equals("Toast.makeText") && at >= 3 && src.startsWith("Car", at - 3);
+                        if (!car) found.add(root.relativize(f) + ": " + banned);
+                        at = src.indexOf(banned, at + 1);
+                    }
+                }
+            }
+        }
+        assertTrue("say it with Notice.say (placed by NoticeRules, under the top bar): " + found, found.isEmpty());
     }
 }

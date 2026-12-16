@@ -19,7 +19,6 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import dev.daysidestation.dayside.api.PayloadPort;
 import dev.daysidestation.dayside.shellkit.ShareHandoff;
@@ -858,7 +857,7 @@ public class ShareActivity extends Activity {
             if (!opened) toast("Sent to " + label);
         }
 
-        @Override public void toast(String words) { Toast.makeText(app, words, Toast.LENGTH_SHORT).show(); }
+        @Override public void toast(String words) { dev.daysidestation.dayside.shellkit.Notice.say(app, words); }
     }
 
     @Override protected void onDestroy() {
@@ -870,6 +869,6 @@ public class ShareActivity extends Activity {
     }
 
     private void say(String message) {
-        Toast.makeText(getApplicationContext(), message, Toast.LENGTH_SHORT).show();
+        dev.daysidestation.dayside.shellkit.Notice.say(getApplicationContext(), message);
     }
 }

@@ -12,7 +12,6 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import dev.daysidestation.dayside.api.PayloadPort;
 import dev.daysidestation.dayside.shellkit.Buttons;
@@ -195,7 +194,7 @@ public final class PrivacyActivity extends Activity {
                 Buttons.enable(control, true);
                 // The page is drawn again from the payload's answer, so the switch shows what holds.
                 if (result == null || !result.optBoolean("ok")) {
-                    Toast.makeText(this, label + " could not be turned " + (on ? "on" : "off") + ". Try again.", Toast.LENGTH_SHORT).show();
+                    dev.daysidestation.dayside.shellkit.Notice.say(this, label + " could not be turned " + (on ? "on" : "off") + ". Try again.");
                 }
                 // Drawn anew from the answer: the page stays where the person was.
                 keepScrollY = scroll.getScrollY();
@@ -408,8 +407,8 @@ public final class PrivacyActivity extends Activity {
                 control.setFocusable(false);
                 r.setContentDescription(said + ". Turned off in Android's settings; open them");
                 r.setOnClickListener(v -> {
-                    Toast.makeText(this, name + (appOff ? ": this app's notifications are off in Android's settings. Turn them on there"
-                            : " is turned off in Android's settings. Turn it on there"), Toast.LENGTH_LONG).show();
+                    dev.daysidestation.dayside.shellkit.Notice.say(this, name + (appOff ? ": this app's notifications are off in Android's settings. Turn them on there"
+                            : " is turned off in Android's settings. Turn it on there"));
                     openAndroidSetting(channel, appOff);
                 });
             } else {
@@ -450,7 +449,7 @@ public final class PrivacyActivity extends Activity {
                     .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName());
             if (android.os.Build.VERSION.SDK_INT >= 30) open.putStringArrayListExtra(android.provider.Settings.EXTRA_CHANNEL_FILTER_LIST, ids);
             try { startActivity(open); } catch (RuntimeException noSettings) {
-                Toast.makeText(this, "Open Settings, Notifications, to change it", Toast.LENGTH_SHORT).show();
+                dev.daysidestation.dayside.shellkit.Notice.say(this, "Open Settings, Notifications, to change it");
             }
         });
         dev.daysidestation.dayside.shellkit.UiTelemetry.tag(r, "device.notification-sound");
@@ -467,7 +466,7 @@ public final class PrivacyActivity extends Activity {
                         .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName())
                         .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, channel);
         try { startActivity(open); } catch (RuntimeException noSettings) {
-            Toast.makeText(this, "Open Settings, Notifications, to change it", Toast.LENGTH_SHORT).show();
+            dev.daysidestation.dayside.shellkit.Notice.say(this, "Open Settings, Notifications, to change it");
         }
     }
 
@@ -543,7 +542,7 @@ public final class PrivacyActivity extends Activity {
             main.post(() -> {
                 if (isFinishing() || isDestroyed()) return;
                 if (r == null || !r.optBoolean("ok")) {
-                    android.widget.Toast.makeText(this, r == null ? "The tablet did not answer" : r.optString("message"), android.widget.Toast.LENGTH_LONG).show();
+                    dev.daysidestation.dayside.shellkit.Notice.say(this, r == null ? "The tablet did not answer" : r.optString("message"));
                 }
                 loadTablet();
             });
@@ -569,7 +568,6 @@ public final class PrivacyActivity extends Activity {
     }
 
     private void pickNetwork() {
-        android.widget.Toast.makeText(this, "Looking for networks...", android.widget.Toast.LENGTH_SHORT).show();
         worker.execute(() -> {
             JSONObject r = tablet("{\"op\":\"scan\"}");
             org.json.JSONArray nets = r == null ? null : r.optJSONArray("networks");
@@ -616,8 +614,9 @@ public final class PrivacyActivity extends Activity {
                         JSONObject r = tablet(req.toString());
                         main.post(() -> {
                             if (isFinishing() || isDestroyed()) return;
-                            android.widget.Toast.makeText(this, r != null && r.optBoolean("ok") ? "Saved and joining " + name
-                                    : "Not joined: " + (r == null ? "the tablet did not answer" : r.optString("message")), android.widget.Toast.LENGTH_LONG).show();
+                            // Joining shows on the page; only a refusal is said.
+                            if (r == null || !r.optBoolean("ok"))
+                                dev.daysidestation.dayside.shellkit.Notice.say(this, "Not joined: " + (r == null ? "the tablet did not answer" : r.optString("message")));
                         });
                     });
                 })
@@ -856,7 +855,7 @@ public final class PrivacyActivity extends Activity {
                 button.setChecked(!checked);
                 dev.daysidestation.dayside.shellkit.UiTelemetry.note("Privacy", "privacy.grant-screen", "check", check, "granted", granted);
                 if (!SpecialPermissionChecks.openGrantScreen(this, check)) {
-                    Toast.makeText(this, "Open Settings to change " + label, Toast.LENGTH_SHORT).show();
+                    dev.daysidestation.dayside.shellkit.Notice.say(this, "Open Settings to change " + label);
                 }
             });
         }
@@ -871,7 +870,7 @@ public final class PrivacyActivity extends Activity {
             settings.setContentDescription(PrivacyWords.ANDROID_SETTINGS + ", " + label);
             settings.setOnClickListener(v -> {
                 if (!SpecialPermissionChecks.openGrantScreen(this, check)) {
-                    Toast.makeText(this, "Open Settings to allow " + label, Toast.LENGTH_SHORT).show();
+                    dev.daysidestation.dayside.shellkit.Notice.say(this, "Open Settings to allow " + label);
                 }
             });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
