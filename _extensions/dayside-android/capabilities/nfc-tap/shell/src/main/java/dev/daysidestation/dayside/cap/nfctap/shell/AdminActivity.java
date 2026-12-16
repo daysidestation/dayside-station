@@ -104,6 +104,19 @@ public final class AdminActivity extends Activity {
         render();
     }
 
+    /**
+     * Another tag tapped while this screen is up (a stack of books): the screen shows that tag.
+     * A search sheet for the old tag is closed; a change still in flight for it finishes on its
+     * own and is not shown (after() checks the tag).
+     */
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (sheet != null) sheet.dismiss();
+        model = AdminModel.of(parse(intent.getStringExtra(EXTRA_ADMIN)), intent.getStringExtra(EXTRA_UID));
+        render();
+    }
+
     @Override protected void onDestroy() {
         worker.shutdownNow();
         searcher.shutdownNow();
@@ -312,8 +325,9 @@ public final class AdminActivity extends Activity {
         hint.setText(rows.size() == 1 ? "1 book" : rows.size() + " books");
         for (AdminModel.Row row : rows) {
             ListItem item = new ListItem(this, t).headline(row.title);
-            if (!row.subtitle.isEmpty()) item.supporting(row.subtitle, 1);
-            item.describe(row.title + (row.subtitle.isEmpty() ? "" : ", " + row.subtitle) + ". Map this tag to it");
+            String more = AdminModel.supporting(row, rows);
+            if (!more.isEmpty()) item.supporting(more, 1);
+            item.describe(row.title + (more.isEmpty() ? "" : ", " + more) + ". Map this tag to it");
             item.onClick(() -> {
                 if (sheet != null) sheet.dismiss();
                 change("map", row.contentId);
@@ -345,13 +359,18 @@ public final class AdminActivity extends Activity {
                 answer = null;
             }
             final JSONObject result = answer;
-            main.post(() -> after(result));
+            main.post(() -> after(uid, result));
         });
     }
 
-    private void after(JSONObject answer) {
+    private void after(String forUid, JSONObject answer) {
         if (isFinishing() || isDestroyed()) return;
         busy = false;
+        if (!forUid.equals(model.uid)) {
+            // A different tag was tapped while this change was in flight: its screen is showing now.
+            busyChanged();
+            return;
+        }
         String statusText = answer == null ? null : answer.optString("status", "failed");
         String message = answer == null ? "" : answer.optString("message", "");
         String problem = AdminModel.problem(answer == null || !answer.optBoolean("ok", false) ? null : statusText, message);

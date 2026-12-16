@@ -38,6 +38,7 @@
             android:name="dev.daysidestation.dayside.cap.nfctap.shell.AdminActivity"
             android:exported="false"
             android:label="NFC tag"
+            android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.Dayside.WithTitle" />
     </application>

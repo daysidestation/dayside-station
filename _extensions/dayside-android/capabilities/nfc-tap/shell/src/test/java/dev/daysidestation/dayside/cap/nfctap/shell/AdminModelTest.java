@@ -92,4 +92,14 @@ public class AdminModelTest {
         assertEquals("Fingerprint not accepted", AdminModel.problem("PROOF_REFUSED", "Fingerprint not accepted"));
         assertEquals("Could not change the tag.", AdminModel.problem("failed", ""));
     }
+
+    @Test public void twoRowsWithOneTitleShowTheirIdsAndOthersDoNot() throws Exception {
+        List<AdminModel.Row> rows = AdminModel.rows(new JSONObject("{\"items\":["
+                + "{\"id\":\"c:plex:1\",\"title\":\"The Jungle Book\"},"
+                + "{\"id\":\"c:plex:2\",\"title\":\"the jungle book\",\"subtitle\":\"Disney\"},"
+                + "{\"id\":\"c:plex:3\",\"title\":\"Dumbo\",\"subtitle\":\"Disney\"}]}"));
+        assertEquals("plex:1", AdminModel.supporting(rows.get(0), rows));
+        assertEquals("Disney \u00b7 plex:2", AdminModel.supporting(rows.get(1), rows));
+        assertEquals("Disney", AdminModel.supporting(rows.get(2), rows));
+    }
 }

@@ -86,6 +86,17 @@ final class AdminModel {
         return out;
     }
 
+    /**
+     * The second line of a result row: its subtitle, and its content id where another row has the
+     * same title (two editions of a book), so the two can be told apart. "" when neither applies.
+     */
+    static String supporting(Row row, List<Row> all) {
+        int same = 0;
+        for (Row other : all) if (other.title.equalsIgnoreCase(row.title)) same++;
+        if (same < 2) return row.subtitle;
+        return row.subtitle.isEmpty() ? row.contentId : row.subtitle + " \u00b7 " + row.contentId;
+    }
+
     /** "c:plex:620681" -> "plex:620681"; anything that is not a library container (c:, plex) -> null. */
     static String contentIdOfContainer(String mediaId) {
         if (mediaId == null || !mediaId.startsWith("c:")) return null;
