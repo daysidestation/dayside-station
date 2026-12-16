@@ -339,54 +339,232 @@ kitchen-voice:
 ## Phone dials
 
 `data/household/triggers/phone.yml` turns a dialed number into a trigger, the
-same way an NFC scan does. A phone is plugged into an analog telephone adapter
-(ATA) whose syslog is sent to the server over UDP. The backend reads each
-outgoing call's dialed number from the syslog, strips the reader's prefix, and
-dispatches the rest as the code. Nothing reaches the handset: the content plays
-on the reader's `target`.
+same way an NFC scan does. The end-to-end flow (handset activity, the completed
+dial, policy, destinations, controls, indicator cues, playback confirmation and
+the listening book) is in [`../media/triggers.md`](../media/triggers.md). This
+section specifies the file.
+
+A phone is plugged into an analog telephone adapter (ATA) whose syslog is sent
+to the server over UDP. The backend reads each outgoing call's dialed number,
+strips the reader's prefix, and dispatches the rest as the value. Nothing
+reaches the handset: the content plays on the reader's target.
 
 ```yaml
 readers:
-  toy-room-phone:              # location name
-    target: speaker-grey       # any dispatch target: a screen or a hub speaker
-    action: play               # default play
+  playroom-phone:                  # location name
+    target: speaker-a              # default destination (a hub speaker or a screen)
+    action: play                   # default action (default play)
+    volume: 40                     # any other key is a playback default
+    shuffle: false
     listen:
-      port: 5514               # UDP port the ATA's syslog is sent to
-      prefix: '99'             # digits dialed before the code
-      host: 192.0.2.10         # optional: accept datagrams only from this address
-codes:
-  '11': { plex: 123456, note: Title }   # same fields as an NFC tag entry
+      port: 5514                   # UDP port the ATA's syslog is sent to
+      prefix: ''                   # digits dialed before the code ('' = none)
+      # host: 192.0.2.10           # optional: accept datagrams only from this address
+    direct_dial: plex              # unlisted numbers are Plex rating keys
+    media_policy:                  # required for direct dials to mean "approved only"
+      plex:
+        excluded_ancestor_ids: [7000]
+        auto_approved_libraries: [10, 11]
+        ancestor_gated: { allowed_ids: [6000] }
+    overrides:                     # this reader's own codes; win over shared codes
+      '000': { content: 'watchlist:bedtime', shuffle: false, note: Bedtime list }
+    parameters:                    # one optional *suffix: the destination
+      - name: destination
+        values:
+          '16': speaker-b
+          '18': speaker-c
+    command_base: '0'              # reserves 0*… for commands
+    volume_presets: { low: 25, medium: 45, high: 65 }
+    commands:
+      '0*001': { action: volume, preset: low }
+      '0*002': { action: volume, preset: medium }
+      '0*003': { action: volume, preset: high }
+      '0*004': { action: next }
+      '0*005': { action: previous }
+    feedback:                      # optional indicator: Home Assistant scripts
+      off_hook: script.phone_indicator
+      dial_tone: script.phone_indicator
+      digit: script.phone_indicator
+      submitted: script.phone_indicator
+      on_hook: script.phone_indicator
+      loading: script.phone_indicator
+      connecting: script.phone_indicator
+      success: script.phone_indicator
+      failure: script.phone_indicator
+      clear: script.phone_indicator
+      confirmation_timeout_ms: 120000
+      cue_duration_ms: 2000
+    catalog:                       # optional printable listening book
+      enabled: true
+      sheet_id: playroom-listening-book
+      title: Playroom Listening Book
+      speaker_label: the playroom speaker
+      destination_labels: { speaker-b: the blue headphones, speaker-c: the green headphones }
+      sections:
+        - { id: start-here, title: Start here, style: featured, include_ids: ['10001', '10002'] }
+        - { id: stories, title: Stories by artist, style: grouped, group_by: artist,
+            expand_album_tracks: true, include_ids: ['10010'], columns: 2 }
+        - { id: music, title: Music albums, style: dense, item_types: [album], start_new_page: true }
+codes:                             # shared codes, for every reader
+  '11': { plex: 10003, note: Title }   # same fields as an NFC tag entry
 ```
 
-- A listed code plays what it maps to. Codes are the household's own bindings,
-  like NFC tags, and can name any source (`plex:`, `abs:`, ...). Without
-  `dial_plex`, any other number is ignored.
-- With `dial_plex: true`, an unlisted number of up to 9 digits is taken as a
-  Plex rating key (dial `4567#` to play `plex:4567`); a listed code still wins.
-  A dialed key plays only if the item exists and, when the reader declares
-  `media_policy`, only if it is inside the policy. Anything else is refused
-  before the target wakes (`trigger.media-policy.refused`). `listen.prefix`
-  may be empty, so every dialed number counts.
-- `media_policy` is the shared media allowlist (`MediaPolicyGate` in
-  content-catalog, also used by voice satellites). Paths are OR-combined and
-  default-deny: library, the item or its album/author/show (`ancestor_gated`),
-  label, or playlist. It can be keyed by source:
+The parser validates each reader and each shared code on its own. An invalid
+entry is logged as `trigger.config.entry.skipped` (error level; `code:
+INVALID_PHONE_CONFIG`, `id` the reader or code, and a message naming the
+field) and dropped, and the rest of the file still loads.
+The file is read at boot. Restart the backend after editing it. With no
+`phone.yml`, nothing listens.
 
-  ```yaml
-  media_policy:
-    plex:
-      auto_approved_libraries: [10, 11]
-      ancestor_gated: { allowed_ids: [6000] }
-  ```
-- A reader without `listen` opens no socket. With no `phone.yml`, nothing listens.
-- The syslog carries SIP account details. The adapter keeps only the code: a
-  datagram is never logged, stored, or passed on.
-- SIP resends the same INVITE; a repeat of a code within 15 seconds is dropped.
+### Reader fields
+
+| Key | Value | Notes |
+|---|---|---|
+| `target` | a device ID | **required.** The default destination. |
+| `action` | a content action: `play`, `queue`, `play-next` | default `play`. Only `play` is tracked by the indicator (`loading`, `connecting`, `success`); a hub speaker refuses `play-next`. |
+| `auth_token` | string | optional. The HTTP route then requires `?token=`. Handset dials carry no token, so do not set it on a reader that listens. |
+| `listen` | `{ port, prefix, host }` | `port` 1–65535; `prefix` digits, may be empty; `host` optional. A reader without `listen` opens no socket. |
+| `direct_dial` | `plex` or `false` | an unlisted number of up to 9 digits is a Plex rating key. `dial_plex: true` is also accepted, and is read only when `direct_dial` is absent. |
+| `media_policy` | a policy | the shared allowlist (below). Applies to direct dials and to the listening book. |
+| `overrides` | map of code → binding | this reader's own codes. A binding has the same shape as a shared code. |
+| `parameters` | a list with one entry | `{ name: destination, values: { <digits>: <device ID> } }` |
+| `command_base` | a digit string | the reserved first field for commands. Defaults to `'0'` when `commands` is present. |
+| `volume_presets` | `{ low, medium, high }` | integers 0–100. Any of the three may be set. |
+| `commands` | map of sequence → command | below |
+| `feedback` | map | [below](#feedback) |
+| `catalog` | map | [below](#catalog) |
+
+Every other key (`volume`, `shuffle`, `shader`, ...) is a playback default.
+It flows into the load query of every dial at this reader, beneath the
+binding's own fields.
+
+### Codes and bindings
+
+`codes` (shared) and `overrides` (per reader) are keyed by digit strings. Quote
+them to keep leading zeros (`'000'`). A binding takes the fields of an NFC tag
+entry: content (`content:` or a shorthand such as `plex: 123`), `action`,
+`target`, `note`, and other fields as playback options. It may also have `when`
+and `variants` (as for [stickers](#when-conditions); a phone dial has no
+actor, so `users` never holds). A variant must be a map with `when` and must
+not contain a nested `variants`.
+
+### Dial grammar
+
+A dialed value is digits, optionally followed by `*`-separated digit fields:
+`<number>` or `<number>*<selector>`. The adapter has already stripped the
+prefix and a final `#`.
+
+1. If `<number>` equals `command_base`, the whole value must be a key in
+   `commands`. Otherwise nothing happens. Commands never fall through to content.
+2. At most one `*` field is allowed, and it must be a key of the destination
+   `values`. Matching is an exact string match.
+3. Content comes from `overrides`, then `codes`, then the direct rating key.
+   Otherwise the dial does not resolve (`TRIGGER_NOT_REGISTERED`).
+
+The target is the selector's device, else the binding's `target`, else the
+reader's `target`. A command always acts on the reader's `target`.
+
+### Commands
+
+Each key must be a full sequence whose first field is `command_base` (for
+example `0*001`). Each command takes exactly these options:
+
+| Command | Options |
+|---|---|
+| `{ action: volume, preset: low \| medium \| high }` | the preset must exist in `volume_presets` |
+| `{ action: next }`, `{ action: previous }` | none |
+| `{ action: seek-forward, seconds: N }`, `{ action: seek-back, seconds: N }` | a positive integer |
+
+Any other action, an extra option, or an arbitrary level is invalid, and the
+reader is skipped.
+
+### Media policy
+
+`media_policy` is the shared media allowlist (`MediaPolicyGate` in
+content-catalog, also used by voice satellites). Exclusions in
+`excluded_ancestor_ids` (the item, its parent or its grandparent) come first.
+The approval paths are OR-combined and default-deny:
+
+| Key | Allows |
+|---|---|
+| `auto_approved_libraries` | items in these library IDs |
+| `ancestor_gated.allowed_ids` | the item itself, its album/season/book, or its artist/author/show |
+| `label_gated` | `{ libraries, required_labels, check_ancestors }`: items in those libraries with any of the labels (on the item or, by default, an ancestor) |
+| `playlist_gated.allowed_playlist_ids` | members of these playlists |
+
+A policy can be flat or keyed by source (`plex: {...}`). An item from a source
+with no block is denied. A direct dial must exist and pass the policy. When
+`media_policy` is absent, it only has to exist. Listed codes skip the policy.
+
+### `feedback`
+
+Optional indicator hooks. Each cue name maps to a Home Assistant script entity
+(`script.<name>`, lowercase letters, digits and `_`):
+
+`off_hook`, `dial_tone`, `digit`, `submitted`, `on_hook`, `loading`,
+`connecting`, `success`, `failure`, `clear`
+
+Every cue is optional. An omitted cue sends nothing. Two timings:
+
+| Key | Range | Default | Meaning |
+|---|---|---|---|
+| `confirmation_timeout_ms` | 1000–600000 | 120000 | after submission, how long to wait for confirmed playback before `failure` |
+| `cue_duration_ms` | 0–60000 | 2000 | how long `success`/`failure` show before `clear` |
+
+The variables each script receives, and the cue order, are in
+[`../media/triggers.md` §6](../media/triggers.md#6-indicator-cues). Hooks run
+only when the backend has a Home Assistant gateway.
+
+### `catalog`
+
+| Key | Value | Default |
+|---|---|---|
+| `enabled` | boolean | off |
+| `sheet_id` | letters, digits, `-`, `_`, starting with a letter or digit | required when `enabled: true`; validated whenever present. The book is `GET /api/v1/sheets/<sheet_id>.pdf`. |
+| `title` | text | `Listening book` |
+| `speaker_label` | text | the reader's `target` |
+| `destination_labels` | map of device ID → text | the device ID |
+| `sections` | a nonempty list | one `dense` section, `library`, titled `Listening library` |
+
+Only one enabled reader may use a given `sheet_id`, and it must not also be a
+key under `sheets:` in the household sheets config. Both are checked when the
+book is downloaded, which then fails with a 500.
+
+Section keys:
+
+| Key | Value |
+|---|---|
+| `id` | **required**, unique, not `guide` |
+| `style` | **required**: `featured`, `dense` or `grouped` |
+| `title` | text |
+| `start_new_page` | boolean |
+| `columns`, `rows` | positive integers (defaults: featured 2 × 3, dense 3 × 24, grouped 1 × 24) |
+| `group_by` | `artist` or `album` (a `grouped` section defaults to `artist`) |
+| `item_types` | item types to print, for example `[album]`. Ignored when `expand_album_tracks` is set. |
+| `include_ids` | rating keys (digits) this section prints instead of discovered items |
+| `expand_album_tracks` | boolean. Prints the tracks of the albums in `include_ids`, which it requires. |
+| `album_gap_pt` | 0–24. Space between albums in a grouped list. |
+| `alias_codes` | codes (digits) this section prints instead of rating keys |
+| `print_labels` | labels. Prints only items carrying one. Never approves anything. |
+| `show` | `{ title, artist, album, artwork }` booleans |
+
+What is eligible, which number is printed, and how to regenerate the book are
+in [`../media/triggers.md` §8](../media/triggers.md#8-the-listening-book).
+
+### Input and dry run
+
+- The syslog can carry SIP account details. The adapter keeps only the code. A
+  datagram is never logged, stored or forwarded.
+- Only an outgoing INVITE completes a dial. SIP resends are dropped (same
+  `Call-ID` within 120 s), and each handset session submits at most once.
 - Behind Docker's userland proxy, datagrams arrive from the bridge gateway, not
   the ATA. Leave `host` out in that case, and publish the port with
   `-p <port>:<port>/udp`.
-- Read at boot; restart the backend after editing. Dry run:
-  `GET /api/v1/trigger/<location>/phone/<code>?dryRun=1`.
+- Dry run: `GET /api/v1/trigger/<location>/phone/<value>?dryRun=1`, with the
+  value written without `#` (`4567*16`, `0*001`). It returns the resolved
+  `action`, `target` and `response` (`phoneContentSource` is `reader`,
+  `shared` or `direct`; a command is `kind: phone-control`). It checks
+  resolution only: no media policy, target check, delivery or indicator cue.
 
 ## Precedence chain
 
@@ -412,11 +590,11 @@ A sticker's `when:` is judged before any of this: outside it nothing resolves.
 
 To add a modality (voice, below, is the most recent worked example):
 
-1. Create the data dir + files: `data/household/config/triggers/<modality>/locations.yml` (+ any registry files like `intents.yml`).
-2. Add a parser at `__backend/src/1_adapters/trigger/parsers/<modality>LocationsParser.mjs` (and any registry parsers).
-3. Wire the parser into `buildTriggerRegistry` in `__backend/src/1_adapters/trigger/parsers/buildTriggerRegistry.mjs`.
-4. Add a resolver class at `__backend/src/2_domains/trigger/services/<Modality>Resolver.mjs` (PascalCase, with `static resolve(...)`).
-5. Register the resolver class in `__backend/src/2_domains/trigger/services/ResolverRegistry.mjs` (`resolvers` map).
+1. Add the modality's sources to `data/household/triggers/sources.yml` (each with `modality:`) and any binding files under `data/household/triggers/` (see the path-drift note at the top).
+2. Add a parser at `__capabilities/device-dispatch/server/adapters/parsers/<modality>LocationsParser.mjs` (and any registry parsers).
+3. Wire the parser into `buildTriggerRegistry` in `__capabilities/device-dispatch/server/adapters/parsers/buildTriggerRegistry.mjs`.
+4. Add a resolver class at `__capabilities/device-dispatch/server/domain/services/<Modality>Resolver.mjs` (PascalCase, with `static resolve(...)`).
+5. Register the resolver class in `__capabilities/device-dispatch/server/domain/services/ResolverRegistry.mjs` (`resolvers` map).
 6. Add the modality to the allowlist in `sourcesParser.mjs` and route it through `perLocation` so one bad source is skipped alone (`trigger.config.entry.skipped`) instead of emptying the registry.
 
 No changes needed to `TriggerDispatchService`, `responseHandlers`, the WebSocket broadcast, or the screen-framework subscription handler. The screen subscription topic (`trigger:<location>:<modality>`) generalizes for free.
@@ -425,14 +603,17 @@ No changes needed to `TriggerDispatchService`, `responseHandlers`, the WebSocket
 
 ## Files
 
-- **Adapter (parsers + I/O):** `__backend/src/1_adapters/trigger/{YamlTriggerConfigRepository,parsers/{buildTriggerRegistry,sourcesParser,nfcLocationsParser,nfcTagsParser,stateLocationsParser,voiceLocationsParser,phoneParser}}.mjs`
-- **Domain (resolvers):** `__backend/src/2_domains/trigger/services/{NfcResolver,StateResolver,BarcodeResolver,VoiceResolver,PhoneResolver,ResolverRegistry}.mjs`
-- **Phone input:** `__backend/src/1_adapters/hardware/phone-dial/PhoneDialAdapter.mjs` (UDP syslog reader), started by `__capabilities/device-dispatch/server/composition/phoneDial.mjs`
-- **Application:** `__backend/src/3_applications/trigger/{TriggerDispatchService,mapIntentToResponse,responseHandlers,VoiceCommandMatcher,VoiceTriggerService}.mjs`
-- **API router:** `__backend/src/4_api/v1/routers/trigger.mjs`
-- **Composition:** `__backend/src/5_composition/modules/{triggerApi,voiceTrigger}.mjs`
-- **Phone stickers:** `__capabilities/device-dispatch/server/domain/{TagBinding,PhoneResponse,services/BindingConditions}.mjs`, `application/PhoneNfcTapIngress.mjs`, `application/ports/ITargetStateReader.mjs`, `adapters/LivenessTargetStateReader.mjs`, `composition/phoneNfcTaps.mjs`; route `POST /api/v1/device/:deviceId/nfc/taps` in `__backend/src/4_api/v1/routers/device.mjs`
-- **Tests:** `tests/isolated/{adapter,domain,application,api}/trigger/` plus colocated `*.test.mjs` for the voice modules; stickers in `tests/isolated/composition/phoneNfcTaps.test.mjs`, `tests/isolated/domain/trigger/services/NfcResolver.stickers.test.mjs`, `tests/isolated/application/trigger/TriggerDispatchService.stickers.test.mjs`
+All paths below are under `__capabilities/device-dispatch/server/` unless they start with `__`.
+
+- **Adapter (parsers + I/O):** `adapters/{YamlTriggerConfigRepository,parsers/{buildTriggerRegistry,sourcesParser,nfcLocationsParser,nfcTagsParser,stateLocationsParser,voiceLocationsParser,phoneParser}}.mjs`
+- **Domain (resolvers):** `domain/services/{NfcResolver,StateResolver,BarcodeResolver,VoiceResolver,PhoneResolver,ResolverRegistry}.mjs`
+- **Phone input:** `__backend/src/1_adapters/hardware/phone-dial/PhoneDialAdapter.mjs` (UDP syslog reader), started by `composition/phoneDial.mjs`
+- **Phone delivery, controls, indicator, book:** `application/{MediaPolicyInterceptor,PhoneFeedbackService,PhoneListeningBook}.mjs`, `composition/phoneControls.mjs` (see [`../media/triggers.md`](../media/triggers.md#files))
+- **Application:** `application/{TriggerDispatchService,mapIntentToResponse,responseHandlers,VoiceCommandMatcher,VoiceTriggerService}.mjs`
+- **API router:** `api/trigger.mjs`
+- **Composition:** `composition/{triggerApi,voiceTrigger}.mjs`
+- **Phone stickers:** `domain/{TagBinding,PhoneResponse,services/BindingConditions}.mjs`, `application/PhoneNfcTapIngress.mjs`, `application/ports/ITargetStateReader.mjs`, `adapters/LivenessTargetStateReader.mjs`, `composition/phoneNfcTaps.mjs`; route `POST /api/v1/device/:deviceId/nfc/taps` in `__backend/src/4_api/v1/routers/device.mjs`
+- **Tests:** `tests/isolated/{adapter,domain,application}/trigger/` plus colocated `*.test.mjs` (voice modules, `domain/services/PhoneResolver.test.mjs`, `__backend/src/1_adapters/hardware/phone-dial/PhoneDialAdapter.test.mjs`); stickers in `tests/isolated/composition/phoneNfcTaps.test.mjs`, `tests/isolated/domain/trigger/services/NfcResolver.stickers.test.mjs`, `tests/isolated/application/trigger/TriggerDispatchService.stickers.test.mjs`
 
 ## See also
 
