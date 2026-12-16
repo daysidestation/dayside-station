@@ -395,7 +395,7 @@ public class MidiLink {
      * MIDI bytes the read port has delivered since this link started, less the loopback
      * probe's echoes (note {@link Loopback#PROBE_NOTE}, which no key can play) and the
      * echoes of control and program changes this link wrote ({@link ControlEchoLedger}:
-     * the same bytes, within a second of the write, one echo per write). Real notes, a
+     * the same bytes, within 90 s of the write, one echo per write). Real notes, a
      * pedal, a sound chosen at the panel are never taken out, whatever chunk or running
      * status they share with an echo.
      */
@@ -444,7 +444,18 @@ public class MidiLink {
     /** Test seam: the write path itself, with {@code wire} standing in for the open write port. */
     boolean writeForTest(Wire wire, byte[] bytes) { return writeTo(wire, bytes); }
 
-    private void wrote(byte[] bytes) { controlEchoes.written(bytes, System.currentTimeMillis()); }
+    /** Test seam: the clock writes and arrivals are stamped with. */
+    void clockForTest(java.util.function.LongSupplier c) { echoClock = c; }
+
+    /**
+     * Monotonic ms for the control-echo ledger: when a write went out and when a chunk arrived.
+     * Not wall time, so a clock step cannot stretch or cut the window.
+     * Arrival, not the chunk's MIDI event time: an echo is matched by how long after its
+     * write it reached us, and a tail held in the link arrives long after it was sent.
+     */
+    private volatile java.util.function.LongSupplier echoClock = () -> System.nanoTime() / 1_000_000L;
+
+    private void wrote(byte[] bytes) { controlEchoes.written(bytes, echoClock.getAsLong()); }
 
     private synchronized void closeMidi() {
         if (midiPortOpen) notes.inputReset();
@@ -511,6 +522,7 @@ public class MidiLink {
             // Epoch ms of this MIDI event, from the receiver's nanoTime-based timestamp.
             // Sampled once per chunk: every message in one BLE packet shares `timestamp`.
             long t = MidiWire.midiEventEpochMs(timestamp, System.currentTimeMillis(), System.nanoTime());
+            long arrived = echoClock.getAsLong();
             boolean timed = timestamp > 0;
             EchoLedger ledger = echo;
             BridgeRecorder rec = recorder;
@@ -571,7 +583,7 @@ public class MidiLink {
                     int cc = data[d] & 0x7F;
                     int val = data[d + 1] & 0x7F;
                     // The piano repeating setup we wrote is not someone at it. Still passed on as before.
-                    if (controlEchoes.onControl(status, cc, val, t)) echoBytes[0] += d + 2 - i;
+                    if (controlEchoes.onControl(status, cc, val, arrived)) echoBytes[0] += d + 2 - i;
                     if (rec != null) rec.onMessage(status, cc, val, t, timed);
                     // With its event time, so a pedal lines up with the notes it holds.
                     notes.controlChange(cc, val, status & 15, t);
@@ -580,7 +592,7 @@ public class MidiLink {
                     if (rec != null) rec.onMessage(status, data[d] & 0x7F, data[d + 1] & 0x7F, t, timed);
                     i = d + 2;
                 } else if ((type == 0xC0 || type == 0xD0) && d < end) { // program change, channel pressure
-                    if (type == 0xC0 && controlEchoes.onControl(status, data[d] & 0x7F, -1, t)) echoBytes[0] += d + 1 - i;
+                    if (type == 0xC0 && controlEchoes.onControl(status, data[d] & 0x7F, -1, arrived)) echoBytes[0] += d + 1 - i;
                     if (rec != null) rec.onMessage(status, data[d] & 0x7F, -1, t, timed);
                     i = d + 1;
                 } else {
