@@ -32,10 +32,7 @@ final class DetailLook {
      * vanished on the dark page), lifted toward white or black until it stands 3:1 apart from the page.
      */
     static int videoPlayFill(int primary, int background) {
-        int fill = primary;
-        boolean darkPage = ThemeColors.contrast(background, BLACK) < ThemeColors.contrast(background, 0xffffffff);
-        for (int i = 1; i <= 10 && ThemeColors.contrast(fill, background) < 3.0; i++) fill = ThemeColors.mix(fill, darkPage ? 0xffffffff : BLACK, 0.15);
-        return fill;
+        return dev.daysidestation.dayside.shellkit.SplitPlayButton.videoPlayFill(primary, background);
     }
 
     /** The glyph on {@link #playFill}: white or near-black, whichever reads. */

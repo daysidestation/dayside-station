@@ -1,4 +1,5 @@
-package dev.daysidestation.dayside.cap.mediaservice.shell;
+package dev.daysidestation.dayside.shellkit;
+
 
 import java.util.ArrayList;
 import java.util.List;
@@ -10,14 +11,14 @@ import java.util.function.Function;
  * paused), then the inactive, each group in the configured order. The sheet draws once in this order; a fresher
  * answer while it is open changes a tile's contents, never its place (the owner's "dance" on open). Pure.
  */
-final class PickerOrder {
+public final class PickerOrder {
     private PickerOrder() { }
 
     /** What a device is doing, as far as its last snapshot says. */
-    enum Activity { PLAYING, PAUSED, IDLE, OFF }
+    public enum Activity { PLAYING, PAUSED, IDLE, OFF }
 
     /** A snapshot's activity; none (never seen, or too old) is idle. */
-    static Activity of(ScreenSnapshot snap) {
+    public static Activity of(ScreenSnapshot snap) {
         if (snap == null || snap.failed()) return Activity.IDLE;
         switch (snap.reach) {
             case OFF: case NOT_ON: return Activity.OFF;

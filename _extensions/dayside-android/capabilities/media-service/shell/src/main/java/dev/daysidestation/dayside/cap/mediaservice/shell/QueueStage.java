@@ -1,5 +1,7 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.shellkit.SeriesLine;
+
 import android.app.Activity;
 import android.graphics.Bitmap;
 import android.content.res.ColorStateList;

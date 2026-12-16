@@ -1,4 +1,4 @@
-package dev.daysidestation.dayside.cap.mediaservice.shell;
+package dev.daysidestation.dayside.shellkit;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -17,54 +17,54 @@ import java.util.List;
  * known by its queueItemId, so the same content twice is two entries and a jump or a
  * remove names the one that was tapped.
  */
-final class ScreenSnapshot {
+public final class ScreenSnapshot {
     /** Where the answer stands, from the backend's status. */
-    enum Reach { PLAYING_OR_PAUSED, IDLE, OFF, NOT_ON, UNREACHABLE, ERROR }
+    public enum Reach { PLAYING_OR_PAUSED, IDLE, OFF, NOT_ON, UNREACHABLE, ERROR }
 
-    static final class Entry {
-        final String queueItemId;
-        final String contentId;
-        final String title;
-        final String thumbnail;
-        final long durationMs;
+    public static final class Entry {
+        public final String queueItemId;
+        public final String contentId;
+        public final String title;
+        public final String thumbnail;
+        public final long durationMs;
         /** The item's format as the screen says it: video, hls_video, dash_video, audio… or "". */
-        final String format;
+        public final String format;
         /** A film, an episode or a shared video: it shows a picture, never music's controls. */
-        boolean video;
+        public boolean video;
         /**
          * The share the item carries ({@code currentItem.share}, or the queue item's {@code share}): a shared video plays
          * under its own id, and this says which share brought it. Null for none.
          */
-        ShareRef share;
+        public ShareRef share;
         /** What the snapshot says about who made it and where it is from; "" when it does not. */
-        final String channel, provider;
+        public final String channel, provider;
         /** The item's landscape art when the snapshot carries it ("backdrop"); "" when it does not. */
-        String backdrop = "";
+        public String backdrop = "";
         /** A playlist item's place (the queue item's {@code playlist:{id,index,count,title}}): count 0 when it is not one. */
-        String playlistId = "", playlistTitle = "";
-        int playlistIndex, playlistCount;
+        public String playlistId = "", playlistTitle = "";
+        public int playlistIndex, playlistCount;
         /**
          * The item's text kind (scripture, talk, poem, hymn) or "". The snapshot carries no {@code textKind},
          * so it is read from the id by home's own rule ({@link TextIds#kindOf}). A text item is never a video
          * here: the phone shows its text following the screen, never a picture (spec 7.7).
          */
-        final String textKind;
+        public final String textKind;
         /** A talk: a spoken item with a picture (the screen shows it; the phone does not). */
-        final boolean picture;
+        public final boolean picture;
         /** The item's place in its series ({@code series}, SeriesLine's JSON) when the snapshot says it; "" otherwise. */
-        String series = "";
+        public String series = "";
 
         /**
          * The id the phone knows this item by: a text item's canonical id (a legacy id on the screen asks its
          * text, and warms it, under the same id as everywhere else), any other item's own id.
          */
-        String mediaId() { return textKind.isEmpty() ? contentId : TextIds.leafCanonical(contentId); }
+        public String mediaId() { return textKind.isEmpty() ? contentId : TextIds.leafCanonical(contentId); }
 
-        Entry(String queueItemId, String contentId, String title, String thumbnail, long durationMs) {
+        public Entry(String queueItemId, String contentId, String title, String thumbnail, long durationMs) {
             this(queueItemId, contentId, title, thumbnail, durationMs, "", "", "");
         }
 
-        Entry(String queueItemId, String contentId, String title, String thumbnail, long durationMs,
+        public Entry(String queueItemId, String contentId, String title, String thumbnail, long durationMs,
               String format, String channel, String provider) {
             this.queueItemId = queueItemId;
             this.contentId = contentId;
@@ -80,46 +80,46 @@ final class ScreenSnapshot {
         }
 
         /** Sets the item's share; a shared video is a video whatever its format says. */
-        void share(ShareRef s) {
+        public void share(ShareRef s) {
             share = s;
             if (s != null) video = true;
         }
 
         /** The item's share: its metadata, else the share a legacy id names ("share:<job>", "share:pl-<id>:<i>"); null for none. */
-        ShareRef shareOf() { return share != null ? share : ShareRef.ofLegacy(contentId); }
+        public ShareRef shareOf() { return share != null ? share : ShareRef.ofLegacy(contentId); }
     }
 
-    final Reach reach;
+    public final Reach reach;
     /** The screen's own state word: playing, paused, buffering, loading, stalled, ready, ended, error, idle. */
-    final String state;
-    final List<Entry> entries;
+    public final String state;
+    public final List<Entry> entries;
     /** Index into entries of what is on screen; -1 when nothing is. */
-    final int current;
-    final long positionMs;
-    final boolean shuffle;
-    final String repeat;
-    final int volume;
+    public final int current;
+    public final long positionMs;
+    public final boolean shuffle;
+    public final String repeat;
+    public final int volume;
     /** The screen's playback rate (1.0 normal) when its snapshot carries one; -1 when it does not (speed is not offered then). */
-    float rate = -1f;
+    public float rate = -1f;
     /** The current item is a live stream or an embedded page: its speed cannot change. */
-    boolean rateLocked;
+    public boolean rateLocked;
     /**
      * The controls this target says it cannot take ({@code config.locked}: shuffle, repeat, queueEdit, rate,
      * subtitles, input). A hub speaker sends it; a screen does not, and then it is empty.
      */
-    java.util.Set<String> locked = Collections.emptySet();
+    public java.util.Set<String> locked = Collections.emptySet();
     /**
      * The snapshot's own stamp ({@code meta.updatedAt}): when its owner last published it; "" when absent. A
      * hub speaker publishes on a ~10 s heartbeat (HubFleetBridge) while the phone reads every second, so most
      * answers are the same snapshot again, with the same, older position.
      */
-    String updatedAt = "";
+    public String updatedAt = "";
 
     /**
      * Whether {@code answer} is {@code before} read again: the same stamp, state, item and position. It says
      * nothing new about where playback is, so the position is not re-based on it (ScreenPlayer.apply).
      */
-    static boolean sameReport(ScreenSnapshot before, ScreenSnapshot answer) {
+    public static boolean sameReport(ScreenSnapshot before, ScreenSnapshot answer) {
         if (before == null || answer == null || answer.updatedAt.isEmpty() || !answer.updatedAt.equals(before.updatedAt)) return false;
         if (answer.positionMs != before.positionMs || !answer.state.equals(before.state)) return false;
         Entry a = before.currentEntry(), b = answer.currentEntry();
@@ -127,18 +127,18 @@ final class ScreenSnapshot {
     }
 
     /** The show and season of the current item ({@code currentItem.showId} / {@code seasonId}); NONE when not said. */
-    ShowContext context = ShowContext.NONE;
+    public ShowContext context = ShowContext.NONE;
 
     /** The snapshot named its state (a missing one reads as "idle" in {@link #state}). */
-    boolean stateGiven;
+    public boolean stateGiven;
     /** The snapshot said where playback is ({@code position} a number). */
-    boolean positionGiven;
+    public boolean positionGiven;
     /** The newest note the screen shows ("Paused by Phone"), or empty. */
-    final String note;
+    public final String note;
     /** The newest note's kind ("replaced", "paused"…) and the session's origin kind ("routine", "device"…); "" when absent. */
-    final String noteKind, originKind, originName;
+    public final String noteKind, originKind, originName;
     /** When the screen last reported, for an OFF screen; else empty. */
-    final String lastSeenAt;
+    public final String lastSeenAt;
 
     private ScreenSnapshot(Reach reach, String state, List<Entry> entries, int current, long positionMs,
             boolean shuffle, String repeat, int volume, String note, String lastSeenAt) {
@@ -162,21 +162,21 @@ final class ScreenSnapshot {
         this.lastSeenAt = lastSeenAt;
     }
 
-    static ScreenSnapshot unreachable() {
+    public static ScreenSnapshot unreachable() {
         return unreachable("");
     }
 
     /** @param why the line to show ("Dayside is starting"); empty: "Can't reach home" */
-    static ScreenSnapshot unreachable(String why) {
+    public static ScreenSnapshot unreachable(String why) {
         return new ScreenSnapshot(Reach.UNREACHABLE, "idle", new ArrayList<>(), -1, 0, false, "off", -1,
                 why == null ? "" : why, "");
     }
 
     /** No answer about the screen at all: the phone, the network or the backend failed, not the screen. */
-    boolean failed() { return reach == Reach.UNREACHABLE || reach == Reach.ERROR; }
+    public boolean failed() { return reach == Reach.UNREACHABLE || reach == Reach.ERROR; }
 
     /** @param reply the payload's screen-session answer: {ok, status, snapshot?, lastSeenAt?} */
-    static ScreenSnapshot parse(JSONObject reply) {
+    public static ScreenSnapshot parse(JSONObject reply) {
         if (reply == null || !reply.optBoolean("ok", false)) return unreachable();
         int status = reply.optInt("status", 0);
         JSONObject snap = reply.optJSONObject("snapshot");
@@ -271,7 +271,7 @@ final class ScreenSnapshot {
     }
 
     /** {@code config.locked} as a set of words; absent or not a list of strings: empty. */
-    static java.util.Set<String> locked(JSONObject config) {
+    public static java.util.Set<String> locked(JSONObject config) {
         JSONArray list = config == null ? null : config.optJSONArray("locked");
         if (list == null) return Collections.emptySet();
         java.util.Set<String> out = new java.util.HashSet<>();
@@ -283,20 +283,20 @@ final class ScreenSnapshot {
     }
 
     /** The target refuses this control (see {@link #locked}). */
-    boolean locks(String control) { return locked.contains(control); }
+    public boolean locks(String control) { return locked.contains(control); }
 
-    boolean online() { return reach == Reach.PLAYING_OR_PAUSED || reach == Reach.IDLE; }
+    public boolean online() { return reach == Reach.PLAYING_OR_PAUSED || reach == Reach.IDLE; }
 
-    Entry currentEntry() { return current >= 0 && current < entries.size() ? entries.get(current) : null; }
+    public Entry currentEntry() { return current >= 0 && current < entries.size() ? entries.get(current) : null; }
 
     /** The line the player shows under the transport when it is not plain playback. */
-    String statusLine(String screenName) { return statusLine(screenName, false); }
+    public String statusLine(String screenName) { return statusLine(screenName, false); }
 
     /** {@code startedHere}: this phone started the share on the screen (its note then says so). */
-    String statusLine(String screenName, boolean startedHere) { return statusLine(screenName, startedHere, ""); }
+    public String statusLine(String screenName, boolean startedHere) { return statusLine(screenName, startedHere, ""); }
 
     /** {@code place}: where the screen is, as a sentence says it ("in office"); "" for the guess from its name. */
-    String statusLine(String screenName, boolean startedHere, String place) {
+    public String statusLine(String screenName, boolean startedHere, String place) {
         switch (reach) {
             case OFF: return screenName + " is off";
             case NOT_ON: return screenName + " is not on";
@@ -321,22 +321,22 @@ final class ScreenSnapshot {
      * shows the pause, and the header names the screen); a pause by anyone else names the screen as
      * PlaceLabel says it, "Paused in office" ({@code place} "in office"; "Paused" with no place).
      */
-    static String pausedWords(String line, String noteKind, String place) {
+    public static String pausedWords(String line, String noteKind, String place) {
         if (!"paused".equals(noteKind) || line == null || line.isEmpty()) return line;
         if (line.toLowerCase(java.util.Locale.ROOT).contains("phone")) return "";
         return place == null || place.isEmpty() ? "Paused" : "Paused " + place;
     }
 
     /** "in office": the screen's place for the middle of a sentence (PlaceLabel; the guess from its name without a short name). */
-    static String place(String name, String shortName, String preposition) {
-        return dev.daysidestation.dayside.shellkit.PlaceLabel.inSentence(name, shortName, preposition);
+    public static String place(String name, String shortName, String preposition) {
+        return PlaceLabel.inSentence(name, shortName, preposition);
     }
 
     /**
      * "Starting “Three” · 3 of 24" while the screen has moved on to an item of a playlist and is still loading it
      * (its job is being made: no picture yet); "" otherwise.
      */
-    String playlistStarting() {
+    public String playlistStarting() {
         Entry e = currentEntry();
         if (e == null || e.playlistCount <= 0) return "";
         boolean loading = "loading".equals(state) || "buffering".equals(state) || "stalled".equals(state);
@@ -345,7 +345,7 @@ final class ScreenSnapshot {
         return e.title.isEmpty() ? "Starting \u00b7 " + place : "Starting \u201c" + e.title + "\u201d \u00b7 " + place;
     }
 
-    static boolean isVideoFormat(String format) {
+    public static boolean isVideoFormat(String format) {
         return "video".equals(format) || "hls_video".equals(format) || "dash_video".equals(format);
     }
 
@@ -368,7 +368,7 @@ final class ScreenSnapshot {
     }
 
     /** The note's words on the phone: see {@link #noteWords}. */
-    String noteLine(boolean startedHere) { return noteWords(note, noteKind, currentEntry(), startedHere, originName); }
+    public String noteLine(boolean startedHere) { return noteWords(note, noteKind, currentEntry(), startedHere, originName); }
 
     private static String originKind(JSONObject meta) {
         JSONObject origin = meta == null ? null : meta.optJSONObject("origin");
@@ -392,12 +392,12 @@ final class ScreenSnapshot {
      * video it is the share ("Shared from this phone" when this phone started it). Any other note is the
      * backend's own label.
      */
-    static String noteWords(String label, String noteKind, Entry current, boolean startedHere) {
+    public static String noteWords(String label, String noteKind, Entry current, boolean startedHere) {
         return noteWords(label, noteKind, current, startedHere, "");
     }
 
     /** {@code sharer}: the name the backend gives for who shared it, when it does. */
-    static String noteWords(String label, String noteKind, Entry current, boolean startedHere, String sharer) {
+    public static String noteWords(String label, String noteKind, Entry current, boolean startedHere, String sharer) {
         if ("replaced".equals(noteKind) && current != null && current.shareOf() != null) {
             if (startedHere) return "Shared from this phone";
             return sharer == null || sharer.isEmpty() ? "Shared from a phone" : "Shared from " + sharer + "\u2019s phone";

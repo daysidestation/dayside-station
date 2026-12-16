@@ -1,5 +1,7 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.shellkit.ShareRef;
+
 /**
  * Whether a player holds ONE share: the one Now playing was handed (its job, or its playlist) and, once known, the
  * video's own content id the screen plays for it (__docs/reference/core/share.md, "Shares play the video's own id").

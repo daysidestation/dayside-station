@@ -1,5 +1,16 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.shellkit.ShowContext;
+import dev.daysidestation.dayside.shellkit.ShareRef;
+import dev.daysidestation.dayside.shellkit.TextIds;
+import dev.daysidestation.dayside.shellkit.SeriesLine;
+
+import dev.daysidestation.dayside.shellkit.PlayButton;
+import dev.daysidestation.dayside.shellkit.WhereChip;
+import dev.daysidestation.dayside.shellkit.TargetPicker;
+import dev.daysidestation.dayside.shellkit.ScreenMemory;
+import dev.daysidestation.dayside.shellkit.ScreenSnapshot;
+
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ComponentName;
@@ -702,7 +713,7 @@ public class NowPlayingActivity extends Activity {
         if (screens.isEmpty() || !screensProblem.isEmpty()) loadScreens();
         List<TargetPicker.Target> all = new ArrayList<>();
         for (Screen s : screens) all.add(new TargetPicker.Target(s.id, s.name, s.type));
-        if (screens.isEmpty()) all.addAll(cachedScreens(getSharedPreferences("dayside.home", MODE_PRIVATE).getString("screens", "")));
+        if (screens.isEmpty()) all.addAll(TargetPicker.cachedScreens(getSharedPreferences("dayside.home", MODE_PRIVATE).getString("screens", "")));
         List<TargetPicker.Target> targets = new ArrayList<>();
         for (TargetPicker.Target tg : all) if (!speakerTarget(tg.type, tg.id)) targets.add(tg);
         note("intake.move.open", "source", source);
@@ -6273,7 +6284,7 @@ public class NowPlayingActivity extends Activity {
     private List<TargetPicker.Target> knownTargets() {
         List<TargetPicker.Target> out = new ArrayList<>();
         for (Screen sc : screens) out.add(new TargetPicker.Target(sc.id, sc.name, sc.type, sc.shortName, sc.preposition));
-        if (out.isEmpty()) out.addAll(cachedScreens(getSharedPreferences("dayside.home", MODE_PRIVATE).getString("screens", "")));
+        if (out.isEmpty()) out.addAll(TargetPicker.cachedScreens(getSharedPreferences("dayside.home", MODE_PRIVATE).getString("screens", "")));
         return out;
     }
 
@@ -6772,21 +6783,6 @@ public class NowPlayingActivity extends Activity {
         note("player.resume-here", "from", p.target, "atMs", p.positionMs);
         switchTo(LOCAL, "This phone", null);
         playHereAt(p.playId(), p.title, p.art, p.longForm, p.textKind, p.positionMs, false, ScreenOff.resumesAsVideo(p, placeContext));
-    }
-
-    /** The phone home's cached screens list ({id, name, type, shortName?, preposition?} rows) as picker targets. */
-    static List<TargetPicker.Target> cachedScreens(String json) {
-        List<TargetPicker.Target> out = new ArrayList<>();
-        try {
-            JSONArray items = json == null || json.isEmpty() ? new JSONArray() : new JSONArray(json);
-            for (int i = 0; i < items.length(); i++) {
-                JSONObject o = items.optJSONObject(i);
-                if (o == null || o.optString("id").isEmpty()) continue;
-                out.add(new TargetPicker.Target(o.optString("id"), o.optString("name", o.optString("id")), o.optString("type"),
-                        o.optString("shortName", ""), o.optString("preposition", "")));
-            }
-        } catch (Exception unreadable) { /* none */ }
-        return out;
     }
 
     /** ⋮: the item sheet (D17), headed by what plays now. */

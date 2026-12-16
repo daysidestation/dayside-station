@@ -1,5 +1,9 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.shellkit.PlayButton;
+import dev.daysidestation.dayside.shellkit.PlayWords;
+import dev.daysidestation.dayside.shellkit.TargetPicker;
+
 import static org.junit.Assert.*;
 
 import org.junit.Test;
@@ -145,8 +149,8 @@ public class PlayButtonTest {
         assertEquals("Play 13", ItemPage.seasonPrimary(next, 1f).headLong);
         List<ItemPage.Episode> done = Arrays.asList(new ItemPage.Episode(1, 120, 0, true, ""), new ItemPage.Episode(2, 360, 0, true, ""));
         assertEquals("Start over", ItemPage.seasonPrimary(done, 1f).headLong);
-        assertEquals("Shuffle How to Talk to Kids", ItemPage.shuffle("How to Talk to Kids").head);
-        assertEquals("Shuffle Finlayson-Fife Courses", ItemPage.shuffle("Finlayson-Fife Courses").headLong);
+        assertEquals("Shuffle How to Talk to Kids", PlayWords.shuffle("How to Talk to Kids").head);
+        assertEquals("Shuffle Finlayson-Fife Courses", PlayWords.shuffle("Finlayson-Fife Courses").headLong);
     }
 
     @Test public void indicatorsAreOnlyWhatIsNotTheDefault() {
@@ -243,13 +247,13 @@ public class PlayButtonTest {
         // A screen scoped by the page still wins (a Browse opened for one screen).
         assertEquals("piano", PlayButton.resolve(piano, office, null, null).id);
 
-        ItemPage.Words w = PlayButton.armedWords("Resume 70", "1 min left");
+        PlayWords w = PlayButton.armedWords("Resume 70", "1 min left");
         assertEquals("Resume 70", w.headLong);
         assertEquals("Resume", w.head);
         assertEquals("1 min left", w.time);
         assertEquals("1 min", w.timeShort);
         assertEquals("Resume 70, 1 min left", w.spoken);
-        ItemPage.Words bare = PlayButton.armedWords("Resume", "");
+        PlayWords bare = PlayButton.armedWords("Resume", "");
         assertEquals("Resume", bare.headLong);
         assertEquals("", bare.timeShort);
     }

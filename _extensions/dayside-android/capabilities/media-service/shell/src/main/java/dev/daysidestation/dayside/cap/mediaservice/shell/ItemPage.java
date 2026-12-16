@@ -1,5 +1,10 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.shellkit.SeriesLine;
+
+import dev.daysidestation.dayside.shellkit.PlayButton;
+
+import dev.daysidestation.dayside.shellkit.PlayWords;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
@@ -35,9 +40,9 @@ final class ItemPage {
     /** The title: the one primary text, bold. */
     static final int TITLE_SP = 22;
     /** The course in the bar, the episode line, the description, a list row's title, the buttons. */
-    static final int SECONDARY_SP = 15;
+    static final int SECONDARY_SP = PlayWords.SECONDARY_SP;
     /** The facts line, a list row's length or state, the list's heading. */
-    static final int META_SP = 13;
+    static final int META_SP = PlayWords.META_SP;
     /** The speed note on the primary button, "Now viewing". */
     static final int LABEL_SP = 12;
 
@@ -417,20 +422,9 @@ final class ItemPage {
      * (PlayButton.fit); {@code speed} is "2×", "" at 1×. {@code spoken}: the head, time and speed in
      * words ("Resume episode 12, 5 minutes left, at 2 times"); PlayButton adds where it plays.
      */
-    static class Words {
-        final String head, time, timeShort, speed, spoken;
-        /** The action with what it plays when there is room ("Resume 12"); the head when there is no more to say. */
-        String headLong;
-        /** Longer still, with the episode's own title ("Resume E3 · Forest Cabin Fireplace"); null when there is none. */
-        String headTitled;
-
+    static class Words extends PlayWords {
         Words(String head, String time, String timeShort, String speed, String spoken) {
-            this.head = head;
-            this.headLong = head;
-            this.time = time == null ? "" : time;
-            this.timeShort = timeShort == null ? "" : timeShort;
-            this.speed = speed == null ? "" : speed;
-            this.spoken = spoken;
+            super(head, time, timeShort, speed, spoken);
         }
     }
 
@@ -453,41 +447,16 @@ final class ItemPage {
     static Button primary(boolean inPlayer, boolean watched, long resumeSec, long durationSec, float rate, String title) {
         String name = title == null ? "" : title.trim();
         if (inPlayer) return new Button(Primary.OPEN_PLAYER, "Open player", "", "", "", "Open player for " + name);
-        String speed = speedNote(rate);
+        String speed = PlayWords.speedNote(rate);
         String length = length(durationSec);
-        if (watched) return new Button(Primary.PLAY_AGAIN, "Play again", length, length, speed, said("Play " + name + " again", spokenLength(durationSec), rate));
+        if (watched) return new Button(Primary.PLAY_AGAIN, "Play again", length, length, speed, PlayWords.said("Play " + name + " again", spokenLength(durationSec), rate));
         if (resumeSec > 0) {
             String left = left(resumeSec, durationSec);
             String rest = durationSec > resumeSec ? length(durationSec - resumeSec) : "";
             String saidLeft = durationSec > resumeSec ? spokenLength(durationSec - resumeSec) + " left" : "";
-            return new Button(Primary.RESUME, "Resume", left, rest, speed, said("Resume " + name, saidLeft, rate));
+            return new Button(Primary.RESUME, "Resume", left, rest, speed, PlayWords.said("Resume " + name, saidLeft, rate));
         }
-        return new Button(Primary.PLAY, "Play", length, length, speed, said("Play " + name, spokenLength(durationSec), rate));
-    }
-
-    /** Shuffle as the headline: "Shuffle How to Talk to Kids" (a show, a numbered season, a playlist; never a course). */
-    static Words shuffle(String title) {
-        String name = title == null ? "" : title.trim();
-        return new Words("Shuffle " + name, "", "", "", "Shuffle " + name);
-    }
-
-    /** "2×", "1.25×"; "" for 1× or an unknown rate. */
-    static String speedNote(float rate) {
-        if (!(rate > 0) || Math.abs(rate - 1f) < 0.001f) return "";
-        return LongForm.speedLabel(rate);
-    }
-
-    /** "at 2 times", "at 1.25 times"; "" for 1× or an unknown rate. */
-    static String spokenSpeed(float rate) {
-        String note = speedNote(rate);
-        return note.isEmpty() ? "" : "at " + note.substring(0, note.length() - 1) + " times";
-    }
-
-    /** "Resume episode 12, 5 minutes left": the parts there are (the speed and the target are PlayButton's). */
-    static String said(String head, String time, float rate) {
-        StringBuilder out = new StringBuilder(head);
-        if (time != null && !time.isEmpty()) out.append(", ").append(time);
-        return out.toString();
+        return new Button(Primary.PLAY, "Play", length, length, speed, PlayWords.said("Play " + name, spokenLength(durationSec), rate));
     }
 
     // ── the episode line ──
@@ -789,8 +758,8 @@ final class ItemPage {
      * over" (all watched: the first, from 0). "Play" for the season itself before its episodes are known.
      */
     static SeasonButton seasonPrimary(List<Episode> eps, float rate) {
-        String speed = speedNote(rate);
-        if (eps == null || eps.isEmpty()) return new SeasonButton("Play", "", "", speed, said("Play", "", rate), -1, false);
+        String speed = PlayWords.speedNote(rate);
+        if (eps == null || eps.isEmpty()) return new SeasonButton("Play", "", "", speed, PlayWords.said("Play", "", rate), -1, false);
         int begun = -1;
         for (int i = 0; i < eps.size(); i++) {
             Episode e = eps.get(i);
@@ -801,7 +770,7 @@ final class ItemPage {
             Episode e = eps.get(begun);
             boolean known = e.durationSec > e.resumeSec;
             SeasonButton b = new SeasonButton("Resume", left(e.resumeSec, e.durationSec), known ? length(e.durationSec - e.resumeSec) : "", speed,
-                    said("Resume episode " + numberOf(e, begun), known ? spokenLength(e.durationSec - e.resumeSec) + " left" : "", rate), begun, false);
+                    PlayWords.said("Resume episode " + numberOf(e, begun), known ? spokenLength(e.durationSec - e.resumeSec) + " left" : "", rate), begun, false);
             b.headLong = "Resume " + numberOf(e, begun);
             return b;
         }
@@ -809,13 +778,13 @@ final class ItemPage {
             Episode e = eps.get(i);
             if (e.watched) continue;
             SeasonButton b = new SeasonButton("Play", length(e.durationSec), length(e.durationSec), speed,
-                    said("Play episode " + numberOf(e, i), spokenLength(e.durationSec), rate), i, false);
+                    PlayWords.said("Play episode " + numberOf(e, i), spokenLength(e.durationSec), rate), i, false);
             b.headLong = "Play " + numberOf(e, i);
             return b;
         }
         Episode first = eps.get(0);
         return new SeasonButton("Start over", length(first.durationSec), length(first.durationSec), speed,
-                said("Start over from episode " + numberOf(first, 0), spokenLength(first.durationSec), rate), 0, true);
+                PlayWords.said("Start over from episode " + numberOf(first, 0), spokenLength(first.durationSec), rate), 0, true);
     }
 
     /**
@@ -823,21 +792,21 @@ final class ItemPage {
      * with "2 min left" when begun, "Play again 3" (from 0) when watched, else "Play 3" with its length.
      */
     static SeasonButton armed(Episode e, int index, float rate) {
-        String speed = speedNote(rate);
+        String speed = PlayWords.speedNote(rate);
         int n = numberOf(e, index);
         SeasonButton b;
         if (e.begun()) {
             boolean known = e.durationSec > e.resumeSec;
             b = new SeasonButton("Resume", left(e.resumeSec, e.durationSec), known ? length(e.durationSec - e.resumeSec) : "", speed,
-                    said("Resume episode " + n, known ? spokenLength(e.durationSec - e.resumeSec) + " left" : "", rate), index, false);
+                    PlayWords.said("Resume episode " + n, known ? spokenLength(e.durationSec - e.resumeSec) + " left" : "", rate), index, false);
             b.headLong = "Resume " + n;
         } else if (e.watched) {
             b = new SeasonButton("Play again", length(e.durationSec), length(e.durationSec), speed,
-                    said("Play episode " + n + " again", spokenLength(e.durationSec), rate), index, true);
+                    PlayWords.said("Play episode " + n + " again", spokenLength(e.durationSec), rate), index, true);
             b.headLong = "Play again " + n;
         } else {
             b = new SeasonButton("Play", length(e.durationSec), length(e.durationSec), speed,
-                    said("Play episode " + n, spokenLength(e.durationSec), rate), index, false);
+                    PlayWords.said("Play episode " + n, spokenLength(e.durationSec), rate), index, false);
             b.headLong = "Play " + n;
         }
         return b;

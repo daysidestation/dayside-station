@@ -1,4 +1,4 @@
-package dev.daysidestation.dayside.cap.mediaservice.shell;
+package dev.daysidestation.dayside.shellkit;
 
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -15,30 +15,32 @@ import org.json.JSONObject;
  * <p>An answer older than {@link #KEEP_MS} is not shown: what a screen did half an hour
  * ago says nothing about now.
  */
-final class ScreenMemory {
-    static final long KEEP_MS = 30 * 60_000L;
+public final class ScreenMemory {
+    /** The remote-control prefs file (RemoteControlService keeps its session there too). */
+    public static final String PREFS = "dayside.remote";
+    public static final long KEEP_MS = 30 * 60_000L;
     private static final String KEY = "snap.";
 
     /** A remembered answer: the payload's screen-session reply and when it was read (wall clock). */
-    static final class Record {
-        final JSONObject reply;
-        final long at;
-        Record(JSONObject reply, long at) { this.reply = reply; this.at = at; }
+    public static final class Record {
+        public final JSONObject reply;
+        public final long at;
+        public Record(JSONObject reply, long at) { this.reply = reply; this.at = at; }
 
-        ScreenSnapshot snapshot() { return ScreenSnapshot.parse(reply); }
+        public ScreenSnapshot snapshot() { return ScreenSnapshot.parse(reply); }
 
         /** The read's time on the elapsed clock, for a position carried forward from it. */
-        long elapsedAt(long wallNow, long elapsedNow) { return elapsedNow - Math.max(0, wallNow - at); }
+        public long elapsedAt(long wallNow, long elapsedNow) { return elapsedNow - Math.max(0, wallNow - at); }
     }
 
     private ScreenMemory() { }
 
-    static String encode(JSONObject reply, long at) {
+    public static String encode(JSONObject reply, long at) {
         try { return new JSONObject().put("at", at).put("reply", reply).toString(); }
         catch (Exception unwritable) { return null; }
     }
 
-    static Record decode(String stored) {
+    public static Record decode(String stored) {
         if (stored == null || stored.isEmpty()) return null;
         try {
             JSONObject o = new JSONObject(stored);
@@ -50,29 +52,29 @@ final class ScreenMemory {
     }
 
     /** Worth showing: read within KEEP_MS (a time ahead of now by more than a minute is a clock that moved). */
-    static boolean fresh(long at, long now) {
+    public static boolean fresh(long at, long now) {
         return at > 0 && now - at < KEEP_MS && at - now < 60_000;
     }
 
     /** Only an answer about the screen itself is kept; "can't reach home" says nothing of it. */
-    static boolean worthKeeping(JSONObject reply) {
+    public static boolean worthKeeping(JSONObject reply) {
         return reply != null && !ScreenSnapshot.parse(reply).failed();
     }
 
-    static void remember(Context c, String device, JSONObject reply) {
+    public static void remember(Context c, String device, JSONObject reply) {
         if (device == null || !worthKeeping(reply)) return;
         String s = encode(reply, System.currentTimeMillis());
         if (s != null) prefs(c).edit().putString(KEY + device, s).apply();
     }
 
     /** The fresh remembered answer for {@code device}, or null. */
-    static Record recall(Context c, String device) {
+    public static Record recall(Context c, String device) {
         if (device == null) return null;
         Record r = decode(prefs(c).getString(KEY + device, null));
         return r != null && fresh(r.at, System.currentTimeMillis()) ? r : null;
     }
 
     private static SharedPreferences prefs(Context c) {
-        return c.getSharedPreferences(RemoteControlService.PREFS, Context.MODE_PRIVATE);
+        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 }

@@ -1,5 +1,7 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.shellkit.ScreenSnapshot;
+
 import org.json.JSONObject;
 
 /**

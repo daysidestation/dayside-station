@@ -1,5 +1,9 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.shellkit.TextIds;
+
+import dev.daysidestation.dayside.shellkit.ScreenSnapshot;
+
 import androidx.media3.common.Player;
 
 import org.json.JSONArray;

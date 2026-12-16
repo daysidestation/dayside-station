@@ -1,5 +1,7 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.shellkit.ShowContext;
+
 /**
  * A screen that reports it is off (after "Turn off Office Screen", or otherwise), Now playing's off state:
  * the context block stays, and in place of the transport two actions, <b>Resume on this phone</b> (the item

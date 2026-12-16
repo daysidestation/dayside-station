@@ -79,8 +79,11 @@ public class AdminModelTest {
         assertNull(AdminModel.contentIdOfContainer(null));
     }
 
-    @Test public void theOpenLinkEncodesTheIdAndTitle() {
-        assertEquals("dayside://media/open?kind=book&id=plex%3A620681&title=Dumbo+%26+Co", AdminModel.openLink("plex:620681", "Dumbo & Co"));
+    @Test public void thePlayIdIsTheLibraryContainerOfTheMappedContent() {
+        assertEquals("c:plex:620681", AdminModel.playId("plex:620681"));
+        assertEquals("a container id round-trips", "plex:620681", AdminModel.contentIdOfContainer(AdminModel.playId("plex:620681")));
+        assertEquals("", AdminModel.playId(""));
+        assertEquals("", AdminModel.playId(null));
     }
 
     @Test public void eachOutcomeHasItsWordsAndASuccessHasNone() {

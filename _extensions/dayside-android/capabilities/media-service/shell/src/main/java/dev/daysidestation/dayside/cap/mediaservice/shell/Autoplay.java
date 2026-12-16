@@ -1,5 +1,8 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.shellkit.ShowContext;
+import dev.daysidestation.dayside.shellkit.SeriesLine;
+
 import java.util.Locale;
 
 import androidx.media3.common.MediaItem;

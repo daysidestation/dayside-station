@@ -17,7 +17,7 @@ import java.util.List;
  * what a level holds, what an id plays and when progress is reported are the
  * payload's answers.
  */
-final class PayloadMedia {
+final class PayloadMedia implements dev.daysidestation.dayside.shellkit.TargetPicker.Sessions {
     /**
      * Whether the phone is on a metered link now (the service sets it from KeepStore): the settings GET names the
      * network, and home's settings layer applies its metered ceiling.
@@ -265,7 +265,7 @@ final class PayloadMedia {
     }
 
     /** The screens this phone can be a remote for: {ok, items:[{id, name}]}. */
-    String screens(long waitMs) throws Exception {
+    @Override public String screens(long waitMs) throws Exception {
         return port.call(new JSONObject().put("op", "screens").toString(), waitMs);
     }
 
@@ -312,7 +312,7 @@ final class PayloadMedia {
     }
 
     /** What one screen is doing now: {ok, status, snapshot?, lastSeenAt?}. */
-    String screenSession(String device, long waitMs) throws Exception {
+    @Override public String screenSession(String device, long waitMs) throws Exception {
         long at = android.os.SystemClock.elapsedRealtime();
         try {
             String answer = port.call(new JSONObject().put("op", "screen-session").put("device", device).toString(), waitMs);

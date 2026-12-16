@@ -1,5 +1,8 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.shellkit.ShowContext;
+import dev.daysidestation.dayside.shellkit.SeriesLine;
+
 /**
  * Now playing's context block for an episode, the same on this phone and on a screen it controls
  * (the frame of 2026-12-11): the course (muted) over the title, then "Episode 10 of 31 · Talking With

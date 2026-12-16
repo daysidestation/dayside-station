@@ -5,7 +5,7 @@ import android.app.AlertDialog;
 import android.app.KeyguardManager;
 import android.content.Context;
 import android.content.Intent;
-import android.net.Uri;
+import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -28,6 +28,15 @@ import dev.daysidestation.dayside.shellkit.DaysideTheme.Radius;
 import dev.daysidestation.dayside.shellkit.DaysideTheme.Type;
 import dev.daysidestation.dayside.shellkit.ListItem;
 import dev.daysidestation.dayside.shellkit.MaxWidthFrame;
+import dev.daysidestation.dayside.shellkit.MediaScreens;
+import dev.daysidestation.dayside.shellkit.NowPlayingStart;
+import dev.daysidestation.dayside.shellkit.OptionChip;
+import dev.daysidestation.dayside.shellkit.PlayButton;
+import dev.daysidestation.dayside.shellkit.PlayQuality;
+import dev.daysidestation.dayside.shellkit.PlaySettings;
+import dev.daysidestation.dayside.shellkit.PlayWords;
+import dev.daysidestation.dayside.shellkit.SplitPlayButton;
+import dev.daysidestation.dayside.shellkit.TargetPicker;
 import dev.daysidestation.dayside.shellkit.PayloadReady;
 import dev.daysidestation.dayside.shellkit.ShellStart;
 import dev.daysidestation.dayside.shellkit.Space;
@@ -44,9 +53,11 @@ import java.util.concurrent.Executors;
  * (home decided this phone administers and the tag is not a sticker; TapActivity opened this).
  *
  *   Not mapped: "Map to content" opens a search sheet; a tapped result is the mapping.
- *   Mapped:     the content it plays, with Play (the library's page for it, where the play
- *               button and where it plays are), Change (the same search sheet) and Remove
- *               (asks first).
+ *   Mapped:     the content it plays, with the library's own split Play button (SplitPlayButton:
+ *               "Play", a ⋮ for playback options, and the chip that says where it plays and
+ *               opens the device picker), Change (the same search sheet) and Remove (asks first).
+ *               A tap on Play has the media service play the content on that target (Now
+ *               playing, NowPlayingStart); this screen does not play anything itself.
  *
  * Every change goes to the payload through the port `nfc` (op admin), which posts it home,
  * asks for a fingerprint where home needs one, and answers the tag's new state. Search is the
@@ -121,6 +132,8 @@ public final class AdminActivity extends Activity {
 
     @Override protected void onDestroy() {
         worker.shutdownNow();
+        screenIo.shutdownNow();
+        playWork.shutdownNow();
         searcher.shutdownNow();
         art.shutdownNow();
         main.removeCallbacksAndMessages(null);
@@ -162,8 +175,8 @@ public final class AdminActivity extends Activity {
         if (android.os.Build.VERSION.SDK_INT >= 28) headline.setAccessibilityHeading(true);
         page.addView(headline, new LinearLayout.LayoutParams(-1, -2));
         String line = model.mapped
-                ? "Tag " + model.tail() + (model.note.isEmpty() ? "" : " · " + model.note)
-                : "Tag " + model.tail() + (model.title.isEmpty() ? " · tapping it at home does nothing yet" : " · noted as “" + model.title + "”");
+                ? "Tag " + model.tail().replace("\u2026", "") + (model.note.isEmpty() ? "" : " · " + model.note)
+                : "Tag " + model.tail().replace("\u2026", "") + (model.title.isEmpty() ? " · tapping it at home does nothing yet" : " · noted as “" + model.title + "”");
         TextView support = t.text(this, line, Type.LABEL, t.inkMuted, false);
         support.setGravity(Gravity.CENTER_HORIZONTAL);
         support.setContentDescription("Tag ending " + model.tail().replace("…", "") + (model.mapped ? "" : ". Tapping it at home does nothing yet"));
@@ -180,18 +193,20 @@ public final class AdminActivity extends Activity {
         page.addView(status, sLp);
 
         if (model.mapped) {
-            TextView play = Buttons.filled(this, "Play");
-            play.setContentDescription("Play " + model.title + ". Opens its page, where you choose where it plays");
-            play.setOnClickListener(v -> play());
-            page.addView(play, full(0));
+            splitPlay = new SplitPlayButton(splitHost, PlayWords.of("Play"),
+                    dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_play, dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_shuffle,
+                    true, true, (to, shuffle) -> play(to, shuffle));
+            playSettings = null;
+            playBox = splitPlay.build();
+            page.addView(playBox, new LinearLayout.LayoutParams(-1, -2));
             // Change and Remove are for the odd tag, not the usual one: two quiet buttons with an icon each.
             LinearLayout more = new LinearLayout(this);
             more.setOrientation(LinearLayout.HORIZONTAL);
-            TextView change = quietAction("Change", dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_search, t.inkMuted);
-            change.setContentDescription("Change content");
+            View change = quietAction("Change content", dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_search, t.inkMuted);
+            
             change.setOnClickListener(v -> openSearch());
-            TextView remove = quietAction("Remove", dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_delete, t.danger);
-            remove.setContentDescription("Remove mapping");
+            View remove = quietAction("Remove mapping", dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_delete, t.danger);
+            
             remove.setOnClickListener(v -> confirmRemove());
             more.addView(change, new LinearLayout.LayoutParams(0, -2, 1f));
             more.addView(remove, new LinearLayout.LayoutParams(0, -2, 1f));
@@ -204,18 +219,27 @@ public final class AdminActivity extends Activity {
         busyChanged();
     }
 
-    /** A quiet text button with a small icon before its label (no fill, no outline). */
-    private TextView quietAction(String label, int icon, int color) {
-        TextView b = Buttons.text(this, label);
-        b.setTextColor(color);
-        android.graphics.drawable.Drawable d = getDrawable(icon).mutate();
-        d.setTint(color);
-        int s = dp(20);
-        d.setBounds(0, 0, s, s);
-        b.setCompoundDrawablesRelative(d, null, null, null);
-        b.setCompoundDrawablePadding(dp(Space.S));
-        b.setGravity(Gravity.CENTER);
-        return b;
+    /** A quiet action: a small icon right beside its label, the pair centred (no fill, no outline). */
+    private View quietAction(String label, int icon, int color) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER);
+        row.setMinimumHeight(dp(Buttons.TEXT_DP));
+        row.setClickable(true);
+        row.setFocusable(true);
+        row.setBackground(t.pressable(null));
+        android.widget.ImageView glyph = new android.widget.ImageView(this);
+        glyph.setImageResource(icon);
+        glyph.setImageTintList(android.content.res.ColorStateList.valueOf(color));
+        glyph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams glyphLp = new LinearLayout.LayoutParams(dp(18), dp(18));
+        glyphLp.setMarginEnd(dp(Space.XS));
+        row.addView(glyph, glyphLp);
+        TextView text = t.text(this, label, Type.LABEL, color, true);
+        text.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        row.addView(text, new LinearLayout.LayoutParams(-2, -2));
+        row.setContentDescription(label);
+        return row;
     }
 
     // --- covers ---
@@ -277,18 +301,118 @@ public final class AdminActivity extends Activity {
     private void busyChanged() {
         for (int i = 0; i < page.getChildCount(); i++) {
             View v = page.getChildAt(i);
-            if (v instanceof TextView && v.isClickable()) Buttons.enable(v, !busy);
+            if (v == playBox) playBox.setAlpha(busy ? Buttons.DISABLED_ALPHA : 1f);
+            else if (v instanceof TextView && v.isClickable()) Buttons.enable(v, !busy);
+            else if (v instanceof LinearLayout && v != page) {
+                for (int j = 0; j < ((LinearLayout) v).getChildCount(); j++) {
+                    View quiet = ((LinearLayout) v).getChildAt(j);
+                    quiet.setEnabled(!busy);
+                    quiet.setAlpha(busy ? Buttons.DISABLED_ALPHA : 1f);
+                }
+            }
         }
     }
 
     // --- Play ---
 
-    private void play() {
-        try {
-            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(AdminModel.openLink(model.contentId, model.title))).setPackage(getPackageName()));
-        } catch (RuntimeException notHandled) {
-            say("This phone cannot open the library.");
+    /** The library's prefs file: the last picked target (the chip) and a collection's shuffle are shared with its pages. */
+    private static final String LIBRARY_PREFS = "dayside.browse";
+    private static final String PREF_SHUFFLE = "play.shuffle.";
+
+    private SplitPlayButton splitPlay;
+    private View playBox;
+    private PlaySettings playSettings;
+    private PlayButton.Candidate pickedHere;
+    private boolean fitLogged;
+    private final ExecutorService screenIo = Executors.newSingleThreadExecutor();
+    private final ExecutorService playWork = Executors.newSingleThreadExecutor();
+    private final MediaScreens media = new MediaScreens();
+
+    /** What the shared split button needs of this screen (SplitPlayButton.Host). */
+    private final SplitPlayButton.Host splitHost = new SplitPlayButton.Host() {
+        @Override public Activity activity() { return AdminActivity.this; }
+        @Override public DaysideTheme theme() { return t; }
+        @Override public Handler main() { return main; }
+        @Override public ExecutorService screenIo() { return screenIo; }
+        @Override public SharedPreferences prefs() { return getSharedPreferences(LIBRARY_PREFS, MODE_PRIVATE); }
+        @Override public TargetPicker.Sessions sessions() { return media; }
+        @Override public String scopedTarget() { return ""; }
+        @Override public String scopedTargetName() { return ""; }
+        @Override public PlaySettings settings() { return playSettings(); }
+        @Override public PlayWords shuffleWords() { return PlayWords.shuffle(model.title); }
+        @Override public PlayButton.Candidate picked() { return pickedHere; }
+        @Override public void picked(PlayButton.Candidate pick) { pickedHere = pick; }
+        @Override public void how(SplitPlayButton button) { playOptions(button); }
+        @Override public void action(String verb) { adminAction(verb); }
+        @Override public String telemetry() { return "nfc_admin"; }
+        @Override public String logTag() { return "DaysideNfcAdmin"; }
+        @Override public void placed(View pill) { }
+        @Override public SplitPlayButton current() { return splitPlay; }
+        @Override public boolean claimFitLog() {
+            if (fitLogged) return false;
+            fitLogged = true;
+            return true;
         }
+    };
+
+    /**
+     * HOW for this tag's content: only Shuffle is the tag screen's to offer (speed and quality are set on the
+     * library's page and in Now playing). It is kept for the collection in the library's prefs, as the library does.
+     */
+    private PlaySettings playSettings() {
+        if (playSettings != null) return playSettings;
+        final SharedPreferences mine = getSharedPreferences(LIBRARY_PREFS, MODE_PRIVATE);
+        final String key = PREF_SHUFFLE + model.contentId;
+        PlaySettings ps = new PlaySettings(1f, PlayQuality.AUTO, new PlaySettings.Client() {
+            @Override public void speed(String scope, float rate) { }
+
+            @Override public void quality(String scope, String quality) { }
+
+            @Override public void shuffle(boolean on) { mine.edit().putBoolean(key, on).apply(); }
+        }, playWork);
+        ps.remembered(mine.getBoolean(key, false));
+        playSettings = ps;
+        return ps;
+    }
+
+    private void playOptions(SplitPlayButton button) {
+        adminAction("play_how");
+        PlaySettings ps = playSettings();
+        BottomSheet how = new BottomSheet(this);
+        LinearLayout col = how.body();
+        TextView heading = t.text(this, "Playback options", Type.TITLE, t.ink, true);
+        heading.setAccessibilityHeading(true);
+        heading.setPadding(dp(Space.L), dp(Space.S), dp(Space.L), dp(Space.S));
+        col.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout chips = new LinearLayout(this);
+        chips.setGravity(Gravity.CENTER_VERTICAL);
+        chips.setPadding(dp(Space.L), dp(Space.S), dp(Space.L), dp(Space.L));
+        OptionChip shuffle = new OptionChip(this, t, "Shuffle", ps.shuffle(), on -> { ps.shuffle(on); button.bind(); });
+        dev.daysidestation.dayside.shellkit.UiTelemetry.tag(shuffle, "nfc_admin.play_how.shuffle");
+        chips.addView(shuffle, new LinearLayout.LayoutParams(-2, -2));
+        col.addView(chips, new LinearLayout.LayoutParams(-1, -2));
+        how.show();
+    }
+
+    /** The split button's action: the media service plays the tag's content on {@code to} (Now playing opens on it). */
+    private void play(PlayButton.Target to, boolean shuffle) {
+        if (busy || !model.mapped) return;
+        adminAction(shuffle ? "shuffle" : "play");
+        if (!NowPlayingStart.installed(this)) { say("This phone cannot play it."); return; }
+        try {
+            // The tag's content is a library container ("c:plex:620681"): it plays whole, a book resumes. Books are long.
+            startActivity(NowPlayingStart.intent(this, AdminModel.playId(model.contentId), model.title, "", model.art,
+                    to.phone() ? TargetPicker.LOCAL : to.id, to.phone() ? "" : to.name, shuffle, true));
+        } catch (RuntimeException notHandled) {
+            say("This phone cannot play it.");
+        }
+    }
+
+    private void adminAction(String verb) {
+        try {
+            dev.daysidestation.dayside.shellkit.UiTelemetry.event("NfcAdmin", "nfc_admin.action",
+                    new JSONObject().put("verb", verb));
+        } catch (org.json.JSONException ignored) { }
     }
 
     // --- Remove ---
@@ -360,7 +484,7 @@ public final class AdminActivity extends Activity {
             return;
         }
         pendingSearch = () -> {
-            hint.setText("Searching…");
+            hint.setText("Searching");
             searcher.execute(() -> {
                 String error = null;
                 List<AdminModel.Row> rows = null;
@@ -416,7 +540,7 @@ public final class AdminActivity extends Activity {
         if (busy) return;
         busy = true;
         busyChanged();
-        say("map".equals(action) ? "Saving…" : "Removing…");
+        say("map".equals(action) ? "Saving" : "Removing");
         final String uid = model.uid;
         worker.execute(() -> {
             JSONObject answer = null;

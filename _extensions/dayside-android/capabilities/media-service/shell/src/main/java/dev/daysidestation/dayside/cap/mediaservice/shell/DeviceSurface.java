@@ -1,5 +1,8 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.shellkit.TargetPicker;
+import dev.daysidestation.dayside.shellkit.ScreenSnapshot;
+
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;

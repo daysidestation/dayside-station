@@ -1,5 +1,7 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.shellkit.ShareRef;
+
 import static org.junit.Assert.*;
 
 import org.junit.Test;

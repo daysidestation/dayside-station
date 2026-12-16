@@ -1,5 +1,10 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.shellkit.SeriesLine;
+
+import dev.daysidestation.dayside.shellkit.PlayButton;
+
+import dev.daysidestation.dayside.shellkit.PlayWords;
 import static org.junit.Assert.*;
 
 import org.json.JSONObject;
@@ -150,7 +155,7 @@ public class ItemPageTest {
         assertEquals("2×", b.speed);
         assertEquals("the speed is PlayButton's to say", "Resume Ep, 5 minutes left", b.spoken);
         assertEquals("1.25×", ItemPage.primary(false, false, 0, 0, 1.25f, "Ep").speed);
-        assertEquals("at 1.25 times", ItemPage.spokenSpeed(1.25f));
+        assertEquals("at 1.25 times", PlayWords.spokenSpeed(1.25f));
         assertEquals("1×: nothing to say", "", ItemPage.primary(false, false, 0, 0, 1f, "Ep").speed);
         assertEquals("not known yet", "", ItemPage.primary(false, false, 0, 0, -1f, "Ep").speed);
     }

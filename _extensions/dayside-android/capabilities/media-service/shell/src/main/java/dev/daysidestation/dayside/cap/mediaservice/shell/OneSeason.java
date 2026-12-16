@@ -1,5 +1,7 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.shellkit.SeriesLine;
+
 import org.json.JSONObject;
 
 import java.util.List;

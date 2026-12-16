@@ -1,5 +1,19 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.shellkit.OptionChip;
+
+import dev.daysidestation.dayside.shellkit.ShowContext;
+import dev.daysidestation.dayside.shellkit.SeriesLine;
+
+import dev.daysidestation.dayside.shellkit.PlayButton;
+import dev.daysidestation.dayside.shellkit.PlayWords;
+import dev.daysidestation.dayside.shellkit.SplitPlayButton;
+import dev.daysidestation.dayside.shellkit.WhereChip;
+import dev.daysidestation.dayside.shellkit.TargetPicker;
+import dev.daysidestation.dayside.shellkit.ScreenMemory;
+import dev.daysidestation.dayside.shellkit.ScreenSnapshot;
+import dev.daysidestation.dayside.shellkit.PlaySettings;
+
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ComponentName;
@@ -347,7 +361,7 @@ public final class BrowseActivity extends Activity {
         if (!armId.isEmpty() && onTarget.isEmpty()) {
             // The chip starts on the device the item was left on (this phone when the card named none).
             String to = nz(in.getStringExtra(EXTRA_ARM_TARGET));
-            List<TargetPicker.Target> known = cachedTargets();
+            List<TargetPicker.Target> known = SplitPlayButton.cachedTargets(this);
             pickedHere = PlayButton.armedPick(to, nz(in.getStringExtra(EXTRA_ARM_TARGET_NAME)),
                     TargetPicker.shortNameOf(known, to), TargetPicker.prepositionOf(known, to));
         }
@@ -3390,7 +3404,7 @@ public final class BrowseActivity extends Activity {
      * continues it there; the chip changes it first.
      */
     private View armedRow() {
-        ItemPage.Words w = PlayButton.armedWords(armHead, armTime);
+        PlayWords w = PlayButton.armedWords(armHead, armTime);
         return actionRow(R.drawable.dayside_np_play, w, true, false, (to, shuffle) -> {
             action("continue_armed");
             // Here: the list from the resume point on (PlayButton.armedPlayId), not the part alone.
@@ -3399,200 +3413,53 @@ public final class BrowseActivity extends Activity {
         });
     }
 
-    /** What the split button plays when its action is tapped: on {@code to}, shuffled or not. */
-    interface Starter { void start(PlayButton.Target to, boolean shuffle); }
-
     /**
-     * The split play button (PlayButton): one 52 dp pill that says WHAT, HOW and WHERE before it is pressed.
-     * The left part: ▶ (⤮ when shuffled) and the headline of what plays next ({@code w}; "Shuffle <title>"
-     * when shuffle is on), then in 13 sp at 75 % the time and the indicators of what is not the default
-     * ("5 min left · 2× · Audio"). A tap plays exactly that ({@code run}, after the HOW choices reached home);
-     * a hold, or TalkBack's "Playback options", opens HOW (playHow). With {@code chip}, the target chip on
-     * the right behind a 1 dp divider (20 % ink) on a darker fill of the accent: the device's icon, its
-     * short name, ▾; its tap opens WHERE (the device picker). One line always (PlayButton.fit, measured as
-     * drawn). Under it a 13 sp notice when a screen was passed over, or the first-time hint.
+     * The split play button (SplitPlayButton, shell-kit: the one component the tag admin screen shows too): one 52 dp
+     * pill that says WHAT, HOW and WHERE before it is pressed. This page supplies, through {@link #splitHost}, its
+     * HOW (settings, playHow), its remembered target and what a play does ({@code run}).
      */
-    private View actionRow(int glyphRes, ItemPage.Words w, boolean chip, boolean canShuffle, Starter run) {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(0, dp(ItemPage.GAP_BETWEEN_GROUPS_DP), 0, 0);
-        int fill = DetailLook.videoPlayFill(t.primary, t.background);
-        int ink = DetailLook.playGlyph(fill);
-        LinearLayout pill = new LinearLayout(this);
-        pill.setGravity(Gravity.CENTER_VERTICAL);
-        pill.setBackground(DaysideTheme.round(fill, dp(ItemPage.PRIMARY_DP / 2)));
-        pill.setClipToOutline(true);
-        pill.setTag("item.primary");
-
-        LinearLayout left = new LinearLayout(this);
-        left.setGravity(Gravity.CENTER_VERTICAL);
-        left.setBackground(t.pressable(null));
-        left.setPaddingRelative(dp(PlayButton.PAD_DP), 0, dp(PlayButton.END_PAD_DP), 0);
-        ImageView glyph = new ImageView(this);
-        glyph.setImageTintList(ColorStateList.valueOf(ink));
-        glyph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        left.addView(glyph, new LinearLayout.LayoutParams(dp(PlayButton.GLYPH_DP), dp(PlayButton.GLYPH_DP)));
-        TextView head = sp(t.text(this, w.head, Type.BODY, ink, true), ItemPage.SECONDARY_SP);
-        head.setSingleLine(true);
-        head.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-        LinearLayout.LayoutParams headLp = new LinearLayout.LayoutParams(0, -2, 1);
-        headLp.setMarginStart(dp(PlayButton.GLYPH_GAP_DP));
-        left.addView(head, headLp);
-        TextView detail = sp(t.text(this, "", Type.LABEL, DaysideTheme.withAlpha(ink, 0xBF), false), ItemPage.META_SP);
-        detail.setSingleLine(true);
-        LinearLayout.LayoutParams detailLp = new LinearLayout.LayoutParams(-2, -2);
-        detailLp.setMarginStart(dp(PlayButton.DETAIL_GAP_DP));
-        left.addView(detail, detailLp);
-        pill.addView(left, new LinearLayout.LayoutParams(0, -1, 1));
-        // ⋮: HOW, in the action's own fill, 48 dp, always there (the hold on the action is its shortcut).
-        View moreRule = new View(this);
-        moreRule.setBackgroundColor(DaysideTheme.withAlpha(ink, 0x33));
-        pill.addView(moreRule, new LinearLayout.LayoutParams(dp(PlayButton.DIVIDER_DP), -1));
-        ImageView more = new ImageView(this);
-        more.setImageResource(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_more);
-        more.setImageTintList(ColorStateList.valueOf(ink));
-        more.setScaleType(ImageView.ScaleType.CENTER);
-        more.setBackground(t.pressable(null));
-        UiTelemetry.tag(more, "browse.play_how");
-        pill.addView(more, new LinearLayout.LayoutParams(dp(PlayButton.MORE_DP), -1));
-
-        TextView name = null;
-        ImageView icon = null;
-        LinearLayout right = null;
-        if (chip) {
-            View divider = new View(this);
-            divider.setBackgroundColor(DaysideTheme.withAlpha(ink, 0x33));
-            pill.addView(divider, new LinearLayout.LayoutParams(dp(PlayButton.DIVIDER_DP), -1));
-            // The one device chip (WhereChip): Now playing's view switcher and its WHERE are the same component.
-            WhereChip where = WhereChip.build(this, t, ink, new android.graphics.drawable.ColorDrawable(
-                    dev.daysidestation.dayside.shellkit.ThemeColors.mix(fill, 0xff000000, 0.14)), "browse.play_target");
-            right = where.root;
-            icon = where.icon;
-            name = where.name;
-            pill.addView(right, new LinearLayout.LayoutParams(-2, -1));
-        }
-        box.addView(pill, new LinearLayout.LayoutParams(-1, dp(ItemPage.PRIMARY_DP)));
-        TextView notice = sp(t.text(this, "", Type.LABEL, t.inkMuted, false), ItemPage.META_SP);
-        notice.setVisibility(View.GONE);
-        notice.setPadding(0, dp(ItemPage.GAP_IN_GROUP_DP), 0, 0);
-        box.addView(notice, new LinearLayout.LayoutParams(-1, -2));
-
-        Split split = new Split(w, glyphRes, chip, canShuffle, pill, glyph, head, detail, icon, name, right, left, notice);
-        framePart("button", pill);
-        split.more = more;
-        more.setOnClickListener(v -> touched(split, PlayButton.Part.MORE, false, run));
-        shownSplit = split;
-        pill.addOnLayoutChangeListener((v, l, tp, r, b, ol, ot, or, ob) -> { if (r - l != or - ol) v.post(split::bind); });
-        left.setOnClickListener(v -> touched(split, PlayButton.Part.ACTION, false, run));
-        left.setOnLongClickListener(v -> { touched(split, PlayButton.Part.ACTION, true, run); return true; });
-        // TalkBack: HOW is an action of its own, never long-press only.
-        left.setAccessibilityDelegate(new View.AccessibilityDelegate() {
-            @Override public void onInitializeAccessibilityNodeInfo(View host, android.view.accessibility.AccessibilityNodeInfo info) {
-                super.onInitializeAccessibilityNodeInfo(host, info);
-                info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(R.id.dayside_browse_play_options, "Playback options"));
-            }
-
-            @Override public boolean performAccessibilityAction(View host, int action, android.os.Bundle args) {
-                if (action == R.id.dayside_browse_play_options) { touched(split, PlayButton.Part.ACTION, true, run); return true; }
-                return super.performAccessibilityAction(host, action, args);
-            }
-        });
-        UiTelemetry.tag(left, "browse.primary");
-        if (right != null) right.setOnClickListener(v -> touched(split, PlayButton.Part.CHIP, false, run));
-        split.bind();
-        // What a remembered or controlled screen is doing now: a fresh answer may turn the chip back to this phone.
-        if (chip) recheck(split);
-        return box;
-    }
-
-    /** A touch on the split button, as PlayButton.touch routes it: the action plays, its hold is HOW, the chip WHERE. */
-    private void touched(Split split, PlayButton.Part part, boolean hold, Starter run) {
-        switch (PlayButton.touch(part, hold)) {
-            case HOW: playHow(split); return;
-            case WHERE: pickTarget(split); return;
-            default:
-                PlayButton.Target to = split.chip ? targetNow() : phoneTarget();
-                PlaySettings ps = settings();
-                java.util.function.Consumer<PlayButton.Target> go = target -> ps.play((r, q, sh) -> main.post(() -> {
-                    if (!isDestroyed()) run.start(target, sh && split.canShuffle);
-                }));
-                if (split.chip) checkThenPlay(to, split, go);
-                else go.accept(to);
-        }
+    private View actionRow(int glyphRes, PlayWords w, boolean chip, boolean canShuffle, SplitPlayButton.Starter run) {
+        SplitPlayButton button = new SplitPlayButton(splitHost, w, glyphRes, R.drawable.dayside_np_shuffle, chip, canShuffle, run);
+        shownSplit = button;
+        return button.build();
     }
 
     /** The split button on the page now (one: the season's or the item's), re-bound when its target changes. */
-    private Split shownSplit;
+    private SplitPlayButton shownSplit;
     /** The mini player's target when the split button was last bound to it. */
     private String splitControl = "";
 
     /** A target picked on this page's chip (null: none yet), ahead of the controlled screen and the remembered pick. */
     private PlayButton.Candidate pickedHere;
 
-    private static final String PREF_TARGET = "play.target.id", PREF_TARGET_NAME = "play.target.name",
-            PREF_TARGET_SHORT = "play.target.short", PREF_TARGET_PREP = "play.target.prep";
-
     /** Whether the measured widths were logged once on this page (browse.play-fit). */
     private boolean fitLogged;
 
-    private final class Split {
-        final ItemPage.Words w;
-        final int glyphRes;
-        final boolean chip, canShuffle;
-        final LinearLayout pill, left, right;
-        final TextView head, detail, name, notice;
-        final ImageView glyph, icon;
-        ImageView more;
-        String tapNotice = "";
-
-        Split(ItemPage.Words w, int glyphRes, boolean chip, boolean canShuffle, LinearLayout pill, ImageView glyph, TextView head, TextView detail,
-              ImageView icon, TextView name, LinearLayout right, LinearLayout left, TextView notice) {
-            this.w = w; this.glyphRes = glyphRes; this.chip = chip; this.canShuffle = canShuffle; this.pill = pill; this.glyph = glyph;
-            this.head = head; this.detail = detail; this.icon = icon; this.name = name; this.right = right; this.left = left; this.notice = notice;
+    private final SplitPlayButton.Host splitHost = new SplitPlayButton.Host() {
+        @Override public android.app.Activity activity() { return BrowseActivity.this; }
+        @Override public DaysideTheme theme() { return t; }
+        @Override public Handler main() { return main; }
+        @Override public ExecutorService screenIo() { return screenIo; }
+        @Override public SharedPreferences prefs() { return BrowseActivity.this.prefs(); }
+        @Override public TargetPicker.Sessions sessions() { return media; }
+        @Override public String scopedTarget() { return onTarget; }
+        @Override public String scopedTargetName() { return onTargetName; }
+        @Override public PlaySettings settings() { return BrowseActivity.this.settings(); }
+        @Override public PlayWords shuffleWords() { return PlayWords.shuffle(title); }
+        @Override public PlayButton.Candidate picked() { return pickedHere; }
+        @Override public void picked(PlayButton.Candidate pick) { pickedHere = pick; }
+        @Override public void how(SplitPlayButton button) { playHow(button); }
+        @Override public void action(String verb) { BrowseActivity.this.action(verb); }
+        @Override public String telemetry() { return "browse"; }
+        @Override public String logTag() { return TAG; }
+        @Override public void placed(View pill) { framePart("button", pill); }
+        @Override public SplitPlayButton current() { return shownSplit; }
+        @Override public boolean claimFitLog() {
+            if (fitLogged) return false;
+            fitLogged = true;
+            return true;
         }
-
-        /** WHAT, HOW and WHERE as they stand, what fits, and what TalkBack reads. */
-        void bind() {
-            if (isDestroyed()) return;
-            PlaySettings ps = settings();
-            boolean shuffled = canShuffle && ps.shuffle();
-            ItemPage.Words shown = shuffled ? ItemPage.shuffle(title) : w;
-            glyph.setImageResource(shuffled ? R.drawable.dayside_np_shuffle : glyphRes);
-            String indicators = PlayButton.indicators(ps.rate(), ps.quality());
-            PlayButton.Target to = chip ? targetNow() : null;
-            float d = getResources().getDisplayMetrics().density;
-            String[] names = to == null ? null : PlayButton.chipNames(to);
-            int width = pill.getWidth();
-            PlayButton.Fit fit = width <= 0
-                    ? new PlayButton.Fit(shown.headLong, PlayButton.detail(shown.time, indicators), names == null ? null : names[0])
-                    : PlayButton.fit(shown, indicators, names, width, d, new PlayButton.Measure() {
-                        @Override public float head(String s) { return head.getPaint().measureText(s); }
-                        @Override public float detail(String s) { return detail.getPaint().measureText(s); }
-                        @Override public float chip(String s) { return name == null ? 0 : name.getPaint().measureText(s); }
-                    });
-            if (width > 0 && !fitLogged) {
-                fitLogged = true;
-                Log.i(TAG, "browse.play-fit pill=" + Math.round(width / d) + "dp head=" + Math.round(head.getPaint().measureText(shown.headLong) / d)
-                        + "dp detail=" + Math.round(detail.getPaint().measureText(PlayButton.detail(shown.time, indicators)) / d)
-                        + "dp chip=" + (name == null || names == null ? 0 : Math.round(name.getPaint().measureText(names[0]) / d))
-                        + "dp density=" + d + " -> head=\"" + fit.head + "\" detail=\"" + fit.detail + "\" chip=\"" + fit.chip + "\"");
-            }
-            head.setText(fit.head);
-            detail.setText(fit.detail);
-            detail.setVisibility(fit.detail.isEmpty() ? View.GONE : View.VISIBLE);
-            left.setContentDescription(PlayButton.actionSpoken(shown, to, ps.rate(), ps.quality()));
-            if (more != null) more.setContentDescription(PlayButton.howSpoken(ps.rate(), ps.quality(), canShuffle && ps.shuffle()));
-            if (to != null) {
-                name.setText(fit.chip == null ? "" : fit.chip);
-                name.setVisibility(fit.chip == null || fit.chip.isEmpty() ? View.GONE : View.VISIBLE);
-                icon.setImageResource(dev.daysidestation.dayside.shellkit.DeviceTile.icon(to.phone() ? "phone" : "tv", ""));
-                right.setContentDescription(PlayButton.chipSpoken(to));
-            }
-            String say = !tapNotice.isEmpty() ? tapNotice : to != null ? to.notice : "";
-            notice.setText(say);
-            notice.setVisibility(say.isEmpty() ? View.GONE : View.VISIBLE);
-        }
-    }
+    };
 
     /** This page's HOW: the course's speed and quality (home's answer, askRate) and this collection's shuffle (prefs). */
     private PlaySettings playSettings;
@@ -3620,12 +3487,12 @@ public final class BrowseActivity extends Activity {
         final SharedPreferences mine = prefs();
         PlaySettings ps = new PlaySettings(leafRate > 0 ? leafRate : 1f, leafQuality == null ? ContextQuality.AUTO : leafQuality.quality,
                 new PlaySettings.Client() {
-                    @Override public ContextSpeed.Saved speed(String scope, float rate) {
-                        return ContextSpeed.record(item, rate, new PayloadSettings(media), SettingsCache.get(app), new PrefsSpeedMemory(speeds));
+                    @Override public void speed(String scope, float rate) {
+                        ContextSpeed.record(item, rate, new PayloadSettings(media), SettingsCache.get(app), new PrefsSpeedMemory(speeds));
                     }
 
-                    @Override public ContextSpeed.Saved quality(String scope, String quality) {
-                        return new PayloadSettings(media).quality().choose(item, scope, quality);
+                    @Override public void quality(String scope, String quality) {
+                        new PayloadSettings(media).quality().choose(item, scope, quality);
                     }
 
                     @Override public void shuffle(boolean on) { mine.edit().putBoolean(PREF_SHUFFLE + collection, on).apply(); }
@@ -3649,7 +3516,7 @@ public final class BrowseActivity extends Activity {
      * scale, Quality over its scale and state line, then Shuffle and Audio only as chips on one line. 8 dp between
      * sections, 16 dp side margins: the whole sheet shows without scrolling.
      */
-    private void playHow(Split split) {
+    private void playHow(SplitPlayButton split) {
         action("play_how");
         PlaySettings ps = settings();
         dev.daysidestation.dayside.shellkit.BottomSheet sheet = new dev.daysidestation.dayside.shellkit.BottomSheet(this);
@@ -3674,7 +3541,7 @@ public final class BrowseActivity extends Activity {
         if (quality.box != null) sections.add(howSection(col, labelled("Quality", quality.box, slider), -2));
 
         // Shuffle (a shuffleable collection) or the order's note, and Audio only: chips on one line.
-        HowSheet.Order order = HowSheet.order(split.canShuffle, pageWords());
+        HowSheet.Order order = HowSheet.order(split.canShuffle(), pageWords());
         LinearLayout chips = new LinearLayout(this);
         chips.setGravity(Gravity.CENTER_VERTICAL);
         chips.setPaddingRelative(side, 0, side, 0);
@@ -3733,122 +3600,6 @@ public final class BrowseActivity extends Activity {
     private dev.daysidestation.dayside.shellkit.Lexicon.Words pageWords() {
         if ("season".equals(kind)) return dev.daysidestation.dayside.shellkit.Lexicon.of(dev.daysidestation.dayside.shellkit.Lexicon.season(onlySeason ? seasonOwnTitle : title));
         return dev.daysidestation.dayside.shellkit.Lexicon.of(kind, armTextKind, contentIdOf(parent));
-    }
-
-    private PlayButton.Target phoneTarget() { return PlayButton.resolve(null, null, null, null); }
-
-    /**
-     * Where the button plays now (PlayButton.resolve): a scoped Browse's screen; the chip's pick on this
-     * page; the screen the phone controls (the mini player's remote session, NowPlayingNote); the last
-     * pick on a chip (this page's prefs); else this phone. Off is what the screen last answered (ScreenMemory).
-     */
-    private PlayButton.Target targetNow() {
-        // Each screen's short name (devices.yml short_name) as the phone home's last screens list gave it.
-        List<TargetPicker.Target> known = cachedTargets();
-        PlayButton.Candidate scoped = new PlayButton.Candidate(onTarget, onTargetName, TargetPicker.shortNameOf(known, onTarget),
-                TargetPicker.prepositionOf(known, onTarget), PlayButton.Reach.UNKNOWN);
-        dev.daysidestation.dayside.shellkit.NowPlayingNote.Entry e = dev.daysidestation.dayside.shellkit.NowPlayingNote.current();
-        PlayButton.Candidate controlling = e == null || NowPlayingActivity.LOCAL.equals(e.target) ? null
-                : new PlayButton.Candidate(e.target, e.targetName, TargetPicker.shortNameOf(known, e.target),
-                        TargetPicker.prepositionOf(known, e.target), reachOf(e.target));
-        String id = prefs().getString(PREF_TARGET, "");
-        // The list's short name when it lists the screen (the config may have changed since), else the one kept with the pick.
-        PlayButton.Candidate remembered = id.isEmpty() ? null
-                : new PlayButton.Candidate(id, prefs().getString(PREF_TARGET_NAME, id),
-                        TargetPicker.lists(known, id) ? TargetPicker.shortNameOf(known, id) : prefs().getString(PREF_TARGET_SHORT, ""),
-                        TargetPicker.lists(known, id) ? TargetPicker.prepositionOf(known, id) : prefs().getString(PREF_TARGET_PREP, ""),
-                        PlayButton.PHONE.equals(id) ? PlayButton.Reach.ON : reachOf(id));
-        PlayButton.Candidate picked = pickedHere == null ? null
-                : new PlayButton.Candidate(pickedHere.id, pickedHere.name, pickedHere.shortName, pickedHere.preposition, PlayButton.PHONE.equals(pickedHere.id) ? PlayButton.Reach.ON : reachOf(pickedHere.id));
-        return PlayButton.resolve(scoped, picked, controlling, remembered);
-    }
-
-    /** The phone home's last screens list, as picker targets (with each screen's short name). */
-    private List<TargetPicker.Target> cachedTargets() {
-        return NowPlayingActivity.cachedScreens(getSharedPreferences("dayside.home", MODE_PRIVATE).getString("screens", ""));
-    }
-
-    /** What a screen last answered (ScreenMemory, fresh within 30 min): on, off, or not known. */
-    private PlayButton.Reach reachOf(String device) {
-        ScreenMemory.Record r = ScreenMemory.recall(this, device);
-        return r == null ? PlayButton.Reach.UNKNOWN : reach(r.snapshot().reach);
-    }
-
-    private static PlayButton.Reach reach(ScreenSnapshot.Reach r) {
-        switch (r) {
-            case OFF: case NOT_ON: return PlayButton.Reach.OFF;
-            case PLAYING_OR_PAUSED: case IDLE: return PlayButton.Reach.ON;
-            default: return PlayButton.Reach.UNKNOWN;
-        }
-    }
-
-    /** Asks the target screen what it is doing (off the main thread), remembers the answer, and re-binds the button. */
-    private void recheck(Split split) {
-        PlayButton.Target to = targetNow();
-        if (to.phone() || !onTarget.isEmpty()) return;
-        screenIo.execute(() -> {
-            try { ScreenMemory.remember(this, to.id, new JSONObject(media.screenSession(to.id, 4000))); }
-            catch (Exception unreachable) { return; }
-            main.post(() -> { if (shownSplit == split) split.bind(); });
-        });
-    }
-
-    /**
-     * The action's tap: a screen is asked first whether it is on. Off or not answering, this phone plays
-     * and the notice says so ("Office Screen is off · playing here"); it never plays on the wrong device
-     * without saying. A scoped Browse plays on its screen as before.
-     */
-    private void checkThenPlay(PlayButton.Target to, Split split, java.util.function.Consumer<PlayButton.Target> run) {
-        if (to.phone() || !onTarget.isEmpty()) { split.tapNotice = ""; split.bind(); run.accept(to); return; }
-        screenIo.execute(() -> {
-            ScreenSnapshot.Reach r;
-            try {
-                JSONObject reply = new JSONObject(media.screenSession(to.id, 3000));
-                ScreenMemory.remember(this, to.id, reply);
-                r = ScreenSnapshot.parse(reply).reach;
-            } catch (Exception unreachable) { r = ScreenSnapshot.Reach.UNREACHABLE; }
-            ScreenSnapshot.Reach reach = r;
-            main.post(() -> {
-                if (isDestroyed()) return;
-                PlayButton.Reach known = reach(reach);
-                if (known == PlayButton.Reach.ON) {
-                    split.tapNotice = "";
-                    split.bind();
-                    run.accept(to);
-                    return;
-                }
-                boolean unreachable = known == PlayButton.Reach.UNKNOWN;
-                Log.i(TAG, "browse.play-target " + to.id + " " + reach + ": playing here");
-                split.tapNotice = PlayButton.offAtTap(to.name, unreachable);
-                split.bind();
-                run.accept(phoneTarget());
-            });
-        });
-    }
-
-    /** The chip: the picker with the target ticked; a pick changes the chip and the remembered target, and plays nothing. */
-    private void pickTarget(Split split) {
-        action("play_target");
-        PlayButton.Target now = targetNow();
-        SharedPreferences home = getSharedPreferences("dayside.home", MODE_PRIVATE);
-        String cachedJson = home.getString("screens", "");
-        List<TargetPicker.Target> targets = new ArrayList<>();
-        targets.add(new TargetPicker.Target(TargetPicker.LOCAL, PlayButton.PHONE_NAME, ""));
-        targets.addAll(NowPlayingActivity.cachedScreens(cachedJson));
-        TargetPicker.Shown shown = TargetPicker.show(this, t, targets, now.id, targets.size() == 1 ? "Looking for screens…" : "",
-                media, main, (id, label, snapshot) -> {
-                    ScreenMemory.Record r = ScreenMemory.decode(snapshot);
-                    if (r != null && !TargetPicker.LOCAL.equals(id)) ScreenMemory.remember(this, id, r.reply);
-                    // The short name from the freshest list (refreshScreens saves it before adding its rows).
-                    String shortName = TargetPicker.shortNameOf(cachedTargets(), id);
-                    String preposition = TargetPicker.prepositionOf(cachedTargets(), id);
-                    pickedHere = new PlayButton.Candidate(id, label, shortName, preposition, PlayButton.Reach.UNKNOWN);
-                    prefs().edit().putString(PREF_TARGET, id).putString(PREF_TARGET_NAME, label)
-                            .putString(PREF_TARGET_SHORT, shortName).putString(PREF_TARGET_PREP, preposition).apply();
-                    split.tapNotice = "";
-                    split.bind();
-                });
-        refreshScreens(home, cachedJson, targets, 1, shown);
     }
 
     /** The speed note on the primary: its ink a step toward the fill. */
@@ -4276,7 +4027,7 @@ public final class BrowseActivity extends Activity {
         if ("season".equals(kind)) seasonButton(); else showArmed();
         keyed.show(new ArrayList<>(rows));
         fillHeader();
-        if (shownSplit != null) scroller.announceForAccessibility(shownSplit.head.getText());
+        if (shownSplit != null) scroller.announceForAccessibility(shownSplit.headText());
         scroller.postDelayed(() -> {
             for (int i = 0; i < results.getChildCount(); i++) {
                 View v = results.getChildAt(i);
@@ -6031,7 +5782,7 @@ public final class BrowseActivity extends Activity {
         // A film's or an episode's page: its primary says Open player while a player holds this item.
         if (!isDestroyed() && videoLeafPage() && started && !inPlayerTarget().equals(inPlayerShown)) fillHeader();
         // The split button follows the screen the phone controls: a new remote session moves its chip.
-        if (!isDestroyed() && shownSplit != null && shownSplit.chip) {
+        if (!isDestroyed() && shownSplit != null && shownSplit.hasChip()) {
             dev.daysidestation.dayside.shellkit.NowPlayingNote.Entry c = dev.daysidestation.dayside.shellkit.NowPlayingNote.current();
             String control = c == null ? "" : c.target;
             if (!control.equals(splitControl)) { splitControl = control; shownSplit.bind(); }
@@ -6553,7 +6304,7 @@ public final class BrowseActivity extends Activity {
         String cachedJson = home.getString("screens", "");
         List<TargetPicker.Target> targets = new ArrayList<>();
         if (!shuffle) targets.add(new TargetPicker.Target(TargetPicker.LOCAL, "This phone", ""));
-        targets.addAll(NowPlayingActivity.cachedScreens(cachedJson));
+        targets.addAll(TargetPicker.cachedScreens(cachedJson));
         int mine = shuffle ? 0 : 1;
         TargetPicker.Shown shown = TargetPicker.show(this, t, targets, "", targets.size() == mine ? "Looking for screens…" : "",
                 media, main, (id, label, snapshot) -> {
@@ -6568,28 +6319,10 @@ public final class BrowseActivity extends Activity {
                             .putExtra(Starting.EXTRA_LONG, MediaKind.spoken(kind))
                             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP), mediaId, name, by, cover));
                 });
-        refreshScreens(home, cachedJson, targets, mine, shown);
+        TargetPicker.refreshScreens(this, media, screenIo, main, home, cachedJson, targets, mine, shown);
     }
 
     /** The picker's list, refreshed behind it: new screens are added, the cache kept. */
-    private void refreshScreens(SharedPreferences home, String cachedJson, List<TargetPicker.Target> targets, int mine, TargetPicker.Shown shown) {
-        screenIo.execute(() -> {
-            String fresh = null, problem = "";
-            try {
-                JSONObject reply = new JSONObject(media.screens(6000));
-                JSONArray items = reply.optJSONArray("items");
-                if (items != null) fresh = items.toString();
-            } catch (Exception e) { problem = "Can't reach home: only this phone"; }
-            String list = fresh, note = problem;
-            main.post(() -> {
-                if (isFinishing()) return;
-                if (list != null && !list.equals(cachedJson)) home.edit().putString("screens", list).apply();
-                shown.add(list == null ? new ArrayList<>() : NowPlayingActivity.cachedScreens(list),
-                        list == null && targets.size() > mine ? "" : note);
-            });
-        });
-    }
-
     // ── small parts ─────────────────────────────────────────────────────────
 
     private void action(String verb) { action(verb, ""); }

@@ -1,4 +1,4 @@
-package dev.daysidestation.dayside.cap.mediaservice.shell;
+package dev.daysidestation.dayside.shellkit;
 
 import org.json.JSONObject;
 
@@ -15,15 +15,15 @@ import java.util.regex.Pattern;
  * has one (a course inside a show of courses), by its number when it is not the first or the show
  * has several, and not at all for a show's only first season. Pure.
  */
-final class SeriesLine {
+public final class SeriesLine {
     /** The media item extra that carries the block, as JSON text. */
-    static final String EXTRA = "series";
+    public static final String EXTRA = "series";
     private static final String DOT = " · ";
     /** A season named only by its number ("Season 2"): said as the number rule says, never as a name. */
     private static final Pattern NUMBERED = Pattern.compile("(?i)season\\s*\\d+");
 
     /** The series' name ("" when home gave none): a by line. */
-    final String title;
+    public final String title;
     private final String seasonTitle;
     private final int season, seasons, episode, episodes;
     private final boolean hasSeason;
@@ -42,7 +42,7 @@ final class SeriesLine {
     }
 
     /** The block's line, or null when it names no episode number. */
-    static SeriesLine parse(JSONObject block) {
+    public static SeriesLine parse(JSONObject block) {
         if (block == null) return null;
         JSONObject ep = block.optJSONObject("episode");
         int episode = ep == null ? 0 : ep.optInt("number", 0);
@@ -56,61 +56,61 @@ final class SeriesLine {
     }
 
     /** The line of a block carried as text (a media item's extra); null for none or a broken one. */
-    static SeriesLine parse(String json) {
+    public static SeriesLine parse(String json) {
         if (json == null || json.isEmpty()) return null;
         try { return parse(new JSONObject(json)); } catch (org.json.JSONException broken) { return null; }
     }
 
     /** The block as text, for a media item's extra. */
-    String json() { return block.toString(); }
+    public String json() { return block.toString(); }
 
     /** "Episode 2 of 31 · Talking With Kids", "Episode 12 of 36 · Season 2", "Episode 3". */
-    String line() {
+    public String line() {
         String place = place();
         String s = seasonWords();
         return s.isEmpty() ? place : place + DOT + s;
     }
 
     /** The place alone: "Episode 2 of 31", or a course's (a named season) "Lesson 2 of 31" (Lexicon). */
-    String place() { return dev.daysidestation.dayside.shellkit.Lexicon.of(dev.daysidestation.dayside.shellkit.Lexicon.season(seasonTitle)).ordinal(episode, episodes); }
+    public String place() { return Lexicon.of(Lexicon.season(seasonTitle)).ordinal(episode, episodes); }
 
     /** The episode's number in its season (the queue row's number badge); 0 when not known. */
-    int episode() { return episode; }
+    public int episode() { return episode; }
 
     /** The episode count in its season; 0 when not known. */
-    int episodes() { return episodes; }
+    public int episodes() { return episodes; }
 
     /** How many seasons the show has (Specials left out); 0 when not known. */
-    int seasons() { return seasons; }
+    public int seasons() { return seasons; }
 
     /**
      * The season as Now playing's context line says it, every time there is one: its own name ("Talking With
      * Kids"), "Specials", or "Season 1" (even a show's only season); "" when the block names none.
      */
-    String seasonAlways() {
+    public String seasonAlways() {
         if (!hasSeason) return "";
         if (!seasonTitle.isEmpty() && !NUMBERED.matcher(seasonTitle).matches() && !seasonTitle.equalsIgnoreCase(title)) return seasonTitle;
         return season == 0 ? "Specials" : "Season " + season;
     }
 
     /** The season's number when the season is named only by it ("Season 1", or no name); -1 for a named season or none. */
-    int numberedSeason() {
+    public int numberedSeason() {
         if (!hasSeason || season < 1) return -1;
         boolean named = !seasonTitle.isEmpty() && !NUMBERED.matcher(seasonTitle).matches() && !seasonTitle.equalsIgnoreCase(title);
         return named ? -1 : season;
     }
 
     /** A season title that is only its number ("Season 3"): 3; -1 for anything else. */
-    static int numberOf(String seasonTitle) {
+    public static int numberOf(String seasonTitle) {
         if (seasonTitle == null || !NUMBERED.matcher(seasonTitle.trim()).matches()) return -1;
         try { return Integer.parseInt(seasonTitle.replaceAll("\\D", "")); } catch (NumberFormatException none) { return -1; }
     }
 
     /** The season as the line says it ("Talking With Kids", "Season 2"), or "" when the line names none. */
-    String season() { return seasonWords(); }
+    public String season() { return seasonWords(); }
 
     /** The line, then the series' name ({@code by}) unless the line already ends with it. */
-    String withBy(String by) {
+    public String withBy(String by) {
         String line = line();
         String b = by == null ? "" : by.trim();
         if (b.isEmpty() || line.toLowerCase(Locale.ROOT).endsWith(b.toLowerCase(Locale.ROOT))) return line;

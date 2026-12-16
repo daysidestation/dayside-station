@@ -1,5 +1,11 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.shellkit.ShowContext;
+import dev.daysidestation.dayside.shellkit.ShareRef;
+import dev.daysidestation.dayside.shellkit.SeriesLine;
+
+import dev.daysidestation.dayside.shellkit.ScreenSnapshot;
+
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;

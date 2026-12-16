@@ -14,9 +14,7 @@ final class QualityRows {
 
     /** "720p", "Audio only", "Auto". */
     static String label(String id) {
-        if (ContextQuality.AUDIO.equals(id)) return "Audio only";
-        if (ContextQuality.AUTO.equals(id) || id == null || id.isEmpty()) return "Auto";
-        return id + "p";
+        return dev.daysidestation.dayside.shellkit.PlayQuality.label(id);
     }
 
     /** Why the item plays at its quality: from the answer's source, a ceiling first. "" when it is the default. */

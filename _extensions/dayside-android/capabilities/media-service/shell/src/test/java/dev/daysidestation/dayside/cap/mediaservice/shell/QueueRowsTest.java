@@ -1,5 +1,7 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.shellkit.SeriesLine;
+
 import dev.daysidestation.dayside.cap.mediaservice.shell.QueueModel.Region;
 import dev.daysidestation.dayside.cap.mediaservice.shell.QueueRows.Kind;
 import dev.daysidestation.dayside.cap.mediaservice.shell.QueueRows.Row;

@@ -1,4 +1,4 @@
-package dev.daysidestation.dayside.cap.mediaservice.shell;
+package dev.daysidestation.dayside.shellkit;
 
 import static org.junit.Assert.*;
 
@@ -12,9 +12,9 @@ public class PlaySettingsTest {
     private static final class Fake implements PlaySettings.Client {
         final List<String> posted = new ArrayList<>();
 
-        @Override public ContextSpeed.Saved speed(String scope, float rate) { posted.add("speed " + scope + " " + rate); return ContextSpeed.Saved.SAVED; }
+        @Override public void speed(String scope, float rate) { posted.add("speed " + scope + " " + rate); }
 
-        @Override public ContextSpeed.Saved quality(String scope, String quality) { posted.add("quality " + scope + " " + quality); return ContextSpeed.Saved.SAVED; }
+        @Override public void quality(String scope, String quality) { posted.add("quality " + scope + " " + quality); }
 
         @Override public void shuffle(boolean on) { posted.add("shuffle " + on); }
     }

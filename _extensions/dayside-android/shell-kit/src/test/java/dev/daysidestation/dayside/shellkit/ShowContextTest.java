@@ -1,4 +1,5 @@
-package dev.daysidestation.dayside.cap.mediaservice.shell;
+package dev.daysidestation.dayside.shellkit;
+
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;

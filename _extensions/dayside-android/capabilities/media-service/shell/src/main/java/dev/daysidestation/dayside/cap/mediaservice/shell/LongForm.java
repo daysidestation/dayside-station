@@ -13,20 +13,16 @@ final class LongForm {
 
     /** The speeds offered. Fine steps around 1x, where most listening happens. */
     static final float[] SPEEDS = { 0.8f, 0.9f, 1f, 1.1f, 1.2f, 1.3f, 1.5f, 1.7f, 2f, 2.5f, 3f };
-    static final float MIN_SPEED = 0.5f, MAX_SPEED = 3f;
+    static final float MIN_SPEED = dev.daysidestation.dayside.shellkit.PlayWords.MIN_SPEED, MAX_SPEED = dev.daysidestation.dayside.shellkit.PlayWords.MAX_SPEED;
 
     /** A speed held to the range and to 0.05 steps. */
     static float clampSpeed(float s) {
-        if (Float.isNaN(s) || s <= 0) return 1f;
-        float c = Math.max(MIN_SPEED, Math.min(MAX_SPEED, s));
-        return Math.round(c * 20f) / 20f;
+        return dev.daysidestation.dayside.shellkit.PlayWords.clampSpeed(s);
     }
 
     /** "1×", "1.2×", "1.25×". */
     static String speedLabel(float s) {
-        String n = String.format(Locale.US, "%.2f", clampSpeed(s));
-        while (n.contains(".") && (n.endsWith("0") || n.endsWith("."))) n = n.substring(0, n.length() - 1);
-        return n + "×";
+        return dev.daysidestation.dayside.shellkit.PlayWords.speedLabel(s);
     }
 
     /**

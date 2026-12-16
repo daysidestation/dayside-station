@@ -1,5 +1,7 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.shellkit.TextIds;
+
 import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;

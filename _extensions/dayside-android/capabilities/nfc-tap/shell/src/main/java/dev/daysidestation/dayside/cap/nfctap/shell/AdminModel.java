@@ -123,14 +123,9 @@ final class AdminModel {
         return id;
     }
 
-    /** The link that opens the mapped content's page in the library, where its play button and where-it-plays chip are. */
-    static String openLink(String contentId, String title) {
-        try {
-            return "dayside://media/open?kind=book&id=" + java.net.URLEncoder.encode(contentId, "UTF-8")
-                    + "&title=" + java.net.URLEncoder.encode(title == null ? "" : title, "UTF-8");
-        } catch (java.io.UnsupportedEncodingException impossible) {
-            throw new IllegalStateException(impossible);
-        }
+    /** The id the media service plays for a mapped content id: its library container ("plex:620681" -> "c:plex:620681"). */
+    static String playId(String contentId) {
+        return contentId == null || contentId.isEmpty() ? "" : "c:" + contentId;
     }
 
     /** What to say when a change did not happen; null when it did, or when the screen already shows the result. */

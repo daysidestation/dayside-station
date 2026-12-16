@@ -287,6 +287,21 @@ public class StartingTest {
         assertEquals("starting.play", Starting.EXTRA_PLAY);
     }
 
+    /** The NFC tag admin screen (shell-kit's NowPlayingStart) starts a play with these names: they are Now playing's own. */
+    @Test public void theNowPlayingStartKeysAreNowPlayingsOwn() {
+        assertEquals(NowPlayingActivity.class.getName(), dev.daysidestation.dayside.shellkit.NowPlayingStart.NOW_PLAYING);
+        assertEquals(NowPlayingActivity.EXTRA_TARGET, dev.daysidestation.dayside.shellkit.NowPlayingStart.EXTRA_TARGET);
+        assertEquals(Starting.EXTRA_TARGET_NAME, dev.daysidestation.dayside.shellkit.NowPlayingStart.EXTRA_TARGET_NAME);
+        assertEquals(Starting.EXTRA_ID, dev.daysidestation.dayside.shellkit.NowPlayingStart.EXTRA_ID);
+        assertEquals(Starting.EXTRA_TITLE, dev.daysidestation.dayside.shellkit.NowPlayingStart.EXTRA_TITLE);
+        assertEquals(Starting.EXTRA_SUBTITLE, dev.daysidestation.dayside.shellkit.NowPlayingStart.EXTRA_SUBTITLE);
+        assertEquals(Starting.EXTRA_ART, dev.daysidestation.dayside.shellkit.NowPlayingStart.EXTRA_ART);
+        assertEquals(Starting.EXTRA_PLAY, dev.daysidestation.dayside.shellkit.NowPlayingStart.EXTRA_PLAY);
+        assertEquals(Starting.EXTRA_SHUFFLE, dev.daysidestation.dayside.shellkit.NowPlayingStart.EXTRA_SHUFFLE);
+        assertEquals(Starting.EXTRA_LONG, dev.daysidestation.dayside.shellkit.NowPlayingStart.EXTRA_LONG);
+        assertEquals(NowPlayingActivity.LOCAL, dev.daysidestation.dayside.shellkit.TargetPicker.LOCAL);
+    }
+
     @Test public void aVideoTapIsVideoAndNeverShuffledAndAZeroPlaceIsKept() {
         assertTrue(Starting.playsAsVideo(true, false));
         assertFalse("a video is never shuffled", Starting.playsAsVideo(true, true));

@@ -1,5 +1,6 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.shellkit.PlayWords;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -52,12 +53,12 @@ final class HowSheet {
     static String speedValue(float rate) { return LongForm.speedLabel(rate); }
 
     static String speedSpoken(float rate) {
-        String at = ItemPage.spokenSpeed(rate);
+        String at = PlayWords.spokenSpeed(rate);
         return at.isEmpty() ? "Speed, normal" : "Speed, " + at.substring("at ".length());
     }
 
     /** Not 1×: the value carries the play button's non-default marker (ItemPage.speedNote is non-empty). */
-    static boolean speedMarked(float rate) { return !ItemPage.speedNote(rate).isEmpty(); }
+    static boolean speedMarked(float rate) { return !PlayWords.speedNote(rate).isEmpty(); }
 
     // ---- quality
 

@@ -1,5 +1,7 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.shellkit.TargetPicker;
+
 import static org.junit.Assert.*;
 
 import java.nio.charset.StandardCharsets;
@@ -71,7 +73,7 @@ public class DeviceTileGuardTest {
 
     /** The lists that show devices build DeviceTile. */
     @Test public void theListsUseTheTile() throws Exception {
-        String picker = new String(Files.readAllBytes(Paths.get("src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/TargetPicker.java")), StandardCharsets.UTF_8);
+        String picker = new String(Files.readAllBytes(Paths.get("../../../shell-kit/src/main/java/dev/daysidestation/dayside/shellkit/TargetPicker.java")), StandardCharsets.UTF_8);
         assertTrue(picker.contains("new DeviceTile(a, base, DeviceTile.Size.ROW"));
         assertTrue("sheet.frame logs the tiles' heights", picker.contains(".put(\"tileFrames\", frames(list))"));
         String home = new String(Files.readAllBytes(Paths.get("../../widgets/shell/src/main/java/dev/daysidestation/dayside/cap/widgets/shell/PhoneHomeActivity.java")), StandardCharsets.UTF_8);

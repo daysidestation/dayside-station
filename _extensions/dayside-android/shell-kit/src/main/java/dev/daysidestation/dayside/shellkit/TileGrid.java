@@ -1,4 +1,4 @@
-package dev.daysidestation.dayside.cap.mediaservice.shell;
+package dev.daysidestation.dayside.shellkit;
 
 import android.content.Context;
 import android.view.View;
@@ -9,19 +9,19 @@ import android.view.ViewGroup;
  * width (an odd count leaves the last cell empty, never a stretched tile); a row is as tall as its taller tile.
  * This phone stays one full-width row outside the grid. The placement is {@link #cell}, pure.
  */
-final class TileGrid extends ViewGroup {
-    static final int COLUMNS = 2;
+public final class TileGrid extends ViewGroup {
+    public static final int COLUMNS = 2;
 
     /** Where tile {@code index} goes: {column, row}. */
-    static int[] cell(int index) { return new int[] { index % COLUMNS, index / COLUMNS }; }
+    public static int[] cell(int index) { return new int[] { index % COLUMNS, index / COLUMNS }; }
 
     /** Columns for a section: This phone is one full-width row; Screens and Speakers are the grid. */
-    static int columns(PickerGroups.Section s) { return s == PickerGroups.Section.PHONE ? 1 : COLUMNS; }
+    public static int columns(PickerGroups.Section s) { return s == PickerGroups.Section.PHONE ? 1 : COLUMNS; }
 
     /** The last measured tile size {w, h} (px) and count, for the sheet.frame log. */
-    final int[] measured = new int[3];
+    public final int[] measured = new int[3];
 
-    TileGrid(Context c) { super(c); }
+    public TileGrid(Context c) { super(c); }
 
     private int[] rowHeights = new int[0];
 

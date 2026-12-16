@@ -1,4 +1,5 @@
-package dev.daysidestation.dayside.cap.mediaservice.shell;
+package dev.daysidestation.dayside.shellkit;
+
 
 import static org.junit.Assert.*;
 
@@ -30,7 +31,7 @@ public class TileGridTest {
     /** The picker files Screens and Speakers into the grid, and This phone into its own full-width list. */
     @Test public void thePickerUsesTheGrid() throws Exception {
         String src = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(
-                "src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/TargetPicker.java")), java.nio.charset.StandardCharsets.UTF_8);
+                "src/main/java/dev/daysidestation/dayside/shellkit/TargetPicker.java")), java.nio.charset.StandardCharsets.UTF_8);
         assertTrue(src.contains("new TileGrid(a)"));
         assertTrue(src.contains("\"sheet.frame\""));
     }

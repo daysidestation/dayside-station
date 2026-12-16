@@ -1,7 +1,8 @@
-package dev.daysidestation.dayside.cap.mediaservice.shell;
+package dev.daysidestation.dayside.shellkit;
 
 import android.app.Activity;
 import android.content.res.ColorStateList;
+import android.content.SharedPreferences;
 import android.os.Handler;
 import android.text.TextUtils;
 import android.view.Gravity;
@@ -11,11 +12,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import dev.daysidestation.dayside.shellkit.DaysideTheme;
-import dev.daysidestation.dayside.shellkit.DeviceTile;
-import dev.daysidestation.dayside.shellkit.DeviceTileModel;
 import dev.daysidestation.dayside.shellkit.DaysideTheme.Type;
-import dev.daysidestation.dayside.shellkit.UiTelemetry;
 
 import org.json.JSONObject;
 
@@ -31,8 +28,54 @@ import java.util.concurrent.ExecutorService;
  * one in use, which stays in Available. Every row is a DeviceTile at its 56 dp minimum, so an idle
  * answer moves nothing.
  */
-final class TargetPicker {
-    static final String LOCAL = "local";
+public final class TargetPicker {
+    /** What the picker asks of home: what one screen is doing now ({ok, status, snapshot?}, as JSON text). Blocking. */
+    public interface Sessions {
+        String screenSession(String device, long waitMs) throws Exception;
+
+        /** The screens this phone can be a remote for: {ok, items:[{id, name, ...}]}. Blocking. */
+        String screens(long waitMs) throws Exception;
+    }
+
+    /**
+     * Asks home for the screens list (off the main thread, on {@code io}), saves it as the phone home's cached list,
+     * and adds its rows to the open picker. {@code mine}: how many of {@code targets} are the phone's own rows.
+     */
+    public static void refreshScreens(Activity a, Sessions media, ExecutorService io, Handler main, SharedPreferences home,
+                                      String cachedJson, List<Target> targets, int mine, Shown shown) {
+        io.execute(() -> {
+            String fresh = null, problem = "";
+            try {
+                JSONObject reply = new JSONObject(media.screens(6000));
+                org.json.JSONArray items = reply.optJSONArray("items");
+                if (items != null) fresh = items.toString();
+            } catch (Exception e) { problem = "Can't reach home: only this phone"; }
+            String list = fresh, note = problem;
+            main.post(() -> {
+                if (a.isFinishing()) return;
+                if (list != null && !list.equals(cachedJson)) home.edit().putString("screens", list).apply();
+                shown.add(list == null ? new java.util.ArrayList<>() : cachedScreens(list),
+                        list == null && targets.size() > mine ? "" : note);
+            });
+        });
+    }
+
+    /** The phone home's cached screens list ({id, name, type, shortName?, preposition?} rows) as picker targets. */
+    public static List<Target> cachedScreens(String json) {
+        List<Target> out = new java.util.ArrayList<>();
+        try {
+            org.json.JSONArray items = json == null || json.isEmpty() ? new org.json.JSONArray() : new org.json.JSONArray(json);
+            for (int i = 0; i < items.length(); i++) {
+                JSONObject o = items.optJSONObject(i);
+                if (o == null || o.optString("id").isEmpty()) continue;
+                out.add(new Target(o.optString("id"), o.optString("name", o.optString("id")), o.optString("type"),
+                        o.optString("shortName", ""), o.optString("preposition", "")));
+            }
+        } catch (Exception unreadable) { /* none */ }
+        return out;
+    }
+
+    public static final String LOCAL = "local";
 
     private TargetPicker() { }
 
@@ -41,11 +84,11 @@ final class TargetPicker {
      * name (devices.yml {@code short_name}, what a play chip says; "" for none), and preposition
      * (devices.yml {@code preposition}: "in" or "on", how its place is said; "" for none, said "on").
      */
-    static final class Target {
-        final String id, name, type, shortName, preposition;
-        Target(String id, String name, String type) { this(id, name, type, ""); }
-        Target(String id, String name, String type, String shortName) { this(id, name, type, shortName, ""); }
-        Target(String id, String name, String type, String shortName, String preposition) {
+    public static final class Target {
+        public final String id, name, type, shortName, preposition;
+        public Target(String id, String name, String type) { this(id, name, type, ""); }
+        public Target(String id, String name, String type, String shortName) { this(id, name, type, shortName, ""); }
+        public Target(String id, String name, String type, String shortName, String preposition) {
             this.id = id; this.name = name; this.type = type == null ? "" : type;
             this.shortName = shortName == null ? "" : shortName;
             this.preposition = preposition == null ? "" : preposition;
@@ -53,40 +96,40 @@ final class TargetPicker {
     }
 
     /** Whether {@code targets} has a row for {@code id}. */
-    static boolean lists(List<Target> targets, String id) {
+    public static boolean lists(List<Target> targets, String id) {
         if (targets == null || id == null) return false;
         for (Target t : targets) if (id.equals(t.id)) return true;
         return false;
     }
 
     /** The short name {@code targets} give {@code id} ("" when none does). */
-    static String shortNameOf(List<Target> targets, String id) {
+    public static String shortNameOf(List<Target> targets, String id) {
         if (targets == null || id == null) return "";
         for (Target t : targets) if (id.equals(t.id)) return t.shortName;
         return "";
     }
 
     /** The preposition {@code targets} give {@code id} ("" when none does). */
-    static String prepositionOf(List<Target> targets, String id) {
+    public static String prepositionOf(List<Target> targets, String id) {
         if (targets == null || id == null) return "";
         for (Target t : targets) if (id.equals(t.id)) return t.preposition;
         return "";
     }
 
     /** "in office", "on piano": where {@code targets} say {@code id} is, for a sentence; the name's guess, "on", when not listed. */
-    static String placeOf(List<Target> targets, String id, String name) {
-        return dev.daysidestation.dayside.shellkit.PlaceLabel.inSentence(name, shortNameOf(targets, id), prepositionOf(targets, id));
+    public static String placeOf(List<Target> targets, String id, String name) {
+        return PlaceLabel.inSentence(name, shortNameOf(targets, id), prepositionOf(targets, id));
     }
 
     /**
      * A pick: the id, the name, and the screen's answer as the picker read it
      * (ScreenMemory's encoding; null for this phone or a row picked before any answer).
      */
-    interface Picked { void on(String id, String name, String snapshot); }
+    public interface Picked { void on(String id, String name, String snapshot); }
 
     /** The registry's device type as an icon (DeviceTile's one map of kinds). */
-    static int iconFor(String type, String name) {
-        return dev.daysidestation.dayside.shellkit.DeviceTile.icon(type, name);
+    public static int iconFor(String type, String name) {
+        return DeviceTile.icon(type, name);
     }
 
     /**
@@ -94,7 +137,7 @@ final class TargetPicker {
      * or paused has the item's thumbnail, title and, with a real position and duration, its bar.
      * {@code receivedAt}: when the phone received the answer (the snapshot has no sample time).
      */
-    static DeviceTileModel tileModel(String name, ScreenSnapshot snap, long receivedAt) {
+    public static DeviceTileModel tileModel(String name, ScreenSnapshot snap, long receivedAt) {
         switch (snap.reach) {
             case OFF: case NOT_ON: return DeviceTileModel.status(name, "Off");
             case IDLE: return DeviceTileModel.idle(name);
@@ -109,21 +152,21 @@ final class TargetPicker {
     }
 
     /** Whether a row can be picked: anything but an off screen, and always the one in use. */
-    static boolean pickable(ScreenSnapshot snap, boolean current) {
+    public static boolean pickable(ScreenSnapshot snap, boolean current) {
         boolean off = snap.reach == ScreenSnapshot.Reach.OFF || snap.reach == ScreenSnapshot.Reach.NOT_ON;
         return current || !off;
     }
 
     /** The open picker: more screens can be added while it shows (a list fetched after it opened). */
-    static final class Shown {
+    public static final class Shown {
         private final Runnable2<List<Target>, String> add;
-        Shown(Runnable2<List<Target>, String> add) { this.add = add; }
+        public Shown(Runnable2<List<Target>, String> add) { this.add = add; }
 
         /** Adds rows for targets not shown yet, and sets the note under the list ("" for none). */
-        void add(List<Target> more, String note) { add.run(more, note); }
+        public void add(List<Target> more, String note) { add.run(more, note); }
     }
 
-    interface Runnable2<A, B> { void run(A a, B b); }
+    public interface Runnable2<A, B> { void run(A a, B b); }
 
     /**
      * The sheet's sections: This phone, Screens and Speakers (each playing, then idle; a heading shown once it has
@@ -142,13 +185,13 @@ final class TargetPicker {
     }
 
     /** What a picker is for: its heading, and the word TalkBack reads before a row's name ("Play on", "Move to", "Show"). */
-    static final class Purpose {
-        final String heading, verb;
+    public static final class Purpose {
+        public final String heading, verb;
         /** A view over the devices (Move to…'s Whole queue / Just this toggle), or null. */
-        View extra;
-        Purpose(String heading, String verb) { this.heading = heading; this.verb = verb; }
+        public View extra;
+        public Purpose(String heading, String verb) { this.heading = heading; this.verb = verb; }
 
-        Purpose withExtra(View v) { extra = v; return this; }
+        public Purpose withExtra(View v) { extra = v; return this; }
     }
 
     /**
@@ -159,14 +202,14 @@ final class TargetPicker {
      * place (animated). A tap on a row still being checked waits for that row (PickRow).
      * {@code current} is checked; {@code note} shows under the list.
      */
-    static Shown show(Activity a, DaysideTheme base, List<Target> targets, String current, String note,
-                      PayloadMedia media, Handler main, Picked picked) {
+    public static Shown show(Activity a, DaysideTheme base, List<Target> targets, String current, String note,
+                      Sessions media, Handler main, Picked picked) {
         return show(a, base, "Play on", targets, current, note, media, main, picked);
     }
 
     /** As above, headed {@code heading} (the Devices tab's Move to… for a phone playing to home). */
-    static Shown show(Activity a, DaysideTheme base, String heading, List<Target> targets, String current, String note,
-                      PayloadMedia media, Handler main, Picked picked) {
+    public static Shown show(Activity a, DaysideTheme base, String heading, List<Target> targets, String current, String note,
+                      Sessions media, Handler main, Picked picked) {
         return show(a, base, new Purpose(heading, "Play on"), targets, current, note, null, media, main, picked);
     }
 
@@ -174,12 +217,12 @@ final class TargetPicker {
      * As above for a purpose (Now playing's view switcher, "Show what's playing on", and its WHERE chip, "Move
      * to…"), with what plays on this phone ({@code localNow}, null for nothing), drawn as a device tile like the rest.
      */
-    static Shown show(Activity a, DaysideTheme base, Purpose purpose, List<Target> targets, String current, String note,
-                      DeviceTileModel.NowPlaying localNow, PayloadMedia media, Handler main, Picked picked) {
+    public static Shown show(Activity a, DaysideTheme base, Purpose purpose, List<Target> targets, String current, String note,
+                      DeviceTileModel.NowPlaying localNow, Sessions media, Handler main, Picked picked) {
         String heading = purpose.heading;
         float density = a.getResources().getDisplayMetrics().density;
         java.util.function.IntUnaryOperator dp = v -> Math.round(v * density);
-        dev.daysidestation.dayside.shellkit.BottomSheet sheet = new dev.daysidestation.dayside.shellkit.BottomSheet(a);
+        BottomSheet sheet = new BottomSheet(a);
         LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);
         TextView title = base.text(a, heading, Type.TITLE, base.ink, true);
@@ -230,7 +273,7 @@ final class TargetPicker {
         sec.offRow.setPaddingRelative(dp.applyAsInt(60), 0, dp.applyAsInt(20), 0);
         sec.offRow.setBackground(base.pressable(null));
         sec.offRow.setVisibility(View.GONE);
-        sec.offRow.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_expand, 0);
+        sec.offRow.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.dayside_ic_expand, 0);
         sec.offRow.setCompoundDrawableTintList(ColorStateList.valueOf(base.inkMuted));
         sec.offRow.setOnClickListener(v -> {
             sec.open = !sec.open;
@@ -325,8 +368,8 @@ final class TargetPicker {
 
     private static void addRow(Activity a, DaysideTheme base, java.util.function.IntUnaryOperator dp, Sections sec,
                                Purpose purpose, DeviceTileModel.NowPlaying localNow, Target target, String current, ScreenSnapshot cached,
-                               PayloadMedia media, Handler main, ExecutorService checks,
-                               dev.daysidestation.dayside.shellkit.BottomSheet dialog, Picked picked, boolean[] picking, long openedAt) {
+                               Sessions media, Handler main, ExecutorService checks,
+                               BottomSheet dialog, Picked picked, boolean[] picking, long openedAt) {
         final String id = target.id, label = target.name;
         final boolean on = id.equals(current), local = LOCAL.equals(id);
         final PickRow state = new PickRow(local, on);
@@ -339,7 +382,7 @@ final class TargetPicker {
         if (local) row.setPaddingRelative(dp.applyAsInt(20), row.getPaddingTop(), dp.applyAsInt(20), row.getPaddingBottom());
         if (on) {
             ImageView check = new ImageView(a);
-            check.setImageResource(R.drawable.dayside_np_check);
+            check.setImageResource(R.drawable.dayside_ic_check);
             check.setImageTintList(ColorStateList.valueOf(base.primary));
             row.setEnd(check);
         }

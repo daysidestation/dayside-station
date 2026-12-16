@@ -1,4 +1,4 @@
-package dev.daysidestation.dayside.cap.mediaservice.shell;
+package dev.daysidestation.dayside.shellkit;
 
 import org.json.JSONObject;
 
@@ -14,36 +14,36 @@ import java.util.regex.Pattern;
  * share). An item under a legacy id ({@code share:<job>}, {@code share:pl-<id>:<i>}) names its share
  * in the id itself: {@link #ofLegacy}. Immutable; anything malformed is no share. Pure.
  */
-final class ShareRef {
+public final class ShareRef {
     private static final Pattern JOB = Pattern.compile("s[0-9a-f]{12}");
     private static final Pattern PLAYLIST = Pattern.compile("pl-[0-9a-f]{8}");
     private static final Pattern LEGACY_ITEM = Pattern.compile("(?:p:|c:)?share:(pl-[0-9a-f]{8}):([0-9]{1,4})");
     private static final Pattern LEGACY_JOB = Pattern.compile("(?:p:|c:)?share:(s[0-9a-f]{12})");
 
     /** Metadata extras of a screen's item (ScreenPlayer): the share's job, playlist id and index. */
-    static final String EXTRA_JOB = "dayside.share.job";
-    static final String EXTRA_PLAYLIST = "dayside.share.playlist";
-    static final String EXTRA_INDEX = "dayside.share.index";
+    public static final String EXTRA_JOB = "dayside.share.job";
+    public static final String EXTRA_PLAYLIST = "dayside.share.playlist";
+    public static final String EXTRA_INDEX = "dayside.share.index";
 
     /** The job the share follows ("" for a playlist item whose job is not known yet). */
-    final String jobId;
+    public final String jobId;
     /** The shared playlist ("pl-" and eight hex digits), "" for a single share. */
-    final String playlistId;
+    public final String playlistId;
     /** The item's place in the shared playlist, -1 for a single share. */
-    final int index;
+    public final int index;
     /** While the screen's intro holds the request: the job's state and progress (0..1); "" and -1 otherwise. */
-    final String state;
-    final float progress;
+    public final String state;
+    public final float progress;
     /**
      * The screen shows the item provisionally (its stream) while the HD file downloads: the session's
      * {@code currentItem.share.upgrade = { progress: 0..1 | null }}. Absent: no upgrade is pending, no mark.
      */
-    boolean upgrade;
+    public boolean upgrade;
     /** That upgrade's progress (0..1), -1 when the screen says null. */
-    float upgradeProgress = -1f;
+    public float upgradeProgress = -1f;
 
-    static final String EXTRA_UPGRADE = "dayside.share.upgrade";
-    static final String EXTRA_UPGRADE_PROGRESS = "dayside.share.upgradeProgress";
+    public static final String EXTRA_UPGRADE = "dayside.share.upgrade";
+    public static final String EXTRA_UPGRADE_PROGRESS = "dayside.share.upgradeProgress";
 
     private ShareRef(String jobId, String playlistId, int index, String state, float progress) {
         this.jobId = jobId;
@@ -54,14 +54,14 @@ final class ShareRef {
     }
 
     /** This share with the screen's upgrade state (the extras of a screen's item); {@code progress} below 0 is unknown. */
-    ShareRef withUpgrade(boolean pending, float progress) {
+    public ShareRef withUpgrade(boolean pending, float progress) {
         upgrade = pending;
         upgradeProgress = pending && progress >= 0 && progress <= 1 ? progress : -1f;
         return this;
     }
 
     /** A share from its parts (the extras of a screen's item); null when it names neither a job nor a playlist item. */
-    static ShareRef of(String jobId, String playlistId, int index) {
+    public static ShareRef of(String jobId, String playlistId, int index) {
         String j = jobId != null && JOB.matcher(jobId).matches() ? jobId : "";
         boolean pl = playlistId != null && PLAYLIST.matcher(playlistId).matches() && index >= 0 && index < 10_000;
         if (j.isEmpty() && !pl) return null;
@@ -69,7 +69,7 @@ final class ShareRef {
     }
 
     /** {@code currentItem.share} (or a queue item's {@code share}), read defensively; null for none or a malformed one. */
-    static ShareRef parse(JSONObject share) {
+    public static ShareRef parse(JSONObject share) {
         if (share == null) return null;
         Object job = share.opt("jobId");
         JSONObject pl = share.optJSONObject("playlist");
@@ -90,7 +90,7 @@ final class ShareRef {
     }
 
     /** The share a legacy id names ("share:s…", "share:pl-…:3", or a media id carrying one); null for any other id. */
-    static ShareRef ofLegacy(String id) {
+    public static ShareRef ofLegacy(String id) {
         if (id == null) return null;
         String first = id.indexOf('|') < 0 ? id : id.substring(0, id.indexOf('|'));
         Matcher m = LEGACY_ITEM.matcher(first);
@@ -99,15 +99,15 @@ final class ShareRef {
         return m.matches() ? of(m.group(1), null, -1) : null;
     }
 
-    boolean playlist() { return !playlistId.isEmpty(); }
+    public boolean playlist() { return !playlistId.isEmpty(); }
 
     /**
      * The id the share status op is asked with: the playlist for an item of one (its job may not be known), else the job.
      */
-    String statusId() { return playlist() ? playlistId : jobId; }
+    public String statusId() { return playlist() ? playlistId : jobId; }
 
     /** What one item of one share is: a new key is a different item (a Next, a new share), the same key the same item. */
-    String key() { return playlist() ? playlistId + ":" + index : jobId; }
+    public String key() { return playlist() ? playlistId + ":" + index : jobId; }
 
     @Override public String toString() { return key(); }
 }

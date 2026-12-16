@@ -36,18 +36,14 @@ final class ContextQuality {
     static final String ACTION_CHOOSE = "dev.daysidestation.dayside.media.QUALITY_CHOSEN";
     static final String ARG_QUALITY = "quality";
 
-    static final String AUTO = "auto";
-    static final String AUDIO = "audio";
+    static final String AUTO = dev.daysidestation.dayside.shellkit.PlayQuality.AUTO;
+    static final String AUDIO = dev.daysidestation.dayside.shellkit.PlayQuality.AUDIO;
     /** The ladder's ids (shared/contracts/media/playbackQuality.mjs QUALITY_IDS), with auto. */
-    static final List<String> IDS = Collections.unmodifiableList(Arrays.asList(
-            AUTO, "2160", "1440", "1080", "720", "480", "360", "240", AUDIO));
+    static final List<String> IDS = dev.daysidestation.dayside.shellkit.PlayQuality.IDS;
 
     /** A quality id ("240p" is "240"), or null when it is not one. */
     static String qualityId(String value) {
-        if (value == null) return null;
-        String s = value.trim().toLowerCase(Locale.ROOT);
-        if (s.endsWith("p")) s = s.substring(0, s.length() - 1);
-        return IDS.contains(s) ? s : null;
+        return dev.daysidestation.dayside.shellkit.PlayQuality.id(value);
     }
 
     /**

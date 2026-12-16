@@ -1,5 +1,9 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.shellkit.ShareRef;
+
+import dev.daysidestation.dayside.shellkit.ScreenSnapshot;
+
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;

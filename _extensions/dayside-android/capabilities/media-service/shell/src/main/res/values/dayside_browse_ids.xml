@@ -3,7 +3,6 @@
 <resources>
     <item name="dayside_browse_row_id" type="id" />
     <!-- The split play button's accessibility action: Playback options (HOW). -->
-    <item name="dayside_browse_play_options" type="id" />
     <!-- An armed list row's Details action (it opens the row's page). -->
     <item name="dayside_browse_row_details" type="id" />
     <item name="dayside_browse_row_up" type="id" />

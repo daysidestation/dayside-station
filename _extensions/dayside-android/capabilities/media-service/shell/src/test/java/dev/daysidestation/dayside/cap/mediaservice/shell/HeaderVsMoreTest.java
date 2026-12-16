@@ -1,5 +1,7 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.shellkit.TargetPicker;
+
 import static org.junit.Assert.*;
 
 import java.nio.charset.StandardCharsets;

@@ -1,4 +1,4 @@
-package dev.daysidestation.dayside.cap.mediaservice.shell;
+package dev.daysidestation.dayside.shellkit;
 
 /**
  * A text item's canonical id and its kind, by home's own rule ({@code canonicalTextId} and
@@ -9,7 +9,7 @@ package dev.daysidestation.dayside.cap.mediaservice.shell;
  * format but no {@code textKind}, so a screen target reads the kind from the id. Everything home
  * answers itself (queues, play, search) carries {@code textKind} and is read, never inferred.
  */
-final class TextIds {
+public final class TextIds {
     private TextIds() { }
 
     /** {@code <conference>/<n>}: a conference folder (letters + YYYYMM) and a talk, no series. */
@@ -21,7 +21,7 @@ final class TextIds {
      * poem {@code readalong:poetry/...}, hymn {@code singalong:hymn/<n>}. Legacy forms map onto these;
      * anything else comes back unchanged ("" for null).
      */
-    static String canonical(String id) {
+    public static String canonical(String id) {
         String s = id == null ? "" : id;
         int colon = s.indexOf(':');
         if (colon < 0) return s;
@@ -51,7 +51,7 @@ final class TextIds {
      * home's textKindOf answers for containers too, so the shape of the canonical id decides, as home's
      * continueTextKindOf and scriptureProgressKey do. A song of every songbook (Primary too) is "hymn".
      */
-    static String kindOf(String id) {
+    public static String kindOf(String id) {
         String c = canonical(id);
         if (SCRIPTURE_LEAF.matcher(c).matches()) return "scripture";
         if (c.startsWith("talk:") && segments(c.substring("talk:".length())) == 3) return "talk";
@@ -61,7 +61,7 @@ final class TextIds {
     }
 
     /** A text item's canonical id when {@code id} names one item ({@link #kindOf}); anything else, containers too, unchanged. */
-    static String leafCanonical(String id) {
+    public static String leafCanonical(String id) {
         return kindOf(id).isEmpty() ? (id == null ? "" : id) : canonical(id);
     }
 

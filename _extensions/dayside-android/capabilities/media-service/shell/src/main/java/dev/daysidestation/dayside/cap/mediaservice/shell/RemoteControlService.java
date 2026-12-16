@@ -1,5 +1,11 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.shellkit.ShowContext;
+
+import dev.daysidestation.dayside.shellkit.TargetPicker;
+import dev.daysidestation.dayside.shellkit.ScreenMemory;
+import dev.daysidestation.dayside.shellkit.ScreenSnapshot;
+
 import android.app.PendingIntent;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -70,7 +76,7 @@ public class RemoteControlService extends MediaSessionService {
     static final String EXTRA_CONTEXT = "context";
     /** Session extra: the screen's actual rate, the rate this phone asked for on its item, and a pending change (SpeedChip.encode). */
     static final String EXTRA_RATE = "rate";
-    static final String PREFS = "dayside.remote";
+    static final String PREFS = dev.daysidestation.dayside.shellkit.ScreenMemory.PREFS;
     private static final long WAIT_MS = 4000;
     private static final long WATCHED_MS = 1000, PLAYING_MS = 5000, RESTING_MS = 15000;
     private static final long REST_AFTER_MS = 10 * 60_000;
@@ -183,7 +189,7 @@ public class RemoteControlService extends MediaSessionService {
             player.setScreen(device, name);
         }
         // Its place for the status line ("Paused in office"): the short name and preposition the screens list carries.
-        java.util.List<TargetPicker.Target> known = NowPlayingActivity.cachedScreens(
+        java.util.List<TargetPicker.Target> known = TargetPicker.cachedScreens(
                 getSharedPreferences("dayside.home", MODE_PRIVATE).getString("screens", ""));
         player.setPlace(TargetPicker.shortNameOf(known, device), TargetPicker.prepositionOf(known, device));
         // Started as well as bound: the remote outlives the Now playing screen, so a paused TV

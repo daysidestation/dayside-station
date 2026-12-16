@@ -2,4 +2,6 @@
 <resources>
     <!-- The "More options for <title>" accessibility action on a long-press surface (MoreOptions). -->
     <item name="dayside_more_options" type="id" />
+    <!-- The "Playback options" accessibility action on the split play button (SplitPlayButton). -->
+    <item name="dayside_split_play_options" type="id" />
 </resources>

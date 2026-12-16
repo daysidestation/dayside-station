@@ -1,5 +1,7 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.shellkit.ScreenSnapshot;
+
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;

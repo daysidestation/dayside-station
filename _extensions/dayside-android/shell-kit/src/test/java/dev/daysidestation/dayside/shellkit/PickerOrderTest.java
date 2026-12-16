@@ -1,4 +1,5 @@
-package dev.daysidestation.dayside.cap.mediaservice.shell;
+package dev.daysidestation.dayside.shellkit;
+
 
 import static org.junit.Assert.*;
 
@@ -50,7 +51,7 @@ public class PickerOrderTest {
     }
 
     private static String picker() throws Exception {
-        return new String(Files.readAllBytes(Paths.get("src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/TargetPicker.java")),
+        return new String(Files.readAllBytes(Paths.get("src/main/java/dev/daysidestation/dayside/shellkit/TargetPicker.java")),
                 StandardCharsets.UTF_8);
     }
 

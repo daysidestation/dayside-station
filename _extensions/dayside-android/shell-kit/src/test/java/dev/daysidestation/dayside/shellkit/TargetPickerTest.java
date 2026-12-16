@@ -1,8 +1,7 @@
-package dev.daysidestation.dayside.cap.mediaservice.shell;
+package dev.daysidestation.dayside.shellkit;
 
 import static org.junit.Assert.*;
 
-import dev.daysidestation.dayside.shellkit.DeviceTileModel;
 import org.json.JSONObject;
 import org.junit.Test;
 
@@ -55,7 +54,7 @@ public class TargetPickerTest {
 
     /** The cached screens list carries each screen's shortName (devices.yml short_name); none is "". */
     @Test public void theCachedScreensCarryTheirShortNames() {
-        java.util.List<TargetPicker.Target> ts = NowPlayingActivity.cachedScreens(
+        java.util.List<TargetPicker.Target> ts = TargetPicker.cachedScreens(
                 "[{\"id\":\"yellow-room-tablet\",\"name\":\"Piano Tablet\",\"type\":\"android-tablet\",\"shortName\":\"Piano\"},"
                 + "{\"id\":\"office-tv\",\"name\":\"Office Screen\",\"type\":\"linux-pc\"}]");
         assertEquals("Piano", TargetPicker.shortNameOf(ts, "yellow-room-tablet"));
@@ -67,7 +66,7 @@ public class TargetPickerTest {
 
     /** The cached screens list carries each screen's preposition; the place reads it ("in office"), "on" when none. */
     @Test public void theCachedScreensCarryTheirPrepositions() {
-        java.util.List<TargetPicker.Target> ts = NowPlayingActivity.cachedScreens(
+        java.util.List<TargetPicker.Target> ts = TargetPicker.cachedScreens(
                 "[{\"id\":\"office-tv\",\"name\":\"Office Screen\",\"shortName\":\"Office\",\"preposition\":\"in\"},"
                 + "{\"id\":\"den-tv\",\"name\":\"Den TV\"}]");
         assertEquals("in", TargetPicker.prepositionOf(ts, "office-tv"));

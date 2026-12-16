@@ -1,5 +1,11 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
+import dev.daysidestation.dayside.shellkit.PickRow;
+
+import dev.daysidestation.dayside.shellkit.TargetPicker;
+import dev.daysidestation.dayside.shellkit.ScreenMemory;
+import dev.daysidestation.dayside.shellkit.ScreenSnapshot;
+
 import static org.junit.Assert.*;
 
 import dev.daysidestation.dayside.api.PayloadStart;
@@ -150,11 +156,11 @@ public class PlayPathTest {
     }
 
     @Test public void theHomesCachedScreensBecomeRows() {
-        List<TargetPicker.Target> t = NowPlayingActivity.cachedScreens("[{\"id\":\"office-tv\",\"name\":\"Office\",\"type\":\"linux-pc\"},{\"name\":\"no id\"}]");
+        List<TargetPicker.Target> t = TargetPicker.cachedScreens("[{\"id\":\"office-tv\",\"name\":\"Office\",\"type\":\"linux-pc\"},{\"name\":\"no id\"}]");
         assertEquals(1, t.size());
         assertEquals("Office", t.get(0).name);
-        assertTrue(NowPlayingActivity.cachedScreens("").isEmpty());
-        assertTrue(NowPlayingActivity.cachedScreens("{bad").isEmpty());
+        assertTrue(TargetPicker.cachedScreens("").isEmpty());
+        assertTrue(TargetPicker.cachedScreens("{bad").isEmpty());
     }
 
     // ── the first tap on a list ─────────────────────────────────────────────
