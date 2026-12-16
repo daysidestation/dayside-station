@@ -119,8 +119,11 @@ export class LibraryService {
   }
 
   #resolve(source, localId) {
-    if (!this.#catalog.hasSource?.(source)) return null;
-    return this.#catalog.resolveSource(source, localId);
+    // An exact source, or one the catalog reaches by its prefix (talk:, komga:, menu:): the list route resolves
+    // both, so a shelf's covers must too (General Conference's tile had none: "no source talk").
+    if (this.#catalog.hasSource?.(source)) return { source, localId };
+    const resolved = this.#catalog.resolveSource?.(source, localId);
+    return resolved?.source ? resolved : null;
   }
 
   /** One library's newest covers and its size, or a failure. */

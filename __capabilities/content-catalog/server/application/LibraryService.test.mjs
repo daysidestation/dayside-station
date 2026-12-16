@@ -22,12 +22,15 @@ function fakeCatalog({ down = new Set(), slow = new Set() } = {}) {
     'singalong:carols': [leaf('singalong:carols/1', 'Joyful Bells'), leaf('singalong:carols/2', 'Winter Lantern')],
     'singalong:rounds': [leaf('singalong:rounds/1', 'Row the Skiff')],
     'harbor:': [leaf('harbor:album-1', 'Lake Day'), leaf('harbor:album-2', 'Snow Fort')],
+    'talk:ldsgc': [{ ...leaf('talk:ldsgc/c1', 'April Conference'), itemType: 'container', thumbnail: '/covers/conference.jpg' }],
   };
   const calls = [];
   return {
     calls,
     hasSource: (s) => ['plex', 'singalong', 'harbor', 'stories'].includes(s),
-    resolveSource: (source, localId) => ({ source, localId }),
+    // As the catalog: an exact source, or a prefix it knows as another source's (talk: is the local talks).
+    resolveSource: (source, localId) => (['plex', 'singalong', 'harbor', 'stories'].includes(source) ? { source, localId }
+      : source === 'talk' ? { source: 'local-content', localId: `talk:${localId}` } : null),
     sourcesByCategory: (c) => (c === 'gallery' ? ['harbor'] : []),
     async getListPage(_res, ref, page) {
       calls.push(['page', ref, page]);
@@ -234,6 +237,15 @@ describe('LibraryService.shelf', () => {
     const { svc } = service({ listBrowse });
     const answer = await svc.shelf('songbook');
     expect(answer.items.map((i) => i.id)).toEqual(['singalong:rounds/sub', 'singalong:carols/1']);
+  });
+
+  it('a shelf from a source the catalog knows by its prefix (talk:) still has its covers', async () => {
+    const config = media({ groups: [{ title: 'Gospel', shelves: [
+      { key: 'general-conference', title: 'General Conference', kind: 'talks', from: ['talk:ldsgc'] },
+    ] }] });
+    const { svc } = service({ config });
+    const [gospel] = (await svc.overview()).groups;
+    expect(gospel.shelves[0].covers).toEqual(['/covers/conference.jpg']);
   });
 
   it('a household list is a shelf: it browses as its list does, and its tile has no covers when the list has none', async () => {
