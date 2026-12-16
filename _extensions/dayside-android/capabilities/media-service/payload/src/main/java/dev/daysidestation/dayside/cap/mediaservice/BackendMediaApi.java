@@ -163,10 +163,17 @@ final class BackendMediaApi implements MediaApi {
         String[] parts = path.split("/", -1);
         if (parts.length > 8) throw new IllegalArgumentException("text path");
         StringBuilder out = new StringBuilder();
-        for (String p : parts) {
+        for (int i = 0; i < parts.length; i++) {
+            String p = parts[i];
+            // A canon level's edition rides on its last segment ("alma@esv", spec 2026-12-15).
+            String edition = null;
+            int at = i == parts.length - 1 ? p.indexOf('@') : -1;
+            if (at > 0) { edition = p.substring(at + 1); p = p.substring(0, at); }
             if (!p.matches("[A-Za-z0-9][A-Za-z0-9._-]*")) throw new IllegalArgumentException("text path");
+            if (edition != null && !edition.matches("[a-z0-9][a-z0-9_-]*")) throw new IllegalArgumentException("text path");
             if (out.length() > 0) out.append('/');
             out.append(ContentPath.encode(p));
+            if (edition != null) out.append('@').append(edition);
         }
         return out.toString();
     }

@@ -313,6 +313,8 @@ public final class BrowseActivity extends Activity {
             String shown = saved == null ? null : saved.getString("panel");
             parent = ShelfPanels.opening(parent, shown != null ? shown : prefs().getString(ShelfPanels.rememberKey(shelfRoot), null));
         }
+        // A canon text's page shows the edition this phone chose for its volume (TextEdition), unless its id names one.
+        if ("level".equals(mode)) parent = TextEdition.opening(this, parent);
         kind = MediaKind.normal(nz(in.getStringExtra("kind")));
         ownWords = LevelWords.of(this, parent);
         rowWords = LevelWords.tail(ownWords);
@@ -602,16 +604,70 @@ public final class BrowseActivity extends Activity {
 
     /** The bar's search icon: tapped, the bar itself becomes the level's search field (as the Search page's is). */
     @Override public boolean onCreateOptionsMenu(android.view.Menu menu) {
-        if (!levelSearchable() || barSearching) return super.onCreateOptionsMenu(menu);
-        MenuItem s = menu.add(0, R.id.dayside_browse_level_search, 0, songbook() ? "Find a hymn" : "Search " + (title.isEmpty() ? "here" : title));
-        s.setIcon(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_search);
-        if (s.getIcon() != null) s.getIcon().mutate().setTint(t.ink);
-        s.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
-        return true;
+        if (barSearching) return super.onCreateOptionsMenu(menu);
+        boolean any = false;
+        if (editionsOffer != null) {
+            // A canon text's edition switch (spec 2026-12-15): the edition shown, in the bar; a tap lists the others.
+            MenuItem e = menu.add(0, MENU_EDITION, 0, editionShort());
+            e.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS | MenuItem.SHOW_AS_ACTION_WITH_TEXT);
+            any = true;
+        }
+        if (levelSearchable()) {
+            MenuItem s = menu.add(0, R.id.dayside_browse_level_search, 1, songbook() ? "Find a hymn" : "Search " + (title.isEmpty() ? "here" : title));
+            s.setIcon(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_search);
+            if (s.getIcon() != null) s.getIcon().mutate().setTint(t.ink);
+            s.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+            any = true;
+        }
+        return any || super.onCreateOptionsMenu(menu);
+    }
+
+    private static final int MENU_EDITION = android.view.Menu.FIRST + 40;
+    /** A canon level's edition switch as the payload answered it ({edition, scope, editions}), or null. */
+    private JSONObject editionsOffer;
+
+    /** The edition shown, as the bar says it: its id in capitals ("ESV", "KJVF"), short enough for the bar. */
+    private String editionShort() {
+        String id = editionsOffer == null ? "" : editionsOffer.optString("edition", "");
+        return id.toUpperCase(java.util.Locale.ROOT);
+    }
+
+    /** The editions this volume is held in, the shown one checked; a choice is kept for the volume and the page shows it. */
+    private void chooseEdition() {
+        if (editionsOffer == null) return;
+        JSONArray all = editionsOffer.optJSONArray("editions");
+        if (all == null || all.length() < 2) return;
+        String shown = editionsOffer.optString("edition", "");
+        final String scope = editionsOffer.optString("scope", "");
+        String[] names = new String[all.length()];
+        int checked = -1;
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject e = all.optJSONObject(i);
+            names[i] = e.optString("title", e.optString("id")) + (e.optBoolean("textOnly") ? " · text only" : "");
+            if (shown.equals(e.optString("id"))) checked = i;
+        }
+        action("edition_open");
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Edition")
+                .setSingleChoiceItems(names, checked, (d, which) -> {
+                    d.dismiss();
+                    String chosen = all.optJSONObject(which).optString("id");
+                    if (chosen.equals(shown)) return;
+                    TextEdition.put(this, scope, chosen);
+                    action("edition", chosen);
+                    String next = "c:" + TextEdition.with(contentIdOf(parent), chosen);
+                    open(this, "level", next, kind, title, subtitle, art);
+                    overridePendingTransition(0, 0);
+                    super.finish();
+                    overridePendingTransition(0, 0);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     @Override public boolean onOptionsItemSelected(MenuItem item) {
         if (item.getItemId() == R.id.dayside_browse_level_search) { openBarSearch(); return true; }
+        if (item.getItemId() == MENU_EDITION) { chooseEdition(); return true; }
         if (item.getItemId() == android.R.id.home) {
             if (barSearching) { closeBarSearch(); return true; }
             finish();
@@ -1906,6 +1962,12 @@ public final class BrowseActivity extends Activity {
             JSONArray legacy = answer.optJSONArray("items");
             UiTelemetry.event("Browse", "browse.library", new JSONObject(java.util.Map.of(
                     "source", "legacy", "groups", 0, "shelves", legacy == null ? 0 : legacy.length())));
+        }
+        if (answer != null && answer.optBoolean("ok", false) && TextEdition.isText(parent)) {
+            JSONObject offer = answer.optJSONObject("editions");
+            String was = editionsOffer == null ? "" : editionsOffer.toString();
+            editionsOffer = offer;
+            if (!was.equals(offer == null ? "" : offer.toString())) invalidateOptionsMenu();
         }
         if (answer != null && answer.optBoolean("ok", false) && answer.has("levelWords")) {
             // A shelf page: home's words for its levels (owner, 2026-12-16), kept for when it opens again.
@@ -5259,7 +5321,7 @@ public final class BrowseActivity extends Activity {
         }
         if (n.optBoolean("video") && !n.optString("id").startsWith("m:")) return videoRow(n);
         if ("section".equals(n.optString("kind"))) return sectionHeading(n);
-        if (searchGroup == null && textBook() && n.optString("id").startsWith("p:")) return chapterCell(n);
+        if (searchGroup == null && textBook() && (n.optString("id").startsWith("p:") || n.optBoolean("unavailable"))) return chapterCell(n);
         if (searchGroup == null && songbook() && n.optInt("number", 0) > 0) {
             // A song's number is its hymn number, not its place in the list (a songbook may skip numbers).
             return compactRow(n, n.optInt("number"), kind, textPage() ? MediaKind.textRowMenu(n.optString("kind", "")) : MediaKind.rowMenu(kind));
@@ -5563,6 +5625,15 @@ public final class BrowseActivity extends Activity {
         cell.setBackground(t.pressable(face));
         cell.setTag(R.id.dayside_browse_row_id, id);
         cell.setContentDescription(ChapterGrid.spoken(number, state) + (playing ? ", playing" : ""));
+        if (n.optBoolean("unavailable")) {
+            // Not in the edition shown (spec 2026-12-15): its number keeps its place, dimmed, and does nothing.
+            cell.setBackground(DaysideTheme.round(0x00000000, dp(12)));
+            cell.setTextColor(t.inkMuted);
+            cell.setAlpha(0.45f);
+            cell.setContentDescription(number + ", not in this edition");
+            cell.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(ChapterGrid.CELL_DP)));
+            return cell;
+        }
         cell.setOnClickListener(v -> play(id, false, name, title, art, null, -1, true, n.optString("textKind", "scripture")));
         UiTelemetry.tag(cell, "browse.chapter");
         cell.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(ChapterGrid.CELL_DP)));

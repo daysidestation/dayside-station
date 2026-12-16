@@ -226,8 +226,8 @@ function checkManifestsOnce(adapter, logger) {
 }
 
 /**
- * `editionDefaults()`: the household's edition per canon collection and volume (household media config
- * `play_on_demand.text_editions`, set in /admin; spec 2026-12-15), read on every level built.
+ * `editionDefaults()`: the household's edition per canon collection and volume (household
+ * media/text-editions.yml, set in /admin; spec 2026-12-15), read on every level built.
  */
 export function registerTextCatalogSources(registry, config, mediaProgressMemory, logger = null, { editionDefaults = null } = {}) {
   // Register SingalongAdapter for participatory sing-along content (hymns, primary songs)

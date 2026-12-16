@@ -8,6 +8,7 @@ import FitnessConfig from "../../../../../__app_modules/wellness/fitness/browser
 import GratitudeConfig from '../../../../../__app_modules/personal/gratitude/browser/admin.mjs';
 import ShoppingConfig from "../../../../../__app_modules/money/finance/browser/admin/ShoppingConfig.jsx";
 import FinanceConfig from "../../../../../__app_modules/money/finance/browser/admin.mjs";
+import TextEditionsConfig from './TextEditionsConfig.jsx';
 import { capitalize } from '../utils/formatters.js';
 import { adminConfigPath } from '../utils/adminConfigPaths.js';
 
@@ -21,6 +22,7 @@ const APP_EDITORS = {
   gratitude: GratitudeConfig,
   shopping: ShoppingConfig,
   finance: FinanceConfig,
+  'text-editions': TextEditionsConfig,
 };
 
 /**

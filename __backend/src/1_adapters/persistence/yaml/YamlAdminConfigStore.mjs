@@ -14,7 +14,7 @@ import {
 const DUMP_OPTS = { indent: 2, lineWidth: -1, noRefs: true, sortKeys: false };
 const ADMIN_ID_TO_APP = {
   fitness: 'fitness', finance: 'finance', gratitude: 'gratitude', shopping: 'harvest',
-  media: 'media-app', entropy: 'entropy', piano: 'piano',
+  media: 'media-app', entropy: 'entropy', piano: 'piano', 'text-editions': 'text-editions',
 };
 export const APP_CONFIGS = Object.freeze(Object.fromEntries(
   Object.entries(ADMIN_ID_TO_APP).map(([adminId, appName]) => [adminId, `household/${HOUSEHOLD_APP_CONFIGS[appName]}.yml`]),

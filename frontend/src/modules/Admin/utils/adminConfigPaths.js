@@ -26,6 +26,7 @@ export const ADMIN_ID_TO_APP = Object.freeze({
   gratitude: 'gratitude',
   shopping: 'harvest',
   media: 'media-app',
+  'text-editions': 'text-editions',
   entropy: 'entropy',
   piano: 'piano',
 });

@@ -1284,6 +1284,9 @@ public final class MediaServiceCapability implements Capability {
         JSONObject reply = Replies.ok().put("parent", parent).put("items", items);
         // A text level's whole, for a page that shows a part of it (the book header, Resume).
         if (textSummary != null) reply.put("level", textSummary);
+        // A canon level's edition switch (spec 2026-12-15): the page offers it in its bar.
+        JSONObject editions = BrowseTree.isTextLevel(id.contentId) ? textEditions.get(id.contentId) : null;
+        if (editions != null) reply.put("editions", editions);
         // A shelf in panels (Collections, Movies, Genres, Decades): the phone's tabs over it.
         String shelf = id.kind == MediaId.Kind.CONTAINER ? LibraryShelves.keyOf(id.contentId) : null;
         JSONArray panels = shelf == null ? null : shelfPanels.get(shelf);
@@ -3369,11 +3372,17 @@ public final class MediaServiceCapability implements Capability {
                 BrowseTree.textSummary(whole));
     }
 
+    /** A canon level's edition switch as home last answered it (BrowseTree.textEditions), by content id. */
+    private final java.util.Map<String, JSONObject> textEditions = new java.util.concurrent.ConcurrentHashMap<>();
+
     private List<MediaNode> loadText(MediaId id) throws Exception {
         String path = id.contentId.substring(BrowseTree.TEXT.length());
         BackendMediaApi.browsePath(path);
         try {
-            List<MediaNode> nodes = BrowseTree.fromTextBrowse(api.textBrowse(path), backend).nodes;
+            JSONObject answer = api.textBrowse(path);
+            JSONObject editions = BrowseTree.textEditions(answer);
+            if (editions != null) textEditions.put(id.contentId, editions); else textEditions.remove(id.contentId);
+            List<MediaNode> nodes = BrowseTree.fromTextBrowse(answer, backend).nodes;
             health.answered();
             return nodes;
         } catch (MediaApi.Refused refused) {

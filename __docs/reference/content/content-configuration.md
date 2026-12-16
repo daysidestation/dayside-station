@@ -450,8 +450,8 @@ The edition is a setting on the id, not a level: `text:scripture/bom@readers` an
 `text:scripture/bom/alma@readers` show that edition, and their rows carry it. A volume or
 a book answers `edition`, `editionScope` and `editions` (each `{id, title, textOnly?}`)
 so a client can offer the switch. With no edition on the id, the level shows the
-household's (`play_on_demand.text_editions` in the media app config, such as
-`{scripture: {ot: esv}}`), else the manifest's `defaults.<volume>.text`, else the first
+household's (`household/media/text-editions.yml`, such as `{scripture: {ot: esv}}`, set
+in /admin under Text editions), else the manifest's `defaults.<volume>.text`, else the first
 edition folder. A book lists every unit in the outline; a unit the chosen edition lacks
 is listed with `unavailable: true`, not playable, so the numbers stay in place.
 
