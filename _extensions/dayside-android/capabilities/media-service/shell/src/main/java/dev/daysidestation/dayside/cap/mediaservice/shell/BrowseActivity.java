@@ -160,6 +160,10 @@ public final class BrowseActivity extends Activity {
     private ScrollView scroller;
     /** A long level's A–Z index on the list's right edge, and the big letter beside it while it is dragged. */
     private LetterRail rail;
+    /** A songbook's number rail, in the A–Z rail's place (NumberIndex). */
+    private NumberRail numberRail;
+    /** Where each of the number rail's songs is among the rows. */
+    private int[] numberRows = new int[0];
     private TextView railBubble;
     /** Whether the rail covers the whole level (it reads in title order and is not all loaded), or only the rows loaded. */
     private boolean railWhole;
@@ -440,6 +444,11 @@ public final class BrowseActivity extends Activity {
         rail.listener(this::onRailLetter);
         UiTelemetry.tag(rail, "browse.az");
         listFrame.addView(rail, new android.widget.FrameLayout.LayoutParams(dp(24), -1, Gravity.END));
+        numberRail = new NumberRail(this, t.ink, t.inkMuted);
+        numberRail.setVisibility(View.GONE);
+        numberRail.listener(this::onRailNumber);
+        UiTelemetry.tag(numberRail, "browse.numbers");
+        listFrame.addView(numberRail, new android.widget.FrameLayout.LayoutParams(dp(32), -1, Gravity.END));
         railBubble = t.text(this, "", Type.TITLE, t.onPrimary, true);
         railBubble.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 32);
         railBubble.setGravity(Gravity.CENTER);
@@ -876,6 +885,9 @@ public final class BrowseActivity extends Activity {
      * A songbook (the text library's Hymns, a singalong collection): the Hymn number field, and its songs as one
      * compact line each, numbered by hymn number ("5 · High on the Mountain Top · 4 min").
      */
+    /** A songbook's page is the whole book (a thousand songs at most): its number rail covers it, and a number typed is there. */
+    private static final int SONGBOOK_PAGE = 1000;
+
     private boolean songbook() { return "level".equals(mode) && HymnNumber.isSongbook(parent); }
 
     /**
@@ -932,6 +944,7 @@ public final class BrowseActivity extends Activity {
         wholeLevel = null;
         searchGen++;
         rail.setVisibility(View.GONE);
+        numberRail.setVisibility(View.GONE);
         drawPanels(shelfRoot == null ? null : keptTabs());
         rows.clear();
         rowViews.clear();
@@ -1675,9 +1688,11 @@ public final class BrowseActivity extends Activity {
         cell.setForeground(t.pressable(DaysideTheme.round(0x00000000, corner)));
         UiTelemetry.tag(cell, "browse.shelf");
         final String id = tile.optString("id"), pageKind = tile.optString("pageKind", "library");
+        // A shelf whose square is one cover (a songbook) opens with that cover in its header from the first frame.
+        final String openArt = !art.isEmpty() || n != 1 ? art : covers.optString(0, "");
         cell.setOnClickListener(v -> {
             UiTelemetry.event("Browse", "browse.shelf_open", new JSONObject(java.util.Map.of("shelf", tile.optString("key"))));
-            open(this, "level", id, pageKind, title, word, art);
+            open(this, "level", id, pageKind, title, word, openArt);
         });
         return cell;
     }
@@ -1791,7 +1806,7 @@ public final class BrowseActivity extends Activity {
                     ? ShelfWarm.fresh(ShelfWarm.key(browseId(kind, asked), videoLevelKind()), SystemClock.elapsedRealtime()) : null;
             try {
                 answer = warm != null ? new JSONObject(warm)
-                        : new JSONObject(MODE_LIBRARY.equals(mode) ? media.library(WAIT_MS) : media.browse(browseId(kind, asked), page, 50, videoLevelKind() == null ? WAIT_MS : VideoPage.waitMs(online(), WAIT_MS), videoLevelKind()));
+                        : new JSONObject(MODE_LIBRARY.equals(mode) ? media.library(WAIT_MS) : media.browse(browseId(kind, asked), page, songbook() ? SONGBOOK_PAGE : 50, videoLevelKind() == null ? WAIT_MS : VideoPage.waitMs(online(), WAIT_MS), videoLevelKind()));
             } catch (Exception failed) {
                 answer = null;
                 reason = reasonOf(failed);
@@ -2067,6 +2082,11 @@ public final class BrowseActivity extends Activity {
             showArmed();
         }
         LevelWords.note(this, rows, rowWords);
+        // A page opened with no picture of its own (a shelf whose tile is a mosaic): its rows' one cover is its cover.
+        if (detail() && art.isEmpty() && !video()) {
+            String one = LevelShape.albumArt(rows);
+            if (one != null) { art = one; fillHeader(); }
+        }
         applyShape();
         sameLine = sharedLine();
         if (!keyed.show(rows) && !append) return;   // the same answer: nothing is redrawn
@@ -2214,6 +2234,18 @@ public final class BrowseActivity extends Activity {
      * loaded, at 40 rows or more, the letters its rows start with. None on a detail page or the Hymns page.
      */
     private void drawRail() {
+        if (songbook()) {
+            // A songbook: its numbers, not letters (NumberIndex), once the whole book is loaded and in number order.
+            NumberIndex.Numbers ns = NumberIndex.of(rows);
+            boolean on = beforeSearch == null && NumberIndex.usable(ns) && !LetterIndex.more(rows, windowStart);
+            rail.setVisibility(View.GONE);
+            numberRows = on ? ns.row : new int[0];
+            if (on) numberRail.numbers(ns.number);
+            numberRail.setVisibility(on ? View.VISIBLE : View.GONE);
+            results.setPaddingRelative(0, results.getPaddingTop(), on ? dp(32) : 0, results.getPaddingBottom());
+            return;
+        }
+        numberRail.setVisibility(View.GONE);
         // A list partitioned by year is in year order: titles within a year read A–Z, but the level does not.
         boolean whole = browseLevel() && beforeSearch == null && LetterIndex.wholeLevel(rows, windowStart) && !YearSections.present(rows);
         boolean[] present = LetterIndex.present(rows);
@@ -2232,11 +2264,24 @@ public final class BrowseActivity extends Activity {
         results.setPaddingRelative(0, results.getPaddingTop(), !show ? 0 : LevelShape.grid(shape) ? dp(Space.S) : dp(24), results.getPaddingBottom());
     }
 
+    /** The finger on the number rail: the bubble shows the song's number, and the list goes to it as the finger moves. */
+    private void onRailNumber(int rank, float y, boolean done) {
+        if (rank < 0 || rank >= numberRows.length) { railBubble.setVisibility(View.GONE); return; }
+        railBubble.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 22);
+        railBubble.setText(String.valueOf(numberRail.numberAt(rank)));
+        railBubble.setTranslationY(Math.max(0, Math.min(numberRail.getHeight() - dp(64), y - dp(32))));
+        railBubble.setVisibility(done ? View.GONE : View.VISIBLE);
+        int i = numberRows[rank];
+        if (i < rowViews.size()) scroller.scrollTo(0, Math.max(0, results.getTop() + rowViews.get(i).getTop() - dp(Space.S)));
+        if (done) action("numbers");
+    }
+
     /** The finger on the rail: the bubble shows the letter; the list goes there (a letter not loaded once the finger rests or lifts). */
     private void onRailLetter(int index, float y, boolean done) {
         main.removeCallbacks(railSeek);
         if (index < 0) { railBubble.setVisibility(View.GONE); railPending = -1; return; }
         char c = LetterIndex.LETTERS.charAt(index);
+        railBubble.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 32);
         railBubble.setText(String.valueOf(c));
         railBubble.setTranslationY(Math.max(0, Math.min(rail.getHeight() - dp(64), y - dp(32))));
         railBubble.setVisibility(done ? View.GONE : View.VISIBLE);
@@ -4454,25 +4499,26 @@ public final class BrowseActivity extends Activity {
             keepLine.setEllipsize(TextUtils.TruncateAt.END);
             side.addView(keepLine);
         }
-        // Armed from a Continue card: the split button under the cover is the one play (no round one beside it).
-        if (set.primary != null && !armActive()) {
-            LinearLayout holder = new LinearLayout(this);
-            holder.setGravity(Gravity.CENTER_HORIZONTAL);
-            holder.setPadding(0, dp(10), 0, dp(4));
-            holder.addView(primaryButton(set.primary, cont), new LinearLayout.LayoutParams(dp(56), dp(56)));
-            side.addView(holder, new LinearLayout.LayoutParams(-1, -2));
-        }
-        if (!set.secondary.isEmpty() || !set.overflow.isEmpty()) {
-            LinearLayout icons = new LinearLayout(this);
-            icons.setGravity(Gravity.CENTER_VERTICAL);
-            for (MediaKind.Action a : set.secondary) icons.addView(secondaryButton(a), new LinearLayout.LayoutParams(0, dp(44), 1));
+        // One row of actions along the cover's bottom edge (owner, 2026-12-16: the play button floating
+        // alone over a loose row of icons was sloppy): the icons from the left, ⋮ after them, and the
+        // round play at the row's right end. Armed from a Continue card, the split button under the
+        // cover is the one play (no round one here).
+        boolean primary = set.primary != null && !armActive();
+        if (primary || !set.secondary.isEmpty() || !set.overflow.isEmpty()) {
+            side.setMinimumHeight(dp(COVER_DP));
+            side.addView(new View(this), new LinearLayout.LayoutParams(-1, 0, 1));
+            LinearLayout bar = new LinearLayout(this);
+            bar.setGravity(Gravity.CENTER_VERTICAL);
+            for (MediaKind.Action a : set.secondary) bar.addView(secondaryButton(a), new LinearLayout.LayoutParams(dp(40), dp(44)));
             if (!set.overflow.isEmpty()) {
                 ImageButton more = iconButton(R.drawable.dayside_np_more, "More actions for " + title);
                 more.setOnClickListener(v -> overflow(v, set.overflow));
                 UiTelemetry.tag(more, "browse.overflow");
-                icons.addView(more, new LinearLayout.LayoutParams(0, dp(44), 1));
+                bar.addView(more, new LinearLayout.LayoutParams(dp(40), dp(44)));
             }
-            side.addView(icons, new LinearLayout.LayoutParams(-1, -2));
+            bar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+            if (primary) bar.addView(primaryButton(set.primary, cont), new LinearLayout.LayoutParams(dp(56), dp(56)));
+            side.addView(bar, new LinearLayout.LayoutParams(-1, -2));
         }
     }
 
@@ -4687,9 +4733,22 @@ public final class BrowseActivity extends Activity {
     private void showCount(int n, long totalSec) {
         if (countLine == null) return;
         String named = LevelWords.count(ownWords, n);
+        if (named == null) named = rowUnits(n);
         String line = named == null ? DetailLook.countLine(countKind(), n, totalSec)
                 : totalSec > 0 ? named + " · " + RowLine.spokenLength(totalSec) : named;
         countLine.setText(line.isEmpty() ? "\u00A0" : line);
+    }
+
+    /** "412 hymns": the count in the rows' own word for what they are (a songbook's), else null. */
+    private String rowUnits(int n) {
+        if (n <= 0) return null;
+        for (JSONObject r : rows) {
+            if (!r.optString("id").startsWith("p:")) continue;
+            String one = r.optString("unit", ""), many = r.optString("units", "");
+            if (one.isEmpty() || many.isEmpty()) return null;
+            return n + RowLine.NB + (n == 1 ? one : many);
+        }
+        return null;
     }
 
     /** Book rows shown on an author's page (the facts' count before home gives one). */

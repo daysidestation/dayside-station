@@ -385,7 +385,13 @@ final class BrowseTree {
             if (!artist.isEmpty()) f.put("artist", artist);
             if (ownArt(item)) f.put("ownArt", true);
             int number = songNumber(item);
-            if (number > 0) f.put("number", number);
+            if (number > 0) {
+                f.put("number", number);
+                // A songbook's own word for what it holds ("hymn", "song"): its page counts in it.
+                JSONObject terms = item.optJSONObject("terms");
+                String unit = terms == null ? "" : Json.str(terms, "unit"), units = terms == null ? "" : Json.str(terms, "units");
+                if (!unit.isEmpty() && !units.isEmpty()) f.put("unit", unit).put("units", units);
+            }
             // Home's word for the picture's shape (tall, square, landscape): the phone's grid draws posters for tall art.
             JSONObject pic = item.optJSONObject("art");
             String shape = pic == null ? "" : Json.str(pic, "shape");
