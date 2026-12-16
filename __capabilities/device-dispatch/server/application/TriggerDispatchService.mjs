@@ -695,5 +695,8 @@ function classifyPhoneOutcome(response, result) {
   if (result?.refused || result?.ok === false || result?.claimed || result?.ok !== true) {
     return { status: 'refused', reason: result?.reason ?? result?.refusal ?? result?.code ?? 'delivery_failed' };
   }
-  return { status: response.kind === 'phone-control' ? 'executed' : 'delivered' };
+  if (response.kind === 'phone-control') return { status: 'executed' };
+  // The target took it. When it says no playback report will follow, the
+  // indicator confirms on this acceptance rather than waiting out its deadline.
+  return { status: 'delivered', ...(result.playbackReport === 'none' ? { playbackReport: 'none' } : {}) };
 }

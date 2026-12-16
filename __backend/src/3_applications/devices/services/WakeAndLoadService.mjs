@@ -1229,10 +1229,16 @@ export class WakeAndLoadService {
     // Arm the receiver-outcome watchdog — non-blocking. A matching command
     // acknowledgement is only receipt/application evidence; the user-facing
     // result waits for a later state from this exact target and owner.
+    //
+    // `playbackReport` tells the caller whether a playback (or queue) report
+    // will follow for this dispatch: 'none' when nothing is watched (a paused
+    // load, a screen whose state cannot be observed, nothing concrete to match),
+    // so a caller waiting for that report knows not to wait for it.
     if (result.ok && !isAdopt && isPausedQuery(contentQuery)) {
       this.#logger.info?.('wake-and-load.outcome.unwatched', { deviceId, dispatchId, reason: 'paused' });
+      result.playbackReport = 'none';
     } else if (result.ok && !isAdopt) {
-      this.#armReceiverOutcomeWatchdog({
+      const watched = this.#armReceiverOutcomeWatchdog({
         deviceId, dispatchId, contentQuery, outcomeBaseline,
         commandAcknowledged: outcomeCommandAcknowledged,
         appliedAs: receiverAppliedAs,
@@ -1241,6 +1247,7 @@ export class WakeAndLoadService {
         prewarmTimedOut,
         observer,
       });
+      result.playbackReport = watched ? 'watched' : 'none';
     }
 
     return result;
@@ -1368,7 +1375,7 @@ export class WakeAndLoadService {
     resolvedQueueContentIds = [], prewarmTimedOut = false, observer = null,
     deferredQueueContentIds = null,
   }) {
-    if (!this.#screenGateway?.canObserveDeviceState?.()) return;
+    if (!this.#screenGateway?.canObserveDeviceState?.()) return false;
 
     // Extract content identifiers for watchdog matching. We accept a match
     // against ANY of: prewarmContentId (concrete first playable resolved by
@@ -1413,7 +1420,7 @@ export class WakeAndLoadService {
     ].filter(Boolean))];
     if (!expectedContentIds.length) {
       observer?.release();
-      return;
+      return false;
     }
     const expectedContentId = expectedContentIds[0];
     const itemAction = decodeItemAction(contentQuery.itemAction);
@@ -1621,7 +1628,7 @@ export class WakeAndLoadService {
         evaluate({ deviceId, snapshot: current.snapshot, reason: 'session-snapshot' }, { fromScreen: false });
       }
     }
-    if (resolved) return;
+    if (resolved) return true;
 
     const confirmFrom = (matchedBy, contentId, snapshot = null) => {
       cleanup();
@@ -1682,6 +1689,7 @@ export class WakeAndLoadService {
         operation, expectedContentId, timeoutMs, reason, lastScreen,
       });
     });
+    return true;
   }
 
   /** Content ids the play ledger holds as playing on the screen now (never throws). */

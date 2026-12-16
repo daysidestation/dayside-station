@@ -5,6 +5,15 @@
 const DEFAULT_CONFIRMATION_TIMEOUT_MS = 120_000;
 const DEFAULT_CUE_DURATION_MS = 2_000;
 const FAILED_PROGRESS = new Set(['failed', 'timeout']);
+/**
+ * What confirms each content action. `started`: the target must report this
+ * dispatch playing (`play`, and `queue`, which replaces what plays and starts
+ * it). `accepted`: the target taking the request is the whole result
+ * (`play-next` lines the item up behind what is playing, so no start follows).
+ * A delivery that says no playback report will follow is confirmed by its
+ * acceptance too, so it never ends in a false failure at the deadline.
+ */
+const CONFIRMATION_BY_ACTION = { play: 'started', queue: 'started', 'play-next': 'accepted' };
 
 export class PhoneFeedbackService {
   #readers; #gateway; #scheduler; #logger;
@@ -68,8 +77,9 @@ export class PhoneFeedbackService {
   handleResolved(location, sessionId, { dispatchId, target, action, kind }) {
     const session = this.#sessions.get(location);
     if (session?.id !== sessionId || session.phase !== 'submitted') return;
-    if (kind !== 'content' || action !== 'play') return;
+    if (kind !== 'content' || !Object.hasOwn(CONFIRMATION_BY_ACTION, action)) return;
     session.phase = 'validating';
+    session.confirmation = CONFIRMATION_BY_ACTION[action];
     session.dispatchId = dispatchId;
     session.target = target;
     this.#cue(location, session, 'loading', session.confirmationTimeoutMs);
@@ -95,8 +105,11 @@ export class PhoneFeedbackService {
       this.#finish(location, session, 'failure');
     } else if (outcome?.status === 'executed') {
       this.#finish(location, session, 'success');
+    } else if (outcome?.status === 'delivered' && session.confirmation
+      && (session.confirmation === 'accepted' || outcome.playbackReport === 'none')) {
+      this.#finish(location, session, 'success');
     }
-    // A delivery acknowledgement leaves the indicator awaiting real playback.
+    // Any other delivery leaves the indicator awaiting real playback.
   }
 
   handleProgress(target, { dispatchId, phase }) {

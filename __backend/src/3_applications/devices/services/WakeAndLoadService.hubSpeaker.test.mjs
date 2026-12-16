@@ -219,6 +219,23 @@ describe('WakeAndLoadService: a load for a hub speaker', () => {
     expect(result).toMatchObject({ ok: false, failedStep: 'load', refusal: 'no-queue' });
   });
 
+  // A trigger's play-next (a phone dial) is refused the same way, by its own
+  // code: playing it now would cut off what plays, which is not "next".
+  it('a trigger play-next is refused as no-queue before the hub is asked', async () => {
+    const { svc, gateway } = makeService();
+    const result = await play(svc, { 'play-next': 'plex:100003', op: 'play-next' }, { requirePlaybackConfirmation: true });
+    expect(gateway.calls).toHaveLength(0);
+    expect(result).toMatchObject({ ok: false, failedStep: 'load', refusal: 'no-queue' });
+  });
+
+  it('a trigger queue plays through the hub like a play', async () => {
+    const { svc, gateway } = makeService();
+    const result = await play(svc, { queue: 'plex:100003' }, { requirePlaybackConfirmation: true });
+    expect(result).toMatchObject({ ok: true, hubAck: 'applied' });
+    expect(gateway.calls).toHaveLength(1);
+    expect(gateway.calls[0].playCommand.queue.toString()).toBe('plex:100003');
+  });
+
   it('a play of several items as one queue (a History replay) is refused: a speaker plays one thing', async () => {
     const { svc, gateway } = makeService();
     const itemAction = { kind: 'playNow', operationId: 'op-3', tappedAt: 1, clearRest: true,
