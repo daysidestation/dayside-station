@@ -3074,16 +3074,33 @@ public class PhoneHomeActivity extends Activity {
         playlistScreen = new LinearLayout(this);
         playlistScreen.setOrientation(LinearLayout.VERTICAL);
         playlistScreen.setBackgroundColor(t.background);
-        playlistScreen.setPadding(dp(16), dp(8), dp(16), 0);
+        // The bar's arrow sits in the bar's own inset (as the Library's), the list in the 16 dp window margin.
+        playlistScreen.setPadding(dp(4), dp(8), dp(16), 0);
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        Button back = actionButton("‹", "back to setup", this::closeMediaChoices);
-        back.setContentDescription("Back to setup");
-        header.addView(back, dp(48), dp(48));
+        // The top bar as every page has it (ux-standard §2.5): the system's back arrow and the title beside it are
+        // one target, the whole bar left of + Add, with one ripple.
+        LinearLayout back = new LinearLayout(this);
+        back.setGravity(Gravity.CENTER_VERTICAL);
+        back.setMinimumHeight(dp(56));
+        back.setBackground(t.pressable(null));
+        android.widget.ImageView arrow = new android.widget.ImageView(this);
+        android.content.res.TypedArray up = obtainStyledAttributes(new int[] { android.R.attr.homeAsUpIndicator });
+        arrow.setImageDrawable(up.getDrawable(0));
+        up.recycle();
+        arrow.setImageTintList(android.content.res.ColorStateList.valueOf(t.ink));
+        arrow.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+        arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        back.addView(arrow, new LinearLayout.LayoutParams(dp(48), dp(56)));
         TextView heading = label("Drive playlists", Type.HEADLINE, t.ink);
         if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true); // API 28; the phone floor is 26
-        header.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
+        heading.setSingleLine(true);
+        heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        back.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
+        back.setContentDescription("Back to setup");
+        back.setOnClickListener(v -> closeMediaChoices());
+        header.addView(back, new LinearLayout.LayoutParams(0, dp(56), 1));
         TextView add = PlaylistPicker.text(this, "+ Add", Type.BODY, t.onPrimary, true);
         add.setGravity(Gravity.CENTER);
         add.setBackground(t.round(t.primary, Radius.LARGE));
@@ -3098,8 +3115,10 @@ public class PhoneHomeActivity extends Activity {
         scroll.addView(content);
         playlistGrid = new LinearLayout(this);
         playlistGrid.setOrientation(LinearLayout.VERTICAL);
+        playlistGrid.setPadding(dp(12), 0, 0, 0);
         content.addView(playlistGrid);
-        playlistStatus = label("", Type.BODY, t.ink);
+        playlistStatus = label("", Type.BODY, t.inkMuted);
+        playlistStatus.setPadding(dp(12), dp(8), 0, 0);
         playlistStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         content.addView(playlistStatus);
         setContentView(playlistScreen);
@@ -3124,7 +3143,7 @@ public class PhoneHomeActivity extends Activity {
                     () -> { if (!isDestroyed() && playlistGrid != null) drawStagedPlaylists(); });
         }
         playlistStatus.setVisibility(shown == 0 ? View.VISIBLE : View.GONE);
-        playlistStatus.setText("Nothing on Drive yet. Tap + Add to choose playlists for the car's Drive tab.");
+        playlistStatus.setText("The car's Drive tab plays the playlists you add here.");
     }
 
     private void managePlaylist(String contentId, String title) {
