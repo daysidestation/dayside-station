@@ -46,7 +46,7 @@ describe('programSender', () => {
 
   it.each([
     [409, 'held_occurrence'],
-    [410, 'resource_moved'],
+    [410, 'gone'],
     [422, 'unknown_row'],
     [400, 'invalid_command'],
     [404, 'not_found'],
