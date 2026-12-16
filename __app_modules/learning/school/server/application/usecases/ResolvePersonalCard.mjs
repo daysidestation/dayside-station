@@ -273,6 +273,27 @@ export class ResolvePersonalCard {
    * Null (not a pre-reader, or the plan could not be read) falls through to
    * the ordinary card path, so a broken read never leaves a tap unanswered.
    */
+  /**
+   * Tell the program the child was just sent to that they are on their way
+   * (story time reserves the living-room reader and wakes its TV). DETACHED:
+   * waking a TV takes seconds, and the tap's answer on the panel must not wait
+   * for it. Never throws into the tap.
+   */
+  #handoff(learnerId, programId) {
+    if (typeof this.#prereader?.handoff !== 'function') return;
+    Promise.resolve()
+      .then(() => this.#prereader.handoff({ learnerId, programId }))
+      .then((outcome) => {
+        if (outcome == null) return;
+        this.#logger.info?.('school.card.handoff', {
+          learnerId, programId, decision: outcome?.decision ?? null, reason: outcome?.reason ?? null,
+        });
+      })
+      .catch((err) => {
+        try { this.#logger.warn?.('school.card.handoff-failed', { learnerId, programId, error: err?.message ?? String(err) }); } catch { /* ignore */ }
+      });
+  }
+
   async #prereaderStep(learnerId) {
     if (!this.#prereader?.isPrereader?.(learnerId)) return null;
     const steps = await this.#prereader.steps({ learnerId });
@@ -315,6 +336,7 @@ export class ResolvePersonalCard {
       }
       if (step.kind === 'elsewhere') {
         log(step, { locationHint: step.locationHint ?? null, passedOver: failure?.status ?? null });
+        this.#handoff(learnerId, step.programId);
         return {
           status: 'go_elsewhere', learnerId, offers: [], printed: false,
           programId: step.programId, label: step.label, locationHint: step.locationHint ?? null,

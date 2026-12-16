@@ -138,14 +138,14 @@ if (readingSessions) {
       logger: rootLogger.child({ module: 'trigger-learner' }),
     });
     learnerActions.register('reading-session', readingSessionHandler);
-    startReadingSession = ({ learnerId, origin = 'portal' } = {}) => {
+    startReadingSession = ({ learnerId, origin = 'portal', holdMs = null } = {}) => {
       const locations = Object.entries(nfcLocationsForReachability() || {})
         .filter(([, cfg]) => cfg?.learner_action === 'reading-session');
       if (locations.length !== 1) {
         return { status: 'reading_session_failed', message: 'Story time needs one configured reading room.' };
       }
       const [location, cfg] = locations[0];
-      return readingSessionHandler({ learnerId, location, target: cfg?.target ?? cfg?.device ?? null, origin });
+      return readingSessionHandler({ learnerId, location, target: cfg?.target ?? cfg?.device ?? null, origin, holdMs });
     };
   }
   return { startReadingSession };

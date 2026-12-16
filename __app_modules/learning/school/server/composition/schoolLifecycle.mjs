@@ -1396,6 +1396,9 @@ export async function createSchoolLifecycle({
       launchScreen: ({ learnerId, programId, corpusId }) => launchers.get(programId)?.launch?.({
         userId: learnerId, corpusId, programInstance: corpusId,
       }) ?? { decision: 'failed', message: 'That could not open.' },
+      // The program the child is sent to, told they are on their way. Only a
+      // launcher with a `handoff` takes part (story time); the rest answer null.
+      handoff: ({ learnerId, programId }) => launchers.get(programId)?.handoff?.({ userId: learnerId }) ?? null,
     },
     buildAgenda, receipts,
     cardTapSheets: printedActivityLauncher ? {

@@ -378,6 +378,7 @@ export class ReadingSessionService {
     if (!this.#idleTimeoutMs) return closed;
     for (const session of [...this.#sessions.values()]) {
       if (!IDLE_STATES.has(session.state)) continue;
+      if (Number.isFinite(session.heldUntil) && now < session.heldUntil) continue;
       if (now - session.lastActivityAt <= this.#idleTimeoutMs) continue;
       // Close FIRST, so a second sweep landing on top of a slow teardown
       // cannot tear the same session down twice.
@@ -665,7 +666,7 @@ export class ReadingSessionService {
    * @param {{location: string, learnerId: string, target?: string|null}} a
    * @returns {object} the frozen session
    */
-  open({ location, learnerId, target = null, state = PROMPT } = {}) {
+  open({ location, learnerId, target = null, state = PROMPT, holdMs = null } = {}) {
     if (typeof location !== 'string' || !location.trim()) {
       throw new Error('ReadingSessionService.open requires a location');
     }
@@ -675,6 +676,7 @@ export class ReadingSessionService {
     const previous = this.#sessions.get(location) ?? null;
     const at = this.#clock();
     const directPrompt = state === PROMPT;
+    const held = Number.isFinite(holdMs) && holdMs > 0;
     const presentationId = directPrompt ? this.#nextId('rp') : null;
     const session = Object.freeze({
       location: location.trim(),
@@ -699,7 +701,11 @@ export class ReadingSessionService {
       // Published so the launch card can DRAW the window it is being judged
       // against. A constant duplicated in the frontend drifts the first time
       // this is tuned, and the screen would then lie about how long a child has.
-      idleTimeoutMs: this.#idleTimeoutMs,
+      idleTimeoutMs: held ? holdMs : this.#idleTimeoutMs,
+      // A HANDOFF HOLD: the study sent this child here, and the reader is kept
+      // for them while they walk over. The idle sweep leaves the session alone
+      // until `heldUntil`; the child's first act ends the hold (see `update`).
+      heldUntil: held ? at.getTime() + holdMs : null,
     });
     this.#sessions.set(session.location, session);
     // A fresh session at this reader is a fresh chance to get stuck.
@@ -761,6 +767,8 @@ export class ReadingSessionService {
     const pending = Object.freeze({
       ...session, state: PRESENTING, revision,
       pendingPresentation: presentation, lastActivityAt: this.#clock().getTime(),
+      // Someone is at the reader: a handoff hold for the previous child is spent.
+      heldUntil: null, idleTimeoutMs: this.#idleTimeoutMs,
     });
     this.#sessions.set(location, pending);
     this.#persistSoon();
@@ -992,6 +1000,9 @@ export class ReadingSessionService {
     const updated = Object.freeze({
       ...session, ...safe, revision: this.#nextRevision(session.location),
       serverEpoch: this.#serverEpoch, lastActivityAt: this.#clock().getTime(),
+      // The child has arrived and acted: a handoff hold is spent, and the
+      // ordinary idle window applies from here.
+      ...(session.heldUntil != null ? { heldUntil: null, idleTimeoutMs: this.#idleTimeoutMs } : {}),
     });
     this.#sessions.set(session.location, updated);
     // Throttled, not immediate: `update` carries the 10 Hz playback position.

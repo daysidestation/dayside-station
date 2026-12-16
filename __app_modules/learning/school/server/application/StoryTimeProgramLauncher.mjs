@@ -46,6 +46,16 @@ const SUGGESTION_LOOKBACK_DAYS = 28;
 /** Wording for every "you can't start this here" path — one sentence, one place. */
 const AT_THE_TV = 'Story time happens on the living room TV — tap your card there.';
 
+/**
+ * How long the reader is held for a child the study just sent to story time:
+ * the walk from the desk to the TV, with room to spare. Past it the ordinary
+ * idle rule applies, and an unvisited reader turns the TV back off.
+ */
+export const HANDOFF_HOLD_MS = 5 * 60_000;
+
+/** Every answer from the reading-session handler that means "the reader is theirs". */
+const STARTED = new Set(['reading_session_presenting', 'reading_session_open', 'reading_session_starting']);
+
 export class StoryTimeProgramLauncher {
   #readingLog; #assignments; #timezone; #clock; #logger; #startReadingSession; #storyCorpus;
 
@@ -332,10 +342,27 @@ export class StoryTimeProgramLauncher {
       return { decision: 'failed', message: AT_THE_TV };
     }
     const result = await this.#startReadingSession({ learnerId: userId, origin: 'portal' });
-    if (result?.status === 'reading_session_open' || result?.status === 'reading_session_starting') {
+    if (STARTED.has(result?.status)) {
       return { decision: 'dispatched', message: 'The living room TV is getting ready.' };
     }
     return { decision: 'failed', message: result?.message ?? AT_THE_TV };
+  }
+
+  /**
+   * The study's card just told this child "Story time is next, on the living
+   * room TV". Reserve the reader for them and wake the TV, so it is on with
+   * their name when they arrive and the book they tap is theirs. An offer, not
+   * a takeover: a TV in use or another child's session is left alone (the
+   * handler decides), and the child's own card at the reader still works.
+   *
+   * @returns {Promise<{decision: 'dispatched'|'skipped'|'failed', reason?: string|null}>}
+   */
+  async handoff({ userId }) {
+    if (typeof this.#startReadingSession !== 'function') return { decision: 'failed', reason: 'unwired' };
+    const result = await this.#startReadingSession({ learnerId: userId, origin: 'handoff', holdMs: HANDOFF_HOLD_MS });
+    if (STARTED.has(result?.status)) return { decision: 'dispatched', reason: null };
+    if (result?.status === 'reading_session_handoff_skipped') return { decision: 'skipped', reason: result.reason ?? null };
+    return { decision: 'failed', reason: result?.reason ?? result?.status ?? null };
   }
 }
 
