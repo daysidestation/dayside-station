@@ -9,7 +9,7 @@ import {installParticipantRuntime} from './installedRuntime.mjs';
 // Agenda series are created in their series file: creation needs the household timezone, and
 // items are added by series command (the program's own add-row is refused planner_series). At the
 // fixed test clock (2026-11-17T00:00Z, before the 03:00 rollover) the current Monday meeting is 2026-11-16.
-const programConfig=dir=>({getDefaultHouseholdId:()=> 'h',getHouseholdPath:()=>dir,getMediaDir:()=>dir,getHouseholdTimezone:()=>'UTC'});
+const programConfig=dir=>({getDefaultHouseholdId:()=> 'h',getHouseholdPath:()=>dir,getHouseholdAppConfigPath:()=>`${dir}/agendas/config.yml`,getMediaDir:()=>dir,getHouseholdTimezone:()=>'UTC'});
 const CURRENT='2026-11-16';
 /** Adds `items` (series items, on every date from the current meeting on) to series `s` in one op. */
 const addItems=(app,opId,items)=>request(app).post('/agendas/s/commands').send({op_id:opId,commands:items.map(item=>({aggregate:'series',type:'addItem',item:{availability:{span:{from:CURRENT}}, ...item},placement:{section:'main'}}))});
@@ -18,7 +18,7 @@ it('installs shared participant and agenda routes and the agenda source', async 
  const dir=mkdtempSync(join(tmpdir(),'installed-agenda-'));
  try {
   const sources=[];const logger={info(){},warn(){},error(){}};
-  const runtime=installParticipantRuntime({enabled:true,configService:{getDefaultHouseholdId:()=> 'h',getHouseholdPath:()=>dir,getMediaDir:()=>dir},peopleDirectory:{resolve:()=>null,list:()=>[],revision:()=>0},contentRegistry:{register:source=>sources.push(source)},contentServices:{contentIdResolver:{resolve:()=>null},contentCatalog:{getItem:async()=>null,capabilities:()=>[]}},gaming:{gamingApplication:{getLaunchDescriptor:async()=>null},definitions:{},manifestStore:{}},logger});
+  const runtime=installParticipantRuntime({enabled:true,configService:{getDefaultHouseholdId:()=> 'h',getHouseholdPath:()=>dir,getHouseholdAppConfigPath:()=>`${dir}/agendas/config.yml`,getMediaDir:()=>dir},peopleDirectory:{resolve:()=>null,list:()=>[],revision:()=>0},contentRegistry:{register:source=>sources.push(source)},contentServices:{contentIdResolver:{resolve:()=>null},contentCatalog:{getItem:async()=>null,capabilities:()=>[]}},gaming:{gamingApplication:{getLaunchDescriptor:async()=>null},definitions:{},manifestStore:{}},logger});
   const app=express();app.use(express.json());app.use((req,_res,next)=>{req.user={sub:'host',roles:['parent']};next();});app.use('/api/v1/participant-launches',runtime.participantRouter);app.use('/api/v1/admin/content/agendas',runtime.agenda.adminRouter);app.use('/api/v1/admin/people',runtime.peopleRouter);
   expect((await request(app).get('/api/v1/admin/content/agendas')).status).toBe(200);
   expect((await request(app).get('/api/v1/admin/people')).status).toBe(200);
@@ -31,7 +31,7 @@ it('installs shared participant and agenda routes and the agenda source', async 
 it('describes a known ordinary app without participant registration', async () => {
  const dir=mkdtempSync(join(tmpdir(),'installed-agenda-'));
  try {
-  const runtime=installParticipantRuntime({enabled:true,configService:{getDefaultHouseholdId:()=> 'h',getHouseholdPath:()=>dir,getMediaDir:()=>dir},peopleDirectory:{resolve:()=>null},contentRegistry:{register(){}},contentServices:{contentIdResolver:{resolve:()=>null},contentCatalog:{getItem:async()=>null,capabilities:()=>[]}},gaming:{gamingApplication:{getLaunchDescriptor:async()=>null},definitions:{},manifestStore:{}},logger:{info(){},warn(){},error(){}}});
+  const runtime=installParticipantRuntime({enabled:true,configService:{getDefaultHouseholdId:()=> 'h',getHouseholdPath:()=>dir,getHouseholdAppConfigPath:()=>`${dir}/agendas/config.yml`,getMediaDir:()=>dir},peopleDirectory:{resolve:()=>null},contentRegistry:{register(){}},contentServices:{contentIdResolver:{resolve:()=>null},contentCatalog:{getItem:async()=>null,capabilities:()=>[]}},gaming:{gamingApplication:{getLaunchDescriptor:async()=>null},definitions:{},manifestStore:{}},logger:{info(){},warn(){},error(){}}});
   const result=await runtime.service.describe({action:'open',target:{kind:'authored-action',value:'webcam'},viewer:{participant_id:'host',householdId:'h',role:'host'}});
   expect(result).toBeNull();
  } finally {rmSync(dir,{recursive:true,force:true});}
@@ -43,7 +43,7 @@ it('mounts installed routers through the real v1 and admin router composition', 
  const dir=mkdtempSync(join(tmpdir(),'installed-agenda-'));
  try {
   const logger={info(){},warn(){},error(){},debug(){},child(){return this;}};
-  const runtime=installParticipantRuntime({enabled:true,configService:{getDefaultHouseholdId:()=> 'h',getHouseholdPath:()=>dir,getMediaDir:()=>dir},peopleDirectory:{resolve:()=>null,list:()=>[],revision:()=>0},contentRegistry:{register(){}},contentServices:{contentIdResolver:{resolve:()=>null},contentCatalog:{getItem:async()=>null,capabilities:()=>[]}},gaming:{gamingApplication:{getLaunchDescriptor:async()=>null},definitions:{},manifestStore:{}},logger});
+  const runtime=installParticipantRuntime({enabled:true,configService:{getDefaultHouseholdId:()=> 'h',getHouseholdPath:()=>dir,getHouseholdAppConfigPath:()=>`${dir}/agendas/config.yml`,getMediaDir:()=>dir},peopleDirectory:{resolve:()=>null,list:()=>[],revision:()=>0},contentRegistry:{register(){}},contentServices:{contentIdResolver:{resolve:()=>null},contentCatalog:{getItem:async()=>null,capabilities:()=>[]}},gaming:{gamingApplication:{getLaunchDescriptor:async()=>null},definitions:{},manifestStore:{}},logger});
   const admin=createAdminRouter({logger,listManagementService:{},yamlConfigFileService:{},appsConfigService:{},schedulerAdminService:{},integrationsQueryService:{},householdAdminService:{},adminImageService:{},adminArtService:{listWorks(){},patchWork(){}},agendaRouter:runtime.agenda.adminRouter,peopleRouter:runtime.peopleRouter});
   const app=express();app.use(express.json());app.use((req,_res,next)=>{req.user={sub:'host',roles:['parent']};next();});app.use('/api/v1',createApiRouter({safeConfig:{},routers:{admin,participantLaunches:runtime.participantRouter},logger}));
   expect((await request(app).get('/api/v1/admin/content/agendas')).status).toBe(200);
@@ -148,7 +148,7 @@ it('authorizes and canonicalizes direct Party Games targets with no launch-store
  const {readdirSync}=await import('node:fs');const dir=mkdtempSync(join(tmpdir(),'agenda-direct-'));
  try {
   const logger={info(){},warn(){},error(){}};const gamingApplication={getLaunchDescriptor:async id=>({definition_id:id,surface:{id:'party-games'},participantConsumer:{id:'party-games',version:1}})};
-  const runtime=installParticipantRuntime({enabled:true,configService:{getDefaultHouseholdId:()=> 'h',getHouseholdPath:()=>dir,getMediaDir:()=>dir},peopleDirectory:{resolve:()=>null},contentRegistry:{register(){}},contentServices:{contentIdResolver:{resolve:()=>null},contentCatalog:{getItem:async()=>null,capabilities:()=>[]}},gaming:{gamingApplication,definitions:{},manifestStore:{}},logger});
+  const runtime=installParticipantRuntime({enabled:true,configService:{getDefaultHouseholdId:()=> 'h',getHouseholdPath:()=>dir,getHouseholdAppConfigPath:()=>`${dir}/agendas/config.yml`,getMediaDir:()=>dir},peopleDirectory:{resolve:()=>null},contentRegistry:{register(){}},contentServices:{contentIdResolver:{resolve:()=>null},contentCatalog:{getItem:async()=>null,capabilities:()=>[]}},gaming:{gamingApplication,definitions:{},manifestStore:{}},logger});
   const viewer={role:'host',participant_id:'host',householdId:'h'};
   const target={kind:'app',appId:'party-games',definitionId:'charades:test',participantConsumer:{id:'spoof',version:77}};
   const options=await runtime.service.inspect({target,action:'open',viewer});expect(options.passthrough).toBe(true);expect(options.consumer).toEqual({id:'party-games',version:1});
@@ -163,7 +163,7 @@ it('hands the people router Agenda\'s reference check for guest purges', async (
  try {
   let seen=null;
   const peopleDirectory={resolve:()=>null,list:()=>[],revision:()=>0,purgeGuest:async({householdId,id,references})=>{seen=await references({householdId,person:{kind:'guest',id}});return {revision:1,guests:[]};}};
-  const runtime=installParticipantRuntime({enabled:true,configService:{getDefaultHouseholdId:()=> 'h',getHouseholdPath:()=>dir,getMediaDir:()=>dir},peopleDirectory,contentRegistry:{register(){}},contentServices:{contentIdResolver:{resolve:()=>null},contentCatalog:{getItem:async()=>null,capabilities:()=>[]}},gaming:{gamingApplication:{getLaunchDescriptor:async()=>null},definitions:{},manifestStore:{}},logger:{info(){},warn(){},error(){}}});
+  const runtime=installParticipantRuntime({enabled:true,configService:{getDefaultHouseholdId:()=> 'h',getHouseholdPath:()=>dir,getHouseholdAppConfigPath:()=>`${dir}/agendas/config.yml`,getMediaDir:()=>dir},peopleDirectory,contentRegistry:{register(){}},contentServices:{contentIdResolver:{resolve:()=>null},contentCatalog:{getItem:async()=>null,capabilities:()=>[]}},gaming:{gamingApplication:{getLaunchDescriptor:async()=>null},definitions:{},manifestStore:{}},logger:{info(){},warn(){},error(){}}});
   expect(typeof runtime.agenda.personReferences).toBe('function');
   const app=express();app.use(express.json());app.use((req,_res,next)=>{req.user={sub:'host',roles:['parent']};next();});app.use('/people',runtime.peopleRouter);
   expect((await request(app).delete('/people/guests/visitor').set('If-Match','"0"')).status).toBe(200);

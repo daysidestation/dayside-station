@@ -176,7 +176,8 @@ const totalBytes = (files) => [...files.values()].reduce((sum, size) => sum + Ma
 export class YamlAgendaHousekeeping {
   /**
    * @param {object} deps
-   * @param {(householdId: string) => string} deps.pathForHousehold
+   * @param {(householdId: string) => string} deps.agendasDir  the household's agendas directory, as composition resolved it
+   * @param {(householdId: string) => string} deps.householdDir  the household's root, for the game files a step may touch
    * @param {Array<{id: string, describe: string, run: Function}>} deps.steps  ordered
    * @param {() => Date} [deps.clock]
    * @param {object} [deps.logger]
@@ -186,11 +187,11 @@ export class YamlAgendaHousekeeping {
    * @param {object} [deps.serialization]  the per-series lock the planner's saves take (SeriesSerialization): `ctx.seriesModel.update` holds it
    */
   constructor({
-    pathForHousehold, steps, clock = () => new Date(), logger = console, io = {}, itemTypes = null,
+    agendasDir, householdDir, steps, clock = () => new Date(), logger = console, io = {}, itemTypes = null,
     seriesModel = null, serialization = null,
   }) {
-    if (typeof pathForHousehold !== 'function' || !Array.isArray(steps)) {
-      throw new Error('YamlAgendaHousekeeping requires pathForHousehold and steps');
+    if (typeof agendasDir !== 'function' || typeof householdDir !== 'function' || !Array.isArray(steps)) {
+      throw new Error('YamlAgendaHousekeeping requires agendasDir, householdDir and steps');
     }
     const ids = new Set();
     for (const step of steps) {
@@ -200,7 +201,8 @@ export class YamlAgendaHousekeeping {
       }
       ids.add(step.id);
     }
-    this.pathForHousehold = pathForHousehold;
+    this.agendasDir = agendasDir;
+    this.householdDir = householdDir;
     this.steps = steps;
     this.clock = clock;
     this.logger = logger;
@@ -222,13 +224,13 @@ export class YamlAgendaHousekeeping {
 
   /** Whether `stepId` is recorded as completed (done or noop) in the household's ledger. */
   async completed({ householdId, stepId }) {
-    const root = path.join(this.pathForHousehold(householdId), 'agendas');
+    const root = this.agendasDir(householdId);
     if (!getStats(root)?.isDirectory()) return false;
     return Boolean(this.readLedger(root).steps[stepId]);
   }
 
   async pass({ householdId }) {
-    const root = path.join(this.pathForHousehold(householdId), 'agendas');
+    const root = this.agendasDir(householdId);
     if (!getStats(root)?.isDirectory()) return { ran: [], expired: [] };
     const ledger = this.readLedger(root);
     const ran = [];
@@ -599,7 +601,7 @@ export class YamlAgendaHousekeeping {
    * after archiving to `_archive/<step-id>/<the same path>`. Any other path is refused.
    */
   householdFiles({ householdId, stepId, result, archiveAt, log }) {
-    const home = () => this.pathForHousehold(householdId);
+    const home = () => this.householdDir(householdId);
     const resolve = (rel) => {
       const parts = typeof rel === 'string' ? rel.split('/') : [];
       const folder = DEFINITION_FOLDER.split('/');

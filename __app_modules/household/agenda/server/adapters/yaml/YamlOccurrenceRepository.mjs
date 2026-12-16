@@ -50,14 +50,15 @@ function readText(file) {
 export class YamlOccurrenceRepository {
   #tails = new Map();
 
-  constructor({ pathForHousehold, assertWritable = () => {} }) {
-    if (typeof pathForHousehold !== 'function') throw new Error('pathForHousehold required');
-    this.pathForHousehold = pathForHousehold;
+  /** `agendasDir(householdId)`: the household's agendas directory, as composition resolved it. */
+  constructor({ agendasDir, assertWritable = () => {} }) {
+    if (typeof agendasDir !== 'function') throw new Error('agendasDir required');
+    this.agendasDir = agendasDir;
     this.assertWritable = assertWritable;
   }
 
   seriesDir(householdId, seriesId) {
-    return path.join(this.pathForHousehold(safe(householdId)), 'agendas', series(seriesId));
+    return path.join(this.agendasDir(safe(householdId)), series(seriesId));
   }
 
   location(householdId, occurrenceId) {

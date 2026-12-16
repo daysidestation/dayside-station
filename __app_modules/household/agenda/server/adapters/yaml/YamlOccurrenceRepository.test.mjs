@@ -36,7 +36,7 @@ describe('YamlOccurrenceRepository', () => {
 
   beforeEach(async () => {
     home = await createTempDir(path.join(tmpdir(), 'agenda-occurrences-'));
-    repository = new YamlOccurrenceRepository({ pathForHousehold: () => home });
+    repository = new YamlOccurrenceRepository({ agendasDir: () => path.join(home, 'agendas') });
   });
   afterEach(() => deleteDir(home));
 

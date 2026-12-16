@@ -44,15 +44,16 @@ function readText(file) {
 export class YamlSeriesRepository {
   #tails = new Map();
 
-  constructor({ pathForHousehold, assertWritable = () => {} }) {
-    if (typeof pathForHousehold !== 'function') throw new Error('pathForHousehold required');
-    this.pathForHousehold = pathForHousehold;
+  /** `agendasDir(householdId)`: the household's agendas directory, as composition resolved it. */
+  constructor({ agendasDir, assertWritable = () => {} }) {
+    if (typeof agendasDir !== 'function') throw new Error('agendasDir required');
+    this.agendasDir = agendasDir;
     this.assertWritable = assertWritable;
   }
 
   location(householdId, id) {
     const name = `${seriesId(id)}.yml`;
-    return { file: path.join(this.pathForHousehold(safe(householdId)), 'agendas', name), rel: name };
+    return { file: path.join(this.agendasDir(safe(householdId)), name), rel: name };
   }
 
   /** The stored series at its version, or null; throws `invalid_document` naming the file. */
@@ -79,7 +80,7 @@ export class YamlSeriesRepository {
 
   /** The ids of the household's series files (`agendas/<series>.yml`), sorted; never the settings or the ledger. */
   async list({ householdId }) {
-    const dir = path.join(this.pathForHousehold(safe(householdId)), 'agendas');
+    const dir = this.agendasDir(safe(householdId));
     let entries;
     try {
       entries = readDirectory(dir, { withFileTypes: true });

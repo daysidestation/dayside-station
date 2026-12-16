@@ -16,7 +16,7 @@ it('installs the actual scoped Agenda admin router with shared provider and sour
  const dir=mkdtempSync(join(tmpdir(),'agenda-composition-'));
  try {
   const warned=[];const logger={info(){},warn:(event)=>warned.push(event),error(){}};
-  const runtime=createAgendaRuntime({configService:{getDefaultHouseholdId:()=> 'h',getHouseholdPath:()=>dir},peopleDirectory:{resolve:()=>null},listCodec:ListConfigCodec,listProjector:new ListMenuProjector(),consumerRegistry:new ParticipantConsumerRegistry(),gaming:{resolveTarget:async()=>null,resolveItemImage:async()=>null},logger,clock:()=>new Date('2026-11-17T00:00:00Z')});
+  const runtime=createAgendaRuntime({configService:{getDefaultHouseholdId:()=> 'h',getHouseholdPath:()=>dir,getHouseholdAppConfigPath:()=>join(dir,'agendas','config.yml')},peopleDirectory:{resolve:()=>null},listCodec:ListConfigCodec,listProjector:new ListMenuProjector(),consumerRegistry:new ParticipantConsumerRegistry(),gaming:{resolveTarget:async()=>null,resolveItemImage:async()=>null},logger,clock:()=>new Date('2026-11-17T00:00:00Z')});
   const app=express();app.use(express.json());app.use((req,_res,next)=>{req.user={sub:'host',roles:['parent']};next();});app.use('/api/v1/admin/content/agendas',runtime.adminRouter);
   const response=await request(app).get('/api/v1/admin/content/agendas');
   expect(response.status).toBe(200);expect(response.body).toEqual({series:[]});
@@ -26,14 +26,15 @@ it('installs the actual scoped Agenda admin router with shared provider and sour
  } finally {rmSync(dir,{recursive:true,force:true});}
 });
 
-it('ItemLaunched from the launch marks the date launched in its own file, as composition wires it', async () => {
+it('ItemLaunched from the launch marks the date launched in its own file, where the config resolver places the agenda', async () => {
  const dir=mkdtempSync(join(tmpdir(),'agenda-launched-'));
  try {
   const logger={info(){},warn(){},error(){},debug(){}};
-  const runtime=createAgendaRuntime({configService:{getDefaultHouseholdId:()=> 'h',getHouseholdPath:()=>dir},peopleDirectory:{resolve:()=>null},listCodec:ListConfigCodec,listProjector:new ListMenuProjector(),consumerRegistry:new ParticipantConsumerRegistry(),gaming:{resolveTarget:async()=>null,resolveItemImage:async()=>null},logger,clock:()=>new Date('2030-01-06T19:00:00Z')});
+  // The agenda's files sit beside its settings file, wherever the resolver puts it.
+  const runtime=createAgendaRuntime({configService:{getDefaultHouseholdId:()=> 'h',getHouseholdPath:()=>dir,getHouseholdAppConfigPath:(id,app)=>join(dir,`${app}-${id}`,'config.yml')},peopleDirectory:{resolve:()=>null},listCodec:ListConfigCodec,listProjector:new ListMenuProjector(),consumerRegistry:new ParticipantConsumerRegistry(),gaming:{resolveTarget:async()=>null,resolveItemImage:async()=>null},logger,clock:()=>new Date('2030-01-06T19:00:00Z')});
   const provider=runtime.contextProvider;
   await provider.itemLaunched(provider.codec.encode({householdId:'h',occurrenceId:OccurrenceId.of('series-a','2030-01-06'),itemId:'row-a',action:'play'}));
-  const file=join(dir,'agendas','series-a','20300106.yml');
+  const file=join(dir,'agenda-h','series-a','20300106.yml');
   expect(existsSync(file)).toBe(true);
   expect(yaml.load(readFileSync(file,'utf8')).launchedAt).toBe('2030-01-06T19:00:00.000Z');
  } finally {rmSync(dir,{recursive:true,force:true});}
@@ -43,7 +44,7 @@ it('rejects a series timezone outside the installed household policy', async () 
  const dir=mkdtempSync(join(tmpdir(),'agenda-timezone-'));
  try {
   const logger={info(){},warn(){},error(){}};
-  const runtime=createAgendaRuntime({configService:{getDefaultHouseholdId:()=> 'h',getHouseholdPath:()=>dir,getHouseholdTimezone:()=> 'America/Los_Angeles'},peopleDirectory:{resolve:()=>null},listCodec:ListConfigCodec,listProjector:new ListMenuProjector(),consumerRegistry:new ParticipantConsumerRegistry(),gaming:{resolveTarget:async()=>null,resolveItemImage:async()=>null},logger});
+  const runtime=createAgendaRuntime({configService:{getDefaultHouseholdId:()=> 'h',getHouseholdPath:()=>dir,getHouseholdAppConfigPath:()=>join(dir,'agendas','config.yml'),getHouseholdTimezone:()=> 'America/Los_Angeles'},peopleDirectory:{resolve:()=>null},listCodec:ListConfigCodec,listProjector:new ListMenuProjector(),consumerRegistry:new ParticipantConsumerRegistry(),gaming:{resolveTarget:async()=>null,resolveItemImage:async()=>null},logger});
   const app=express();app.use(express.json());app.use((req,_res,next)=>{req.user={sub:'host',roles:['parent']};next();});app.use('/agendas',runtime.adminRouter);
   const series={schema:'agenda-series/v1',series_id:'s',household_id:'h',revision:0,title:'Together',calendar:{frequency:'weekly',timezone:'UTC',week_starts_on:'monday',default_day:'monday'},status:'active',defaults:{participants:[],list:{sections:[]},activity_settings:{}}};
   expect((await request(app).post('/agendas').send({series})).status).toBe(422);
@@ -62,7 +63,7 @@ it('warns once, when the runtime is created, that no content sequences are wired
       },
     };
     const parts = {
-      configService: { getDefaultHouseholdId: () => 'h', getHouseholdPath: () => dir },
+      configService: { getDefaultHouseholdId: () => 'h', getHouseholdPath: () => dir, getHouseholdAppConfigPath: () => join(dir, 'agendas', 'config.yml') },
       peopleDirectory: { resolve: () => null },
       listCodec: ListConfigCodec,
       listProjector: new ListMenuProjector(),
@@ -104,7 +105,7 @@ describe('the agenda jobs, as composition wires them', () => {
     },
   };
   const runtimeWith = (options) => createAgendaRuntime({
-    configService: { getDefaultHouseholdId: () => 'h', getHouseholdPath: () => dir },
+    configService: { getDefaultHouseholdId: () => 'h', getHouseholdPath: () => dir, getHouseholdAppConfigPath: () => join(dir, 'agendas', 'config.yml') },
     peopleDirectory: { resolve: async () => null },
     listCodec: ListConfigCodec,
     listProjector: new ListMenuProjector(),

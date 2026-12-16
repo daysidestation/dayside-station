@@ -27,7 +27,7 @@ it.each([
   const manifestStore={get:()=>({id:experience,version:1,hash:'c'.repeat(64),surfaces:[{id:'party-games',authority_modes:['remote']}],capabilities})};
   const gamingApplication=new GamingApplication({definitions,manifestStore});
   const peopleDirectory={resolve:async({person})=>person.kind===member.kind && person.id===member.id ? {person,display:{name:'Member A',avatar:null},active:true} : null};
-  const runtime=installParticipantRuntime({enabled:true,configService:{getDefaultHouseholdId:()=> 'h',getHouseholdPath:()=>dir,getMediaDir:()=>dir,getHouseholdTimezone:()=>'UTC'},peopleDirectory,contentRegistry:{register(){},resolve:()=>null},contentServices:{contentIdResolver:{resolve:()=>null},contentCatalog:{getItem:async()=>null,capabilities:()=>[]}},gaming:{gamingApplication,definitions,manifestStore},logger:{info(){},warn(){},error(){}},clock:()=>new Date('2026-11-17T00:00:00Z')});
+  const runtime=installParticipantRuntime({enabled:true,configService:{getDefaultHouseholdId:()=> 'h',getHouseholdPath:()=>dir,getHouseholdAppConfigPath:()=>`${dir}/agendas/config.yml`,getMediaDir:()=>dir,getHouseholdTimezone:()=>'UTC'},peopleDirectory,contentRegistry:{register(){},resolve:()=>null},contentServices:{contentIdResolver:{resolve:()=>null},contentCatalog:{getItem:async()=>null,capabilities:()=>[]}},gaming:{gamingApplication,definitions,manifestStore},logger:{info(){},warn(){},error(){}},clock:()=>new Date('2026-11-17T00:00:00Z')});
   const viewer={participant_id:'host',householdId:'h',role:'host'};
   const described=await runtime.service.describe({action:'open',target:{kind:'app',appId:'party-games',definitionId:id,participantConsumer:{id:'party-games',version:1}},viewer});
   if(eligible) expect(described).toBeTruthy(); else expect(described).toBeNull();
@@ -76,7 +76,7 @@ it.each([
   const warnings=[];
   const gamingApplication=new GamingApplication({definitions,manifestStore,logger:{warn:(event,data)=>warnings.push({event,data}),info(){},error(){}}});
   const peopleDirectory={resolve:async({person})=>person.kind===member.kind && person.id===member.id ? {person,display:{name:'Member A',avatar:null},active:true} : null};
-  const runtime=installParticipantRuntime({enabled:true,configService:{getDefaultHouseholdId:()=> 'h',getHouseholdPath:()=>dir,getMediaDir:()=>dir,getHouseholdTimezone:()=>'UTC'},peopleDirectory,contentRegistry:{register(){},resolve:()=>null},contentServices:{contentIdResolver:{resolve:()=>null},contentCatalog:{getItem:async()=>null,capabilities:()=>[]}},gaming:{gamingApplication,definitions,manifestStore},logger:{info(){},warn(){},error(){}},clock:()=>new Date('2026-11-17T00:00:00Z')});
+  const runtime=installParticipantRuntime({enabled:true,configService:{getDefaultHouseholdId:()=> 'h',getHouseholdPath:()=>dir,getHouseholdAppConfigPath:()=>`${dir}/agendas/config.yml`,getMediaDir:()=>dir,getHouseholdTimezone:()=>'UTC'},peopleDirectory,contentRegistry:{register(){},resolve:()=>null},contentServices:{contentIdResolver:{resolve:()=>null},contentCatalog:{getItem:async()=>null,capabilities:()=>[]}},gaming:{gamingApplication,definitions,manifestStore},logger:{info(){},warn(){},error(){}},clock:()=>new Date('2026-11-17T00:00:00Z')});
   const viewer={participant_id:'host',householdId:'h',role:'host'};
   const described=await runtime.service.describe({action:'open',target:{kind:'app',appId:'party-games',definitionId:id,participantConsumer:{id:'party-games',version:1}},viewer});
   if(eligible) expect(described).toBeTruthy(); else expect(described).toBeNull();

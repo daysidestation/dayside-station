@@ -60,7 +60,7 @@ export class AgendaPlanningService {
     const errors=[];
     if (!name || name.length>MAX_TITLE) errors.push({field:'title',message:`1 to ${MAX_TITLE} characters`});
     if (!WEEKDAYS.includes(meetingDay)) errors.push({field:'meeting_day',message:'A day of the week'});
-    if (seriesId!==null && !isSeriesId(seriesId)) errors.push({field:'series_id',message:RESERVED_SERIES_IDS.has(seriesId) ? 'This name is kept for the agendas folder' : 'Lower-case letters, digits and "-"'});
+    if (seriesId!==null && !isSeriesId(seriesId)) errors.push({field:'series_id',message:RESERVED_SERIES_IDS.has(seriesId) ? 'This name is reserved' : 'Lower-case letters, digits and "-"'});
     const standing=Array.isArray(people) ? people.map(refOf) : null;
     if (!standing) errors.push({field:'people',message:'A list of people'});
     else standing.forEach((ref,index)=>{ if (!ref) errors.push({field:`people.${index}`,message:'A person'}); });
@@ -128,9 +128,9 @@ export class AgendaPlanningService {
   }
 
   /**
-   * Move an archived series out of the household's series, recoverably: its
-   * file and its date folder go to `agendas/_purged/<series>-<stamp>/`. The
-   * caller names the series by its exact title, so a purge is never one
+   * Move an archived series out of the household's series, recoverably: the
+   * series and its dates are set aside where the repository keeps purged
+   * series, and can be restored by hand. The caller names the series by its exact title, so a purge is never one
    * mistyped id away.
    */
   async purgeSeries({householdId,seriesId,confirmTitle}) {

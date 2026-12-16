@@ -50,11 +50,11 @@ describe('series command journeys', () => {
 
   beforeEach(async () => {
     home = await createTempDir(path.join(tmpdir(), 'agenda-journeys-'));
-    const pathForHousehold = () => home;
+    const agendasDir = () => path.join(home, 'agendas');
     const clock = fixedClock('2030-01-02T12:00:00Z');
-    const series = new YamlSeriesRepository({ pathForHousehold });
-    occurrences = new YamlOccurrenceRepository({ pathForHousehold });
-    const journal = new YamlJournal({ pathForHousehold, householdId: HOUSEHOLD, clock, logger: quiet });
+    const series = new YamlSeriesRepository({ agendasDir });
+    occurrences = new YamlOccurrenceRepository({ agendasDir });
+    const journal = new YamlJournal({ agendasDir, householdId: HOUSEHOLD, clock, logger: quiet });
     const serialization = new SeriesSerialization();
     const apply = new ApplyCommands({ series, occurrences, journal, clock, serialization, logger: quiet });
     await series.save({ householdId: HOUSEHOLD, series: Series.fromPlain(seriesPlain()), expectedVersion: 0 });

@@ -44,10 +44,10 @@ describe('SeriesProgramView: the program read from the series files alone', () =
 
   beforeEach(async () => {
     home = await createTempDir(path.join(tmpdir(), 'agenda-view-'));
-    const pathForHousehold = () => home;
+    const agendasDir = () => path.join(home, 'agendas');
     view = new SeriesProgramView({
-      series: new YamlSeriesRepository({ pathForHousehold }),
-      occurrences: new YamlOccurrenceRepository({ pathForHousehold }),
+      series: new YamlSeriesRepository({ agendasDir }),
+      occurrences: new YamlOccurrenceRepository({ agendasDir }),
       logger: quiet,
     });
     writeYaml('series-a.yml', { schema: 'agenda-series/v3', version: 3, ...seriesPlain() });

@@ -36,6 +36,7 @@ import { SeriesColumns } from '../application/usecases/SeriesColumns.mjs';
 import { SeriesProgramView } from '../application/SeriesProgramView.mjs';
 import { HeldStateReader } from '../application/heldState.mjs';
 import { OccurrenceLists } from '../application/OccurrenceLists.mjs';
+import { WrittenListProvenance } from '../adapters/writtenList/WrittenListProvenance.mjs';
 import { AgendaProgramService } from '../application/AgendaProgramService.mjs';
 
 const HOUSEHOLD = 'home';
@@ -142,9 +143,9 @@ export async function createMeetingNightRig({
     }));
   }
   const clock = () => new Date(now);
-  const pathForHousehold = () => dir;
+  const agendasDir = () => path.join(dir, 'agendas');
   // The occurrence's own date file: a ready launch marks it, as composition wires it.
-  const occurrenceRepository = new YamlOccurrenceRepository({ pathForHousehold });
+  const occurrenceRepository = new YamlOccurrenceRepository({ agendasDir });
   // One serialization per series, shared by the launch marking and the planner's edits, as composition wires it.
   const serialization = new SeriesSerialization();
   const markLaunched = new MarkOccurrenceLaunched({ occurrences: occurrenceRepository, clock, logger, serialization });
@@ -176,7 +177,7 @@ export async function createMeetingNightRig({
   const catalog = new ConsumerRegistryItemTypes({ registry });
   const authorize = async () => true;
   // The lists, computed on read from the series files, as composition wires them.
-  const seriesModel = new YamlSeriesRepository({ pathForHousehold });
+  const seriesModel = new YamlSeriesRepository({ agendasDir });
   const store = new SeriesProgramView({
     series: seriesModel, occurrences: occurrenceRepository, logger,
     parametersOf: (input) => catalog.legacyParameters(input), settingsOf: (input) => catalog.legacySettings(input), consumerOf: (itemType) => catalog.consumerOf(itemType),
@@ -184,7 +185,7 @@ export async function createMeetingNightRig({
   const heldState = new HeldStateReader({ repository: occurrenceRepository, logger });
   const repository = new OccurrenceLists({
     store, directory, sequenceSource: { sequence: async () => ({ ids: [], title: 'None' }) }, occurrences: occurrenceRepository,
-    seriesColumns: new SeriesColumns({ series: seriesModel, occurrences: occurrenceRepository, logger }), heldState, listCodec: EmbeddedListCodec, clock, logger,
+    seriesColumns: new SeriesColumns({ series: seriesModel, occurrences: occurrenceRepository, logger }), heldState, provenance: new WrittenListProvenance(), listCodec: EmbeddedListCodec, clock, logger,
   });
   const programService = new AgendaProgramService({ store, lists: repository, heldState, clock, logger });
   const currentMeeting = (ids) => programService.currentMeeting(ids);

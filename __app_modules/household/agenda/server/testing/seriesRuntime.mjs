@@ -15,6 +15,7 @@ import { SeriesColumns } from '../application/usecases/SeriesColumns.mjs';
 import { SeriesProgramView } from '../application/SeriesProgramView.mjs';
 import { HeldStateReader } from '../application/heldState.mjs';
 import { OccurrenceLists } from '../application/OccurrenceLists.mjs';
+import { WrittenListProvenance } from '../adapters/writtenList/WrittenListProvenance.mjs';
 import { AgendaProgramService } from '../application/AgendaProgramService.mjs';
 import { OccurrenceId } from '../domain/ids.mjs';
 import { WEEKDAYS } from '../../portable/occurrences.mjs';
@@ -65,9 +66,9 @@ export function createSeriesRuntime({
   dir, clock = () => new Date(), logger = quiet, directory = fakeDirectory(),
   sequenceSource = { sequence: async () => ({ ids: [], title: 'None' }) }, catalog = null, listCodec = EmbeddedListCodec, playability = null,
 }) {
-  const pathForHousehold = () => dir;
-  const seriesModel = new YamlSeriesRepository({ pathForHousehold });
-  const occurrences = new YamlOccurrenceRepository({ pathForHousehold });
+  const agendasDir = () => path.join(dir, 'agendas');
+  const seriesModel = new YamlSeriesRepository({ agendasDir });
+  const occurrences = new YamlOccurrenceRepository({ agendasDir });
   const store = new SeriesProgramView({
     series: seriesModel, occurrences, logger,
     ...(catalog ? {
@@ -78,7 +79,7 @@ export function createSeriesRuntime({
   });
   const seriesColumns = new SeriesColumns({ series: seriesModel, occurrences, logger });
   const heldState = new HeldStateReader({ repository: occurrences, logger });
-  const lists = new OccurrenceLists({ store, directory, sequenceSource, occurrences, seriesColumns, heldState, listCodec, clock, logger });
+  const lists = new OccurrenceLists({ store, directory, sequenceSource, occurrences, seriesColumns, heldState, provenance: new WrittenListProvenance(), listCodec, clock, logger });
   const service = new AgendaProgramService({ store, lists, heldState, clock, logger, ...(playability ? { playability } : {}) });
   return { store, lists, heldState, service, seriesModel, occurrences, seriesColumns };
 }
@@ -127,9 +128,9 @@ function addOneDay(date) {
  * are the refs the closing directory names.
  */
 export function createSeriesCommands({ dir, runtime, clock = () => new Date(), logger = quiet, people = [] }) {
-  const pathForHousehold = () => dir;
+  const agendasDir = () => path.join(dir, 'agendas');
   const serialization = new SeriesSerialization();
-  const journal = new YamlJournal({ pathForHousehold, householdId: 'home', clock, logger });
+  const journal = new YamlJournal({ agendasDir, householdId: 'home', clock, logger });
   const apply = new ApplyCommands({
     series: runtime.seriesModel, occurrences: runtime.occurrences, journal, clock, serialization, logger,
     beforeCommit: (input) => runtime.store.checkPending(input),

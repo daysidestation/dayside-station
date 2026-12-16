@@ -24,7 +24,7 @@ describe('YamlJournal', () => {
   beforeEach(async () => {
     home = await createTempDir(path.join(tmpdir(), 'agenda-journal-'));
     clock = fixedClock('2030-01-06T20:00:00Z');
-    journal = new YamlJournal({ pathForHousehold: () => home, householdId: HOUSEHOLD, clock });
+    journal = new YamlJournal({ agendasDir: () => path.join(home, 'agendas'), householdId: HOUSEHOLD, clock });
   });
   afterEach(() => deleteDir(home));
 

@@ -12,12 +12,12 @@
  * source is failing and the date's week since its rollover has not passed:
  * the close waits rather than freeze a row that played nothing.
  */
-import { sha256Text } from '#system/utils/sha256.mjs';
 import { addDays, currentOccurrence, meetingDatesFrom, rolloverDate } from '../../portable/occurrences.mjs';
 import { personPresent } from '../../portable/presence.mjs';
 import { resolveTable } from '../../portable/resolveTable.mjs';
 import { writtenItemAction } from '../domain/programContract.mjs';
 import { OccurrenceId } from '../domain/ids.mjs';
+import { isListProvenance } from './ports/IListProvenance.mjs';
 
 const MAX_RESOLVED_DATES = 520;
 const NEXT_DATES_LOOKAHEAD = 60;
@@ -26,32 +26,6 @@ const NEXT_DATES_LOOKAHEAD = 60;
 function androidContentId(android) {
   if (typeof android?.package !== 'string' || !android.package) return null;
   return `android:${android.package}${android.activity ? `/${android.activity}` : ''}`;
-}
-
-/* ---------- digest ---------- */
-
-function canonical(value) {
-  if (Array.isArray(value)) {
-    return value.map(canonical);
-  }
-  if (value && typeof value === 'object') {
-    const keys = Object.keys(value).sort();
-    const present = keys.filter((key) => value[key] !== undefined);
-    return Object.fromEntries(present.map((key) => [key, canonical(value[key])]));
-  }
-  return value;
-}
-
-/** sha256 of the canonical JSON of what a screen sees in a written list. */
-export function contentDigest(plan) {
-  const content = {
-    title: plan.title,
-    participants: plan.participants,
-    list: plan.list,
-    activity_settings: plan.activity_settings,
-  };
-  const json = JSON.stringify(canonical(content));
-  return `sha256:${sha256Text(json)}`;
 }
 
 /* ---------- building one list ---------- */
@@ -152,7 +126,8 @@ export function columnOccurrence(seriesId, column) {
   return column.occurrenceId ? OccurrenceId.parse(column.occurrenceId) : OccurrenceId.of(seriesId, column.date);
 }
 
-export async function buildWrittenPlan({ series, program, column, previous, directory, logger = null, reported = null }) {
+/** A meeting's list in the interchange shape; `provenance` (IListProvenance) says what it was built from. */
+export async function buildWrittenPlan({ series, program, column, provenance, directory, logger = null, reported = null }) {
   const householdId = program.household_id;
   const stripped = [];
   const list = writtenList({ series, program, column, stripped });
@@ -173,18 +148,13 @@ export async function buildWrittenPlan({ series, program, column, previous, dire
     meeting_on: column.date,
     revision: 1,
     status: 'open',
-    written_from: { program_revision: program.revision, digest: '' },
+    written_from: null,
     title: series.title,
     participants,
     list,
     activity_settings: writtenSettings({ program, list, participants }),
   };
-  const digest = contentDigest(plan);
-  plan.written_from.digest = digest;
-  if (previous) {
-    const same = previous.written_from?.digest === digest;
-    plan.revision = same ? previous.revision : previous.revision + 1;
-  }
+  plan.written_from = provenance.of({ list: plan, program });
   return plan;
 }
 
@@ -308,14 +278,15 @@ export class OccurrenceLists {
    * `heldState`: the held state of the closed date files (HeldStateReader);
    * `listCodec`: the content catalog's embedded-list codec, which reads each
    * list the way a screen reads a stored one (the written list's file was
-   * read through it; an authored `action: 'Open'` becomes `open: true`).
+   * read through it; an authored `action: 'Open'` becomes `open: true`);
+   * `provenance`: IListProvenance, what each list says it was built from.
    */
-  constructor({ store, directory, sequenceSource, occurrences, seriesColumns, heldState, listCodec = null, clock = () => new Date(), logger = console }) {
+  constructor({ store, directory, sequenceSource, occurrences, seriesColumns, heldState, provenance, listCodec = null, clock = () => new Date(), logger = console }) {
     if (!store?.readProgram || typeof directory?.resolve !== 'function' || typeof sequenceSource?.sequence !== 'function'
-      || typeof occurrences?.get !== 'function' || !seriesColumns?.overlay || typeof heldState?.read !== 'function') {
-      throw new Error('OccurrenceLists requires the program view, a people directory, a sequence source, the date files, the series columns and the held state');
+      || typeof occurrences?.get !== 'function' || !seriesColumns?.overlay || typeof heldState?.read !== 'function' || !isListProvenance(provenance)) {
+      throw new Error('OccurrenceLists requires the program view, a people directory, a sequence source, the date files, the series columns, the held state and the list provenance');
     }
-    Object.assign(this, { store, directory, sequenceSource, occurrences, seriesColumns, heldState, listCodec, clock, logger });
+    Object.assign(this, { store, directory, sequenceSource, occurrences, seriesColumns, heldState, provenance, listCodec, clock, logger });
     this.sequenceCache = new Map();
   }
 
@@ -380,7 +351,7 @@ export class OccurrenceLists {
   }
 
   async plan({ series, program, column, status = 'open', failed = [] }) {
-    const plan = await buildWrittenPlan({ series, program, column, previous: null, directory: this.directory, logger: this.logger, reported: this.#strippedReported });
+    const plan = await buildWrittenPlan({ series, program, column, provenance: this.provenance, directory: this.directory, logger: this.logger, reported: this.#strippedReported });
     const unavailable = sequenceUnavailable(plan.list, failed);
     if (unavailable.length) plan.sequence_unavailable = unavailable;
     if (this.listCodec) {

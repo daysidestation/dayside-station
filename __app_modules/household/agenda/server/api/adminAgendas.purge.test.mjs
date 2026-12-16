@@ -35,7 +35,7 @@ const listed = async () => series.list({ householdId: 'home' });
 beforeEach(() => {
   dir = mkdtempSync(path.join(tmpdir(), 'agenda-purge-'));
   logged = [];
-  series = new YamlSeriesRepository({ pathForHousehold: () => dir });
+  series = new YamlSeriesRepository({ agendasDir: () => path.join(dir, 'agendas') });
   const logger = { info: (event, data) => logged.push({ event, data }), warn() {}, error() {} };
   const planning = new AgendaPlanningService({
     series, clock: () => new Date('2026-12-08T15:30:00.123Z'), logger,
@@ -131,7 +131,7 @@ describe('purge side effects', () => {
         return { ...result, durable: false };
       }
     }
-    const planning = service({ repository: new UnsyncedRepository({ pathForHousehold: () => dir }) });
+    const planning = service({ repository: new UnsyncedRepository({ agendasDir: () => path.join(dir, 'agendas') }) });
     await archiveDirect(planning, 'together');
     const result = await planning.purgeSeries({ householdId: 'home', seriesId: 'together', confirmTitle: 'Together' });
     expect(result).toMatchObject({ purgedTo: 'agendas/_purged/together-20261208T153000Z', durable: false });
@@ -146,7 +146,7 @@ describe('purge side effects', () => {
         throw Object.assign(new Error('rename failed'), { code: 'EXDEV' });
       }
     }
-    const planning = service({ repository: new BrokenRepository({ pathForHousehold: () => dir }) });
+    const planning = service({ repository: new BrokenRepository({ agendasDir: () => path.join(dir, 'agendas') }) });
     await archiveDirect(planning, 'together');
     await expect(planning.purgeSeries({ householdId: 'home', seriesId: 'together', confirmTitle: 'Together' }))
       .rejects.toMatchObject({ code: 'EXDEV' });

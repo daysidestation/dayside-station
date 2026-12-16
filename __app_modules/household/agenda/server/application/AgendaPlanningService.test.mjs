@@ -9,7 +9,7 @@ import { AgendaPlanningService } from './AgendaPlanningService.mjs';
 let dir, series, service;
 beforeEach(() => {
   dir = mkdtempSync(path.join(tmpdir(), 'agenda-'));
-  series = new YamlSeriesRepository({ pathForHousehold: () => dir });
+  series = new YamlSeriesRepository({ agendasDir: () => path.join(dir, 'agendas') });
   service = new AgendaPlanningService({
     series,
     clock: () => new Date('2026-11-16T20:00:00Z'),
@@ -58,9 +58,9 @@ it('takes a chosen id, and refuses one already in use', async () => {
   expect((await service.readSeries({ householdId: 'home', seriesId: 'chosen' })).document.title).toBe('A');
 });
 
-it('never names a series after a folder the agendas folder keeps for itself', async () => {
+it('never names a series after a name the agenda reserves', async () => {
   await expect(service.createSeries({ householdId: 'home', title: 'A', meetingDay: 'monday', seriesId: 'runtime' }))
-    .rejects.toMatchObject({ code: 'invalid_request', errors: [{ field: 'series_id' }] });
+    .rejects.toMatchObject({ code: 'invalid_request', errors: [{ field: 'series_id', message: 'This name is reserved' }] });
   const named = await service.createSeries({ householdId: 'home', title: 'Series', meetingDay: 'monday' });
   expect(named.document.series_id).toBe('series-2');
 });

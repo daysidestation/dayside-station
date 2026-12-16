@@ -39,15 +39,16 @@ function readText(file) {
 }
 
 export class YamlJournal {
-  constructor({ pathForHousehold, householdId, clock = () => new Date(), logger = console }) {
-    if (typeof pathForHousehold !== 'function' || typeof householdId !== 'string' || !SAFE_ID.test(householdId)) {
-      throw new Error('YamlJournal requires pathForHousehold and a household');
+  /** `agendasDir(householdId)`: the household's agendas directory, as composition resolved it. */
+  constructor({ agendasDir, householdId, clock = () => new Date(), logger = console }) {
+    if (typeof agendasDir !== 'function' || typeof householdId !== 'string' || !SAFE_ID.test(householdId)) {
+      throw new Error('YamlJournal requires agendasDir and a household');
     }
-    Object.assign(this, { pathForHousehold, householdId, clock, logger });
+    Object.assign(this, { agendasDir, householdId, clock, logger });
   }
 
   root() {
-    return path.join(this.pathForHousehold(this.householdId), 'agendas');
+    return this.agendasDir(this.householdId);
   }
 
   /** The months whose files can hold a record inside the retention window, oldest first. */

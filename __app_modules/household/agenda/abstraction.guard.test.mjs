@@ -101,19 +101,21 @@ describe('agenda code knows no series by name', () => {
 
 /**
  * Storage words stay in the adapters: the domain, the use cases and the API
- * name no file, folder, digest or write lane. Shrink-only: today's hits, each
- * with the phase that removes it. Comments count, so a stale explanation goes too.
+ * name no file, folder, digest or write lane. Shrink-only, and empty since
+ * Phase 11: a new hit is moved below the adapters, not listed here. Comments
+ * count, so a stale explanation goes too.
  */
 const STORAGE_WORDS = Object.freeze({
   '.yml': /\.yml\b/,
   'plans/': /plans\//,
   digest: /digest/i,
   withSeriesLane: /withSeriesLane/,
+  _purged: /_purged/,
+  'agendas/': /agendas\//,
+  folder: /\bfolders?\b/i,
 });
 const ABOVE_ADAPTERS = ['server/domain', 'server/application', 'server/api'];
-const STORAGE_ALLOWED = Object.freeze([
-  { file: 'server/application/OccurrenceLists.mjs', word: 'digest', reason: "a computed list's content digest (written_from.digest), kept while the list shape is the interchange shape" },
-]);
+const STORAGE_ALLOWED = Object.freeze([]);
 
 describe(`storage words above adapters: ${STORAGE_ALLOWED.length} allowed`, () => {
   const files = ABOVE_ADAPTERS.flatMap((folder) => sourceFiles(path.join(root, folder), folder));
@@ -131,4 +133,23 @@ describe(`storage words above adapters: ${STORAGE_ALLOWED.length} allowed`, () =
     const stale = STORAGE_ALLOWED.filter((entry) => !hits.some((hit) => hit.file === entry.file && hit.word === entry.word));
     expect(stale.map((entry) => `${entry.file}: ${entry.word}`)).toEqual([]);
   });
+});
+
+/**
+ * The agendas directory is the config path resolver's answer, resolved once in
+ * composition and handed to the adapters (`agendasDir`). No adapter joins the
+ * folder name onto a household path, and none is handed the household root.
+ * The housekeeping step rig builds its own fixture tree and is not scanned.
+ */
+describe('the agendas directory comes from composition', () => {
+  const NOT_SCANNED = new Set(['server/adapters/housekeeping/stepRig.mjs']);
+  const files = [...sourceFiles(path.join(root, 'server/adapters'), 'server/adapters'), 'server/composition.mjs']
+    .filter((file) => !NOT_SCANNED.has(file));
+  for (const file of files) {
+    it(file, () => {
+      const text = readFileSync(path.join(root, file), 'utf8');
+      expect(text).not.toMatch(/['"]agendas['"]/);
+      expect(text).not.toMatch(/\bpathForHousehold\b/);
+    });
+  }
 });

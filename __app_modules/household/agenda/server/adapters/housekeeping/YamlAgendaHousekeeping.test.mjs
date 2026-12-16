@@ -12,7 +12,7 @@ const logs = [];
 const logger = { info: (...a) => logs.push(['info', ...a]), error: (...a) => logs.push(['error', ...a]), warn() {} };
 const write = (rel, text) => { mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); writeFileSync(path.join(root, rel), text); };
 const ledger = () => yaml.load(readFileSync(path.join(root, '_housekeeping.yml'), 'utf8'));
-const runner = (steps, extra = {}) => new YamlAgendaHousekeeping({ pathForHousehold: () => home, steps, logger, ...extra });
+const runner = (steps, extra = {}) => new YamlAgendaHousekeeping({ agendasDir: () => path.join(home, 'agendas'), householdDir: () => home, steps, logger, ...extra });
 const removeStep = (id, rel) => ({ id, describe: 'test', run: (ctx) => ({ outcome: ctx.remove(rel) ? 'done' : 'noop' }) });
 
 beforeEach(() => {
@@ -314,7 +314,7 @@ describe('YamlAgendaHousekeeping', () => {
       write('junk/a.yml', 'a: 1\n');
       const warnings = [];
       const housekeeping = new YamlAgendaHousekeeping({
-        pathForHousehold: () => home, steps: [removeStep('2030-01-06-remove-junk', 'junk')],
+        agendasDir: () => path.join(home, 'agendas'), householdDir: () => home, steps: [removeStep('2030-01-06-remove-junk', 'junk')],
         logger: { ...logger, warn: (...a) => warnings.push(a) },
       });
       const { ran } = await housekeeping.runPending({ householdId: 'h' });

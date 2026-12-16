@@ -32,7 +32,7 @@ describe('YamlSeriesRepository', () => {
 
   beforeEach(async () => {
     home = await createTempDir(path.join(tmpdir(), 'agenda-series-'));
-    repository = new YamlSeriesRepository({ pathForHousehold: () => home });
+    repository = new YamlSeriesRepository({ agendasDir: () => path.join(home, 'agendas') });
   });
   afterEach(() => deleteDir(home));
 

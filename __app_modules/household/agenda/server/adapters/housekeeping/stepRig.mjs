@@ -38,7 +38,7 @@ export async function stepRig(step, { itemTypes = null } = {}) {
       if (completed.length) {
         writeFile(path.join(root, '_housekeeping.yml'), `schema: agenda-housekeeping/v1\nsteps:\n${completed.map((id) => `  ${id}:\n    outcome: done\n`).join('')}`);
       }
-      const runner = new YamlAgendaHousekeeping({ pathForHousehold: () => home, steps: [step], logger, itemTypes });
+      const runner = new YamlAgendaHousekeeping({ agendasDir: () => path.join(home, 'agendas'), householdDir: () => home, steps: [step], logger, itemTypes });
       const { ran } = await runner.runPending({ householdId: RIG_HOUSEHOLD });
       return ran[0];
     },

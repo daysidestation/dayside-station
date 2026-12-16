@@ -40,7 +40,7 @@ export function createAdminAgendasRouter({householdId,planning,program,logger,da
     sendRecord(res,await service.setSeriesImage({...scope(req),expectedEtag,image}));
   }));
   router.post('/:seriesId/archive',route(async(req,res,service)=>{bodyFields(req.body ?? {},[]);const expectedEtag=precondition(req);sendRecord(res,await service.archiveSeries({...scope(req),expectedEtag}));}));
-  /** Purge an archived series, named by its exact title: its file and date folder move to `agendas/_purged/`. */
+  /** Purge an archived series, named by its exact title: it and its dates are set aside, recoverably, out of the household's series. */
   router.delete('/:seriesId',programHandler(logger,async(req,res)=>{
     viewerFor(req,householdId,true);
     const {confirmTitle}=bodyFields(req.body,['confirmTitle']);

@@ -132,11 +132,11 @@ describe('no file revision, digest or ETag reaches a client', () => {
 
   it('the series command answers', async () => {
     home = await createTempDir(path.join(tmpdir(), 'agenda-no-revision-'));
-    const pathForHousehold = () => home;
+    const agendasDir = () => path.join(home, 'agendas');
     const clock = fixedClock('2030-01-02T12:00:00Z');
-    const series = new YamlSeriesRepository({ pathForHousehold });
-    const occurrences = new YamlOccurrenceRepository({ pathForHousehold });
-    const journal = new YamlJournal({ pathForHousehold, householdId: 'h', clock, logger: quiet });
+    const series = new YamlSeriesRepository({ agendasDir });
+    const occurrences = new YamlOccurrenceRepository({ agendasDir });
+    const journal = new YamlJournal({ agendasDir, householdId: 'h', clock, logger: quiet });
     const serialization = new SeriesSerialization();
     const apply = new ApplyCommands({ series, occurrences, journal, clock, serialization, logger: quiet });
     await series.save({

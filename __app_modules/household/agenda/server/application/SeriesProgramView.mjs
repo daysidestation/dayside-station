@@ -4,7 +4,7 @@
  * program and the v2 series document are in-memory interchange shapes for the
  * readers that still speak them (the planner table, the list resolver, the
  * closing schedule, the guest reference check), computed on every read and
- * never written. Nothing under `agendas/series/` is read.
+ * never written. Nothing of the retired series layout is read.
  *
  * `readSeries` is the v2 series document the series says (its calendar from
  * the first meeting-day rule; a later rule is the projection's

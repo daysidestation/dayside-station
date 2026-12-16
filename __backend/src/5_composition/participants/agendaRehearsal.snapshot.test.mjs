@@ -176,6 +176,7 @@ describe.skipIf(!SNAPSHOT)('legacy-file retirement rehearsal on a snapshot', () 
     const configService = {
       getDefaultHouseholdId: () => householdId,
       getHouseholdPath: (relative = '') => path.join(household, relative),
+      getHouseholdAppConfigPath: () => path.join(household, 'agendas', 'config.yml'),
       getHouseholdTimezone: () => timezone,
       getHouseholdAppConfig: () => ({ enabled: true, program_jobs: true }),
     };

@@ -11,8 +11,8 @@ import {createAdminAgendasRouter} from './adminAgendas.mjs';
 it('creates a series over HTTP, lists it and archives it',async()=>{
  const dir=mkdtempSync(path.join(tmpdir(),'agenda-http-'));
  try {
-  const pathForHousehold=id=>path.join(dir,id);
-  const series=new YamlSeriesRepository({pathForHousehold});
+  const agendasDir=id=>path.join(dir,id,'agendas');
+  const series=new YamlSeriesRepository({agendasDir});
   const planning=new AgendaPlanningService({series,clock:()=>new Date('2026-11-16T20:00:00Z'),householdTimezone:'UTC',logger:{info(){}}});
   const app=express();app.use(express.json());app.use((req,_res,next)=>{req.user={sub:'host',roles:['parent']};next();});
   app.use('/agendas',createAdminAgendasRouter({householdId:'home',planning,logger:{info(){},warn(){},error(){}}}));

@@ -1,3 +1,4 @@
+import path from 'node:path';
 import {AgendaPlanningService, AgendaParticipantContextProvider, AgendaLaunchRefCodec, createAdminAgendasRouter} from './agenda.mjs';
 import {AgendaContentAdapter, AgendaMenuProjector} from './content.mjs';
 import {ResolveLaunchSource} from './application/usecases/ResolveLaunchSource.mjs';
@@ -15,6 +16,7 @@ import {housekeepingSteps} from './adapters/housekeeping/steps/index.mjs';
 import {YamlOccurrenceRepository} from './adapters/yaml/YamlOccurrenceRepository.mjs';
 import {WrittenListSchedule} from './adapters/writtenList/WrittenListSchedule.mjs';
 import {WrittenListContents, WrittenListPresentation} from './adapters/writtenList/WrittenListContents.mjs';
+import {WrittenListProvenance} from './adapters/writtenList/WrittenListProvenance.mjs';
 import {LaunchContextActivity} from './adapters/launchActivity/LaunchContextActivity.mjs';
 import {DescribeLaunchLifetime} from './application/usecases/DescribeLaunchLifetime.mjs';
 import {SeriesSerialization} from './application/SeriesSerialization.mjs';
@@ -30,6 +32,24 @@ import {YamlSeriesRepository} from './adapters/yaml/YamlSeriesRepository.mjs';
 import {YamlJournal} from './adapters/yaml/YamlJournal.mjs';
 import {ApplyCommands} from './application/usecases/ApplyCommands.mjs';
 import {Undo} from './application/usecases/Undo.mjs';
+
+/**
+ * The household's agendas directory: the folder the config path resolver
+ * places the agenda's own settings in (the household config registry's
+ * `agenda` entry). Resolved once per household; the adapters keep every file
+ * of the agenda under it.
+ */
+function agendasDirectory(configService) {
+  const resolved = new Map();
+  return (householdId) => {
+    if (!resolved.has(householdId)) {
+      const settings = configService.getHouseholdAppConfigPath(householdId, 'agenda');
+      if (!settings) throw new Error(`No agenda settings path for household ${householdId}`);
+      resolved.set(householdId, path.dirname(settings));
+    }
+    return resolved.get(householdId);
+  };
+}
 
 /** Used when the caller wires no content sequences: every `next` source is refused. */
 const noSequences = {
@@ -52,7 +72,7 @@ function createProgramRuntime({
   const store = new SeriesProgramView({series: seriesModel, occurrences, parametersOf, settingsOf, consumerOf, logger});
   const seriesColumns = new SeriesColumns({series: seriesModel, occurrences, logger});
   const heldState = new HeldStateReader({repository: occurrences, logger});
-  const lists = new OccurrenceLists({store, directory: peopleDirectory, sequenceSource: sequenceSource || noSequences, occurrences, seriesColumns, heldState, listCodec, clock, logger});
+  const lists = new OccurrenceLists({store, directory: peopleDirectory, sequenceSource: sequenceSource || noSequences, occurrences, seriesColumns, heldState, provenance: new WrittenListProvenance(), listCodec, clock, logger});
   const dateChanges = journal ? async (ids) => {
     const aggregate = await seriesModel.get(ids);
     const rows = new Map(Object.entries(aggregate.itemAliases ?? {}).map(([rowId, slug]) => [slug, rowId]));
@@ -76,7 +96,7 @@ function createProgramRuntime({
  * so a dev backend on a shared data tree writes nothing in the background.
  * Returns { booted, stop } or null.
  */
-function startProgramJobs({enabled, scheduler, householdId, programRuntime, playability, clock, logger, pathForHousehold, itemTypes, closing, resumeCommands, seriesModel, serialization}) {
+function startProgramJobs({enabled, scheduler, householdId, programRuntime, playability, clock, logger, agendasDir, householdDir, itemTypes, closing, resumeCommands, seriesModel, serialization}) {
   if (enabled !== true || !scheduler) {
     logger.info?.('agenda.program.jobs_off', {reason: enabled === true ? 'no scheduler' : 'program_jobs is not on'});
     return null;
@@ -84,7 +104,7 @@ function startProgramJobs({enabled, scheduler, householdId, programRuntime, play
   // Housekeeping changes live data, so it runs only where the jobs run.
   const housekeeping = new RunHousekeeping({
     housekeeping: new YamlAgendaHousekeeping({
-      pathForHousehold, steps: housekeepingSteps, clock, logger, itemTypes,
+      agendasDir, householdDir, steps: housekeepingSteps, clock, logger, itemTypes,
       // The options step saves a series file under the lock the planner's saves take.
       seriesModel, serialization,
     }),
@@ -120,13 +140,14 @@ export function createAgendaRuntime({
 }) {
   if (!configService || !peopleDirectory || !listCodec || !listProjector || !consumerRegistry || !gaming?.resolveTarget || !gaming?.resolveItemImage || !logger) throw Error('Agenda runtime dependencies required');
   const householdId=configService.getDefaultHouseholdId();
-  const pathForHousehold=id=>configService.getHouseholdPath('',id);
+  const householdDir=id=>configService.getHouseholdPath('',id);
+  const agendasDir=agendasDirectory(configService);
   // Each meeting's own date file: planned, launched, then closed held, skipped or lapsed.
-  const occurrences = new YamlOccurrenceRepository({pathForHousehold});
+  const occurrences = new YamlOccurrenceRepository({agendasDir});
   const serialization = new SeriesSerialization();
-  // The series model: `agendas/<series>.yml`, the op journal and the commands over them.
-  const seriesModel = new YamlSeriesRepository({pathForHousehold});
-  const journal = new YamlJournal({pathForHousehold, householdId, clock, logger});
+  // The series model: one file per series, the op journal and the commands over them.
+  const seriesModel = new YamlSeriesRepository({agendasDir});
+  const journal = new YamlJournal({agendasDir, householdId, clock, logger});
   const catalog = new ConsumerRegistryItemTypes({registry: consumerRegistry});
   const programRuntime = createProgramRuntime({
     listCodec,
@@ -210,7 +231,8 @@ export function createAgendaRuntime({
     playability,
     clock,
     logger,
-    pathForHousehold,
+    agendasDir,
+    householdDir,
     itemTypes: housekeepingItemTypes,
     seriesModel,
     serialization,

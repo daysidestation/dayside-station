@@ -49,9 +49,9 @@ const write = (rel, text) => { mkdirSync(path.dirname(path.join(root, rel)), { r
 const read = (rel) => readFileSync(path.join(root, rel), 'utf8');
 const exists = (rel) => existsSync(path.join(root, rel));
 const runner = (steps = STEPS) => new YamlAgendaHousekeeping({
-  pathForHousehold: () => home, steps, clock: () => at,
+  agendasDir: () => path.join(home, 'agendas'), householdDir: () => home, steps, clock: () => at,
   logger: { info() {}, warn: (event, data) => logs.push({ event, data }), error: (event, data) => logs.push({ event, data }) },
-  seriesModel: new YamlSeriesRepository({ pathForHousehold: () => home }), serialization,
+  seriesModel: new YamlSeriesRepository({ agendasDir: () => path.join(home, 'agendas') }), serialization,
 });
 const DAY_MS = 24 * 60 * 60 * 1000;
 const pass = async (steps) => Object.fromEntries((await runner(steps).pass({ householdId: 'h' })).ran.map((result) => [result.stepId, result]));
@@ -99,7 +99,7 @@ describe('Phase 10 legacy-file retirement', () => {
   });
 
   it('refuses to save over a series that changed since it was read (stale version), and writes nothing', async () => {
-    const repository = new YamlSeriesRepository({ pathForHousehold: () => home });
+    const repository = new YamlSeriesRepository({ agendasDir: () => path.join(home, 'agendas') });
     const racing = {
       get: (input) => repository.get(input),
       exists: (input) => repository.exists(input),
@@ -109,7 +109,7 @@ describe('Phase 10 legacy-file retirement', () => {
       },
     };
     const housekeeping = new YamlAgendaHousekeeping({
-      pathForHousehold: () => home, steps: [seriesOptions], clock: () => at, seriesModel: racing, serialization,
+      agendasDir: () => path.join(home, 'agendas'), householdDir: () => home, steps: [seriesOptions], clock: () => at, seriesModel: racing, serialization,
       logger: { info() {}, warn() {}, error: (event, data) => logs.push({ event, data }) },
     });
     const { ran } = await housekeeping.pass({ householdId: 'h' });
