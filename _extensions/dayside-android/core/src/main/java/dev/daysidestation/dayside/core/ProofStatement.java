@@ -27,7 +27,7 @@ import java.util.regex.Pattern;
 public final class ProofStatement {
     public static final String VERSION = "dayside-proof/v1";
     public static final List<String> CONTEXTS = Collections.unmodifiableList(java.util.Arrays.asList(
-            "approval:decide", "nfc:tap", "push:hello", "notification:press"));
+            "approval:decide", "nfc:tap", "nfc:admin", "push:hello", "notification:press"));
 
     private static final Pattern FIELD = Pattern.compile("[^\\n\\r]{1,200}");
     private static final Pattern SIGNED_AT = Pattern.compile(

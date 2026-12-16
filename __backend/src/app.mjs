@@ -150,7 +150,7 @@ import { createDeviceApiRouter, createDeviceFleetControlService } from '#composi
 import { startHomeActivityWatchdog } from '#composition/modules/homeActivityWatchdog.mjs';
 import { createDeviceStartStatusService } from '#composition/modules/deviceStartStatus.mjs';
 import { createTriggerApiRouter } from "../../__capabilities/device-dispatch/server/composition/triggerApi.mjs";
-import { createPhoneNfcTapIngress } from "../../__capabilities/device-dispatch/server/composition/phoneNfcTaps.mjs";
+import { createPhoneNfcTapIngress, createPhoneNfcTagAdmin } from "../../__capabilities/device-dispatch/server/composition/phoneNfcTaps.mjs";
 import { MediaPolicyInterceptor } from "../../__capabilities/device-dispatch/server/application/MediaPolicyInterceptor.mjs";
 import { MediaPolicyGate, RegistryMediaPolicyCatalog } from "../../__capabilities/content-catalog/server/media-policy.mjs";
 import { startPhoneDialInputs, phoneProgressPhase, phoneHubProgress } from "../../__capabilities/device-dispatch/server/composition/phoneDial.mjs";
@@ -3478,12 +3478,14 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   // The phone's sticker taps reach trigger dispatch, which is built further down;
   // a tap before then answers 503.
   let phoneNfcTapIngress = null;
+  let phoneNfcTagAdmin = null;
   const speakerSessionControl = playbackHubContainer?.createSessionControl({
     livenessService: deviceLivenessService,
     logger: rootLogger.child({ module: 'playback-hub-session' }),
   }) ?? null;
   v1Routers.device = withRequestContext(createDeviceApiRouter({
     phoneNfcTaps: { get handleTap() { return phoneNfcTapIngress ? (tap) => phoneNfcTapIngress.handleTap(tap) : undefined; } },
+    phoneNfcAdmin: { get handle() { return phoneNfcTagAdmin ? (request) => phoneNfcTagAdmin.handle(request) : undefined; } },
     presenceStore,
     // "It locked and I don't know why" needs an endpoint, not a log grep.
     readGate: () => languageStudyService.describeGate(),
@@ -3698,7 +3700,7 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     }),
     logger: rootLogger.child({ module: 'trigger', component: 'media-policy' }),
   });
-  const { router: triggerRouter, triggerDispatchService, triggerConfig, contentTags: triggerContentTagsQuery } = createTriggerApiRouter({
+  const { router: triggerRouter, triggerDispatchService, triggerConfig, contentTags: triggerContentTagsQuery, tagRegistry: triggerTagRegistry } = createTriggerApiRouter({
     listDir,
     learnerActions,
     deviceServices,
@@ -3741,9 +3743,25 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   // The phone's NFC sticker taps (POST /api/v1/device/:id/nfc/taps): fired at the
   // `phone` reader location as the device's owner; `require: biometric` stickers
   // are proven with the device-trust biometric key.
+  // An admin phone (devices.yml `nfc_admin: true`) administers a book or unknown tag
+  // instead of playing it: map it to content, remove the mapping, gated by
+  // `nfc_admin_require` (none | unlock | biometric, default unlock).
+  phoneNfcTagAdmin = createPhoneNfcTagAdmin({
+    tags: triggerTagRegistry,
+    deviceConfigOf: (deviceId) => configService.getDeviceConfig?.(deviceId) ?? null,
+    describeContent: async (contentId) => {
+      const resolved = contentRegistry.resolve(contentId);
+      if (typeof resolved?.adapter?.getItem !== 'function') return null;
+      const item = await resolved.adapter.getItem(resolved.localId, { resolveThumbnail: false });
+      return item ? { title: item.title ?? null, thumb: item.thumbnail ?? undefined } : null;
+    },
+    deviceProofs: deviceTrustModule,
+    logger: rootLogger.child({ module: 'nfc-phone-admin' }),
+  });
   phoneNfcTapIngress = createPhoneNfcTapIngress({
     triggerDispatchService,
     triggerConfig,
+    tagAdmin: phoneNfcTagAdmin,
     ownerOf: (deviceId) => configService.getDeviceConfig?.(deviceId)?.owner ?? null,
     deviceProofs: deviceTrustModule,
     logger: rootLogger.child({ module: 'nfc-phone' }),

@@ -101,7 +101,7 @@ Eight UTF-8 lines joined by `\n`, no trailing newline:
 dayside-proof/v1
 <deviceId>
 <keyId>
-<context>          approval:decide | nfc:tap | push:hello | notification:press
+<context>          approval:decide | nfc:tap | nfc:admin | push:hello | notification:press
 <subject>          what is decided: a challenge id, a sticker, a notification id
 <digest>           base64url SHA-256 of canonical JSON
 <nonce>            the challenge's nonce
@@ -143,6 +143,7 @@ No key material, signature or token is ever logged.
 | Notification press | `POST /api/v1/notifications/actions` needs a `notification:press` proof by the device key (subject the notification id, decision `{decision: actionId, message: reply}`). Without one it is `401 DEVICE_UNAUTHORIZED` |
 | Approvals | An `approval:decide` proof (subject the request id) on the notification press. Approving a `high`-tier request needs the `biometric` key; approving a `low` one, and a deny on any tier, need only the `device` key (a biometric key also satisfies it). See [Parent approvals](../state-gates/approvals.md) |
 | Stickers | Planned: `nfc:tap` proofs |
+| Phone tag admin | `nfc:admin` proofs: one change (op, uid, content id, request id) per proof |
 
 The Android wire still strips button and reply actions, so presses reach the backend
 through Home Assistant until approvals issue press challenges.

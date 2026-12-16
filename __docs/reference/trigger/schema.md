@@ -259,6 +259,48 @@ A final answer is kept for two minutes per `tapId`: the phone retries once with 
 3. Move the entry into `bindings/nfc/stickers.yml` with its fields. The next tap re-reads the files and fires it; the stub in `unsorted.yml` is swept.
 4. Write the sticker's two NDEF records (any NFC writer app): a URI record `dayside://tap` and an Android Application Record for the phone's package. Android then opens the app instead of "New tag collected". The UID stays the binding key; the records only route the tap. A blank sticker is read through the NfcA + MIFARE Ultralight tech filter.
 
+### Admin phone: map a book tag on the spot
+
+A phone whose entry in `devices.yml` has `nfc_admin: true` **administers** a tag when it taps one, instead of playing it. The living-room reader is unchanged: a book still plays there.
+
+```yaml
+# devices.yml
+phone:
+  owner: user_1
+  nfc_admin: true
+  nfc_admin_require: unlock   # none | unlock (default) | biometric
+```
+
+What a tap on an admin phone does depends on where home finds the UID:
+
+| UID is | Answer |
+|---|---|
+| in `bindings/nfc/stickers.yml` | fires as always (`triggered`, `CONDITION_NOT_MET`, ...) |
+| anywhere else (`books.yml`, `cards.yml`) with content | `{status: "admin", admin: {state: "mapped", uid, note, mapping: {contentId, title, thumb?}}}`, nothing plays |
+| unknown, in the inbox, or a note with no content | `{status: "admin", admin: {state: "unmapped", uid, note?}}`; an unknown UID is also recorded in the observed store |
+
+The `admin` answer is never kept per `tapId`: a retry sees the current state.
+
+**Changing a mapping:** `POST /api/v1/device/<id>/nfc/admin` (the inbox token as bearer) with `{requestId, op: "map"|"remove", uid, contentId?, lockState?, proof?}`. `map` is Create and Edit in one: `contentId` is `<source>:<id>` as search returns it (`plex:620681`) and is written as the tag's content key (`plex: 620681`), replacing the old one. `requestId` follows the `tapId` rules; a final answer is kept for two minutes per `requestId`.
+
+| Where the tag lives | `map` | `remove` |
+|---|---|---|
+| `unsorted.yml` or unknown | goes to `books.yml`, leaves the inbox; the note is set from the title when the tag has none | no change |
+| `books.yml`, `cards.yml` | stays in its file; the content key is replaced, the note kept | moves to `unsorted.yml` keeping only `note` and a `scanned_at` |
+| `stickers.yml` | refused `STICKER_TAG` | refused `STICKER_TAG` |
+
+| HTTP | `status` | Meaning |
+|---|---|---|
+| 200 | `mapped`, `removed` | done; `admin` carries the new state |
+| 200 | `UNLOCK_REQUIRED` | `nfc_admin_require: unlock` and the phone is not unlocked |
+| 428 | `CONFIRMATION_REQUIRED` | `biometric`; a single-use `challenge` for context `nfc:admin` |
+| 401 | `PROOF_REFUSED` | device trust's code (`NONCE_USED` for a replay) |
+| 403 | `NOT_ADMIN` | the device has no `nfc_admin: true` |
+| 200 | `UNKNOWN_TAG`, `STICKER_TAG`, `FAILED` | nothing changed |
+| 400 | `BAD_REQUEST` | malformed uid, requestId, op, contentId (a key that is not content, such as `action`, is refused) or lockState |
+
+The proof's context is `nfc:admin` and its subject is `<op>:<uid>:<contentId or "-">:<requestId>`, so a proof covers one change and cannot be replayed as a sticker tap. Log line: `nfc.phone.admin` (device, uid, requestId, op, status; never the proof).
+
 ---
 
 ## `triggers/state/locations.yml`

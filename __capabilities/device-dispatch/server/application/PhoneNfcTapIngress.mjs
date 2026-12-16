@@ -29,7 +29,11 @@
  * Every answer carries `response`, the card the phone shows (PhoneResponse): the
  * sticker's `phone_response`, or one made here for the outcome.
  *
- * Statuses: triggered, debounced, unknown, CONDITION_NOT_MET, UNLOCK_REQUIRED,
+ * An admin phone (devices.yml `nfc_admin`, see PhoneNfcTagAdmin) administers a tag
+ * that is not a sticker instead of playing it: the answer is status `admin` with the
+ * admin view's data, and nothing is dispatched. A sticker fires as it always did.
+ *
+ * Statuses: triggered, debounced, unknown, admin, CONDITION_NOT_MET, UNLOCK_REQUIRED,
  * CONFIRMATION_REQUIRED, PROOF_REFUSED, BAD_REQUEST, NOT_SET_UP, FAILED.
  *
  * @module device-dispatch/application/PhoneNfcTapIngress
@@ -44,12 +48,12 @@ const LOCK_STATES = new Set(['locked', 'unlocked', 'unknown']);
 const KEEP_MS = 120_000;
 const KEEP_MAX = 200;
 /** Answers that ask the phone to try again with more: never kept for the tapId. */
-const RETRY_STATUSES = new Set(['UNLOCK_REQUIRED', 'CONFIRMATION_REQUIRED', 'PROOF_REFUSED', 'BAD_REQUEST', 'NOT_SET_UP']);
+const RETRY_STATUSES = new Set(['admin', 'UNLOCK_REQUIRED', 'CONFIRMATION_REQUIRED', 'PROOF_REFUSED', 'BAD_REQUEST', 'NOT_SET_UP']);
 
 const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 export class PhoneNfcTapIngress {
-  #dispatch; #location; #locationToken; #ownerOf; #issueChallenge; #verifyProof; #clock; #logger;
+  #dispatch; #tagAdmin; #location; #locationToken; #ownerOf; #issueChallenge; #verifyProof; #clock; #logger;
   #answers = new Map();
 
   /**
@@ -63,15 +67,17 @@ export class PhoneNfcTapIngress {
    * @param {(input: {deviceId: string, context: string, subject: string, proof: Object, needs: string}) => Promise<{ok: boolean, actor?: Object, code?: string}>} [deps.verifyProof]
    *   device trust's proof check
    * @param {() => number} [deps.clock]
+   * @param {{isAdmin: Function, describe: Function}|null} [deps.tagAdmin] PhoneNfcTagAdmin: an admin phone administers a tag, not plays it
    * @param {Object} [deps.logger]
    */
   constructor({
-    triggerDispatchService, ownerOf, locationToken = () => null, location = 'phone',
+    triggerDispatchService, tagAdmin = null, ownerOf, locationToken = () => null, location = 'phone',
     issueChallenge = null, verifyProof = null, clock = () => Date.now(), logger = console,
   }) {
     if (typeof triggerDispatchService?.handleEvent !== 'function') throw new TypeError('PhoneNfcTapIngress requires triggerDispatchService');
     if (typeof ownerOf !== 'function') throw new TypeError('PhoneNfcTapIngress requires ownerOf');
     this.#dispatch = triggerDispatchService;
+    this.#tagAdmin = tagAdmin;
     this.#ownerOf = ownerOf;
     this.#locationToken = locationToken;
     this.#location = location;
@@ -96,6 +102,19 @@ export class PhoneNfcTapIngress {
     if (kept) {
       this.#logger.info?.('nfc.phone.tap', { deviceId, uid: canonical, tapId, lockState: lock, status: kept.status, replayed: true });
       return kept;
+    }
+
+    if (!proof && this.#tagAdmin?.isAdmin(deviceId)) {
+      let view = null;
+      try { view = await this.#tagAdmin.describe({ deviceId, uid: canonical }); } catch (err) {
+        this.#logger.error?.('nfc.phone.admin.describe_failed', { deviceId, uid: canonical, error: err?.message });
+      }
+      if (view) {
+        const title = view.state === 'mapped' ? view.mapping?.title ?? 'Mapped tag' : 'New tag, not mapped';
+        return this.#finish(deviceId, tapId, canonical, lock, {
+          ok: true, status: 'admin', admin: view, response: phoneNotice(title, { timeoutSec: 0 }),
+        });
+      }
     }
 
     let userId = null;

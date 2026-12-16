@@ -128,7 +128,7 @@ function requireSessions(service, res) {
 
 export function createDeviceRouter({ fleetService, presenceService, sessionService, screenService,
   dispatchService, recoveryService, kioskFrictionTracker, excursionGuard, startStatusService, prepareService,
-  phoneInbox = null, phoneNfcTaps = null, ambienceRuntime = null } = {}) {
+  phoneInbox = null, phoneNfcTaps = null, phoneNfcAdmin = null, ambienceRuntime = null } = {}) {
   const router = express.Router();
 
   // An ad-hoc screen is a browser (`browser:<token>`, /screen/adhoc): its commands and
@@ -250,6 +250,36 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
       deviceId, uid: body.uid, tapId: body.tapId, lockState: body.lockState, proof: body.proof ?? null,
     });
     if (out.status === 'BAD_REQUEST') return badRequest(res, out.message || 'Malformed tap');
+    if (out.status === 'CONFIRMATION_REQUIRED') return res.status(428).json(out);
+    if (out.status === 'PROOF_REFUSED') return res.status(401).json(out);
+    return res.status(200).json(out);
+  }));
+
+  /**
+   * The phone as an administrator of the household's NFC tags: map a tag to content or
+   * remove the mapping. Body {requestId, op: "map"|"remove", uid, contentId?, lockState?, proof?}.
+   * Only a device with `nfc_admin: true` in devices.yml; the actor is the device's owner.
+   *   200 {status: mapped|removed|UNLOCK_REQUIRED|UNKNOWN_TAG|STICKER_TAG|FAILED, admin?, response?}
+   *   428 {status: CONFIRMATION_REQUIRED, challenge}  (sign it, send the same request again with proof)
+   *   401 PROOF_REFUSED / the token; 403 NOT_ADMIN; 400 a malformed request; 404 a device the inbox does not serve
+   */
+  router.post('/:deviceId/nfc/admin', asyncHandler(async (req, res) => {
+    const { deviceId } = req.params;
+    if (!phoneInbox?.serves(deviceId)) return notFound(res);
+    const verdict = phoneInbox.authorize(deviceId, req.get?.('authorization') ?? req.headers?.authorization);
+    if (!verdict.ok || verdict.unauthenticated) {
+      return res.status(401).json(buildErrorBody({ error: 'This device must send its token', code: 'UNAUTHORIZED', details: [verdict.reason ?? 'no_token'] }));
+    }
+    if (typeof phoneNfcAdmin?.handle !== 'function') {
+      return res.status(503).json(buildErrorBody({ error: 'Tag admin is not available yet', code: 'NOT_READY' }));
+    }
+    const body = isRecord(req.body) ? req.body : {};
+    const out = await phoneNfcAdmin.handle({
+      deviceId, requestId: body.requestId, op: body.op, uid: body.uid, contentId: body.contentId,
+      lockState: body.lockState, proof: body.proof ?? null,
+    });
+    if (out.status === 'BAD_REQUEST') return badRequest(res, out.message || 'Malformed request');
+    if (out.status === 'NOT_ADMIN') return res.status(403).json(out);
     if (out.status === 'CONFIRMATION_REQUIRED') return res.status(428).json(out);
     if (out.status === 'PROOF_REFUSED') return res.status(401).json(out);
     return res.status(200).json(out);

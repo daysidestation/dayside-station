@@ -34,7 +34,7 @@ public interface IdentityConfirmation {
     final class Request {
         /** What the prompt says it is for, shown to the person (STRONG only). */
         public String reason;
-        /** The proof context (push:hello, nfc:tap, approval:decide, notification:press), for logs. */
+        /** The proof context (push:hello, nfc:tap, nfc:admin, approval:decide, notification:press), for logs. */
         public String context;
         /** The exact text to sign; null for a STRONG confirmation without a proof. */
         public String statement;

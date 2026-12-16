@@ -26,6 +26,7 @@
 import { buildTriggerRegistry } from "./parsers/buildTriggerRegistry.mjs";
 import { serializeNfcTags } from "./parsers/nfcTagsSerializer.mjs";
 import { canonicalizeNfcUid } from "../domain/nfcUid.mjs";
+import { isContentKey } from "../domain/services/NfcResolver.mjs";
 import { ValidationError } from '#domains/core/errors/ValidationError.mjs';
 
 /**
@@ -54,6 +55,23 @@ const pathsFor = (root) => ({
 
 /** Where a tag with no declared home lands. */
 const DEFAULT_TAG_FILE = 'unsorted.yml';
+/** Where a tag the phone maps to content lands when it has no file of its own yet. */
+const CONTENT_TAG_FILE = 'books.yml';
+/** What a phone tap fires: a sticker is never edited as content. */
+const STICKER_TAG_FILE = 'stickers.yml';
+
+const adminError = (code, message) => Object.assign(new Error(message), { code });
+
+/** The tag's content reference as the resolver reads it: its first content key. */
+function contentOf(global) {
+  for (const [key, value] of Object.entries(global || {})) {
+    if (!isContentKey(key)) continue;
+    if (typeof value === 'number' || (typeof value === 'string' && value.trim())) {
+      return { key, value, contentId: `${key}:${value}` };
+    }
+  }
+  return null;
+}
 
 export class YamlTriggerConfigRepository {
   #saveFile;
@@ -330,6 +348,113 @@ export class YamlTriggerConfigRepository {
     });
   }
 
+  /**
+   * What kind of tag is this uid, for the phone's tag admin.
+   *   sticker  — bound in stickers.yml: it does something when tapped, and is edited in config
+   *   content  — it names something to play
+   *   unmapped — the registry has no content for it (unknown, an inbox stub, or a note alone)
+   *
+   * @returns {{known: boolean, kind: 'sticker'|'content'|'unmapped', file: string|null, note: string|null, content: {key, value, contentId}|null}}
+   */
+  describeNfcTag(uid) {
+    const key = canonicalizeNfcUid(uid);
+    const entry = key && this.#registry?.nfc?.tags && Object.hasOwn(this.#registry.nfc.tags, key)
+      ? this.#registry.nfc.tags[key] : null;
+    if (!entry) return { known: false, kind: 'unmapped', file: null, note: null, content: null };
+    const file = this.#tagSource.get(key) ?? null;
+    const global = entry.global || {};
+    const content = contentOf(global);
+    const note = typeof global.note === 'string' && global.note.trim() ? global.note.trim() : null;
+    const kind = file === STICKER_TAG_FILE ? 'sticker' : content ? 'content' : 'unmapped';
+    return { known: true, kind, file, note, content };
+  }
+
+  /**
+   * Map a tag to a piece of content: Create and Edit are the same write. The
+   * tag's content reference is replaced by `{key: value}` (an old one under
+   * another key goes), the note is kept and set from `noteIfEmpty` only when the
+   * tag has none, and the tag leaves the inbox for books.yml. Everything else the
+   * tag carries stays.
+   *
+   * @param {string} uid
+   * @param {{key: string, value: string|number}} content
+   * @param {{noteIfEmpty?: string}} [options]
+   * @returns {Promise<{created: boolean, file: string|null}>}
+   * @throws code BAD_CONTENT (a key that is not content, an empty value) or STICKER_TAG
+   */
+  setNfcContent(uid, content, { noteIfEmpty = '' } = {}) {
+    const { key: contentKey, value } = content || {};
+    const validValue = typeof value === 'number' ? Number.isFinite(value) : typeof value === 'string' && value.trim() !== '';
+    if (!/^[a-z][a-z0-9_-]*$/i.test(String(contentKey ?? '')) || !isContentKey(contentKey) || !validValue) {
+      return Promise.reject(adminError('BAD_CONTENT', `not a content reference: ${String(contentKey)}`));
+    }
+    return this.#enqueue(async () => {
+      this.#assertReady();
+      const tags = this.#registry.nfc.tags;
+      const uidKey = canonicalizeNfcUid(uid);
+      const before = this.#tagSource.get(uidKey);
+      if (before === STICKER_TAG_FILE) throw adminError('STICKER_TAG', `${uidKey} is a sticker`);
+      let created = false;
+      if (!Object.hasOwn(tags, uidKey)) {
+        tags[uidKey] = { global: {}, overrides: {} };
+        created = true;
+      }
+      const global = tags[uidKey].global;
+      for (const k of Object.keys(global)) if (isContentKey(k)) delete global[k];
+      delete global.scanned_at;
+      global[contentKey] = typeof value === 'string' ? value.trim() : value;
+      const hasNote = typeof global.note === 'string' && global.note.trim() !== '';
+      if (!hasNote && typeof noteIfEmpty === 'string' && noteIfEmpty.trim()) global.note = noteIfEmpty.trim();
+
+      const dir = this.#tagFileMode === 'dir';
+      const target = before === undefined || before === DEFAULT_TAG_FILE ? (dir ? CONTENT_TAG_FILE : null) : before;
+      this.#tagSource.set(uidKey, target);
+      this.#promotedFromInbox.delete(uidKey);
+      await this.#flushFile(target);
+      if (dir && before === DEFAULT_TAG_FILE) await this.#flushFile(DEFAULT_TAG_FILE);
+      return { created, file: target };
+    });
+  }
+
+  /**
+   * Remove a tag's mapping: it goes back to the inbox as an unknown tag, keeping
+   * only its note (the person's own hint) and a scanned_at. A tag already in the
+   * inbox is left as it is.
+   *
+   * @param {string} uid
+   * @param {{scannedAt: string}} options the formatted scan time for the stub
+   * @returns {Promise<{removed: boolean, file: string|null}>}
+   * @throws code UNKNOWN_TAG or STICKER_TAG
+   */
+  removeNfcContent(uid, { scannedAt }) {
+    return this.#enqueue(async () => {
+      this.#assertReady();
+      const tags = this.#registry.nfc.tags;
+      const uidKey = canonicalizeNfcUid(uid);
+      if (!Object.hasOwn(tags, uidKey)) throw adminError('UNKNOWN_TAG', `${uidKey} is not in the registry`);
+      const before = this.#tagSource.get(uidKey) ?? null;
+      if (before === STICKER_TAG_FILE) throw adminError('STICKER_TAG', `${uidKey} is a sticker`);
+      if (before === DEFAULT_TAG_FILE) return { removed: false, file: before };
+
+      const note = tags[uidKey].global?.note;
+      const stub = {};
+      if (typeof note === 'string' && note.trim()) stub.note = note;
+      stub.scanned_at = scannedAt;
+      tags[uidKey] = { global: stub, overrides: {} };
+
+      const dir = this.#tagFileMode === 'dir';
+      const target = dir ? DEFAULT_TAG_FILE : null;
+      this.#tagSource.set(uidKey, target);
+      if (dir) {
+        await this.#flushFile(DEFAULT_TAG_FILE); // add first, so a failure between the two writes duplicates rather than loses
+        await this.#flushFile(before);
+      } else {
+        await this.#flushFile(null);
+      }
+      return { removed: true, file: target };
+    });
+  }
+
   // Serialize all writes through a single Promise chain. Each call awaits the
   // prior chain head before doing its own work. Errors don't poison the chain.
   #enqueue(task) {
@@ -360,7 +485,15 @@ export class YamlTriggerConfigRepository {
    * @param {string} uid canonical uid whose file should be rewritten
    */
   #flushBindings(uid) {
-    const file = this.#tagSource.get(uid) ?? null;
+    return this.#flushFile(this.#tagSource.get(uid) ?? null);
+  }
+
+  /**
+   * Write one binding file: the file's own tags, or (null) the single legacy file.
+   * A file with no tags left is written empty rather than deleted, so a group
+   * keeps existing as the place its next tag goes.
+   */
+  #flushFile(file) {
     if (file === null) {
       // Single-file registry: unchanged behaviour, written back to the root the
       // registry was loaded from.

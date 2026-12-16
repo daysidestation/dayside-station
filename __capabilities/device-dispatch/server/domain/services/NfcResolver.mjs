@@ -88,6 +88,16 @@ function coerceLearnerId(raw, uid) {
   return trimmed;
 }
 
+/**
+ * Is this tag key a content reference (`plex`, `hymn`, ...) and not a field of
+ * what the tag does (action, target, scene...), bookkeeping (note, scanned_at) or
+ * a binding key? The same test the shorthand expansion uses, so a tag editor and
+ * the resolver can never disagree on what "the content" of a tag is.
+ */
+export function isContentKey(key) {
+  return typeof key === 'string' && key !== '' && !RESERVED_KEYS.has(key) && !METADATA_KEYS.has(key);
+}
+
 export function expandShorthand(merged, contentIdResolver) {
   const candidates = Object.entries(merged).filter(([k]) => !RESERVED_KEYS.has(k) && !METADATA_KEYS.has(k));
   if (candidates.length === 0) return null;

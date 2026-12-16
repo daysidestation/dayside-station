@@ -165,5 +165,5 @@ export function createTriggerApiRouter(config) {
   // `contentTags()` is the owner's query over that live registry: every tag
   // that plays one piece of content, with the id a tap would dispatch.
   const contentTags = () => NfcResolver.contentTags({ registry: triggerConfig.nfc, contentIdResolver });
-  return { triggerDispatchService, router, triggerConfig, contentTags };
+  return { triggerDispatchService, router, triggerConfig, contentTags, tagRegistry: triggerConfigRepository };
 }

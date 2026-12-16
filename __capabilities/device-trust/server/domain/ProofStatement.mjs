@@ -8,7 +8,7 @@
  *   dayside-proof/v1
  *   <deviceId>
  *   <keyId>
- *   <context>     approval:decide | nfc:tap | push:hello | notification:press
+ *   <context>     approval:decide | nfc:tap | nfc:admin | push:hello | notification:press
  *   <subject>     the request, tap, notification or challenge it is about
  *   <digest>      base64url SHA-256 of the canonical JSON of the decision, or of {}
  *   <nonce>       the challenge's nonce
@@ -24,7 +24,7 @@ import { createHash } from 'node:crypto';
 
 export const PROOF_VERSION = 'dayside-proof/v1';
 
-export const PROOF_CONTEXTS = Object.freeze(['approval:decide', 'nfc:tap', 'push:hello', 'notification:press']);
+export const PROOF_CONTEXTS = Object.freeze(['approval:decide', 'nfc:tap', 'nfc:admin', 'push:hello', 'notification:press']);
 
 const FIELD = /^[^\n\r]{1,200}$/;
 const SIGNED_AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$/;
