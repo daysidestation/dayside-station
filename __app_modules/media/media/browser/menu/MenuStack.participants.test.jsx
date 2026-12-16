@@ -172,13 +172,13 @@ it.each(['play','queue'])('a plain %s row plays its own ordinary action after th
  const ref={schema:'participant-launch-ref/v1',provider:'agenda',ref:'plain'};
  const client={
   inspect:vi.fn().mockResolvedValue({schema:'participant-launch-options/v1',consumer:null,ready:true,confirmation:'none',passthrough:true,choices:[]}),
-  begin:vi.fn().mockResolvedValue({schema:'participant-launch-result/v1',kind:'passthrough',action,target:{kind:'content',id:'hymn:1'}}),
+  begin:vi.fn().mockResolvedValue({schema:'participant-launch-result/v1',kind:'passthrough',action,target:{kind:'content',id:'media-a:1'}}),
  };
- const media={contentId:'hymn:1',title:'Hymn'};
+ const media={contentId:'media-a:1',title:'Media A'};
  const root={title:'Week',items:[{uid:'row',label:'Plain media',[action]:action==='queue' ? [media] : media,participantLaunches:{[action]:ref}}]};
  render(<MenuNavigationProvider><ScreenOverlayProvider><MenuStack rootMenu={root} participantClient={client} participantRegistry={createParticipantBrowserRegistry([])}/></ScreenOverlayProvider></MenuNavigationProvider>);
  fireEvent.click(await screen.findByText('Plain media'));
- expect(await screen.findByText('Player: hymn:1')).toBeTruthy();
+ expect(await screen.findByText('Player: media-a:1')).toBeTruthy();
  expect(client.begin).toHaveBeenCalledTimes(1);
 });
 
@@ -188,9 +188,9 @@ it('a plain row the launch cannot record still plays', async () => {
   inspect:vi.fn().mockResolvedValue({schema:'participant-launch-options/v1',consumer:null,ready:true,confirmation:'none',passthrough:true,choices:[]}),
   begin:vi.fn().mockRejectedValue(Object.assign(new Error('offline'),{code:'service_unavailable'})),
  };
- const root={title:'Week',items:[{uid:'row',label:'Plain media',play:{contentId:'hymn:1'},participantLaunches:{play:ref}}]};
+ const root={title:'Week',items:[{uid:'row',label:'Plain media',play:{contentId:'media-a:1'},participantLaunches:{play:ref}}]};
  render(<MenuNavigationProvider><ScreenOverlayProvider><MenuStack rootMenu={root} participantClient={client} participantRegistry={createParticipantBrowserRegistry([])}/></ScreenOverlayProvider></MenuNavigationProvider>);
  fireEvent.click(await screen.findByText('Plain media'));
- expect(await screen.findByText('Player: hymn:1')).toBeTruthy();
+ expect(await screen.findByText('Player: media-a:1')).toBeTruthy();
  expect(screen.queryByRole('button',{name:'Retry'})).toBeNull();
 });

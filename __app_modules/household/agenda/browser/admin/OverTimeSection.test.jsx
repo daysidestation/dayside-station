@@ -84,9 +84,9 @@ describe('OverTimeSection', () => {
   });
 
   it('a row chosen week by week can go through everyone when it shows an app', () => {
-    const chosenWeekly = { title: 'Spotlight', item: { action: 'Open' }, rule: { kind: 'pick', when_empty: 'hold' } };
+    const chosenWeekly = { title: 'Turn row', item: { action: 'Open' }, rule: { kind: 'pick', when_empty: 'hold' } };
     expect(peopleTemplate(chosenWeekly)).toBeNull();
-    expect(peopleTemplate(chosenWeekly, 'app:family-selector/parent-1')).toBe('app:family-selector/{person.id}');
+    expect(peopleTemplate(chosenWeekly, 'app:app-x/parent-1')).toBe('app:app-x/{person.id}');
     expect(peopleTemplate(chosenWeekly, 'src:item/1')).toBeNull();
   });
 

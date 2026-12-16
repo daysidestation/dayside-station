@@ -1,6 +1,6 @@
 /**
  * The planner's reads over a series (Phase 10): the table (held columns from
- * the closed date files, open columns resolved from the series files), the
+ * the closed occurrences, open columns resolved from the stored series), the
  * meeting the screens offer now, the held values, the changes journal and the
  * sequence check. It writes nothing and takes no lane: the planner's edits are
  * series commands (ApplyCommands), and closing a passed meeting is the job's
@@ -45,7 +45,7 @@ function heldRows(program, column) {
     const copy = { ...item };
     delete copy.uid;
     delete copy.active;
-    // A closed date file freezes what an item showed and played, not its action: the row's own is shown.
+    // A closed occurrence freezes what an item showed and played, not its action: the row's own is shown.
     const action = program.rows?.[rowId]?.item?.action;
     if (copy.action === undefined && typeof action === 'string' && action) {
       copy.action = action;
@@ -110,9 +110,9 @@ function datesBeforeSince({ dates, since, held, occurrences }) {
 
 export class AgendaProgramService {
   /**
-   * `store`: the program shape read from the series files (SeriesProgramView);
+   * `store`: the program shape read from the stored series (SeriesProgramView);
    * `lists`: the lists on read (OccurrenceLists); `heldState`: the held state
-   * of the closed date files; `dateChanges(ids)`: the series journal's entries
+   * of the closed occurrences; `dateChanges(ids)`: the series journal's entries
    * for a date; `itemIds(ids)`: the series item each planner row is.
    */
   constructor({ store, lists, heldState, clock = () => new Date(), logger = console, playability = null, after = null, dateChanges = null, itemIds = null }) {
@@ -123,7 +123,7 @@ export class AgendaProgramService {
     this.unplayable = new UnplayableInputs({ playability, clock, logger, after });
   }
 
-  /** The series and its program, read from the series files. */
+  /** The series and its program, read from the stored series. */
   async loadSeries(ids) {
     const found = await this.lists.source(ids);
     if (!found) {
@@ -158,7 +158,7 @@ export class AgendaProgramService {
     return { series, program, current, skipped, alsoToday };
   }
 
-  /** Bonus meetings can always be added: the series files are the source and held reads come from the closed date files. */
+  /** Bonus meetings can always be added: the stored series is the source and held reads come from the closed occurrences. */
   bonusMeetings() {
     return true;
   }
@@ -176,7 +176,7 @@ export class AgendaProgramService {
 
   /**
    * Columns for `count` meeting dates from `from`. Dates before the current
-   * meeting are held (from their closed files); the rest are resolved.
+   * meeting are held (from their closed occurrences); the rest are resolved.
    */
   async table({ householdId, seriesId, from, count = HELD_COLUMNS_BEFORE + 1 + OPEN_COLUMNS_AFTER }) {
     const ids = { householdId, seriesId };

@@ -64,7 +64,7 @@ async function runLifecycleCli(group, command, args, { fetchImpl, env, stdout })
   if (command === 'archive') {
     const { etag } = await call('GET', series);
     if (!etag) throw Error('The server sent no series revision');
-    const { result } = await call('POST', `${series}/archive`, { ifMatch: etag, body: {} });
+    const { result } = await call('POST', agendaApi.archive(options['--series']), { ifMatch: etag, body: {} });
     print({ series: options['--series'], status: result.status, revision: result.revision });
     return result;
   }

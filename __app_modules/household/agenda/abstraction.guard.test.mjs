@@ -101,10 +101,85 @@ describe('agenda code knows no series by name', () => {
 });
 
 /**
+ * The agenda's tests use invented series and row vocabulary, as the screen
+ * host's do (`frontend/src/composition/screenHostNames.guard.test.mjs`): its
+ * series stems may not appear in an agenda test, here or in the repo's
+ * `tests/**\/agenda/` folders. `lesson`, `plex` and `clip` are left out, as
+ * there: the tests drive real content sources and players by those names
+ * (`PlexMenuRouter`, `plex:1`). The golden legacy fixture (`__fixtures__`) is
+ * skipped by design.
+ */
+const TEST_SERIES_STEMS = ['fhe', 'hymn', 'spotlight', 'singalong', 'family-selector'];
+/**
+ * Real content ids a test opens on a real screen, where an invented one would
+ * open nothing. Each is a content id (`<source>:<id>`), not series vocabulary,
+ * and says why. Shrink-only.
+ */
+const REAL_CONTENT_IDS = Object.freeze([
+  { file: 'tests/live/flow/agenda/planning-over-time.runtime.test.mjs', id: 'app:family-selector', reason: 'an app the screen registry knows, opened on the live shadow tree; nothing in the house changes when it opens' },
+]);
+
+function testFilesIn(folder) {
+  return readdirSync(folder).sort().flatMap((name) => {
+    const full = path.join(folder, name);
+    if (statSync(full).isDirectory()) return SKIPPED_FOLDERS.has(name) ? [] : testFilesIn(full);
+    return /\.test\.(mjs|js|jsx)$/.test(name) ? [full] : [];
+  });
+}
+
+function agendaTestFolders(folder) {
+  return readdirSync(folder).flatMap((name) => {
+    const full = path.join(folder, name);
+    if (!statSync(full).isDirectory() || SKIPPED_FOLDERS.has(name)) return [];
+    return name === 'agenda' ? [full] : agendaTestFolders(full);
+  });
+}
+
+/** The words in `text` that contain a test series stem. */
+function seriesWords(text) {
+  return [...new Set((text.match(WORD) || []).filter((word) => TEST_SERIES_STEMS.some((stem) => word.toLowerCase().includes(stem))))];
+}
+
+describe('agenda tests use invented series vocabulary', () => {
+  const self = fileURLToPath(import.meta.url);
+  const tests = [root, ...agendaTestFolders(path.join(repo, 'tests'))].flatMap(testFilesIn).filter((full) => full !== self);
+  const relative = (full) => path.relative(repo, full).split(path.sep).join('/');
+  const realIds = (file) => REAL_CONTENT_IDS.filter((entry) => entry.file === file);
+
+  it('scans the agenda module tests and the repo agenda test folders', () => {
+    const scanned = tests.map(relative);
+    expect(scanned).toContain('__app_modules/household/agenda/server/domain/services/seriesCommandsFor.test.mjs');
+    expect(scanned).toContain('tests/live/flow/agenda/participant-item.runtime.test.mjs');
+    expect(scanned.some((file) => file.includes('/__fixtures__/'))).toBe(false);
+  });
+
+  it('finds a stem in a row id, a content id and a class name', () => {
+    expect(seriesWords("row: 'row-hymn', input: 'hymn:3', '.family-selector', 'Spotlight'")).toEqual(['row-hymn', 'hymn', 'family-selector', 'Spotlight']);
+    expect(seriesWords("PlexMenuRouter, 'plex:1', 'row-lesson'")).toEqual([]);
+  });
+
+  it('no agenda test names a series', () => {
+    const hits = tests.flatMap((full) => {
+      const file = relative(full);
+      let text = readFileSync(full, 'utf8');
+      for (const { id } of realIds(file)) text = text.split(id).join('');
+      return seriesWords(text).map((word) => `${file}: ${word}`);
+    });
+    expect(hits).toEqual([]);
+  });
+
+  it('every real content id is still opened, so the list only shrinks', () => {
+    const stale = REAL_CONTENT_IDS.filter(({ file, id }) => !readFileSync(path.join(repo, file), 'utf8').includes(id));
+    expect(stale).toEqual([]);
+  });
+});
+
+/**
  * Storage words stay in the adapters: the domain, the use cases and the API
- * name no file, folder, digest or write lane. Shrink-only, and empty since
- * Phase 11: a new hit is moved below the adapters, not listed here. Comments
- * count, so a stale explanation goes too.
+ * name no file, folder, digest or write lane, and say nothing is "on disk".
+ * They talk about the series, the occurrence and the stored record.
+ * Shrink-only, and empty since Phase 11: a new hit is moved below the
+ * adapters, not listed here. Comments count, so a stale explanation goes too.
  */
 const STORAGE_WORDS = Object.freeze({
   '.yml': /\.yml\b/,
@@ -114,6 +189,9 @@ const STORAGE_WORDS = Object.freeze({
   _purged: /_purged/,
   'agendas/': /agendas\//,
   folder: /\bfolders?\b/i,
+  // "file", "date file", "series file", "files".
+  file: /\bfiles?\b/i,
+  'on disk': /\bon disk\b/i,
 });
 const ABOVE_ADAPTERS = ['server/domain', 'server/application', 'server/api'];
 const STORAGE_ALLOWED = Object.freeze([]);

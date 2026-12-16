@@ -1,8 +1,8 @@
 /**
- * The open dates as the series files have them, in the shape the planner
+ * The open dates as the stored series has them, in the shape the planner
  * table and the list resolver read (a resolved table column): each open
  * column is the series' resolution of its date (OccurrenceResolver over the
- * series and the date file). When the series cannot be read (logged once per
+ * series and the occurrence). When the series cannot be read (logged once per
  * error) the column resolved from the program projection stands.
  *
  * An item the series shows as the projected program does keeps the resolved
@@ -14,7 +14,7 @@
  * slug, or a one-off item's own id), which is what a date's own change is
  * addressed to.
  *
- * `held` is the held values of the closed date files, read as cursors (a
+ * `held` is the held values of the closed occurrences, read as cursors (a
  * repeating item starts fresh).
  *
  * Bonus meetings (Phase 9): asked with `bonuses: {from?, through}`, each open
@@ -92,7 +92,7 @@ export class SeriesColumns {
   /**
    * The open bonus meetings of a series (open extras), by the date they meet
    * on: `{occurrenceId, date, sequence, heldOn, closesAt, skipped, title}`.
-   * None unless the series files are read (the series flag, and not stood down).
+   * None unless the stored series is read (the series flag, and not stood down).
    */
   async openBonuses(ids) {
 

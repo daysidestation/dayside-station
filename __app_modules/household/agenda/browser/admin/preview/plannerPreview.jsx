@@ -30,6 +30,7 @@ import AdminLayout from '../../../../../../frontend/src/modules/Admin/AdminLayou
 import AgendaTable from '../AgendaTable.jsx';
 import { createFakeServer, fakeItemId } from '../journeys/fakeServer.js';
 import { WEEKDAYS } from '../../../portable/occurrences.mjs';
+import { AGENDA_PAGE_ROUTES, agendaPages } from '../../../portable/agendaRoutes.mjs';
 import { ListDraftEditor } from '../../../../../../__capabilities/content-catalog/browser/list-editor.jsx';
 import { createParameterEditorRegistry } from '../../../../../../frontend/src/composition/participants/ParameterEditor.js';
 
@@ -326,7 +327,7 @@ function PlainList() {
 /* ---------- the page ---------- */
 
 function Preview({ view, server }) {
-  const entry = view === 'list' ? '/admin/content/lists/movie-night' : '/admin/content/agendas/family-night';
+  const entry = view === 'list' ? '/admin/content/lists/movie-night' : agendaPages.series('family-night');
   return (
     <AppThemeProvider pack={ADMIN_PACK} className="admin-theme" scopeId="admin-theme" forceColorScheme="dark">
       <div id="admin-portals" />
@@ -335,7 +336,7 @@ function Preview({ view, server }) {
         <Routes>
           <Route path="/admin" element={<AdminLayout />}>
             <Route
-              path="content/agendas/:seriesId"
+              path={AGENDA_PAGE_ROUTES.series}
               element={<AgendaTable client={server} storage={window.sessionStorage} editors={EDITORS} />}
             />
             <Route path="content/lists/:name" element={<PlainList />} />

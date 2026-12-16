@@ -552,6 +552,8 @@ export const OWNER_ENTRY_POLICY = Object.freeze({
   '__app_modules/household/agenda/portable/planEdits.mjs': 'domain',
   // The agenda's content id, for owners and roots that name an agenda list (media occasions, tests).
   '__app_modules/household/agenda/portable/AgendaContentId.mjs': 'domain',
+  // The agenda's route table, for roots that link to its pages or call its API (the admin nav).
+  '__app_modules/household/agenda/portable/agendaRoutes.mjs': 'domain',
   '__app_modules/household/agenda/server/content.mjs': 'composition',
   '__capabilities/playback/server/spot-history.mjs': 'domain',
   '__capabilities/playback/server/ephemeral-content.mjs': 'domain',

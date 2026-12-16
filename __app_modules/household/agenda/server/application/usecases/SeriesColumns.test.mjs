@@ -12,10 +12,14 @@ import { resolveTable } from '../../../portable/resolveTable.mjs';
 import { goldenProgram, goldenSeries } from '../../testing/__fixtures__/goldenProgram.mjs';
 import { createSeriesRuntime, writeOccurrenceFile, writeSeriesFile } from '../../testing/seriesRuntime.mjs';
 
+// The golden program's opening rows, named for what they do (their ids are the legacy fixture's): a pick, and a rotation over people.
+const [PICK_ROW, PEOPLE_ROW] = goldenProgram().sections[0].rows;
+// A person's turn, as the people row's own template says it.
+const PERSON_TURN = goldenProgram().rows[PEOPLE_ROW].rule.value.replace('{person.id}', 'parent-1');
 const ids = { householdId: 'h', seriesId: 'series-a' };
 const DATES = ['2030-01-13', '2030-01-20', '2030-01-27', '2030-02-03'];
 const SEQUENCES = { 'row-series': ['ep:1', 'ep:2', 'ep:3'] };
-const HELD = { 'row-series': 'ep:1', 'row-hymn': 'hymn:3', 'row-spotlight': 'app:spotlight/parent-1', 'row-song': 'song:2', 'row-review': 'app:review' };
+const HELD = { 'row-series': 'ep:1', [PICK_ROW]: 'pick:3', [PEOPLE_ROW]: PERSON_TURN, 'row-song': 'song:2', 'row-review': 'app:review' };
 
 let home;
 let occurrences;
@@ -124,7 +128,7 @@ describe('SeriesColumns: bonus meetings (Phase 9)', () => {
     const bonus = read[1];
     expect(bonus).toMatchObject({ date: '2030-01-16', heldOn: '2030-01-16', bonus: true, basis: 'template', skipped: false });
     // Under the program's own row ids, so the written list puts each in its section with its setup.
-    expect(bonus.rows.map((row) => row.rowId)).toEqual(expect.arrayContaining(['row-song', 'row-spotlight']));
+    expect(bonus.rows.map((row) => row.rowId)).toEqual(expect.arrayContaining(['row-song', PEOPLE_ROW]));
     expect(bonus.rows.every((row) => !row.oneOff)).toBe(true);
     // 01-27 is skipped: the Sunday after the bonus reads what the next meeting would have read.
     const [, sunday, , nextMeeting] = legacy();

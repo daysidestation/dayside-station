@@ -16,7 +16,9 @@ describe('agenda client URLs', () => {
     await client.series('series a');
     await client.table('series-a', { from: '2026-01-04', count: 3 });
     await client.commands('series-a', []);
+    await client.dateCommands('series a', { op_id: 'o', commands: [] });
     await client.undo('series-a', 'op 1', 'op-2');
+    await client.undoDateChange('series a', 'op/2');
     await client.addMeeting('series-a', { op_id: 'o', date: '2026-01-05', basis: 'empty' });
     await client.journal('series-a', { date: '2026-01-04' });
     await client.checkRule('series-a', 3);
@@ -35,7 +37,9 @@ describe('agenda client URLs', () => {
       'GET /api/v1/admin/content/agendas/series%20a',
       'GET /api/v1/admin/content/agendas/series-a/table?from=2026-01-04&count=3',
       'POST /api/v1/admin/content/agendas/series-a/commands',
+      'POST /api/v1/admin/content/agendas/series%20a/commands',
       'POST /api/v1/admin/content/agendas/series-a/commands/op%201/undo',
+      'POST /api/v1/admin/content/agendas/series%20a/commands/op%2F2/undo',
       'POST /api/v1/admin/content/agendas/series-a/occurrences',
       'GET /api/v1/admin/content/agendas/series-a/journal?date=2026-01-04',
       'POST /api/v1/admin/content/agendas/series-a/rules/check',

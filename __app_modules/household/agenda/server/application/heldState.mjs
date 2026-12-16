@@ -1,5 +1,5 @@
 /**
- * What the held meetings left behind, read from the closed date files
+ * What the held meetings left behind, read from the closed occurrences
  * (status `held` or `lapsed`): the held values,
  * the held columns and each rule's cursor. The legacy held history is no
  * longer read (Phase 10).
@@ -18,7 +18,7 @@ function itemsByUid(plan) {
   return items;
 }
 
-/** A held file broken by hand reads as an empty meeting rather than stopping the series. */
+/** A held record broken by hand reads as an empty meeting rather than stopping the series. */
 function playedInput(item) {
   if (!item || item.active === false) {
     return undefined;
@@ -59,7 +59,7 @@ export function withHeldMeeting(state, { date, plan, rows, programRows = null })
 
 /**
  * Where a row's rule stands after a held meeting that played `input`: the
- * cursor the date file froze (a closed date, H9), else the input, unless the
+ * cursor the occurrence froze (a closed date, H9), else the input, unless the
  * program marks that date's value `once` (it shows, and moves no rule; the
  * resolver treats an open date the same way). `undefined` moves nothing.
  */
@@ -110,7 +110,7 @@ function playedBy(columns, { rows = null, cursors = null } = {}) {
  * A closed held date's items in the held state's shape: per row (the item id),
  * what it showed, with the value it played as its `input`. An item that played
  * nothing has no `input`, so it moves nothing; whether it shows off or on is
- * the planner's to tell from the program (the file does not keep it).
+ * the planner's to tell from the program (the occurrence does not keep it).
  */
 function closedItems(record) {
   const items = {};
@@ -128,13 +128,13 @@ function closedItems(record) {
 }
 
 /**
- * The held state read from the closed date files (Phase 9 held read switch),
+ * The held state read from the closed occurrences (Phase 9 held read switch),
  * in readHeldState's shape (each column marked `frozen`): a column per held date (by the date its id names,
  * a date skipped in the program aside, as the legacy state skips it), and the
  * held values and history worked from them in the same way. `lastHeldDate` is
  * the last meeting date (not a bonus) that closed held or lapsed: a lapsed date moves no cursor, so
  * the dates after it resolve from the last held one, never through it.
- * A date file that cannot be read is left out and handed to `onInvalid`.
+ * An occurrence that cannot be read is left out and handed to `onInvalid`.
  * A bonus meeting (an extra, Phase 9) counts as any meeting does, in the order
  * meetings met (a same-day bonus after its day's meeting); its column carries
  * its `occurrenceId` and `bonus: true`, and a program skip never reaches it.
@@ -174,15 +174,15 @@ function cursorsOf(record) {
 }
 
 /**
- * The held state, read from the closed date files on every read. `read` takes
- * `{householdId, seriesId, occurrences?, rows?, before?}`; an unreadable date
- * file is logged once per file and cause and left out.
+ * The held state, read from the closed occurrences on every read. `read` takes
+ * `{householdId, seriesId, occurrences?, rows?, before?}`; an unreadable
+ * occurrence is logged once per occurrence and cause and left out.
  */
 export class HeldStateReader {
   #reported = new Set();
 
   constructor({ repository, logger = console }) {
-    if (typeof repository?.listClosed !== 'function') throw new Error('HeldStateReader requires the closed date files');
+    if (typeof repository?.listClosed !== 'function') throw new Error('HeldStateReader requires the closed occurrences');
     Object.assign(this, { repository, logger });
   }
 
@@ -194,7 +194,7 @@ export class HeldStateReader {
     });
   }
 
-  /** An unreadable date file, logged once per file and cause. */
+  /** An unreadable occurrence, logged once per occurrence and cause. */
   report(seriesId, invalid) {
     for (const entry of invalid) {
       const key = `${entry.occurrenceId}|${entry.code ?? ''}|${entry.message ?? ''}`;

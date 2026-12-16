@@ -1,5 +1,5 @@
 /**
- * The program as the series files say it (Phase 10): the inverse of
+ * The program as the stored series and its occurrences say it (Phase 10): the inverse of
  * programToSeries, so that once the series is the planner's source the
  * program-shaped readers (the planner table, the list writer, the hold) read
  * the series without the program being written. Pure: no I/O, no clock.
@@ -8,15 +8,15 @@
  *   - `legacy`: the v2 series document (title, calendar) the program belongs to;
  *   - `base`: the program as last written (frozen at the planner's cutover);
  *   - `series`: the Series' plain form, the source;
- *   - `dates`: the plain form of each open recurring date file on or after `from`;
- *   - `from`: the first date whose facts come from the date files (the day
+ *   - `dates`: the plain form of each open recurring occurrence on or after `from`;
+ *   - `from`: the first date whose facts come from the occurrences (the day
  *     after the last held meeting), or null for every date;
  *   - `parametersOf`: as programToSeries takes it, so a base row's settings
  *     translate as they did when the series was written from it;
  *   - `isMeeting(date)`: whether the series meets on a date (its recurrence).
- *     A date it does not meet on is not the date files' business: whatever the
+ *     A date it does not meet on is not the occurrences' business: whatever the
  *     base says of it (a cell, a note, a person's date) is kept, and a date
- *     file there (a date the meeting day moved off) is not read.
+ *     stored occurrence there (a date the meeting day moved off) is not read.
  *   - `settingsOf({itemType, parameters, settings, keyMap})`: its inverse, the
  *     row settings an item's default parameters are (the item type's; `keyMap`
  *     is people entry id → ref), or null when the type cannot say them.
@@ -32,7 +32,7 @@
  * translation is the series item is the base row; a cell, an occurrence or a
  * person whose translation is the date's is the base's. Only what changed is
  * written from the series, field by field. Facts before `from` are the base's
- * (a held date is the closed files' business). What the program shape cannot
+ * (a held date is the closed occurrences' business). What the program shape cannot
  * hold is reported, never thrown. An item with no dates at all is a row with
  * `on: []`, which the program contract accepts. Empty cells (no input) say
  * nothing the series holds and are kept. A person's dates keep the base's
@@ -287,7 +287,7 @@ function projectCalendar({ legacy, series, diagnostics, from }) {
 
 export function projectProgram({ legacy, base, series, dates = [], from = null, parametersOf = null, settingsOf = null, consumerOf = null, isMeeting = () => true }) {
   const diagnostics = [];
-  // A date the date files govern: open (from `from` on) and a meeting; any other date is the base's.
+  // A date the occurrences govern: open (from `from` on) and a meeting; any other date is the base's.
   const counts = (date) => (!from || date >= from) && isMeeting(date);
   const kept = (date) => !counts(date);
   const ids = rowIds(series, base);
@@ -298,7 +298,7 @@ export function projectProgram({ legacy, base, series, dates = [], from = null, 
   const normal = (item) => { try { return TemplateItem.from(item).toPlain(); } catch { return item; } };
   const wasItems = new Map(was.series.items.map((item) => [item.id, normal(item)]));
   const openDates = dates.filter((date) => counts(dateOfId(date.id)));
-  // Where an item on every date starts, as a program row: the first open date, else (no history, no date files)
+  // Where an item on every date starts, as a program row: the first open date, else (no history, no occurrences)
   // the earliest date a base row or a series item starts on; every date a reader asks of is on or after it.
   const baseStarts = Object.values(base.rows ?? {}).flatMap((row) => [row.span?.from, ...(row.on ?? [])]).filter(Boolean);
   const itemStarts = (series.items ?? []).flatMap((item) => [item.availability?.span?.from, ...(item.availability?.on ?? [])]).filter(Boolean);
@@ -318,7 +318,7 @@ export function projectProgram({ legacy, base, series, dates = [], from = null, 
       ? clone(baseRow)
       : patchedRow({ base: baseRow, item, was: before, entryIdOf, keyMap, settingsOf, consumerOf, diagnostics, everyFrom });
     if (row.cells) {
-      // An empty cell says nothing a date file holds: it stays.
+      // An empty cell says nothing a stored occurrence holds: it stays.
       for (const [date, cell] of Object.entries(row.cells)) if (counts(date) && selectionOfCell(cell, row)) delete row.cells[date];
     }
     rows[rowId] = row;
@@ -365,7 +365,7 @@ export function projectProgram({ legacy, base, series, dates = [], from = null, 
     return plain;
   });
 
-  // Occurrences: the base's before `from`; each date file's skip, move and note from it on.
+  // Occurrences: the base's before `from`; each stored occurrence's skip, move and note from it on.
   const occurrences = {};
   for (const [date, entry] of Object.entries(base.occurrences ?? {})) if (!counts(date)) occurrences[date] = clone(entry);
   for (const date of openDates) {

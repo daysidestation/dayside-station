@@ -4,6 +4,7 @@ import { NavLink, Stack, Text, Box } from '@mantine/core';
 import { useUnsavedGuardRegistry } from './shared/useUnsavedGuardRegistry.js';
 import { shouldGuardNavigation } from './shared/GuardedLink.jsx';
 import { useDismissLayer } from '../../lib/ui/dismiss/useDismissLayer.js';
+import { agendaPages } from '../../../../__app_modules/household/agenda/portable/agendaRoutes.mjs';
 import {
   IconMenu2, IconPlayerRecord, IconCalendarEvent,
   IconRun, IconCoin, IconHeart, IconShoppingCart,
@@ -25,7 +26,7 @@ export const navSections = [
   {
     label: 'CONTENT',
     items: [
-      { label: 'Agendas', icon: IconCalendarEvent, to: '/admin/content/agendas' },
+      { label: 'Agendas', icon: IconCalendarEvent, to: agendaPages.index() },
       { label: 'Menus', icon: IconMenu2, to: '/admin/content/lists/menus' },
       { label: 'Watchlists', icon: IconPlayerRecord, to: '/admin/content/lists/watchlists' },
       { label: 'Programs', icon: IconCalendarEvent, to: '/admin/content/lists/programs' },

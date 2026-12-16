@@ -8,7 +8,8 @@ import { fileURLToPath } from 'node:url';
  * the integration layer). The names are discovered, not listed: every
  * registered item type (a participant consumer's `id`, and the app ids its
  * targets claim). They may not appear in the agenda's domain, application or
- * api code, nor in the launch capability's application code. The agenda's
+ * api code, its portable modules (shared with the browser), nor in the launch
+ * capability's application code. The agenda's
  * own tests there use invented names too (`item-type-a`), as their fixtures
  * are read as examples of the code they test.
  */
@@ -20,6 +21,7 @@ const GUARDED = [
   '__app_modules/household/agenda/server/domain',
   '__app_modules/household/agenda/server/application',
   '__app_modules/household/agenda/server/api',
+  '__app_modules/household/agenda/portable',
   '__capabilities/content-catalog/server/application/participants',
 ];
 // Shrink-only: the one-way series migration, deleted with the legacy code.
@@ -54,6 +56,13 @@ describe('item type names above the adapters', () => {
 
   it('discovers the registered item types', () => {
     expect(names.length).toBeGreaterThan(0);
+  });
+
+  it('scans the agenda portable modules and their tests', () => {
+    const scanned = GUARDED.flatMap((folder) => files(path.join(repo, folder), (name) => /\.(mjs|js|jsx)$/.test(name)))
+      .map((full) => path.relative(repo, full).split(path.sep).join('/'));
+    expect(scanned).toContain('__app_modules/household/agenda/portable/agendaRoutes.mjs');
+    expect(scanned).toContain('__app_modules/household/agenda/portable/agendaRoutes.test.mjs');
   });
 
   function hitsIn({ tests = false } = {}) {

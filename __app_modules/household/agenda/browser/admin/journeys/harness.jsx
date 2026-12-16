@@ -9,6 +9,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { expect, onTestFinished, vi } from 'vitest';
 import AgendaTable from '../AgendaTable.jsx';
 import { createFakeServer } from './fakeServer.js';
+import { AGENDA_PAGE_ROUTES, agendaPages } from '../../../portable/agendaRoutes.mjs';
 
 /** Titles for invented content ids, served as the content catalog's info answers. */
 export const TITLES = {
@@ -142,14 +143,14 @@ export function renderPlanner({
   // Toasts live in a module store: a test starts with none from the last.
   cleanNotifications();
   const seriesId = client.program().series_id;
-  const entry = path || `/admin/content/agendas/${seriesId}`;
+  const entry = path || agendaPages.series(seriesId);
   const view = render(
     <MantineProvider env="test">
       <Notifications />
       <MemoryRouter initialEntries={[entry]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <Routes>
           <Route
-            path="/admin/content/agendas/:seriesId"
+            path={AGENDA_PAGE_ROUTES.series}
             element={<AgendaTable client={client} storage={storage} log={log} editors={editors} />}
           />
         </Routes>

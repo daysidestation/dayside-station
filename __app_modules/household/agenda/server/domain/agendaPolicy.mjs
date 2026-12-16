@@ -122,7 +122,7 @@ export const SERIES_SLUG_LENGTH = 60;
 
 /**
  * The length a minted item slug keeps of its title's first words: long enough
- * to read, short enough for a key in a series file. Not SERIES_SLUG_LENGTH.
+ * to read, short enough for a key in a stored series. Not SERIES_SLUG_LENGTH.
  */
 export const ITEM_SLUG_LENGTH = 48;
 

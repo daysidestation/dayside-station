@@ -624,6 +624,7 @@ Server events reach the log store. Editor events carry `seriesId`, op ids, dates
 | `agenda.occurrence.fallback_served` | info | The date of the list served instead. |
 | `agenda.occurrence.fallback_failed` | warn | No fallback list could be read. |
 | `agenda.occurrence.unavailable`, `unreadable` | warn | A screen read failed; a list could not be read. |
+| `agenda.occurrence.unreadable_record` | warn | A stored date could not be read and was left out of the program; `path` names it. Once per date. |
 | `agenda.series.unreadable` | warn | A series file could not be read for a screen. |
 | `agenda.series.created` | info | A new series was created; its id and meeting day. |
 | `agenda.series.image` | info | The series picture was set or cleared. |

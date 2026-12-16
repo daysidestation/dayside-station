@@ -63,7 +63,7 @@ export function launchEntryOf(plan, itemUid) {
     source: {ref: contentId, label: written ? formatMeetingLabel(plan.meeting_on) : `Week of ${plan.week_of}`},
     returnTo: {kind: 'content', content_id: contentId, item_uid: item.uid},
     // The participant context's scope must carry a revision; an occurrence is not
-    // versioned, so it is always 0 (F2: no file revision reaches a launch or a client).
+    // versioned, so it is always 0 (F2: no stored revision reaches a launch or a client).
     scope: {provider: 'agenda', id: written ? occurrence.legacyScopeId() : plan.plan_id, revision: SCOPE_REVISION},
     provenance: {
       household_id: plan.household_id, series_id: plan.series_id, plan_id: plan.plan_id,
@@ -102,7 +102,7 @@ export class WrittenListItems {
     return {...entry, closed, launchable: !closed && !cancelled && await this.launchable(plan, occurrence)};
   }
 
-  /** Whether the occurrence is closed, and whether it is a cancelled bonus meeting (Phase 9: its list stays on disk). */
+  /** Whether the occurrence is closed, and whether it is a cancelled bonus meeting (Phase 9: its list stays stored). */
   async stateOf(householdId, occurrenceId) {
     if (!this.occurrences) {
       return {closed: false, cancelled: false};

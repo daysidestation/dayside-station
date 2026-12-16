@@ -54,7 +54,7 @@ describe('ScreenScreensaver', () => {
   });
 
   it('defers showOnLoad when the initial screen URL launches deep-linked content', () => {
-    window.history.replaceState({}, '', '/screens/living-room/party-games/charades');
+    window.history.replaceState({}, '', '/screens/living-room/app-z/game-a');
     const { queryByTestId } = renderWithProviders({ widget: 'art', idle: 99, showOnLoad: true });
 
     expect(queryByTestId('dummy-art')).toBeNull();

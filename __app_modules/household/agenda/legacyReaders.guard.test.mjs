@@ -41,7 +41,6 @@ const ALLOWED = Object.freeze([
   { file: 'portable/AgendaContentId.mjs', words: ['plans/', "'plans'"], reason: 'the `<series>/plans/<planId>` content id spelling' },
   { file: 'server/adapters/AgendaContentAdapter.mjs', words: ["'plans'"], reason: 'the `plans` route of a list content id' },
   { file: 'browser/admin/agendaBreadcrumbs.js', words: ["'plans'"], reason: 'the `plans` segment of the admin address' },
-  { file: 'browser/admin/agendaClient.js', words: ['plans/'], reason: 'the `<series>/plans/<planId>` content id spelling' },
   { file: 'browser/admin/AgendaRoutes.jsx', words: ['plans/'], reason: 'the `content/agendas/:seriesId/plans/:planId` admin address' },
   { file: 'server/testing/meetingNightRig.mjs', words: ['plans/'], reason: 'the `<series>/plans/<planId>` content id spelling' },
 ]);

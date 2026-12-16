@@ -340,7 +340,7 @@ describe('a series on screens', () => {
     const menu = await list('agenda:midweek');
     expect(menu.notice).toMatch(/^Showing .*'s list/);
     expect(logs.find((entry) => entry.event === 'agenda.occurrence.unreadable').data).toMatchObject({ seriesId: 'midweek', code: 'invalid_document' });
-    expect(logs.filter((entry) => entry.event === 'agenda.occurrence.unreadable_file').map((entry) => entry.data.path)).toEqual(['midweek/20260107.yml']);
+    expect(logs.filter((entry) => entry.event === 'agenda.occurrence.unreadable_record').map((entry) => entry.data.path)).toEqual(['midweek/20260107.yml']);
   });
 
   it('still refuses a viewer without authority, and an invalid address', async () => {

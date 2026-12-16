@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { navSections, isNavItemActive } from './AdminNav.jsx';
+import { agendaPages } from '../../../../__app_modules/household/agenda/portable/agendaRoutes.mjs';
 
 describe('AdminNav sections', () => {
   it('puts ECONOMY between APPS and AGENTS', () => {
@@ -15,5 +17,13 @@ describe('AdminNav sections', () => {
     expect(isNavItemActive(overview, '/admin/economy')).toBe(true);
     expect(isNavItemActive(overview, '/admin/economy/kids')).toBe(false);
     expect(isNavItemActive({ to: '/admin/economy/kids' }, '/admin/economy/kids/kid-one')).toBe(true);
+  });
+
+  it('takes the Agendas page from the agenda\'s published routes', () => {
+    const agendas = navSections.find((s) => s.label === 'CONTENT').items.find((i) => i.label === 'Agendas');
+    expect(agendas.to).toBe('/admin/content/agendas');
+    expect(agendas.to).toBe(agendaPages.index());
+    const source = readFileSync(new URL('./AdminNav.jsx', import.meta.url), 'utf8');
+    expect(source).not.toMatch(/['"`]\/admin\/content\/agendas\b/);
   });
 });

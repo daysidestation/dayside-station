@@ -76,7 +76,7 @@ export class CloseDueOccurrences {
     const { recurrence, facts } = schedule;
     const now = this.clock();
 
-    // One unreadable date file is skipped and logged, never left to stop the others closing.
+    // One unreadable occurrence is skipped and logged, never left to stop the others closing.
     const invalid = [];
     const closed = await this.occurrences.listClosed({ householdId, seriesId, invalid });
     const closedIds = new Set(closed.map((occurrence) => occurrence.id.toString()));
@@ -94,10 +94,10 @@ export class CloseDueOccurrences {
     }
     const unreadable = new Set(invalid.map((entry) => entry.occurrenceId));
     for (const entry of invalid) {
-      // Warned once per file, then at debug, so a broken file does not repeat at warn every pass.
+      // Warned once per occurrence, then at debug, so a broken one does not repeat at warn every pass.
       const level = this.invalidWarned.has(entry.occurrenceId) ? 'debug' : 'warn';
       this.invalidWarned.add(entry.occurrenceId);
-      this.logger[level]?.('agenda.occurrence.invalid_skipped', { seriesId, occurrenceId: entry.occurrenceId, code: entry.code, file: entry.field ?? null, message: entry.message });
+      this.logger[level]?.('agenda.occurrence.invalid_skipped', { seriesId, occurrenceId: entry.occurrenceId, code: entry.code, path: entry.field ?? null, message: entry.message });
     }
     for (const [date, fact] of facts) {
       const id = OccurrenceId.of(seriesId, date);

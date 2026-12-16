@@ -25,7 +25,7 @@ function refOf(entry) {
 
 /**
  * The agenda series themselves: listing, creating, archiving and purging
- * them, over the series files. A series reads as its
+ * them, over the stored series. A series reads as its
  * v2 document (SeriesProgramView.seriesDocumentOf), with its version as the
  * ETag a change must name.
  */
@@ -38,7 +38,7 @@ export class AgendaPlanningService {
     Object.assign(this,{series,clock,logger,householdTimezone});
   }
 
-  /** `{document, etag}` of a series, or null when it has no file or no meeting day. */
+  /** `{document, etag}` of a series, or null when none is stored or it has no meeting day. */
   async record({householdId,seriesId}) {
     if (!await this.series.exists({householdId,seriesId})) return null;
     const aggregate=await this.series.get({householdId,seriesId});

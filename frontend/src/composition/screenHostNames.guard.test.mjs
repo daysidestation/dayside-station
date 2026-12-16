@@ -11,19 +11,33 @@ import { fileURLToPath } from 'node:url';
  *
  * 1. Item-type and experience names are discovered, not listed: every participant
  *    consumer's `id` and the app ids its targets claim, and the party-games
- *    experience registry's keys. They may not appear in non-test host code, except
- *    in a module path (wiring an owner's published entry is the host's job) and in
- *    the widget registry, where a name is registered.
+ *    experience registry's keys. They may not appear in host code or its tests,
+ *    except in a module path (wiring an owner's published entry is the host's job)
+ *    and in the widget registry, where a name is registered. Host tests use
+ *    invented names (`app-x`, `item-type-a`); a test of the real registration
+ *    takes the owner's published key rather than spelling it.
  * 2. Series stems may not appear in host code or its tests, in any case or word.
  *    `lesson`, `plex` and `clip` are left out: the host has a school lesson widget,
  *    the Plex player and player clips, none of them a series.
+ *
+ * The host is folders and single files. A single file's tests are its siblings
+ * named after it (`MenuStack.jsx`: `MenuStack.test.jsx`, `MenuStack.*.test.jsx`).
  */
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '../../..');
-const SCANNED = [
+// The host: the item-type, experience and consumer-key rules read these.
+const HOST = [
   'frontend/src/composition/screens',
   'frontend/src/composition/participants',
   'frontend/src/modules/AppContainer',
+  // The TV menu host: the menu stack, and the agenda's menu host and its controller.
+  '__app_modules/media/media/browser/menu/MenuStack.jsx',
+  '__app_modules/household/agenda/browser/AgendaMenuHost.jsx',
+  '__app_modules/household/agenda/browser/agendaMenuController.js',
+];
+// Where series stems are looked for: the host, and the lists below.
+const SCANNED = [
+  ...HOST,
 ];
 // Where a name is registered: the screen widget registry.
 const REGISTRIES = new Set(['frontend/src/composition/screens/widgets/builtins.js']);
@@ -40,6 +54,15 @@ function files(folder, keep) {
     if (statSync(full).isDirectory()) return name === 'node_modules' || name === '__fixtures__' ? [] : files(full, keep);
     return keep(name) ? [full] : [];
   });
+}
+
+/** A scanned entry's files: a folder's, or a single file and its own tests. */
+function entryFiles(entry, keep) {
+  const full = path.join(repo, entry);
+  if (statSync(full).isDirectory()) return files(full, keep);
+  const stem = path.basename(entry).replace(/\.(mjs|js|jsx)$/, '');
+  const own = (name) => name === path.basename(entry) || (isTest(name) && name.startsWith(`${stem}.`));
+  return readdirSync(path.dirname(full)).filter((name) => own(name) && keep(name)).map((name) => path.join(path.dirname(full), name));
 }
 
 function discoveredNames() {
@@ -61,15 +84,38 @@ const stems = (text) => (text.match(/[a-z0-9_-]+/gi) || []).filter((word) => SER
 
 describe('the screen host names no item type, experience or series', () => {
   const names = discoveredNames();
-  const sources = SCANNED.flatMap((folder) => files(path.join(repo, folder), (name) => /\.(mjs|js|jsx)$/.test(name)));
+  const source = (name) => /\.(mjs|js|jsx)$/.test(name);
+  const sources = SCANNED.flatMap((entry) => entryFiles(entry, source));
+  const hostSources = HOST.flatMap((entry) => entryFiles(entry, source));
 
   it('discovers the item types and experiences', () => {
     expect(names.length).toBeGreaterThan(1);
   });
 
-  it('no item type or experience is named in host code', () => {
+  it('scans the TV menu host files and their own tests', () => {
+    const scanned = hostSources.map(rel);
+    for (const file of [
+      '__app_modules/media/media/browser/menu/MenuStack.jsx',
+      '__app_modules/media/media/browser/menu/MenuStack.participants.test.jsx',
+      '__app_modules/household/agenda/browser/AgendaMenuHost.jsx',
+      '__app_modules/household/agenda/browser/AgendaMenuHost.test.jsx',
+      '__app_modules/household/agenda/browser/agendaMenuController.js',
+      '__app_modules/household/agenda/browser/agendaMenuController.test.js',
+    ]) expect(scanned).toContain(file);
+    // A single file brings only its own tests, not its folder.
+    expect(scanned).not.toContain('__app_modules/media/media/browser/menu/PlexMenuRouter.jsx');
+    expect(sources.map(rel)).toEqual(expect.arrayContaining(scanned));
+  });
+
+  it('catches a name in a test too, but not in a module path', () => {
+    const text = "import x from '../owner-x/browser/app-x.mjs';\nit('opens', () => open('app-x/a'));".replace(MODULE_PATH, '$1$2$2');
+    expect(named(text, 'app-x')).toBe(true);
+    expect(named("import x from '../owner-x/browser/app-x.mjs';".replace(MODULE_PATH, '$1$2$2'), 'app-x')).toBe(false);
+  });
+
+  it('no item type or experience is named in host code or its tests', () => {
     const hits = [];
-    for (const full of sources.filter((file) => !isTest(path.basename(file)) && !REGISTRIES.has(rel(file)))) {
+    for (const full of hostSources.filter((file) => !REGISTRIES.has(rel(file)))) {
       const text = readFileSync(full, 'utf8').replace(MODULE_PATH, '$1$2$2');
       for (const name of names) if (named(text, name)) hits.push(`${rel(full)}: ${name}`);
     }
@@ -104,12 +150,41 @@ describe('the screen host and the app registry spell no participant-consumer key
 
   it('none in host code or the app registry', () => {
     const scanned = [
-      ...SCANNED.flatMap((folder) => files(path.join(repo, folder), (name) => /\.(mjs|js|jsx)$/.test(name) && !isTest(name))),
+      ...HOST.flatMap((entry) => entryFiles(entry, (name) => /\.(mjs|js|jsx)$/.test(name) && !isTest(name))),
       ...KEY_SCANNED.map((file) => path.join(repo, file)),
     ];
     expect(scanned.map(rel)).toContain('frontend/src/lib/appRegistry.js');
     const hits = scanned.flatMap((full) => readFileSync(full, 'utf8').split('\n')
       .map((line, index) => (CONSUMER_KEY.test(line) ? `${rel(full)}:${index + 1}` : null)).filter(Boolean));
+    expect(hits).toEqual([]);
+  });
+});
+
+/**
+ * Host tests spell no real consumer key either: a neutral test uses an invented
+ * consumer (`app-x`, `app-x-launch-result/v1`), and a test of the real
+ * registration takes the owner's published key (party games:
+ * `PARTY_GAMES_PARTICIPANT_KEY`). A key is real when its id or schema starts
+ * with a discovered item-type name.
+ */
+const KEY_VALUE = /\b(?:outputSchema|previewSchema|schema)\s*:\s*['"`]([^'"`]+)['"`]|\bconsumer\s*:\s*\{\s*id\s*:\s*['"`]([^'"`]+)['"`]|\bid\s*:\s*['"`]([^'"`]+)['"`]\s*,\s*version\s*:/g;
+const realKeys = (line, names) => [...line.matchAll(KEY_VALUE)].map((match) => match[1] ?? match[2] ?? match[3])
+  .filter((value) => names.some((name) => value === name || value.startsWith(`${name}-`) || value.startsWith(`${name}/`)));
+
+describe('host tests spell no real participant-consumer key', () => {
+  const names = discoveredNames();
+
+  it('catches a real key and lets an invented one through', () => {
+    expect(realKeys("consumer:{id:'app-x',version:1},output:{schema:'app-x-launch-result/v1'}", ['app-y'])).toEqual([]);
+    expect(realKeys("consumer:{id:'app-y',version:1},output:{schema:'app-y-launch-result/v1'}", ['app-y'])).toEqual(['app-y', 'app-y-launch-result/v1']);
+    expect(realKeys("resolvePassthrough({id:'app-y',version:1})", ['app-y'])).toEqual(['app-y']);
+  });
+
+  it('none in host tests', () => {
+    const tests = HOST.flatMap((entry) => entryFiles(entry, isTest));
+    expect(tests.length).toBeGreaterThan(0);
+    const hits = tests.flatMap((full) => readFileSync(full, 'utf8').split('\n')
+      .flatMap((line, index) => realKeys(line, names).map((value) => `${rel(full)}:${index + 1} ${value}`)));
     expect(hits).toEqual([]);
   });
 });

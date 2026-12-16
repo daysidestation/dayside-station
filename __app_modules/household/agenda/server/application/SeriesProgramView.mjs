@@ -1,6 +1,6 @@
 /**
- * The program shape, read from the series files (Phase 10). The series file
- * and its date files are the only source: the
+ * The program shape, read from the stored series (Phase 10). The series
+ * and its occurrences are the only source: the
  * program and the v2 series document are in-memory interchange shapes for the
  * readers that still speak them (the planner table, the list resolver, the
  * closing schedule, the guest reference check), computed on every read and
@@ -13,8 +13,8 @@
  * lists have always carried), the list-wide play options are the series'
  * `options`, the people are the standing people and each date's additions,
  * and the skips, moves and notes of closed dates come from their closed date
- * files. Facts from the first open date on (the day after the last closed
- * one) come from the open date files.
+ * records. Facts from the first open date on (the day after the last closed
+ * one) come from the open occurrences.
  *
  * A projection the program contract refuses is repaired, never handed out:
  * each refused row is left out, and a program still refused has no rows; both
@@ -95,11 +95,11 @@ export class SeriesProgramView {
   reportUnreadable(ids, invalid) {
     this.reportedUnreadable ??= new Set();
     for (const entry of invalid) {
-      const file = entry?.path ?? entry?.field ?? String(entry);
-      const key = `${ids.householdId}:${file}`;
+      const where = entry?.path ?? entry?.field ?? String(entry);
+      const key = `${ids.householdId}:${where}`;
       if (this.reportedUnreadable.has(key)) continue;
       this.reportedUnreadable.add(key);
-      this.logger.warn?.('agenda.occurrence.unreadable_file', { seriesId: ids.seriesId, path: file, code: entry?.code ?? null });
+      this.logger.warn?.('agenda.occurrence.unreadable_record', { seriesId: ids.seriesId, path: where, code: entry?.code ?? null });
     }
   }
 
@@ -107,7 +107,7 @@ export class SeriesProgramView {
     return this.series.list({ householdId });
   }
 
-  /** The series aggregate, or null when it has no file. */
+  /** The series aggregate, or null when none is stored. */
   async aggregate(ids) {
     if (!await this.series.exists(ids)) return null;
     return this.series.get(ids);
@@ -115,7 +115,7 @@ export class SeriesProgramView {
 
   /**
    * `{program, calendar, diagnostics, repaired, legacy, series}` for a series,
-   * or null when it has no file or no meeting-day rule. `pending`
+   * or null when none is stored or it has no meeting-day rule. `pending`
    * (`{series, occurrences}`): the series and changed dates as an op not yet
    * written would leave them.
    */
@@ -124,7 +124,7 @@ export class SeriesProgramView {
     if (!aggregate) return null;
     const legacy = seriesDocumentOf(aggregate, ids.householdId);
     if (!legacy) return null;
-    // A date file that cannot be read never blocks the series: it is left out, and named once.
+    // An occurrence that cannot be read never blocks the series: it is left out, and named once.
     const invalid = [];
     const closed = await this.occurrences.listClosed({ householdId: ids.householdId, seriesId: ids.seriesId, invalid });
     const recurringClosed = closed.filter((occurrence) => occurrence.origin !== 'extra');

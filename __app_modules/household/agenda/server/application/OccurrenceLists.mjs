@@ -1,8 +1,8 @@
 /**
  * The list each meeting shows, computed on read (Phase 10): the open dates
- * resolved from the series files (the program projection, SeriesProgramView,
- * and the date files, SeriesColumns) after the held state of the closed date
- * files, and a closed held date's list from what it froze. Nothing is
+ * resolved from the stored series (the program projection, SeriesProgramView,
+ * and the occurrences, SeriesColumns) after the held state of the closed
+ * occurrences, and a closed held date's list from what it froze. Nothing is
  * written: the lists keep their interchange shape (`agenda-plan/v2`, plan id
  * `occ-<date>[-<n>]`) for the screens, the launch and the close.
  *
@@ -30,7 +30,7 @@ function androidContentId(android) {
 /* ---------- building one list ---------- */
 
 function writtenItem(program, resolved, stripped = []) {
-  // A date's own item (Phase 8: a one-off from its date file) carries its title.
+  // A date's own item (Phase 8: a one-off from its occurrence) carries its title.
   const row = program.rows[resolved.rowId] ?? { title: resolved.title, label: resolved.label };
   const item = { uid: resolved.rowId, title: row.title };
   if (row.label) {
@@ -269,18 +269,18 @@ export class OccurrenceLists {
   #strippedReported = new Set();
 
   /**
-   * `store`: the program shape (SeriesProgramView); `occurrences`: the date
-   * files; `seriesColumns`: the open dates as the series files have them;
-   * `heldState`: the held state of the closed date files (HeldStateReader);
+   * `store`: the program shape (SeriesProgramView); `occurrences`: the stored
+   * occurrences; `seriesColumns`: the open dates as the stored series has them;
+   * `heldState`: the held state of the closed occurrences (HeldStateReader);
    * `listCodec`: the content catalog's embedded-list codec, which reads each
-   * list the way a screen reads a stored one (the written list's file was
+   * list the way a screen reads a stored one (the written list was
    * read through it; an authored `action: 'Open'` becomes `open: true`);
    * `provenance`: IListProvenance, what each list says it was built from.
    */
   constructor({ store, directory, sequenceSource, occurrences, seriesColumns, heldState, provenance, listCodec = null, clock = () => new Date(), logger = console }) {
     if (!store?.readProgram || typeof directory?.resolve !== 'function' || typeof sequenceSource?.sequence !== 'function'
       || typeof occurrences?.get !== 'function' || !seriesColumns?.overlay || typeof heldState?.read !== 'function' || !isListProvenance(provenance)) {
-      throw new Error('OccurrenceLists requires the program view, a people directory, a sequence source, the date files, the series columns, the held state and the list provenance');
+      throw new Error('OccurrenceLists requires the program view, a people directory, a sequence source, the occurrences, the series columns, the held state and the list provenance');
     }
     Object.assign(this, { store, directory, sequenceSource, occurrences, seriesColumns, heldState, provenance, listCodec, clock, logger });
     this.sequenceCache = new Map();

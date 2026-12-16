@@ -3,6 +3,8 @@ import { programToSeries } from './programToSeries.mjs';
 import { projectProgram } from './seriesToProgram.mjs';
 import { validateProgram } from '../programContract.mjs';
 import { goldenProgram, goldenSeries } from '../../testing/__fixtures__/goldenProgram.mjs';
+// The golden program's opening rows, named for what they do (their ids are the legacy fixture's): a pick, and a rotation over people.
+const [PICK_ROW, PEOPLE_ROW] = goldenProgram().sections[0].rows;
 
 const FROM = '2030-01-13';
 
@@ -59,7 +61,7 @@ describe('projectProgram: the program as the series files say it', () => {
     next.sections[0].title = 'Start';
     const { program } = project({ series: next, dates });
     expect(program.rows['row-clip']).toBeUndefined();
-    expect(program.sections[0]).toEqual({ uid: 'opening', title: 'Start', rows: ['row-hymn', 'row-spotlight', 'row-review', 'row-song'] });
+    expect(program.sections[0]).toEqual({ uid: 'opening', title: 'Start', rows: [PICK_ROW, PEOPLE_ROW, 'row-review', 'row-song'] });
   });
 
   it('a date\'s skip, move, note, picks and presence come from its file; past dates keep the base\'s', () => {
@@ -68,11 +70,11 @@ describe('projectProgram: the program as the series files say it', () => {
     byDate.get('2030-01-27').status = 'planned';
     byDate.set('2030-02-10', { id: 'series-a/2030-02-10', origin: 'recurring', status: 'skipped', note: 'Away', presence: { added: ['guest:guest-2'], away: ['user:parent-1'] }, itemChanges: { song: { selection: { value: 'song:3', mode: 'once' } } } });
     const base = goldenProgram();
-    base.rows['row-hymn'].cells['2029-12-30'] = { input: 'hymn:0' };
+    base.rows[PICK_ROW].cells['2029-12-30'] = { input: 'pick:0' };
     const { program } = project({ series, dates: [...byDate.values()], base });
     expect(program.occurrences).toEqual({ '2030-02-03': { held_on: '2030-02-04', note: 'Monday this week' }, '2030-02-10': { skipped: true, note: 'Away' } });
     expect(program.rows['row-song'].cells['2030-02-10']).toEqual({ input: 'song:3', once: true });
-    expect(program.rows['row-hymn'].cells['2029-12-30']).toEqual({ input: 'hymn:0' });
+    expect(program.rows[PICK_ROW].cells['2029-12-30']).toEqual({ input: 'pick:0' });
     expect(program.people.find((entry) => entry.person.id === 'parent-1').away).toEqual(['2030-02-10']);
     expect(program.people.at(-1)).toEqual({ id: 'guest-guest-2', person: { kind: 'guest', id: 'guest-2' }, on: ['2030-02-10'] });
   });
@@ -148,7 +150,7 @@ describe('projectProgram: the program as the series files say it', () => {
 
   it('empty cells and facts on dates that are not meetings keep the base\'s', () => {
     const base = goldenProgram();
-    base.rows['row-hymn'].cells = { ...base.rows['row-hymn'].cells, '2030-01-22': { input: 'hymn:3' }, '2030-01-27': { input: '' } };
+    base.rows[PICK_ROW].cells = { ...base.rows[PICK_ROW].cells, '2030-01-22': { input: 'pick:3' }, '2030-01-27': { input: '' } };
     base.occurrences = { '2030-01-23': { note: 'Tuesday' }, ...base.occurrences };
     base.people[2].away = ['2030-01-20', '2030-01-22'];
     const { program } = project({ ...written(base), base });

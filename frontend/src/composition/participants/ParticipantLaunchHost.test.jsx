@@ -4,6 +4,7 @@ import { it, expect, vi } from 'vitest';
 import { ParticipantLaunchHost } from './ParticipantLaunchHost.jsx';
 import {getActionBus} from '../../../../__capabilities/screen-host/browser/input.mjs';
 import { GamepadAdapter } from '../../../../__capabilities/screen-host/browser/input/adapters/GamepadAdapter.js';
+import { PARTY_GAMES_PARTICIPANT_KEY } from '../../../../__app_modules/games/party-games/browser/participants.mjs';
 
 it('confirms before reserving and retries a failed begin with the same request ID', async () => {
   const inspect=vi.fn().mockResolvedValue({schema:'participant-launch-options/v1',ready:true,confirmation:'required',setup_hash:'hash',participant_summary:[],choices:[]});
@@ -164,7 +165,8 @@ it('does not autostart an unrenderable preview without retained choices', async(
 it('scrolls a long Party Games preview with captured remote input and returns focus to controls',async()=>{
  const {participantBrowserRegistry}=await import('./participantBrowserRegistry.js');
  const people=Array.from({length:20},(_,index)=>({name:`Person ${index+1}`,avatar:null,clue_mode:'text'}));
- const inspect=vi.fn().mockResolvedValue({schema:'participant-launch-options/v1',ready:true,consumer:{id:'party-games',version:1},confirmation:'required',setup_hash:'hash',consumer_summary:{schema:'party-games-preview/v2',data:{participants:people}},choices:[]});
+ const {consumer,previewSchema}=PARTY_GAMES_PARTICIPANT_KEY;
+ const inspect=vi.fn().mockResolvedValue({schema:'participant-launch-options/v1',ready:true,consumer,confirmation:'required',setup_hash:'hash',consumer_summary:{schema:previewSchema,data:{participants:people}},choices:[]});
  const close=vi.fn(),begin=vi.fn();render(<ParticipantLaunchHost refValue={{provider:'agenda',ref:'x'}} action="open" client={{inspect,begin}} resolvePreview={participantBrowserRegistry.resolvePreview} onClose={close}/>);
  const list=await screen.findByRole('list',{name:'Participants and clue modes'});
  Object.defineProperties(list,{clientHeight:{value:100},scrollHeight:{value:400}});list.scrollTop=0;

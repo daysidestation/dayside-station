@@ -1,5 +1,5 @@
 /**
- * The contract of the program shape (computed from the series file on every
+ * The contract of the program shape (computed from the stored series on every
  * read), and the action an item of a list performs. The validator returns
  * { valid, errors: [{ field, message }] }.
  */

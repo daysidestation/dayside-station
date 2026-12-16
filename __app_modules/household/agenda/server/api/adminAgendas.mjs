@@ -121,7 +121,7 @@ function commandList(body) {
   return commands;
 }
 
-/** `planner_series` (409): the program is computed from the series files and no longer takes commands. */
+/** `planner_series` (409): the program is computed from the stored series and no longer takes commands. */
 function plannerSeries() {
   return Object.assign(new Error('The planner now plans the series: reload the planner'), { code: 'planner_series' });
 }

@@ -7,8 +7,8 @@
  *
  * Each command names its aggregate: `series` or an occurrence id
  * (`<series>/<date>[-<seq>]`; a bare date names that date's meeting). A repeat
- * of an op id replays it. Every command is applied straight to the series
- * files, a batch of several included: the series' structure (items,
+ * of an op id replays it. Every command is applied straight to the stored
+ * series, a batch of several included: the series' structure (items,
  * sections, standing people, defaults), a meeting date's facts, and the
  * meeting day (`changeRecurrence`; `checkRecurrence` refuses a change the
  * program-shaped readers cannot show yet, and an unskip or undo that would
@@ -18,7 +18,7 @@
  * program commands) and an undo the series journal does not know fall
  * through to the program routes, which refuse them (`planner_series`). A
  * bonus answers 201 with its occurrence id (`results[0].occurrenceId`). No
- * answer carries a file version or revision; lists are computed on read, so
+ * answer carries a stored version or revision; lists are computed on read, so
  * a change shows on the next read.
  */
 import { bodyFields, handler, httpError, installed, viewerFor } from '#api/utils/participantHttp.mjs';
@@ -120,7 +120,7 @@ export function installSeriesCommandRoutes({ router, householdId, commands, logg
     if (typeof commands.inverseOf === 'function') {
       const inverses = await commands.inverseOf(opId);
       if (typeof commands.checkRecurrence === 'function') await commands.checkRecurrence(inverses, scope, { undo: true });
-      // The undo of a carried meeting day leaves no planned date files behind.
+      // The undo of a carried meeting day leaves no planned occurrences behind.
       removeDefaults = inverses.some((command) => RECURRENCE.has(command?.type));
     }
     const result = await use.undo.execute({ ...scope, opId, ...(removeDefaults ? { removeDefaults } : {}), meta: metaOf(req, viewer) });

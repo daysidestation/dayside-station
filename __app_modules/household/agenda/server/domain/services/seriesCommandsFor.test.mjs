@@ -18,6 +18,8 @@ import { LocalDate } from '../value-objects/LocalDate.mjs';
 import { goldenProgram, goldenSeries } from '../../testing/__fixtures__/goldenProgram.mjs';
 import { validateProgram } from '../programContract.mjs';
 
+// The golden program's opening rows, named for what they do (their ids are the legacy fixture's): a pick, and a rotation over people.
+const [PICK_ROW, PEOPLE_ROW] = goldenProgram().sections[0].rows;
 const FROM = '2030-01-13';
 const TODAY = LocalDate.parse('2030-01-12');
 
@@ -59,24 +61,24 @@ function roundTrip(command, base = goldenProgram()) {
 const GAME_SETUP = { schema: 'agenda-activity-setup/v1', action: 'open', participants: { mode: 'plan' }, consumer: { id: 'item-type-b', version: 1 }, settings: { rounds: 3 } };
 
 const CASES = [
-  ['a pick on a date', { type: 'set-cell', row: 'row-hymn', date: '2030-02-10', value: { input: 'hymn:3' } }],
+  ['a pick on a date', { type: 'set-cell', row: PICK_ROW, date: '2030-02-10', value: { input: 'pick:3' } }],
   ['a pick for that date only', { type: 'set-cell', row: 'row-series', date: '2030-01-20', value: { input: 'ep:2', once: true } }],
   ['a pick changed', { type: 'set-cell', row: 'row-lesson', date: '2030-01-13', value: { input: 'video:6' } }],
-  ['a pick cleared', { type: 'clear-cell', row: 'row-hymn', date: '2030-01-20' }],
-  ['a row off on one date', { type: 'set-cell-on', row: 'row-hymn', date: '2030-01-20', on: false }],
+  ['a pick cleared', { type: 'clear-cell', row: PICK_ROW, date: '2030-01-20' }],
+  ['a row off on one date', { type: 'set-cell-on', row: PICK_ROW, date: '2030-01-20', on: false }],
   ['a row back on for a date', { type: 'set-cell-on', row: 'row-review', date: '2030-01-13', on: true }],
   ['a row off from a date', { type: 'set-row-on', row: 'row-lesson', date: '2030-01-20', on: false }],
   ['a row added', { type: 'add-row', rowId: 'row-new1', section: 'middle', date: '2030-01-20', row: { title: 'New one', item: { input: 'video:1', action: 'Play' } } }],
-  ['a row added before another', { type: 'add-row', rowId: 'row-new2', section: 'opening', before: 'row-spotlight', date: '2030-01-13', row: { title: 'Welcome', item: {} } }],
+  ['a row added before another', { type: 'add-row', rowId: 'row-new2', section: 'opening', before: PEOPLE_ROW, date: '2030-01-13', row: { title: 'Welcome', item: {} } }],
   ['a row for this week only', { type: 'add-row', rowId: 'row-once1', section: 'middle', date: '2030-01-20', once: true, row: { title: 'Once', item: { input: 'video:2' } } }],
   ['a row deleted that played before', { type: 'delete-row', row: 'row-review', date: '2030-01-20' }],
   ['a row retitled', { type: 'update-row', row: 'row-game', changes: { title: 'Board game', label: 'Games' } }],
   ['a row\'s target and options', { type: 'update-row', row: 'row-review', changes: { item: { input: 'app:review/2', action: 'Open' } } }],
-  ['a row\'s rule', { type: 'update-row', row: 'row-hymn', changes: { rule: { kind: 'rotate', values: ['hymn:1', 'hymn:2'] } } }],
+  ['a row\'s rule', { type: 'update-row', row: PICK_ROW, changes: { rule: { kind: 'rotate', values: ['pick:1', 'pick:2'] } } }],
   ['a row\'s players', { type: 'update-row', row: 'row-game', changes: { setup: { ...goldenProgram().rows['row-game'].setup, participants: { mode: 'explicit', ids: ['user-child-1'] } } } }],
   ['a row moved within its section', { type: 'move-row', row: 'row-clip', section: 'middle', before: 'row-lesson' }],
   ['a row moved to another section', { type: 'move-row', row: 'row-song', section: 'opening' }],
-  ['two picks swapped', { type: 'swap-cells', first: 'row-hymn', second: 'row-lesson', date: '2030-01-20', values: { 'row-hymn': { input: 'video:5' }, 'row-lesson': { input: 'hymn:7' } } }],
+  ['two picks swapped', { type: 'swap-cells', first: PICK_ROW, second: 'row-lesson', date: '2030-01-20', values: { [PICK_ROW]: { input: 'video:5' }, 'row-lesson': { input: 'pick:7' } } }],
   ['a date skipped', { type: 'skip-occurrence', date: '2030-01-20', skipped: true }],
   ['a date back on', { type: 'skip-occurrence', date: '2030-01-27', skipped: false }],
   ['a date moved', { type: 'move-occurrence', date: '2030-01-20', held_on: '2030-01-21' }],
@@ -114,7 +116,7 @@ describe('seriesCommandsFor: a planner edit as series commands', () => {
   });
 
   it('a restore (an undo shown at once) is translated like any edit', () => {
-    const edit = applyCommand(goldenProgram(), { type: 'set-cell', row: 'row-hymn', date: '2030-02-10', value: { input: 'hymn:3' } }, { currentDate: FROM, calendar });
+    const edit = applyCommand(goldenProgram(), { type: 'set-cell', row: PICK_ROW, date: '2030-02-10', value: { input: 'pick:3' } }, { currentDate: FROM, calendar });
     const { program, after } = roundTrip({ type: 'restore', ...edit.before }, edit.program);
     expect(program).toEqual(after);
   });
@@ -131,7 +133,7 @@ describe('seriesCommandsFor: a planner edit as series commands', () => {
     expect(seriesCommandsFor({ before: goldenProgram(), after: goldenProgram(), seriesId: 'series-a', from: FROM })).toEqual([]);
     const base = goldenProgram();
     const after = structuredClone(base);
-    after.rows['row-hymn'].cells['2030-01-06'] = { input: 'hymn:2' };
+    after.rows[PICK_ROW].cells['2030-01-06'] = { input: 'pick:2' };
     expect(seriesCommandsFor({ before: base, after, seriesId: 'series-a', from: FROM })).toEqual([]);
   });
 

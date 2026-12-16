@@ -75,7 +75,7 @@ describe('useScreenConfig', () => {
 describe('screenConfigPrefetch', () => {
   it('reads the screen id from the path, a bare /screen being the ad-hoc screen', () => {
     expect(screenIdFromPath('/screen/office-tv')).toBe('office-tv');
-    expect(screenIdFromPath('/screens/living-room/party-games/charades')).toBe('living-room');
+    expect(screenIdFromPath('/screens/living-room/app-z/game-a')).toBe('living-room');
     expect(screenIdFromPath('/screen')).toBe('adhoc');
     expect(screenIdFromPath('/screens/')).toBe('adhoc');
     expect(screenIdFromPath('/screensaver')).toBeNull();

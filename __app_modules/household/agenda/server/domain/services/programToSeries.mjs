@@ -3,7 +3,7 @@
  * plus its program) into the target model: one Series aggregate and the per-date
  * facts as Occurrences (Phase 8, C3). Pure: no I/O, no clock. Used twice:
  * on every planner and screen read, in memory, for the side-by-side check
- * (`agenda.occurrence.diff`), and by the data step that writes the files.
+ * (`agenda.occurrence.diff`), and by the data step that stores the series.
  *
  * What it absorbs:
  *   - identity: title, status, image; the calendar as a weekly rule with its
@@ -244,7 +244,7 @@ export function programToSeries({ series: legacy, program, from = null, paramete
   return { series: seriesPlain, occurrences, aliases, diagnostics };
 }
 
-// What a date file holds that comes from the program (rewritten from it) — the rest is the date's own.
+// What a stored occurrence holds that comes from the program (rewritten from it) — the rest is the date's own.
 const PROGRAM_OWNED = ['status', 'movedTo', 'note', 'presence'];
 
 /**
