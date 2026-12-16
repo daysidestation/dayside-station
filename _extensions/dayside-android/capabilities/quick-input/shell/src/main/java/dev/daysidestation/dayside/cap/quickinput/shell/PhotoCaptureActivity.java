@@ -24,7 +24,6 @@ import android.view.Gravity;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import java.io.File;
 import java.io.IOException;
@@ -569,6 +568,6 @@ public class PhotoCaptureActivity extends Activity {
     }
 
     private void say(String message) {
-        Toast.makeText(getApplicationContext(), message, Toast.LENGTH_SHORT).show();
+        dev.daysidestation.dayside.shellkit.Notice.say(getApplicationContext(), message);
     }
 }

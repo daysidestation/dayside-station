@@ -15,7 +15,6 @@ import android.os.Looper;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import dev.daysidestation.dayside.api.PayloadPort;
 import dev.daysidestation.dayside.shellkit.ShellStart;
@@ -188,7 +187,7 @@ public final class CaptureStatusActivity extends Activity {
                         if (lastRows != null && lastRows.length() > 0) summary.setText(why);
                         else clear(why);
                     }
-                    else Toast.makeText(this, "This action is unavailable. Check capture status and try again.", Toast.LENGTH_SHORT).show();
+                    else dev.daysidestation.dayside.shellkit.Notice.say(this, "This action is unavailable. Check capture status and try again.");
                 } else if ("status".equals(operation)) {
                     render(answer.optJSONArray("inputs"));
                 } else if ("front".equals(answer.optString("effect"))) {
@@ -197,7 +196,7 @@ public final class CaptureStatusActivity extends Activity {
                         startActivity(page.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
                     }
                 } else if ("toast".equals(answer.optString("effect"))) {
-                    Toast.makeText(this, answer.optString("message"), Toast.LENGTH_SHORT).show();
+                    dev.daysidestation.dayside.shellkit.Notice.say(this, answer.optString("message"));
                 } else if ("replace".equals(operation)) {
                     finish();
                 }

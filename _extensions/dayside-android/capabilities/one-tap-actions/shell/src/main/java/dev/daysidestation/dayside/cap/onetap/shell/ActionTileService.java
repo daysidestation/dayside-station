@@ -101,7 +101,7 @@ public abstract class ActionTileService extends TileService {
     }
 
     private void say(String line) {
-        try { android.widget.Toast.makeText(getApplicationContext(), line, android.widget.Toast.LENGTH_LONG).show(); }
+        try { dev.daysidestation.dayside.shellkit.Notice.say(getApplicationContext(), line); }
         catch (RuntimeException noWindow) { Log.w(TAG, "could not say: " + line); }
     }
 

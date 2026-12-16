@@ -911,7 +911,6 @@ public class PhoneHomeActivity extends Activity {
         row("Install " + name + size, "Install " + name, "game", "›", () -> {
             installRunnerWhenDone = true;
             call(GAMES_PORT, request("install-runner").toString(), started -> {
-                toast("Downloading " + name + " from home");
                 // Known as waiting until the first status, so the poll runs.
                 try { gameJobs.put(RUNNER_JOB, new JSONObject().put("id", RUNNER_JOB).put("label", name).put("state", "waiting")); }
                 catch (org.json.JSONException impossible) { /* a literal */ }
@@ -1121,7 +1120,7 @@ public class PhoneHomeActivity extends Activity {
                     .note("Its file and cover are deleted from this device and its home screen icon stops working. "
                             + "It stays in home's library, so it can be downloaded again.")
                     .button("Remove", Sheet.Style.DANGER, () -> call(GAMES_PORT, request("remove", "id", id).toString(),
-                            removed -> { toast(label + " was removed from this device"); loadGames(); }))
+                            removed -> loadGames()))
                     .button("Keep it", Sheet.Style.TONAL, () -> { })
                     .show());
         }
@@ -1466,7 +1465,7 @@ public class PhoneHomeActivity extends Activity {
                 .destructive(dev.daysidestation.dayside.shellkit.R.drawable.dayside_ic_delete, "Remove all of " + title, () ->
                     new AlertDialog.Builder(this, DaysideTheme.alert()).setTitle("Remove all of " + title + "?")
                             .setMessage(dev.daysidestation.dayside.shellkit.KeptGroups.line(g) + ". Anything also kept on its own stays.")
-                            .setPositiveButton("Remove", (dlg, w) -> { keepJob("group-remove", gid); toast("Removing " + title); })
+                            .setPositiveButton("Remove", (dlg, w) -> keepJob("group-remove", gid))
                             .setNegativeButton("Cancel", null).show())
                 .show();
     }
@@ -1555,7 +1554,7 @@ public class PhoneHomeActivity extends Activity {
             h.side.setContentDescription("Remove " + title);
             h.side.setOnClickListener(v -> new AlertDialog.Builder(this, DaysideTheme.alert()).setTitle("Remove " + title + "?")
                     .setMessage("The rest of the group stays, and it is not kept again by itself.")
-                    .setPositiveButton("Remove", (d, w) -> { keepJob("unit-remove", cid); toast("Removing " + title); })
+                    .setPositiveButton("Remove", (d, w) -> keepJob("unit-remove", cid))
                     .setNegativeButton("Cancel", null).show());
         }
         h.name.setText(title);
@@ -1575,7 +1574,7 @@ public class PhoneHomeActivity extends Activity {
         h.retry.setVisibility(retryable ? View.VISIBLE : View.GONE);
         h.retry.setContentDescription("Retry " + title);
         // A stalled transfer is restarted (media-service's remedy); a failed track is fetched again.
-        h.retry.setOnClickListener(v -> { keepJob(stalled ? "restart" : "retry", cid); toast("Trying again"); });
+        h.retry.setOnClickListener(v -> keepJob(stalled ? "restart" : "retry", cid));
         card.setContentDescription(title + ". " + line);
         String id = "c:" + cid;
         // A group opens On this phone, where its units are; a part-kept collection plays too:
@@ -3613,6 +3612,7 @@ public class PhoneHomeActivity extends Activity {
         return view;
     }
 
-    private void toast(String message) { Toast.makeText(this, message, Toast.LENGTH_LONG).show(); }
+    /** A line under the top bar (Notice); never Android's toast. */
+    private void toast(String message) { dev.daysidestation.dayside.shellkit.Notice.say(this, message); }
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
 }

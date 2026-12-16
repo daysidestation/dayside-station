@@ -14,7 +14,6 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
-import android.widget.Toast;
 
 import androidx.media3.session.MediaController;
 import androidx.media3.session.SessionToken;
@@ -258,7 +257,7 @@ public class PlayActionService extends Service {
         releaseAttempt();
         if (message != null) PlaylistWidgetState.show(this, playlist, Phase.FAILED);
         // Now playing on screen showing this start says so itself; a second toast would contradict it.
-        if (message != null && !NowPlayingActivity.showingStart()) Toast.makeText(getApplicationContext(), message, Toast.LENGTH_SHORT).show();
+        if (message != null && !NowPlayingActivity.showingStart()) dev.daysidestation.dayside.shellkit.Notice.say(getApplicationContext(), message);
         stopForeground(STOP_FOREGROUND_REMOVE);
         stopSelfResult(startId);
     }

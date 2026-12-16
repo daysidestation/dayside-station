@@ -6,15 +6,14 @@ import org.junit.Test;
 
 /** The queue snackbar on Now playing: Undo only for a tap, and only when something was lost. */
 public class QueueNoticeTest {
-    /** Phone 385: the queue's line is the one Notice; Now playing keeps its controls clear as its anchor. */
+    /** Phone 385: the queue's line is the one Notice; no screen places it (NoticeRules does, under the top bar). */
     @Test public void theQueueLineIsTheOneNotice() throws Exception {
         String src = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(
                 "src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/QueueSnackbar.java")), java.nio.charset.StandardCharsets.UTF_8);
         assertTrue(src.contains("Notice.show(activity"));
         String np = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(
                 "src/main/java/dev/daysidestation/dayside/cap/mediaservice/shell/NowPlayingActivity.java")), java.nio.charset.StandardCharsets.UTF_8);
-        assertTrue(np.contains("implements dev.daysidestation.dayside.shellkit.Notice.Anchor"));
-        assertTrue(np.contains("@Override public int noticeClearance()"));
+        assertFalse(np.contains("noticeClearance"));
     }
 
     @Test public void replacingTheItemHandedToAScreenLosesNothing() {

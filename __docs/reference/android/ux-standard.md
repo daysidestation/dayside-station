@@ -191,10 +191,20 @@ Keep these apart, everywhere:
 
 ### 2.8 Overlays and notices
 
-- **Everything is dismissible.** A swipe sideways or down dismisses any notice or card.
-  Nothing persistent sits in the notification shade unless the user can switch it off.
-- **Notices never cover controls.** They sit above the mini bars and the bottom nav,
-  never over the transport or the bottom row, and touches beside them pass through.
+- **Everything is dismissible.** A swipe sideways or up dismisses a notice; a swipe
+  sideways or down dismisses a card. Nothing persistent sits in the notification shade
+  unless the user can switch it off.
+- **Notices sit at the top, never under the thumb.** A notice appears right after a tap,
+  where the hand is about to tap again, so it never goes at the bottom. One place decides
+  where it goes (`NoticeRules.place`): under the screen's top bar. No screen positions a
+  notice, and touches beside it pass through. With no Dayside screen in front, the same
+  line is a banner at the top of the screen that clears itself.
+- **One way to say it.** Every line goes through `Notice.say` (or `Notice.show` with an
+  action). Android's own toast is never used: it sits over the bottom and can't be moved.
+  A test fails the build if it comes back.
+- **Most things need no notice.** When the screen already shows the result (a row
+  updates, a download starts, a list refreshes), say nothing. Notices are for what the
+  screen can't show: a failure, or an Undo.
 - **Notices are short.** One line ("Stopped · Undo"), gone after about 4 seconds or on
   the next tap, one at a time.
 - **Settings stay granular.** A group of switches does not become one master switch.
@@ -341,7 +351,7 @@ the report.
 - [ ] Every tappable element does what it looks like, and is at least 48 dp.
 - [ ] Where-it-plays, act-on-it and move-it are separate controls (§2.4).
 - [ ] Every long-press option is also reachable from a visible ⋮.
-- [ ] Every notice and card can be swiped away and covers no control.
+- [ ] Every notice and card can be swiped away; notices sit under the top bar (`Notice.say`), never at the bottom.
 
 **Browsing (§2.10, §2.11)**
 

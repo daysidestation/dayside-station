@@ -3,7 +3,6 @@ package dev.daysidestation.dayside.cap.notifications.shell;
 import android.content.Intent;
 import android.os.Bundle;
 import android.util.Log;
-import android.widget.Toast;
 
 import androidx.activity.ComponentActivity;
 
@@ -116,7 +115,7 @@ public class LinkActivity extends ComponentActivity {
     private void perform(LinkAnswer answer) {
         try {
             if (answer.kind == LinkAnswer.Kind.TOAST && !answer.message.isEmpty()) {
-                Toast.makeText(getApplicationContext(), answer.message, Toast.LENGTH_SHORT).show();
+                dev.daysidestation.dayside.shellkit.Notice.say(getApplicationContext(), answer.message);
             } else if (answer.kind == LinkAnswer.Kind.FRONT) {
                 // This app's own launcher activity, asked of the package manager by this
                 // app's own package name. Nothing from the link or the answer is in the intent.

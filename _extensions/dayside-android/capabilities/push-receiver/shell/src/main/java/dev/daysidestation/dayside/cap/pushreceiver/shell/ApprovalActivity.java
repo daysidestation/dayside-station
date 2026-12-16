@@ -8,7 +8,6 @@ import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.WindowManager;
-import android.widget.Toast;
 
 import dev.daysidestation.dayside.api.PayloadPort;
 
@@ -147,6 +146,6 @@ public final class ApprovalActivity extends Activity {
     }
 
     static void toast(Context context, String text) {
-        Toast.makeText(context.getApplicationContext(), text, Toast.LENGTH_LONG).show();
+        dev.daysidestation.dayside.shellkit.Notice.say(context.getApplicationContext(), text);
     }
 }

@@ -18,6 +18,7 @@ public final class AppVisibility {
     public interface Listener { void onVisibleChanged(boolean visible); }
 
     private static final CopyOnWriteArrayList<Listener> listeners = new CopyOnWriteArrayList<>();
+    private static java.lang.ref.WeakReference<Activity> front = new java.lang.ref.WeakReference<>(null);
     private static boolean registered;
     private static int started;
 
@@ -32,6 +33,13 @@ public final class AppVisibility {
     public static synchronized void watch(Context context, Listener listener) {
         ensure(context);
         listeners.add(listener);
+    }
+
+    /** This app's screen in front now (resumed, not finishing), or null. Known once the tracking is on. */
+    public static synchronized Activity front(Context context) {
+        ensure(context);
+        Activity a = front.get();
+        return a == null || a.isFinishing() || a.isDestroyed() ? null : a;
     }
 
     /** Safe to call for a listener that was never added. */
@@ -73,8 +81,8 @@ public final class AppVisibility {
         @Override public void onActivityStarted(Activity a) { changed(1); }
         @Override public void onActivityStopped(Activity a) { changed(-1); }
         @Override public void onActivityCreated(Activity a, Bundle b) { }
-        @Override public void onActivityResumed(Activity a) { }
-        @Override public void onActivityPaused(Activity a) { }
+        @Override public void onActivityResumed(Activity a) { synchronized (AppVisibility.class) { front = new java.lang.ref.WeakReference<>(a); } }
+        @Override public void onActivityPaused(Activity a) { synchronized (AppVisibility.class) { if (front.get() == a) front.clear(); } }
         @Override public void onActivitySaveInstanceState(Activity a, Bundle b) { }
         @Override public void onActivityDestroyed(Activity a) { }
     };

@@ -5,7 +5,6 @@ import android.app.ActivityManager;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Bundle;
-import android.widget.Toast;
 
 /**
  * Where a game's shortcut lands (one-tap-actions, AndroidSurfaces): no window, gone at once.
@@ -64,7 +63,7 @@ public final class GameLaunchActivity extends Activity {
 
     private void notStarted(RuntimeException e) {
         android.util.Log.w("DaysideGame", "game not started", e);
-        Toast.makeText(this, "Could not start the game: RetroArch did not open", Toast.LENGTH_LONG).show();
+        dev.daysidestation.dayside.shellkit.Notice.say(this, "Could not start the game: RetroArch did not open");
     }
 
     /** Always false now: the start is immediate (the activity finishes at once). */
@@ -79,7 +78,7 @@ public final class GameLaunchActivity extends Activity {
             if (installed(pkg)) { retroArch = pkg; break; }
         }
         if (retroArch == null) {
-            Toast.makeText(this, "RetroArch is not installed", Toast.LENGTH_LONG).show();
+            dev.daysidestation.dayside.shellkit.Notice.say(this, "RetroArch is not installed");
             return false;
         }
         Intent game = new Intent(Intent.ACTION_MAIN).setClassName(retroArch, GAME_ACTIVITY);

@@ -30,7 +30,6 @@ import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import dev.daysidestation.dayside.api.PayloadPort;
 import dev.daysidestation.dayside.shellkit.Buttons;
@@ -120,7 +119,7 @@ public final class MealCameraActivity extends Activity implements TextureView.Su
         label = MemoFiles.label(getIntent().getStringExtra(MemoFiles.EXTRA_LABEL));
         owner = getIntent().getStringExtra(CaptureScope.EXTRA);
         if (dest == null || !CaptureScope.canOpenCameraSession(owner, state != null)) {
-            Toast.makeText(getApplicationContext(), CaptureScopeWait.UNAVAILABLE, Toast.LENGTH_SHORT).show();
+            dev.daysidestation.dayside.shellkit.Notice.say(getApplicationContext(), CaptureScopeWait.UNAVAILABLE);
             finish();
             return;
         }
@@ -167,7 +166,7 @@ public final class MealCameraActivity extends Activity implements TextureView.Su
      */
     private void bindingUnavailable() {
         if (queued == 0 && held.isEmpty() && pendingShots.get() == 0) {
-            Toast.makeText(getApplicationContext(), bindingWait.why(), Toast.LENGTH_SHORT).show();
+            dev.daysidestation.dayside.shellkit.Notice.say(getApplicationContext(), bindingWait.why());
             finish();
             return;
         }
@@ -361,7 +360,7 @@ public final class MealCameraActivity extends Activity implements TextureView.Su
     private void fallBack(String message) {
         if (fellBack) return;
         fellBack = true;
-        if (message != null) Toast.makeText(getApplicationContext(), message, Toast.LENGTH_SHORT).show();
+        if (message != null) dev.daysidestation.dayside.shellkit.Notice.say(getApplicationContext(), message);
         startActivity(new Intent(this, PhotoCaptureActivity.class).putExtras(getIntent()));
         finish();
     }
@@ -556,7 +555,7 @@ public final class MealCameraActivity extends Activity implements TextureView.Su
         CaptureScopeWait.Shutter shutter = CaptureScopeWait.shutter(owner, CaptureScope.current());
         if (shutter == CaptureScopeWait.Shutter.REFUSE) {
             // Another account is bound now: this screen's account is no longer the phone's.
-            Toast.makeText(getApplicationContext(), CaptureScopeWait.UNAVAILABLE, Toast.LENGTH_SHORT).show();
+            dev.daysidestation.dayside.shellkit.Notice.say(getApplicationContext(), CaptureScopeWait.UNAVAILABLE);
             finish();
             return;
         }
