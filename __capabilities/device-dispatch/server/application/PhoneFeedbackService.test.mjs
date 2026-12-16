@@ -42,11 +42,11 @@ function setup({ feedback = Object.fromEntries(HOOKS.map((h) => [h, `script.phon
     service.handleActivity('hall', { type: 'submitted', sessionId, digitCount: 2 });
   };
   /** A dial that resolves to content `action` on `target` and is delivered. */
-  const deliver = (action, { target = 'spk', dispatchId = 'd1', sessionId = 's1' } = {}) => {
+  const deliver = (action, { target = 'spk', dispatchId = 'd1', sessionId = 's1', accepted = false } = {}) => {
     dial(sessionId);
     service.handleResolved('hall', sessionId, { dispatchId, target, action, kind: 'content' });
     service.handleContentFound('hall', sessionId, { dispatchId });
-    service.handleOutcome('hall', sessionId, { ok: true, phoneOutcome: { status: 'delivered' } });
+    service.handleOutcome('hall', sessionId, { ok: true, phoneOutcome: { status: 'delivered', ...(accepted ? { accepted: true } : {}) } });
   };
   return { service, calls, cues, scheduler, warnings, dial, deliver };
 }
@@ -84,19 +84,35 @@ describe('PhoneFeedbackService — queued dials confirm by what they do', () => 
     expect(cues().at(-1)).toBe('failure');
   });
 
-  it('a play-next dial succeeds once the target has accepted it (queued behind what is playing)', () => {
+  it('a play-next dial succeeds once the target has acknowledged it (queued behind what is playing)', () => {
     const { service, cues, dial } = setup();
     dial();
     service.handleResolved('hall', 's1', { dispatchId: 'd1', target: 'tv', action: 'play-next', kind: 'content' });
     service.handleContentFound('hall', 's1', { dispatchId: 'd1' });
     expect(cues().at(-1)).toBe('connecting');
-    service.handleOutcome('hall', 's1', { ok: true, phoneOutcome: { status: 'delivered' } });
+    service.handleOutcome('hall', 's1', { ok: true, phoneOutcome: { status: 'delivered', accepted: true } });
+    expect(cues().at(-1)).toBe('success');
+  });
+
+  it('a play-next delivered without an acknowledgement is not success: it waits for a report like play', () => {
+    const { service, cues, scheduler, deliver } = setup();
+    deliver('play-next', { target: 'tv' });
+    expect(cues().at(-1)).toBe('connecting');
+    service.handleProgress('tv', { dispatchId: 'd1', phase: 'timeout' });
+    scheduler.fire(5000);
+    expect(cues().filter((c) => c === 'success' || c === 'failure')).toEqual(['failure']);
+  });
+
+  it('an unacknowledged play-next that the target reports started still succeeds', () => {
+    const { service, cues, deliver } = setup();
+    deliver('play-next', { target: 'tv' });
+    service.handleProgress('tv', { dispatchId: 'd1', phase: 'started' });
     expect(cues().at(-1)).toBe('success');
   });
 
   it('a play-next that is accepted is not turned into failure by a later playback timeout', () => {
     const { service, cues, scheduler, deliver } = setup();
-    deliver('play-next', { target: 'tv' });
+    deliver('play-next', { target: 'tv', accepted: true });
     service.handleProgress('tv', { dispatchId: 'd1', phase: 'timeout' });
     scheduler.fire(5000);
     expect(cues().filter((c) => c === 'success' || c === 'failure')).toEqual(['success']);
@@ -111,11 +127,19 @@ describe('PhoneFeedbackService — queued dials confirm by what they do', () => 
     expect(scheduler.live()).toEqual([700]);
   });
 
-  it('a play-next that failed to load before it was accepted fails', () => {
+  it('a play-next whose playback is reported failed before acceptance fails', () => {
     const { service, cues, dial } = setup();
     dial();
     service.handleResolved('hall', 's1', { dispatchId: 'd1', target: 'tv', action: 'play-next', kind: 'content' });
     service.handleProgress('tv', { dispatchId: 'd1', phase: 'failed' });
+    expect(cues().at(-1)).toBe('failure');
+  });
+
+  it('a play-next on a screen whose delivery failed fails', () => {
+    const { service, cues, dial } = setup();
+    dial();
+    service.handleResolved('hall', 's1', { dispatchId: 'd1', target: 'tv', action: 'play-next', kind: 'content' });
+    service.handleOutcome('hall', 's1', { ok: true, phoneOutcome: { status: 'refused', reason: 'delivery_failed' } });
     expect(cues().at(-1)).toBe('failure');
   });
 
@@ -127,14 +151,33 @@ describe('PhoneFeedbackService — queued dials confirm by what they do', () => 
     expect(cues().at(-1)).toBe('failure');
   });
 
-  it('a delivery whose target cannot report playback succeeds on acceptance instead of failing at the deadline', () => {
+  it('a delivery whose target cannot report playback succeeds on acknowledgement instead of failing at the deadline', () => {
+    const { service, cues, scheduler, dial } = setup();
+    dial();
+    service.handleResolved('hall', 's1', { dispatchId: 'd1', target: 'tv', action: 'play', kind: 'content' });
+    service.handleOutcome('hall', 's1', { ok: true, phoneOutcome: { status: 'delivered', accepted: true, playbackReport: 'none' } });
+    expect(cues().at(-1)).toBe('success');
+    scheduler.fire(5000);
+    expect(cues().filter((c) => c === 'failure')).toEqual([]);
+  });
+
+  it('an unacknowledged delivery that cannot report is not claimed as success', () => {
     const { service, cues, scheduler, dial } = setup();
     dial();
     service.handleResolved('hall', 's1', { dispatchId: 'd1', target: 'tv', action: 'play', kind: 'content' });
     service.handleOutcome('hall', 's1', { ok: true, phoneOutcome: { status: 'delivered', playbackReport: 'none' } });
-    expect(cues().at(-1)).toBe('success');
+    expect(cues().at(-1)).toBe('loading');
     scheduler.fire(5000);
-    expect(cues().filter((c) => c === 'failure')).toEqual([]);
+    expect(cues().at(-1)).toBe('failure');
+  });
+
+  it('an acknowledged delivery for a session that never resolved to content is not success', () => {
+    const { service, cues, scheduler, dial } = setup();
+    dial();
+    service.handleOutcome('hall', 's1', { ok: true, phoneOutcome: { status: 'delivered', accepted: true, playbackReport: 'none' } });
+    expect(cues().at(-1)).toBe('submitted');
+    scheduler.fire(5000);
+    expect(cues().at(-1)).toBe('failure');
   });
 });
 

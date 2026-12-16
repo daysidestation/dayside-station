@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { TriggerDispatchService } from './TriggerDispatchService.mjs';
 import { PhoneFeedbackService } from './PhoneFeedbackService.mjs';
 import { buildTriggerRegistry } from '../adapters/parsers/buildTriggerRegistry.mjs';
-import { startPhoneDialInputs, phoneProgressPhase } from '../composition/phoneDial.mjs';
+import { startPhoneDialInputs, phoneProgressPhase, phoneHubProgress } from '../composition/phoneDial.mjs';
 
 const CUES = ['off_hook', 'submitted', 'loading', 'connecting', 'success', 'failure', 'clear'];
 
@@ -54,6 +54,15 @@ describe('phone dial dispatch — outcomes by action', () => {
     const { service } = setup({ load: async () => ({ ok: true, playbackReport: 'none' }) });
     const result = await service.handleTrigger('hall', 'phone', '11*2', { phoneDialId: 'h1' });
     expect(result.phoneOutcome).toEqual({ status: 'delivered', playbackReport: 'none' });
+  });
+
+  it('a delivery the target acknowledged is marked accepted; an unacknowledged one is not', async () => {
+    const acked = setup({ load: async () => ({ ok: true, commandAcknowledged: true, playbackReport: 'watched' }) });
+    expect((await acked.service.handleTrigger('hall', 'phone', '13*2', { phoneDialId: 'h1' })).phoneOutcome)
+      .toEqual({ status: 'delivered', accepted: true });
+    const unacked = setup({ load: async () => ({ ok: true, commandAcknowledged: false }) });
+    expect((await unacked.service.handleTrigger('hall', 'phone', '13*2', { phoneDialId: 'h1' })).phoneOutcome)
+      .toEqual({ status: 'delivered' });
   });
 
   it('a speaker refusing play-next is a refusal with its own reason code', async () => {
@@ -117,11 +126,19 @@ describe('phone dial → indicator, end to end', () => {
     expect(cues).toEqual(['off_hook', 'submitted', 'loading', 'success']);
   });
 
-  it('a play-next dial accepted by a screen lights success on acceptance', async () => {
-    const { cues, deadline, dial } = wire(async () => ({ ok: true, playbackReport: 'watched' }));
+  it('a play-next dial acknowledged by a screen lights success on acceptance', async () => {
+    const { cues, deadline, dial } = wire(async () => ({ ok: true, commandAcknowledged: true, playbackReport: 'watched' }));
     await dial('13*2');
     deadline();
     expect(cues).toEqual(['off_hook', 'submitted', 'loading', 'success']);
+  });
+
+  it('a play-next the screen never acknowledged is not lit as success; it fails at the deadline', async () => {
+    const { cues, deadline, dial } = wire(async () => ({ ok: true, commandAcknowledged: false, playbackReport: 'watched' }));
+    await dial('13*2');
+    expect(cues.at(-1)).toBe('loading');
+    deadline();
+    expect(cues.at(-1)).toBe('failure');
   });
 
   it('a play-next refused by a speaker lights failure at once', async () => {
@@ -152,5 +169,26 @@ describe('screen progress → indicator phase', () => {
     [{ step: 'playback', status: 'toString' }, null],
   ])('%j → %s', (event, phase) => {
     expect(phoneProgressPhase(event)).toBe(phase);
+  });
+});
+
+describe('hub status → indicator reports', () => {
+  it('reports one entry per speaker slot that carries a dispatch phase, with the prefixed device ID', () => {
+    expect(phoneHubProgress({ devices: [
+      { color: 'blue', dispatchId: 'd1', dispatchPhase: 'started' },
+      { color: 'red', dispatchId: 'd2', dispatchPhase: 'failed' },
+      { color: 'grey', dispatchId: 'd3' },
+      { color: 'green', dispatchPhase: 'started' },
+      { dispatchId: 'd4', dispatchPhase: 'started' },
+      null,
+    ] }, 'speaker-')).toEqual([
+      { target: 'speaker-blue', dispatchId: 'd1', phase: 'started' },
+      { target: 'speaker-red', dispatchId: 'd2', phase: 'failed' },
+    ]);
+  });
+
+  it('a payload with no devices reports nothing', () => {
+    expect(phoneHubProgress(undefined, 'speaker-')).toEqual([]);
+    expect(phoneHubProgress({ devices: 'x' }, 'speaker-')).toEqual([]);
   });
 });

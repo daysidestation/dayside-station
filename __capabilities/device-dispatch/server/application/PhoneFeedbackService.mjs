@@ -8,10 +8,12 @@ const FAILED_PROGRESS = new Set(['failed', 'timeout']);
 /**
  * What confirms each content action. `started`: the target must report this
  * dispatch playing (`play`, and `queue`, which replaces what plays and starts
- * it). `accepted`: the target taking the request is the whole result
+ * it). `accepted`: the target acknowledging the request is the whole result
  * (`play-next` lines the item up behind what is playing, so no start follows).
  * A delivery that says no playback report will follow is confirmed by its
- * acceptance too, so it never ends in a false failure at the deadline.
+ * acknowledgement too, so it never ends in a false failure at the deadline.
+ * Without an acknowledgement there is no evidence: every action then waits
+ * for a playback report or the deadline.
  */
 const CONFIRMATION_BY_ACTION = { play: 'started', queue: 'started', 'play-next': 'accepted' };
 
@@ -105,7 +107,7 @@ export class PhoneFeedbackService {
       this.#finish(location, session, 'failure');
     } else if (outcome?.status === 'executed') {
       this.#finish(location, session, 'success');
-    } else if (outcome?.status === 'delivered' && session.confirmation
+    } else if (outcome?.status === 'delivered' && outcome.accepted === true && session.confirmation
       && (session.confirmation === 'accepted' || outcome.playbackReport === 'none')) {
       this.#finish(location, session, 'success');
     }

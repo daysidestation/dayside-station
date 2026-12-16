@@ -8,13 +8,29 @@ const WAKE_PHASES = { confirmed: 'started', failed: 'failed', timeout: 'timeout'
 
 /**
  * The indicator phase a screen's wake-and-load progress event stands for, or
- * null. `playback` reports a start; `queue` is what a screen reports when it
- * lined the item up (an Add) instead of starting it, and queued counts as
- * accepted. Every other step is not a playback result.
+ * null. `playback` reports a start. `queue` is the step a screen's watchdog
+ * uses for an Add; a phone dial (automation origin) is never turned into one
+ * today, so this is defence: a confirmed queue is a confirmed acceptance.
+ * Every other step is not a playback result.
  */
 export function phoneProgressPhase(event) {
   if (event?.step !== 'playback' && event?.step !== 'queue') return null;
   return Object.hasOwn(WAKE_PHASES, event.status) ? WAKE_PHASES[event.status] : null;
+}
+
+/**
+ * The indicator reports in a `playback-hub:status` payload: one
+ * `{ target, dispatchId, phase }` per speaker slot that carries a dispatch
+ * phase. `targetPrefix` turns a lane colour into its device ID.
+ */
+export function phoneHubProgress(data, targetPrefix) {
+  const out = [];
+  for (const slot of Array.isArray(data?.devices) ? data.devices : []) {
+    if (slot?.color && slot.dispatchId && slot.dispatchPhase) {
+      out.push({ target: targetPrefix + slot.color, dispatchId: slot.dispatchId, phase: slot.dispatchPhase });
+    }
+  }
+  return out;
 }
 
 export function startPhoneDialInputs({ triggerConfig, triggerDispatchService, onActivity, phoneFeedback, logger = console,

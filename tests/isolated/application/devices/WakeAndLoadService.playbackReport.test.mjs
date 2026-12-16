@@ -7,7 +7,7 @@ import { testApplicationRuntime } from '../../../_lib/applicationRuntime.mjs';
 // A caller waiting for a playback report (the phone indicator) must be told
 // when none will come, or it fails a dial that was delivered.
 
-function makeEventBus() {
+function makeEventBus({ ack = true } = {}) {
   const handlers = new Map();
   return {
     publish: (topic, payload) => (handlers.get(topic) || []).forEach((h) => h(payload)),
@@ -17,7 +17,10 @@ function makeEventBus() {
       return () => handlers.set(topic, handlers.get(topic).filter((h) => h !== handler));
     },
     getTopicSubscriberCount: () => 1,
-    waitForMessage: async () => ({ topic: 'device-ack', deviceId: 'tv', ok: true }),
+    waitForMessage: async () => {
+      if (!ack) throw new Error('ack-timeout');
+      return { topic: 'device-ack', deviceId: 'tv', ok: true };
+    },
   };
 }
 
@@ -29,8 +32,8 @@ const device = {
   loadContent: async () => ({ ok: true, url: '/screen/tv?play=plex:1', verified: true }),
 };
 
-function service({ observable = true } = {}) {
-  const gateway = new EventBusDeviceTransportGateway({ eventBus: makeEventBus(), broadcastEvent: vi.fn() });
+function service({ observable = true, ack = true } = {}) {
+  const gateway = new EventBusDeviceTransportGateway({ eventBus: makeEventBus({ ack }), broadcastEvent: vi.fn() });
   if (!observable) gateway.canObserveDeviceState = () => false;
   return new WakeAndLoadService({
     contentRequiresCamera, ...testApplicationRuntime(),
@@ -48,7 +51,21 @@ describe('WakeAndLoadService playbackReport', () => {
   test('a watched load says a report will follow', async () => {
     vi.useFakeTimers();
     const result = await service().execute('tv', { play: 'plex:1' });
-    expect(result).toMatchObject({ ok: true, playbackReport: 'watched' });
+    expect(result).toMatchObject({ ok: true, playbackReport: 'watched', commandAcknowledged: true });
+  });
+
+  test('a load no handler acknowledged says so, even though it succeeded', async () => {
+    vi.useFakeTimers();
+    const pending = service({ ack: false }).execute('tv', { 'play-next': 'plex:1', op: 'play-next' });
+    await vi.runAllTimersAsync();
+    const result = await pending;
+    expect(result).toMatchObject({ ok: true, commandAcknowledged: false });
+  });
+
+  test('a load with no concrete item to match says no report will follow', async () => {
+    vi.useFakeTimers();
+    const result = await service().execute('tv', { open: 'menu' });
+    expect(result).toMatchObject({ ok: true, playbackReport: 'none' });
   });
 
   test('a screen whose state cannot be observed says none will follow', async () => {

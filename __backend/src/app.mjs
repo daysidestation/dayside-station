@@ -151,7 +151,7 @@ import { createTriggerApiRouter } from "../../__capabilities/device-dispatch/ser
 import { createPhoneNfcTapIngress } from "../../__capabilities/device-dispatch/server/composition/phoneNfcTaps.mjs";
 import { MediaPolicyInterceptor } from "../../__capabilities/device-dispatch/server/application/MediaPolicyInterceptor.mjs";
 import { MediaPolicyGate, RegistryMediaPolicyCatalog } from "../../__capabilities/content-catalog/server/media-policy.mjs";
-import { startPhoneDialInputs, phoneProgressPhase } from "../../__capabilities/device-dispatch/server/composition/phoneDial.mjs";
+import { startPhoneDialInputs, phoneProgressPhase, phoneHubProgress } from "../../__capabilities/device-dispatch/server/composition/phoneDial.mjs";
 import { createPhoneTargetAccess } from "../../__capabilities/device-dispatch/server/composition/phoneControls.mjs";
 import { PhoneFeedbackService } from "../../__capabilities/device-dispatch/server/application/PhoneFeedbackService.mjs";
 import { HUB_SPEAKER_ID_PREFIX, hubSpeakerColor } from '#apps/devices/services/HubSpeakerLoad.mjs';
@@ -3773,12 +3773,8 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
         if (phase) phoneFeedback.handleProgress(target, { dispatchId: event.dispatchId, phase });
       });
       const stopHubObserver = phoneFeedback && eventBus.subscribe('playback-hub:status', ({ data } = {}) => {
-        for (const slot of data?.devices ?? []) {
-          if (slot?.color && slot.dispatchId && slot.dispatchPhase) {
-            phoneFeedback.handleProgress(HUB_SPEAKER_ID_PREFIX + slot.color, {
-              dispatchId: slot.dispatchId, phase: slot.dispatchPhase,
-            });
-          }
+        for (const { target, dispatchId, phase } of phoneHubProgress(data, HUB_SPEAKER_ID_PREFIX)) {
+          phoneFeedback.handleProgress(target, { dispatchId, phase });
         }
       });
       process.once('SIGTERM', () => {

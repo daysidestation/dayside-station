@@ -232,6 +232,10 @@ describe('WakeAndLoadService: a load for a hub speaker', () => {
     const { svc, gateway } = makeService();
     const result = await play(svc, { queue: 'plex:100003' }, { requirePlaybackConfirmation: true });
     expect(result).toMatchObject({ ok: true, hubAck: 'applied' });
+    // The hub reports this dispatch's start itself, so the phone indicator
+    // must keep waiting for it: no "no report" and no screen acknowledgement.
+    expect(result).not.toHaveProperty('playbackReport');
+    expect(result).not.toHaveProperty('commandAcknowledged');
     expect(gateway.calls).toHaveLength(1);
     expect(gateway.calls[0].playCommand.queue.toString()).toBe('plex:100003');
   });

@@ -1234,6 +1234,10 @@ export class WakeAndLoadService {
     // will follow for this dispatch: 'none' when nothing is watched (a paused
     // load, a screen whose state cannot be observed, nothing concrete to match),
     // so a caller waiting for that report knows not to wait for it.
+    // `commandAcknowledged`: a handler on the screen took the command (its ack
+    // arrived). Without it a successful load is only a page loaded or a
+    // broadcast sent, not evidence that anything accepted the request.
+    result.commandAcknowledged = outcomeCommandAcknowledged === true;
     if (result.ok && !isAdopt && isPausedQuery(contentQuery)) {
       this.#logger.info?.('wake-and-load.outcome.unwatched', { deviceId, dispatchId, reason: 'paused' });
       result.playbackReport = 'none';
