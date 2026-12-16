@@ -189,15 +189,16 @@ export async function buildWrittenPlan({ series, program, column, previous, dire
 }
 
 /**
- * A row whose content source failed and that has nothing to play is marked
- * `playable: false`: the menu shows it, not playable, rather than leave it out.
+ * The rows whose content source failed and that have nothing to play: named on
+ * the list document (`sequence_unavailable`), so the menu shows them disabled
+ * rather than leave them out. Not a row field: a row's `playable` is the content
+ * catalog's play-action modifier, and the row fields are the catalog's.
  */
-function markUnavailable(list, failed) {
-  if (!failed?.length) return;
-  for (const item of list.sections.flatMap((section) => section.items)) {
-    if (!failed.includes(item.uid) || !item.active || item.action != null || item.input) continue;
-    item.playable = false;
-  }
+function sequenceUnavailable(list, failed) {
+  if (!failed?.length) return [];
+  return list.sections.flatMap((section) => section.items)
+    .filter((item) => failed.includes(item.uid) && item.active && item.action == null && !item.input)
+    .map((item) => item.uid);
 }
 
 /* ---------- which dates ---------- */
@@ -254,8 +255,8 @@ async function cachedSequence({ sequenceSource, contentId, cache, now }) {
  * The ordered inputs each `next` row walks: { sequences, failed }. A source
  * that cannot be read puts its row id in `failed` (a passed date waits to
  * close) and gives the last sequence it gave in this process, so the row plays
- * what it played before; with none, an empty one, and the list shows the row
- * as not playable (`playable: false`), never silently drops it.
+ * what it played before; with none, an empty one, and the list names the row
+ * in `sequence_unavailable` (shown disabled), never silently drops it.
  */
 export async function loadSequences({ program, sequenceSource, logger, seriesId = null, cache = null, now }) {
   const sequences = {};
@@ -380,7 +381,8 @@ export class OccurrenceLists {
 
   async plan({ series, program, column, status = 'open', failed = [] }) {
     const plan = await buildWrittenPlan({ series, program, column, previous: null, directory: this.directory, logger: this.logger, reported: this.#strippedReported });
-    markUnavailable(plan.list, failed);
+    const unavailable = sequenceUnavailable(plan.list, failed);
+    if (unavailable.length) plan.sequence_unavailable = unavailable;
     if (this.listCodec) {
       // Validated, normalized and validated again, as a stored list was read.
       this.listCodec.validateEmbeddedList(plan.list);

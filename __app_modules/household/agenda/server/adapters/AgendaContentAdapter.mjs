@@ -10,15 +10,17 @@ function hasSomethingToPlay(item) {
 
 /**
  * A written list without the rows that have nothing to play (a pick never
- * made), and their ids. A row whose source failed is kept (`playable: false`).
+ * made), and their ids. A row whose source failed is kept (the plan names it
+ * in `sequence_unavailable`).
  * The written file keeps them; only the menu leaves them out.
  */
 function withoutEmptyRows(plan) {
   const left = [];
+  const unavailable = new Set(plan.sequence_unavailable ?? []);
   const sections = plan.list.sections.map((section) => {
     const items = section.items.filter((item) => {
-      // A row marked not playable (its source failed) stays, shown disabled.
-      if (item.active === false || item.playable === false || hasSomethingToPlay(item)) {
+      // A row whose source failed stays, shown disabled.
+      if (item.active === false || unavailable.has(item.uid) || hasSomethingToPlay(item)) {
         return true;
       }
       left.push(item.uid);

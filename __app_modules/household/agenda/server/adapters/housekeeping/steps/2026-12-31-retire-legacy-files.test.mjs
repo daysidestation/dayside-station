@@ -185,24 +185,86 @@ describe('Phase 10 legacy-file retirement', () => {
     expect((await pass())[removeWrittenLists.id].outcome).toBe('done');
   });
 
-  it('leaves a legacy series with no series file of its own as it is, logs it, and still retires the others', async () => {
-    write('series/series-z/program.yml', yaml.dump({ schema: 'agenda-program/v1', rows: {} }));
+  it('keeps a step pending while a legacy series has no series file, reminds daily, and retires it once it is adopted', async () => {
+    write('series/series-z/program.yml', yaml.dump({ schema: 'agenda-program/v1', metadata: { resume: true }, rows: {} }));
     write('series/series-z/series.yml', 'schema: agenda-series/v2\n');
     write('series/series-z/plans/occ-2030-01-06.yml', 'plan_id: occ-2030-01-06\n');
     write('series/series-z/_backups/series.yml.bak', 'old\n');
+    const Z = ['series/series-z/program.yml', 'series/series-z/series.yml', 'series/series-z/plans/occ-2030-01-06.yml', 'series/series-z/_backups/series.yml.bak'];
+    const TOUCHING_Z = [removeWrittenLists.id, removeProgramFiles.id, removeLegacyBackups.id, removeLegacySeriesFiles.id];
+    const reminders = () => logs.filter((line) => line.event === 'agenda.housekeeping.still_pending' && line.data.reason === 'orphan_series');
     await pass();
     at = new Date('2030-01-14T03:05:00Z');
     closeMeeting('2030-01-13', '2030-01-14T03:00:00.000Z');
-    const ran = await pass();
-    for (const id of DELETES) expect(ran[id].outcome, id).not.toBe('failed');
-    for (const rel of ['series/series-z/program.yml', 'series/series-z/series.yml', 'series/series-z/plans/occ-2030-01-06.yml', 'series/series-z/_backups/series.yml.bak']) {
-      expect(exists(rel), rel).toBe(true);
-    }
-    for (const rel of ['series/series-a/program.yml', 'series/series-a/series.yml', 'series/series-a/plans', 'series/series-a']) expect(exists(rel), rel).toBe(false);
-    expect(readdirSync(path.join(root, 'series'))).toEqual(['series-z']);
-    const skipped = logs.filter((line) => line.event === 'agenda.housekeeping.skip' && line.data.reason === 'no_series_file');
-    expect(skipped.length).toBeGreaterThan(0);
-    expect(skipped.every((line) => line.data.seriesId === 'series-z')).toBe(true);
+    let ran = await pass();
+    for (const id of TOUCHING_Z) expect(ran[id].outcome, id).toBe('pending');
+    expect(ran[removeLegacySeriesFolder.id].outcome).toBe('pending');
+    for (const rel of Z) expect(exists(rel), rel).toBe(true);
+    // The other series' legacy files go meanwhile.
+    for (const rel of ['series/series-a/program.yml', 'series/series-a/series.yml', 'series/series-a/plans']) expect(exists(rel), rel).toBe(false);
+    // Nothing is recorded while one is left: no step reads "completed" with series/ still there.
+    let ledger = yaml.load(read('_housekeeping.yml'));
+    for (const id of [...TOUCHING_Z, removeLegacySeriesFolder.id]) expect(ledger.steps[id], id).toBeUndefined();
+    expect(reminders()).toHaveLength(TOUCHING_Z.length);
+    expect(reminders().every((line) => JSON.stringify(line.data.seriesIds) === '["series-z"]')).toBe(true);
+    // Not every pass: once a day.
+    at = new Date('2030-01-14T03:20:00Z');
+    await pass();
+    expect(reminders()).toHaveLength(TOUCHING_Z.length);
+    at = new Date('2030-01-15T03:30:00Z');
+    await pass();
+    expect(reminders()).toHaveLength(2 * TOUCHING_Z.length);
+    // Adopted later: its legacy files go, and only then is each step recorded.
+    write('series-z.yml', yaml.dump({ ...SERIES, id: 'series-z', title: 'Series Z' }));
+    at = new Date('2030-01-15T03:45:00Z');
+    ran = await pass();
+    for (const id of TOUCHING_Z) expect(ran[id].outcome, id).toBe('done');
+    // Its program's options were copied before its program went.
+    expect(yaml.load(read('series-z.yml')).options).toEqual({ resume: true });
+    ledger = yaml.load(read('_housekeeping.yml'));
+    for (const id of [...TOUCHING_Z, removeLegacySeriesFolder.id]) expect(ledger.steps[id]?.outcome, id).toBe('done');
+    for (const rel of Z) expect([...TOUCHING_Z, removeLegacySeriesFolder.id].some((id) => exists(`_archive/${id}/${rel}`)), rel).toBe(true);
+    expect(exists('series')).toBe(false);
+  });
+
+  it('takes the marker\'s day in the series timezone, not in UTC', async () => {
+    // UTC+14: the marker runs at 02:00 on Jan 8 local (12:00 on Jan 7 UTC). Jan 8's meeting is its own day.
+    write('series-a.yml', yaml.dump({ ...SERIES, recurrence: { ...SERIES.recurrence, timezone: 'Pacific/Kiritimati' } }));
+    at = new Date('2030-01-07T12:00:00Z');
+    await pass();
+    closeMeeting('2030-01-08', '2030-01-07T13:00:00.000Z');
+    at = new Date('2030-01-07T13:15:00Z');
+    expect((await pass())[removeWrittenLists.id].outcome).toBe('pending');
+  });
+
+  it('counts a meeting dated the day after the marker\'s local day, west of UTC', async () => {
+    // UTC-8: the marker runs at 19:00 on Jan 7 local (03:00 on Jan 8 UTC). Jan 8's meeting is a later day.
+    write('series-a.yml', yaml.dump({ ...SERIES, recurrence: { ...SERIES.recurrence, timezone: 'America/Los_Angeles' } }));
+    at = new Date('2030-01-08T03:00:00Z');
+    await pass();
+    closeMeeting('2030-01-08', '2030-01-09T11:00:00.000Z');
+    at = new Date('2030-01-09T11:15:00Z');
+    expect((await pass())[removeWrittenLists.id].outcome).toBe('done');
+  });
+
+  it('writes the step\'s retain into a ledger entry recorded without it, so the archive outlives the step\'s code', async () => {
+    await pass();
+    at = new Date('2030-01-14T03:05:00Z');
+    closeMeeting('2030-01-13', '2030-01-14T03:00:00.000Z');
+    await pass();
+    // A ledger written before steps recorded their retain.
+    const ledger = yaml.load(read('_housekeeping.yml'));
+    for (const id of [seriesOptions.id, ...DELETES]) delete ledger.steps[id].retain;
+    write('_housekeeping.yml', yaml.dump(ledger));
+    // A pass with the code still there names it in the record.
+    at = new Date(at.getTime() + DAY_MS);
+    await pass();
+    const written = yaml.load(read('_housekeeping.yml'));
+    for (const id of [seriesOptions.id, ...DELETES]) expect(written.steps[id].retain, id).toBe('forever');
+    // The code gone, past the retention: the archives stay.
+    at = new Date(at.getTime() + (ARCHIVE_RETENTION_DAYS + 2) * DAY_MS);
+    expect((await runner([]).pass({ householdId: 'h' })).expired).toEqual([]);
+    for (const id of [seriesOptions.id, ...DELETES]) expect(exists(`_archive/${id}`), id).toBe(true);
   });
 
   it('passes over a date file that cannot be read, warning once a pass, and fails no step for it', async () => {

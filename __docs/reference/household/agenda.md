@@ -472,7 +472,8 @@ content adapter is `server/adapters/AgendaContentAdapter.mjs`; the lists come fr
   on the date; an unchecked one with `active: false`; the series' `options` carried list-wide) and
   `activity_settings`. While an "In order from…" source cannot be read, its row keeps playing what the source last
   gave this process; with nothing to go on (the source failed since the server started) it plays nothing rather than
-  a guess and is marked `playable: false`, so the menu shows it, disabled.
+  a guess and the list names it in `sequence_unavailable` (a list-level field, not a row's: a row's `playable` is
+  the content catalog's play modifier), so the menu shows it, disabled.
   An on row with an action and nothing to play is listed without the action
   (`agenda.occurrence.action_without_value`).
 - **Current list.** The current meeting's list. The read writes nothing and takes no lock. Rows with nothing to play
@@ -520,7 +521,8 @@ nothing until it is sent a command.
 (`steps/index.mjs`, append only). A completed step is recorded in `agendas/_housekeeping.yml` and never runs again.
 A step archives what it replaces or deletes under `agendas/_archive/<step id>/` first (kept 30 days, then expired;
 a step that declares `retain: 'forever'` has it kept indefinitely, recorded in its ledger entry so it holds after
-the step's code is gone) and a second run writes nothing. A step that waits answers `pending` and runs again next pass; one still pending an
+the step's code is gone; a record written before its step declared it is given it on the next pass) and a second
+run writes nothing. A step that waits answers `pending` and runs again next pass; one still pending an
 hour after it first was is warned of once (`agenda.housekeeping.still_pending`), unless the wait is expected.
 
 The last steps retire the files earlier versions wrote under `agendas/series/`:
@@ -537,12 +539,15 @@ The last steps retire the files earlier versions wrote under `agendas/series/`:
 | `2026-12-31-remove-legacy-series-folder` | Deletes the rest of `series/` (the old program journal), after the others. |
 
 Each delete waits, quietly (an expected `pending`), until a meeting of any series dated after the marker step's
-day has closed after the marker ran, so the build can be reverted without putting a file back during that week (a
+day (in that series' timezone) has closed after the marker ran, so the build can be reverted without putting a file back during that week (a
 close in the marker's own pass never counts). A household with no series file has no meeting to wait for, so its
 leftovers go at once. A date file that cannot be read is passed over, warned of once a pass
 (`agenda.housekeeping.skip`, `unreadable_date_file`); it fails no step. A legacy series with no series file of its
-own is left as it is (its legacy files may be its only copy) and logged (`agenda.housekeeping.skip`,
-`no_series_file`); `series/` then stays with it.
+own is left as it is (its legacy files may be its only copy): every step that would touch it stays pending
+(`orphan_series`) and is warned of at once and then once a day (`agenda.housekeeping.still_pending`, with its
+`seriesIds`); `series/` stays with it. Each step is recorded only once nothing it removes is left (`done` if it
+removed anything on the way), so a series given its series file later is retired then (its program's
+options are copied into the series file by `2026-12-31-remove-program-files`, right before its program goes).
 
 All of these steps keep their archives indefinitely (`retain: 'forever'`): the archive is the only copy of the
 legacy files. To restore one by hand, copy it back from `_archive/2026-12-31-*/` to the same path under `agendas/`.

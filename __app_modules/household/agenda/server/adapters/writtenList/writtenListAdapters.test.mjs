@@ -158,10 +158,14 @@ describe('WrittenListContents', () => {
       writeOccurrenceFile(dir, lapsedJan6());
       const { document, failed } = await runtime.lists.read({ ...ids, date: '2030-01-20' });
       expect(failed).toEqual(['row-c']);
-      expect(rowC(document)).toMatchObject({ uid: 'row-c', title: 'C', active: true, playable: false });
+      expect(rowC(document)).toMatchObject({ uid: 'row-c', title: 'C', active: true });
+      // Named on the list document, not on the row: the row's `playable` is the catalog's play-action modifier.
+      expect(rowC(document)).not.toHaveProperty('playable');
+      expect(document.sequence_unavailable).toEqual(['row-c']);
       expect(warnings.find((entry) => entry.event === 'agenda.program.sequence_unavailable').data).toMatchObject({ seriesId: 'series-a', rowIds: ['row-c'] });
       const { lists } = await runtime.lists.openLists(ids, now);
-      expect(lists.every((entry) => rowC(entry.document)?.playable === false)).toBe(true);
+      expect(lists.every((entry) => entry.document.sequence_unavailable?.includes('row-c'))).toBe(true);
+      expect(lists.every((entry) => !('playable' in (rowC(entry.document) ?? {})))).toBe(true);
     });
   });
 

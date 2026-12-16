@@ -44,6 +44,8 @@ const LEDGER_SCHEMA = 'agenda-housekeeping/v1';
 // A step's `retain`: its archive is never expired.
 const RETAIN_FOREVER = 'forever';
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** A pending answer's `remind`: warned of at once, then once a day. */
+const REMIND_DAILY = 'daily';
 const STEP_ID = /^\d{4}-\d\d-\d\d-[a-z0-9]+(?:-[a-z0-9]+)*$/;
 // The only household files outside `agendas/` a step may read or rewrite: an
 // item type's definition document that once named people.
@@ -283,13 +285,19 @@ export class YamlAgendaHousekeeping {
       if (ledger.steps[step.id]) continue;
       const result = await this.runStep(root, step, householdId, passMemo);
       ran.push(result);
+      const acted = result.deleted.length > 0 || result.rewritten.length > 0 || result.written.length > 0;
+      // A step that changed files in an earlier pending pass is done when it completes, even if this pass found nothing left.
+      const actedBefore = ledger.pending?.[step.id]?.acted === true;
       // A `pending` step did what it could and runs again next pass (it waits on live data, such as an open date).
-      if (result.outcome === 'pending') this.notePending(root, ledger, step.id, result.reason ?? null, { expected: result.expected === true });
-      else if (ledger.pending?.[step.id]) delete ledger.pending[step.id];
+      if (result.outcome === 'pending') {
+        this.notePending(root, ledger, step.id, result.reason ?? null, {
+          expected: result.expected === true, remind: result.remind ?? null, details: result.details ?? null, acted,
+        });
+      } else if (ledger.pending?.[step.id]) delete ledger.pending[step.id];
       if (result.outcome !== 'failed' && result.outcome !== 'pending') {
         ledger.steps[step.id] = {
           at: this.clock().toISOString(),
-          outcome: result.outcome,
+          outcome: result.outcome === 'noop' && actedBefore ? 'done' : result.outcome,
           counts: {
             archived: result.archived.length, deleted: result.deleted.length, rewritten: result.rewritten.length,
             ...(result.written.length ? { written: result.written.length } : {}),
@@ -323,16 +331,35 @@ export class YamlAgendaHousekeeping {
    * (`agenda.housekeeping.still_pending`, with the reason it gave): a wait that
    * never ends would otherwise show only as info lines every pass. A wait the
    * step expects to last days (`expected: true`, such as a delete that waits
-   * for a meeting to close first) is recorded and never warned of.
+   * for a meeting to close first) is recorded and never warned of. A wait only
+   * someone can end (`remind: 'daily'`, such as a legacy series with no series
+   * file) is warned of at once and then once a day, with the step's `details`.
+   * A pending pass that changed files is noted (`acted`), so the step is
+   * recorded `done` when it completes.
    */
-  notePending(root, ledger, stepId, reason, { expected = false } = {}) {
+  notePending(root, ledger, stepId, reason, { expected = false, remind = null, details = null, acted = false } = {}) {
     const now = this.clock();
     ledger.pending ??= {};
     const waiting = ledger.pending[stepId];
-    if (!waiting) {
-      ledger.pending[stepId] = { since: now.toISOString() };
+    if (remind === REMIND_DAILY) {
+      const entry = waiting ?? (ledger.pending[stepId] = { since: now.toISOString() });
+      if (acted) entry.acted = true;
+      const last = Date.parse(entry.warned ?? '');
+      if (!Number.isFinite(last) || now.getTime() - last >= DAY_MS) {
+        this.logger.warn?.('agenda.housekeeping.still_pending', { stepId, since: entry.since, reason, ...(details ?? {}) });
+        entry.warned = now.toISOString();
+      }
       this.writeLedger(root, ledger);
       return;
+    }
+    if (!waiting) {
+      ledger.pending[stepId] = { since: now.toISOString(), ...(acted ? { acted: true } : {}) };
+      this.writeLedger(root, ledger);
+      return;
+    }
+    if (acted && !waiting.acted) {
+      waiting.acted = true;
+      this.writeLedger(root, ledger);
     }
     if (expected || waiting.warned || now.getTime() - Date.parse(waiting.since) < PENDING_WARN_MS) return;
     this.logger.warn?.('agenda.housekeeping.still_pending', { stepId, since: waiting.since, reason });
@@ -352,6 +379,11 @@ export class YamlAgendaHousekeeping {
       const outcome = answer?.outcome;
       if (outcome === 'pending' && typeof answer.reason === 'string') result.reason = answer.reason;
       if (outcome === 'pending' && answer.expected === true) result.expected = true;
+      // A wait that needs someone (`remind: 'daily'`) is warned of at once and then once a day, with its `details`.
+      if (outcome === 'pending' && answer.remind === REMIND_DAILY) {
+        result.remind = REMIND_DAILY;
+        if (answer.details && typeof answer.details === 'object') result.details = answer.details;
+      }
       const done = outcome === 'done' || result.deleted.length > 0 || result.rewritten.length > 0 || result.written.length > 0;
       result.outcome = outcome === 'pending' ? 'pending' : done ? 'done' : 'noop';
       this.logger.info?.('agenda.housekeeping.step', {
@@ -866,6 +898,16 @@ export class YamlAgendaHousekeeping {
   expireArchives(root, ledger) {
     const expired = [];
     const now = this.clock().getTime();
+    // A record written before its step declared `retain` is given it while the code is here,
+    // so the archive outlives the step's code.
+    let named = false;
+    for (const step of this.steps) {
+      const record = ledger.steps[step.id];
+      if (step.retain !== RETAIN_FOREVER || !record || record.retain === RETAIN_FOREVER) continue;
+      record.retain = RETAIN_FOREVER;
+      named = true;
+    }
+    if (named) this.writeLedger(root, ledger);
     for (const entry of entriesOf(path.join(root, ARCHIVE))) {
       if (!entry.isDirectory()) continue;
       const record = ledger.steps[entry.name];

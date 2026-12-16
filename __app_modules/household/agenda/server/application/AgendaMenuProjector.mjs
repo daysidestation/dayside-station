@@ -17,14 +17,17 @@ function listIds(plan) {
 }
 
 /**
- * The list the menu projector is given: a row marked not playable (its
- * content source failed, so it has nothing to name) is named by a stand-in
- * that only gives it a menu row; the row is shown disabled. The list is not changed.
+ * The list the menu projector is given: a row the plan names in
+ * `sequence_unavailable` (its content source failed, so it has nothing to name)
+ * is named by a stand-in that only gives it a menu row; the row is shown
+ * disabled. The list is not changed.
  */
-function withUnplayable(list) {
+function withUnplayable(plan) {
+  const {list} = plan;
+  const named = new Set(plan.sequence_unavailable ?? []);
   const unplayable = new Set();
   const sections = list.sections.map((section) => ({...section, items: section.items.map((item) => {
-    if (item.playable !== false || itemActions(item).length || item.list || item.android || item.input) return item;
+    if (!named.has(item.uid) || itemActions(item).length || item.list || item.android || item.input) return item;
     unplayable.add(item.uid);
     return {...item, input: `agenda-unplayable:${item.uid}`};
   })}));
@@ -67,7 +70,7 @@ export class AgendaMenuProjector {
    */
   async project({plan, viewer, preview = false, label = null, launchable = true}) {
     const {sourceId, occurrence} = listIds(plan);
-    const {list: projected, unplayable} = withUnplayable(plan.list);
+    const {list: projected, unplayable} = withUnplayable(plan);
     const menu = await this.listProjector.project({list:projected, sourceId, order:'authored'});
     const byUid = new Map(plan.list.sections.flatMap(section => section.items).map(item => [item.uid,item]));
     for (const row of menu.items) {
