@@ -6,11 +6,16 @@ import { createExperienceCapabilities } from "./experienceCapabilities.mjs";
 
 
 export class GamingApplication {
-  constructor({ coordinator, definitions, partyGamesCatalog = null, effects = null, manifestStore, drawingCheckpoints = null, clueHistory = null, logger = null, capabilitiesOf = null }) {
+  constructor({ coordinator, definitions, partyGamesCatalog = null, effects = null, manifestStore, drawingCheckpoints = null, clueHistory = null, logger = null, capabilitiesOf = null, ruleModules = [] }) {
     if (!manifestStore) throw new Error('GamingApplication manifestStore is required');
-    Object.assign(this, { coordinator, definitions, partyGamesCatalog, effects, manifestStore, drawingCheckpoints, clueHistory, logger });
+    Object.assign(this, { coordinator, definitions, partyGamesCatalog, effects, manifestStore, drawingCheckpoints, clueHistory, logger, ruleModules });
     // What differs per experience comes from its manifest's capabilities (experienceCapabilities.mjs).
     this.capabilitiesOf = capabilitiesOf || createExperienceCapabilities({ logger });
+  }
+
+  /** The registered rule module a definition's `rule_module` reference names ({id, version}), or null. */
+  ruleModuleOf(reference) {
+    return this.ruleModules.find((module) => module.id === reference?.id && module.version === reference?.version) ?? null;
   }
 
   async getDefinition(definitionId) {

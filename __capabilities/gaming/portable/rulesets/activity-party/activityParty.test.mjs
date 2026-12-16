@@ -4,7 +4,7 @@ import { activityPartyRuleModule } from "./index.mjs";
 const definition = { activities: ['draw', 'charades'], rounds: 1, timer_ms: 30_000, correct_points: 2, challenges: [{ activity: 'draw', prompt: 'Tree' }, { activity: 'charades', prompt: 'Moon' }] };
 
 const casualDefinition = {
-  title: 'FHE Charades', activities: ['charades'], rounds: 3, timer_ms: 60_000,
+  title: 'Party Charades', activities: ['charades'], rounds: 3, timer_ms: 60_000,
   competition: false, turn_selection: 'seeded-rounds', clues_per_turn: 1,
   presentation: { image_participants: ['a', 'b'] },
   guessing_music: { source: 'plex:charades-music', volume: 0.4 },
@@ -309,4 +309,20 @@ it('reads the generic history_policy as well as the old field name, and carries 
  }
  const recorded = activityPartyRuleModule.createInitialState(casualDefinition, { seed: 1, seats, setup: { charades_history_ids: [] } });
  expect(recorded).toMatchObject({ history_policy: 'recorded', charades_history_policy: 'recorded' });
+});
+
+describe('a participant launch asks the rule module whether it can present every seat', () => {
+  const seats = ['a', 'b', 'c'];
+  it('deals exactly the order a participant launch has always checked: one clue a turn, seed 1', async () => {
+    const { createCharadesChallengeOrder } = await import('./charadesSelection.mjs');
+    const request = { turnOrder: seats, imageParticipantIds: ['a'], readerParticipantIds: [] };
+    const checked = activityPartyRuleModule.checkParticipantPresentation(casualDefinition, request);
+    expect(checked).toEqual(createCharadesChallengeOrder({ challenges: casualDefinition.challenges, turnOrder: seats, cluesPerTurn: 1, imageParticipantIds: ['a'], readerParticipantIds: [], seed: 1 }));
+    // Pinned: the order is a function of the definition and the seats alone.
+    expect(checked.presentations).toEqual(['image', 'text', 'text']);
+    expect(checked.order).toEqual([4, 16, 11]);
+  });
+  it('refuses a seat whose presentation has no clues', () => {
+    expect(() => activityPartyRuleModule.checkParticipantPresentation(casualDefinition, { turnOrder: seats, imageParticipantIds: [], readerParticipantIds: ['b'] })).toThrow(/reader challenge pool/);
+  });
 });

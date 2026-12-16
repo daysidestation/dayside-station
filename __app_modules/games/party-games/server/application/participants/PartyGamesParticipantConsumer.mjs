@@ -3,7 +3,6 @@ import { createExperienceCapabilities } from '../runtime/experienceCapabilities.
 import { remapParticipantKeys } from '../../../portable/participantSettings.mjs';
 import { PARAMETER_SCHEMA_VERSION, parameterSchema, migrateParameters, settingsOf } from '../../../portable/parameters.mjs';
 import { validateParticipantContext } from '../../../../../../__capabilities/household-identity/portable/participants.mjs';
-import { createCharadesChallengeOrder } from '../../../../../../__capabilities/gaming/portable/rulesets/activity-party/index.mjs';
 
 const ref = Object.freeze({id:'party-games',version:1});
 const modes = ['text','reader','image'];
@@ -27,9 +26,11 @@ function parametersValue(parameters) {
 /**
  * `capabilities` are the experience manifest's (see experienceCapabilities.mjs): the
  * presentation goes in its `per_participant_presentation.setup_field`, the played clues
- * in its `clue_history.setup_field` when it declares one.
+ * in its `clue_history.setup_field` when it declares one. `ruleModule` is the
+ * definition's: when it declares `checkParticipantPresentation`, it is asked whether it
+ * can present every seat (it throws when it cannot).
  */
-export function buildPartyGameSetup({target,parameters,participantContext,definition,clueHistoryIds,capabilities={}}) {
+export function buildPartyGameSetup({target,parameters,participantContext,definition,clueHistoryIds,capabilities={},ruleModule=null}) {
  validTarget(target); parametersValue(parameters); validateParticipantContext(participantContext);
  if (!participantContext.participants.length) fail('invalid_session_setup','Participants are required');
  if (!isParticipantLaunchable({definition,capabilities})) fail('invalid_session_setup','Target is not a casual game that takes per-person presentation');
@@ -44,7 +45,7 @@ export function buildPartyGameSetup({target,parameters,participantContext,defini
  const by_participant = Object.fromEntries(participantContext.participants.map(p=>[p.participant_id,parameters.perParticipant[p.key]?.clue_mode ?? fallback]));
  const imageParticipantIds=Object.keys(by_participant).filter(id=>by_participant[id]==='image');
  const readerParticipantIds=Object.keys(by_participant).filter(id=>by_participant[id]==='reader');
- createCharadesChallengeOrder({challenges:definition.challenges,turnOrder:seats.map(s=>s.id),cluesPerTurn:1,imageParticipantIds,readerParticipantIds,seed:1});
+ ruleModule?.checkParticipantPresentation?.(definition,{turnOrder:seats.map(s=>s.id),imageParticipantIds,readerParticipantIds});
  if (!Array.isArray(clueHistoryIds) || clueHistoryIds.some(id=>typeof id !== 'string')) fail('invalid_session_setup','Invalid clue history');
  const presentation=capabilities.per_participant_presentation; const clues=capabilities.clue_history;
  if (Object.values(by_participant).some(mode=>!presentation.modes.includes(mode))) fail('invalid_session_setup','A clue mode is not one the experience presents');
@@ -82,7 +83,8 @@ export function resumeLabel(header) {
 
 export class PartyGamesParticipantConsumer {
  id='party-games'; version=1; targets=[{action:'open',kind:'app',appId:'party-games'}];
- constructor({definitions,clueHistory,executionPort,manifestStore,capabilitiesOf=null,logger=null}) { if (!definitions || !executionPort || !manifestStore) throw new Error('Definition and execution ports are required'); Object.assign(this,{definitions,clueHistory,executionPort,manifestStore}); this.capabilitiesOf=capabilitiesOf || createExperienceCapabilities({logger}); }
+ /** `ruleModuleOf(reference)`: the registered rule module a definition's `rule_module` names, or null. */
+ constructor({definitions,clueHistory,executionPort,manifestStore,capabilitiesOf=null,ruleModuleOf=()=>null,logger=null}) { if (!definitions || !executionPort || !manifestStore) throw new Error('Definition and execution ports are required'); Object.assign(this,{definitions,clueHistory,executionPort,manifestStore,ruleModuleOf}); this.capabilitiesOf=capabilitiesOf || createExperienceCapabilities({logger}); }
  schemaVersion=PARAMETER_SCHEMA_VERSION;
  describe(target) { validTarget(target); return {participantRequirement:'optional',minParticipants:1,maxParticipants:128,selectorSupport:['all','explicit'],settingsSchema:'party-games-participant-setup/v1',editorKey:'party-games',parameterSchema:clone(parameterSchema),participants:{requirement:'optional',min:1,max:128},resumable:true}; }
  migrate(parameters, from) { return migrateParameters(parameters, from); }
@@ -94,8 +96,9 @@ export class PartyGamesParticipantConsumer {
   const surface=manifest?.surfaces?.find(entry=>entry.id===target.surfaceId);
   if (!manifest || !/^[a-f0-9]{64}$/.test(manifest.hash || '') || !surface?.authority_modes?.includes('remote')) fail('prepared_artifact_unavailable','Experience manifest or surface unavailable');
   const capabilities=this.capabilitiesOf(manifest);
+  const ruleModule=this.ruleModuleOf(loaded.definition?.rule_module); if (!ruleModule) fail('prepared_artifact_unavailable','Definition rule module unavailable');
   const history=capabilities.clue_history ? await this.clueHistory?.list(manifest.id,target.definitionId) ?? [] : [];
-  const data=buildPartyGameSetup({target,parameters:settings,participantContext,definition:loaded.definition,clueHistoryIds:history.map(x=>String(x.clue_id)),capabilities});
+  const data=buildPartyGameSetup({target,parameters:settings,participantContext,definition:loaded.definition,clueHistoryIds:history.map(x=>String(x.clue_id)),capabilities,ruleModule});
   return {schema:'participant-prepared-setup/v1',consumer:clone(ref),setup:{schema:'party-games-frozen-setup/v1',data:{...data,pinnedArtifacts:{hash:loaded.hash,artifacts:clone(loaded.artifacts),manifest:clone(manifest),surface:clone(surface)}}},artifacts,preview:{schema:'party-games-preview/v2',data:{participants:data.participants.map(({id,name,avatar})=>({name,avatar,clue_mode:data.setup[capabilities.per_participant_presentation.setup_field].by_participant[id]}))}},confirmation:(settings.item.autostart ?? parameterSchema.item.autostart.default)?'none':'required'};
  }
  async retainPrepared({prepared,viewer}) {

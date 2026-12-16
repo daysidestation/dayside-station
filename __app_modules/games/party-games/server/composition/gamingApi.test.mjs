@@ -25,6 +25,18 @@ describe('gaming API composition', () => {
     expect(module.gamingApplication.clueHistory).toBe(module.clueHistory);
   });
 
+  it('hands every registered rule module to the application, found by a definition\'s reference', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'gaming-api-rules-'));
+    roots.push(root);
+    const module = createGamingApiModule({ definitionStore: {}, manifestStore: {}, snapshotsDir: path.join(root, 'snapshots'), journalsDir: path.join(root, 'journals') });
+    const { gamingApplication: app } = module;
+    expect(app.ruleModules.length).toBeGreaterThan(1);
+    for (const ruleModule of app.ruleModules) expect(app.ruleModuleOf({ id: ruleModule.id, version: ruleModule.version })).toBe(ruleModule);
+    expect(app.ruleModuleOf({ id: 'missing', version: 1 })).toBeNull();
+    // A participant launch asks a definition's rules what it can present; some rule module declares it.
+    expect(app.ruleModules.some(ruleModule => typeof ruleModule.checkParticipantPresentation === 'function')).toBe(true);
+  });
+
   // The live history stays where it is: <historyDir>/<experience id>.yml, the file the
   // single-experience store wrote. A rename here would need a gaming data step.
   it('reads and writes the history already on disk at <historyDir>/<experience id>.yml', async () => {

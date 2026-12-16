@@ -16,8 +16,11 @@ import { fileURLToPath } from 'node:url';
  *    compared or looked up, or built into a regular expression.
  * 2. The code that reads capabilities does not name an experience at all, even in a
  *    setup field or schema id built on a name (`name_field`, `name-thing/v1`).
- * 3. No server file names an experience at all, as a whole word: not in a log event,
- *    an error code, a file name or a message. There is no allowlist.
+ * 3. No server file names an experience at all, as a word: not in a log event, an
+ *    error code, a file name, a message or an identifier (`createNameThing` is caught:
+ *    identifiers are split into words, as itemTypeNames.guard does). The only
+ *    exceptions are listed in SERVER_VOCABULARY, each an identifier in one file, and
+ *    the guard fails when one is no longer there.
  *
  * A name may still appear as vocabulary: a registry key, a module path (a ruleset a
  * file builds on), a stored settings key, a log event, an experience's own folder.
@@ -38,6 +41,29 @@ const CAPABILITY_READERS = [
   'portable/participantEligibility.mjs',
   'browser/surfaces/PartyGamesHost.jsx',
 ];
+
+/**
+ * Identifiers rule 3 lets a server file keep although they share a word with an
+ * experience name. Keep it minimal: each entry is one file's exact identifiers.
+ */
+const SERVER_VOCABULARY = [
+  // Composition registers every ruleset by its module's export: wiring, not a name the server acts on.
+  { file: 'server/composition/gamingApi.mjs', identifiers: ['jeopardyRuleModule', 'activityPartyRuleModule', 'diceRuleModule', 'selectorRuleModule'] },
+  // `selector` here is the participant selector of a launch, not the selector experience.
+  { file: 'server/application/participants/PartyGamesParticipantConsumer.mjs', identifiers: ['selectorSupport'] },
+  // `selector` here is the MQTT button selector the buzzers ride on, not the selector experience.
+  { file: 'server/application/effects/partyGamesBuzzerInput.mjs', identifiers: ['MQTTSelectorAdapter', 'selectorId', 'makeSelectorSelectHandler'] },
+];
+
+/** The words of a text: camelCase and PascalCase split, lower-cased, split on anything else. */
+export const words = (text) => text.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z])([A-Z][a-z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+const containsWords = (haystack, needle) => haystack.some((_, index) => needle.every((word, offset) => haystack[index + offset] === word));
+/** The names `line` spells as words, after removing the identifiers it may keep. */
+export function namesIn(line, names, keep = []) {
+  const kept = keep.reduce((text, identifier) => text.replace(new RegExp(`(?<![\\w$])${escape(identifier)}(?![\\w$])`, 'g'), ' '), line);
+  const lineWords = words(kept);
+  return names.filter((name) => containsWords(lineWords, words(name)));
+}
 
 function discoveredNames() {
   const names = new Set();
@@ -136,18 +162,40 @@ describe('party games names no experience for behaviour', () => {
     expect(hits).toEqual([]);
   });
 
-  it('no server file names an experience at all (no allowlist)', () => {
-    // A name as a whole word: `-`, `_`, `.` and `/` separate words. A module path is a
-    // dependency (a ruleset the composition wires), not a name the server acts on.
-    const word = (name) => new RegExp(`(?<![A-Za-z0-9])${escape(name)}(?![A-Za-z0-9])`, 'i');
+  it('finds a name inside an identifier, and keeps only the listed vocabulary', () => {
+    expect(words('createAppXChallengeOrder')).toEqual(['create', 'app', 'x', 'challenge', 'order']);
+    expect(namesIn('createAppXChallengeOrder({})', ['app-x'])).toEqual(['app-x']);
+    expect(namesIn("log('app_x.started')", ['app-x'])).toEqual(['app-x']);
+    expect(namesIn('const appXRuleModule = 1;', ['app-x'], ['appXRuleModule'])).toEqual([]);
+    expect(namesIn('appXRuleModule; makeAppX()', ['app-x'], ['appXRuleModule'])).toEqual(['app-x']);
+    expect(namesIn('const mapXs = 1;', ['app-x', 'x'])).toEqual([]);
+  });
+
+  it('no server file names an experience at all, even inside an identifier', () => {
+    // `-`, `_`, `.`, `/` and a case change separate words. A module path is a dependency
+    // (a ruleset the composition wires), not a name the server acts on.
     const hits = [];
+    const vocabulary = new Map(SERVER_VOCABULARY.map(({ file, identifiers }) => [file, identifiers]));
     for (const file of sources(path.join(here, 'server'))) {
+      const keep = vocabulary.get(path.relative(here, file).split(path.sep).join('/')) || [];
       const text = readFileSync(file, 'utf8').replace(/\bfrom\s+(['"])[^'"]*\1/g, 'from ""').replace(/\bimport\(\s*(['"])[^'"]*\1/g, 'import(""');
       text.split('\n').forEach((line, index) => {
-        for (const name of names) if (word(name).test(line)) hits.push(`${rel(file)}:${index + 1}: ${name}`);
+        for (const name of namesIn(line, names, keep)) hits.push(`${rel(file)}:${index + 1}: ${name}`);
       });
     }
     expect(hits).toEqual([]);
+  });
+
+  it('every vocabulary entry is still in use and still needed', () => {
+    const stale = [];
+    for (const { file, identifiers } of SERVER_VOCABULARY) {
+      const text = readFileSync(path.join(here, file), 'utf8');
+      for (const identifier of identifiers) {
+        if (!new RegExp(`(?<![\\w$])${escape(identifier)}(?![\\w$])`).test(text)) stale.push(`${file}: ${identifier} is gone`);
+        else if (!namesIn(identifier, names).length) stale.push(`${file}: ${identifier} names no experience`);
+      }
+    }
+    expect(stale).toEqual([]);
   });
 
   it('the capability readers name no experience at all', () => {

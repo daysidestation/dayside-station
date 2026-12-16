@@ -84,6 +84,14 @@ const denied = (message) => ({ error: { code: 'authorization_denied', message } 
 
 export const activityPartyRuleModule = defineRuleModule({
   id: 'activity-party', version: 1, validateDefinition: validateActivityPartyDefinition,
+  /**
+   * A participant launch asks this before it freezes a setup: can the definition deal
+   * every seat (in `turnOrder`) a clue in the presentation it was given? Throws when a
+   * presentation's pool is empty; returns the order it dealt (one clue a turn, seed 1).
+   */
+  checkParticipantPresentation(definition, { turnOrder, imageParticipantIds = [], readerParticipantIds = [] }) {
+    return createCharadesChallengeOrder({ challenges: definition.challenges, turnOrder, cluesPerTurn: 1, imageParticipantIds, readerParticipantIds, seed: 1 });
+  },
   createInitialState(definition, { seed, participants = [], seats = [], setup = {} }) {
     const performers = seats.length ? seats : participants.map((participant) => ({ id: participant.id || participant.user_id, participant_id: participant.id || participant.user_id }));
     if (definition.competition === false) {

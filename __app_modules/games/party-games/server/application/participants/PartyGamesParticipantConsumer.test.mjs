@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createParticipantContext } from '../../../../../../__capabilities/household-identity/portable/participants.mjs';
 import { PartyGamesParticipantConsumer } from './PartyGamesParticipantConsumer.mjs';
+import { activityPartyRuleModule } from '../../../../../../__capabilities/gaming/portable/rulesets/activity-party/index.mjs';
+import { PARTY_GAMES_PARTICIPANT_KEY } from '../../../portable/participantConsumer.mjs';
 
 const target = { definitionId: 'charades:test', surfaceId: 'party-games' };
 const roster = [
@@ -18,14 +20,16 @@ async function fixture(participants=roster, override={}) {
  const context=await createParticipantContext({scope:{provider:'agenda',id:'plan',revision:1},participants});
  const definitions={getCurrent:vi.fn(async()=>structuredClone(loaded)),pin:vi.fn(async x=>x)};
  const executionPort={createReserved:vi.fn(async ({sessionId})=>({header:{session_id:sessionId}})),resume:vi.fn(async()=>({header:{status:'active'}}))};
- const consumer=new PartyGamesParticipantConsumer({definitions,executionPort,manifestStore:{get:()=>structuredClone(manifest)},clueHistory:{list:vi.fn(async()=>[{clue_id:'t'}])},...override});
+ // The definition's rule module, as composition looks it up from the registered rulesets.
+ const ruleModuleOf=reference=>reference?.id===activityPartyRuleModule.id && reference.version===activityPartyRuleModule.version ? activityPartyRuleModule : null;
+ const consumer=new PartyGamesParticipantConsumer({definitions,executionPort,manifestStore:{get:()=>structuredClone(manifest)},clueHistory:{list:vi.fn(async()=>[{clue_id:'t'}])},ruleModuleOf,...override});
  return {context,definitions,executionPort,consumer};
 }
 describe('Party Games participant consumer',()=>{
  it('prepares display snapshots and modes without archiving; retains the exact inspected artifact',async()=>{
   const {consumer,context,definitions}=await fixture();
   const prepared=await consumer.prepareSetup({target,settings,participantContext:context,viewer:{role:'host'}});
-  expect(prepared.preview).toEqual({schema:'party-games-preview/v2',data:{participants:[{name:'Alex',avatar:{kind:'user-avatar',userId:'alex'},clue_mode:'text'},{name:'Visitor',avatar:{kind:'user-avatar',userId:'visitor'},clue_mode:'reader'},{name:'Guest',avatar:null,clue_mode:'image'}]}});
+  expect(prepared.preview).toEqual({schema:PARTY_GAMES_PARTICIPANT_KEY.previewSchema,data:{participants:[{name:'Alex',avatar:{kind:'user-avatar',userId:'alex'},clue_mode:'text'},{name:'Visitor',avatar:{kind:'user-avatar',userId:'visitor'},clue_mode:'reader'},{name:'Guest',avatar:null,clue_mode:'image'}]}});
   expect(prepared.setup.data.seats.map(x=>x.id)).toEqual(['alex','guest:visitor','anon:plan:slot']);
   expect(prepared.setup.data.seats[1].members[0]).toMatchObject({id:'guest:visitor',name:'Visitor',avatar:{kind:'user-avatar',userId:'visitor'}});
   expect(prepared.setup.data.setup.charades_presentation.by_participant).toEqual({alex:'text','guest:visitor':'reader','anon:plan:slot':'image'});
@@ -50,9 +54,21 @@ describe('Party Games participant consumer',()=>{
   const missing=await fixture(roster,{definitions:{getCurrent:async()=>({...loaded,definition:{...definition,challenges:[]}})}});
   await expect(missing.consumer.prepareSetup({target,settings,participantContext:missing.context,viewer:{role:'host'}})).rejects.toThrow(/pool/i);
  });
+ it('asks the definition\'s rule module whether it can present every seat, in seat order',async()=>{
+  const check=vi.fn();
+  const {consumer,context}=await fixture(roster,{ruleModuleOf:reference=>(reference.id==='activity-party' ? {checkParticipantPresentation:check} : null)});
+  await consumer.prepareSetup({target,settings,participantContext:context,viewer:{role:'host'}});
+  expect(check).toHaveBeenCalledExactlyOnceWith(definition,{turnOrder:['alex','guest:visitor','anon:plan:slot'],imageParticipantIds:['anon:plan:slot'],readerParticipantIds:['guest:visitor']});
+ });
+ it('a rule module that declares no check is not asked; a definition with no rule module is refused',async()=>{
+  const quiet=await fixture(roster,{ruleModuleOf:()=>({})});
+  await expect(quiet.consumer.prepareSetup({target,settings,participantContext:quiet.context,viewer:{role:'host'}})).resolves.toMatchObject({schema:'participant-prepared-setup/v1'});
+  const none=await fixture(roster,{ruleModuleOf:()=>null});
+  await expect(none.consumer.prepareSetup({target,settings,participantContext:none.context,viewer:{role:'host'}})).rejects.toMatchObject({code:'prepared_artifact_unavailable'});
+ });
  it('derives a reserved ID and seed, and does not recreate a missing resumed runtime',async()=>{
   const {consumer,context,executionPort}=await fixture(); const prepared=await consumer.prepareSetup({target,settings,participantContext:context,viewer:{role:'host'}});
-  const snapshot={launch_id:'launch',consumer:{id:'party-games',version:1},snapshot_hash:'hash',participant_context:context,target,prepared};
+  const snapshot={launch_id:'launch',consumer:PARTY_GAMES_PARTICIPANT_KEY.consumer,snapshot_hash:'hash',participant_context:context,target,prepared};
   const result=await consumer.begin({snapshot,executionKey:'secret',viewer:{role:'host'}});
   expect(result.output.data.definition_id).toBe(target.definitionId); expect(result.runtime_ref.id).toBe('game:pl:fa7f2aea91d8eb4e29bdd8695f591bf43c223641c3c08c8dfb95e691669fe23f');
   expect(executionPort.createReserved).toHaveBeenCalledWith(expect.objectContaining({sessionId:result.runtime_ref.id,seed:3544280011,creationKey:'secret'}));
@@ -134,9 +150,9 @@ it('remaps incomplete consumer settings safely and reports malformed fields',asy
  expect(()=>consumer.remapParticipantKeys({settings:{charades:{clue_modes:null}},keyMap:{a:null}})).toThrow(expect.objectContaining({code:'invalid_session_setup',field:'settings.charades.clue_modes'}));
 });
 describe('legacy agenda settings (version-0 parameters) through the agenda launch path',()=>{
- const resolved={...target,kind:'app',appId:'party-games',participantConsumer:{id:'party-games',version:1}};
+ const resolved={...target,kind:'app',appId:'party-games',participantConsumer:PARTY_GAMES_PARTICIPANT_KEY.consumer};
  const directory={resolve:async({person})=>person.id==='parent-1'?{active:true,display:{name:'Parent 1',avatar:null}}:null};
- const planWith=(settings,planId)=>({schema:'agenda-plan/v2',plan_id:planId,series_id:'series-a',household_id:'home',revision:1,meeting_on:'2026-11-15',status:'open',title:'Together',participants:[{id:'p',person:{kind:'user',id:'parent-1'},display:{name:'Parent 1',avatar:null}}],list:{sections:[{uid:'s',items:[{uid:'i',title:'Game',open:'party-games/charades:test'}]}]},activity_settings:{i:{schema:'agenda-activity-setup/v1',action:'open',participants:{mode:'plan'},consumer:{id:'party-games',version:1},settings}}});
+ const planWith=(settings,planId)=>({schema:'agenda-plan/v2',plan_id:planId,series_id:'series-a',household_id:'home',revision:1,meeting_on:'2026-11-15',status:'open',title:'Together',participants:[{id:'p',person:{kind:'user',id:'parent-1'},display:{name:'Parent 1',avatar:null}}],list:{sections:[{uid:'s',items:[{uid:'i',title:'Game',open:'party-games/charades:test'}]}]},activity_settings:{i:{schema:'agenda-activity-setup/v1',action:'open',participants:{mode:'plan'},consumer:PARTY_GAMES_PARTICIPANT_KEY.consumer,settings}}});
  async function wiring() {
   const {createAgendaActivityValidator}=await import('../../../../../household/agenda/server/agenda.mjs');
   const {agendaLaunchWiring}=await import('../../../../../household/agenda/server/testing/launchWiring.mjs');
@@ -164,7 +180,7 @@ describe('legacy agenda settings (version-0 parameters) through the agenda launc
 it('passes frozen snapshot and retained source metadata to reserved creation',async()=>{
  const {consumer,context,executionPort}=await fixture();
  const prepared=await consumer.prepareSetup({target,settings,participantContext:context,viewer:{role:'host'}});
- const snapshot={launch_id:'launch',consumer:{id:'party-games',version:1},snapshot_hash:'hash',participant_context:context,target,prepared};
+ const snapshot={launch_id:'launch',consumer:PARTY_GAMES_PARTICIPANT_KEY.consumer,snapshot_hash:'hash',participant_context:context,target,prepared};
  const executionMetadata={schema:'participant-execution-metadata/v1',source_ref:{schema:'participant-launch-ref/v1',provider:'agenda',ref:'opaque'},return_to:{kind:'content',content_id:'agenda:s/plans/p',item_uid:'item'}};
  await consumer.begin({snapshot,executionKey:'key',executionMetadata,viewer:{role:'host'}});
  expect(executionPort.createReserved.mock.calls[0][0].participantEvidence).toEqual({schema:'participant-execution-evidence/v1',snapshot,metadata:executionMetadata});
@@ -182,11 +198,11 @@ it('an interrupted creation writes failed, and the next tap is a new attempt tha
  const gamingRuntime=createGamingSessionRuntime({definitions,snapshotsDir:path.join(dir,'snapshots'),journalsDir:path.join(dir,'journals'),rulesets:[rules],createIds:()=>({session:()=>'',seed:()=>1}),clock:{now:()=>new Date('2026-01-01')}});
  const {coordinator,journal,snapshots}=gamingRuntime;
  const put=snapshots.put.bind(snapshots);snapshots.put=vi.fn().mockRejectedValueOnce(Error('snapshot interrupted')).mockImplementation(put);
- const app=new GamingApplication({coordinator,definitions,manifestStore:{get:()=>manifest}});
+ const app=new GamingApplication({coordinator,definitions,manifestStore:{get:()=>manifest},ruleModules:[rules]});
  const {createPartyGamesParticipantConsumer}=await import('../../participants.mjs');
  const consumer=createPartyGamesParticipantConsumer({definitions,manifestStore:{get:()=>structuredClone(manifest)},gamingApplication:app,clueHistory:{list:async()=>[]}});
- const canonicalTarget={...target,kind:'app',appId:'party-games',participantConsumer:{id:'party-games',version:1}};
- const source={scope:{provider:'agenda',id:'plan',revision:1},roster,selector:{schema:'participant-selector/v1',mode:'explicit',keys:['c','b']},action:'open',target:canonicalTarget,consumer:{id:'party-games',version:1},settings,sourceLabel:'Week of 2026-11-16',returnTo:{kind:'content',content_id:'agenda:s/plans/p',item_uid:'i'}};
+ const canonicalTarget={...target,kind:'app',appId:'party-games',participantConsumer:PARTY_GAMES_PARTICIPANT_KEY.consumer};
+ const source={scope:{provider:'agenda',id:'plan',revision:1},roster,selector:{schema:'participant-selector/v1',mode:'explicit',keys:['c','b']},action:'open',target:canonicalTarget,consumer:PARTY_GAMES_PARTICIPANT_KEY.consumer,settings,sourceLabel:'Week of 2026-11-16',returnTo:{kind:'content',content_id:'agenda:s/plans/p',item_uid:'i'}};
  const repository=new MemoryLaunchRepository();
  const registry=new ItemTypeRegistry(); registry.register({consumer});
  const service=new LaunchContext({registry,repository,providers:[{id:'agenda',authorizeAccess:async()=>({scope_key:'scope'}),resolve:async()=>source}],resolveDirectTarget:async()=>canonicalTarget,logger:{info(){},warn(){}}});
@@ -235,9 +251,9 @@ it('installs the read-only Gaming discovery port', async () => {
 
 it('resolves a Party Games app target from authorized owner metadata', async () => {
  const {createPartyGamesTargetResolver}=await import('../../participants.mjs');
- const gamingApplication={getLaunchDescriptor:vi.fn(async()=>({definition_id:'charades:test',surface:{id:'party-games'},participantConsumer:{id:'party-games',version:1}}))};
+ const gamingApplication={getLaunchDescriptor:vi.fn(async()=>({definition_id:'charades:test',surface:{id:'party-games'},participantConsumer:PARTY_GAMES_PARTICIPANT_KEY.consumer}))};
  const resolve=createPartyGamesTargetResolver({gamingApplication,householdId:'home'});
- await expect(resolve({path:'charades:test',viewer:{role:'host',participant_id:'u',householdId:'home'}})).resolves.toEqual({kind:'app',appId:'party-games',definitionId:'charades:test',surfaceId:'party-games',participantConsumer:{id:'party-games',version:1}});
+ await expect(resolve({path:'charades:test',viewer:{role:'host',participant_id:'u',householdId:'home'}})).resolves.toEqual({kind:'app',appId:'party-games',definitionId:'charades:test',surfaceId:'party-games',participantConsumer:PARTY_GAMES_PARTICIPANT_KEY.consumer});
  expect(gamingApplication.getLaunchDescriptor).toHaveBeenCalledWith('charades:test',{surfaceId:'party-games',authorityMode:'remote'});
  await expect(resolve({path:'charades:test',viewer:{role:'host',participant_id:'u',householdId:'other'}})).rejects.toMatchObject({code:'authorization_denied'});
  await expect(resolve({path:'charades:test?x=1',viewer:{role:'host',participant_id:'u',householdId:'home'}})).rejects.toMatchObject({code:'invalid_target'});

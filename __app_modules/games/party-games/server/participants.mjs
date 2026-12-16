@@ -9,7 +9,8 @@ export { createGameDataFiles } from './application/runtime/gameDataFiles.mjs';
 export function createPartyGamesParticipantConsumer({ definitions, clueHistory, manifestStore, gamingApplication }) {
   if (!gamingApplication) throw new Error('Gaming application is required');
   // The application's capability reader, so a manifest missing them is warned once per process.
-  return new PartyGamesParticipantConsumer({ definitions, clueHistory, manifestStore, capabilitiesOf: gamingApplication.capabilitiesOf, executionPort: {
+  // The application's rule modules, so a definition's own rules check what it can present.
+  return new PartyGamesParticipantConsumer({ definitions, clueHistory, manifestStore, capabilitiesOf: gamingApplication.capabilitiesOf, ruleModuleOf: reference => gamingApplication.ruleModuleOf?.(reference) ?? null, executionPort: {
     createReserved: request => gamingApplication.createReserved(request),
     resume: (sessionId, viewer) => gamingApplication.resumeSession(sessionId, viewer),
     inspect: (sessionId, viewer) => gamingApplication.inspectSession(sessionId, viewer),
