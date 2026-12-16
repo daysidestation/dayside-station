@@ -12,14 +12,14 @@ const publicResourceUrl = (ref) => ref?.kind === 'user-avatar' ? `/api/v1/static
 const NOOP = { info() {}, warn() {}, error() {}, debug() {} };
 const HOUSEHOLD_CFG = {
   buzzers: [{ id: 'living_room', mqtt_topic: 'zigbee2mqtt/Party Games Buzzers', buttons: { '1_single': 'slot_1' } }],
-  team_presets: [{ id: 'family', teams: [{ name: 'One', members: ['learner2'] }, { name: 'Two', members: ['kckern', 'ghost_user'] }] }],
+  team_presets: [{ id: 'family', teams: [{ name: 'One', members: ['learner2'] }, { name: 'Two', members: ['parent1', 'ghost_user'] }] }],
   defaults: { timer_seconds: 15 }, sounds: { pack: 'classic' },
 };
 
 function makeService({ cfg = HOUSEHOLD_CFG, casual = false, launch, partyGames, rounds, peopleDirectory, householdId, experienceId = 'quiz', capabilities } = {}) {
   const userService = {
-    getProfile: (id) => id === 'ghost_user' ? null : id === 'kckern'
-      ? { username: id, display_name: 'User_1', group_label: 'Dad' }
+    getProfile: (id) => id === 'ghost_user' ? null : id === 'parent1'
+      ? { username: id, display_name: 'Parent One', group_label: 'Dad' }
       : { username: id, display_name: id.toUpperCase() },
   };
   const definitions = new Map([

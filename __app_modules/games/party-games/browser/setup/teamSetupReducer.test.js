@@ -6,7 +6,7 @@ const PRESET = {
   name: 'Kids vs Parents',
   teams: [
     { name: 'Kids', color: '#e6b325', members: [{ id: 'learner2', name: 'learner2', avatar: null }] },
-    { name: 'Parents', color: '#3273dc', members: [{ id: 'kckern', name: 'KC', avatar: null }] },
+    { name: 'Parents', color: '#3273dc', members: [{ id: 'parent1', name: 'Parent One', avatar: null }] },
   ],
 };
 
