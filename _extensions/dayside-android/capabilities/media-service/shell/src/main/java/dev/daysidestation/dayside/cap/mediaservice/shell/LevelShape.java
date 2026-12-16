@@ -49,13 +49,36 @@ final class LevelShape {
             if ("tall".equals(r.optString("artShape")) && !url.isEmpty()) tall++;
             if (!url.isEmpty()) { art++; pictures.add(url); }
             String k = i < rowKinds.size() ? MediaKind.normal(rowKinds.get(i)) : "";
-            if ("author".equals(k) || "speaker".equals(k)) people++;
+            // An author is a person whatever address their portrait has (it is often empty). A Talks shelf's rows are
+            // taken for speakers, but those with a picture are its conferences and series: covers, not names.
+            if ("author".equals(k) || ("speaker".equals(k) && url.isEmpty())) people++;
         }
         if (content == 0) return Shape.ROWS;
         if (2 * people > content) return Shape.TEXT;
         if (2 * video >= content || 2 * tall > content) return Shape.POSTERS;
         boolean shared = content >= SHARED_ART_MIN_ROWS && pictures.size() <= 1;
         return 2 * art > content && !shared ? Shape.COVERS : Shape.TEXT;
+    }
+
+    /**
+     * The picture a level of playable rows all share ({@code p:} ids, at least two, one picture between them), or
+     * null: such a level is an album (a conference's talks, a program's tracks, a book of poems), drawn as one,
+     * its cover once over its list, never a grid of the same picture or two columns of names.
+     */
+    static String albumArt(List<JSONObject> rows) {
+        int content = 0;
+        String picture = null;
+        for (JSONObject r : rows) {
+            String id = r.optString("id");
+            if (id.startsWith("m:") || "section".equals(r.optString("kind"))) continue;
+            if (!id.startsWith("p:")) return null;
+            String url = r.optString("artUrl", "");
+            if (url.isEmpty()) return null;
+            if (picture == null) picture = url;
+            else if (!picture.equals(url)) return null;
+            content++;
+        }
+        return content >= 2 ? picture : null;
     }
 
     /** The least cell width of a shape, dp (0 for the plain rows, which BrowseActivity sizes itself). */

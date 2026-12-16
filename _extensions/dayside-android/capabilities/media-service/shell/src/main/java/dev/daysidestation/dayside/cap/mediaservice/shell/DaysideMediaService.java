@@ -858,6 +858,20 @@ public class DaysideMediaService extends MediaLibraryService {
                     if (settled != null && current == DaysideMediaService.this)
                         Preloader.report(DaysideMediaService.this, Preloader.kindOf(player.getCurrentMediaItem()), settled);
                 }, PreloadMeter.AUTO_WATCH_MS);
+                // Not sounding five seconds after a change: what the player is waiting on goes to the log (phone,
+                // 2026-12-15: a Next after Shuffle sat 16 s with no stream asked for, and the phone's log was gone).
+                widgetUpdates.postDelayed(() -> {
+                    if (current != DaysideMediaService.this || player.getCurrentMediaItem() != item || player.isPlaying()) return;
+                    androidx.media3.common.PlaybackException err = player.getPlayerError();
+                    try {
+                        dev.daysidestation.dayside.shellkit.UiTelemetry.event(DaysideMediaService.this, "Media", "media.not-sounding",
+                                new org.json.JSONObject().put("item", arrived).put("reason", reason)
+                                        .put("playWhenReady", player.getPlayWhenReady()).put("state", player.getPlaybackState())
+                                        .put("suppression", player.getPlaybackSuppressionReason())
+                                        .put("ready", String.valueOf(preloader.readiness(item)))
+                                        .put("error", err == null ? "" : err.getErrorCodeName()));
+                    } catch (org.json.JSONException ignored) { }
+                }, 5000);
                 preloader.itemChanged();
                 prefetchNext();
                 warmPlaylistItem(item);

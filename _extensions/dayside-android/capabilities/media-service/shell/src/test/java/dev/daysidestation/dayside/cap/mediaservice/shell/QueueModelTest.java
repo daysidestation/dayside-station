@@ -284,6 +284,17 @@ public class QueueModelTest {
         assertNull(q.remove(q.nowIndex()));      // never the playing row
     }
 
+    @Test public void shuffleOnPutsTheSongsAlreadyOnThePhoneFirst() {
+        playAlbum("a", 12);
+        java.util.Set<String> ready = new java.util.HashSet<>(Arrays.asList("a2", "a3", "a4", "a5", "a6"));
+        assertTrue(q.setShuffle(true, ready::contains));
+        same();
+        List<String> source = region(Region.SOURCE);
+        assertEquals(11, source.size());
+        assertEquals(ready, new java.util.HashSet<>(source.subList(0, 5)));
+        for (String rest : source.subList(5, 11)) assertFalse(ready.contains(rest));
+    }
+
     @Test public void editsAreSmallCallsNeverANewList() {
         playAlbum("a", 6);
         int replaced = player.replaces;

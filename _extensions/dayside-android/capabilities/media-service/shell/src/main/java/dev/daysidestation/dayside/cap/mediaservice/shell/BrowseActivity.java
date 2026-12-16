@@ -1774,8 +1774,12 @@ public final class BrowseActivity extends Activity {
         io.execute(() -> {
             JSONObject answer;
             String reason = "";
+            // A shelf's first page the Library warmed a moment ago draws at once (ShelfWarm).
+            String warm = page == 0 && !MODE_LIBRARY.equals(mode)
+                    ? ShelfWarm.fresh(ShelfWarm.key(browseId(kind, asked), videoLevelKind()), SystemClock.elapsedRealtime()) : null;
             try {
-                answer = new JSONObject(MODE_LIBRARY.equals(mode) ? media.library(WAIT_MS) : media.browse(browseId(kind, asked), page, 50, videoLevelKind() == null ? WAIT_MS : VideoPage.waitMs(online(), WAIT_MS), videoLevelKind()));
+                answer = warm != null ? new JSONObject(warm)
+                        : new JSONObject(MODE_LIBRARY.equals(mode) ? media.library(WAIT_MS) : media.browse(browseId(kind, asked), page, 50, videoLevelKind() == null ? WAIT_MS : VideoPage.waitMs(online(), WAIT_MS), videoLevelKind()));
             } catch (Exception failed) {
                 answer = null;
                 reason = reasonOf(failed);
@@ -1784,6 +1788,50 @@ public final class BrowseActivity extends Activity {
             JSONObject a = answer;
             String why = reason;
             main.post(() -> { if (mine == generation && !isFinishing() && same(asked, parent)) answered(a, why); });
+        });
+    }
+
+    /** One background thread warms the Library's shelves, so a tap's own load never queues behind them. */
+    private static final java.util.concurrent.ExecutorService WARMER = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "shelf-warm");
+        t.setPriority(Thread.MIN_PRIORITY);
+        t.setDaemon(true);
+        return t;
+    });
+
+    /** Each shelf's first page, asked for now and held (ShelfWarm), so opening a shelf draws its rows at once. */
+    private void warmShelves(JSONObject library) {
+        JSONArray groups = library.optJSONArray("groups");
+        if (groups == null || !online()) return;
+        List<String[]> asks = new ArrayList<>();
+        for (int g = 0; g < groups.length(); g++) {
+            JSONObject group = groups.optJSONObject(g);
+            JSONArray tiles = group == null ? null : group.optJSONArray("shelves");
+            for (int i = 0; tiles != null && i < tiles.length(); i++) {
+                JSONObject tile = tiles.optJSONObject(i);
+                if (tile == null || tile.optString("id").isEmpty()) continue;
+                String pageKind = tile.optString("pageKind", "library");
+                asks.add(new String[] { browseId(pageKind, tile.optString("id")), ShelfWarm.videoKind(pageKind) });
+            }
+        }
+        WARMER.execute(() -> {
+            int warmed = 0;
+            long started = SystemClock.elapsedRealtime();
+            for (String[] ask : asks) {
+                String key = ShelfWarm.key(ask[0], ask[1]);
+                if (ShelfWarm.warm(key, SystemClock.elapsedRealtime())) continue;
+                try {
+                    String answer = media.browse(ask[0], 0, 50, WAIT_MS, ask[1]);
+                    JSONObject a = new JSONObject(answer);
+                    if (a.optBoolean("offline")) continue;
+                    ShelfWarm.put(key, answer, SystemClock.elapsedRealtime());
+                    warmed++;
+                } catch (Exception skipped) { /* that shelf loads when it is opened, as before */ }
+            }
+            try {
+                UiTelemetry.event("Browse", "browse.shelves_warmed", new JSONObject().put("shelves", asks.size())
+                        .put("warmed", warmed).put("ms", SystemClock.elapsedRealtime() - started));
+            } catch (org.json.JSONException ignored) { }
         });
     }
 
@@ -1812,6 +1860,7 @@ public final class BrowseActivity extends Activity {
             if (answer.has("groups")) {
                 prefs().edit().putString(SHELVES_KEY, answer.toString()).apply();
                 drawShelves(answer, true);
+                warmShelves(answer);
                 return;
             }
             // Home without shelves (an older home, 404) or away: the old rows, unchanged. A home that stopped
@@ -1905,6 +1954,22 @@ public final class BrowseActivity extends Activity {
      */
     private void applyShape() {
         if (!browseLevel() || textBook()) return;
+        String albumArt = LevelShape.albumArt(rows);
+        if (albumArt != null && !video()) {
+            // Playable rows that all share one picture are an album: its cover once in the header, its list under it.
+            kind = "album";
+            if (art.isEmpty()) art = albumArt;
+            shape = LevelShape.Shape.ROWS;
+            results.itemWidth(ROW_MIN_DP, ROW_MAX_COLUMNS).gutter(WindowClass.of(this).gutterDp()).rowGap(0);
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) results.getLayoutParams();
+            lp.setMarginStart(-dp(ListItem.FLAT_INSET_DP));
+            lp.setMarginEnd(-dp(ListItem.FLAT_INSET_DP));
+            results.setLayoutParams(lp);
+            clearResults();
+            fillHeader();
+            UiTelemetry.event("Browse", "browse.level_shape", new JSONObject(java.util.Map.of("shape", "album", "kind", kind, "rows", rows.size(), "page", nz(parent))));
+            return;
+        }
         List<String> kinds = new ArrayList<>(rows.size());
         for (JSONObject r : rows) kinds.add(rowKindOf(r));
         LevelShape.Shape next = LevelShape.of(rows, kinds);
@@ -1925,7 +1990,7 @@ public final class BrowseActivity extends Activity {
         clearResults();
         try {
             UiTelemetry.event("Browse", "browse.level_shape", new JSONObject().put("shape", shape.name().toLowerCase(java.util.Locale.ROOT))
-                    .put("kind", kind).put("rows", rows.size()));
+                    .put("kind", kind).put("rows", rows.size()).put("page", nz(parent)));
         } catch (org.json.JSONException ignored) { }
     }
 

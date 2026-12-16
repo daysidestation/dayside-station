@@ -311,7 +311,7 @@ final class QueueController implements QueueModel.Sink<MediaItem> {
     }
 
     void setShuffle(boolean on) {
-        if (model.setShuffle(on)) { event("queue.shuffle", "on", on); modes.run(); changed(); }
+        if (model.setShuffle(on, this::playsOffline)) { event("queue.shuffle", "on", on); modes.run(); changed(); }
     }
 
     void setRepeat(QueueModel.Repeat mode) {

@@ -93,4 +93,27 @@ public class LevelShapeTest {
         for (org.json.JSONObject g : genres) g.put("artUrl", "/art/" + g.optString("title") + ".jpg");
         org.junit.Assert.assertEquals("with their pictures they are posters", LevelShape.Shape.POSTERS, LevelShape.of(genres, kinds));
     }
+
+    @Test public void aTalksShelfOfConferencesWithCoversIsCoversAndSpeakersWithoutPicturesAreText() throws Exception {
+        List<JSONObject> series = new ArrayList<>();
+        for (int i = 0; i < 6; i++) series.add(row("c:plex:" + i, "https://h/" + i));
+        assertEquals(LevelShape.Shape.COVERS, LevelShape.of(series, kinds(6, "speaker")));
+        List<JSONObject> speakers = new ArrayList<>();
+        for (int i = 0; i < 6; i++) speakers.add(row("c:plex:" + i, null));
+        assertEquals(LevelShape.Shape.TEXT, LevelShape.of(speakers, kinds(6, "speaker")));
+    }
+
+    @Test public void playableRowsSharingOnePictureAreAnAlbum() throws Exception {
+        List<JSONObject> talks = new ArrayList<>();
+        for (int i = 0; i < 5; i++) talks.add(row("p:plex:" + i, "https://h/conference"));
+        talks.add(row("m:50|plex:1", null));
+        assertEquals("https://h/conference", LevelShape.albumArt(talks));
+        List<JSONObject> mixed = new ArrayList<>(talks);
+        mixed.add(row("p:plex:9", "https://h/other"));
+        assertEquals(null, LevelShape.albumArt(mixed));
+        List<JSONObject> folders = new ArrayList<>();
+        for (int i = 0; i < 5; i++) folders.add(row("c:plex:" + i, "https://h/same"));
+        assertEquals(null, LevelShape.albumArt(folders));
+        assertEquals(null, LevelShape.albumArt(List.of(row("p:plex:1", "https://h/one"))));
+    }
 }

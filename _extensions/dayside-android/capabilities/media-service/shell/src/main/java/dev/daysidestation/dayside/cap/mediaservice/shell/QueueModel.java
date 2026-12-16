@@ -567,7 +567,15 @@ final class QueueModel<T> {
     }
 
     /** Shuffle only Next from &lt;source&gt; (§5). Off restores the source's order from the item now playing. */
-    boolean setShuffle(boolean on) {
+    boolean setShuffle(boolean on) { return setShuffle(on, null); }
+
+    /**
+     * Shuffle on or off. Turned on, the songs {@code ready} says are already on the phone (kept, or prepared whole
+     * ahead) are shuffled among themselves and come first, the rest shuffled after them: Next right after Shuffle
+     * plays at once instead of waiting on a song the preloader had no reason to fetch (phone, 2026-12-15: a 520-song
+     * queue shuffled, then Next, waited 17 s).
+     */
+    boolean setShuffle(boolean on, Predicate<T> ready) {
         if (ordered() || on == shuffled) return false;
         shuffled = on;
         int s = start(Region.SOURCE), e = end(Region.SOURCE);
@@ -575,6 +583,12 @@ final class QueueModel<T> {
         List<Entry<T>> order = new ArrayList<>(src);
         if (on) {
             Collections.shuffle(order, random);
+            if (ready != null) {
+                List<Entry<T>> first = new ArrayList<>(), rest = new ArrayList<>();
+                for (Entry<T> x : order) (ready.test(x.item) ? first : rest).add(x);
+                order = first;
+                order.addAll(rest);
+            }
         } else {
             order.sort((a, b) -> Integer.compare(a.order, b.order));
             int anchor = anchorOrder();
