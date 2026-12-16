@@ -20,7 +20,7 @@ Under the household's `agendas/`:
 | `<series>/journal/<yyyy-mm>.ndjson` | One line per command of an applied op, with its inverse (see "Commands and undo"). |
 | `config.yml` | The household's agenda settings: `enabled`, `program_jobs`, `launch_runtime_dir`, `launch_retention_min_hours`. |
 | `_housekeeping.yml` | The housekeeping steps recorded completed (see "Background job"). |
-| `_archive/<step id>/` | What a housekeeping step replaced or deleted, kept 30 days. |
+| `_archive/<step id>/` | What a housekeeping step replaced or deleted, kept 30 days (a step that says `retain: 'forever'` keeps it indefinitely). |
 | `_purged/<series>-<stamp>/` | Purged series (see "Purging"). |
 
 A series id is never `series`, `runtime`, `migrations` or `config`.
@@ -470,11 +470,14 @@ content adapter is `server/adapters/AgendaContentAdapter.mjs`; the lists come fr
   `status` (`open`, or `held` for a closed held date, read from what it froze), `participants` (the people present,
   with names and avatars from the people directory), `list` (the series' sections with one item per item present
   on the date; an unchecked one with `active: false`; the series' `options` carried list-wide) and
-  `activity_settings`. While an "In order from…" source cannot be read, its row plays nothing rather than a guess.
+  `activity_settings`. While an "In order from…" source cannot be read, its row keeps playing what the source last
+  gave this process; with nothing to go on (the source failed since the server started) it plays nothing rather than
+  a guess and is marked `playable: false`, so the menu shows it, disabled.
   An on row with an action and nothing to play is listed without the action
   (`agenda.occurrence.action_without_value`).
 - **Current list.** The current meeting's list. The read writes nothing and takes no lock. Rows with nothing to play
-  (a choice never made, a row whose source failed) are left out of the menu (`agenda.occurrence.rows_left_out`). A
+  (a choice never made) are left out of the menu (`agenda.occurrence.rows_left_out`); a row whose source failed is
+  shown, disabled. A
   meeting standing in for a skipped one carries the skip notice.
 - **Fallback.** If the current meeting cannot be worked out, its list cannot be read, or its menu would be empty,
   `agenda.occurrence.fallback` is logged with the reason (warn once per meeting, then debug) and the screen gets the
@@ -515,15 +518,16 @@ nothing until it is sent a command.
 
 **Housekeeping** (`server/adapters/housekeeping/`) runs one-time data steps in order
 (`steps/index.mjs`, append only). A completed step is recorded in `agendas/_housekeeping.yml` and never runs again.
-A step archives what it replaces or deletes under `agendas/_archive/<step id>/` first (kept 30 days, then expired)
-and a second run writes nothing. A step that waits answers `pending` and runs again next pass; one still pending an
+A step archives what it replaces or deletes under `agendas/_archive/<step id>/` first (kept 30 days, then expired;
+a step that declares `retain: 'forever'` has it kept indefinitely, recorded in its ledger entry so it holds after
+the step's code is gone) and a second run writes nothing. A step that waits answers `pending` and runs again next pass; one still pending an
 hour after it first was is warned of once (`agenda.housekeeping.still_pending`), unless the wait is expected.
 
 The last steps retire the files earlier versions wrote under `agendas/series/`:
 
 | Step | Does |
 |---|---|
-| `2026-12-31-series-options` | Copies each old program's list-wide play options (`resume`, `seconds`, `fixed_order`, ...) into its series file's `options`; an option the series already has is kept. |
+| `2026-12-31-series-options` | Copies each old program's list-wide play options (`resume`, `seconds`, `fixed_order`, ...) into its series file's `options`; an option the series already has is kept. Saved through the series repository under the series lock, at the next version, as a planner save is. |
 | `2026-12-31-series-only-since` | A marker: records when this build first ran. |
 | `2026-12-31-remove-written-lists` | Deletes `series/<series>/plans/`. |
 | `2026-12-31-remove-program-files` | Deletes `program.yml`, `history.yml` and `program.digest` (after the options were copied). |
@@ -532,8 +536,16 @@ The last steps retire the files earlier versions wrote under `agendas/series/`:
 | `2026-12-31-remove-legacy-series-files` | Deletes `series/<series>/series.yml`. |
 | `2026-12-31-remove-legacy-series-folder` | Deletes the rest of `series/` (the old program journal), after the others. |
 
-Each delete waits, quietly (an expected `pending`), until a meeting of any series has closed after the marker step
-ran, so the build can be reverted without putting a file back during that week.
+Each delete waits, quietly (an expected `pending`), until a meeting of any series dated after the marker step's
+day has closed after the marker ran, so the build can be reverted without putting a file back during that week (a
+close in the marker's own pass never counts). A household with no series file has no meeting to wait for, so its
+leftovers go at once. A date file that cannot be read is passed over, warned of once a pass
+(`agenda.housekeeping.skip`, `unreadable_date_file`); it fails no step. A legacy series with no series file of its
+own is left as it is (its legacy files may be its only copy) and logged (`agenda.housekeeping.skip`,
+`no_series_file`); `series/` then stays with it.
+
+All of these steps keep their archives indefinitely (`retain: 'forever'`): the archive is the only copy of the
+legacy files. To restore one by hand, copy it back from `_archive/2026-12-31-*/` to the same path under `agendas/`.
 
 ### Housekeeping outside `agendas/`
 

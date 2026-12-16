@@ -1,4 +1,4 @@
-import { itemAction } from '../../portable/planEdits.mjs';
+import { itemAction, itemActions } from '../../portable/planEdits.mjs';
 import { AgendaContentId, OccurrenceId } from '../domain/ids.mjs';
 
 const WRITTEN_LIST = 'agenda-plan/v2';
@@ -14,6 +14,21 @@ function listIds(plan) {
     return {sourceId: AgendaContentId.forOccurrence(occurrence).toString(), occurrence};
   }
   return {sourceId: AgendaContentId.forPlan(plan.series_id, plan.plan_id).toString(), occurrence: null};
+}
+
+/**
+ * The list the menu projector is given: a row marked not playable (its
+ * content source failed, so it has nothing to name) is named by a stand-in
+ * that only gives it a menu row; the row is shown disabled. The list is not changed.
+ */
+function withUnplayable(list) {
+  const unplayable = new Set();
+  const sections = list.sections.map((section) => ({...section, items: section.items.map((item) => {
+    if (item.playable !== false || itemActions(item).length || item.list || item.android || item.input) return item;
+    unplayable.add(item.uid);
+    return {...item, input: `agenda-unplayable:${item.uid}`};
+  })}));
+  return {list: unplayable.size ? {...list, sections} : list, unplayable};
 }
 
 function disable(row) {
@@ -52,12 +67,13 @@ export class AgendaMenuProjector {
    */
   async project({plan, viewer, preview = false, label = null, launchable = true}) {
     const {sourceId, occurrence} = listIds(plan);
-    const menu = await this.listProjector.project({list:plan.list, sourceId, order:'authored'});
+    const {list: projected, unplayable} = withUnplayable(plan.list);
+    const menu = await this.listProjector.project({list:projected, sourceId, order:'authored'});
     const byUid = new Map(plan.list.sections.flatMap(section => section.items).map(item => [item.uid,item]));
     for (const row of menu.items) {
       const item = byUid.get(row.metadata?.uid);
       const action = itemAction(item);
-      if (preview) { disable(row); continue; }
+      if (preview || unplayable.has(item?.uid)) { disable(row); continue; }
       if (!action) {
         if ((item.list || item.android) && !plan.activity_settings?.[item.uid]) continue;
         disable(row); continue;

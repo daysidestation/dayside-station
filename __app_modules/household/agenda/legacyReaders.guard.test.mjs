@@ -21,6 +21,10 @@ const LEGACY_WORDS = Object.freeze({
   'history.yml': /history\.yml/,
   'program.yml': /program\.yml/,
   'roster-': /roster-/,
+  // The written lists' folder named as a path segment on its own (`path.join(dir, 'plans')`).
+  "'plans'": /(['"`])plans\1/,
+  'series.yml': /series\.yml/,
+  'program.digest': /program\.digest/,
 });
 
 const STEPS = 'server/adapters/housekeeping/steps';
@@ -28,20 +32,24 @@ const PR3 = 'PR 3 deletes the one-way steps and the program store';
 const RETIRE = 'archives and deletes the legacy tree';
 const ALLOWED = Object.freeze([
   { file: `${STEPS}/2026-12-14-remove-orphan-launch-ledgers.mjs`, words: ['plans/'], reason: PR3 },
-  { file: `${STEPS}/2026-12-15-backfill-closed-occurrences.mjs`, words: ['history.yml', 'program.yml'], reason: PR3 },
+  { file: `${STEPS}/2026-12-15-backfill-closed-occurrences.mjs`, words: ['history.yml', 'program.yml', "'plans'", 'series.yml'], reason: PR3 },
   { file: `${STEPS}/2026-12-15-roster-refs-to-participant-refs.mjs`, words: ['roster-'], reason: PR3 },
-  { file: `${STEPS}/2026-12-16-write-series-from-program.mjs`, words: ['history.yml', 'program.yml'], reason: PR3 },
-  { file: `${STEPS}/2026-12-30-planner-series.mjs`, words: ['history.yml', 'program.yml'], reason: PR3 },
-  { file: 'server/adapters/YamlProgramStore.mjs', words: ['program.yml'], reason: PR3 },
+  { file: `${STEPS}/2026-12-16-write-series-from-program.mjs`, words: ['history.yml', 'program.yml', 'series.yml'], reason: PR3 },
+  { file: `${STEPS}/2026-12-30-planner-series.mjs`, words: ['history.yml', 'program.yml', 'series.yml'], reason: PR3 },
+  { file: 'server/adapters/YamlProgramStore.mjs', words: ['program.yml', "'plans'", 'series.yml', 'program.digest'], reason: PR3 },
+  { file: 'server/adapters/housekeeping/programStepRig.mjs', words: ['program.digest'], reason: `the archived steps' test rig; ${PR3}` },
   { file: `${STEPS}/index.mjs`, words: ['roster-'], reason: `registers the archived step 2026-12-15-roster-refs-to-participant-refs by its file name; ${PR3}` },
-  { file: 'server/adapters/housekeeping/YamlAgendaHousekeeping.mjs', words: ['program.yml'], reason: `${PR3} (programContext)` },
-  { file: `${STEPS}/legacyRetirement.mjs`, words: ['plans/', 'history.yml', 'program.yml'], reason: RETIRE },
+  { file: 'server/adapters/housekeeping/YamlAgendaHousekeeping.mjs', words: ['program.yml', "'plans'", 'program.digest'], reason: `${PR3} (programContext)` },
+  { file: `${STEPS}/legacyRetirement.mjs`, words: ['plans/', 'history.yml', 'program.yml', 'series.yml', 'program.digest'], reason: RETIRE },
   { file: `${STEPS}/2026-12-31-series-options.mjs`, words: ['program.yml'], reason: RETIRE },
   { file: `${STEPS}/2026-12-31-remove-written-lists.mjs`, words: ['plans/'], reason: RETIRE },
-  { file: `${STEPS}/2026-12-31-remove-program-files.mjs`, words: ['history.yml', 'program.yml'], reason: RETIRE },
-  { file: `${STEPS}/2026-12-31-remove-legacy-purged.mjs`, words: ['program.yml'], reason: RETIRE },
+  { file: `${STEPS}/2026-12-31-remove-program-files.mjs`, words: ['history.yml', 'program.yml', 'program.digest'], reason: RETIRE },
+  { file: `${STEPS}/2026-12-31-remove-legacy-purged.mjs`, words: ['program.yml', 'series.yml'], reason: RETIRE },
+  { file: `${STEPS}/2026-12-31-remove-legacy-series-files.mjs`, words: ['series.yml'], reason: RETIRE },
   // A list's content id may still be spelled `<series>/plans/<planId>` (an address, not a file).
-  { file: 'portable/AgendaContentId.mjs', words: ['plans/'], reason: 'the `<series>/plans/<planId>` content id spelling' },
+  { file: 'portable/AgendaContentId.mjs', words: ['plans/', "'plans'"], reason: 'the `<series>/plans/<planId>` content id spelling' },
+  { file: 'server/adapters/AgendaContentAdapter.mjs', words: ["'plans'"], reason: 'the `plans` route of a list content id' },
+  { file: 'browser/admin/agendaBreadcrumbs.js', words: ["'plans'"], reason: 'the `plans` segment of the admin address' },
   { file: 'browser/admin/agendaClient.js', words: ['plans/'], reason: 'the `<series>/plans/<planId>` content id spelling' },
   { file: 'browser/admin/AgendaRoutes.jsx', words: ['plans/'], reason: 'the `content/agendas/:seriesId/plans/:planId` admin address' },
   { file: 'server/testing/meetingNightRig.mjs', words: ['plans/'], reason: 'the `<series>/plans/<planId>` content id spelling' },

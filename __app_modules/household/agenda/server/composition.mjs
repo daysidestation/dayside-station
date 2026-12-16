@@ -81,7 +81,7 @@ function createProgramRuntime({
  * so a dev backend on a shared data tree writes nothing in the background.
  * Returns { booted, stop } or null.
  */
-function startProgramJobs({enabled, scheduler, householdId, programRuntime, playability, clock, logger, pathForHousehold, itemTypes, people, occurrences, closing, resumeCommands, seriesModel}) {
+function startProgramJobs({enabled, scheduler, householdId, programRuntime, playability, clock, logger, pathForHousehold, itemTypes, people, occurrences, closing, resumeCommands, seriesModel, serialization}) {
   if (enabled !== true || !scheduler) {
     logger.info?.('agenda.program.jobs_off', {reason: enabled === true ? 'no scheduler' : 'program_jobs is not on'});
     return null;
@@ -95,7 +95,8 @@ function startProgramJobs({enabled, scheduler, householdId, programRuntime, play
       // The one-way steps already in the ledger change the legacy program files through their own store (PR 3 deletes both).
       programStore: new YamlProgramStore({pathForHousehold}), itemTypes, people, listDigest: contentDigest,
       // The backfill writes closed occurrences through their repository; the Phase 8 step writes series files.
-      occurrences, seriesModel,
+      // The options step saves a series file under the lock the planner's saves take.
+      occurrences, seriesModel, serialization,
     }),
     logger,
   });
@@ -226,6 +227,7 @@ export function createAgendaRuntime({
     pathForHousehold,
     itemTypes: {...housekeepingItemTypes, rekeyLegacyParameters: (input) => catalog.rekeyLegacyParameters(input), legacyParameters: (input) => catalog.legacyParameters(input)},
     seriesModel,
+    serialization,
     people: typeof peopleDirectory.createGuest === 'function' && typeof peopleDirectory.revision === 'function' ? new DirectoryGuests({directory: peopleDirectory}) : null,
     resumeCommands: (ids) => applyCommands.resume(ids),
   });

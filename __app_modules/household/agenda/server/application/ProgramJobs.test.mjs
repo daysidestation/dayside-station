@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { ProgramJobs } from './ProgramJobs.mjs';
 import { RunHousekeeping } from './usecases/RunHousekeeping.mjs';
+import { OccurrenceLists } from './OccurrenceLists.mjs';
 
 const calendar = { frequency: 'weekly', timezone: 'UTC', meeting_day: 'wednesday', rollover: '03:00' };
 // The program shape SeriesProgramView computes from the series file.
@@ -8,11 +9,16 @@ const series = { schema: 'agenda-series/v2', status: 'active', calendar };
 
 const list = (items) => ({ list: { sections: [{ id: 'main', items }] } });
 
-/** OccurrenceLists' openLists, counting each check; `fails` makes the read throw. */
+/**
+ * OccurrenceLists' openLists, counting each check; `fails` makes the read throw.
+ * Its rows are read the real way (`contentIdOf`): a list comes out of the codec
+ * normalized, with no `input`.
+ */
 function openListsFake({ order = null, lists = [], fails = false } = {}) {
   const checked = [];
   return {
     checked,
+    contentIdOf: (item) => OccurrenceLists.prototype.contentIdOf.call(null, item),
     openLists: async (ids) => {
       checked.push(ids.seriesId);
       order?.push('check');
@@ -54,17 +60,21 @@ describe('ProgramJobs', () => {
     const logger = { info() {}, warn: (event, data) => logs.push({ event, data }), debug: (event, data) => logs.push({ event, data }), error() {} };
     const states = { 'plex:1': 'missing', 'plex:2': 'unknown', 'plex:3': 'ok', 'plex:4': 'missing' };
     const playability = { canPlay: async (input) => ({ state: states[input], sourceId: 'plex' }) };
+    // Normalized rows, as the codec gives them: what a row plays is its action's content id, never an `input`.
     const lists = [{ date: '2026-01-07', document: list([
-      { uid: 'r1', input: 'plex:1' },
-      { uid: 'r2', input: 'plex:2' },
-      { uid: 'r3', input: 'plex:3' },
-      { uid: 'r4', input: 'plex:4', active: false },
+      { uid: 'r1', play: { contentId: 'plex:1' } },
+      { uid: 'r2', queue: { contentId: 'plex:2' } },
+      { uid: 'r3', play: { contentId: 'plex:3' } },
+      { uid: 'r4', play: { contentId: 'plex:4' }, active: false },
+      { uid: 'r5', android: { package: 'com.example.gone', activity: '' } },
     ]) }];
+    states['android:com.example.gone'] = 'missing';
     const { jobs } = jobsAt(() => new Date('2026-01-07T12:00:00Z'), { lists, playability, logger });
     await jobs.run('boot');
     expect(logs).toEqual([
       { event: 'agenda.occurrence.cannot_play', data: { seriesId: 'one', date: '2026-01-07', rowId: 'r1', input: 'plex:1', sourceId: 'plex' } },
       { event: 'agenda.occurrence.playability_unknown', data: { seriesId: 'one', date: '2026-01-07', rowId: 'r2', input: 'plex:2', sourceId: 'plex' } },
+      { event: 'agenda.occurrence.cannot_play', data: { seriesId: 'one', date: '2026-01-07', rowId: 'r5', input: 'android:com.example.gone', sourceId: 'plex' } },
     ]);
   });
 

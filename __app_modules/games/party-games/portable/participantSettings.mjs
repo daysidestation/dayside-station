@@ -1,4 +1,6 @@
-export const defaultParticipantSettings = () => ({schema:'party-games-participant-setup/v1',autostart:true,charades:{default_clue_mode:'text',clue_modes:{}}});
+/** The settings document's schema: every document Party Games writes says it. */
+export const PARTICIPANT_SETTINGS_SCHEMA = 'party-games-participant-setup/v1';
+export const defaultParticipantSettings = () => ({schema:PARTICIPANT_SETTINGS_SCHEMA,autostart:true,charades:{default_clue_mode:'text',clue_modes:{}}});
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 function invalid(field) {
   throw Object.assign(new Error('Invalid participant settings'), {code:'invalid_session_setup',field});

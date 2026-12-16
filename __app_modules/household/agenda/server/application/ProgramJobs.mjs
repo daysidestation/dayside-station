@@ -237,7 +237,7 @@ export class ProgramJobs {
     for (const { date, document } of open?.lists ?? []) {
       for (const item of itemsOf(document)) {
         // A list is read through the list codec, so a row says what it plays as its action's content id.
-        const input = typeof this.lists.contentIdOf === 'function' ? this.lists.contentIdOf(item) : item.input;
+        const input = this.lists.contentIdOf(item);
         if (item.active === false || typeof input !== 'string' || !input) {
           continue;
         }

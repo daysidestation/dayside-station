@@ -12,7 +12,7 @@
  *
  * The program records the day it was moved to (`program.meeting_day`:
  * { day, since }) in the same write as its moved dates, so a change
- * interrupted before `series.yml` was written is finished, never repeated.
+ * interrupted before the series calendar was written is finished, never repeated.
  */
 import { WEEKDAYS, addDays, currentOccurrence, rolloverDate } from './occurrences.mjs';
 
@@ -53,7 +53,7 @@ export function openFromDate({ now, calendar, occurrences = {} }) {
 
 /**
  * The series calendar as the program records it: a program moved to another
- * day whose `series.yml` was not written yet meets on the program's day.
+ * day whose series calendar was not written yet meets on the program's day.
  */
 export function programCalendar(calendar, program) {
   const recorded = program?.meeting_day;

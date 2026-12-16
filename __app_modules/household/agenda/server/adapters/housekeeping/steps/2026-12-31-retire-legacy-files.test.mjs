@@ -5,6 +5,9 @@ import path from 'node:path';
 import yaml from 'js-yaml';
 import { YamlAgendaHousekeeping } from '../YamlAgendaHousekeeping.mjs';
 import { housekeepingSteps } from './index.mjs';
+import { YamlSeriesRepository } from '../../yaml/YamlSeriesRepository.mjs';
+import { SeriesSerialization } from '../../../application/SeriesSerialization.mjs';
+import { ARCHIVE_RETENTION_DAYS } from '../../../domain/agendaPolicy.mjs';
 import seriesOptions from './2026-12-31-series-options.mjs';
 import seriesOnlySince from './2026-12-31-series-only-since.mjs';
 import removeWrittenLists from './2026-12-31-remove-written-lists.mjs';
@@ -41,13 +44,16 @@ let home;
 let root;
 let at;
 let logs;
+let serialization;
 const write = (rel, text) => { mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); writeFileSync(path.join(root, rel), text); };
 const read = (rel) => readFileSync(path.join(root, rel), 'utf8');
 const exists = (rel) => existsSync(path.join(root, rel));
 const runner = (steps = STEPS) => new YamlAgendaHousekeeping({
   pathForHousehold: () => home, steps, clock: () => at,
   logger: { info() {}, warn: (event, data) => logs.push({ event, data }), error: (event, data) => logs.push({ event, data }) },
+  seriesModel: new YamlSeriesRepository({ pathForHousehold: () => home }), serialization,
 });
+const DAY_MS = 24 * 60 * 60 * 1000;
 const pass = async (steps) => Object.fromEntries((await runner(steps).pass({ householdId: 'h' })).ran.map((result) => [result.stepId, result]));
 /** The meeting of `date` closes at `closedAt`, as the job closes it. */
 const closeMeeting = (date, closedAt) => write(`series-a/${date.replaceAll('-', '')}.yml`, yaml.dump({
@@ -60,6 +66,7 @@ beforeEach(() => {
   mkdirSync(root);
   at = new Date('2030-01-08T10:00:00Z');
   logs = [];
+  serialization = new SeriesSerialization();
   write('series-a.yml', yaml.dump(SERIES));
   for (const [rel, text] of Object.entries(LEGACY)) write(rel, text);
   // A meeting closed before this build ran does not start the deletes.
@@ -72,8 +79,42 @@ describe('Phase 10 legacy-file retirement', () => {
     write('series-a.yml', yaml.dump({ ...SERIES, options: { seconds: 30 } }));
     const ran = await pass();
     expect(ran['2026-12-31-series-options'].outcome).toBe('done');
-    expect(yaml.load(read('series-a.yml'))).toEqual({ ...SERIES, options: { resume: false, seconds: 30, fixed_order: true } });
+    // Saved as a planner save is: through the repository, at the next version.
+    expect(yaml.load(read('series-a.yml'))).toMatchObject({ version: SERIES.version + 1, options: { resume: false, seconds: 30, fixed_order: true } });
     expect(read('_archive/2026-12-31-series-options/series-a.yml')).toBe(yaml.dump({ ...SERIES, options: { seconds: 30 } }));
+  });
+
+  it('saves the options under the series lock: it waits for a planner save in progress, and saves after it', async () => {
+    const order = [];
+    let release;
+    const held = serialization.run({ householdId: 'h', seriesId: 'series-a' }, () => new Promise((resolve) => { release = () => { order.push('planner'); resolve(); }; }));
+    const running = pass([seriesOptions]).then((ran) => { order.push('options'); return ran; });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(yaml.load(read('series-a.yml')).version).toBe(SERIES.version);
+    release();
+    await held;
+    expect((await running)['2026-12-31-series-options'].outcome).toBe('done');
+    expect(order).toEqual(['planner', 'options']);
+    expect(yaml.load(read('series-a.yml')).version).toBe(SERIES.version + 1);
+  });
+
+  it('refuses to save over a series that changed since it was read (stale version), and writes nothing', async () => {
+    const repository = new YamlSeriesRepository({ pathForHousehold: () => home });
+    const racing = {
+      get: (input) => repository.get(input),
+      exists: (input) => repository.exists(input),
+      save: async (input) => {
+        write('series-a.yml', yaml.dump({ ...SERIES, version: SERIES.version + 1, title: 'Renamed' }));
+        return repository.save(input);
+      },
+    };
+    const housekeeping = new YamlAgendaHousekeeping({
+      pathForHousehold: () => home, steps: [seriesOptions], clock: () => at, seriesModel: racing, serialization,
+      logger: { info() {}, warn() {}, error: (event, data) => logs.push({ event, data }) },
+    });
+    const { ran } = await housekeeping.pass({ householdId: 'h' });
+    expect(ran[0]).toMatchObject({ outcome: 'failed', code: 'stale_version' });
+    expect(yaml.load(read('series-a.yml'))).toMatchObject({ title: 'Renamed', version: SERIES.version + 1 });
   });
 
   it('deletes nothing until a meeting closes after the marker, and never warns of the wait', async () => {
@@ -129,6 +170,88 @@ describe('Phase 10 legacy-file retirement', () => {
     rmSync(path.join(root, '_purged'), { recursive: true });
     const ran = await pass();
     for (const id of DELETES) expect(ran[id].outcome, id).toBe('noop');
+  });
+
+  it('a close in the marker\'s own pass does not start the deletes; a meeting dated after the marker\'s day does', async () => {
+    const first = await pass();
+    expect(first[seriesOnlySince.id].outcome).toBe('done');
+    // The job closes the day's meeting right after the housekeeping of the same pass.
+    closeMeeting('2030-01-08', '2030-01-08T10:00:05.000Z');
+    at = new Date('2030-01-08T10:15:00Z');
+    for (const id of DELETES) expect((await pass())[id].outcome, id).toBe('pending');
+    for (const rel of Object.keys(LEGACY)) expect(exists(rel)).toBe(true);
+    at = new Date('2030-01-14T03:05:00Z');
+    closeMeeting('2030-01-13', '2030-01-14T03:00:00.000Z');
+    expect((await pass())[removeWrittenLists.id].outcome).toBe('done');
+  });
+
+  it('leaves a legacy series with no series file of its own as it is, logs it, and still retires the others', async () => {
+    write('series/series-z/program.yml', yaml.dump({ schema: 'agenda-program/v1', rows: {} }));
+    write('series/series-z/series.yml', 'schema: agenda-series/v2\n');
+    write('series/series-z/plans/occ-2030-01-06.yml', 'plan_id: occ-2030-01-06\n');
+    write('series/series-z/_backups/series.yml.bak', 'old\n');
+    await pass();
+    at = new Date('2030-01-14T03:05:00Z');
+    closeMeeting('2030-01-13', '2030-01-14T03:00:00.000Z');
+    const ran = await pass();
+    for (const id of DELETES) expect(ran[id].outcome, id).not.toBe('failed');
+    for (const rel of ['series/series-z/program.yml', 'series/series-z/series.yml', 'series/series-z/plans/occ-2030-01-06.yml', 'series/series-z/_backups/series.yml.bak']) {
+      expect(exists(rel), rel).toBe(true);
+    }
+    for (const rel of ['series/series-a/program.yml', 'series/series-a/series.yml', 'series/series-a/plans', 'series/series-a']) expect(exists(rel), rel).toBe(false);
+    expect(readdirSync(path.join(root, 'series'))).toEqual(['series-z']);
+    const skipped = logs.filter((line) => line.event === 'agenda.housekeeping.skip' && line.data.reason === 'no_series_file');
+    expect(skipped.length).toBeGreaterThan(0);
+    expect(skipped.every((line) => line.data.seriesId === 'series-z')).toBe(true);
+  });
+
+  it('passes over a date file that cannot be read, warning once a pass, and fails no step for it', async () => {
+    await pass();
+    write('series-a/20300120.yml', 'closed: [');
+    at = new Date('2030-01-08T11:00:00Z');
+    let ran = await pass();
+    for (const id of DELETES) expect(ran[id].outcome, id).toBe('pending');
+    const warned = () => logs.filter((line) => line.event === 'agenda.housekeeping.skip' && line.data.reason === 'unreadable_date_file');
+    expect(warned()).toHaveLength(1);
+    expect(logs.filter((line) => line.event === 'agenda.housekeeping.step_failed')).toEqual([]);
+    // The next pass says it once more, not once a step.
+    at = new Date('2030-01-08T11:15:00Z');
+    await pass();
+    expect(warned()).toHaveLength(2);
+    // A good close still counts, past the broken file.
+    at = new Date('2030-01-14T03:05:00Z');
+    closeMeeting('2030-01-13', '2030-01-14T03:00:00.000Z');
+    ran = await pass();
+    expect(ran[removeWrittenLists.id].outcome).toBe('done');
+  });
+
+  it('retires leftover _purged and _backups at once in a household with no series to wait for', async () => {
+    rmSync(path.join(root, 'series'), { recursive: true });
+    rmSync(path.join(root, 'series-a'), { recursive: true });
+    rmSync(path.join(root, 'series-a.yml'));
+    const ran = await pass();
+    expect(ran[removeLegacyBackups.id].outcome).toBe('done');
+    expect(ran[removeLegacyPurged.id].outcome).toBe('done');
+    expect(exists('_backups')).toBe(false);
+    expect(read(`_archive/${removeLegacyPurged.id}/_purged/series-b/program.yml`)).toBe(LEGACY['_purged/series-b/program.yml']);
+  });
+
+  it(`keeps every retirement archive past ${ARCHIVE_RETENTION_DAYS} days, while an ordinary step's archive expires`, async () => {
+    const ordinary = { id: '2030-01-01-ordinary', describe: 'test', run: (ctx) => ({ outcome: ctx.remove('junk') ? 'done' : 'noop' }) };
+    write('junk/a.yml', 'a: 1\n');
+    await pass([ordinary, ...STEPS]);
+    at = new Date('2030-01-14T03:05:00Z');
+    closeMeeting('2030-01-13', '2030-01-14T03:00:00.000Z');
+    await pass([ordinary, ...STEPS]);
+    const ledger = yaml.load(read('_housekeeping.yml'));
+    for (const id of [seriesOptions.id, ...DELETES]) expect(ledger.steps[id].retain, id).toBe('forever');
+    at = new Date(at.getTime() + (ARCHIVE_RETENTION_DAYS + 2) * DAY_MS);
+    const { expired } = await runner([ordinary, ...STEPS]).pass({ householdId: 'h' });
+    expect(expired).toEqual([ordinary.id]);
+    for (const id of [seriesOptions.id, ...DELETES]) expect(exists(`_archive/${id}`), id).toBe(true);
+    // The record alone keeps them, once the steps' code is gone.
+    expect((await runner([]).pass({ householdId: 'h' })).expired).toEqual([]);
+    for (const id of [seriesOptions.id, ...DELETES]) expect(exists(`_archive/${id}`), id).toBe(true);
   });
 
   it('runs after every earlier step, in order', () => {

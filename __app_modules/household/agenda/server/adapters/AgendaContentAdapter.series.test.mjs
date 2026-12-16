@@ -60,6 +60,8 @@ let infos;
 let debugs;
 let runtime;
 let adapter;
+// A test that needs a `next` row's source sets it before the runtime is built (null: the rig's own).
+let sequenceSource = null;
 const at = (instant) => {
   now = new Date(instant);
 };
@@ -91,7 +93,7 @@ beforeEach(() => {
     warn: (event, data) => logs.push({ event, data }),
     error: (event, data) => logs.push({ event, data }),
   };
-  runtime = createSeriesRuntime({ dir, clock, logger });
+  runtime = createSeriesRuntime({ dir, clock, logger, ...(sequenceSource ? { sequenceSource } : {}) });
   const projector = new AgendaMenuProjector({
     listProjector: new ListMenuProjector(),
     codec: new AgendaLaunchRefCodec(),
@@ -108,7 +110,7 @@ beforeEach(() => {
     householdId: 'home',
   });
 });
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+afterEach(() => { rmSync(dir, { recursive: true, force: true }); sequenceSource = null; });
 
 describe('a series on screens', () => {
   it('offers tonight on the meeting evening, computed on read with nothing written', async () => {
@@ -235,6 +237,29 @@ describe('a series on screens', () => {
     const notes = infos.filter((entry) => entry.event === 'agenda.occurrence.rows_left_out');
     expect(notes).toHaveLength(1);
     expect(notes[0].data).toMatchObject({ seriesId: 'midweek', date: '2026-01-07', rowIds: ['c'] });
+  });
+
+  describe('with a `next` row whose source is down', () => {
+    beforeEach(() => {
+      sequenceSource = { sequence: async () => { throw Object.assign(new Error('down'), { code: 'EHOSTUNREACH' }); } };
+    });
+
+    it('shows the row, not playable, instead of leaving it out', async () => {
+      // The outer beforeEach built the runtime before this one set the source: build them again.
+      const clock = () => now;
+      const logger = { debug() {}, info: (event, data) => infos.push({ event, data }), warn: (event, data) => logs.push({ event, data }), error: (event, data) => logs.push({ event, data }) };
+      runtime = createSeriesRuntime({ dir, clock, logger, sequenceSource });
+      adapter = new AgendaContentAdapter({
+        lists: runtime.lists, clock, logger, programs: { store: runtime.store, service: runtime.service }, resolveHousehold: async () => 'home', householdId: 'home',
+        projector: new AgendaMenuProjector({ listProjector: new ListMenuProjector(), codec: new AgendaLaunchRefCodec(), resolveTarget: async () => ({ kind: 'content' }), logger }),
+      });
+      install({ items: [...defaultItems(), { id: 'c', title: 'Episodes', rule: { kind: 'next', within: 'container:1' }, availability: { span } }] });
+      const menu = await list('agenda:midweek');
+      expect(titles(menu)).toEqual(['Song', 'Video', 'Episodes']);
+      expect(menu.items[2].disabled).toBe(true);
+      expect(infos.filter((entry) => entry.event === 'agenda.occurrence.rows_left_out')).toEqual([]);
+      expect(logs.map((entry) => entry.event)).toContain('agenda.program.sequence_unavailable');
+    });
   });
 
   /** Items that play only on Jan 7 and are off on every other date. */

@@ -18,7 +18,8 @@
  * - A completed step is recorded in `_housekeeping.yml` and never runs again;
  *   a step re-run after a crash finds less to do and finishes.
  * - Archives older than ARCHIVE_RETENTION_DAYS (dated by the step's record)
- *   are expired on each pass.
+ *   are expired on each pass, except a step's that declares `retain: 'forever'`
+ *   (recorded in its ledger entry, so it holds after its code is gone).
  * - Steps that change what the planner owns go through the program store's
  *   own writes (`ctx.programs`), so its digest and revisions stay its own; a
  *   step outside `agendas/` may touch only DEFINITION_FILE files and the
@@ -40,6 +41,8 @@ const LEDGER = '_housekeeping.yml';
 const PENDING_WARN_MS = 60 * 60 * 1000;
 const ARCHIVE = '_archive';
 const LEDGER_SCHEMA = 'agenda-housekeeping/v1';
+// A step's `retain`: its archive is never expired.
+const RETAIN_FOREVER = 'forever';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const STEP_ID = /^\d{4}-\d\d-\d\d-[a-z0-9]+(?:-[a-z0-9]+)*$/;
 // The only household files outside `agendas/` a step may read or rewrite: an
@@ -181,18 +184,21 @@ export class YamlAgendaHousekeeping {
    * @param {{createGuest: Function}} [deps.people]  the people directory's guest creation (`ctx.people`)
    * @param {(list: object) => string} [deps.listDigest]  a written list's content digest, as the list writer computes it
    * @param {object} [deps.occurrences]  the occurrence repository (YamlOccurrenceRepository): `ctx.occurrences` creates date files through it
-   * @param {object} [deps.seriesModel]  the series repository (YamlSeriesRepository): `ctx.seriesModel` creates series files through it
+   * @param {object} [deps.seriesModel]  the series repository (YamlSeriesRepository): `ctx.seriesModel` creates and updates series files through it
+   * @param {object} [deps.serialization]  the per-series lock the planner's saves take (SeriesSerialization): `ctx.seriesModel.update` holds it
    */
   constructor({
     pathForHousehold, steps, clock = () => new Date(), logger = console, io = {}, facts = {},
     programStore = null, itemTypes = null, people = null, listDigest = null, occurrences = null, seriesModel = null,
+    serialization = null,
   }) {
     if (typeof pathForHousehold !== 'function' || !Array.isArray(steps)) {
       throw new Error('YamlAgendaHousekeeping requires pathForHousehold and steps');
     }
     const ids = new Set();
     for (const step of steps) {
-      if (!STEP_ID.test(step?.id ?? '') || typeof step.run !== 'function' || ids.has(step.id)) {
+      if (!STEP_ID.test(step?.id ?? '') || typeof step.run !== 'function' || ids.has(step.id)
+        || (step.retain !== undefined && step.retain !== RETAIN_FOREVER)) {
         throw new Error(`Invalid housekeeping step: ${step?.id}`);
       }
       ids.add(step.id);
@@ -210,6 +216,7 @@ export class YamlAgendaHousekeeping {
     this.listDigest = listDigest;
     this.occurrences = occurrences;
     this.seriesModel = seriesModel;
+    this.serialization = serialization;
     this.running = null;
   }
 
@@ -270,9 +277,11 @@ export class YamlAgendaHousekeeping {
     if (!getStats(root)?.isDirectory()) return { ran: [], expired: [] };
     const ledger = this.readLedger(root);
     const ran = [];
+    // What the steps of one pass share (a warning said once per pass).
+    const passMemo = new Map();
     for (const step of this.steps) {
       if (ledger.steps[step.id]) continue;
-      const result = await this.runStep(root, step, householdId);
+      const result = await this.runStep(root, step, householdId, passMemo);
       ran.push(result);
       // A `pending` step did what it could and runs again next pass (it waits on live data, such as an open date).
       if (result.outcome === 'pending') this.notePending(root, ledger, step.id, result.reason ?? null, { expected: result.expected === true });
@@ -285,6 +294,7 @@ export class YamlAgendaHousekeeping {
             archived: result.archived.length, deleted: result.deleted.length, rewritten: result.rewritten.length,
             ...(result.written.length ? { written: result.written.length } : {}),
           },
+          ...(step.retain === RETAIN_FOREVER ? { retain: RETAIN_FOREVER } : {}),
         };
         this.writeLedger(root, ledger);
       }
@@ -334,9 +344,9 @@ export class YamlAgendaHousekeeping {
     saveYamlToPathAtomic(path.join(root, LEDGER), ledger, { durable: true });
   }
 
-  async runStep(root, step, householdId) {
+  async runStep(root, step, householdId, passMemo = new Map()) {
     const result = { stepId: step.id, archived: [], deleted: [], rewritten: [], written: [] };
-    const ctx = this.context(root, step.id, result, householdId);
+    const ctx = this.context(root, step.id, result, householdId, passMemo);
     try {
       const answer = await step.run(ctx);
       const outcome = answer?.outcome;
@@ -358,7 +368,7 @@ export class YamlAgendaHousekeeping {
   }
 
   /** The primitives a step may use, each scoped to `root`. */
-  context(root, stepId, result, householdId) {
+  context(root, stepId, result, householdId, passMemo = new Map()) {
     const resolve = (rel) => {
       if (typeof rel !== 'string' || !rel || path.isAbsolute(rel) || rel.split(/[\\/]/).some((part) => part === '..' || part === '')) {
         throw failure('path_refused', 'Housekeeping path escapes the agendas root', { field: 'path' });
@@ -451,7 +461,9 @@ export class YamlAgendaHousekeeping {
       people: this.people,
       programs: this.programStore ? this.programContext({ householdId, stepId, result, archive: archiveForRewrite, log }) : null,
       occurrences: this.occurrences ? this.occurrenceContext({ householdId, result, log, archive: archiveForRewrite }) : null,
-      seriesModel: this.seriesModel ? this.seriesContext({ householdId, result, log }) : null,
+      seriesModel: this.seriesModel ? this.seriesContext({ householdId, result, log, archive: archiveForRewrite }) : null,
+      /** Shared by the steps of one pass. */
+      passMemo,
       householdFiles: this.householdFiles({ householdId, stepId, result, archiveAt, log }),
       exists: (rel) => Boolean(getStats(resolve(rel))),
       /** Whether another step is recorded completed (done or noop) in the ledger, for a step that must follow it. */
@@ -460,6 +472,9 @@ export class YamlAgendaHousekeeping {
       completedAt: (id) => this.readLedger(root).steps[id]?.at ?? null,
       /** Entries directly under `rel`: [{name, directory}]; [] when it does not exist. */
       list: (rel) => entriesOf(resolve(rel)).map((entry) => ({ name: entry.name, directory: entry.isDirectory() })),
+      /** Entries directly under the agendas root, without the archive and the ledger. */
+      listRoot: () => entriesOf(root).filter((entry) => entry.name !== ARCHIVE && entry.name !== LEDGER)
+        .map((entry) => ({ name: entry.name, directory: entry.isDirectory() })),
       /** A YAML file, strictly: a malformed file throws, a missing one is null. */
       readYaml: (rel) => {
         let text;
@@ -578,14 +593,28 @@ export class YamlAgendaHousekeeping {
   }
 
   /**
-   * The series repository, for one household, for steps that only add series
-   * files: `exists(seriesId)`, `get(seriesId)` (a strict read), and `create(series)`, which writes a series that
-   * has no file yet (a file already there refuses it as stale, so nothing is
-   * ever overwritten) and records it as written.
+   * The series repository, for one household: `exists(seriesId)`, `get(seriesId)` (a strict read),
+   * `create(series)`, which writes a series that has no file yet (a file already there refuses it as
+   * stale, so nothing is ever overwritten) and records it as written, and `update(seriesId, change)`:
+   * under the series lock the planner's saves take, `change(series)` answers the next Series (or null
+   * for no change), the file is archived, and the repository saves it at the read version (a version
+   * bump; a save in between refuses it as stale).
    */
-  seriesContext({ householdId, result, log }) {
+  seriesContext({ householdId, result, log, archive }) {
     const repository = this.seriesModel;
+    const locked = (seriesId, work) => (this.serialization ? this.serialization.run({ householdId, seriesId }, work) : work());
     return {
+      update: (seriesId, change) => locked(seriesId, async () => {
+        const current = await repository.get({ householdId, seriesId });
+        const next = change(current);
+        if (!next) return null;
+        const rel = `${seriesId}${LIST_FILE}`;
+        archive(rel);
+        await repository.save({ householdId, series: next, expectedVersion: current.version });
+        result.rewritten.push(rel);
+        log('rewrite', rel, null);
+        return rel;
+      }),
       exists: (seriesId) => repository.exists({ householdId, seriesId }),
       get: (seriesId) => repository.get({ householdId, seriesId }),
       create: async (series) => {
@@ -839,7 +868,10 @@ export class YamlAgendaHousekeeping {
     const now = this.clock().getTime();
     for (const entry of entriesOf(path.join(root, ARCHIVE))) {
       if (!entry.isDirectory()) continue;
-      const at = Date.parse(ledger.steps[entry.name]?.at ?? '');
+      const record = ledger.steps[entry.name];
+      // A step that keeps its archive (its record says so, or its code does) never has it expired.
+      if (record?.retain === RETAIN_FOREVER || this.steps.find((step) => step.id === entry.name)?.retain === RETAIN_FOREVER) continue;
+      const at = Date.parse(record?.at ?? '');
       // An archive no completed step dates is kept: never expire what cannot be dated.
       if (!Number.isFinite(at) || now - at <= ARCHIVE_RETENTION_DAYS * DAY_MS) continue;
       const full = path.join(root, ARCHIVE, entry.name);

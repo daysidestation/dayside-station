@@ -119,6 +119,68 @@ describe('WrittenListContents', () => {
       .toEqual({ seriesId: 'series-a', date: '2030-01-13', rowIds: ['row-c'] });
   });
 
+  describe('a `next` row whose source fails', () => {
+    const nextSeries = () => series({
+      sections: [{ id: 'main', title: '', items: ['row-a', 'row-c'] }],
+      items: [
+        { id: 'row-a', title: 'A', target: 'song:1', rule: { kind: 'repeat' }, availability: { span } },
+        { id: 'row-c', title: 'C', rule: { kind: 'next', within: 'container:1' }, availability: { span } },
+      ],
+    });
+    const rowC = (document) => document.list.sections.flatMap((section) => section.items).find((item) => item.uid === 'row-c');
+
+    it('keeps playing what it played before the outage, warns, and the date still waits to close', async () => {
+      const warnings = [];
+      const logger = { info() {}, debug() {}, error() {}, warn: (event, data) => warnings.push({ event, data }) };
+      let down = false;
+      const source = { sequence: async () => { if (down) throw Object.assign(new Error('down'), { code: 'EHOSTUNREACH' }); return { ids: ['episode:1', 'episode:2'] }; } };
+      runtime = createSeriesRuntime({ dir, clock: () => now, directory, logger, sequenceSource: source });
+      writeSeriesFile(dir, nextSeries());
+      writeOccurrenceFile(dir, lapsedJan6());
+      const before = await runtime.lists.read({ ...ids, date: '2030-01-20' });
+      const played = runtime.lists.contentIdOf(rowC(before.document));
+      expect(played).toMatch(/^episode:/);
+      down = true;
+      now = new Date(now.getTime() + 5 * 60 * 1000);
+      const during = await runtime.lists.read({ ...ids, date: '2030-01-20' });
+      expect(runtime.lists.contentIdOf(rowC(during.document))).toBe(played);
+      expect(rowC(during.document).active).toBe(true);
+      expect(during.failed).toEqual(['row-c']);
+      expect(warnings.map((entry) => entry.event)).toContain('agenda.program.sequence_unavailable');
+    });
+
+    it('with nothing played before, is shown not playable and warned of, never silently left out', async () => {
+      const warnings = [];
+      const logger = { info() {}, debug() {}, error() {}, warn: (event, data) => warnings.push({ event, data }) };
+      const failing = { sequence: async () => { throw Object.assign(new Error('down'), { code: 'EHOSTUNREACH' }); } };
+      runtime = createSeriesRuntime({ dir, clock: () => now, directory, logger, sequenceSource: failing });
+      writeSeriesFile(dir, nextSeries());
+      writeOccurrenceFile(dir, lapsedJan6());
+      const { document, failed } = await runtime.lists.read({ ...ids, date: '2030-01-20' });
+      expect(failed).toEqual(['row-c']);
+      expect(rowC(document)).toMatchObject({ uid: 'row-c', title: 'C', active: true, playable: false });
+      expect(warnings.find((entry) => entry.event === 'agenda.program.sequence_unavailable').data).toMatchObject({ seriesId: 'series-a', rowIds: ['row-c'] });
+      const { lists } = await runtime.lists.openLists(ids, now);
+      expect(lists.every((entry) => rowC(entry.document)?.playable === false)).toBe(true);
+    });
+  });
+
+  it('freezes an Android row\'s value the way it freezes every other row\'s', async () => {
+    writeSeriesFile(dir, series({
+      sections: [{ id: 'main', title: '', items: ['row-a', 'row-d'] }],
+      items: [
+        { id: 'row-a', title: 'A', target: 'song:1', rule: { kind: 'repeat' }, availability: { span } },
+        { id: 'row-d', title: 'D', target: 'android:com.example.reader/MainActivity', rule: { kind: 'repeat' }, availability: { span } },
+      ],
+    }));
+    writeOccurrenceFile(dir, lapsedJan6());
+    const contents = await new WrittenListContents({ lists: runtime.lists }).read({ householdId: 'home', occurrenceId: OccurrenceId.of('series-a', '2030-01-13') });
+    expect(contents.items).toEqual([
+      { itemId: 'row-a', title: 'A', value: 'song:1', once: false },
+      { itemId: 'row-d', title: 'D', value: 'android:com.example.reader/MainActivity', once: false },
+    ]);
+  });
+
   it('the first meeting of a series gives its contents after its rollover, when the job closes it', async () => {
     // Nothing is closed before it: the close reads it the morning after.
     writeOccurrenceFile(dir, occurrence('2030-01-06', { launchedAt: '2030-01-06T19:00:00.000Z' }));

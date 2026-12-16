@@ -4,13 +4,14 @@
  * date folder into `_purged/<series>-<stamp>/`; those, and the folder itself,
  * stay. Waits for a meeting to close first.
  */
-import { removeAfterWait } from './legacyRetirement.mjs';
+import { RETAIN, removeAfterWait } from './legacyRetirement.mjs';
 
 const PURGED = '_purged';
 
 export default {
   id: '2026-12-31-remove-legacy-purged',
   describe: 'Archive and delete the purged series of the legacy shape',
+  retain: RETAIN,
   async run(ctx) {
     const legacy = ctx.list(PURGED)
       .filter((entry) => entry.directory)

@@ -22,6 +22,12 @@ import { OccurrenceId } from '../domain/ids.mjs';
 const MAX_RESOLVED_DATES = 520;
 const NEXT_DATES_LOOKAHEAD = 60;
 
+/** An Android row's content id, as its input spelled it: `android:<package>[/<activity>]`. */
+function androidContentId(android) {
+  if (typeof android?.package !== 'string' || !android.package) return null;
+  return `android:${android.package}${android.activity ? `/${android.activity}` : ''}`;
+}
+
 /* ---------- digest ---------- */
 
 function canonical(value) {
@@ -182,6 +188,18 @@ export async function buildWrittenPlan({ series, program, column, previous, dire
   return plan;
 }
 
+/**
+ * A row whose content source failed and that has nothing to play is marked
+ * `playable: false`: the menu shows it, not playable, rather than leave it out.
+ */
+function markUnavailable(list, failed) {
+  if (!failed?.length) return;
+  for (const item of list.sections.flatMap((section) => section.items)) {
+    if (!failed.includes(item.uid) || !item.active || item.action != null || item.input) continue;
+    item.playable = false;
+  }
+}
+
 /* ---------- which dates ---------- */
 
 /**
@@ -213,8 +231,9 @@ const SEQUENCE_TTL_MS = 60 * 1000;
 
 /**
  * A sequence from the source, or from `cache` when asked for in the last
- * minute. A failure is cached too, so one outage is reported once.
- * `fresh` is false for a cached answer.
+ * minute. A failure is cached too, so one outage is reported once; it keeps
+ * the last sequence the source gave (`lastGood`), so a row goes on playing
+ * what it played before the outage. `fresh` is false for a cached answer.
  */
 async function cachedSequence({ sequenceSource, contentId, cache, now }) {
   const hit = cache?.get(contentId);
@@ -225,7 +244,7 @@ async function cachedSequence({ sequenceSource, contentId, cache, now }) {
   try {
     entry = { result: await sequenceSource.sequence({ contentId }), error: null, at: now.getTime() };
   } catch (error) {
-    entry = { result: null, error, at: now.getTime() };
+    entry = { result: null, error, at: now.getTime(), lastGood: hit?.result ?? hit?.lastGood ?? null };
   }
   cache?.set(contentId, entry);
   return { ...entry, fresh: true };
@@ -233,8 +252,10 @@ async function cachedSequence({ sequenceSource, contentId, cache, now }) {
 
 /**
  * The ordered inputs each `next` row walks: { sequences, failed }. A source
- * that cannot be read gives an empty sequence and its row id in `failed`;
- * the row then plays nothing on the dates it resolves (and a passed date waits to close).
+ * that cannot be read puts its row id in `failed` (a passed date waits to
+ * close) and gives the last sequence it gave in this process, so the row plays
+ * what it played before; with none, an empty one, and the list shows the row
+ * as not playable (`playable: false`), never silently drops it.
  */
 export async function loadSequences({ program, sequenceSource, logger, seriesId = null, cache = null, now }) {
   const sequences = {};
@@ -249,7 +270,7 @@ export async function loadSequences({ program, sequenceSource, logger, seriesId 
       sequences[rowId] = answer.result.ids;
       continue;
     }
-    sequences[rowId] = [];
+    sequences[rowId] = answer.lastGood?.ids ?? [];
     failed.push(rowId);
     if (answer.fresh && !reported) {
       reported = answer.error;
@@ -306,7 +327,8 @@ export class OccurrenceLists {
     // The codec's normalized row names its content under its one action (an app as `open`).
     const found = item.input
       || item.play?.contentId || item.list?.contentId || item.queue?.contentId || item.display?.contentId || item.launch?.contentId
-      || (typeof item.open === 'string' ? `app:${item.open}` : null);
+      || (typeof item.open === 'string' ? `app:${item.open}` : null)
+      || androidContentId(item.android);
     return typeof found === 'string' && found ? found : null;
   }
 
@@ -356,8 +378,9 @@ export class OccurrenceLists {
     return { table, failed, heldState, current };
   }
 
-  async plan({ series, program, column, status = 'open' }) {
+  async plan({ series, program, column, status = 'open', failed = [] }) {
     const plan = await buildWrittenPlan({ series, program, column, previous: null, directory: this.directory, logger: this.logger, reported: this.#strippedReported });
+    markUnavailable(plan.list, failed);
     if (this.listCodec) {
       // Validated, normalized and validated again, as a stored list was read.
       this.listCodec.validateEmbeddedList(plan.list);
@@ -379,12 +402,12 @@ export class OccurrenceLists {
     const current = currentOccurrence({ now, calendar: series.calendar, occurrences: program.occurrences });
     const next = followingDate({ calendar: series.calendar, date: current.date, occurrences: program.occurrences });
     const through = next ?? current.date;
-    const { table } = await this.openTable({ ids, series, program, through, bonusesFrom: rolloverDate({ now, calendar: series.calendar }), now });
+    const { table, failed } = await this.openTable({ ids, series, program, through, bonusesFrom: rolloverDate({ now, calendar: series.calendar }), now });
     const due = [current.date, next].filter(Boolean).map((date) => table.find((entry) => !entry.bonus && entry.date === date));
     const lists = [];
     for (const column of [...due, ...table.filter((entry) => entry.bonus)]) {
       if (!column || column.skipped) continue;
-      const document = await this.plan({ series, program, column });
+      const document = await this.plan({ series, program, column, failed });
       lists.push({ occurrenceId: columnOccurrence(ids.seriesId, column).toString(), date: column.date, document });
     }
     return { current, lists };
@@ -410,7 +433,7 @@ export class OccurrenceLists {
     const column = table.find((entry) => entry.bonus && entry.occurrenceId === occurrenceId.toString())
       ?? (sequence ? undefined : table.find((entry) => !entry.bonus && entry.date === date));
     if (!column || column.skipped) return null;
-    const document = await this.plan({ series, program, column });
+    const document = await this.plan({ series, program, column, failed });
     const playsFailed = failed.filter((rowId) => column.rows.some((row) => row.rowId === rowId && row.state === 'on'));
     const waitedEnough = rolloverDate({ now, calendar: series.calendar }) >= addDays(date, 1 + SOURCE_WAIT_DAYS);
     return { document, failed: playsFailed, waiting: playsFailed.length > 0 && !waitedEnough };
