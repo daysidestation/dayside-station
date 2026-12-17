@@ -1,6 +1,7 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
 import dev.daysidestation.dayside.api.MediaPartition;
+import dev.daysidestation.dayside.shellkit.MediaHistory;
 import dev.daysidestation.dayside.shellkit.ShowContext;
 import dev.daysidestation.dayside.shellkit.ShareRef;
 import dev.daysidestation.dayside.shellkit.TextIds;
@@ -104,6 +105,7 @@ import java.util.concurrent.Executors;
  * (through the payload's media/now-playing link) and both media notifications.
  */
 public class NowPlayingActivity extends Activity {
+    private final MediaHistory history = new MediaHistory();
     private static final String TAG = "Dayside-Media";
     static final String EXTRA_TARGET = "target";
     static final String LOCAL = "local";
@@ -5751,7 +5753,7 @@ public class NowPlayingActivity extends Activity {
             startList.addView(shelf.view());
             shelf.refresh();
         }
-        dev.daysidestation.dayside.shellkit.DrivingRadioSettings radio = new dev.daysidestation.dayside.shellkit.DrivingRadioSettings(this);
+        dev.daysidestation.dayside.shellkit.DrivingRadioSettings radio = new dev.daysidestation.dayside.shellkit.DrivingRadioSettings(this, history);
         if (here) {
             // This phone, nothing loaded: what played last first, one tap to carry on.
             String[] last = radio.last();
@@ -5764,7 +5766,7 @@ public class NowPlayingActivity extends Activity {
                         () -> playHereNow(last[0], false, last[1], last[2], last[3], radio.lastWasLong()), last[3]));
             }
         }
-        String cached = getSharedPreferences("dayside.home", MODE_PRIVATE).getString("continue", "");
+        String cached = history.home(this).getString("continue", "");
         try {
             JSONArray items = cached.isEmpty() ? new JSONArray() : new JSONArray(cached);
             if (items.length() > 0) startList.addView(startHeading("Continue listening"));

@@ -1,6 +1,7 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
 import dev.daysidestation.dayside.api.MediaPartition;
+import dev.daysidestation.dayside.shellkit.MediaHistory;
 import dev.daysidestation.dayside.shellkit.OptionChip;
 
 import dev.daysidestation.dayside.shellkit.ShowContext;
@@ -90,6 +91,7 @@ import java.util.concurrent.Executors;
  * what is on this phone and says so. Not exported.
  */
 public final class BrowseActivity extends Activity {
+    private final MediaHistory history = new MediaHistory();
     static final String TAG = "Dayside-Media";
     static final String MODE_SEARCH = "search", MODE_LIBRARY = "library";
     static final String EXTRA_NEIGHBOURS = "neighbours", EXTRA_INDEX = "index", EXTRA_PAGES_IN = "pagesIn", EXTRA_SHOWN = "shownId";
@@ -1771,7 +1773,7 @@ public final class BrowseActivity extends Activity {
             String reason = "";
             // A shelf's first page the Library warmed a moment ago draws at once (ShelfWarm).
             String warm = page == 0 && !MODE_LIBRARY.equals(mode)
-                    ? ShelfWarm.fresh(ShelfWarm.key(browseId(kind, asked), videoLevelKind()), SystemClock.elapsedRealtime()) : null;
+                    ? ShelfWarm.fresh(history.memoryKey(ShelfWarm.key(browseId(kind, asked), videoLevelKind())), SystemClock.elapsedRealtime()) : null;
             try {
                 answer = warm != null ? new JSONObject(warm)
                         : new JSONObject(MODE_LIBRARY.equals(mode) ? media.library(WAIT_MS) : media.browse(browseId(kind, asked), page, songbook() ? SONGBOOK_PAGE : 50, videoLevelKind() == null ? WAIT_MS : VideoPage.waitMs(online(), WAIT_MS), videoLevelKind()));
@@ -1813,14 +1815,14 @@ public final class BrowseActivity extends Activity {
             String childKind = rowKindOf(n);
             String childId = "level".equals(mode) ? TextEdition.opening(this, id) : id;
             String videoKind = ShelfWarm.videoKind(childKind);
-            String key = ShelfWarm.key(browseId(childKind, childId), videoKind);
+            String key = history.memoryKey(ShelfWarm.key(browseId(childKind, childId), videoKind));
             if (ShelfWarm.warm(key, SystemClock.elapsedRealtime()) || !WARMING.add(key)) continue;
             asks.add(new String[] { browseId(childKind, childId), videoKind, key });
         }
         for (String[] ask : asks) {
             WARMER.execute(() -> {
                 try {
-                    if (ShelfWarm.warm(ask[2], SystemClock.elapsedRealtime())) return;
+                    if (!history.current() || ShelfWarm.warm(ask[2], SystemClock.elapsedRealtime())) return;
                     String answer = media.browse(ask[0], 0, 50, WAIT_MS, ask[1]);
                     JSONObject a = new JSONObject(answer);
                     if (!a.optBoolean("offline") && a.has("items")) ShelfWarm.put(ask[2], answer, SystemClock.elapsedRealtime());
@@ -1867,11 +1869,11 @@ public final class BrowseActivity extends Activity {
         for (String[] ask : asks) {
             WARMER.execute(() -> {
                 try {
-                    String key = ShelfWarm.key(ask[0], ask[1]);
-                    if (ShelfWarm.warm(key, SystemClock.elapsedRealtime())) return;
+                    String key = history.memoryKey(ShelfWarm.key(ask[0], ask[1]));
+                    if (!history.current() || ShelfWarm.warm(key, SystemClock.elapsedRealtime())) return;
                     String answer = media.browse(ask[0], 0, 50, WAIT_MS, ask[1]);
                     JSONObject a = new JSONObject(answer);
-                    if (a.optBoolean("offline") || !a.has("items")) return;
+                    if (!history.current() || a.optBoolean("offline") || !a.has("items")) return;
                     ShelfWarm.put(key, answer, SystemClock.elapsedRealtime());
                     // The phone keeps it too: next time this shelf draws at once, even before anything is warm.
                     kept.edit().putString(cacheKeyOf("level", ask[2]), a.optJSONArray("items").toString()).apply();
@@ -3375,7 +3377,7 @@ public final class BrowseActivity extends Activity {
         @Override public DaysideTheme theme() { return t; }
         @Override public Handler main() { return main; }
         @Override public ExecutorService screenIo() { return screenIo; }
-        @Override public SharedPreferences prefs() { return BrowseActivity.this.prefs(); }
+        @Override public SharedPreferences prefs() { return BrowseActivity.this.playPrefs(); }
         @Override public TargetPicker.Sessions sessions() { return media; }
         @Override public String scopedTarget() { return onTarget; }
         @Override public String scopedTargetName() { return onTargetName; }
@@ -3419,7 +3421,7 @@ public final class BrowseActivity extends Activity {
         final ContextSpeed.Item item = new ContextSpeed.Item(cid, "", "", true, true);
         final android.content.Context app = getApplicationContext();
         final SharedPreferences speeds = getSharedPreferences(LongFormPolicy.PREFS, MODE_PRIVATE);
-        final SharedPreferences mine = prefs();
+        final SharedPreferences mine = playPrefs();
         PlaySettings ps = new PlaySettings(leafRate > 0 ? leafRate : 1f, leafQuality == null ? ContextQuality.AUTO : leafQuality.quality,
                 new PlaySettings.Client() {
                     @Override public void speed(String scope, float rate) {
@@ -3432,7 +3434,7 @@ public final class BrowseActivity extends Activity {
 
                     @Override public void shuffle(boolean on) { mine.edit().putBoolean(PREF_SHUFFLE + collection, on).apply(); }
                 }, settingsWork);
-        ps.remembered(prefs().getBoolean(PREF_SHUFFLE + collection, false));
+        ps.remembered(mine.getBoolean(PREF_SHUFFLE + collection, false));
         playSettings = ps;
         playSettingsFor = cid;
         return ps;
@@ -5010,10 +5012,11 @@ public final class BrowseActivity extends Activity {
             String key = cacheKeyOf("level", e.id);
             prefetchIo.execute(() -> {
                 try {
+                    if (!history.current()) return;
                     if (!e.art.isEmpty()) dev.daysidestation.dayside.shellkit.PlaylistArtwork.load(e.art, 320);
                     if (MediaKind.listsRows(e.kind) && prefs().getString(key, "").isEmpty()) {
                         JSONObject a = new JSONObject(media.browse(browseId(e.kind, e.id), 0, 50, WAIT_MS));
-                        if (a.optBoolean("ok") && !a.optBoolean("offline")) {
+                        if (history.current() && a.optBoolean("ok") && !a.optBoolean("offline")) {
                             JSONArray items = a.optJSONArray("items");
                             prefs().edit().putString(key, items.toString()).apply();
                             // The first rows' covers too: the page lands drawn.
@@ -5023,9 +5026,9 @@ public final class BrowseActivity extends Activity {
                             }
                         }
                     }
-                    if (MediaKind.aboutPerson(e.kind) && prefs().getString("about|" + contentIdOf(e.id), "").isEmpty()) {
+                    if (history.current() && MediaKind.aboutPerson(e.kind) && prefs().getString("about|" + contentIdOf(e.id), "").isEmpty()) {
                         JSONObject a = new JSONObject(media.about(contentIdOf(e.id), MediaKind.hasBooks(e.kind), WAIT_MS)).optJSONObject("about");
-                        if (a != null) prefs().edit().putString("about|" + contentIdOf(e.id), a.toString()).apply();
+                        if (history.current() && a != null) prefs().edit().putString("about|" + contentIdOf(e.id), a.toString()).apply();
                     }
                 } catch (Exception notNow) { /* the page fills in place when it is shown */ }
             });
@@ -6316,7 +6319,9 @@ public final class BrowseActivity extends Activity {
         return b;
     }
 
-    private SharedPreferences prefs() { return getSharedPreferences(PREFS, MODE_PRIVATE); }
+    private SharedPreferences prefs() { return history.browse(this); }
+    // The NFC admin screen shares the target and shuffle settings with the library.
+    private SharedPreferences playPrefs() { return getSharedPreferences(PREFS, MODE_PRIVATE); }
 
     private static String nz(String s) { return s == null ? "" : s; }
 

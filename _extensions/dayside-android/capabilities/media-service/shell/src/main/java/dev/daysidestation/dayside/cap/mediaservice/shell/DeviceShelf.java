@@ -16,6 +16,7 @@ import dev.daysidestation.dayside.shellkit.AdaptiveGrid;
 import dev.daysidestation.dayside.shellkit.DaysideTheme;
 import dev.daysidestation.dayside.shellkit.DaysideTheme.Type;
 import dev.daysidestation.dayside.shellkit.PlaylistArtwork;
+import dev.daysidestation.dayside.shellkit.MediaHistory;
 import dev.daysidestation.dayside.shellkit.Space;
 import dev.daysidestation.dayside.shellkit.UiTelemetry;
 
@@ -48,6 +49,7 @@ final class DeviceShelf {
     private final PayloadMedia media;
     private final ExecutorService io;
     private final String device;
+    private final String shelfKey;
     private final Play play;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final LinearLayout root;
@@ -60,6 +62,7 @@ final class DeviceShelf {
         this.media = media;
         this.io = io;
         this.device = device;
+        shelfKey = new MediaHistory().memoryKey(device);
         this.play = play;
         root = new LinearLayout(a);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -71,7 +74,7 @@ final class DeviceShelf {
         grid.setPaddingRelative(dp(16), 0, dp(16), 0);
         root.addView(grid, new LinearLayout.LayoutParams(-1, -2));
         root.setVisibility(View.GONE);
-        JSONObject known = lastShelf.get(device);
+        JSONObject known = lastShelf.get(shelfKey);
         if (known != null) draw(known);
     }
 
@@ -83,7 +86,7 @@ final class DeviceShelf {
             try {
                 JSONObject answer = new JSONObject(media.screenShelf(device, WAIT_MS));
                 if (!answer.optBoolean("ok", false)) return;
-                lastShelf.put(device, answer);
+                lastShelf.put(shelfKey, answer);
                 main.post(() -> { if (!activity.isFinishing()) draw(answer); });
             } catch (Exception unreachable) {
                 // The last shelf stays; without one the panel has no shelf.

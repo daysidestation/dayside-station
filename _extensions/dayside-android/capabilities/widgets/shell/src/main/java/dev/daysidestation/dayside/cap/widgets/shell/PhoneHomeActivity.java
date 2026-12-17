@@ -1,6 +1,7 @@
 package dev.daysidestation.dayside.cap.widgets.shell;
 
 import dev.daysidestation.dayside.api.MediaPartition;
+import dev.daysidestation.dayside.shellkit.MediaHistory;
 
 import android.app.Activity;
 import android.app.AlertDialog;
@@ -55,6 +56,7 @@ import java.util.concurrent.Executors;
 
 /** The phone launcher. Incoming intents never select or run an action. */
 public class PhoneHomeActivity extends Activity {
+    private final MediaHistory history = new MediaHistory();
     private static final String NOW_PLAYING = "dev.daysidestation.dayside.cap.mediaservice.shell.NowPlayingActivity";
     private final dev.daysidestation.dayside.shellkit.TapGuard playGuard = new dev.daysidestation.dayside.shellkit.TapGuard();
     // Bookmarks, actions, Continue and the screens list are asked at once, not one behind another.
@@ -1343,7 +1345,7 @@ public class PhoneHomeActivity extends Activity {
             } catch (RuntimeException absent) { toast("Not available in this build"); }
         });
         int contentPx = Math.max(dp(200), getResources().getDisplayMetrics().widthPixels - 2 * dp(wc.marginDp()));
-        android.content.SharedPreferences cache = getSharedPreferences("dayside.home", MODE_PRIVATE);
+        SharedPreferences cache = history.home(this);
         String last = cache.getString(SHELVES_KEY, "");
         if (!last.isEmpty()) {
             try { page.draw(box, new JSONObject(last), contentPx, true); } catch (Exception unreadable) { /* drawn when home answers */ }
@@ -1762,7 +1764,7 @@ public class PhoneHomeActivity extends Activity {
     private void loadContinue(LinearLayout into) {
         // Drawn at once from the last answer, so the tab does not jump when the payload
         // answers; redrawn only when the answer is different (a book finished, a new one).
-        android.content.SharedPreferences cache = getSharedPreferences("dayside.home", MODE_PRIVATE);
+        SharedPreferences cache = history.home(this);
         String last = cache.getString("continue", "");
         fillContinue(into, last);
         String body;
@@ -1814,7 +1816,7 @@ public class PhoneHomeActivity extends Activity {
         shelfView = null;
         org.json.JSONArray audio = jsonArray(audioJson), video = jsonArray(videoJson);
         List<ContinueList.Row> rows = ContinueList.merge(audio, video, WatchingRows.drawn(online(), video));
-        android.content.SharedPreferences cache = getSharedPreferences("dayside.home", MODE_PRIVATE);
+        SharedPreferences cache = history.home(this);
         int review = cache.getInt("continueReview", 0);
         boolean reviewShown = !audioOffline && review > 0 && !cache.getBoolean("continueReviewOpened", false);
         if (rows.isEmpty() && !reviewShown) return;
@@ -2123,7 +2125,7 @@ public class PhoneHomeActivity extends Activity {
 
     /** The cards drawn and cached without (or, Undo, with again) {@code item}. */
     private void withoutCard(JSONObject item, boolean gone) {
-        android.content.SharedPreferences cache = getSharedPreferences("dayside.home", MODE_PRIVATE);
+        SharedPreferences cache = history.home(this);
         org.json.JSONArray now = new org.json.JSONArray();
         try {
             org.json.JSONArray all = new org.json.JSONArray(cache.getString("continue", "[]"));
@@ -2198,7 +2200,7 @@ public class PhoneHomeActivity extends Activity {
     private final java.util.Map<String, Integer> watchingWas = new java.util.HashMap<>();
 
     private void loadWatching(LinearLayout into) {
-        android.content.SharedPreferences cache = getSharedPreferences("dayside.home", MODE_PRIVATE);
+        SharedPreferences cache = history.home(this);
         fillWatching(into, cache.getString("watching", ""));
         String body;
         try { body = new JSONObject().put("op", "continue-watching").put("limit", 6).toString(); }
@@ -2271,7 +2273,7 @@ public class PhoneHomeActivity extends Activity {
 
     /** The cards drawn and cached without (or, Undo and a revert, with again) {@code item}. */
     private void withoutWatching(JSONObject item, boolean gone) {
-        android.content.SharedPreferences cache = getSharedPreferences("dayside.home", MODE_PRIVATE);
+        SharedPreferences cache = history.home(this);
         org.json.JSONArray all;
         try { all = new org.json.JSONArray(cache.getString("watching", "[]")); } catch (Exception unreadable) { return; }
         String cid = item.optString("contentId");
@@ -2343,7 +2345,7 @@ public class PhoneHomeActivity extends Activity {
      * one time the row is offered; undecided entries stay in Continue as they are.
      */
     private void openReview() {
-        getSharedPreferences("dayside.home", MODE_PRIVATE).edit().putBoolean("continueReviewOpened", true).apply();
+        history.home(this).edit().putBoolean("continueReviewOpened", true).apply();
         dev.daysidestation.dayside.shellkit.UiTelemetry.event("Home", "continue.review_open", new JSONObject());
         dev.daysidestation.dayside.shellkit.BottomSheet sheet = new dev.daysidestation.dayside.shellkit.BottomSheet(this);
         LinearLayout body = sheet.body();
