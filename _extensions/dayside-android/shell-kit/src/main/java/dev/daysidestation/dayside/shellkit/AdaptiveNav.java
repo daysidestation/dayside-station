@@ -164,9 +164,10 @@ public final class AdaptiveNav {
             badge.setBackground(DaysideTheme.round(t.primary, dp.applyAsInt(8)));
             badge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, dp.applyAsInt(16), Gravity.CENTER);
-            // From the indicator's centre: half the icon across and up, so it sits over the icon's corner.
+            // From the indicator's centre: over the icon's top end, its top at the indicator's top edge (32 dp
+            // high, the icon 24 dp in its middle). Higher, it left the indicator and was clipped (owner, 2026-12-16).
             bp.leftMargin = dp.applyAsInt(14);
-            bp.bottomMargin = dp.applyAsInt(14);
+            bp.bottomMargin = dp.applyAsInt(8);
             indicator.addView(badge, bp);
         }
         item.addView(indicator, new LinearLayout.LayoutParams(dp.applyAsInt(rail ? 56 : 64), dp.applyAsInt(32)));
