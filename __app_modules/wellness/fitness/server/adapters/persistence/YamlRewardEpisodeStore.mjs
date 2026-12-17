@@ -1,7 +1,6 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import { IRewardEpisodeStore } from '../../application/ports/IRewardEpisodeStore.mjs';
-import { readYamlFromPath, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
+import { readDirectory, readYamlFromPath, saveYamlToPathAtomic } from '#system/utils/FileIO.mjs';
 
 const DAY_SCHEMA = 'fitness.reward-episodes/v1';
 const PROGRESS_SCHEMA = 'fitness.reward-episode-progress/v1';
@@ -48,7 +47,7 @@ export class YamlRewardEpisodeStore extends IRewardEpisodeStore {
   }
   async recentDays({ householdId, limit = 2 }) {
     let names;
-    try { names = fs.readdirSync(this.#daysDir(householdId)); }
+    try { names = readDirectory(this.#daysDir(householdId)); }
     catch (error) { if (error.code === 'ENOENT') return []; throw error; }
     const days = names.map((n) => DAY_FILE_RE.exec(n)?.[1]).filter(Boolean).sort().reverse().slice(0, Math.max(0, limit));
     return days.map((d) => this.#readDay(householdId, d)).filter(Boolean);

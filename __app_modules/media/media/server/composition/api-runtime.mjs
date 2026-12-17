@@ -1,3 +1,5 @@
+import { MediaQueueCommandService } from '../application/MediaQueueCommandService.mjs';
+import { PlaybackAudiencePolicy } from '../application/PlaybackAudiencePolicy.mjs';
 import { createMediaRouter } from "../api/media.mjs";
 import { householdPersonName } from "./mediaHouse.mjs";
 import { MediaSurfaceConfigService } from "../application/MediaSurfaceConfigService.mjs";
@@ -262,4 +264,12 @@ export async function mountHouseholdPlaylists({ v1Routers, listManagementService
     listManagementService,
     logger: rootLogger.child({ module: 'media-api' }),
   }));
+}
+
+export function createMediaQueueCommands(dependencies) {
+  return new MediaQueueCommandService(dependencies);
+}
+
+export function createPlaybackAudiencePolicy(dependencies) {
+  return new PlaybackAudiencePolicy(dependencies);
 }

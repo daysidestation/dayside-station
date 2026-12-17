@@ -36,4 +36,3 @@ A child visiting another home keeps their home membership. The design lets the h
 - [Devices and shared screens](devices.md) covers station identity and credential changes.
 - [CLI and scheduled work](workloads.md) covers non-browser authority.
 - [Rollout and rollback runbook](../../runbooks/identity-access-rollout.md) gives commands for operators.
-- [Household IAM design](../../superpowers/specs/2026-12-16-household-iam-design.md) records the wider model and proposed migration.

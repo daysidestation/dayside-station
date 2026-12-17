@@ -46,9 +46,7 @@ import { registerLifeplanMaintenance } from "../../__app_modules/personal/life/s
 import {createMediaPlayLedger} from "../../__app_modules/media/media/server/composition/play-ledger.mjs";
 import {createMediaJobsRuntime} from "../../__app_modules/media/media/server/composition/jobs-runtime.mjs";
 import {createMediaMemoryValidator} from "../../__app_modules/media/media/server/composition/memory-validation.mjs";
-import { MediaQueueCommandService } from '../../__app_modules/media/media/server/application/MediaQueueCommandService.mjs';
-import { PlaybackAudiencePolicy } from '../../__app_modules/media/media/server/application/PlaybackAudiencePolicy.mjs';
-import { createMediaApiRuntime, mountHouseholdPlaylists } from "../../__app_modules/media/media/server/composition/api-runtime.mjs";
+import { createMediaApiRuntime, mountHouseholdPlaylists, createMediaQueueCommands, createPlaybackAudiencePolicy } from "../../__app_modules/media/media/server/composition/api-runtime.mjs";
 import { AgendaContentId } from "../../__app_modules/household/agenda/portable/AgendaContentId.mjs";
 import { createHomelineLease, createHomelineVolumeHoldStore } from "../../__app_modules/household/homeline/server/composition.mjs";
 import { createAmbientScheduler, createAmbienceRuntime, startAmbienceReceiver, YamlAmbienceCatalog } from "../../__app_modules/household/screens/server/ambient-runtime.mjs";
@@ -62,7 +60,7 @@ import { createNutribotServices } from "../../__app_modules/wellness/nutribot/se
 import { YamlUserProfileDatastore } from '#adapters/persistence/yaml/YamlUserProfileDatastore.mjs';
 import { EventBusEventInputSource } from '#adapters/scan/EventBusEventInputSource.mjs';
 import { createSchoolReadingRuntime, registerSchoolReadingAction } from "../../__app_modules/learning/school/server/reading-runtime.mjs";
-import { createFitnessIdentityRuntime } from "../../__app_modules/wellness/fitness/server/identity-runtime.mjs";
+import { createFitnessIdentityRuntime, requestFitnessUnlock } from "../../__app_modules/wellness/fitness/server/identity-runtime.mjs";
 import { registerFitnessPoseRuntime } from "../../__app_modules/wellness/fitness/server/pose-runtime.mjs";
 import { registerSchoolAssessmentIngress } from "../../__app_modules/learning/school/server/assessment-ingress.mjs";
 import { createBooksApiRouter } from "../../__capabilities/book-catalog/server/composition/booksApi.mjs";
@@ -140,9 +138,7 @@ import { createPlaybackStallDetector } from '#composition/modules/playbackStall.
 import { createHubFleetBridge, getHubFleetBridge } from "../../__app_modules/media/media/server/composition/hubFleetBridge.mjs";
 import { createPlexHubSessions } from "../../__app_modules/media/media/server/composition/plexHubSessions.mjs";
 import { createArcadeBluetoothRuntime } from "../../__app_modules/games/arcade/server/composition/arcadeBluetooth.mjs";
-import { BiometricArcadeGameAuthorization } from "../../__app_modules/games/arcade/server/adapters/BiometricArcadeGameAuthorization.mjs";
-import { getUnlockService } from "../../__app_modules/wellness/fitness/server/application/unlockService.mjs";
-import { createArcadeGameSessionTracking } from "../../__app_modules/games/arcade/server/composition/arcadeGameSessions.mjs";
+import { createArcadeGameSessionTracking, createArcadeGameAuthorization } from "../../__app_modules/games/arcade/server/composition/arcadeGameSessions.mjs";
 import { createArcadeGameSessionsRouter } from "../../__app_modules/games/arcade/server/api/arcadeGameSessions.mjs";
 import { createApiRouters } from "./5_composition/modules/contentApi.mjs";
 import { createPlaybackRiskMemory } from "../../__capabilities/playback/server/composition/content-api.mjs";
@@ -758,7 +754,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     media: {
       ownerId: mediaOwner,
       authorizePlayback: input => playbackPolicy().authorizePlayback(input),
-      execute: (command, checkQueue) => new MediaQueueCommandService({
+      execute: (command, checkQueue) => createMediaQueueCommands({
         queues: mediaServices.mediaQueueService, createQueueId: crypto.randomUUID,
         authorizeCommand: () => ({ checkQueue }),
         publications: { changed: payload => eventBus.broadcastScoped({
@@ -882,7 +878,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
         id, scope: 'household', callerKinds: ['account'], surfaces: ['browser'], proof: ['session'],
       });
     }
-    playbackPolicy = req => new PlaybackAudiencePolicy({
+    playbackPolicy = req => createPlaybackAudiencePolicy({
         ownerId: mediaOwner,
         runAuthorized: accessService.runAuthorized.bind(accessService),
         participationFor: delegation.participationFor.bind(delegation),
@@ -1868,7 +1864,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   });
 
   // Legacy commands remain unavailable to scoped sockets.
-  const mediaCommands = new MediaQueueCommandService({
+  const mediaCommands = createMediaQueueCommands({
     queues: mediaServices.mediaQueueService,
     createQueueId: crypto.randomUUID,
     publications: { changed: snapshot => eventBus.broadcast('media:queue', snapshot) },
@@ -2010,8 +2006,8 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     logger: rootLogger,
   });
   if (scopedAuthRuntime) {
-    const reader = new BiometricArcadeGameAuthorization({
-      biometricGateway: { requestUnlock: (...args) => getUnlockService()?.requestUnlock(...args) },
+    const reader = createArcadeGameAuthorization({
+      biometricGateway: { requestUnlock: requestFitnessUnlock },
       readerFor({ hostId, gateHouseholdId = hostId, ctx }) {
         if (!hostId || !ctx?.actor?.id || ctx.householdId !== gateHouseholdId) return null;
         const member = scopedAuthRuntime.directory.forAccount(gateHouseholdId, ctx.actor.id);

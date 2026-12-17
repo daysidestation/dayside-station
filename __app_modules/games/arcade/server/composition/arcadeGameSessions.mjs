@@ -1,3 +1,4 @@
+import { BiometricArcadeGameAuthorization } from '../adapters/BiometricArcadeGameAuthorization.mjs';
 /**
  * Wires arcade-game-session observation for every device that DECLARES it.
  *
@@ -521,3 +522,7 @@ export function createArcadeGameSessionTracking(config) {
 }
 
 export default createArcadeGameSessionTracking;
+
+export function createArcadeGameAuthorization(dependencies) {
+  return new BiometricArcadeGameAuthorization(dependencies);
+}
