@@ -930,9 +930,14 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
   // The video's sound is the audio mix's (Video channel, plex:<id> with the
   // episode's and the show's content trims): the amplifier's gain node is the
   // one writer. The Player is handed volume 1 and the element stays there.
+  // A handed-over item carries its own one-video trim (handoffTrimDb); no other item does.
+  const handoffTrimDb = Number.isFinite(Number(currentItem?.handoffTrimDb)) ? Number(currentItem.handoffTrimDb) : 0;
   const videoAsset = useMemo(
-    () => videoAssetOf({ ...(enhancedCurrentItem || {}), plex: enhancedCurrentItem?.plex ?? currentItem?.plex, grandparentId }),
-    [enhancedCurrentItem, currentItem?.plex, grandparentId]
+    () => ({
+      ...videoAssetOf({ ...(enhancedCurrentItem || {}), plex: enhancedCurrentItem?.plex ?? currentItem?.plex, grandparentId }),
+      sourceTrimDb: handoffTrimDb,
+    }),
+    [enhancedCurrentItem, currentItem?.plex, grandparentId, handoffTrimDb]
   );
   useMediaAmplifier(mediaElement, videoAsset);
   // The remote's volume buttons step the screen's Master, the channel the

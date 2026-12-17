@@ -104,6 +104,16 @@ describe('bindSource', () => {
     expect(el.volume).toBeCloseTo(10 ** (-6 / 20), 6);
   });
 
+  it('a per-source trim moves that one binding only, on top of content trims, and follows the dial', () => {
+    setMix({ master: 100, video: 100 }, { contentTrims: { 'plex:42': -6 } });
+    const handed = document.createElement('video');
+    const other = document.createElement('video');
+    bindSource(handed, 'plex:42', { contentSelectors: ['plex:42'], sourceTrimDb: -8 });
+    bindSource(other, 'plex:42', { contentSelectors: ['plex:42'] });
+    expect(handed.volume).toBeCloseTo(10 ** (-14 / 20), 6);
+    expect(other.volume).toBeCloseTo(10 ** (-6 / 20), 6);
+  });
+
   it('fade scales on-channel sources but not safety sounds', () => {
     setMix({ master: 100, effects: 100 });
     const a = document.createElement('audio');

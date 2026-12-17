@@ -10,7 +10,6 @@ import { getPlaybackTarget } from '../../lib/remoteButtons/remotePlaybackTarget.
 import { pickMoveParams } from '@shared-contracts/media/move.mjs';
 import { beginReceiving, beginSending } from '../../../../../../frontend/src/composition/screens/move/moveProgress.js';
 import { handleMixConfig } from '../../../../../../__capabilities/audio-mix/browser/public.js';
-import { snapLevel } from '../../../../../../shared/contracts/audio-mix/levels.mjs';
 
 let _logger;
 function logger() {
@@ -164,14 +163,13 @@ export function useFitnessCastReceiver({ deviceId, onPlay, onHome } = {}) {
 
     // The screen's sound mix (spec §6b): screen-scoped, so it needs no video. Acks by
     // its outcome (what it applied, or the refusal's code).
-    const applyMix = (commandId, setting, value, { silent = false } = {}) => (
+    const applyMix = (commandId, setting, value) => (
       handleMixConfig({ setting, value, commandId }).then((res) => {
         if (!res.ok) logger().info('fitness.cast.mix_refused', { commandId, setting, code: res.code });
-        if (silent) return;
         ack(commandId, res.ok ? { ok: true, appliedAs: res.appliedAs } : { ok: false, code: res.code, error: res.error });
       }).catch((err) => {
         logger().warn('fitness.cast.mix_failed', { commandId, error: String(err?.message ?? err) });
-        if (!silent) ack(commandId, { ok: false, code: 'COMMAND_FAILED', error: `The screen could not change its sound: ${String(err?.message ?? err)}` });
+        ack(commandId, { ok: false, code: 'COMMAND_FAILED', error: `The screen could not change its sound: ${String(err?.message ?? err)}` });
       })
     );
 
@@ -194,16 +192,11 @@ export function useFitnessCastReceiver({ deviceId, onPlay, onHome } = {}) {
         } catch (err) {
           logger().error('fitness.cast.play_failed', { commandId, error: String(err?.message ?? err) });
         }
-        // The level it was heard at comes over as Video, never as this screen's
-        // Master (server-held, the household's). It is the source screen's
-        // Master LEVEL (the dial `config volume` sets, which the phone reads off
-        // the screen's report; ScreenRemote/ScreenCommands.carried), not a
-        // linear gain: it becomes the Video level, snapped. Cues, music and
-        // games are untouched.
-        if (start?.masterVolume != null && start.masterVolume > 0) {
-          const level = snapLevel(start.masterVolume);
-          void applyMix(commandId, 'mix', { channel: 'video', level }, { silent: true });
-        }
+        // The level it was heard at (start.masterVolume: the source screen's
+        // Master LEVEL, ScreenRemote/ScreenCommands.carried) is a one-video
+        // setting: it rides with the item to the player, which plays that
+        // video alone at it (audio/handoffLevel.js). Nothing goes to the
+        // screen's mix and no toast shows; the next video is at the Video level.
         return;
       }
       if (decision.transport) {

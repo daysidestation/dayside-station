@@ -52,9 +52,10 @@ const buildAmplifier = (element) => {
 
 /**
  * @param {HTMLMediaElement|null} mediaElement
- * @param {{assetId: string, contentSelectors?: string[]}} opts
+ * @param {{assetId: string, contentSelectors?: string[], sourceTrimDb?: number}} opts
+ *   sourceTrimDb: this video's own trim (a hand-off's one-video level, audio/handoffLevel.js)
  */
-export const useMediaAmplifier = (mediaElement, { assetId = 'plex:unknown', contentSelectors = [] } = {}) => {
+export const useMediaAmplifier = (mediaElement, { assetId = 'plex:unknown', contentSelectors = [], sourceTrimDb = 0 } = {}) => {
   const selectorKey = contentSelectors.join('|');
   useEffect(() => {
     if (!mediaElement) return undefined;
@@ -64,9 +65,9 @@ export const useMediaAmplifier = (mediaElement, { assetId = 'plex:unknown', cont
 
     const selectors = selectorKey ? selectorKey.split('|') : [];
     const unbind = amp
-      ? bindSource(amp.gainNode, assetId, { contentSelectors: selectors })
-      : bindSource(mediaElement, assetId, { contentSelectors: selectors, sink: guardedElementSink(mediaElement) });
-    logger().debug('media_amplifier.bound', { assetId, selectors, mode: amp ? 'web-audio' : 'element' });
+      ? bindSource(amp.gainNode, assetId, { contentSelectors: selectors, sourceTrimDb })
+      : bindSource(mediaElement, assetId, { contentSelectors: selectors, sourceTrimDb, sink: guardedElementSink(mediaElement) });
+    logger().debug('media_amplifier.bound', { assetId, selectors, sourceTrimDb, mode: amp ? 'web-audio' : 'element' });
 
     // Browsers start a context suspended until a gesture; play is one.
     const handlePlay = () => { if (amp?.context.state === 'suspended') amp.context.resume(); };
@@ -75,7 +76,7 @@ export const useMediaAmplifier = (mediaElement, { assetId = 'plex:unknown', cont
       mediaElement.removeEventListener('play', handlePlay);
       unbind();
     };
-  }, [mediaElement, assetId, selectorKey]);
+  }, [mediaElement, assetId, selectorKey, sourceTrimDb]);
 
   // The graph lives as long as the element (a MediaElementSource can be made
   // once per element), so it is torn down only when the element goes.

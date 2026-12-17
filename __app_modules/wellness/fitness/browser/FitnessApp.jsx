@@ -23,7 +23,8 @@ import { sortNavItems, filterNavItemsByDay, isNavItemActive, shouldPlayMenuMusic
 import useDayOfWeek from "../../../../frontend/src/hooks/useDayOfWeek.js";
 import useLocalDate from "../../../../frontend/src/hooks/useLocalDate.js";
 import { useFitnessCastReceiver } from "./hooks/fitness/useFitnessCastReceiver.js";
-import { MixProvider } from "../../../../__capabilities/audio-mix/browser/public.js";
+import { MixProvider, getMixStore } from "../../../../__capabilities/audio-mix/browser/public.js";
+import { handoffItemFields } from "./audio/handoffLevel.js";
 import { fitnessMixDeclaration, FITNESS_MIX_DEFAULTS } from "./audio/fitnessMixDeclaration.js";
 import { fitnessLegacyImport } from "./audio/fitnessLegacyImport.js";
 import { useHomePadNav } from "./lib/homePadNav/useHomePadNav.js";
@@ -89,12 +90,10 @@ function layoutUsesWidget(node, widgets) {
 
 
 // Where an item was when another screen handed it over (a move or Play on): the player
-// starts there instead of at its own saved place.
-const handoffFields = (handoff) => (
-  handoff && Number.isFinite(Number(handoff.startSeconds)) && Number(handoff.startSeconds) >= 0
-    ? { handoffSeconds: Number(handoff.startSeconds) }
-    : {}
-);
+// starts there instead of at its own saved place. The level it was heard at is a
+// one-video trim on that item alone (audio/handoffLevel.js), read against the Video
+// level now; the screen's mix itself is not changed.
+const handoffFields = (handoff) => handoffItemFields(handoff, getMixStore().getView());
 
 const FitnessApp = () => {
   useDocumentTitle('Fitness');

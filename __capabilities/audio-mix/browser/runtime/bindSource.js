@@ -59,10 +59,13 @@ export function isAssetDeclared(assetId) {
 /**
  * @param {HTMLMediaElement|GainNode|undefined} target
  * @param {string} assetId
- * @param {{contentSelectors?: string[], sink?: {kind:string, apply:Function}}} [opts]
+ * @param {{contentSelectors?: string[], sourceTrimDb?: number, sink?: {kind:string, apply:Function}}} [opts]
+ *   sourceTrimDb: a trim on this one binding only (a hand-off's one-video level), added to the
+ *   asset and content trims; it follows the dials like any trim
  * @returns {() => void} unbind
  */
-export function bindSource(target, assetId, { contentSelectors = [], sink } = {}) {
+export function bindSource(target, assetId, { contentSelectors = [], sourceTrimDb = 0, sink } = {}) {
+  const ownTrimDb = Number.isFinite(Number(sourceTrimDb)) ? Number(sourceTrimDb) : 0;
   const store = getMixStore();
   const ducks = getDuckManager();
   const out = sinkFor(target, sink);
@@ -89,7 +92,7 @@ export function bindSource(target, assetId, { contentSelectors = [], sink } = {}
     let resolved = asset;
     let duck = 1;
     if (asset.kind === 'channel') {
-      resolved = { ...asset, trimDb: (asset.trimDb ?? 0) + resolveContentTrim(view?.contentTrims ?? {}, contentSelectors) };
+      resolved = { ...asset, trimDb: (asset.trimDb ?? 0) + resolveContentTrim(view?.contentTrims ?? {}, contentSelectors) + ownTrimDb };
       duck = ducks.factorFor(asset.channel) * sourceDucks.factorFor(SOURCE);
     }
     out.apply(resolveGain({ mix: view, asset: resolved, duck, fade: store.getFade() }), { assetKey: assetId });

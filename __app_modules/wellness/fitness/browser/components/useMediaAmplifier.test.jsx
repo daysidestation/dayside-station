@@ -70,6 +70,15 @@ describe('useMediaAmplifier — the video gain node is bound to the mix', () => 
     expect(localStorage.length).toBe(0);
   });
 
+  it('a hand-off trim (sourceTrimDb) lowers this video only; a later video plays at the Video level', () => {
+    setMix({});
+    const el = document.createElement('video');
+    const { rerender } = renderHook(({ o }) => useMediaAmplifier(el, o), { initialProps: { o: { ...opts, sourceTrimDb: -8 } } });
+    expect(gainOf()).toBeCloseTo(gainFromLevel(90) * PLEX_TRIM * gainFromTrimDb(-8), 4);
+    rerender({ o: opts });
+    expect(gainOf()).toBeCloseTo(gainFromLevel(90) * PLEX_TRIM, 4);
+  });
+
   it('a governance duck dips it, and a Video step during the duck does not lift it', () => {
     setMix();
     const el = document.createElement('video');

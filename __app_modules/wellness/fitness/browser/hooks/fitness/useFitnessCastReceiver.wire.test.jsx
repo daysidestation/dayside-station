@@ -128,7 +128,7 @@ describe('useFitnessCastReceiver on the wire', () => {
       unmount(); mix.unmount();
     });
 
-    it('a move brings the level it was heard at to Video, never Master (origin remote), with no Player needed', async () => {
+    it('a move\'s level is a one-video setting: it goes to the player with the item, never to the Video channel (no toast)', async () => {
       const mix = render(<MixProvider app="fitness" declaration={DECL} defaults={{ master: 100, video: 90, music: 90, effects: 100 }} toast={false} />);
       const onPlay = vi.fn();
       const { unmount } = renderHook(() => useFitnessCastReceiver({ deviceId: MIX_DEVICE, onPlay }));
@@ -136,17 +136,17 @@ describe('useFitnessCastReceiver on the wire', () => {
         timestamp: Date.now(),
         // The source screen's Master level (the dial `config volume` sets; the
         // phone reads it off the screen's report): a level, not a gain.
-        ...buildCommandEnvelope({ targetDevice: MIX_DEVICE, command: 'queue', commandId: 'mv-1', params: { op: 'play-now', contentId: 'plex:774715', masterVolume: 55 } }),
+        ...buildCommandEnvelope({ targetDevice: MIX_DEVICE, command: 'queue', commandId: 'mv-1', params: { op: 'play-now', contentId: 'plex:774715', masterVolume: 50 } }),
         topic: SCREEN_COMMAND_TOPIC(MIX_DEVICE),
       };
       await act(async () => { wsService._dispatch(load); });
       expect(onPlay).toHaveBeenCalledTimes(1);
-      await waitFor(() => expect(getMixStore().getView().channels.video.level).toBe(55));
+      expect(onPlay.mock.calls[0][1].start).toMatchObject({ masterVolume: 50 });
+      await act(async () => {});
       const { channels } = getMixStore().getView();
+      expect(channels.video.level).toBe(90);
       expect(channels.master.level).toBe(100);
-      expect(channels.music.level).toBe(90);
-      expect(channels.effects.level).toBe(100);
-      expect(getMixStore().lastChange()).toMatchObject({ channel: 'video', origin: 'remote' });
+      expect(getMixStore().lastChange()).toBeNull();
       expect(ops).toEqual([]);
       unmount(); mix.unmount();
     });
