@@ -1613,3 +1613,11 @@ dash-video {
   padding: 0.4rem 0.8rem;
   border-radius: 0.4rem;
 }
+
+// Zoom crops evenly, top and bottom. The garage anchors its picture to the top
+// (object-position: top above), which under Zoom cropped only the bottom. Fit
+// keeps the top anchor (a letterboxed picture sits under the top edge, the bars
+// below it); Fill has nothing to crop, so its position never shows.
+html[data-playback-fit='zoom'] .fitness-player .fitness-player-content .player .video-element {
+  object-position: center;
+}

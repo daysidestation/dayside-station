@@ -50,6 +50,20 @@ describe('FitnessPlayer.scss: the picture fit reaches the garage', () => {
       .map((r) => r.selectors.join(', '));
     expect(offenders).toEqual([]);
   });
+
+  // The garage anchors its picture to the top (`object-position: top` on the
+  // .video-element rule, 0,4,0). Under Zoom that cropped only the bottom of the
+  // picture; the ruling is an even crop, top and bottom. The zoom rule must name
+  // the same element and outrank the top anchor (same selector + the html fit).
+  it('crops a zoomed picture evenly from top and bottom (object-position center)', () => {
+    const anchor = fitness.find((r) => r.selectors.includes('.fitness-player .fitness-player-content .player .video-element')
+      && /object-position:\s*top/.test(r.body));
+    expect(anchor, 'the top anchor this overrides').toBeTruthy();
+    const zoomCenter = fitness.find((r) => r.selectors.some((s) => s.includes('[data-playback-fit=zoom]')
+      && s.endsWith('.fitness-player .fitness-player-content .player .video-element'))
+      && /object-position:\s*center/.test(r.body));
+    expect(zoomCenter, 'html[data-playback-fit=zoom] .fitness-player … .video-element { object-position: center }').toBeTruthy();
+  });
 });
 
 describe('playbackFit.scss: a DASH picture takes the fit too', () => {
