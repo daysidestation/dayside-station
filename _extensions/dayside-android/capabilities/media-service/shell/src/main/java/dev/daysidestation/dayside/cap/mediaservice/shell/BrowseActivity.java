@@ -4390,7 +4390,9 @@ public final class BrowseActivity extends Activity {
         // link (DetailLook.slots): home's about landing, or not, never moves the list.
         DetailLook.Slots slots = DetailLook.slots(kind, true);
         final boolean vid = MediaKind.isVideo(kind);
-        if (!by.isEmpty() || slots.bylineLines > 0 || vid) {
+        // A songbook has no by-line and no keep line to wait for: its description takes the column from the top.
+        final boolean book = songbook();
+        if (!by.isEmpty() || (slots.bylineLines > 0 && !book) || vid) {
             TextView facts = t.text(this, by.isEmpty() ? "\u00A0" : by, Type.BODY, t.inkMuted, false);
             facts.setTag("facts");
             facts.setMaxLines(vid ? 3 : slots.bylineLines > 0 ? slots.bylineLines : 2);
@@ -4410,7 +4412,7 @@ public final class BrowseActivity extends Activity {
         // A video is never kept: no keep line, no reserved place for one.
         String autoLine = vid ? "" : KeepLabels.collectionLine(this, contentIdOf(parent));
         // The keep line keeps its place even when empty: a keep landing redraws it in place.
-        if (!autoLine.isEmpty() || (slots.keepLines > 0 && !vid)) {
+        if (!autoLine.isEmpty() || (slots.keepLines > 0 && !vid && !book)) {
             TextView keepLine = t.text(this, autoLine.isEmpty() ? "\u00A0" : autoLine, Type.LABEL, t.inkMuted, false);
             keepLine.setMaxLines(1);
             keepLine.setEllipsize(TextUtils.TruncateAt.END);
