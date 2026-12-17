@@ -1,5 +1,7 @@
 # Household access rollout
 
+See the [IAM reference](../reference/iam/README.md) for scope boundaries and enforcement evidence.
+
 Keep each surface in observation until the owner has approved its policy and the installed preview reports readiness. A passing synthetic suite does not establish installed coverage.
 
 ## Prepare the rehearsal
