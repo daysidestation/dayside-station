@@ -24,6 +24,9 @@ import { sortNavItems, filterNavItemsByDay, isNavItemActive, shouldPlayMenuMusic
 import useDayOfWeek from "../../../../frontend/src/hooks/useDayOfWeek.js";
 import useLocalDate from "../../../../frontend/src/hooks/useLocalDate.js";
 import { useFitnessCastReceiver } from "./hooks/fitness/useFitnessCastReceiver.js";
+import { MixProvider } from "../../../../__capabilities/audio-mix/browser/public.js";
+import { fitnessMixDeclaration } from "./audio/fitnessMixDeclaration.js";
+import { fitnessLegacyImport } from "./audio/fitnessLegacyImport.js";
 import { useHomePadNav } from "./lib/homePadNav/useHomePadNav.js";
 import VoiceMemoOverlay from "./player/overlays/VoiceMemoOverlay.jsx";
 import FitnessToast from "./player/overlays/FitnessToast.jsx";
@@ -157,6 +160,22 @@ const FitnessApp = () => {
     refetch: (key) => screenDataActionsRef.current?.refetch(key),
   }), []);
   const logger = useMemo(() => getLogger().child({ app: 'fitness', sessionLog: true }), []);
+
+  // The app's sound declaration: config `audio.mix` over the code default, key by key.
+  // Keyed by the block's content so a config refresh that changes nothing does not redeclare.
+  const mixConfigKey = useMemo(() => {
+    const root = fitnessConfiguration?.fitness || fitnessConfiguration || {};
+    return JSON.stringify(root?.audio?.mix ?? null);
+  }, [fitnessConfiguration]);
+  const mixDeclaration = useMemo(
+    () => fitnessMixDeclaration({ audio: { mix: JSON.parse(mixConfigKey) } }),
+    [mixConfigKey],
+  );
+  useEffect(() => {
+    if (mixDeclaration.errors.length || mixDeclaration.warnings.length) {
+      logger.warn('fitness.audio-mix.declaration', { errors: mixDeclaration.errors, warnings: mixDeclaration.warnings });
+    }
+  }, [mixDeclaration, logger]);
 
   // URL-based navigation
   const { urlState } = useFitnessUrlParams();
@@ -1668,6 +1687,16 @@ const FitnessApp = () => {
   
   return (
     <MantineProvider theme={{ colorScheme: 'dark' }}>
+      {/* The screen's sound mix (Master + Video, Music, Background, Effects, Games),
+          held by the server for this device. The toast sits top-left: clear of the
+          sidebar's rider cards and the video's centre. */}
+      <MixProvider
+        deviceId={FLEET_DEVICE_ID || null}
+        app="fitness"
+        declaration={mixDeclaration}
+        legacyImport={fitnessLegacyImport}
+        toast={FITNESS_MIX_TOAST}
+      >
       <ScreenMoveProgress />
       <VolumeProvider>
         <FitnessProvider
@@ -1924,9 +1953,12 @@ const FitnessApp = () => {
           </IdentityProvider>
       </FitnessProvider>
     </VolumeProvider>
+      </MixProvider>
     </MantineProvider>
   );
 };
+
+const FITNESS_MIX_TOAST = Object.freeze({ corner: 'top-left' });
 
 // Fleet visibility: when the kiosk URL carries ?device=<id> (garage display:
 // ?device=garage-tv, set in start-browser-kiosk.sh), publish live

@@ -23,8 +23,8 @@ const TRANSPORT_OPS = Object.freeze({
   play: 'play', pause: 'pause', stop: 'stop', seekAbs: 'seek-abs', seekRel: 'seek-rel', rate: 'set-rate',
 });
 
-// The phone's D-pad on the garage: OK plays or pauses, left/right seek, up/down
-// step the volume (the garage's own buttons' step). Home and Back stay separate.
+// The phone's D-pad: OK plays or pauses, left/right seek, up/down step the
+// screen's Master (the audio mix). Home and Back stay separate.
 const DPAD_SEEK_SECONDS = 10;
 const DPAD_KEYS = Object.freeze({
   left: { op: 'seek-rel', value: -DPAD_SEEK_SECONDS },
@@ -160,15 +160,18 @@ export function useFitnessCastReceiver({ deviceId, onPlay, onHome } = {}) {
       }
     };
 
-    // Applies a volume to the foreground Player once there is one (a cast's item mounts later).
-    const applyVolumeWhenReady = (value) => {
-      let tries = 0;
-      const timer = setInterval(() => {
-        tries += 1;
-        const done = getPlayerQueueOpRegistry().dispatch({ op: 'set-config', setting: 'volume', value });
-        if (done || tries >= 40) clearInterval(timer);
-      }, 250);
-    };
+    // The screen's sound mix (spec §6b): screen-scoped, so it needs no video. Acks by
+    // its outcome (what it applied, or the refusal's code).
+    const applyMix = (commandId, setting, value, { silent = false } = {}) => (
+      handleMixConfig({ setting, value, commandId }).then((res) => {
+        if (!res.ok) logger().info('fitness.cast.mix_refused', { commandId, setting, code: res.code });
+        if (silent) return;
+        ack(commandId, res.ok ? { ok: true, appliedAs: res.appliedAs } : { ok: false, code: res.code, error: res.error });
+      }).catch((err) => {
+        logger().warn('fitness.cast.mix_failed', { commandId, error: String(err?.message ?? err) });
+        if (!silent) ack(commandId, { ok: false, code: 'COMMAND_FAILED', error: `The screen could not change its sound: ${String(err?.message ?? err)}` });
+      })
+    );
 
     const run = (decision, msg) => {
       const { commandId } = msg;
@@ -189,7 +192,8 @@ export function useFitnessCastReceiver({ deviceId, onPlay, onHome } = {}) {
         } catch (err) {
           logger().error('fitness.cast.play_failed', { commandId, error: String(err?.message ?? err) });
         }
-        if (start?.masterVolume != null) applyVolumeWhenReady(start.masterVolume);
+        // The volume it was heard at is this screen's Master (the play itself is already acked).
+        if (start?.masterVolume != null) void applyMix(commandId, 'volume', start.masterVolume, { silent: true });
         return;
       }
       if (decision.transport) {
@@ -216,6 +220,11 @@ export function useFitnessCastReceiver({ deviceId, onPlay, onHome } = {}) {
         const { op, value } = decision.key;
         const target = getPlaybackTarget();
         logger().info('fitness.cast.key', { commandId, op, ...(value !== undefined ? { value } : {}), player: Boolean(target) });
+        // Up/down are the screen's Master, video or not (origin remote: the toast shows it).
+        if (op === 'volume-up' || op === 'volume-down') {
+          void applyMix(commandId, 'mix', { channel: 'master', step: op === 'volume-up' ? 1 : -1 });
+          return;
+        }
         if (!target) { ack(commandId, NOTHING_PLAYING); return; }
         if (op === 'seek-rel') {
           const dispatched = getPlayerQueueOpRegistry().dispatch({ op, value, commandId });
@@ -229,8 +238,7 @@ export function useFitnessCastReceiver({ deviceId, onPlay, onHome } = {}) {
           ack(commandId, PLAY_PAUSE_DONE.has(result) ? { ok: true } : NOTHING_PLAYING);
           return;
         }
-        const stepped = op === 'volume-up' ? target.volumeUp?.() : target.volumeDown?.();
-        ack(commandId, stepped === true ? { ok: true } : { ok: false, code: 'VOLUME_UNAVAILABLE', error: 'The garage video has no volume to step' });
+        ack(commandId, { ok: false, code: 'UNSUPPORTED', error: `This screen does not take "${op}"` });
         return;
       }
       if (decision.input) {
@@ -269,21 +277,8 @@ export function useFitnessCastReceiver({ deviceId, onPlay, onHome } = {}) {
           return;
         }
         if (setting === 'mix' || setting === 'volume') {
-          // The screen's sound mix answers (spec §6b): screen-scoped, so it needs no video.
-          // Until the app mounts the mix it answers UNSUPPORTED, and a legacy volume
-          // keeps its old path to the Player.
-          void handleMixConfig({ setting, value, commandId }).then((res) => {
-            if (res.ok) { ack(commandId, { ok: true, appliedAs: res.appliedAs }); return; }
-            if (setting === 'volume' && res.code === 'UNSUPPORTED') {
-              const dispatched = getPlayerQueueOpRegistry().dispatch({ op: 'set-config', setting, value, commandId });
-              ack(commandId, dispatched ? { ok: true } : NOTHING_PLAYING);
-              return;
-            }
-            logger().info('fitness.cast.mix_refused', { commandId, setting, code: res.code });
-            ack(commandId, { ok: false, code: res.code, error: res.error });
-          }).catch((err) => {
-            ack(commandId, { ok: false, code: 'COMMAND_FAILED', error: `The screen could not change its sound: ${String(err?.message ?? err)}` });
-          });
+          // A legacy single `volume` is Master (the phone's one control).
+          void applyMix(commandId, setting, value);
           return;
         }
         ack(commandId, { ok: false, code: 'UNSUPPORTED', error: `This screen does not take the "${setting}" setting` });

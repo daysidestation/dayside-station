@@ -3227,7 +3227,9 @@ const Player = forwardRef(function Player(props, ref) {
       return;
     }
     if (op === 'set-config') {
-      // Remote shuffle / repeat / volume (screen receiver `media:config-set`). Never interrupts playback.
+      // Remote shuffle / repeat / speed / shader (screen receiver `media:config-set`). Never
+      // interrupts playback. A remote volume is the screen's sound mix (audio mix), not
+      // this Player's level, so it is not taken here; item volume stays (setVolume).
       const { setting, value } = payload;
       issueOwnerRevision({ queue: true });
       if (setting === 'shuffle') {
@@ -3236,7 +3238,6 @@ const Player = forwardRef(function Player(props, ref) {
         if (reordered !== queueSnapshot) applyQueueSnapshot(JSON.parse(JSON.stringify(reordered)));
       }
       else if (setting === 'repeat') { setRepeatMode(value); setIsContinuous(value === 'all'); }
-      else if (setting === 'volume') setOwnerVolume(Math.max(0, Math.min(1, Number(value) / 100)));
       else if (setting === 'playbackRate') setOwnerPlaybackRate(Number(value));
       else if (setting === 'shader') {
         // A remote's shader is a person's choice, like a manual cycle: it beats

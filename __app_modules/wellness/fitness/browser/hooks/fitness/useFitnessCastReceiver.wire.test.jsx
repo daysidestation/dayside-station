@@ -24,7 +24,7 @@ import { registerPlaybackTarget } from '../../lib/remoteButtons/remotePlaybackTa
 import { offerPlaybackFullscreen, resetPlaybackFullscreen } from '../../../../../../__capabilities/playback/browser/player/lib/playbackFullscreen.js';
 import { useFitnessCastReceiver } from './useFitnessCastReceiver.js';
 import { MixProvider } from '../../../../../../__capabilities/audio-mix/browser/public.js';
-import { __resetMixStoreForTests } from '../../../../../../__capabilities/audio-mix/browser/runtime/mixStore.js';
+import { getMixStore, __resetMixStoreForTests } from '../../../../../../__capabilities/audio-mix/browser/runtime/mixStore.js';
 import { normalizeMixDeclaration } from '@shared-contracts/audio-mix/assetMap.mjs';
 
 const DEVICE = 'garage-tv';
@@ -59,11 +59,11 @@ describe('useFitnessCastReceiver on the wire', () => {
     unmount();
   });
 
-  it('runs a volume command published on screen:<id> and acks it (no mix mounted: the Player takes it)', async () => {
+  it('a volume command never goes to the Player: with no mix mounted it is UNSUPPORTED', async () => {
     const { unmount } = renderHook(() => useFitnessCastReceiver({ deviceId: DEVICE, onPlay: vi.fn() }));
     wsService._dispatch(onWire(SCREEN_COMMAND_TOPIC(DEVICE), { command: 'config', commandId: 'c-vol', params: { setting: 'volume', value: 40 } }));
-    await waitFor(() => expect(acks(send)).toEqual([expect.objectContaining({ commandId: 'c-vol', ok: true })]));
-    expect(ops).toEqual([expect.objectContaining({ op: 'set-config', setting: 'volume', value: 40 })]);
+    await waitFor(() => expect(acks(send)).toEqual([expect.objectContaining({ commandId: 'c-vol', ok: false, code: 'UNSUPPORTED' })]));
+    expect(ops).toEqual([]);
     unmount();
   });
 
@@ -95,6 +95,54 @@ describe('useFitnessCastReceiver on the wire', () => {
       await waitFor(() => expect(acks(send)).toEqual([expect.objectContaining({ commandId: 'm-2', ok: false, code: 'UNSUPPORTED' })]));
       expect(ops).toEqual([]);
       unmount();
+    });
+
+    it('config volume 50 with no video: ack ok, Master 50', async () => {
+      unregister(); unregister = null;
+      const mix = render(<MixProvider app="fitness" declaration={DECL} toast={false} />);
+      const { unmount } = renderHook(() => useFitnessCastReceiver({ deviceId: MIX_DEVICE, onPlay: vi.fn() }));
+      await act(async () => { wsService._dispatch(mixWire('m-5', 'volume', 50)); });
+      await waitFor(() => expect(acks(send)).toHaveLength(1));
+      expect(acks(send)[0]).toMatchObject({ commandId: 'm-5', ok: true, appliedAs: { channel: 'master', level: 50 } });
+      expect(getMixStore().getView().channels.master.level).toBe(50);
+      unmount(); mix.unmount();
+    });
+
+    it('the phone D-pad up/down steps Master with no video (was VOLUME_UNAVAILABLE), origin remote', async () => {
+      unregister(); unregister = null;
+      const mix = render(<MixProvider app="fitness" declaration={DECL} toast={false} />);
+      const { unmount } = renderHook(() => useFitnessCastReceiver({ deviceId: MIX_DEVICE, onPlay: vi.fn() }));
+      const nav = (commandId, direction) => ({
+        timestamp: Date.now(),
+        ...buildCommandEnvelope({ targetDevice: MIX_DEVICE, command: 'input', commandId, params: { action: 'navigate', direction } }),
+        topic: SCREEN_COMMAND_TOPIC(MIX_DEVICE),
+      });
+      await act(async () => { wsService._dispatch(nav('d-up', 'up')); });
+      await waitFor(() => expect(acks(send)).toHaveLength(1));
+      expect(acks(send)[0]).toMatchObject({ commandId: 'd-up', ok: true });
+      expect(getMixStore().getView().channels.master.level).toBe(75);
+      expect(getMixStore().lastChange()).toMatchObject({ channel: 'master', origin: 'remote' });
+      await act(async () => { wsService._dispatch(nav('d-down', 'down')); });
+      await waitFor(() => expect(acks(send)).toHaveLength(2));
+      expect(getMixStore().getView().channels.master.level).toBe(70);
+      unmount(); mix.unmount();
+    });
+
+    it('a move brings its masterVolume to Master (origin remote), with no Player needed', async () => {
+      const mix = render(<MixProvider app="fitness" declaration={DECL} toast={false} />);
+      const onPlay = vi.fn();
+      const { unmount } = renderHook(() => useFitnessCastReceiver({ deviceId: MIX_DEVICE, onPlay }));
+      const load = {
+        timestamp: Date.now(),
+        ...buildCommandEnvelope({ targetDevice: MIX_DEVICE, command: 'queue', commandId: 'mv-1', params: { op: 'play-now', contentId: 'plex:774715', masterVolume: 33 } }),
+        topic: SCREEN_COMMAND_TOPIC(MIX_DEVICE),
+      };
+      await act(async () => { wsService._dispatch(load); });
+      expect(onPlay).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(getMixStore().getView().channels.master.level).toBe(35));
+      expect(getMixStore().lastChange()).toMatchObject({ origin: 'remote' });
+      expect(ops).toEqual([]);
+      unmount(); mix.unmount();
     });
 
     it('a legacy volume goes to the mix as Master when one is mounted, not to the Player', async () => {
@@ -170,24 +218,29 @@ describe('useFitnessCastReceiver on the wire', () => {
     });
     afterEach(() => unplayer?.());
 
-    it('OK plays or pauses, left/right seek 10 s, up/down step the volume; each acked', () => {
+    it('OK plays or pauses, left/right seek 10 s, up/down step the screen\'s Master; each acked', async () => {
+      __resetMixStoreForTests();
+      const mix = render(<MixProvider app="fitness" declaration={normalizeMixDeclaration({ channels: ['video'] })} toast={false} />);
       const { unmount } = renderHook(() => useFitnessCastReceiver({ deviceId: DEVICE, onPlay: vi.fn() }));
       wsService._dispatch(input('k-ok', { action: 'select' }));
       wsService._dispatch(input('k-left', { action: 'navigate', direction: 'left' }));
       wsService._dispatch(input('k-right', { action: 'navigate', direction: 'right' }));
-      wsService._dispatch(input('k-up', { action: 'navigate', direction: 'up' }));
-      wsService._dispatch(input('k-down', { action: 'navigate', direction: 'down' }));
+      await act(async () => { wsService._dispatch(input('k-up', { action: 'navigate', direction: 'up' })); });
+      await waitFor(() => expect(acks(send)).toHaveLength(4));
+      await act(async () => { wsService._dispatch(input('k-down', { action: 'navigate', direction: 'down' })); });
+      await waitFor(() => expect(acks(send)).toHaveLength(5));
       expect(player.playPause).toHaveBeenCalledTimes(1);
       expect(ops).toEqual([
         expect.objectContaining({ op: 'seek-rel', value: -10, commandId: 'k-left' }),
         expect.objectContaining({ op: 'seek-rel', value: 10, commandId: 'k-right' }),
       ]);
-      expect(player.volumeUp).toHaveBeenCalledTimes(1);
-      expect(player.volumeDown).toHaveBeenCalledTimes(1);
+      expect(player.volumeUp).not.toHaveBeenCalled();
+      expect(player.volumeDown).not.toHaveBeenCalled();
+      expect(getMixStore().getView().channels.master.level).toBe(70);
       expect(acks(send).map((a) => [a.commandId, a.ok])).toEqual([
         ['k-ok', true], ['k-left', true], ['k-right', true], ['k-up', true], ['k-down', true],
       ]);
-      unmount();
+      unmount(); mix.unmount();
     });
 
     it('OK on a video the workout has locked is refused, not acked as done', () => {
@@ -221,33 +274,31 @@ describe('useFitnessCastReceiver on the wire', () => {
       unmount();
     });
 
-    it('acks only what happened: OK that played or paused nothing, a volume step with no volume', () => {
+    it('acks only what happened: OK that played or paused nothing, a volume step with no mix', async () => {
       player.playPause.mockReturnValue('none');
-      player.volumeUp.mockReturnValue(false);
       const { unmount } = renderHook(() => useFitnessCastReceiver({ deviceId: DEVICE, onPlay: vi.fn() }));
       wsService._dispatch(input('k-ok', { action: 'select' }));
       wsService._dispatch(input('k-up', { action: 'navigate', direction: 'up' }));
+      await waitFor(() => expect(acks(send)).toHaveLength(2));
       expect(acks(send).map((a) => [a.commandId, a.ok, a.code])).toEqual([
         ['k-ok', false, 'PLAYBACK_OWNER_UNAVAILABLE'],
-        ['k-up', false, 'VOLUME_UNAVAILABLE'],
+        ['k-up', false, 'UNSUPPORTED'],
       ]);
       unmount();
     });
 
-    it('with no video up, OK and the arrows refuse at once; Home and Back still work', () => {
+    it('with no video up, OK and left/right refuse at once; Home and Back still work', () => {
       unplayer(); unplayer = null;
       unregister(); unregister = null;
       const onHome = vi.fn();
       const { unmount } = renderHook(() => useFitnessCastReceiver({ deviceId: DEVICE, onPlay: vi.fn(), onHome }));
       wsService._dispatch(input('k-ok', { action: 'select' }));
       wsService._dispatch(input('k-left', { action: 'navigate', direction: 'left' }));
-      wsService._dispatch(input('k-up', { action: 'navigate', direction: 'up' }));
       wsService._dispatch(input('k-home', { action: 'home' }));
       wsService._dispatch(input('k-back', { action: 'escape' }));
       expect(acks(send).map((a) => [a.commandId, a.ok, a.code ?? null])).toEqual([
         ['k-ok', false, 'PLAYBACK_OWNER_UNAVAILABLE'],
         ['k-left', false, 'PLAYBACK_OWNER_UNAVAILABLE'],
-        ['k-up', false, 'PLAYBACK_OWNER_UNAVAILABLE'],
         ['k-home', true, null],
         ['k-back', true, null],
       ]);
