@@ -59,6 +59,12 @@ describe('playerSessionRegistry', () => {
 });
 
 describe('normalizePlayableItem', () => {
+  it('passes on the item line and collection the queue item presents (itemCredits.mjs)', () => {
+    const queued = { contentId: 'singalong:hymn/10', format: 'singalong', title: 'Come Sing to the Lord', artist: 'Hymn 10', album: 'Hymns' };
+    expect(normalizePlayableItem({ contentId: 'singalong:hymn/10', format: 'singalong', title: 'Come Sing to the Lord' }, queued))
+      .toMatchObject({ contentId: 'singalong:hymn/10', artist: 'Hymn 10', album: 'Hymns' });
+  });
+
   it('derives contentId from meta id fields with hint fallback', () => {
     expect(normalizePlayableItem({ assetId: 'plex:347695', title: 'Christmas Clips' }))
       .toMatchObject({ contentId: 'plex:347695', title: 'Christmas Clips', format: 'video' });

@@ -53,6 +53,11 @@ public final class ScreenSnapshot {
         public final boolean picture;
         /** The item's place in its series ({@code series}, SeriesLine's JSON) when the snapshot says it; "" otherwise. */
         public String series = "";
+        /**
+         * The item's line and its collection ({@code artist}: "Hymn 10", a song's artist; {@code album}: "Hymns", an
+         * album), as shared/contracts/media/itemCredits.mjs names them; "" when the snapshot does not say.
+         */
+        public String artist = "", album = "";
 
         /**
          * The id the phone knows this item by: a text item's canonical id (a legacy id on the screen asks its
@@ -227,6 +232,8 @@ public final class ScreenSnapshot {
             }
             made.share(ShareRef.parse(best.optJSONObject("share") != null ? best.optJSONObject("share") : item.optJSONObject("share")));
             made.series = seriesOf(best.optJSONObject("series") != null ? best : item);
+            made.artist = first(best, item, "artist");
+            made.album = first(best, item, "album");
             entries.add(made);
             if (playing) currentIndex = entries.size() - 1;
         }
@@ -245,6 +252,8 @@ public final class ScreenSnapshot {
                     first(currentItem, null, "format"), first(currentItem, null, "channel"), first(currentItem, null, "provider"));
             made.share(ShareRef.parse(currentItem.optJSONObject("share")));
             made.series = seriesOf(currentItem);
+            made.artist = first(currentItem, null, "artist");
+            made.album = first(currentItem, null, "album");
             entries.add(0, made);
             currentIndex = 0;
         }
