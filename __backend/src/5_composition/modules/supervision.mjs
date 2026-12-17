@@ -163,9 +163,10 @@ export function createEnforcementIncidentNotifier({notificationService,recipient
   return async event=>{
     const recipient=recipientId??resolveRecipient?.();
     if(!recipient || !notificationService?.send)return {accepted:false,delivered:false,error:'PARENT_NOTIFICATION_UNCONFIGURED'};
+    const refused=event.error==='NATIVE_LOCKDOWN_REJECTED';
     const results=await notificationService.send({
       category:'system',urgency:'high',title:event.type==='enforcement-restored'?'Screen locked':"Screen didn't lock",
-      body:event.type==='enforcement-restored'?`${event.deviceId} is locked now.`:`${event.deviceId} is off or unreachable. It will lock as soon as it's back.`,
+      body:event.type==='enforcement-restored'?`${event.deviceId} is locked now.`:refused?`${event.deviceId} is on but refused the lock. It will keep trying.`:`${event.deviceId} is off or unreachable. It will lock as soon as it's back.`,
       dedupeKey:`${event.incidentId}:${event.type}`,createdAt:event.at,
       metadata:{username:recipient,deliveryRequired:'push',incidentId:event.incidentId,type:event.type,deviceId:event.deviceId,capability:event.capability,commandRevision:event.commandRevision,pushData:{tag:`${event.incidentId}:${event.type}`,alert_once:true}},
     });
@@ -207,5 +208,5 @@ export function createShutdownIncidentReporting({datastore,shutdownConfig={},sup
   const writerGate=datastore.incidentWriterGate({writer:shutdownConfig.writer,...gateOptions});
   if(!writerGate.allowed){logger?.info?.('shutdown.incidents.not_writer',{message:writerGate.message});return {repository:null,reporter:null,status:'not-writer'};}
   const repository=datastore.incidentRepository({writerGate});
-  return {repository,reporter:new EnforcementIncidentReporter({repository,logger,notifyIncident,freshForMs:3*reconcileMs,alertAfterMs:30000,failedRetryMs:60000}),status:'active'};
+  return {repository,reporter:new EnforcementIncidentReporter({repository,logger,notifyIncident,freshForMs:3*reconcileMs,alertAfterMs:30000,failedRetryMs:60000,maxFailedAttempts:5}),status:'active'};
 }

@@ -9,9 +9,9 @@ const freshAck=(row,now,freshForMs=5000)=>row?.acknowledged===true && !row.error
 const notAttempted=(row,now,windowMs)=>row?.acknowledged!==true && !row.error && row.lastContactAt==null && Number.isFinite(row.requestedAt) && now-row.requestedAt<windowMs;
 /** Durable diagnostic metadata only. The Stop owner remains the sole command authority. */
 export class EnforcementIncidentReporter {
-  #repository; #notify; #logger; #monotonicNow; #elapsed=new Map(); #attempts=new Map(); #failed=new Set(); #freshForMs; #alertAfterMs; #failedRetryMs; #queue=serialQueue();
-  constructor({repository,notifyIncident,logger,monotonicNow=()=>performance.now(),freshForMs=5000,alertAfterMs=5000,failedRetryMs=2000}) {
-    this.#freshForMs=freshForMs;this.#alertAfterMs=alertAfterMs;this.#failedRetryMs=failedRetryMs;
+  #repository; #notify; #logger; #monotonicNow; #elapsed=new Map(); #attempts=new Map(); #failed=new Set(); #failCount=new Map(); #gaveUp=new Set(); #maxFailedAttempts; #freshForMs; #alertAfterMs; #failedRetryMs; #queue=serialQueue();
+  constructor({repository,notifyIncident,logger,monotonicNow=()=>performance.now(),freshForMs=5000,alertAfterMs=5000,failedRetryMs=2000,maxFailedAttempts=Infinity}) {
+    this.#freshForMs=freshForMs;this.#alertAfterMs=alertAfterMs;this.#failedRetryMs=failedRetryMs;this.#maxFailedAttempts=maxFailedAttempts;
     this.#repository=repository;this.#notify=notifyIncident;this.#logger=logger;this.#monotonicNow=monotonicNow;
   }
   async incidents(){return Object.values((await this.#repository.read()).enforcementIncidents??{});}
@@ -62,6 +62,7 @@ export class EnforcementIncidentReporter {
   }
   async #deliver(incident,kind,nowMs){
     const key=`${notificationId(incident)}:${kind}`,mono=this.#monotonicNow();
+    if(this.#gaveUp.has(key))return;
     if(this.#attempts.has(key) && mono-this.#attempts.get(key)<(this.#failed.has(key)?this.#failedRetryMs:2000))return;
     this.#attempts.set(key,mono);
     const type=kind==='alert'?'enforcement-unverified':'enforcement-restored';
@@ -70,7 +71,11 @@ export class EnforcementIncidentReporter {
     let result;
     try{result=await this.#notify?.(event);}catch{result={accepted:false,delivered:false,error:'NOTIFICATION_FAILED'};}
     const status=result?.delivered===true?'confirmed':result?.accepted===true?'accepted':'failed';
-    if(status==='failed')this.#failed.add(key);else this.#failed.delete(key);
+    if(status==='failed'){
+      this.#failed.add(key);
+      const count=(this.#failCount.get(key)??0)+1;this.#failCount.set(key,count);
+      if(count>=this.#maxFailedAttempts){this.#gaveUp.add(key);this.#logger?.info?.('supervision.enforcement.incident.gave_up',{incidentId:event.incidentId,kind,attempts:count});}
+    }else{this.#failed.delete(key);this.#failCount.delete(key);}
     await this.#repository.transaction(state=>{
       const current=state.enforcementIncidents[incident.incidentId];
       current[kind]={status,attemptedAt:new Date(nowMs).toISOString(),error:result?.error??(status==='failed'?'NOTIFICATION_UNAVAILABLE':null)};

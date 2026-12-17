@@ -4,7 +4,7 @@ import { KioskFrictionTracker } from '#apps/devices/services/KioskFrictionTracke
 import { createFrictionSentinel } from '../../../../__app_modules/learning/school/browser/kiosk/frictionSentinel.js';
 
 const fixture = JSON.parse(readFileSync(
-  new URL('../../../../__backend/src/3_applications/devices/services/fixtures/portal-burst-2026-12-17.json', import.meta.url), 'utf8'));
+  new URL('../../../_fixtures/devices/portal-burst-2026-12-17.json', import.meta.url), 'utf8'));
 const startMs = Date.parse(fixture.startedAt);
 
 async function replay() {

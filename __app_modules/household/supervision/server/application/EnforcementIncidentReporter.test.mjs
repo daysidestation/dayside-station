@@ -237,3 +237,21 @@ it('a restarted process does not count the time before it existed',async()=>{
  await h.observe(reporter,90000);expect(h.parentAlerts).toHaveLength(0);
  await h.observe(reporter,91000);expect(h.parentAlerts).toHaveLength(1);
 });
+
+it('gives up after maxFailedAttempts failed deliveries and logs once',async()=>{
+ const h=fixture(),calls=[],lines=[];
+ const reporter=new EnforcementIncidentReporter({...h.options,failedRetryMs:60000,maxFailedAttempts:3,logger:{info:(e,d)=>lines.push([e,d])},notifyIncident:async e=>{calls.push(e);return {accepted:false};}});
+ await h.observe(reporter,1000);
+ for(let m=1;m<=8;m++)await h.observe(reporter,6000+m*61000);
+ expect(calls).toHaveLength(3);
+ const gave=lines.filter(l=>l[0]==='supervision.enforcement.incident.gave_up');
+ expect(gave).toHaveLength(1);
+ expect(gave[0][1]).toMatchObject({kind:'alert',incidentId:calls[0].incidentId});
+});
+it('retries forever by default',async()=>{
+ const h=fixture(),calls=[];
+ const reporter=new EnforcementIncidentReporter({...h.options,failedRetryMs:60000,notifyIncident:async e=>{calls.push(e);return {accepted:false};}});
+ await h.observe(reporter,1000);
+ for(let m=1;m<=8;m++)await h.observe(reporter,6000+m*61000);
+ expect(calls.length).toBeGreaterThan(5);
+});

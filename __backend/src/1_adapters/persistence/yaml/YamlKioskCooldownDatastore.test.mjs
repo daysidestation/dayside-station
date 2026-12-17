@@ -49,3 +49,11 @@ test('empty file (undefined) reads as no devices without warning', async () => {
   assert.deepEqual(await repo.read(), { devices: {} });
   assert.equal(warns.length, 0);
 });
+test('the same bad file warns once across reads, and again after it recovers and breaks again', async () => {
+  const warns = []; let mode = 'bad';
+  const repo = new YamlKioskCooldownDatastore({ configService, load: () => { if (mode === 'bad') throw new Error('bad yaml'); return { devices: {} }; }, save: () => {}, logger: { warn: (e, d) => warns.push([e, d]) } });
+  await repo.read(); await repo.read(); await repo.read();
+  assert.equal(warns.length, 1);
+  mode = 'ok'; await repo.read(); mode = 'bad'; await repo.read();
+  assert.equal(warns.length, 2);
+});

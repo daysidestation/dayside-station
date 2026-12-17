@@ -29,3 +29,13 @@ it('the kiosk lockout note falls back to the head of household and reports an un
  expect(sent[0].metadata.username).toBe('head');
  expect(await createKioskCooldownNotifier({notificationService:service,timezone:'UTC'})(event)).toMatchObject({accepted:false,error:'PARENT_NOTIFICATION_UNCONFIGURED'});
 });
+
+it('says the screen refused the lock (not off) when the native lock was rejected',async()=>{
+ const sent=[];
+ const notify=createEnforcementIncidentNotifier({recipientId:'parent',notificationService:{send:async n=>{sent.push(n);return [{channel:'push',accepted:true}];}}});
+ const base={incidentId:'i2',deviceId:'portal',capability:'input-lock',commandRevision:1,at:new Date(0).toISOString(),type:'enforcement-unverified'};
+ await notify({...base,error:'NATIVE_LOCKDOWN_REJECTED'});
+ await notify({...base,error:'ENFORCEMENT_UNVERIFIED'});
+ expect(sent[0]).toMatchObject({title:"Screen didn't lock",body:'portal is on but refused the lock. It will keep trying.'});
+ expect(sent[1].body).toBe("portal is off or unreachable. It will lock as soon as it's back.");
+});

@@ -4065,6 +4065,9 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
   // cooldowns stay off rather than failing boot.
   const householdTimezone = configService.getTimezone?.() || null;
   try {
+    // Supervision owns status and reconcile for the kiosk and never reads cooldowns,
+    // so a tripped lockout would alert a parent while nothing went dark: stay off.
+    if (parentalSupervision.enabled) throw Object.assign(new Error('supervision'), { supervision: true });
     const { KioskCooldownService } = await import('#apps/shutdown/KioskCooldownService.mjs');
     const { YamlKioskCooldownDatastore } = await import('#adapters/persistence/yaml/YamlKioskCooldownDatastore.mjs');
     const cooldownLogger = rootLogger.child({ module: 'kiosk-cooldown' });
@@ -4077,7 +4080,8 @@ const { readingSessions, readingSessionInterceptor } = await createSchoolReading
     });
   } catch (error) {
     kioskCooldownService = null;
-    rootLogger.warn('kiosk.cooldown.unavailable', { error: error.message, timezone: householdTimezone });
+    if (error.supervision) rootLogger.warn('kiosk.cooldown.unavailable', { reason: 'supervision' });
+    else rootLogger.warn('kiosk.cooldown.unavailable', { error: error.message, timezone: householdTimezone });
   }
   const shutdownService = new ShutdownService({
     incidentReporter:shutdownIncidentReporter,incidentReporting:shutdownIncidents.status,portalDeviceId:'portal',
