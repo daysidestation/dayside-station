@@ -646,7 +646,9 @@ public final class BrowseActivity extends Activity {
     /** The edition shown, as the bar says it: its id in capitals ("ESV", "KJVF"), short enough for the bar. */
     private String editionShort() {
         String id = editionsOffer == null ? "" : editionsOffer.optString("edition", "");
-        return id.toUpperCase(java.util.Locale.ROOT);
+        JSONArray all = editionsOffer == null ? null : editionsOffer.optJSONArray("editions");
+        // A ▾ when there is another edition to choose: the bar's word reads as the volume's version picker.
+        return id.toUpperCase(java.util.Locale.ROOT) + (all != null && all.length() > 1 ? " ▾" : "");
     }
 
     /** The editions this volume is held in, the shown one checked; a choice is kept for the volume and the page shows it. */
@@ -2168,7 +2170,9 @@ public final class BrowseActivity extends Activity {
         shape = next;
         LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) results.getLayoutParams();
         if (LevelShape.grid(shape)) {
-            results.itemWidth(LevelShape.minDp(shape), LevelShape.maxColumns(shape)).gutter(LevelShape.GAP_DP)
+            // A canon's few volumes with their covers are big tiles, two across a phone (owner, 2026-12-16).
+            boolean bigTiles = textShelfOfBooks() && shape == LevelShape.Shape.COVERS;
+            results.itemWidth(bigTiles ? LevelShape.TEXT_MIN_DP : LevelShape.minDp(shape), LevelShape.maxColumns(shape)).gutter(LevelShape.GAP_DP)
                     .rowGap(shape == LevelShape.Shape.TEXT ? 0 : LevelShape.ART_ROW_GAP_DP);
             lp.setMarginStart(0);
             lp.setMarginEnd(0);
