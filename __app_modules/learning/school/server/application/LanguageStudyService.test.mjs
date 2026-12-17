@@ -1102,6 +1102,16 @@ describe('todayStatus — the card projection', () => {
     expect(new Set([context.course.title, context.unit.title, context.lesson.title]).size).toBe(3);
   });
 
+  // 2026-12-16: the card counted unfinished STEPS and called them sentences —
+  // "10 sentences today" on the card of a learner enrolled at three, who
+  // reasonably said it should be three. The title is the day's new sentences.
+  it('titles the card by the new sentences, not by the steps left', () => {
+    const svc = makeService(new FakeDatastore(), AT, enrolled());
+    const { context } = svc.todayStatus({ userId: 'new-learner', corpusId: 'test-korean' });
+    // lessonSize 4 over four rungs: one new sentence, drilled at every rung.
+    expect(context.lesson.title).toBe('1 new sentence today');
+  });
+
   it('titles the card by the WORK, not by the day — a card is an offer', () => {
     const svc = makeService(new FakeDatastore(), AT, enrolled());
     const { context } = svc.todayStatus({ userId: 'new-learner', corpusId: 'test-korean' });
@@ -1311,6 +1321,19 @@ describe('day read observability', () => {
 
 
 describe('summarize — the agenda counts sentences, not steps', () => {
+  // 2026-12-16: a learner enrolled at three new sentences a day read
+  // "10 sentences today" — every sentence touched at any rung, reviews
+  // included — and reasonably said it should be three. The headline is the
+  // day's NEW sentences, the number the learner chose; reviews are the detail.
+  it('heads the card with the new sentences, and names reviews only when nothing new is left', () => {
+    const ds = new FakeDatastore();
+    makeDue(ds, 'dictation', 1);
+    const svc = makeService(ds);
+    const [course] = svc.summarize({ userId: 'kckern' });
+    expect(course.next.label).toMatch(/^\d+ new sentences? today$/);
+    expect(course.next.detail).toMatch(/1 to review/);
+  });
+
   // Four sentences at four rungs is sixteen steps on day one (the cold-start
   // top-up), and the agenda used to print that as "16 sentences today".
   it('labels day one by its sentences and keeps steps in the detail', () => {
@@ -1318,7 +1341,7 @@ describe('summarize — the agenda counts sentences, not steps', () => {
     const svc = makeService(ds);
     svc.logAttempt({ userId: 'kckern', corpusId: 'test-korean', seq: 1, rung: 'repetition', capabilities: EQUIPPED });
     const [course] = svc.summarize({ userId: 'kckern' });
-    expect(course.next.label).toBe('4 sentences today');
+    expect(course.next.label).toBe('4 new sentences today');
     expect(course.next.detail).toMatch(/^4 new · 15 steps left — /);
     expect(course.next.estimate).toEqual({ count: 15, unit: 'steps' });
   });
@@ -1355,8 +1378,8 @@ describe('summarize — the agenda counts sentences, not steps', () => {
     const svc = makeService(ds);
     const [course] = svc.summarize({ userId: 'kckern' });
     const { queue } = svc.getDay({ userId: 'kckern', corpusId: 'test-korean', capabilities: EQUIPPED });
-    const sentences = new Set(queue.filter((e) => !e.done).map((e) => e.seq)).size;
-    expect(course.next.label).toBe(`${sentences} sentences today`);
+    const entering = new Set(queue.filter((e) => !e.done && e.rung === 'repetition' && !e.practice).map((e) => e.seq)).size;
+    expect(course.next.label).toBe(`${entering} new sentences today`);
     expect(course.next.detail).toMatch(/1 to review/);
     expect(course.next.detail).not.toMatch(/\d+ sentences today/);
   });

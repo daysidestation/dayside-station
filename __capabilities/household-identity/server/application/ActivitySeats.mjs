@@ -1,5 +1,3 @@
-import { randomUUID } from 'node:crypto';
-
 const valid = id => typeof id === 'string' && /^[\w-]{1,128}$/.test(id);
 
 export class ActivitySeats {
@@ -18,7 +16,7 @@ export class ActivitySeats {
         || !Number.isSafeInteger(expiresAt) || expiresAt <= now) return null;
     const participant = this.people.activityParticipant(participantId, hostId, activityId, now);
     if (!participant) return null;
-    const seatId = randomUUID();
+    const seatId = globalThis.crypto.randomUUID();
     const bpm = activityId === 'fitness' && Number.isInteger(heartRate) && heartRate > 0 ? heartRate : null;
     this.#seats.set(seatId, { hostId, stationId, activityId, participantId, eventId, expiresAt, participant,
       bpm, evidenceCurrent, reward: proof === 'verified' && rewardEligible === true });

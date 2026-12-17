@@ -241,7 +241,7 @@ export default function SentenceLadderProgram({
 
   const languages = day?.corpus?.languages ?? courseLanguages;
   const {
-    capabilities, ready: capsReady, toggleLanguage, toggleMicrophone, hasHardwareKeyboard,
+    capabilities, ready: capsReady, toggleLanguage, toggleMicrophone, skipMicrophoneForSession, hasHardwareKeyboard,
   } = useCapabilities(corpusId, languages);
 
   const load = useCallback(async () => {
@@ -1087,7 +1087,7 @@ export default function SentenceLadderProgram({
             entry={entry} audioUrl={audioUrl}
             cueUrl={day?.cues?.includes('record') ? languageApi.cueUrl('record') : null}
             onComplete={onComplete} saving={saving} saveIssue={saveIssue}
-            onDisableMicrophone={toggleMicrophone}
+            onDisableMicrophone={skipMicrophoneForSession}
             onDiscardSaveIssue={() => setSaveFailure(null)}
             showShortcuts={hasHardwareKeyboard}
             onPhase={(p) => { rungPhaseRef.current = p; }}

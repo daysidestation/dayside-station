@@ -1,4 +1,3 @@
-import { resolveGrants } from '../../../../../__capabilities/iam/server/public.mjs';
 import { AccessDecision } from '../value-objects/AccessDecision.mjs';
 
 const baseProof = { account: 'session', device: 'device', service: 'service' };
@@ -16,7 +15,7 @@ function delegationMatches(ctx, action, resource) {
 }
 
 /** Evaluate a single registered action over a verified caller and an owned resource. */
-export function decideAccess(ctx, action, resource, policy, evaluator) {
+export function decideAccess(ctx, action, resource, policy, evaluator, resolveGrants) {
   const revision = Number.isSafeInteger(policy?.revision) ? policy.revision : null;
   const decision = (effect, reason) => new AccessDecision({ effect, reason, policyRevision: revision });
   if (!action?.id) return decision('deny', 'unknown_action');

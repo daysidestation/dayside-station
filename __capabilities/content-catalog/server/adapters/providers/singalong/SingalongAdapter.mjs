@@ -548,7 +548,9 @@ export class SingalongAdapter {
    */
   async resolvePlayables(localId) {
     const item = await this.getItem(localId);
-    if (item) return [item];
+    // A songbook (singalong:hymn) is a container: its songs play, never the book itself (a hymn
+    // moved to a screen as "the hymnbook from hymn 19" loaded the book as one item, owner 2026-12-16).
+    if (item && item.itemType !== 'container') return [item];
 
     const list = await this.getList(localId);
     return list?.items || [];

@@ -8,8 +8,14 @@ const ep = (s, e) => ({ id: `p:s${s}e${e}`, title: `t${s}${e}`, thumbnail: null,
 
 describe('normalizeRewardEpisodes', () => {
   it('defaults when absent', () => {
-    expect(normalizeRewardEpisodes(null)).toEqual({ earnOnNoWorkDay: false, sets: [], overrides: {} });
+    expect(normalizeRewardEpisodes(null)).toEqual({ enabled: true, earnOnNoWorkDay: false, sets: [], overrides: {} });
     expect(normalizeRewardEpisodes(undefined).sets).toEqual([]);
+  });
+  it('enabled defaults true, honours false, rejects non-boolean', () => {
+    expect(normalizeRewardEpisodes({ sets: [] }).enabled).toBe(true);
+    expect(normalizeRewardEpisodes({ enabled: true }).enabled).toBe(true);
+    expect(normalizeRewardEpisodes({ enabled: false, sets: [S] }).enabled).toBe(false);
+    expect(() => normalizeRewardEpisodes({ enabled: 'no' })).toThrow(/enabled/);
   });
   it('maps snake_case to camelCase shape', () => {
     const c = normalizeRewardEpisodes({

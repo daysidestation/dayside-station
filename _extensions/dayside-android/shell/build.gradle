@@ -48,6 +48,11 @@ android {
                 def backend = base.startsWith("https://") && !base.contains("{") ? new URI(base) : null
                 def phone = d.controlBind == "none" && backend?.host && !backend.userInfo ? "https://" + backend.host.toLowerCase(Locale.ROOT) + (backend.port in [-1,443] ? "" : ":" + backend.port) : ""
                 buildConfigField "String", "PHONE_ORIGIN", groovy.json.JsonOutput.toJson(phone)
+                def required = d.defaults.getOrDefault("phone.bindingRequired", false)
+                if (!(required instanceof Boolean || required in ["true", "false"])) {
+                    throw new GradleException("phone.bindingRequired must be true or false for ${d.id}")
+                }
+                buildConfigField 'boolean', 'PHONE_BINDING_REQUIRED', required.toString()
                 buildConfigField 'boolean', 'INBOX_EMULATOR', "${project.hasProperty('emulatorInbox')}"
                 if (!d.abis.isEmpty()) ndk { abiFilters(*d.abis) }
             }

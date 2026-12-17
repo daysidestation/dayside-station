@@ -1,3 +1,4 @@
+import { CredentialScope } from '../../../../../__capabilities/iam/server/public.mjs';
 import { createNutritionWebDependencies } from "../../../health/server/composition/web-capture.mjs";
 // __backend/src/5_composition/modules/nutribotApi.mjs
 // Composition wiring for Nutribot API router(s). Extracted from bootstrap.mjs (Task P2.7-E).
@@ -72,7 +73,7 @@ export function createNutribotApiRouter(config) {
         parser: webhookParser,
         secretToken: config.secretToken,
         mealRoute: config.sponsoredMeals && createMealRoute({ runtime: config.sponsoredMeals.runtime, configService, userIdentityService }),
-        sponsoredMeals: config.sponsoredMeals && createSponsoredMeals({ ...config.sponsoredMeals, configService: config.configService }),
+        sponsoredMeals: config.sponsoredMeals && createSponsoredMeals({ ...config.sponsoredMeals, CredentialScope, configService: config.configService }),
         inputRouter,
         gateway,
         logger,

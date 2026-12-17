@@ -101,6 +101,40 @@ describe('RewardEpisodeService', () => {
     service = new RewardEpisodeService({ store, intents, rewardConfig: () => RAW, gate, catalog, clock, logger });
   });
 
+  describe('dormant (enabled: false)', () => {
+    const off = () => { service = new RewardEpisodeService({ store, intents, rewardConfig: () => ({ ...RAW, enabled: false }), gate, catalog, clock, logger }); };
+    it('reports unavailable for every child, even one with a standing claim', async () => {
+      await claimFor('child-a');
+      off();
+      const rows = await service.status({ householdId: H, childIds: ['child-a', 'child-b'] });
+      expect(rows.map((r) => r.state)).toEqual(['unavailable', 'unavailable']);
+    });
+    it('refuses options, scan, claim, resume with REWARDS_DISABLED and writes nothing', async () => {
+      off();
+      const writes = store.writes;
+      for (const call of [
+        () => service.options({ householdId: H, childId: 'child-a' }),
+        () => service.openScan({ householdId: H, childId: 'child-a' }),
+        () => claimFor('child-a'),
+        () => service.resume({ householdId: H, childId: 'child-a', intentId: verify('child-a') }),
+      ]) {
+        await expect(call()).rejects.toMatchObject({ code: 'REWARDS_DISABLED', status: 409 });
+      }
+      expect(store.writes).toBe(writes);
+      expect(await service.complete({ householdId: H, childId: 'child-a', episodeId: 'cat:e1', percent: 100 })).toEqual({ completed: false });
+    });
+    it('gives no exemption, and flipping back restores the claim and exemption', async () => {
+      await claimFor('child-a');
+      const args = { householdId: H, contentId: 'cat:e1', participantIds: ['child-a'], nowMs: t };
+      expect(await service.isExempt(args)).toBe(true);
+      off();
+      expect(await service.isExempt(args)).toBe(false);
+      service = new RewardEpisodeService({ store, intents, rewardConfig: () => ({ ...RAW, enabled: true }), gate, catalog, clock, logger });
+      expect(await service.isExempt(args)).toBe(true);
+      expect((await statusOf('child-a')).state).toBe('claimed');
+    });
+  });
+
   describe('config', () => {
     it('wraps a malformed config in RewardError config-invalid 500 and logs the message at error', async () => {
       service = new RewardEpisodeService({ store, intents, rewardConfig: () => ({ sets: 'nope' }), gate, catalog, clock, logger });

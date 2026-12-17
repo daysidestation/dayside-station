@@ -1,4 +1,4 @@
-import { delegatedMemory } from '../application/framework/buildAgentRuntime.mjs';
+import { delegatedMemory } from '../shared/jobMemory.mjs';
 // __backend/src/2_adapters/agents/MastraAdapter.mjs
 
 /**

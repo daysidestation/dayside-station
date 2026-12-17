@@ -1,3 +1,4 @@
+import { resolveGrants } from '../../../../__capabilities/iam/server/public.mjs';
 import { checkPolicies } from '../../../../__capabilities/authorization/server/public.mjs';
 import { decideAccess } from '#domains/access/services/AccessPolicy.mjs';
 import { AccessDecision } from '#domains/access/value-objects/AccessDecision.mjs';
@@ -56,7 +57,7 @@ export class AccessService {
   #decide(ctx, action, resource, policy) {
     const selected = this.selectPolicy?.({ operation: action.id });
     if (this.selectPolicy && !selected) return makeDecision('unavailable', 'policy_adapter_unavailable');
-    return decideAccess(ctx, action, resource, policy, selected?.evaluator);
+    return decideAccess(ctx, action, resource, policy, selected?.evaluator, resolveGrants);
   }
 
   async #evaluate(context, actionId, requestedResource, operationId = null) {

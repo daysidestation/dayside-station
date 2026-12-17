@@ -29,6 +29,7 @@ import { normalizePlaybackQuality } from '../../../../shared/contracts/media/pla
 import { readItemShare, shareOfItem } from '../../../../shared/contracts/media/shareRef.mjs';
 import { presentedEpisodeContext } from '../../../../shared/contracts/media/episodeContext.mjs';
 import { seriesOf } from '../../../../shared/contracts/media/series.mjs';
+import { presentedCredits } from '../../../../shared/contracts/media/itemCredits.mjs';
 import { withCurrentInitiation } from '../player/lib/playContextFields.js';
 
 let _logger;
@@ -121,6 +122,10 @@ export function normalizePlayableItem(meta, hint = null) {
   // A TV episode's show and season (showId, seasonId, showTitle, seasonTitle), as
   // the /play answer and the /queue item present them: a remote can open them.
   Object.assign(item, presentedEpisodeContext(src, fallback));
+
+  // Its line and collection ("Hymn 10", "Hymns"; itemCredits.mjs), as the /play answer and the /queue item
+  // present them: a remote names it as the phone's own player does.
+  Object.assign(item, presentedCredits(src, fallback));
 
   // An episode's place in its series ({title?, season?, episode}: shared/contracts/media/series.mjs), as the
   // /play answer carries it: a remote says "Episode 4 of 12 · <season>" from it, as the phone does locally.

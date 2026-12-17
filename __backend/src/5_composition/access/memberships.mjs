@@ -1,4 +1,5 @@
-import { HouseholdDelegation, HomeRegistry, YamlHomeRegistry } from '../../../../__capabilities/household-identity/server/public.mjs';
+import { HouseholdDelegation, HomeRegistry } from '../../../../__capabilities/household-identity/server/public.mjs';
+import { YamlHomeRegistry } from '../../../../__capabilities/household-identity/server/adapters/index.mjs';
 import { DataServiceAuthAccountRepository } from '#adapters/auth/DataServiceAuthAccountRepository.mjs';
 import { YamlLegacyIdentityImportStore } from '#adapters/auth/YamlLegacyIdentityImportStore.mjs';
 import { YamlMembershipRepository } from '#adapters/auth/YamlMembershipRepository.mjs';

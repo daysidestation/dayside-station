@@ -69,6 +69,13 @@ const SCRIPTURE_INDEX_TTL_MS = 10 * 60 * 1000;
 /** How long a collection's thumbnail url is reused before its cover is looked up again. */
 const THUMBNAIL_TTL_MS = 10 * 60 * 1000;
 /** How long a canon collection's outline and edition holdings are reused before its folders are listed again. */
+/** A short, stable word for a file's signature (fileSignature): a cover url's version. */
+function versionOf(sig) {
+  let h = 0;
+  for (let i = 0; i < sig.length; i += 1) h = (h * 31 + sig.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
+
 const CANON_TTL_MS = 10 * 60 * 1000;
 
 /** Audio a collection folder's first track can be (findMediaFileByPrefix's list). */
@@ -769,8 +776,14 @@ export class ReadalongAdapter {
   /** @private */
   async _lookupCollectionThumbnail(collection, subPath) {
     const coverUrl = `/api/v1/local-content/collection-cover/readalong/${collection}${subPath ? '/' + subPath : ''}`;
-    // A cover file in the media folder (cover.jpg and the like), walked up.
-    if (this.resolveCoverImage(collection, subPath)) return coverUrl;
+    // A cover file in the media folder (cover.jpg and the like), walked up. The url names the file's version
+    // (?v=), so a cover put in place later is a new address: a client keeps a cover for a day (2026-12-16, the
+    // phone showed the collection's old cover for each scripture volume after each got its own).
+    const coverFile = this.resolveCoverImage(collection, subPath);
+    if (coverFile) {
+      const sig = fileSignature(coverFile);
+      return sig ? `${coverUrl}?v=${versionOf(sig)}` : coverUrl;
+    }
     // The picture embedded in the folder's first track (Remedy's MP3s, 2026-12-11).
     if (await this.resolveEmbeddedCover(collection, subPath)) return coverUrl;
     // The collection's icon.svg from the data directory.

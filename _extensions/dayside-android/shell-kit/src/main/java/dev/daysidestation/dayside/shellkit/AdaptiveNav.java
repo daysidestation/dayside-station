@@ -87,8 +87,10 @@ public final class AdaptiveNav {
         for (int i = 0; i < n; i++) {
             Destination d = destinations.get(i);
             boolean selected = d.key == selectedKey;
-            View item = item(context, t, d.name, d.icon, selected, rail);
-            item.setContentDescription(spoken(d.name, i, n, selected));
+            int count = badges.getOrDefault(d.key, 0);
+            View item = item(context, t, d.name, d.icon, selected, rail, count);
+            String said = count > 0 ? d.name + ", " + count + " " + badgeWords.getOrDefault(d.key, "") : d.name;
+            item.setContentDescription(spoken(said.trim(), i, n, selected));
             item.setSelected(selected);
             item.setOnClickListener(v -> chosen.accept(d));
             UiTelemetry.tag(item, telemetryPrefix + d.name.toLowerCase(Locale.ROOT));
@@ -103,6 +105,28 @@ public final class AdaptiveNav {
 
     private boolean listening;
 
+    /** Counts shown on destinations by key (0 or absent: none), and what each counts ("playing"). */
+    private final java.util.Map<Integer, Integer> badges = new java.util.HashMap<>();
+    private final java.util.Map<Integer, String> badgeWords = new java.util.HashMap<>();
+
+    /**
+     * A count on a destination's icon (M3's large badge): {@code count} of {@code word} ("2", read as
+     * "Devices, 2 playing"); 0 takes it away. Redraws only when the count changes.
+     */
+    public void badge(int key, int count, String word) {
+        int now = Math.max(0, count);
+        Integer was = badges.get(key);
+        if (was != null && was == now || was == null && now == 0) return;
+        if (now == 0) badges.remove(key); else badges.put(key, now);
+        badgeWords.put(key, word);
+        if (shown != null) show(shown, shownKey, shownChosen);
+    }
+
+    /** The badge's text: the count, "9+" past nine; "" for none. */
+    public static String badgeText(int count) {
+        return count <= 0 ? "" : count > 9 ? "9+" : String.valueOf(count);
+    }
+
     private LinearLayout.LayoutParams params() {
         if (!rail) return new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(WindowClass.RAIL_DP - Space.S), LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -112,6 +136,11 @@ public final class AdaptiveNav {
 
     /** One destination: its icon (on the soft indicator when selected) over its name. */
     static LinearLayout item(Context context, DaysideTheme t, String name, int icon, boolean selected, boolean rail) {
+        return item(context, t, name, icon, selected, rail, 0);
+    }
+
+    /** One destination with {@code count} on its icon's top end (none for 0). */
+    static LinearLayout item(Context context, DaysideTheme t, String name, int icon, boolean selected, boolean rail, int count) {
         float density = context.getResources().getDisplayMetrics().density;
         java.util.function.IntUnaryOperator dp = v -> Math.round(v * density);
         LinearLayout item = new LinearLayout(context);
@@ -124,6 +153,23 @@ public final class AdaptiveNav {
         iv.setImageResource(icon);
         iv.setImageTintList(ColorStateList.valueOf(selected ? t.ink : t.inkMuted));
         indicator.addView(iv, new FrameLayout.LayoutParams(dp.applyAsInt(24), dp.applyAsInt(24), Gravity.CENTER));
+        if (count > 0) {
+            // M3's large badge: a 16 dp pill on the icon's top end, the accent with the ink that reads on it.
+            TextView badge = t.text(context, badgeText(count), DaysideTheme.Type.LABEL, t.onPrimary, true);
+            badge.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11);
+            badge.setIncludeFontPadding(false);
+            badge.setGravity(Gravity.CENTER);
+            badge.setMinWidth(dp.applyAsInt(16));
+            badge.setPadding(dp.applyAsInt(4), 0, dp.applyAsInt(4), 0);
+            badge.setBackground(DaysideTheme.round(t.primary, dp.applyAsInt(8)));
+            badge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, dp.applyAsInt(16), Gravity.CENTER);
+            // From the indicator's centre: over the icon's top end, its top at the indicator's top edge (32 dp
+            // high, the icon 24 dp in its middle). Higher, it left the indicator and was clipped (owner, 2026-12-16).
+            bp.leftMargin = dp.applyAsInt(14);
+            bp.bottomMargin = dp.applyAsInt(8);
+            indicator.addView(badge, bp);
+        }
         item.addView(indicator, new LinearLayout.LayoutParams(dp.applyAsInt(rail ? 56 : 64), dp.applyAsInt(32)));
         TextView label = t.text(context, name, DaysideTheme.Type.LABEL, selected ? t.ink : t.inkMuted, selected);
         label.setGravity(Gravity.CENTER);

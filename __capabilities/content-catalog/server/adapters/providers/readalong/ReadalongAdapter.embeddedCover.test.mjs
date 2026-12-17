@@ -47,8 +47,17 @@ describe('ReadalongAdapter collection picture: cover file, embedded, icon, null'
   it('a cover file in the folder wins, and no track is read', async () => {
     write(path.join(media, 'poetry/remedy/cover.jpg'), 'jpg');
     const a = adapterWith();
-    expect(await a._collectionThumbnail('poetry', 'remedy')).toBe(COVER_URL);
+    expect(await a._collectionThumbnail('poetry', 'remedy')).toMatch(new RegExp(`^${COVER_URL}\\?v=[0-9a-z]+$`));
     expect(a._parseFile).not.toHaveBeenCalled();
+  });
+
+  it('a cover file put in place later is a new address, so a client\'s day-long copy is not shown', async () => {
+    write(path.join(media, 'poetry/remedy/cover.jpg'), 'jpg');
+    const before = await adapterWith()._collectionThumbnail('poetry', 'remedy');
+    await new Promise((r) => setTimeout(r, 20));
+    write(path.join(media, 'poetry/remedy/cover.jpg'), 'a different picture');
+    const after = await adapterWith()._collectionThumbnail('poetry', 'remedy');
+    expect(after).not.toBe(before);
   });
 
   it('with no cover file, the picture embedded in the first track (by file number)', async () => {

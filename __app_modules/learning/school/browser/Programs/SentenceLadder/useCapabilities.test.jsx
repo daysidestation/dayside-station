@@ -102,3 +102,43 @@ describe('useCapabilities — which scripts this device can type', () => {
     expect(caps()).toBe('(none)');
   });
 });
+
+/**
+ * 2026-12-16: the Portal's mic permission was lost in a kiosk package cutover,
+ * three takes were refused, and the child tapped "Skip recording on this
+ * device". That wrote `microphone: false` to storage for good — so when the
+ * permission came back the next morning, the recording rung stayed blocked
+ * and the day could never finish. A refusal is a fact about NOW; the escape
+ * hatch it offers must not outlive the session.
+ */
+describe('useCapabilities — skipping the mic after a refusal', () => {
+  async function mountWithSkip() {
+    vi.resetModules();
+    const { useCapabilities } = await import("./useCapabilities.js");
+    function Harness() {
+      const { capabilities, ready, skipMicrophoneForSession } = useCapabilities('glossika-korean', LANGUAGES);
+      return (
+        <>
+          <p data-testid="mic">{ready ? String(capabilities.microphone) : 'pending'}</p>
+          <button type="button" onClick={skipMicrophoneForSession}>skip</button>
+        </>
+      );
+    }
+    const view = render(<Harness />);
+    await waitFor(() => expect(screen.getByTestId('mic').textContent).not.toBe('pending'));
+    return view;
+  }
+
+  it('turns the mic off for this session without saving it for the next one', async () => {
+    asTouchPanel();
+    const first = await mountWithSkip();
+    expect(screen.getByTestId('mic').textContent).toBe('true');
+    fireEvent.click(screen.getByText('skip'));
+    expect(screen.getByTestId('mic').textContent).toBe('false');
+    expect(window.localStorage.getItem('school.language.capabilities')).toBeNull();
+    first.unmount();
+
+    await mountWithSkip();
+    expect(screen.getByTestId('mic').textContent).toBe('true');
+  });
+});

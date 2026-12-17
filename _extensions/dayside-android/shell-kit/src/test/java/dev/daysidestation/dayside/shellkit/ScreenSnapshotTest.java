@@ -235,4 +235,13 @@ public class ScreenSnapshotTest {
         assertEquals("Sample Courses", line.title);
         assertEquals("the next item says nothing it was not told", "", s.entries.get(1).series);
     }
+
+    @Test public void anItemsLineAndCollectionComeFromItsCredits() throws Exception {
+        JSONObject snap = new JSONObject().put("state", "playing")
+                .put("currentItem", new JSONObject().put("contentId", "singalong:hymn/10").put("format", "singalong")
+                        .put("title", "Come Sing to the Lord").put("artist", "Hymn 10").put("album", "Hymns"));
+        ScreenSnapshot parsed = ScreenSnapshot.parse(new JSONObject().put("ok", true).put("status", 200).put("snapshot", snap));
+        assertEquals("Hymn 10", parsed.entries.get(0).artist);
+        assertEquals("Hymns", parsed.entries.get(0).album);
+    }
 }

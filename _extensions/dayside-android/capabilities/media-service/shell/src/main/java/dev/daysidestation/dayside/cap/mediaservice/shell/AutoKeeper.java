@@ -1,6 +1,7 @@
 package dev.daysidestation.dayside.cap.mediaservice.shell;
 
 import dev.daysidestation.dayside.api.MediaPartition;
+import dev.daysidestation.dayside.shellkit.MediaHistory;
 
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -30,6 +31,7 @@ import java.util.Map;
  * <p>Main thread only, like the player. Totals persist in "dayside.autokeep" prefs.
  */
 final class AutoKeeper implements Player.Listener {
+    private final MediaHistory history = new MediaHistory();
     private static final String TAG = "Dayside-Media";
     static final String PREFS = "dayside.autokeep";
     /** While playing, listening is counted and checked this often. */
@@ -144,8 +146,9 @@ final class AutoKeeper implements Player.Listener {
 
     /** Whether the item is one of the Play tab's Continue listening (its last answer, kept by the Play tab). */
     private boolean fromContinue(String id) {
+        if (!history.current()) return false;
         try {
-            String cached = app.getSharedPreferences("dayside.home", Context.MODE_PRIVATE).getString("continue", "");
+            String cached = history.home(app).getString("continue", "");
             JSONArray items = cached.isEmpty() ? new JSONArray() : new JSONArray(cached);
             for (int i = 0; i < items.length(); i++) {
                 JSONObject it = items.optJSONObject(i);

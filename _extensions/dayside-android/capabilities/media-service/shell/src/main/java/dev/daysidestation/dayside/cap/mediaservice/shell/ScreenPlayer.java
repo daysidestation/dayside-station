@@ -440,9 +440,12 @@ final class ScreenPlayer extends SimpleBasePlayer {
     }
 
     private MediaItemData item(ScreenSnapshot.Entry e) {
-        String by = e.video ? ScreenShareHint.byline(e, name) : name;
+        // The item's own line and collection when the screen reports them (itemCredits.mjs: "Hymn 10", "Hymns"), as
+        // the phone's own player shows them; else, for audio, the screen's name as before.
+        String by = e.video ? ScreenShareHint.byline(e, name) : !e.artist.isEmpty() ? e.artist : name;
         MediaMetadata.Builder meta = new MediaMetadata.Builder()
                 .setTitle(e.title).setArtist(by).setDisplayTitle(e.title);
+        if (!e.album.isEmpty()) meta.setAlbumTitle(e.album);
         // A video says so (Now playing then shows its poster, not music's controls); a share this phone started keeps its own art.
         if (e.video) {
             android.os.Bundle extras = new android.os.Bundle();

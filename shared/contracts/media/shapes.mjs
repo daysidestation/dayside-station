@@ -4,6 +4,7 @@ import { validateSessionControls } from './sessionControls.mjs';
 import { shareShapeErrors } from './shareRef.mjs';
 import { episodeContextShapeErrors } from './episodeContext.mjs';
 import { seriesShapeErrors } from './series.mjs';
+import { creditsShapeErrors } from './itemCredits.mjs';
 
 const FORMATS = new Set([
   'video', 'dash_video', 'hls_video', 'audio', 'singalong', 'readalong',
@@ -39,6 +40,8 @@ export function validatePlayableItem(obj) {
   e.push(...episodeContextShapeErrors(obj));
   // Optional: an episode's place in its series (series.mjs).
   e.push(...seriesShapeErrors(obj));
+  // Optional: the item's line and its collection (itemCredits.mjs).
+  e.push(...creditsShapeErrors(obj));
   return result(e);
 }
 

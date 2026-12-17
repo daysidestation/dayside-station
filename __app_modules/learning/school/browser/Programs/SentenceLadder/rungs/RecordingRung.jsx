@@ -1276,7 +1276,7 @@ export default function RecordingRung({
               stuck on one sentence still has to say it. */}
           {refusals >= 3 && onDisableMicrophone && (
             <SchoolButton variant="plain" type="button" className="lang-btn" onClick={onDisableMicrophone}>
-              Skip recording on this device
+              Skip recording for now
             </SchoolButton>
           )}
         </div>
@@ -1294,7 +1294,7 @@ export default function RecordingRung({
             <SchoolButton variant="primary" density="compact" onClick={onTap(begin)}>Try recording again</SchoolButton>
             {error && onDisableMicrophone && (
               <SchoolButton variant="secondary" density="compact" type="button" onClick={onDisableMicrophone}>
-                Skip recording on this device
+                Skip recording for now
               </SchoolButton>
             )}
           </div>

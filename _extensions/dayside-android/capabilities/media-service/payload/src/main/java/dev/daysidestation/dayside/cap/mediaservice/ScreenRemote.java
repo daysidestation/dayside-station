@@ -397,6 +397,19 @@ final class ScreenRemote {
     }
 
     /**
+     * The players playing now (GET /api/v1/device/playing): {ok, devices:[id…]}, from home's cache
+     * of each player's last state in one call, for the Devices tab's count. A home without the
+     * call (404, 501) answers an empty list.
+     */
+    JSONObject playing() throws Exception {
+        Http.Reply r = http.get(url.apply("/api/v1/device/playing"));
+        if (r.status == 404 || r.status == 501) return Replies.ok().put("devices", new org.json.JSONArray());
+        if (!r.ok()) throw new MediaApi.Refused("playing", r.status);
+        org.json.JSONArray ids = parse(r.body).optJSONArray("devices");
+        return Replies.ok().put("devices", ids == null ? new org.json.JSONArray() : ids);
+    }
+
+    /**
      * What the screen is doing now. status is the backend's: 200 with a snapshot, 204
      * idle, 503 off (the last snapshot it sent, and when), 404 not heard from since the
      * backend started.

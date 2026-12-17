@@ -38,7 +38,7 @@ function normalizeSource(raw, path) {
 }
 
 export function normalizeRewardEpisodes(raw) {
-  if (raw === null || raw === undefined) return { earnOnNoWorkDay: false, sets: [], overrides: {} };
+  if (raw === null || raw === undefined) return { enabled: true, earnOnNoWorkDay: false, sets: [], overrides: {} };
   if (!isPlainObject(raw)) throw new TypeError(`${ROOT} must be an object`);
 
   const rawSets = raw.sets ?? [];
@@ -79,7 +79,11 @@ export function normalizeRewardEpisodes(raw) {
   if (raw.earn_on_no_work_day !== undefined && typeof raw.earn_on_no_work_day !== 'boolean') {
     throw new TypeError(`${ROOT}.earn_on_no_work_day must be a boolean`);
   }
-  return { earnOnNoWorkDay: raw.earn_on_no_work_day === true, sets, overrides };
+  if (raw.enabled !== undefined && typeof raw.enabled !== 'boolean') {
+    throw new TypeError(`${ROOT}.enabled must be a boolean`);
+  }
+  // Dormant switch: false turns the feature off without touching sets, overrides or the ledger.
+  return { enabled: raw.enabled !== false, earnOnNoWorkDay: raw.earn_on_no_work_day === true, sets, overrides };
 }
 
 export function setsForChild(config, childId) {

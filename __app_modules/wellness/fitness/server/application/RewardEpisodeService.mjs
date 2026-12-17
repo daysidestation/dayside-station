@@ -1,3 +1,4 @@
+import { RewardError } from '../contracts/RewardError.mjs';
 import {
   normalizeRewardEpisodes, setsForChild, orderSetEpisodes, eligibleEpisodes, rewardCapability,
 } from '../domain/services/rewardEpisodes.mjs';
@@ -7,15 +8,7 @@ const WATCHED_PERCENT = 90;
 /** A claim made just before the school-day boundary still plays out: exempt for this long after the claim. */
 const PLAY_THROUGH_MS = 3 * 3600_000;
 
-export class RewardError extends Error {
-  constructor(code, status, extra = {}) {
-    super(code);
-    this.name = 'RewardError';
-    this.code = code;
-    this.status = status;
-    this.extra = extra;
-  }
-}
+export { RewardError };
 
 /**
  * Reward-episode claim ledger: one earned episode per child per school day.
@@ -53,6 +46,11 @@ export class RewardEpisodeService {
       this.#logger?.error?.(`${LOG}.config_invalid`, { householdId, error: error?.message });
       throw new RewardError('config-invalid', 500);
     }
+  }
+
+  /** Dormant switch (`reward_episodes.enabled: false`): the feature refuses new work; config and ledger stay intact. */
+  #refuseWhenDisabled(config, childId) {
+    if (config.enabled === false) throw this.#deny(childId, 'REWARDS_DISABLED', 409);
   }
 
   /** The claim (if any) in `days` (newest first) whose period has not ended. */
@@ -142,6 +140,8 @@ export class RewardEpisodeService {
 
   async status({ householdId, childIds }) {
     const config = this.#config(householdId);
+    // Dormant: same shape as "no sets configured", so the badge draws nothing, even for a standing claim.
+    if (config.enabled === false) return childIds.map((childId) => ({ childId, state: 'unavailable', reason: 'disabled', schoolDay: null }));
     const days = await this.#store.recentDays({ householdId });
     if (this.#needsSweep(days)) await this.#serial(householdId, () => this.#sweepLocked(householdId, days));
     const now = this.#clock.now();
@@ -161,6 +161,7 @@ export class RewardEpisodeService {
 
   async options({ householdId, childId }) {
     const config = this.#config(householdId);
+    this.#refuseWhenDisabled(config, childId);
     const progress = await this.#store.loadProgress({ householdId });
     const sets = [];
     for (const set of setsForChild(config, childId)) {
@@ -172,17 +173,20 @@ export class RewardEpisodeService {
   }
 
   async openScan({ householdId, childId }) {
+    this.#refuseWhenDisabled(this.#config(householdId), childId);
     return this.#intents.open({ householdId, childId });
   }
 
   async claim({ householdId, childId, intentId, setId, episodeId }) {
+    // Dormant: refuse before the scan is spent or anything is read or written.
+    const config = this.#config(householdId);
+    this.#refuseWhenDisabled(config, childId);
     // First, and single use: a refused claim still burns the scan.
     if (!this.#intents.consume({ intentId, childId })) throw this.#deny(childId, 'scan-not-verified', 403);
 
     // Slow ports (gate, catalog) are read OUTSIDE the household lock so a stalled
     // provider never blocks status/resume/complete. Their outcomes are captured
     // as values and judged inside the lock, in the documented check order.
-    const config = this.#config(householdId);
     const decision = await this.#decide(householdId, childId, config, this.#clock.now());
     const set = setsForChild(config, childId).find((s) => s.id === setId) ?? null;
     let ordered = null;
@@ -234,6 +238,7 @@ export class RewardEpisodeService {
   }
 
   async resume({ householdId, childId, intentId }) {
+    this.#refuseWhenDisabled(this.#config(householdId), childId);
     return this.#serial(householdId, async () => {
       if (!this.#intents.consume({ intentId, childId })) throw this.#deny(childId, 'scan-not-verified', 403);
       const days = await this.#store.recentDays({ householdId });
@@ -247,6 +252,7 @@ export class RewardEpisodeService {
 
   async complete({ householdId, childId, episodeId, percent }) {
     if (typeof percent !== 'number' || !(percent >= WATCHED_PERCENT)) return { completed: false };
+    if (this.#config(householdId).enabled === false) return { completed: false }; // dormant: nothing is written
     return this.#serial(householdId, async () => {
       const now = this.#clock.now();
       const days = await this.#store.recentDays({ householdId });
@@ -278,6 +284,8 @@ export class RewardEpisodeService {
    */
   async isExempt({ householdId, contentId, participantIds, nowMs }) {
     if (!contentId || !Array.isArray(participantIds) || participantIds.length === 0) return false;
+    // Dormant: no exemption at all, existing claims included (they lapse with the switch).
+    if (this.#config(householdId).enabled === false) return false;
     const riders = new Set(participantIds);
     const days = await this.#store.recentDays({ householdId });
     return days.some((day) => Object.values(day.claims ?? {}).some((c) => c

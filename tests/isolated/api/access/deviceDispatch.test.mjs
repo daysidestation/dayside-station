@@ -1,4 +1,5 @@
 import express from 'express';
+import { workloadScope } from '../../../../__capabilities/iam/server/public.mjs';
 import request from 'supertest';
 import { expect, it, vi } from 'vitest';
 import { AccessService } from '#apps/auth/AccessService.mjs';
@@ -32,7 +33,7 @@ it('binds actual fleet power and volume handlers to live device proof and exact 
   };
   const runtime = { accessService: new AccessService({ catalog, clock: Date.now, memberships: {},
     policies: { read: () => ({ revision: 1, householdId: 'home', grants }) } }) };
-  app.use((req, res, next) => { req.householdId = 'home'; next(); }, workloadResolver(registry));
+  app.use((req, res, next) => { req.householdId = 'home'; next(); }, workloadResolver(registry, workloadScope));
   for (const suffix of ['on', 'volume']) {
     const path = prefix + suffix;
     const policy = policyForHttp('GET', path);
@@ -189,7 +190,7 @@ it('accepts only the enrolled camera service with the exact camera grant', async
       app.use(express.json(), (req, res, next) => { req.householdId = 'home'; next(); });
       app.use(workloadResolver({ verifyWorkload: async ({ credential }) => credential === 'proof' && {
         ...actor, householdId: 'home', credentialId: 'bell', version: 1, grants: [grant],
-      } }));
+      } }, workloadScope));
       const appRoutes = { camera: ['camera/*'] };
       app.use('/api/v1', roomAccess({ scopedAuth: runtime, installationHousehold: 'home', appRoutes }),
         permissionGate({ requireAdmission: true, appRoutes,

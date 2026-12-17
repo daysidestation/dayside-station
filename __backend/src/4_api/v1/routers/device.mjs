@@ -2,7 +2,7 @@ import { currentStationRequest } from '#api/middleware/screenIdentityResolver.mj
 import { recordEmbeddedAuthority } from '#system/http/embeddedAuthority.mjs';
 import { sendInternalError } from '#api/utils/internalError.mjs';
 import express from 'express';
-import { createHash } from 'node:crypto';
+import { sha256Text } from '#system/utils/sha256.mjs';
 import { asyncHandler } from '#system/http/middleware/index.mjs';
 import { buildErrorBody, ERROR_CODES } from '#shared-contracts/media/errors.mjs';
 import { validateHandoffCommandAck, validateHandoffParams } from '#shared-contracts/media/handoff.mjs';
@@ -194,6 +194,14 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
     if (!ambienceRuntime || !await ambienceRuntime.configured(req.params.deviceId)) return notFound(res);
     return res.json(ambienceRuntime.status());
   }));
+
+  // The devices playing now (a count for the phone's Devices tab), from the session cache.
+  // Before '/:deviceId': "playing" is not a device id.
+  router.get('/playing', (req, res) => {
+    if (!requireSessions(sessionService, res)) return;
+    const devices = sessionService.playing();
+    return res.json({ ok: true, count: devices.length, devices });
+  });
 
   router.get('/config', (req, res) => res.json(fleetService.configuration(req.query.householdId)));
 
@@ -1017,9 +1025,9 @@ export default createDeviceRouter;
 
 function phonePartition(phone) {
   const { householdId, personId, accountId } = phone.owner;
-  return createHash('sha256').update(JSON.stringify([
+  return sha256Text(JSON.stringify([
     householdId, personId, accountId, phone.credentialId, phone.bindingRevision,
-  ])).digest('hex');
+  ]));
 }
 
 // Only the exact mounted handler can attest to the embedded registry check.

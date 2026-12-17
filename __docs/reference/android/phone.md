@@ -416,11 +416,23 @@ as the action's id and its outcome.
 
 ### Games tab
 
-A device has a Games tab in the bottom bar (the rail in a wide window), after Play, when
-RetroArch is installed, when its build packs game cores (`gameCores:` in the device file),
-or when it has a `game:` action. The tab lists the household's game library
+A device plays games when RetroArch is installed, when its build packs game cores (`gameCores:` in
+the device file), or when it has a `game:` action. Where the games show is the device file's
+(the one-tap-actions settings, carried to the home in the games list, `GamesPresentation`):
+
+| Setting | Values | What it does |
+|---|---|---|
+| `games.placement` | `tab` (default), `library`, `both` | `tab`: a Games tab in the bottom bar, after Play. `library`: no tab; the Play tab's library ends with a **Games** rail (the library's heading style) of one tile per category, its cover the first game's and its count under its name ("8 games"). A tile opens that category's games alone, on a page with a back arrow and the category's name (`PhoneHomeActivity` with `EXTRA_GAMES_GROUP`). `both`: the tab and the section. The phone is `library`; the tablet keeps the tab. A home whose kept list predates the setting asks for the list once on start, so the bar follows without a visit to the tab. |
+| `games.groups` | `"Handheld=gb,gbc,gba; Console=nes,snes,genesis"`, or empty (default) | The headings games are grouped under, in that order; a system no group names keeps a group of its own after them; empty groups by system (`GamesLayout`). A system in two groups, or a group with no system, is refused. |
+
+A tap on a game plays it: one on this device starts at once, one only in home's library
+downloads and then starts. Touch and hold for **Play now**, **Add to home screen** (an
+undownloaded game downloads first, then Android's own Add dialog asks) and **Remove from this
+device**.
+
+The games page lists the household's game library
 (`GET /api/v1/emulator/library`) on the systems RetroArch here has a core for (nes, snes,
-genesis, gb, gbc, gba; others, such as n64 or gamegear, are left out), grouped by system, as
+genesis, gb, gbc, gba; others, such as n64 or gamegear, are left out), grouped by `games.groups` (by system when empty), as
 tiles of box art (at least 76 dp each: four across a phone, eight on the tablet; the art is
 fitted whole, never cropped). A system with a full row of games keeps rows of its own, in the
 library's order; the smaller ones come last and share rows (shell-kit `SystemShelf`, packed by
@@ -2380,13 +2392,20 @@ and the screen remote.
   `PushLinkService` with `isForeground=false`, and `dumpsys notification` shows nothing on
   `dayside_push_link_2`. **Privacy & permissions:** the statement, then the permission,
   location and key cards as before. A switched-off feature says "Turned off on the This device page".
-- **The Devices tab.** A fixed strip of three panes, **Screens · Speakers · Other**
-  (Other always last) (shell-kit `SwipeTabs`: equal-width names, an underline as wide as the name that
+- **The Devices tab.** A fixed strip of four panes, **Playing · Screens · Speakers · Other**
+  (Other always last). **Playing** holds the players the badge counts, as the Screens and Speakers tiles
+  draw them (what each plays, a tap to control it), or "Nothing is playing on a screen or speaker";
+  Devices opens on it while anything plays, else on the pane last chosen (shell-kit `SwipeTabs`: equal-width names, an underline as wide as the name that
   follows the finger; a sideways drag moves the panes with the finger and snaps to the nearer
   one, or the next on a fling; a tap on a name slides there; past the first or last pane the
   flick moves the bottom tabs). Each pane scrolls on its own, so the strip never scrolls away.
-  The pane shown is remembered (prefs `dayside.home` `devicesPaneOf3`); a first open lands on
-  Screens. The header's button (a phone, or a tablet on a 600 dp screen) opens **This device**.
+  The pane chosen is remembered (prefs `dayside.home` `devicesPaneOf4`, never Playing); a first open
+  with nothing playing lands on Screens. The tab's icon carries a badge with how many of its players are playing now (paused
+  not counted): home answers `GET /api/v1/device/playing` (`{count, devices}`, from its cache of
+  each player's last state: online, and playing or buffering) in one call, the payload's
+  `playing` op; the home asks on start and every 30 s while it is in front, counts the ids on
+  its Devices list (`PlayingCount`), and the badge reads "Devices, 2 playing" to TalkBack
+  (shell-kit `AdaptiveNav.badge`). The header's button (a phone, or a tablet on a 600 dp screen) opens **This device**.
   - **Screens** and **Speakers:** short tiles, two across a phone (`AdaptiveGrid`, up to four on
     a tablet). A tile: a 48 dp picture, the cover of what it plays or else the device's kind from
     its `type` (TV, PC, tablet, phone; a speaker, or headphones when its name says headset,
