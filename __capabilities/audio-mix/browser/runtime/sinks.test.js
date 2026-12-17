@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { mediaElementSink, webAudioSink, midiCc7Sink, __resetSinkLogsForTests } from './sinks.js';
+import { mediaElementSink, fadingElementSink, webAudioSink, midiCc7Sink, __resetSinkLogsForTests } from './sinks.js';
 import { __setMixLoggerForTests } from './mixLog.js';
 
 describe('sinks', () => {
@@ -20,6 +20,26 @@ describe('sinks', () => {
     expect(el.muted).toBe(false);
     const clampLogs = logger.warn.mock.calls.filter(([e]) => e === 'audio-mix.trim-clamped');
     expect(clampLogs).toHaveLength(1);
+  });
+
+  it('fading element sink: element volume = mix gain × fade; a fade never mutes, a silent mix does', () => {
+    const el = { volume: 1, muted: false };
+    const sink = fadingElementSink(el, { fade: 0 });
+    sink.apply(0.5, { assetKey: 'menu' });
+    expect(el.volume).toBe(0);
+    expect(el.muted).toBe(false);
+    sink.setFade(0.5);
+    expect(el.volume).toBeCloseTo(0.25, 6);
+    expect(sink.getFade()).toBe(0.5);
+    sink.setFade(1);
+    sink.apply(0.2);
+    expect(el.volume).toBeCloseTo(0.2, 6);
+    sink.apply(0);
+    expect(el.muted).toBe(true);
+    sink.apply(2, { assetKey: 'menu' });
+    expect(el.volume).toBe(1);
+    expect(el.muted).toBe(false);
+    expect(logger.warn).toHaveBeenCalledWith('audio-mix.trim-clamped', expect.objectContaining({ assetKey: 'menu' }));
   });
 
   it('element sink mutes at 0 and unmutes when audible', () => {

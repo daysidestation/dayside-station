@@ -33,6 +33,49 @@ export function mediaElementSink(el) {
   };
 }
 
+/**
+ * An HTMLMediaElement with a transient fade (0..1) under the mix gain, for a
+ * renderer that fades its own source in and out (crossfades). The fade is a
+ * multiplier, never a level: it does not mute, so a faded-out element is
+ * still audible to the autoplay policy exactly as a volume-0 element was.
+ * Only a silent mix gain mutes.
+ */
+export function fadingElementSink(el, { fade: initialFade = 1 } = {}) {
+  let gain = 0;
+  let fade = clamp01(initialFade);
+  let key = null;
+  const write = () => {
+    const g = gain * fade;
+    if (gain > 1) {
+      const k = key ?? '(unnamed)';
+      if (!clampedAssets.has(k)) {
+        clampedAssets.add(k);
+        getMixLogger().warn('audio-mix.trim-clamped', { assetKey: k, gain: Number(gain.toFixed(4)) });
+      }
+    }
+    el.volume = Math.min(1, g);
+    el.muted = gain === 0;
+  };
+  return {
+    kind: 'media-element-fading',
+    apply(next, { assetKey = null } = {}) {
+      gain = Number.isFinite(next) ? Math.max(0, next) : 0;
+      if (assetKey) key = assetKey;
+      write();
+    },
+    setFade(next) {
+      fade = clamp01(next);
+      write();
+    },
+    getFade: () => fade,
+  };
+}
+
+function clamp01(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0;
+}
+
 /** A WebAudio GainNode: ~50 ms ramp to avoid clicks; may exceed 1. */
 export function webAudioSink(gainNode, ctx) {
   return {

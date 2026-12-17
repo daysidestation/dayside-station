@@ -125,11 +125,6 @@ const FitnessApp = () => {
   const [activeSchoolAttempt, setActiveSchoolAttempt] = useState(() => loadActiveSchoolAttempt());
   const activeSchoolAttemptRef = useRef(activeSchoolAttempt);
   const [menuMusicTracks, setMenuMusicTracks] = useState([]);
-  // Quiet pre-fetch default: the configured menu_music.volume arrives async from
-  // /menu-music. Defaulting low means a fetch failure/latency degrades quieter
-  // rather than blasting at the old 0.15. useMenuMusic re-applies the real value
-  // live once it arrives.
-  const [menuMusicVolume, setMenuMusicVolume] = useState(0.05);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
 
   // Mirror the active play queue to sessionStorage so an F5 reload can resume it.
@@ -1421,8 +1416,8 @@ const FitnessApp = () => {
         // Fetch menu music track list (non-blocking — silent on failure)
         DaysideAPI('/api/v1/fitness/menu-music').then(music => {
           if (!music || !Array.isArray(music.tracks)) return;
+          // Loudness is the audio mix's `menu_music` asset, not this response.
           setMenuMusicTracks(music.tracks.map(t => DaysideMediaPath(t)));
-          if (typeof music.volume === 'number') setMenuMusicVolume(music.volume);
         }).catch(() => {});
         logger.info('fitness-config-loaded', {
           navItems: (response?.fitness?.content?.nav_items || response?.fitness?.plex?.nav_items || []).length || 0,
@@ -1727,7 +1722,6 @@ const FitnessApp = () => {
           <MenuMusicController
             isActive={menuMusicActive}
             trackChangeKey={menuMusicTrackKey}
-            volume={menuMusicVolume}
             trackUrls={menuMusicTracks}
           />
           <EmergencyPlaybackController />
@@ -2034,7 +2028,7 @@ const GEM_EVENTS = [GAME_ACHIEVEMENT_RECORDED_EVENT, WORKOUT_FINISHED_EVENT];
 // Gem rows earned in front of the garage display. School, piano, reading and
 // flashcard gems are earned elsewhere and belong to the Portal / piano kiosk.
 export const FITNESS_GEM_CATEGORIES = new Set(['green-week', 'ring-contests', 'rings-100-5-days', 'racing', 'skyline-glider']);
-const GEM_SOUND = { sound: 'school/_ux/coin.mp3', volume: 0.8 };
+const GEM_SOUND = { sound: 'school/_ux/coin.mp3', asset: 'coin' };
 
 const GlobalOverlays = ({ moduleLive = false }) => {
   const fitnessCtx = useFitnessContext();

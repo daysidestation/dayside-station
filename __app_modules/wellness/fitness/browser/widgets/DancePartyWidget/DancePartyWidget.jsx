@@ -230,7 +230,7 @@ export default function DancePartyWidget({ onClose, config, onMount }) {
   const effects = useMemo(() => (isAmbience ? resolveEffects(ambience.effects) : []), [isAmbience, ambience]);
   const effectDelayS = isAmbience && Number(ambience.effect_delay_seconds) > 0 ? Number(ambience.effect_delay_seconds) : 15;
   const { active: activeEffect, trigger: fireEffect, armed, armedRemainingS, arm, cancelArm } = useAmbienceEffects({
-    ambienceId: isAmbience ? (ambience.id ?? null) : null, effects, musicRef: audioRef,
+    ambienceId: isAmbience ? (ambience.id ?? null) : null, effects,
   });
   const [effectsOpen, setEffectsOpen] = useState(false);
 

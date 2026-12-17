@@ -5,6 +5,7 @@ import PropTypes from 'prop-types';
 const lottiePlayer = () => import('lottie-web').then((m) => m.default || m);
 import { DaysideAPI, DaysideMediaPath } from '@/lib/api.mjs';
 import getLogger from '@/lib/logging/Logger.js';
+import { playCue } from '../../../../../../__capabilities/audio-mix/browser/public.js';
 
 let _logger;
 function logger() {
@@ -14,7 +15,6 @@ function logger() {
 
 const DEFAULT_DURATION_S = 4.5;
 const COOLDOWN_MS = 3000;
-const DUCK_FACTOR = 0.35;
 
 const mediaUrl = (path) => DaysideMediaPath(`/media/${String(path).replace(/^\/+/, '')}`);
 
@@ -107,16 +107,15 @@ export function EffectOverlay({ effect }) {
 EffectOverlay.propTypes = { effect: PropTypes.object };
 
 /**
- * useAmbienceEffects — fires soundboard effects: plays the sound (music ducked
- * underneath), shows the overlay for the effect's duration, and asks the
+ * useAmbienceEffects — fires soundboard effects: plays the sound (the audio mix
+ * ducks every playing channel underneath it), shows the overlay for the effect's duration, and asks the
  * backend for the room's light burst. One effect at a time, 3 s apart.
  *
  * @param {object} opts
  * @param {string|null} opts.ambienceId
  * @param {Array} opts.effects — resolved effects
- * @param {object} opts.musicRef — Player ref for the music (ducked during a sound)
  */
-export function useAmbienceEffects({ ambienceId, effects, musicRef }) {
+export function useAmbienceEffects({ ambienceId, effects }) {
   const [active, setActive] = useState(null);
   // Armed: { effect, fireAt } — fires on its own after the delay so the
   // operator can step away from the screen first.
@@ -125,12 +124,12 @@ export function useAmbienceEffects({ ambienceId, effects, musicRef }) {
   const lastAtRef = useRef(-Infinity);
   const timersRef = useRef([]);
   const armTimerRef = useRef(null);
-  const audioRef = useRef(null);
+  const cueAbortRef = useRef(null);
 
   useEffect(() => () => {
     timersRef.current.forEach(clearTimeout);
     clearTimeout(armTimerRef.current);
-    audioRef.current?.pause();
+    cueAbortRef.current?.abort();
   }, []);
 
   // 1 s tick only while something is armed (drives the countdown).
@@ -160,24 +159,18 @@ export function useAmbienceEffects({ ambienceId, effects, musicRef }) {
         .catch((err) => logger().warn('fitness.ambience.effect_post_failed', { id: effect.id, message: err?.message ?? null }));
     }
 
-    const music = musicRef?.current?.getMediaElement?.() ?? null;
-    const musicVolume = music ? music.volume : null;
+    // A soundboard cue is the audio mix asset `dance_soundboard:<id>`; its
+    // declared duck dips every playing channel (the dance music, a video)
+    // while it plays, and lifts on its end or TTL.
     if (effect.sound) {
-      try {
-        const audio = new Audio(mediaUrl(effect.sound));
-        audioRef.current = audio;
-        if (music) music.volume = musicVolume * DUCK_FACTOR;
-        audio.play().catch((err) => logger().warn('fitness.ambience.sound_failed', { id: effect.id, error: err?.message ?? null }));
-      } catch (err) {
-        logger().warn('fitness.ambience.sound_failed', { id: effect.id, error: err?.message ?? null });
-      }
+      const ctrl = new AbortController();
+      cueAbortRef.current = ctrl;
+      playCue(`dance_soundboard:${effect.id}`, { src: mediaUrl(effect.sound), signal: ctrl.signal })
+        .then(({ ended }) => { if (!ended && !ctrl.signal.aborted) logger().warn('fitness.ambience.sound_failed', { id: effect.id }); });
     }
-    timersRef.current.push(setTimeout(() => {
-      setActive(null);
-      if (music && musicVolume != null) music.volume = musicVolume;
-    }, effect.duration * 1000));
+    timersRef.current.push(setTimeout(() => setActive(null), effect.duration * 1000));
     return true;
-  }, [active, ambienceId, musicRef]);
+  }, [active, ambienceId]);
 
   const triggerRef = useRef(trigger);
   triggerRef.current = trigger;

@@ -25,7 +25,7 @@ import getLogger from "../../../../../frontend/src/lib/logging/Logger.js";
  * `feedbackRecordingActive` flag rather than overloading voiceMemoOverlayState's
  * memo-specific shape.
  */
-const MenuMusicController = ({ isActive, trackChangeKey, volume, trackUrls }) => {
+const MenuMusicController = ({ isActive, trackChangeKey, trackUrls }) => {
   const voiceMemoOpen = useFitnessSelector((c) => !!c?.voiceMemoOverlayState?.open);
   const feedbackRecording = useFitnessSelector((c) => !!c?.feedbackRecordingActive);
 
@@ -68,7 +68,6 @@ const MenuMusicController = ({ isActive, trackChangeKey, volume, trackUrls }) =>
   useMenuMusic({
     isActive: effectiveActive,
     trackChangeKey,
-    volume,
     trackUrls,
   });
 

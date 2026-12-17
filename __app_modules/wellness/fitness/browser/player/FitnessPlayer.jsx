@@ -950,11 +950,9 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
     applyVolume: videoVolume?.applyToPlayer
   });
 
-  // Audio-duck cues: play a configured SFX and briefly lower the video volume
-  // (without pausing) when the governance engine signals a challenge is nearing
-  // its lock threshold. Restores volume when the SFX ends.
+  // Governance cues: play the configured SFX through the audio mix, which dips
+  // every playing channel by the cue's declared duck while it plays.
   useGovernanceAudioDuck({
-    videoVolume,
     audioDuck: effectiveGovernanceState?.audioDuck,
     suppress: !currentItem || governanceBypassed || govStatus === 'locked',
     suppressCycle: Boolean(effectiveGovernanceState?.challenge?.sensorUnavailable),

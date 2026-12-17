@@ -1,11 +1,15 @@
 import React, { useEffect, useRef, useMemo } from 'react';
 import PropTypes from 'prop-types';
 import { DaysideMediaPath } from '@/lib/api.mjs';
+import { bindSource } from '../../../../../../__capabilities/audio-mix/browser/public.js';
 
 /**
  * Lightweight audio player for governance overlay sounds.
  * Replaces the heavy Player component with a simple <audio> element.
+ * Its loudness is the audio mix's `governance.lock_music` asset: the element
+ * is bound once and nothing here writes a volume.
  */
+export const LOCK_MUSIC_ASSET = 'governance.lock_music';
 
 const AUDIO_TRACKS = {
   init: 'audio/sfx/bgmusic/fitness/start',
@@ -14,7 +18,6 @@ const AUDIO_TRACKS = {
 
 const GovernanceAudioPlayer = React.memo(function GovernanceAudioPlayer({
   trackKey,
-  volume = 0.85,
   loop = true,
   paused = false
 }) {
@@ -27,6 +30,13 @@ const GovernanceAudioPlayer = React.memo(function GovernanceAudioPlayer({
     if (!trackKey || !AUDIO_TRACKS[trackKey]) return null;
     return DaysideMediaPath(`/media/${AUDIO_TRACKS[trackKey]}.mp3`);
   }, [trackKey]);
+
+  // The mix is the element's one volume writer. This effect is declared first,
+  // so the element is bound before the playback effect's first play().
+  useEffect(() => {
+    const audio = audioRef.current;
+    return audio ? bindSource(audio, LOCK_MUSIC_ASSET) : undefined;
+  }, []);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -47,16 +57,12 @@ const GovernanceAudioPlayer = React.memo(function GovernanceAudioPlayer({
       return;
     }
 
-    // Same track already playing - just update volume
-    if (currentTrackRef.current === audioSrc && !audio.paused) {
-      audio.volume = Math.max(0, Math.min(1, volume));
-      return;
-    }
+    // Same track already playing - nothing to do
+    if (currentTrackRef.current === audioSrc && !audio.paused) return;
 
     // New track - load and play
     currentTrackRef.current = audioSrc;
     audio.src = audioSrc;
-    audio.volume = Math.max(0, Math.min(1, volume));
     audio.loop = loop;
 
     // Attempt to play (unless currently paused by an overlay, e.g. a voice memo)
@@ -74,15 +80,7 @@ const GovernanceAudioPlayer = React.memo(function GovernanceAudioPlayer({
         playAttemptRef.current = null;
       }
     };
-  }, [audioSrc, volume, loop, paused]);
-
-  // Update volume when it changes (without reloading track)
-  useEffect(() => {
-    const audio = audioRef.current;
-    if (audio && !audio.paused) {
-      audio.volume = Math.max(0, Math.min(1, volume));
-    }
-  }, [volume]);
+  }, [audioSrc, loop, paused]);
 
   // Pause/resume in place (no position reset) when an overlay requests silence.
   useEffect(() => {
@@ -115,9 +113,8 @@ const GovernanceAudioPlayer = React.memo(function GovernanceAudioPlayer({
     />
   );
 }, (prevProps, nextProps) => {
-  // Custom comparison - only re-render if trackKey changes or volume changes significantly
+  // Custom comparison - only re-render if trackKey, loop or paused change
   if (prevProps.trackKey !== nextProps.trackKey) return false;
-  if (Math.abs((prevProps.volume || 0.85) - (nextProps.volume || 0.85)) > 0.05) return false;
   if (prevProps.loop !== nextProps.loop) return false;
   if (prevProps.paused !== nextProps.paused) return false;
   return true;
@@ -125,7 +122,6 @@ const GovernanceAudioPlayer = React.memo(function GovernanceAudioPlayer({
 
 GovernanceAudioPlayer.propTypes = {
   trackKey: PropTypes.oneOf(['init', 'locked', null]),
-  volume: PropTypes.number,
   loop: PropTypes.bool,
   paused: PropTypes.bool
 };

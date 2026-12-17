@@ -10,8 +10,8 @@ vi.mock("../logging/Logger.js", () => {
 import { DaysideMediaPath } from "../api.mjs";
 import { playCoinCue, installCoinCueUnlock, __resetCoinCueForTest } from './coinCeremonyAudio.js';
 
-class FakeAudio {
-  constructor() { FakeAudio.last = this; this.src = ''; this.volume = 1; this.muted = false; this.currentTime = 0; this.plays = 0; this.pauses = 0; }
+class FakeAudio extends EventTarget {
+  constructor() { super(); FakeAudio.last = this; this.src = ''; this.volume = 1; this.muted = false; this.currentTime = 0; this.plays = 0; this.pauses = 0; }
   play() { this.plays += 1; return Promise.resolve(); }
   pause() { this.pauses += 1; }
 }
@@ -26,6 +26,28 @@ describe('playCoinCue', () => {
     expect(FakeAudio.last.src).toContain('/api/v1/proxy/media/school/_ux/coin.mp3');
     expect(FakeAudio.last.volume).toBeCloseTo(0.4);
     expect(FakeAudio.last.plays).toBe(1);
+  });
+  it('under a mounted audio mix that declares `coin`, it plays through the mix (no master multiply here)', async () => {
+    const { getMixStore, __resetMixStoreForTests } = await import('../../../../__capabilities/audio-mix/browser/runtime/mixStore.js');
+    const { normalizeMixDeclaration } = await import('../../../../shared/contracts/audio-mix/assetMap.mjs');
+    __resetMixStoreForTests();
+    const store = getMixStore();
+    store.setDeclaration(normalizeMixDeclaration({ channels: ['effects'], assets: { coin: { channel: 'effects', trim: -1.9 } } }));
+    store.setView({ deviceId: 'screen-a', revision: 1, curve: { kind: 'db', rangeDb: 40 }, step: 5, locks: [], contentTrims: {},
+      channels: { master: { level: 100, muted: false }, effects: { level: 100, muted: false } } }, { authoritative: true });
+    h.master = 0; // the legacy screen master no longer gates it
+    expect(playCoinCue({ sound: 'school/_ux/coin.mp3', volume: 0.8 })).toBe(true);
+    expect(FakeAudio.last.volume).toBeCloseTo(0.8035, 3); // −1.9 dB
+    expect(FakeAudio.last.plays).toBe(1);
+    __resetMixStoreForTests();
+  });
+  it('under a mix that does not declare `coin`, today\'s path stands', async () => {
+    const { getMixStore, __resetMixStoreForTests } = await import('../../../../__capabilities/audio-mix/browser/runtime/mixStore.js');
+    __resetMixStoreForTests();
+    getMixStore().setDeclaration({ channels: [], defaultChannel: 'master', assets: {}, safety: {} });
+    expect(playCoinCue({ sound: 'school/_ux/coin.mp3', volume: 0.8 })).toBe(true);
+    expect(FakeAudio.last.volume).toBeCloseTo(0.4);
+    __resetMixStoreForTests();
   });
   it('a muted master, or no sound, plays nothing', () => {
     expect(playCoinCue({ sound: null })).toBe(false);

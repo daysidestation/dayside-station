@@ -50,6 +50,12 @@ export function resolveBoundAsset(assetId) {
   return resolveAsset(getMixStore().getDeclaration() ?? EMPTY_DECLARATION, assetId);
 }
 
+/** Whether the mounted declaration names this asset (not the default-channel fallback). */
+export function isAssetDeclared(assetId) {
+  const declaration = getMixStore().getDeclaration();
+  return Boolean(declaration) && resolveAsset(declaration, assetId).key != null;
+}
+
 /**
  * @param {HTMLMediaElement|GainNode|undefined} target
  * @param {string} assetId

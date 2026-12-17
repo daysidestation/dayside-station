@@ -64,6 +64,11 @@ vi.mock('./hooks/audioCuePlayer.js', () => ({
 }));
 
 import FitnessPlayer from './FitnessPlayer.jsx';
+import { getMixStore, __resetMixStoreForTests } from '../../../../../__capabilities/audio-mix/browser/runtime/mixStore.js';
+import { getDuckManager, __resetDuckManagerForTests } from '../../../../../__capabilities/audio-mix/browser/runtime/ducks.js';
+import { __resetBindingsForTests } from '../../../../../__capabilities/audio-mix/browser/runtime/bindSource.js';
+import { __resetCueOwnersForTests } from '../../../../../__capabilities/audio-mix/browser/runtime/playCue.js';
+import { normalizeMixDeclaration } from '../../../../../shared/contracts/audio-mix/assetMap.mjs';
 import { createRegistrySessionSource, getPlayerSessionRegistry } from '../../../../../__capabilities/playback/browser/sessions.mjs';
 import { createCycleAudioEngine } from '../../../../../tests/_fixtures/fitness/cycleAudioEngine.mjs';
 import { useRecapUnlock } from '../widgets/FitnessSessionDetailWidget/useRecapUnlock.js';
@@ -91,10 +96,34 @@ function renderPlayer(items = [KIDS_ITEM]) {
   return render(playerNode(items));
 }
 
+// Governance cue ducks live in the audio mix declaration (`governance.<cueId>`),
+// mirroring the duck_to values of this spec's cues and the cycle fixture.
+const CUE_DECLARATION = normalizeMixDeclaration({
+  channels: ['video', 'music', 'effects'],
+  defaultChannel: 'effects',
+  assets: {
+    'governance.cycle_lock': { channel: 'effects', duck: 0.1 },
+    'governance.cycle_start': { channel: 'effects', duck: 0.2 },
+    'governance.cycle_end': { channel: 'effects', duck: 0.2 },
+    'governance.cycle_fail': { channel: 'effects', duck: 0.2 },
+    'governance.cycle_hurry': { channel: 'effects', duck: 0.1 },
+    'governance.hr_warning': { channel: 'effects', duck: 0.15 },
+  },
+});
+/** The video channel's duck factor in the audio mix (1 = not ducked). */
+const videoDuck = () => getDuckManager().factorFor('video');
+
 beforeEach(() => {
   fixture.playerHandle = null;
   fixture.duck = 1;
+  __resetMixStoreForTests();
+  __resetDuckManagerForTests();
+  __resetBindingsForTests();
+  __resetCueOwnersForTests();
+  getMixStore().setDeclaration(CUE_DECLARATION);
   fixture.cueAudio = new EventTarget();
+  fixture.cueAudio.volume = 1;
+  fixture.cueAudio.muted = false;
   fixture.cueAudio.play = vi.fn(async () => {});
   fixture.cueAudio.pause = vi.fn();
   fixture.videoVolume = { volume: 1, volumeRef: { current: 1 }, setDuck: (value) => { fixture.duck = value; } };
@@ -222,12 +251,12 @@ function startCycleScan(items = [KIDS_ITEM]) {
 describe('FitnessPlayer cycling biometric bypass', () => {
   it('releases playback, the cycle stage, lock audio and active volume duck only after an authorized scan', async () => {
     const { view, resolveScan } = startCycleScan();
-    expect(fixture.duck).toBe(0.1);
+    expect(videoDuck()).toBe(0.1);
     // Real producer descriptors are transient; no new event must not lift the
     // active cue before the authorized bypass itself is granted.
     fixture.context = { ...fixture.context, governanceState: { ...CYCLE_LOCKED, audioDuck: null } };
     view.rerender(playerNode());
-    expect(fixture.duck).toBe(0.1);
+    expect(videoDuck()).toBe(0.1);
     // A second gesture during the same prompt never requests another scan.
     fireEvent.pointerDown(screen.getByRole('button', { name: 'Skip / Unlock' }));
     expect(fixture.identity.registerUnlock).toHaveBeenCalledTimes(1);
@@ -237,7 +266,7 @@ describe('FitnessPlayer cycling biometric bypass', () => {
     expect(view.container.querySelector('.cycle-lock-screen')).toBeNull();
     expect(view.container.querySelector('audio[aria-label="Governance cue locked"]')).toBeNull();
     expect(screen.queryByRole('dialog', { name: 'Fingerprint unlock' })).not.toBeInTheDocument();
-    expect(fixture.duck).toBe(1);
+    expect(videoDuck()).toBe(1);
   });
 
   it.each(['unrecognized', 'unauthorized'])('keeps the cycle lock after a %s scan and retains the denied prompt', async (reason) => {
@@ -247,7 +276,7 @@ describe('FitnessPlayer cycling biometric bypass', () => {
     expect(screen.getByTestId('playback')).toHaveAttribute('data-autoplay', 'false');
     expect(screen.getByRole('dialog', { name: 'Cycle challenge locked' })).toBeVisible();
     expect(screen.getByRole('dialog', { name: 'Fingerprint unlock' })).toBeVisible();
-    expect(fixture.duck).toBe(0.1);
+    expect(videoDuck()).toBe(0.1);
   });
 
   it('cancel closes the prompt while retaining cycle governance', async () => {
@@ -258,7 +287,7 @@ describe('FitnessPlayer cycling biometric bypass', () => {
     expect(screen.queryByRole('dialog', { name: 'Fingerprint unlock' })).not.toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: 'Cycle challenge locked' })).toBeVisible();
     expect(screen.getByTestId('playback')).toHaveAttribute('data-autoplay', 'false');
-    expect(fixture.duck).toBe(0.1);
+    expect(videoDuck()).toBe(0.1);
   });
 
   it('resets an authorized current-video bypass when the next item starts', async () => {
@@ -290,17 +319,17 @@ describe('FitnessPlayer real-engine recovery audio', () => {
     const f = createCycleAudioEngine();
     fixture.context.governanceState = f.start();
     const view = renderPlayer();
-    expect(fixture.duck).toBe(0.2);
+    expect(videoDuck()).toBe(0.2);
     const next = f.tick(200);
     expect(next.audioDuck).toBeNull();
     fixture.context = { ...fixture.context, governanceState: next };
     view.rerender(playerNode());
-    expect(fixture.duck).toBe(0.2);
+    expect(videoDuck()).toBe(0.2);
     const active = f.engine.challengeState.activeChallenge;
     active.cycleState = 'maintain'; active._publishedCycleState = 'maintain'; active.cycleHealthMs = 1500;
     fixture.context = { ...fixture.context, governanceState: f.tick(2700, null) };
     view.rerender(playerNode());
-    expect(fixture.duck).toBe(1);
+    expect(videoDuck()).toBe(1);
     expect(fixture.cueAudio.pause).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('status', { name: 'Cadence sensor unavailable' })).toBeVisible();
     expect(view.container.querySelector('.cycle-lock-screen')).toBeNull();
@@ -321,12 +350,12 @@ describe('FitnessPlayer real-engine recovery audio', () => {
     fixture.context = { ...fixture.context, governanceState: warning };
     view.rerender(playerNode());
     expect(fixture.cueAudio.src).toBe('/media/warning.mp3');
-    expect(fixture.duck).toBe(0.15);
+    expect(videoDuck()).toBe(0.15);
     const locked = f.tick(2000, null, 'cool');
     expect(locked.status).toBe('locked');
     fixture.context = { ...fixture.context, governanceState: locked };
     view.rerender(playerNode());
-    expect(fixture.duck).toBe(1);
+    expect(videoDuck()).toBe(1);
     expect(view.container.querySelector('.governance-overlay')).not.toBeNull();
     // The unmet floor owns the explanation; cadence recovery remains backgrounded.
     expect(locked.challenge).toMatchObject({ sensorUnavailable: true, paused: true, pauseReason: 'floor_unmet' });

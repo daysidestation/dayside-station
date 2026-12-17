@@ -1,6 +1,6 @@
 // @vitest-environment dayside-dom
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { bindSource, duckSource, duckChannel, __resetBindingsForTests } from './bindSource.js';
+import { bindSource, duckSource, duckChannel, isAssetDeclared, __resetBindingsForTests } from './bindSource.js';
 import { getMixStore, __resetMixStoreForTests } from './mixStore.js';
 import { getDuckManager, __resetDuckManagerForTests } from './ducks.js';
 import { __setMixLoggerForTests } from './mixLog.js';
@@ -189,5 +189,17 @@ describe('bindSource', () => {
     expect(el.volume).toBeCloseTo(0.25, 6);
     getDuckManager().end(id);
     expect(el.volume).toBe(1);
+  });
+});
+
+describe('isAssetDeclared', () => {
+  beforeEach(() => __resetMixStoreForTests());
+  it('is false with no declaration, true for an exact or prefix key, false for the default-channel fallback', () => {
+    expect(isAssetDeclared('governance.challenge_hurry')).toBe(false);
+    getMixStore().setDeclaration(decl);
+    expect(isAssetDeclared('governance.challenge_hurry')).toBe(true);
+    expect(isAssetDeclared('plex:42')).toBe(true);
+    expect(isAssetDeclared('emergency.powerdown')).toBe(true);
+    expect(isAssetDeclared('coin')).toBe(false);
   });
 });

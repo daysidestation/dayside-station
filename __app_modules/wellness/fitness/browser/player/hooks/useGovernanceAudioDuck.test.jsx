@@ -13,11 +13,19 @@ vi.mock('@/lib/logging/Logger.js', () => {
 import { useGovernanceAudioDuck, playCueOnce } from "./useGovernanceAudioDuck.js";
 import { createCycleAudioEngine } from "../../../../../../tests/_fixtures/fitness/cycleAudioEngine.mjs";
 import { __resetCueAudioForTest } from "./audioCuePlayer.js";
+import { getMixStore, __resetMixStoreForTests } from '../../../../../../__capabilities/audio-mix/browser/runtime/mixStore.js';
+import { getDuckManager, __resetDuckManagerForTests } from '../../../../../../__capabilities/audio-mix/browser/runtime/ducks.js';
+import { __resetBindingsForTests } from '../../../../../../__capabilities/audio-mix/browser/runtime/bindSource.js';
+import { __resetCueOwnersForTests } from '../../../../../../__capabilities/audio-mix/browser/runtime/playCue.js';
+import { __setMixLoggerForTests } from '../../../../../../__capabilities/audio-mix/browser/runtime/mixLog.js';
+import { normalizeMixDeclaration } from '../../../../../../shared/contracts/audio-mix/assetMap.mjs';
+import { gainFromLevel } from '../../../../../../shared/contracts/audio-mix/levels.mjs';
 
 class FakeAudio {
   static instances = [];
   constructor(src) {
     this.src = src; this.paused = true; this.playCalls = 0; this.pauseCalls = 0; this._l = {};
+    this.volume = 1; this.muted = false; this.currentTime = 0; this.duration = Number.NaN;
     FakeAudio.instances.push(this);
   }
   addEventListener(e, cb) { (this._l[e] ||= []).push(cb); }
@@ -27,29 +35,63 @@ class FakeAudio {
   fire(e) { (this._l[e] || []).forEach((cb) => cb()); }
 }
 
+// The cue ducks live in the declaration (the mix), keyed `governance.<cueId>`;
+// these mirror the descriptors' duck_to values in this spec and its fixture.
+const DECLARATION = normalizeMixDeclaration({
+  channels: ['video', 'music', 'background', 'effects', 'games'],
+  defaultChannel: 'effects',
+  assets: {
+    'plex:*': { channel: 'video' },
+    'governance.challenge_hurry': { channel: 'effects', trim: -8, duck: 0.1 },
+    'governance.challenge_start': { channel: 'effects', duck: 0.2 },
+    'governance.c_start': { channel: 'effects', duck: 0.2 },
+    'governance.c_hurry': { channel: 'effects', duck: 0.1 },
+    'governance.cycle_start': { channel: 'effects', duck: 0.2 },
+    'governance.cycle_end': { channel: 'effects', duck: 0.2 },
+    'governance.cycle_fail': { channel: 'effects', duck: 0.2 },
+    'governance.cycle_hurry': { channel: 'effects', duck: 0.1 },
+    'governance.governance_warning': { channel: 'effects', duck: 0.15 },
+  },
+  safety: { 'governance.hr_warning': { level: 80, duck: 0.15 } },
+});
+
 const descriptor = (o = {}) => ({
   cueId: 'challenge_hurry', sound: 'apps/fitness/ux/challenge-hurry.mp3',
   duckTo: 0.1, token: 'ch1:challenge_hurry', trigger: 'challenge_remaining', ...o,
 });
 
+/** The video channel's current duck factor (1 = not ducked). */
+const duck = () => getDuckManager().factorFor('video');
+const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
+
 describe('useGovernanceAudioDuck', () => {
-  let videoVolume;
   beforeEach(() => {
     FakeAudio.instances = [];
     global.Audio = FakeAudio;
     __resetCueAudioForTest();
-    videoVolume = { setDuck: vi.fn(), volumeRef: { current: 1 } };
+    __resetMixStoreForTests();
+    __resetDuckManagerForTests();
+    __resetBindingsForTests();
+    __resetCueOwnersForTests();
+    __setMixLoggerForTests({ debug() {}, info() {}, warn: (...a) => warn(...a), error() {} });
+    getMixStore().setDeclaration(DECLARATION);
+    getMixStore().setView({
+      deviceId: 'screen-a', revision: 1, curve: { kind: 'db', rangeDb: 40 }, step: 5, locks: [], contentTrims: {},
+      channels: Object.fromEntries(['master', 'video', 'music', 'background', 'effects', 'games'].map((c) => [c, { level: 100, muted: false }])),
+    }, { authoritative: true });
   });
   afterEach(() => vi.restoreAllMocks());
 
   const render = (audioDuck, lifecycle = {}) =>
-    renderHook((props) => useGovernanceAudioDuck({ videoVolume, ...props }), {
+    renderHook((props) => useGovernanceAudioDuck(props), {
       initialProps: { audioDuck, ...lifecycle },
     });
 
-  it('ducks (via setDuck) and plays the SFX on a new token', () => {
+  it('ducks every playing channel by the asset\'s declared duck and plays the SFX on a new token', () => {
     render(descriptor());
-    expect(videoVolume.setDuck).toHaveBeenCalledWith(0.1);
+    expect(duck()).toBe(0.1);
+    expect(getDuckManager().factorFor('music')).toBe(0.1);
+    expect(getDuckManager().factorFor('games')).toBe(0.1);
     expect(FakeAudio.instances).toHaveLength(1);
     expect(FakeAudio.instances[0].playCalls).toBe(1);
   });
@@ -58,22 +100,23 @@ describe('useGovernanceAudioDuck', () => {
     const { rerender } = render(descriptor());
     const sfx = FakeAudio.instances[0];
     for (let i = 0; i < 3; i++) rerender({ audioDuck: descriptor() });
-    expect(videoVolume.setDuck).toHaveBeenCalledTimes(1);
+    expect(duck()).toBe(0.1);
+    expect(sfx.playCalls).toBe(1);
     expect(sfx.pauseCalls).toBe(0);
     expect(FakeAudio.instances).toHaveLength(1);
   });
 
-  it('lifts the duck (setDuck(1)) when the SFX ends', () => {
+  it('lifts the duck when the SFX ends', () => {
     render(descriptor());
     act(() => FakeAudio.instances[0].fire('ended'));
-    expect(videoVolume.setDuck).toHaveBeenLastCalledWith(1);
+    expect(duck()).toBe(1);
   });
 
   it('lifts the duck if autoplay rejects', async () => {
     global.Audio = class extends FakeAudio { play() { this.playCalls += 1; return Promise.reject(new Error('blocked')); } };
     render(descriptor());
-    await act(async () => { await Promise.resolve(); });
-    expect(videoVolume.setDuck).toHaveBeenLastCalledWith(1);
+    await flush();
+    expect(duck()).toBe(1);
   });
 
   it('reuses one shared element and re-ducks on a new token', () => {
@@ -81,14 +124,14 @@ describe('useGovernanceAudioDuck', () => {
     rerender({ audioDuck: descriptor({ token: 'ch1:challenge_hurry', duckTo: 0.1 }) });
     expect(FakeAudio.instances).toHaveLength(1);        // shared element, not recreated
     expect(FakeAudio.instances[0].playCalls).toBe(2);   // played again for the new cue
-    expect(videoVolume.setDuck).toHaveBeenLastCalledWith(0.1);
+    expect(duck()).toBe(0.1);
   });
 
   it('explicit suppression mid-cue stops its SFX and lifts the active governance duck once', () => {
     const { rerender, unmount } = render(descriptor());
     const sfx = FakeAudio.instances[0];
     rerender({ audioDuck: null, suppress: true });
-    expect(videoVolume.setDuck).toHaveBeenLastCalledWith(1);
+    expect(duck()).toBe(1);
     expect(sfx.pauseCalls).toBe(1);
     expect(sfx.paused).toBe(true);
     expect(sfx._l.ended).toEqual([]);
@@ -98,19 +141,20 @@ describe('useGovernanceAudioDuck', () => {
     expect(sfx.pauseCalls).toBe(1);
   });
 
-  it('suppressing an active governance duck does not pause a superseding success cue on the shared element', () => {
+  it('suppressing an active governance duck does not pause a superseding success cue on the shared element', async () => {
     const { rerender } = render(descriptor());
     const sfx = FakeAudio.instances[0];
     const onDone = vi.fn();
-    act(() => playCueOnce({ sound: 'success.mp3', onDone }));
+    act(() => playCueOnce({ asset: 'unlock', sound: 'success.mp3', onDone }));
+    expect(duck()).toBe(1); // the superseded governance cue's duck lifted with it
     rerender({ audioDuck: null, suppress: true });
-    expect(videoVolume.setDuck).toHaveBeenLastCalledWith(1);
+    expect(duck()).toBe(1);
     expect(sfx.src).toBe('/media/success.mp3');
     expect(sfx.paused).toBe(false);
     expect(sfx.pauseCalls).toBe(0);
     act(() => sfx.fire('ended'));
+    await flush();
     expect(onDone).toHaveBeenCalledExactlyOnceWith('ended');
-    expect(videoVolume.setDuck).toHaveBeenCalledTimes(2);
   });
 
   it('suppressing a completed governance cue leaves later playback on the shared element alone', () => {
@@ -123,7 +167,7 @@ describe('useGovernanceAudioDuck', () => {
     expect(sfx.pauseCalls).toBe(0);
     expect(sfx._l.ended).toEqual([]);
     expect(sfx._l.error).toEqual([]);
-    expect(videoVolume.setDuck).toHaveBeenCalledTimes(2);
+    expect(duck()).toBe(1);
   });
 
   it('suppression with no governance session does not pause audio owned elsewhere', () => {
@@ -133,7 +177,7 @@ describe('useGovernanceAudioDuck', () => {
     rerender({ audioDuck: null, suppress: true });
     expect(independentAudio.paused).toBe(false);
     expect(independentAudio.pauseCalls).toBe(0);
-    expect(videoVolume.setDuck).not.toHaveBeenCalled();
+    expect(duck()).toBe(1);
   });
 
   it.each([
@@ -153,9 +197,9 @@ describe('useGovernanceAudioDuck', () => {
     rerender({ audioDuck: next });
     expect(sfx.paused).toBe(false);
     expect(sfx.pauseCalls).toBe(0);
-    expect(videoVolume.setDuck).toHaveBeenLastCalledWith(first.duckTo);
+    expect(duck()).toBe(first.duckTo);
     act(() => sfx.fire('ended'));
-    expect(videoVolume.setDuck).toHaveBeenLastCalledWith(1);
+    expect(duck()).toBe(1);
   });
 
   it('item identity changes cancel the old active cue once without replaying its token', () => {
@@ -164,7 +208,7 @@ describe('useGovernanceAudioDuck', () => {
     rerender({ audioDuck: null, itemKey: 'video-2' });
     expect(sfx.paused).toBe(true);
     expect(sfx.pauseCalls).toBe(1);
-    expect(videoVolume.setDuck).toHaveBeenLastCalledWith(1);
+    expect(duck()).toBe(1);
     rerender({ audioDuck: descriptor(), itemKey: 'video-2' });
     expect(sfx.playCalls).toBe(1);
   });
@@ -183,7 +227,7 @@ describe('useGovernanceAudioDuck', () => {
     rerender({ audioDuck: recovery.audioDuck, suppressCycle: recovery.challenge.sensorUnavailable });
     expect(sfx.paused).toBe(true);
     expect(sfx.pauseCalls).toBe(1);
-    expect(videoVolume.setDuck).toHaveBeenLastCalledWith(1);
+    expect(duck()).toBe(1);
     const next = f.tick(200, null);
     rerender({ audioDuck: next.audioDuck, suppressCycle: next.challenge.sensorUnavailable });
     expect(sfx.pauseCalls).toBe(1);
@@ -204,28 +248,29 @@ describe('useGovernanceAudioDuck', () => {
     rerender({ audioDuck: warning.audioDuck, suppressCycle: true });
     expect(sfx.src).toBe('/media/warning.mp3');
     expect(sfx.paused).toBe(false);
-    expect(videoVolume.setDuck).toHaveBeenLastCalledWith(0.15);
+    expect(duck()).toBe(0.15);
     const next = f.tick(200, null, 'cool');
     rerender({ audioDuck: next.audioDuck, suppressCycle: true });
     expect(sfx.pauseCalls).toBe(1); // previous cycle session only
     expect(sfx.playCalls).toBe(2);
-    expect(videoVolume.setDuck).toHaveBeenLastCalledWith(0.15);
+    expect(duck()).toBe(0.15);
     act(() => sfx.fire('ended'));
-    expect(videoVolume.setDuck).toHaveBeenLastCalledWith(1);
+    expect(duck()).toBe(1);
   });
 
-  it.each(['sensor recovery', 'item change'])('%s cancels its cycle duck while leaving a superseding success cue playing', (cause) => {
+  it.each(['sensor recovery', 'item change'])('%s cancels its cycle duck while leaving a superseding success cue playing', async (cause) => {
     const first = createCycleAudioEngine().start();
     const { rerender } = render(first.audioDuck, { itemKey: 'video-1' });
     const sfx = FakeAudio.instances[0];
     const onDone = vi.fn();
-    act(() => playCueOnce({ sound: 'success.mp3', onDone }));
+    act(() => playCueOnce({ asset: 'unlock', sound: 'success.mp3', onDone }));
     rerender({ audioDuck: null, itemKey: cause === 'item change' ? 'video-2' : 'video-1',
       suppressCycle: cause === 'sensor recovery' });
-    expect(videoVolume.setDuck).toHaveBeenLastCalledWith(1);
+    expect(duck()).toBe(1);
     expect(sfx.paused).toBe(false);
     expect(sfx.pauseCalls).toBe(0);
     act(() => sfx.fire('ended'));
+    await flush();
     expect(onDone).toHaveBeenCalledExactlyOnceWith('ended');
   });
 
@@ -236,13 +281,13 @@ describe('useGovernanceAudioDuck', () => {
     rerender({ audioDuck: null, suppressCycle: true });
     expect(sfx.paused).toBe(false);
     expect(sfx.pauseCalls).toBe(0);
-    expect(videoVolume.setDuck).toHaveBeenLastCalledWith(0.1);
+    expect(duck()).toBe(0.1);
   });
 
   it('lifts the duck on unmount mid-cue', () => {
     const { unmount } = render(descriptor());
     unmount();
-    expect(videoVolume.setDuck).toHaveBeenLastCalledWith(1);
+    expect(duck()).toBe(1);
   });
 
   it('logs the rejection reason when play() is rejected', async () => {
@@ -251,27 +296,27 @@ describe('useGovernanceAudioDuck', () => {
       play() { this.playCalls += 1; return Promise.reject(Object.assign(new Error('blocked'), { name: 'NotAllowedError' })); }
     };
     render(descriptor());
-    await act(async () => { await Promise.resolve(); });
-    expect(warn).toHaveBeenCalledWith('fitness.audio_duck.play_rejected',
-      expect.objectContaining({ cueId: 'challenge_hurry', name: 'NotAllowedError' }));
+    await flush();
+    expect(warn).toHaveBeenCalledWith('audio-mix.cue-failed',
+      expect.objectContaining({ assetId: 'governance.challenge_hurry', reason: 'play-rejected' }));
+    expect(duck()).toBe(1);
   });
 
   it('logs + lifts the duck when the audio element fires error', () => {
     warn.mockClear();
     render(descriptor());
     act(() => FakeAudio.instances[0].fire('error'));
-    expect(warn).toHaveBeenCalledWith('fitness.audio_duck.error', expect.objectContaining({ cueId: 'challenge_hurry' }));
-    expect(videoVolume.setDuck).toHaveBeenLastCalledWith(1);
+    expect(warn).toHaveBeenCalledWith('audio-mix.cue-failed', expect.objectContaining({ assetId: 'governance.challenge_hurry', reason: 'error' }));
+    expect(duck()).toBe(1);
   });
 
   it('does NOT lift the duck on an aborted media error (superseded load)', () => {
     render(descriptor());
-    videoVolume.setDuck.mockClear();
     const el = FakeAudio.instances[0];
     el.error = { code: 1, message: 'aborted' };
     act(() => el.fire('error'));
-    // duck must NOT be lifted (no setDuck(1) call) for an aborted load
-    expect(videoVolume.setDuck).not.toHaveBeenCalledWith(1);
+    // the duck must NOT be lifted for an aborted load (the TTL still guards it)
+    expect(duck()).toBe(0.1);
   });
 
   it('lifts the duck on a real media error (code 4)', () => {
@@ -279,56 +324,54 @@ describe('useGovernanceAudioDuck', () => {
     const el = FakeAudio.instances[0];
     el.error = { code: 4, message: 'src not supported' };
     act(() => el.fire('error'));
-    expect(videoVolume.setDuck).toHaveBeenLastCalledWith(1);
+    expect(duck()).toBe(1);
   });
 
-  it('end reason is "ended" on natural completion', () => {
+  it('end reason is "ended" on natural completion', async () => {
     info.mockClear();
     render(descriptor());
     act(() => FakeAudio.instances[0].fire('ended'));
+    await flush();
     expect(info).toHaveBeenCalledWith('fitness.audio_duck.end', expect.objectContaining({ reason: 'ended' }));
   });
 
-  it('end reason is "rejected" when play() is rejected', async () => {
-    info.mockClear();
-    global.Audio = class extends FakeAudio { play() { this.playCalls += 1; return Promise.reject(Object.assign(new Error('blocked'), { name: 'NotAllowedError' })); } };
-    __resetCueAudioForTest();
-    render(descriptor());
-    await act(async () => { await Promise.resolve(); });
-    expect(info).toHaveBeenCalledWith('fitness.audio_duck.end', expect.objectContaining({ reason: 'rejected' }));
-  });
-
-  it('end reason is "error" on a real media error', () => {
+  it('end reason is "stopped" when play() is rejected or the element errors (the mix logs why)', async () => {
     info.mockClear();
     render(descriptor());
     const el = FakeAudio.instances[0];
     el.error = { code: 4, message: 'unsupported' };
     act(() => el.fire('error'));
-    expect(info).toHaveBeenCalledWith('fitness.audio_duck.end', expect.objectContaining({ reason: 'error' }));
+    await flush();
+    expect(info).toHaveBeenCalledWith('fitness.audio_duck.end', expect.objectContaining({ reason: 'stopped' }));
   });
 
-  it('end reason is "superseded" when a new token replaces the current cue', () => {
+  it('end reason is "superseded" when a new token replaces the current cue', async () => {
     const { rerender } = render(descriptor({ token: 'ch1:challenge_start', cueId: 'challenge_start', duckTo: 0.2 }));
     info.mockClear();
     rerender({ audioDuck: descriptor({ token: 'ch1:challenge_hurry', duckTo: 0.1 }) });
+    await flush();
     expect(info).toHaveBeenCalledWith('fitness.audio_duck.end', expect.objectContaining({ reason: 'superseded' }));
   });
 
-  it('end reason is "unmount" when unmounted mid-cue', () => {
+  it('end reason is "unmount" when unmounted mid-cue', async () => {
     const { unmount } = render(descriptor());
     info.mockClear();
     unmount();
+    await flush();
     expect(info).toHaveBeenCalledWith('fitness.audio_duck.end', expect.objectContaining({ reason: 'unmount' }));
   });
 
-  it('applies the descriptor volume to the SFX element', () => {
-    render(descriptor({ volume: 0.6 }));
-    expect(FakeAudio.instances[0].volume).toBe(0.6);
+  it('the SFX loudness is the mix\'s (asset trim), not the descriptor volume', () => {
+    render(descriptor({ volume: 0.6 })); // challenge_hurry: trim −8 dB at effects 100
+    expect(FakeAudio.instances[0].volume).toBeCloseTo(0.398, 3);
   });
 
-  it('defaults the SFX volume to 1 when no volume is given', () => {
-    render(descriptor());
-    expect(FakeAudio.instances[0].volume).toBe(1);
+  it('a safety cue (hr_warning here) plays at its fixed level even with master muted', () => {
+    getMixStore().applyLocal({ channel: 'master', muted: true }, 'local-touch');
+    render(descriptor({ cueId: 'hr_warning', token: 'w:1' }));
+    expect(FakeAudio.instances[0].volume).toBeCloseTo(gainFromLevel(80), 5);
+    expect(FakeAudio.instances[0].muted).toBe(false);
+    expect(duck()).toBe(0.15);
   });
 
   it('does not replay a stage token after an interposed warning token (A → B → A)', () => {

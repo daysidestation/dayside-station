@@ -5,14 +5,21 @@
  * repo: `sound` is a media-relative path (default `school/_ux/coin.mp3`, see
  * `coinCeremonyModel.js`), resolved through `DaysideMediaPath`.
  *
- * Rides the screen's software master volume (`getEffectiveMaster()`), as the
- * scan ceremony does (`selfService/scanCeremonySound.js`), so the cue follows
- * the Portal's volume curve and a muted panel stays silent. Never throws: the
- * pop-up must not depend on the sound.
+ * Where the mounted audio mix declares the `coin` asset (the fitness app), the
+ * cue plays through the mix on this same primed element: the mix sets its
+ * loudness and `volume` is ignored. Elsewhere it rides the screen's software
+ * master volume (`getEffectiveMaster()`), as the scan ceremony does
+ * (`selfService/scanCeremonySound.js`), so the cue follows the screen's
+ * volume and a muted panel stays silent. Never throws: the pop-up must not
+ * depend on the sound.
  */
 import { DaysideMediaPath } from "../api.mjs";
 import getLogger from "../logging/Logger.js";
 import { getEffectiveMaster } from "../volume/ScreenVolumeContext.js";
+import { isAssetDeclared, playCue } from "../../../../__capabilities/audio-mix/browser/public.js";
+
+/** The audio mix asset a coin plays as, where the mounted app declares it. */
+const COIN_ASSET = 'coin';
 // The default cue (same file as COIN_CEREMONY_DEFAULTS.sound in School's model;
 // duplicated so this shared lib does not import an app module).
 const DEFAULT_COIN_SOUND = 'school/_ux/coin.mp3';
@@ -29,6 +36,18 @@ function element() {
 
 export function playCoinCue({ sound, volume = 0.8 } = {}) {
   if (!sound) return false;
+  if (isAssetDeclared(COIN_ASSET)) {
+    const el = element();
+    if (!el) return false;
+    try {
+      playCue(COIN_ASSET, { src: DaysideMediaPath(`/media/${sound}`), element: el });
+      logger().info('school.coin_cue.play', { sound, asset: COIN_ASSET, unlocked });
+      return true;
+    } catch (err) {
+      logger().warn('school.coin_cue.threw', { sound, message: err?.message ?? null });
+      return false;
+    }
+  }
   const master = getEffectiveMaster();
   if (!(master > 0)) {
     logger().debug('school.coin_cue.muted', { sound });

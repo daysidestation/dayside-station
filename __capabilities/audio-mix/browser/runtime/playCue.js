@@ -9,20 +9,44 @@
  *
  * Resolves `{ ended: true }` when the cue played to its end, else
  * `{ ended: false }`. Never rejects.
+ *
+ * `element`: play on a caller-owned element instead of a fresh one (a kiosk
+ * may only let an element play that a real gesture primed). The element
+ * carries one cue at a time: a new cue on it supersedes the one before,
+ * which then resolves `{ ended: false }` and lifts its duck without pausing
+ * anything; an abort pauses the element only while it still carries its
+ * own cue.
  */
 import { bindSource, resolveBoundAsset } from './bindSource.js';
 import { getDuckManager, duckTtlMs } from './ducks.js';
 import { getMixLogger } from './mixLog.js';
 
+let owners = new WeakMap(); // supplied element -> the cue playing on it
+
+export function __resetCueOwnersForTests() {
+  owners = new WeakMap();
+}
+
+const MEDIA_ERR_ABORTED = 1;
+
 /**
  * @param {string} assetId
- * @param {{src: string, durationMs?: number, signal?: AbortSignal}} opts
+ * @param {{src: string, durationMs?: number, signal?: AbortSignal, element?: HTMLMediaElement}} opts
  * @returns {Promise<{ended: boolean}>}
  */
-export function playCue(assetId, { src, durationMs, signal } = {}) {
+export function playCue(assetId, { src, durationMs, signal, element = null } = {}) {
   return new Promise((resolve) => {
     const ducks = getDuckManager();
-    const audio = new Audio(src);
+    const audio = element ?? new Audio(src);
+    const owner = { supersede: () => finish(false, 'superseded') };
+    if (element) {
+      const previous = owners.get(element);
+      owners.set(element, owner);
+      previous?.supersede();
+      element.src = src;
+      try { element.currentTime = 0; } catch { /* not seekable yet */ }
+    }
+    const ownsElement = () => !element || owners.get(element) === owner;
     const unbind = bindSource(audio, assetId);
     const asset = resolveBoundAsset(assetId);
     const duckId = asset.duck ? ducks.start({ factor: asset.duck, durationMs }) : null;
@@ -35,7 +59,11 @@ export function playCue(assetId, { src, durationMs, signal } = {}) {
     };
 
     const onEnded = () => finish(true);
-    const onError = () => finish(false, 'error');
+    const onError = () => {
+      // A superseded load is not this cue failing; the TTL still guards it.
+      if (element && audio.error?.code === MEDIA_ERR_ABORTED) return;
+      finish(false, 'error');
+    };
     const onMeta = () => {
       const d = Number(audio.duration);
       if (durationMs != null || !Number.isFinite(d) || d <= 0) return;
@@ -43,7 +71,9 @@ export function playCue(assetId, { src, durationMs, signal } = {}) {
       arm(d * 1000);
     };
     const onAbort = () => {
-      try { audio.pause(); } catch { /* already gone */ }
+      if (ownsElement()) {
+        try { audio.pause(); } catch { /* already gone */ }
+      }
       finish(false, 'aborted');
     };
 
@@ -57,7 +87,8 @@ export function playCue(assetId, { src, durationMs, signal } = {}) {
       audio.removeEventListener('loadedmetadata', onMeta);
       signal?.removeEventListener?.('abort', onAbort);
       unbind();
-      if (!ended && reason !== 'aborted') getMixLogger().warn('audio-mix.cue-failed', { assetId, reason });
+      if (element && owners.get(element) === owner) owners.delete(element);
+      if (!ended && reason !== 'aborted' && reason !== 'superseded') getMixLogger().warn('audio-mix.cue-failed', { assetId, reason });
       resolve({ ended });
     }
 

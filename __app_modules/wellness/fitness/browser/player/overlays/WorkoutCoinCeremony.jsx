@@ -15,7 +15,7 @@ import getLogger from '@/lib/logging/Logger.js';
 import { playRingCelebrationCue } from './ringCelebrationAudio.js';
 import './WorkoutCoinCeremony.scss';
 
-const COIN_SOUND = { sound: 'school/_ux/coin.mp3', volume: 0.8 };
+const COIN_SOUND = { sound: 'school/_ux/coin.mp3', asset: 'coin' };
 
 export function ceremonyDurationMs(cards) {
   return Math.min(10000, 4000 + 1500 * Math.max(0, (cards || 1) - 1));

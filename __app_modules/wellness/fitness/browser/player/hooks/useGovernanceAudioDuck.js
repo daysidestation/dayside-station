@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
-import { DaysideMediaPath } from '@/lib/api.mjs';
 import getLogger from '@/lib/logging/Logger.js';
 import { getCueAudioElement, isCueAudioUnlocked } from "./audioCuePlayer.js";
+import { playFitnessCue } from "../../audio/fitnessCues.js";
 
 let _logger;
 function logger() {
@@ -10,153 +10,74 @@ function logger() {
 }
 
 /**
- * Play a one-shot cue SFX on the shared cue audio element — no ducking, no
- * session. Used for fire-and-forget chimes (e.g. the fingerprint-unlock success
- * sound) from anywhere in the fitness UI, routed through the same element +
- * autoplay-unlock plumbing the governance duck uses. The caller should have
- * primed the element via a user gesture (see audioCuePlayer.primeCueAudio /
- * installCueAudioUnlock) or the play may be autoplay-rejected (logged, not thrown).
+ * Play a one-shot cue on the shared cue element (the one a gesture primed,
+ * see audioCuePlayer). The mix sets its loudness from `asset`; nothing here
+ * writes a volume. Used for fire-and-forget chimes (the fingerprint-unlock
+ * success sound, rest-timer ticks) from anywhere in the fitness UI.
  *
- * Pass `onDone` to be notified once the cue finishes — it fires on the audio
- * 'ended'/'error' events, on an autoplay-reject, or if the element is missing,
- * so a caller that holds UI open for the chime (e.g. the unlock success screen)
- * never hangs on a silent device. Omit it for pure fire-and-forget.
+ * `onDone(reason)` fires exactly once: on the cue's end, when it is stopped
+ * or superseded on the shared element, on an autoplay reject, or at once when
+ * there is no element, so a caller that holds UI open for the chime never
+ * hangs on a silent device.
  *
- * @param {{ sound: string, volume?: number, onDone?: (reason: string) => void }} cue - `sound` is a media-relative path
+ * @param {{ asset: string, sound: string, onDone?: (reason: string) => void }} cue - `sound` is a media-relative path
  * @returns {boolean} true if play was attempted
  */
-export function playCueOnce({ sound, volume, onDone } = {}) {
+export function playCueOnce({ asset, sound, onDone } = {}) {
   if (!sound) return false;
-  const audio = getCueAudioElement();
-  if (!audio) { logger().warn('fitness.cue.no_element', { sound }); if (typeof onDone === 'function') onDone('no_element'); return false; }
-
-  // One-shot completion: fires onDone exactly once and detaches listeners.
-  let settled = false;
-  const onEnded = () => finish('ended');
-  const onError = () => finish('error');
-  const finish = (reason) => {
-    if (settled) return;
-    settled = true;
-    audio.removeEventListener('ended', onEnded);
-    audio.removeEventListener('error', onError);
-    if (typeof onDone === 'function') onDone(reason);
-  };
-
-  try {
-    audio.src = DaysideMediaPath(`/media/${sound}`);
-    const v = Number(volume);
-    audio.volume = Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1;
-    audio.currentTime = 0;
-    audio.muted = false;
-    if (typeof onDone === 'function') {
-      audio.addEventListener('ended', onEnded);
-      audio.addEventListener('error', onError);
-    }
-    logger().info('fitness.cue.play', { sound, unlocked: isCueAudioUnlocked() });
-    const p = audio.play();
-    if (p && typeof p.catch === 'function') p.catch((err) => {
-      logger().warn('fitness.cue.play_rejected', { sound, name: err?.name ?? null, message: err?.message ?? null });
-      finish('rejected');
-    });
-    return true;
-  } catch (err) {
-    logger().warn('fitness.cue.play_threw', { sound, message: err?.message ?? null });
-    finish('threw');
-    return false;
-  }
+  const element = getCueAudioElement();
+  if (!element) { logger().warn('fitness.cue.no_element', { sound }); if (typeof onDone === 'function') onDone('no_element'); return false; }
+  logger().info('fitness.cue.play', { asset, sound, unlocked: isCueAudioUnlocked() });
+  playFitnessCue(asset, { sound, element, onDone });
+  return true;
 }
 
 /**
- * Start a duck+SFX session: lower the video via the volume system's setDuck()
- * (the single authority for the ducked level), play the cue's SFX on its own
- * independent audio element, and lift the duck when the SFX ends.
+ * Start a cue session: play the cue's SFX on the shared element through the
+ * mix. Its duck (declared on the asset) dips every playing channel while it
+ * plays and lifts on end, error, stop or the TTL; the mix owns all of that.
  */
-function startSession({ videoVolume, audioDuck }) {
-  if (!audioDuck || typeof videoVolume?.setDuck !== 'function') return null;
-
-  videoVolume.setDuck(audioDuck.duckTo);
-  logger().info('fitness.audio_duck.start', {
-    cueId: audioDuck.cueId, token: audioDuck.token, duckTo: audioDuck.duckTo,
-    sound: audioDuck.sound, unlocked: isCueAudioUnlocked(),
-  });
-
-  // Declared above the closures below so the dependency is lexically clear; the
-  // closures still run after this is assigned in the try block.
-  let audio = null;
-  let audioSource = null;
-
-  let lifted = false;
-  const lift = (reason = 'unknown') => {
-    if (lifted) return;
-    lifted = true;
-    videoVolume.setDuck(1);
-    logger().info('fitness.audio_duck.end', { cueId: audioDuck.cueId, token: audioDuck.token, reason });
-  };
-
-  const onEnded = () => lift('ended');
-  const onError = () => {
-    const mediaErr = audio?.error;
-    const code = mediaErr?.code ?? null;
-    const aborted = code === 1; // MEDIA_ERR_ABORTED — superseded load, not a real cue failure
-    logger().warn('fitness.audio_duck.error', {
-      cueId: audioDuck.cueId, token: audioDuck.token,
-      code, message: mediaErr?.message ?? null, aborted,
-    });
-    if (!aborted) lift('error');
-  };
-  try {
-    audio = getCueAudioElement();
-    if (!audio) { lift('no_element'); return null; }
-    audio.src = DaysideMediaPath(`/media/${audioDuck.sound}`);
-    audioSource = audio.src;
-    const vol = Number(audioDuck.volume);
-    audio.volume = Number.isFinite(vol) ? Math.max(0, Math.min(1, vol)) : 1;
-    audio.currentTime = 0;
-    audio.muted = false;
-    audio.addEventListener('ended', onEnded);
-    audio.addEventListener('error', onError);
-    const p = audio.play();
-    // Autoplay rejection is async; lift so the duck can't get stuck if the SFX
-    // never produces an 'ended' event. Log the reason so on-device failures are
-    // visible (the reason is otherwise swallowed silently).
-    if (p && typeof p.catch === 'function') p.catch((err) => {
-      logger().warn('fitness.audio_duck.play_rejected', {
-        cueId: audioDuck.cueId, token: audioDuck.token,
-        name: err?.name ?? null, message: err?.message ?? null,
-      });
-      lift('rejected');
-    });
-  } catch (err) {
-    logger().warn('fitness.audio_duck.play_threw', {
-      cueId: audioDuck.cueId, token: audioDuck.token, message: err?.message ?? null,
-    });
-    lift('threw');
+function startSession({ audioDuck }) {
+  if (!audioDuck) return null;
+  const element = getCueAudioElement();
+  if (!element) {
+    logger().warn('fitness.audio_duck.no_element', { cueId: audioDuck.cueId, token: audioDuck.token });
+    return null;
   }
-  return { token: audioDuck.token, trigger: audioDuck.trigger, audio, audioSource, onEnded, onError, lift, isActive: () => !lifted };
+  const asset = `governance.${audioDuck.cueId}`;
+  const ctrl = new AbortController();
+  let active = true;
+  let stopReason = null;
+  logger().info('fitness.audio_duck.start', {
+    cueId: audioDuck.cueId, asset, token: audioDuck.token, sound: audioDuck.sound, unlocked: isCueAudioUnlocked(),
+  });
+  playFitnessCue(asset, { sound: audioDuck.sound, element, signal: ctrl.signal }).then(({ ended }) => {
+    active = false;
+    logger().info('fitness.audio_duck.end', {
+      cueId: audioDuck.cueId, token: audioDuck.token, reason: ended ? 'ended' : (stopReason ?? 'stopped'),
+    });
+  });
+  return {
+    token: audioDuck.token,
+    trigger: audioDuck.trigger,
+    isActive: () => active,
+    stop(reason) {
+      if (!active) return;
+      stopReason = reason;
+      ctrl.abort();
+    },
+  };
 }
 
-/** Stop a session: detach + release the SFX, and lift the duck. Idempotent. */
+/** Stop a session (its cue stops only if it still owns the shared element). Idempotent. */
 function stopSession(session, reason = 'stopped') {
-  if (!session) return;
-  const { audio, onEnded, onError, lift } = session;
-  if (audio) {
-    audio.removeEventListener('ended', onEnded);
-    if (onError) audio.removeEventListener('error', onError);
-    // Do NOT clear src — the element is shared/reused; clearing it fires a
-    // spurious 'error' (aborted load) on the next consumer.
-    // Another cue owner may reuse this shared element before our duck ends.
-    // Detach our listeners and lift our duck without stopping its new source.
-    if (session.isActive() && audio.src === session.audioSource) {
-      try { audio.pause(); } catch { /* already released */ }
-    }
-  }
-  lift?.(reason);
+  session?.stop(reason);
 }
 
 /**
- * Plays a one-shot SFX and ducks the video (via the volume system) when the
- * GovernanceEngine emits an `audioDuck` descriptor, lifting the duck when the SFX
- * ends. Cue starts react to the token, not the descriptor object, which the
+ * Plays a governance cue (asset `governance.<cueId>`) through the audio mix
+ * when the GovernanceEngine emits an `audioDuck` descriptor; the mix ducks
+ * every playing channel by the asset's declared duck while it plays. Cue starts react to the token, not the descriptor object, which the
  * engine rebuilds every tick. Explicit lifecycle inputs below control
  * cancellation independently of event emissions. Each distinct token plays at
  * most once per mount (see firedTokensRef), so stable stage tokens survive
@@ -167,15 +88,14 @@ function stopSession(session, reason = 'stopped') {
  * unavailable cadence only, and itemKey when the current video changes.
  *
  * @param {object} params
- * @param {{ setDuck:(m:number)=>void, volumeRef?:{current:number} }|null} params.videoVolume
- * @param {{ cueId:string, trigger?:string, sound:string, duckTo:number, volume?:number, token:string }|null} params.audioDuck
+ * @param {{ cueId:string, trigger?:string, sound:string, token:string }|null} params.audioDuck
  * @param {boolean} [params.suppress=false] - suppress all governance cues
  * @param {boolean} [params.suppressCycle=false] - suppress only cycle_* cues
  * @param {string|null} [params.itemKey=null] - current media item identity
  */
-export function useGovernanceAudioDuck({ videoVolume, audioDuck, suppress = false, suppressCycle = false, itemKey = null }) {
-  const latestRef = useRef({ videoVolume, audioDuck });
-  useEffect(() => { latestRef.current = { videoVolume, audioDuck }; });
+export function useGovernanceAudioDuck({ audioDuck, suppress = false, suppressCycle = false, itemKey = null }) {
+  const latestRef = useRef({ audioDuck });
+  useEffect(() => { latestRef.current = { audioDuck }; });
 
   const sessionRef = useRef(null);
   const itemKeyRef = useRef(itemKey);

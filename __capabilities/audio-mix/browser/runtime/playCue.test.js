@@ -1,6 +1,6 @@
 // @vitest-environment dayside-dom
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { playCue } from './playCue.js';
+import { playCue, __resetCueOwnersForTests } from './playCue.js';
 import { __resetBindingsForTests } from './bindSource.js';
 import { getMixStore, __resetMixStoreForTests } from './mixStore.js';
 import { getDuckManager, __resetDuckManagerForTests } from './ducks.js';
@@ -44,6 +44,7 @@ describe('playCue', () => {
     __resetMixStoreForTests();
     __resetDuckManagerForTests();
     __resetBindingsForTests();
+    __resetCueOwnersForTests();
     logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
     __setMixLoggerForTests(logger);
     getMixStore().setDeclaration(decl);
@@ -119,6 +120,62 @@ describe('playCue', () => {
     await expect(done).resolves.toEqual({ ended: false });
     expect(FakeAudio.last.paused).toBe(true);
     expect(getDuckManager().factorFor('video')).toBe(1);
+  });
+
+  describe('on a supplied (gesture-primed) element', () => {
+    const shared = () => {
+      const el = new FakeAudio('');
+      el.currentTime = 5;
+      return el;
+    };
+
+    it('plays the cue on that element, from the start, bound to the mix', async () => {
+      const el = shared();
+      const before = FakeAudio.last;
+      const done = playCue('cue.duck', { src: '/a.mp3', element: el });
+      expect(FakeAudio.last).toBe(before); // no new element
+      expect(el.src).toBe('/a.mp3');
+      expect(el.currentTime).toBe(0);
+      expect(el.paused).toBe(false);
+      expect(getDuckManager().factorFor('video')).toBe(0.3);
+      el.fire('ended');
+      await expect(done).resolves.toEqual({ ended: true });
+      expect(getDuckManager().factorFor('video')).toBe(1);
+    });
+
+    it('a second cue on the same element supersedes the first: its duck lifts, nothing is paused', async () => {
+      const el = shared();
+      const first = playCue('cue.duck', { src: '/a.mp3', element: el });
+      const second = playCue('cue.plain', { src: '/b.mp3', element: el });
+      await expect(first).resolves.toEqual({ ended: false });
+      expect(getDuckManager().factorFor('video')).toBe(1);
+      expect(el.paused).toBe(false);
+      expect(el.src).toBe('/b.mp3');
+      expect(logger.warn).not.toHaveBeenCalledWith('audio-mix.cue-failed', expect.anything());
+      el.fire('ended');
+      await expect(second).resolves.toEqual({ ended: true });
+    });
+
+    it('aborting a superseded cue does not pause the cue that replaced it', async () => {
+      const el = shared();
+      const ctrl = new AbortController();
+      playCue('cue.duck', { src: '/a.mp3', element: el, signal: ctrl.signal });
+      playCue('cue.plain', { src: '/b.mp3', element: el });
+      ctrl.abort();
+      expect(el.paused).toBe(false);
+    });
+
+    it('an aborted load (MEDIA_ERR_ABORTED) is not a failure; a real error is', async () => {
+      const el = shared();
+      const done = playCue('cue.duck', { src: '/a.mp3', element: el });
+      el.error = { code: 1 };
+      el.fire('error');
+      expect(getDuckManager().factorFor('video')).toBe(0.3);
+      el.error = { code: 4 };
+      el.fire('error');
+      await expect(done).resolves.toEqual({ ended: false });
+      expect(getDuckManager().factorFor('video')).toBe(1);
+    });
   });
 
   it('after the cue the element is no longer written', async () => {

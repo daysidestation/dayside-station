@@ -18,13 +18,9 @@ export function muteVideosIn(containerEl) {
 
   const muteEl = (videoEl) => {
     if (!videoEl) return;
-    // muted is the authoritative gate; volume = 0 is belt-and-suspenders.
+    // Silence, not a level: muted is the gate. The volume belongs to the
+    // audio mix (its one writer), so it is never written here.
     videoEl.muted = true;
-    try {
-      videoEl.volume = 0;
-    } catch {
-      // volume can throw in some environments; muted alone is sufficient.
-    }
   };
 
   const sweep = (root) => {

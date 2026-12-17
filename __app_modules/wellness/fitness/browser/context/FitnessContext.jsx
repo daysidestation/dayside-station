@@ -111,9 +111,8 @@ const getItemIdentifier = (item) => {
 // The fire toast's sound, relative to /media exactly like the ring cue's
 // `fitness/ux/ring.mp3` default — `playRingCelebrationCue` resolves it through
 // DaysideMediaPath, so this must NOT carry a leading slash or a /media prefix.
-// The volume matches the ring so neither celebration shouts over the other.
+// Its loudness is the audio mix's `fire_celebration` asset.
 const FIRE_TOAST_SFX = 'fitness/ux/fireball.mp3';
-const FIRE_TOAST_SFX_VOLUME = 0.8;
 
 const VOICE_MEMO_OVERLAY_INITIAL = {
   open: false,
@@ -2417,7 +2416,7 @@ export const FitnessProvider = ({ children, fitnessConfiguration, fitnessPlayQue
     : null;
   useEffect(() => {
     if (!ringToastKey || !ringCelebrationsConfig.enabled || session?._liveSessionRole === 'mirror') return;
-    playRingCelebrationCue({ sound: ringCelebrationsConfig.sound, volume: ringCelebrationsConfig.volume });
+    playRingCelebrationCue({ sound: ringCelebrationsConfig.sound, asset: 'ring_celebration' });
   }, [ringToastKey, ringCelebrationsConfig]);
 
   // Reaching Fire gets the same treatment as closing a ring: a sound the moment
@@ -2435,7 +2434,7 @@ export const FitnessProvider = ({ children, fitnessConfiguration, fitnessPlayQue
   useEffect(() => {
     // The mirror screen shadows the real one; it must not double-celebrate.
     if (!fireToastKey || session?._liveSessionRole === 'mirror') return;
-    playRingCelebrationCue({ sound: FIRE_TOAST_SFX, volume: FIRE_TOAST_SFX_VOLUME });
+    playRingCelebrationCue({ sound: FIRE_TOAST_SFX, asset: 'fire_celebration' });
   }, [fireToastKey]);
 
   useEffect(() => () => {

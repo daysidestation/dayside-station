@@ -82,7 +82,7 @@ export default function RestTimer({
       if (doneRef.current) return;
       doneRef.current = true;
       logger.info('rest-end', { reason, seconds: total });
-      if (soundsRef.current.goSound) playCueOnce({ sound: soundsRef.current.goSound });
+      if (soundsRef.current.goSound) playCueOnce({ asset: 'rest_timer', sound: soundsRef.current.goSound });
       onDoneRef.current?.(reason);
     };
 
@@ -104,7 +104,7 @@ export default function RestTimer({
       if (left < announced) {
         announced = left;
         if (left > 0 && left <= CUE_FROM_SECONDS && soundsRef.current.tickSound) {
-          playCueOnce({ sound: soundsRef.current.tickSound });
+          playCueOnce({ asset: 'rest_timer', sound: soundsRef.current.tickSound });
         }
       }
       if (left <= 0) {

@@ -38,6 +38,11 @@ export const FITNESS_MIX_DECLARATION = Object.freeze({
     rest_timer: { channel: 'effects' },
     'dance_soundboard:*': { channel: 'effects', duck: 0.35 },
     'game:cycle': { channel: 'games', trim: -5.2 },
+    // Code-only sounds the importer had no config row for (config can still
+    // retune them by id): the governance lock-screen bed (0.85 today) and the
+    // fire toast (0.8 today, the coin's level).
+    'governance.lock_music': { channel: 'effects', trim: -1.4 },
+    fire_celebration: { channel: 'effects', trim: -1.9 },
   },
   safety: {
     'governance.challenge_warning': { level: 80, duck: 0.15 },

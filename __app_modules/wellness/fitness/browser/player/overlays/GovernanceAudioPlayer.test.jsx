@@ -32,3 +32,26 @@ describe('GovernanceAudioPlayer — paused prop', () => {
     expect(playSpy).not.toHaveBeenCalled();
   });
 });
+
+describe('GovernanceAudioPlayer — audio mix', () => {
+  it('its element is bound to the governance.lock_music asset: Effects moves it, nothing else writes it', async () => {
+    const { getMixStore, __resetMixStoreForTests } = await import('../../../../../../__capabilities/audio-mix/browser/runtime/mixStore.js');
+    const { __resetBindingsForTests } = await import('../../../../../../__capabilities/audio-mix/browser/runtime/bindSource.js');
+    const { fitnessMixDeclaration } = await import('../../audio/fitnessMixDeclaration.js');
+    __resetMixStoreForTests();
+    __resetBindingsForTests();
+    const store = getMixStore();
+    store.setDeclaration(fitnessMixDeclaration(null));
+    let rev = 0;
+    const view = (effects) => ({ deviceId: 'screen-a', revision: ++rev, curve: { kind: 'db', rangeDb: 40 }, step: 5, locks: [], contentTrims: {},
+      channels: { master: { level: 100, muted: false }, effects: { level: effects, muted: false } } });
+    store.setView(view(100), { authoritative: true });
+    const { container, rerender } = render(<GovernanceAudioPlayer trackKey="locked" />);
+    const el = container.querySelector('audio');
+    expect(el.volume).toBeCloseTo(0.851, 3); // trim −1.4 dB ≈ today's 0.85
+    rerender(<GovernanceAudioPlayer trackKey="init" />);
+    expect(el.volume).toBeCloseTo(0.851, 3);
+    store.setView(view(80));
+    expect(el.volume).toBeCloseTo(0.851 * 0.398, 3);
+  });
+});

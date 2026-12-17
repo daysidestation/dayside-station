@@ -1,4 +1,4 @@
-import { DaysideMediaPath } from '@/lib/api.mjs';
+import { playFitnessCue } from '../../audio/fitnessCues.js';
 import getLogger from '@/lib/logging/Logger.js';
 
 let audio = null;
@@ -12,23 +12,18 @@ function element() {
 }
 
 /**
- * Dedicated ring sound. It intentionally does not use the governance cue
- * element: a reward should never cut off, duck, or be cut off by a lock cue.
+ * Dedicated celebration sound (ring, fire, coin, gem). It intentionally does
+ * not use the governance cue element: a reward should never cut off, or be cut
+ * off by, a lock cue. Loudness and duck come from the audio mix's `asset`
+ * (config `audio.mix`); nothing here writes a volume.
  */
-export function playRingCelebrationCue({ sound, volume = 0.8 } = {}) {
+export function playRingCelebrationCue({ sound, asset = 'ring_celebration' } = {}) {
   if (!sound) return false;
   const el = element();
   if (!el) return false;
   try {
-    el.src = DaysideMediaPath(`/media/${sound}`);
-    el.currentTime = 0;
-    el.volume = Math.max(0, Math.min(1, Number.isFinite(Number(volume)) ? Number(volume) : 0.8));
-    el.muted = false;
-    const result = el.play();
-    if (result?.catch) result.catch((err) => logger().warn('fitness.ring_cue.rejected', {
-      sound, unlocked, name: err?.name ?? null, message: err?.message ?? null,
-    }));
-    logger().info('fitness.ring_cue.play', { sound, volume: el.volume, unlocked });
+    playFitnessCue(asset, { sound, element: el });
+    logger().info('fitness.ring_cue.play', { sound, asset, unlocked });
     return true;
   } catch (err) {
     logger().warn('fitness.ring_cue.threw', { sound, message: err?.message ?? null });

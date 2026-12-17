@@ -28,34 +28,39 @@ describe('MenuMusicController — ducking', () => {
   });
 
   it('stays active when nothing is recording', () => {
-    render(<MenuMusicController isActive trackChangeKey="a" volume={0.1} trackUrls={['x.mp3']} />);
+    render(<MenuMusicController isActive trackChangeKey="a" trackUrls={['x.mp3']} />);
     expect(menuMusicSpy).toHaveBeenCalledWith(expect.objectContaining({ isActive: true }));
+  });
+
+  it('passes no volume: the audio mix owns menu music loudness', () => {
+    render(<MenuMusicController isActive trackChangeKey="a" trackUrls={['x.mp3']} />);
+    expect(menuMusicSpy.mock.calls[0][0]).not.toHaveProperty('volume');
   });
 
   it('ducks while the voice-memo overlay is open', () => {
     mockCtx.voiceMemoOverlayState = { open: true };
-    render(<MenuMusicController isActive trackChangeKey="a" volume={0.1} trackUrls={['x.mp3']} />);
+    render(<MenuMusicController isActive trackChangeKey="a" trackUrls={['x.mp3']} />);
     expect(menuMusicSpy).toHaveBeenCalledWith(expect.objectContaining({ isActive: false }));
   });
 
   it('ducks while the feedback panel is recording — the reported bug (music kept playing during Feedback recording)', () => {
     mockCtx.feedbackRecordingActive = true;
-    render(<MenuMusicController isActive trackChangeKey="a" volume={0.1} trackUrls={['x.mp3']} />);
+    render(<MenuMusicController isActive trackChangeKey="a" trackUrls={['x.mp3']} />);
     expect(menuMusicSpy).toHaveBeenCalledWith(expect.objectContaining({ isActive: false }));
   });
 
   it('resumes once feedback recording ends', () => {
     mockCtx.feedbackRecordingActive = true;
-    const { rerender } = render(<MenuMusicController isActive trackChangeKey="a" volume={0.1} trackUrls={['x.mp3']} />);
+    const { rerender } = render(<MenuMusicController isActive trackChangeKey="a" trackUrls={['x.mp3']} />);
     expect(menuMusicSpy).toHaveBeenLastCalledWith(expect.objectContaining({ isActive: false }));
     mockCtx = { ...mockCtx, feedbackRecordingActive: false };
-    rerender(<MenuMusicController isActive trackChangeKey="a" volume={0.1} trackUrls={['x.mp3']} />);
+    rerender(<MenuMusicController isActive trackChangeKey="a" trackUrls={['x.mp3']} />);
     expect(menuMusicSpy).toHaveBeenLastCalledWith(expect.objectContaining({ isActive: true }));
   });
 
   it('does not override an externally-inactive isActive', () => {
     mockCtx.feedbackRecordingActive = false;
-    render(<MenuMusicController isActive={false} trackChangeKey="a" volume={0.1} trackUrls={['x.mp3']} />);
+    render(<MenuMusicController isActive={false} trackChangeKey="a" trackUrls={['x.mp3']} />);
     expect(menuMusicSpy).toHaveBeenCalledWith(expect.objectContaining({ isActive: false }));
   });
 });

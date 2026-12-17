@@ -1,7 +1,11 @@
 import { useEffect, useRef, useCallback } from 'react';
 import getLogger from '@/lib/logging/Logger.js';
+import { bindSource, fadingElementSink } from '../../../../../__capabilities/audio-mix/browser/public.js';
 
 const FADE_MS = 500;
+
+/** The audio mix asset menu music plays as (Background). */
+export const MENU_MUSIC_ASSET = 'menu_music';
 
 let _logger;
 const logger = () => {
@@ -20,17 +24,18 @@ const cancelFade = (handleRef) => {
 };
 
 /**
- * Linear rAF fade from fromVol to toVol over durationMs.
- * Stores rAF id in handleRef. Calls onDone when complete.
+ * Linear rAF fade of a slot's fade factor (0..1, under the mix gain) to
+ * `to` over durationMs. Stores rAF id in handleRef. Calls onDone when complete.
  */
-const startFade = (audio, fromVol, toVol, durationMs, handleRef, onDone) => {
+const startFade = (slot, to, durationMs, handleRef, onDone) => {
   cancelFade(handleRef);
-  if (!audio) return;
+  if (!slot) return;
+  const from = slot.sink.getFade();
 
   const start = performance.now();
   const tick = (now) => {
     const t = Math.min(1, (now - start) / durationMs);
-    audio.volume = Math.max(0, Math.min(1, fromVol + (toVol - fromVol) * t));
+    slot.sink.setFade(from + (to - from) * t);
     if (t < 1) {
       handleRef.current = requestAnimationFrame(tick);
     } else {
@@ -41,16 +46,26 @@ const startFade = (audio, fromVol, toVol, durationMs, handleRef, onDone) => {
   handleRef.current = requestAnimationFrame(tick);
 };
 
+/** One of the two crossfade slots: its element, bound to the mix through a fading sink. */
+const createSlot = () => {
+  const el = new Audio();
+  const sink = fadingElementSink(el, { fade: 0 });
+  const unbind = bindSource(el, MENU_MUSIC_ASSET, { sink });
+  return { el, sink, unbind };
+};
+
 /**
  * useMenuMusic — ambient background music for the fitness browse screens.
+ *
+ * Loudness is the audio mix's `menu_music` asset (Background channel); the
+ * hook only fades each slot in and out under it and never writes a volume.
  *
  * @param {object} opts
  * @param {boolean}  opts.isActive       - True when menu music should play.
  * @param {*}        opts.trackChangeKey - Changing this triggers a crossfade to a new track.
- * @param {number}   opts.volume         - Target volume (0–1), default 0.075.
  * @param {string[]} opts.trackUrls      - Fully-qualified audio URLs to pick from.
  */
-const useMenuMusic = ({ isActive, trackChangeKey, volume = 0.075, trackUrls = [] }) => {
+const useMenuMusic = ({ isActive, trackChangeKey, trackUrls = [] }) => {
   const audioA = useRef(null);
   const audioB = useRef(null);
   const activeSlot = useRef('a');
@@ -61,23 +76,6 @@ const useMenuMusic = ({ isActive, trackChangeKey, volume = 0.075, trackUrls = []
   const hasStarted = useRef(false);
 
   // Stable refs so effects don't re-subscribe on every render
-  const volumeRef = useRef(volume);
-  useEffect(() => { volumeRef.current = volume; }, [volume]);
-
-  // Live-apply volume changes to the currently-playing slot. Without this, the
-  // configured volume (which arrives asynchronously from /menu-music) is only
-  // honored on the NEXT fade (track change/end): if playback starts before the
-  // fetch resolves, it fades to the hardcoded default and stays there. This
-  // closes that race by re-fading the active slot whenever `volume` changes.
-  useEffect(() => {
-    if (!hasStarted.current || !isActiveRef.current) return;
-    const audio = getSlot(activeSlot.current);
-    if (audio && !audio.paused) {
-      startFade(audio, audio.volume, volume, FADE_MS, getFadeHandle(activeSlot.current), null);
-      logger().info('menu-music.volume-reapplied', { slot: activeSlot.current, volume });
-    }
-  }, [volume]);  
-
   const trackUrlsRef = useRef(trackUrls);
   useEffect(() => { trackUrlsRef.current = trackUrls; }, [trackUrls]);
 
@@ -103,26 +101,26 @@ const useMenuMusic = ({ isActive, trackChangeKey, volume = 0.075, trackUrls = []
   // Start a brand-new random track on the given slot, fading in from 0.
   // Used both for track-end continuation and could be reused elsewhere.
   const startFreshTrack = useCallback((slotName) => {
-    const audio = slotName === 'a' ? audioA.current : audioB.current;
-    const handle = slotName === 'a' ? fadeHandleA : fadeHandleB;
-    if (!audio) return;
+    const slot = getSlot(slotName);
+    const handle = getFadeHandle(slotName);
+    if (!slot) return;
+    const audio = slot.el;
     const url = pickTrack();
     if (!url) return;
     lastUrl.current = url;
     audio.src = url;
-    audio.volume = 0;
+    cancelFade(handle);
+    slot.sink.setFade(0);
     audio.load();
     audio.play().catch(err => logger().warn('menu-music.continue-play-failed', { message: err?.message }));
-    startFade(audio, 0, volumeRef.current, FADE_MS, handle, null);
+    startFade(slot, 1, FADE_MS, handle, null);
     logger().info('menu-music.track-ended-continue', { slot: slotName });
   }, [pickTrack]);
 
   // Create Audio elements once on mount, destroy on unmount
   useEffect(() => {
-    audioA.current = new Audio();
-    audioA.current.volume = 0;
-    audioB.current = new Audio();
-    audioB.current.volume = 0;
+    audioA.current = createSlot();
+    audioB.current = createSlot();
 
     const onEndedA = () => {
       if (isActiveRef.current && activeSlot.current === 'a') startFreshTrack('a');
@@ -130,18 +128,20 @@ const useMenuMusic = ({ isActive, trackChangeKey, volume = 0.075, trackUrls = []
     const onEndedB = () => {
       if (isActiveRef.current && activeSlot.current === 'b') startFreshTrack('b');
     };
-    audioA.current.addEventListener('ended', onEndedA);
-    audioB.current.addEventListener('ended', onEndedB);
+    audioA.current.el.addEventListener('ended', onEndedA);
+    audioB.current.el.addEventListener('ended', onEndedB);
 
     logger().info('menu-music.init');
 
     return () => {
-      audioA.current?.removeEventListener('ended', onEndedA);
-      audioB.current?.removeEventListener('ended', onEndedB);
+      audioA.current?.el.removeEventListener('ended', onEndedA);
+      audioB.current?.el.removeEventListener('ended', onEndedB);
       cancelFade(fadeHandleA);
       cancelFade(fadeHandleB);
-      audioA.current?.pause();
-      audioB.current?.pause();
+      audioA.current?.el.pause();
+      audioB.current?.el.pause();
+      audioA.current?.unbind();
+      audioB.current?.unbind();
       audioA.current = null;
       audioB.current = null;
       logger().info('menu-music.destroy');
@@ -150,10 +150,11 @@ const useMenuMusic = ({ isActive, trackChangeKey, volume = 0.075, trackUrls = []
 
   // isActive: start/stop music
   useEffect(() => {
-    const slot = activeSlot.current;
-    const audio = getSlot(slot);
-    const handle = getFadeHandle(slot);
-    if (!audio) return;
+    const slotName = activeSlot.current;
+    const slot = getSlot(slotName);
+    const handle = getFadeHandle(slotName);
+    if (!slot) return;
+    const audio = slot.el;
 
     if (isActive) {
       if (!audio.src || audio.ended) {
@@ -162,17 +163,17 @@ const useMenuMusic = ({ isActive, trackChangeKey, volume = 0.075, trackUrls = []
         lastUrl.current = url;
         audio.src = url;
         audio.load();
-        logger().info('menu-music.track-loaded', { slot });
+        logger().info('menu-music.track-loaded', { slot: slotName });
       }
       audio.play().catch(err => logger().warn('menu-music.play-failed', { message: err?.message }));
-      startFade(audio, audio.volume, volumeRef.current, FADE_MS, handle, null);
+      startFade(slot, 1, FADE_MS, handle, null);
       hasStarted.current = true;
-      logger().info('menu-music.started', { slot });
+      logger().info('menu-music.started', { slot: slotName });
     } else {
       if (!hasStarted.current) return;
-      startFade(audio, audio.volume, 0, FADE_MS, handle, () => {
+      startFade(slot, 0, FADE_MS, handle, () => {
         audio.pause();
-        logger().info('menu-music.paused', { slot });
+        logger().info('menu-music.paused', { slot: slotName });
       });
     }
   }, [isActive]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -183,23 +184,26 @@ const useMenuMusic = ({ isActive, trackChangeKey, volume = 0.075, trackUrls = []
 
     const outSlot = activeSlot.current;
     const inSlot = outSlot === 'a' ? 'b' : 'a';
-    const outAudio = getSlot(outSlot);
-    const inAudio = getSlot(inSlot);
+    const out = getSlot(outSlot);
+    const into = getSlot(inSlot);
     const outHandle = getFadeHandle(outSlot);
     const inHandle = getFadeHandle(inSlot);
-    if (!outAudio || !inAudio) return;
+    if (!out || !into) return;
+    const outAudio = out.el;
+    const inAudio = into.el;
 
     const url = pickTrack();
     if (!url) return;
     lastUrl.current = url;
 
     inAudio.src = url;
-    inAudio.volume = 0;
+    cancelFade(inHandle);
+    into.sink.setFade(0);
     inAudio.load();
     inAudio.play().catch(err => logger().warn('menu-music.crossfade-play-failed', { message: err?.message }));
 
-    startFade(inAudio, 0, volumeRef.current, FADE_MS, inHandle, null);
-    startFade(outAudio, outAudio.volume, 0, FADE_MS, outHandle, () => {
+    startFade(into, 1, FADE_MS, inHandle, null);
+    startFade(out, 0, FADE_MS, outHandle, () => {
       outAudio.pause();
       outAudio.removeAttribute('src');
       outAudio.load();

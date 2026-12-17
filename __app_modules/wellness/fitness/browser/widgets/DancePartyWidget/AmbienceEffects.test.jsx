@@ -65,7 +65,7 @@ describe('useAmbienceEffects — arming', () => {
     const { renderHook, act } = await import('@testing-library/react');
     const { useAmbienceEffects: useFx } = await import('./AmbienceEffects.jsx');
     const effects = resolveEffects([{ id: 'ghost', label: 'Ghost' }]);
-    const { result } = renderHook(() => useFx({ ambienceId: 'halloween', effects, musicRef: { current: null } }));
+    const { result } = renderHook(() => useFx({ ambienceId: 'halloween', effects }));
     act(() => result.current.arm(effects[0], 15000));
     expect(result.current.armed.effect.id).toBe('ghost');
     act(() => { vi.advanceTimersByTime(14000); });
@@ -78,6 +78,38 @@ describe('useAmbienceEffects — arming', () => {
     act(() => result.current.cancelArm());
     act(() => { vi.advanceTimersByTime(20000); });
     expect(result.current.active).toBeNull();
+    vi.useRealTimers();
+  });
+});
+
+describe('useAmbienceEffects — sound through the audio mix', () => {
+  it('a soundboard sound is the dance_soundboard:<id> cue: it dips every playing channel, then lifts', async () => {
+    vi.useFakeTimers();
+    const played = [];
+    vi.stubGlobal('Audio', class extends EventTarget {
+      constructor(src) { super(); this.src = src; this.volume = 1; this.muted = false; this.paused = true; played.push(this); }
+      play() { this.paused = false; return Promise.resolve(); }
+      pause() { this.paused = true; }
+    });
+    const { renderHook, act } = await import('@testing-library/react');
+    const { useAmbienceEffects: useFx } = await import('./AmbienceEffects.jsx');
+    const { getMixStore, __resetMixStoreForTests } = await import('../../../../../../__capabilities/audio-mix/browser/runtime/mixStore.js');
+    const { getDuckManager, __resetDuckManagerForTests } = await import('../../../../../../__capabilities/audio-mix/browser/runtime/ducks.js');
+    const { fitnessMixDeclaration } = await import('../../audio/fitnessMixDeclaration.js');
+    __resetMixStoreForTests();
+    __resetDuckManagerForTests();
+    getMixStore().setDeclaration(fitnessMixDeclaration(null));
+    const effects = resolveEffects([{ id: 'thunder', label: 'Thunder', sound: 'fx/thunder.mp3' }]);
+    const { result } = renderHook(() => useFx({ ambienceId: 'storm', effects }));
+    act(() => { result.current.trigger(effects[0]); });
+    expect(played).toHaveLength(1);
+    expect(played[0].src).toBe('/media/fx/thunder.mp3');
+    expect(getDuckManager().factorFor('music')).toBe(0.35);
+    expect(getDuckManager().factorFor('video')).toBe(0.35);
+    act(() => { played[0].dispatchEvent(new Event('ended')); });
+    await act(async () => { await Promise.resolve(); });
+    expect(getDuckManager().factorFor('music')).toBe(1);
+    vi.unstubAllGlobals();
     vi.useRealTimers();
   });
 });
