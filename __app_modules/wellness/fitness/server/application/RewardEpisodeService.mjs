@@ -269,9 +269,10 @@ export class RewardEpisodeService {
   }
 
   /**
-   * True while `contentId` is an uncompleted reward claimed by a participant.
-   * A forfeit stamp does not end it: a claim made near the boundary plays out
-   * until max(periodEndsAt, claimedAt + 3h).
+   * True while `contentId` is a reward claimed by a participant and still inside
+   * its playable window, max(periodEndsAt, claimedAt + 3h). Neither a forfeit
+   * stamp nor completion ends it: completion is stamped at 90%, and the last 10%
+   * must not be metered or paused behind the allowance.
    * A missing ledger reads as no claims; a corrupt ledger or store failure THROWS —
    * the caller (playback metering) must treat a throw as "not exempt".
    */
@@ -282,7 +283,6 @@ export class RewardEpisodeService {
     return days.some((day) => Object.values(day.claims ?? {}).some((c) => c
       && c.episodeId === contentId
       && riders.has(c.childId)
-      && c.completedAt == null
       && this.#playable(c, nowMs)));
   }
 

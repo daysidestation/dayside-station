@@ -401,7 +401,7 @@ describe('RewardEpisodeService', () => {
       expect(logger.info.mock.calls.filter((c) => c[0] === 'fitness.reward_episode.completed')).toHaveLength(1);
     });
 
-    it('stamps completedAt after periodEndsAt inside the play-through window, ending the exemption', async () => {
+    it('stamps completedAt after periodEndsAt inside the play-through window; the exemption runs on to the window end', async () => {
       t = at('2026-12-17T03:55:00Z');
       await claimFor('child-a');
       t = at('2026-12-17T04:20:00Z');
@@ -414,7 +414,7 @@ describe('RewardEpisodeService', () => {
       await service.complete({ householdId: H, childId: 'child-a', episodeId: 'cat:e1', percent: 95 });
       const stamped = t;
       expect(store.rawDay(DAY).claims['child-a'].completedAt).toBe(stamped);
-      expect(await exempt()).toBe(false);
+      expect(await exempt()).toBe(true); // the last 10% still plays unmetered
       t += 60_000;
       await service.complete({ householdId: H, childId: 'child-a', episodeId: 'cat:e1', percent: 100 });
       expect(store.rawDay(DAY).claims['child-a'].completedAt).toBe(stamped);
@@ -440,7 +440,6 @@ describe('RewardEpisodeService', () => {
       ]);
       const c = store.rawDay(DAY).claims['child-a'];
       expect(c.completedAt).toBe(t);
-      expect(await service.isExempt({ householdId: H, contentId: 'cat:e1', participantIds: ['child-a'], nowMs: t })).toBe(false);
       // and the reverse order of arrival
       await store.saveDay({ householdId: H, schoolDay: DAY, value: { schoolDay: DAY, claims: { 'child-a': { ...c, completedAt: null, forfeitedAt: null } } } });
       await Promise.all([
@@ -492,14 +491,21 @@ describe('RewardEpisodeService', () => {
       expect(await exempt(END)).toBe(false);
     });
 
-    it('is false after complete, for another content id, or a claimer not participating', async () => {
+    it('is false for another content id or a claimer not participating', async () => {
       await claimFor('child-a');
       expect(await exempt(t, { contentId: 'cat:e2' })).toBe(false);
       expect(await exempt(t, { participantIds: ['child-b'] })).toBe(false);
       expect(await exempt(t, { participantIds: [] })).toBe(false);
       expect(await exempt(t)).toBe(true);
-      await service.complete({ householdId: H, childId: 'child-a', episodeId: 'cat:e1', percent: 100 });
-      expect(await exempt(t)).toBe(false);
+    });
+
+    it('stays exempt after complete (stamped at 90%) for the rest of the playable window', async () => {
+      await claimFor('child-a');
+      await service.complete({ householdId: H, childId: 'child-a', episodeId: 'cat:e1', percent: 90 });
+      expect(store.rawDay(DAY).claims['child-a'].completedAt).toBe(t);
+      expect(await exempt(t + 60_000)).toBe(true);
+      expect(await exempt(at('2026-12-17T03:59:00Z'))).toBe(true);
+      expect(await exempt(END)).toBe(false);
     });
 
     it('lets a store failure throw (caller treats it as not exempt)', async () => {
