@@ -66,7 +66,7 @@ export class ApplyMixCommand {
       remember({ ok: true, appliedAs: applied.appliedAs });
       return { result: { applied, view: await this.#access.viewOf(mix, settings) }, dirty: true };
     });
-    if (outcome.ok === false) return outcome; // DEVICE_NOT_FOUND
+    if (outcome.ok === false) return outcome; // DEVICE_NOT_FOUND | NO_MIX
     if (outcome.duplicate) return outcome.duplicate;
     if (outcome.refused) {
       this.#publisher.refused({ deviceId, channel: value.channel ?? null, code: outcome.refused, origin });

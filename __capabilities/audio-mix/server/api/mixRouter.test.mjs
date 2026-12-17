@@ -30,6 +30,13 @@ describe('mix router', () => {
     expect(missing.body).toMatchObject({ ok: false, code: 'DEVICE_NOT_FOUND' });
   });
 
+  it('GET of a device with no mix answers 404 NO_MIX', async () => {
+    const { a } = app({ getDeviceMix: vi.fn(async () => ({ ok: false, code: 'NO_MIX' })) });
+    const r = await request(a).get('/api/v1/device/speaker-a/mix');
+    expect(r.status).toBe(404);
+    expect(r.body).toMatchObject({ ok: false, code: 'NO_MIX', error: 'This device has no sound mix' });
+  });
+
   it('PUT applies with origin remote by default and passes the revision', async () => {
     const { a, deps } = app();
     const r = await request(a).put('/api/v1/device/screen-a/mix').send({ channel: 'master', step: 1, revision: 1 });
@@ -54,6 +61,7 @@ describe('mix router', () => {
 
   it.each([
     ['DEVICE_NOT_FOUND', 404],
+    ['NO_MIX', 404],
     ['MIX_LOCKED', 409],
     ['UNKNOWN_CHANNEL', 422],
     ['CHANNEL_NOT_DECLARED', 422],

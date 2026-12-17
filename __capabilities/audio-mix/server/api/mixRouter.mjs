@@ -9,7 +9,8 @@
  *   PUT  /:deviceId/mix/surface  { app, channels } → view            200 | 400 | 404
  *
  * Refusals answer `buildErrorBody` with the refusal code:
- * INVALID_VALUE 400, DEVICE_NOT_FOUND 404, MIX_LOCKED 409,
+ * INVALID_VALUE 400, DEVICE_NOT_FOUND 404, NO_MIX 404 (a known device that
+ * has no mix: no `mix:` block and no declared surface), MIX_LOCKED 409,
  * UNKNOWN_CHANNEL / CHANNEL_NOT_DECLARED 422.
  */
 import express from 'express';
@@ -20,6 +21,7 @@ import { validateMixValue, pickMixValue, MIX_REFUSAL_HTTP_STATUS } from '#shared
 const MESSAGES = Object.freeze({
   INVALID_VALUE: 'Invalid mix value',
   DEVICE_NOT_FOUND: 'Device not found',
+  NO_MIX: 'This device has no sound mix',
   MIX_LOCKED: 'That dial is locked on this screen',
   UNKNOWN_CHANNEL: 'Unknown channel',
   CHANNEL_NOT_DECLARED: 'This screen has no such channel',

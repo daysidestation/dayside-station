@@ -6,7 +6,8 @@
  *      has run, so no source binds against an empty mix): the store is reset
  *      for this device/app and loaded from the offline cache
  *      (`audio-mix:<deviceId>`), else a seed at the code defaults;
- *   2. GET /api/v1/device/<id>/mix (taken unless a newer frame already was);
+ *   2. GET /api/v1/device/<id>/mix (taken unless a newer frame already was;
+ *      a known device with no mix yet answers 404 NO_MIX, and step 3 creates it);
  *   3. PUT …/mix/surface { app, channels } (the screen advertises its channels);
  *   4. when the mix is not yet migrated and the app has a legacy import:
  *      POST …/mix/import once;
@@ -183,10 +184,15 @@ function createMixSync({ deviceId, app, identity, getDeclaration, getLegacyImpor
 
   async function runBoot() {
     try {
-      const view = await DaysideAPI(base);
+      // A known device with no mix yet answers NO_MIX: declaring this
+      // screen's surface is what gives it one (nothing else creates it).
+      const view = await DaysideAPI(base).catch((err) => {
+        if (Number(err?.status) === 404 && err?.body?.code === 'NO_MIX') return null;
+        throw err;
+      });
       if (!owns()) return;
-      take(view);
-      let current = view;
+      if (view) take(view);
+      let current = view ?? {};
       const declared = await DaysideAPI(`${base}/surface`, { app, channels: declaredOf(getDeclaration()) }, 'PUT');
       if (!owns()) return;
       if (declared?.channels) {

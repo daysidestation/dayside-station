@@ -27,7 +27,7 @@ export class DeclareSurface {
       const changed = mix.declare({ app, channels: list, now: this.#access.now() });
       const view = await this.#access.viewOf(mix, settings);
       return { result: { ok: true, view, changed }, dirty: changed };
-    });
+    }, { create: true }); // a declared surface is what gives an unconfigured device its mix
     if (outcome.ok === false) return outcome;
     if (outcome.changed) {
       this.#logger.info?.('audio-mix.declared', { deviceId, app, channels: outcome.view.advertisement.channels });

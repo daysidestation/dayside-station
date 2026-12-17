@@ -28,6 +28,8 @@ export const MIX_REFUSAL_CODES = Object.freeze({
 export const MIX_REFUSAL_HTTP_STATUS = Object.freeze({
   INVALID_VALUE: 400,
   DEVICE_NOT_FOUND: 404,
+  // A device that is known but has no mix (no `mix:` block, no declared surface).
+  NO_MIX: 404,
   MIX_LOCKED: 409,
   UNKNOWN_CHANNEL: 422,
   CHANNEL_NOT_DECLARED: 422,

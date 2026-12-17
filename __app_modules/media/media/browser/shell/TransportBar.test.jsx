@@ -513,6 +513,21 @@ describe('TransportBar', () => {
       __resetRemoteMixForTests();
     });
 
+    it('a speaker (no mix: 404 NO_MIX) keeps the session volume path: no Sound button, no mix command', async () => {
+      mixApi.routes['GET api/v1/device/speaker-a/mix'] = () => Promise.reject(
+        Object.assign(new Error('HTTP 404'), { status: 404, body: { code: 'NO_MIX' } }));
+      await withPointer(true, async () => {
+        render(<TransportBar target={{ deviceId: 'speaker-a' }} />);
+        await settle();
+        expect(screen.getByTestId('np-volume-level')).toHaveTextContent('80%');
+        fireEvent.click(screen.getByRole('button', { name: 'Increase volume' }));
+        await settle();
+      });
+      expect(mixApi.calls.some((c) => c.path.endsWith('/session/mix'))).toBe(false);
+      expect(config.setVolume).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole('button', { name: /sound/i })).toBeNull();
+    });
+
     it('phoneVolume master: the single control shows Master and − / + step it by one grid step', async () => {
       mixApi.routes['GET api/v1/device/screen-a/mix'] = () => Promise.resolve(mixView('master'));
       mixApi.routes['PUT api/v1/device/screen-a/session/mix'] = (b) => Promise.resolve({ ok: true, appliedAs: { channel: 'master', level: 50, muted: false, revision: 4 } });

@@ -6,7 +6,7 @@ import { ApplyMixCommand } from './ApplyMixCommand.mjs';
 import { SeedDeviceMix } from './SeedDeviceMix.mjs';
 import { DeclareSurface } from './DeclareSurface.mjs';
 
-function fakes({ known = ['screen-a'], device = {} } = {}) {
+function fakes({ known = ['screen-a', 'speaker-a'], unconfigured = ['speaker-a'], device = {} } = {}) {
   const records = new Map();
   let trims = {};
   const repository = {
@@ -23,7 +23,7 @@ function fakes({ known = ['screen-a'], device = {} } = {}) {
     }),
   };
   const settings = {
-    forDevice: (id) => ({ known: known.includes(id), settings: effectiveMixSettings({ household: { defaults: { music: 70, master: 70 } }, device }) }),
+    forDevice: (id) => ({ known: known.includes(id), configured: !unconfigured.includes(id), settings: effectiveMixSettings({ household: { defaults: { music: 70, master: 70 } }, device }) }),
   };
   const publisher = { changed: vi.fn(), refused: vi.fn() };
   const logger = { info: vi.fn(), warn: vi.fn(), debug: vi.fn() };
@@ -49,6 +49,32 @@ describe('GetDeviceMix', () => {
     }
     expect(f.repository.save).not.toHaveBeenCalled();
     expect(f.repository.load).not.toHaveBeenCalled();
+  });
+
+  it('a device with no mix block and no declared surface has no mix: NO_MIX, nothing written', async () => {
+    const f = fakes();
+    expect(await f.get.execute({ deviceId: 'speaker-a' })).toEqual({ ok: false, code: 'NO_MIX' });
+    expect(await f.apply.execute({ deviceId: 'speaker-a', value: { channel: 'master', step: 1 } })).toEqual({ ok: false, code: 'NO_MIX' });
+    expect(await f.seed.execute({ deviceId: 'speaker-a', channels: { master: 40 } })).toEqual({ ok: false, code: 'NO_MIX' });
+    expect(f.repository.save).not.toHaveBeenCalled();
+    expect(f.publisher.changed).not.toHaveBeenCalled();
+    expect(f.publisher.refused).not.toHaveBeenCalled();
+  });
+
+  it('a stored record with no declared surface does not give an unconfigured device a mix', async () => {
+    const f = fakes();
+    f.records.set('speaker-a', { deviceId: 'speaker-a', revision: 0, channels: {}, declared: null });
+    expect(await f.get.execute({ deviceId: 'speaker-a' })).toEqual({ ok: false, code: 'NO_MIX' });
+  });
+
+  it('declaring a surface gives an unconfigured device its mix', async () => {
+    const f = fakes();
+    const declared = await f.declare.execute({ deviceId: 'speaker-a', app: 'screen', channels: ['video'] });
+    expect(declared.ok).toBe(true);
+    expect(f.repository.save).toHaveBeenCalledTimes(1);
+    const r = await f.get.execute({ deviceId: 'speaker-a' });
+    expect(r.ok).toBe(true);
+    expect(r.view.advertisement.channels).toEqual(['master', 'video']);
   });
 
   it('the first read seeds and saves the mix', async () => {

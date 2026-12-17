@@ -10,7 +10,7 @@ export class GetDeviceMix {
     this.#access = access;
   }
 
-  /** @returns {Promise<{ok: true, view: object} | {ok: false, code: 'DEVICE_NOT_FOUND'}>} */
+  /** @returns {Promise<{ok: true, view: object} | {ok: false, code: 'DEVICE_NOT_FOUND'|'NO_MIX'}>} */
   async execute({ deviceId }) {
     return this.#access.withMix(deviceId, async ({ mix, settings }) => ({
       result: { ok: true, view: await this.#access.viewOf(mix, settings) },

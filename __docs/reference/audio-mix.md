@@ -89,7 +89,7 @@ audio:
 - `household/state/audio-mix/devices/<deviceId>.yml`: the Device Mix. It holds every channel, the declared channels, the revision, `migrated`, and when and by whom it was last updated.
 - `household/state/audio-mix/content-trims.yml`: content trims by selector (`plex:<id>`, `plex:show:<id>`, `playlist:<id>`, `game:<id>`). These apply household-wide, are imported once at migration, and are never learned from a dial.
 
-Mix state exists only for device ids in `devices.yml`. Any other id answers `404 DEVICE_NOT_FOUND` and writes nothing.
+Mix state exists only for device ids in `devices.yml`. Any other id answers `404 DEVICE_NOT_FOUND` and writes nothing. A device in `devices.yml` has a mix only when its entry has a `mix:` block or a running app has declared a surface on it (`PUT …/mix/surface`, which creates it). Any other device (a speaker, a phone, a scanner) answers `404 NO_MIX` and writes nothing; the phone then keeps the session volume path for it.
 
 ## Routes
 

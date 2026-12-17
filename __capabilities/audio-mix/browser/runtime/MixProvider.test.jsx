@@ -216,6 +216,19 @@ describe('MixProvider', () => {
     expect(getMixStore().getPending()).toEqual({});
   });
 
+  it('a device with no mix yet (NO_MIX) declares its surface, which gives it one', async () => {
+    const declared = vi.fn(async () => serverView(1, { music: 35 }));
+    routeApi({
+      'GET api/v1/device/screen-a/mix': async () => { throw Object.assign(new Error('HTTP 404'), { status: 404, body: { code: 'NO_MIX' } }); },
+      'PUT api/v1/device/screen-a/mix/surface': declared,
+    });
+    render(<MixProvider deviceId="screen-a" app="app-a" declaration={DECL}><Probe /></MixProvider>);
+    await flush();
+    expect(declared).toHaveBeenCalledWith({ app: 'app-a', channels: ['music', 'effects'] });
+    expect(getMixStore().getView().channels.music.level).toBe(35);
+    expect(logger.warn).not.toHaveBeenCalledWith('audio-mix.device-unknown', expect.anything());
+  });
+
   it('an unknown device id falls back to local-only', async () => {
     routeApi({
       'GET api/v1/device/screen-a/mix': async () => { throw Object.assign(new Error('HTTP 404'), { status: 404, body: { code: 'DEVICE_NOT_FOUND' } }); },

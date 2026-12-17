@@ -9,6 +9,11 @@
  * An id that settings do not know (not in devices.yml, `browser:<token>`,
  * `../x`) is answered `DEVICE_NOT_FOUND` before the repository is touched,
  * so no state file is ever created for it (planning ruling 11).
+ *
+ * A known device has a mix only when its config has a `mix:` block or a
+ * running app has declared a surface on it (final-review ruling C1). Any
+ * other device (a speaker, a phone, a scanner) answers `NO_MIX` and nothing
+ * is written; only a surface declaration may create its mix.
  */
 import { DeviceMix } from '../domain/DeviceMix.mjs';
 
@@ -45,13 +50,17 @@ export class DeviceMixAccess {
    * Run `fn({ mix, settings })` on the device's mix in its queue. The mix is
    * loaded, or seeded from the effective defaults (and then always saved).
    * `fn` returns `{ result, dirty }`; a dirty mix is saved before the result
-   * is answered. Unknown devices answer `{ ok: false, code: 'DEVICE_NOT_FOUND' }`.
+   * is answered. Unknown devices answer `{ ok: false, code: 'DEVICE_NOT_FOUND' }`;
+   * a known device with no mix `{ ok: false, code: 'NO_MIX' }` unless
+   * `create` (a surface declaration) is set.
    */
-  async withMix(deviceId, fn) {
-    const { known, settings } = this.#settings.forDevice(deviceId);
+  async withMix(deviceId, fn, { create = false } = {}) {
+    const { known, configured = false, settings } = this.#settings.forDevice(deviceId);
     if (!known) return { ok: false, code: 'DEVICE_NOT_FOUND' };
     return this.#queue(deviceId, async () => {
       const record = await this.#repository.load(deviceId);
+      const declared = record?.declared !== null && typeof record?.declared === 'object';
+      if (!configured && !declared && !create) return { ok: false, code: 'NO_MIX' };
       const seeded = !record;
       const mix = seeded
         ? DeviceMix.seed({ deviceId, defaults: settings.defaults, now: this.#now() })

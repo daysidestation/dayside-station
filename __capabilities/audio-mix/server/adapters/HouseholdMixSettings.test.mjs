@@ -24,6 +24,12 @@ describe('HouseholdMixSettings', () => {
     expect(settings.forDevice('tablet-a').settings.defaults.music.level).toBe(50);
   });
 
+  it('only a device with a mix block is configured', () => {
+    expect(settings.forDevice('screen-a').configured).toBe(true);
+    expect(settings.forDevice('tablet-a')).toMatchObject({ known: true, configured: false });
+    expect(settings.forDevice('browser:abc').configured).toBe(false);
+  });
+
   it('anything else is unknown', () => {
     expect(settings.forDevice('browser:abc').known).toBe(false);
     expect(settings.forDevice('__proto__').known).toBe(false);

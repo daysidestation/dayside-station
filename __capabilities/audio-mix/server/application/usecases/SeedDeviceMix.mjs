@@ -15,7 +15,7 @@ export class SeedDeviceMix {
     this.#logger = logger;
   }
 
-  /** @returns {Promise<{ok: true, seeded: boolean, view: object} | {ok: false, code: 'DEVICE_NOT_FOUND'}>} */
+  /** @returns {Promise<{ok: true, seeded: boolean, view: object} | {ok: false, code: 'DEVICE_NOT_FOUND'|'NO_MIX'}>} */
   async execute({ deviceId, channels = {}, contentTrims = {} }) {
     const outcome = await this.#access.withMix(deviceId, async ({ mix, settings }) => {
       if (mix.migrated) {
