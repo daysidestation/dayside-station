@@ -1,0 +1,11 @@
+/**
+ * Audio mix — browser entry. Apps mount `MixProvider` with their
+ * declaration and device id, bind their sources, and never write volume.
+ */
+export { MixProvider, useMix } from './runtime/MixProvider.jsx';
+export { useAudioChannel } from './runtime/useAudioChannel.js';
+export { bindSource, duckSource, duckChannel } from './runtime/bindSource.js';
+export { playCue } from './runtime/playCue.js';
+export { getChannelGain, getMixStore } from './runtime/mixStore.js';
+export { handleMixConfig } from './runtime/mixCommandHandler.js';
+export { mediaElementSink, webAudioSink, midiCc7Sink } from './runtime/sinks.js';

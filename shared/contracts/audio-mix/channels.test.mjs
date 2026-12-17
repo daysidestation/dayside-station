@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  DEFAULT_CHANNEL_LEVELS,
   MIX_CHANNELS, CHANNEL_LABELS, isMixChannel, DUCKABLE_CHANNELS, MIX_ORIGINS, TOAST_ORIGINS,
 } from './channels.mjs';
 
@@ -30,5 +31,9 @@ describe('mix channels', () => {
   it('names the origins and toasts only remote and local-key', () => {
     expect(MIX_ORIGINS).toEqual(['local-touch', 'local-key', 'remote', 'system', 'migration']);
     expect(TOAST_ORIGINS).toEqual(['remote', 'local-key']);
+  });
+  it('code default levels cover every channel and match the household defaults', () => {
+    expect(Object.keys(DEFAULT_CHANNEL_LEVELS)).toEqual([...MIX_CHANNELS]);
+    expect(DEFAULT_CHANNEL_LEVELS).toEqual({ master: 70, video: 80, music: 60, background: 30, effects: 70, games: 70, instrument: 80, voice: 80 });
   });
 });

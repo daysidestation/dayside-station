@@ -34,3 +34,13 @@ export const isMixOrigin = (v) => typeof v === 'string' && MIX_ORIGINS.includes(
 
 /** Origins the volume toast shows: the phone and a physical remote/key. */
 export const TOAST_ORIGINS = Object.freeze(['remote', 'local-key']);
+
+/**
+ * Household code defaults: used only when neither the household's mix
+ * settings, the device's `mix.defaults` nor stored state say otherwise.
+ * The browser seeds a mix it has never read from the server (local-only
+ * mode, first boot offline) with these too.
+ */
+export const DEFAULT_CHANNEL_LEVELS = Object.freeze({
+  master: 70, video: 80, music: 60, background: 30, effects: 70, games: 70, instrument: 80, voice: 80,
+});
