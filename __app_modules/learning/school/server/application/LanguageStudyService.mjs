@@ -1664,8 +1664,11 @@ export class SentenceLadderService {
       Number.isInteger(entry?.seq) && entry.seq > max ? entry.seq : max
     ), 0);
     const unit = unitFor({ units: enrollment?.units, seq: frontier });
+    // Same words as the agenda line (`#describeToday`): the day's NEW
+    // sentences, or what is left to review. Counting steps here titled the
+    // card "10 sentences today" for a learner enrolled at three (2026-12-16).
     const title = outstandingEntries.length
-      ? `${outstandingEntries.length} sentence${outstandingEntries.length === 1 ? '' : 's'} today`
+      ? this.#describeToday(queue, outstandingEntries).label
       : 'Done for today';
     return {
       context: {

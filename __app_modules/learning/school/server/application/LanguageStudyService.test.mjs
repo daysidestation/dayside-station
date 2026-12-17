@@ -1102,6 +1102,16 @@ describe('todayStatus — the card projection', () => {
     expect(new Set([context.course.title, context.unit.title, context.lesson.title]).size).toBe(3);
   });
 
+  // 2026-12-16: the card counted unfinished STEPS and called them sentences —
+  // "10 sentences today" on the card of a learner enrolled at three, who
+  // reasonably said it should be three. The title is the day's new sentences.
+  it('titles the card by the new sentences, not by the steps left', () => {
+    const svc = makeService(new FakeDatastore(), AT, enrolled());
+    const { context } = svc.todayStatus({ userId: 'new-learner', corpusId: 'test-korean' });
+    // lessonSize 4 over four rungs: one new sentence, drilled at every rung.
+    expect(context.lesson.title).toBe('1 new sentence today');
+  });
+
   it('titles the card by the WORK, not by the day — a card is an offer', () => {
     const svc = makeService(new FakeDatastore(), AT, enrolled());
     const { context } = svc.todayStatus({ userId: 'new-learner', corpusId: 'test-korean' });
