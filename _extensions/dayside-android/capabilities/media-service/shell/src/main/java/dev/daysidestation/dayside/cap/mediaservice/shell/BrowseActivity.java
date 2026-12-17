@@ -5285,7 +5285,7 @@ public final class BrowseActivity extends Activity {
         final String cover = n.optString("artUrl", "");
         final long seconds = n.optLong("durationSec", 0);
         boolean playing = isPlayingRow(n);
-        // Played from the book's preferred recording (a conference one): a small dot just left of its number.
+        // Played from the book's preferred recording (a conference one): its number underlined in the accent colour.
         final String recording = n.optString("recording", "");
         // The number (or the playing glyph in its place) in a fixed 32 dp column.
         View lead;
@@ -5297,15 +5297,12 @@ public final class BrowseActivity extends Activity {
             lead = glyph;
         } else {
             TextView num = t.text(this, "", Type.LABEL, t.inkMuted, false);
-            num.setText(RecordingMark.onNumber(String.valueOf(number), recording, t.primary, getResources().getDisplayMetrics().density));
+            num.setText(RecordingMark.underline(String.valueOf(number), recording, t.primary, getResources().getDisplayMetrics().density));
             num.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
             num.setFontFeatureSettings("tnum");
             lead = num;
         }
         ListItem row = new ListItem(this, t).leading(lead, 32).headline(name);
-        // The recording dot is drawn left of the number, past the column's edge for a four-digit number ("1027"):
-        // into the row's own start padding, which a clipped child would cut it off from.
-        if (!recording.isEmpty()) row.setClipChildren(false);
         lead.getLayoutParams().height = playing ? dp(18) : -2;
         t.style(row.headlineView(), Type.BODY, t.ink, playing);
         // A hymn's length is home's words ("4 min"), as the row reads "5 · High on the Mountain Top · 4 min".

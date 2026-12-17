@@ -8,29 +8,21 @@ import android.text.style.ReplacementSpan;
 
 /**
  * A songbook song played from its book's preferred recording (home's {@code metadata.recording}, a conference
- * recording over the plain one): a small dot in the accent colour. In a row it sits just left of the hymn number and
- * takes no width; on Now playing it leads "Hymn 1027". A default recording has no mark. TalkBack says it
- * ({@link #spoken}).
+ * recording over the plain one): its number underlined in the accent colour, in its row ("1027") and on Now playing
+ * ("Hymn 1027"). The line sits in the text's own descent: it takes no width and nothing clips it. A default
+ * recording has no mark. TalkBack says it ({@link #spoken}).
  */
 final class RecordingMark {
     private RecordingMark() {}
 
-    /** The dot's diameter and its gap from the text, in dp. */
-    static final float DOT_DP = 5f, GAP_DP = 4f;
+    /** The underline's thickness and its drop under the baseline, in dp. */
+    static final float LINE_DP = 1.5f, DROP_DP = 2.5f;
 
-    /** A row's number with the dot just left of it, drawn into the column's free room: the number does not move. */
-    static CharSequence onNumber(CharSequence number, String label, int color, float density) {
-        if (label == null || label.isEmpty() || number == null || number.length() == 0) return number;
-        SpannableStringBuilder b = new SpannableStringBuilder("​").append(number);
-        b.setSpan(new Dot(color, density, false), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        return b;
-    }
-
-    /** The dot, then {@code text} (Now playing's "Hymn 1027"); {@code text} as it is when the label is empty. */
-    static CharSequence leading(String label, CharSequence text, int color, float density) {
-        if (label == null || label.isEmpty()) return text;
-        SpannableStringBuilder b = new SpannableStringBuilder("​").append(text == null ? "" : text);
-        b.setSpan(new Dot(color, density, true), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    /** {@code text} underlined in {@code color} when there is a label; as it is when not. */
+    static CharSequence underline(CharSequence text, String label, int color, float density) {
+        if (label == null || label.isEmpty() || text == null || text.length() == 0) return text;
+        SpannableStringBuilder b = new SpannableStringBuilder(text);
+        b.setSpan(new Underline(color, density), 0, b.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return b;
     }
 
@@ -39,33 +31,29 @@ final class RecordingMark {
         return label == null || label.isEmpty() ? "" : ", " + label + " recording";
     }
 
-    /**
-     * A filled dot centred on the line. {@code advance}: it takes its own width plus the gap (leading a line); else it
-     * takes none and is drawn left of where it stands (into the room before a right-aligned number).
-     */
-    static final class Dot extends ReplacementSpan {
+    /** The text as the line draws it, with a rule under it as wide as the text, in the accent colour. */
+    static final class Underline extends ReplacementSpan {
         private final int color;
-        private final float size, gap;
-        private final boolean advance;
+        private final float thickness, drop;
 
-        Dot(int color, float density, boolean advance) {
+        Underline(int color, float density) {
             this.color = color;
-            this.size = DOT_DP * density;
-            this.gap = GAP_DP * density;
-            this.advance = advance;
+            this.thickness = Math.max(1f, LINE_DP * density);
+            this.drop = DROP_DP * density;
         }
 
         @Override public int getSize(Paint paint, CharSequence text, int start, int end, Paint.FontMetricsInt fm) {
-            return advance ? Math.round(size + gap) : 0;
+            if (fm != null) paint.getFontMetricsInt(fm);
+            return Math.round(paint.measureText(text, start, end));
         }
 
         @Override public void draw(Canvas canvas, CharSequence text, int start, int end, float x, int top, int y, int bottom, Paint paint) {
-            Paint.FontMetrics m = paint.getFontMetrics();
-            float cy = y + (m.ascent + m.descent) / 2f;
-            float cx = advance ? x + size / 2f : x - gap - size / 2f;
-            Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
-            dot.setColor(color);
-            canvas.drawCircle(cx, cy, size / 2f, dot);
+            canvas.drawText(text, start, end, x, y, paint);
+            float w = paint.measureText(text, start, end);
+            float lineTop = Math.min(y + drop, bottom - thickness);
+            Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
+            line.setColor(color);
+            canvas.drawRect(x, lineTop, x + w, lineTop + thickness, line);
         }
     }
 }
