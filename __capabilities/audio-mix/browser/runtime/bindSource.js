@@ -1,0 +1,120 @@
+/**
+ * bindSource: the one writer of a source's volume (spec §5d rule 1).
+ *
+ * A renderer binds its element (or gain node, or a custom sink) to an asset
+ * id and never writes volume itself. The binding re-applies
+ *
+ *   resolveGain(mix, asset, channelDuck × sourceDuck, fade)
+ *
+ * whenever the mix, the declaration, the fade or a duck changes. The asset
+ * is re-resolved on every change, so a declaration that arrives late still
+ * routes the source correctly. Safety assets ignore fade and ducks (the gain
+ * equation drops them).
+ *
+ * Authored dips (decision 13) are relative factors with the same TTL rules
+ * as cue ducks: `duckSource` on one bound source (content filter),
+ * `duckChannel` on one named channel (slideshow music, party clue media).
+ */
+import { resolveAsset, resolveContentTrim } from '../../../../shared/contracts/audio-mix/assetMap.mjs';
+import { resolveGain } from '../../../../shared/contracts/audio-mix/gainResolver.mjs';
+import { getMixStore } from './mixStore.js';
+import { getDuckManager, createDuckManager } from './ducks.js';
+import { mediaElementSink, webAudioSink } from './sinks.js';
+import { getMixLogger } from './mixLog.js';
+
+const EMPTY_DECLARATION = Object.freeze({ channels: [], defaultChannel: 'effects', assets: {}, safety: {} });
+const SOURCE = '__source';
+
+let bindings = new WeakMap(); // target | unbind handle -> binding
+let unknownLogged = new Set();
+
+export function __resetBindingsForTests() {
+  bindings = new WeakMap();
+  unknownLogged = new Set();
+}
+
+const isMediaElement = (t) => t && typeof t === 'object' && 'volume' in t && 'muted' in t && typeof t.play === 'function';
+const isGainNode = (t) => t && typeof t === 'object' && typeof t.gain?.setTargetAtTime === 'function';
+
+function sinkFor(target, sink) {
+  if (sink) return sink;
+  if (isMediaElement(target)) return mediaElementSink(target);
+  if (isGainNode(target)) return webAudioSink(target, target.context);
+  throw new TypeError('bindSource: target must be a media element or a GainNode, or a sink must be given');
+}
+
+/** The asset an id resolves to under the current declaration. */
+export function resolveBoundAsset(assetId) {
+  return resolveAsset(getMixStore().getDeclaration() ?? EMPTY_DECLARATION, assetId);
+}
+
+/**
+ * @param {HTMLMediaElement|GainNode|undefined} target
+ * @param {string} assetId
+ * @param {{contentSelectors?: string[], sink?: {kind:string, apply:Function}}} [opts]
+ * @returns {() => void} unbind
+ */
+export function bindSource(target, assetId, { contentSelectors = [], sink } = {}) {
+  const store = getMixStore();
+  const ducks = getDuckManager();
+  const out = sinkFor(target, sink);
+  const sourceDucks = createDuckManager();
+  let live = true;
+
+  if (target && bindings.has(target)) bindings.get(target).unbind();
+
+  const apply = () => {
+    if (!live) return;
+    const asset = resolveBoundAsset(assetId);
+    if (asset.key == null && !unknownLogged.has(assetId)) {
+      unknownLogged.add(assetId);
+      getMixLogger().info('audio-mix.unknown-asset', { assetId, channel: asset.channel, declared: Boolean(store.getDeclaration()) });
+    }
+    const view = store.getView();
+    let resolved = asset;
+    let duck = 1;
+    if (asset.kind === 'channel') {
+      resolved = { ...asset, trimDb: (asset.trimDb ?? 0) + resolveContentTrim(view?.contentTrims ?? {}, contentSelectors) };
+      duck = ducks.factorFor(asset.channel) * sourceDucks.factorFor(SOURCE);
+    }
+    out.apply(resolveGain({ mix: view, asset: resolved, duck, fade: store.getFade() }), { assetKey: assetId });
+  };
+
+  const offs = [store.subscribe(apply), ducks.subscribe(apply), sourceDucks.subscribe(apply)];
+
+  const unbind = () => {
+    if (!live) return;
+    live = false;
+    offs.forEach((off) => off());
+    if (target && bindings.get(target) === binding) bindings.delete(target);
+    bindings.delete(unbind);
+  };
+
+  const binding = { sourceDucks, unbind };
+  if (target) bindings.set(target, binding);
+  bindings.set(unbind, binding);
+  apply();
+  return unbind;
+}
+
+/**
+ * An authored dip on one bound source, relative to its bound gain.
+ * @param {Function|object} handleOrTarget the unbind handle or the bound target
+ * @returns {() => void} end the dip
+ */
+export function duckSource(handleOrTarget, factor, { durationMs } = {}) {
+  const binding = handleOrTarget ? bindings.get(handleOrTarget) : null;
+  if (!binding) {
+    getMixLogger().warn('audio-mix.duck-unbound', { factor });
+    return () => {};
+  }
+  const id = binding.sourceDucks.start({ factor, channels: [SOURCE], durationMs });
+  return () => binding.sourceDucks.end(id);
+}
+
+/** An authored dip on one named channel. */
+export function duckChannel(channel, factor, { durationMs } = {}) {
+  const ducks = getDuckManager();
+  const id = ducks.start({ factor, channels: [channel], durationMs });
+  return () => ducks.end(id);
+}
