@@ -5,7 +5,8 @@ const incidentKey=row=>JSON.stringify([row.deviceId,row.capability,row.commandRe
 const notificationId=incident=>(incident.episode??1)===1?incident.incidentId:`${incident.incidentId}:episode:${incident.episode}`;
 const freshAck=(row,now,freshForMs=5000)=>row?.acknowledged===true && !row.error && row.blocked===true && row.detail?.verified!==false && Number.isFinite(row.lastContactAt) && now>=row.lastContactAt && now-row.lastContactAt<=freshForMs;
 // Health row before its first completed attempt in this process: no evidence either way.
-const notAttempted=row=>row?.acknowledged!==true && !row.error && row.lastContactAt==null;
+// Bounded by time: a first attempt that hangs past alertAfterMs is no longer "not yet attempted".
+const notAttempted=(row,now,windowMs)=>row?.acknowledged!==true && !row.error && row.lastContactAt==null && Number.isFinite(row.requestedAt) && now-row.requestedAt<windowMs;
 /** Durable diagnostic metadata only. The Stop owner remains the sole command authority. */
 export class EnforcementIncidentReporter {
   #repository; #notify; #logger; #monotonicNow; #elapsed=new Map(); #attempts=new Map(); #failed=new Set(); #freshForMs; #alertAfterMs; #failedRetryMs; #queue=serialQueue();
@@ -30,7 +31,7 @@ export class EnforcementIncidentReporter {
           else if(incident && !incident.recoveredAt)incident.recoveredAt=new Date(nowMs).toISOString();
           continue;
         }
-        if(notAttempted(row))continue;
+        if(notAttempted(row,nowMs,this.#alertAfterMs))continue;
         if(!incident || incident.recoveredAt){
           const history=incident?.history??[];
           const episode=(incident?.episode??(incident?1:0))+1;
@@ -43,9 +44,9 @@ export class EnforcementIncidentReporter {
         }
         if(incident.status==='watching'){
           if(row.error)incident.error=row.error;
-          // Across restart use the durable wall timestamp; while running measure
-          // elapsed time monotonically so clock corrections cannot postpone alerting.
-          if(!this.#elapsed.has(id))this.#elapsed.set(id,{at:mono,prior:Math.max(0,nowMs-incident.firstMissingAt)});
+          // Elapsed time is measured monotonically from when this process first saw the
+          // incident; time before this process existed (a restart) never counts.
+          if(!this.#elapsed.has(id))this.#elapsed.set(id,{at:mono,prior:0});
           const start=this.#elapsed.get(id);
           if(start.prior+mono-start.at>=this.#alertAfterMs){incident.status='delivery-pending';incident.at=new Date(nowMs).toISOString();}
         }

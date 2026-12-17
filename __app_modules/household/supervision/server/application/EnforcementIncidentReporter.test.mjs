@@ -144,11 +144,11 @@ it.each([true,false])('starts a durable new outage episode after recovery accept
  expect(current.history[0]).toMatchObject({recoveredAt:new Date(8000).toISOString(),recovery:{status:accepted?'accepted':'failed'}});
  reporter=new EnforcementIncidentReporter(options);
  await h.observe(reporter,13999);expect(attempts).toHaveLength(2);
- await h.observe(reporter,14000);await h.observe(reporter,16000);
+ await h.observe(reporter,18998);expect(attempts).toHaveLength(2);await h.observe(reporter,18999);await h.observe(reporter,20000);
  expect(attempts.map(x=>x.type)).toEqual(['enforcement-unverified','enforcement-restored','enforcement-unverified']);
  expect(attempts[2].incidentId).not.toBe(attempts[0].incidentId);
  expect((await reporter.incidents())[0]).toMatchObject({episode:2,status:'accepted'});
- await h.observe(reporter,18000,{...h.row,blocked:true,acknowledged:true,lastContactAt:18000,error:null});
+ await h.observe(reporter,22000,{...h.row,blocked:true,acknowledged:true,lastContactAt:22000,error:null});
  expect(attempts[3].incidentId).toBe(attempts[2].incidentId);
 });
 it('retries a later episode with the same durable notification identity across restart',async()=>{
@@ -179,11 +179,11 @@ it('no incident before the first attempt in this process',async()=>{
  const h=fixture();let reporter=new EnforcementIncidentReporter(h.options);
  await h.observe(reporter,1000);
  reporter=new EnforcementIncidentReporter(h.options);
- await h.observe(reporter,61000,{...h.row,blocked:false,acknowledged:false,lastContactAt:null,error:null});
+ await h.observe(reporter,61000,{...h.row,blocked:false,acknowledged:false,lastContactAt:null,error:null,requestedAt:61000});
  expect(h.parentAlerts).toHaveLength(0);
  expect(Object.values((await h.repository.read()).enforcementIncidents)[0].status).toBe('watching');
  const fresh=fixture(),r2=new EnforcementIncidentReporter(fresh.options);
- await fresh.observe(r2,1000,{...fresh.row,acknowledged:false,lastContactAt:null,error:null});
+ await fresh.observe(r2,1000,{...fresh.row,acknowledged:false,lastContactAt:null,error:null,requestedAt:1000});
  expect(Object.values((await fresh.repository.read()).enforcementIncidents)).toHaveLength(0);
 });
 it('freshness uses freshForMs',async()=>{
@@ -214,4 +214,26 @@ it('incident log carries the delivery error',async()=>{
  const reporter=new EnforcementIncidentReporter({...h.options,logger:{info:(e,d)=>lines.push([e,d])},notifyIncident:async()=>({accepted:false,error:'PARENT_NOTIFICATION_UNDELIVERED'})});
  await h.observe(reporter,1000);await h.observe(reporter,6000);
  expect(lines.find(l=>l[0]==='supervision.enforcement.incident')[1].deliveryError).toBe('PARENT_NOTIFICATION_UNDELIVERED');
+});
+
+it('supervision defaults: a pending row older than 5 s alerts',async()=>{
+ const h=fixture(),reporter=new EnforcementIncidentReporter(h.options);
+ const row={...h.row,error:null,lastContactAt:null,requestedAt:0};
+ await h.observe(reporter,6000,row);await h.observe(reporter,12000,row);
+ expect(h.parentAlerts.map(x=>x.type)).toEqual(['enforcement-unverified']);
+});
+it('legacy options: a hung first push alerts once after 31 s',async()=>{
+ const h=fixture(),reporter=new EnforcementIncidentReporter({...h.options,alertAfterMs:30000});
+ const row={...h.row,error:null,lastContactAt:null,requestedAt:0};
+ await h.observe(reporter,10000,row);expect(h.parentAlerts).toHaveLength(0);
+ await h.observe(reporter,31000,row);await h.observe(reporter,62000,row);
+ expect(h.parentAlerts).toHaveLength(1);
+});
+it('a restarted process does not count the time before it existed',async()=>{
+ const h=fixture(),opts={...h.options,alertAfterMs:30000};
+ await h.observe(new EnforcementIncidentReporter(opts),1000);
+ const reporter=new EnforcementIncidentReporter(opts);
+ await h.observe(reporter,61000);expect(h.parentAlerts).toHaveLength(0);
+ await h.observe(reporter,90000);expect(h.parentAlerts).toHaveLength(0);
+ await h.observe(reporter,91000);expect(h.parentAlerts).toHaveLength(1);
 });
