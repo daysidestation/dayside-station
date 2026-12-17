@@ -39,6 +39,12 @@ public class SheetRowsTest {
         assertEquals(CoverGlyph.Kind.BOOK, CoverGlyph.of("lecture"));
     }
 
+    @Test public void aShortValueSitsAtTheRowsEndAndALongOneUnderIt() {
+        org.junit.Assert.assertTrue(ItemSheet.valueAtEnd("Off"));
+        org.junit.Assert.assertTrue(ItemSheet.valueAtEnd("4 s"));
+        org.junit.Assert.assertFalse(ItemSheet.valueAtEnd("Ends after this chapter"));
+    }
+
     @Test public void aShortValueIsOneLineSoItsRowIsNotThreeLinesTall() {
         org.junit.Assert.assertEquals(1, ItemSheet.detailLines("Off"));
         org.junit.Assert.assertEquals(1, ItemSheet.detailLines("4 s"));

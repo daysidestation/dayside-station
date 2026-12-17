@@ -124,8 +124,18 @@ public final class ItemSheet {
         icon.setImageTintList(ColorStateList.valueOf(r.destructive ? t.danger : t.inkMuted));
         ListItem v = new ListItem(activity, t).leading(icon, 24).headline(r.label);
         t.style(v.headlineView(), DaysideTheme.Type.BODY, color, false);
-        // A short value ("Off", "4 s") is one line: asking for two made every such row 88 dp, three-line tall.
-        if (!r.detail.isEmpty()) v.supporting(r.detail, detailLines(r.detail));
+        // A short value ("Off", "4 s") sits at the row's end on its one line, so every such row is as tall as the
+        // rest (owner, 2026-12-16: the two-line rows made the sheet's spacing uneven); a long one goes under it.
+        if (!r.detail.isEmpty()) {
+            if (valueAtEnd(r.detail)) {
+                TextView value = t.text(activity, r.detail, DaysideTheme.Type.BODY, t.inkMuted, false);
+                value.setMaxLines(1);
+                value.setPaddingRelative(dp(Space.S), 0, 0, 0);
+                v.trailing(value);
+            } else {
+                v.supporting(r.detail, detailLines(r.detail));
+            }
+        }
         v.describe(r.detail.isEmpty() ? r.label : r.label + ", " + r.detail);
         UiTelemetry.tag(v, "sheet." + r.label.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z]+", "-"));
         v.setOnClickListener(x -> {
@@ -134,6 +144,11 @@ public final class ItemSheet {
         });
         return v;
     }
+
+    /** A value short enough to sit at the row's end ("Off", "4 s", "30 min", "Fit"). */
+    static boolean valueAtEnd(String detail) { return detail != null && detail.length() <= VALUE_AT_END_CHARS; }
+
+    static final int VALUE_AT_END_CHARS = 14;
 
     /** One line for a value that fits one; two only for a long one (it may wrap). */
     static int detailLines(String detail) { return detail != null && detail.length() > DETAIL_ONE_LINE_CHARS ? 2 : 1; }
