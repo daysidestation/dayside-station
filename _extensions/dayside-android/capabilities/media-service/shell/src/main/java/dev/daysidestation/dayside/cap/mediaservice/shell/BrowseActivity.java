@@ -1136,7 +1136,12 @@ public final class BrowseActivity extends Activity {
         column.addView(results, resultsLp);
         // A level that pages itself looks for its More row after every layout of the rows (a first page that does
         // not fill two screens asks the next at once).
-        results.addOnLayoutChangeListener((v, l, tp, r, b, ol, ot, or, ob) -> { if (pagesItself()) scroller.post(this::nextPageIfNear); });
+        results.addOnLayoutChangeListener((v, l, tp, r, b, ol, ot, or, ob) -> {
+            if (pagesItself()) scroller.post(this::nextPageIfNear);
+            // The number rail starts at the first row: a header that grows after (the book's description, which
+            // comes with home's answer) moves the rows down, and the rail with them (owner, 2026-12-16).
+            if (tp != ot && songbook()) numberRail.post(this::railTop);
+        });
         if (MODE_LIBRARY.equals(mode)) {
             // The Library's tiles (phone 395), drawn in place of the rows when home answers with shelves.
             shelvesBox = new LinearLayout(this);
