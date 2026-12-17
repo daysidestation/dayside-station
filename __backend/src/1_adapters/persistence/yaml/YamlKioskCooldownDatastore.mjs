@@ -11,10 +11,20 @@ export class YamlKioskCooldownDatastore {
   async read() {
     try {
       const raw = this.#load(this.path());
-      const devices = raw && typeof raw === 'object' && raw.devices && typeof raw.devices === 'object' && !Array.isArray(raw.devices) ? raw.devices : {};
-      return { devices: { ...devices } };
+      if (raw === null || raw === undefined) return { devices: {} };
+      const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+      if (!isObj(raw) || (raw.devices !== undefined && raw.devices !== null && !isObj(raw.devices))) {
+        this.#logger.warn?.('shutdown.cooldowns.unreadable', { reason: 'wrong-shape' });
+        return { devices: {} };
+      }
+      const devices = {}; const dropped = [];
+      for (const [id, rec] of Object.entries(raw.devices ?? {})) {
+        if (isObj(rec)) devices[id] = rec; else dropped.push(id);
+      }
+      if (dropped.length) this.#logger.warn?.('shutdown.cooldowns.unreadable', { reason: 'non-object-entries', dropped });
+      return { devices };
     } catch (error) {
-      this.#logger.warn?.('shutdown.cooldowns.unreadable', { error: error.message });
+      this.#logger.warn?.('shutdown.cooldowns.unreadable', { reason: 'parse-error', error: error.message });
       return { devices: {} };
     }
   }

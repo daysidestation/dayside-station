@@ -3,6 +3,10 @@ const MINUTE = 60000;
 const FIRST_MS = 10 * MINUTE;
 const SECOND_MS = 30 * MINUTE;
 
+/** The Nth lockout of a local day (1-based) from which the kiosk is held to midnight. */
+export const HOLD_FROM_COUNT = 3;
+export const isHold = (countToday) => Number(countToday) >= HOLD_FROM_COUNT;
+
 function fmt(timezone) {
   return new Intl.DateTimeFormat('en-CA', {
     timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit',
@@ -33,7 +37,8 @@ export function nextLocalMidnight(now, timezone) {
 }
 
 export function cooldownUntil({ now, lockoutsToday, timezone }) {
+  // lockoutsToday is the count BEFORE this lockout; this one is number lockoutsToday + 1.
+  if (isHold(lockoutsToday + 1)) return { lockedUntil: nextLocalMidnight(now, timezone), hold: true };
   if (lockoutsToday <= 0) return { lockedUntil: now + FIRST_MS, hold: false };
-  if (lockoutsToday === 1) return { lockedUntil: now + SECOND_MS, hold: false };
-  return { lockedUntil: nextLocalMidnight(now, timezone), hold: true };
+  return { lockedUntil: now + SECOND_MS, hold: false };
 }

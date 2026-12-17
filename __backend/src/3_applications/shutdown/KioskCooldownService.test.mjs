@@ -92,3 +92,15 @@ test('a failing onChanged does not fail trip or release', async () => {
   assert.ok(await r.svc.trip({ deviceId: 'portal', kind: 'k', score: 1 }));
   assert.equal(await r.svc.release({ deviceId: 'portal', actorId: 'p' }), true);
 });
+test('constructor rejects a missing or unknown timezone', () => {
+  const repo = { read: async () => ({ devices: {} }), save: async () => {} };
+  for (const timezone of [undefined, '', 5, 'Not/AZone']) {
+    assert.throws(() => new KioskCooldownService({ repo, timezone }), /timezone/);
+  }
+});
+test('list tolerates a null record from the store', async () => {
+  const repo = { read: async () => ({ devices: { portal: null } }), save: async () => {} };
+  const svc = new KioskCooldownService({ repo, timezone: LA });
+  assert.deepEqual(await svc.list(0), []);
+  assert.equal(await svc.active('portal', 0), null);
+});

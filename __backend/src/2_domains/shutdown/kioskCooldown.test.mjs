@@ -1,7 +1,7 @@
 // @vitest-environment node
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { cooldownUntil, localDayKey, nextLocalMidnight } from './kioskCooldown.mjs';
+import { cooldownUntil, localDayKey, nextLocalMidnight, isHold, HOLD_FROM_COUNT } from './kioskCooldown.mjs';
 
 const LA = 'America/Los_Angeles';
 test('first lockout is 10 minutes', () => {
@@ -29,4 +29,9 @@ test('nextLocalMidnight is DST-correct', () => {
   assert.equal(nextLocalMidnight(Date.parse('2026-03-07T20:00:00Z'), LA), Date.parse('2026-03-08T08:00:00Z'));
   // Fall back 2026-11-01 (25h day): midnight Nov 2 is 08:00Z (PST).
   assert.equal(nextLocalMidnight(Date.parse('2026-11-01T12:00:00Z'), LA), Date.parse('2026-11-02T08:00:00Z'));
+});
+test('isHold uses the same threshold as cooldownUntil', () => {
+  assert.equal(isHold(2), false);
+  assert.equal(isHold(3), true);
+  assert.equal(HOLD_FROM_COUNT, 3);
 });

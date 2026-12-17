@@ -1,10 +1,13 @@
-import { cooldownUntil, localDayKey } from '#domains/shutdown/kioskCooldown.mjs';
+import { cooldownUntil, localDayKey, isHold } from '#domains/shutdown/kioskCooldown.mjs';
 
 /** Friction lockouts: 10 min, then 30 min, then held to local midnight. */
 export class KioskCooldownService {
   #repo; #notify; #timezone; #clock; #logger; #onChanged; #chain = Promise.resolve();
   constructor({ repo, notify = async () => {}, timezone, clock = { now: () => Date.now() }, logger = console, onChanged = () => {} } = {}) {
     if (!repo) throw new Error('KioskCooldownService: repo required');
+    if (typeof timezone !== 'string' || !timezone) throw new Error('KioskCooldownService: timezone required');
+    try { new Intl.DateTimeFormat('en-CA', { timeZone: timezone }); }
+    catch { throw new Error(`KioskCooldownService: unknown timezone ${timezone}`); }
     this.#repo = repo; this.#notify = notify; this.#timezone = timezone; this.#clock = clock;
     this.#logger = logger; this.#onChanged = onChanged ?? (() => {});
   }
@@ -42,13 +45,12 @@ export class KioskCooldownService {
     return { lockedAt: record.locked_at, lockedUntil: record.locked_until, kind: record.kind, hold, source: 'friction' };
   }
   #isHold(record) {
-    // The third and later lockouts of a day are the ones held to local midnight.
-    return Number(record.count_today) >= 3;
+    return isHold(record.count_today);
   }
   async active(deviceId, now = this.#clock.now()) {
     const doc = await this.#repo.read();
     const r = doc.devices?.[deviceId];
-    if (!r || !(Date.parse(r.locked_until) > now)) return null;
+    if (!r || typeof r !== 'object' || !(Date.parse(r.locked_until) > now)) return null;
     return this.#view(r, this.#isHold(r));
   }
   release({ deviceId, actorId }) {
@@ -67,7 +69,7 @@ export class KioskCooldownService {
     const doc = await this.#repo.read();
     const out = [];
     for (const [deviceId, r] of Object.entries(doc.devices ?? {})) {
-      if (Date.parse(r.locked_until) > now) out.push({ deviceId, ...this.#view(r, this.#isHold(r)) });
+      if (r && typeof r === 'object' && Date.parse(r.locked_until) > now) out.push({ deviceId, ...this.#view(r, this.#isHold(r)) });
     }
     return out;
   }
