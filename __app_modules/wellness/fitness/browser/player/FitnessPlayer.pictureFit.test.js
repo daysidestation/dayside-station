@@ -36,6 +36,20 @@ describe('FitnessPlayer.scss: the picture fit reaches the garage', () => {
       .map((r) => r.selectors.join(', '));
     expect(offenders).toEqual([]);
   });
+
+  // The fit is the screen's (playbackFit.scss: specificity 0,2,1). A fitness rule
+  // that names the video element with its own object-fit outranks it: on the
+  // rendered garage page `.fitness-player .fitness-player-content .player
+  // .video-element { object-fit: contain }` (0,4,0) kept Zoom and Fill at contain
+  // after the box was fixed.
+  it('never sets its own object-fit on the player video (the screen\'s fit owns it)', () => {
+    const playerVideo = (sel) => /(^|\s)(video|dash-video)$|\.video-element$/.test(sel.trim());
+    const offenders = fitness
+      .filter((r) => r.selectors.some(playerVideo))
+      .filter((r) => /(^|;|\s)object-fit\s*:/.test(r.body))
+      .map((r) => r.selectors.join(', '));
+    expect(offenders).toEqual([]);
+  });
 });
 
 describe('playbackFit.scss: a DASH picture takes the fit too', () => {
