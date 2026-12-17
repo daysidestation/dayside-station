@@ -95,14 +95,22 @@ public final class AccessibilityHub implements AccessibilityDelegate {
     /** A filter which consumes the volume keys while the server input lock is active. */
     public interface InputLockFilter extends KeyFilter { }
 
-    public boolean inputSuppressionReady() {
+    public boolean inputSuppressionReady() { return inputSuppressionBlocker() == null; }
+
+    /**
+     * Why volume-key suppression is not ready: null when it is, else one of accessibility_unbound,
+     * no_input_filter, key_filter_flag_off or service_info_unavailable.
+     */
+    public String inputSuppressionBlocker() {
         AccessibilityService service = service();
-        if (service == null || !keyFilters.stream().anyMatch(InputLockFilter.class::isInstance)) return false;
+        if (service == null) return "accessibility_unbound";
+        if (!keyFilters.stream().anyMatch(InputLockFilter.class::isInstance)) return "no_input_filter";
         try {
             AccessibilityServiceInfo info = infoAccess.get(service);
-            return info != null && (info.flags & AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS) != 0;
+            if (info == null) return "service_info_unavailable";
+            return (info.flags & AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS) != 0 ? null : "key_filter_flag_off";
         } catch (RuntimeException unavailable) {
-            return false;
+            return "service_info_unavailable";
         }
     }
 

@@ -87,8 +87,11 @@ public final class LockdownCapability implements Capability, LockdownControl {
     private final Object lockGuard = new Object();
     private LockState lockState = new LockState();                 // guarded by lockGuard
     private final Object inputGuard = new Object();
-    private java.util.function.BooleanSupplier suppressionReady;
-    void useSuppressionReadyForTest(java.util.function.BooleanSupplier ready) { suppressionReady = ready; }
+    /** Why volume-key suppression is not ready (null when it is). */
+    private Supplier<String> suppressionBlocker;
+    void useSuppressionReadyForTest(java.util.function.BooleanSupplier ready) { suppressionBlocker = () -> ready.getAsBoolean() ? null : "key_filter_flag_off"; }
+    void useSuppressionBlockerForTest(Supplier<String> blocker) { suppressionBlocker = blocker; }
+    private volatile String lastInputBlocker;
     private volatile InputLockState inputLock = new InputLockState();
 
     private volatile ForegroundTrail trail;
@@ -190,7 +193,7 @@ public final class LockdownCapability implements Capability, LockdownControl {
 
     @Override public void register(CoreContext core) {
         this.core = core;
-        suppressionReady = core.accessibility()::inputSuppressionReady;
+        suppressionBlocker = core.accessibility()::inputSuppressionBlocker;
         this.a11y = new A11yFace(core.accessibility());
         SettingsRegistry s = core.settings();
         s.declare("lockdown.enabled", Type.BOOLEAN, true);
@@ -349,7 +352,14 @@ public final class LockdownCapability implements Capability, LockdownControl {
         router.route("POST", "/lockdown/input", req -> {
             LockdownCommand command = LockdownCommand.parse(req.body, System.currentTimeMillis());
             synchronized (inputGuard) {
-                if (!inputReady()) return Router.Response.error(409, "input_unavailable", "message", "volume-key suppression is unavailable");
+                String blocker = inputBlocker();
+                if (blocker != null) {
+                    if (!blocker.equals(lastInputBlocker)) note("input not ready: " + blocker);
+                    lastInputBlocker = blocker;
+                    return Router.Response.json(409, Replies.err("input_unavailable")
+                            .put("message", "volume-key suppression is unavailable").put("reason", blocker));
+                }
+                lastInputBlocker = null;
                 if (inputLock.alreadyStored(command)) {
                     return Router.Response.json(200, inputLockJson(Replies.ok()));
                 }
@@ -368,12 +378,19 @@ public final class LockdownCapability implements Capability, LockdownControl {
         });
     }
 
-    private boolean inputReady() { return running && inputFile != null && suppressionReady.getAsBoolean(); }
+    /** Why input suppression cannot be used (null when it can): not_running, no_store, or the hub's word. */
+    private String inputBlocker() {
+        if (!running) return "not_running";
+        if (inputFile == null) return "no_store";
+        return suppressionBlocker.get();
+    }
 
     private JSONObject inputLockJson(JSONObject o) throws Exception {
         InputLockState state = inputLock;
         long until = state.until();
-        return o.put("inputReady", inputReady()).put("inputLocked", state.active(System.currentTimeMillis()))
+        String blocker = inputBlocker();
+        return o.put("inputReady", blocker == null).put("blocker", blocker == null ? (Object) JSONObject.NULL : blocker)
+                .put("inputLocked", state.active(System.currentTimeMillis()))
                 .put("revision", state.revision())
                 .put("lockedUntil", until > 0 && until != Long.MAX_VALUE ? (Object) until : JSONObject.NULL);
     }

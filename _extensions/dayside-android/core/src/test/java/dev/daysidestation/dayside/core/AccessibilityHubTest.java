@@ -159,6 +159,42 @@ public class AccessibilityHubTest {
         assertFalse(hub.inputSuppressionReady());
     }
 
+    @Test public void blockerNamesAnUnboundService() {
+        AccessibilityHub hub = hubOverFakeInfo();
+        assertEquals("accessibility_unbound", hub.inputSuppressionBlocker());
+    }
+
+    @Test public void blockerNamesAMissingInputFilter() {
+        AccessibilityHub hub = hubOverFakeInfo();
+        hub.bind(new FakeService());
+        hub.addKeyFilter(event -> false);
+        assertEquals("no_input_filter", hub.inputSuppressionBlocker());
+    }
+
+    @Test public void blockerNamesAKeyFilterFlagThatIsOff() {
+        AccessibilityHub hub = hubOverFakeInfo();
+        FakeService service = new FakeService();
+        hub.bind(service);
+        hub.addKeyFilter((AccessibilityHub.InputLockFilter) event -> true);
+        assertNull(hub.inputSuppressionBlocker());
+        service.info.flags = 0;
+        assertEquals("key_filter_flag_off", hub.inputSuppressionBlocker());
+    }
+
+    @Test public void blockerNamesServiceInfoThatCannotBeRead() {
+        AccessibilityHub hub = new AccessibilityHub();
+        hub.useInfoAccessForTest(new AccessibilityHub.InfoAccess() {
+            @Override public android.accessibilityservice.AccessibilityServiceInfo get(android.accessibilityservice.AccessibilityService s) {
+                throw new IllegalStateException("gone");
+            }
+            @Override public void set(android.accessibilityservice.AccessibilityService s, android.accessibilityservice.AccessibilityServiceInfo i) { }
+        });
+        hub.bind(new FakeService());
+        hub.addKeyFilter((AccessibilityHub.InputLockFilter) event -> true);
+        assertEquals("service_info_unavailable", hub.inputSuppressionBlocker());
+        assertFalse(hub.inputSuppressionReady());
+    }
+
     @Test public void theServiceAsksForKeysOnlyWhileAFilterIsRegistered() {
         FakeService service = new FakeService();
         service.info.flags = 0x40;

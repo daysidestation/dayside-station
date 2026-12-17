@@ -738,6 +738,23 @@ public class LockdownCapabilityTest {
         assertEquals(0, ((FakeShell)core.shell()).notes.stream().filter(n -> n.contains("input lock cleared")).count());
     }
 
+    @Test public void input409CarriesReason() throws Exception {
+        File dir = tmp.newFolder();
+        startForReal(new FakeContext(dir), dir);
+        cap.useSuppressionBlockerForTest(() -> "no_input_filter");
+        JSONObject r = call("POST", "/lockdown/input", "{\"locked\":true,\"revision\":4}");
+        assertEquals(409, r.getInt("_status"));
+        assertEquals("input_unavailable", r.getString("error"));
+        assertEquals("no_input_filter", r.getString("reason"));
+        assertEquals("no_input_filter", call("GET", "/lockdown", null).getJSONObject("inputLock").getString("blocker"));
+        call("POST", "/lockdown/input", "{\"locked\":true,\"revision\":4}");
+        assertEquals("a repeated reason is noted once", 1,
+                ((FakeShell) core.shell()).notes.stream().filter(n -> n.contains("input not ready: no_input_filter")).count());
+        cap.useSuppressionBlockerForTest(() -> null);
+        assertTrue(call("GET", "/lockdown", null).getJSONObject("inputLock").isNull("blocker"));
+        assertEquals(200, call("POST", "/lockdown/input", "{\"locked\":true,\"revision\":4}").getInt("_status"));
+    }
+
     // ── the pairing dialog ────────────────────────────────────────────────────
 
     @Test public void aGrantedPairingDialogIsReportedInStatus() throws Exception {
