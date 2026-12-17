@@ -38,4 +38,10 @@ public class SheetRowsTest {
         assertEquals(CoverGlyph.Kind.ALBUM, CoverGlyph.of(null));
         assertEquals(CoverGlyph.Kind.BOOK, CoverGlyph.of("lecture"));
     }
+
+    @Test public void aShortValueIsOneLineSoItsRowIsNotThreeLinesTall() {
+        org.junit.Assert.assertEquals(1, ItemSheet.detailLines("Off"));
+        org.junit.Assert.assertEquals(1, ItemSheet.detailLines("4 s"));
+        org.junit.Assert.assertEquals(2, ItemSheet.detailLines("Ends after this chapter, then the queue stops here"));
+    }
 }

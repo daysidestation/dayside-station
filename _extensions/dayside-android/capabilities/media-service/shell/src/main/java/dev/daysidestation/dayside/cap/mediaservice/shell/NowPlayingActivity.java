@@ -5309,14 +5309,18 @@ public class NowPlayingActivity extends Activity {
      * Opens the page a line names: the playing track's album or artist, found from the track's
      * own ids (its info's albumId and artistId). Without them, the search on that name.
      */
-    private void lookupLine(TextView line, String kind) {
+    private void lookupLine(TextView line, String kindAsked) {
         if (remote() || line.getVisibility() != View.VISIBLE) return;
         String words = line == albumLine && !namesAlbum.isEmpty() ? namesAlbum
                 : String.valueOf(line.getText()).replaceAll("\\s*\\(\\d{4}\\)\\s*$", "").trim();
         MediaItem item = controller == null ? null : controller.getCurrentMediaItem();
         String cid = item == null ? "" : BrowseActivity.contentIdOf(item.mediaId);
-        note("player.lookup", "kind", kind);
-        if (cid.isEmpty() || io == null) { if (!words.isEmpty()) BrowseActivity.search(this, words, kind); return; }
+        // A song with its book's text (a hymn): both lines name its book ("Hymns", "Hymn 140"), so both open the
+        // book, and a name is never searched (a search on "Hymns" found some other album).
+        final boolean book = !NodeItems.textKind(item).isEmpty();
+        final String kind = book ? "albums" : kindAsked;
+        note("player.lookup", "kind", kind, "book", book);
+        if (cid.isEmpty() || io == null) { if (!words.isEmpty() && !book) BrowseActivity.search(this, words, kind); return; }
         io.execute(() -> {
             JSONObject page = null, artist = null;
             try {
@@ -5331,11 +5335,44 @@ public class NowPlayingActivity extends Activity {
                 if (isFinishing()) return;
                 if (p != null && !p.optString("id").isEmpty()) {
                     BrowseActivity.open(this, "level", p.optString("id"), p.optString("kind"), p.optString("title"), "", "", pagesIn);
-                } else if (!words.isEmpty()) {
+                } else if (!words.isEmpty() && !book) {
                     BrowseActivity.search(this, words, kind);
                 }
             });
         });
+    }
+
+    /** The line a press in the block's gaps is meant for, while it is pressed; null for none. */
+    private TextView pressedLine;
+
+    /** A press within LINE_SLOP_DP of the artist or album line: that line's tap. */
+    private boolean nearLineTouch(View v, android.view.MotionEvent e) {
+        switch (e.getActionMasked()) {
+            case android.view.MotionEvent.ACTION_DOWN:
+                pressedLine = nearLine(e.getY());
+                return pressedLine != null;
+            case android.view.MotionEvent.ACTION_UP:
+                TextView line = pressedLine;
+                pressedLine = null;
+                if (line != null && line == nearLine(e.getY())) line.performClick();
+                return line != null;
+            case android.view.MotionEvent.ACTION_CANCEL:
+                pressedLine = null;
+                return false;
+            default:
+                return pressedLine != null;
+        }
+    }
+
+    private static final int LINE_SLOP_DP = 12;
+
+    private TextView nearLine(float y) {
+        float slop = dp(LINE_SLOP_DP);
+        for (TextView line : new TextView[] { albumLine, artistLine }) {
+            if (line == null || line.getVisibility() != View.VISIBLE || !line.hasOnClickListeners() || line.getParent() != block) continue;
+            if (y >= line.getTop() - slop && y <= line.getBottom() + slop) return line;
+        }
+        return null;
     }
 
     private void setStage(Stage s) {
@@ -8347,6 +8384,9 @@ public class NowPlayingActivity extends Activity {
         // An episode's course line opens the show's page and its episode line the season's (ContextBlock).
         artistLine.setOnClickListener(v -> tapLine(ContextBlock.Line.COURSE, artistLine, "artists"));
         albumLine.setOnClickListener(v -> tapLine(ContextBlock.Line.EPISODE, albumLine, "albums"));
+        // A line is one short row of small text: a press just above or below it is its press too (owner,
+        // 2026-12-16: "barely large enough to press"). The block only hears what missed every line.
+        block.setOnTouchListener(this::nearLineTouch);
         UiTelemetry.tag(artistLine, "player.artist");
         UiTelemetry.tag(albumLine, "player.album");
         // The volume pill: the remote cluster's, over the D-pad (buildPad).

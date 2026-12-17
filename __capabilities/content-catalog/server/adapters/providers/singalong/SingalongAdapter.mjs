@@ -296,6 +296,8 @@ export class SingalongAdapter {
         artShape: 'square',
         artist: typeof metadata.artist === 'string' && metadata.artist ? metadata.artist : (ordinal ?? collectionTitle),
         album: typeof metadata.album === 'string' && metadata.album ? metadata.album : collectionTitle,
+        // The book's own id, so a player's album line opens the book (singalong:<book>), never a search on its name.
+        ...(typeof metadata.album === 'string' && metadata.album ? {} : { albumId: collection }),
         ...(recording ? { recording } : {}),
       }
     });

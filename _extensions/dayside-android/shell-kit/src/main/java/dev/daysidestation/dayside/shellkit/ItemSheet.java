@@ -124,7 +124,8 @@ public final class ItemSheet {
         icon.setImageTintList(ColorStateList.valueOf(r.destructive ? t.danger : t.inkMuted));
         ListItem v = new ListItem(activity, t).leading(icon, 24).headline(r.label);
         t.style(v.headlineView(), DaysideTheme.Type.BODY, color, false);
-        if (!r.detail.isEmpty()) v.supporting(r.detail, 2);
+        // A short value ("Off", "4 s") is one line: asking for two made every such row 88 dp, three-line tall.
+        if (!r.detail.isEmpty()) v.supporting(r.detail, detailLines(r.detail));
         v.describe(r.detail.isEmpty() ? r.label : r.label + ", " + r.detail);
         UiTelemetry.tag(v, "sheet." + r.label.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z]+", "-"));
         v.setOnClickListener(x -> {
@@ -133,6 +134,12 @@ public final class ItemSheet {
         });
         return v;
     }
+
+    /** One line for a value that fits one; two only for a long one (it may wrap). */
+    static int detailLines(String detail) { return detail != null && detail.length() > DETAIL_ONE_LINE_CHARS ? 2 : 1; }
+
+    /** About what one supporting line holds on a phone sheet (14 sp, 24 dp icon, 16 dp insets). */
+    static final int DETAIL_ONE_LINE_CHARS = 36;
 
     private TextView line(String s) {
         TextView v = t.text(activity, s, DaysideTheme.Type.LABEL, t.inkMuted, false);

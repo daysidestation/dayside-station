@@ -41,5 +41,6 @@ describe('SingalongAdapter recording', () => {
     const item = await adapter().getItem('hymn/1027');
     expect(item.metadata.artist).toBe('Hymn 1027');
     expect(item.metadata.album).toBe('Hymns');
+    expect(item.metadata.albumId).toBe('hymn');
   });
 });

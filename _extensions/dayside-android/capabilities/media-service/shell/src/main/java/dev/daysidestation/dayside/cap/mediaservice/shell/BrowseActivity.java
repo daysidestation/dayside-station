@@ -5302,6 +5302,9 @@ public final class BrowseActivity extends Activity {
             lead = num;
         }
         ListItem row = new ListItem(this, t).leading(lead, 32).headline(name);
+        // The recording dot is drawn left of the number, past the column's edge for a four-digit number ("1027"):
+        // into the row's own start padding, which a clipped child would cut it off from.
+        if (!recording.isEmpty()) row.setClipChildren(false);
         lead.getLayoutParams().height = playing ? dp(18) : -2;
         t.style(row.headlineView(), Type.BODY, t.ink, playing);
         // A hymn's length is home's words ("4 min"), as the row reads "5 · High on the Mountain Top · 4 min".
