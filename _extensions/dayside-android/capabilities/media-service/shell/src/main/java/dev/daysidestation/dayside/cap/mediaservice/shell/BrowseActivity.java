@@ -2829,7 +2829,9 @@ public final class BrowseActivity extends Activity {
      */
     private void fillHeader() {
         headerBox.removeAllViews();
-        headerBox.setPadding(0, dp(8), 0, dp(4));
+        // No top padding: the top bar has its own bottom padding and the column its 8 dp, so a third gap stacked
+        // over the cover (owner, 2026-12-16).
+        headerBox.setPadding(0, 0, 0, dp(4));
         // The Library has no header line (phone 395): its group headings say what it holds, and nothing over them.
         if (MODE_LIBRARY.equals(mode)) { headerBox.setPadding(0, 0, 0, 0); return; }
         if (!detail()) {

@@ -4102,6 +4102,9 @@ public class NowPlayingActivity extends Activity {
             namesSection = tp.section;
             namesAlbum = album.trim();
             int n = meta.trackNumber == null ? 0 : meta.trackNumber, of = meta.totalTrackCount == null ? 0 : meta.totalTrackCount;
+            // A song with its book's text (a hymn) says its place on its own line ("Hymn 140"): the file's own
+            // track tag (an mp3's ID3 "Track 1", read by the player) is not its place in the book, so no ordinal.
+            if (controller != null && !NodeItems.textKind(controller.getCurrentMediaItem()).isEmpty()) { n = 0; of = 0; }
             placeByLine(BY_MUSIC);
             setNameLine(tp.title.isEmpty() ? namesAlbum : tp.title, false);
             show(albumLine, NowPlayingFrame.musicContext(namesAlbum, n, of));
