@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { workloadScope } from '../../../../__capabilities/iam/server/public.mjs';
 import { expect, it } from 'vitest';
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -156,7 +157,7 @@ it('only an approved household can pair, rotate and address its own display', as
   });
   app.use('/manage', workloadManagementRouter(registry));
   app.use('/station', stationRouter(registry));
-  app.get('/display', workloadResolver(registry), async (req, res) => {
+  app.get('/display', workloadResolver(registry, workloadScope), async (req, res) => {
     res.sendStatus(await req.verifyWorkload(action, target) ? 200 : 403);
   });
   const api = request(app);

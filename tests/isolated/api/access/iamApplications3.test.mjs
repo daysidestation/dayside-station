@@ -6,7 +6,7 @@ import { AccessService } from '#apps/auth/AccessService.mjs';
 import { createFoundationActionCatalog, foundationGrants } from '#apps/auth/ActionCatalog.mjs';
 import { ScopedPersonData } from '#adapters/auth/ScopedPersonData.mjs';
 import { AccountEnrollments } from '#apps/auth/AccountEnrollments.mjs';
-import { Provisioning } from '../../../../__capabilities/iam/server/public.mjs';
+import { CredentialScope, Provisioning } from '../../../../__capabilities/iam/server/public.mjs';
 import { createMealRoute, createSponsoredMeals } from '../../../../__app_modules/wellness/nutribot/server/adapters/TelegramNutribotIdentity.mjs';
 
 it('Route sponsored Telegram meals', async () => {
@@ -51,7 +51,7 @@ it('Route sponsored Telegram meals', async () => {
         writeAtomic: (path, value, personId) => rows.set(path, { personId, value }),
       } }),
   };
-  const sponsoredMeals = createSponsoredMeals({ runtime, configService: { getSystemAuth: () => 'synthetic' },
+  const sponsoredMeals = createSponsoredMeals({ CredentialScope, runtime, configService: { getSystemAuth: () => 'synthetic' },
     analyze, recordUsage: row => usage.push(row) });
   const legacy = vi.fn();
   const send = (id, sender = 42, chat = sender, botId = '123', secret = 'test', text = 'apple') =>

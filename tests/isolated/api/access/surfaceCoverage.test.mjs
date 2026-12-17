@@ -1,4 +1,5 @@
 import express from 'express';
+import { createAuthorization } from '../../../../__capabilities/authorization/server/public.mjs';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { createAccessGuard } from '#api/middleware/accessGuard.mjs';
@@ -46,7 +47,8 @@ function fixture(mode = 'enforce') {
       evidence: id ? [{ kind: 'session', expiresAt: 100 }] : [],
     };
   };
-  const guard = createAccessGuard({ catalog, accessService, resolveContext: getContext, modeFor: () => mode });
+  const authorization = ports => createAuthorization({ catalog, accessService, ...ports });
+  const guard = createAccessGuard({ catalog, accessService, authorization, resolveContext: getContext, modeFor: () => mode });
   const app = express();
   app.use((req, _res, next) => {
     req.fixtureAccount = req.get('X-Test-Account');

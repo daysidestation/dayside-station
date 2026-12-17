@@ -1,4 +1,5 @@
-import { createAccessAudit, createAuthorization } from '../../../../__capabilities/authorization/server/public.mjs';
+import { createAuthorization } from '../../../../__capabilities/authorization/server/public.mjs';
+import { createAccessAudit } from '../../../../__capabilities/authorization/server/adapters/AccessAudit.mjs';
 import { YamlAccessPolicyStore } from '#adapters/auth/YamlAccessPolicyStore.mjs';
 import { createFoundationActionCatalog } from '#apps/auth/ActionCatalog.mjs';
 import { AccessService } from '#apps/auth/AccessService.mjs';

@@ -2,7 +2,7 @@ import { currentStationRequest } from '#api/middleware/screenIdentityResolver.mj
 import { recordEmbeddedAuthority } from '#system/http/embeddedAuthority.mjs';
 import { sendInternalError } from '#api/utils/internalError.mjs';
 import express from 'express';
-import { createHash } from 'node:crypto';
+import { sha256Text } from '#system/utils/sha256.mjs';
 import { asyncHandler } from '#system/http/middleware/index.mjs';
 import { buildErrorBody, ERROR_CODES } from '#shared-contracts/media/errors.mjs';
 import { validateHandoffCommandAck, validateHandoffParams } from '#shared-contracts/media/handoff.mjs';
@@ -983,9 +983,9 @@ export default createDeviceRouter;
 
 function phonePartition(phone) {
   const { householdId, personId, accountId } = phone.owner;
-  return createHash('sha256').update(JSON.stringify([
+  return sha256Text(JSON.stringify([
     householdId, personId, accountId, phone.credentialId, phone.bindingRevision,
-  ])).digest('hex');
+  ]));
 }
 
 // Only the exact mounted handler can attest to the embedded registry check.

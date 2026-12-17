@@ -1,4 +1,4 @@
-import { delegatedMemory } from '../application/framework/buildAgentRuntime.mjs';
+import { delegatedMemory } from '../shared/jobMemory.mjs';
 // __backend/src/1_adapters/agents/YamlWorkingMemoryAdapter.mjs
 
 import { IWorkingMemoryRecordStore } from "../application/ports/IWorkingMemoryRecordStore.mjs";

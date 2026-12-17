@@ -1,7 +1,8 @@
 import { createSupport } from '#composition/access/support.mjs';
 import { requireRecentProof } from '../../../../__capabilities/iam/server/public.mjs';
 import { it, expect, vi } from 'vitest';
-import { SupportSessions, createAccessAudit } from '../../../../__capabilities/authorization/server/public.mjs';
+import { SupportSessions } from '../../../../__capabilities/authorization/server/public.mjs';
+import { createAccessAudit } from '../../../../__capabilities/authorization/server/adapters/AccessAudit.mjs';
 
 it('Audit and bound support', async () => {
   let now = 20;

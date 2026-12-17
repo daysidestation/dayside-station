@@ -1,5 +1,3 @@
-import { randomUUID } from 'node:crypto';
-
 const denied = Object.freeze({ ok: false });
 const action = 'sessions.count';
 
@@ -55,7 +53,7 @@ export class SupportSessions {
     if (!adult && !representative) return this.deny(session);
     if (!this.#record(session, 'approved')) return this.deny(session);
     for (const [id, row] of this.#sessions) if (row.expiresAt <= this.clock()) this.#sessions.delete(id);
-    const supportId = randomUUID();
+    const supportId = globalThis.crypto.randomUUID();
     this.#sessions.set(supportId, session);
     return { ok: true, supportId };
   }

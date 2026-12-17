@@ -1,5 +1,3 @@
-import { CredentialScope } from '../../../../../__capabilities/iam/server/public.mjs';
-
 /** Household/configuration projection for NutriBot's Telegram conversation identity. */
 export class TelegramNutribotIdentity {
   constructor({ configService, userIdentityService } = {}) {
@@ -44,7 +42,7 @@ export function createMealRoute({ runtime, configService, userIdentityService })
   };
 }
 
-export function createSponsoredMeals({ runtime, configService, analyze, recordUsage }) {
+export function createSponsoredMeals({ CredentialScope, runtime, configService, analyze, recordUsage }) {
   const pending = new Set();
   const recipients = runtime.telegramRecipients;
   return async (subject, messageId, text) => {
@@ -79,7 +77,9 @@ export function createSponsoredMeals({ runtime, configService, analyze, recordUs
       await authorized(async () => {
         const store = runtime.personData.personalStore(identity, action);
         if (store.readEntry(path).found) return;
-        const credentials = new CredentialScope({ configService, entitled,
+        const credentials = new CredentialScope({
+          readSystem: (service, key) => configService.getSystemAuth(service, key),
+          entitled,
           resolvedScope: { ...identity, actingId: householdId, ownerId: householdId } });
         const key = credentials.credentialFor({ scope: 'system', ownerId: householdId, service: 'openai', key: 'api_key' });
         if (typeof key !== 'string') return;

@@ -1,4 +1,5 @@
 import express from 'express';
+import { createAuthorization } from '../../../../__capabilities/authorization/server/public.mjs';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { AccessService } from '#apps/auth/AccessService.mjs';
@@ -27,8 +28,9 @@ function mounted(action, { granted = true, required = true, ageClass = 'adult', 
   const selector = { surfaceId: 'private', channel: 'http', operation: 'GET /private' };
   catalog.registerProjection({ action, id: 'private', audience: 'actor' });
   catalog.registerSurface({ ...selector, action, owner: 'app', kind: 'data', projectionId: 'private' });
+  const authorization = ports => createAuthorization({ catalog, accessService, ...ports });
   const guard = createAccessGuard({
-    catalog, accessService, modeFor: () => 'enforce',
+    catalog, accessService, authorization, modeFor: () => 'enforce',
     resolveContext: () => ({
       actor: { kind: 'account', id: 'acct' }, householdId: 'a', surface: 'browser',
       evidence: [{ kind: 'session', ref: 'sid', expiresAt: 100 }],
@@ -53,7 +55,7 @@ function mounted(action, { granted = true, required = true, ageClass = 'adult', 
   defaults.app_routes.finance.push('ledger/*');
   installed.use(sensitiveBrowserAccess({
     appRoutes: defaults.app_routes,
-    scopedAuth: { catalog, accessService, routes: { enabledFor: () => true, isCurrent: () => true } },
+    scopedAuth: { catalog, accessService, authorization, routes: { enabledFor: () => true, isCurrent: () => true } },
     browserCutover: { surface: () => ({ enabledFor: () => enforcing, captureAvailability: () => () => {} }) },
   }));
   installed.use(permissionGate({ roles: defaults.roles, appRoutes: defaults.app_routes }));

@@ -29,7 +29,7 @@ it('Resolve grants by tier', () => {
   expect(resolve([groups[0], { ...limits, mandatory: false }]).effect).toBe('allow');
   expect(resolve([grant('role', 'teen')]).effect).toBe('deny');
   expect(resolve([{ ...individual, resource: { type: 'menu', id: 'other' } }]).effect).toBe('deny');
-  expect(decideAccess(ctx, { ...action, authority: 'admin' }, resource, { revision: 1, grants: [individual] }).effect).toBe('deny');
+  expect(decideAccess(ctx, { ...action, authority: 'admin' }, resource, { revision: 1, grants: [individual] }, undefined, resolveGrants).effect).toBe('deny');
 });
 
 it('imports denies as mandatory and enforces live installation restrictions', () => {
@@ -40,7 +40,7 @@ it('imports denies as mandatory and enforces live installation restrictions', ()
   const store = new YamlAccessPolicyStore({ catalog: { action: () => action }, dataService: {
     household: data('household-access/v1', [individual, legacy]), system: data('installation-access/v1', installation),
   } });
-  const evaluate = () => decideAccess(ctx, action, resource, store.readForDecision('home')).effect;
+  const evaluate = () => decideAccess(ctx, action, resource, store.readForDecision('home'), undefined, resolveGrants).effect;
   expect(evaluate()).toBe('deny');
   legacy.mandatory = false;
   expect(evaluate()).toBe('allow');
