@@ -326,6 +326,8 @@ const SidebarFooter = ({ onContentSelect, onAvatarClick }) => {
         {...longPressHandlers}
         role="button"
         tabIndex={0}
+        /* Not a pad stop: a faked press here could start the long-press reload. */
+        data-pad-skip=""
         style={{ cursor: 'pointer' }}
       >
         {sortedDevices.map((device, index) => {

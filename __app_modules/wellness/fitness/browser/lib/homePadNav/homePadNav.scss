@@ -1,0 +1,16 @@
+// The home view's pad focus ring (useHomePadNav.js). Solid and opaque, read at
+// garage distance: a black band hugging the target, then a thick yellow ring.
+// Outline and box-shadow take no layout space, so nothing moves when it lands.
+// :root lifts it over the kiosk's global `:focus { outline: none !important }`.
+:root [data-pad-focus] {
+  outline: 6px solid #ffd43b !important;
+  outline-offset: 4px !important;
+  box-shadow: 0 0 0 4px #000 !important;
+}
+
+// Inside a list or card that would crop the outside ring (a session row, a
+// suggestion card): the same ring, drawn just inside the target's edge.
+:root [data-pad-focus='inset'] {
+  outline-offset: -6px !important;
+  box-shadow: inset 0 0 0 10px #000 !important;
+}

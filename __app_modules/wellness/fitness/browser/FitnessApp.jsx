@@ -24,6 +24,7 @@ import { sortNavItems, filterNavItemsByDay, isNavItemActive, shouldPlayMenuMusic
 import useDayOfWeek from "../../../../frontend/src/hooks/useDayOfWeek.js";
 import useLocalDate from "../../../../frontend/src/hooks/useLocalDate.js";
 import { useFitnessCastReceiver } from "./hooks/fitness/useFitnessCastReceiver.js";
+import { useHomePadNav } from "./lib/homePadNav/useHomePadNav.js";
 import VoiceMemoOverlay from "./player/overlays/VoiceMemoOverlay.jsx";
 import FitnessToast from "./player/overlays/FitnessToast.jsx";
 import { DeviceStatePublisher } from "../../../../__capabilities/screen-host/browser/publishers.mjs";
@@ -1019,6 +1020,10 @@ const FitnessApp = () => {
     navigate('/fitness', { replace: true });
   }, [logger, navigate]);
   useFitnessCastReceiver({ deviceId: FLEET_DEVICE_ID, onPlay: handleCastPlay, onHome: handleCastHome });
+  // The home view (nav rail + screen widgets) by pad and arrow keys. Off while the
+  // player is up or another view shows; a modal (reward flow, Gem Board, unlock
+  // prompt) suspends it from inside (lib/homePadNav/useHomePadNav.js).
+  useHomePadNav({ rootRef: viewportRef, active: currentView === 'screen' && fitnessPlayQueue.length === 0 && !loading });
 
   // `fitness.launch` arrives on the shared WS bus with just an episodeId — no
   // pre-fetched metadata — so it plays exactly like a manually-typed

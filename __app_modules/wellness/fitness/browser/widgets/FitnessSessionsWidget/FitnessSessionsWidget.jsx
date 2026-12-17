@@ -164,6 +164,10 @@ function SessionsCard({ sessions, loading, onSessionClick, selectedSessionId }) 
                   data-session-id={s.sessionId}
                   className={`session-row${bgUrl ? ' session-row--has-bg' : ''}${s.sessionId === selectedSessionId ? ' session-row--selected' : ''}`}
                   style={bgUrl ? { backgroundImage: `url(${bgUrl})` } : undefined}
+                  /* A pad stop on the home view (useHomePadNav): focusable, pressed as a tap. */
+                  data-pad-target=""
+                  data-pad-activate="pointerdown"
+                  tabIndex={-1}
                   onPointerDown={() => onSessionClick?.(s.sessionId)}
                 >
                   <div className="session-row__top">

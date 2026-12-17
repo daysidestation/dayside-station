@@ -36,6 +36,7 @@ export default function RewardEpisodeBadge({ status, name = '', onOpen }) {
       type="button"
       className={`reward-badge${claimed ? ' is-claimed' : ''}`}
       aria-label={label}
+      data-pad-default="1"
       onClick={onOpen}
     >
       <TvGlyph playing={claimed} />

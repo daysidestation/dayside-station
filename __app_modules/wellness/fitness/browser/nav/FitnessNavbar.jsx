@@ -68,6 +68,7 @@ const FitnessNavbar = ({
               <button
                 key={index}
                 className={classNames}
+                data-pad-activate="pointerdown"
                 onPointerDown={() => handleItemClick(item)}
               >
                 <div className="nav-icon">

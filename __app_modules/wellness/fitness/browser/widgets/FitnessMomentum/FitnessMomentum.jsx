@@ -153,7 +153,8 @@ function Rail({ purse, name, onOpen }) {
     ...chips.map((g) => `${AREA_WORDS[g.area]}: ${g.held} ${g.held === 1 ? 'gem' : 'gems'} this week`),
   ].join('. ');
   return (
-    <button type="button" className="fitness-momentum__rail" aria-label={`${words}. Open the gem board`} onClick={onOpen}>
+    // data-pad-default: with no reward badge on screen, the first pad press lands on a rail.
+    <button type="button" className="fitness-momentum__rail" aria-label={`${words}. Open the gem board`} data-pad-default="2" onClick={onOpen}>
       <span className="fitness-momentum__silver">
         <CoinIcon metal="silver" size="1em" className="fitness-momentum__coin" />
         <span className="fitness-momentum__count">{purse.silver}</span>
