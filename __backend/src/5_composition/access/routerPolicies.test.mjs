@@ -41,6 +41,10 @@ describe('HTTP router policies', () => {
     ['HEAD', '/api/v1/device/:deviceId/commands', { id: 'device.inbox.write', kind: 'command', proof: ['device'], delegated: true }],
     ['GET', '/api/v1/device/:deviceId/volume', { kind: 'data' }],
     ['GET', '/api/v1/device/:deviceId/volume/:level', { kind: 'command', delegated: true }],
+    ['GET', '/api/v1/device/:deviceId/mix', { id: 'device.control.read', kind: 'data' }],
+    ['PUT', '/api/v1/device/:deviceId/mix', { id: 'device.control.write', kind: 'command', delegated: true }],
+    ['PUT', '/api/v1/device/:deviceId/mix/surface', { id: 'device.control.write', kind: 'command', delegated: true }],
+    ['POST', '/api/v1/device/:deviceId/mix/import', { id: 'device.control.write', kind: 'command', delegated: true }],
     ['POST', '/api/v1/device/:deviceId/nfc/admin', { authority: 'admin', delegated: true }],
     ['GET', '/api/v1/feed/data/export', { id: 'feed.export', scope: 'person', delegated: true }],
     ['GET', '/api/v1/gratitude/card/print{/:location}', { kind: 'command', scope: 'household', id: 'gratitude.print.write' }],
@@ -64,6 +68,11 @@ describe('HTTP router policies', () => {
     const policy = policyForHttp(method, path);
     expect(policy).toMatchObject(expected);
     expect(new ActionCatalog([policy]).action(policy.id)).toBeTruthy();
+  });
+
+  it('a phone mix command is governed like a phone volume command', () => {
+    expect(policyForHttp('PUT', '/api/v1/device/:deviceId/session/mix'))
+      .toEqual(policyForHttp('PUT', '/api/v1/device/:deviceId/session/volume'));
   });
 
   it.each([

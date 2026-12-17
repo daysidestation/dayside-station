@@ -12,6 +12,7 @@ import { TRANSPORT_ACTIONS, QUEUE_OPS, REPEAT_MODES, INPUT_ACTIONS, INPUT_DIRECT
 import { END_OF_QUEUE_MODES, isEndOfQueueMode, validateSessionActionParams } from '#shared-contracts/media/sessionControls.mjs';
 import { normalizePlaybackQuality, normalizePlaybackQualityChange } from '#shared-contracts/media/playbackQuality.mjs';
 import { pickMoveParams } from '#shared-contracts/media/move.mjs';
+import { validateMixValue, pickMixValue, MIX_REFUSAL_HTTP_STATUS } from '#shared-contracts/audio-mix/mixCommand.mjs';
 
 const nonEmpty = value => typeof value === 'string' && value.length > 0;
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -131,7 +132,10 @@ function requireSessions(service, res) {
 
 export function createDeviceRouter({ fleetService, presenceService, sessionService, screenService,
   dispatchService, recoveryService, kioskFrictionTracker, excursionGuard, startStatusService, prepareService,
-  phoneInbox = null, phoneNfcTaps = null, phoneNfcAdmin = null, ambienceRuntime = null } = {}) {
+  phoneInbox = null, phoneNfcTaps = null, phoneNfcAdmin = null, ambienceRuntime = null,
+  // The audio mix capability (createAudioMixModule): its /:deviceId/mix routes,
+  // and the direct write a phone's mix command falls back to when the screen is offline.
+  audioMix = null } = {}) {
   const router = express.Router();
 
   // Never dispatch a station id through broad fleet routes (including /config).
@@ -171,6 +175,9 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
     }
     return next();
   });
+
+  // GET/PUT /:deviceId/mix, POST /:deviceId/mix/import, PUT /:deviceId/mix/surface.
+  if (audioMix?.router) router.use(audioMix.router);
 
   router.post('/:deviceId/ambience', asyncHandler(async (req, res) => {
     const body = req.body ?? {};
@@ -748,6 +755,31 @@ export function createDeviceRouter({ fleetService, presenceService, sessionServi
       return res.status(400).json(buildErrorBody({ error: 'level must be an integer between 0 and 100' }));
     }
     return mapCommand(await sessionService.config(req.params.deviceId, { setting: 'volume', value: level, commandId }), res);
+  }));
+
+  /**
+   * A phone moves one channel of a screen's audio mix: { commandId, channel,
+   * level?|step?, muted?|toggleMute? }. The screen applies it and acks by outcome.
+   * An offline screen is written on the server directly (it reads the mix when it
+   * comes back): 200 { ok, appliedAs, offline: true }. Only DEVICE_OFFLINE falls
+   * back — an ack timeout may mean the screen already applied it, and a step
+   * applied twice is two steps.
+   */
+  router.put('/:deviceId/session/mix', asyncHandler(async (req, res) => {
+    if (!requireSessions(sessionService, res)) return;
+    const body = req.body || {};
+    if (!nonEmpty(body.commandId)) return res.status(400).json(buildErrorBody({ error: 'commandId required (non-empty string)' }));
+    const value = pickMixValue(body);
+    const errors = validateMixValue(value);
+    if (errors.length) return res.status(400).json(buildErrorBody({ error: 'Invalid mix value', code: 'INVALID_VALUE', details: errors }));
+    const deviceId = req.params.deviceId;
+    const result = await sessionService.config(deviceId, { setting: 'mix', value, commandId: body.commandId });
+    if (result?.code === ERROR_CODES.DEVICE_OFFLINE && audioMix?.applyMixCommand) {
+      const direct = await audioMix.applyMixCommand({ deviceId, value, origin: 'remote' });
+      if (direct.ok) return res.status(200).json({ ok: true, appliedAs: direct.appliedAs, offline: true });
+      return res.status(MIX_REFUSAL_HTTP_STATUS[direct.code] ?? 502).json(buildErrorBody({ error: 'Mix change refused', code: direct.code }));
+    }
+    return mapCommand(result, res);
   }));
 
   // How the picture meets the screen: fit (letterbox), zoom (crop to fill), fill (stretch).

@@ -113,9 +113,18 @@ export class DeviceMix {
     };
   }
 
-  /** The running app declares its channels (master is implicit). Not a level change: no revision bump. */
+  /**
+   * The running app declares its channels (master is implicit). Not a level
+   * change: no revision bump. Returns false, changing nothing, when the same
+   * app declares the same channels again.
+   */
   declare({ app, channels, now }) {
-    this.#declared = { app: typeof app === 'string' ? app : null, channels: declaredChannels(channels), at: iso(now) };
+    const next = { app: typeof app === 'string' ? app : null, channels: declaredChannels(channels) };
+    const prev = this.#declared;
+    if (prev && prev.app === next.app && prev.channels.length === next.channels.length
+      && prev.channels.every((c, i) => c === next.channels[i])) return false;
+    this.#declared = { ...next, at: iso(now) };
+    return true;
   }
 
   /**

@@ -140,6 +140,9 @@ export function createDeviceApiRouter(config) {
     phoneNfcTaps,
     phoneNfcAdmin,
     ambienceRuntime: config.ambienceRuntime ?? null,
+    // The audio mix capability (__capabilities/audio-mix): /device/:id/mix routes
+    // and the offline fallback for a phone's mix command.
+    audioMix: config.audioMix ?? null,
     fleetService: fleetService ?? createDeviceFleetControlService({ deviceServices, configService, callControl, logger }),
     presenceService: new DevicePresenceService({
       store: config.presenceStore ?? null,

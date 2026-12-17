@@ -110,7 +110,8 @@ const fitnessRecords = new Set([
   'save_session', 'school-attempts', 'session_lock', 'sessions', 'voice_memo',
 ]);
 const fitnessOperations = new Set(['debug', 'fingerprints', 'kiosk_screenshot', 'simulate', 'strava']);
-const deviceControl = new Set(['on', 'off', 'toggle', 'screen', 'load', 'audio', 'volume']);
+// `mix`: a screen's audio mix (__capabilities/audio-mix); GET /:id/mix is its status.
+const deviceControl = new Set(['on', 'off', 'toggle', 'screen', 'load', 'audio', 'volume', 'mix']);
 
 /** Resolve the assembled Express route declaration, including its mount prefix. */
 export function policyForHttp(method, path) {
@@ -335,7 +336,7 @@ export function policyForHttp(method, path) {
       return policy(family, 'command', { action: 'device.inbox', credential: device, delegated: true });
     }
     if (deviceControl.has(route)) {
-      const status = read && ((route === 'volume' && !detail) || (route === 'screen' && detail === 'override'));
+      const status = read && (((route === 'volume' || route === 'mix') && !detail) || (route === 'screen' && detail === 'override'));
       return policy(family, status ? 'data' : 'command', { action: 'device.control', credential: device, delegated: true });
     }
     if (['offline-binding', 'offline-progress'].includes(route)) {

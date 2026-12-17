@@ -20,6 +20,27 @@ export const MIX_REFUSAL_CODES = Object.freeze({
   INVALID_VALUE: 'INVALID_VALUE',
 });
 
+/**
+ * HTTP status of each refusal, shared by every route that answers one (the
+ * mix routes and the phone's session route). UNSUPPORTED never reaches the
+ * server's own mix routes; a screen without a mix answers it in its ack.
+ */
+export const MIX_REFUSAL_HTTP_STATUS = Object.freeze({
+  INVALID_VALUE: 400,
+  DEVICE_NOT_FOUND: 404,
+  MIX_LOCKED: 409,
+  UNKNOWN_CHANNEL: 422,
+  CHANNEL_NOT_DECLARED: 422,
+  UNSUPPORTED: 422,
+});
+
+/** The mix fields of a request body or command params (what is applied). */
+export function pickMixValue(source = {}) {
+  const value = { channel: source?.channel };
+  for (const key of ['level', 'step', 'muted', 'toggleMute']) if (source?.[key] !== undefined) value[key] = source[key];
+  return value;
+}
+
 const has = (o, k) => o[k] !== undefined;
 
 /** Shape errors of a mix value; empty = valid. */

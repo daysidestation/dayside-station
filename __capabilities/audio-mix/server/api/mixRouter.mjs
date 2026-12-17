@@ -1,0 +1,85 @@
+/**
+ * Audio mix API, mounted under `/api/v1/device` (by the device router):
+ *
+ *   GET  /:deviceId/mix          the Device Mix view                 200 | 404
+ *   PUT  /:deviceId/mix          { channel, level?|step?, muted?|toggleMute?, origin = 'remote', revision? }
+ *                                → { ok, appliedAs }                 200 | 400 | 404 | 409 | 422
+ *   POST /:deviceId/mix/import   { channels, contentTrims } → { ok, seeded, view }   200 | 400 | 404
+ *   PUT  /:deviceId/mix/surface  { app, channels } → view            200 | 400 | 404
+ *
+ * Refusals answer `buildErrorBody` with the refusal code:
+ * INVALID_VALUE 400, DEVICE_NOT_FOUND 404, MIX_LOCKED 409,
+ * UNKNOWN_CHANNEL / CHANNEL_NOT_DECLARED 422.
+ */
+import express from 'express';
+import { asyncHandler } from '#system/http/middleware/index.mjs';
+import { buildErrorBody } from '#shared/contracts/media/errors.mjs';
+import { isMixOrigin } from '#shared/contracts/audio-mix/channels.mjs';
+import { validateMixValue, pickMixValue, MIX_REFUSAL_HTTP_STATUS } from '#shared/contracts/audio-mix/mixCommand.mjs';
+
+const MESSAGES = Object.freeze({
+  INVALID_VALUE: 'Invalid mix value',
+  DEVICE_NOT_FOUND: 'Device not found',
+  MIX_LOCKED: 'That dial is locked on this screen',
+  UNKNOWN_CHANNEL: 'Unknown channel',
+  CHANNEL_NOT_DECLARED: 'This screen has no such channel',
+});
+
+const isRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+const refuse = (res, code, details) => res.status(MIX_REFUSAL_HTTP_STATUS[code] ?? 502)
+  .json(buildErrorBody({ error: MESSAGES[code] ?? 'Mix change failed', code, details }));
+
+/**
+ * @param {object} deps each a use case's bound `execute`
+ */
+export function createMixRouter({ getDeviceMix, applyMixCommand, seedDeviceMix, declareSurface }) {
+  const router = express.Router();
+
+  router.get('/:deviceId/mix', asyncHandler(async (req, res) => {
+    const result = await getDeviceMix({ deviceId: req.params.deviceId });
+    if (!result.ok) return refuse(res, result.code);
+    return res.json(result.view);
+  }));
+
+  router.put('/:deviceId/mix', asyncHandler(async (req, res) => {
+    const body = isRecord(req.body) ? req.body : {};
+    const origin = body.origin ?? 'remote';
+    if (!isMixOrigin(origin)) return refuse(res, 'INVALID_VALUE', ['origin: local-touch|local-key|remote|system|migration']);
+    if (body.revision !== undefined && !(Number.isInteger(body.revision) && body.revision >= 0)) {
+      return refuse(res, 'INVALID_VALUE', ['revision: non-negative integer']);
+    }
+    const value = pickMixValue(body);
+    const errors = validateMixValue(value);
+    if (errors.length) return refuse(res, 'INVALID_VALUE', errors);
+    const result = await applyMixCommand({
+      deviceId: req.params.deviceId, value, origin, ...(body.revision !== undefined ? { revision: body.revision } : {}),
+    });
+    if (!result.ok) return refuse(res, result.code);
+    return res.json({ ok: true, appliedAs: result.appliedAs });
+  }));
+
+  router.post('/:deviceId/mix/import', asyncHandler(async (req, res) => {
+    const body = isRecord(req.body) ? req.body : {};
+    const { channels = {}, contentTrims = {} } = body;
+    if (!isRecord(channels) || !isRecord(contentTrims)) return refuse(res, 'INVALID_VALUE', ['channels and contentTrims must be objects']);
+    const result = await seedDeviceMix({ deviceId: req.params.deviceId, channels, contentTrims });
+    if (!result.ok) return refuse(res, result.code);
+    return res.json(result);
+  }));
+
+  router.put('/:deviceId/mix/surface', asyncHandler(async (req, res) => {
+    const body = isRecord(req.body) ? req.body : {};
+    if (typeof body.app !== 'string' || !body.app || body.app.length > 80) return refuse(res, 'INVALID_VALUE', ['app: required string']);
+    if (!Array.isArray(body.channels) || body.channels.some((c) => typeof c !== 'string')) {
+      return refuse(res, 'INVALID_VALUE', ['channels: array of channel ids']);
+    }
+    const result = await declareSurface({ deviceId: req.params.deviceId, app: body.app, channels: body.channels });
+    if (!result.ok) return refuse(res, result.code);
+    return res.json(result.view);
+  }));
+
+  return router;
+}
+
+export default createMixRouter;

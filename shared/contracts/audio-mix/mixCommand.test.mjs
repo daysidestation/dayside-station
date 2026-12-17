@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { MIX_REFUSAL_CODES, validateMixValue, applyMixValue, legacyVolumeToMix } from './mixCommand.mjs';
+import { MIX_REFUSAL_CODES, MIX_REFUSAL_HTTP_STATUS, pickMixValue, validateMixValue, applyMixValue, legacyVolumeToMix } from './mixCommand.mjs';
 
 describe('MIX_REFUSAL_CODES', () => {
   it('names the five refusals', () => {
@@ -85,5 +85,18 @@ describe('legacyVolumeToMix', () => {
     expect(legacyVolumeToMix(42)).toEqual({ channel: 'master', level: 40 });
     expect(legacyVolumeToMix(100)).toEqual({ channel: 'master', level: 100 });
     expect(legacyVolumeToMix(0)).toEqual({ channel: 'master', level: 0 });
+  });
+});
+
+describe('pickMixValue', () => {
+  it('keeps only the mix fields that are present', () => {
+    expect(pickMixValue({ channel: 'music', step: 1, origin: 'remote', commandId: 'c1', revision: 3 })).toEqual({ channel: 'music', step: 1 });
+    expect(pickMixValue({ channel: 'master', level: 0, muted: false })).toEqual({ channel: 'master', level: 0, muted: false });
+  });
+});
+
+describe('MIX_REFUSAL_HTTP_STATUS', () => {
+  it('maps each refusal to a status', () => {
+    expect(MIX_REFUSAL_HTTP_STATUS).toMatchObject({ INVALID_VALUE: 400, DEVICE_NOT_FOUND: 404, MIX_LOCKED: 409, UNKNOWN_CHANNEL: 422, CHANNEL_NOT_DECLARED: 422 });
   });
 });

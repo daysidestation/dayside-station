@@ -59,6 +59,15 @@ describe('DeviceMix', () => {
     expect(m.view(viewOpts).channels.music).toEqual({ level: 40, muted: false });
   });
 
+  it('declare reports whether the declaration changed', () => {
+    const m = DeviceMix.seed({ deviceId: 'screen-a', defaults, now: T0 });
+    expect(m.declare({ app: 'app-a', channels: ['video'], now: T0 })).toBe(true);
+    const r = m.toRecord();
+    expect(m.declare({ app: 'app-a', channels: ['video'], now: T1 })).toBe(false);
+    expect(m.toRecord()).toEqual(r);
+    expect(m.declare({ app: 'app-a', channels: ['video', 'music'], now: T1 })).toBe(true);
+  });
+
   it('declare drops master and unknown channels', () => {
     const m = DeviceMix.seed({ deviceId: 'screen-a', defaults, now: T0 });
     m.declare({ app: 'app-a', channels: ['master', 'speaker', 'video', 'video'], now: T0 });

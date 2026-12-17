@@ -1,0 +1,186 @@
+import { describe, it, expect, vi } from 'vitest';
+import { effectiveMixSettings } from '../../domain/MixPolicy.mjs';
+import { DeviceMixAccess } from '../DeviceMixAccess.mjs';
+import { GetDeviceMix } from './GetDeviceMix.mjs';
+import { ApplyMixCommand } from './ApplyMixCommand.mjs';
+import { SeedDeviceMix } from './SeedDeviceMix.mjs';
+import { DeclareSurface } from './DeclareSurface.mjs';
+
+function fakes({ known = ['screen-a'], device = {} } = {}) {
+  const records = new Map();
+  let trims = {};
+  const repository = {
+    load: vi.fn(async (id) => (records.has(id) ? structuredClone(records.get(id)) : null)),
+    save: vi.fn(async (r) => {
+      await new Promise((res) => setTimeout(res, 1)); // a real write yields
+      records.set(r.deviceId, structuredClone(r));
+    }),
+    loadContentTrims: vi.fn(async () => ({ ...trims })),
+    mergeContentTrims: vi.fn(async (entries) => {
+      let added = 0;
+      for (const [k, v] of Object.entries(entries ?? {})) if (!(k in trims)) { trims[k] = v; added += 1; }
+      return { added };
+    }),
+  };
+  const settings = {
+    forDevice: (id) => ({ known: known.includes(id), settings: effectiveMixSettings({ household: { defaults: { music: 70, master: 70 } }, device }) }),
+  };
+  const publisher = { changed: vi.fn(), refused: vi.fn() };
+  const logger = { info: vi.fn(), warn: vi.fn(), debug: vi.fn() };
+  let t = Date.parse('2026-12-17T10:00:00Z');
+  const now = () => (t += 1000);
+  const access = new DeviceMixAccess({ repository, settings, now });
+  const deps = { access, publisher, logger, now };
+  return {
+    records, repository, publisher, logger,
+    get: new GetDeviceMix(deps),
+    apply: new ApplyMixCommand(deps),
+    seed: new SeedDeviceMix(deps),
+    declare: new DeclareSurface(deps),
+  };
+}
+
+describe('GetDeviceMix', () => {
+  it('an unknown device id is DEVICE_NOT_FOUND and nothing is written', async () => {
+    const f = fakes();
+    for (const id of ['screen-z', '../x', 'browser:abcd1234']) {
+      expect(await f.get.execute({ deviceId: id })).toEqual({ ok: false, code: 'DEVICE_NOT_FOUND' });
+    }
+    expect(f.repository.save).not.toHaveBeenCalled();
+    expect(f.repository.load).not.toHaveBeenCalled();
+  });
+
+  it('the first read seeds and saves the mix', async () => {
+    const f = fakes();
+    const r = await f.get.execute({ deviceId: 'screen-a' });
+    expect(r.ok).toBe(true);
+    expect(r.view).toMatchObject({ deviceId: 'screen-a', revision: 0, migrated: false, channels: { master: { level: 70, muted: false } } });
+    expect(f.repository.save).toHaveBeenCalledTimes(1);
+    await f.get.execute({ deviceId: 'screen-a' });
+    expect(f.repository.save).toHaveBeenCalledTimes(1);
+  });
+
+  it('the view carries the content trims', async () => {
+    const f = fakes();
+    await f.repository.mergeContentTrims({ 'plex:1': -4 });
+    expect((await f.get.execute({ deviceId: 'screen-a' })).view.contentTrims).toEqual({ 'plex:1': -4 });
+  });
+});
+
+describe('ApplyMixCommand', () => {
+  it('two concurrent steps on one device both apply', async () => {
+    const f = fakes();
+    await f.declare.execute({ deviceId: 'screen-a', app: 'app-a', channels: ['music'] });
+    const [a, b] = await Promise.all([
+      f.apply.execute({ deviceId: 'screen-a', value: { channel: 'music', step: 1 }, origin: 'remote' }),
+      f.apply.execute({ deviceId: 'screen-a', value: { channel: 'music', step: 1 }, origin: 'remote' }),
+    ]);
+    expect(a.appliedAs).toEqual({ channel: 'music', level: 75, muted: false, revision: 1 });
+    expect(b.appliedAs).toEqual({ channel: 'music', level: 80, muted: false, revision: 2 });
+    expect(f.records.get('screen-a').channels.music.level).toBe(80);
+  });
+
+  it('a change publishes the view and the change', async () => {
+    const f = fakes();
+    const r = await f.apply.execute({ deviceId: 'screen-a', value: { channel: 'master', level: 40 }, origin: 'local-key' });
+    expect(r).toEqual({ ok: true, appliedAs: { channel: 'master', level: 40, muted: false, revision: 1 } });
+    expect(f.publisher.changed).toHaveBeenCalledTimes(1);
+    const event = f.publisher.changed.mock.calls[0][0];
+    expect(event.deviceId).toBe('screen-a');
+    expect(event.view.channels.master).toEqual({ level: 40, muted: false });
+    expect(event.change).toMatchObject({ channel: 'master', level: 40, previous: { level: 70, muted: false }, origin: 'local-key', revision: 1 });
+    expect(f.publisher.refused).not.toHaveBeenCalled();
+  });
+
+  it('a refusal publishes refused and not changed, and saves nothing new', async () => {
+    const f = fakes({ device: { mix: { locks: ['master'] } } });
+    await f.get.execute({ deviceId: 'screen-a' });
+    const saves = f.repository.save.mock.calls.length;
+    expect(await f.apply.execute({ deviceId: 'screen-a', value: { channel: 'master', step: 1 }, origin: 'remote' }))
+      .toEqual({ ok: false, code: 'MIX_LOCKED' });
+    expect(await f.apply.execute({ deviceId: 'screen-a', value: { channel: 'music', step: 1 }, origin: 'remote' }))
+      .toEqual({ ok: false, code: 'CHANNEL_NOT_DECLARED' });
+    expect(f.publisher.changed).not.toHaveBeenCalled();
+    expect(f.publisher.refused).toHaveBeenCalledWith({ deviceId: 'screen-a', channel: 'master', code: 'MIX_LOCKED', origin: 'remote' });
+    expect(f.repository.save.mock.calls.length).toBe(saves);
+  });
+
+  it('an unknown device is DEVICE_NOT_FOUND and writes nothing', async () => {
+    const f = fakes();
+    expect(await f.apply.execute({ deviceId: 'screen-z', value: { channel: 'master', step: 1 }, origin: 'remote' }))
+      .toEqual({ ok: false, code: 'DEVICE_NOT_FOUND' });
+    expect(f.repository.save).not.toHaveBeenCalled();
+  });
+
+  it('a bad value or origin is INVALID_VALUE', async () => {
+    const f = fakes();
+    expect((await f.apply.execute({ deviceId: 'screen-a', value: { channel: 'master' }, origin: 'remote' })).code).toBe('INVALID_VALUE');
+    expect((await f.apply.execute({ deviceId: 'screen-a', value: { channel: 'master', step: 1 }, origin: 'bogus' })).code).toBe('INVALID_VALUE');
+  });
+
+  it('a stale absolute set still applies and is logged', async () => {
+    const f = fakes();
+    await f.apply.execute({ deviceId: 'screen-a', value: { channel: 'master', step: 1 }, origin: 'remote' });
+    await f.apply.execute({ deviceId: 'screen-a', value: { channel: 'master', step: 1 }, origin: 'remote' });
+    const r = await f.apply.execute({ deviceId: 'screen-a', value: { channel: 'master', level: 30 }, origin: 'remote', revision: 1 });
+    expect(r.appliedAs).toEqual({ channel: 'master', level: 30, muted: false, revision: 3 });
+    expect(f.logger.info).toHaveBeenCalledWith('audio-mix.stale-set', expect.objectContaining({ deviceId: 'screen-a', channel: 'master', revision: 1, current: 2 }));
+  });
+
+  it('a step with an old revision is not stale (steps are relative)', async () => {
+    const f = fakes();
+    await f.apply.execute({ deviceId: 'screen-a', value: { channel: 'master', step: 1 }, origin: 'remote' });
+    await f.apply.execute({ deviceId: 'screen-a', value: { channel: 'master', step: 1 }, origin: 'remote', revision: 0 });
+    expect(f.logger.info).not.toHaveBeenCalledWith('audio-mix.stale-set', expect.anything());
+  });
+});
+
+describe('SeedDeviceMix', () => {
+  it('imports once: seeded true, then false', async () => {
+    const f = fakes();
+    const first = await f.seed.execute({ deviceId: 'screen-a', channels: { master: { level: 45, muted: false } }, contentTrims: { 'plex:show:9': -4 } });
+    expect(first.ok).toBe(true);
+    expect(first.seeded).toBe(true);
+    expect(first.view).toMatchObject({ migrated: true, revision: 1, channels: { master: { level: 45, muted: false } }, contentTrims: { 'plex:show:9': -4 } });
+    const second = await f.seed.execute({ deviceId: 'screen-a', channels: { master: { level: 90, muted: false } }, contentTrims: { 'plex:show:9': -9, 'plex:1': -1 } });
+    expect(second.seeded).toBe(false);
+    expect(second.view.channels.master.level).toBe(45);
+    expect(second.view.contentTrims).toEqual({ 'plex:show:9': -4 });
+    expect(f.publisher.changed).toHaveBeenCalledTimes(1);
+    expect(f.publisher.changed.mock.calls[0][0].change).toMatchObject({ origin: 'migration', revision: 1 });
+  });
+
+  it('an unknown device is DEVICE_NOT_FOUND', async () => {
+    const f = fakes();
+    expect(await f.seed.execute({ deviceId: 'screen-z', channels: {} })).toEqual({ ok: false, code: 'DEVICE_NOT_FOUND' });
+    expect(f.repository.mergeContentTrims).not.toHaveBeenCalled();
+  });
+});
+
+describe('DeclareSurface', () => {
+  it('declares channels, drops invalid ones with a warning', async () => {
+    const f = fakes();
+    const r = await f.declare.execute({ deviceId: 'screen-a', app: 'app-a', channels: ['video', 'speaker', 'master'] });
+    expect(r.ok).toBe(true);
+    expect(r.view.advertisement.channels).toEqual(['master', 'video']);
+    expect(Object.keys(r.view.channels)).toEqual(['master', 'video']);
+    expect(f.logger.warn).toHaveBeenCalledWith('audio-mix.declare.dropped', expect.objectContaining({ deviceId: 'screen-a', dropped: ['speaker'] }));
+  });
+
+  it('publishes and saves only when the declaration changes', async () => {
+    const f = fakes();
+    await f.declare.execute({ deviceId: 'screen-a', app: 'app-a', channels: ['video'] });
+    const saves = f.repository.save.mock.calls.length;
+    expect(f.publisher.changed).toHaveBeenCalledTimes(1);
+    await f.declare.execute({ deviceId: 'screen-a', app: 'app-a', channels: ['video'] });
+    expect(f.repository.save.mock.calls.length).toBe(saves);
+    expect(f.publisher.changed).toHaveBeenCalledTimes(1);
+    await f.declare.execute({ deviceId: 'screen-a', app: 'app-b', channels: ['music'] });
+    expect(f.publisher.changed).toHaveBeenCalledTimes(2);
+  });
+
+  it('an unknown device is DEVICE_NOT_FOUND', async () => {
+    const f = fakes();
+    expect(await f.declare.execute({ deviceId: 'screen-z', app: 'a', channels: [] })).toEqual({ ok: false, code: 'DEVICE_NOT_FOUND' });
+  });
+});

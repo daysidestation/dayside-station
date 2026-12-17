@@ -1,6 +1,7 @@
 import { createSavedWaypointsReader } from '../../__capabilities/lifelog/server/composition.mjs';
 import { createLocationModule } from '../../__capabilities/location/server/public.mjs';
 import { createSpeechModule } from '../../__capabilities/speech/server/public.mjs';
+import { createAudioMixModule } from '../../__capabilities/audio-mix/server/public.mjs';
 import { createDeviceTrustModule } from '../../__capabilities/device-trust/server/public.mjs';
 import { createApprovalsModule } from '../../__capabilities/approvals/server/public.mjs';
 // The approvals request type a parent's phone confirms their presence at a kiosk with.
@@ -2705,6 +2706,16 @@ export async function createApp({ server, logger, configPaths, configExists, ena
   });
   v1Routers.speech = speechModule.router;
 
+  // Audio mix capability (__capabilities/audio-mix): each screen's Master and
+  // channel levels, held here so the phone can read and set them. Its routes
+  // mount under /api/v1/device (createDeviceApiRouter below).
+  const audioMix = createAudioMixModule({
+    configService,
+    eventBus,
+    householdId,
+    logger: rootLogger.child({ module: 'audio-mix' }),
+  });
+
   // Attach the printer registry so routers can resolve printers by location
   hardwareAdapters.printerRegistry = printerRegistry;
 
@@ -3632,6 +3643,7 @@ export async function createApp({ server, logger, configPaths, configExists, ena
     deviceServices,
     wakeAndLoadService: mediaHouse.wrapWakeAndLoad(wakeAndLoadService),
     ambienceRuntime,
+    audioMix,
     sessionControlService,
     // speaker-* remote presses go to the playback hub (RoutingSessionControl).
     speakerSessionControl,
