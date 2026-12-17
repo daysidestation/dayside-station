@@ -1,6 +1,7 @@
+import { sendInternalError } from '#api/utils/internalError.mjs';
 import express from 'express';
 import { asyncHandler, errorHandlerMiddleware } from '#system/http/middleware/index.mjs';
-import { RewardError } from '../application/RewardEpisodeService.mjs';
+import { RewardError } from '../contracts/RewardError.mjs';
 
 const CHILD_ID = /^[a-z0-9_-]{1,64}$/i;
 
@@ -59,7 +60,7 @@ export function createFitnessRewardEpisodesRouter({ service, householdId, logger
         logger?.error?.('fitness.reward_episode.http_error', {
           method: req.method, path: req.path, errorType: error?.name, error: error?.message, stack: error?.stack,
         });
-        res.status(500).json({ error: 'internal' });
+        sendInternalError(res, { error: 'internal' });
       }
     }
   });

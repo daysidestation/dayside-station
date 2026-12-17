@@ -1,3 +1,5 @@
+import { scheduleTimeout } from '#system/scheduling/timeout.mjs';
+
 /**
  * PendingScreenLaunches — the last launch sent to a screen that the screen has
  * not yet said it received.
@@ -88,10 +90,9 @@ export class PendingScreenLaunches {
     return new Promise((resolve) => {
       const waiter = { screenId, learnerId, since, resolve };
       this.#waiters.add(waiter);
-      const timer = setTimeout(() => {
+      scheduleTimeout(() => {
         if (this.#waiters.delete(waiter)) resolve(false);
       }, Math.max(0, timeoutMs));
-      timer.unref?.();
     });
   }
 }

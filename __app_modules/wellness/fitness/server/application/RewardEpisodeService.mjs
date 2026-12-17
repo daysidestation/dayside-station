@@ -1,3 +1,4 @@
+import { RewardError } from '../contracts/RewardError.mjs';
 import {
   normalizeRewardEpisodes, setsForChild, orderSetEpisodes, eligibleEpisodes, rewardCapability,
 } from '../domain/services/rewardEpisodes.mjs';
@@ -7,15 +8,7 @@ const WATCHED_PERCENT = 90;
 /** A claim made just before the school-day boundary still plays out: exempt for this long after the claim. */
 const PLAY_THROUGH_MS = 3 * 3600_000;
 
-export class RewardError extends Error {
-  constructor(code, status, extra = {}) {
-    super(code);
-    this.name = 'RewardError';
-    this.code = code;
-    this.status = status;
-    this.extra = extra;
-  }
-}
+export { RewardError };
 
 /**
  * Reward-episode claim ledger: one earned episode per child per school day.
