@@ -204,7 +204,7 @@ final class DeviceSurface {
     }
 
     /**
-     * The status line after a mix press: the level the channel landed on ("Master 55 on Office Screen"), that it
+     * The status line after a mix press: the level the channel landed on ("Master 55 on Screen A"), that it
      * is muted, or why it did not change, in words.
      */
     static String mixLine(String name, String channel, boolean accepted, int level, boolean muted, String code, String error) {
