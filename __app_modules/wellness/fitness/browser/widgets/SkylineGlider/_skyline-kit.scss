@@ -81,7 +81,9 @@
     // The screen mixer's own Games row (GameSoundSheet): the panel's look, at
     // the window's width.
     margin: sgvw(1.4) 0 0; width: 100%;
-    .mix-row { grid-template-columns: minmax(0, 180px) 72px 56px minmax(0, 1fr) 56px 56px; gap: 8px; }
+    // The readout column holds "Muted" in the game's pixel face (97 px at
+    // 1920), so muting never clips it and the keys do not shift.
+    .mix-row { grid-template-columns: minmax(0, 180px) 104px 56px minmax(0, 1fr) 56px 56px; gap: 8px; }
   }
   &__mute {
     margin: sgvw(1.4) 0 0; min-width: sgvw(14); min-height: 48px; padding: sgvw(.7) sgvw(2); border: 0; border-radius: 0; font: inherit;
