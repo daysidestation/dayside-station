@@ -1,10 +1,12 @@
 # Identity and access management
 
-Dayside can host several households on one installation. The primary household administers the installation and sponsors shared services. Each person has one home household, which can consist of just that person. Sharing a server, Wi-Fi network or subscription creates no membership.
+**Deployment status on December 16, 2026** — Build `984df49375` was serving the single-household browser policy. Scoped multi-household enforcement remains blocked. See [live policy and rollback](browser-policy.md) for the production checks and [enforcement evidence](enforcement.md) for the two-household rehearsal.
+
+## Household model
+
+The IAM design supports several households on one installation. The primary household administers the installation and sponsors shared services. Each person has one home household, which can consist of just that person. Sharing a server, Wi-Fi network or subscription creates no membership.
 
 For example, a neighbor can use meal tracking through a secondary household. A shared AI service can process the meal using a system credential. The meal belongs to the neighbor. The primary household's roster stays unchanged, and paying for the service gives its administrators no application permission to read the meal.
-
-This describes the intended isolation boundary. **Scoped rollout remains blocked.** See [enforcement evidence](enforcement.md) for what the server currently verifies.
 
 ## Which identity matters?
 

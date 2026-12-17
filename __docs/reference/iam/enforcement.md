@@ -1,6 +1,6 @@
 # Enforcement verification
 
-**Promotion blocked on December 16, 2026.** The two-household Linux rehearsal of revision `0fac5acb8d` found 2,496 mounted operations. Every captured operation had a classification. Of those, 811 still lacked a verified enforcement binding. The remaining count includes fixed refusals and public operations. It cannot be used as a count of successful end-to-end tests.
+**Scoped promotion blocked on December 16, 2026.** The two-household Linux rehearsal of revision `0fac5acb8d` found 2,496 mounted operations. Every captured operation had a classification. Of those, 811 still lacked a verified enforcement binding. The remaining count includes fixed refusals and public operations. It cannot be used as a count of successful end-to-end tests.
 
 | Channel | Mounted | Pending binding |
 | --- | ---: | ---: |
@@ -26,8 +26,4 @@ Three gaps remain outside the table. The scheduler was unavailable and the rehea
 4. Repeat with an unauthorized account, a foreign resource and revoked proof. Check for zero protected data and zero effects. A fallback refusal can establish a negative case only. Record the successful case against the same installed build.
 5. Rerun the [coverage and installed checks](../../runbooks/identity-access-rollout.md#f6-installed-acceptance). Keep raw captures private. Reconcile changes in `pendingByPolicy` against the tested operations.
 
-## Which switch works?
-
-For the single-household browser bridge, `node tools/cli/iam-rollout.mjs off` changes one live setting. The next protected request uses the earlier permission rules. It leaves established sessions, in-flight work and broker delivery alone. Use `status` to confirm the setting and `on` to restore the policy.
-
-Scoped deployments use [revision-checked rollback](../../runbooks/identity-access-rollout.md#controlled-activation-and-rollback) per household and surface. It closes the affected operation. The browser switch cannot disable scoped enforcement across the installation. The requested installation-wide live rollback remains unverified.
+See [live policy and rollback](browser-policy.md) for the single-household switch, scoped baseline selection and per-surface rollback.
