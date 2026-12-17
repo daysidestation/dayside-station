@@ -29,6 +29,15 @@ function fullChannels(raw, defaults) {
   }));
 }
 
+function importedOf(raw) {
+  if (!isObj(raw) || !Number.isInteger(raw.version) || raw.version < 1) return null;
+  const channels = {};
+  for (const [c, v] of Object.entries(isObj(raw.channels) ? raw.channels : {})) {
+    if (isMixChannel(c) && isObj(v) && isLevel(v.level)) channels[c] = { level: v.level, muted: Boolean(v.muted) };
+  }
+  return { version: raw.version, channels };
+}
+
 function declaredChannels(list) {
   const out = [];
   for (const c of Array.isArray(list) ? list : []) {
@@ -45,8 +54,10 @@ export class DeviceMix {
   #migrated;
   #updatedAt;
   #updatedBy;
+  /** { version, channels } — what the last legacy import wrote (null before versions existed) */
+  #imported;
 
-  constructor({ deviceId, revision, channels, declared, migrated, updatedAt, updatedBy }) {
+  constructor({ deviceId, revision, channels, declared, migrated, updatedAt, updatedBy, imported = null }) {
     this.#deviceId = deviceId;
     this.#revision = revision;
     this.#channels = channels;
@@ -54,6 +65,7 @@ export class DeviceMix {
     this.#migrated = migrated;
     this.#updatedAt = updatedAt;
     this.#updatedBy = updatedBy;
+    this.#imported = imported;
   }
 
   /** A new mix at the effective defaults: revision 0, not migrated. */
@@ -87,12 +99,15 @@ export class DeviceMix {
       migrated: r.migrated === true,
       updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : null,
       updatedBy: isObj(r.updatedBy) && isMixOrigin(r.updatedBy.origin) ? { origin: r.updatedBy.origin } : { origin: 'system' },
+      imported: importedOf(r.imported),
     });
   }
 
   get deviceId() { return this.#deviceId; }
   get revision() { return this.#revision; }
   get migrated() { return this.#migrated; }
+  /** The legacy import version this mix holds: 0 never imported, 1 imported before versions existed. */
+  get importVersion() { return this.#migrated ? (this.#imported?.version ?? 1) : 0; }
 
   /**
    * Apply one mix value. Steps are relative and always apply; absolute sets
@@ -136,22 +151,48 @@ export class DeviceMix {
   }
 
   /**
-   * One-time import of a screen's browser-stored levels (origin `migration`).
-   * Returns false, changing nothing, once the mix has been migrated.
+   * Import a screen's browser-stored levels (origin `migration`).
+   *
+   * The first import sets every channel it carries. A later import VERSION
+   * (a corrected importer) runs once more over an older one, and replaces a
+   * channel only while it still holds what an earlier import left: the value
+   * this mix recorded as imported, or one of `replaces[channel]` (values an
+   * import from before versions existed could have written, and values the
+   * caller names as replaceable). A channel a person moved since is kept.
+   * Returns false, changing nothing, when this version (or a newer one) has
+   * already imported; else `{ written, kept }` channel ids.
    */
-  importLegacy({ channels, now } = {}) {
-    if (this.#migrated) return false;
+  importLegacy({ channels, now, version = 1, replaces = {} } = {}) {
+    const v = Number.isInteger(version) && version >= 1 ? version : 1;
+    if (this.#migrated && this.importVersion >= v) return false;
+    const reimport = this.#migrated;
     const next = { ...this.#channels };
+    const written = [];
+    const kept = [];
+    const wrote = {};
     for (const [channel, raw] of Object.entries(isObj(channels) ? channels : {})) {
       if (!isMixChannel(channel) || !isObj(raw) || !isLevel(raw.level)) continue;
+      if (reimport) {
+        const current = next[channel];
+        const earlier = [
+          ...(Array.isArray(replaces?.[channel]) ? replaces[channel] : []),
+          ...(this.#imported?.channels?.[channel] ? [this.#imported.channels[channel]] : []),
+        ];
+        const untouched = earlier.some((e) => isObj(e) && isLevel(e.level)
+          && snapLevel(e.level) === current.level && Boolean(e.muted) === current.muted);
+        if (!untouched) { kept.push(channel); continue; }
+      }
       next[channel] = { level: snapLevel(raw.level), muted: typeof raw.muted === 'boolean' ? raw.muted : next[channel].muted };
+      wrote[channel] = { ...next[channel] };
+      written.push(channel);
     }
     this.#channels = next;
     this.#migrated = true;
+    this.#imported = { version: v, channels: { ...(this.#imported?.channels ?? {}), ...wrote } };
     this.#revision += 1;
     this.#updatedAt = iso(now);
     this.#updatedBy = { origin: 'migration' };
-    return true;
+    return { written, kept };
   }
 
   /** What the phone and the screen read (spec §6a + migrated, contentTrims, advertisement). */
@@ -172,6 +213,7 @@ export class DeviceMix {
       updatedAt: this.#updatedAt,
       updatedBy: { ...this.#updatedBy },
       migrated: this.#migrated,
+      importVersion: this.importVersion,
       contentTrims: { ...contentTrims },
       advertisement: { channels: advertised, step, locks: [...locks], phoneVolume },
     };
@@ -184,6 +226,7 @@ export class DeviceMix {
       channels: Object.fromEntries(Object.entries(this.#channels).map(([c, s]) => [c, { ...s }])),
       declared: this.#declared ? { ...this.#declared, channels: [...this.#declared.channels] } : null,
       migrated: this.#migrated,
+      ...(this.#imported ? { imported: { version: this.#imported.version, channels: structuredClone(this.#imported.channels) } } : {}),
       updatedAt: this.#updatedAt,
       updatedBy: { ...this.#updatedBy },
     };

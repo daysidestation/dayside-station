@@ -102,6 +102,20 @@ describe('mix router', () => {
     expect((await request(nf.a).post('/api/v1/device/screen-z/mix/import').send({})).status).toBe(404);
   });
 
+  it('POST import passes a version and what it replaces; a bad version or replaces is INVALID_VALUE', async () => {
+    const { a, deps } = app();
+    const body = {
+      version: 2, channels: { video: { level: 90 } }, contentTrims: { 'plex:1': -2 },
+      replaces: { channels: { video: [{ level: 10 }, { level: 70 }] }, contentTrims: { 'plex:1': [12] } },
+    };
+    expect((await request(a).post('/api/v1/device/screen-a/mix/import').send(body)).status).toBe(200);
+    expect(deps.seedDeviceMix).toHaveBeenCalledWith({ deviceId: 'screen-a', ...body });
+    for (const bad of [{ version: 0 }, { version: 1.5 }, { version: '2' }, { replaces: [] }, { replaces: { channels: [] } }, { replaces: { contentTrims: { a: 1 } } }]) {
+      const r = await request(a).post('/api/v1/device/screen-a/mix/import').send({ channels: {}, contentTrims: {}, ...bad });
+      expect(r.status, JSON.stringify(bad)).toBe(400);
+    }
+  });
+
   it('PUT surface declares', async () => {
     const { a, deps } = app();
     const r = await request(a).put('/api/v1/device/screen-a/mix/surface').send({ app: 'app-a', channels: ['video'] });

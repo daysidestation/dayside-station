@@ -94,23 +94,51 @@ export class YamlMixStateRepository extends IMixStateRepository {
     return { ...this.#readTrims().trims };
   }
 
-  async mergeContentTrims(entries) {
+  /**
+   * Add trims for selectors not yet present. With `replaces` ({ selector:
+   * [earlier values] }), a present trim that still equals one of its earlier
+   * values (what an older import wrote, unchanged since) is overwritten, or
+   * removed when `entries` has none for it. Any other present trim is kept.
+   */
+  async mergeContentTrims(entries, { replaces = null } = {}) {
     return this.#serial(() => {
       const read = this.#readTrims();
+      const withReplaces = isObj(replaces);
       if (read.corrupt) {
         this.#logger.warn?.('audio-mix.content-trims.merge-skipped', { reason: 'unreadable', entries: Object.keys(isObj(entries) ? entries : {}).length });
-        return { added: 0 };
+        return withReplaces ? { added: 0, replaced: 0, removed: 0 } : { added: 0 };
       }
+      const has = (obj, k) => Object.prototype.hasOwnProperty.call(obj, k);
       const current = { ...read.trims };
+      const incoming = isObj(entries) ? entries : {};
+      const earlier = (selector) => {
+        const list = withReplaces && has(replaces, selector) && Array.isArray(replaces[selector]) ? replaces[selector] : [];
+        const now = Number(current[selector]);
+        return list.some((v) => typeof v === 'number' && Number.isFinite(v) && Math.abs(clampTrimDb(v) - now) < 1e-9);
+      };
       let added = 0;
-      for (const [selector, value] of Object.entries(isObj(entries) ? entries : {})) {
+      let replaced = 0;
+      let removed = 0;
+      for (const [selector, value] of Object.entries(incoming)) {
         if (!selector || typeof value !== 'number' || !Number.isFinite(value)) continue;
-        if (Object.prototype.hasOwnProperty.call(current, selector)) continue;
+        if (has(current, selector)) {
+          if (!earlier(selector)) continue;
+          if (current[selector] !== clampTrimDb(value)) replaced += 1;
+          current[selector] = clampTrimDb(value);
+          continue;
+        }
         current[selector] = clampTrimDb(value);
         added += 1;
       }
-      if (added > 0) saveYaml(this.#trimsPath(), current);
-      return { added };
+      if (withReplaces) {
+        for (const selector of Object.keys(replaces)) {
+          if (has(incoming, selector) || !has(current, selector) || !earlier(selector)) continue;
+          delete current[selector];
+          removed += 1;
+        }
+      }
+      if (added + replaced + removed > 0) saveYaml(this.#trimsPath(), current);
+      return withReplaces ? { added, replaced, removed } : { added };
     });
   }
 }

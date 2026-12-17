@@ -90,6 +90,7 @@ describe('DeviceMix', () => {
       updatedAt: '2026-12-17T10:00:00.000Z',
       updatedBy: { origin: 'system' },
       migrated: false,
+      importVersion: 0,
       contentTrims: { 'plex:1': -4 },
       advertisement: { channels: ['master'], step: 5, locks: [], phoneVolume: 'master' },
     });
@@ -115,7 +116,7 @@ describe('DeviceMix', () => {
 
   it('importLegacy applies once; second call returns false and changes nothing', () => {
     const m = DeviceMix.seed({ deviceId: 'screen-a', defaults, now: T0 });
-    expect(m.importLegacy({ channels: { master: { level: 42, muted: true }, speaker: { level: 10 }, video: { level: 'x' } }, now: T1 })).toBe(true);
+    expect(m.importLegacy({ channels: { master: { level: 42, muted: true }, speaker: { level: 10 }, video: { level: 'x' } }, now: T1 })).toEqual({ written: ['master'], kept: [] });
     const r = m.toRecord();
     expect(r.migrated).toBe(true);
     expect(r.revision).toBe(1);
@@ -127,9 +128,59 @@ describe('DeviceMix', () => {
     expect(m.toRecord()).toEqual(r);
   });
 
+  it('a later import version replaces a channel only while it still holds what an earlier import (or a listed value) left', () => {
+    // A version-1 import (no `imported` block: written before versions existed).
+    const v1 = DeviceMix.fromRecord({
+      deviceId: 'screen-a', revision: 3, migrated: true,
+      channels: { video: { level: 10, muted: false }, music: { level: 55, muted: false }, games: { level: 35, muted: false } },
+      updatedAt: '2026-12-17T07:42:27.699Z', updatedBy: { origin: 'remote' },
+    }, { defaults });
+    expect(v1.importVersion).toBe(1);
+    const res = v1.importLegacy({
+      version: 2,
+      channels: { video: { level: 90 }, music: { level: 90 }, games: { level: 60 } },
+      replaces: { video: [{ level: 10 }, { level: 70 }], music: [{ level: 50 }] },
+      now: T1,
+    });
+    expect(res).toEqual({ written: ['video'], kept: ['music', 'games'] });
+    const r = v1.toRecord();
+    expect(r.channels.video).toEqual({ level: 90, muted: false });
+    expect(r.channels.music).toEqual({ level: 55, muted: false }); // a person moved it: kept
+    expect(r.channels.games).toEqual({ level: 35, muted: false }); // no earlier value to match: kept
+    expect(r.revision).toBe(4);
+    expect(r.updatedBy).toEqual({ origin: 'migration' });
+    expect(r.imported).toEqual({ version: 2, channels: { video: { level: 90, muted: false } } });
+    expect(v1.importVersion).toBe(2);
+    // The same version again: nothing.
+    expect(v1.importLegacy({ version: 2, channels: { video: { level: 50 } }, replaces: { video: [{ level: 90 }] }, now: T1 + 1 })).toBe(false);
+    expect(v1.toRecord()).toEqual(r);
+  });
+
+  it('a stopgap value is replaceable too (the listed 70), but a later hand change is kept', () => {
+    const at70 = DeviceMix.fromRecord({ deviceId: 'screen-a', revision: 3, migrated: true, channels: { video: { level: 70, muted: false } } }, { defaults });
+    expect(at70.importLegacy({ version: 2, channels: { video: { level: 90 } }, replaces: { video: [{ level: 10 }, { level: 70 }] }, now: T1 }))
+      .toEqual({ written: ['video'], kept: [] });
+    expect(at70.toRecord().channels.video.level).toBe(90);
+    const moved = DeviceMix.fromRecord({ deviceId: 'screen-a', revision: 4, migrated: true, channels: { video: { level: 75, muted: false } } }, { defaults });
+    expect(moved.importLegacy({ version: 2, channels: { video: { level: 90 } }, replaces: { video: [{ level: 10 }, { level: 70 }] }, now: T1 }))
+      .toEqual({ written: [], kept: ['video'] });
+    expect(moved.toRecord().channels.video.level).toBe(75);
+    expect(moved.importVersion).toBe(2);
+  });
+
+  it('a version-2 import remembers what it wrote, so version 3 can replace it with no list', () => {
+    const m = DeviceMix.seed({ deviceId: 'screen-a', defaults, now: T0 });
+    m.importLegacy({ version: 2, channels: { video: { level: 90 } }, now: T1 });
+    expect(m.importLegacy({ version: 3, channels: { video: { level: 85 } }, now: T1 + 1 })).toEqual({ written: ['video'], kept: [] });
+    expect(m.toRecord().channels.video.level).toBe(85);
+    const back = DeviceMix.fromRecord(m.toRecord(), { defaults });
+    expect(back.importVersion).toBe(3);
+    expect(back.toRecord().imported).toEqual({ version: 3, channels: { video: { level: 85, muted: false } } });
+  });
+
   it('importLegacy of nothing still marks the mix migrated', () => {
     const m = DeviceMix.seed({ deviceId: 'screen-a', defaults, now: T0 });
-    expect(m.importLegacy({ now: T1 })).toBe(true);
+    expect(m.importLegacy({ now: T1 })).toEqual({ written: [], kept: [] });
     expect(m.toRecord().migrated).toBe(true);
   });
 

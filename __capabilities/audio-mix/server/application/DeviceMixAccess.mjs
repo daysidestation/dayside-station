@@ -80,8 +80,8 @@ export class DeviceMixAccess {
     });
   }
 
-  mergeContentTrims(entries) {
-    return this.#repository.mergeContentTrims(entries);
+  mergeContentTrims(entries, opts) {
+    return this.#repository.mergeContentTrims(entries, opts);
   }
 }
 

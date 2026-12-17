@@ -16,10 +16,14 @@ function fakes({ known = ['screen-a', 'speaker-a'], unconfigured = ['speaker-a']
       records.set(r.deviceId, structuredClone(r));
     }),
     loadContentTrims: vi.fn(async () => ({ ...trims })),
-    mergeContentTrims: vi.fn(async (entries) => {
-      let added = 0;
-      for (const [k, v] of Object.entries(entries ?? {})) if (!(k in trims)) { trims[k] = v; added += 1; }
-      return { added };
+    mergeContentTrims: vi.fn(async (entries, { replaces = null } = {}) => {
+      let added = 0; let replaced = 0; let removed = 0;
+      const earlier = (k) => (replaces?.[k] ?? []).includes(trims[k]);
+      for (const [k, v] of Object.entries(entries ?? {})) {
+        if (!(k in trims)) { trims[k] = v; added += 1; } else if (earlier(k)) { if (trims[k] !== v) replaced += 1; trims[k] = v; }
+      }
+      for (const k of Object.keys(replaces ?? {})) if (!(k in (entries ?? {})) && k in trims && earlier(k)) { delete trims[k]; removed += 1; }
+      return replaces ? { added, replaced, removed } : { added };
     }),
   };
   const settings = {
@@ -222,6 +226,35 @@ describe('SeedDeviceMix', () => {
     expect(second.view.contentTrims).toEqual({ 'plex:show:9': -4 });
     expect(f.publisher.changed).toHaveBeenCalledTimes(1);
     expect(f.publisher.changed.mock.calls[0][0].change).toMatchObject({ origin: 'migration', revision: 1 });
+  });
+
+  it('a corrected import (version 2) repairs what version 1 wrote and keeps what people changed since', async () => {
+    const f = fakes();
+    // Version 1: Video 10, two bad trims; then a person set Video 70 (the stopgap) and one trim was edited.
+    await f.seed.execute({ deviceId: 'screen-a', channels: { video: { level: 10 } }, contentTrims: { 'plex:1': 12, 'plex:2': 12, 'plex:show:9': -60 } });
+    await f.declare.execute({ deviceId: 'screen-a', app: 'app-a', channels: ['video', 'music'] });
+    await f.apply.execute({ deviceId: 'screen-a', value: { channel: 'video', level: 70 }, origin: 'remote', commandId: 'c-70' });
+    await f.repository.mergeContentTrims({ 'plex:2': 4 }, { replaces: { 'plex:2': [12] } }); // a hand edit
+    f.publisher.changed.mockClear();
+    const v2 = {
+      version: 2,
+      channels: { video: { level: 90 } },
+      contentTrims: { 'plex:1': -3.1, 'plex:2': -1, 'plex:3': 0.5 },
+      replaces: { channels: { video: [{ level: 10 }, { level: 70 }] }, contentTrims: { 'plex:1': [12], 'plex:2': [12], 'plex:show:9': [-60] } },
+    };
+    const r = await f.seed.execute({ deviceId: 'screen-a', ...v2 });
+    expect(r).toMatchObject({ ok: true, seeded: true });
+    expect(r.view.channels.video).toEqual({ level: 90, muted: false });
+    expect(r.view.importVersion).toBe(2);
+    expect(r.view.contentTrims).toEqual({ 'plex:1': -3.1, 'plex:2': 4, 'plex:3': 0.5 });
+    expect(f.logger.info).toHaveBeenCalledWith('audio-mix.imported', expect.objectContaining({
+      deviceId: 'screen-a', version: 2, previousVersion: 1, channelsWritten: ['video'], channelsKept: [], contentTrimsAdded: 1, contentTrimsReplaced: 1, contentTrimsRemoved: 1,
+    }));
+    expect(f.publisher.changed).toHaveBeenCalledTimes(1);
+    // Once is enough.
+    expect((await f.seed.execute({ deviceId: 'screen-a', ...v2, channels: { video: { level: 50 } } })).seeded).toBe(false);
+    // An old screen (no version) never re-imports over it.
+    expect((await f.seed.execute({ deviceId: 'screen-a', channels: { video: { level: 50 } } })).seeded).toBe(false);
   });
 
   it('an unknown device is DEVICE_NOT_FOUND', async () => {

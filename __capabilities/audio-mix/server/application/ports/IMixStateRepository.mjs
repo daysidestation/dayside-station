@@ -5,7 +5,8 @@
  * Records are keyed by device id; an id that is not a safe file name throws
  * and writes nothing. `mergeContentTrims` adds selectors that are not yet
  * present and never overwrites one (an imported trim never replaces an
- * edited one).
+ * edited one) — except, with `replaces`, one that still holds a value an
+ * older import wrote (unchanged since), which it overwrites or removes.
  *
  * @interface
  */
@@ -19,8 +20,12 @@ export class IMixStateRepository {
   /** @returns {Promise<Record<string, number>>} content trims (dB) by selector */
   async loadContentTrims() { throw new Error('IMixStateRepository.loadContentTrims must be implemented'); }
 
-  /** @returns {Promise<{added: number}>} */
-  async mergeContentTrims(_entries) { throw new Error('IMixStateRepository.mergeContentTrims must be implemented'); }
+  /**
+   * @param {Record<string, number>} _entries
+   * @param {{replaces?: Record<string, number[]>|null}} [_opts]
+   * @returns {Promise<{added: number, replaced?: number, removed?: number}>}
+   */
+  async mergeContentTrims(_entries, _opts) { throw new Error('IMixStateRepository.mergeContentTrims must be implemented'); }
 }
 
 export default IMixStateRepository;

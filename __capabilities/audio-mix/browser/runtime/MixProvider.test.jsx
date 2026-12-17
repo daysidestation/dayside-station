@@ -126,6 +126,39 @@ describe('MixProvider', () => {
     expect(getMixStore().getView().channels.master.level).toBe(30);
   });
 
+  it('a migrated mix from an older import version is imported once more by a newer importer, with its version and replaces', async () => {
+    const data = { version: 2, channels: { video: { level: 90 } }, contentTrims: { 'plex:1': -3 }, replaces: { channels: { video: [{ level: 10 }] }, contentTrims: { 'plex:1': [12] } } };
+    const legacyImport = Object.assign(vi.fn(() => data), { version: 2 });
+    const imported = vi.fn(async () => ({ ok: true, seeded: true, view: serverView(7, {}, { importVersion: 2 }) }));
+    routeApi({
+      'GET api/v1/device/screen-a/mix': async () => serverView(4, {}, { importVersion: 1 }),
+      'PUT api/v1/device/screen-a/mix/surface': async () => serverView(5, {}, { importVersion: 1 }),
+      'POST api/v1/device/screen-a/mix/import': imported,
+    });
+    render(<MixProvider deviceId="screen-a" app="app-a" declaration={DECL} legacyImport={legacyImport}><Probe /></MixProvider>);
+    await flush();
+    expect(imported).toHaveBeenCalledTimes(1);
+    expect(imported).toHaveBeenCalledWith(data);
+    expect(getMixStore().getView().revision).toBe(7);
+  });
+
+  it('a mix already at the importer\'s version (or a server with no importVersion) is not re-imported', async () => {
+    for (const extra of [{ importVersion: 2 }, {}]) {
+      __resetMixStoreForTests();
+      api.DaysideAPI.mockReset();
+      const legacyImport = Object.assign(vi.fn(() => ({ version: 2, channels: {}, contentTrims: {} })), { version: 2 });
+      routeApi({
+        'GET api/v1/device/screen-a/mix': async () => serverView(4, {}, extra),
+        'PUT api/v1/device/screen-a/mix/surface': async () => serverView(5, {}, extra),
+      });
+      const { unmount } = render(<MixProvider deviceId="screen-a" app="app-a" declaration={DECL} legacyImport={legacyImport}><Probe /></MixProvider>);
+      await flush();
+      expect(legacyImport).not.toHaveBeenCalled();
+      expect(api.DaysideAPI.mock.calls.some(([p]) => p.endsWith('/mix/import'))).toBe(false);
+      unmount();
+    }
+  });
+
   it('ignores a device-mix frame older than the optimistic change (Review Focus 3)', async () => {
     routeApi({
       'GET api/v1/device/screen-a/mix': async () => serverView(5, { music: 60 }),

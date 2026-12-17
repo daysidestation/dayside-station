@@ -63,6 +63,22 @@ describe('YamlMixStateRepository', () => {
     expect(await repo.loadContentTrims()).toEqual({ 'plex:show:9': -4, 'plex:77': -2 });
   });
 
+  it('content trims: `replaces` overwrites a trim only while it holds a listed earlier value, and removes one the new import drops', async () => {
+    const repo = new YamlMixStateRepository({ basePath: base });
+    await repo.mergeContentTrims({ 'plex:1': 12, 'plex:2': 12, 'plex:3': -60, 'plex:4': 3, 'plex:5': 12 });
+    const r = await repo.mergeContentTrims(
+      { 'plex:1': -3.1, 'plex:2': 2, 'plex:4': 1, 'plex:6': -2 },
+      { replaces: { 'plex:1': [12], 'plex:2': [11.9, 12], 'plex:3': [-60], 'plex:4': [12], 'plex:5': [9] } },
+    );
+    expect(r).toEqual({ added: 1, replaced: 2, removed: 1 });
+    expect(await repo.loadContentTrims()).toEqual({
+      'plex:1': -3.1, 'plex:2': 2, // held the earlier import's value: replaced
+      'plex:4': 3, // changed since (3 is not 12): kept
+      'plex:5': 12, // listed value does not match: kept
+      'plex:6': -2, // new
+    }); // plex:3 held the earlier value and the new import has none: removed
+  });
+
   it('content trims: bad values are skipped and out-of-range ones clamped', async () => {
     const repo = new YamlMixStateRepository({ basePath: base });
     expect(await repo.mergeContentTrims({ a: 'x', b: -90, '': -3 })).toEqual({ added: 1 });

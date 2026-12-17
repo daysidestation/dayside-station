@@ -13,9 +13,19 @@ function fakeStorage(entries) {
 const entry = (level, updatedAt = 1, extra = {}) => ({ level, muted: false, boost: 1, updatedAt, ...extra });
 
 describe('fitnessLegacyImport', () => {
-  it('a playlist stored at 0.3 becomes a playlist trim of -6.0 dB (against 0.6)', () => {
+  it('a playlist stored at 0.3 becomes a playlist trim of -6.5 dB (against Music 90 = 0.631)', () => {
     const out = fitnessLegacyImport(fakeStorage({ 'volume:fitness:fitness-music:pl-1:playlist': entry(0.3) }));
-    expect(out).toEqual({ channels: {}, contentTrims: { 'playlist:pl-1': -6 } });
+    expect(out.channels).toEqual({ video: { level: 90 } });
+    expect(out.contentTrims).toEqual({ 'playlist:pl-1': -6.5 });
+  });
+
+  it('a playlist with no playlist key plays at its newest per-track entry (the old sibling lookup)', () => {
+    const out = fitnessLegacyImport(fakeStorage({
+      'volume:fitness:fitness-music:pl-9:111': entry(0.1, 5),
+      'volume:fitness:fitness-music:pl-9:112': entry(0.0631, 9),
+    }));
+    // 0.0631 against 0.631 = -20 dB; no per-track key becomes a plex trim
+    expect(out.contentTrims).toEqual({ 'playlist:pl-9': -20 });
   });
 
   it('a very quiet game level imports low but present (never silent); a stored 0 imports as -60', () => {
@@ -39,8 +49,8 @@ describe('fitnessLegacyImport', () => {
     const out = fitnessLegacyImport(fakeStorage({
       'volume:fitness:111:222:335': entry(0.3, 1, { boost: 5 }),
     }));
-    // 0.3^2 x 5 = 0.45 against 0.36 (0.6^2) = +1.9 dB
-    expect(out.contentTrims['plex:335']).toBe(1.9);
+    // 0.3^2 x 5 = 0.45 against Video 90 x the plex:* trim (0.359) = +2.0 dB
+    expect(out.contentTrims['plex:335']).toBe(2);
   });
 
   it('the player keyed episodes by content id (plex:<id>): those import too', () => {
@@ -50,8 +60,8 @@ describe('fitnessLegacyImport', () => {
 
   it('two episodes of one show: an episode trim each and a show trim equal to the newer one', () => {
     const out = fitnessLegacyImport(fakeStorage({
-      'volume:fitness:111:222:333': entry(0.3, 100),
-      'volume:fitness:111:222:334': entry(0.15, 200),
+      'volume:fitness:111:222:plex:333': entry(0.3, 100),
+      'volume:fitness:111:222:plex:334': entry(0.15, 200),
       'volume:fitness:999:888:777': entry(0.6, 50),
     }));
     expect(out.contentTrims).toEqual({
@@ -63,52 +73,47 @@ describe('fitnessLegacyImport', () => {
     });
   });
 
-  it('with a global video level stored, episode trims are relative to the Video level imported from it (episode loudness unchanged)', async () => {
-    const { gainFromLevel, gainFromTrimDb, dbFromGain } = await import('../../../../../shared/contracts/audio-mix/levels.mjs');
-    const { FITNESS_MIX_DECLARATION } = await import('./fitnessMixDeclaration.js');
-    const plexGain = gainFromTrimDb(FITNESS_MIX_DECLARATION.assets['plex:*'].trim);
-    // The episode was heard at 0.5^2 = 0.25; the global (no-entry) video at 0.3^2 = 0.09.
-    // Storage order must not matter: the episode comes before the global entry.
+  it('a bare-id entry was not the level the player used (it looked up plex:<id>): the newest entry of the season answered', () => {
+    const out = fitnessLegacyImport(fakeStorage({
+      'volume:fitness:111:222:333': entry(0.3, 100),
+      'volume:fitness:111:222:334': entry(0.15, 200),
+    }));
+    // Both were heard at the season's newest entry (334's 0.15, itself a sibling of plex:334)
+    expect(out.contentTrims).toMatchObject({ 'plex:333': -24.1, 'plex:334': -24.1 });
+  });
+
+  it('the stray fitness:global:video entry (a video with no show id) is not a Video level: Video stays 90, episodes unchanged', () => {
     const out = fitnessLegacyImport(fakeStorage({
       'volume:fitness:111:222:333': entry(0.5, 1),
-      'volume:fitness:fitness:global:video': entry(0.3),
+      'volume:fitness:fitness:global:video': entry(0.1),
     }));
-    const video = out.channels.video.level;
-    const heard = gainFromLevel(video) * plexGain * gainFromTrimDb(out.contentTrims['plex:333']);
-    expect(dbFromGain(heard)).toBeCloseTo(dbFromGain(0.25), 0);
-    // Not the 0.36 default: against that it would be -3.2 dB.
-    expect(out.contentTrims['plex:333']).not.toBe(-3.2);
-    expect(out.contentTrims['plex:show:111']).toBe(out.contentTrims['plex:333']);
+    expect(out.channels).toEqual({ video: { level: 90 } });
+    // 0.25 against 0.359 = -3.1 dB (version 1 measured it against Video 10 and hit +12)
+    expect(out.contentTrims['plex:333']).toBe(-3.1);
   });
 
-  it('with the global video level at the old default, episode trims are as against 0.36', () => {
+  it('the old player keyed the level by content id and the boost by the bare id: both count', () => {
     const out = fitnessLegacyImport(fakeStorage({
-      'volume:fitness:fitness:global:video': entry(0.6),
-      'volume:fitness:111:222:335': entry(0.3, 1, { boost: 5 }),
+      'volume:fitness:111:222:plex:340': entry(0.5, 10),
+      'volume:fitness:111:222:340': entry(0.6, 20, { boost: 5 }),
     }));
-    expect(out.contentTrims['plex:335']).toBeCloseTo(1.9, 0);
+    // 0.5 x 0.5 x 5 = 1.25 against 0.359 = +10.8 dB
+    expect(out.contentTrims['plex:340']).toBe(10.8);
   });
 
-  it('the global video level becomes the Video channel level, heard as level squared (the old amplifier) through the plex:* trim', () => {
-    // 0.6 was the old default: 0.36 heard, which Video 90 with the -4.9 dB plex:* trim reproduces.
-    expect(fitnessLegacyImport(fakeStorage({ 'volume:fitness:fitness:global:video': entry(0.6) })).channels)
-      .toEqual({ video: { level: 90 } });
-    // 0.1 → 0.01 heard → -35.1 dB on the channel → level 10 (snapped to the step).
-    expect(fitnessLegacyImport(fakeStorage({ 'volume:fitness:fitness:global:video': entry(0.1) })).channels)
-      .toEqual({ video: { level: 10 } });
-    // A muted global level carries its mute.
-    expect(fitnessLegacyImport(fakeStorage({ 'volume:fitness:fitness:global:video': entry(0.6, 1, { muted: true }) })).channels)
-      .toEqual({ video: { level: 90, muted: true } });
+  it('a muted entry imports at the quietest trim', () => {
+    const out = fitnessLegacyImport(fakeStorage({ 'volume:fitness:111:222:341': entry(0.6, 1, { muted: true }) }));
+    expect(out.contentTrims).toEqual({ 'plex:341': -60, 'plex:show:111': -60 });
   });
 
-  it('dance music imports as a playlist trim and ambience video sound as an ambience_video trim, both against 0.6', () => {
+  it('dance music imports as a playlist trim (against Music 90) and ambience video sound as an ambience_video trim (against 0.6)', () => {
     const out = fitnessLegacyImport(fakeStorage({
       'volume:fitness:fitness-dance:pl-2:playlist': entry(0.3),
       'volume:fitness:fitness-ambience-video:video-55:video': entry(0.6),
       'volume:fitness:fitness-ambience-video:video:video': entry(0.2),
       'volume:fitness:fitness-dance:global:playlist': entry(0.2),
     }));
-    expect(out).toEqual({ channels: {}, contentTrims: { 'playlist:pl-2': -6, 'ambience_video:55': 0 } });
+    expect(out.contentTrims).toEqual({ 'playlist:pl-2': -6.5, 'ambience_video:55': 0 });
   });
 
   it('a playlist level from the music player wins over the same playlist from the dance player', () => {
@@ -116,7 +121,7 @@ describe('fitnessLegacyImport', () => {
       'volume:fitness:fitness-dance:pl-4:playlist': entry(0.3),
       'volume:fitness:fitness-music:pl-4:playlist': entry(0.6),
     }));
-    expect(out.contentTrims['playlist:pl-4']).toBe(0);
+    expect(out.contentTrims['playlist:pl-4']).toBe(-0.4);
   });
 
   it('non-content keys import nothing', () => {
@@ -125,7 +130,7 @@ describe('fitnessLegacyImport', () => {
       'screen-volume-x': { master: 0.4 },
       'volume:fitness:fitness-music:pl-3:playlist': 'not json',
     }));
-    expect(out).toEqual({ channels: {}, contentTrims: {} });
+    expect(out.contentTrims).toEqual({});
   });
 
   it('a loud level clamps at +12 dB', () => {
@@ -135,6 +140,6 @@ describe('fitnessLegacyImport', () => {
   });
 
   it('no storage: nothing to import', () => {
-    expect(fitnessLegacyImport(null)).toEqual({ channels: {}, contentTrims: {} });
+    expect(fitnessLegacyImport(null)).toEqual({ version: 2, channels: {}, contentTrims: {}, replaces: { channels: {}, contentTrims: {} } });
   });
 });

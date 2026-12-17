@@ -86,8 +86,8 @@ audio:
 
 ## State (written only by the capability)
 
-- `household/state/audio-mix/devices/<deviceId>.yml`: the Device Mix. It holds every channel, the declared channels, the revision, `migrated`, and when and by whom it was last updated.
-- `household/state/audio-mix/content-trims.yml`: content trims by selector (`plex:<id>`, `plex:show:<id>`, `playlist:<id>`, `game:<id>`). These apply household-wide, are imported once at migration, and are never learned from a dial.
+- `household/state/audio-mix/devices/<deviceId>.yml`: the Device Mix. It holds every channel, the declared channels, the revision, `migrated`, `imported` (`{ version, channels }`: the import version and the channel values that import wrote), and when and by whom it was last updated.
+- `household/state/audio-mix/content-trims.yml`: content trims by selector (`plex:<id>`, `plex:show:<id>`, `playlist:<id>`, `game:<id>`). These apply household-wide, are imported at migration, and are never learned from a dial.
 
 Mix state exists only for device ids in `devices.yml`. Any other id answers `404 DEVICE_NOT_FOUND` and writes nothing. A device in `devices.yml` has a mix only when its entry has a `mix:` block or a running app has declared a surface on it (`PUT …/mix/surface`, which creates it). Any other device (a speaker, a phone, a scanner) answers `404 NO_MIX` and writes nothing; the phone then keeps the session volume path for it.
 
@@ -97,10 +97,10 @@ All routes are under `/api/v1/device`.
 
 | Route | Does |
 |---|---|
-| `GET /:deviceId/mix` | The view: master and declared channels, `revision`, `curve`, `step`, `locks`, `migrated`, `contentTrims`, and `advertisement { channels, step, locks, phoneVolume }`. |
+| `GET /:deviceId/mix` | The view: master and declared channels, `revision`, `curve`, `step`, `locks`, `migrated`, `importVersion` (0 never imported, 1 imported before versions existed), `contentTrims`, and `advertisement { channels, step, locks, phoneVolume }`. |
 | `PUT /:deviceId/mix` | Body `{ channel, level? \| step?, muted? \| toggleMute?, origin, revision? }` → `{ ok, appliedAs }`. Refusals: 400 `INVALID_VALUE`, 404, 409 `MIX_LOCKED`, 422 `UNKNOWN_CHANNEL` / `CHANNEL_NOT_DECLARED`. |
 | `PUT /:deviceId/mix/surface` | `{ app, channels }`: the running app declares its channels. Returns the view. |
-| `POST /:deviceId/mix/import` | `{ channels, contentTrims }`: one-time legacy import. Returns `{ ok, seeded, view }`. |
+| `POST /:deviceId/mix/import` | `{ channels, contentTrims, version?, replaces? }`: the legacy import, once per `version` (default 1). Returns `{ ok, seeded, view }`. A newer version over an older import is a repair: it replaces a channel or a content trim only while it still holds a value the older import wrote (`replaces: { channels: {<ch>: [{level, muted?}]}, contentTrims: {<selector>: [dB]} }`, plus the mix's own `imported` record), removes such a trim when the new import has none for it, and keeps anything changed since. |
 | `PUT /:deviceId/session/mix` | The phone's command path: `config { setting: 'mix' }` to the screen, acked by outcome. If the screen is offline the server applies the change directly. |
 
 - Every change broadcasts `device-mix:<deviceId>` with `{ type: 'mix-changed', mix, change }`.

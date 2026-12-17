@@ -5,7 +5,10 @@
  *   PUT  /:deviceId/mix          { channel, level?|step?, muted?|toggleMute?, origin = 'remote' (remote|local-touch|local-key),
  *                                  revision?, commandId? }
  *                                → { ok, appliedAs }                 200 | 400 | 404 | 409 | 422
- *   POST /:deviceId/mix/import   { channels, contentTrims } → { ok, seeded, view }   200 | 400 | 404
+ *   POST /:deviceId/mix/import   { channels, contentTrims, version?, replaces?: { channels?: {<ch>: [{level, muted?}]},
+ *                                  contentTrims?: {<selector>: [dB]} } } → { ok, seeded, view }   200 | 400 | 404
+ *                                (once per version; a newer version repairs only values an older import
+ *                                left untouched — see SeedDeviceMix)
  *   PUT  /:deviceId/mix/surface  { app, channels } → view            200 | 400 | 404
  *
  * Refusals answer `buildErrorBody` with the refusal code:
@@ -72,9 +75,22 @@ export function createMixRouter({ getDeviceMix, applyMixCommand, seedDeviceMix, 
 
   router.post('/:deviceId/mix/import', asyncHandler(async (req, res) => {
     const body = isRecord(req.body) ? req.body : {};
-    const { channels = {}, contentTrims = {} } = body;
+    const { channels = {}, contentTrims = {}, version, replaces } = body;
     if (!isRecord(channels) || !isRecord(contentTrims)) return refuse(res, 'INVALID_VALUE', ['channels and contentTrims must be objects']);
-    const result = await seedDeviceMix({ deviceId: req.params.deviceId, channels, contentTrims });
+    if (version !== undefined && !(Number.isInteger(version) && version >= 1)) return refuse(res, 'INVALID_VALUE', ['version: integer >= 1']);
+    if (replaces !== undefined) {
+      const lists = (o) => isRecord(o) && Object.values(o).every(Array.isArray);
+      if (!isRecord(replaces)
+        || (replaces.channels !== undefined && !lists(replaces.channels))
+        || (replaces.contentTrims !== undefined && !lists(replaces.contentTrims))) {
+        return refuse(res, 'INVALID_VALUE', ['replaces: { channels?: {<channel>: [...]}, contentTrims?: {<selector>: [...]} }']);
+      }
+    }
+    const result = await seedDeviceMix({
+      deviceId: req.params.deviceId, channels, contentTrims,
+      ...(version !== undefined ? { version } : {}),
+      ...(replaces !== undefined ? { replaces } : {}),
+    });
     if (!result.ok) return refuse(res, result.code);
     return res.json(result);
   }));
