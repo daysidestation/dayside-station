@@ -69,7 +69,8 @@ import { requestPlaybackFullscreen, getPlaybackFullscreen } from '../../../../..
 // cast receiver. A phone press must say when it did nothing.
 const ITEM = { id: 'episode-1', plex: '1001', contentId: 'plex:1001', title: 'Episode', duration: 600, mediaUrl: '/test/e1.mp4' };
 const UNGOVERNED = { isGoverned: false, status: null, videoLocked: false, challenge: null, deadline: null, requirements: [] };
-const node = () => <MemoryRouter><FitnessPlayer playQueue={[ITEM]} setPlayQueue={vi.fn()} /></MemoryRouter>;
+const node = (viewportRef) => <MemoryRouter><FitnessPlayer playQueue={[ITEM]} setPlayQueue={vi.fn()} viewportRef={viewportRef} /></MemoryRouter>;
+const viewport = (width, height) => ({ current: { getBoundingClientRect: () => ({ width, height, top: 0, left: 0, right: width, bottom: height }), clientWidth: width } });
 const root = (container) => container.querySelector('.fitness-player');
 
 beforeEach(() => {
@@ -103,12 +104,33 @@ describe('FitnessPlayer as a remote playback target', () => {
     expect(getPlaybackFullscreen()).toBe(false);
     let applied;
     act(() => { applied = requestPlaybackFullscreen(true); });
-    expect(applied).toBe(true);
+    expect(applied).toBe('applied');
     expect(root(container).className).toContain('mode-fullscreen');
     expect(getPlaybackFullscreen()).toBe(true);
     act(() => { applied = requestPlaybackFullscreen(false); });
-    expect(applied).toBe(true);
+    expect(applied).toBe('applied');
     expect(root(container).className).toContain('mode-normal');
+  });
+
+  it('does not claim to leave fullscreen on a screen too short for the sidebar layout (it would snap back)', () => {
+    // 1920 x 960 with the 250 px sidebar: a 939 px video leaves a 2 % footer.
+    const { container } = render(node(viewport(1920, 960)));
+    let result;
+    act(() => { result = requestPlaybackFullscreen(true); });
+    expect(result).toBe('applied');
+    act(() => { result = requestPlaybackFullscreen(false); });
+    expect(result).toBe('layout');
+    expect(root(container).className).toContain('mode-fullscreen');
+  });
+
+  it('a volume step says whether there was a volume to step', () => {
+    render(node());
+    expect(getPlaybackTarget().volumeUp()).toBe(true);
+    expect(fixture.videoVolume.setVolume).toHaveBeenCalledTimes(1);
+    cleanup();
+    fixture.videoVolume = { volume: 1, volumeRef: { current: 1 }, setDuck: () => {} };
+    render(node());
+    expect(getPlaybackTarget().volumeDown()).toBe(false);
   });
 
   it('play/pause says when the workout has the video locked, or no video is up', () => {

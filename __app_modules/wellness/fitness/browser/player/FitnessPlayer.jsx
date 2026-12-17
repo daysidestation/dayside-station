@@ -48,6 +48,7 @@ import { getLogger } from '@/lib/logging/Logger.js';
 import { computeCycleDimStyle } from "./cycleDimStyle.js";
 import { computeStudyDims } from "./studyLayout.js";
 import { computeAllowLoadingOverlayFullscreen } from "./loadingOverlayFullscreenGate.js";
+import { normalLayout } from "./normalLayoutFooter.js";
 import { useScreenDataRefetch } from "../../../../../__capabilities/screen-host/browser/data.mjs";
 import useLoopWindow from "./hooks/useLoopWindow.js";
 import { originTileImage, browseContainerIdOf } from "./episodeQueueItem.js";
@@ -1175,25 +1176,17 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
           effectiveSidebar = sidebarSizeMode === 'large' ? Math.round(totalW * 0.45) : DEFAULT_SIDEBAR;
         }
 
-        const availableW = Math.max(0, totalW - effectiveSidebar);
-        // Start with width-driven sizing
-        let videoW = availableW;
-        let videoH = videoW * 9 / 16;
-        // If too tall for viewport, clamp by height and recalc width
-        if (videoH > totalH) {
-          videoH = totalH;
-          videoW = videoH * 16 / 9;
-        }
-        videoW = Math.max(0, Math.round(videoW));
-        videoH = Math.max(0, Math.round(videoH));
+        // Width-driven 16:9 sizing, clamped by height; the footer takes what is left
+        // (normalLayoutFooter.js, shared with the remote's fullscreen off).
+        const layout = normalLayout({ totalW, totalH, sidebarW: effectiveSidebar });
+        const { videoW, videoH } = layout;
 
         // Remaining space allocated to footer unless fullscreen
-        let footerHeight = playerMode === 'fullscreen' ? 0 : Math.max(0, totalH - videoH);
-        const footerRatio = totalH > 0 ? (footerHeight / totalH) : 0;
+        let footerHeight = playerMode === 'fullscreen' ? 0 : layout.footerHeight;
 
         // Snap to fullscreen if footer would be under 5% of viewport (per spec)
         // BUT skip auto-snap on initial render to prevent unwanted fullscreen default
-        if (playerMode !== 'fullscreen' && footerRatio < 0.05 && hasInitializedLayoutRef.current) {
+        if (playerMode !== 'fullscreen' && layout.snapsToFullscreen && hasInitializedLayoutRef.current) {
           setPlayerMode('fullscreen');
           return; // another effect run will size again
         }
@@ -1986,9 +1979,23 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
   studyUxRef.current = contentMode.studyUx;
   const playerModeRef = useRef(playerMode);
   playerModeRef.current = playerMode;
+  // The request answers what it did, so the remote is never told a change happened that
+  // did not: 'study' (study mode keeps its footer), 'layout' (off on a screen too short
+  // for the normal layout, which the layout pass would snap straight back), 'applied'.
+  const layoutInputsRef = useRef(null);
+  layoutInputsRef.current = { viewportRef, sidebarSizeMode };
   useEffect(() => offerPlaybackFullscreen(playerModeRef.current === 'fullscreen', (on) => {
-    if (on && studyUxRef.current) return;
+    if (on && studyUxRef.current) return 'study';
+    if (!on && !studyUxRef.current) {
+      const { viewportRef: vp, sidebarSizeMode: sizeMode } = layoutInputsRef.current;
+      const rect = vp?.current?.getBoundingClientRect?.();
+      if (rect && rect.width > 0 && rect.height > 0) {
+        const sidebarW = sizeMode === 'large' ? Math.round(rect.width * 0.45) : DEFAULT_SIDEBAR;
+        if (normalLayout({ totalW: rect.width, totalH: rect.height, sidebarW }).snapsToFullscreen) return 'layout';
+      }
+    }
     setPlayerMode(on ? 'fullscreen' : (lastNonFullscreenRef.current || 'normal'));
+    return 'applied';
   }), []);
   useEffect(() => { reportPlaybackFullscreen(playerMode === 'fullscreen'); }, [playerMode]);
 
@@ -2012,7 +2019,8 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
   // Settings volume strip (remoteButtonRuntime → registerPlaybackTarget).
   // The phone's D-pad and Back reach the same controls through the cast
   // receiver (useFitnessCastReceiver), which needs to know when a press did
-  // nothing: playPause says 'governed' or 'no-player'.
+  // nothing: playPause says 'governed', 'no-player' or 'none'; volume steps
+  // say false with no volume to step.
   const remoteControlsRef = useRef(null);
   remoteControlsRef.current = {
     playIsGoverned: Boolean(effectiveGovernanceState?.videoLocked), hasNext, hasPrev, handleNext, handlePrev, videoVolume,
@@ -2041,13 +2049,17 @@ const FitnessPlayer = ({ playQueue, setPlayQueue, viewportRef, nogovern = false,
     previous: () => { const c = remoteControlsRef.current; if (c.hasPrev) c.handlePrev(); },
     volumeUp: () => {
       const v = remoteControlsRef.current.videoVolume;
-      const level = snapToTouchLevel(linearLevelFromVolume(v?.volume));
-      v?.setVolume?.(linearVolumeFromLevel(Math.min(100, level + 10)));
+      if (typeof v?.setVolume !== 'function') return false;
+      const level = snapToTouchLevel(linearLevelFromVolume(v.volume));
+      v.setVolume(linearVolumeFromLevel(Math.min(100, level + 10)));
+      return true;
     },
     volumeDown: () => {
       const v = remoteControlsRef.current.videoVolume;
-      const level = snapToTouchLevel(linearLevelFromVolume(v?.volume));
-      v?.setVolume?.(linearVolumeFromLevel(Math.max(0, level - 10)));
+      if (typeof v?.setVolume !== 'function') return false;
+      const level = snapToTouchLevel(linearLevelFromVolume(v.volume));
+      v.setVolume(linearVolumeFromLevel(Math.max(0, level - 10)));
+      return true;
     },
     // The player's own Back (the close the footer's Back runs).
     close: () => remoteControlsRef.current.close?.(),

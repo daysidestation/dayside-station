@@ -29,6 +29,16 @@ describe('playbackFullscreen', () => {
     expect(heard).toEqual([false, true, null]);
   });
 
+  // The app may answer what it did ('applied', or a reason it did not), so a remote
+  // is never told a change happened that did not; a handler with no answer is true.
+  it('passes the offering app\'s answer back to the remote', () => {
+    const request = vi.fn(() => 'layout');
+    offerPlaybackFullscreen(true, request);
+    expect(requestPlaybackFullscreen(false)).toBe('layout');
+    request.mockReturnValue(undefined);
+    expect(requestPlaybackFullscreen(false)).toBe(true);
+  });
+
   it('refuses a value that is not a boolean', () => {
     offerPlaybackFullscreen(false, vi.fn());
     expect(requestPlaybackFullscreen('yes')).toBe(false);

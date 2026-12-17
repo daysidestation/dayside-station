@@ -32,6 +32,8 @@ const DPAD_KEYS = Object.freeze({
   down: { op: 'volume-down' },
 });
 
+const PLAY_PAUSE_DONE = new Set(['play', 'pause', 'toggle']);
+
 const NOTHING_PLAYING = Object.freeze({ ok: false, code: 'PLAYBACK_OWNER_UNAVAILABLE', error: 'Nothing is playing on the garage screen' });
 
 const finite = (v) => (v == null || v === '' ? null : (Number.isFinite(Number(v)) ? Number(v) : null));
@@ -211,13 +213,12 @@ export function useFitnessCastReceiver({ deviceId, onPlay, onHome } = {}) {
         if (op === 'play-pause') {
           const result = target.playPause?.();
           if (result === 'governed') { ack(commandId, { ok: false, code: 'GOVERNED', error: 'The workout has the video locked' }); return; }
-          if (result === 'no-player') { ack(commandId, NOTHING_PLAYING); return; }
-          ack(commandId, { ok: true });
+          // Only a press that played or paused something is done.
+          ack(commandId, PLAY_PAUSE_DONE.has(result) ? { ok: true } : NOTHING_PLAYING);
           return;
         }
-        if (op === 'volume-up') target.volumeUp?.();
-        else if (op === 'volume-down') target.volumeDown?.();
-        ack(commandId, { ok: true });
+        const stepped = op === 'volume-up' ? target.volumeUp?.() : target.volumeDown?.();
+        ack(commandId, stepped === true ? { ok: true } : { ok: false, code: 'VOLUME_UNAVAILABLE', error: 'The garage video has no volume to step' });
         return;
       }
       if (decision.input) {
@@ -245,9 +246,13 @@ export function useFitnessCastReceiver({ deviceId, onPlay, onHome } = {}) {
           return;
         }
         if (setting === 'fullscreen') {
-          // The player offers its fullscreen while it is open (FitnessPlayer); with none, say so at once.
-          ack(commandId, requestPlaybackFullscreen(value) ? { ok: true }
-            : NOTHING_PLAYING);
+          // The player offers its fullscreen while it is open (FitnessPlayer) and answers
+          // what it did; with no offer, say so at once.
+          const result = requestPlaybackFullscreen(value);
+          if (result === false) ack(commandId, NOTHING_PLAYING);
+          else if (result === 'layout') ack(commandId, { ok: false, code: 'LAYOUT_FULLSCREEN', error: 'The garage screen is too short for the sidebar layout, so it stays fullscreen' });
+          else if (result === 'study') ack(commandId, { ok: false, code: 'UNSUPPORTED', error: 'The garage player keeps its layout for this video' });
+          else ack(commandId, { ok: true });
           return;
         }
         const dispatched = getPlayerQueueOpRegistry().dispatch({ op: 'set-config', setting, value, commandId });

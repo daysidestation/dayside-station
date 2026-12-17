@@ -163,6 +163,16 @@ describe('useCommandAckPublisher', () => {
     expect(ackCalls().at(-1)[0]).toMatchObject({ commandId: 'k3', ok: false });
   });
 
+  it('acks fit and fullscreen by outcome, never on receipt', () => {
+    renderHook(() => useCommandAckPublisher({ deviceId: 'tv-1', actionBus: bus }));
+    act(() => bus.emit('media:config-set', { setting: 'fit', value: 'zoom', commandId: 'f1' }));
+    act(() => bus.emit('media:config-set', { setting: 'fullscreen', value: true, commandId: 'f2' }));
+    expect(ackCalls()).toEqual([]);
+    act(() => bus.emit('media:session-control-applied', { commandId: 'f1' }));
+    act(() => bus.emit('command-handler-error', { commandId: 'f2', code: 'UNSUPPORTED', error: 'no fullscreen' }));
+    expect(ackCalls().map(([m]) => [m.commandId, m.ok, m.code ?? null])).toEqual([['f1', true, null], ['f2', false, 'UNSUPPORTED']]);
+  });
+
   it('emits ok=false with error when command-handler-error is emitted', () => {
     renderHook(() => useCommandAckPublisher({ deviceId: 'tv-1', actionBus: bus }));
 

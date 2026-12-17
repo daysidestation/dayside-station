@@ -1,4 +1,6 @@
-import { render, act, waitFor, fireEvent } from '@testing-library/react';
+import { render, renderHook, act, waitFor, fireEvent } from '@testing-library/react';
+import { wsService } from '../../../services/WebSocketService.js';
+import { useCommandAckPublisher } from '../../../../../__capabilities/screen-host/browser/publishers/useCommandAckPublisher.js';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import React from 'react';
 import { getActionBus, resetActionBus } from '../../../../../__capabilities/screen-host/browser/input/ActionBus.js';
@@ -383,6 +385,27 @@ describe('ScreenActionHandler', () => {
       expect(document.documentElement.getAttribute('data-playback-fit')).toBe('zoom');
       act(() => getActionBus().emit('media:config-set', { setting: 'fit', value: 'fit', commandId: 'f3' }));
       unmount();
+    });
+
+    // The published ack, not just the bus event: the ack publisher acks a config on
+    // receipt unless the setting is acked by its outcome. Subscribed FIRST here (as on
+    // a screen that mounts the publisher before the handler), a receipt-time ok:true
+    // would win the commandId and the refusal would never reach the phone.
+    it('publishes the refusal as the ack: fullscreen UNSUPPORTED, a bad fit INVALID_VALUE; a good fit ok', () => {
+      const send = vi.spyOn(wsService, 'send').mockImplementation(() => true);
+      const publisher = renderHook(() => useCommandAckPublisher({ deviceId: 'office-tv', actionBus: getActionBus() }));
+      const { unmount } = mountHandler();
+      act(() => getActionBus().emit('media:config-set', { setting: 'fullscreen', value: true, commandId: 'a-fs' }));
+      act(() => getActionBus().emit('media:config-set', { setting: 'fit', value: 'stretch', commandId: 'a-bad' }));
+      act(() => getActionBus().emit('media:config-set', { setting: 'fit', value: 'zoom', commandId: 'a-fit' }));
+      const acks = send.mock.calls.map(([m]) => m).filter((m) => m?.topic === 'device-ack');
+      expect(acks.map((a) => [a.commandId, a.ok, a.code ?? null])).toEqual([
+        ['a-fs', false, 'UNSUPPORTED'],
+        ['a-bad', false, 'INVALID_VALUE'],
+        ['a-fit', true, null],
+      ]);
+      act(() => getActionBus().emit('media:config-set', { setting: 'fit', value: 'fit', commandId: 'a-reset' }));
+      unmount(); publisher.unmount(); send.mockRestore();
     });
 
     it('refuses fullscreen at once: a screen has none of its own', () => {

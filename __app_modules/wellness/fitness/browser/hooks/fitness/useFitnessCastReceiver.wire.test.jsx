@@ -112,7 +112,7 @@ describe('useFitnessCastReceiver on the wire', () => {
     let player; let unplayer;
     beforeEach(() => {
       // FitnessPlayer's own controls (the same ones a Bluetooth remote's buttons use).
-      player = { id: 'fitness-player', playPause: vi.fn(() => 'toggle'), volumeUp: vi.fn(), volumeDown: vi.fn(), close: vi.fn() };
+      player = { id: 'fitness-player', playPause: vi.fn(() => 'toggle'), volumeUp: vi.fn(() => true), volumeDown: vi.fn(() => true), close: vi.fn() };
       unplayer = registerPlaybackTarget(player);
     });
     afterEach(() => unplayer?.());
@@ -142,6 +142,19 @@ describe('useFitnessCastReceiver on the wire', () => {
       const { unmount } = renderHook(() => useFitnessCastReceiver({ deviceId: DEVICE, onPlay: vi.fn() }));
       wsService._dispatch(input('k-ok', { action: 'select' }));
       expect(acks(send)).toEqual([expect.objectContaining({ commandId: 'k-ok', ok: false, code: 'GOVERNED' })]);
+      unmount();
+    });
+
+    it('acks only what happened: OK that played or paused nothing, a volume step with no volume', () => {
+      player.playPause.mockReturnValue('none');
+      player.volumeUp.mockReturnValue(false);
+      const { unmount } = renderHook(() => useFitnessCastReceiver({ deviceId: DEVICE, onPlay: vi.fn() }));
+      wsService._dispatch(input('k-ok', { action: 'select' }));
+      wsService._dispatch(input('k-up', { action: 'navigate', direction: 'up' }));
+      expect(acks(send).map((a) => [a.commandId, a.ok, a.code])).toEqual([
+        ['k-ok', false, 'PLAYBACK_OWNER_UNAVAILABLE'],
+        ['k-up', false, 'VOLUME_UNAVAILABLE'],
+      ]);
       unmount();
     });
 
@@ -195,11 +208,20 @@ describe('useFitnessCastReceiver on the wire', () => {
       unmount(); withdraw();
     });
 
-    it('refuses at once when no player offers a fullscreen', () => {
+    it('refuses at once when no player offers a fullscreen, in study mode, or when the screen is too short to leave it', () => {
       const { unmount } = renderHook(() => useFitnessCastReceiver({ deviceId: DEVICE, onPlay: vi.fn() }));
       wsService._dispatch(fullscreen('f-none', true));
-      expect(acks(send).map((a) => [a.commandId, a.ok, a.code])).toEqual([['f-none', false, 'PLAYBACK_OWNER_UNAVAILABLE']]);
-      unmount();
+      const request = vi.fn(() => 'study');
+      const withdraw = offerPlaybackFullscreen(false, request);
+      wsService._dispatch(fullscreen('f-study', true));
+      request.mockReturnValue('layout');
+      wsService._dispatch(fullscreen('f-layout', false));
+      expect(acks(send).map((a) => [a.commandId, a.ok, a.code])).toEqual([
+        ['f-none', false, 'PLAYBACK_OWNER_UNAVAILABLE'],
+        ['f-study', false, 'UNSUPPORTED'],
+        ['f-layout', false, 'LAYOUT_FULLSCREEN'],
+      ]);
+      unmount(); withdraw();
     });
   });
 });
