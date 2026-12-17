@@ -40,15 +40,23 @@ function createMixStore() {
   let pending = {};
   let seq = 0;
   let effective = null;
+  // Locks the screen holds itself (a screen whose config fixes its Master),
+  // laid over the server's: a locked Master reads 100 (planning ruling 10).
+  let localLocks = [];
   const listeners = new Set();
+
+  const allLocks = () => [...new Set([...(base?.locks ?? []), ...localLocks])];
 
   const recompute = () => {
     if (!base) { effective = null; return; }
     const keys = Object.keys(pending);
-    if (!keys.length) { effective = base; return; }
+    if (!keys.length && !localLocks.length) { effective = base; return; }
     const channels = { ...base.channels };
     for (const c of keys) channels[c] = { level: pending[c].level, muted: pending[c].muted };
-    effective = { ...base, channels };
+    if (!localLocks.length) { effective = { ...base, channels }; return; }
+    const locks = allLocks();
+    if (locks.includes('master') && channels.master) channels.master = { level: 100, muted: false };
+    effective = { ...base, channels, locks };
   };
 
   const emit = () => {
@@ -85,9 +93,10 @@ function createMixStore() {
      * previous identity's pending values and last change. The view (cache or
      * seed) is no revision baseline.
      */
-    mount({ identity: id, view, declaration: decl }) {
+    mount({ identity: id, view, declaration: decl, locks = [] } = {}) {
       identity = id ?? null;
       if (decl !== undefined) declaration = decl ?? null;
+      localLocks = Array.isArray(locks) ? locks.filter((c) => typeof c === 'string') : [];
       base = view ?? null;
       channelRev = {};
       serverRevision = null;
@@ -126,7 +135,7 @@ function createMixStore() {
     applyLocal(value, origin) {
       const view = effective ?? { revision: 0, channels: {}, locks: [], step: DEFAULT_STEP };
       const res = applyMixValue(view.channels ?? {}, value, {
-        locks: base?.locks ?? [],
+        locks: allLocks(),
         declared: declaredChannels(),
         step: base?.step ?? DEFAULT_STEP,
       });

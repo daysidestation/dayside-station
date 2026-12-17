@@ -3,6 +3,8 @@ import React, { useContext } from 'react';
 import { render, cleanup, act } from '@testing-library/react';
 import { ScreenVolumeProvider } from '../../../__capabilities/screen-host/browser/providers/ScreenVolumeProvider.jsx';
 import { ScreenVolumeContext } from '../../../frontend/src/lib/volume/ScreenVolumeContext.js';
+import { __resetMixStoreForTests } from '../../../__capabilities/audio-mix/browser/runtime/mixStore.js';
+import { gainFromLevel } from '../../../shared/contracts/audio-mix/levels.mjs';
 
 vi.mock('../../../frontend/src/lib/logging/Logger.js', () => ({
   // The full logger surface, `sampled` included: the provider rate-limits its
@@ -24,37 +26,40 @@ function Probe() {
 
 const KNEE = [{ in: 0, out: 0 }, { in: 0.5, out: 0.1 }, { in: 1, out: 1 }];
 
+// The legacy curve is read only to carry a screen's loudness over to the audio
+// mix's Master (one household curve); after that, steps move the mix's grid.
 describe('ScreenVolumeProvider curve', () => {
-  beforeEach(() => { seen = undefined; window.localStorage.clear(); });
+  beforeEach(() => { seen = undefined; window.localStorage.clear(); __resetMixStoreForTests(); });
   afterEach?.(() => cleanup());
 
-  it('shapes effectiveMaster through the curve while keeping master user-facing', () => {
+  it('carries the curve-shaped loudness over (knee 0.5 → 0.1 = level 50)', () => {
     render(
       <ScreenVolumeProvider storageKey="t-knee" defaultMaster={0.5} curve={KNEE}>
         <Probe />
       </ScreenVolumeProvider>,
     );
-    expect(seen.master).toBeCloseTo(0.5, 5);          // user-facing level unchanged
-    expect(seen.effectiveMaster).toBeCloseTo(0.1, 5); // shaped by the knee
+    expect(seen.master).toBeCloseTo(0.5, 5);          // level 50 on the household curve
+    expect(seen.effectiveMaster).toBeCloseTo(0.1, 5); // the same loudness as the knee gave
   });
 
-  it('falls back to the linear power curve when no curve is configured', () => {
+  it('carries a linear dial over within one step of its loudness', () => {
     render(
       <ScreenVolumeProvider storageKey="t-lin" defaultMaster={0.5}>
         <Probe />
       </ScreenVolumeProvider>,
     );
-    expect(seen.effectiveMaster).toBeCloseTo(0.5, 5);
+    expect(seen.effectiveMaster).toBeCloseTo(gainFromLevel(85), 5);
+    expect(Math.abs(20 * Math.log10(seen.effectiveMaster / 0.5))).toBeLessThan(1);
   });
 
-  it('moves effectiveMaster up the upper segment when the master steps up', () => {
+  it('a step moves Master one grid step on the household curve', () => {
     render(
       <ScreenVolumeProvider storageKey="t-step" defaultMaster={0.5} stepSize={0.1} curve={KNEE}>
         <Probe />
       </ScreenVolumeProvider>,
     );
-    act(() => seen.step(0.1));   // 0.5 → 0.6
-    expect(seen.master).toBeCloseTo(0.6, 5);
-    expect(seen.effectiveMaster).toBeCloseTo(0.28, 5);
+    act(() => seen.step(0.1));   // level 50 → 55
+    expect(seen.master).toBeCloseTo(0.55, 5);
+    expect(seen.effectiveMaster).toBeCloseTo(gainFromLevel(55), 5);
   });
 });

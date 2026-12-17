@@ -53,14 +53,15 @@ export const MIX_RETRY_MS = Object.freeze([1000, 2000, 5000, 10000, 30000]);
 
 const declaredOf = (declaration) => (declaration?.channels ?? []).filter((c) => c !== 'master' && isMixChannel(c));
 
-function seedView({ deviceId, declaration }) {
+function seedView({ deviceId, declaration, defaults }) {
   const advertised = ['master', ...declaredOf(declaration)];
+  const levelOf = (c) => (Number.isFinite(defaults?.[c]) ? defaults[c] : DEFAULT_CHANNEL_LEVELS[c]);
   return {
     deviceId: deviceId ?? null,
     revision: 0,
     curve: { kind: 'db', rangeDb: DEFAULT_RANGE_DB },
     step: DEFAULT_STEP,
-    channels: Object.fromEntries(advertised.map((c) => [c, { level: DEFAULT_CHANNEL_LEVELS[c], muted: false }])),
+    channels: Object.fromEntries(advertised.map((c) => [c, { level: levelOf(c), muted: false }])),
     locks: [],
     migrated: false,
     contentTrims: {},
@@ -69,10 +70,10 @@ function seedView({ deviceId, declaration }) {
 }
 
 /** A cached or seeded view, with any newly declared channel filled at its default. */
-function withDeclaredChannels(view, declaration) {
+function withDeclaredChannels(view, declaration, defaults) {
   const channels = { ...view.channels };
   for (const c of ['master', ...declaredOf(declaration)]) {
-    if (!channels[c]) channels[c] = { level: DEFAULT_CHANNEL_LEVELS[c], muted: false };
+    if (!channels[c]) channels[c] = { level: Number.isFinite(defaults?.[c]) ? defaults[c] : DEFAULT_CHANNEL_LEVELS[c], muted: false };
   }
   return { ...view, channels };
 }
@@ -284,7 +285,7 @@ function createMixSync({ deviceId, app, identity, getDeclaration, getLegacyImpor
   };
 }
 
-function MixProviderInner({ deviceId, app, declaration, legacyImport, toast, children }) {
+function MixProviderInner({ deviceId, app, declaration, legacyImport, toast, defaults, locks, children }) {
   const store = getMixStore();
   const declRef = useRef(declaration);
   declRef.current = declaration;
@@ -300,7 +301,12 @@ function MixProviderInner({ deviceId, app, declaration, legacyImport, toast, chi
     const cacheKey = mixCacheKey({ deviceId, app });
     const cached = readMixCache(cacheKey);
     const decl = declRef.current ?? null;
-    store.mount({ identity, view: withDeclaredChannels(cached ?? seedView({ deviceId, declaration: decl }), decl), declaration: decl });
+    store.mount({
+      identity,
+      view: withDeclaredChannels(cached ?? seedView({ deviceId, declaration: decl, defaults }), decl, defaults),
+      declaration: decl,
+      locks: locks ?? [],
+    });
     const sync = createMixSync({
       deviceId, app, identity,
       getDeclaration: () => declRef.current,
@@ -364,11 +370,14 @@ function MixProviderInner({ deviceId, app, declaration, legacyImport, toast, chi
 /**
  * @param {{deviceId?: string|null, app: string, declaration: object,
  *   legacyImport?: () => ({channels?: object, contentTrims?: object}|null),
- *   toast?: {corner: string}|false, children?: React.ReactNode}} props
+ *   toast?: {corner: string}|false,
+ *   defaults?: Record<string, number>  levels to seed with when there is no cache (before the server answers),
+ *   locks?: string[]  channels this screen locks itself, over whatever the server reports (a change remounts),
+ *   children?: React.ReactNode}} props
  */
-export function MixProvider({ deviceId = null, app, declaration, legacyImport = null, toast = { corner: 'top-right' }, children }) {
+export function MixProvider({ deviceId = null, app, declaration, legacyImport = null, toast = { corner: 'top-right' }, defaults = null, locks = null, children }) {
   return (
-    <MixProviderInner key={`${deviceId ?? ''}|${app ?? ''}`} deviceId={deviceId} app={app} declaration={declaration} legacyImport={legacyImport} toast={toast}>
+    <MixProviderInner key={`${deviceId ?? ''}|${app ?? ''}|${(locks ?? []).join(',')}`} deviceId={deviceId} app={app} declaration={declaration} legacyImport={legacyImport} toast={toast} defaults={defaults} locks={locks}>
       {children}
     </MixProviderInner>
   );

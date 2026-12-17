@@ -13,7 +13,6 @@ import { ScreenOverlayProvider, useScreenOverlay } from "../../../../__capabilit
 import { PipManager } from "../../../../__capabilities/screen-host/browser/pip.mjs";
 import { usePip } from "../../../../__capabilities/screen-host/browser/pip.mjs";
 import { ScreenVolumeProvider } from "../../../../__capabilities/screen-host/browser/providers.mjs";
-import { MasterVolumeToast } from "../../../../__capabilities/screen-host/browser/overlays.mjs";
 import { PortalInputBridge } from "../../../../__capabilities/screen-host/browser/lifecycle.mjs";
 import { registerBuiltinWidgets } from './widgets/builtins.js';
 import { getActionBus } from "../../../../__capabilities/screen-host/browser/input.mjs";
@@ -562,17 +561,22 @@ export function ScreenRenderer({ screenId: propScreenId }) {
           overflow: 'hidden',
           ...themeStyle,
         }}>
+          {/* The screen's sound mix (Master and the channels in `audio.mix`), held by the
+              server per device; it renders the standard volume toast itself. An ad-hoc
+              screen (this browser) keeps a local mix. The legacy `volume:` block is read
+              only to carry this browser's stored level over once. */}
           <ScreenVolumeProvider
+            deviceId={browserScreen ? null : (config.websocket?.guardrails?.device ?? null)}
+            screenId={screenId}
+            mixDeclaration={config.audio?.mix ?? null}
             storageKey={`screen-volume-${screenId}`}
             defaultMaster={config.volume?.defaultMaster}
-            stepSize={config.volume?.stepSize}
             outputCeiling={config.volume?.outputCeiling}
             curveExponent={config.volume?.curveExponent}
             curve={config.volume?.curve}
             rangeDb={config.volume?.rangeDb}
             fixed={config.volume?.fixed}
           >
-            <MasterVolumeToast />
             <PortalInputBridge />
             {/* Screen-level surround setting: 'auto' (default) or 'off', and
                 nothing else. Read by SurroundHost at the two player seams. */}

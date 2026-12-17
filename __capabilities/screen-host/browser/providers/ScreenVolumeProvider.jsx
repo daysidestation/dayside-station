@@ -1,18 +1,37 @@
-import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
+/**
+ * ScreenVolumeProvider — a shim over the audio mix (plan Task 11).
+ *
+ * The screen's Master now lives in its Device Mix on the server (one 0–100
+ * level on the household curve, shared with the phone and the toast). This
+ * provider mounts the screen's `MixProvider` and keeps the old
+ * `ScreenVolumeContext` shape for the code that still reads it until each
+ * source binds to the mix itself:
+ *
+ *   master          Master level / 100 (0 while muted)
+ *   effectiveMaster getChannelGain('master') × fade (the curve is the mix's)
+ *   setMaster(x)    Master := snapped x·100, origin local-touch (no toast)
+ *   step(delta)     one grid step in delta's direction, origin local-key (toast)
+ *   toggleMute()    origin local-key (toast)
+ *   stepSize        0.05 (one grid step)
+ *   fade / setFade  the sleep timer's transient multiplier (the mix store's fade)
+ *
+ * The old `volume:` props are read only to carry a screen's loudness over:
+ * the browser's stored `screen-volume-<screenId>` (through its own legacy
+ * curve) is imported once with origin `migration`, and is the starting level
+ * until the server answers. `fixed` locks Master here (at 100) whatever the
+ * server reports: its loudness is the hardware's.
+ */
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import {
   ScreenVolumeContext,
   _publishMasterState,
 } from '../../../../frontend/src/lib/volume/ScreenVolumeContext.js';
-import { volumeCurve, decibelGain } from './volumeCurve.js';
+import { MixProvider, useMix, getMixStore } from '../../../audio-mix/browser/public.js';
+import { channelGain } from '../../../../shared/contracts/audio-mix/gainResolver.mjs';
+import { normalizeMixDeclaration } from '../../../../shared/contracts/audio-mix/assetMap.mjs';
+import { legacyMasterLevel } from '../../../../shared/contracts/audio-mix/legacyCurves.mjs';
+import { snapLevel, DEFAULT_STEP } from '../../../../shared/contracts/audio-mix/levels.mjs';
 import getLogger from '../../../../frontend/src/lib/logging/Logger.js';
-
-const clamp = (n) => {
-  const v = Number(n);
-  if (!Number.isFinite(v)) return 0;
-  if (v < 0) return 0;
-  if (v > 1) return 1;
-  return v;
-};
 
 let _logger;
 function logger() {
@@ -20,142 +39,157 @@ function logger() {
   return _logger;
 }
 
-function readInitial(storageKey, defaultMaster) {
-  const fallback = clamp(defaultMaster);
-  if (typeof window === 'undefined') return fallback;
+const clampUnit = (n) => {
+  const v = Number(n);
+  if (!Number.isFinite(v)) return 0;
+  return Math.min(1, Math.max(0, v));
+};
+
+/** The browser's legacy stored master, or null. */
+function readStored(storageKey) {
+  if (typeof window === 'undefined') return null;
   try {
     const raw = window.localStorage.getItem(storageKey);
-    if (!raw) return fallback;
+    if (!raw) return null;
     const parsed = JSON.parse(raw);
-    const m = Number(parsed?.master);
-    return Number.isFinite(m) ? clamp(m) : fallback;
+    return Number.isFinite(Number(parsed?.master)) ? parsed : null;
   } catch {
-    return fallback;
+    return null;
   }
 }
 
-export function ScreenVolumeProvider({
-  children,
-  storageKey = 'screen-volume',
-  defaultMaster = 0.5,
-  stepSize = 0.1,
-  outputCeiling = 1,
-  curveExponent = 1,
-  curve = null,
-  rangeDb = null,
-  fixed = false,
-}) {
-  // Fixed mode (e.g. living-room TV where hardware controls volume):
-  // master is locked at defaultMaster, localStorage is bypassed, and
-  // setMaster / step / toggleMute are no-ops. The HUD toast never fires
-  // because master never changes after init.
-  const [master, setMasterState] = useState(() =>
-    fixed ? clamp(defaultMaster) : readInitial(storageKey, defaultMaster)
-  );
-  // preMute = the most recent non-zero master. Used to restore on unmute.
-  const preMuteRef = useRef(master > 0 ? master : clamp(defaultMaster));
-  const muted = master === 0;
-  // Transient output multiplier for the sleep timer's fade-out (RQ-STEER-12).
-  // Never persisted, never shown in the volume toast, applies in fixed mode
-  // too — it scales the output, not the user's dial.
-  const [fade, setFadeState] = useState(1);
-  const setFade = useCallback((next) => setFadeState(clamp(next)), []);
+/**
+ * A stored legacy master as a Master setting with the same loudness. A
+ * stored 0 was the old mute: it imports muted at the screen's default level,
+ * so unmuting gives something audible.
+ */
+export function legacyScreenMaster(stored, volumeConfig = {}) {
+  if (!stored) return null;
+  if (Number(stored.master) <= 0) {
+    return { level: legacyMasterLevel({ master: volumeConfig.defaultMaster }, volumeConfig).level, muted: true };
+  }
+  return legacyMasterLevel(stored, volumeConfig);
+}
 
-  // Track latest non-zero master as the unmute target.
-  useEffect(() => {
-    if (master > 0) preMuteRef.current = master;
-  }, [master]);
+const SCREEN_DEFAULT_DECLARATION = Object.freeze({ channels: [] });
 
-  // Map the user-facing master [0,1] to the output amplitude. A `curve` (list of
-  // {in,out} control points) reshapes the dial piecewise-linearly — e.g. a knee
-  // at {in:0.5,out:0.1} gives the bottom half fine control over the quiet 0–10%
-  // range and the top half the audible 10–100% range. Without a curve we fall
-  // back to (master ** curveExponent): curveExponent=2 is a perceptual curve,
-  // curveExponent=1 is plain linear. Either way × outputCeiling caps the max
-  // amplitude. master remains the user-facing level (HUD, persistence, mute).
-  // `rangeDb` (a decibel dial: every step the same loudness change) wins over both.
-  const shaped = Number(rangeDb) > 0
-    ? decibelGain(master, rangeDb)
-    : curve
-      ? volumeCurve(master, curve)
-      : Math.pow(master, curveExponent);
-  const effectiveMaster = shaped * clamp(outputCeiling) * fade;
+function ScreenVolumeBridge({ children }) {
+  const { view, apply } = useMix();
+  const store = getMixStore();
+  const fade = useSyncExternalStore(store.subscribe, store.getFade, store.getFade);
 
-  // Mirror state into module scope for non-React consumers (sound effects, etc).
-  // Logged at info, not debug: debug never reaches the store, and the one
-  // question a "the volume keys did nothing" report needs answered is whether
-  // the master moved at all. Rate-limited so a held key cannot flood it.
+  const setting = view?.channels?.master;
+  const level = Number.isFinite(setting?.level) ? setting.level : 100;
+  const muted = Boolean(setting?.muted) || level === 0;
+  const master = muted ? 0 : level / 100;
+  const effectiveMaster = channelGain(view, 'master') * fade;
+
   useEffect(() => {
     _publishMasterState(master, effectiveMaster, muted);
-    logger().sampled('master-changed', {
-      master: Number(master.toFixed(2)),
-      effectiveMaster: Number(effectiveMaster.toFixed(3)),
-      muted,
-    }, { maxPerMinute: 30, aggregate: true });
   }, [master, effectiveMaster, muted]);
 
-  // Say where the dial is and when it moves. Until this existed the provider
-  // logged nothing but persistence failures, so a panel whose master had reached
-  // 1.0 — where every further key press is a no-op — was indistinguishable in
-  // the logs from one nobody had touched. `atCeiling` is the whole point.
+  // Say where the dial is when it moves: "the volume keys did nothing" is
+  // answered by whether Master moved at all (atCeiling: a press at 100 is a no-op).
   const prevRef = useRef(null);
   useEffect(() => {
     const prev = prevRef.current;
-    prevRef.current = { master, muted };
-    const shape = {
-      master, effectiveMaster, muted,
-      atCeiling: master >= 1,
-      atFloor: master <= 0,
-    };
-    if (prev === null) {
-      logger().info('master-initialised', { ...shape, fixed, storageKey });
-      return;
-    }
-    if (prev.master === master && prev.muted === muted) return;
-    logger().info('master-changed', { ...shape, from: prev.master });
-  }, [master, muted, effectiveMaster, fixed, storageKey]);
-
-  // Persist on every change (skipped in fixed mode — the master is config-driven,
-  // not user-driven, so there's nothing to remember across sessions).
-  useEffect(() => {
-    if (fixed) return;
-    if (typeof window === 'undefined') return;
-    try {
-      window.localStorage.setItem(storageKey, JSON.stringify({ master, muted }));
-    } catch (e) {
-      logger().warn('persist-failed', { error: e.message, storageKey });
-    }
-  }, [fixed, storageKey, master, muted]);
+    prevRef.current = { level, muted };
+    const shape = { level, muted, effectiveMaster: Number(effectiveMaster.toFixed(3)), atCeiling: level >= 100, atFloor: level <= 0 };
+    if (prev === null) { logger().info('master-initialised', shape); return; }
+    if (prev.level === level && prev.muted === muted) return;
+    logger().info('master-changed', { ...shape, from: prev.level });
+  }, [level, muted, effectiveMaster]);
 
   const setMaster = useCallback((next) => {
-    if (fixed) return;
-    setMasterState(clamp(next));
-  }, [fixed]);
+    void apply({ channel: 'master', level: snapLevel(clampUnit(next) * 100) }, 'local-touch');
+  }, [apply]);
 
-  // Vol-up / vol-down. While muted, applies delta on top of preMute (so the
-  // first press unmutes AND moves the level — keys always do what they say).
   const step = useCallback((delta) => {
-    if (fixed) return;
-    setMasterState((prev) => {
-      if (prev === 0) return clamp(preMuteRef.current + delta);
-      return clamp(prev + delta);
-    });
-  }, [fixed]);
+    const sign = Math.sign(Number(delta) || 0);
+    if (!sign) return;
+    void apply({ channel: 'master', step: sign }, 'local-key');
+  }, [apply]);
 
   const toggleMute = useCallback(() => {
-    if (fixed) return;
-    setMasterState((prev) => (prev === 0 ? preMuteRef.current : 0));
-  }, [fixed]);
+    void apply({ channel: 'master', toggleMute: true }, 'local-key');
+  }, [apply]);
+
+  const setFade = useCallback((next) => store.setFade(next), [store]);
 
   const value = useMemo(
-    () => ({ master, effectiveMaster, muted, setMaster, step, toggleMute, stepSize, fade, setFade }),
-    [master, effectiveMaster, muted, setMaster, step, toggleMute, stepSize, fade, setFade],
+    () => ({ master, effectiveMaster, muted, setMaster, step, toggleMute, stepSize: DEFAULT_STEP / 100, fade, setFade }),
+    [master, effectiveMaster, muted, setMaster, step, toggleMute, fade, setFade],
   );
 
   return (
     <ScreenVolumeContext.Provider value={value}>
       {children}
     </ScreenVolumeContext.Provider>
+  );
+}
+
+/**
+ * @param {object} props
+ * @param {string|null} [props.deviceId]  the screen's device id (config.websocket.guardrails.device);
+ *   none = a local-only mix cached in this browser
+ * @param {string|null} [props.screenId]
+ * @param {object|null} [props.mixDeclaration]  the screen YAML's `audio.mix`
+ * @param {string} [props.storageKey]  legacy stored master key (default `screen-volume-<screenId>`)
+ * @param {number} [props.defaultMaster] @param {number} [props.outputCeiling] @param {number} [props.curveExponent]
+ * @param {Array} [props.curve] @param {number} [props.rangeDb]  legacy dial, read for the import only
+ * @param {boolean} [props.fixed]  Master locked at 100 (hardware owns loudness)
+ */
+export function ScreenVolumeProvider({
+  children,
+  deviceId = null,
+  screenId = null,
+  mixDeclaration = null,
+  storageKey = null,
+  defaultMaster = 0.5,
+  outputCeiling = 1,
+  curveExponent = 1,
+  curve = null,
+  rangeDb = null,
+  fixed = false,
+}) {
+  const key = storageKey ?? (screenId ? `screen-volume-${screenId}` : 'screen-volume');
+  const volumeConfig = useMemo(
+    () => ({ defaultMaster, outputCeiling, curveExponent, curve, rangeDb, fixed: Boolean(fixed) }),
+    [defaultMaster, outputCeiling, curveExponent, curve, rangeDb, fixed],
+  );
+
+  const declaration = useMemo(() => {
+    const decl = normalizeMixDeclaration(mixDeclaration, SCREEN_DEFAULT_DECLARATION);
+    if (decl.errors.length) logger().warn('audio-mix.declaration-errors', { screenId, errors: decl.errors });
+    return decl;
+  }, [mixDeclaration, screenId]);
+
+  // Before the server answers: the browser's own stored level, else the screen's default.
+  const defaults = useMemo(() => {
+    const stored = legacyScreenMaster(readStored(key), volumeConfig);
+    return { master: (stored ?? legacyMasterLevel({ master: defaultMaster }, volumeConfig)).level };
+  }, [key, volumeConfig, defaultMaster]);
+
+  // Once, when the server's mix is not yet migrated: this browser's stored master.
+  // Nothing stored = nothing to import (the device's config defaults stand).
+  const legacyImport = useCallback(() => {
+    const master = legacyScreenMaster(readStored(key), volumeConfig);
+    return { channels: master ? { master } : {} };
+  }, [key, volumeConfig]);
+
+  const locks = useMemo(() => (fixed ? ['master'] : null), [fixed]);
+
+  return (
+    <MixProvider
+      deviceId={deviceId || null}
+      app={deviceId ? 'screen' : `screen:${screenId ?? 'default'}`}
+      declaration={declaration}
+      legacyImport={legacyImport}
+      defaults={defaults}
+      locks={locks}
+    >
+      <ScreenVolumeBridge>{children}</ScreenVolumeBridge>
+    </MixProvider>
   );
 }
 

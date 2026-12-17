@@ -15,7 +15,7 @@
    no containing block for position: fixed descendants, so one elsewhere on the
    screen could otherwise stack above the rail -- stranding a touch user with no
    way out. Comfortably above the overlay stack in ScreenOverlayProvider.css
-   (1000-1002) but below MasterVolumeToast.css's 10000 (system-level toast).
+   (1000-1002) but below the audio mix's VolumeChangeToast (10000, system-level toast).
 
    Three equal-weight outer zones (1fr auto 1fr) rather than a flex row: the
    centre zone is centred against the PANEL, not against whatever the side zones

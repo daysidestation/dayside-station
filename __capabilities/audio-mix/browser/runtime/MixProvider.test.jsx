@@ -240,6 +240,31 @@ describe('MixProvider', () => {
     expect(JSON.parse(localStorage.getItem('audio-mix:local:app-a')).channels.master.level).toBe(40);
   });
 
+  it('seeds from `defaults` over the code defaults when there is no cache (a cache still wins)', () => {
+    render(<MixProvider app="app-a" declaration={DECL} defaults={{ master: 45, music: 20 }}><Probe /></MixProvider>);
+    expect(getMixStore().getView().channels).toMatchObject({ master: { level: 45 }, music: { level: 20 }, effects: { level: 70 } });
+    cleanup(); __resetMixStoreForTests();
+    localStorage.setItem('audio-mix:local:app-a', JSON.stringify(serverView(3, { master: 35 })));
+    render(<MixProvider app="app-a" declaration={DECL} defaults={{ master: 45 }}><Probe /></MixProvider>);
+    expect(getMixStore().getView().channels.master.level).toBe(35);
+  });
+
+  it('local `locks` refuse changes even when the server view reports none, and a locked Master reads 100', async () => {
+    routeApi({
+      'GET api/v1/device/screen-a/mix': async () => serverView(5, { master: 40 }),
+      'PUT api/v1/device/screen-a/mix/surface': async () => serverView(5, { master: 40 }),
+    });
+    render(<MixProvider deviceId="screen-a" app="app-a" declaration={DECL} locks={['master']}><Probe /></MixProvider>);
+    await flush();
+    expect(getMixStore().getView().channels.master).toEqual({ level: 100, muted: false });
+    expect(getMixStore().getView().locks).toEqual(['master']);
+    let ack;
+    await act(async () => { ack = await captured.apply({ channel: 'master', toggleMute: true }, 'local-key'); });
+    expect(ack).toMatchObject({ ok: false, code: 'MIX_LOCKED' });
+    await act(async () => { ack = await captured.apply({ channel: 'music', step: 1 }, 'local-key'); });
+    expect(ack.ok).toBe(true);
+  });
+
   it('handleMixConfig reaches the mounted provider and is UNSUPPORTED after unmount', async () => {
     const { unmount } = render(<MixProvider app="app-a" declaration={DECL}><Probe /></MixProvider>);
     let ack;

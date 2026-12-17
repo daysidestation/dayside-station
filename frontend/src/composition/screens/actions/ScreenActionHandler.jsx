@@ -523,19 +523,12 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
     if (setting === 'volume' || setting === 'mix') {
       // The screen's sound mix (spec §6b): a `mix` moves one channel, a legacy `volume`
       // is Master. It works with nothing playing and never touches the player's own
-      // level or the OS mixer. Acked by its outcome; a refusal carries its code. With
-      // no mix mounted the answer is UNSUPPORTED and a legacy volume keeps the old dial.
+      // level or the OS mixer. Acked by its outcome; a refusal carries its code.
+      // ScreenVolumeProvider always mounts the screen's mix.
       void handleMixConfig({ setting, value, commandId }).then((res) => {
         if (res.ok) {
           logger().info('media.config-set.mix', { setting, value, appliedAs: res.appliedAs });
           getActionBus().emit('media:session-control-applied', { commandId, appliedAs: res.appliedAs });
-          return;
-        }
-        if (setting === 'volume' && res.code === 'UNSUPPORTED') {
-          const master = Math.max(0, Math.min(100, Number(value))) / 100;
-          setMasterVolume(master);
-          logger().info('media.config-set.master-volume', { value, master });
-          getActionBus().emit('media:session-control-applied', { commandId });
           return;
         }
         logger().info('media.config-set.mix-refused', { setting, value, code: res.code });
@@ -547,7 +540,7 @@ export function ScreenActionHandler({ actions = {}, inputType = null, deviceId =
     logger().info('media.config-set.dispatched', { setting, value, dispatched });
     if (!dispatched) fail('QUEUE_OWNER_UNAVAILABLE', 'No player is available to apply this setting');
     else getActionBus().emit('media:session-control-applied', { commandId });
-  }, [setMasterVolume]);
+  }, []);
 
   // --- Media playback controls ---
   const handleMediaSeek = useCallback((op, payload) => {

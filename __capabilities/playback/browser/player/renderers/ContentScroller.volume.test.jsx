@@ -4,6 +4,12 @@ import { render, act } from '@testing-library/react';
 import ContentScroller from './ContentScroller.jsx';
 import { ScreenVolumeProvider } from '../../../../screen-host/browser/providers/ScreenVolumeProvider.jsx';
 import { _resetForTests, useScreenVolume } from '../../../../../frontend/src/lib/volume/ScreenVolumeContext.js';
+import { __resetMixStoreForTests } from '../../../../audio-mix/browser/runtime/mixStore.js';
+import { gainFromLevel } from '../../../../../shared/contracts/audio-mix/levels.mjs';
+
+// The screen's master is the audio mix's Master (ScreenVolumeProvider is a shim):
+// a legacy linear 0.5 imports as level 85 (same loudness), gain ≈ 0.501.
+const HALF = gainFromLevel(85);
 
 // Minimal parseContent stub — ContentScroller calls it but the return is not
 // asserted here.
@@ -31,6 +37,7 @@ describe('ContentScroller — master volume integration', () => {
   beforeEach(() => {
     window.localStorage.clear();
     _resetForTests();
+    __resetMixStoreForTests();
   });
 
   afterEach(() => {
@@ -59,8 +66,9 @@ describe('ContentScroller — master volume integration', () => {
       mediaEl = fireMediaEvent(container, 'loadedmetadata');
     });
 
-    // 0.8 × 0.5 = 0.4
-    expect(mediaEl.volume).toBeCloseTo(0.4, 5);
+    // 0.8 × master (≈ 0.5)
+    expect(mediaEl.volume).toBeCloseTo(0.8 * HALF, 5);
+    expect(mediaEl.volume).toBeCloseTo(0.4, 2);
   });
 
   it('defaults to master = 1 when rendered without a ScreenVolumeProvider', () => {
@@ -107,8 +115,8 @@ describe('ContentScroller — master volume integration', () => {
     act(() => {
       mediaEl = fireMediaEvent(container, 'loadedmetadata');
     });
-    // 0.8 × 0.5 = 0.4
-    expect(mediaEl.volume).toBeCloseTo(0.4, 5);
+    // 0.8 × master (≈ 0.5)
+    expect(mediaEl.volume).toBeCloseTo(0.8 * HALF, 5);
 
     // User presses vol-up — master changes mid-playback.
     act(() => apiRef.current.setMaster(1.0));
@@ -120,7 +128,7 @@ describe('ContentScroller — master volume integration', () => {
     expect(mediaEl.volume).toBeCloseTo(0, 5);
   });
 
-  it('applies outputCeiling and curveExponent to the audio element volume', () => {
+  it('carries outputCeiling and curveExponent over as the imported level', () => {
     apiRef.current = null;
     const { container } = render(
       <ScreenVolumeProvider defaultMaster={0.5} outputCeiling={0.5} curveExponent={2}>
@@ -143,15 +151,13 @@ describe('ContentScroller — master volume integration', () => {
       mediaEl = fireMediaEvent(container, 'loadedmetadata');
     });
 
-    // mainVolume × effectiveMaster = 0.8 × ((0.5 ** 2) × 0.5)
-    //                              = 0.8 × (0.25 × 0.5)
-    //                              = 0.8 × 0.125
-    //                              = 0.1
-    expect(mediaEl.volume).toBeCloseTo(0.1, 5);
+    // The legacy dial gave (0.5 ** 2) × 0.5 = 0.125; that loudness imports as level 55.
+    expect(mediaEl.volume).toBeCloseTo(0.8 * gainFromLevel(55), 5);
+    expect(mediaEl.volume).toBeCloseTo(0.1, 2);
 
-    // Mid-playback master bump: 1.0 ** 2 × 0.5 = 0.5 → 0.8 × 0.5 = 0.4
+    // Master to the top of the household curve: gain 1.
     act(() => apiRef.current.setMaster(1.0));
-    expect(mediaEl.volume).toBeCloseTo(0.4, 5);
+    expect(mediaEl.volume).toBeCloseTo(0.8, 5);
 
     // Mute → effectiveMaster = 0 → el.volume = 0
     act(() => apiRef.current.toggleMute());

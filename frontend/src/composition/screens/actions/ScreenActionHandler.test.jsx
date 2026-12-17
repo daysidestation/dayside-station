@@ -11,6 +11,7 @@ import {
   _resetForTests as resetVolumeModuleState,
 } from '../../../lib/volume/ScreenVolumeContext.js';
 import { ScreenActionHandler } from './ScreenActionHandler.jsx';
+import { __resetMixStoreForTests } from '../../../../../__capabilities/audio-mix/browser/runtime/mixStore.js';
 import { ScreenScreensaver } from '../ScreenScreensaver.jsx';
 import { MenuNavigationProvider } from "../../../../../__capabilities/screen-host/browser/menu-context.mjs";
 import {useMenuNavigationContext} from '../../../../../__capabilities/screen-host/browser/menu-navigation.mjs';
@@ -1522,10 +1523,14 @@ describe('ScreenActionHandler', () => {
       return null;
     }
 
+    // The master is the audio mix's Master: a 40 dB dial at 0.5 is level 50, and a
+    // key press moves one grid step (5).
+    beforeEach(() => __resetMixStoreForTests());
+
     function withProviders() {
       const onValue = vi.fn();
       const utils = render(
-        <ScreenVolumeProvider defaultMaster={0.5} stepSize={0.1}>
+        <ScreenVolumeProvider defaultMaster={0.5} rangeDb={40}>
           <ScreenOverlayProvider>
             <ScreenActionHandler />
             <VolumeProbe onValue={onValue} />
@@ -1538,13 +1543,13 @@ describe('ScreenActionHandler', () => {
     it('+1 increments master by step', () => {
       const { onValue } = withProviders();
       act(() => getActionBus().emit('display:volume', { command: '+1' }));
-      expect(onValue.mock.calls.at(-1)[0].master).toBeCloseTo(0.6);
+      expect(onValue.mock.calls.at(-1)[0].master).toBeCloseTo(0.55);
     });
 
     it('-1 decrements master by step', () => {
       const { onValue } = withProviders();
       act(() => getActionBus().emit('display:volume', { command: '-1' }));
-      expect(onValue.mock.calls.at(-1)[0].master).toBeCloseTo(0.4);
+      expect(onValue.mock.calls.at(-1)[0].master).toBeCloseTo(0.45);
     });
 
     it('a remote volume (media:config-set) sets the master, with or without a player', async () => {
@@ -1566,7 +1571,7 @@ describe('ScreenActionHandler', () => {
       expect(onValue.mock.calls.at(-1)[0].master).toBe(0);
       act(() => getActionBus().emit('display:volume', { command: 'mute_toggle' }));
       expect(onValue.mock.calls.at(-1)[0].muted).toBe(false);
-      expect(onValue.mock.calls.at(-1)[0].master).toBe(0.5);
+      expect(onValue.mock.calls.at(-1)[0].master).toBeCloseTo(0.5);
     });
 
     it('does not call DaysideAPI for any volume command (regression guard)', () => {
