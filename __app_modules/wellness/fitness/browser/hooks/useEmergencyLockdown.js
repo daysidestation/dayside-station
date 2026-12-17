@@ -45,8 +45,8 @@ function readUrlSeam() {
  * Phases:
  *  - normal:     nothing shown.
  *  - triggering: full-screen DEFCON ceremony and its hold-to-confirm window
- *                (silent: the powerdown sound went with the 2026-07-11 hold-to-confirm
- *                rework; config `emergency.audio` is read by nothing).
+ *                (silent; the overlay plays the powerdown, config `emergency.audio`,
+ *                when the hold commits the lock).
  *  - locked:     lockdown screen until lockedUntil passes or an admin releases.
  *
  * @returns {{

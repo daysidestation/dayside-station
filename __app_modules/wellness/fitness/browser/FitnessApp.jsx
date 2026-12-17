@@ -799,6 +799,12 @@ const FitnessApp = () => {
     };
   }, [navigate]);
 
+  // The emergency lockdown's powerdown sound (config `emergency.audio`, media-relative).
+  const emergencySound = useMemo(() => {
+    const root = fitnessConfiguration?.fitness || fitnessConfiguration || {};
+    return root?.emergency?.audio || null;
+  }, [fitnessConfiguration]);
+
   // Extract content source from config (default: 'plex')
   const contentSource = useMemo(() => {
     const root = fitnessConfiguration?.fitness || fitnessConfiguration || {};
@@ -1717,7 +1723,7 @@ const FitnessApp = () => {
               userId={primaryUserId}
             />
           )}
-          <EmergencyLockdownOverlay />
+          <EmergencyLockdownOverlay sound={emergencySound} />
           <MenuMusicController
             isActive={menuMusicActive}
             trackChangeKey={menuMusicTrackKey}

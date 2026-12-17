@@ -2,6 +2,12 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import "./EmergencyLockdownOverlay.scss";
 import getLogger from '@/lib/logging/Logger.js';
 import { useIdentity } from "../../identity/useIdentity.js";
+import { getCueAudioElement, primeCueAudio } from '../hooks/audioCuePlayer.js';
+import { playFitnessCue } from '../../audio/fitnessCues.js';
+
+// The powerdown sound's asset: a safety sound (spec §6d) that ignores Master
+// and mute; its level and duck come from the mix declaration.
+const POWERDOWN_ASSET = 'emergency.powerdown';
 
 // Inline the power glyph so `currentColor` + CSS glow apply (a plain <img> can't
 // inherit color or take a drop-shadow on the glyph itself). Path copied from
@@ -34,17 +40,58 @@ const HOLD_MS = 3000;
 const CEREMONY_WINDOW_MS = 10000;
 
 /**
+ * The powerdown sound, played when this screen's own ceremony commits the lock:
+ * the phase goes from triggering (or an unconfirmed commit) to locked. Holding,
+ * a dismissed ceremony and a lock this screen only learns about (on load, or
+ * from elsewhere) stay silent. It stops when the lock ends (release, expiry).
+ * `sound` is a media-relative path from config `emergency.audio`.
+ */
+function usePowerdownSound(phase, sound, logger) {
+  const prevRef = useRef(phase);
+  const ctrlRef = useRef(null);
+
+  useEffect(() => {
+    const prev = prevRef.current;
+    prevRef.current = phase;
+    if (phase !== 'locked') {
+      if (ctrlRef.current) {
+        logger.info('emergency.powerdown_stopped', { phase });
+        ctrlRef.current.abort();
+        ctrlRef.current = null;
+      }
+      return;
+    }
+    if (ctrlRef.current || (prev !== 'triggering' && prev !== 'unconfirmed')) return;
+    if (!sound) { logger.warn('emergency.powerdown_no_sound', {}); return; }
+    const ctrl = new AbortController();
+    ctrlRef.current = ctrl;
+    logger.info('emergency.powerdown_play', { sound });
+    playFitnessCue(POWERDOWN_ASSET, { sound, element: getCueAudioElement(), signal: ctrl.signal })
+      ?.then(({ ended }) => {
+        if (ctrlRef.current === ctrl) ctrlRef.current = null;
+        logger.info('emergency.powerdown_end', { ended });
+      });
+  }, [phase, sound, logger]);
+
+  useEffect(() => () => { ctrlRef.current?.abort(); ctrlRef.current = null; }, []);
+}
+
+/**
  * Full-screen emergency-lockdown overlay for the Fitness kiosk.
  *
  * Renders nothing in the 'normal' phase. In 'triggering' it shows a fail-safe
  * confirm ceremony: a press-and-hold to shut down. Doing nothing (or releasing
  * early) auto-cancels back to normal — only a deliberate 3s hold commits the
  * lock. In 'locked' it shows an inert lockdown screen that releases
- * via the same 3s press-and-hold (server admin scan).
+ * via the same 3s press-and-hold (server admin scan). The powerdown sound
+ * (`sound`, config `emergency.audio`) plays when the hold commits the lock.
+ *
+ * @param {{ sound?: string|null }} props
  */
-export default function EmergencyLockdownOverlay() {
+export default function EmergencyLockdownOverlay({ sound = null }) {
   const logger = useMemo(() => getLogger().child({ component: 'emergency' }), []);
   const { phase, lockedUntil, commit, dismissCeremony, release } = useIdentity();
+  usePowerdownSound(phase, sound, logger);
 
   if (phase === 'normal') return null;
   if (phase === 'unconfirmed') {
@@ -108,6 +155,8 @@ function TriggeringScreen({ commit, dismissCeremony, logger }) {
 
   const startHold = useCallback(() => {
     if (doneRef.current || holdTimerRef.current) return;
+    // A real gesture: let the shared cue element play the powerdown if this commits.
+    primeCueAudio('emergency-hold');
     setHolding(true);
     // Pause the idle auto-cancel while a deliberate hold is in progress.
     if (idleTimerRef.current) { clearTimeout(idleTimerRef.current); idleTimerRef.current = null; }
